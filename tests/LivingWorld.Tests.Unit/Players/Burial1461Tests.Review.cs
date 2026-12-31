@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
@@ -113,6 +114,53 @@ public partial class Burial1461Tests
         }, 250, 8000);
         Assert.Equal(BurialStage.Grave, last.Stage);
         Assert.True(steps > 5);
+    }
+
+    [Fact]
+    public void With_the_way_to_the_ground_closed_they_choose_ground_that_can_be_reached()
+    {
+        var a = Arena(new LyingDeadRules { TakeAfterMinutes = 1 });
+        var cell = Kill(a);
+        Near(a, cell);
+        CallOffTheWake(a);
+        Until(a, () => Mine(a) is not null, 250, 2000);
+        a.World.SetBurials([Mine(a)! with { ToX = -60, ToY = cell.Y }]); // fora do mapa: nenhum caminho chega lá
+        var last = Mine(a)!;
+        int most = 0;
+        Until(a, () =>
+        {
+            var now = Mine(a)!;
+            most = Math.Max(most, now.Tries);
+            Assert.InRange(Math.Max(Math.Abs(now.X - last.X), Math.Abs(now.Y - last.Y)), 0, 3000); // e nunca salta
+            last = now;
+            return now.Stage == BurialStage.Grave;
+        }, 250, 4 * 60 * 45);
+        Assert.Equal(BurialStage.Grave, last.Stage);
+        Assert.Equal(2, most);
+        Assert.True(PlayerGround.Walkable(a.World, new CellCoord((int)(last.X / 1000), (int)(last.Y / 1000))));
+    }
+
+    [Fact]
+    public void When_no_ground_can_be_reached_nobody_tries_again_and_it_is_buried_only_out_of_sight()
+    {
+        var a = Arena(new LyingDeadRules { TakeAfterMinutes = 1 });
+        var cell = Kill(a);
+        var near = Near(a, cell);
+        CallOffTheWake(a);
+        Until(a, () => Mine(a) is not null, 250, 2000);
+        a.World.SetBurials([Mine(a)! with { Bearer = null, Tries = 4 }]);
+        PlayerCommands.WakeNow(a.World, near);
+        Burials.Call(a.World, a.Ctx, Mine(a)!, Now(a));
+        Until(a, () => false, 1000, 60 * 12); // o jogador olha
+        Assert.Equal((BurialStage.Carried, (long?)null), (Mine(a)!.Stage, Mine(a)!.Bearer));
+        Place(a.World, a.Hero, new CellCoord(1, 1));
+        foreach (var n in a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id))
+        {
+            n.SetCurrentAction(ActionType.Sleep, a.World.CurrentDate.TotalHours);
+            a.World.ReplaceNpcWakeAtMs(n.Id.Value, Now(a) + 20 * 60_000);
+        }
+        Until(a, () => Mine(a)!.Stage == BurialStage.Grave, 1000, 60 * 12);
+        Assert.Equal(BurialStage.Grave, Mine(a)!.Stage);
     }
 
     [Fact]
@@ -244,6 +292,19 @@ public partial class Burial1461Tests
         Assert.True(Fits());
         a.World.SetGraves([new Burial(1, "Ana", a.Other.City.Value, 1, cell.X * 1000L + 500, cell.Y * 1000L + 500, BurialStage.Grave)]);
         Assert.False(Fits());
+    }
+
+    [Fact]
+    public void No_house_grows_over_a_grave()
+    {
+        var world = Cities.Playtest13Tests.Couple(body: false).World;
+        var home = HomePlan.Of(world)!;
+        var building = world.Buildings.First(b => b.Position is not null && HomeCommands.ExtendOptions(world, b, home).Any(s => s.Cells.Count > 0));
+        CellCoord First() => HomeCommands.ExtendOptions(world, building, home).SelectMany(s => s.Cells).Select(c => new CellCoord(c.X, c.Y)).First();
+        var free = First();
+        var origin = building.Position!.Value;
+        world.SetGraves([new Burial(1, "Ana", world.Cities[0].Id.Value, 1, (origin.X + free.X) * 1000L + 500, (origin.Y + free.Y) * 1000L + 500, BurialStage.Grave)]);
+        Assert.DoesNotContain(HomeCommands.ExtendOptions(world, building, home).SelectMany(s => s.Cells), c => (c.X, c.Y) == (free.X, free.Y));
     }
 
     // o que o jogador pode fazer para matar: em todos o corpo fica

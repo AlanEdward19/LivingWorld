@@ -23,6 +23,7 @@ public static class Burials
 {
     private const int MostSteps = 400; // mais longe do que isto, o resto do caminho não se vê
     private const long RetryMs = 5 * 60_000L;
+    private const int OtherGroundAfter = 2, MostTries = 4; // sem caminho: outra terra a que se chegue; e, se nem assim, ninguém mais tenta levá-lo
 
     /// <summary>Quem leva peso anda, não corre: o dobro do tempo por célula.</summary>
     private static long PaceMs(WorldState world) => 2 * PassageWitnesses.StrideMs(world);
@@ -107,7 +108,11 @@ public static class Burials
         if (steps >= MostSteps || !(!holds && burial.Inside is { } room && PassageWitnesses.RoofOf(world, bearer) == room.Building.Value
             ? PassageWitnesses.StepIndoors(world, ctx, bearer, to) : PassageWitnesses.StepToward(world, ctx, bearer, to)))
         {
-            Wait(world, ctx, SetDown(world, burial), now); // cansou, ou não há por onde: pousa-o e alguém tenta outra vez dali a pouco
+            var left = SetDown(world, burial) with { Tries = burial.Tries + 1 }; // cansou, ou não há por onde: pousa-o e alguém tenta outra vez dali a pouco
+            if (holds && left.Tries == OtherGroundAfter)
+                left = GroundFor(world, left, PlayerWalk.Spread(world, bearer, here)) is { } near ? left with { ToX = near.X, ToY = near.Y, WakeUntilMs = 0 } : left with { Tries = MostTries };
+            Put(world, left);
+            Wait(world, ctx, left, now);
             return;
         }
         var (x, y) = PlayerCombat.Where(world, bearer);
@@ -144,13 +149,14 @@ public static class Burials
         if (burial.Stage is BurialStage.Grave or BurialStage.Remains || burial.Bearer is not null) return;
         if (burial.Stage == BurialStage.Wake) burial = ToTheGround(world, burial) with { Stage = BurialStage.Carried, WakeUntilMs = 0 };
         bool city = now - burial.DiedMs >= CityMs(world) + (burial.WakeUntilMs > 0 ? WorldMillis.PerHour * 24 : 0);
-        if (city && burial.WakeUntilMs > 0) burial = ToTheGround(world, burial) with { WakeUntilMs = 0 };
+        bool given = burial.Tries >= MostTries;
+        if ((city || given) && burial.WakeUntilMs > 0) burial = ToTheGround(world, burial) with { WakeUntilMs = 0 };
         var dead = world.FindNpc(new NpcId(burial.NpcId));
         double cells = (city ? LyingBodies.CityReachM : PassageWitnesses.RunToM) / world.Players.CellM;
         Npc? bearer = null;
         bool family = false;
         double nearest = double.MaxValue;
-        foreach (var other in world.FineTime ? PowerWitness.Around(world, CellOf(burial), (int)Math.Ceiling(cells)) : world.AliveNpcIndex.Alive)
+        foreach (var other in given && world.FineTime ? [] : world.FineTime ? PowerWitness.Around(world, CellOf(burial), (int)Math.Ceiling(cells)) : world.AliveNpcIndex.Alive)
         {
             if (other.City.Value != burial.City) continue;
             var (x, y) = PlayerCombat.Where(world, other);
@@ -168,7 +174,7 @@ public static class Burials
             return;
         }
         Put(world, burial);
-        if (city && !(world.FineTime && (Watched(world, CellOf(burial), burial.Inside) || Watched(world, new CellCoord(burial.ToX, burial.ToY), null)))) Arrive(world, ctx, burial, null, now);
+        if ((city || given) && !(world.FineTime && (Watched(world, CellOf(burial), burial.Inside) || Watched(world, new CellCoord(burial.ToX, burial.ToY), null)))) Arrive(world, ctx, burial, null, now);
         else Wait(world, ctx, burial, now);
     }
 
@@ -264,12 +270,13 @@ public static class Burials
 
     private static Burial ToTheGround(WorldState world, Burial burial)
     {
-        var spot = GroundFor(world, burial);
+        var spot = GroundFor(world, burial) ?? CellOf(burial); // sem terra livre em volta: onde está
         return burial with { ToX = spot.X, ToY = spot.Y };
     }
 
     /// <summary>Ao lado de quem a cidade já enterrou, em fileiras; o primeiro, no chão aberto mais perto, fora do meio das casas. Nada sorteado: o mesmo mundo dá o mesmo lugar.</summary>
-    private static CellCoord GroundFor(WorldState world, Burial burial)
+    /// <param name="within">Só destas células, a começar de onde ele está: as que quem o leva alcança.</param>
+    private static CellCoord? GroundFor(WorldState world, Burial burial, HashSet<CellCoord>? within = null)
     {
         var here = CellOf(burial);
         var taken = new HashSet<CellCoord>();
@@ -284,13 +291,13 @@ public static class Burials
             if (grave) first ??= cell;
         }
         var streets = CityStreets.AllStreetCells(world);
-        bool Open(CellCoord c) => PlayerGround.Walkable(world, c) && PlayerGround.BuildingIdAt(world, c) is null && !WaterCrossing.IsWater(world.Map, c) && !streets.Contains(c);
+        bool Open(CellCoord c) => within?.Contains(c) != false && PlayerGround.Walkable(world, c) && PlayerGround.BuildingIdAt(world, c) is null && !WaterCrossing.IsWater(world.Map, c) && !streets.Contains(c);
         if (first is { } row)
             for (int ring = 0; ring <= 12; ring++)
                 for (int j = -ring; j <= ring; j++)
                     for (int i = -ring; i <= ring; i++)
                         if (Math.Max(Math.Abs(i), Math.Abs(j)) == ring && new CellCoord(row.X + 2 * i, row.Y + 3 * j) is var next && !taken.Contains(next) && Open(next)) return next;
-        var center = world.FindCity(new CityId(burial.City))?.Location ?? here;
+        var center = within is null && world.FindCity(new CityId(burial.City)) is { } city ? city.Location : here;
         for (int far = 12; far <= 160; far += 4)
             for (int dy = -far; dy <= far; dy += 4)
                 for (int dx = -far; dx <= far; dx += Math.Abs(dy) == far ? 4 : 2 * far)
@@ -300,7 +307,7 @@ public static class Burials
                     for (int y = -3; y <= 3 && clear; y++) for (int x = -3; x <= 3 && clear; x++) clear = Open(new CellCoord(spot.X + x, spot.Y + y));
                     if (clear) return spot;
                 }
-        return here; // sem terra livre em volta: onde está
+        return null;
     }
 
     /// <summary>Descansa: sai dos que estão a caminho. O mais antigo se perde quando passa do que o mundo guarda: fica a lembrança de quem o conheceu.</summary>

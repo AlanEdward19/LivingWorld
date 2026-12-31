@@ -22,6 +22,9 @@ public sealed record Burial(long NpcId, string Name, Guid City, long DiedMs, lon
     /// <summary>Até quando o velam; 0 = não há velório, ou já acabou.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WakeUntilMs { get; init; }
 
+    /// <summary>Quantas vezes já o pousaram por não haver caminho.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Tries { get; init; }
+
     /// <summary>O que marca o túmulo: <c>mound</c> (só a terra), <c>wood</c>, <c>stone</c> ou <c>cairn</c>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Marker { get; init; }
 

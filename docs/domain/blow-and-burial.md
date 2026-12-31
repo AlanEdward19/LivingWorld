@@ -32,9 +32,10 @@ parados que só eventos agendados mexem. De hora em hora o mesmo acontece sem o 
 2. **Velório**: o de `Rhythm.Calendar` ([social-calendar.md](social-calendar.md)), na casa ou no largo, até a hora marcada. Sem costume nem chamado, vai direto.
 3. **Túmulo** (`Buried`): em fileiras, junto dos da cidade; o primeiro, no chão aberto mais perto, fora de rua, casa e água. Sem `Rites`: tábua no campo, pedra
    onde há vida moderna, só a terra para quem ninguém chorou.
-4. **Ninguém o levou no prazo**: a cidade manda alguém e, sem quem possa, enterra-o quando ninguém tem à vista nem o corpo nem a terra; numa terra sem ninguém ficam os restos.
+4. **Sem caminho até lá**: na segunda vez escolhem outra terra a que se chegue; na quarta, ou sem nenhuma, ninguém mais tenta e vale a regra seguinte.
+5. **Ninguém o levou no prazo**: a cidade manda alguém e, sem quem possa, enterra-o quando ninguém tem à vista nem o corpo nem a terra; numa terra sem ninguém ficam os restos.
 
-Ninguém ergue casa sobre um túmulo, e ele dura mais do que a ficha de quem morreu. Quem volta à vida deixa de ser corpo e de ter túmulo. Só quem morre no passo fino ganha túmulo: nos anos corridos de hora em hora a morte segue sem lugar.
+Ninguém ergue nem amplia casa sobre um túmulo, e ele dura mais do que a ficha de quem morreu. Quem volta à vida deixa de ser corpo e de ter túmulo. Só quem morre no passo fino ganha túmulo: nos anos corridos de hora em hora a morte segue sem lugar.
 Na tela: `lying` do escopo, com `stage`, `bearer` e `marker` (`Scenes/render/lying_people.gd`, `burial_sights.gd`). Nenhuma ferida aberta, nenhuma fumaça.
 
 ## Testes
