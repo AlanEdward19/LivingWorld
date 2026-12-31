@@ -50,6 +50,7 @@ internal static class HomeFlight
             Log(ctx, victim, aggressor, bond, where.Id.Value, kinship, host.Id.Value);
             return;
         }
+        if (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, victim.Id) || HouseholdCare.StaysHome(world, victim, now)) return; // de cama ou dependente não pega a estrada só
         if (age < rules.FleeAwayMinAgeYears || kids.Count > 0 || !world.CityRules.Enabled) return;
         if (!world.ActiveCities().Any(c => c.Id != victim.City)) return;
         Log(ctx, victim, aggressor, bond, UnionDissolution.Desert(world, ctx, victim).Id.Value, "outra-vila", -1);

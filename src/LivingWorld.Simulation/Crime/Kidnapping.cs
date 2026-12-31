@@ -278,12 +278,12 @@ internal static class Kidnapping
     private static long Negotiate(WorldState world, RansomTalksRules talks, KidnappingRules rules, Captivity held, Npc victim, Npc offender, int talked, long now, WorldRng rng)
     {
         if (talked > talks.DeadlineDays) return 0;
-        if (held.Broker == 0 && rng.NextDouble() < talks.BrokerPerDay && Broker(world, talks, victim, offender) is { } trusted) held.Broker = trusted.Id.Value;
-        double share = Math.Max(talks.AcceptShareMin, 1 - talks.ConcessionPerDay * talked * (held.Broker == 0 ? 1 : 2));
+        if (held.Broker is null && rng.NextDouble() < talks.BrokerPerDay && Broker(world, talks, victim, offender) is { } trusted) held.Broker = trusted.Id.Value;
+        double share = Math.Max(talks.AcceptShareMin, 1 - talks.ConcessionPerDay * talked * (held.Broker is null ? 1 : 2));
         long asked = Math.Max(1, (long)Math.Ceiling(held.Ransom * share));
         if (rng.NextDouble() >= rules.RansomPayPerDay) return 0;
         long paid = Pay(world, victim, offender, asked);
-        if (paid > 0 && held.Broker > 0 && world.FindNpc(new NpcId(held.Broker)) is { IsAlive: true } broker
+        if (paid > 0 && held.Broker is { } go && world.FindNpc(new NpcId(go)) is { IsAlive: true } broker
             && Math.Min(offender.Wallet.Amount, (long)(paid * talks.BrokerShare)) is var fee and > 0 && offender.TryDebitWallet(new Money(fee)).IsSuccess)
             broker.CreditWallet(new Money(fee));
         return paid;
@@ -399,6 +399,6 @@ internal static class Kidnapping
             known.Knowers.Add(new CaseKnower { Npc = held.Victim, Accused = held.Offender, Value = paid });
 
         ctx.LogEvent(WorldEventKind.KidnappingEnded, $"{held.Victim}|{held.Offender}|{outcome}|{days}|{paid}|{caseId}"
-            + (rules.RansomTalks is { Enabled: true } && held.Motive == "resgate" ? $"|{held.Ransom}|{(held.Broker == 0 ? -1 : held.Broker)}" : ""), Theft.SourceName);
+            + (rules.RansomTalks is { Enabled: true } && held.Motive == "resgate" ? $"|{held.Ransom}|{(held.Broker ?? -1)}" : ""), Theft.SourceName);
     }
 }
