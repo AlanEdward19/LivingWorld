@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -98,7 +99,7 @@ public static class HomeUndo
             if (Expired(world, list[i])) return null;
             if (list[i].By != npc.Id.Value) continue;
             if (list[i].Verb is { } verb && verb.StartsWith("cancel:", StringComparison.Ordinal) && (HomeFreight.Find(building, Int(verb[7..])) is not { Where: "shop" } order || order.ReadyAtMs > world.CurrentDate.TotalMilliseconds)) continue;
-            if (list[i].Verb is null && Overtaken(building.Edit, list, i)) continue;
+            if (list[i].Verb is null && Overtaken(building, building.Edit, list, i)) continue;
             return list[i];
         }
 
@@ -107,15 +108,16 @@ public static class HomeUndo
 
     /// <summary>A casa já não está como a obra <paramref name="at"/> a deixou: outra mudança mexeu no mesmo telhado, andar, parede, tinta, janela ou tipo de cômodo. Desfazê-la devolveria dinheiro por algo que não existe
     /// mais, ou apagaria a obra do outro.</summary>
-    private static bool Overtaken(HomeEdit edit, List<WorkUndo> list, int at)
+    private static bool Overtaken(Building building, HomeEdit edit, List<WorkUndo> list, int at)
     {
         var entry = list[at];
         if (entry.Roof is { } roof && (edit.Roof != roof.To || Later(e => e.Roof is not null))) return true;
-        if (entry.Storeys is { } storeys && (edit.Storeys != storeys.To || Later(e => e.Storeys is not null))) return true;
+        if (entry.Storeys is { } storeys && (edit.Storeys != storeys.To || Later(e => e.Storeys is not null) || storeys.To > storeys.From && Worked(edit, BuildingLayoutCache.BaseOf(building).Layout.Floors + storeys.To - 1))) return true;
         return Touched(edit.Edges, entry.Came?.Edges, entry.Gone?.Edges) || Touched(edit.Cells, entry.Came?.Cells, entry.Gone?.Cells) || Touched(edit.Paints, entry.Came?.Paints, entry.Gone?.Paints)
             || Touched(edit.Windows ?? [], entry.Came?.Windows, entry.Gone?.Windows) || Touched(edit.Kinds ?? [], entry.Came?.Kinds, entry.Gone?.Kinds);
 
         bool Later(Func<WorkUndo, bool> same) => list.Skip(at + 1).Any(same);
+        static bool Worked(HomeEdit now, int floor) => now.Edges.Exists(e => e.Floor == floor) || now.Paints.Exists(p => p.Floor == floor) || now.Windows?.Exists(w => w.Floor == floor) == true || now.Kinds?.Exists(k => k.Floor == floor) == true;
         static bool Touched<T>(List<T> now, IReadOnlyList<T>? came, IReadOnlyList<T>? gone) => came?.All(now.Contains) == false || gone?.Any(now.Contains) == true;
     }
 

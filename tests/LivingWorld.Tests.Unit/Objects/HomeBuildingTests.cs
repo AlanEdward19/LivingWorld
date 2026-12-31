@@ -26,13 +26,20 @@ public class HomeBuildingTests
         public long Coins => World.Npcs.Sum(n => n.Wallet.Amount) + World.Workplaces.Sum(w => w.Treasury.Amount);
     }
 
-    private static Play Start(ulong seed = 264, long money = 5000)
+    private static Play Start(ulong seed = 264, long money = 5000, bool familyBeds = false)
     {
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
         LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
         root["Seed"] = seed;
+        if (familyBeds) // a cama que a casa dá a cada morador, do catálogo padrão
+        {
+            var basic = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "default-objects.json")))!;
+            root["FamilyBeds"] = basic["FamilyBeds"]!.DeepClone();
+            root["Objects"] ??= new System.Text.Json.Nodes.JsonArray();
+            root["Objects"]!.AsArray().Add(basic["Objects"]!.AsArray().Single(o => o!["id"]!.ToString() == "straw-bed")!.DeepClone());
+        }
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(result.IsSuccess, result.Error);
         var world = result.Value.World;
@@ -261,6 +268,18 @@ public class HomeBuildingTests
         Assert.True(p.Do("undo").IsSuccess);
         Assert.Equal(2, p.Layout.Floors);
 
+        // Bia faz uma parede no andar de Alan: ele já não o desfaz por baixo dela
+        Assert.True(bia("undo").IsSuccess);
+        Assert.True(p.Do("storey:add").IsSuccess);
+        var up = p.Layout.FloorLayouts[1].Cells.Select(c => c.Cell).ToHashSet();
+        string wall = up.Where(c => up.Contains(new CellCoord(c.X + 1, c.Y))).Select(c => $"wall:{Ask(WallEdge.Between(c, new CellCoord(c.X + 1, c.Y)), 1)}").First(v => p.Check(v).IsSuccess);
+        Assert.True(bia(wall).IsSuccess);
+        Assert.Contains("não há o que desfazer", p.Do("undo").Error);
+        Assert.True(bia("undo").IsSuccess);
+        Assert.True(p.Do("undo").IsSuccess);
+        Assert.Equal(1, p.Layout.Floors);
+        Assert.True(bia("storey:add").IsSuccess);
+
         // Alan tira o andar de Bia: ela não recebe por um andar que não existe mais; se ele volta atrás, ela pode de novo
         Assert.True(p.Do("storey:drop").IsSuccess);
         Assert.Contains("não há o que desfazer", bia("undo").Error);
@@ -306,9 +325,11 @@ public class HomeBuildingTests
     [InlineData(19)]
     public void The_new_stair_never_ends_up_under_a_bed_of_the_family(ulong seed)
     {
-        var p = Start(seed);
+        var p = Start(seed, familyBeds: true);
         Assert.True(p.Do("storey:add").IsSuccess);
-        p.House.FamilyBeds = p.World.ObjectCatalog!.FamilyBedsFor(p.House)?.Max ?? 0; // a família cresceu tudo o que podia
+        int have = p.Studio.Needs.Single(n => n.Id == "sleep").Have;
+        p.House.FamilyBeds = p.World.ObjectCatalog!.FamilyBedsFor(p.House)!.Max; // a família cresceu tudo o que podia
+        Assert.True(p.Studio.Needs.Single(n => n.Id == "sleep").Have > have, "a cama que a casa dá também é lugar de dormir");
         Assert.DoesNotContain(p.House.Edit!.Stair!.Value, HomeFurniture.CellsOf(HomeFurniture.Of(p.House, p.World.ObjectCatalog!), p.World.ObjectCatalog!, 0));
         Assert.True(p.Check("roof:slate").IsSuccess, p.Check("roof:slate").Error);
     }

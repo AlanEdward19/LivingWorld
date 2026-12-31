@@ -127,7 +127,7 @@ public static class HomeBuilding
 
         var (layout, rooms) = BuildingRooms.With(job.Building, job.Draft, job.Catalog);
         long price = job.Build.Wall * changed.Count;
-        if (Connected(job, layout, rooms, floor)) return Finish(job, price, "a obra", $"Levantar {Stretch(changed.Count)}", $"{Stretch(changed.Count)}: parede levantada");
+        if (!Cuts(job, layout, rooms, floor)) return Finish(job, price, "a obra", $"Levantar {Stretch(changed.Count)}", $"{Stretch(changed.Count)}: parede levantada");
         foreach (var edge in changed) // a parede fecharia uma parte da casa: um dos trechos vira porta
         {
             Set(job.Draft, floor, edge, "door");
@@ -368,8 +368,12 @@ public static class HomeBuilding
 
     private static string? Trouble(Job job) => Trouble(job.World, job.Building, job.Catalog, job.Draft);
 
-    private static bool Connected(Job job, BuildingLayout layout, CachedRooms rooms, int floor) =>
-        HomeEditor.AllConnected(layout.FloorLayouts[floor], rooms.Floors[floor], HomeFurniture.CellsOf(HomeFurniture.Of(job.Building, job.Catalog), job.Catalog, floor));
+    /// <summary>A obra deixa sem caminho alguma parte do andar que hoje se alcança.</summary>
+    private static bool Cuts(Job job, BuildingLayout layout, CachedRooms rooms, int floor)
+    {
+        var taken = HomeFurniture.CellsOf(HomeFurniture.Of(job.Building, job.Catalog), job.Catalog, floor);
+        return HomeEditor.Unreached(layout.FloorLayouts[floor], rooms.Floors[floor], taken) is > 0 and var cut && cut > HomeEditor.Unreached(job.Layout.FloorLayouts[floor], job.Rooms.Floors[floor], taken);
+    }
 
     /// <summary>Por que a casa não pode ficar como em <paramref name="draft"/> (ou nulo): gente ou móvel sem chão, móvel atravessado ou sem acesso, ou parte da casa sem caminho até a porta.
     /// Só conta o que a obra estraga, não o que já estava assim.</summary>

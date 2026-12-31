@@ -293,7 +293,8 @@ public static class HomeCommands
         simulated.Edges.Add(new EdgeEdit(floor, edge.A.X, edge.A.Y, edge.B.X, edge.B.Y, result));
         var after = BuildingRooms.With(building, simulated, catalog).Rooms.Floors[floor]; // #1365: vale também no andar que o morador levantou
         var pieces = HomeFurniture.Of(building, catalog);
-        if (!HomeEditor.AllConnected(layout.FloorLayouts[floor], after, Occupied(building, catalog, pieces, floor))) return Refuse("deixaria parte da casa sem caminho até a porta");
+        var taken = Occupied(building, catalog, pieces, floor);
+        if (HomeEditor.Unreached(layout.FloorLayouts[floor], after, taken) is > 0 and var cut && cut > HomeEditor.Unreached(layout.FloorLayouts[floor], rooms.Floors[floor], taken)) return Refuse("deixaria parte da casa sem caminho até a porta");
         if (result == "wall" && HomeBuilding.Splits(pieces, catalog, floor, edge) is { } piece) return Refuse($"a parede atravessaria: {catalog.Find(piece)?.Name ?? piece}");
         if (Pay(world, npc, home, price, commit, "a obra") is { } refusal) return Refuse(refusal);
         if (!commit) return Ok(price, 0, op switch { "wall" => "Levantar parede", "open" => "Derrubar parede", "door" => "Abrir porta", _ => "Fechar porta" });
