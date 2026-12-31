@@ -101,7 +101,7 @@ public sealed class BuildWork
     public int WoodsX { get; set; } = -1;
     public int WoodsY { get; set; } = -1;
     public long CutStock { get; set; }
-    /// <summary>#205: horas já cortadas de uma unidade que ficou pela metade na mata: quem vai depois continua dela.</summary>
+    /// <summary>#205: milésimos já cortados de uma unidade que ficou pela metade na mata: quem vai depois continua dela, no ritmo dele.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public long CutBegun { get; set; }
     /// <summary>#205: alguém foi cortar sem ferramenta por não achar nenhuma: a encomenda está no livro de quem a faz.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool ToolShort { get; set; }

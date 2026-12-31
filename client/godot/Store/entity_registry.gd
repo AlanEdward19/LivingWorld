@@ -358,7 +358,7 @@ func work_kind_text(kind: String) -> String:
 		var name := building_type_name(kind.trim_prefix("predio-").to_int())
 		return name.to_lower() if name != "" else "prédio da cidade"
 	return {"casa": "casa", "oficina": "oficina", "reforma": "reforma", "poco": "poço", "chafariz": "chafariz", "calcamento": "calçamento", "ponte": "ponte", "desfeita": "obra desfeita",
-		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego"}.get(kind, kind.replace("-", " "))
+		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego", "vez": "a vez passou a outra obra"}.get(kind, kind.replace("-", " "))
 
 
 ## Motivo do evento (`involved.motive`, AD-183/186) em palavras; motivo novo que o cliente não conhece vai como veio.

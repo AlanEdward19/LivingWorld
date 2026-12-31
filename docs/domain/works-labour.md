@@ -25,9 +25,10 @@ Nos testes e relatórios, `LW_205=off` desliga todas, e `nofelling|noqueue|nofav
 | Corpo | capacidade de trabalho | massa muscular, saúde e força já do motor |
 
 - **Luz**: ninguém sai se não chega com luz e corta uma hora antes de voltar; quem corta larga a tempo da volta e a jornada dele começa mais cedo
-  pela ida, nunca antes do nascer do sol. O tronco pela metade fica na pilha e quem vem depois continua dele;
+  pela ida, nunca antes do nascer do sol. O tronco pela metade fica na pilha e quem vem depois continua dele, no próprio ritmo
+  (guarda-se a parte cortada, não as horas);
   quem passa uma semana sem voltar à mata cede a viagem a outro.
-- **Jogador**: `PlayerTasks` usa a mesma conta. A peça que ele leva (`BodyTask.ToolHome`) conta como em uso, e a que outro levou não serve a ele. Só essa
+- **Jogador**: `PlayerTasks` usa a mesma conta de tempo e de gasto; a luz não o impede, ele decide se corta no escuro. A peça que ele leva (`BodyTask.ToolHome`) conta como em uso, e a que outro levou não serve a ele. Só essa
   se gasta; se ela acaba na mão, o corte para. A oferta da mata diz o tempo e, sem ferramenta, o motivo e o tempo com uma (`cut`: `ms`, `tooledMs`,
   `noTool` = `none` ou `in-use`); a tarefa em curso diz `busy.untooled`.
 
@@ -41,7 +42,8 @@ a da AD-184.
 - Onde a obra virou ofício (#96), a habilidade do ofício e a prática são a mesma coisa: vale a maior das duas, uma vez, e é ela que faz o jornal subir.
 - A obra da vez na fila da cidade é a de maior nota: falta de moradia × 3, gente sem vaga × 2 (só quem poderia ser contratado: fora aposentado,
   dependente, acamado e preso), obra de todos 0,5, parte já paga × 1. A que está em
-  andamento só cede a vez a outra que passe dela por 0,5. A escolha é diária.
+  andamento só cede a vez a outra que passe dela por 0,5. A escolha é diária; a que perde a vez solta a turma, e o que vinha a caminho volta ao largo.
+  Só há fila onde o cenário tem `BuildingRecipes`: hoje nenhum mundo do menu tem, e a regra não age neles.
 
 ## O favor (#206, `WorkFavors.cs`)
 

@@ -36,7 +36,7 @@ public sealed class ConstructionSystem : ISimulationSystem
             // quem vem depois dele -- só o PRIMEIRO projeto ainda não totalmente pago recebe o
             // orçamento de recursos deste tick (mesmo teto de "um projeto por cidade por tick" de
             // sempre, só mudou qual projeto se qualifica).
-            LivingWorld.Simulation.Cities.Works.WorkQueue.Choose(world, city, ctx.CurrentTick); // #169: a vez sai do estado, não da chegada
+            LivingWorld.Simulation.Cities.Works.WorkQueue.Choose(world, ctx, city); // #169: a vez sai do estado, não da chegada
             var turn = world.StreetRules.Queue is null ? null : LivingWorld.Simulation.Cities.Works.WorkQueue.Current(world, city);
             foreach (var project in city.ConstructionQueue.ToList())
             {

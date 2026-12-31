@@ -87,18 +87,20 @@ internal static class WorkHaul
             if (npc is not { IsAlive: true } || !InWork(work, trip.Npc))
             {
                 if (npc is { IsAlive: true } && trip.Stage == 1) KeepLoad(world, npc, resource); // saiu da obra: a carga vai com ele
+                Felling.LeaveCut(world, work, trip);
                 work.Hauls.RemoveAt(i);
                 SiteWork.Touch(world);
                 continue;
             }
             if (trip.ToolX is not null)
             {
-                if (ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay) { work.Hauls.RemoveAt(i); continue; }
+                if (ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay) { Felling.LeaveCut(world, work, trip); work.Hauls.RemoveAt(i); continue; }
                 if (!Felling.Collect(world, ctx, city, work, trip, npc)) continue;
             }
             if (trip.Stage == 0 && !trip.Reached && npc.CurrentLocation != new CellCoord(trip.X, trip.Y)
                 && ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay)
             {
+                Felling.LeaveCut(world, work, trip);
                 work.Hauls.RemoveAt(i); // três dias sem chegar à fonte (não pôde ir): a viagem passa a outro
                 continue;
             }
@@ -106,7 +108,7 @@ internal static class WorkHaul
                 && ctx.CurrentTick - trip.Started > (world.Calendar.DaysPerWeek + 1L) * world.Calendar.HoursPerDay)
             {
                 // #205: uma semana sem cortar (não voltou à mata): outro vai, e continua o tronco dele
-                work.CutBegun = Math.Max(work.CutBegun, trip.GatherDone);
+                Felling.LeaveCut(world, work, trip);
                 work.Hauls.RemoveAt(i);
                 SiteWork.Touch(world);
                 continue;
@@ -154,14 +156,10 @@ internal static class WorkHaul
                         }
                     }
                     if (work.CutStock < trip.Units && (working || work.CutStock <= 0)) continue;
-                    if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
+                    if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc)) { Felling.LeaveCut(world, work, trip); work.Hauls.RemoveAt(i); continue; } // a pilha fica na mata para outro
+                    Felling.LeaveCut(world, work, trip); // o tronco pela metade espera quem vem depois
                     trip.Units = Math.Min(trip.Units, work.CutStock);
                     work.CutStock -= trip.Units;
-                    if (Felling.ToolOf(world) is not null) // o tronco pela metade espera quem vem depois
-                    {
-                        work.CutBegun = Math.Max(work.CutBegun, trip.GatherDone);
-                        trip.GatherDone = 0;
-                    }
                 }
                 long took = Take(world, ctx, city, work, trip, npc, resource);
                 if (took <= 0) { work.Hauls.RemoveAt(i); continue; } // a fonte secou ou quem paga não pode: outra viagem depois
@@ -216,7 +214,7 @@ internal static class WorkHaul
             if (!Felling.WorthLeaving(world, who.CurrentLocation, wood, new CellCoord(work.X, work.Y))) return; // #205: amanhã, com luz
             Felling.Equip(world, work, trip, who);
             trip.EarlyMinutes = Felling.EarlyMinutes(world, who, wood);
-            (trip.GatherDone, work.CutBegun) = (work.CutBegun, 0);
+            Felling.TakeUpCut(work, trip);
         }
         if (trip is null)
         {

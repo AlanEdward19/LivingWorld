@@ -348,7 +348,7 @@ public enum WorldEventKind
     /// (oferta = o termo SiteWork, ×100).</summary>
     SiteWorkJoined,
 
-    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, sem-pagamento).</summary>
+    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, vez, sem-pagamento).</summary>
     SiteWorkLeft,
 
     /// <summary>Obra de prédio aberta (AD-184): casa de família, oficina de quem empreende ou prédio da fila da cidade — payload:

@@ -72,9 +72,30 @@ internal static class Felling
     public static void Retime(WorldState world, BuildWork work, HaulTrip trip, Npc npc)
     {
         var tree = new CellCoord(trip.X, trip.Y);
-        long hours = WorkHaul.CutHours(world, new CellCoord(work.X, work.Y), tree, trip.Units);
+        long hours = WorkHaul.CutHours(world, new CellCoord(work.X, work.Y), tree, trip.Units), begun = BegunPm(trip);
         trip.GatherHours = Math.Max(1, (long)Math.Ceiling(hours * Factor(world, npc, tree, HasTool(trip))));
+        trip.GatherDone = HoursOf(trip, begun);
     }
+
+    // O corte começado é uma parte do tronco, não um número de horas: quem o continua com outra ferramenta, prática ou corpo acha o mesmo tronco.
+
+    private static long PerUnit(HaulTrip trip) => Math.Max(1, trip.GatherHours / Math.Max(1, trip.Units));
+
+    private static long BegunPm(HaulTrip trip) => Math.Clamp(trip.GatherDone * 1000 / PerUnit(trip), 0, 999);
+
+    /// <summary>As horas deste ritmo que já estão no tronco; sempre falta ao menos uma para a unidade sair.</summary>
+    private static long HoursOf(HaulTrip trip, long pm) => Math.Min(PerUnit(trip) - 1, (pm * PerUnit(trip) + 999) / 1000);
+
+    /// <summary>Quem larga a viagem deixa o tronco como está para quem vier depois.</summary>
+    public static void LeaveCut(WorldState world, BuildWork work, HaulTrip trip)
+    {
+        if (trip.GatherDone <= 0 || trip.Stage != 0 || ToolOf(world) is null) return;
+        work.CutBegun = Math.Max(work.CutBegun, BegunPm(trip));
+        trip.GatherDone = 0;
+    }
+
+    /// <summary>Quem chega à mata continua o tronco começado, no ritmo dele.</summary>
+    public static void TakeUpCut(BuildWork work, HaulTrip trip) => (trip.GatherDone, work.CutBegun) = (HoursOf(trip, work.CutBegun), 0);
 
     // ---------------------------------------------------------------- a luz
 
@@ -260,6 +281,7 @@ internal static class Felling
         long total = (at < 0 ? 0 : ledger[at][1]) + wear;
         bool worn = total >= WornOut;
         if (worn) total -= WornOut;
+        if (at < 0) ledger.RemoveAll(r => r[0] >= 0 && world.FindHousehold(new HouseholdId(r[0])) is null or { IsEmpty: true }); // a casa que acabou não gasta mais nada
         if (at < 0) { ledger.Add([key, total]); ledger.Sort((a, b) => a[0].CompareTo(b[0])); }
         else ledger[at][1] = total;
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));

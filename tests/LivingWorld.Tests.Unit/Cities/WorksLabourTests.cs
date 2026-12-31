@@ -239,8 +239,58 @@ public class WorksLabourTests
         Assert.Equal(0, home.Stock.GetValueOrDefault(Tool));
         var work = Work(world, home);
         long before = LivingWorld.Simulation.Economy.Production.ToolMechanic.OrderBook(world, home.City, Tool.Id);
-        work.ToolShort = true;
+        var npc = AdultOf(world, home);
+        world.RemoveRelationshipsOf(npc.Id);
+        npc.Fire();
+        Felling.Equip(world, work, new HaulTrip { Npc = npc.Id.Value, Source = "natureza", Units = 2, X = 0, Y = 0 }, npc); // procurou e não achou
+        Assert.True(work.ToolShort);
         Assert.Equal(before + 1, LivingWorld.Simulation.Economy.Production.ToolMechanic.OrderBook(world, home.City, Tool.Id));
+    }
+
+    /// <summary>O tronco começado é o mesmo para quem o continua: com outra ferramenta muda o que falta em horas, não o que já está cortado.</summary>
+    [Fact]
+    public void A_half_cut_log_is_the_same_log_for_whoever_goes_on_with_another_tool()
+    {
+        var (world, clock, _) = Village();
+        clock.Run(world, 24);
+        StripTools(world);
+        var home = Homes(world)[0];
+        var npc = AdultOf(world, home);
+        world.RemoveRelationshipsOf(npc.Id);
+        npc.Fire();
+        var work = Work(world, home);
+        var tree = TreeNear(world, home.Location);
+        HaulTrip Trip() => new() { Npc = npc.Id.Value, Source = "natureza", Units = 2, X = tree.X, Y = tree.Y };
+        long PerUnit(HaulTrip t) => t.GatherHours / t.Units;
+
+        var bare = Trip();
+        Felling.Equip(world, work, bare, npc);
+        long slow = PerUnit(bare);
+        bare.GatherDone = slow * 3 / 4;
+        Felling.LeaveCut(world, work, bare);
+        Assert.InRange(work.CutBegun, 700, 750);
+        home.Deposit(Tool, 1);
+        var tooled = Trip();
+        Felling.Equip(world, work, tooled, npc);
+        Felling.TakeUpCut(work, tooled);
+        long quick = PerUnit(tooled);
+        Assert.True(quick * 3 < slow, $"{quick} {slow}");
+        Assert.InRange(tooled.GatherDone, quick * 7 / 10, quick - 1); // três quartos do tronco, e nunca uma unidade inteira de graça
+        Assert.Equal(0, work.CutBegun);
+
+        long before = tooled.GatherDone; // a ferramenta acaba no meio: o que está cortado continua cortado
+        home.Withdraw(Tool, 1);
+        Felling.Equip(world, work, tooled, npc);
+        Assert.InRange(tooled.GatherDone * 1000 / PerUnit(tooled), before * 1000 / quick - 5, before * 1000 / quick + 30);
+
+        for (long perUnit = 1; perUnit <= 60; perUnit++) // quem larga e volta no mesmo ritmo não ganha nem perde uma hora
+            for (long done = 0; done < perUnit; done++)
+            {
+                var trip = new HaulTrip { Units = 1, GatherHours = perUnit, GatherDone = done };
+                Felling.LeaveCut(world, work, trip);
+                Felling.TakeUpCut(work, trip);
+                Assert.Equal(done, trip.GatherDone);
+            }
     }
 
     // ---------------------------------------------------------------- o favor
@@ -375,6 +425,36 @@ public class WorksLabourTests
         Assert.True(S(shop, new(0, 0.4)) > S(house, new(0, 0.4)));
         Assert.True(S(hall, new(0, 0)) > S(house, new(0, 0))); // sem aperto, a obra de todos
         Assert.True(S(house, new(0.1, 0.1), paid: 20) > S(house, new(0.1, 0.1))); // a já paga passa à frente
+    }
+
+    /// <summary>Duas obras na fila: a vez vai à que mais falta faz, e a que a perde solta a turma e o que vinha a caminho.</summary>
+    [Fact]
+    public void The_turn_goes_to_the_house_when_people_have_no_place_and_the_other_lets_its_crew_and_loads_go()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
+        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "test-civilization.json"))).Value;
+        var sink = new Sink();
+        var city = world.ActiveCities().First();
+        var recipes = world.CityCatalog.BuildingRecipes;
+        LivingWorld.Domain.Cities.Buildings.ConstructionProject Project(int type) => new(city.Id, type, new Dictionary<ResourceType, long>(), recipes[type].TicksToBuild);
+        var house = Project(recipes.Where(r => r.Value.HousingCapacityProvided > 0).Min(r => r.Key));
+        var hall = Project(recipes.Where(r => r.Value.HousingCapacityProvided == 0).Min(r => r.Key));
+        (hall.Current, hall.WorkId) = (true, 77);
+        foreach (var queued in city.ConstructionQueue.ToList()) city.RemoveConstructionProject(queued);
+        city.EnqueueConstruction(hall);
+        city.EnqueueConstruction(house);
+        var carrier = AdultOf(world, Homes(world)[0]);
+        hall.Crew.Add(carrier.Id.Value);
+        hall.Hauls = [new() { Npc = carrier.Id.Value }];
+        foreach (var b in world.BuildingsIn(city.Id).ToList()) world.RemoveBuilding(b);
+        Assert.Equal(1, WorkQueue.Need.Of(world, city).Housing); // ninguém tem casa
+        WorkQueue.Choose(world, Ctx(world, sink), city);
+        Assert.Same(house, WorkQueue.Current(world, city));
+        Assert.Same(house, WorkQueue.ForLabour(world, city));
+        Assert.Empty(hall.Crew);
+        Assert.Null(hall.Hauls);
+        Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.SiteWorkLeft && e.Payload == $"{carrier.Id.Value}|77|vez");
     }
 
     [Fact]

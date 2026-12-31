@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Works;
 
@@ -26,8 +27,8 @@ internal static class WorkQueue
         return first;
     }
 
-    /// <summary>A escolha do dia; a que perde a vez solta a turma (o canteiro e o material ficam).</summary>
-    public static void Choose(WorldState world, City city, long now)
+    /// <summary>A escolha do dia; a que perde a vez solta a turma, e o que vinha a caminho volta ao largo (o canteiro e o material no lote ficam).</summary>
+    public static void Choose(WorldState world, TickContext ctx, City city)
     {
         if (world.StreetRules.Queue is not { } rules || !world.StreetsOn) return;
         ConstructionProject? best = null, held = null;
@@ -48,13 +49,21 @@ internal static class WorkQueue
         if (held is not null)
         {
             held.Current = false;
+            foreach (long npc in held.Crew)
+                ctx.LogEvent(LivingWorld.Domain.History.WorldEventKind.SiteWorkLeft, $"{npc}|{held.WorkId ?? -1}|vez", sourceSystem: Streets.SiteWork.SourceSystem);
+            QueueHaul.Release(world, city, held);
             held.Crew.Clear();
             Streets.SiteWork.Touch(world);
         }
         best.Current = true;
-        if (best.LastProgressTick is not null) best.LastProgressTick = now; // esperou a vez: não estava abandonada
+        if (best.LastProgressTick is not null) best.LastProgressTick = ctx.CurrentTick; // esperou a vez: não estava abandonada
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Cities));
     }
+
+    /// <summary>A obra em que rende um dia de trabalho dado à cidade: a da vez.</summary>
+    public static ConstructionProject? ForLabour(WorldState world, City city) => world.StreetRules.Queue is null
+        ? city.ConstructionQueue.Count > 0 ? city.ConstructionQueue[0] : null
+        : Current(world, city);
 
     internal readonly record struct Need(double Housing, double Jobs)
     {

@@ -510,8 +510,8 @@ public static class SiteWork
     }
 
     /// <summary>Sem braço bastante: a oferta sobe <see cref="StreetRules.OfferRaisePm"/> por semana, até o teto e até o que quem
-    /// encomenda pode pagar pelas horas que faltam. O calçamento não sobe: ele só abriu porque o tempo poupado paga a obra no jornal
-    /// do dia (<see cref="PavingDecision"/>); pagar o triplo tirava o ferreiro da forja para assentar cascalho e a metrópole ficava
+    /// encomenda pode pagar pelas horas que faltam. O calçamento só sobe até o que o tempo poupado paga (#244, <c>WorthPm</c>;
+    /// <see cref="PavingDecision"/>), e sem essa conta não sobe: pagar o triplo tirava o ferreiro da forja para assentar cascalho e a metrópole ficava
     /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores). O poço (#194) abre pela mesma conta, então também não sobe.</summary>
     private static void Raise(WorldState world, TickContext ctx, WorkSite site)
     {

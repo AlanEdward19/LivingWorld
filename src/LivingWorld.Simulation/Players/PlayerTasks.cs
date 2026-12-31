@@ -157,7 +157,7 @@ public static class PlayerTasks
             world.RecordResourceProduced(resource, 1);
             if (Felling.ToolOf(world) is null) continue;
             double hours = task.PerUnitMs / (double)WorldMillis.PerHour; // #205: quem corta aprende e gasta a ferramenta, como o NPC
-            Felling.Practice(world, npc, hours);
+            if (!firewood) Felling.Practice(world, npc, hours); // catar lenha não ensina a obra a ninguém
             if (task.ToolHome is { } home && Felling.Wear(world, home, -1, hours)) { done++; ended = true; break; } // acabou na mão: o ritmo era o dela, e o corte para
         }
         if (ended || done >= task.Units)
