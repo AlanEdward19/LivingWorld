@@ -628,6 +628,8 @@ func _process(delta: float) -> void:
 	if store != null:
 		cars.step(store.cars, npcs.clock.tick, delta) # antes das pessoas: quem dirige já está no banco ao posar
 	npcs.advance(delta, view_center, view_radius, far_zoom, bubble_zoom)
+	if store != null:
+		cars.carry(delta) # #1369: o carro erguido vai no corpo de agora
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)
 	started = Time.get_ticks_usec()

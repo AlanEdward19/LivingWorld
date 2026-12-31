@@ -14,7 +14,7 @@
         {
           "Id": "corpo-de-outro-sol",
           "Source": "sangue do poente",
-          "Effects": ["body.native:4:0.5", "combat.resist:all:55", "combat.resist:impact:98", "attribute.reaction-speed:1.5"],
+          "Effects": ["body.native:4:0.5", "combat.resist:all:55", "combat.resist:impact:98", "attribute.reaction-speed:1.5", "attribute.lift:8"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],

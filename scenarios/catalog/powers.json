@@ -125,6 +125,7 @@
       {"Effect": "multiverse.jump", "Type": "tempo", "Icon": "clock", "Find": ["tempo", "viajar", "passado", "futuro"]},
       {"Effect": "multiverse.cross", "Type": "tempo", "Icon": "portal", "Find": ["universo", "mundo", "atravessar", "portal"]},
       {"Effect": "time.scale", "Type": "tempo", "Icon": "clock", "Find": ["tempo", "parar", "lento", "devagar"]},
+      {"Effect": "attribute.lift", "Type": "corpo", "Icon": "strength", "Find": ["força", "peso", "erguer", "carro", "levantar"]},
       {"Effect": "attribute.strength", "Type": "corpo", "Icon": "strength", "Find": ["força", "forte", "bater", "erguer"]},
       {"Effect": "attribute.reaction-speed", "Type": "corpo", "Icon": "strength", "Find": ["reflexo", "ágil", "rápido"]},
       {"Effect": "body.native", "Type": "corpo", "Icon": "strength", "Find": ["força", "forte", "gravidade"]}
@@ -151,6 +152,7 @@
       "attribute.fertility": "fertilidade ×{0}",
       "illness.ease": "alivia a doença",
       "time.scale": "",
+      "attribute.lift": "ergue ×{0} do peso",
       "attribute.strength": "força ×{0}",
       "attribute.reaction-speed": "reflexos ×{0}",
       "attribute.perception": "sentidos ×{0}",

@@ -87,6 +87,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Filmes de abertura do mundo e do herói, por dado (#1369) | [films.md](domain/films.md) |
 | Rodovias, avenidas, placas e plantações por dado (#1369) | [drawn-roads.md](domain/drawn-roads.md) |
 | Prédios mobiliados, postos de trabalho e elevador por dado (#1369) | [furnished-places.md](domain/furnished-places.md) |
+| Erguer, levar e arremessar um carro (#1369) | [lifting-cars.md](domain/lifting-cars.md) |
 
 ## Decisões de arquitetura
 Uma decisão por arquivo em [adr/](adr/). Nova dependência ou escolha estrutural → novo ADR.

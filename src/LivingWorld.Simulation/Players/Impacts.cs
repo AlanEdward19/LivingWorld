@@ -358,7 +358,11 @@ public static class Impacts
             double damage = t.Harm * MassKg(world, npc) / 70;
             StructureDamage.Strike(world, ctx, t.Defended ? null : by, building, damage);
         }
-        if (t.How >= ThrownHow.Fall) LiftedPeople.PutDown(world, npc, ctx); // #1361: quem ele levava nos braços cai deles
+        if (t.How >= ThrownHow.Fall)
+        {
+            LiftedPeople.PutDown(world, npc, ctx); // #1361: quem ele levava nos braços cai deles
+            CarLift.Drop(world, ctx, npc); // #1369
+        }
         foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
         if (t is { Harm: > 0, Unseen: true, By: { } hidden, News: { } fact }) SnareNews.Fell(world, ctx, npc, hidden, fact, t.Harm); // #1361: se um dia lhe contarem quem foi
@@ -510,6 +514,7 @@ public sealed class ImpactSystem : ISimulationSystem
 
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
+        if (evt.Payload?.StartsWith(CarLift.BeatEvent, StringComparison.Ordinal) == true) { CarLift.Beat(world, ctx, evt.Payload); return; } // #1369
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long started)
             || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
         if (kind == HighSpeed.TripEvent && rest is [var what]) HighSpeed.OnTrip(world, ctx, npc, started, what); // #1361

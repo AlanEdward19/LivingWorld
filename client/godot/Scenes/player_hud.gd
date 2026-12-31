@@ -2963,7 +2963,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "car"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
@@ -3206,6 +3206,11 @@ func interact(entry: Dictionary) -> void:
 	if busy.active() and String(entry.get("verb", "")).begins_with("use:"):
 		entry = entry.duplicate()
 		entry["verb"] = "queue:" + String(entry.verb).substr(4) # o corpo está ocupado: a ação entra na fila
+	if String(entry.kind) == "car" and String(entry.verb) == "throw" and aim_look.is_valid(): # #1369: arremessa para onde se olha
+		var way: Vector2 = aim_look.call()
+		if way.length() > 0.001:
+			entry = entry.duplicate()
+			entry["resource"] = posmod(roundi(rad_to_deg(atan2(way.x, -way.y))), 360)
 	close_menu()
 	_busy = true
 	var started := Time.get_ticks_usec()

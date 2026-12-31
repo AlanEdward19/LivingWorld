@@ -39,7 +39,7 @@ public static class HomeFreight
         Touched(world, building);
     }
 
-    private static void Touched(WorldState world, Building building)
+    internal static void Touched(WorldState world, Building building)
     {
         building.Edit!.Touch();
         world.TouchBuildings();
@@ -167,7 +167,7 @@ public static class HomeFreight
     /// <summary>Onde o carro da casa está: parado onde alguém o deixou, ou no lugar de partida, em frente à porta.</summary>
     public static CellCoord CarCell(WorldState world, Building building) =>
         building.Edit?.Trip is { } trip ? DailyCar.Spot(trip, world.CurrentDate.TotalMilliseconds) ?? trip.Route[^1] // #296: na rua, no destino ou onde deixou o mapa
-        : building.Edit?.Car is { } car ? new CellCoord(car.X, car.Y) : FrontOf(world, building)?.Park ?? building.Position ?? default;
+        : building.Edit?.Car is { } car ? CarLift.CellOf(world, car) : FrontOf(world, building)?.Park ?? building.Position ?? default;
 
     public static HomeVehicle? VehicleOf(HomeHaul haul) => haul.Fleet.Count > 0 ? haul.Vehicle(haul.Fleet[0]) : null;
 

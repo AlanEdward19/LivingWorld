@@ -568,6 +568,12 @@ func gesture(a) -> void:
 const LAP: Array[Vector3] = [Vector3(-0.17, 0.57, 0.31), Vector3(0.17, 0.63, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
 
 
+## #1369: as duas mãos espalmadas para o alto, por baixo do que se ergue.
+func raise() -> void:
+	for i in 2:
+		_aim(i, Vector3((-1 if i == 0 else 1) * 0.24, 1.62, 0.04), 1.0)
+
+
 func cradle() -> void:
 	for i in 2:
 		_aim(i, LAP[i], 1.0)

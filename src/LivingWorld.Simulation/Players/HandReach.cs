@@ -14,7 +14,7 @@ internal static class HandReach
 {
     /// <summary>O que se responde de onde se está, sem tocar em nada do lugar: a vontade, a corte, o ritual, a proposta e o que já vai nas mãos.</summary>
     private static bool AtHand(string kind) => kind is PlayerInteractions.WillKind or PlayerCustody.Kind or PlayerRite.Kind or LifeOffers.Kind
-        or PlayerInteractions.CrossingKind or PlayerInteractions.RiftKind;
+        or PlayerInteractions.CrossingKind or PlayerInteractions.RiftKind or CarLift.Kind;
 
     /// <summary>O que pede os pés no chão: a porta e a escada são um passo; o móvel e a árvore, o corpo parado diante deles.</summary>
     private static bool NeedsFeet(string kind) => kind is "door" or "stairs" or "elevator" or "object" or "nature" or PlayerFirewood.Kind;

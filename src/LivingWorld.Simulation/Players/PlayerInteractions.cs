@@ -17,7 +17,7 @@ public sealed record InteractionResource(int ResourceId, long Quantity, long Pri
 
 /// <summary>O que o corpo conduzido alcança agora e o que pode fazer ali (AD-197d). <c>Kind</c>: <c>door</c> (prédio: enter, exit),
 /// <c>stock</c> (casa: take, deposit), <c>stall</c> (oficina com preço: buy, sell), <c>bed</c> (casa: sleep), <c>person</c> (pessoa:
-/// talk, strike, abandon), <c>house</c> (a própria casa: sell), <c>nature</c> (mata ao alcance: gather, #239). O cliente mostra só isto.
+/// talk, strike, abandon), <c>house</c> (a própria casa: sell), <c>nature</c> (mata ao alcance: gather, #239), <c>elevator</c> (ride, com um recurso por andar, #1369), <c>car</c> (carro parado, para quem tem força: #1369). O cliente mostra só isto.
 /// <c>ReachCells</c> (só fonte e mata, #237): o alcance, em células, da posição fina à borda da célula da oferta; com ele o cliente
 /// tira a dica assim que o corpo sai do alcance, sem esperar a próxima leitura.</summary>
 public sealed record InteractionOffer(
@@ -164,6 +164,7 @@ public static partial class PlayerInteractions
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
+        CarLift.Offers(world, npc, at, inside, offers); // #1369
         PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
         if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
             offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
@@ -231,6 +232,7 @@ public static partial class PlayerInteractions
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
             ("elevator", _) => Ride(world, npc, offer, resourceId),
+            (CarLift.Kind, _) => CarLift.Apply(world, ctx, npc, id, verb, resourceId) is { IsSuccess: false } heavy ? Fail(heavy.Error!) : Done(offer, verb, 0, 0),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),

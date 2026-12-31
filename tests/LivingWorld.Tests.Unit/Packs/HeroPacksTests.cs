@@ -652,9 +652,12 @@ public class HeroPacksTests
         var service = new PlayerService(scene.Sink);
         scene.Reset(3);
         Sky(scene, -5, 0);
+        var way = new[] { (X: 1, Y: 0), (X: -1, Y: 0), (X: 0, Y: 1), (X: 0, Y: -1) }.First(w => Enumerable.Range(1, 25).All(n => // corre para onde não há parede nem carro
+            new CellCoord(scene.Start.X + w.X * n, scene.Start.Y + w.Y * n) is var cell && PlayerGround.Walkable(world, cell) && PlayerGround.At(world, cell) is null
+            && !LivingWorld.Simulation.Objects.ParkedCars.Of(world, scene.Hero).At(cell)));
         for (int i = 0; i < 10; i++)
         {
-            Assert.True(service.Walk(world, "alan", 1000, 0, run: true).IsSuccess);
+            Assert.True(service.Walk(world, "alan", way.X * 1000, way.Y * 1000, run: true).IsSuccess);
             scene.Fast(Fine);
         }
         scene.Hero.SetBuiltinNeedAtMs("hunger", 12, world.CurrentDate.TotalMilliseconds);
@@ -929,6 +932,7 @@ public class HeroPacksTests
         double number = parts[0] == "movement.trail" ? 0 : double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture); // #1361: a aparência não é número; o resto tem de ser
         bool acts = parts[0] switch
         {
+            "attribute.lift" => AttributeMechanic.LiftMultiplier(world, hero) >= number - 1e-6 && CarLift.MostKg(world, hero) > hero.MuscleMass * number,
             "attribute.strength" => AttributeMechanic.StrengthMultiplier(world, hero) >= number - 1e-6,
             "attribute.reaction-speed" => AttributeMechanic.ReactionSpeedMultiplier(world, hero) >= number - 1e-6,
             "attribute.perception" => AttributeMechanic.PerceptionRadius(world, hero) >= number,

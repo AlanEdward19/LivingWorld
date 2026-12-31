@@ -2525,6 +2525,7 @@ const DEFENSE_TIME := {"dodge": 0.38, "block": 0.32, "hurt": 0.4, "recoil": 0.3}
 var _defense := ""
 var _defense_from := -1.0
 var carrier: Node3D = null ## #869: quem leva este corpo no colo agora (o motor diz): a posição e o rumo são os dele
+var raising := false ## #1369: tem um carro erguido sobre a cabeça: os braços para o alto
 var carrying := false ## #869: leva alguém no colo: os braços à frente, também andando
 const LAP_UP := 0.42 ## unidades do boneco adulto: o quanto os pés de quem vai no colo ficam acima do chão
 var on_back := false ## #869: a segunda criança vai às costas, não no mesmo lugar da primeira
@@ -2998,6 +2999,12 @@ func _animate(dt: float) -> void:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
+	if raising: # #1369
+		if rig_on:
+			_rig.raise()
+		else:
+			for i in 2:
+				_arms[i].rotation.x = -PI + 0.1
 	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
 		for i in 2:
 			_arms[i].rotation.x = -1.15

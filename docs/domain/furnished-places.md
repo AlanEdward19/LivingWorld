@@ -36,7 +36,7 @@ centro da pegada, `color`, `turn` em graus, `symmetry` (`x`, `z`, `xz`) e `mater
 
 ## Elevador
 - `Rooms.elevatorFrom: 3`: todo prédio com três andares ou mais tem um, na célula da escada. Sem o campo, só escada.
-- Perto dele aparece «Elevador ▸», com os andares. Vai direto ao andar escolhido, na hora, como a escada; se há
+- Na cabine ou ao lado dela aparece «Elevador ▸», com os andares. Vai direto ao andar escolhido, na hora, como a escada; se há
   alguém parado na cabine daquele andar, espera-se. A escolha é do jogador: os moradores seguem mudando de andar pela rotina deles.
 - O interior chega ao cliente com `elevator`; a cabine, as portas e o visor do andar são desenho.
 

@@ -99,8 +99,9 @@ public sealed record HomeHeft(double Kg, double Liters);
 public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, double HelperFactor = 2.0, double LiftKg = 0);
 
 /// <summary>Veículo em dado: o porta-malas (<c>TrunkKg</c>, <c>TrunkLiters</c>), a velocidade (m/s) e a cor com que o cliente o desenha. #276: <c>SizeM</c> [comprimento, largura, altura] em metros e
-/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê.</summary>
-public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
+/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê. #1369: <c>MassKg</c>, quanto pesa para quem o ergue; nulo = pela pegada.</summary>
+public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? MassKg = null);
 
 /// <summary>A entrega pela loja: <c>Fee</c> fixa mais <c>PerKg</c> por quilo; sai no horário da própria loja (#281: <c>Careers.places</c> do tipo de local dela, não mais um horário único), <c>PrepMin</c> depois do pedido; o entregador anda a <c>Mps</c> (m/s) carregando.</summary>
 public sealed record HomeDelivery(long Fee, long PerKg, int PrepMin, double Mps);
