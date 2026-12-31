@@ -159,6 +159,7 @@ builder.Services.AddSingleton(chronicles);
 // motivo documentado em WorldHost/Program.cs:71-74).
 builder.Services.AddSingleton<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-170: nomes do período, uma vez por período
 builder.Services.AddSingleton<TickLoopService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("LongRun").Get<LongRunOptions>() ?? new LongRunOptions()); // #1466
 // Heartbeat das fontes de observação no relógio do sistema; o teste troca por um relógio manual (sem espera de parede).
 builder.Services.AddSingleton(sp => new ObservationHeartbeat(
     TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
@@ -225,7 +226,7 @@ app.MapGet("/", () => "Hello World!");
 // Calendário do cenário: o cliente não assume mais dia de 24 h nem mês de 30 dias (godot-server-deltas, contrato congelado).
 // Identidade do mundo em andamento: o cliente descobre o período (nomes de catálogo) e os rótulos dos eixos de tecnologia sem
 // depender de ter criado o mundo nesta sessão (ADR-0027). `periodId` vazio = mundo criado sem informar o período.
-app.MapGet("/world/info", () =>
+app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameResolver resolver) =>
 {
     var world = worldHost.Current;
     return Results.Ok(new
@@ -233,7 +234,7 @@ app.MapGet("/world/info", () =>
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
-        names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
+        names = resolver.OwnNames(world), // #732: os nomes que o cenário deste mundo soma aos do período, e o da habilidade de obra (#205); nulo sem diferença
         technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new

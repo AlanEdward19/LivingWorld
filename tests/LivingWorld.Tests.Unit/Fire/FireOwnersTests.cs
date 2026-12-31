@@ -80,7 +80,8 @@ public sealed class FireOwnersTests
         Deeds.Transfer(world, ctx, title, HomeTitle.Commune, "venda", 0);
         var work = Burn(world, clock, ctx, house);
         world.FindActiveCity(house.City)!.CreditTreasury(new Money(200_000));
-        for (int d = 0; d < 360 && house.UnderWork is not null; d++) clock.Run(world, Day);
+        // #205: dois anos, e não um: com ferramenta e a mata longe (duas árvores perto da vila) a obra vai a 420 dias; sem essa regra, 225
+        for (int d = 0; d < 720 && house.UnderWork is not null; d++) clock.Run(world, Day);
         Assert.Null(house.UnderWork);
         Assert.Equal(BuildWork.CityPays, work.Household);
         Assert.Equal(0, world.Fire!.DamageOf(house.Id.Value));

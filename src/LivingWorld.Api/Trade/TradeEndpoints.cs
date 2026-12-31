@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Hosting;
 
@@ -32,6 +33,7 @@ public static class TradeEndpoints
                 .ToArray();
             return Results.Ok(new WorkplaceTrades(id, from, to, days));
         })
+        .WithStillWorld()
         .Produces<WorkplaceTrades>(StatusCodes.Status200OK)
         .Produces<string>(StatusCodes.Status400BadRequest)
         .Produces<string>(StatusCodes.Status404NotFound);

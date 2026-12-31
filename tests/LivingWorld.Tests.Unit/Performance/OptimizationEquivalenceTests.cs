@@ -49,7 +49,7 @@ public class OptimizationEquivalenceTests
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
     // #1338 (#189, #167, #210, #674, #684): canônico e volátil regravados de propósito: a vila padrão ganha lenha, roupa de inverno, caça, celeiro que decide, fogo e quintal
     // cercado; sem as regras os hashes são os de antes (o teste das regras da Economia, logo abaixo, desliga todas)
-    [InlineData(1UL, "af89583caedc9e8230785cc51727be23d25a8403ba9fd66aaf49948d3e95ba21", "3d5d21d46d590cd8d802bc3765b518dc9361df1b603ceb0b48b589adec823207")]
+    [InlineData(1UL, "5c17d66d6fe1c47906d482e45bcd4f332d761b7e2966732bd03b5216722f56a6", "7103a505d0cb706f4a64f79bae180d71a4ca3258b69565a94058d44a9de285c1")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
@@ -57,7 +57,7 @@ public class OptimizationEquivalenceTests
     // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
     // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "f99e85155ea6f453223ab17a1998b91d651bbc87708cb6c98d30a38d09cd4c30", "bbe7c977d350f55600513d6570d85f765f8d320663bcfdc5ecb9b0ac68410a5a")]
+    [InlineData(2UL, "19632f69b61c571c82b9c50ef51dadbec88c3ad6cc19d0e028146fff9db5c607", "8a6ab173e970a20d7871442ce63fb1e2017a49cf2c26254eee6969572188020c")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -99,7 +99,7 @@ public class OptimizationEquivalenceTests
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
             needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
         clock.Run(world, 90 * 24);
         LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);

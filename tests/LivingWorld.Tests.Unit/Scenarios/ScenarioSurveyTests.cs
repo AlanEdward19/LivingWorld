@@ -15,12 +15,7 @@ public sealed class ScenarioSurveyTests
     private static readonly string Root = FindRoot();
     private static readonly string Doc = File.ReadAllText(Path.Combine(Root, "docs", "domain", "scenario-rules.md"));
 
-    private static string FindRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        return dir!.FullName;
-    }
+    private static string FindRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     private static string Payload(string scenario)
     {

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Cognition.Aspirations;
+using LivingWorld.Simulation.Observation;
 using LivingWorld.Tests.Shared.Cognition;
 using LivingWorld.Tests.Shared.Statistics;
 
@@ -126,8 +127,8 @@ public class AspirationPairsTests
                 $"{First + i} vidas {Lives(p.Off):F4} {Lives(p.On):F4} ficou {Lives(p.Off, false):F4} {Lives(p.On, false):F4} partiram {Left(p.Off)} {Left(p.On)} vivos {p.Off.World.AliveNpcIndex.Alive.Count} {p.On.World.AliveNpcIndex.Alive.Count}")));
         RisesOnAverage([.. pairs.Select(p => (Lives(p.Off), Lives(p.On)))]);
 
-        int starvedOff = pairs.Sum(p => p.Off.Count(WorldEventKind.Starvation) + p.Off.Count(WorldEventKind.Dehydration));
-        int starvedOn = pairs.Sum(p => p.On.Count(WorldEventKind.Starvation) + p.On.Count(WorldEventKind.Dehydration));
+        // só gente: o bicho que morre de fome ou de sede escreve o mesmo tipo de evento
+        int starvedOff = pairs.Sum(p => Starved(p.Off)), starvedOn = pairs.Sum(p => Starved(p.On));
         Assert.True(starvedOn <= starvedOff, $"mortes de fome e sede: {starvedOff} sem, {starvedOn} com");
 
         var missed = pairs.Select(p =>
@@ -141,6 +142,9 @@ public class AspirationPairsTests
     /// <summary>A trajetória de quem viveu até o fim: ofício, cidade e estado civil. Quem partiu conta, nos dois braços, com "fora" por cidade: ir embora também é onde a vida deu.</summary>
     private static double Lives(AspirationProbe p, bool withGone = true) => Entropy(p.World.Npcs.Where(n => (n.IsAlive || withGone && n.Emigrated) && n.AgeYears(p.World.CurrentDate) >= 16)
         .Select(n => (n.Profession.Id, n.Emigrated ? default : n.City, n.Spouse is not null)));
+
+    private static int Starved(AspirationProbe p) =>
+        p.Events.Count(e => e.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration && e.SourceSystem == YearEventTally.DeathSource);
 
     private static int Left(AspirationProbe p) => p.World.Npcs.Count(n => n.Emigrated);
 }

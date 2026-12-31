@@ -263,8 +263,8 @@ internal static class CourtCustody
                 world.RecordTreasury(city.Id, now, revenue: 0, spending: day);
             }
             debt.Coin -= day;
-            if (world.StreetsOn && world.StreetRules.BuildNeedsCrew && city.ConstructionQueue is { Count: > 0 } queue)
-                queue[0].HoursBanked += Math.Max(0, Math.Min(world.StreetRules.CrewHoursPerDay, queue[0].TicksRemaining + queue[0].HaulHoursLeft - queue[0].HoursBanked));
+            if (world.StreetsOn && world.StreetRules.BuildNeedsCrew && LivingWorld.Simulation.Cities.Works.WorkQueue.ForLabour(world, city) is { } turn)
+                turn.HoursBanked += Math.Max(0, Math.Min(world.StreetRules.CrewHoursPerDay, turn.TicksRemaining + turn.HaulHoursLeft - turn.HoursBanked));
         }
     }
 

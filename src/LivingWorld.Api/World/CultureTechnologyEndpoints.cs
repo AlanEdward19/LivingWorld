@@ -13,6 +13,6 @@ public static class CultureTechnologyEndpoints
         {
             var result = CultureTechnologyQuery.Of(host.Current, new CultureId(id), LivingWorld.Api.Realtime.WireMillis.HoursFrom(fromMs ?? 0));
             return result.IsSuccess ? Results.Ok(result.Value) : Results.NotFound();
-        });
+        }).WithStillWorld();
     }
 }

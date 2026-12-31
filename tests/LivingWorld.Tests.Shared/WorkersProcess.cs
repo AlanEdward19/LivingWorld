@@ -9,8 +9,8 @@ public static class WorkersProcess
 {
     private static readonly Lazy<string> WorkersDll = new(FindWorkersDll);
 
-    /// <summary>Executa <c>dotnet LivingWorld.Workers.dll &lt;arguments&gt;</c> e devolve o stdout aparado.</summary>
-    public static string RunDigest(string arguments)
+    /// <summary>Executa <c>dotnet LivingWorld.Workers.dll &lt;arguments&gt;</c> e devolve o stdout aparado. <paramref name="from"/> é a pasta de onde ele roda.</summary>
+    public static string RunDigest(string arguments, string? from = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -19,6 +19,7 @@ public static class WorkersProcess
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
+            WorkingDirectory = from ?? "",
         };
 
         using var process = Process.Start(psi) ?? throw new InvalidOperationException("falha ao iniciar processo");
@@ -34,17 +35,9 @@ public static class WorkersProcess
         var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}")
             ? "Release"
             : "Debug";
-        var path = Path.Combine(FindRepoRoot(), "src", "LivingWorld.Workers", "bin", configuration, "net10.0", "LivingWorld.Workers.dll");
+        var path = Path.Combine(RepoFolder.Root, "src", "LivingWorld.Workers", "bin", configuration, "net10.0", "LivingWorld.Workers.dll");
         if (!File.Exists(path))
             throw new FileNotFoundException($"LivingWorld.Workers.dll não encontrado em {path}", path);
         return path;
-    }
-
-    private static string FindRepoRoot()
-    {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))
-            dir = Directory.GetParent(dir)?.FullName;
-        return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
     }
 }

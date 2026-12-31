@@ -18,7 +18,7 @@ Dados de cenário por mundo, `{"Players": {"Time": {...}}}` (`TimeRules`), sem n
 Ordem do plano: Δ fixado pelo admin (`POST /simulation/tick-delta`; `0` volta ao automático) → acelerado (admin
 `POST /simulation/accelerate`, ou o pulo de quem joga sozinho) → tempo real (há jogador) → `IdleRhythm`. Cada troca de Δ vai para
 o registro do jogador (`TickDelta`), como na AD-197b. `/simulation/status` traz `rhythm`, `loopTicksPerSecond`, `timeScale`,
-`playersPresent`, `accelerated`. No tempo real a projeção sai até ~5 vezes por segundo real e sempre na hora cheia.
+`playersPresent`, `accelerated`. Depois do pulo vêm os ritmos longos (#1466): [long-time](long-time.md). No tempo real a projeção sai até ~5 vezes por segundo real e sempre na hora cheia.
 
 ## Motor no passo fino (`world.FineTime`: Δ < 1 h e `FineDecisions`)
 - **Decisão dentro da hora**: `WorldClock` roda os sistemas `IRunsBetweenHours` (a `BehaviorDecisionSystem`) no tick fino para quem

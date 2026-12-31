@@ -190,10 +190,13 @@ public class LivelinessMutationTests
         var jobless = Reseeded("guard_employment", (v, _) => v * 0.82);
         Assert.InRange(smaller["guard_population"].Median, Village["guard_population"].Min, Village["guard_population"].Max);
         var fewerJobs = Reseeded("guard_employment", (v, _) => v * 0.95);
-        Assert.InRange(fewerJobs["guard_employment"].Median, Village["guard_employment"].Min, Village["guard_employment"].Max);
+        var wide = Village; // a vila gravada pode ter emprego pleno em todas as sementes: a faixa larga é posta aqui, e só o par pode acusar
+        wide["guard_employment"] = wide["guard_employment"] with { Min = Math.Min(wide["guard_employment"].Min, 0.9) };
+        Assert.InRange(fewerJobs["guard_employment"].Median, wide["guard_employment"].Min, wide["guard_employment"].Max);
         Assert.Equal("guard_population", Assert.Single(LivelinessVerdict.Compare(Village, smaller)).Metric);
         Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, jobless)).Metric);
         Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, fewerJobs)).Metric);
+        Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(wide, fewerJobs)).Metric);
     }
 
     [Fact]

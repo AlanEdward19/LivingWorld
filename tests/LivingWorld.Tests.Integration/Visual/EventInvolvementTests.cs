@@ -23,6 +23,15 @@ public class EventInvolvementTests
         Assert.Equal(((long?)3, (long?)7, (long?)500), (involved.SubjectId, involved.OtherId, involved.Amount));
     }
 
+    /// <summary>#205: a ajuda na obra traz horas no lugar do valor: o cliente não a mostra como moeda.</summary>
+    [Fact]
+    public void Aid_in_work_hours_has_no_amount_of_coin()
+    {
+        var hours = Read(WorldEventKind.AidGiven, "3|7|40|work");
+        Assert.Equal(((long?)3, (long?)7, (long?)null), (hours.SubjectId, hours.OtherId, hours.Amount));
+        Assert.Equal(40, Read(WorldEventKind.AidGiven, "3|7|40|money").Amount);
+    }
+
     [Fact]
     public void Theft_names_author_victim_case_and_outcome_without_a_description()
     {

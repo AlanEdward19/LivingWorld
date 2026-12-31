@@ -6,6 +6,7 @@ const Path := preload("res://Scenes/loose/loose_path.gd")
 const Indoors := preload("res://Scenes/power/power_indoors.gd")
 const Clatter := preload("res://Scenes/loose/loose_clatter.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Ring := preload("res://Scenes/loose/fall_ring.gd")
 
 
 static func attach(app) -> void:
@@ -21,6 +22,8 @@ static func detach(app) -> void:
 	if npcs != null:
 		if npcs.thrown != null:
 			npcs.thrown.clear()
+			if is_instance_valid(npcs.thrown.ring):
+				npcs.thrown.ring.get_parent().queue_free()
 		npcs.thrown = null
 		npcs.thrown_wanted = Callable()
 	if app.stage != null and is_instance_valid(app.stage):
@@ -40,7 +43,26 @@ static func _build(app) -> void:
 	people.thump = func(at: Vector3, force: float) -> void:
 		clatter.shake(at, force, app.world_view.items, _pieces(app))
 		_thump(app, at, force)
+	people.fell = func(actor, path: Dictionary) -> void: _ring(app, people, actor, path)
 	app.world_view.npcs.thrown = people
+
+
+## #1441: o anel de quanto falta para se levantar: nasce na primeira queda de quem joga.
+static func _ring(app, people: People, actor, path: Dictionary) -> void:
+	if not is_instance_valid(people.ring):
+		if path.is_empty():
+			return
+		people.ring = Ring.new()
+		people.ring.now_ms = func() -> float: return app.world_view.npcs.clock.tick * 3600000.0
+		var over := CanvasLayer.new()
+		over.layer = 0 # por baixo dos painéis
+		over.add_child(people.ring)
+		app.world_view.add_child(over)
+	if path.is_empty():
+		if people.ring.actor == actor:
+			people.ring.clear()
+	else:
+		people.ring.follow(actor, path)
 
 
 static func ground(app, at: Vector3) -> float:

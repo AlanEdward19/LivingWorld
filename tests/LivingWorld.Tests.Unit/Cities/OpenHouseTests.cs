@@ -78,11 +78,11 @@ public class OpenHouseTests
 
     private const int FirstSeed = 2, Villages = 80;
 
-    /// <summary>Abriu alguma casa em 540 dias? Se abriu, a cadeia inteira tem de estar lá: a falta, a obra paga e feita por gente, a casa.</summary>
+    /// <summary>Abriu alguma casa em dois anos (#205: a obra com ferramenta demora mais)? Se abriu, a cadeia inteira tem de estar lá: a falta, a obra paga e feita por gente, a casa.</summary>
     private static bool OpensWithTheWholeChain(ulong seed)
     {
         var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
-        for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
+        for (int day = 0; day < 720 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
         if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) return false;
 
         var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
