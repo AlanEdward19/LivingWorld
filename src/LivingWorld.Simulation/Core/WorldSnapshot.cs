@@ -406,6 +406,11 @@ public static class WorldSnapshot
         rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
             node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
                 ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
+        rehydrated.UseEmergencies( // #1369: ausente = mundo sem emergências
+            node.TryGetPropertyValue("EmergencyRules", out var emergencyRulesNode) && emergencyRulesNode is not null
+                ? emergencyRulesNode.Deserialize<LivingWorld.Domain.Emergencies.EmergencyRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Emergencies", out var emergenciesNode) && emergenciesNode is not null
+                ? emergenciesNode.Deserialize<LivingWorld.Simulation.Emergencies.EmergencyLedger>(JsonOptions) : null);
         rehydrated.UseFire( // #210: ausente = mundo que não pega fogo
             node.TryGetPropertyValue("FireRules", out var fireRulesNode) && fireRulesNode is not null
                 ? fireRulesNode.Deserialize<LivingWorld.Domain.Fire.FireRules>(JsonOptions) : null,

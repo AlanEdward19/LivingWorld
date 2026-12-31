@@ -161,6 +161,7 @@ public static class ScenarioLoaderV2
         // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
         world.UseFire(rules.Fire); // #210
+        world.UseEmergencies(rules.Emergencies); // #1369
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);

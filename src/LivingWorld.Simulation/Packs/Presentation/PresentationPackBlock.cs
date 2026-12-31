@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 public sealed class PresentationPackBlock : IPackBlock
 {
     // os sete primeiros são do pacote; os outros, do cartão do cenário no menu
-    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "highways", "stones", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
+    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "highways", "stones", "Name", "Era", "Description", nameof(LivingWorld.Domain.Emergence.Technology), "Wardrobe", "Menu", "QuickStart"];
 
     public string Id => PresentationLoader.Block;
 

@@ -42,7 +42,15 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NoticeVisual? Notice = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    long? HeldBy = null);
+    long? HeldBy = null, PersonaVisual? Persona = null);
+
+/// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
+public sealed record PersonaVisual(string Name, string? Side)
+{
+    public static PersonaVisual? Of(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc) =>
+        LivingWorld.Simulation.Players.DoubleLife.Masked(world, npc) && LivingWorld.Simulation.Players.DoubleLife.NameOf(world, npc) is { } name
+            ? new PersonaVisual(name, world.DoubleLifeOf(npc.Id.Value) is { Masked: true } life ? life.Side : null) : null;
+}
 
 /// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
 /// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>

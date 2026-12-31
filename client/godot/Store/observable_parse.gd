@@ -106,6 +106,7 @@ static func observable(raw: Variant) -> Dictionary:
 		"blur": raw.get("blur") == true, # #1163: corre rápido demais para o olho comum
 		"run": raw.run if raw.get("run") is String else "", # #1361: a aparência da corrida dele (`Presentation.runs`)
 		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1, # #1361: quem o leva nos braços
+		"persona": raw.persona if raw.get("persona") is Dictionary else {}, # #1369: mascarado: {name, side?}
 		"thrown": LoosePath.parse(raw.get("thrown")), # #1192: o trajeto de quem um impacto move ({} de pé)
 		"notice": raw.notice if raw.get("notice") is Dictionary else {}, # #1361: a reação a quem passou correndo ({} fora dela)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
@@ -124,7 +125,8 @@ static func power(raw: Variant) -> Dictionary:
 				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
 	var air: Variant = raw.get("air")
 	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
-		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {}}
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {},
+		"weak": raw.weak if raw.get("weak") is Dictionary else {}} # #1369: {type, strength 0..100}
 
 
 ## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros, a

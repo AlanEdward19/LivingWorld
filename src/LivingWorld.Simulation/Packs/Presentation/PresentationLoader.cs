@@ -56,12 +56,13 @@ public static partial class PresentationLoader
     }
 
     public const int MaxStones = 32;
+    public static readonly IReadOnlyList<string> StoneFeels = ["pain", "euphoria", "numb", "hollow", "dread", "other"];
 
     private static PresentationStone Stone(JsonObject o, string at)
     {
-        Only(o, at, "type", "colors", "sizeM", "light");
+        Only(o, at, "type", "colors", "sizeM", "light", "feel");
         if (o["colors"] is not JsonArray { Count: 3 } list) throw new Invalid($"{at}.colors: três cores (miolo, corpo, luz)");
-        return new PresentationStone(Id(o, at, "type"), list.Select((c, i) => ColorOf(c, $"{at}.colors[{i}]")).ToList(), Number(o, "sizeM", at, 0.1, 6, 1), Number(o, "light", at, 0, 6, 1.5));
+        return new PresentationStone(Id(o, at, "type"), list.Select((c, i) => ColorOf(c, $"{at}.colors[{i}]")).ToList(), Number(o, "sizeM", at, 0.1, 6, 1), Number(o, "light", at, 0, 6, 1.5), OneOf(o, "feel", at, StoneFeels, "pain"));
     }
 
     public const int MaxFields = 400;

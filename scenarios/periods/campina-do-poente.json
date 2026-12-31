@@ -1,5 +1,6 @@
 {
   "Packs": ["filho-do-poente"],
+  "Emergencies": {"Enabled": true, "HoldupPerYear": 240, "RobberyPerYear": 80, "LedgePerYear": 12, "Flights": [{"Id": "ponte-aerea", "Name": "O avião da ponte aérea", "From": [40, 150], "To": [1960, 40], "HeightM": 180, "Mps": 70, "Hours": [9, 17], "Aboard": 38, "ServicePrice": 40, "ServiceDays": 45, "Workshop": 53, "MassKg": 16000}]},
   "Fire": {
     "Causes": [
       {"Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80},

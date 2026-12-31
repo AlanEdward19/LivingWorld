@@ -10,6 +10,8 @@ const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
+const SecretView := preload("res://Scenes/secret_view.gd")
+const EmergencyView := preload("res://Scenes/emergency_view.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const Modal := preload("res://Scenes/modal.gd")
 const PopupHold := preload("res://Scenes/popup_hold.gd")
@@ -729,6 +731,8 @@ static func _bottom(app, ui: Control) -> void:
 	app.toasts.offset_top = 64
 	app.toasts.offset_bottom = 240
 	ui.add_child(app.toasts)
+	SecretView.attach(app, ui) # #1369: a vida dupla de quem joga
+	EmergencyView.attach(app, ui) # #1369: os pedidos de socorro
 	if app.player_frame != null:
 		app.player_frame.toasts = app.toasts # #543: no modo jogador o HUD põe os avisos à direita do cartão, acima da faixa de teclas
 	var help := Label.new()

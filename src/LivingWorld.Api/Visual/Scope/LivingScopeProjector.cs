@@ -154,6 +154,7 @@ public static class LivingScopeProjector
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
             Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
+            Emergencies = focusedCity is { } alarmed ? EmergencyProjector.InCity(world, alarmed) : [], // #1369
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,

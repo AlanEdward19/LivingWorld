@@ -54,7 +54,9 @@ public sealed record PowerVisual(
     /// <summary>Nulo para quem não porta poder. Só lê; quem não porta custa uma busca na lista de portadores.</summary>
     public static PowerVisual? Of(WorldState world, NpcId npcId)
     {
-        if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc) return null;
+        if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc)
+            return LivingWorld.Simulation.Emergencies.EmergencyOffers.LedgeOf(world, npcId) is { } ledge // #1369: sem poder nenhum, no alto de um prédio
+                ? new PowerVisual(false, null, 0, 0, 0, ValueList<PowerCastVisual>.Empty, new PowerAirVisual("roof", ledge.HeightM, AnchorBuildingId: ledge.Building)) : null;
         long now = world.CurrentDate.TotalMilliseconds;
         double energy = PowerEnergy.NowMilli(world, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
         var casts = (carrier.Runtime?.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now)

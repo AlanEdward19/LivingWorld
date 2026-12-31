@@ -111,7 +111,7 @@
         {
           "Id": "voo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.ascend:80:14:0.1"],
+          "Effects": ["movement.ascend:260:45:0.1"],
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
@@ -223,12 +223,12 @@
         ]}
       ],
       "stones": [
-        {"type": "caco-do-poente", "colors": ["f4ffd0", "57d94a", "7dff5c"], "sizeM": 1.3, "light": 2.6},
-        {"type": "caco-de-cinza", "colors": ["f3e9ff", "8d7f9e", "b49be0"], "sizeM": 1.1, "light": 1.8},
-        {"type": "caco-de-aurora", "colors": ["fff0f4", "ff4a6e", "ff7a5c"], "sizeM": 1.0, "light": 2.4},
-        {"type": "caco-de-geada", "colors": ["f0fbff", "3f8dff", "7fc0ff"], "sizeM": 0.9, "light": 2.2},
-        {"type": "caco-de-ouro", "colors": ["fffbe0", "f0b52a", "ffd76a"], "sizeM": 0.6, "light": 2.8},
-        {"type": "caco-de-breu", "colors": ["9a86c4", "17121f", "6a4fa0"], "sizeM": 1.1, "light": 0.8}
+        {"type": "caco-do-poente", "colors": ["f4ffd0", "57d94a", "7dff5c"], "sizeM": 1.3, "light": 2.6, "feel": "pain"},
+        {"type": "caco-de-cinza", "colors": ["f3e9ff", "8d7f9e", "b49be0"], "sizeM": 1.1, "light": 1.8, "feel": "dread"},
+        {"type": "caco-de-aurora", "colors": ["fff0f4", "ff4a6e", "ff7a5c"], "sizeM": 1.0, "light": 2.4, "feel": "euphoria"},
+        {"type": "caco-de-geada", "colors": ["f0fbff", "3f8dff", "7fc0ff"], "sizeM": 0.9, "light": 2.2, "feel": "numb"},
+        {"type": "caco-de-ouro", "colors": ["fffbe0", "f0b52a", "ffd76a"], "sizeM": 0.6, "light": 2.8, "feel": "hollow"},
+        {"type": "caco-de-breu", "colors": ["9a86c4", "17121f", "6a4fa0"], "sizeM": 1.1, "light": 0.8, "feel": "other"}
       ],
       "runs": [
         {

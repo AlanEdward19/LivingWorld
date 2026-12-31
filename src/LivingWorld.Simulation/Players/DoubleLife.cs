@@ -109,7 +109,7 @@ public static class DoubleLife
         string[] asked = verb.Split(':', 2);
         if (asked[0] is HiddenLife.Vigilant or HiddenLife.Outlaw)
         {
-            if (NameProblem(asked.Length > 1 ? asked[1] : null) is { } wrong) return Result<string>.Fail($"interact: {wrong}");
+            if (NameProblem(asked.Length > 1 && asked[1].Length > 0 ? asked[1] : null) is { } wrong) return Result<string>.Fail($"interact: {wrong}");
             Begin(world, npc, asked[0], asked.Length > 1 ? asked[1] : null);
             return Result<string>.Ok($"Agora existe {world.DoubleLifeOf(npc.Id.Value)!.Name}");
         }

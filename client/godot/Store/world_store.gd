@@ -38,6 +38,7 @@ const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
 const Wells := preload("res://Store/well_book.gd")
 const Fairs := preload("res://Store/fair_book.gd")
+const Emergencies := preload("res://Store/emergency_book.gd")
 const Cars := preload("res://Store/car_book.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
@@ -66,6 +67,7 @@ var fires: Dictionary = {} ## #210: id do foco -> Parse.fire
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
+var emergencies: Dictionary = {} ## #1369: id -> emergência de agora (Emergencies.parse), só no escopo Cidade
 var fairs: Dictionary = {} ## #788: id do local -> feira de rua aberta agora (Fairs.parse), só no escopo Cidade
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
 var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
@@ -203,6 +205,7 @@ func _adopt(draft, scope: String) -> void:
 	works = draft.works
 	wells = draft.wells
 	fairs = draft.fairs
+	emergencies = draft.emergencies
 	cars = draft.cars
 	climate = draft.climate
 	body_reach = draft.body_reach
@@ -317,7 +320,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, fires, leavings, lying, objects, works, wells, fairs, cars]:
+	for bag in [building_states, crops, animals, fauna_groups, fires, leavings, lying, objects, works, wells, fairs, emergencies, cars]:
 		bag.clear()
 	climate = {}
 
@@ -348,6 +351,7 @@ func _load_observable(state: Dictionary) -> void:
 	Works.load_snapshot(self, state)
 	Wells.load_snapshot(self, state)
 	Fairs.load_snapshot(self, state)
+	Emergencies.load_snapshot(self, state)
 	Cars.load_snapshot(self, state)
 
 
@@ -593,6 +597,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	Works.apply_delta(self, delta)
 	Wells.apply_delta(self, delta)
 	Fairs.apply_delta(self, delta)
+	Emergencies.apply_delta(self, delta)
 	Cars.apply_delta(self, delta)
 	if kind == "City" and not delta.get("indicators", []).is_empty() and city.has("indicators"):
 		for update in delta.indicators:

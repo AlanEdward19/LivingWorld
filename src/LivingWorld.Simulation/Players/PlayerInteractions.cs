@@ -166,6 +166,7 @@ public static partial class PlayerInteractions
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
         DoubleLife.Offers(world, npc, at, inside, household, offers); // #1369
+        Emergencies.EmergencyOffers.Offers(world, npc, offers); // #1369
         CarLift.Offers(world, npc, at, inside, offers); // #1369
         PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
         if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
@@ -174,7 +175,14 @@ public static partial class PlayerInteractions
             offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
-        if (aloft) offers = HandReach.FromTheAir(world, npc, offers); // #1368
+        if (aloft) // #1368; #1369: o socorro confere o próprio alcance, e quem voa é quem o alcança no alto
+        {
+            var rescues = offers.FindAll(o => o.Kind == Emergencies.EmergencyOffers.Kind);
+            offers = HandReach.FromTheAir(world, npc, offers);
+            offers.RemoveAll(o => o.Kind == Emergencies.EmergencyOffers.Kind);
+            offers.AddRange(rescues);
+        }
+
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
@@ -213,6 +221,11 @@ public static partial class PlayerInteractions
             if (Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb.Split(':', 2)[0])) is null) return Fail($"{PlayerCommands.Conflict} interact: {verb} indisponível agora");
             var worn = DoubleLife.Apply(world, ctx, npc, verb);
             return worn.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, npc.Id.Value, verb, 0, 0, "done", worn.Value)) : Fail(worn.Error!);
+        }
+        if (kind == Emergencies.EmergencyOffers.Kind) // #1369: o socorro
+        {
+            var helped = Emergencies.EmergencyOffers.Apply(world, ctx, npc, id, verb);
+            return helped.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0, "done", helped.Value)) : Fail(helped.Error!);
         }
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298

@@ -19,9 +19,9 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
 
-/// <summary>#1369: a pedra que emana um tipo (<c>Origins.Emitters[].Type</c>), em <c>Presentation.stones</c>: três cores (miolo, corpo, luz), o tamanho e a força da luz. <see cref="At"/> é preenchido pelo
+/// <summary>#1369: a pedra que emana um tipo (<c>Origins.Emitters[].Type</c>), em <c>Presentation.stones</c>: três cores (miolo, corpo, luz), o tamanho, a força da luz e como a fraqueza se sente na tela (<see cref="Feel"/>). <see cref="At"/> é preenchido pelo
 /// motor, com onde ela está agora no mapa: x, y e o alcance, em células.</summary>
-public sealed record PresentationStone(string Type, IReadOnlyList<string> Colors, double SizeM, double Light,
+public sealed record PresentationStone(string Type, IReadOnlyList<string> Colors, double SizeM, double Light, string Feel,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<double>>? At = null);
 
 /// <summary>#1369: um talhão do campo (<c>Presentation.fields</c>), do canto <see cref="X"/>,<see cref="Y"/>, com as fileiras ao longo de <see cref="Along"/> (<c>x</c> ou <c>y</c>).

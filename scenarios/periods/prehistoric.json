@@ -12,6 +12,7 @@
   "Width": 10,
   "Height": 10,
   "Seed": 101,
+  "Emergencies": {"Enabled": true},
   "Fire": { "Enabled": true },
   "RegionSize": 5,
   "TerrainIds": [
