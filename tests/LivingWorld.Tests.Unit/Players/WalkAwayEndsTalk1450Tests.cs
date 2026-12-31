@@ -6,7 +6,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Players;

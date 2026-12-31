@@ -155,6 +155,8 @@ func test_the_guide_of_one_body_does_not_stay_over_the_next() -> void:
 	DirAccess.remove_absolute(PATH)
 	var made: Array = await _hud(GameSettings.load_from(PATH), "Vila 1")
 	var hud = made[0]
+	made[1].on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": null}})
+	made[1].on("POST /players/8/incarnate", {"status": 200, "body": {"npcId": 8, "playerId": "p-1"}})
 	await hud.incarnate(7, "Ana")
 	hud.set_rpg(true)
 	for i in 10:
