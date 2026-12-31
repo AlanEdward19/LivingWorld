@@ -71,7 +71,7 @@ public static class NpcPackView
     {
         var econ = world.EconomyRules;
         if (id == econ.WaterResourceId) return "drink";
-        if (world.WildlifeRules is { } wild && id == wild.MeatResourceId) return "meat";
+        if (world.WildlifeRules is { } wild && id == wild.Hunting.MeatResourceId) return "meat";
         if (world.InventionRules?.Cargo is { } cargo)
         {
             if (cargo.FishResourceId > 0 && id == cargo.FishResourceId) return "fish";

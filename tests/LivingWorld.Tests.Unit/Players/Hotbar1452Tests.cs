@@ -112,7 +112,7 @@ public class Hotbar1452Tests
         npc.SetHunger(5, world.CurrentDate.TotalHours);
         Assert.True(PersonalCarry.InHand(world, npc));
         Assert.True(PersonalCarry.PackServes(world, npc, world.CurrentDate.TotalHours, world.NeedsRules.UrgencyThreshold));
-        PersonalCarry.ConsumeFromPack(world, npc, 10);
+        PersonalCarry.ConsumeFromPack(world, npc, world.CurrentDate.TotalHours, 10);
         Assert.Equal(held - 1, Hands.Of(world, npc).Quantity);
         Assert.True(npc.HungerAt(world.CurrentDate.TotalHours) > 5);
     }
