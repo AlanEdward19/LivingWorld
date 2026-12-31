@@ -86,6 +86,7 @@ func _asked(transport, call: String) -> int:
 # --- nenhum caminho da tela leva a outro tempo ---------------------------------
 
 func test_the_key_and_the_button_open_a_diary_that_leads_nowhere() -> void:
+	old_keys()
 	var transport = _transport()
 	var app = await _play(transport)
 	await app.multiverse.offer()
@@ -409,6 +410,72 @@ func test_leaving_the_body_leaves_the_doubt_with_it() -> void:
 	transport.on("GET /multiverse/crossing", _heard(null, {"npcId": 8}))
 	check(await wait_until(func(): return app.date_known, 400), "o outro sabe")
 	check(not app.toasts.history.any(func(said): return "Agora você sabe" in said), "e não descobriu nada: %s" % [app.toasts.history])
+	app.queue_free()
+
+
+## #1361: quem morre em plena corrida: a câmera fica com o corpo, e só depois sobe ao mapa.
+func test_who_dies_keeps_the_camera_for_a_moment() -> void:
+	var app = await _play(_transport())
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	var held = app.rig.following
+	app.world_view.npcs.on_removed(app.player_hud.npc_id) # o motor tira o morto da lista dos vivos
+	app.director.step(0.0)
+	check(held != null and is_instance_valid(held) and app.rig.following == held, "presa ao lugar em que ele caiu")
+	check(not app.player_hud.is_active and app.rig.mode == app.rig.THIRD, "a câmera não salta para o mapa: %s" % app.rig.mode)
+	check(not app.rig.cursor_captured, "o mouse volta para quem joga")
+	app._leave_body()
+	eq(app.rig.mode, app.rig.ISO, "depois, o mapa")
+	app.player_hud.is_active = true
+	app.rig.set_mode(app.rig.THIRD)
+	app._leave_body()
+	eq(app.rig.mode, app.rig.THIRD, "quem já entrou noutro corpo fica com ele")
+	app.player_hud._lost("Você saiu.")
+	eq(app.rig.mode, app.rig.ISO, "quem sai por vontade vai direto")
+	app.queue_free()
+
+
+## #1361: nesses segundos quem jogava passa a seguir outra pessoa: a câmera é dela, e o tempo de quem morreu não a arranca de lá.
+func test_who_follows_another_after_dying_is_not_pulled_away() -> void:
+	var app = await _play(_transport())
+	var other := NpcActor.new()
+	app.world_view.add_child(other)
+	other.setup(9, Vector2i(4, 4), 5, app.labels)
+	app.world_view.npc_nodes[9] = other
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	app.follow(app.Registry.ref(app.Registry.PERSON, 9))
+	app._step_fallen(0.1)
+	check(app._fallen == null, "o lugar de quem morreu se vai")
+	app._step_fallen(app.FELL_S + 1.0)
+	check(app.rig.following == other, "e a câmera fica com quem ele escolheu")
+	eq(app.rig.mode, app.rig.ISO, "no mapa, como todo espectador")
+	app.queue_free()
+
+
+## #1361: morrer de novo nesses segundos: o tempo e o lugar são os da segunda queda. Sair do jogo não deixa nada para trás.
+func test_dying_again_starts_the_moment_over() -> void:
+	var app = await _play(_transport())
+	app.set_process(false)
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	app._step_fallen(app.FELL_S - 0.5)
+	app.world_view.npc_nodes[7].position = Vector3(6, 0, 2)
+	app.player_hud.is_active = true
+	app.player_hud.npc_id = 7
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	check(app.rig.following == app._fallen and app._fallen.position.is_equal_approx(Vector3(6, 0, 2)), "o lugar novo: %s" % app._fallen.position)
+	app._step_fallen(1.0)
+	check(app._fallen != null and app.rig.mode == app.rig.THIRD, "e o tempo inteiro")
+	app._step_fallen(app.FELL_S)
+	check(app._fallen == null and app.rig.mode == app.rig.ISO, "depois, o mapa")
+	app.player_hud.is_active = true
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	tree.root.remove_child(app)
+	check(app._fallen == null, "ao sair do mundo, nada fica")
+	eq(preload("res://Scenes/render/arm_veil.gd").told(), 0.0, "nem a copa aberta")
 	app.queue_free()
 
 

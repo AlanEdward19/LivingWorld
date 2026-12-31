@@ -18,8 +18,8 @@ public static partial class HighSpeed
     private const double DodgeS = 0.5; // o que uma pessoa leva para ver alguém no caminho e desviar
     private const double SlideM = 50; // passando do que o chão segura, a queda quase certa vem dentro destes metros
 
-    /// <summary>Um trecho da ida a pé: se chegou, em quantos ms vem o próximo e a velocidade (cm/s) de quem foi correndo.</summary>
-    internal readonly record struct Hopped(bool Arrived, long NextMs, int? Cmps);
+    /// <summary>Um trecho da ida a pé: se chegou, em quantos ms vem o próximo e a velocidade (cm/s) de quem foi correndo. <paramref name="Lost"/>: não há caminho, e ele não saiu do lugar.</summary>
+    internal readonly record struct Hopped(bool Arrived, long NextMs, int? Cmps, bool Lost = false);
 
     /// <summary>Corre por poder num mundo em que a corrida tem arrancada, e ninguém o conduz?</summary>
     private static bool Runner(WorldState world, Npc npc) =>
@@ -30,8 +30,8 @@ public static partial class HighSpeed
     /// <summary>Quanto falta para o primeiro trecho de quem sai agora: uma célula de caminhada (<paramref name="footMs"/>) ou, para quem corre, um instante.</summary>
     internal static long FirstHopMs(WorldState world, Npc npc, long footMs) => world.Players.Fast is not null && Runner(world, npc) ? Math.Min(footMs, HopSliceMs) : footMs;
 
-    /// <summary>Anda pela rota do chão até <paramref name="goal"/> o que cabe no tempo desde <paramref name="sinceMs"/>, uma célula a cada <paramref name="footMs"/>, ao menos uma; sem rota, chega
-    /// (nunca fica preso). Quem corre por poder vai na velocidade dele quando vale a pena, e paga por isso.</summary>
+    /// <summary>Anda pela rota do chão até <paramref name="goal"/> o que cabe no tempo desde <paramref name="sinceMs"/>, uma célula a cada <paramref name="footMs"/>, ao menos uma. Com um carro parado no destino,
+    /// chega ao lado dele; sem rota, fica onde está e quem chama larga a ida (<see cref="Hopped.Lost"/>). Quem corre por poder vai na velocidade dele quando vale a pena, e paga por isso.</summary>
     internal static Hopped Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal, long sinceMs, long footMs)
     {
         bool runner = world.Players.Fast is not null && Runner(world, npc);
@@ -42,7 +42,8 @@ public static partial class HighSpeed
         var here = npc.CurrentLocation;
         if (here == goal) return new(true, footMs, null);
         var route = PlayerWalk.Route(world, npc, 0, here, goal, c => PlayerGround.At(world, c));
-        if (route is not { Count: > 0 }) { npc.MoveTo(goal, ctx.CurrentTick); return new(true, footMs, null); }
+        if (route is null) return new(false, footMs, null, Lost: true);
+        if (route.Count == 0) return new(true, footMs, null);
         double cellM = Math.Max(0.1, world.Players.CellM), mps = runner ? ErrandMps(world, npc, here, route, had is not null) : 0;
         if (mps <= world.Players.RunMaxMps)
         {

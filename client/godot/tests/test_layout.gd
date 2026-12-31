@@ -265,3 +265,53 @@ func test_first_person_hides_whoever_is_at_the_eye_and_top_view_marks_the_own_bo
 	check(not ana.marked, "fora da casa o anel some")
 	app.player_hud.is_active = false
 	app.queue_free()
+
+
+## #1361: na freada a câmera alcança o corpo, e quem ele leva nos braços fica do lado dela: não some do colo. Quem o leva também não; e quem vai no
+## colo de outro acompanha esse outro.
+func test_who_is_in_the_arms_never_vanishes_from_them() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	var npcs = app.world_view.npcs
+	var ana: Node3D = app.world_view.npc_nodes[7]
+	var beto: Node3D = app.world_view.npc_nodes[8]
+	var caio = preload("res://Scenes/npc_actor.gd").new()
+	app.world_view.add_child(caio)
+	caio.setup(9, Vector2i(5, 5), 5, app.labels)
+	app.world_view.npc_nodes[9] = caio
+	ana.position = Vector3(5.5, 0, 5.5)
+	npcs.cell_members.clear()
+	npcs.cell_members[Vector2i(5, 5)] = [7, 8, 9]
+	app.player_hud.npc_id = 7
+	app.player_hud.is_active = true
+	app.rig.follow(ana)
+	app.rig.set_mode(app.rig.THIRD)
+	var cam: Vector3 = app.rig.camera.global_position
+	var toward := Vector3(cam.x - ana.position.x, 0, cam.z - ana.position.z).normalized()
+	var near: Vector3 = ana.position + toward * app.rig.near_person() * 0.5
+	var away: Vector3 = ana.position - toward * app.rig.near_person() * 3.0
+	var seen := func(mode: String) -> Array:
+		app.rig.set_mode(mode)
+		app._player_view_effects()
+		return [beto.visible, caio.visible]
+	beto.position = near
+	caio.position = away
+	eq(seen.call(app.rig.THIRD), [false, true], "colado, do lado da câmera, some")
+	npcs.arms_told.call(8, 7)
+	eq(seen.call(app.rig.THIRD), [true, true], "no colo do jogador, volta")
+	eq(seen.call(app.rig.FIRST), [true, true], "e na 1ª pessoa também se vê quem se leva")
+	npcs.arms_told.call(8, 9)
+	eq(seen.call(app.rig.THIRD), [true, true], "no colo de quem está à vista, fica com ele")
+	caio.position = near
+	beto.position = away
+	eq(seen.call(app.rig.THIRD), [false, false], "e some com ele, em vez de ficar no ar")
+	app.world_view.get_node("CarriedPeople").held.clear()
+	npcs.arms_told.call(7, 9)
+	eq(seen.call(app.rig.THIRD), [true, true], "quem leva o jogador fica à vista")
+	eq(seen.call(app.rig.FIRST), [true, false], "mas não por dentro do peito dele")
+	app.world_view.get_node("CarriedPeople").held.clear()
+	beto.position = near
+	beto.carrier = ana
+	eq(seen.call(app.rig.THIRD), [true, false], "a criança no colo da mãe também")
+	app.player_hud.is_active = false
+	app.queue_free()

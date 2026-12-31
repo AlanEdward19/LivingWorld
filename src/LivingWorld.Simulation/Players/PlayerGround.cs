@@ -138,6 +138,7 @@ public static class PlayerGround
         int floor = FloorOf(npc);
         if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc)) is { } refusal)
             return Result<Unit>.Fail(refusal);
+        if (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to)) return Result<Unit>.Fail(CarThere);
         if (PlayerCustody.LeaveRefusal(world, npc, to) is { } held) return Result<Unit>.Fail(held); // #165
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
         int crowd = CrowdAt(world, npc, to, floor, npc.Interior?.Building, out var someone);
@@ -149,8 +150,11 @@ public static class PlayerGround
     internal static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc));
+        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc))
+            ?? (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to) ? CarThere : null);
     }
+
+    private const string CarThere = "move: há um carro parado ali"; // #1361
 
     /// <summary>#255: a vizinha de <paramref name="from"/> aonde o corpo pode ir e que fica mais perto do rumo de <paramref name="toward"/> (empate: ordem fixa); nula se nenhuma.</summary>
     internal static CellCoord? OpenNeighbour(WorldState world, Npc npc, CellCoord from, CellCoord toward)
@@ -164,6 +168,7 @@ public static class PlayerGround
         }
 
         bool hops = Escape.Hops(world, npc);
+        var cars = floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc, many: true) : default;
         CellCoord? best = null;
         long bestDistance = long.MaxValue;
         for (int dy = -1; dy <= 1; dy++)
@@ -171,7 +176,7 @@ public static class PlayerGround
             {
                 if (dx == 0 && dy == 0) continue;
                 var next = new CellCoord(from.X + dx, from.Y + dy);
-                if (GroundRefusal(world, floor, npc.Interior?.Building, from, next, Lookup, hops) is not null) continue;
+                if (GroundRefusal(world, floor, npc.Interior?.Building, from, next, Lookup, hops) is not null || cars.Bar(from, next)) continue;
                 long d = (long)(next.X - toward.X) * (next.X - toward.X) + (long)(next.Y - toward.Y) * (next.Y - toward.Y);
                 if (d < bestDistance) { best = next; bestDistance = d; }
             }
@@ -249,6 +254,10 @@ public static class PlayerGround
         }
         Spot? Lookup(CellCoord c) => spots.TryGetValue(c, out var spot) ? spot : null;
         bool hops = body is not null && Escape.Hops(world, body);
+        var cars = body is not null && floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, body, many: true) : default;
+        bool[]? parked = null; // #1361: cada célula da janela se pergunta uma vez, não uma por vizinha
+        for (int k = 0; cars.Any && k < side * side; k++)
+            if (cars.At(new CellCoord(x0 + k % side, y0 + k / side))) (parked ??= new bool[side * side])[k] = true;
         int inner = 2 * radius + 1;
         var mask = new int[inner * inner];
         for (int j = 0; j < inner; j++)
@@ -262,7 +271,7 @@ public static class PlayerGround
                         if (dx == 0 && dy == 0) continue;
                         var step = new CellCoord(from.X + dx, from.Y + dy);
                         if (body is not null && !PlayerCustody.KeepsIn(world, body, step)) continue; // #165: a beira da cela, para o cliente prever como a parede
-                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops) is null) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
+                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops) is null && !(parked is not null && parked[(j + 1 + dy) * side + i + 1 + dx] && !parked[(j + 1) * side + i + 1])) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
                     }
                 mask[j * inner + i] = bits;
             }

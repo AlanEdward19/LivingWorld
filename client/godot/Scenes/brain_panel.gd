@@ -102,7 +102,7 @@ func _init() -> void:
 	sandbox_button.toggled.connect(func(on: bool): set_sandbox_mode(on))
 	header.add_child(sandbox_button)
 	var close_button := Button.new()
-	close_button.text = "Fechar (B)"
+	close_button.text = "Fechar (Esc)"
 	close_button.pressed.connect(func(): close())
 	header.add_child(close_button)
 	_brain_label = Label.new()

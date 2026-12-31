@@ -3,8 +3,9 @@ using LivingWorld.Simulation.Players;
 namespace LivingWorld.Api.Players;
 
 /// <summary>Usar um poder do corpo: em si (só <c>PowerId</c>), numa pessoa (<c>NpcId</c>) ou numa célula (<c>X</c>, <c>Y</c>). <c>Z</c>: altura do voo em metros (0 pousa).
-/// <c>SeenDeathPercent</c> (#1158, opcional): o <c>price.deathPercent</c> que o jogador leu; se o risco já subiu, a recusa é 409.</summary>
-public sealed record PlayerPowerUseRequest(string PowerId, long? NpcId = null, int? X = null, int? Y = null, double? Z = null, double? SeenDeathPercent = null);
+/// <c>SeenDeathPercent</c> (#1158, opcional): o <c>price.deathPercent</c> que o jogador leu; se o risco já subiu, a recusa é 409.
+/// <c>Aloft</c> (#1308, opcional): só vale para quem já voa por este poder; sem <c>Z</c>, fica na altura de agora.</summary>
+public sealed record PlayerPowerUseRequest(string PowerId, long? NpcId = null, int? X = null, int? Y = null, double? Z = null, double? SeenDeathPercent = null, bool Aloft = false);
 
 /// <summary>Começar (<c>On</c> verdadeiro) ou parar de carregar a energia.</summary>
 public sealed record PlayerPowerChargeRequest(bool On);
@@ -25,7 +26,7 @@ public static class PlayerPowerEndpoints
         });
         app.MapPost("/players/{playerId}/powers/use", (HttpContext http, string playerId, PlayerPowerUseRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway,
-                new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: request.NpcId, PowerId: request.PowerId, X: request.X, Y: request.Y, Z: request.Z, SeenDeathPercent: request.SeenDeathPercent)));
+                new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: request.NpcId, PowerId: request.PowerId, X: request.X, Y: request.Y, Z: request.Z, SeenDeathPercent: request.SeenDeathPercent, Aloft: request.Aloft)));
         app.MapPost("/players/{playerId}/powers/charge", (HttpContext http, string playerId, PlayerPowerChargeRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Charge, On: request.On)));
         app.MapPost("/players/{playerId}/powers/form", (HttpContext http, string playerId, PlayerPowerFormRequest request) =>

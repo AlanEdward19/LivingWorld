@@ -13,7 +13,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd") ## #308: quem dorme na gruta fica dentro dela
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
-signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
+signal menu_requested() ## "Voltar ao menu" na pausa: o Boot volta ao menu principal
 signal crossed(arrival: Dictionary) ## #695: chegou a outro universo: o Boot monta o App de lá sob a passagem
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
 
@@ -117,6 +117,10 @@ var follow_label: Label
 var time_label: Label
 var top_bar: Control ## #222: a barra do espectador (some no modo jogador)
 var player_frame ## #222: PlayerFrame
+var world_window ## #1308: Scenes/world_window.gd, as pessoas, as histórias, a cidade e o tempo (Tab, observando)
+var keys_notice ## #1308: Scenes/keys_notice.gd, o aviso único das teclas que mudaram
+var triggers := preload("res://Scenes/pad_play.gd").new() ## #1308: os gatilhos do controle como botões, observando
+var watch_keys := preload("res://Scenes/hold_key.gd").new() ## #1308: toque ou segurar, observando
 var player_menu ## #1189: Scenes/player_menu.gd, o ☰ de quem joga e o menu do relógio
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
@@ -696,6 +700,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 
 func _exit_tree() -> void:
+	_drop_fallen()
 	SpeedFeel.detach(self) # #1361: a escala do mundo e o som abafado de quem corria não vão para o próximo mundo
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
@@ -733,6 +738,7 @@ func refresh_trees() -> void:
 
 func _process(delta: float) -> void:
 	_step_glide(delta)
+	_step_fallen(delta)
 	if speed_feel != null:
 		speed_feel.step(delta)
 	elif SpeedFeel.wanted(self):
@@ -916,6 +922,15 @@ func on_world_shown() -> void:
 		cover_entry(false, 0.6)
 	if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 		first_steps.start()
+		_tell_keys()
+
+
+## #1308: o aviso das teclas que mudaram espera a cortina abrir e nenhuma janela à frente.
+func _tell_keys() -> void:
+	while is_inside_tree() and settings.keys_changed and (modal.active or first_steps.active() or curtain != null and curtain.visible):
+		await get_tree().create_timer(0.25).timeout
+	if is_inside_tree():
+		keys_notice.offer()
 
 
 ## #537 (AD-401): o mundo recém-criado (Criar mundo do assistente) abre DENTRO da primeira vila, como o duplo clique, sob a cortina:
@@ -1163,7 +1178,7 @@ func _info_windows() -> Array:
 
 ## #1190: a lista de pessoas (L); aberta pelo menu, o foco vai para ela: quem está no controle ou no teclado já anda pelos nomes.
 func toggle_people(focus: bool = false) -> void:
-	list_panel.visible = not list_panel.visible
+	world_window.toggle("people")
 	if not list_panel.visible:
 		return
 	if list_panel.rows.is_empty():
@@ -1800,9 +1815,55 @@ func player_released() -> void:
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
 			world_view.npcs.on_removed(player_hud.npc_id) # #249: o corpo que sobrou de outro escopo some ao soltar a posse
+	set_player_mode(false)
+	if player_hud.fell and rig.mode != rig.ISO: # #1361: morreu na batida: a câmera fica com o corpo um pouco, em vez de saltar para o mapa no mesmo quadro
+		rig.set_cursor_captured(false)
+		if _fallen == null: # o boneco sai da cena logo depois (quem morreu passa a ser desenhado como corpo): a câmera se prende ao lugar
+			_fallen = Node3D.new()
+			_fallen.name = "FallenAnchor"
+			add_child(_fallen)
+		_fallen.position = node.position if node != null else rig.target # morrer de novo nesses segundos recomeça o lugar e o tempo
+		_fallen.scale = node.scale if node != null else Vector3.ONE
+		_fallen_left = FELL_S
+		unfollow()
+		rig.follow(_fallen)
+		return
+	_leave_body()
+
+
+const FELL_S := 4.0 ## #1361: quanto a câmera fica com quem o jogador acaba de perder
+
+
+var _fallen: Node3D = null ## onde caiu quem o jogador perdeu; nulo fora desses segundos
+var _fallen_left := 0.0
+
+
+## Os segundos com quem caiu. Quem passa a seguir outra pessoa, ou entra noutro corpo, já saiu dali: nada mais mexe na câmera dele.
+func _step_fallen(delta: float) -> void:
+	if _fallen == null:
+		return
+	if rig.following != _fallen:
+		_drop_fallen()
+		if not player_hud.is_active and _glide_t < 0.0:
+			rig.set_mode(rig.ISO) # o mapa, sem soltar quem ele escolheu seguir
+		return
+	_fallen_left -= delta
+	if _fallen_left <= 0.0:
+		_leave_body()
+
+
+func _drop_fallen() -> void:
+	if _fallen != null:
+		_fallen.queue_free()
+		_fallen = null
+
+
+func _leave_body() -> void:
+	_drop_fallen()
+	if player_hud.is_active: # já entrou noutro corpo
+		return
 	unfollow()
 	rig.set_mode(rig.ISO)
-	set_player_mode(false)
 
 
 ## #229: o que o corpo do jogador pode tocar ao redor de `center` (células): paredes de prédios num raio curto e quem está nas
@@ -1868,6 +1929,8 @@ func _on_player_menu(open: bool) -> void:
 
 ## #1361: com a roda dos poderes aberta, a mira, os nomes e os números do mundo saem de baixo dela.
 func on_power_wheel(open: bool) -> void:
+	if player_frame != null:
+		player_frame.sync_prompt()
 	var popup: bool = modal != null and modal.active
 	if crosshair != null:
 		crosshair.visible = rig.mode != rig.ISO and not popup and not open
@@ -1928,7 +1991,10 @@ func _on_player_target(kind: String, id: int, cell: Vector2) -> void:
 		aim_highlight.clear()
 		return
 	var person = world_view.npc_nodes.get(id) if kind == "person" else null
-	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y))
+	if person != null and person.seated and own.carries: # #1361: quem vai no colo não tem anel no chão
+		aim_highlight.clear()
+		return
+	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y), person)
 
 
 ## AD-197j: a mira do modo jogador é o centro da tela.
@@ -2067,9 +2133,26 @@ func _on_player_incoming(outcome: String, _damage: int, by: int) -> void:
 
 
 ## #240: abriu ou fechou o último popup: a mira, o anel, a dica do E e os números flutuantes saem do centro e voltam ao fechar.
-func _on_modal(active: bool) -> void:
+## #1308: teclado ou controle: a ajuda do rodapé fala do último usado, e quem observa pelo controle vê o ponto que o A escolhe.
+func on_device() -> void:
+	if help_label != null:
+		help_label.text = AppUi.help_text(player_mode)
+	_show_crosshair()
+
+
+func _show_crosshair() -> void:
 	if crosshair != null:
-		crosshair.visible = rig.mode != rig.ISO and not active
+		crosshair.visible = (rig.mode != rig.ISO or preload("res://Scenes/play_prefs.gd").on_pad) and not (modal != null and modal.active)
+	preload("res://Scenes/pad_menus.gd").set_on(not player_mode or modal == null or modal.active) # A e B são do menu, menos com o corpo na mão
+
+
+func _on_modal(active: bool) -> void:
+	_show_crosshair()
+	if active: # #1308: a tecla que estava segurada antes da janela já não abre outra por cima
+		watch_keys.drop()
+		rig.keys.drop()
+		if player_hud != null:
+			player_hud.e_dropped()
 	if player_frame != null:
 		player_frame.blocked = active
 		if clock_panel != null:
@@ -2088,7 +2171,7 @@ func _on_modal(active: bool) -> void:
 		feedback.suppressed = active
 
 
-## #264: B abre ou fecha o modo comprar e construir (só em casa, com o corpo dentro; o motor diz se há loja e casa própria).
+## #264: abre ou fecha o modo comprar e construir (só em casa, com o corpo dentro; o motor diz se há loja e casa própria).
 func toggle_buy_mode() -> void:
 	if buy_mode == null:
 		return
@@ -2096,7 +2179,7 @@ func toggle_buy_mode() -> void:
 		buy_mode.close()
 		return
 	if player_hud == null or not player_hud.is_active or not stage.active:
-		toasts.push("Entre em casa para arrumar: comprar e construir só dentro da sua casa (B).") # #267: fora de casa o B diz por que não abre
+		toasts.push("Entre em casa para arrumar: comprar e construir só dentro da sua casa.") # #267: fora de casa o atalho diz por que não abre
 		return
 	buy_mode.player_id = player_hud.player_id
 	await buy_mode.open()
@@ -2112,8 +2195,7 @@ func on_home_changed(note: String) -> void:
 
 ## AD-197j: a mira (uma cruz no centro) só no modo jogador.
 func _on_camera_mode(mode: String) -> void:
-	if crosshair != null:
-		crosshair.visible = mode != rig.ISO and not (modal != null and modal.active)
+	_show_crosshair()
 	set_player_mode(mode != rig.ISO and player_hud != null and player_hud.is_active)
 	if world_view != null and world_view.building_labels != null:
 		world_view.building_labels.set_street_view(mode != rig.ISO) # #998
@@ -2173,8 +2255,8 @@ func set_player_mode(on: bool) -> void:
 		reading.set_labels(true) # #1190: os nomes desligados são de quem observa; quem joga vê as placas
 	if side_panel != null:
 		side_panel.visible = not on
-	if list_panel != null and on:
-		list_panel.visible = false
+	if world_window != null and on:
+		world_window.close()
 	if minimap != null:
 		minimap.visible = not on and minimap_wanted
 	if timeline != null:
@@ -2188,7 +2270,8 @@ func set_player_mode(on: bool) -> void:
 	if world_view != null and world_view.events != null:
 		world_view.events.visible = not on # AD-197p: os marcadores de acontecimento (alfinetes) são do espectador
 	if help_label != null:
-		help_label.text = AppUi.PLAYER_HELP if on else AppUi.HELP
+		help_label.text = AppUi.help_text(on)
+	_show_crosshair()
 	sync_chrome() # #222: a moldura mostra as teclas e a hora do jogador
 	if world_view != null and world_view.cities != null:
 		world_view.cities.set_labels_visible(not on and reading.labels_on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa
@@ -2399,6 +2482,32 @@ func _cover_body(body: Node3D) -> void:
 		world_view.buildings.clear_cover_segment()
 
 
+## #1361: quem está no colo do jogador, ou o leva, fica à vista por mais que a câmera se aproxime (na freada ela alcança o corpo e a pessoa sumia dos
+## braços); quem vai no colo de outro some e volta com ele, senão ficaria no ar sozinho.
+func _keep_who_is_carried(want: Dictionary) -> void:
+	var me: int = player_hud.npc_id
+	if rig.mode == rig.THIRD: # na 1ª pessoa o olho fica dentro do peito de quem o leva: esse segue escondido
+		want.erase(_bearer_of(me))
+	for id in want.keys():
+		var by := _bearer_of(id)
+		if by >= 0 and not want.has(by):
+			want.erase(id)
+	var arms = world_view.get_node_or_null("CarriedPeople")
+	if arms != null:
+		for id: int in arms.held:
+			if want.has(arms.held[id].by) and id != me and world_view.npc_nodes.has(id):
+				want[id] = true
+
+
+## Quem leva esta pessoa agora, nos braços ou às costas; -1 se ninguém.
+func _bearer_of(id: int) -> int:
+	var arms = world_view.get_node_or_null("CarriedPeople")
+	if arms != null and arms.held.has(id):
+		return arms.held[id].by
+	var body = world_view.npc_nodes.get(id)
+	return body.carrier.npc_id if body != null and is_instance_valid(body.carrier) else -1
+
+
 func _player_view_effects() -> void:
 	_keep_the_body()
 	_follow_body_scope()
@@ -2438,6 +2547,8 @@ func _player_view_effects() -> void:
 					if rel.length() < reach and toward.length() > 0.01 and rel.dot(toward.normalized()) > 0.0 \
 							and absf(rel.cross(toward.normalized())) < Grid.units(0.9):
 						want[id] = true
+	if own != null and not want.is_empty():
+		_keep_who_is_carried(want)
 	for id in _eye_hidden.keys():
 		if not want.has(id):
 			var back = world_view.npc_nodes.get(id)

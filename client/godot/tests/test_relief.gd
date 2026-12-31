@@ -336,6 +336,7 @@ func test_a_mine_past_its_first_cell_passes_the_contract_and_is_drawn() -> void:
 
 
 func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> void:
+	old_keys()
 	var app = await _hilly_app()
 	check(await wait_until(func(): return Grid.hilly() and app.world_view.mines.caves.size() == 1), "o relevo e a boca da gruta chegaram")
 	var under = app.underground
@@ -366,6 +367,7 @@ func test_the_keys_open_the_section_and_the_cave_and_give_the_view_back() -> voi
 
 
 func test_a_flat_world_has_neither_section_nor_cave() -> void:
+	old_keys()
 	var transport = AppTest.new()._transport()
 	var app = AppTest.App.new()
 	tree.root.add_child(app)
@@ -510,6 +512,7 @@ func test_the_way_into_the_cave_goes_down_at_the_mouth() -> void:
 
 
 func test_the_open_cave_shows_who_sleeps_in_it() -> void:
+	old_keys()
 	var app = await _hilly_app()
 	app.store.npcs[77] = {"id": 77, "cell": Vector2i(4, 4), "action": 1, "route": []}
 	app.store.names[77] = "Lia"

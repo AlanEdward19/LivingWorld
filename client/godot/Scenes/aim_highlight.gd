@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 var kind := ""
 var target_id := -1
 var ring: MeshInstance3D
+var body = null ## #1361: o boneco do alvo: enquanto ele anda, o anel vai junto (a mira só avisa quando o alvo muda)
 var _t := 0.0
 
 
@@ -38,7 +39,8 @@ static func spot(cell: Vector2, person_at: Variant, base_y: float) -> Vector3:
 	return Vector3((cell.x + 0.5) * Grid.CELL, base_y + 0.05, (cell.y + 0.5) * Grid.CELL)
 
 
-func show_at(p_kind: String, id: int, at: Vector3) -> void:
+func show_at(p_kind: String, id: int, at: Vector3, who = null) -> void:
+	body = who
 	kind = p_kind
 	target_id = id
 	position = at
@@ -47,6 +49,7 @@ func show_at(p_kind: String, id: int, at: Vector3) -> void:
 
 
 func clear() -> void:
+	body = null
 	kind = ""
 	target_id = -1
 	visible = false
@@ -54,6 +57,8 @@ func clear() -> void:
 
 
 func _process(delta: float) -> void:
+	if body != null and is_instance_valid(body):
+		position = spot(Vector2.ZERO, body.position, position.y - 0.05)
 	_t += delta
 	var pulse := 1.0 + 0.08 * sin(_t * 5.0)
 	ring.scale = Vector3(pulse, 0.12, pulse)

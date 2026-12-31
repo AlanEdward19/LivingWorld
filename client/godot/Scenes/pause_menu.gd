@@ -14,6 +14,9 @@ const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da
 const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 const AUTO_SAVE := "Seu mundo é salvo sozinho, a cada dia do jogo. Pode sair quando quiser."
 
+const TO_MENU := "Voltar ao menu"
+const TO_MENU_SURE := "Sair deste mundo? Aperte de novo"
+
 var app ## App: relógio (clock_panel) e preferências (settings)
 var paused_by_us := false ## o tempo corria e este menu pausou: Continuar e Voltar ao menu retomam
 var ran_again := false ## #1033: o tempo voltou a andar com este menu aberto
@@ -27,6 +30,7 @@ var options: Control
 var switch_button: Button ## #252: "Trocar para Rafael" (o outro da casa; só com alguém encarnado e outro na casa)
 var mind_button: Button ## #207: a mente da pessoa possuída (só com posse plena)
 var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do tempo)
+var menu_button: Button ## #1308: sai do mundo só no segundo aperto
 var leave_button: Button ## #222: "Sair do personagem" (só com alguém encarnado)
 var _box: VBoxContainer
 var _column_root: Control
@@ -42,38 +46,47 @@ func _ready() -> void:
 	add_child(dim)
 	_box = Kit.screen(self, 420)
 	_column_root = get_child(get_child_count() - 1)
-	Kit.title("Pausa", 38, _box, Kit.GOLD)
+	Kit.title("Pausa", 30, _box, Kit.GOLD)
 	world_line = Kit.title("", 18, _box, Color.WHITE)
 	save_line = Kit.title(AUTO_SAVE, 15, _box, Kit.SOFT)
-	Kit.spacer(_box, 6)
 	continue_button = Kit.big_button("Continuar", _box, close)
 	switch_button = Kit.big_button("Trocar de pessoa", _box, func():
 		await close()
 		if app != null and app.player_hud != null:
-			await app.player_hud.switch_body())
+			await app.player_hud.switch_body(), 42)
 	mind_button = Kit.big_button("Entrar na mente", _box, func(): # #207
 		await close()
 		if app != null and app.player_hud != null:
-			app.player_hud.mind_requested.emit())
+			app.player_hud.mind_requested.emit(), 42)
 	leave_button = Kit.big_button("Sair do personagem", _box, func():
 		await close()
 		if app != null and app.player_hud != null:
-			await app.player_hud.logout())
+			await app.player_hud.logout(), 42)
 	time_button = Kit.big_button("Linhas do tempo", _box, func(): # #695, #1167
 		await close()
-		app.multiverse.visit())
+		app.multiverse.visit(), 42)
 	time_button.visible = false
-	save_button = Kit.big_button("Salvar agora", _box, save_now, 48)
-	Kit.big_button("Opções", _box, show_options, 48)
-	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 48)
+	save_button = Kit.big_button("Salvar agora", _box, save_now, 42)
+	Kit.big_button("Opções", _box, show_options, 42)
+	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 42)
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
-	Kit.big_button("Voltar ao menu", _box, func(): await _restore_clock(); visible = false; _hide_hud_notices(false); menu_pressed.emit(), 44)
-	Kit.big_button("Sair do jogo", _box, func(): visible = false; _hide_hud_notices(false); quit_pressed.emit(), 44)
+	menu_button = Kit.big_button(TO_MENU, _box, _to_menu, 42)
+	Kit.big_button("Sair do jogo", _box, func(): visible = false; _hide_hud_notices(false); quit_pressed.emit(), 42)
 
 
 ## #695: este mundo tem linhas do tempo.
 func offer_time_travel() -> void:
 	time_button.visible = true
+
+
+func _to_menu() -> void:
+	if menu_button.text == TO_MENU:
+		menu_button.text = TO_MENU_SURE
+		return
+	await _restore_clock()
+	visible = false
+	_hide_hud_notices(false)
+	menu_pressed.emit()
 
 
 func is_open() -> bool:
@@ -93,6 +106,7 @@ func open() -> void:
 	visible = true
 	ran_again = false
 	_hide_hud_notices(true)
+	menu_button.text = TO_MENU
 	leave_button.visible = app != null and app.player_hud != null and app.player_hud.is_active
 	var next: Dictionary = app.player_hud.next_housemate() if leave_button.visible else {}
 	switch_button.visible = not next.is_empty()

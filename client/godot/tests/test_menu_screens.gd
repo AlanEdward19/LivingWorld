@@ -323,6 +323,9 @@ func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> voi
 	await app.pause_menu.open()
 	Kit.find_button(app.pause_menu, "Voltar ao menu").pressed.emit()
 	await tree.process_frame
+	eq(menu[0], false, "#1308: um aperto só pergunta")
+	Kit.find_button(app.pause_menu, app.pause_menu.TO_MENU_SURE).pressed.emit()
+	await tree.process_frame
 	await tree.process_frame
 	eq(menu[0], true, "Voltar ao menu")
 	Kit.find_button(app.pause_menu, "Sair do jogo").pressed.emit()

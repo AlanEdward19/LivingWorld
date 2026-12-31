@@ -13,6 +13,12 @@ const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Holding := preload("res://Scenes/npc_holding.gd")
 const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
+## #1419: o braço solto de quem anda (rad): o ombro vai e vem `SWING` para cada lado no passo cheio (menos no passo curto) e o cotovelo, sempre
+## dobrado para a frente, fecha `SWING_FLEX` a mais quando a mão vai à frente. `SWING_OFF`: longe disto do balanço, o braço já é de outra pose.
+const SWING := 0.46
+const SWING_FLEX := 0.24
+const SWING_OFF := 0.25
+const SWING_BACK := 0.06 ## o meio do vaivém fica um pouco atrás: a dobra do cotovelo já leva a mão à frente
 ## #1361: o braço de quem corre (rad): o cotovelo a cerca de 90 graus, a mão do quadril (atrás) ao queixo (à frente), junto ao corpo.
 const PUMP_MID := -0.1 ## o ombro, no meio do vaivém
 const PUMP := 0.85
@@ -31,6 +37,10 @@ var rush := 0.0 ## #1361: 0..1: corre muito acima de uma pessoa: o corpo se deit
 var bank := 0.0 ## #1361: rad: o corpo cai para dentro da curva
 var phase := 0.0 ## fase contínua do ciclo (rad): nunca reinicia, a frequência é que muda
 var speed := 0.0 ## unidades/s medidas do movimento desenhado (suavizadas)
+var free_arm: Array[float] = [0.0, 0.0] ## #1419: 0..1: neste quadro o braço só balança com o passo (nenhum gesto, golpe ou peça o tomou)
+var _swung: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## onde o balanço o deixou: [ombro x, ombro z, dobra do cotovelo]
+var _arm_room: Array[float] = [PI, PI] ## junto do móvel: até onde cada braço vai à frente (rad)
+var _own := Vector4(1.0, 1.0, 0.0, 0.0) ## o andar desta pessoa: quanto balança cada braço, a dobra a mais e o atraso do braço (fração do ciclo)
 var _last := Vector3.INF
 var _uppers: Array[MeshInstance3D] = []
 var _elbows: Array[Node3D] = []
@@ -114,6 +124,7 @@ func activate(a) -> void:
 	for node in _extras:
 		node.visible = true
 	_attach_props(a, true)
+	_own = own_swing(a.npc_id)
 	refit(a)
 
 
@@ -349,6 +360,20 @@ func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
 
 ## ---- passada (parte de baixo) e parte de cima ----------------------------------------------------------------------
 
+## #1419: o jeito de cada um balançar os braços, sempre o mesmo (do id): uns mais, uns menos, um braço um pouco mais que o outro.
+static func own_swing(id: int) -> Vector4:
+	var part := func(salt: int) -> float: return float(Look.pick(id, salt) % 1000) / 499.5 - 1.0
+	var much: float = 1.0 + 0.14 * part.call(171)
+	var apart: float = 0.07 * part.call(172)
+	return Vector4(much + apart, much - apart, 0.04 * part.call(173), 0.015 * part.call(174))
+
+
+## Onde o braço está no vaivém (−1 atrás .. 1 à frente) quando o pé do outro lado está em `u` do ciclo: vira nos mesmos instantes que o pé, mas para
+## e volta macio, como um pêndulo (o pé muda de sentido de uma vez quando pisa, e o braço dava um tranco a cada passo).
+static func arm_wave(u: float, duty: float) -> float:
+	return cos(PI * u / duty) if u < duty else -cos(PI * (u - duty) / (1.0 - duty))
+
+
 ## Mede a velocidade desenhada e avança pesos e fase. Chamada a cada pose, com `dt` o tempo acumulado desde a anterior.
 func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	sit_w = Pose.approach(sit_w, 1.0 if _sit_on else 0.0, 8.0, maxf(dt, 0.0))
@@ -381,6 +406,8 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
 		a._body.rotation.x += float(a.form.get("stoop", 0.0)) # #454: as costas curvam com a idade e a cabeça vai à frente, olhando reto
 		a._head.rotation.x -= float(a.form.get("head_forward", 0.0))
+	free_arm[0] = 0.0
+	free_arm[1] = 0.0
 	if gait <= 0.0:
 		if a.probe_now: # #589: parado no chão medido (a margem): o quadril desce até o pé que pisa mais baixo (o corpo fica no mais alto)
 			var low := 0.0
@@ -389,14 +416,22 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
 	var most := (1.0 - 0.4 * absf(rush)) # #1361: a toda, o braço bate mais curto e mais depressa
+	var wide := clampf(_stride / (Pose.WALK_REACH * (_thigh + _shin)), 0.4, 1.0) # passo curto, braço curto
+	var beside: bool = a.driven and not a.near_pieces.is_empty()
 	for i in 2:
 		var other := 1 - i # o braço vai à frente com a perna do outro lado
-		var u := fposmod(phase / TAU + (0.0 if other == 0 else 0.5), 1.0)
-		var zn := Pose.foot_path(u, _stride, 0.0, _duty).x / (_stride * 0.5)
-		var ahead_by := lerpf(0.5 * zn, PUMP_MID + PUMP * zn * most, run) # andando, o braço balança solto; correndo, o cotovelo dobrado vai e vem junto ao corpo
+		var zn := arm_wave(fposmod(phase / TAU + (0.0 if other == 0 else 0.5) - _own.w * (1.0 - run), 1.0), _duty)
+		var walked := SWING * wide * _own[i] * zn - SWING_BACK
+		if beside: # junto do móvel a mão não vai à frente até ele, como o pé (`foot_room`); ao afastar-se, volta aos poucos
+			var room := asin(clampf(a.foot_room((-1.0 if i == 0 else 1.0) * absf(a._arms[i].position.x)) / (Pose.UPPER_ARM + Pose.FOREARM), 0.0, 1.0)) - 0.25
+			_arm_room[i] = minf(room, _arm_room[i] + 3.0 * maxf(dt, 0.0))
+			walked = minf(walked, _arm_room[i])
+		var ahead_by := lerpf(walked, PUMP_MID + PUMP * zn * most, run) # andando, o braço balança solto; correndo, o cotovelo dobrado vai e vem junto ao corpo
 		a._arms[i].rotation.x = lerpf(a._arms[i].rotation.x, -ahead_by, gait)
 		_bend[i] = PUMP_FLEX + PUMP_CLOSE * zn * most
 		a._arms[i].rotation.z = lerpf(a._arms[i].rotation.z, 0.0, gait * 0.5)
+		_swung[i] = Vector3(a._arms[i].rotation.x, a._arms[i].rotation.z, LOOSE_FLEX + _own.z + SWING_FLEX * wide * (0.5 + 0.5 * zn))
+		free_arm[i] = gait * (1.0 - run)
 	var lean := (lerpf(0.05, 0.26, run) + (0.56 if rush > 0.0 else 0.42) * rush) * gait
 	a._body.rotation.x += lean
 	var twist := 0.12 * sin(phase) * gait * (1.0 + run)
@@ -530,7 +565,7 @@ func gesture(a) -> void:
 			_aim(1, p + Vector3(0.05, 0, 0), w)
 
 
-const LAP: Array[Vector3] = [Vector3(-0.17, 0.74, 0.31), Vector3(0.17, 0.80, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
+const LAP: Array[Vector3] = [Vector3(-0.17, 0.57, 0.31), Vector3(0.17, 0.63, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
 
 
 func cradle() -> void:
@@ -873,8 +908,10 @@ func _finalize_arms(a) -> void:
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
-		var flex: float = clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) * (1.0 - run * gait) - _bend[i] * run * gait # o antebraço dobra para a frente
 		var weight: float = _ik_w[i]
+		if free_arm[i] > 0.0: # um gesto, um golpe ou o colo levou o braço para longe do balanço: aos poucos ele deixa de ser o do passo
+			free_arm[i] *= (1.0 - weight) * (1.0 - smoothstep(0.0, SWING_OFF, absf(arm.rotation.x - _swung[i].x) + absf(arm.rotation.z - _swung[i].y)))
+		var flex: float = lerpf(clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3), -_swung[i].z, free_arm[i]) * (1.0 - run * gait) - _bend[i] * run * gait # o antebraço dobra para a frente
 		if weight > 0.001 and _ik_target[i] != null:
 			var side := -1.0 if i == 0 else 1.0
 			var local: Vector3 = inverse * Vector3(_ik_target[i])

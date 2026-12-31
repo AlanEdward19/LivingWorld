@@ -19,11 +19,17 @@ public sealed partial class PlayerService
 
     /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa por outro motivo não muda o mundo e não entra no registro. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
     /// <param name="seenDeathPercent">#1158: o risco de morrer que o jogador leu (%); se já é maior, recusa.</param>
-    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null)
+    /// <param name="aloft">#1308: só vale para quem já voa por este poder, e sem altura fica na de agora: quem solta a tecla ao pousar não decola de novo.</param>
+    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null, bool aloft = false)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
         var npc = body.Value!;
+        if (aloft)
+        {
+            if (!PowerCommands.Flies(world, npc, powerId)) return Result<PowerUseResult>.Fail($"{PlayerCommands.Conflict} movement: {npc.Name} já não está voando");
+            heightM ??= Math.Round(PowerMobility.HeightM(world, npc), 2); // a altura de agora é a do motor; o registro guarda o número
+        }
         var ctx = Context(world);
         NpcId? aimed = target is { } id ? new NpcId(id) : null;
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;

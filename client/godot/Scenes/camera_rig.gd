@@ -10,11 +10,13 @@ signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e so
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
 
+const Veil := preload("res://Scenes/render/arm_veil.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd") ## #641: a altura das paredes sob a caixa do prédio (o telhado começa ali)
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const ZoomFeel := preload("res://Scenes/zoom_feel.gd") ## #1376: o passo do zoom, igual ao do espaço
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade, inversão e teclas das Opções
+const HoldKey := preload("res://Scenes/hold_key.gd")
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
@@ -217,7 +219,14 @@ func _init() -> void:
 	_apply()
 
 
+## #1361: a distância até o corpo é da placa, não desta cena: sem câmera de jogador, as copas do próximo mundo e do menu ficam inteiras.
+func _exit_tree() -> void:
+	Veil.tell(0.0)
+
+
 func _apply() -> void:
+	if mode != THIRD or build_view:
+		Veil.tell(0.0)
 	if build_view: # #264: o modo comprar olha a casa de cima, em projeção ortogonal, sem seguir o corpo
 		position = build_center
 		rotation = Vector3(0, build_yaw, 0)
@@ -271,6 +280,8 @@ func _apply() -> void:
 	elif shake_amount > 0.0: # #232: o tremor entra por cima da câmera já posta (as molas e o enquadramento não o veem)
 		camera.position += shake_offset
 		camera.rotation.z += shake_roll
+	if mode == THIRD:
+		Veil.tell(_last_xf.origin.distance_to((_spot(following) if following != null and is_instance_valid(following) else view_target) + Vector3(0, eye_height(), 0)))
 
 
 ## #655: a câmera que desliza rente ao prédio, ou que ele encurta até quase a cabeça, mira o corpo de onde ela está: a vista gira o que o
@@ -823,6 +834,8 @@ func wheel(clicks: float, at := Vector2.INF) -> void:
 func let_go() -> void:
 	_pad_in = 0.0
 	_pad_out = 0.0
+	_pad_move = Vector2.ZERO
+	_pad_turn = 0.0
 
 
 ## O chão sob o ponto `at` da tela, a partir do meio da vista, por unidade de zoom.
@@ -919,8 +932,9 @@ func _process(delta: float) -> void:
 	step_shake(delta)
 	if shake_amount > 0.0 and following == null and mode != ISO:
 		_apply()
-	if (_pad_out > 0.0 or _pad_in > 0.0) and covered.is_valid() and covered.call():
+	if (_pad_out > 0.0 or _pad_in > 0.0 or _pad_turn != 0.0 or _pad_move != Vector2.ZERO) and covered.is_valid() and covered.call():
 		let_go()
+	_step_sticks(delta)
 	var pad := ZoomFeel.pad_clicks(_pad_out, _pad_in, delta)
 	if pad != 0.0 and mode == ISO:
 		wheel(pad)
@@ -1777,49 +1791,77 @@ static func covering(from: Vector3, body: Vector3, boxes: Array, kept: Dictionar
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadMotion: # #1376: gatilhos: o direito aproxima, o esquerdo afasta (só a vista de cima os lê)
-		if event.axis == JOY_AXIS_TRIGGER_RIGHT:
-			_pad_in = event.axis_value
-		elif event.axis == JOY_AXIS_TRIGGER_LEFT:
-			_pad_out = event.axis_value
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and PlayPrefs.pad_watches(PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + event.axis):
+		return # o gatilho a que o jogador deu outra ação não aproxima
+	if event is InputEventJoypadMotion: # #1376, #1308: só a vista de cima os lê: os gatilhos aproximam, o esquerdo move, o direito gira
+		match event.axis:
+			JOY_AXIS_TRIGGER_RIGHT: _pad_in = event.axis_value
+			JOY_AXIS_TRIGGER_LEFT: _pad_out = event.axis_value
+			JOY_AXIS_LEFT_X: _pad_move.x = event.axis_value
+			JOY_AXIS_LEFT_Y: _pad_move.y = event.axis_value
+			JOY_AXIS_RIGHT_X: _pad_turn = event.axis_value
 		return
 	if mode != ISO:
 		_player_input(event)
 		return
-	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT or event.button_mask & MOUSE_BUTTON_MASK_MIDDLE):
-		if Input.is_key_pressed(KEY_SHIFT):
-			orbit(-event.relative.x * 0.008)
-		else:
-			pan(event.relative)
-	elif event is InputEventMouseButton and event.pressed and not event.alt_pressed: # Alt+roda alterna o prédio sob o cursor
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			wheel(ZoomFeel.clicks_of(event), event.position)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			wheel(ZoomFeel.clicks_of(event), event.position)
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+		orbit(-event.relative.x * 0.008)
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		pan(event.relative)
 	elif event is InputEventMagnifyGesture:
 		wheel(-log(event.factor) / log(ZoomFeel.STEP), event.position)
 	elif event is InputEventPanGesture:
 		wheel(event.delta.y * 0.5, event.position)
-	elif event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
-		wheel(-1.0) # #222: zoom sem mouse
-	elif event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
-		wheel(1.0)
-	elif event is InputEventKey and event.pressed:
+	elif not event.is_pressed():
+		return
+	elif _zoom_way(event) != 0:
+		var way := _zoom_way(event)
+		if event is InputEventMouseButton and floor_wheel.is_valid() and _wants_floor(event) and floor_wheel.call(-way):
+			return
+		if event is InputEventMouseButton:
+			wheel(ZoomFeel.clicks_of(event) if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] else float(way), event.position)
+		else:
+			wheel(float(way))
+	elif PlayPrefs.is_key(event, "watch_rotate"):
+		orbit(deg_to_rad(15))
+	elif PlayPrefs.is_key(event, "watch_rotate_back") and not _walked():
+		orbit(deg_to_rad(-15))
+	elif event is InputEventKey:
 		if walking.is_valid() and walking.call() and PlayPrefs.step_keys().has(event.keycode):
 			return # encarnado, as teclas de direção andam com o personagem (player_hud), não movem a câmera
-		match event.keycode:
-			KEY_Q: orbit(deg_to_rad(15))
-			KEY_E: orbit(deg_to_rad(-15))
-			KEY_W, KEY_UP: pan(Vector2(0, -30))
-			KEY_S, KEY_DOWN: pan(Vector2(0, 30))
-			KEY_A, KEY_LEFT: pan(Vector2(-30, 0))
-			KEY_D, KEY_RIGHT: pan(Vector2(30, 0))
+		if PlayPrefs.step_keys().has(event.keycode):
+			pan(Vector2(PlayPrefs.step_keys()[event.keycode]) * 30.0)
 
 
-## Encarnado: o mouse olha (com o botão direito, ou sempre com o cursor preso por Z), C troca 1ª/3ª pessoa; WASD, E e o clique são do
-## personagem (player_hud e app), não da câmera.
-const ZOOM_IN_KEYS := [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]
-const ZOOM_OUT_KEYS := [KEY_MINUS, KEY_KP_SUBTRACT]
+func _walked() -> bool:
+	return walking.is_valid() and walking.call()
+
+
+var floor_wheel: Callable = Callable() ## #1308: (degrau) -> bool: com a tecla dos andares segurada, a roda troca o andar do prédio aberto
+var _pad_move := Vector2.ZERO
+var _pad_turn := 0.0
+const PAD_DEAD := 0.25
+const PAD_PAN := 900.0 ## px de arrasto por segundo no fim do curso
+const PAD_ORBIT := 1.8 ## radianos por segundo
+
+
+## O Shift vem no próprio evento da roda; outra tecla que o jogador tenha posto é lida como está.
+static func _wants_floor(event: InputEventMouseButton) -> bool:
+	return event.shift_pressed if PlayPrefs.code("watch_floor") == KEY_SHIFT else PlayPrefs.held("watch_floor")
+
+
+## -1 aproxima, 1 afasta, 0 não é do zoom.
+static func _zoom_way(event: InputEvent) -> int:
+	return -1 if PlayPrefs.is_key(event, "zoom_in") else (1 if PlayPrefs.is_key(event, "zoom_out") else 0)
+
+
+func _step_sticks(delta: float) -> void:
+	if mode != ISO:
+		return
+	if _pad_move.length() > PAD_DEAD:
+		pan(-_pad_move.limit_length(1.0) * PAD_PAN * delta)
+	if absf(_pad_turn) > PAD_DEAD:
+		orbit(-_pad_turn * PAD_ORBIT * delta)
 
 
 ## #222: aproxima (<1) ou afasta (>1) a câmera da 3ª pessoa, entre os limites.
@@ -1830,24 +1872,27 @@ func zoom_third(factor: float) -> void:
 var pace_wheel: Callable = Callable() ## #1361: em supervelocidade a roda segura o ritmo, não o zoom
 
 
+## Conduzindo um corpo: o mouse olha com o cursor preso (solto, ele é do ponteiro, e o botão direito é só da guarda: #1308).
 func _player_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and pace_wheel.is_valid() \
-			and pace_wheel.call(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
+	if event is InputEventMouseMotion:
+		if cursor_captured:
+			look(event.relative)
 		return
-	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
-		zoom_third(pow(0.85, PlayPrefs.zoom_scale))
+	if window_open.is_valid() and window_open.call():
+		return # as teclas são da janela, e o cursor segue solto
+	if keys.handle(event, "camera", self, toggle_person, func(): if mode == THIRD: swap_shoulder()):
 		return
-	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
-		zoom_third(pow(1.18, PlayPrefs.zoom_scale))
+	if not event.is_pressed():
 		return
-	if mode == THIRD and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		zoom_third(pow(0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18, PlayPrefs.zoom_scale))
-		return
-	if event is InputEventMouseMotion and (cursor_captured or event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
-		look(event.relative)
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "camera"):
-		toggle_person()
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "shoulder") and mode == THIRD:
+	var way := _zoom_way(event)
+	if way != 0:
+		if not (pace_wheel.is_valid() and pace_wheel.call(-way)) and mode == THIRD:
+			zoom_third(pow(0.85 if way < 0 else 1.18, PlayPrefs.zoom_scale))
+	elif PlayPrefs.down(event, "shoulder") and mode == THIRD:
 		swap_shoulder()
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "cursor"):
+	elif PlayPrefs.down(event, "cursor"):
 		set_cursor_captured(not cursor_captured)
+
+
+var window_open: Callable = Callable() ## há janela aberta sobre a cena
+var keys := HoldKey.new()

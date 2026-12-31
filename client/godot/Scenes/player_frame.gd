@@ -7,12 +7,23 @@ signal chosen(entry: Dictionary)
 signal go_now_requested() ## #267: "Ir agora" (o turno pode começar)
 signal skip_requested() ## #267: "Pular para a volta do turno" (salto de tempo, só sozinho)
 signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 3× (botão ou tecla 0–3); o motor valida
+signal device_changed() ## #1308: teclado ou controle: o último usado mudou
 signal blocked_changed() ## #634: uma janela abriu ou fechou: o estado do relógio pode ter mudado (o HUD reavalia o aviso do pulo)
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
 	["sleep", "Sono", Color("9b7fd1")]]
-const HINTS := "WASD andar   Shift correr   Espaço pular   E interagir (segure: roda)   Clique ir até/interagir\nI mochila   J metas   O carreira   C câmera   Q ombro   + − zoom   F1 ajuda   P menu" ## #227: duas linhas (cabe em 1280); #543: só o que vale agora (casa, tempo e briga entram pelo contexto)
-const HOME_HINTS := "B comprar   V paredes   " ## #543: comprar e cortar paredes só valem dentro de casa (fora o B e o V só dizem que não dá)
+## #1308: a faixa de teclas: no máximo HINTS_MAX, só do que serve agora, cada uma [ação, o que ela faz]. A ordem é a da importância: o que se
+## aprende sai e dá lugar à seguinte.
+const HINTS_MAX := 4
+const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["click", "ir até/interagir"], ["person_menu", "você"],
+	["run", "correr"], ["jump", "pular"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
+const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
+	["camera", "câmera"], ["help", "ajuda"]]
+const HINTS_GUEST: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]] ## na casa dos outros não se compra
+const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["dodge", "esquivar"], ["move", "andar"]]
+const HINTS_FLY: Array[Array] = [["move", "andar"], ["jump", "subir"], ["descend", "descer"], ["help", "ajuda"]]
+const HINTS_BUSY: Array[Array] = [["jump", "parar"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]]
+const HINTS_OF := {"": HINTS_WALK, "home": HINTS_HOME, "guest": HINTS_GUEST, "fight": HINTS_FIGHT, "fly": HINTS_FLY, "busy": HINTS_BUSY}
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const KeyLessons := preload("res://Scenes/key_lessons.gd") ## #1189
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
@@ -25,6 +36,7 @@ const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua
 const NO_KEY := -100 ## #535: a tecla sem degrau (o −1 é o pulo)
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
+const PersonWindow := preload("res://Scenes/person_window.gd")
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
 const FightFocus := preload("res://Scenes/fight_focus.gd")
 const ReturnPanel := preload("res://Scenes/return_panel.gd")
@@ -32,10 +44,6 @@ const RelationPanel := preload("res://Scenes/relation_panel.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas trocadas nas Opções aparecem na faixa e na dica do E
 ## #574: cada dica de tecla é "<tecla> <palavra>" (o texto acima traz as padrão); trocada nas Opções, a faixa diz a nova.
-const KEYED_HINTS: Array[Array] = [["run", "correr"], ["jump", "pular"], ["interact", "interagir"], ["backpack", "mochila"],
-	["goals", "metas"], ["career", "carreira"], ["camera", "câmera"], ["shoulder", "ombro"], ["buy", "comprar"], ["walls", "paredes"],
-	["strike", "golpe"], ["block", "bloquear"], ["person_menu", "menu"]]
-const COMBAT_HINTS := "   Botão direito bloquear   Guarda + clique golpe   Ctrl esquivar" ## #234, #1361: combate (guarda + clique golpeia; na briga, só o clique); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
 ## O miolo (40% x 40%) é do corpo e da mira: nada do HUD fica nele.
@@ -66,7 +74,7 @@ const PEOPLE_MAX := 3 ## pessoas no menu do E (numa multidão, só as mais próx
 
 var card: PanelContainer
 var life: VBoxContainer ## #929: do nome ao livre-arbítrio
-var fight_hint: Label ## #929: "F2 mostra tudo", só com a interface recolhida
+var fight_hint: Label ## #929: "Tab mostra tudo", só com a interface recolhida
 var focus: FightFocus ## #929: recolhe a interface na luta
 var name_label: Label
 var action_label: Label
@@ -76,7 +84,6 @@ var mood_label: Label
 var moments_box: VBoxContainer ## #262: os momentos com causa e tempo restante ("Bem descansado +2 · 3 h")
 var _mood: Dictionary = {}
 var _moments_key := ""
-var switch_label: Label ## #252: "G — passar a ser Rafael" (só com outra pessoa na casa)
 var purse_label: Label ## #222: dinheiro e o que leva, da ficha do motor
 var career_label: Label ## #263: cargo e próximo turno (ou "no trabalho até..."), e a conta mais urgente, da ficha do motor
 var career_panel: PanelContainer ## #263: a carreira por inteiro (tecla O)
@@ -102,10 +109,12 @@ var menu_panel: Control ## a roda de ações: um Control no centro da tela; as f
 var menu_box: Control
 var menu_back: Panel ## #635: o fundo único da roda (título, dica, opções e motivo): nenhum texto dela fica solto sobre a cena
 var menu_viewport := Vector2.ZERO ## #435: tamanho lógico da tela para o layout da roda (0 = o da janela; os testes fixam)
+var person: PanelContainer ## #1308: person_window.gd: a mochila, as metas, a carreira, a vida e a ficha numa janela só (Tab)
+var queue_names: Array = [] ## #1308: a fila de ações, pelo nome, para a janela da pessoa
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
 var goal_label: Label ## #235: a meta mais urgente, numa linha discreta sob o relógio
-var goals: PanelContainer ## #235: "Metas e diário" (tecla J)
+var goals: PanelContainer ## #235: "Metas e diário" (aba Metas)
 var relation: PanelContainer ## #259: a relação com a pessoa sob a mira (afeição, confiança, estado, humor, último fato)
 var catalog_box: VBoxContainer ## #255
 var catalog_bars: Dictionary = {} ## id da necessidade do catálogo -> {bar, name}
@@ -120,24 +129,22 @@ var skip_button: Button
 var away_panel: PanelContainer ## #267: a cena de casa vazia ("Os dois estão fora — Rafael volta às 17:40") com a opção de pular
 var away_label: Label
 var away_skip: Button
-var queue_label: Label ## #255: a fila de ações ("1 Tomar banho · 2 Assistir TV"), Shift+1–4 tira
+var queue_label: Label ## #255: a fila de ações ("1 Tomar banho · 2 Assistir TV")
 var _queue_size := 0
 var entries: Array = []
 var reason_label: Label ## #259: o motivo de a linha esmaecida não valer, sob a roda
 var _all_entries: Array = [] ## a lista inteira da roda; `entries` é a página mostrada
 var _page := 0
 var busy_panel: PanelContainer ## #252: a troca de corpo disponível ("" = ninguém para quem trocar): uma linha discreta sob o nome.
-var will_label: Label ## #268: "U · Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
+var will_label: Label ## #268: "Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
 
 
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
 func set_free_will(on: Variant, own := false) -> void:
 	will_label.visible = on is bool
 	if on is bool:
-		if own: # #1187
-			will_label.text = "U · Cuidado automático: %s" % ("ligado (seu personagem se cuida sem ordem)" if on else "desligado (ele espera a sua ordem)")
-			return
-		will_label.text = "U · Livre-arbítrio: %s" % ("ligado (cuida de si sem precisar de ordem)" if on else "desligado (só o que você manda)")
+		will_label.text = "%s: %s" % ["Cuidado automático" if own else "Livre-arbítrio", ("ligado (seu personagem se cuida sem ordem)" if own else "ligado (cuida de si sem precisar de ordem)") if on
+			else ("desligado (ele espera a sua ordem)" if own else "desligado (só o que você manda)")] # #1187
 
 
 ## #268: a faixa de pausa: "⏸ Tempo pausado (menu aberto)" com a roda do E; "(janela aberta)" com qualquer outro popup.
@@ -159,18 +166,13 @@ func place_pause_band() -> void:
 	var left := (view_w - band_size.x) / 2.0
 	var top := PAUSE_BAND_TOP
 	for _pass in 2: # uma janela empurra a faixa para baixo de outra: duas passadas bastam para as que existem
-		for popup in [guide, goals, career_panel, inventory]:
+		for popup in [guide, person]:
 			if popup == null or not popup.visible:
 				continue
 			if popup.get_global_rect().intersects(Rect2(left, top, band_size.x, band_size.y)):
 				top = popup.get_global_rect().end.y + PAUSE_BAND_GAP
 	pause_band.offset_top = top
 	pause_band.offset_bottom = top + band_size.y
-
-
-func set_switch(name: String) -> void:
-	switch_label.visible = name != ""
-	switch_label.text = "G — passar a ser %s" % name
 
 
 ## #241: a ação em andamento (barra discreta acima do cartão do jogador)
@@ -188,7 +190,7 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 			blocked_changed.emit()
 		if focus != null:
 			focus.refresh() # #929: a opção pode ter mudado no menu
-		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
+		sync_prompt()
 		if blocked: # #543: com um popup aberto o mundo espera: a recarga e a guarda saem do meio da tela junto com a dica do E
 			cooldown.visible = false
 			guard_label.visible = false
@@ -241,9 +243,6 @@ func _init() -> void:
 	moments_box.add_theme_constant_override("separation", 1)
 	moments_box.visible = false
 	life.add_child(moments_box)
-	switch_label = _label(17, Color("9ad0ff")) # #260: a troca de pessoa (G) é uma das coisas centrais do sandbox: maior e mais clara
-	switch_label.visible = false
-	life.add_child(switch_label)
 	purse_label = _wrap(_label(15, Color("ffe9a6")), TEXT_W)
 	purse_label.visible = false
 	life.add_child(purse_label)
@@ -290,7 +289,7 @@ func _init() -> void:
 	turn_box.add_theme_constant_override("separation", 8)
 	turn_box.visible = false
 	add_child(turn_box)
-	go_now_button = _turn_button("Ir agora (E)", func(): go_now_requested.emit())
+	go_now_button = _turn_button("Ir agora", func(): go_now_requested.emit())
 	skip_button = _turn_button("Pular para a volta", func(): skip_requested.emit()) # #298: a volta do turno, do mercado ou do posto
 	away_panel = PanelContainer.new()
 	away_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.82), 12))
@@ -371,7 +370,7 @@ func _init() -> void:
 	speed_button = _clock_button(speed_box, "", Callable()) # #1189: a lista das velocidades (player_menu.gd)
 	speed_button.tooltip_text = "Velocidade do tempo e dormir"
 	menu_button = _clock_button(top_box, "☰", Callable())
-	menu_button.tooltip_text = "Menu do personagem (%s)" % PlayPrefs.label("person_menu")
+	menu_button.tooltip_text = "Você: mochila, metas, carreira, vida e ficha (%s)" % PlayPrefs.label("person_menu")
 	speed_values = [0] + DEFAULT_SPEEDS
 	show_clock()
 	goal_label = _label(14, Color(1, 1, 1, 0.9)) # #543: mais claro (a meta é lida de dia, sobre o céu claro)
@@ -386,9 +385,7 @@ func _init() -> void:
 	goal_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	add_child(goal_label)
 	goals = GoalsPanel.new()
-	add_child(goals)
 	career_panel = CareerPanel.new()
-	add_child(career_panel)
 	guide = PlayerGuide.new()
 	add_child(guide)
 	return_panel = ReturnPanel.new() # #63: a volta do personagem próprio (o que mudou enquanto esteve fora)
@@ -475,12 +472,13 @@ func _init() -> void:
 	inventory.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	inventory.grow_vertical = Control.GROW_DIRECTION_BOTH
 	inventory.visible = false
-	add_child(inventory)
 	inventory_box = VBoxContainer.new()
 	inventory_box.add_theme_constant_override("separation", 4)
 	inventory.add_child(inventory_box)
 	set_inventory(null, null, Callable())
-	for popup in [guide, goals, career_panel, inventory]: # #436: a faixa de pausa foge da janela que abriu ou cresceu
+	person = PersonWindow.new(self)
+	add_child(person)
+	for popup in [guide, person]: # #436: a faixa de pausa foge da janela que abriu ou cresceu
 		popup.visibility_changed.connect(func(): place_pause_band.call_deferred())
 		popup.resized.connect(func(): place_pause_band.call_deferred())
 
@@ -513,53 +511,75 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 	return style
 
 
-## #227: a dica de teclas em duas linhas (a de combate vai ao fim da primeira): cada uma cabe em 1280 px.
-## #436: as teclas do tempo seguem a lista de velocidades do motor ("0–5" com cinco velocidades).
-## #543: só o que vale agora: o tempo só quando o motor deixa mudá-lo e já disse quantas velocidades há (`speed_count` 0 = não diz nada, em vez
-## de um "0–3" inventado que virava "0–5"), o combate só numa briga, comprar e paredes só dentro de casa.
+## #1308: as dicas de agora: [ação, palavra]. O tempo só quando o motor já disse quantas velocidades há (`speed_count`) e nada mais urge.
+static func hint_list(speed_count: int = 0, place: String = "") -> Array:
+	var out: Array = HINTS_OF[place].duplicate()
+	if speed_count > 0 and place in ["", "home", "guest"]:
+		out.append(["time", "tempo"])
+	return out.filter(func(hint: Array) -> bool: return key_of(hint, speed_count) != "")
+
+
+## O que se aperta para a dica, no aparelho usado por último; "" = nele não existe.
+static func key_of(hint: Array, speed_count: int = 0) -> String:
+	match String(hint[0]):
+		"move":
+			return PlayPrefs.move_label()
+		"click":
+			return PlayPrefs.label("go") if PlayPrefs.on_pad else "Clique"
+		"zoom":
+			return "" if PlayPrefs.on_pad else "Roda do mouse"
+		"time":
+			return "Direcional ← →" if PlayPrefs.on_pad else "0–%d" % speed_count
+		"help":
+			return "Start" if PlayPrefs.on_pad else PlayPrefs.label("help")
+		"interact_hold":
+			return "%s segurado" % PlayPrefs.label("interact")
+	return PlayPrefs.label(hint[0])
+
+
 static func hint_text(speed_count: int = 0, combat: bool = false, inside: bool = false) -> String:
-	var lines := HINTS.split("\n")
-	var first := lines[0].replace("   Clique ir até/interagir", "") + COMBAT_HINTS if combat else lines[0] # #1361: na briga, o clique que importa é o do golpe
-	var second := (HOME_HINTS if inside else "") + lines[1] + ("   0–%d tempo" % speed_count if speed_count > 0 else "")
-	return keyed(first + "\n" + second)
+	return join_hints(hint_list(speed_count, "fight" if combat else ("home" if inside else "")), speed_count)
 
 
-## #574: a faixa com as teclas de agora (as padrão saem iguais; nada muda sem troca nas Opções).
-static func keyed(text: String) -> String:
-	var defaults := PlayPrefs.defaults()
-	for pair in KEYED_HINTS:
-		var now := PlayPrefs.label(pair[0])
-		var before := String(PlayPrefs.MOUSE.get(pair[0], PlayPrefs.key_name(int(defaults[pair[0]]))))
-		if now != before:
-			text = text.replace("%s %s" % [before, pair[1]], "%s %s" % [now, pair[1]])
-	return text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
+static func join_hints(list: Array, speed_count: int = 0) -> String:
+	return "   ".join(list.slice(0, HINTS_MAX).map(func(hint: Array) -> String: return "%s %s" % [key_of(hint, speed_count), hint[1]]))
 
 
 var _hint_speeds := 0
 var _hint_combat := false
 var _hint_inside := false
+var _hint_doing := "" ## #1308: "fly", "busy" ou "guest": o que muda as teclas
 
 
 ## #543: o contexto da faixa de teclas, do motor: o corpo está dentro de um prédio (`placed`) e numa briga (golpe, guarda ou golpe recebido
 ## há pouco). Só reescreve o texto quando algo muda.
-func set_hint_context(inside: bool, combat: bool) -> void:
-	if inside == _hint_inside and combat == _hint_combat:
+func set_hint_context(inside: bool, combat: bool, doing := "") -> void:
+	if inside == _hint_inside and combat == _hint_combat and doing == _hint_doing:
 		return
 	_hint_inside = inside
 	_hint_combat = combat
+	_hint_doing = doing
 	_refresh_hints()
 
 
 ## #574: as teclas mudaram nas Opções: a faixa as diz já.
 func refresh_keys() -> void:
+	menu_button.tooltip_text = "Você: mochila, metas, carreira, vida e ficha (%s)" % PlayPrefs.label("person_menu")
+	go_now_button.text = "Ir agora (%s)" % PlayPrefs.label("interact")
+	fight_hint.text = fight_text()
+	if _queue_size > 0:
+		queue_label.text = queue_text(queue_names.map(func(text: String) -> Dictionary: return {"label": text}))
+	if _prompt_line != "":
+		set_prompt(_prompt_line)
 	_refresh_hints()
 
 
 func _refresh_hints() -> void:
 	if hints != null:
-		var text := hint_text(_hint_speeds, _hint_combat, _hint_inside)
+		var list := hint_list(_hint_speeds, "fight" if _hint_combat else (_hint_doing if _hint_doing != "" else ("home" if _hint_inside else "")))
 		if lessons != null:
-			text = lessons.trim(text)
+			list = lessons.missing(list)
+		var text := join_hints(list, _hint_speeds)
 		hints.add_theme_stylebox_override("normal", _hints_back if text != "" else StyleBoxEmpty.new()) # aprendidas todas, não sobra nem o fundo
 		if text != hints.text:
 			wake_hints() # #573: o contexto mudou: a faixa volta a 100%
@@ -599,11 +619,14 @@ func _dim_hints_later(token: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if PlayPrefs.note_device(event):
+		device_changed.emit()
+		refresh_keys() # #1308: teclado ou controle: as dicas falam do último usado
 	if _hints_rest > 0.0 and event is InputEventKey and event.pressed and not event.echo:
 		wake_hints()
 	if lessons == null or blocked or not is_visible_in_tree():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and not _typing():
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo() and not _typing():
 		learn(lessons.pressed(event))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		learn(lessons.used("click"))
@@ -634,6 +657,21 @@ func _forget_later(token: int) -> void:
 	await get_tree().create_timer(KeyLessons.RECALL_S + 0.05).timeout
 	if token == _recall_token and is_inside_tree():
 		_refresh_hints()
+
+
+## #1308: a ficha em linhas, para a aba dela: o que faz, o humor e o que o move, o dinheiro e o emprego.
+func card_lines() -> Array[String]:
+	var out: Array[String] = []
+	var labels: Array = [action_label, mood_label] + moments_box.get_children() + [need_hint, purse_label, career_label, will_label]
+	for label in labels:
+		if label is Label and label.text != "" and (label.visible or label == mood_label) and not out.has(label.text):
+			out.append(label.text)
+	return out
+
+
+## Cada necessidade: [nome, 0 a 100], com a saúde à frente.
+func need_levels() -> Array:
+	return _rows.values().map(func(row: Dictionary) -> Array: return [String(row.name.text).trim_prefix("▶ "), row.bar.value])
 
 
 ## O corpo está dentro de um prédio (comprar e paredes valem).
@@ -827,11 +865,16 @@ func fight_sides() -> Array:
 	return [[hints, "self_modulate:a"], [goal_label, "modulate:a"], [relation, "modulate:a"], [turn_box, "modulate:a"]]
 
 
+## Como abrir a ficha inteira: o atalho direto, se o jogador pôs um; senão, a janela da pessoa.
+static func fight_text() -> String:
+	return "%s mostra tudo" % PlayPrefs.label("show_all" if PlayPrefs.code("show_all") != KEY_NONE else "person_menu")
+
+
 func place_fight(folded: bool, rest := false) -> void:
 	life.visible = not folded
 	queue_label.visible = _queue_size > 0 and (rest or not folded)
 	_show_turn_box()
-	fight_hint.text = "%s mostra tudo" % PlayPrefs.label("show_all")
+	fight_hint.text = fight_text()
 	fight_hint.visible = folded and not (rest and lessons != null and lessons.knows("show_all"))
 	for id in _rows:
 		var kept: bool = id == "health" or _rows[id].critical
@@ -929,7 +972,7 @@ func hud_layout() -> Dictionary:
 ## #543: os popups que o HUD não pode cobrir (o guia, a volta do personagem, as metas, a carreira, a mochila), visíveis agora.
 func popup_layout() -> Dictionary:
 	var out := {}
-	var named := {"guide": guide, "return": return_panel, "goals": goals, "career": career_panel, "inventory": inventory}
+	var named := {"guide": guide, "return": return_panel, "person": person}
 	for key in named:
 		var node: Control = named[key]
 		if node != null and node.is_visible_in_tree():
@@ -955,6 +998,9 @@ func _publish_hud_rects() -> void:
 func set_queue(queue: Variant) -> void:
 	var list: Array = queue if queue is Array else []
 	_queue_size = list.size()
+	queue_names = list.map(func(item: Dictionary) -> String: return String(item.get("label", "")))
+	if person != null and person.visible:
+		person.show_queue()
 	queue_label.text = queue_text(list)
 	queue_label.visible = _queue_size > 0 and not focus.on
 
@@ -969,7 +1015,8 @@ static func queue_text(list: Array) -> String:
 	var parts: PackedStringArray = []
 	for i in list.size():
 		parts.append("%d %s" % [i + 1, String(list[i].get("label", ""))])
-	return "Fila: " + " · ".join(parts) + "\n(Shift+%s tira da fila)" % ("1" if list.size() == 1 else "1–%d" % list.size()) # #543: um item, "Shift+1" (não "1–1")
+	return "Fila: " + " · ".join(parts) + "
+(%s: tirar da fila)" % PlayPrefs.label("person_menu")
 
 
 ## #241: a ação em andamento ("Cortando madeira — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
@@ -1177,11 +1224,11 @@ func set_both_away(on: bool, text: String) -> void:
 
 
 func toggle_career() -> void:
-	career_panel.toggle()
+	person.toggle("career")
 
 
 func career_open() -> bool:
-	return career_panel.is_open()
+	return person.is_open("career")
 
 
 ## #259: a relação da oferta `person` sob a mira (ou nada: esconde). `now_ms` é o instante de mundo da última pose, para dizer "há 2 min".
@@ -1310,9 +1357,18 @@ func _clock_button(parent: Control, text: String, action: Callable) -> Button:
 
 
 ## A dica sob a mira: "E  Comprar comida (5) · Banca", ou nada. `text` é a linha do motor ("Alvo: Verbo ...").
+var _prompt_line := ""
+
+
+## A dica do E só com a tela livre: sem janela, sem a roda do E e sem a roda de poderes, que abre no mesmo lugar.
+func sync_prompt() -> void:
+	prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked and not (power_panel != null and power_panel.wheel_open)
+
+
 func set_prompt(text: String) -> void:
+	_prompt_line = text
 	prompt.text = (PlayPrefs.label("interact") + "   " + prompt_text(text)) if text != "" else "" # #574: a tecla das Opções
-	prompt.visible = text != "" and not menu_panel.visible and not blocked
+	sync_prompt()
 
 
 ## #233: "Caio: Conversar" -> "Conversar · Caio" (verbo primeiro, o alvo depois).
@@ -1328,9 +1384,10 @@ static func prompt_text(line: String) -> String:
 
 ## O título da roda: "1–8 escolhe" com várias linhas; #543: com uma só, "1 escolhe" (antes "1–1 escolhe").
 static func wheel_title(count: int) -> String:
+	var out := "B fecha" if PlayPrefs.on_pad else "Esc fecha" # #1308: as teclas do aparelho em uso
 	if count <= 0:
-		return "Nada ao alcance\nEsc fecha"
-	return "O que fazer\n%s escolhe · Esc fecha" % ("1" if count == 1 else "1–%d" % count)
+		return "Nada ao alcance\n" + out
+	return "O que fazer\n%s · %s" % ["A escolhe" if PlayPrefs.on_pad else ("1 escolhe" if count == 1 else "1–%d escolhe" % count), out]
 
 
 ## #228: raio da roda para `n` fatias de ângulo igual: cresce de WHEEL_MIN_RADIUS até nenhum botão (com WHEEL_GAP) tocar outro.
@@ -1382,9 +1439,6 @@ func set_inventory(money: Variant, carrying: Variant, name_of: Callable, pack: V
 	inventory_box.add_child(coins)
 	if pack is Dictionary:
 		_pack_rows(pack, name_of)
-		var close := _label(12, Color(1, 1, 1, 0.55))
-		close.text = "I ou Tab fecha"
-		inventory_box.add_child(close)
 		return
 	var hands := _label(15, Color.WHITE)
 	if carrying is Dictionary and int(carrying.get("quantity", 0)) > 0:
@@ -1392,9 +1446,6 @@ func set_inventory(money: Variant, carrying: Variant, name_of: Callable, pack: V
 	else:
 		hands.text = "Nas mãos: nada"
 	inventory_box.add_child(hands)
-	var foot := _label(12, Color(1, 1, 1, 0.55))
-	foot.text = "I ou Tab fecha"
-	inventory_box.add_child(foot)
 
 
 ## #456: o recipiente e o uso (texto e barra), depois uma linha por conteúdo (ícone e quantidade); nada levado diz "nada".
@@ -1482,19 +1533,19 @@ func set_diary(body: Dictionary) -> void:
 
 
 func toggle_goals() -> void:
-	goals.toggle()
+	person.toggle("goals")
 
 
 func goals_open() -> bool:
-	return goals.is_open()
+	return person.is_open("goals")
 
 
 func toggle_inventory() -> void:
-	inventory.visible = not inventory.visible
+	person.toggle("backpack")
 
 
 func inventory_open() -> bool:
-	return inventory.visible
+	return person.is_open("backpack")
 
 
 ## As linhas do menu do E no modo de jogo: sem "Bater" (é o clique), as coisas primeiro e só as pessoas mais perto de `at`.
@@ -1661,7 +1712,7 @@ func _render_menu() -> void:
 		var entry: Dictionary = list[i]
 		var button := Button.new()
 		button.text = "%d   %s" % [i + 1, texts[i]]
-		button.focus_mode = Control.FOCUS_NONE
+		button.focus_mode = Control.FOCUS_ALL if PlayPrefs.on_pad else Control.FOCUS_NONE # #1308: no controle, o direcional anda por elas
 		if as_list:
 			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			button.clip_text = true
@@ -1683,6 +1734,8 @@ func _render_menu() -> void:
 		else:
 			button.mouse_entered.connect(func(): reason_label.text = "")
 		menu_box.add_child(button)
+	if PlayPrefs.on_pad and not list.is_empty() and is_inside_tree():
+		(menu_box.get_child(1) as Button).grab_focus()
 	reason_label = _label(14, Color("ffb3a0"))
 	reason_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	reason_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1726,7 +1779,7 @@ func choose(entry: Dictionary) -> void:
 
 func close_menu() -> void:
 	menu_panel.visible = false
-	prompt.visible = prompt.text != "" and not blocked
+	sync_prompt()
 
 
 func menu_open() -> bool:

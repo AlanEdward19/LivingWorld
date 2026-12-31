@@ -183,6 +183,7 @@ func test_without_a_way_to_cross_the_screen_says_why_and_does_not_go() -> void:
 
 
 func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
+	old_keys()
 	var app = await _app(_transport([HOME, LINE]))
 	var key := InputEventKey.new()
 	key.pressed = true
@@ -196,7 +197,6 @@ func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
 	check(await wait_until(func(): return app.multiverse.active()), "F6 abre para quem administra")
 	app.multiverse.close()
 	check(not app.multiverse.active(), "e fecha")
-	check(load("res://Scenes/play_prefs.gd").RESERVED.has(KEY_F6), "F6 não é tecla trocável")
 	app.queue_free()
 
 
