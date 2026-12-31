@@ -271,6 +271,7 @@ public static class ObservableProjector
 
     public static BuildingPlan Plan(Building building, int orientation)
     {
+        if (building.Edit is { } edit && (edit.Cells.Count > 0 || edit.Storeys > 0)) return HomeLooks.Plan(building, orientation, edit); // #1365: a casa ampliada aparece ampliada na rua
         if (Plans.Count > 50_000) Plans.Clear();
         return Plans.GetOrAdd((building.Id.Value, building.BuildingTypeId, orientation, building.Shape), key =>
         {
@@ -367,6 +368,7 @@ public static class ObservableProjector
             // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
             long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
             var fabric = FabricOf(world, building, previous?.Fabric);
+            var look = HomeLooks.Of(world, building, previous?.Look); // #1365
             var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building)
                 && (homeCount == 0 || workplace is not null || HearthNow.AnyLight(world, homes))); // #189: sem candeia nem fogo, escuro
@@ -380,13 +382,13 @@ public static class ObservableProjector
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 && previous.Heated == heated && previous.FirewoodUnits == firewood && previous.LampUnits == lampUnits
                 && previous.BurntPm == burnt
-                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric)
+                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric) && ReferenceEquals(previous.Look, look)
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits)
-                { BurntPm = burnt, Use = use, Fabric = fabric };
+                { BurntPm = burnt, Use = use, Fabric = fabric, Look = look };
         }
 
         return result;
