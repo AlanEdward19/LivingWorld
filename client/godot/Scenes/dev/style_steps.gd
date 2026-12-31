@@ -1,7 +1,7 @@
 extends RefCounted
 ## #1420 (só captura): `gente:estilos,<pasta>,<rótulo>[,cena…]` para o mundo e fotografa cada cena da mesma câmera, com as mesmas pessoas, em cada
-## estilo de corpo (0 = o de hoje; depois os de `people/styles`). Cenas: rua, longe, fila (gente bem diferente entre si), conversa, passo (andar e
-## correr), oficio (com a ferramenta na mão). `gente:ate,<hora do dia>` corre o motor até a hora e para.
+## estilo de corpo (0 = o de hoje; depois os de `people/styles`). Cenas: rua, longe, fila e perto (gente bem diferente entre si),
+## conversa, passo (andar e correr), oficio (com a ferramenta na mão). `gente:ate,<hora do dia>` corre o motor até a hora e para.
 const People := preload("res://Scenes/dev/people_steps.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const Style := preload("res://Scenes/people/person_style.gd")
@@ -47,38 +47,26 @@ static func run(app: Node, a: PackedStringArray) -> void:
 	cam.far = 400.0
 	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree() and n.veil == null)
 	var streets: Array = await People._seen(app, cam, all, People._views(app, cam, all, all))
-	for scene in a.slice(2):
-		var view := Transform3D()
-		var cast: Array = all
-		if scene == "oficio":
-			var busy := all.filter(func(n): return n.pose == "work" and String(n.spec.get("tool", "")) not in ["", "needle", "scale"])
-			print("estilos: com ferramenta=", busy.map(func(n): return n.spec.tool))
-			var spots: Array = await People._seen(app, cam, busy, People._views(app, cam, all, busy))
-			if spots.is_empty():
-				continue
-			view = spots[0]
-		elif streets.is_empty():
-			print("estilos: sem rua à vista")
-			return
-		elif scene == "rua":
-			view = streets[0]
-		elif scene == "longe":
-			view = streets[0]
-			view.origin += view.basis.z * 7.0 + Vector3.UP * 6.0
+	if app.world_view.events != null:
+		app.world_view.events.visible = false
+	if streets.is_empty():
+		print("estilos: sem rua à vista")
+	for scene in a.slice(2) if not streets.is_empty() else []:
+		var view: Transform3D = streets[0]
+		var near: Array = all
+		if scene == "longe":
+			view.origin += view.basis.z * 5.0 + Vector3.UP * 1.6
 			view = view.looking_at(streets[0].origin - streets[0].basis.z * 3.0)
-		elif scene == "conversa":
-			view = (People._close(app, all) + [streets[0]])[0]
-		else:
-			view = streets[mini(1, streets.size() - 1)]
-			cast = _line(app, all, view, scene)
-		cam.global_transform = view
-		var near := cast.filter(func(n): return n.global_position.distance_to(view.origin) < 45.0)
-		if scene in ["fila", "passo"]:
-			near = cast
+		elif scene != "rua":
+			var place: Array = _line(app, all, view, scene)
+			near = place[0]
+			view = place[1]
 			for n in all:
-				n.visible = cast.has(n)
+				n.visible = near.has(n)
+		cam.global_transform = view
+		near = near.filter(func(n): return n.global_position.distance_to(view.origin) < 45.0)
 		for s in STYLES.size():
-			await _dress(app, near, cam, s, scene != "passo")
+			await _dress(app, near, cam, s)
 			People._plain(app)
 			await People._photo(app, "%s/%s-%s-%d.png" % [a[0], scene, a[1], s])
 		for n in all:
@@ -100,7 +88,7 @@ static func switch(app: Node, id: String) -> void:
 	print("estilo: ", id if id != "" else "de sempre")
 
 
-static func _dress(app: Node, near: Array, cam: Camera3D, s: int, still: bool) -> void:
+static func _dress(app: Node, near: Array, cam: Camera3D, s: int) -> void:
 	Style.use(STYLES[s])
 	Figure.body_material()
 	for n in near:
@@ -122,51 +110,88 @@ static func _dress(app: Node, near: Array, cam: Camera3D, s: int, still: bool) -
 			n._bubble.visible = false
 
 
-## Gente bem diferente entre si, posta em fila na rua: criança, velho, gordo, magro, forte, peles e cabelos. Em `passo`, metade anda e metade corre.
+## Gente bem diferente entre si, posta na rua de `view`, e a câmera que a vê: criança, velho, gordo, magro, forte, peles e cabelos. O chapéu sai para o
+## cabelo aparecer. Em `passo` andam e correm (um sim, um não); em `oficio` trabalham com a ferramenta na mão; em `conversa` são dois, frente a frente.
+const HOW := { # cena: [quem do elenco, distância da câmera, espaço entre eles, altura para onde ela olha] (unidades)
+	"fila": [[0, 1, 2, 3, 4, 5, 6, 7], 3.5, 0.56, 0.62], "perto": [[1, 3, 5, 6], 1.9, 0.46, 0.92], "conversa": [[4, 6], 1.35, 0.5, 0.95],
+	"passo": [[2, 6, 3, 4], 3.0, 0.95, 0.60], "oficio": [[4, 5, 1], 2.5, 0.95, 0.62]}
+
+
 static func _line(app: Node, all: Array, view: Transform3D, scene: String) -> Array:
 	var want := [
-		func(n): return absf(float(n.spec.get("age", 30)) - 7.0) * 3.0,
-		func(n): return -float(n.spec.get("age", 30)) + (0.0 if n.spec.get("sex", "") != "Female" else 5.0),
+		func(n): return absf(_age(n) - 7.0) * 3.0,
+		func(n): return -_age(n) + (0.0 if n.spec.get("sex", "") != "Female" else 5.0),
 		func(n): return (_body(n, "thin") - _body(n, "fatup")) * 40.0,
-		func(n): return (_body(n, "fatup") - _body(n, "thin")) * 40.0 + absf(float(n.spec.get("age", 30)) - 25.0),
+		func(n): return (_body(n, "fatup") - _body(n, "thin")) * 40.0 + absf(_age(n) - 25.0),
 		func(n): return -_body(n, "muscle") * 40.0,
-		func(n): return -_dark(n) * 40.0,
-		func(n): return _dark(n) * 40.0 + (0.0 if n.spec.get("sex", "") == "Female" else 9.0) + absf(float(n.spec.get("age", 30)) - 30.0) * 0.2,
-		func(n): return absf(float(n.spec.get("age", 30)) - 14.0) * 3.0,
+		func(n): return -_dark(n) * 40.0 + (0.0 if n.spec.get("sex", "") == "Female" else 20.0),
+		func(n): return _dark(n) * 40.0 + (0.0 if n.spec.get("sex", "") == "Female" else 20.0) + absf(_age(n) - 28.0) * 0.4,
+		func(n): return absf(_age(n) - 14.0) * 3.0,
 	]
 	var cast := []
 	for w: Callable in want:
 		var best = null
 		for n in all:
-			if not cast.has(n) and float(n.spec.get("age", 30)) >= 4.0 and (best == null or w.call(n) < w.call(best)):
+			if not cast.has(n) and _age(n) >= 4.0 and (best == null or w.call(n) < w.call(best)):
 				best = n
 		if best != null:
 			cast.append(best)
-	if scene == "passo":
-		cast = cast.slice(2, 7)
+	var how: Array = HOW[scene]
+	var out := []
+	for i in how[0]:
+		if i < cast.size():
+			out.append(cast[i])
 	var flat := (-view.basis.z * Vector3(1, 0, 1)).normalized()
 	var side := flat.cross(Vector3.UP)
-	for i in cast.size():
-		var n = cast[i]
-		var at := view.origin + flat * (4.6 + 0.5 * (i % 2)) + side * (i - (cast.size() - 1) * 0.5) * (0.62 if scene == "fila" else 0.95)
+	for i in out.size():
+		var n = out[i]
+		var at: Vector3 = view.origin + flat * (float(how[1]) + (0.25 if scene == "fila" and i % 2 == 1 else 0.0)) + side * (i - (out.size() - 1) * 0.5) * float(how[2])
 		at.y = Grid.lift_at(at.x, at.z)
+		n.frozen = false
+		n._hat_gone = true
+		if n._hat != null:
+			n._hat.visible = false
 		n.running = scene == "passo" and i % 2 == 1
 		n.set_action(3, null)
+		n.pose = "idle"
 		n.face_point = Vector3.INF
 		var way := side if scene == "passo" else -flat
-		n.rotation.y = atan2(way.x, way.z) + (0.35 if scene == "fila" else 0.0)
+		if scene == "conversa":
+			way = (side * (1.0 if i == 0 else -1.0) - flat * 0.45).normalized()
+		n.rotation.y = atan2(way.x, way.z) + (0.35 - 0.1 * i if scene in ["fila", "perto"] else 0.5 if scene == "oficio" else 0.0)
 		n.rest_yaw = n.rotation.y
+		n.global_position = at
 		if scene == "passo":
-			n.pose = "walk"
-			for k in 45 + i * 4:
-				n.global_position = at - way * (2.6 if n.running else 1.1) * DT * float(44 + i * 4 - k)
+			var pace := 2.6 if n.running else 0.95
+			var steps := 50 + i * 5
+			n.global_position = at - way * pace * DT * steps
+			n.glide_to(n.position + way * pace * DT * steps * 2.0, DT * steps * 2.0)
+			for k in steps:
 				n.animate(DT)
 		else:
-			n.global_position = at
-			for k in 20:
+			if scene == "oficio":
+				n.spec = n.spec.duplicate()
+				n.spec.tool = ["hammer", "hoe", "axe"][i]
+				n._set_tool_kind(n.spec.tool)
+				n.pose = "work"
+				n._sync_props()
+			for k in 40 + i * 7:
 				n.animate(DT)
-	print("estilos: fila=", cast.map(func(n): return [n.spec.get("age"), snappedf(_body(n, "fatup") - _body(n, "thin"), 0.01), snappedf(_body(n, "muscle"), 0.01), snappedf(_dark(n), 0.01)]))
-	return cast
+			if scene in ["conversa"]:
+				n.play_gesture("talk", 2.0)
+				for k in 12 + i * 9:
+					n.animate(DT)
+			n.global_position = at
+	print("estilos: ", scene, "=", out.map(func(n): return [n.spec.get("sex"), n.spec.get("age"), snappedf(_body(n, "fatup") - _body(n, "thin"), 0.01), snappedf(_body(n, "muscle"), 0.01)]))
+	var eye := view.origin
+	var aim: Vector3 = eye + flat * float(how[1])
+	aim.y = Grid.lift_at(aim.x, aim.z) + float(how[3])
+	eye.y = aim.y + (0.06 if scene in ["conversa", "perto"] else 0.30)
+	return [out, Transform3D(Basis(), eye).looking_at(aim)]
+
+
+static func _age(n) -> float:
+	return float(n.spec.get("age", 30))
 
 
 static func _body(n, key: String) -> float:

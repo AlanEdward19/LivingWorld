@@ -33,6 +33,6 @@ godot --headless --path . -s res://tools/people/bake.gd -- <cortada> people/peop
 
 `cut.py` refaz tronco, manga, perna, braço e mão em anéis de poucos lados; o cabelo vira volume; o resto perde faces até a meta de `GOAL`.
 Olhe a peça no estúdio antes de guardar (`"style"` em cada célula da folha). No jogo, a mesma cena em cada estilo:
-`--steps "...;gente:estilos,<pasta>,<rótulo>,rua,fila,conversa,passo,oficio,longe;quit"`.
+`--steps "...;gente:estilos,<pasta>,<rótulo>,rua,fila,perto,conversa,passo,oficio,longe;quit"`.
 
 Teste: `test_people_style_1420.gd`.
