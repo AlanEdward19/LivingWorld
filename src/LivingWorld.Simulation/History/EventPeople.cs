@@ -28,6 +28,7 @@ public static class EventPeople
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
+            or WorldEventKind.PowerTaught // #1444: quem aprendeu e quem ensinou
             or WorldEventKind.ServiceBegan => FirstTwo, // #192: quem foi servir e o chefe da casa
         WorldEventKind.DowryPaid => [0, 1, 2], // #192: quem deu, o filho e com quem ele casou
         WorldEventKind.FledHome => [0, 1, 5], // #164: quem fugiu, de quem e quem o recebeu
@@ -97,7 +98,7 @@ public static class EventPeople
             or WorldEventKind.SnareSet // #1361: quem armou
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
-            or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade
+            or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.PowerMastered or WorldEventKind.AidGiven or WorldEventKind.Trade
             or WorldEventKind.EstateSettled or WorldEventKind.TheftDiscovered or WorldEventKind.TheftCommitted or WorldEventKind.Assault
             or WorldEventKind.CrimeReported or WorldEventKind.Verdict or WorldEventKind.Banished or WorldEventKind.InheritanceDisputed
             or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.KidnappingEnded or WorldEventKind.SexualAssault
@@ -160,7 +161,7 @@ public static class EventPeople
     };
 
     /// <summary>A cidade que o próprio evento diz; nulo quando ele não diz (vale então a de quem o viveu).</summary>
-    internal static CityId? CityOf(WorldEvent evt)
+    public static CityId? CityOf(WorldEvent evt)
     {
         int field = CityFieldOf(evt.Kind);
         if (field < 0 || SignificanceCalculator.IsOfNature(evt.SourceSystem)) return null;

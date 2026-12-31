@@ -36,7 +36,7 @@ Entrar numa vida do agregado pelo criador (`CharacterCreation.Enter`) é vida to
 Ao sair, o corpo é solto ao motor. Se a resistência da pessoa é `>= Possession.ResumeWill` (10), ela segue
 a própria rotina já; abaixo disso fica **atordoada** (`WillContest.Dazed`, parada) e volta a si quando a
 vontade se recupera (checada a cada `CheckEveryHours`). Posse plena de admin fica fora desta regra (é
-outra coisa, AD-197e). Trocar de corpo (`/switch`) segue como era: o jogador não saiu do jogo.
+outra coisa, AD-197e; quem repara e quem trata: [possession.md](possession.md)). Trocar de corpo (`/switch`) segue como era: o jogador não saiu do jogo.
 
 ## Reiniciar a API (#542, AD-382)
 O save guarda o corpo conduzido, mas num processo novo ninguém está do outro lado: ao abrir um mundo do disco (subir a API

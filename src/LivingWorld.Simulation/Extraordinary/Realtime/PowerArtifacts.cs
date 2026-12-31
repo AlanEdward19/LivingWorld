@@ -291,6 +291,17 @@ public static class PowerArtifacts
         return free;
     }
 
+    /// <summary>#1323: a casa leva a peça embora e a deixa no chão de <paramref name="at"/>, sem dono.</summary>
+    internal static bool CastOut(WorldState world, TickContext ctx, PowerArtifactState state, CellCoord at)
+    {
+        if (!world.InventionRules!.Leavings.Enabled || ItemOf(world, state.ItemId) is not { } item) return false;
+        long by = state.BearerId;
+        Release(world, ctx, state, "largou");
+        world.Invention!.LetGo(item.Id);
+        world.Invention.PutLeaving(new Leaving(++world.Invention.LastLeavingId, at.X, at.Y, -1, -1, by, ctx.CurrentTick, item.Id));
+        return true;
+    }
+
     /// <summary>#825: outro objeto que a pessoa porta, e que já a aceitou, dá o mesmo poder? Então é ele que o dá daqui em diante.</summary>
     private static bool Inherit(WorldState world, PowerArtifactState leaving, string power)
     {
