@@ -87,7 +87,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         string name = neighbour.Name.Split(' ')[0];
         scenario["AuthoredHouseholds"] = new JsonArray(new JsonObject
         {
-            ["Members"] = new JsonArray(new JsonObject { ["Name"] = "Zulmar", ["AgeYears"] = 50, ["Sex"] = "Male" }, new JsonObject { ["Name"] = name, ["AgeYears"] = 31, ["Sex"] = $"{neighbour.Sex}" }),
+            ["Members"] = new JsonArray(new JsonObject { ["Name"] = "Zulmar", ["AgeYears"] = 50, ["Sex"] = "Male", ["ProfessionId"] = 1 }, new JsonObject { ["Name"] = name, ["AgeYears"] = 31, ["Sex"] = $"{neighbour.Sex}", ["ProfessionId"] = 1 }),
         });
         scenario["Presentation"] = new JsonObject { ["Lives"] = new JsonArray(new JsonObject { ["Id"] = "a", ["Person"] = name }) };
 
