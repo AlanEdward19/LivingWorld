@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 	if _look_in <= 0.0:
 		_look_in = 0.5
 		var here := school_here.is_valid() and bool(school_here.call())
-		if here and _made.is_empty() and _task < 0:
+		if _task < 0 and here and _made.is_empty():
 			_draw_pieces()
 		if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
 			finish()
