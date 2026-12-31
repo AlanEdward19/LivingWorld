@@ -34,7 +34,7 @@ public sealed record Guardian(
 /// <summary>Um caso aberto. <paramref name="Step"/>: o último degrau dado, em <paramref name="StepMs"/>; <paramref name="DueMs"/>: a próxima conferência; <paramref name="Place"/>: onde se procura; <paramref name="Suspect"/>:
 /// quem se procura, se já se sabe, visto por um agente em <paramref name="SeenMs"/>; <paramref name="LastTrace"/>: o último rastro que já contou; <paramref name="Sent"/>: quantos agentes já vieram;
 /// <paramref name="WaitMs"/>: antes disso não se tenta de novo; <paramref name="Deal"/>: o acordo em curso, desde <paramref name="DealMs"/>;
-/// <paramref name="Met"/>: um agente já falou com ele neste caso; <paramref name="Asks"/>: e espera resposta.</summary>
+/// <paramref name="Met"/>: um agente já falou com ele neste caso; <paramref name="Asks"/>: e espera resposta; <paramref name="Defied"/>: recusou, ou quebrou o acordo, e isso ainda não contou.</summary>
 public sealed record GuardianCase(
     long Id, long SinceMs, GuardianStep Step, long StepMs, long DueMs, long LastTrace, IReadOnlyList<NpcId> Agents,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Place = null,
@@ -47,7 +47,8 @@ public sealed record GuardianCase(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long DealMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Taken = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Met = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Asks = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Asks = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Defied = false);
 
 /// <summary>Quantas vezes ele já teve de ir até <paramref name="Npc"/>.</summary>
 public sealed record GuardianFile(NpcId Npc, int Times);
@@ -161,8 +162,15 @@ public static partial class Guardians
             Finish(world, ctx, who, open, "calm");
             return;
         }
-        if (reading.Who is { } named && open.Suspect != named && open.Step < GuardianStep.Intercept && world.FindNpc(named) is { IsAlive: true, IsAway: false }) // o rastro se definiu: antes disso um agente pode ter seguido a pessoa errada
-            open = open with { Suspect = named, Place = reading.Place, City = reading.City, SeenMs = now, LastTrace = LastTraceOf(world, named), Step = GuardianStep.Observe, Met = false, Asks = false };
+        if (reading.Who is { } named && open.Suspect != named && open.Step < GuardianStep.Intercept) // o rastro se definiu: antes disso um agente pode ter seguido a pessoa errada
+        {
+            open = open with { Suspect = named, Place = reading.Place, City = reading.City, SeenMs = now, LastTrace = LastTraceOf(world, named), Step = GuardianStep.Observe, Met = false, Asks = false, Defied = false };
+            if (world.FindNpc(named) is not { IsAlive: true, IsAway: false }) // quem mexeu já não está: ninguém paga no lugar dele
+            {
+                Finish(world, ctx, who, open, "gone");
+                return;
+            }
+        }
         open = open with { City = open.City ?? reading.City };
         if (open.Agents.Count == 0)
         {
@@ -178,7 +186,7 @@ public static partial class Guardians
             Wait(world, ctx, open);
             return;
         }
-        if (Patrol(world, ctx, who, open, reading, now) is { } still) Wait(world, ctx, still);
+        if (Patrol(world, ctx, who, open, now) is { } still) Wait(world, ctx, still);
     }
 
     private static GuardianRules Rules(WorldState world) => world.Multiverse!.Rules.Guardian!;
@@ -186,7 +194,7 @@ public static partial class Guardians
     // --- os agentes ---
 
     /// <summary>Cada agente olha em volta. Só age sobre quem ele vê; quem não acha ninguém procura perto do último lugar conhecido. Nulo = o caso acabou.</summary>
-    private static GuardianCase? Patrol(WorldState world, TickContext ctx, Guardian who, GuardianCase open, AlterationReading reading, long now)
+    private static GuardianCase? Patrol(WorldState world, TickContext ctx, Guardian who, GuardianCase open, long now)
     {
         var rules = Rules(world);
         foreach (var id in open.Agents)
@@ -196,7 +204,7 @@ public static partial class Guardians
                 open = open with { Suspect = stranger.Id, SeenMs = now, LastTrace = LastTraceOf(world, stranger.Id) };
             if (open.Suspect is not { } sought || world.FindNpc(sought) is not { } suspect || !Recognizes(world, who, agent, suspect)) continue;
             open = open with { SeenMs = now, Place = PlayerGround.PoseOf(world, suspect), City = suspect.City };
-            return now < open.WaitMs ? open : Act(world, ctx, who, open, reading, agent, suspect, now);
+            return now < open.WaitMs ? open : Act(world, ctx, who, open, agent, suspect, now);
         }
         if (now - Math.Max(open.SeenMs, open.StepMs) >= Span(world, who, rules.LoseDays))
         {
@@ -230,19 +238,19 @@ public static partial class Guardians
 
     // --- os degraus ---
 
-    private static GuardianCase? Act(WorldState world, TickContext ctx, Guardian who, GuardianCase open, AlterationReading reading, Npc agent, Npc suspect, long now)
+    private static GuardianCase? Act(WorldState world, TickContext ctx, Guardian who, GuardianCase open, Npc agent, Npc suspect, long now)
     {
         var rules = Rules(world);
         long day = DayMs(world), last = LastTraceOf(world, suspect.Id);
         bool again = last > open.LastTrace, first = open.Step == GuardianStep.Observe;
-        bool unanswered = open.Step >= GuardianStep.Intercept && now - open.StepMs >= rules.AnswerDays * day;
-        if (!first && !again && !unanswered && !(reading.Size == 3 && now - open.StepMs >= day))
+        if (!first && !again && !open.Defied) // quem para depois do aviso não é punido, por maior que tenha sido a mudança
         {
             if (now - open.StepMs < Span(world, who, rules.PatienceDays)) return open;
             Finish(world, ctx, who, open, "calm");
             return null;
         }
-        if (who.After(first && Times(world, suspect.Id) > 0 ? GuardianStep.Warn : open.Step) is not { } step) // quem já deu trabalho não é avisado outra vez
+        var from = open.Step == GuardianStep.Warn && Times(world, suspect.Id) > 0 ? GuardianStep.Follow : open.Step; // quem já deu trabalho não é mais seguido: do aviso, o agente vai direto a ele
+        if ((first ? GuardianStep.Warn : who.After(from)) is not { } step) // todo caso começa por um aviso
         {
             Finish(world, ctx, who, open, "done");
             return null;
@@ -257,14 +265,18 @@ public static partial class Guardians
             Log(world, ctx, step, suspect, agent, "escaped");
             return open with { WaitMs = now + day };
         }
-        open = open with { Step = step, StepMs = now, LastTrace = last, WaitMs = step == GuardianStep.Follow ? 0 : now + day };
+        open = open with { Step = step, StepMs = now, LastTrace = last, Defied = false, WaitMs = step == GuardianStep.Follow ? 0 : now + day };
         if (step != GuardianStep.Follow) // seguir é às escondidas: não vira notícia
         {
-            open = open with { Met = true, Asks = true };
-            Log(world, ctx, step, suspect, agent, "done");
+            bool silent = step == GuardianStep.Warn && who.Never.Contains(GuardianStep.Warn);
+            open = open with { Met = true, Asks = !silent };
+            Log(world, ctx, step, suspect, agent, silent ? "omen" : "done");
         }
         switch (step)
         {
+            case GuardianStep.Warn when !open.Asks: // quem nunca fala dá um pressentimento, e não espera resposta
+                Remember(world, suspect, agent, string.IsNullOrWhiteSpace(who.Says) ? $"{suspect.Name} sentiu que alguém de fora vigiava o que muda aqui" : $"{suspect.Name} sentiu, sem que ninguém falasse: \"{who.Says}\"");
+                break;
             case GuardianStep.Warn:
                 Remember(world, suspect, agent, $"{agent.Name} avisou {suspect.Name} em nome de {who.Name}: \"{who.Says}\"");
                 Remember(world, agent, suspect, $"{agent.Name} avisou {suspect.Name} para não mexer mais na história");
@@ -369,7 +381,7 @@ public static partial class Guardians
         switch (answer)
         {
             case GuardianAnswer.Refuse:
-                return open with { StepMs = now - Rules(world).AnswerDays * DayMs(world), Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step, WaitMs = 0, Asks = false };
+                return open with { Defied = true, Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step, WaitMs = 0, Asks = false };
             case GuardianAnswer.Return:
                 int given = Alterations.TakeBack(world, ctx, npc.Id, anywhere: false);
                 Alterations.Ease(world, given * world.Multiverse!.Rules.Alteration!.LeftObject);
@@ -399,7 +411,7 @@ public static partial class Guardians
         if (LastTraceOf(world, npc.Id) > open.LastTrace || open.Deal == GuardianAnswer.Serve && open.Agents.Count > 0 && now - open.SeenMs >= 3 * day)
         {
             Log(world, ctx, open.Step, npc, null, "broken");
-            Wait(world, ctx, open with { Deal = null, DealMs = 0, WaitMs = 0, StepMs = now - rules.AnswerDays * day, Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step });
+            Wait(world, ctx, open with { Deal = null, DealMs = 0, WaitMs = 0, Defied = true, Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step });
             return;
         }
         long span = open.Agents.Count > 0 ? WorldMillis.PerHour : day;

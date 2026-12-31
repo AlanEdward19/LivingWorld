@@ -156,9 +156,12 @@ public sealed class SkyReachTests
         Assert.Contains(near.Log.Events, e => e.Kind == WorldEventKind.Death && e.Payload.EndsWith("|radiacao", StringComparison.Ordinal));
         Assert.DoesNotContain(off.Log.Events, e => e.Payload.EndsWith("|radiacao", StringComparison.Ordinal));
         Assert.True(near.World.OzoneMissing(near.World.CurrentDate.TotalMilliseconds) > 0.5);
+        var body = near.World.Npcs.First(n => n.IsAlive);
+        Assert.Contains(LivingWorld.Simulation.Players.BodyPeril.Of(near.World, body) ?? [], d => d is { Id: "radiation", Early: false }); // quem joga é avisado antes de morrer disso
         long tick = near.World.CurrentDate.TotalHours;
         Assert.True(near.World.ClimateFactorAt(new CellCoord(1, 1), tick) < off.World.ClimateFactorAt(new CellCoord(1, 1), tick) * 0.8);
         Assert.Null(off.World.Sky!.Ozone);
+        Assert.DoesNotContain(LivingWorld.Simulation.Players.BodyPeril.Of(off.World, off.World.Npcs.First(n => n.IsAlive)) ?? [], d => d.Id == "radiation");
         Assert.Equal(WorldSnapshot.CanonicalHash(near.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(near.World))));
     }
 

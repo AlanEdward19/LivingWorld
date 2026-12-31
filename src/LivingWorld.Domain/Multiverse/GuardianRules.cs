@@ -58,7 +58,7 @@ public sealed record GuardianModel
     /// <summary>Os acordos que aceita; vazio = nenhum.</summary>
     public IReadOnlyList<GuardianAnswer> Deals { get; init; } = [GuardianAnswer.Return, GuardianAnswer.Mend, GuardianAnswer.Serve, GuardianAnswer.Leave];
 
-    /// <summary>O que o agente diz ao avisar.</summary>
+    /// <summary>O que o agente diz ao avisar; de quem nunca avisa (<see cref="Never"/> com o aviso), o que a pessoa pressente.</summary>
     public string Says { get; init; } = "";
 
     public string? Validate(string at)
@@ -87,9 +87,6 @@ public sealed record GuardianRules
 
     /// <summary>Dias de calma, depois de um degrau, que bastam para ele ir embora.</summary>
     public int PatienceDays { get; init; } = 20;
-
-    /// <summary>Dias para responder a quem o interceptou.</summary>
-    public int AnswerDays { get; init; } = 2;
 
     /// <summary>Dias sem ver a pessoa até perder o rastro dela.</summary>
     public int LoseDays { get; init; } = 30;
@@ -124,7 +121,8 @@ public sealed record GuardianRules
         new() { Id = "equipe", Form = GuardianForm.Team, Names = ["A Ronda", "Os Remendeiros"], Goals = [GuardianGoal.Mend], Agents = new(2, 4), ReadsSignature = true,
             Weaknesses = [GuardianWeakness.Talk, GuardianWeakness.Veil], Says = "A gente conserta o que os outros quebram. Ajude, ou pelo menos não atrapalhe." },
         new() { Id = "entidade", Form = GuardianForm.Entity, Names = ["O Silêncio", "A Borracha"], Goals = [GuardianGoal.Cleanse], Strictness = new(0.7, 1), Sense = new(0.8, 1.2), Agents = new(1, 1),
-            ReadsSignature = true, Never = [GuardianStep.Warn, GuardianStep.Follow, GuardianStep.Charge], Weaknesses = [GuardianWeakness.Veil], Deals = [GuardianAnswer.Leave] },
+            ReadsSignature = true, Never = [GuardianStep.Warn, GuardianStep.Follow, GuardianStep.Charge], Weaknesses = [GuardianWeakness.Veil], Deals = [GuardianAnswer.Leave],
+            Says = "Alguém está olhando. Não é daqui, e sabe o que mudou." },
         new() { Id = "deus", Form = GuardianForm.Deity, Weight = 0.7, Names = ["Quem Fia os Dias", "A Senhora do Que Foi"], Goals = [GuardianGoal.Order, GuardianGoal.Cleanse], Strictness = new(0.1, 0.6),
             Sense = new(1.5, 2.5), Agents = new(1, 2), Weaknesses = [GuardianWeakness.Slow, GuardianWeakness.Talk], Deals = [GuardianAnswer.Mend, GuardianAnswer.Serve, GuardianAnswer.Leave],
             Says = "Fui mandado. O que você puxa aqui se solta em outro lugar." },
@@ -135,7 +133,7 @@ public sealed record GuardianRules
     public string? Validate()
     {
         const string at = "Multiverse.Guardian";
-        foreach (var (name, value, from) in new[] { ("ObserveDays", ObserveDays, 0), ("PatienceDays", PatienceDays, 1), ("AnswerDays", AnswerDays, 1), ("LoseDays", LoseDays, 1), ("DealDays", DealDays, 1) })
+        foreach (var (name, value, from) in new[] { ("ObserveDays", ObserveDays, 0), ("PatienceDays", PatienceDays, 1), ("LoseDays", LoseDays, 1), ("DealDays", DealDays, 1) })
             if (value < from || value > 3600) return $"{at}.{name}: de {from} a 3600";
         foreach (var (name, value) in new[] { ("EasePerDay", EasePerDay), ("CatchChance", CatchChance), ("TalkChance", TalkChance), ("WeakTalkChance", WeakTalkChance), ("ChargeShare", ChargeShare) })
             if (!(value is >= 0 and <= 1)) return $"{at}.{name}: de 0 a 1";

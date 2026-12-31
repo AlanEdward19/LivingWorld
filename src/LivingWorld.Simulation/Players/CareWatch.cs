@@ -30,6 +30,7 @@ public static class CareWatch
         if (WeatherSystem.RoughNightC(world, npc) is { } night && night < time.EarlyColdC) Add("cold", night < 0 ? CareLevel.Danger : CareLevel.Early);
         if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && LivingWorld.Simulation.Fire.Fires.Burning(world)) // #1338
             Add("fire", LivingWorld.Simulation.Fire.Fires.Threatens(world, npc) ? CareLevel.Danger : LivingWorld.Simulation.Fire.Fires.IsNear(world, npc) ? CareLevel.Early : CareLevel.None);
+        if (world.OzoneMissing(ms) > 0) Add("radiation", CareLevel.Danger); // #739: para o tempo uma vez, quando a radiação chega
         if (npc.ExtraNeeds is not null)
             foreach (var (id, value, _) in CriticalNeeds.Now(world, npc, ms)) // o catálogo: abaixo da linha avisa; na que tira saúde, é perigo
                 if (id is not ("thirst" or "hunger" or "sleep")) Add(id, value < HomeLife.HealthLine(world, id) ? CareLevel.Danger : CareLevel.Early);

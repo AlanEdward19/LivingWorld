@@ -19,9 +19,10 @@ Observar, avisar, seguir, interceptar, cobrar, capturar, desfazer, apagar. O obj
 | Consertar | além disso, tira o que ela deixou e zera o rastro |
 | Limpar | além disso, ninguém dali se lembra dela |
 
-- Sobe um degrau quando a pessoa mexe de novo, quando o rastro é enorme ou quando não responde a quem a interceptou.
+- Todo caso começa por um aviso. Quem nunca fala (`Never` com `Warn`) dá um pressentimento, com a frase de `Says`, e não espera resposta.
+- Só sobe um degrau quando a pessoa mexe de novo, recusa ou quebra o acordo. Quem para, por maior que tenha sido a mudança, vê o caso esfriar.
 - Desce fora: dias de calma, rastro apagado ou pessoa perdida de vista encerram o caso.
-- Quem já deu trabalho não é avisado de novo.
+- Quem já deu trabalho é avisado, mas não é mais seguido: se mexer de novo, o agente vai direto a ele.
 
 ## Os agentes
 - São pessoas: chegam por `Crossing.Arrive`, andam até o lugar, podem ser feridos e mortos, e vão embora no fim.

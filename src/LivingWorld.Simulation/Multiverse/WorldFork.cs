@@ -29,6 +29,9 @@ public static class WorldFork
         tree[nameof(WorldState.Multiverse)] = JsonSerializer.SerializeToNode(child, WorldSnapshot.SnapshotJsonOptions);
 
         // o visitante presente passa a ser dois, e o daqui é a cópia; do que já partiu fica só o corpo, à espera de quem o deixou
-        TravelerLink Split(TravelerLink link) => parent.Absent.Any(a => a.Home == link.Body) ? link : link with { SplitAt = seed };
+        // quem é da mãe e já voltou para casa é daqui como qualquer morador: a casa dele passa a ser esta linha
+        TravelerLink Split(TravelerLink link) => parent.Absent.Any(a => a.Home == link.Body) ? link
+            : link.HomeSeed == motherSeed && link.SplitAt is null ? link with { HomeSeed = seed, HomeLineage = lineage }
+            : link with { SplitAt = seed };
     }
 }

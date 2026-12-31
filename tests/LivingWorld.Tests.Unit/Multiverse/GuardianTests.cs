@@ -131,6 +131,38 @@ public class GuardianTests
     }
 
     [Fact]
+    public void Huge_change_is_only_warned_when_the_person_stops()
+    {
+        var (world, outsider) = Visited(With(Plain));
+        for (int i = 0; i < 12; i++) Kill(world, outsider, i % 3);
+        Assert.Equal([GuardianStep.Observe, GuardianStep.Warn], Until(world, GuardianStep.Warn));
+        Assert.Equal(3, Alterations.ReadingOf(world, Guardians.Of(world)!.Sense)!.Size);
+        long before = outsider.Wallet.Amount;
+        Assert.Equal([GuardianStep.Warn], Until(world, GuardianStep.Follow, 60)); // o caso esfriou sem subir
+        Assert.Null(Open(world));
+        Assert.Equal((before, false, 0), (outsider.Wallet.Amount, outsider.IsAway, world.Multiverse!.Requests.Count));
+    }
+
+    [Fact]
+    public void Who_never_speaks_gives_a_sign_first_and_the_second_case_warns_too()
+    {
+        var (world, outsider) = Visited(With(Plain with { Never = [GuardianStep.Warn, GuardianStep.Follow, GuardianStep.Charge], Says = "Alguém olha." }));
+        Loud(world, outsider);
+        Until(world, GuardianStep.Warn);
+        Assert.Equal((GuardianStep.Warn, true, false), (Open(world)!.Step, Open(world)!.Met, Open(world)!.Asks));
+        Assert.Contains(world.CanonicalMemories, m => m.OwnerId == outsider.Id && m.Content.Contains("Alguém olha.", StringComparison.Ordinal));
+        Assert.Empty(Guardians.AnswersOf(world, outsider));
+
+        var (known, again) = Visited(With(Plain));
+        Loud(known, again);
+        Until(known, GuardianStep.Warn);
+        known.TouchMultiverse().Guarded(known.Multiverse!.Guardian! with { Files = [new GuardianFile(again.Id, 2)] }); // já deu trabalho antes
+        Assert.Equal([GuardianStep.Warn, GuardianStep.Intercept], Until(known, GuardianStep.Intercept, daily: () => Kill(known, again)));
+        known.TouchMultiverse().Guarded(known.Multiverse!.Guardian! with { Open = Open(known)! with { Step = GuardianStep.Observe, Met = false, Asks = false, WaitMs = 0 } }); // outro caso, com a mesma pessoa
+        Assert.Contains(GuardianStep.Warn, Until(known, GuardianStep.Warn, 5));
+    }
+
+    [Fact]
     public void Careless_visitor_climbs_every_step_and_is_sent_home()
     {
         var (world, outsider) = Visited(With(Plain));
@@ -221,7 +253,7 @@ public class GuardianTests
         Assert.Null(Guardians.Answer(world, Ctx(world), outsider, GuardianAnswer.Refuse));
         Assert.NotNull(Guardians.Answer(world, Ctx(world), outsider, GuardianAnswer.Refuse));
 
-        world.TouchMultiverse().Guarded(world.Multiverse!.Guardian! with { Open = Open(world)! with { Step = GuardianStep.Follow, Met = false, Asks = false } }); // o segundo caso começa seguindo, sem falar
+        world.TouchMultiverse().Guarded(world.Multiverse!.Guardian! with { Open = Open(world)! with { Step = GuardianStep.Follow, Met = false, Asks = false } }); // seguido por engano, sem que ninguém falasse com ele
         Assert.Empty(Guardians.AnswersOf(world, outsider));
     }
 
@@ -232,6 +264,33 @@ public class GuardianTests
         world.TouchMultiverse().Arrived(world.Multiverse!.LinkOf(outsider.Id)! with { HomeSeed = world.Seed });
         Loud(world, outsider);
         Assert.Equal(0, Alterations.SignalOf(world));
+
+        var line = Branched(world);
+        Loud(line, line.FindNpc(outsider.Id)!);
+        Assert.Equal(0, Alterations.SignalOf(line)); // na linha que se separou ele também é de casa
+    }
+
+    [Fact]
+    public void Trail_of_who_already_left_closes_the_case_and_no_stranger_pays_for_it()
+    {
+        var (world, culprit) = Visited(With(Plain));
+        var home = World(10, null);
+        var stranger = Crossing.Arrive(world, Ctx(world), Crossing.Leave(home, Ctx(home), Adult(home), world.Seed));
+        Loud(world, culprit);
+        Until(world, GuardianStep.Observe);
+        long now = world.CurrentDate.TotalMilliseconds;
+        world.TouchMultiverse().Guarded(world.Multiverse!.Guardian! with { Open = Open(world)! with { Suspect = stranger.Id, Step = GuardianStep.Follow, StepMs = now, Agents = [] } });
+        Crossing.Leave(world, Ctx(world), culprit, 9);
+        Days(world, 5);
+        Assert.Null(Open(world));
+        Assert.DoesNotContain(world.Multiverse!.Guardian!.Files ?? [], f => f.Npc == stranger.Id);
+    }
+
+    private static WorldState Branched(WorldState world)
+    {
+        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        WorldFork.Rewrite(tree, new BranchId(1), "teste");
+        return WorldSnapshot.Deserialize(tree.ToJsonString());
     }
 
     [Fact]
@@ -240,9 +299,7 @@ public class GuardianTests
         var (world, outsider) = Visited(With(Plain));
         Loud(world, outsider);
         Until(world, GuardianStep.Warn);
-        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
-        WorldFork.Rewrite(tree, new BranchId(1), "teste");
-        var line = WorldSnapshot.Deserialize(tree.ToJsonString());
+        var line = Branched(world);
         Assert.Equal((Alterations.SignalOf(world), Open(world)!.Suspect, Guardians.Of(world)!.Name), (Alterations.SignalOf(line), Open(line)!.Suspect, Guardians.Of(line)!.Name));
         Days(line, 2);
         Assert.NotNull(Open(line)); // a paciência dele não acabou só porque a linha se dividiu
