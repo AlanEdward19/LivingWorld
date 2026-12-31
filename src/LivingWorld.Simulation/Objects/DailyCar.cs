@@ -495,13 +495,15 @@ public static class DailyCar
     internal static CellCoord? BayAt(WorldState world, Building home, Workplace to)
     {
         var (door, own) = HomeFreight.ShopFront(world, to);
-        if (CarBays.Of(world) is not { } lot) return own;
-        var taken = new List<(CellCoord At, (int X, int Y) Axis)>();
+        if (CarBays.Of(world) is not { } lot || CarGround.BodyOf(world, home) is not { } body) return own;
+        var taken = new List<(CellCoord At, (int X, int Y) Axis, CarGround.Body Body)>();
         foreach (var car in InCity(world, home.City))
         {
             if (car.Home == home.Id.Value) continue;
-            if (car.Trip is null || !car.Trip.Off) taken.Add((car.Cell, Along(car.HeadX)));
-            if (car.Trip is { } trip) taken.Add((trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? Along(HomeFreight.HeadingAt(world, other).X) : (1, 0)));
+            var other = world.FindBuilding(new BuildingId(car.Home));
+            var size = CarGround.BodyOf(world, other) ?? body;
+            if (car.Trip is null || !car.Trip.Off) taken.Add((car.Cell, Along(car.HeadX), size));
+            if (car.Trip is { } trip) taken.Add((trip.Route[0], other is not null ? Along(HomeFreight.HeadingAt(world, other).X) : (1, 0), size));
         }
         if (Free(own, AxisOf(lot, own) ?? (1, 0))) return own;
         CellCoord? best = null;
@@ -510,7 +512,7 @@ public static class DailyCar
             if (id != home.Id.Value && Math.Max(Math.Abs(bay.At.X - door.X), Math.Abs(bay.At.Y - door.Y)) is var far && far < least && Free(bay.At, bay.Axis)) (best, least) = (bay.At, far);
         return best;
 
-        bool Free(CellCoord at, (int X, int Y) axis) => !taken.Exists(t => lot.Ground.Meet((at, axis), t));
+        bool Free(CellCoord at, (int X, int Y) axis) => !taken.Exists(t => CarGround.Meet((at, axis, body), t));
         static (int X, int Y) Along(int headX) => headX != 0 ? (1, 0) : (0, 1);
     }
 
