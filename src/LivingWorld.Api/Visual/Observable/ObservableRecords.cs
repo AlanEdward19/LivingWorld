@@ -58,8 +58,10 @@ public sealed record IllnessVisual(int DiseaseId, bool Symptomatic, bool Bedridd
 /// <summary>As seis emoções do <c>PsycheState</c> já decaídas para o tick, em décimos (0..1).</summary>
 public sealed record EmotionsVisual(double Grief, double Fear, double Anger, double Joy, double Shame, double Loneliness);
 
-/// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
-public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
+/// <summary>Carga pessoal (AD-147): recurso e unidades. #1273: <c>InHands</c> é verdadeiro no que vai nas mãos (a madeira da obra, o insumo do
+/// frete), como na ficha (<c>NpcPackView</c>); ausente no que vai no recipiente.</summary>
+public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? InHands = null);
 
 /// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
 /// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>

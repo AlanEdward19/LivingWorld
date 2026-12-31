@@ -20,7 +20,8 @@ internal sealed record ThrownCourse(List<ThrownLeg> Legs, CellCoord End, List<Th
 public static partial class PowerMobility
 {
     private const double ThrownStep = 0.125; // o caminho se confere a cada oitavo de célula
-    private const double TouchM = 0.6, BodyHighM = 1.6; // a que distância (no plano e na altura) dois corpos se tocam
+    internal const double TouchM = 0.6;
+    private const double BodyHighM = 1.6; // a que distância (no plano e na altura) dois corpos se tocam
     private const double HeadroomM = WorldScale.FloorMeters - BodyHighM; // dentro de casa os pés sobem até aqui: a cabeça bate no teto
     private const double RollMps = 2.5, WadeMps = 1.2;
     private const double Scrape = 0.7; // o que sobra da velocidade para a frente quando o corpo toca o chão
@@ -28,7 +29,7 @@ public static partial class PowerMobility
 
     /// <summary>Para onde vai o corpo que sai a <paramref name="mps"/> no rumo (<paramref name="ux"/>, <paramref name="uy"/>), de tamanho 1.</summary>
     internal static ThrownCourse Course(WorldState world, Npc npc, (double X, double Y) from, double fromM, double ux, double uy, double mps, ThrownHow how, double massKg,
-        BodyImpactRules rules, long now, long? pusher, double? brakeG = null, double riseMps = 0)
+        BodyImpactRules rules, long now, long? pusher, double? brakeG = null, double riseMps = 0, HashSet<long>? passed = null, double? eases = null)
     {
         var legs = new List<ThrownLeg>();
         var shocks = new List<ThrownShock>();
@@ -48,6 +49,9 @@ public static partial class PowerMobility
         double at = now; // ms, com fração
         var good = start;
         var others = Near(world, npc, inside, floor, from, pusher, Math.Max(2, mps * mps / 4));
+        if (brakeG is not null && world.Players.Fast is { RampS: > 0 }) others.RemoveAll(o => Impacts.Down(world, o.Npc) || passed?.Contains(o.Npc.Id.Value) == true); // #1464: por cima de quem já está no chão ele passa, como quando corre
+        double holds = eases ?? (brakeG is null ? 1 : Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc))); // quem freia, ou sai correndo de um telhado, divide o choque como na batida de frente (HighSpeed.Hit)
+        bool ramps = brakeG is not null && world.Players.Fast is { RampS: > 0 };
         Building? hit = null;
         var cars = inside is null ? Objects.ParkedCars.Of(world, npc, many: true) : default; // #1361
 
@@ -102,7 +106,7 @@ public static partial class PowerMobility
         void Bump(Npc other, double after)
         {
             double common = vh * massKg / (massKg + Impacts.MassKg(world, other));
-            Shock(vh - common, null, other, after);
+            Shock((vh - common) / holds, null, other, after);
             vh = common;
         }
 
@@ -131,7 +135,7 @@ public static partial class PowerMobility
                         return;
                     }
                     hit = below ?? Touching(nx, ny);
-                    if (!Beyond(nx, ny)) Shock(vh, hit, null, t);
+                    if (!Beyond(nx, ny)) Shock(vh / holds, hit, null, t);
                     double rise = sz - g * t, held = Beyond(nx, ny) ? 0 : rules.Friction * vh; // #1361: apertado contra a parede, o atrito come a subida: ninguém escorrega parede acima
                     vh = 0;
                     if (t > 0) End(ThrownLegKind.Air, t, ApexM(), wall: true);
@@ -201,6 +205,11 @@ public static partial class PowerMobility
                 if (Barred(nx, ny, 0))
                 {
                     double t = (v0 - speed) / brake;
+                    if (ramps && Aside(nx, ny) is var (sx, sy)) // #1464: só o ombro pegaria na quina: sai de lado o bastante e segue
+                    {
+                        (x, y) = (x + sx, y + sy);
+                        continue;
+                    }
                     if (brakeG is not null && Along(nx, ny) is var (wx, wy)) // #1163: quem freia raspando na parede segue ao longo dela, como corria
                     {
                         if (t > 0) End(ThrownLegKind.Slide, t);
@@ -209,7 +218,8 @@ public static partial class PowerMobility
                         total = v0 * v0 / (2 * brake);
                         continue;
                     }
-                    if (brakeG is not null) speed /= Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)); // o mesmo que a batida de frente (HighSpeed.Hit)
+                    speed /= holds;
+                    if (ramps) speed = Math.Min(speed, rules.MaxMps) / Math.Sqrt(1 + rules.Lift * rules.Lift); // #1464: como na batida, parte do choque o joga para cima: soltar nunca é pior que seguir
                     hit = inside ?? BuildingGroundIndex.Covering(world, CellOf(nx, ny)) ?? Touching(nx, ny);
                     if (!Beyond(nx, ny)) Shock(speed, hit, null, t);
                     End(ThrownLegKind.Slide, Math.Max(0.05, t), wall: true);
@@ -229,6 +239,15 @@ public static partial class PowerMobility
                 total = v0 * v0 / (2 * brake);
             }
             if (total > 0) End(ThrownLegKind.Slide, v0 / brake);
+        }
+
+        // barrado pelo ombro: quanto (células) sair de lado, no máximo a folga do corpo, para passar
+        (double X, double Y)? Aside(double nx, double ny)
+        {
+            for (double off = 0.05; off <= clearance + 0.05; off += 0.05)
+                foreach (int side in (ReadOnlySpan<int>)[1, -1])
+                    if ((-uy * off * side, ux * off * side) is var (sx, sy) && !Barred(x + sx, y + sy, 0) && !Barred(nx + sx, ny + sy, 0)) return (sx, sy);
+            return null;
         }
 
         // barrado na diagonal: o lado em que ainda se passa, se o rumo ia bastante para lá
@@ -275,6 +294,20 @@ public static partial class PowerMobility
             (x, y) = (cell.X + 0.5, cell.Y + 0.5);
             End(ThrownLegKind.Wade, Math.Max(0.3, meters / WadeMps));
         }
+    }
+
+    /// <summary>#1464: quantos metros o corpo inteiro, com a largura dele, desliza deste ponto (células) até um prédio ou carro o barrar, até <paramref name="most"/>.</summary>
+    internal static double SlideM(WorldState world, Npc npc, double x, double y, double ux, double uy, double most)
+    {
+        double clearance = StandingCells(world, npc), cellM = world.Players.CellM, was = Gap(world, x, y, 0, clearance);
+        var cars = Objects.ParkedCars.Of(world, npc, many: true);
+        for (double gone = ThrownStep; gone * cellM < most; gone += ThrownStep)
+        {
+            double nx = x + ux * gone, ny = y + uy * gone, gap = Gap(world, nx, ny, 0, clearance);
+            if (gap < clearance && !Passes(was, gap, clearance) || cars.Bar(CellOf(nx - ux * ThrownStep, ny - uy * ThrownStep), CellOf(nx, ny))) return (gone - ThrownStep) * cellM;
+            was = gap;
+        }
+        return most;
     }
 
     private static CellCoord CellOf(double x, double y) => new((int)Math.Floor(x), (int)Math.Floor(y));
