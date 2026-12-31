@@ -211,6 +211,11 @@ public class NpcDirectoryEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.False(items["Cora"].TryGetProperty("professionId", out var id) && id.ValueKind == JsonValueKind.Number,
             "a criança de 2 anos sem ofício não leva professionId: " + items["Cora"]);
         Assert.Equal(1, items["Dora"].GetProperty("professionId").GetInt32());
+
+        // #1424: o cliente confere a página contra a forma gravada; a que não previa o nulo derrubava a lista inteira
+        var shape = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(Visual.ApiContractTests.FindRepoRoot(), "tests", "contracts", "shape.npc-directory.json")))!;
+        var page = System.Text.Json.Nodes.JsonNode.Parse(await _factory.CreateClient().GetStringAsync($"/npcs?cityId={city.Value}"));
+        Assert.Empty(Visual.ContractShapes.Divergences(page, shape));
     }
 
     [Fact]
