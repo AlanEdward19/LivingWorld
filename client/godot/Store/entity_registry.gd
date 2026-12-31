@@ -309,6 +309,8 @@ func learn_entity(body: Dictionary) -> void:
 
 func _learn_name(kind: String, id: Variant, name: String) -> void:
 	entity_names[key(ref(kind, id_for(kind, id)))] = name
+	if kind == PERSON:
+		preload("res://lang/lang.gd").person(name) # #1373
 	if kind == PERSON and store != null and not store.names.has(int(id_for(kind, id))):
 		store.names[int(id_for(kind, id))] = name
 
@@ -325,7 +327,15 @@ func remember_event(event: Dictionary) -> void:
 		event_order.append(id)
 	events[id] = event
 	while event_order.size() > MAX_EVENTS:
-		events.erase(event_order.pop_front())
+		events.erase(event_order.pop_at(_least_missed()))
+
+
+## #1465: sai primeiro a miudeza mais velha: dezenas de plantas por hora empurravam para fora da lista a morte do dia.
+func _least_missed() -> int:
+	for i in event_order.size() - 1:
+		if bool(events[event_order[i]].get("told", {}).get("small", false)):
+			return i
+	return 0
 
 
 const CASE_WORDS := {"authorId": "autor(a)", "victimId": "vítima"}
@@ -344,6 +354,9 @@ func event_title(event: Dictionary) -> String:
 		if involved.has("outcome"):
 			parts.append(String(involved.outcome))
 		return " · ".join(parts)
+	var told: Dictionary = event.get("told", {})
+	if String(told.get("text", "")) != "": # #1465: a frase da API já diz quem, o quê e onde
+		return String(told.text)
 	var title := String(event.get("label", "Evento")) if String(event.get("label", "")) != "" else "Evento"
 	var involved: Dictionary = event.get("involved", {})
 	if involved.has("workId") and String(involved.get("outcome", "")) != "": # AD-193: o que a obra levanta (casa, oficina, prédio)

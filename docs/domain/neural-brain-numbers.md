@@ -4,25 +4,37 @@
 > ([scenario-rules.md](scenario-rules.md)); sem o bloco, vale o padrão da tabela e o mundo é o de sempre.
 
 **Nenhum destes números tem fonte de comportamento humano.** Foram escolhidos por engenharia (AD-160 e AD-160b) e estão
-aqui como **escolha de modelo**. A faixa é a que se pretende testar, também por escolha; **a varredura ainda não rodou**,
-então a coluna de efeito está vazia de propósito e nenhum valor mudou.
+aqui como **escolha de modelo**. A faixa testada também é escolha. **A varredura rodou em 29/12/2026** e nenhum valor mudou: só dois
+dos nove números têm efeito que se separa do acaso.
 
-| Número | Padrão | O que é | Origem | Faixa a testar | Efeito medido | Confiança |
+| Número | Padrão | O que é | Origem | Faixa testada | Efeito medido | Confiança |
 |---|---|---|---|---|---|---|
-| `CriticalNeed` | 30 | fome ou sede (0–100) em que o corpo decide sozinho | escolha | 20–40 | não medido | baixa |
-| `LeisureNeedFloor` | 50 | fome e sede mínimas para o tempo livre sair da rotina | escolha | 40–70 | não medido | baixa |
-| `PantryDayValue` | 20 | pontos por dia de comida e água na despensa | escolha: a despensa vale mais que a moeda | 10–40 | não medido | baixa |
-| `MoneyDayValue` | 10 | pontos por dia de comida que a moeda compra | escolha: idem | 5–20 | não medido | baixa |
-| `ValueHorizonDays` | 4 | dias de reserva que ainda contam | escolha | 2–10 | não medido | baixa |
-| `WageHoursPerMonth` | 270 | horas por que se divide o salário do mês | escolha: 9 h em 30 dias | 170–300 | não medido | baixa |
-| `GainStep` | 20 | degrau do ganho, em milésimos | escolha: bytes do mundo salvo | 1–50 | não medido | baixa |
-| `MeanStep` | 16 | degrau da expectativa, em pontos | escolha: bytes do mundo salvo | 1–32 | não medido | baixa |
-| `LearningPerPoint` | 0,05 | quanto cada ponto de surpresa muda o ganho | escolha: bytes do mundo salvo | 0,02–0,1 | não medido | baixa |
+| `CriticalNeed` | 30 | fome ou sede (0–100) em que o corpo decide sozinho | escolha | 20–40 | nada além do acaso | baixa |
+| `LeisureNeedFloor` | 50 | fome e sede mínimas para o tempo livre sair da rotina | escolha | 40–70 | com 70: trabalho −5,6%, sede crítica −8,4%; com 40: +1,5% e +5,9% | média: repetido em outras 20 sementes |
+| `PantryDayValue` | 20 | pontos por dia de comida e água na despensa | escolha: a despensa vale mais que a moeda | 10–40 | nada além do acaso | baixa |
+| `MoneyDayValue` | 10 | pontos por dia de comida que a moeda compra | escolha: idem | 5–20 | nada além do acaso | baixa |
+| `ValueHorizonDays` | 4 | dias de reserva que ainda contam | escolha | 2–10 | nada além do acaso | baixa |
+| `WageHoursPerMonth` | 270 | horas por que se divide o salário do mês | escolha: 9 h em 30 dias | 170–300 | nada além do acaso | baixa |
+| `GainStep` | 20 | degrau do ganho, em milésimos | escolha: bytes do mundo salvo | 1–50 | nada além do acaso | baixa |
+| `MeanStep` | 16 | degrau da expectativa, em pontos | escolha: bytes do mundo salvo | 1–32 | com 1: sede crítica −20,6%, de 0,63 para 0,50 hora por pessoa ao ano; com 32: nada | média: repetido em outras 20 sementes |
+| `LearningPerPoint` | 0,05 | quanto cada ponto de surpresa muda o ganho | escolha: bytes do mundo salvo | 0,02–0,1 | nada além do acaso | baixa |
 
 ## Arredondamento da participação
 A participação de cada grupo na escolha é guardada em 6 bits (`BrainState.Pending`): resolução de 1/31. `ExactShares` faz
 o NPC aprender com os milésimos exatos, só para o experimento: não é campo de cenário nem vai para o mundo salvo.
-O experimento também não rodou.
+Medido contra o padrão, em 40 sementes: nada que se separe do acaso. A sede crítica deu +4,4% nas primeiras 20 (de −0,8 a +9,8, IC de
+90%) e −0,4% nas outras 20 (de −7,1 a +7,3); as horas de trabalho, 0,0% e −0,1%.
+
+## A varredura
+Vila de código, 15 anos, sementes 1 a 20, os dois extremos de cada faixa, cada braço pareado com a média de três corridas do padrão. Os dois
+efeitos se repetiram nas sementes 21 a 40.
+
+- **`LeisureNeedFloor`** é o que mais pesa na jornada: no tempo livre a pessoa também pode ficar mais no serviço; com piso maior, ela segue a
+  rotina e trabalha menos.
+- **`MeanStep`** maior deixa o mundo salvo menor, ao preço de um pouco mais de sede. O tamanho do mundo salvo com degrau 1 não foi medido.
+- **Limite:** um efeito menor que uns 10% na fome ou na sede, ou que 2% a 5% na demografia, pode ter passado sem ser visto.
+- Nenhuma vila se extinguiu nem teve morte de fome em nenhum braço.
+- A tabela inteira, com os intervalos, está na [#185](https://github.com/AlanEdward19/LivingWorld/issues/185).
 
 ## Tamanho da rede (#1428)
 Vila pequena e cidade média, sementes 1 a 6, 4 anos de aprendizado e 4 semanas medidas hora a hora; diferença pareada contra
@@ -53,8 +65,3 @@ LW_BRAIN=1 LW_BRAIN_VARIANT="PantryDayValue=40" bash scripts/demography-report.s
 Sem `LW_BRAIN=1` a variante é ignorada. `ExactShares=1` liga a participação exata. O relatório traz `variedade` (o quanto
 o dia difere entre adultos do mesmo ofício no último mês: 0 iguais, 2 nada em comum), e `scripts/paired-rates.py` compara
 dois relatórios da mesma semente.
-
-## O que falta para fechar a #185
-- Par da mesma semente nos dois extremos de cada faixa (20 sementes × 15 anos), com o efeito registrado.
-- O experimento de arredondamento, com IC90.
-- Se a direção de um efeito contrariar uma fonte, o número muda, com decisão registrada.

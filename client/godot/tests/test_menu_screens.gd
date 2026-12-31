@@ -43,8 +43,9 @@ func test_options_apply_and_are_remembered() -> void:
 	check(is_equal_approx(tree.root.content_scale_factor, GameSettings.UI_SCALES[2]), "e aplicado na janela")
 	screen.vsync_check.button_pressed = false
 	eq(GameSettings.load_from(PATH).vsync, false, "vsync guardado")
-	eq(screen.language_pick.get_item_text(0), "Português (Brasil)", "só português por ora")
-	check(screen.language_note.visible and "só existe em português" in screen.language_note.text, "#225: o motivo do Idioma cinza à vista: " + screen.language_note.text)
+	eq(screen.language_pick.get_item_text(0), "Português (Brasil)")
+	eq(screen.language_pick.get_item_text(1), "English (US)", "#1373: cada idioma no próprio nome")
+	check(not screen.language_pick.disabled and not screen.language_note.visible, "#1373: a escolha de idioma está ligada")
 	var closed := [false]
 	screen.closed.connect(func(): closed[0] = true)
 	var esc := InputEventAction.new()
@@ -322,6 +323,9 @@ func test_pause_menu_pauses_time_for_the_player_and_resumes_on_continue() -> voi
 	app.quit_requested.connect(func(): quit[0] = true)
 	await app.pause_menu.open()
 	Kit.find_button(app.pause_menu, "Voltar ao menu").pressed.emit()
+	await tree.process_frame
+	eq(menu[0], false, "#1308: um aperto só pergunta")
+	Kit.find_button(app.pause_menu, app.pause_menu.TO_MENU_SURE).pressed.emit()
 	await tree.process_frame
 	await tree.process_frame
 	eq(menu[0], true, "Voltar ao menu")

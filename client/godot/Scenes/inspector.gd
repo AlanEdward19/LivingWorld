@@ -4,6 +4,7 @@ extends PanelContainer
 ## enquanto aberto, tem links clicáveis e histórico (Voltar). Etapa 3: todo tipo com rota usa `GET /entities/{kind}/{id}`
 ## (nome real, vínculos e história recente) por cima do que a store já tem. Só lê (WorldReader e store).
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Describe := preload("res://Scenes/inspector_describe.gd")
@@ -132,7 +133,7 @@ func _actions_row(box: Control) -> void:
 	row.add_child(main_button)
 	more_button = Button.new()
 	more_button.text = "Mais ▾"
-	more_button.tooltip_text = "O resto do que dá para fazer aqui (O)"
+	more_button.tooltip_text = "O resto do que dá para fazer aqui"
 	more_button.pressed.connect(open_more)
 	row.add_child(more_button)
 
@@ -146,8 +147,7 @@ func update_actions() -> void:
 	if actions.is_empty():
 		return
 	var label := String(actions[0].text)
-	if actions[0].has("key"):
-		label += " (%s)" % OS.get_keycode_string(actions[0].key)
+	label += " (%s)" % PlayPrefs.label("watch_act") # #1308: a principal é sempre da mesma tecla
 	if main_button.text != label:
 		main_button.text = label
 		main_button.tooltip_text = label
@@ -485,6 +485,11 @@ func _describe_object(object_id: String) -> Dictionary:
 	return {"text": "\n".join(lines), "links": links}
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_link_keys = [] # #1373: os vínculos são escritos uma vez; a próxima atualização os refaz no idioma
+
+
 func _set_links(links: Array) -> void:
 	var wanted: Array = links.map(func(link): return "%s|%s|%s" % [link[0], Registry.key(link[1]), registry.title_of(link[1])])
 	if wanted == _link_keys:
@@ -505,7 +510,7 @@ func _set_links(links: Array) -> void:
 			_links.newline()
 		_links.push_meta(link_refs.size() - 1)
 		_links.push_color(Color(LINK_COLOR))
-		_links.add_text("› " + line)
+		_links.add_text(tr("› " + line))
 		_links.pop()
 		_links.pop()
 

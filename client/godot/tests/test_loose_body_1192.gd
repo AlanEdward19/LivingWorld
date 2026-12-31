@@ -77,6 +77,31 @@ func test_the_body_ends_where_the_engine_said_without_a_jump_and_stands_up() -> 
 			scene.free_all()
 
 
+## #1273: a madeira que ia nas mãos voa com quem é lançado, também se o motor já a tira dele no meio da queda.
+func test_the_load_in_the_hands_flies_too() -> void:
+	for gone in [false, true]:
+		var scene := _scene()
+		var look := {"age": 30, "stage": "Adult", "height_cm": 175, "carried": [{"resource_id": 3, "quantity": 8, "name": "Madeira", "in_hands": true}]}
+		var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+		actor.apply_observable(look)
+		for i in 20:
+			scene.frame()
+		check(actor._load != null and actor._load.visible, "leva a madeira")
+		var path := scene.hit(1, Vector2(1, 0.0), 6.0)
+		for i in 20:
+			scene.frame()
+		var props: Array = scene.people._people[1].props
+		eq(props.size(), 1, "uma peça no ar")
+		check(not actor._load.visible, "e não mais nas mãos")
+		if gone:
+			look.carried = []
+			actor.apply_observable(look)
+		while scene.clock < path.up + 900.0:
+			scene.frame()
+		check(actor.loose == null and (actor._load == null) == gone, "de pé, com a carga que o motor diz")
+		scene.free_all()
+
+
 func test_bones_keep_their_size() -> void:
 	var scene := _scene()
 	var actor := scene.add(1, Vector2(4.5, 4.5))

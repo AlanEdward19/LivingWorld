@@ -16,9 +16,7 @@ using LivingWorld.Api.Treasury;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.Watchlist;
 using LivingWorld.Api.World;
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
@@ -32,8 +30,6 @@ using LivingWorld.Simulation.Scenarios;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-// #303: o segredo local do usuário (dotnet user-secrets, fora do repositório) vale em qualquer ambiente, não só em Development.
-builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 
 // Documento OpenAPI (/openapi/v1.json) — contrato para clientes externos (Godot).
 // ADR-0050 (AD-197b): contrato v2, campos de tempo em milissegundos (LivingWorld.Api.Realtime.WireMillis); o v1 não é mantido.
@@ -43,49 +39,18 @@ builder.Services.ConfigureHttpJsonOptions(o => LivingWorld.Api.Realtime.WireMill
 // Testes continuam isolados em memória quando não configuram conexão. O app iniciado por
 // run.cmd injeta um SQLite em disco, portanto o último mundo sobrevive ao restart da API.
 var worldConnectionString = builder.Configuration.GetConnectionString("World") ?? "Data Source=:memory:";
+// Host canônico compartilhado: o mundo mais recente de um IWorldRepository real; sem nenhum (primeiro start), o cenário default já gravado.
 // #326 (ADR-0061): cada contexto abre a sua conexão (WAL no arquivo); nunca uma SqliteConnection dividida entre requisições.
-var worldDatabase = WorldDatabase.Open(worldConnectionString);
-var worldDbOptions = worldDatabase.Options;
-using (var migrationContext = new WorldDbContext(worldDbOptions))
-    migrationContext.Database.Migrate();
-
-// Host canônico compartilhado — resolve o mundo efêmero recriado a cada start carregando o
-// snapshot mais recente de um IWorldRepository real; sem snapshot salvo ainda (primeiro
-// start), cria o cenário default e já persiste, para o host nunca ficar sem lastro no
-// repositório. `historyRules: HistoryRules.Default` liga a separação Crença/Verdade que GET
-// /narratives/reports precisa para calcular confiança.
-var worldRepositoryContext = new WorldDbContext(worldDbOptions); // vive até o host parar (#351: descartado pelo WorldShutdown)
-var worldRepository = new SqliteWorldRepository(worldRepositoryContext);
-// Arquivo frio (ColdTierArchive) só persiste em disco quando o banco também é um arquivo real —
-// ":memory:" (default de teste/dev) não ganha cold tier, mesmo comportamento de antes desta
-// mudança; arquivo real (run.cmd) deriva o caminho do cold tier do mesmo arquivo do banco.
-var worldDataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(worldConnectionString).DataSource;
-var worldColdTier = worldDataSource is (":memory:" or "") ? null : new ColdTierPersistence(worldDataSource + ".coldtier");
-var worldRunner = new PersistentWorldRunner(worldRepository, BranchId.Root, snapshotIntervalTicks: 24, worldColdTier);
+// #1437: um arquivo que não abre não impede a API de ligar (HostStore, SavedWorldLibrary.Initialize).
 var worldSink = new BufferingWorldEventSink();
+var worldStore = HostStore.Open(worldConnectionString, worldSink);
+var worldDatabase = worldStore.Database;
+var worldDataSource = worldStore.DataSource;
 
 // Sessões e crônicas vivem em memória, mas a instância consultada pelos endpoints precisa ser
 // a mesma dirigida pelo relógio para eventos agendados e publicações ficarem observáveis.
 var sessions = new ConversationSessionStore();
 var chronicles = new ChronicleGenerationSystem();
-var world = worldRunner.LoadLatest();
-if (world is null)
-{
-    // 20, não `DefaultInitialPopulation` (100, usado pelos testes) — no mapa 10x10 padrão do
-    // bootstrap, 100 residentes todos materializados excede o footprint de cidade compacto
-    // (CityBoundsResolver trava em metade do mapa = 5x5 = 25 células aqui), empilhando várias
-    // famílias na mesma célula (LIVE-POLISH). 20 casa com o preset "Pequeno" do World Creator
-    // pro mesmo tamanho de mapa.
-    (world, _) = ScenarioRunner.Create(seed: 1, initialPopulation: 20, historyRules: HistoryRules.Default);
-    world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(null)); // #1383: como todo mundo novo
-
-    // Bugfix real (usuário, 2026-08-15): o comentário acima sempre disse "já persiste", mas
-    // nada chamava Snapshot aqui — só `PersistentWorldRunner.Run` salva, e só a cada 24 ticks
-    // (`snapshotIntervalTicks`). Um mundo recém-criado, reiniciado antes do tick 24 (ou nunca
-    // tickado, TICK_LOOP_ENABLED=false), perdia o "canônico compartilhado" que este host promete —
-    // reiniciar sorteava outro mundo do zero. Salva o snapshot inicial imediatamente.
-    worldRunner.Snapshot(world, worldSink);
-}
 
 var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
     builder.Configuration["WorldsDirectory"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "worlds");
@@ -93,7 +58,8 @@ var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
 var packLibrary = new LivingWorld.Api.Packs.PackLibrary(builder.Configuration["PacksDirectory"]
     ?? (worldDataSource is (":memory:" or "") ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "packs")));
 var savedWorlds = new SavedWorldLibrary(worldsDirectory, worldSink);
-world = savedWorlds.Initialize(world, worldRepository);
+savedWorlds.ReportLoose(worldStore.Problems);
+var world = savedWorlds.Initialize(worldStore.World, worldStore.Refused ? null : worldStore.Repository);
 
 // Snapshot extraordinário ligado precisa reconstruir o mesmo registro seletivo; o relógio
 // não pode ser composto antes de sabermos qual mundo persistido foi carregado.
@@ -159,6 +125,9 @@ builder.Services.AddSingleton(chronicles);
 // motivo documentado em WorldHost/Program.cs:71-74).
 builder.Services.AddSingleton<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-170: nomes do período, uma vez por período
 builder.Services.AddSingleton<TickLoopService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Advance").Get<LivingWorld.Api.Advance.AdvanceOptions>() ?? new LivingWorld.Api.Advance.AdvanceOptions()); // #1466
+builder.Services.AddSingleton<LivingWorld.Api.Advance.AdvanceService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("LongRun").Get<LongRunOptions>() ?? new LongRunOptions()); // #1466
 // Heartbeat das fontes de observação no relógio do sistema; o teste troca por um relógio manual (sem espera de parede).
 builder.Services.AddSingleton(sp => new ObservationHeartbeat(
     TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
@@ -188,12 +157,14 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
     }
     finally
     {
-        worldRepositoryContext.Dispose();
+        worldStore.Context.Dispose();
         worldDatabase.Dispose();
     }
 }, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
+savedWorlds.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<SavedWorldLibrary>();
+foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
@@ -307,11 +278,11 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
     }
 });
 
-// LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
-// motor. "claude" fala pela API da Anthropic com a conta Claude do dono deste servidor (#329: `ant auth login`, perfil lido pelo SDK; ou
-// chave em ANTHROPIC_API_KEY/user-secrets) com reserva nas regras; "fake" é o eco determinístico de testes/gate; "ollama" a LLM local.
-// Uma fonte de credencial registrada no DI substitui a cadeia do SDK (os testes registram uma falsa, sem rede).
-var llm = LlmProviderFactory.Create(app.Configuration, app.Logger, app.Services.GetService<LivingWorld.AI.ILlmCredentialSource>());
+// #1458: o jogador que abriu este servidor fala com os moradores pelo Claude com a conta dele (ligada pela tela, chave no cofre do sistema); os
+// outros, e quem não ligou nenhuma, pelo provedor de LLM_PROVIDER: "rules" sem valor (#237), "ollama" a LLM local, "fake" o eco dos testes.
+var llm = LlmProviderFactory.Create(app.Configuration, app.Logger);
+var claudeAccount = app.Services.GetService<LivingWorld.AI.ClaudeAccount>() // os testes registram uma, com a API falsa
+    ?? LlmProviderFactory.Account(app.Configuration, app.Logger, HostStore.InMemory(worldDataSource) ? null : Path.GetDirectoryName(Path.GetFullPath(worldDataSource)));
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
     sessions, effects, llm.Provider,
@@ -319,27 +290,21 @@ var orchestrator = new ConversationOrchestrator(
     // nunca deixa passar uma emoção inválida, só evita rejeitar toda resposta real do Ollama
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
-    budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
+    budgetPerInteraction: llm.Budget);
 var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
     builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude, playerGateway, playerTokens, playerPolicy);
-app.MapLlmStatusEndpoints(llm);
-// #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, claudeAccount, playerGateway, playerTokens, playerPolicy);
+app.MapLlmStatusEndpoints(llm, claudeAccount);
+// #207: a mente presa pensa com as frases do motor; uma LLM só reescreve a resposta dela à fala do jogador (o que sair do estado é recusado).
 playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
 playerGateway.Mind.ProviderName = llm.Name;
 playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
 playerGateway.Mind.Budget = llm.Budget;
-app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
+app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate, new ChronicleRetelling(claudeAccount));
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo
 app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
-if (LivingWorld.Api.Naming.EmergentNamingService.Proposes(llm.Name))
-{
-    var naming = new LivingWorld.Api.Naming.EmergentNamingService(worldHost, savedWorlds,
-        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
-    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
-}
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(
@@ -369,7 +334,8 @@ app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
-LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
+LivingWorld.Api.Advance.AdvanceEndpoints.MapAdvanceEndpoints(app, app.Services.GetRequiredService<LivingWorld.Api.Advance.AdvanceService>(), worldHost, playerTokens, playerPolicy); // #1466
+LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens, claudeAccount);
 app.MapAuthoringEndpoints(playerGateway.Catalog);
 app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);

@@ -52,6 +52,29 @@ func observer_speed(speed: int) -> Dictionary:
 	return await transport.request("POST", "/simulation/observer-speed", {"speed": speed})
 
 
+## #1466: «Avançar até»: o que este mundo oferece, o avanço agora, o pedido, a resposta de quem joga junto e as ordens (pause, resume, stop, close).
+func advance_options() -> Dictionary:
+	return await _fetch("/simulation/advance/options", "advance-options")
+
+
+func advance() -> Dictionary:
+	return await _fetch("/simulation/advance", "advance")
+
+
+func advance_ask(body: Dictionary) -> Dictionary:
+	return _checked("/simulation/advance", await transport.request("POST", "/simulation/advance", body, _player_headers()), "advance")
+
+
+func advance_answer(player_id: String, agree: bool, body: String) -> Dictionary:
+	return _checked("/simulation/advance/answer", await transport.request("POST", "/simulation/advance/answer",
+		{"playerId": player_id, "agree": agree, "body": body if body != "" else null}, _player_headers()), "advance")
+
+
+func advance_order(order: String, player_id: String = "") -> Dictionary:
+	return _checked("/simulation/advance/" + order, await transport.request("POST", "/simulation/advance/" + order,
+		{"playerId": player_id if player_id != "" else null}, _player_headers()), "advance")
+
+
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
 func world_info() -> Dictionary:
 	return await _fetch("/world/info", "world-info")
@@ -440,6 +463,12 @@ func player_diary(player_id: String) -> Dictionary:
 	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
 
 
+## #1465: o diário com `news`, as notícias do personagem: o que ele viu ou lhe contaram, na versão dele.
+func player_news(player_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/diary?news=true" % player_id.uri_encode(), null, _player_headers())
+	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
+
+
 ## AD-197d: interagir com uma oferta (porta, estoque, banca, cama, pessoa, casa); a recusa da vontade vem 409 com o motivo.
 func player_interact(player_id: String, kind: String, id: int, verb: String, resource_id: int = -1, quantity: int = -1) -> Dictionary:
 	var body := {"kind": kind, "id": id, "verb": verb}
@@ -639,13 +668,54 @@ func scope_picture(kind: String, ref_id: String = "") -> Dictionary:
 # --- mundos e períodos (menu principal) ---------------------------------------
 
 ## Cada período com o cartão do menu (AD-175): nome, época, descrição, pessoas, vilas, ofícios e tecnologia de partida.
-## #329: a conta Claude do servidor (estado, tipo de credencial, organização, orçamento). Nunca traz token: o jogo não vê credencial.
+func periods() -> Dictionary:
+	return await _fetch("/periods", "periods")
+
+
+# --- conta Claude do jogador (#1458) ------------------------------------------
+
+## O estado da conta: ligada ou não, modelo, teto e gasto. Nunca traz a chave.
 func llm_status() -> Dictionary:
 	return await _fetch("/llm/status", "llm-status")
 
 
-func periods() -> Dictionary:
-	return await _fetch("/periods", "periods")
+## Liga com a chave que o jogador colou. Ela só vai ao servidor deste computador; a de outro nunca a recebe (`not-local`).
+func llm_account_link(key: String, chosen: Dictionary) -> Dictionary:
+	if not is_local(String(transport.get("base_url")) if transport.get("base_url") != null else ""):
+		return {"ok": false, "status": 0, "body": {"error": "not-local"}}
+	return await _account("POST", "/link", chosen.merged({"key": key}))
+
+
+## `enabled`, `accepted`, `model`, `dailyCapCents` e `chronicles` (as crônicas da cidade pela IA): só o que vier muda.
+func llm_account_settings(body: Dictionary) -> Dictionary:
+	return await _account("POST", "/settings", body)
+
+
+func llm_account_test() -> Dictionary:
+	return await _account("POST", "/test", null)
+
+
+func llm_account_forget() -> Dictionary:
+	return await _account("DELETE", "", null)
+
+
+## A resposta boa é o estado novo; a recusa traz só `error`, o código do motivo.
+func _account(method: String, path: String, body: Variant) -> Dictionary:
+	var response: Dictionary = await transport.request(method, "/llm/account" + path, body)
+	if response.status != 200:
+		return {"ok": false, "status": response.status, "body": response.body}
+	return _checked("/llm/account" + path, {"status": response.status, "body": response.body}, "llm-status")
+
+
+## O endereço é deste computador ("" = transporte de teste, sem rede).
+static func is_local(url: String) -> bool:
+	if url == "":
+		return true
+	var host := url.get_slice("://", 1).get_slice("/", 0)
+	if "@" in host: # "localhost:x@outro" vai para "outro"
+		return false
+	host = host.substr(0, host.find("]") + 1) if host.begins_with("[") else host.get_slice(":", 0)
+	return host in ["localhost", "127.0.0.1", "[::1]"]
 
 
 ## #106: os pacotes de dado que o servidor tem. Servidor anterior: `ok` falso.
@@ -764,6 +834,14 @@ func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cel
 	elif cell is Vector2i:
 		body["x"] = cell.x
 		body["y"] = cell.y
+	return await _power_command("power", "use", player_id, body)
+
+
+## #1308: muda a altura de quem já voa por este poder; sem `height`, fica na de agora, que quem sabe é o motor. No chão, recusa: não decola.
+func player_power_steer(player_id: String, power_id: String, height: float = -1.0) -> Dictionary:
+	var body := {"powerId": power_id, "aloft": true}
+	if height >= 0.0:
+		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
 
 

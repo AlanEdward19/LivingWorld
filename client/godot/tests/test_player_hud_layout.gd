@@ -31,8 +31,9 @@ const LONG_TOASTS := ["Agora o tempo corre em tempo real (1 segundo de jogo por 
 
 
 ## O HUD numa "tela" do tamanho pedido (a janela headless não muda de tamanho: um Control faz o papel dela), cheio como no jogo.
-func _screen(size: Vector2i, floors := false) -> Array:
+func _screen(size: Vector2i, floors := false, room := 0.0) -> Array:
 	var host := Control.new()
+	host.position.x = room # #1442: a sobra de cada lado na tela ultrawide
 	host.size = Vector2(size)
 	tree.root.add_child(host)
 	var frame := PlayerFrame.new()
@@ -48,13 +49,12 @@ func _screen(size: Vector2i, floors := false) -> Array:
 		host.add_child(stage)
 		stage.active = true
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		stage.slot_sources.append(frame)
 		frame.floor_label = stage.floor_label
 	frame.set_speed({"canSetSpeed": true, "speed": 1, "speeds": [1, 3, 10, 60, 300]})
 	frame.set_body("Marina Albuquerque", "Parado", NEEDS)
 	frame.set_busy("Indo: Beber água…", 0.3)
-	frame.set_switch("Rafael")
 	frame.set_purse(120, null, Callable())
 	frame.set_free_will(true)
 	frame.set_relation(RAFAEL, 0)
@@ -143,7 +143,7 @@ func test_the_floor_label_stacks_above_the_buy_footer() -> void:
 		stage.slot_sources.append(mode)
 		stage.active = true
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		mode.visible = true
 		mode._reason.text = "Não cabe aqui: a peça encosta na parede do banheiro e bloqueia a porta."
 		mode._hint.text = "Compre na loja: o móvel fica reservado em seu nome. Traga nas mãos, de carro ou peça a entrega; depois ele vai para o depósito da casa."
@@ -165,7 +165,7 @@ func test_the_floor_label_clears_the_observer_help_line() -> void:
 		var stage := InteriorStage.new()
 		host.add_child(stage)
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		for i in 3:
 			await tree.process_frame
 		var rect: Rect2 = stage.floor_label.get_global_rect()
@@ -187,6 +187,31 @@ func test_the_hud_leaves_the_return_panel_alone() -> void:
 		check(popups.has("return"), "%dx%d: o painel da volta está aberto" % [size.x, size.y])
 		_no_overlap("%dx%d" % [size.x, size.y], frame.hud_layout(), popups)
 		made[0].queue_free()
+
+
+## #1442: na tela ultrawide a moldura mora numa área central: os avisos desviam do painel da volta no lugar dela, e não no da tela inteira.
+func test_the_toasts_leave_the_return_panel_alone_in_the_central_area_too() -> void:
+	var places: Array = []
+	for room in [0.0, 190.0]:
+		var made: Array = await _screen(Vector2i(1770, 900), false, room)
+		var frame = made[1]
+		frame.return_panel.open({"name": "Marina", "daysAway": 400, "ageYears": 31, "declaredDeadDaysAfter": 90, "declaredDeadBy": "a vila",
+			"mourned": [{"name": "Rafael", "tie": "marido"}, {"name": "Ana", "tie": "irmã"}], "employed": false, "know": [{"name": "Rafael", "tie": "marido"}],
+			"stillUnaware": [{"name": "Ana", "tie": "irmã"}]}, 365)
+		frame.return_panel.custom_minimum_size.y = 560 # desce até a faixa dos avisos
+		frame.blocked = true
+		for i in 3:
+			await tree.process_frame
+		var popups: Dictionary = frame.popup_layout()
+		check((popups["return"] as Rect2).end.y > 900 * PlayerFrame.BELOW_MIDDLE + PlayerFrame.PROMPT_BAND, "o painel chega à altura dos avisos: %s" % popups["return"])
+		var rects: Dictionary = frame.hud_layout()
+		check(rects.has("toast0"), "há aviso na tela")
+		for key in rects:
+			if String(key).begins_with("toast"):
+				check(not (rects[key] as Rect2).intersects(popups["return"]), "sobra de %d: %s %s não cobre o painel %s" % [room, key, rects[key], popups["return"]])
+		places.append([made[2].offset_left, made[2].offset_right])
+		made[0].queue_free()
+	eq(places[1], places[0], "o mesmo lugar dentro da área")
 
 
 func test_a_long_toast_wraps_beside_the_card_instead_of_crossing_it() -> void:
@@ -291,17 +316,20 @@ func _texts(node: Node, out: Array) -> void:
 
 
 func test_the_key_strip_says_only_what_works_now() -> void:
-	var calm := PlayerFrame.hint_text(0, false, false)
-	for key in ["R golpe", "bloquear", "esquivar", "tempo", "B comprar", "V paredes"]:
+	var whole := func(place: String, speeds := 0) -> String: return "   ".join(PlayerFrame.hint_list(speeds, place).map(func(hint: Array) -> String: return "%s %s" % [PlayerFrame.key_of(hint, speeds), hint[1]]))
+	var calm: String = whole.call("")
+	for key in ["golpe", "bloquear", "esquivar", "tempo", "comprar", "paredes", "subir", "descer"]:
 		check(not key in calm, "na rua, sem briga e sem o motor dizer as velocidades: sem '%s' (%s)" % [key, calm])
-	var home := PlayerFrame.hint_text(5, false, true)
-	check("0–5 tempo" in home and "B comprar" in home and "V paredes" in home, "em casa e com o tempo do motor: %s" % home)
-	var fight := PlayerFrame.hint_text(0, true, false)
+	var home: String = whole.call("home", 5)
+	check("0–5 tempo" in home and "E segurado mais, comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
+	var fight: String = whole.call("fight")
 	check("Guarda + clique golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
+	eq(whole.call("fly"), "WASD andar   Espaço subir   Ctrl descer   F1 ajuda", "no ar, o voo")
+	check(whole.call("busy").begins_with("Espaço parar"), "ocupado, como parar")
 	eq(PlayerFrame.wheel_title(1), "O que fazer\n1 escolhe · Esc fecha", "uma linha na roda: '1 escolhe', não '1–1'")
 	eq(PlayerFrame.wheel_title(8), "O que fazer\n1–8 escolhe · Esc fecha")
-	eq(PlayerFrame.queue_text([{"label": "Beber água"}]), "Fila: 1 Beber água\n(Shift+1 tira da fila)", "fila de um: 'Shift+1', não 'Shift+1–1'")
-	eq(PlayerFrame.queue_text([{"label": "Beber água"}, {"label": "Dormir"}]), "Fila: 1 Beber água · 2 Dormir\n(Shift+1–2 tira da fila)")
+	eq(PlayerFrame.queue_text([{"label": "Beber água"}]), "Fila: 1 Beber água\n(Tab: tirar da fila)")
+	eq(PlayerFrame.queue_text([{"label": "Beber água"}, {"label": "Dormir"}]), "Fila: 1 Beber água · 2 Dormir\n(Tab: tirar da fila)")
 
 
 func test_the_e_prompt_names_what_is_at_hand_not_a_trip_to_the_shop() -> void:
@@ -370,7 +398,7 @@ func test_the_key_strip_stays_readable_by_day_and_night_after_the_fade() -> void
 	for ground in [night, day]:
 		var ratio := _strip_contrast(frame.hints, ground)
 		check(ratio >= 4.5, "contraste da faixa depois do fade >= 4,5:1 sobre %s: %.2f" % [ground, ratio])
-	frame.set_hint_context(false, true) # muda o contexto: volta a 100%
+	frame.set_hint_context(false, false) # muda o contexto: volta a 100%
 	eq(frame.hints.modulate.a, 1.0, "mudou o contexto: a faixa volta a 100%")
 	await wait_until(func(): return frame.hints.modulate.a < 0.85)
 	var key := InputEventKey.new()

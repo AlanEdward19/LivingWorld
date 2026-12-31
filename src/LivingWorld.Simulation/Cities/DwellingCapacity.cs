@@ -15,7 +15,7 @@ public static class DwellingCapacity
         if (world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.HousingCapacityProvided > 0)
             return (int)Math.Min(recipe.HousingCapacityProvided, int.MaxValue);
         // #251 (AD-368): com a regra do cenário, a casa de família é de uma família só, com todos os andares
-        return IsFamilyHouse(world, building) ? FamiliesPerHouse(world) : FloorsOf(building);
+        return IsFamilyHouse(world, building) ? FamiliesPerHouse(world) : building.Edit is null ? FloorsOf(building) : BuildingLayoutCache.BaseOf(building).Layout.Floors; // #1365: o andar que a família levantou é dela, não abre vaga para outra
     }
 
     /// <summary>Por quantas partes a gente do prédio se divide no aperto (<c>Quarter.HomeSqualor</c>, gente por andar): as vagas de domicílio

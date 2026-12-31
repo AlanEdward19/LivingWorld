@@ -302,7 +302,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else if (urgent)
                 {
-                    bool recordTrace = ShouldRecordCognitionTrace(world, npc);
+                    var probe = world.DecisionProbe is { Listening: true } listening ? listening : null; // #143: só no observatório
+                    bool logTrace = ShouldRecordCognitionTrace(world, npc), recordTrace = logTrace || probe is not null;
                     var provision = ProvisionViewFor(world, npc, marketIndex); // AD-148
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
@@ -324,7 +325,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
                         && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work)
                         candidate = ActionType.Sleep;
-                    if (waits && candidate != ActionType.UsePower) candidate = routineNow!.Value; // #1428: quem tem um poder pesa usá-lo; se não usa, segue o plano
+                    if (waits && candidate != ActionType.UsePower) candidate = PlanNow(world, npc, routineNow!.Value, waits, now); // #1428: quem tem um poder pesa usá-lo; se não usa, segue o plano
                     if (candidate == ActionType.Work) candidate = WorkOutsideTheShift(world, npc, rules, catalog, stage, now, ref routineNow); // #1428
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
                     // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
@@ -382,7 +383,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                                 EligibilityOf(world, npc), candidate, now);
                     }
 
-                    if (recordTrace)
+                    probe?.Urgent(decision.Terms, decision.Action, candidate);
+                    if (logTrace)
                         world.CognitionLog.Record(npc.Id, now, decision.Trace);
                 }
                 else
@@ -390,7 +392,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // despensa baixa para a distância do mercado: quem tem dinheiro vai repor sem esperar a sede (à noite dorme)
                     // a rotina só é consultada aqui: quem decide por urgência ou por controlador não a lê
                     candidate = NonUrgentCandidate(
-                        world, npc, (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)), stage, marketIndex);
+                        world, npc, PlanNow(world, npc, routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage), waits, now), stage, marketIndex);
                     buySource = 2;
                     // #281: o ritmo da pessoa (sono, luz, cronotipo, hábito, cônjuge, compromisso) decide a cama e o ócio; a rotina só cobre trabalho e as demais ações (não há faixa de sono nem de convívio por hora do relógio)
                     if (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep && npc.ControlledAction is null && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc))
@@ -402,16 +404,19 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
-                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now, out bool byBody); // AD-138: luto e vergonha recolhem
+                    var afterMood = candidate; // #143
                     // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
                     // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
                     bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
                     if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
+                    bool bySelf = candidate != afterMood; // #143: o que falta por dentro escolheu; a ceia, logo abaixo, é costume da casa
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
-                    var leisure = candidate;
+                    var beforeBrain = candidate;
                     if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
-                    if (!atCustom) candidate = TalksOnlyWithSomeone(world, npc, leisure, candidate, now); // #1428
+                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, byBody, bySelf: bySelf || candidate != beforeBrain); // #143
+                    if (!atCustom) candidate = TalksOnlyWithSomeone(world, npc, beforeBrain, candidate, now); // #1428
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
@@ -606,6 +611,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 {
                     if (!justCompleted && npc.CurrentAction == ActionType.Sleep && catalog.Rhythm?.Light is not null) RestForHoursSlept(world, npc, catalog, now, nowMs); // #606
                     if (npc.CurrentAction == ActionType.Work && npc.ExtraNeeds is not null) LivingWorld.Simulation.Careers.CareerWork.ClosePlain(world, npc, nowMs); // #279: o fim do turno fora da hora cheia paga o pedaço final
+                    if (npc.CurrentAction == ActionType.Idle) FreeHands.Spend(world, npc, _skillsRules, nowMs); // #1428
                     departing = chosen == ActionType.Travel;
                     if (departing && candidate == ActionType.Eat) FeltHomeForMeal(world, npc); // AD-147: longe da despensa
                     if (departing && candidate == ActionType.Socialize && travelPurpose == ActionType.Socialize) world.InventionTally.CompanyTrips++;

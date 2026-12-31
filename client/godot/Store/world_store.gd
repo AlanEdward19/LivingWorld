@@ -2,6 +2,7 @@ extends RefCounted
 ## Estado local do cliente: espelho do que o servidor projeta, reconstruível por snapshot + replay.
 ## Nenhuma regra de simulação aqui; só aplicar snapshot/deltas e avisar a cena.
 const LateFree := preload("res://Contract/late_free.gd")
+const Lang := preload("res://lang/lang.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 
 signal reloaded(kind: String)
@@ -70,6 +71,7 @@ var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.par
 var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
 var burst := Burst.new() ## #838: numa fatia de deltas, junta os avisos: cada pessoa e cada camada redesenha uma vez
+var lapse := preload("res://Store/time_lapse.gd").new() ## #1466: com o tempo corrido, o clima e a lavoura mudam na tela devagar
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
 var climate_regions: Array = [] ## camada Climate do mundo (Parse.climate_regions): [{region, cell, temperature, drought, weather}]
 
@@ -106,7 +108,7 @@ func weather_at(cell: Vector2i) -> Dictionary:
 				best_d = d
 				best = region.weather
 		if not best.is_empty():
-			return best
+			return lapse.calm(best) if lapse.on else best
 	return climate.get("weather", {})
 
 
@@ -203,7 +205,7 @@ func _adopt(draft, scope: String) -> void:
 	wells = draft.wells
 	fairs = draft.fairs
 	cars = draft.cars
-	climate = draft.climate
+	lapse.climate(self, draft.climate)
 	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
@@ -253,6 +255,7 @@ func _load_world(payload: Dictionary) -> void:
 			"id": id, "name": marker.name, "location": cell_of(marker.location),
 			"population": int(marker.population), "bounds": rect_of(marker.bounds), "density": densities.get(id, {}),
 		}
+		Lang.place(str(marker.name)) # #1373
 	npcs.clear()
 	buildings.clear()
 	var living: Dictionary = {}
@@ -281,6 +284,7 @@ func _load_city(payload: Dictionary) -> void:
 		"id": id_of(payload.id), "name": payload.name, "location": cell_of(payload.location),
 		"bounds": bounds, "indicators": payload.indicators,
 	}
+	Lang.place(str(payload.name)) # #1373
 	npcs.clear()
 	# Os deltas do servidor descrevem o estado "vivo" do escopo (NPC fora dos limites ou dentro de um prédio
 	# sai da cidade); o snapshot usa a mesma fonte para o cliente e o servidor concordarem sobre quem é visível.
@@ -405,6 +409,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
+		Lang.person(npc.obs.name) # #1373
 	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
 
 func _load_interior(payload: Dictionary) -> void:
@@ -607,6 +612,7 @@ func apply_delta(envelope: Dictionary) -> void:
 				"population": Parse._i(upsert, "population", 0), "bounds": rect_of(upsert.bounds),
 				"density": Parse.density(upsert.get("density")) if upsert.get("density") is Dictionary else known_density,
 			}
+			Lang.place(cities[id].name) # #1373
 		for removed in _list(delta, "cityRemoved"):
 			cities.erase(id_of(removed))
 		burst.tell(self, &"cities_changed")

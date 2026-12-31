@@ -41,9 +41,12 @@ public sealed class ConversationOrchestrator
         _time = time ?? TimeProvider.System;
     }
 
+    /// <param name="own">#1458: o provedor da conta de quem fala, só para este turno; nulo = o do servidor. A falha dele cai no do servidor.</param>
+    /// <param name="ownBudget">O prazo dele; nulo = o do construtor.</param>
     public async Task<ValidatedLlmTurn> SendMessageAsync(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
-        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null)
+        IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null,
+        ILlmProvider? own = null, TimeSpan? ownBudget = null)
     {
         LlmContext context;
         lock (worldGate ?? new object())
@@ -64,9 +67,9 @@ public sealed class ConversationOrchestrator
                 tick: ctx.CurrentTick, transcript: transcript);
         }
 
-        var (turn, reason) = await AskAsync(_provider, context, _budgetPerInteraction);
-        if (turn is null && _fallbackProvider is not null)
-            (turn, _) = await AskAsync(_fallbackProvider, context, _budgetPerInteraction);
+        var (turn, reason) = await AskAsync(own ?? _provider, context, ownBudget ?? _budgetPerInteraction);
+        if (turn is null && (own is null ? _fallbackProvider : _fallbackProvider ?? _provider) is { } reserve)
+            (turn, _) = await AskAsync(reserve, context, _budgetPerInteraction);
         if (turn is null)
             return FallbackResponder.Respond(npc) with { Fallback = reason };
 

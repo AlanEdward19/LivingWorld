@@ -1,8 +1,17 @@
 {
   "accelerated?": "boolean",
+  "achievedHoursPerSecond?": "number",
+  "advance?": "string",
   "atMs": "number",
   "incursion?": "boolean",
   "isPaused": "boolean",
+  "longPaces?": [
+    {
+      "hoursPerSecond?": "number",
+      "label": "string",
+      "rung": "number"
+    }
+  ],
   "loopTicksPerSecond?": "number",
   "pauseMaxMs?": "number",
   "pauseReason?": "string",

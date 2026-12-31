@@ -125,6 +125,29 @@ func test_chronicle_sends_location_period_and_top_k_and_reloads_on_period_change
 	window.free()
 
 
+func test_chronicle_says_when_the_ai_told_it_and_nothing_when_the_game_did() -> void:
+	var transport := _transport()
+	var window := _window(transport)
+	await window.show_chronicle("city-a", "Alfa")
+	eq(window._writer.visible, false, "texto do jogo: nenhum aviso")
+	transport.on("GET /narratives/chronicles", {"status": 200, "body": CHRONICLE.merged({"writer": "ai", "prose": "Foi um ano farto."}, true)})
+	await window.refresh()
+	eq([window.prose, window._writer.visible], ["Foi um ano farto.", true])
+	check("IA" in window._writer.text, window._writer.text)
+	window.free()
+
+
+func test_chronicle_says_why_the_ai_could_not_tell_it() -> void:
+	var transport := _transport()
+	var window := _window(transport)
+	for case in [["offline", "sem conexão"], ["no-credit", "sem crédito"], ["budget", "teto de gasto"], ["day-limit", "num dia"]]:
+		transport.on("GET /narratives/chronicles", {"status": 200, "body": CHRONICLE.merged({"writerWhy": case[0]}, true)})
+		await window.show_chronicle("city-a", "Alfa")
+		eq([window.prose, window._writer.visible], ["Um ano de colheitas.", true], "o texto do jogo fica")
+		check(case[1] in window._writer.text, "%s: %s" % [case[0], window._writer.text])
+	window.free()
+
+
 func test_chronicle_empty_period_message() -> void:
 	var transport := _transport()
 	transport.on("GET /narratives/chronicles", {"status": 200, "body": {"id": 1, "prose": "", "claims": []}})
@@ -247,6 +270,7 @@ func _app_transport() -> Object:
 
 
 func test_app_buttons_and_r_key_open_the_windows_and_esc_closes() -> void:
+	old_keys()
 	var transport := _app_transport()
 	var app := App.new()
 	tree.root.add_child(app)

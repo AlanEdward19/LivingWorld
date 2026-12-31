@@ -7,6 +7,7 @@ signal closed
 signal arrived_city(id: String) ## a viagem a uma cidade chegou ao mapa
 signal universe_chosen(id: String) ## o jogador escolheu um universo no Multiverso (a entrada da #695)
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
@@ -21,6 +22,7 @@ const Craft := preload("res://Scenes/cosmos/cosmos_craft.gd")
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const IMAGE_META := "lw_space_image"
 const Sharpness := preload("res://Scenes/cosmos/cosmos_sharpness.gd")
 const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Warm := preload("res://Scenes/cosmos/cosmos_warm.gd")
@@ -68,9 +70,11 @@ var now_ms := 0.0
 var hour := 12.0
 var hovered := {}
 var to_city := "" ## cidade em que a viagem para casa termina
+var home_town := "" ## #1104: a cidade de onde se subiu: Casa, Esc e a roda até o fim voltam a ela; "" = ao mapa do mundo
 var _asked := "" ## #1087: a cidade já pedida para esta descida
 var _arrival := 0 ## 0 = esperando a cidade, 1 = montada, a foto dela sai, 2 = pode descer
 var _waited := 0.0
+var _home_due := false ## #1104: pediu a volta para casa com o mapa ainda voltando: ela começa assim que ele chega
 var _returning := false ## desistiu da cidade: o mapa do mundo ainda está voltando
 var _map_low := 0.0 ## onde a descida acabava antes de a cidade ser o destino
 var cover := 0.0 ## 0..1: quanto do mapa está coberto
@@ -102,6 +106,7 @@ func setup(p_data, p_host) -> void:
 	var from: Dictionary = host.map_camera()
 	camera.map_yaw = from.yaw
 	camera.map_offset = from.offset
+	home_town = host.town_left()
 	camera.start_at(host.view_height())
 	camera.place(host.now_ms(), host.hour())
 	host.hold_map(camera.level, camera.height, false) # daqui em diante só a vista mexe na câmera: o giro lido acima vale até o fim
@@ -234,6 +239,7 @@ func craft_of(id: String) -> Dictionary:
 
 ## A câmera passa a seguir a nave: enquadra os dois, ela e o mundo, e desce com ela.
 func follow_craft(id: String) -> void:
+	_home_due = false
 	var c := craft_of(id)
 	if c.is_empty():
 		return
@@ -299,7 +305,7 @@ func _track(delta: float) -> void:
 ## A viagem que acaba na queda. Se há uma vila à vista dali, ela monta por trás do espaço, como em qualquer descida (#1087); o meio da tela é
 ## sempre onde caiu.
 func _come_down(cell: Vector2i) -> void:
-	go_home()
+	go_map()
 	to_city = host.town_by(cell)
 	spot = cell
 	camera.map_offset = host.aim(cell)
@@ -382,10 +388,11 @@ func visit(cell: Vector2i) -> void:
 	if cover >= 1.0:
 		_come_down(cell)
 	else:
-		go_home() # o mapa ainda está à vista: a câmera dele já sabe aonde ir, e desliza no pouso
+		go_map() # o mapa ainda está à vista: a câmera dele já sabe aonde ir, e desliza no pouso
 
 
 func _travel_to(place: Dictionary, level: float) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
@@ -489,6 +496,7 @@ func step(delta: float) -> void:
 	var size := sharpness.size(host.pixels(), window, host.render_scale() * Quality.level(_quality).scale)
 	if _port.size != size:
 		_port.size = size
+		get_tree().root.set_meta(IMAGE_META, size) # #1442: as Opções dizem a imagem em uso
 	bodies.fine = maxf(size.y / window.y, 0.1)
 	_drawn += 1
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if risen > 0.97 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
@@ -514,14 +522,20 @@ func _approach(delta: float) -> void:
 		camera.hold = CITY_HOLD if _returning else -INF
 		if _returning and not camera.travelling() and camera.goal < CITY_HOLD:
 			var fall := spot
-			go_home() # a roda pediu para descer: a descida continua sozinha assim que der, e na queda se era lá que ela ia
+			go_map() # a roda pediu para descer: a descida continua sozinha assim que der, e na queda se era lá que ela ia
 			spot = fall
+	if _home_due and not _returning and _asked == "":
+		_home_due = false
+		if _town_unseen():
+			go_home()
+	if home_town != "" and to_city == "" and spot.x < 0 and not _returning and _asked == "" and not camera.travelling() and camera.goal < CITY_HOLD and _town_unseen():
+		go_home() # #1104: a roda chegou perto do chão: a descida continua sozinha até a cidade de onde se subiu
 	if to_city == "":
 		if spot.x >= 0 and cover >= 1.0: # a volta do mapa do mundo o recentra na primeira cidade
 			camera.map_offset = host.aim(spot)
 		return
 	if _asked == "":
-		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and camera.level > CITY_HOLD:
+		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and _town_unseen():
 			_asked = to_city
 			_arrival = 0
 			_waited = 0.0
@@ -639,6 +653,7 @@ func choose(what: Dictionary) -> void:
 
 
 func go_to(what: Dictionary) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
@@ -661,12 +676,34 @@ func go_to(what: Dictionary) -> void:
 			camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
+## #1104: a volta para casa termina na cidade de onde se subiu, montada por trás do espaço (#1087). Com o mapa ainda à vista não há onde
+## escondê-la: vale o mapa. Quem ia a outra cidade espera no alto até ela sair, e só então desce para a sua.
 func go_home() -> void:
+	var town := home_town if not _returning and (_asked == home_town or _asked == "" and (camera.level > CITY_FROM or _town_unseen())) else ""
+	go_map()
+	to_city = town
+	_home_due = town == "" and home_town != "" and (_returning or _asked != "") and _town_unseen()
+
+
+## Ainda alto o bastante para a cidade montar sem ser vista?
+func _town_unseen() -> bool:
+	return cover >= 1.0 and camera.level > CITY_HOLD - 0.001 # à espera de uma cidade a câmera para bem ali
+
+
+## Ao mapa do mundo, sem cidade de destino.
+func go_map() -> void:
+	_home_due = false
 	var home: Dictionary = data.universe
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
+
+
+## Ao mapa do mundo por escolha (seguir alguém, assistir, a escada): a vila de onde se subiu já não é a volta.
+func go_world() -> void:
+	home_town = ""
+	go_map()
 
 
 ## De volta ao Multiverso, com o cartão fechado: quem abriu uma tela por cima (a #695) devolve o jogador aqui.
@@ -677,14 +714,15 @@ func back_to_multiverse() -> void:
 
 ## A escada da tela leva a uma escala sem trocar o que está em foco.
 func go_level(level: float) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
 	if level <= 0.0:
-		go_home()
+		go_world()
 		return
 	if level < camera.floor_level():
-		go_home()
+		go_map()
 		camera.route.level = level
 		return
 	camera.travel({"level": level})
@@ -695,6 +733,9 @@ func go_level(level: float) -> void:
 func zoom(clicks: float, at := Vector2.INF) -> void:
 	if clicks == 0.0: # o touchpad manda também o arrasto só de lado
 		return
+	if clicks < 0.0 and _asked != "" and _asked == home_town and to_city == home_town: # #1104: já desce sozinha para casa
+		return
+	_home_due = false
 	to_city = ""
 	if clicks > 0.0:
 		spot = Vector2i(-1, -1)
@@ -874,30 +915,20 @@ func _button(event: InputEventMouseButton) -> bool:
 	return true
 
 
+## As teclas de mover e girar são as da vista de cima; o resto (voltar, menu, próximo acontecimento, ajuda) é de `Shortcuts`.
 func _key(event: InputEventKey) -> bool:
-	match event.keycode:
-		KEY_ESCAPE, KEY_BACKSPACE:
-			return false # `Shortcuts` fecha primeiro o que está aberto por cima e só então chama `back`
-		KEY_HOME:
-			go_here()
-		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
-			zoom(-1.0)
-		KEY_MINUS, KEY_KP_SUBTRACT:
-			zoom(1.0)
-		KEY_A, KEY_LEFT, KEY_Q:
-			camera.orbit(Vector2(-0.14, 0.0))
-		KEY_D, KEY_RIGHT, KEY_E:
-			camera.orbit(Vector2(0.14, 0.0))
-		KEY_W, KEY_UP:
-			camera.orbit(Vector2(0.0, 0.10))
-		KEY_S, KEY_DOWN:
-			camera.orbit(Vector2(0.0, -0.10))
-		KEY_M:
-			return false # o mudo é do jogo, e vale aqui também
-		KEY_N:
-			return false # #1376: o próximo acontecimento: a câmera desce até ele
-		KEY_F1, KEY_F8, KEY_F10:
-			return false
+	var steps: Dictionary = PlayPrefs.step_keys()
+	if steps.has(event.keycode):
+		var way := Vector2(steps[event.keycode])
+		camera.orbit(Vector2(way.x * 0.14, -way.y * 0.10))
+	elif PlayPrefs.is_key(event, "watch_rotate"):
+		camera.orbit(Vector2(-0.14, 0.0))
+	elif PlayPrefs.is_key(event, "zoom_in"):
+		zoom(-1.0)
+	elif PlayPrefs.is_key(event, "zoom_out"):
+		zoom(1.0)
+	else:
+		return false
 	return true
 
 

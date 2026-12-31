@@ -50,7 +50,7 @@ func _free(made: Array) -> void:
 
 func _texts(panel: Control) -> String:
 	var text := ""
-	for child in panel.box.get_children():
+	for child in panel.life.find_children("*", "Label", true, false) + panel.box.find_children("*", "Label", true, false):
 		text += (String(child.text) + "\n") if child is Label else ""
 	return text
 
@@ -80,6 +80,7 @@ func test_the_urgency_line_marks_urgent_goals() -> void:
 
 
 func test_j_opens_the_panel_reads_goals_and_diary_from_the_engine_and_j_closes_it() -> void:
+	old_keys()
 	var made: Array = await _hud()
 	var hud = made[0]
 	var transport = made[1]
@@ -119,5 +120,5 @@ func test_a_failed_reply_leaves_the_hud_line_alone() -> void:
 	_free(made)
 
 
-func test_the_hint_line_mentions_j() -> void:
-	check("J metas" in PlayerFrame.HINTS, "a dica de teclas lista o J")
+func test_the_hint_line_mentions_the_window_the_goals_live_in() -> void:
+	check("Tab você" in PlayerFrame.hint_text(), PlayerFrame.hint_text())

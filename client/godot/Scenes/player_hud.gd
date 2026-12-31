@@ -57,11 +57,11 @@ signal sheet_read(body: Dictionary) ## #232: ficha do corpo lida do motor (núme
 signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o corpo ocupou-se de `action` por `seconds` reais ("" = acabou ou parou); o app anima em laço
 signal pause_noticed() ## #942: o motor recusou por pausa e a tela ainda não sabia: o app relê o relógio
 signal mind_requested() ## #207: abrir a mente da pessoa possuída
+signal unclaimed(button: InputEventJoypadButton) ## #1308: o gatilho do controle que não era do corpo
 signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
 const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
-const RESUME_NOTE := "Aperte 1 para o tempo voltar a correr." ## #942: só para quem tem o relógio (`can_resume`)
 const PAUSED_NOTE := "Mundo pausado: suas ações só andam quando o tempo voltar."
 const HELD_SPEED_NOTE := "Tempo pausado enquanto a janela está aberta: ele volta a correr quando você a fechar." ## #634
 
@@ -110,11 +110,11 @@ var _busy := false
 ## diz que valem (quem joga sozinho, mundo andando). O que acorda (golpe, fogo, fome, sede, chamado) vem do motor.
 const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado", "Manual": "Tempo fixado pelo admin"}
 ## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
-const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
+const WAKE_TEXT := {"doenca": "Você acordou doente e mais fraco.", "golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
 	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
 	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal.",
 	"aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.", "perigo": "Seu personagem está em perigo e acordou."}
-const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
+const TASK_WAKE_TEXT := {"doenca": "Você está doente e mais fraco: o tempo voltou ao normal.", "golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
 	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
 	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal.", "aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.",
 	"perigo": "Seu personagem está em perigo: o tempo parou."}
@@ -125,6 +125,7 @@ const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir.
 const HELD_TEXT := "O tempo parou: "
 const HELD_WHY := "seu personagem precisa de você."
 const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_body := false ## #1442: o corpo é o personagem do jogador, não alguém possuído: não há para quem trocar nem mente a visitar
 var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
 var proposal_count := 0
 var _proposals: Dictionary = {}
@@ -212,7 +213,7 @@ func _init() -> void:
 	rhythm_label.custom_minimum_size.x = 120
 	header.add_child(rhythm_label)
 	orders_button = Button.new()
-	orders_button.text = "Ordens (Tab)"
+	orders_button.text = "Ordens"
 	orders_button.visible = false
 	orders_button.pressed.connect(func(): toggle_orders())
 	header.add_child(orders_button)
@@ -416,6 +417,9 @@ func _note_own_care(care: Variant, held: bool) -> void:
 		if frame != null:
 			frame.set_free_will(care, true)
 	own_care = care if care is bool else null
+	if care is bool and not own_body: # o Continuar devolveu o personagem: é o motor quem diz que ele é do jogador
+		own_body = true
+		_sync_switch()
 	if held != _held_for_care:
 		_held_for_care = held
 		if held:
@@ -432,18 +436,23 @@ func _worst_danger() -> String:
 	return HELD_WHY if _dangers.is_empty() else String(_dangers.values()[0])
 
 
-## #955: a roda com as propostas e o que dá para pedir à própria vida (menu do personagem).
+## #955: a aba Vida, com as propostas e o que dá para pedir à própria vida (menu do personagem).
 func open_life() -> void:
-	if _busy:
-		return # outro pedido ainda sem resposta: não dá para dizer que não há nada
+	if frame != null:
+		toggle_tab("life")
+	elif (await life_entry()).is_empty() and is_active:
+		warning.emit(LIFE_EMPTY)
+
+
+## A linha "Sua vida" da oferta do motor (propostas e o que dá para pedir), lida agora; {} se não há nada.
+func life_entry() -> Dictionary:
+	while _busy and is_inside_tree():
+		await get_tree().process_frame # outro pedido ainda sem resposta: não dá para dizer que não há nada
 	await _reach_entries()
 	for entry in LifeMenu.root_entries(offers):
-		if String(entry.verb) == "life_menu" and frame != null:
-			frame.show_menu(LifeMenu.entries(entry))
-			menu_toggled.emit(true)
-			return
-	if is_active:
-		warning.emit(LIFE_EMPTY)
+		if String(entry.verb) == "life_menu":
+			return entry
+	return {}
 
 
 ## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
@@ -871,7 +880,7 @@ func incarnate(id: int, name: String) -> bool:
 	_busy = false
 	if response.ok:
 		var report = response.body.get("returned") if response.body is Dictionary else null
-		_became(id, String(report.get("name", name)) if report is Dictionary else name)
+		_became(id, String(report.get("name", name)) if report is Dictionary else name, report is Dictionary) # só o personagem próprio volta de fora
 		if report is Dictionary:
 			_came_back(report)
 		return true
@@ -882,7 +891,8 @@ func incarnate(id: int, name: String) -> bool:
 	return false
 
 
-func _became(id: int, name: String) -> void:
+func _became(id: int, name: String, own := false) -> void:
+	own_body = own
 	_offer_guide.call_deferred(false)
 	stale_session = false
 	_set_actions_enabled(true)
@@ -899,9 +909,6 @@ func _became(id: int, name: String) -> void:
 	_career_away = false
 	_reset_combat()
 	is_active = true
-	var keys_note: String = settings.tell_keys() if settings != null and settings.has_method("tell_keys") else "" # #1361
-	if keys_note != "":
-		held_warning.emit(keys_note)
 	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
@@ -949,8 +956,8 @@ func refresh_housemates() -> void:
 	if home_ref is Dictionary:
 		var home: Dictionary = await api.entity("household", int(home_ref.get("value", -1)))
 		var members = home.body.get("state", {}).get("memberIds", []) if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else []
-		var dwelling = home.body.get("state", {}).get("dwelling") if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else null
-		home_building = int(dwelling.get("value", -1)) if dwelling is Dictionary else (int(dwelling) if dwelling != null else -1)
+		var dwelling = home.body.get("state", {}).get("dwellingId") if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else null
+		home_building = int(dwelling) if dwelling != null else -1
 		for member in members:
 			if int(member) == mine:
 				continue
@@ -964,8 +971,15 @@ func refresh_housemates() -> void:
 	_sync_switch()
 
 
-## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém.
+## #1442: dá para entrar na mente de quem se conduz? Só na de outra pessoa, e com a posse plena.
+func can_enter_mind() -> bool:
+	return is_active and full_possession and not own_body
+
+
+## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém ou com o personagem próprio (#1442).
 func next_housemate() -> Dictionary:
+	if own_body:
+		return {}
 	for other in housemates:
 		if int(other.id) > npc_id:
 			return other
@@ -975,9 +989,9 @@ func next_housemate() -> Dictionary:
 func _sync_switch() -> void:
 	var next: Dictionary = next_housemate() if is_active else {}
 	switch_button.visible = not next.is_empty()
-	switch_button.text = "Trocar para %s (G)" % String(next.get("name", ""))
-	if frame != null:
-		frame.set_switch(String(next.get("name", "")))
+	switch_button.text = "Trocar para %s" % String(next.get("name", ""))
+	if frame != null and frame.person.visible:
+		frame.person.refresh_top()
 
 
 ## #252: passa a conduzir a outra pessoa da casa. O motor solta o corpo de antes sem fazê-lo sumir; este corpo recomeça do que o motor diz.
@@ -1033,7 +1047,7 @@ func create_character(spec: Dictionary) -> Dictionary:
 	var response: Dictionary = await api.player_character(player_id, spec)
 	_busy = false
 	if response.ok:
-		_became(int(response.body.npcId), String(response.body.character.name))
+		_became(int(response.body.npcId), String(response.body.character.name), true)
 		return response.body
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	return {"error": error if error != "" else "Não foi possível criar a pessoa (erro %d)." % response.status}
@@ -1187,7 +1201,7 @@ func _held_keys() -> Vector2i:
 	var keys := Vector2i.ZERO
 	var steps := PlayPrefs.step_keys()
 	for code in steps:
-		if Input.is_key_pressed(code):
+		if PlayPrefs.is_down(code):
 			keys += steps[code]
 	return keys.clamp(Vector2i(-1, -1), Vector2i(1, 1))
 
@@ -1219,7 +1233,7 @@ func _process(delta: float) -> void:
 	_hold_guard()
 	_paused_note_clock = maxf(0.0, _paused_note_clock - delta)
 	if frame != null and rpg: # #543: a faixa de teclas diz só o que vale agora: casa (comprar, paredes) e briga (golpe, guarda, esquiva), do motor
-		frame.set_hint_context(building_id >= 0, combat.fighting(Time.get_ticks_msec()))
+		frame.set_hint_context(building_id >= 0, combat.fighting(Time.get_ticks_msec()), "fly" if power_play != null and power_play.view.flying else ("busy" if busy.active() else ("guest" if building_id >= 0 and building_id != home_building else "")))
 
 
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
@@ -1296,38 +1310,32 @@ func load_goals() -> void:
 	_goals_pending = false
 
 
-## O: abre ou fecha a carreira (o cartão do corpo já traz a linha do emprego); a ficha é lida na hora ao abrir.
-func toggle_career() -> void:
+## #1308: a janela da pessoa (Tab), na aba `id` ou na última usada; o corpo e as metas são lidos na hora ao abrir.
+func toggle_tab(id := "") -> void:
 	if frame == null:
 		return
-	frame.toggle_career()
-	if frame.career_open():
+	frame.person.hud = self
+	frame.person.toggle(id)
+	if frame.person.visible:
 		_body_clock = BODY_EVERY
+		_goals_clock = GOALS_EVERY
+	menu_toggled.emit(frame.person.visible)
 
 
-## J: abre ou fecha "Metas e diário", lido do motor na hora ao abrir.
-## #436: Esc fecha o painel do jogador que está aberto (metas J, carreira O, mochila I) antes de abrir a pausa; true se fechou algum.
+func toggle_career() -> void:
+	toggle_tab("career")
+
+
+## #436: Esc fecha a janela da pessoa antes de abrir a pausa; true se ela estava aberta.
 func close_top_panel() -> bool:
-	if frame == null:
+	if frame == null or not frame.person.visible:
 		return false
-	if frame.goals_open():
-		toggle_goals()
-		return true
-	if frame.career_open():
-		toggle_career()
-		return true
-	if frame.inventory_open():
-		toggle_inventory()
-		return true
-	return false
+	toggle_tab(frame.person.tab)
+	return true
 
 
 func toggle_goals() -> void:
-	if frame == null:
-		return
-	frame.toggle_goals()
-	if frame.goals_open():
-		_goals_clock = GOALS_EVERY
+	toggle_tab("goals")
 
 
 ## #262: lê a ficha do corpo agora (captura e teste), sem esperar o intervalo.
@@ -1591,6 +1599,8 @@ func _note_both_away(away: bool, job: Variant, list: Variant, errand: Dictionary
 
 ## #298: há alguém da casa em casa para conduzir (uma pessoa da casa que a lista `mates` do motor não dá como fora)?
 func _someone_home(list: Variant) -> bool:
+	if own_body:
+		return false # #1442
 	for other in housemates:
 		var out := false
 		for mate in list if list is Array else []:
@@ -1803,12 +1813,12 @@ func glide(direction: Vector2, delta: float) -> void:
 		direction = Vector2.ZERO # #261: em velocidade alta o corpo só anda por ordem do motor (usar móvel, interagir): volta a 1× para andar
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
-			warning.emit("Em velocidade alta o corpo só anda por ordem (use um móvel ou interaja). Aperte 1 para voltar ao tempo real.")
+			warning.emit("Em velocidade alta o corpo só anda por ordem (use um móvel ou interaja). Aperte %s para voltar ao tempo real." % time_key(-1))
 	if speed_now() == 0 and direction != Vector2.ZERO:
 		direction = Vector2.ZERO # #260: o tempo está pausado: o corpo não anda (o motor não roda tick); diz como voltar
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
-			warning.emit("Tempo pausado: aperte 1 para continuar.")
+			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
 	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 	var run_now := run.on and running
@@ -2088,7 +2098,7 @@ func _refused_step(response: Dictionary) -> void:
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	if response.status == 409 and (paused or "pausa" in error):
 		warning.emit("%s: o corpo só anda com o tempo correndo. %s" % [_pause_why.trim_suffix(".") if _pause_why != "" else "O mundo está pausado",
-			RESUME_NOTE if can_resume.call() else "Só quem administra o mundo solta o tempo."])
+			resume_note() if can_resume.call() else "Só quem administra o mundo solta o tempo."])
 		if not paused:
 			pause_noticed.emit()
 	elif error != "":
@@ -2142,6 +2152,18 @@ func _search_over() -> void:
 func clock_pace() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
 	return base * float(maxi(1, speed_now()))
+
+
+## #1308: o degrau seguinte (1) ou o anterior (-1) da lista de velocidades do motor, no controle.
+func step_speed(way: int) -> bool:
+	if way > 0 and paused and can_resume.call() and not popup_open():
+		unpause()
+		return true
+	if frame == null or not frame.speed_box.visible or popup_open():
+		return false
+	var at: int = frame.speed_values.find(speed_now())
+	set_speed(int(frame.speed_values[clampi(at + way, 0, frame.speed_values.size() - 1)]))
+	return true
 
 
 ## #1361: o tempo já parou para quem joga? Vale no clique da pausa e com a janela aberta, sem esperar a leitura do relógio.
@@ -2479,95 +2501,136 @@ func _engine_now(server: Vector2, acked: int, now: int) -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_active:
-		return
-	if PlayPrefs.is_key(event, "run") and not event.echo and not body_keys_off(): # #1361: o toque conta aqui; segurar é lido a cada quadro
-		if event.pressed:
+	if is_active and _body_input(event) and is_inside_tree():
+		get_viewport().set_input_as_handled()
+
+
+## Verdadeiro = o evento era de quem joga. A ordem é a de quem está por cima: a roda aberta, os poderes, a briga e só então o resto do corpo.
+func _body_input(event: InputEvent) -> bool:
+	if PlayPrefs.is_key(event, "run") and not event.is_echo() and not body_keys_off(): # #1361: o toque conta aqui; segurar é lido a cada quadro
+		if event.is_pressed():
 			run.press(Time.get_ticks_msec(), PlayPrefs.tap_ms, PlayPrefs.run_toggles)
 		else:
 			run.release(PlayPrefs.run_toggles)
 	if pad.input(event, self):
-		get_viewport().set_input_as_handled()
-		return
-	if frame != null and frame.menu_open() and event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or PlayPrefs.is_key(event, "interact"):
-			get_viewport().set_input_as_handled()
-			close_menu()
-			return
-		var entry: Dictionary = frame.entry_for_key(event.keycode)
-		if not entry.is_empty():
-			get_viewport().set_input_as_handled()
-			if String(entry.get("verb", "")) == "more":
-				frame.choose(entry)
-			else:
-				interact(entry)
-			return
+		return true
+	if frame != null and frame.menu_open() and _wheel_input(event):
+		return true
 	if power_play != null and rpg and not popup_open() and not typing() and power_play.input(event): # #692: atalhos, carga e roda de formas
-		get_viewport().set_input_as_handled()
-		return
+		return true
 	if combat_input(event):
-		get_viewport().set_input_as_handled()
-		return
+		return true
 	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
-		get_viewport().set_input_as_handled() # AD-197k: o passo solto anda pelo `_process` (tecla segurada), não por toque
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "jump") and rpg and not body_keys_off():
-		get_viewport().set_input_as_handled()
+		return true # AD-197k: o passo solto anda pelo `_process` (tecla segurada), não por toque
+	if PlayPrefs.is_key(event, "interact") and not event.is_echo():
+		return _interact_key(event.is_pressed())
+	if not rpg:
+		return false
+	if PlayPrefs.down(event, "jump") and not body_keys_off():
 		jump()
-	elif event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_TAB or PlayPrefs.is_key(event, "backpack")) and rpg:
-		get_viewport().set_input_as_handled() # #222: sem painel de ordens no modo jogador (só comandos); #233: Tab e I abrem a mochila
-		toggle_inventory()
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "switch_body") and not popup_open() and not typing() and not housemates.is_empty():
-		get_viewport().set_input_as_handled()
-		switch_body() # #252: G passa a conduzir a outra pessoa da casa
-	elif event is InputEventKey and event.pressed and not event.echo and event.shift_pressed and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4] and rpg \
-			and frame != null and frame.queue_size() > 0:
-		get_viewport().set_input_as_handled()
-		cancel_queued(event.keycode - KEY_1) # #255: Shift+1–4 tira a ação da fila
-	elif event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.keycode == KEY_1 and rpg and paused and can_resume.call() \
-			and not popup_open() and not typing():
-		get_viewport().set_input_as_handled() # #942: 1 solta a pausa do admin, com ou sem a régua do tempo à vista
-		unpause()
-	elif event is InputEventKey and event.pressed and not event.echo and not event.shift_pressed and event.keycode >= KEY_0 and event.keycode <= KEY_9 \
-			and rpg and not popup_open() and not typing() and frame != null and frame.speed_box.visible and frame.speed_for_key(event.keycode - KEY_0) != PlayerFrame.NO_KEY:
-		get_viewport().set_input_as_handled() # #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha: tratado acima)
-		set_speed(frame.speed_for_key(event.keycode - KEY_0))
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "chat") and rpg and _chat_with >= 0 and Time.get_ticks_msec() < _chat_until \
-			and not popup_open() and not typing():
-		get_viewport().set_input_as_handled() # #261: o papo aceito oferece a conversa por texto com a mesma pessoa
-		var with := _chat_with
-		_chat_with = -1
-		interact({"text": "Conversar", "kind": "person", "id": with, "verb": "talk", "resource": -1})
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "mind") and rpg and is_active and not popup_open() and not typing():
-		get_viewport().set_input_as_handled()
+		return true
+	return false if typing() else _time_key(event) or _shortcut(event)
+
+
+## A roda do E aberta: 1–9 escolhem; a tecla de interagir ou Esc fecham.
+func _wheel_input(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_B or PlayPrefs.is_key(event, "interact")):
+		close_menu() # #1308: no controle o direcional anda pela roda e A escolhe (o foco é da interface)
+		return true
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return false
+	if event.keycode == KEY_ESCAPE or PlayPrefs.is_key(event, "interact"):
+		close_menu()
+		return true
+	var entry: Dictionary = frame.entry_for_key(event.keycode)
+	if entry.is_empty():
+		return false
+	take(entry)
+	return true
+
+
+## A linha escolhida na roda, por número, clique ou controle.
+func take(entry: Dictionary) -> void:
+	if String(entry.get("verb", "")) == "more":
+		frame.choose(entry)
+	else:
+		interact(entry)
+
+
+func _interact_key(pressed: bool) -> bool:
+	if pressed and popup_open():
+		return false
+	if not pressed:
+		e_released()
+	elif (menu != null and menu.visible) or (frame != null and frame.menu_open()):
+		close_menu()
+	elif rpg and frame != null:
+		e_pressed()
+	else:
+		open_interactions()
+	return true
+
+
+## #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha). Com o Shift da corrida é a mesma coisa.
+func _time_key(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo or event.keycode < KEY_0 or event.keycode > KEY_9 or popup_open():
+		return false
+	if event.keycode == KEY_1 and paused and can_resume.call():
+		unpause() # #942: 1 solta a pausa do admin, com ou sem a régua do tempo à vista
+		return true
+	if frame == null or not frame.speed_box.visible or frame.speed_for_key(event.keycode - KEY_0) == PlayerFrame.NO_KEY:
+		return false
+	set_speed(frame.speed_for_key(event.keycode - KEY_0))
+	return true
+
+
+## Os atalhos diretos do jogador: só valem se ele pôs uma tecla neles (#1308). Os da janela da pessoa também a fecham.
+func _shortcut(event: InputEvent) -> bool:
+	var blocked := popup_open()
+	for id in ["backpack", "goals", "career"]:
+		if PlayPrefs.down(event, id) and (not blocked or frame != null and frame.person.visible):
+			[toggle_inventory, toggle_goals, toggle_career][["backpack", "goals", "career"].find(id)].call()
+			return true
+	if blocked:
+		return false
+	if PlayPrefs.down(event, "switch_body") and not next_housemate().is_empty():
+		switch_body() # #252: passa a conduzir a outra pessoa da casa
+	elif PlayPrefs.down(event, "chat") and chat_offer() >= 0:
+		start_chat()
+	elif PlayPrefs.down(event, "mind") and can_enter_mind():
 		mind_requested.emit() # #207: a mente da pessoa possuída
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "show_all") and rpg and is_active and not typing() and frame != null and frame.focus.toggle():
-		get_viewport().set_input_as_handled() # #929: na luta, mostra tudo (ou recolhe de novo)
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "free_will") and rpg and not popup_open() and not typing() and free_will != null:
-		get_viewport().set_input_as_handled()
+	elif PlayPrefs.down(event, "show_all") and frame != null and frame.focus.toggle():
+		pass # #929: na luta, mostra tudo (ou recolhe de novo)
+	elif PlayPrefs.down(event, "free_will") and free_will != null:
 		toggle_free_will() # #268: livre-arbítrio do corpo sem ordem
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "walls") and rpg and not popup_open() and not typing():
-		get_viewport().set_input_as_handled()
+	elif PlayPrefs.down(event, "walls") and _indoors():
 		walls_cycled.emit() # #260: paredes cortadas / inteiras / baixas
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "buy") and rpg and not popup_open() and not typing():
-		get_viewport().set_input_as_handled()
+	elif PlayPrefs.down(event, "buy"):
 		buy_requested.emit() # #264
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "career") and rpg and not popup_open() and not typing():
-		get_viewport().set_input_as_handled()
-		toggle_career() # #263: carreira, contas e vagas
-	elif event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "goals") and rpg:
-		get_viewport().set_input_as_handled()
-		toggle_goals() # #235: metas e diário
-	elif event is InputEventKey and PlayPrefs.is_key(event, "interact") and not event.echo and (not event.pressed or not (input_blocked.is_valid() and input_blocked.call())):
-		get_viewport().set_input_as_handled()
-		if not event.pressed:
-			e_released()
-		elif rpg and frame != null and not (frame.menu_open() or (menu != null and menu.visible)):
-			e_pressed()
-		else:
-			if (menu != null and menu.visible) or (frame != null and frame.menu_open()):
-				close_menu()
-			else:
-				open_interactions()
+	elif PlayPrefs.down(event, "life"):
+		open_life()
+	else:
+		return false
+	return true
+
+
+func _indoors() -> bool:
+	return frame == null or frame.is_inside()
+
+
+## #261: com quem o papo aceito há pouco oferece a conversa por texto; -1 = ninguém.
+func chat_offer() -> int:
+	return _chat_with if Time.get_ticks_msec() < _chat_until else -1
+
+
+func start_chat() -> void:
+	var with := _chat_with
+	_chat_with = -1
+	interact(talk_entry(with))
+
+
+static func talk_entry(id: int) -> Dictionary:
+	return {"text": "Conversar", "kind": "person", "id": id, "verb": "talk", "resource": -1}
 
 
 ## Um passo; um pedido por vez (tecla segurada não enfileira passos que o motor ainda não respondeu).
@@ -2672,6 +2735,12 @@ func e_released() -> void:
 	_e_step()
 
 
+## Uma janela abriu: o E apertado antes dela não age nem abre a roda por baixo.
+func e_dropped() -> void:
+	_e_down = false
+	_e_quick = false
+
+
 func e_held(delta: float) -> void:
 	if _e_down:
 		_e_hold += delta
@@ -2683,8 +2752,8 @@ func _e_step() -> void:
 		return
 	if _e_down and _e_ready and _e_hold >= HOLD_S and not _e_wheel:
 		_e_wheel = true
-		_root_entries = _e_entries
-		frame.show_menu(_e_entries)
+		_root_entries = place_entries(_e_entries)
+		frame.show_menu(_root_entries)
 		_show_relation_of(_e_entries)
 		menu_toggled.emit(true)
 	elif _e_quick and _e_ready:
@@ -2695,9 +2764,9 @@ func _e_step() -> void:
 			interact(_e_entries[0])
 
 
-# --- #267: clique = ir até / interagir (como o Sims) ---------------------------------------------------------------------------------------------------
+# --- #267: ir até / interagir de longe (#1446: não é mais o clique de quem anda com o corpo) ---------------------------------------------------------------------------------------------------
 
-## O clique do jogador (o cursor livre, ou a mira no centro com o cursor preso) numa pessoa, num móvel ou num prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
+## Leva o corpo a uma pessoa, a um móvel ou a um prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
 ## conversa; o móvel: os usos dele, e o motor leva o corpo até a peça); longe ou atrás de parede, o corpo anda até lá pela rota do motor (`POST /players/{id}/go`) e a roda abre ao chegar.
 ## WASD, Espaço ou outra ordem interrompem. O golpe é guarda + clique, e o clique em quem já está na briga (`click_strikes`).
 func click_target(hit: Dictionary, label: String = "", arrived: bool = false) -> void:
@@ -2823,16 +2892,31 @@ func _reach_entries() -> Array:
 			_lost_control()
 		return []
 	offers = response.body.get("offers", [])
-	return without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id), building_id)
+	var out := without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id), building_id)
+	var with := chat_offer()
+	if with >= 0 and offers.any(func(offer: Dictionary) -> bool: return String(offer.get("kind", "")) == "person" and int(offer.get("id", -1)) == with):
+		out.push_front(talk_entry(with)) # #1308: acabou de bater papo com ela e ela segue ali: a mesma tecla abre a conversa por texto
+	return out
 
 
-## #233: a mochila (I ou Tab): dinheiro e o que leva, da ficha do motor, lida na hora ao abrir.
+## #1308: a roda do lugar: o que está ao alcance e, dentro de casa, comprar e as paredes. Só na roda: um toque nunca abre a compra.
+func place_entries(list: Array) -> Array:
+	if not _indoors() or building_id < 0:
+		return list
+	var home: Array = []
+	if building_id == home_building:
+		home.append({"text": "Comprar para a casa", "kind": PLACE_KIND, "id": building_id, "verb": "shop", "resource": -1})
+	home.append({"text": "Mudar as paredes", "kind": PLACE_KIND, "id": building_id, "verb": "walls", "resource": -1})
+	var at := mini(PLACE_AT, list.size())
+	return list.slice(0, at) + home + list.slice(at)
+
+
+const PLACE_AT := 5 ## depois do que está mais perto, mas ainda na primeira página da roda (sete linhas e "Mais")
+const PLACE_KIND := "place" ## do cliente: a vista e a compra, nada disso vai ao motor como interação
+
+
 func toggle_inventory() -> void:
-	if frame == null:
-		return
-	frame.toggle_inventory()
-	if frame.inventory_open():
-		_body_clock = BODY_EVERY
+	toggle_tab("backpack")
 
 
 ## E: pede ao motor o que o corpo alcança e mostra só isso (uma linha por coisa e verbo; por recurso, na despensa e na banca).
@@ -2853,6 +2937,7 @@ func open_interactions() -> void:
 	offers = response.body.get("offers", [])
 	if rpg and frame != null:
 		_root_entries = without_sale(PlayerFrame.game_entries(menu_entries(offers, resource_name_of), offers, fine, aim_look.call()), building_id)
+		_root_entries = place_entries(_root_entries)
 		frame.show_menu(_root_entries)
 		_show_relation_of(_root_entries)
 		menu_toggled.emit(true)
@@ -2903,7 +2988,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 		if kind == RIFT_KIND: # #695: rasga a fronteira, ou fecha a fenda, com o que leva nas mãos
 			var tool: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
 			for verb in offer.verbs:
-				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1})
+				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1, "grave": true})
 			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
@@ -3057,9 +3142,27 @@ func interact(entry: Dictionary) -> void:
 		if frame != null:
 			frame.show_menu(use_entries(entry, busy.active() or frame.queue_size() > 0))
 		return
+	if String(entry.get("kind", "")) == PLACE_KIND: # #1308: a casa: comprar e as paredes, só da tela
+		close_menu()
+		if frame != null and frame.lessons != null:
+			frame.learn(frame.lessons.used("interact_hold"))
+		if String(entry.verb) == "shop":
+			buy_requested.emit()
+		else:
+			walls_cycled.emit()
+		return
 	if LifeMenu.opens(entry): # #955
 		if frame != null:
 			frame.show_menu(LifeMenu.entries(entry))
+		return
+	if String(entry.get("verb", "")) == "leave_it": # #1446: não quis
+		close_menu()
+		return
+	if bool(entry.get("grave", false)): # #1446: o que mexe no mundo e não se desfaz pergunta antes
+		if frame != null:
+			frame.show_menu(sure_entries(entry))
+		else:
+			show_menu(sure_entries(entry))
 		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim
@@ -3153,9 +3256,9 @@ func interact(entry: Dictionary) -> void:
 			if String(entry.kind) == "rite":
 				_rite_said = String(response.body.get("note", ""))
 			if String(entry.get("verb", "")) == CHAT_VERB and response.body.get("outcome") is String and String(response.body.outcome) == "done":
-				_chat_with = int(entry.id) # #261: o "Bater papo" do catálogo oferece abrir a conversa por texto (T) por um tempo
+				_chat_with = int(entry.id) # #261: o "Bater papo" do catálogo oferece abrir a conversa por texto por um tempo
 				_chat_until = Time.get_ticks_msec() + CHAT_OFFER_MS
-				said += "  ·  T para escrever"
+				said += "  ·  %s para escrever" % PlayPrefs.label("interact")
 			warning.emit(said)
 		else:
 			_set_status(String(entry.get("text", "")))
@@ -3300,19 +3403,44 @@ func fights_with(id: int) -> bool:
 	return Time.get_ticks_msec() - int(_foes.get(id, -CombatView.FIGHT_MS)) < CombatView.FIGHT_MS
 
 
+## #1446: está numa briga agora, com quem for.
+func fighting() -> bool:
+	return _foes.keys().any(fights_with)
+
+
 ## #1361: clicar numa pessoa golpeia? Com a guarda erguida, sempre; sem ela, só quem está na briga. Correr nunca vira golpe.
 func click_strikes(id: int) -> bool:
 	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
 
 
-## #1361: o gatilho esquerdo do controle: segurar ergue a guarda.
-func hold_guard(up: bool) -> void:
-	if not is_active or not rpg:
-		return
-	if up:
-		_raise_guard()
-	else:
-		_block_held = false
+## #1446: a guarda está erguida (segurada) agora.
+func guard_up() -> bool:
+	return _block_held
+
+
+const HAND_KINDS := [PASSAGE_KIND, RIFT_KIND] ## as ofertas do motor que são do objeto nas mãos, não do que está em volta
+
+
+## #1446: "tem certeza?" do que mexe no mundo e não se desfaz (`grave`): não fazer vem primeiro, para um toque distraído não valer.
+static func sure_entries(entry: Dictionary) -> Array:
+	var yes := entry.duplicate()
+	yes.erase("grave")
+	yes["text"] = "Sim: %s" % entry.text
+	return [{"text": "Não fazer", "kind": "", "id": -1, "verb": "leave_it", "resource": -1}, yes]
+
+
+## #1446: usa o que o corpo leva nas mãos, se o motor disse, na última leitura do alcance, que ele serve para algo agora. Verdadeiro = havia o que usar.
+## O que mexe no mundo e não se desfaz (`grave`) não sai de um clique solto: só com `chosen` (a coisa foi escolhida para usar), e pergunta antes.
+func use_in_hand(chosen := false) -> bool:
+	if not is_active or body_asleep:
+		return false
+	var entries := menu_entries(_hint_from.filter(func(offer): return String(offer.get("kind", "")) in HAND_KINDS), resource_name_of)
+	if not chosen:
+		entries = entries.filter(func(entry): return not entry.get("grave", false))
+	if entries.is_empty():
+		return false
+	interact(entries[0])
+	return true
 
 
 func _raise_guard() -> void:
@@ -3320,7 +3448,7 @@ func _raise_guard() -> void:
 	block()
 	if not guard_told and (settings == null or int(settings.lessons.get("strike", 0)) == 0):
 		guard_told = true
-		warning.emit("Guarda erguida: clique numa pessoa para golpear. Solte para voltar a interagir com o clique.")
+		warning.emit("Guarda erguida: clique numa pessoa para golpear.")
 
 
 ## #234: bloquear (botão direito, segure: o motor decide a janela e a recarga; recusa mostra o motivo dele.
@@ -3328,7 +3456,7 @@ func block() -> void:
 	await _defend("block")
 
 
-## #234: esquivar (Ctrl, Alt ou duplo toque numa direção).
+## #234: esquivar.
 func dodge() -> void:
 	await _defend("dodge")
 
@@ -3357,36 +3485,29 @@ func _defend(kind: String) -> void:
 		warning.emit(CombatView.refusal_text(response.status, response.body, "A defesa não saiu"))
 
 
-## #234: teclas e botões de combate; devolve se tratou o evento. Botão direito (ou a tecla das Opções) segura a guarda; Ctrl/Alt esquivam.
+## #234: teclas e botões de combate; devolve se tratou o evento. Botão direito (ou a tecla das Opções) segura a guarda; a esquiva tem uma tecla só, e
+## os dois toques numa direção só valem para quem os liga nas Opções (#1308: andando, davam esquiva sem querer).
 func combat_input(event: InputEvent) -> bool:
-	if not is_active or not rpg or body_keys_off():
+	if not is_active or not rpg or body_keys_off() or event.is_echo():
 		return false
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		if event.pressed:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT or PlayPrefs.is_key(event, "block"):
+		if event.is_pressed():
 			_raise_guard()
 		else:
 			_block_held = false
 		return true
-	if event is InputEventKey and not event.echo:
-		if PlayPrefs.is_key(event, "block"):
-			if event.pressed:
-				_raise_guard()
-			else:
-				_block_held = false
-			return true
-		if event.pressed and event.keycode in [KEY_CTRL, KEY_ALT]:
-			dodge()
-			return true
-		if event.pressed and PlayPrefs.step_keys().has(event.keycode):
-			var now := Time.get_ticks_msec()
-			if event.keycode == _tap_key and now - _tap_at <= DOUBLE_TAP_MS:
-				_tap_key = -1
-				dodge() # duplo toque na mesma direção
-			else:
-				_tap_key = event.keycode
-				_tap_at = now
-			return false # o passo segue pelo `_process` (o toque não é consumido)
-	return false
+	if PlayPrefs.down(event, "dodge"):
+		dodge()
+		return true
+	if PlayPrefs.tap_dodge and event is InputEventKey and event.pressed and PlayPrefs.step_keys().has(event.keycode):
+		var now := Time.get_ticks_msec()
+		if event.keycode == _tap_key and now - _tap_at <= DOUBLE_TAP_MS:
+			_tap_key = -1
+			dodge() # duplo toque na mesma direção
+		else:
+			_tap_key = event.keycode
+			_tap_at = now
+	return false # o passo segue pelo `_process` (o toque não é consumido)
 
 
 func _reset_combat() -> void:
@@ -3491,6 +3612,16 @@ var resume_world: Callable = func() -> void: pass ## #942: o app liga: solta a p
 var _pause_why := ""
 
 
+## O que faz o tempo andar mais (+1) ou menos (-1): os números no teclado, o direcional no controle.
+static func time_key(way: int) -> String:
+	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else "1"
+
+
+## #942: só para quem tem o relógio (`can_resume`).
+static func resume_note() -> String:
+	return "Aperte %s para o tempo voltar a correr." % time_key(1)
+
+
 func unpause() -> void:
 	await resume_world.call()
 	if is_active and speed_now() == 0: # o jogador também tinha pausado: um toque só solta as duas
@@ -3505,7 +3636,7 @@ func set_paused(value: bool, why: String = "") -> void:
 	_pause_why = why if value else ""
 	_pause.text = PAUSED_NOTE if why == "" else "%s. Suas ações só andam quando o tempo voltar." % why.trim_suffix(".")
 	if can_resume.call():
-		_pause.text += " " + RESUME_NOTE
+		_pause.text += " " + resume_note()
 	_pause.visible = value and is_active
 	if frame != null and frame.has_method("set_admin_paused"):
 		frame.set_admin_paused(value) # #634: a pausa do admin vence a faixa de janela e acende a pausa na régua

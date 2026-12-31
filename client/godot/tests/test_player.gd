@@ -389,7 +389,7 @@ func test_app_button_and_i_key_incarnate_the_selected_npc_and_the_camera_follows
 	app.world_view.npc_nodes[7] = node
 	await app.select_npc(7)
 
-	eq(app.inspector.main_button.text, "Jogar com esta pessoa (I)")
+	eq(app.inspector.main_button.text, "Jogar com esta pessoa (E)")
 	app.inspector.main_button.pressed.emit()
 	await tree.process_frame
 	eq(app.player_hud.is_active, true, "o botão encarna")
@@ -399,15 +399,17 @@ func test_app_button_and_i_key_incarnate_the_selected_npc_and_the_camera_follows
 	eq(app.rig.following, null, "sair solta a câmera")
 
 	var key := InputEventKey.new()
-	key.keycode = KEY_I
+	key.keycode = KEY_E
 	key.pressed = true
 	app._unhandled_input(key)
+	key.pressed = false
+	app._unhandled_input(key)
 	await tree.process_frame
-	eq(app.player_hud.is_active, true, "I encarna o NPC selecionado")
+	eq(app.player_hud.is_active, true, "E encarna o NPC selecionado")
 	eq(transport.count_calls("POST /players/7/incarnate"), 2)
 	app._unhandled_input(key)
 	await tree.process_frame
-	eq(transport.count_calls("POST /players/7/incarnate"), 2, "já encarnado: I não repete")
+	eq(transport.count_calls("POST /players/7/incarnate"), 2, "já encarnado: E não repete")
 	app.queue_free()
 
 

@@ -1,8 +1,8 @@
 extends RefCounted
-## #1189: os dois menus de quem joga, montados ao abrir e só com o que vale agora. O ☰ da pessoa (tecla P, ou Select no controle) guarda o
-## que é raro: mochila, metas, carreira, casa, câmera, trocar de pessoa, opções e sair. O do relógio (clique na velocidade) guarda as
-## velocidades do motor, dormir, crescer e parar o pulo. Tudo numa lista só, sem submenu: abrir e escolher são os dois passos.
-## Abertos, contam como janela (#240): o cursor solta e o motor segura o mundo de quem joga sozinho.
+## #1189, #1308: o que quem joga pode pedir além do corpo: `entries` é a lista inteira, só com o que vale agora. As do alto (`ON_TOP`) vão para a
+## janela da pessoa; as outras já têm lugar nela (as abas), na roda do E (casa), na câmera ou no menu do Esc. O menu do relógio (clique na
+## velocidade) guarda as velocidades do motor, dormir, crescer e parar o pulo. Aberto, conta como janela (#240): o cursor solta e o motor
+## segura o mundo de quem joga sozinho.
 
 const ActionMenu := preload("res://Scenes/action_menu.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
@@ -17,6 +17,7 @@ var popup: PopupMenu = null
 func _init(p_app) -> void:
 	app = p_app
 	app.player_frame.menu_button.pressed.connect(open)
+	app.player_frame.person.actions_of = actions
 	app.player_frame.speed_button.pressed.connect(open_time)
 
 
@@ -24,8 +25,19 @@ func is_open() -> bool:
 	return popup != null and is_instance_valid(popup) and popup.visible
 
 
+## #1308: o ☰ abre a janela da pessoa, a mesma do Tab.
 func open() -> void:
-	_show(app.player_frame.menu_button, entries())
+	if app.player_hud.is_active and (app.player_frame.person.visible or not app.modal.active):
+		app.player_hud.toggle_tab()
+
+
+const ON_TOP := ["switch", "free_will", "mind", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
+
+
+func actions() -> Array:
+	var out := entries().filter(func(entry: Dictionary) -> bool: return String(entry.get("id", "")) in ON_TOP)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ON_TOP.find(String(a.id)) < ON_TOP.find(String(b.id)))
+	return out
 
 
 func open_time() -> void:
@@ -38,15 +50,10 @@ func _show(from: Control, list: Array) -> void:
 		return
 	if not app.player_hud.is_active or app.modal.active:
 		return
-	var had_cursor: bool = app.rig.cursor_captured
-	app.rig.set_cursor_captured(false)
 	var opened := ActionMenu.open(from, list)
 	popup = opened
 	app.modal.open(self)
-	opened.popup_hide.connect(func():
-		app.modal.close(self)
-		if had_cursor and app.player_mode and not app.modal.active:
-			app.rig.set_cursor_captured(true))
+	opened.popup_hide.connect(func(): app.modal.close(self))
 
 
 ## Escolhe pelo id, no menu da pessoa ou no do relógio.
@@ -65,7 +72,7 @@ func entries() -> Array:
 	var out: Array = [
 		_item("backpack", "Mochila", "backpack", func(): hud.toggle_inventory()),
 		{"id": "life", "text": "Sua vida e propostas%s" % LifeMenu.count_text(hud.proposal_count), "run": func(): hud.open_life()},
-		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
+		_item("goals", "Minha história", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
@@ -82,15 +89,15 @@ func entries() -> Array:
 	var next: Dictionary = hud.next_housemate()
 	if not next.is_empty():
 		out.append(_item("switch", "Passar a ser %s" % String(next.get("name", "")), "switch_body", func(): hud.switch_body()))
-	if hud.full_possession:
+	if hud.can_enter_mind():
 		out.append(_item("mind", "Entrar na mente", "mind", func(): hud.mind_requested.emit()))
 	if app.multiverse != null and app.multiverse.offered:
-		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": KEY_F6, "run": func(): app.multiverse.open()})
-	out.append({"id": "help", "text": "Ajuda e atalhos", "key": KEY_F1, "run": func(): app.first_steps.toggle_help()})
+		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": PlayPrefs.code("timeline"), "run": func(): app.multiverse.open()})
+	out.append({"id": "help", "text": "Ajuda e atalhos", "key": PlayPrefs.code("help"), "run": func(): app.first_steps.toggle_help()})
 	out.append({"id": "options", "text": "Opções", "run": func():
 		await app.pause_menu.open()
 		app.pause_menu.show_options()})
-	out.append({"id": "pause", "text": "Pausa e salvar (Esc)", "run": func(): app.pause_menu.open()})
+	out.append({"id": "pause", "text": "Pausa e salvar", "run": func(): app.pause_menu.open()})
 	out.append(LINE)
 	out.append({"id": "leave", "text": "Sair do personagem", "run": func(): hud.logout()})
 	return out
@@ -114,6 +121,8 @@ func time_entries() -> Array:
 		if growth is Dictionary and bool(growth.get("canGrow", false)):
 			for pair in [["birthday", hud.growth_row.birthday_button.text], ["playable", hud.growth_row.playable_button.text]]:
 				out.append({"id": "grow_%s" % pair[0], "text": pair[1], "run": func(): hud.grow(pair[0])})
+	out.append(LINE)
+	out.append({"id": "advance", "text": "Avançar anos, até…", "tip": "Você larga o corpo, que envelhece e vive sozinho", "run": func(): app.advance_window.open()}) # #1466
 	return out
 
 

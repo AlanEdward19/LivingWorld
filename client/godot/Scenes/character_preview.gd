@@ -1,7 +1,8 @@
-extends SubViewportContainer
+extends TextureRect
 ## AD-197t: a prévia da pessoa no criador. Desenha o MESMO corpo do mundo (NpcActor) a partir do estado que o motor devolveu e
 ## validou (`character.look`), nunca da escolha local: o que a tela mostra é o que o motor aceitou. Mundo 3D próprio (não toca na cena).
 
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const ADULT_HEIGHT_M := 1.70
@@ -18,12 +19,11 @@ var spin := true ## #454: a fileira de captura para o giro (o boneco de frente);
 
 func _init() -> void:
 	custom_minimum_size = Vector2(300, 400)
-	stretch = true
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(300, 400)
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
-	add_child(_viewport)
+	Kit.sharp_port(self, _viewport)
 	var camera := Camera3D.new()
 	camera.fov = 28.0
 	camera.position = Vector3(0.0, 0.95, CAMERA_DISTANCE_M) # #541: mais perto: o corpo ocupa ~70% da prévia (antes ~47%)

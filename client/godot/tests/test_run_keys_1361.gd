@@ -102,9 +102,6 @@ class FakeApp extends RefCounted:
 	var player_hud
 	var player_frame = null
 	var selection := FakeSelection.new()
-	var clicked := 0
-	func click_at(_at: Vector2) -> void:
-		clicked += 1
 
 
 func test_a_click_while_running_never_hits_who_passes_by() -> void:
@@ -121,7 +118,7 @@ func test_a_click_while_running_never_hits_who_passes_by() -> void:
 		hud.run.poll(true)
 		Shortcuts.click(app, Vector2.ZERO)
 		hud.run.release()
-	eq([hud.hits, app.clicked], [[], 2], "correndo, comum ou por poder, o clique interage")
+	eq(hud.hits, [], "correndo, comum ou por poder, o clique não golpeia")
 	hud._foes[8] = Time.get_ticks_msec()
 	Shortcuts.click(app, Vector2.ZERO)
 	eq(hud.hits, [], "nem no meio de uma briga com outro")
@@ -135,7 +132,7 @@ func test_a_click_while_running_never_hits_who_passes_by() -> void:
 	hud._block_held = true
 	app.selection.hit = {"kind": Registry.OBJECT, "id": 3}
 	Shortcuts.click(app, Vector2.ZERO)
-	eq([hud.hits.size(), app.clicked], [2, 4], "coisa é sempre interação")
+	eq(hud.hits.size(), 2, "numa coisa, nada")
 	hud.free()
 
 
@@ -154,7 +151,7 @@ func test_the_pad_walks_runs_guards_and_holds_the_pace() -> void:
 	l3.button_index = JOY_BUTTON_LEFT_STICK
 	for down in [true, false, true]:
 		l3.pressed = down
-		hud.pad.input(l3, hud)
+		hud._body_input(l3) # #1308: o botão segue o caminho da tecla
 	eq([hud.pad.runs, hud.run.asked()], [true, 100], "dois toques em L3")
 	var pace := InputEventJoypadButton.new()
 	pace.button_index = JOY_BUTTON_DPAD_DOWN

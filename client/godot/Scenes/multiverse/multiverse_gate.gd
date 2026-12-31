@@ -4,6 +4,7 @@ extends RefCounted
 ## #1167: quem administra o mundo escolhe na tela inteira (`open`). Quem joga só vai pelo meio que tem: a régua dele (`open_means`), a passagem
 ## aberta enquanto segura (`begin`) e, da tela, só o diário do que sabe (`open_diary`).
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
 const Passage := preload("res://Scenes/multiverse/passage.gd")
@@ -81,7 +82,7 @@ func _tell_collision(now: Dictionary) -> void:
 	_seen = now
 	app.clash_banner.visible = not now.is_empty() and not app.player_hud.is_active
 	if app.clash_banner.visible:
-		app.clash_banner.text = "%s vem vindo · choque: %s (F6)" % [Words.upper(_other(now, _here)), Collision.days(int(now.get("daysLeft", 0)))]
+		app.clash_banner.text = "%s vem vindo · choque: %s (%s)" % [Words.upper(_other(now, _here)), Collision.days(int(now.get("daysLeft", 0))), PlayPrefs.label("watch_window")]
 
 
 func _other(incursion: Dictionary, here: String) -> String:
@@ -154,8 +155,6 @@ func open() -> bool:
 		_resume()
 		app.toasts.push(NO_LINES if data.asked and not data.available else "O mundo não respondeu.")
 		return false
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	screen = TimeScreen.new()
 	screen.data = data
 	screen.calendar = calendar()
@@ -222,8 +221,6 @@ func open_means(means: Dictionary) -> bool:
 
 
 func _show_screen(control: Control) -> void:
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	app._ui.add_child(control)
 	app.modal.watch(control) # jogando, o motor segura o tempo como em qualquer janela
 

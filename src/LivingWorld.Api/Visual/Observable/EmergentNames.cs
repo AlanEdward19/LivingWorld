@@ -113,6 +113,8 @@ public static class EmergentNames
     private static int? TradeOf(Denomination given) =>
         given.Entity.StartsWith(Trade, StringComparison.Ordinal) && int.TryParse(given.Entity.AsSpan(Trade.Length), out int id) ? id : null;
 
+    private const int ShortestWord = 3;
+
     /// <summary>Duas sílabas tiradas do token; mais uma a cada vez que a palavra já é de outra coisa.</summary>
     private static string Word(IReadOnlyList<string> syllables, int token, HashSet<string> taken)
     {
@@ -122,7 +124,7 @@ public static class EmergentNames
         {
             word += syllables[left % syllables.Count].ToLowerInvariant();
             left = left / syllables.Count + n;
-            if (n >= 2 && word.Length >= ProposedNameRules.MinLength && !taken.Contains(word)) return char.ToUpperInvariant(word[0]) + word[1..];
+            if (n >= 2 && word.Length >= ShortestWord && !taken.Contains(word)) return char.ToUpperInvariant(word[0]) + word[1..];
         }
     }
 }

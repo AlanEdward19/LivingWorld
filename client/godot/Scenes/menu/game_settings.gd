@@ -6,12 +6,14 @@ extends RefCounted
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
 ## Janela (fora da tela cheia): só as que cabem no monitor aparecem nas Opções. A do projeto (1600×900) é o padrão.
-const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1080),
+	Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160), Vector2i(5120, 1440)]
 const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 ## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
 ## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
@@ -31,6 +33,7 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const UI_SCALE_META := "lw_ui_scale" ## #1442: a escolha do jogador, na janela: quando ela muda de tamanho a interface se refaz por ela
 const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
@@ -49,7 +52,8 @@ var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem
 var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
 var fullscreen := false
 var vsync := true
-var language := "pt_BR" ## só português por enquanto
+var language := "pt_BR" ## #1373: um dos `Lang.CHOICES`
+var language_chosen := false ## #1373: o jogador já escolheu; sem isso vale o idioma do sistema e o jogo pergunta uma vez
 var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou puladas)
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
 var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
@@ -66,9 +70,15 @@ var zoom_sensitivity := 1.0 ## #1376: o passo do zoom, da rua ao espaço
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
 var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
-const KEYS_VERSION := 2 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse
+var pad_bindings := {} ## #1308: id da ação -> botão do controle, só os trocados (PlayPrefs.PAD)
+var tap_dodge := false ## #1308: dois toques numa direção também esquivam
+var bindings_before := {} ## #1308: as trocas como estavam antes do esquema novo: nunca se perdem
+var retired_told := {} ## #1308: tecla aposentada -> quantas vezes já se disse onde aquilo está
+const RETIRED_TIMES := 3
+const KEYS_VERSION := 3 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc
 var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
 var run_toggles := false ## #1361: alternar a corrida em vez de segurar
+var _keys_from := KEYS_VERSION ## o esquema com que este arquivo foi gravado
 var keys_changed := false ## #1361: quem já jogava com as teclas de antes ainda não foi avisado
 var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando a escolha muda (o volume não mexe na janela)
 var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
@@ -99,6 +109,7 @@ static func load_from(p_path: String = ""):
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
+	settings.language_chosen = bool(file.get_value("general", "language_chosen", false))
 	settings.tips_done = bool(file.get_value("progress", "tips_done", false))
 	settings.has_played = bool(file.get_value("progress", "has_played", false))
 	settings.played_worlds = PackedStringArray(file.get_value("progress", "played_worlds", PackedStringArray()))
@@ -118,9 +129,17 @@ static func load_from(p_path: String = ""):
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
 	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	var pad = file.get_value("controls", "pad_bindings", {})
+	settings.pad_bindings = PlayPrefs.sanitize(pad, true) if pad is Dictionary else {}
+	settings.tap_dodge = bool(file.get_value("controls", "tap_dodge", false))
+	var told = file.get_value("progress", "retired_told", {})
+	settings.retired_told = told if told is Dictionary else {}
 	settings.tap_ms = clampi(int(file.get_value("controls", "tap_ms", PlayPrefs.TAP_MS)), PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX)
 	settings.run_toggles = bool(file.get_value("controls", "run_toggles", false))
-	settings.keys_changed = settings.has_played and int(file.get_value("controls", "keys_version", 1)) < KEYS_VERSION
+	settings._keys_from = int(file.get_value("controls", "keys_version", 1))
+	settings.keys_changed = settings.has_played and settings._keys_from < KEYS_VERSION
+	var before = file.get_value("controls", "bindings_before", keys if settings._keys_from < KEYS_VERSION else {})
+	settings.bindings_before = before if before is Dictionary else {}
 	return settings
 
 
@@ -141,6 +160,7 @@ func save() -> void:
 	file.set_value("view", "full_card", full_card)
 	file.set_value("progress", "lessons", lessons)
 	file.set_value("general", "language", language)
+	file.set_value("general", "language_chosen", language_chosen)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
 	file.set_value("progress", "played_worlds", played_worlds)
@@ -158,7 +178,11 @@ func save() -> void:
 	file.set_value("controls", "bindings", bindings)
 	file.set_value("controls", "tap_ms", tap_ms)
 	file.set_value("controls", "run_toggles", run_toggles)
-	file.set_value("controls", "keys_version", 1 if keys_changed else KEYS_VERSION)
+	file.set_value("controls", "keys_version", _keys_from if keys_changed else KEYS_VERSION)
+	file.set_value("controls", "pad_bindings", pad_bindings)
+	file.set_value("controls", "tap_dodge", tap_dodge)
+	file.set_value("controls", "bindings_before", bindings_before)
+	file.set_value("progress", "retired_told", retired_told)
 	file.save(path)
 
 
@@ -167,16 +191,36 @@ func body_of(world_key: String) -> int:
 	return int(last_body.get(world_key, -1)) if world_key != "" else -1
 
 
-## #1361: o aviso das teclas que mudaram, uma vez só; "" = nada a dizer.
+## #1361, #1308: o que dizer a quem jogava com as teclas de antes, uma vez só; "" = nada. O esquema de onde ele vem diz o quanto mudou.
 func tell_keys() -> String:
 	if not keys_changed:
 		return ""
 	keys_changed = false
-	for lesson in ["strike", "block", "run"]: # mudaram: a dica delas volta
+	for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
 		lessons.erase(lesson)
+	var said := PackedStringArray([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
+		PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
+		PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
+		PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	if _keys_from < 2:
+		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+			PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")])
+	for id in bindings:
+		if not bindings_before.has(id): # a tecla de fábrica era a que o jogador já tinha posto em outra coisa
+			said.append("A sua escolha ficou; «%s» foi para %s." % [PlayPrefs.action_name(id), PlayPrefs.key_name(bindings[id])])
+	_keys_from = KEYS_VERSION
 	save()
-	return "Teclas novas: %s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
-		PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")]
+	return "\n".join(said)
+
+
+## #1308: vale dizer onde foi parar o que esta tecla fazia? Até RETIRED_TIMES vezes por tecla.
+func tell_moved(keycode: int) -> bool:
+	var times := int(retired_told.get(keycode, 0))
+	if times >= RETIRED_TIMES:
+		return false
+	retired_told[keycode] = times + 1
+	save()
+	return true
 
 
 func remember_body(world_key: String, npc_id: int) -> void:
@@ -200,10 +244,13 @@ func mark_guide_seen(key: String) -> void:
 ## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
-	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles)
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles, pad_bindings, tap_dodge)
 	Levels.restore(effects)
 	if tree != null and tree.root != null:
-		tree.root.content_scale_factor = ui_scale
+		tree.root.set_meta(UI_SCALE_META, ui_scale)
+		if not tree.root.size_changed.is_connected(fit_interface):
+			tree.root.size_changed.connect(fit_interface)
+		fit_interface()
 		apply_render_scale(tree.root)
 		var shadow_choice := shadows * 2 + Levels.of("penumbra")
 		if shadow_choice != _applied_shadows:
@@ -218,11 +265,26 @@ func apply(tree: SceneTree) -> void:
 	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var chosen := not fullscreen and _applied_resolution != Vector2i.ZERO and resolution != _applied_resolution
+	if fullscreen or chosen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MAXIMIZED: # #1442: mexer no volume encolhia a janela maximizada
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	if not fullscreen and resolution != _applied_resolution:
 		_applied_resolution = resolution
 		apply_resolution()
+
+
+## #1442: o tamanho da interface nesta janela: a escolha do jogador vezes o conforto (`Kit.comfort`).
+static func fit_interface() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var wanted: float = float(root.get_meta(UI_SCALE_META, 1.0)) * Kit.comfort(root.size)
+	if not is_equal_approx(root.content_scale_factor, wanted):
+		root.content_scale_factor = wanted
+
+
+## #1442: a imagem 3D de agora, em pixels (as Opções a dizem).
+static func image_in_use(root: Window) -> Vector2i:
+	return Vector2i((Vector2(root.size) * root.scaling_3d_scale).round())
 
 
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.

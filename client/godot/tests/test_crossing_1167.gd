@@ -3,8 +3,10 @@ extends "res://tests/test_base.gd"
 ## que dia é e o diário, que não leva a lugar nenhum.
 
 const App := preload("res://Scenes/app.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
 const Base := preload("res://tests/test_multiverse_695.gd")
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
+const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
@@ -36,7 +38,7 @@ func _heard(mine: Variant, more := {}) -> Dictionary:
 func _transport() -> Object:
 	var passage: Dictionary = Base.RISK.merged({"reachMs": 40 * DAY, "steps": STEPS}, true)
 	var transport = Base.new()._transport([Base.HOME, Base.LINE], passage)
-	transport.on("GET /multiverse/known", {"status": 200, "body": [{"id": "filha", "name": "Vila · linha 1", "isCurrent": true, "isHome": false, "memories": []},
+	transport.on("GET /multiverse/known", {"status": 200, "body": [{"id": "filha", "name": "Vila, 1ª mudança", "isCurrent": true, "isHome": false, "memories": []},
 		{"id": "mae", "name": "Vila", "isCurrent": false, "isHome": true, "memories": [{"text": "A festa da colheita", "agoMs": 95 * DAY}]}]})
 	transport.on("GET /multiverse/crossing", _heard(null))
 	transport.on("POST /multiverse/jump", {"status": 200, "body": {"universe": null, "atMs": 60 * DAY, "job": null, "outcome": "preparing", "npcId": 7}})
@@ -86,6 +88,7 @@ func _asked(transport, call: String) -> int:
 # --- nenhum caminho da tela leva a outro tempo ---------------------------------
 
 func test_the_key_and_the_button_open_a_diary_that_leads_nowhere() -> void:
+	old_keys()
 	var transport = _transport()
 	var app = await _play(transport)
 	await app.multiverse.offer()
@@ -149,6 +152,40 @@ func test_the_ruler_shows_only_what_the_means_reaches_and_what_he_knows() -> voi
 	check(await wait_until(func(): return not screen.preview.is_empty()), "a outra aba")
 	eq(screen.place_box.get_child_count(), 1, "só a linha que ele conhece, e nunca a em que está")
 	app.queue_free()
+
+
+## #1463: a prévia de uma linha não tem instante (`atMs` nulo), como o motor a manda: a forma gravada a recusava, e ninguém voltava para casa.
+func test_the_way_home_is_open_and_says_who_died_where() -> void:
+	var transport = _transport()
+	var answer := {"universeId": "mae", "atMs": null, "population": 0, "populationNow": 0, "goneCount": 0, "gone": [], "notBornCount": 0, "notBorn": [], "homeId": "mae",
+		"passage": Base.RISK.merged({"steps": STEPS}, true), "full": null, "diedIn": "Vila, 1ª mudança"}
+	var by_day: Dictionary = transport.routes["GET /multiverse/preview"]
+	transport.on("GET /multiverse/preview", func(path): return {"status": 200, "body": answer} if "universeId=" in path else by_day)
+	var strict := ApiClient.new(transport)
+	var response: Dictionary = await strict._fetch("/multiverse/preview?universeId=mae", "multiverse-preview")
+	eq(response.errors, [], "a volta cumpre a forma combinada")
+	var diff: Dictionary = await strict._fetch("/multiverse/diff", "multiverse-diff")
+	check(not diff.ok, "a forma continua valendo: resposta sem os campos é recusada")
+	var app = await _play(transport)
+	check(await app.multiverse.open_means({"id": "salto", "name": "Salto", "jump": true, "cross": false}), "abre com um poder que só volta no tempo")
+	app.multiverse.data.api = strict # como no jogo: a resposta fora da forma é recusada
+	var screen = app.multiverse.screen
+	screen.show_tab(1)
+	check(await wait_until(func(): return not screen.preview.is_empty()), "a prévia da volta chega")
+	check(not screen.go_button.disabled, "dá para ir")
+	var said := Kit.all_text(screen.instant_box)
+	check("morreu em Vila, 1ª mudança" in said and "voltar para casa" in said, said)
+	screen._pick_place(screen.place)
+	check(await wait_until(func(): return not screen.preview.is_empty()), "a prévia pedida de novo")
+	eq(Kit.all_text(screen.passage_box).count(" vai com "), 1, "a frase do destino anterior não fica em cima")
+	app.queue_free()
+
+
+func test_no_refusal_shows_an_error_number() -> void:
+	for status in [0, 200, 401, 403, 404, 409, 500, 503]:
+		var said := Data.refusal({"status": status, "body": null})
+		check(RegEx.create_from_string("\\d").search(said) == null and said.length() > 30, "%d: %s" % [status, said])
+	eq(Data.refusal({"status": 409, "body": {"error": "toMs: longe demais"}}), "Longe demais.", "a frase do servidor continua valendo")
 
 
 # --- segurar e soltar -----------------------------------------------------------
@@ -235,7 +272,7 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	held = false # já não há volta
 	app.multiverse.passage.undone = 0.999
 	await wait_until(func(): return app.multiverse.stage == null)
-	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
+	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila, 2ª mudança", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
 	transport.on("GET /multiverse/crossing", _heard(_mine("arrive"), {"universeId": "nova", "npcId": 41, "atMs": 60 * DAY, "dateKnown": false}))
 	check(await wait_until(func(): return not arrivals.is_empty()), "chegou")
 	eq([arrivals[0].npcId, arrivals[0].landed, arrivals[0].dateKnown], [41, true, false])

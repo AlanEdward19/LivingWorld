@@ -28,13 +28,13 @@ motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
   Entra no registro de sessões (`PlayerCommandKind.Switch`) e o replay o reproduz.
 
 ## Cliente
-- **G** (ou o botão do topo, a linha "G — passar a ser Rafael" no cartão e "Trocar para …" na pausa): a próxima pessoa da casa do corpo, lida
+- "Trocar para …" (no alto da janela da pessoa, **Tab**, e na pausa): a próxima pessoa da casa do corpo, lida
   do motor (`/entities/household`). A figura de antes segue no mundo como gente do motor; a câmera desliza do corpo velho ao novo (0,8 s).
 - Passos de captura: `sandbox` (o botão do título), `switch`, `use:Geladeira` (a oferta do motor), `where`; ver `dev_steps.gd`.
 
 ## Tempo real e passo (#256, AD-221)
 - **Início rápido entra no corpo**: ao terminar a criação (o job assíncrono), o cliente possui a pessoa de menor id da casa (`App.enter_first_of_family`),
-  no modo de posse do jogador (plena com o token de admin, comum sem ele), com a câmera nela e o guia da primeira posse; **G** troca.
+  no modo de posse do jogador (plena com o token de admin, comum sem ele), com a câmera nela e o guia da primeira posse; **Tab** › "Trocar para …" troca.
 - **Todo caminho de posse conta como jogador presente** (`PlayersPresent` = corpo vivo com controlador): comum, plena, troca G e reconexão; com jogador o relógio é
   1:1 (Δ 50 ms, 20 ticks/s). O Δ manual e o acelerado do admin são do mundo que estava aberto: criar ou abrir outro mundo os zera (`ResetRhythmOverrides`).
 - **Relógio da tela fiel**: `GET /simulation/status` devolve o ritmo de agora (não o do último ciclo); o cliente o relê ao possuir, trocar e criar personagem.
@@ -51,7 +51,7 @@ No período: `CatalogExtends: ["home-life"]` (móveis com usos e as três necess
   (`POST /players/{id}/speed {speed}` ou `{"command":"speed","speed":N}`; máximo em `Players.Time.MaxPlayerSpeedValue`, padrão 3). `SimulationHost.PlayerSpeed` multiplica o Δ fino
   (1× = 50 ms, 2× = 100, 3× = 150); a pausa não roda tick e aceita comando; com dois jogadores volta a 1× e os botões somem. Entra no registro (`Speed`) e o Δ vai pelo registro de Δ.
 - **Casal**: o segundo morador começa numa célula livre de outro cômodo (`HouseholdStart.Spread`); **luz**: abajur e luminária são objetos do catálogo com `light`, acesos à noite com gente em casa.
-- **Câmera**: **V** alterna paredes cortadas (as do lado da câmera baixam), inteiras e baixas; ao entrar o olhar vai para o espaço livre. Passos de captura: `speedinfo`, `lamps`, `walls`.
+- **Câmera**: segurar **E** › "Mudar as paredes" alterna paredes cortadas (as do lado da câmera baixam), inteiras e baixas; ao entrar o olhar vai para o espaço livre. Passos de captura: `speedinfo`, `lamps`, `walls`.
 ## 3º passo de UX (#261, AD-227)
 - **Velocidades em dado**: `Players.Time.Speeds: [1, 3, 10, 60, 300]` (`TimeRules.SpeedList`; sem a lista vale o `MaxPlayerSpeedValue` de antes, 1..N). 1× é tempo real e o padrão; **0** pausa e
   **1–5** (teclas e botões do HUD) pedem a velocidade pelo valor (`POST .../speed {speed:300}`, validada pela lista). `GET /players/{id}/time` ganha `speeds` e `walkMaxSpeed`. Só sozinho (`CanSkip`).
@@ -87,13 +87,13 @@ Tudo é dado do período e do catálogo (`home-life.json`); o código só tem os
 `CatalogExtends` ganha `moods`: momentos com causa e duração, emoção dominante no cartão e no rosto, aspiração e desejos; o humor pesa na aceitação social, no rendimento dos usos e na iniciativa dos NPCs. Ver [moods-and-aspirations.md](moods-and-aspirations.md).
 
 ## Comprar, posicionar e construir (#264, AD-230)
-Tecla **B**: a câmera sobe sobre a casa e o motor vende móveis do estoque da loja do bairro (ou faz sob encomenda), valida o lugar, deixa mover, vender e descartar, e faz obra simples (parede, porta, ampliar, pintar); a beleza do cômodo vira o momento "Cômodo bonito". Ver [buy-and-build.md](buy-and-build.md). No período: `CatalogExtends` ganha `home-build`, a loja de móveis (tipo 2) e o marceneiro (profissão 3). Desde o #265 o móvel pago não aparece em casa: fica na loja em nome da casa e vem nas mãos, de carro (o casal tem um, em frente à porta) ou por entrega do marceneiro, e vai ao depósito da casa antes de ser posicionado.
+Segurar **E** em casa › "Comprar para a casa": a câmera sobe sobre a casa e o motor vende móveis do estoque da loja do bairro (ou faz sob encomenda), valida o lugar, deixa mover, vender e descartar, e faz obra simples (parede, porta, ampliar, pintar); a beleza do cômodo vira o momento "Cômodo bonito". Ver [buy-and-build.md](buy-and-build.md). No período: `CatalogExtends` ganha `home-build`, a loja de móveis (tipo 2) e o marceneiro (profissão 3). Desde o #265 o móvel pago não aparece em casa: fica na loja em nome da casa e vem nas mãos, de carro (o casal tem um, em frente à porta) ou por entrega do marceneiro, e vai ao depósito da casa antes de ser posicionado.
 
 ## Vizinhos e visitas (#272, AD-245) · o que ainda não funciona
 Helena, Marcos e Dona Lúcia moram em lotes vizinhos e o motor decide as visitas (campainha, receber, mandar embora, ir visitar); a casa cresce por anexo: [neighbors-and-visits.md](neighbors-and-visits.md). Ainda sem: instalação pública (banheiro de rua), mercado além de comida e água, entrega por telefone; emprego e contas em [careers-and-bills.md](careers-and-bills.md); supermercado, feira de sábado, lanchonete e marmita em [meals-out.md](meals-out.md); o carro nas idas do dia em [daily-car.md](daily-car.md).
 
 ## 3º teste de jogo (#267, AD-234)
-**Clique = ir até/interagir**: pessoa, móvel ou prédio sob a mira (ou o cursor livre): ao alcance abre a roda dele; senão `POST /players/{id}/go` (`{npcId}`, `{buildingId}` ou `{x,y}`) leva o corpo pela rota do motor e a roda abre ao chegar;
-WASD e Espaço param. Golpe: **R** (ou Shift+clique parado). **Turno**: o aviso `shift-soon` vale também a quem assume depois; "Ir agora", "Pular para a volta do turno" (`accelerate` com `untilReturn`) e a cena "Os dois estão fora";
+**Clique, andando com o corpo = só a ação do momento** (golpe, ou usar o que leva nas mãos; #1446); interagir é **E**. `POST /players/{id}/go` (`{npcId}`, `{buildingId}` ou `{x,y}`) ainda leva o corpo pela rota do motor (idas do menu);
+WASD e Espaço param. Golpe: clique com a guarda erguida (#1361). **Turno**: o aviso `shift-soon` vale também a quem assume depois; "Ir agora", "Pular para a volta do turno" (`accelerate` com `untilReturn`) e a cena "Os dois estão fora";
 `Careers.rules.stopKinds` diz que avisos descem o tempo. **Casa**: o corpo volta do trabalho para dentro, pela porta; vender a casa só do menu dela. **Aparência**: `Appearance` por membro autorado (olhos, rosto, traje, arcabouço). **5º teste (AD-237)**: `Players.LogoutKeepsLife` (o sandbox liga): sair do jogo solta o corpo sem `Disappearance` (casa e emprego ficam; antes o Continuar achava Marina sem casa). **5º passo (#268, AD-236)**: candidatura guiada, necessidade crítica + livre-arbítrio (U), entrega com hora, social com custo e "Chamar", faixa de pausa, realce do corpo: ver
 [careers-and-bills.md](careers-and-bills.md), [moods-and-aspirations.md](moods-and-aspirations.md), [social-interactions.md](social-interactions.md) e [buy-and-build.md](buy-and-build.md).

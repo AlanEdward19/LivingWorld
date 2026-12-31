@@ -116,7 +116,7 @@ func _drop(actor, loose, way: Vector2) -> Array:
 	var out: Array = []
 	if loose != null: # já caía: a peça, guardada durante a queda, sai de onde a mão está agora
 		loose.draw()
-	for piece in [actor._tool, actor._held]:
+	for piece in [actor._tool, actor._held, actor._load]:
 		if piece != null and piece.visible:
 			out.append(Prop.new(piece, layer, Vector3(way.x, 0.0, way.y), PUSH_U * 0.5))
 	return out

@@ -50,7 +50,7 @@ To try it, become Elias in Campina do Poente, tap Shift twice and hold the secon
 
 ## Using them
 
-Press **R** to use the selected power and hold **R** to open the wheel of powers and forms. Hold **F** to concentrate energy, for powers that have it. The rest is on the [controls page](page:controls#powers).
+Press **R** to use the selected power and hold **R** to open the wheel of powers and forms. Hold **F** to concentrate energy, for powers that have it. Those who can fly take off with two taps on **Space**. The rest is on the [controls page](page:controls#powers).
 
 ## More
 
