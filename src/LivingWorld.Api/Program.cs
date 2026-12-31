@@ -280,7 +280,7 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
 // outros, e quem não ligou nenhuma, pelo provedor de LLM_PROVIDER: "rules" sem valor (#237), "ollama" a LLM local, "fake" o eco dos testes.
 var llm = LlmProviderFactory.Create(app.Configuration, app.Logger);
 var claudeAccount = app.Services.GetService<LivingWorld.AI.ClaudeAccount>() // os testes registram uma, com a API falsa
-    ?? LlmProviderFactory.Account(app.Configuration, app.Logger, worldColdTier is null ? null : Path.GetDirectoryName(Path.GetFullPath(worldDataSource)));
+    ?? LlmProviderFactory.Account(app.Configuration, app.Logger, HostStore.InMemory(worldDataSource) ? null : Path.GetDirectoryName(Path.GetFullPath(worldDataSource)));
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
     sessions, effects, llm.Provider,
