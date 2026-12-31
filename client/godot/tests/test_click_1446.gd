@@ -69,13 +69,43 @@ func test_the_click_uses_what_the_hands_hold_when_the_engine_offers_it() -> void
 	var app = made[0]
 	var hud = app.player_hud
 	hud._hint_from = [{"kind": "object", "id": 3, "label": "Mesa", "verbs": ["use"], "x": 5, "y": 5, "resources": []},
-		{"kind": "rift", "id": 11, "label": "", "verbs": ["mend"], "x": 5, "y": 5, "resources": []}]
+		{"kind": "crossing", "id": 11, "label": "", "verbs": ["jump"], "x": 5, "y": 5, "resources": []}]
+	var opened := [0]
+	hud.passage_wanted.connect(func(_way): opened[0] += 1)
 	hud._block_held = true
 	await _kit._tap(app, LEFT)
-	eq(_asked(made[1]), [0, 0, 0], "na guarda, as mãos são da briga")
+	eq(opened[0], 0, "na guarda, as mãos são da briga")
 	hud._block_held = false
+	hud._foes[9] = Time.get_ticks_msec()
 	await _kit._tap(app, LEFT)
-	eq(_asked(made[1]), [0, 0, 1], "o que está nas mãos, não a mesa")
+	hud.strike_wanted.emit()
+	await tree.process_frame
+	eq(opened[0], 0, "na briga, o golpe que não acha ninguém é só isso")
+	hud._foes.clear()
+	await _kit._tap(app, LEFT)
+	eq([opened[0], _asked(made[1])], [1, [0, 0, 0]], "o que está nas mãos (abre a escolha do destino), não a mesa")
+	await _kit._end(made)
+
+
+## Rasgar a fronteira entre universos não se desfaz: nunca sai de um clique solto, e pelo E pergunta antes.
+func test_what_cannot_be_undone_never_comes_from_a_click_and_asks_first() -> void:
+	var made := await _playing({})
+	var app = made[0]
+	var hud = app.player_hud
+	for verb in ["tear", "mend"]:
+		hud._hint_from = [{"kind": "rift", "id": 11, "label": "", "verbs": [verb], "x": 5, "y": 5, "resources": []}]
+		await _kit._tap(app, LEFT)
+		hud.strike_wanted.emit()
+		await tree.process_frame
+		eq(_asked(made[1]), [0, 0, 0], "%s: nem o clique nem o gatilho" % verb)
+		var entry: Dictionary = hud.menu_entries(hud._hint_from)[0]
+		await hud.interact(entry)
+		eq([_asked(made[1]), app.player_frame.menu_open()], [[0, 0, 0], true], "%s: pergunta antes" % verb)
+		var sure: Array = hud.sure_entries(entry)
+		await hud.interact(sure[0])
+		eq([_asked(made[1]), app.player_frame.menu_open()], [[0, 0, 0], false], "%s: a primeira opção é não fazer" % verb)
+	await hud.interact(hud.sure_entries(hud.menu_entries(hud._hint_from)[0])[1])
+	eq(_asked(made[1]), [0, 0, 1], "confirmado: faz")
 	await _kit._end(made)
 
 

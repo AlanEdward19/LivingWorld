@@ -157,6 +157,12 @@ func test_an_item_goes_to_the_hand_and_the_click_uses_it() -> void:
 	await _kit._tap(app, LEFT)
 	await _frames(4)
 	eq(made[1].bodies[HAND].back(), {"verb": "use"}, "o clique usa")
+	app.player_hud._hint_from = [{"kind": "rift", "id": 3, "label": "", "verbs": ["tear"], "x": 5, "y": 5, "resources": []}]
+	await _kit._tap(app, LEFT)
+	await _frames(2)
+	eq([app.player_frame.menu_open(), made[1].count_calls("POST /players/p-1/interact")], [true, 0], "o que não se desfaz pergunta antes")
+	app.player_hud.close_menu()
+	app.player_hud._hint_from = []
 	await _kit._tap(app, KEY_1)
 	await _frames(4)
 	eq(made[1].bodies[HAND].back(), {"verb": "stow"}, "escolher um poder guarda o pão")

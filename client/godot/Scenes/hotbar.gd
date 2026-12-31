@@ -348,7 +348,7 @@ func _use_item(shown: Dictionary) -> void:
 	if shown.dim:
 		say("%s: acabou." % shown.title)
 		return
-	if hud.use_in_hand():
+	if hud.use_in_hand(true):
 		return # o motor já diz para o que ela serve aqui
 	while _handing and is_inside_tree():
 		await get_tree().process_frame

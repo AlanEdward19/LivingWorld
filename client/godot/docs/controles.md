@@ -13,7 +13,7 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 | | correr · supervelocidade | Shift · 2 toques, segurando o 2º | L3 · 2 toques |
 | | pular; ocupado: parar a ação; dois toques: voar, quem voa | Espaço | A |
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
-| | usar o que está na mão: poder, forma ou coisa (não manda andar nem interage: #1446) | clique | RT |
+| | usar o que está na mão: poder, forma ou coisa (não manda andar nem interage; o que não se desfaz pergunta antes: #1446) | clique | RT |
 | | barra de atalhos: escolher; o mesmo número solta (#1452) | 1–9 · roda | direcional ←→ |
 | | janela da pessoa (Mochila, Metas, Carreira, Vida, Ficha) | Tab | Select |
 | | câmera 1ª/3ª · trocar o ombro | C · segurar C | R3 · segurar R3 |

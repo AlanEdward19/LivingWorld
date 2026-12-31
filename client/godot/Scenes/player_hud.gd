@@ -3004,7 +3004,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 		if kind == RIFT_KIND: # #695: rasga a fronteira, ou fecha a fenda, com o que leva nas mãos
 			var tool: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
 			for verb in offer.verbs:
-				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1})
+				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1, "grave": true})
 			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
@@ -3170,6 +3170,15 @@ func interact(entry: Dictionary) -> void:
 	if LifeMenu.opens(entry): # #955
 		if frame != null:
 			frame.show_menu(LifeMenu.entries(entry))
+		return
+	if String(entry.get("verb", "")) == "leave_it": # #1446: não quis
+		close_menu()
+		return
+	if bool(entry.get("grave", false)): # #1446: o que mexe no mundo e não se desfaz pergunta antes
+		if frame != null:
+			frame.show_menu(sure_entries(entry))
+		else:
+			show_menu(sure_entries(entry))
 		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim
@@ -3410,6 +3419,11 @@ func fights_with(id: int) -> bool:
 	return Time.get_ticks_msec() - int(_foes.get(id, -CombatView.FIGHT_MS)) < CombatView.FIGHT_MS
 
 
+## #1446: está numa briga agora, com quem for.
+func fighting() -> bool:
+	return _foes.keys().any(fights_with)
+
+
 ## #1361: clicar numa pessoa golpeia? Com a guarda erguida, sempre; sem ela, só quem está na briga. Correr nunca vira golpe.
 func click_strikes(id: int) -> bool:
 	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
@@ -3423,11 +3437,22 @@ func guard_up() -> bool:
 const HAND_KINDS := [PASSAGE_KIND, RIFT_KIND] ## as ofertas do motor que são do objeto nas mãos, não do que está em volta
 
 
+## #1446: "tem certeza?" do que mexe no mundo e não se desfaz (`grave`): não fazer vem primeiro, para um toque distraído não valer.
+static func sure_entries(entry: Dictionary) -> Array:
+	var yes := entry.duplicate()
+	yes.erase("grave")
+	yes["text"] = "Sim: %s" % entry.text
+	return [{"text": "Não fazer", "kind": "", "id": -1, "verb": "leave_it", "resource": -1}, yes]
+
+
 ## #1446: usa o que o corpo leva nas mãos, se o motor disse, na última leitura do alcance, que ele serve para algo agora. Verdadeiro = havia o que usar.
-func use_in_hand() -> bool:
+## O que mexe no mundo e não se desfaz (`grave`) não sai de um clique solto: só com `chosen` (a coisa foi escolhida para usar), e pergunta antes.
+func use_in_hand(chosen := false) -> bool:
 	if not is_active or body_asleep:
 		return false
 	var entries := menu_entries(_hint_from.filter(func(offer): return String(offer.get("kind", "")) in HAND_KINDS), resource_name_of)
+	if not chosen:
+		entries = entries.filter(func(entry): return not entry.get("grave", false))
 	if entries.is_empty():
 		return false
 	interact(entries[0])
