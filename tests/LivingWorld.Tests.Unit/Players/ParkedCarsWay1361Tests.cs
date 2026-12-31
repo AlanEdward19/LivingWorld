@@ -231,7 +231,7 @@ public class ParkedCarsWay1361Tests
         var game = Couple(body: false, 7, 275);
         var (world, marina) = (game.World, game.Marina);
         var lot = ParkedCars.Of(world, marina);
-        var car = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell)).Cell;
+        var (home, car, _, _, _) = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell));
         var side = car;
         while (lot.At(side)) side = new(side.X, side.Y + 1);
         if (!Free(world, lot, side)) for (side = car; lot.At(side);) side = new(side.X, side.Y - 1);
@@ -247,7 +247,7 @@ public class ParkedCarsWay1361Tests
         }
         if (heap)
         {
-            Assert.True(ParkedCars.Of(world, marina).At(car)); // ainda sem monte nenhum
+            Assert.True(ParkedCars.Of(world, marina).At(DailyCar.InCity(world, marina.City).Single(c => c.Home == home).Cell)); // ainda sem monte nenhum; #1418: a vaga sai de perto do poço, como no mundo reaberto
             foreach (var cut in cuts) cut.SpoilLitres = 1;
         }
         Assert.True(Reach(world, ParkedCars.Of(world, marina).At, side, 300) >= 300, $"preso em {side}");
