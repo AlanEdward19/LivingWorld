@@ -87,6 +87,14 @@ static func say(text: String) -> String:
 	return String(TranslationServer.translate(text))
 
 
+## A fala da conversa: a que o jogo escreveu sai traduzida; a digitada (ou a da IA) fica como foi dita.
+static func spoken(text: String) -> String:
+	if not _on is Phrases or not text.strip_edges().contains(" "):
+		return text
+	var said: Array = _on.whole(text)
+	return said[0] if said[1] < Phrases.LOWER else text
+
+
 ## Na partida. Com `--steps` (medidas e capturas) o jogo fica em português, a não ser que LW_LANG diga outro.
 static func start(settings, steps: bool) -> void:
 	var forced := OS.get_environment(ENV)
@@ -117,6 +125,8 @@ static func fetch_packs(api) -> void:
 	var answer: Dictionary = await api.packs()
 	if answer.ok:
 		learn_packs(answer.body)
+		if current != PT and Engine.get_main_loop() is SceneTree:
+			Engine.get_main_loop().root.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
 
 
 ## O que apareceu na tela e não tem tradução (LW_LANG_MISSES=arquivo): uma linha JSON por texto.

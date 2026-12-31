@@ -185,10 +185,10 @@ func labels(font: Font, font_size: int) -> Array:
 		var x := x_of(float(entry.atMs))
 		if x < SIDE - 4.0 or x > size.x - SIDE + 4.0:
 			continue
-		var text := Words.short_fact(entry)
+		var text := tr(Words.short_fact(entry))
 		if text.length() > 34:
 			text = text.left(33).strip_edges() + "…"
-		var width := font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var left := clampf(x + 5.0, 4.0, maxf(size.x - width - 4.0, 4.0))
 		for row in LABEL_ROWS:
 			if taken[row].all(func(span): return left > span.y + 10.0 or left + width < span.x - 10.0):

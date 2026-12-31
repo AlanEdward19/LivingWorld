@@ -25,6 +25,8 @@ Na primeira abertura o jogo segue o idioma do sistema e pergunta; depois, Opçõ
 
 Não misture `%s` com `{1}` na mesma tradução. Chave que termina em espaço ou em `: ` aceita qualquer resto. O artigo `a` vira `an` sozinho,
 `3,5` vira `3.5` e `1.234` vira `1,234`. A frase sem modelo é cortada (` · `, `. `, `: `…) e cada pedaço é traduzido.
+A chave `…%d anos` diz como o prazo sai dentro de outra frase ("3 years"); sozinha, `%d anos` é idade. `{9}` é o resto de uma chave aberta.
+Nome de gente e fala digitada não se traduzem: `auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED` no rótulo e `Lang.spoken(fala)`.
 O pacote traz a tradução dele em `texts`, no próprio `pack.json` (`docs/domain/packs.md`).
 
 ## Texto novo

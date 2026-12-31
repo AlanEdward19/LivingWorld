@@ -703,6 +703,7 @@ static func _label(size: int, color: Color) -> Label:
 func set_body(name: String, action: String, needs: Dictionary) -> void:
 	if name != name_label.text:
 		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.text = name
 	_engine_action = action
 	_show_action()

@@ -388,7 +388,8 @@ func _line_node(line: Dictionary) -> Control:
 		tag = " (%s)" % (known[0] if known != null else line.emotion)
 		if known != null:
 			label.add_theme_color_override("font_color", Color(known[1]))
-	label.text = "%s%s: %s" % [line.who, tag, line.text]
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # #1373: a fala digitada fica como foi dita
+	label.text = "%s%s: %s" % [tr(line.who), tr(tag), preload("res://lang/lang.gd").spoken(line.text)]
 	return label
 
 

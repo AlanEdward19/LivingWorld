@@ -9,7 +9,7 @@ const SMALL := 24 ## candidatos olhados por frase, dos mais longos para os mais 
 const WORK_MAX := 160 ## pedaços olhados por frase: uma frase estranha não prende o quadro
 const LOWER := 4 ## o que pesa uma palavra minúscula sem tradução; a de inicial maiúscula pesa 1 (pode ser nome de gente)
 ## Do mais forte ao mais fraco: a frase sem modelo é cortada no primeiro que aparecer, e cada pedaço é traduzido só.
-const CUTS: Array[String] = ["\n", " · ", " › ", " → ", "   ", " | ", " — ", " – ", ". ", "! ", "? ", "; ", ": ", " (", ", ", " + ", " / "]
+const CUTS: Array[String] = ["\n", " · ", " › ", " → ", "   ", " | ", " — ", " – ", ". ", "! ", "? ", "; ", ": ", " (", ", ", " + ", " / ", " e "]
 const LISTS: Array[String] = ["\n", " · ", " › ", " → ", "   "] ## destes para cá, cada pedaço é uma frase inteira
 const TAIL := ".!?…:,)"
 
@@ -42,10 +42,12 @@ func learn(catalog: Dictionary, override := true) -> void:
 	var fresh := {}
 	for key in catalog:
 		var said = catalog[key]
+		if not override and said is String and _hole.search_all(key).size() != _hole.search_all(said).size() and not said.contains("{"):
+			continue # o pacote de outra pessoa com buraco errado: fica o português inteiro
 		if said is String and said != "" and (override or not pairs.has(key)):
 			pairs[key] = said
 			fresh[key] = said
-			var core := _edges.search(key) if not key.contains("%") else null # "▸ Acontecimentos" também ensina "Acontecimentos"
+			var core := _edges.search(key) if not key.contains("%") and key == key.strip_edges() else null # "▸ Acontecimentos" também ensina "Acontecimentos"
 			var core_said := _edges.search(said) if core != null and core.get_string(2) != "" else null
 			if core_said != null and core.get_string(2) != key and not pairs.has(core.get_string(2)):
 				pairs[core.get_string(2)] = core_said.get_string(2)
@@ -63,7 +65,7 @@ func _index(catalog: Dictionary) -> void:
 		var said: String = catalog[key]
 		var shape := ("%s" if open_start else "") + key + ("%s" if open_end else "")
 		if shape != key:
-			said = ("{0}" if open_start else "") + said + ("{9}" if open_end else "")
+			said = ("{0}" if open_start else "") + said + ("{9}" if open_end and not said.contains("{9}") else "") # "há ": "{9} ago"
 		shape = shape.replace("%%", "\u0001")
 		var pieces := PackedStringArray()
 		var kinds := PackedByteArray()
@@ -94,6 +96,8 @@ func _index(catalog: Dictionary) -> void:
 
 
 func _get_message(src: StringName, _context: StringName) -> StringName:
+	if pairs.is_empty(): # português: nada a procurar
+		return src
 	var text := String(src)
 	var known = _memo.get(text)
 	if known != null:
@@ -110,6 +114,12 @@ func _get_message(src: StringName, _context: StringName) -> StringName:
 			misses[text] = said[1]
 	_memo[text] = out
 	return out
+
+
+func whole(text: String) -> Array:
+	_work = 0
+	_said.clear()
+	return _say(text, 0) if not pairs.is_empty() else [text, 0]
 
 
 ## [tradução, o quanto ficou em português].
@@ -303,13 +313,34 @@ func _fill(model: Array, caught: PackedStringArray, depth: int) -> Array:
 			out += hit.get_string(2) if many in ["1", "um", "uma"] else hit.get_string(3)
 			continue
 		if not done.has(i):
-			done[i] = _say(caught[i], depth + 1)
+			done[i] = _span(caught[i])
+			if done[i].is_empty():
+				done[i] = _say(caught[i], depth + 1)
 			left += done[i][1]
 		var piece: String = done[i][0]
 		if piece != "" and "aeio".contains(piece[0].to_lower()) and (out.ends_with(" a ") or out == "A " or out == "a "):
 			out = out.left(-1) + "n "
 		out += piece
 	return [out + said.substr(at), left]
+
+
+## Dentro de outra frase "3 anos" é prazo, e sozinho é idade: a chave "…%d anos" diz o primeiro.
+func _span(text: String) -> Array:
+	if text.contains(" e "): # "2 anos e 3 meses"
+		var both := PackedStringArray()
+		for part in text.split(" e "):
+			var said := _span(part)
+			if said.is_empty():
+				return []
+			both.append(said[0])
+		return [(" %s " % pairs.get("e", "e")).join(both), 0]
+	var counted := _counted.search(text)
+	if counted == null or counted.get_string(1) == "":
+		return []
+	if not pairs.has("…%d " + counted.get_string(2)):
+		return []
+	var said: String = pairs["…%d " + counted.get_string(2)]
+	return [said.replace("%d", _figures(counted.get_string(1))), 0]
 
 
 func _by_parts(text: String, depth: int) -> Array:
@@ -366,6 +397,8 @@ func _by_parts(text: String, depth: int) -> Array:
 			if depth == 0:
 				_work = 0
 			var said := _say(part + ends, depth + 1)
+			var span := _span(part) if cut == " e " else []
+			said = said if span.is_empty() else span
 			if cut == "   " and said[1] > 0:
 				var pair := _key.search(part)
 				if pair != null:
@@ -375,7 +408,7 @@ func _by_parts(text: String, depth: int) -> Array:
 			left += said[1]
 			out.append(String(said[0]).trim_suffix(ends) if ends != "" else String(said[0]))
 		if best.is_empty() or left < best[1]:
-			best = [cut.join(out), left]
+			best = [(" %s " % pairs.get("e", "e") if cut == " e " else cut).join(out), left]
 		if left == 0 or cut == "\n":
 			break
 	return best

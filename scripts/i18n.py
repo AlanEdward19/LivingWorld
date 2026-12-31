@@ -56,6 +56,8 @@ def wrong(key, said):
     if not isinstance(said, str) or not said.strip():
         return "vazia"
     holes = len(HOLE.findall(key.replace("%%", "")))
+    if key[:1] == "…" or "{9}" in said: # prazo dentro de outra frase; resto que o código cola no fim
+        return "" if said.count("%d") == holes else "buraco diferente"
     in_order, named = 0, []
     for slot in SLOT.finditer(said):
         if slot.group(1):
@@ -152,8 +154,16 @@ def add_to_pack(path, language, done):
     head = re.split(r',\s*"texts": \{', source)[0].rstrip()
     head = head if '"texts"' in source else head.removesuffix("}").rstrip()
     blocks = ",\n".join(f'    "{name}": [\n' + ",\n".join("      " + json.dumps(pair, ensure_ascii=False) for pair in pairs) + "\n    ]" for name, pairs in said.items())
+    made = head + ',\n  "texts": {\n' + blocks + "\n  }\n}\n"
+    before = json.loads(source)
+    try:
+        kept = {**json.loads(made), "texts": None} == {**before, "texts": None}
+    except ValueError:
+        kept = False
+    if not kept:
+        sys.exit(f"{path}: `texts` precisa ser o último campo do pacote; nada foi gravado")
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        file.write(head + ',\n  "texts": {\n' + blocks + "\n  }\n}\n")
+        file.write(made)
 
 
 if __name__ == "__main__":
