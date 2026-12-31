@@ -1,19 +1,8 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Astronomy;
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cosmos;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Invention;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Cosmos;
-using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Tests.Shared.Cities;
-using Xunit.Abstractions;
-using static LivingWorld.Tests.Unit.Cosmos.CosmosFixtures;
 using LivingWorld.Simulation.Packs;
 
 namespace LivingWorld.Tests.Unit.Packs;
