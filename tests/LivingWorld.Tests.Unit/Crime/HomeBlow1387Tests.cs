@@ -1,13 +1,8 @@
 using LivingWorld.Domain.Crime;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
