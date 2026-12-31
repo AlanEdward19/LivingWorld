@@ -1,7 +1,7 @@
 # Emergências
 
 Um assalto, um roubo a caixa, alguém no alto de um prédio, um avião em pane: cenas em que alguém pode ajudar. Bloco opcional `Emergencies` do cenário (ou de um
-pacote); ausente ou com `Enabled: false`, nada muda no mundo nem no hash. Vale em qualquer mundo, com ou sem poderes, para jogador e NPC.
+pacote); ausente ou com `Enabled: false`, nada muda no mundo nem no hash. Vale em qualquer mundo, com ou sem poderes, para jogador e NPC (o avião, só o jogador segura por enquanto).
 
 Nenhuma nasce do nada. A causa é um estado que o motor já simula, e a frase do fim a diz.
 

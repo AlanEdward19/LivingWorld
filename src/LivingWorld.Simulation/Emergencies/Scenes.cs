@@ -91,6 +91,10 @@ internal static class Scenes
                 LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, null);
     }
 
+    /// <summary>O que só esta pessoa guarda da cena.</summary>
+    internal static void Remember(WorldState world, TickContext ctx, Npc npc, string text, IEnumerable<Npc> others) =>
+        world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, text, 75, ctx.CurrentTick, [.. others.Select(o => o.Id)], PlayerGround.PoseOf(world, npc), LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, null);
+
     /// <summary>A gratidão de quem foi salvo por quem o salvou, e a fama da máscara, se ele usa uma.</summary>
     internal static void Thank(WorldState world, TickContext ctx, Npc saved, Npc hero)
     {
