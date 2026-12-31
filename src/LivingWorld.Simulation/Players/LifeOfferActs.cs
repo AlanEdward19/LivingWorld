@@ -354,6 +354,8 @@ internal static class LifeOfferActs
         long pledge = now + (long)rules.PledgeDays * world.Calendar.HoursPerDay;
         switch (offer.Kind)
         {
+            case RiteVisits.Offer:
+                return RiteVisits.Accept(world, npc, offer.From!.Value, offer.Subject); // #1279
             case Courtship:
                 return CourtshipSystem.Begin(world, ctx, npc, from!);
             case Marriage:
@@ -453,7 +455,7 @@ internal static class LifeOfferActs
         Welcome => "você não tem como receber ninguém",
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
-        Custom => "você não tem como ir",
+        Custom or RiteVisits.Offer => "você não tem como ir",
         Orphan => "você não tem como cuidar de ninguém",
         Serve or Servant => "o serviço espera você sair",
         Fish or Piece or Material or Meal or Goods => "você não tem como buscar a compra",

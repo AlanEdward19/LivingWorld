@@ -94,6 +94,8 @@ var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do 
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
 var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as janelas que os prédios colados tapam (`party_walls.gd`, `blind`: (célula absoluta, lado) -> primeiro andar livre)
+const Looks := preload("res://Scenes/home_build/home_looks.gd")
+var _windows: Dictionary = {} ## #1365: as que o morador abriu ou fechou
 var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
@@ -144,6 +146,7 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
 	if _adopted != null and is_instance_valid(_adopted): # #1243: o corpo é adotado antes de a casa ter a altura dela: sobe ou desce com ela
 		place_guided(int(_adopted.get_meta("floor", 0)))
+	_windows = Looks.marks(info.get("windows"))
 	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
@@ -706,7 +709,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 ## mostra o céu da hora do motor (`set_daylight`). #913, #965: onde o prédio colado cobre a janela não há nenhuma, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
 func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
-	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
+	if outward == Vector2i.ZERO or not Looks.wants(_windows, level, String(panel.get("edge", "")), Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) < 0.5): # #1365
 		return []
 	var cell := origin + Vector2i(panel.cell)
 	if level < int(_beside.get(Vector4i(cell.x, cell.y, outward.x, outward.y), 0)):

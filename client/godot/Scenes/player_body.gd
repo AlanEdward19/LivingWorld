@@ -46,6 +46,11 @@ const CARRY_MAX_S := 0.5
 const CARRY_SLACK := 1.25 ## folga: a pose que atrasa um quadro não faz o corpo parar à espera
 var _carry_left := 0.0 ## #660: segundos em que o resto do trecho até a pose do motor é andado no passo dele (0 = correção exponencial)
 var _carry_gap := CARRY_S
+const CARRY_WINDOW_S := 1.6 ## #1076: s de poses de que se tira o passo do motor
+const CARRY_HURRY := 1.12 ## ... e quanto mais depressa que ele o corpo anda para alcançar a pose
+var _carry_log := PackedVector4Array() ## (x, y, quando chegou, chão coberto até ela)
+var _carry_path := 0.0
+var _carry_clock := 0.0
 var _carry_age := INF ## #660: segundos de tela desde a última pose que levou o corpo
 ## #248: com a máscara do motor (`GroundGrid`) o passo segue as MESMAS regras do motor (parede, porta, canto, borda e célula cheia de gente),
 ## sem aceleração própria nem paredes finas: o corpo anda onde o motor anda e a reconciliação é só latência. Sem máscara, o controle antigo.
@@ -130,6 +135,7 @@ func advance(direction: Vector2, speed: float, delta: float) -> Vector2:
 ## #660: andando, a correção pequena nunca soma mais que CORRECT_SHARE do passo do quadro: a pose que chegava com 0,2 m de erro dava um quadro a 3,6 m/s.
 func _absorb(delta: float, speed := 0.0) -> Vector2:
 	_carry_age += delta
+	_carry_clock += delta
 	var share := 1.0 - exp(-CONVERGE_RATE * delta)
 	if _carry_left > 0.0:
 		share = minf(1.0, delta / _carry_left)
@@ -324,4 +330,22 @@ func carry_to(target: Vector2) -> void:
 	reconcile_to(target)
 	if _correction != Vector2.ZERO:
 		_carry_left = maxf(gap, _carry_gap) * CARRY_SLACK # o maior dos dois últimos intervalos: a cadência oscila
+		var pace := _carried_pace(target)
+		if pace > 0.0 and _correction.length() < maxf(CORRECT_FAR, pace * CARRY_MAX_S):
+			_carry_left = maxf(_carry_left, _correction.length() / (pace * CARRY_HURRY))
 	_carry_gap = gap
+
+
+## #1076: o passo (células/s) em que o motor leva o corpo, pelas poses do último segundo e pouco; 0 = ainda não se sabe. A pose que atrasa e a que
+## chega logo atrás dela trazem dois passos de uma vez: medido só pelo intervalo entre as duas, o corpo os andava no tempo de um.
+func _carried_pace(target: Vector2) -> float:
+	if _carry_log.is_empty() or _carry_clock - _carry_log[-1].z > CARRY_MAX_S:
+		_carry_log.clear()
+		_carry_path = 0.0
+	else:
+		_carry_path += target.distance_to(Vector2(_carry_log[-1].x, _carry_log[-1].y))
+	_carry_log.append(Vector4(target.x, target.y, _carry_clock, _carry_path))
+	while _carry_log.size() > 2 and _carry_clock - _carry_log[1].z >= CARRY_WINDOW_S:
+		_carry_log.remove_at(0)
+	var span := _carry_clock - _carry_log[0].z
+	return (_carry_path - _carry_log[0].w) / (span + CARRY_S * 0.5) # a primeira pode ter chegado tarde: com poucas, melhor devagar que depressa

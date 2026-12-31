@@ -15,6 +15,7 @@ const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 var app
 var previous_scope := ["World", ""]
+var left_city := "" ## #1104: a cidade de onde se saiu para o mapa do mundo; é para ela que se volta do espaço
 var world_ref := ["World", ""]
 var interior_building := -1
 var gone_buildings := {} ## #237: prédios que o servidor disse não existirem (404)
@@ -133,7 +134,9 @@ func _after_snapshot(kind: String, drawn_before: String, city_before: String) ->
 			app.rig.set_zoom(22.0)
 		app.rig.city_exit_size = CITY_EXIT_MIN
 		# #222: no mapa do mundo a câmera abre sobre a primeira cidade (antes abria num campo vazio e a cidade era uma mancha na borda)
-		var first := first_city_bounds()
+		# #1104: quem sai de uma cidade continua sobre ela, e não sobre a primeira da lista
+		left_city = city_before if drawn_before == "City" and app.store.cities.has(city_before) and not (app.cosmos != null and app.cosmos.active()) else ""
+		var first := first_city_bounds() if left_city == "" else (app.store.cities[left_city].bounds as Rect2i)
 		if first.size != Vector2i.ZERO and not app.director.active() and not _driving():
 			app.rig.focus(Grid.to_world(first.position + first.size / 2))
 

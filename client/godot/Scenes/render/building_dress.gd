@@ -4,6 +4,7 @@ extends RefCounted
 ## cerca de fazenda, barris de taverna, lanterna de hospedaria — e uma placa com o nome do tipo. Malhas e materiais
 ## compartilhados; nada projeta sombra além do que o prédio já projeta.
 
+const Looks := preload("res://Scenes/home_build/home_looks.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 
@@ -70,7 +71,7 @@ static func body_of(state: Dictionary) -> Dictionary:
 	if not state.is_empty():
 		people = (state.get("workers", []) as Array).size() if style not in ["dwelling", "lodging", ""] else (state.get("residents", []) as Array).size()
 	body.people = people
-	return crafted(body, state.get("fabric", {}))
+	return Looks.over(crafted(body, state.get("fabric", {})), state) # #1365: o telhado que o morador escolheu
 
 
 ## #218: a técnica muda o corpo do prédio pelo que ela é (parede, telhado, janela, chaminé, calha), nunca por época: a parede vai do barro
