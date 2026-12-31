@@ -629,6 +629,13 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.closed.connect(func():
 		app._on_player_menu(false) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
 		app._unframe_conversation()) # #631: e a câmera volta a seguir só o corpo
+	app.conversation.walked.connect(func(): # #1450: andar larga o mundo, o olhar e o corpo; a janela fica até o motor encerrar
+		app.modal.close(app.conversation)
+		app._on_player_menu(false)
+		app._unframe_conversation())
+	app.conversation.stayed.connect(func():
+		app.modal.open(app.conversation)
+		app._on_player_menu(true))
 	if app.player_frame != null:
 		app.modal.cover(app.player_frame.hints) # #237/#240: a dica de teclas fica atrás de qualquer popup: some enquanto ele está aberto
 	place_conversation(app)

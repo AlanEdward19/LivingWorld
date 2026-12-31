@@ -2518,7 +2518,7 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
-	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var talking: bool = conversation != null and conversation.is_open and not conversation.walking # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
 	var partner: int = conversation.npc_id if talking else -1
 	if talking and own != null:
 		_keep_talk_framed(partner)

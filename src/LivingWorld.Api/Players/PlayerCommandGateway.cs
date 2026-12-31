@@ -63,7 +63,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunSkid = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalkView? Talk = null);
 
 /// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
 public sealed record InArmsView(long By, string Name, bool Asked);
@@ -479,7 +480,21 @@ public sealed partial class PlayerCommandGateway(
             runs && HighSpeed.SkidOf(world, npc) is > 0.01 and var skid ? Math.Round(skid, 2) : null, // #1361: o quanto derrapa (1 = mais um puxão e cai)
             LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null, // #1361: o fôlego da corrida (0 a 1)
             HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
-            bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null));
+            bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null),
+            Talks.ViewOf(world, npc)); // #1450: a conversa do corpo, ou como ela acabou
+    }
+
+    /// <summary>#1450: o mundo ainda tem <paramref name="npcId"/> em conversa com o corpo deste jogador.</summary>
+    public bool StillTalks(string playerId, long npcId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && Talks.PartnerOf(host.Current, me)?.Id.Value == npcId;
+    }
+
+    /// <summary>#1450: a janela foi fechada (ou a fala de despedida dita): é o jogador se despedindo. Sem conversa em curso, nada.</summary>
+    public void SayGoodbye(string playerId, long npcId)
+    {
+        if (StillTalks(playerId, npcId)) Execute(playerId, new PlayerCommandRequest(PlayerCommandKind.Interact, Interaction: "person", TargetId: npcId, Verb: Talks.GoodbyeVerb));
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -525,7 +540,7 @@ public sealed partial class PlayerCommandGateway(
             var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, new WorldRngRegistry(world.Seed),
                 new LivingWorld.Simulation.Scheduling.EventScheduler());
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
-                null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
+                null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks, playerId).Session?.SessionId;
         }
         return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }

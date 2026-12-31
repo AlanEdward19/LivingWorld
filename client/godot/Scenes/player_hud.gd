@@ -1793,7 +1793,7 @@ const MOVING_SPEED := 0.05 ## células/s: acima disto o corpo "anda" para o cart
 
 ## Anda a tela já (previsão) e renova o rumo ao motor: na hora se mudou, a cada WALK_SEND se segura, uma vez ao parar.
 func glide(direction: Vector2, delta: float) -> void:
-	if busy.active():
+	if busy.active() and busy.action != "social": # #1450: andar encerra a interação a dois, no motor
 		direction = Vector2.ZERO # #241: ocupado, o corpo não anda (o motor recusaria); não manda passo
 	if speed_now() > int(time_view.get("walkMaxSpeed", 10)) and direction != Vector2.ZERO:
 		direction = Vector2.ZERO # #261: em velocidade alta o corpo só anda por ordem do motor (usar móvel, interagir): volta a 1× para andar
@@ -2308,7 +2308,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 		if _use_poll >= (USE_POLL_S if busy.phase == "walk" else SOCIAL_POLL_S) and not _walk_busy:
 			_use_poll = 0.0
 			sync_pose()
-	if wants_to_walk and _busy_note_clock <= 0.0:
+	if wants_to_walk and _busy_note_clock <= 0.0 and busy.action != "social":
 		_busy_note_clock = 2.5
 		body_sex_now() # #593: "Ocupada" para ela
 		warning.emit(busy.blocked_note())
