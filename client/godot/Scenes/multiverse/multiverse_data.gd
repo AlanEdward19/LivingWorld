@@ -130,7 +130,7 @@ func compare(a: String, b: String, player_id: String = "") -> Dictionary:
 ## Apaga uma linha guardada (só quem criou o mundo), mesmo a marcada para ficar se `pinned`. Vazio = apagou; senão, por que não.
 func remove(id: String, pinned: bool = false) -> String:
 	var response: Dictionary = await api.transport.request("DELETE", "/multiverse/universes/" + id + ("?pinned=true" if pinned else ""))
-	return "" if response.status in [200, 204] else refusal(response)
+	return "" if response.status in [200, 204] else refusal(response, "apagar a linha")
 
 
 ## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
@@ -189,30 +189,30 @@ func cancel(id: String, player_id: String) -> void:
 
 ## #1463: sem frase do servidor, o que houve e o que fazer. O número fica no diário do jogo, para quem o conserta.
 const SILENT := "O mundo não respondeu. Espere um instante e tente de novo."
-const GARBLED := "O jogo não entendeu a resposta do mundo, e nada mudou: você continua aqui. Feche o jogo, abra de novo e tente outra vez."
+const GARBLED := "O jogo não entendeu a resposta do mundo. Feche o jogo, abra de novo e veja onde você está antes de tentar outra vez."
 const GONE := "Esse lugar ou esse dia já não existe. Escolha outro."
 const STRANGER := "O mundo não reconheceu você. Volte ao menu, entre de novo neste mundo e tente outra vez."
-const BROKEN := "O mundo tropeçou ao abrir a passagem, e nada mudou: você continua aqui. Espere um instante e tente de novo."
+const BROKEN := "O mundo tropeçou ao %s. Espere um instante, veja como ficou e tente de novo." ## não promete que nada mudou: daqui não se sabe
 
 
-static func _without_words(response: Dictionary) -> String:
+static func _without_words(response: Dictionary, doing: String) -> String:
 	var status := int(response.get("status", 0))
 	push_warning("Passagem recusada sem frase: %d %s" % [status, response.get("errors", [])])
 	if status in [200, 202]:
 		return GARBLED
 	if status in [401, 403]:
 		return STRANGER
-	return GONE if status == 404 else BROKEN
+	return GONE if status == 404 else BROKEN % doing
 
 
 ## A recusa do servidor em português, sem o nome do campo na frente.
-static func refusal(response: Dictionary) -> String:
+static func refusal(response: Dictionary, doing := "abrir a passagem") -> String:
 	if int(response.get("status", 0)) == 0:
 		return SILENT
 	var body: Variant = response.get("body")
 	var error := String(body.get("error", "")) if body is Dictionary else ""
 	if error == "":
-		return _without_words(response)
+		return _without_words(response, doing)
 	var cut := error.find(": ")
 	while cut > 0 and not " " in error.substr(0, cut): # o nome do campo (e o do tipo de recusa) é para quem lê o contrato
 		error = error.substr(cut + 2)

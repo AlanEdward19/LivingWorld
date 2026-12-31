@@ -303,7 +303,7 @@ func _fill_instant() -> void:
 		for memory in (place.memories as Array).slice(0, 2):
 			Kit.title("Há %s: %s" % [Words.span(int(memory.agoMs), calendar), String(memory.text)], 16, instant_box, Kit.SOFT)
 	if preview.get("diedIn") != null:
-		Kit.title(Words.other_self(traveler, String(preview.diedIn)), 16, instant_box, Kit.GOLD)
+		Kit.title(Words.other_self(traveler, String(preview.diedIn), preview.get("passage") is Dictionary and can_pay(preview.passage) and preview.get("full") == null), 16, instant_box, Kit.GOLD)
 	var passage: Variant = preview.get("passage")
 	if passage is Dictionary:
 		if can_pay(passage) and preview.get("full") == null:

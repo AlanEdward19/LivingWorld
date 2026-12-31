@@ -118,7 +118,11 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
 /// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
-    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last, IReadOnlyList<PortalView> Portals);
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last, IReadOnlyList<PortalView> Portals,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WayHomeView? WayHome = null);
+
+/// <summary>#1463: ele não tem mais com que voltar para casa: a célula onde chegou, e o instante a partir do qual ela se abre quando ele a pisa.</summary>
+public sealed record WayHomeView(int X, int Y, long FromMs);
 
 /// <summary>#1453: um portal aberto que ele vê (ou o que ele mesmo abriu). <c>Mine</c>: foi ele quem o abriu; <c>Used</c>: já o atravessaram, e fecha-se logo.
 /// <c>ToMs</c>: volta no tempo ainda por fazer; nulo = dá para outra linha.</summary>

@@ -16,8 +16,24 @@ const DEAD_THEN_ALIVE := "Quem morreu depois daquele dia está vivo lá. Aqui, c
 
 
 ## Quem volta para casa é o de antes da morte: `line` é onde o outro morreu.
-static func other_self(who: String, line: String) -> String:
-	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida, e pode voltar para casa." % [who, line]
+static func other_self(who: String, line: String, can_go: bool) -> String:
+	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida%s." % [who, line, ", e pode voltar para casa" if can_go else ""]
+
+
+## #1463: onde está a marca de quem não tem mais com que voltar, a partir de onde ele está (em células), e quando ela se abre.
+static func way_home(from: Vector2i, mark: Vector2i, cell_m: float, wait_ms: int, calendar: Dictionary) -> String:
+	var gap := mark - from
+	var meters := roundi(Vector2(gap).length() * cell_m)
+	var where := "bem aqui"
+	if meters > 3:
+		var side: Array[String] = []
+		if absi(gap.y) * 2 > absi(gap.x):
+			side.append("norte" if gap.y < 0 else "sul")
+		if absi(gap.x) * 2 > absi(gap.y):
+			side.append("leste" if gap.x > 0 else "oeste")
+		where = "a %d m daqui, para o %s" % [meters, " e o ".join(side)]
+	var text := "Você não tem mais com que voltar para casa, mas o lugar onde chegou guarda a sua marca: %s. " % where
+	return text + ("Pise nela, e o portal se abre." if wait_ms <= 0 else "Ela se abre daqui a %s, quando você pisar nela." % (span(wait_ms, calendar) if wait_ms >= int(calendar.hours) * 3600000 else plural(ceili(wait_ms / 3600000.0), "hora", "horas")))
 
 
 static func upper(text: String) -> String:

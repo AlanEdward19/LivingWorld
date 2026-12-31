@@ -183,6 +183,19 @@ func test_no_refusal_shows_an_error_number() -> void:
 		var said := Data.refusal({"status": status, "body": null})
 		check(RegEx.create_from_string("\\d").search(said) == null and said.length() > 30, "%d: %s" % [status, said])
 	eq(Data.refusal({"status": 409, "body": {"error": "toMs: longe demais"}}), "Longe demais.", "a frase do servidor continua valendo")
+	check(not "nada mudou" in Data.refusal({"status": 500, "body": null}), "não promete o que não sabe")
+	var erased := Data.refusal({"status": 500, "body": null}, "apagar a linha")
+	check("apagar a linha" in erased and not "passagem" in erased, "fala do que se pediu: %s" % erased)
+
+
+## #1463: quem não tem mais com que voltar lê onde está a marca e quando ela se abre; e só lê que «pode voltar» quem pode.
+func test_the_way_home_is_told_with_place_and_time() -> void:
+	var cal := {"hours": 24, "days": 30, "months": 12}
+	var soon: String = Words.way_home(Vector2i(0, 0), Vector2i(0, -100), 1.0, 2 * 24 * 3600000, cal)
+	check("a 100 m daqui, para o norte" in soon and "2 dias" in soon, soon)
+	var here: String = Words.way_home(Vector2i(5, 5), Vector2i(5, 6), 1.0, 0, cal)
+	check("bem aqui" in here and "Pise nela" in here, here)
+	check(not "voltar para casa" in Words.other_self("Ana", "Vila", false) and "voltar para casa" in Words.other_self("Ana", "Vila", true), "só diz que pode a quem pode")
 
 
 # --- concentrar-se e desistir -----------------------------------------------------------

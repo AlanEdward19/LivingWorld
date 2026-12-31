@@ -115,7 +115,8 @@ public sealed partial class MultiverseService
         int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
-            ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
+            ?? (means is null ? CrossingMeans.IsHome(world, npc, toSeed) ? "Você não tem mais com que voltar. O lugar onde chegou guarda a sua marca: o diário diz onde é e quando ela se abre."
+                    : "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
                 : Lacking(world, npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId), [.. power?.Costs ?? [], .. passage?.Prepare.Costs ?? []])); // o mesmo que o motor soma ao começar
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),

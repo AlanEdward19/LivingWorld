@@ -173,6 +173,39 @@ public class PortalTravelTests
         Assert.Equal(2, host.Service.Universes().Count); // ir e voltar por ele abriu uma linha só
     }
 
+    /// <summary>#1463: sem poder nem objeto, a marca de onde chegou leva para casa, e só depois do tempo dela.</summary>
+    [Fact]
+    public void Who_lost_every_means_goes_home_through_the_place_he_came_by()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var (home, line) = (host.World, host.Library.CurrentId);
+        host.StepInto(me, OpenPortal(host, me));
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        Go(host, 1000 + AfterMs + Step);
+        var past = host.World;
+        var there = PlayerCommands.ControlledBy(past, Player)!;
+        Assert.Null(host.Service.Passages(Player)!.WayHome); // tem com que voltar
+        var had = past.CarrierOf(there.Id)!;
+        past.UpsertExtraordinaryCarrier(had with { PowerIds = [] });
+        var way = host.Service.Passages(Player)!.WayHome!;
+        var spot = new CellCoord(way.X, way.Y);
+        Assert.Contains("a sua marca", host.Service.Preview(null, line, Player).Value!.Passage!.Refusal, StringComparison.Ordinal);
+
+        void Step1() { there.SetFine(null); if (there.Interior is not null) there.ExitBuilding(); there.MoveTo(spot, past.CurrentDate.TotalHours); Portals.Stepped(past, Context(past), there, spot); }
+        Step1();
+        Assert.Null(past.Multiverse!.Portals); // cedo demais
+        host.LiveHours((int)((way.FromMs - past.CurrentDate.TotalMilliseconds) / 3_600_000) + 1);
+        Assert.Same(past, host.World);
+        Step1();
+        var portal = Assert.Single(past.Multiverse.Portals!);
+        Assert.Equal(home.Seed, portal.ToSeed);
+        host.StepInto(there, portal);
+        Go(host, 3000, () => !ReferenceEquals(past, host.World));
+        Assert.Equal((line, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
+        Assert.Null(host.Service.Passages(Player)!.WayHome);
+    }
+
     [Fact]
     public void It_is_saved_with_the_world()
     {
