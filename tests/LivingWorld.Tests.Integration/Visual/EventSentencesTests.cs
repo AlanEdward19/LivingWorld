@@ -126,6 +126,11 @@ public class EventSentencesTests
         var events = Enumerable.Range(1, 5).Select(i => new WorldEvent(Now, WorldEventKind.PlantMatured, $"{i}", i, SourceSystem: FloraLifecycleSystem.SystemName)).ToList();
         var line = Assert.Single(LivingScopeProjector.Build(_world, new VisualScope(VisualScopeKind.World, ""), events).Events, e => e.Kind == WorldEventKind.PlantMatured);
         Assert.Equal(5, line.Told!.Count);
+
+        // chega mais uma, que na ordem do conteúdo vem antes: a linha é a mesma, com a conta nova
+        events.Add(new WorldEvent(Now, WorldEventKind.PlantMatured, "0", 6, SourceSystem: FloraLifecycleSystem.SystemName));
+        var grown = Assert.Single(LivingScopeProjector.Build(_world, new VisualScope(VisualScopeKind.World, ""), events).Events, e => e.Kind == WorldEventKind.PlantMatured);
+        Assert.Equal((line.EventId, 6), (grown.EventId, grown.Told!.Count));
     }
 
     [Fact]

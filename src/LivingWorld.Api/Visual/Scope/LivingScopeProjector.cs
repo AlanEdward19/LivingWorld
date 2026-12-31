@@ -390,7 +390,7 @@ public static class LivingScopeProjector
             .Concat(founding)
             // #1465: dois nascimentos na mesma hora são dois; a miudeza igual da mesma hora segue numa linha só, agora com a conta
             .GroupBy(evt => (evt.Tick, evt.Kind, evt.Label, Own: evt.Told is { Small: false } && evt.EventId > 0 ? evt.EventId : 0, evt.Told!.Group))
-            .Select(same => same.Skip(1).Any() && same.First() is { EventId: > 0, Told: { } told } first ? first with { Told = told with { Count = same.Count() } } : same.First())
+            .Select(same => same.Skip(1).Any() && same.MinBy(evt => evt.EventId) is { EventId: > 0, Told: { } told } first ? first with { Told = told with { Count = same.Count() } } : same.First()) // o menor número não muda quando chega mais um: o cliente troca a linha, não soma outra
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind)
             .ToList();
     }
