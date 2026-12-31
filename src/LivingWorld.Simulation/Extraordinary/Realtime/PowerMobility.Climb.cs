@@ -105,7 +105,7 @@ public static partial class PowerMobility
         var air = new PowerAir(powerId, PowerAir.Climb, now, now + ClimbMs(Math.Abs(to - fromM), climb.Mps), Cm(fromM), Cm(to))
         {
             ClimbMps = climb.Mps,
-            EnergyPerSecond = to > 0 ? climb.EnergyPerSecond : 0,
+            EnergyPerSecond = to > 0 ? PowerMastery.InAir(world, npc.Id, powerId, climb.EnergyPerSecond) : 0,
             AnchorBuilding = building.Id.Value,
         };
         if (wantedM < top || roof is not { } cell) return air;

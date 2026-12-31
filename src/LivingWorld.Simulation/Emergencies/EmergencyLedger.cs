@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Emergencies;
 

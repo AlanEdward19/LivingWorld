@@ -1,5 +1,4 @@
 using System.Text;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 
 namespace LivingWorld.Api.Visual.Layers;

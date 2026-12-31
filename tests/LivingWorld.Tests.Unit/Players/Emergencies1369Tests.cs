@@ -7,7 +7,6 @@ using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerClimbTests;

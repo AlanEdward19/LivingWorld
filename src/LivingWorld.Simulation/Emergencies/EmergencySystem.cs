@@ -1,12 +1,8 @@
-using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Emergencies;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Economy;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Emergencies;

@@ -1,9 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Visual.Layers;
 using LivingWorld.Api.Visual.Scope;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Geography;

@@ -197,6 +197,7 @@ func refit(a) -> void:
 		_hem_r = waist + (0.07 if female else 0.05)
 		_hem_waist = waist
 		_hem.mesh = NpcMesh.skirt(_hem_len, 0.07 if female else 0.05, waist)
+		_hem_open = 0
 		_hem.scale = Vector3(a._torso_base.x, 1.0, a._torso_base.z) # o porte (largura do tronco) alarga a saia junto
 		_hem_free = _hem.scale
 	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
@@ -341,7 +342,10 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 
 ## O recipiente vai com o tronco e a mão quando o rig está ligado; sem ele, pende do braço.
 func _attach_props(a, to_hands: bool) -> void:
-	if a._held != null and not a.load_shape.is_empty(): # #47: a peça nas costas ou puxada não vai na mão
+	if a._load != null: # #1273: a carga à frente do corpo; o recipiente vai nele
+		if not to_hands:
+			a._load.transform = Transform3D(a._load.get_meta("turn"), a.LOAD_AT)
+	elif a._held != null and not a.load_shape.is_empty(): # #47: a peça nas costas ou puxada não vai na mão
 		_move(a._held, a._body if to_hands else a._arms[0], Vector3.ZERO if to_hands else Vector3(0, -0.4, 0.06) + a._held.get_meta("grip", Vector3.ZERO))
 
 
@@ -613,6 +617,7 @@ func finalize(a, lying: bool) -> void:
 	if not lying and a.has_use_boxes: # antes da saia: ela assenta já com o tronco inclinado
 		_reach_lean(a)
 	if _hem.visible: # sem saia (a calça) nada a assentar
+		_open_hem(a, 0.0 if lying else _stride * gait)
 		_drape_hem(a, lying, flat)
 	_finalize_arms(a)
 	if Holding.needed(a, self): # de mãos vazias, nada a fazer
@@ -653,6 +658,21 @@ func finalize(a, lying: bool) -> void:
 		_ankles[i].basis = (sol.basis * knee).inverse() * Basis(Vector3.RIGHT, foot_pitch)
 
 
+## #1213: andando, a roda da saia abre para a frente e para trás com o tamanho da passada, em degraus: a coxa e o joelho da frente ficam dentro
+## dela. Muda quando a passada muda, não a cada fase do passo; parado, nada. As malhas são de todos (`NpcMesh.skirt`).
+const HEM_STEP := 0.1
+var _hem_open := 0 ## o degrau de agora (0 = a roda de quem está parado)
+func _open_hem(a, reach: float) -> void:
+	var need := 0.44 * minf(reach / 0.2, 1.0) + 6.6 * maxf(reach - 0.28, 0.0) ** 2 # medido: o joelho vai à frente mais que a passada
+	var step := clampi(ceili(need / HEM_STEP), 0, 12)
+	if step > 0 and a.driven and not a.near_pieces.is_empty(): # junto do móvel a passada já encurta (`foot_room`): a roda não entra nele
+		var room: float = minf(a.foot_room(-_leg_x), a.foot_room(_leg_x)) + a.TOE
+		step = clampi(floori((room / (0.8 * _hem_r) - 1.0) / HEM_STEP), 0, step) if room < INF else step
+	if step != _hem_open:
+		_hem_open = step
+		_hem.mesh = NpcMesh.skirt(_hem_len, _hem_r - _hem_waist, _hem_waist, 1.0 + step * HEM_STEP)
+
+
 ## #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo
 ## (o ponto mais baixo da barra com o tronco inclinado: a roda da frente desce quando o corpo se curva).
 func _drape_hem(a, lying: bool, flat: bool) -> void:
@@ -660,7 +680,7 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 		# a barra solta cabe acima do chão (a roda inclinada com o tronco não desce até ele): fica solta, sem conta nem escrita no nó
 		var byy: float = a._body.transform.basis.y.y
 		var tb: Vector3 = a._torso_base
-		if a._body.position.y + byy * (_waist_y - _hem_len) - _hem_r * maxf(tb.x, 0.8 * tb.z) * sqrt(maxf(0.0, 1.0 - byy * byy)) >= 0.02:
+		if a._body.position.y + byy * (_waist_y - _hem_len) - _hem_r * maxf(tb.x, 0.8 * tb.z * (1.0 + _hem_open * HEM_STEP)) * sqrt(maxf(0.0, 1.0 - byy * byy)) >= 0.02:
 			var free := Vector3(tb.x, 1.0, tb.z)
 			if _hem_free != free:
 				_hem.scale = free
@@ -677,7 +697,7 @@ func _drape_hem(a, lying: bool, flat: bool) -> void:
 	if not lying or not is_nan(drape_floor):
 		var b: Basis = a._body.transform.basis
 		var tx: float = b.x.y * now.x
-		var tz: float = 0.8 * b.z.y * now.z
+		var tz: float = 0.8 * b.z.y * now.z * (1.0 + _hem_open * HEM_STEP)
 		var ring: float = _hem_r * sqrt(tx * tx + tz * tz)
 		var support: float = drape_floor if not is_nan(drape_floor) else floor_lift
 		if is_nan(drape_floor) and not lying and not flat: # o chão medido sob a roda da barra (o degrau à frente): a barra sobe com ele

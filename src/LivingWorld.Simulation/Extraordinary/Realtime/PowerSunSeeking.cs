@@ -24,6 +24,7 @@ internal static class PowerSunSeeking
     /// <summary>Aonde o sol (ou o abrigo dele) o leva agora; nulo = não é por isso que ele sai ou fica.</summary>
     internal static CellCoord? Spot(WorldState world, Npc npc)
     {
+        if (PowerSickness.Away(world, npc) is { } away) return away; // #1323: antes do sol, longe do que faz mal
         if (npc.ControllerId is not null || !world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier
             || PowerEnergy.DescriptorOf(world, carrier) is not { Sun: { } sun }) return null;
         long now = world.CurrentDate.TotalMilliseconds, hour = now - now % WorldMillis.PerHour;

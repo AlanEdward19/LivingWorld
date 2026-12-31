@@ -120,6 +120,10 @@ public sealed record NotableVisualEvent(long Tick, WorldEventKind Kind, string L
 
     /// <summary>AD-170: id do evento no log do motor (0 = evento sem id, como a fundação derivada da cidade).</summary>
     public long EventId { get; init; }
+
+    /// <summary>#1465: a frase com quem, o quê e onde, o assunto e o peso. Opcional: quem não a lê segue com <see cref="Label"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Api.Visual.Events.EventTold? Told { get; init; }
 }
 
 public sealed record LivingScopeState(

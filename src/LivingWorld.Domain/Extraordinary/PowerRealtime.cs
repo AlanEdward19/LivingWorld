@@ -112,8 +112,11 @@ public sealed record PowerRuntime
     /// <summary>Quanto dele entra (ou, negativo, sai) por hora.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double SunPerHour { get; set; }
 
-    /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
+    /// <summary>A prática do corpo inteiro em milésimos de ponto (0 a 100 000): faz crescer a reserva e abre formas. O nível de cada poder está em <see cref="Paths"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
+
+    /// <summary>#1444: o que a pessoa viveu com cada poder, em ordem de poder; o que falta aqui já vivia com ela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerPath>? Paths { get; init; }
 
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }

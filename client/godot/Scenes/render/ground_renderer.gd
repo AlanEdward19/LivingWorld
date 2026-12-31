@@ -37,6 +37,7 @@ var under_water := Callable() ## #611: (célula) -> bool, o leito desenhado (`Te
 var reserved: Dictionary = {} ## célula -> rua do traçado reservado sem uso (só a planta mostra, como traço)
 var road_pieces := 0 ## testável: quantas peças a malha de ruas tem
 var lot_pieces := 0
+var steady := false ## #1466: tempo corrido: a rua não segue a lama e a neve de cada dia
 var heat := false ## mapa de calor do pisoteio
 var top_wear := 0 ## o mais pisado do escopo (escala do mapa de calor)
 var anims: Dictionary = {} ## célula -> {t, w0, c0, road (só de quem some), leaving}
@@ -310,7 +311,7 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 		return
 	var jitter := float(style.jitter)
 	var shade := 0.93 + Scenery.cell_hash(cell, 5) * 0.12
-	var ground := "" if heat else WeatherLook.road_ground(style.road)
+	var ground := "" if heat or steady else WeatherLook.road_ground(style.road)
 	var color: Color = _season(Color(style.color) * shade, true) if ground == "" \
 		else WeatherLook.ground_tint(Color(style.color) * shade, ground, float(style.road.get("snow_cm", 0.0)))
 	color.a = 1.0

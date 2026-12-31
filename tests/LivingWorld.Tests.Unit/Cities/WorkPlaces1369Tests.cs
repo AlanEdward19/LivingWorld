@@ -1,6 +1,4 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
@@ -9,7 +7,6 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Snapshot;
-using LivingWorld.Tests.Unit.Sandbox;
 
 namespace LivingWorld.Tests.Unit.Cities;
 

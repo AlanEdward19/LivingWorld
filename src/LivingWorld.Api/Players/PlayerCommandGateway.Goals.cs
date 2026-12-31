@@ -70,6 +70,7 @@ public sealed partial class PlayerCommandGateway
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
+            if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMasteryView.For(world, npc) is { } power) result["power"] = power; // #1444: o nível no poder, o que falta e como treinar
             return new PlayerReply(StatusCodes.Status200OK, result, null);
         }
     }
@@ -85,6 +86,20 @@ public sealed partial class PlayerCommandGateway
             return new PlayerReply(StatusCodes.Status200OK, PossessorLore.RulesFor(world, npc) is null // #209: só onde a regra vale a resposta diz por que nome chamar a pessoa
                 ? new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }
                 : (object)new { playerId, npcId, name = PossessorLore.NameFor(world, npc, other), choices = DialogueOffers.For(world, npc, other) }, null);
+        }
+    }
+
+    /// <summary>#1465: o diário com as notícias do personagem (<c>?news=true</c>): o mesmo de sempre mais <c>news</c>, o que ele viu ou lhe contaram, na versão dele.</summary>
+    public PlayerReply DiaryWithNews(string playerId)
+    {
+        lock (library.Gate)
+        {
+            var reply = Diary(playerId);
+            if (!reply.Ok) return reply;
+            var world = host.Current;
+            var fields = System.Text.Json.JsonSerializer.SerializeToElement(reply.Body).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+            fields["news"] = PlayerNews.Of(world, PlayerCommands.ControlledBy(world, playerId)!, Names?.For(world) ?? Visual.Observable.PresentationNames.None);
+            return reply with { Body = fields };
         }
     }
 

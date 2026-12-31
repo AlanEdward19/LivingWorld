@@ -16,9 +16,7 @@ using LivingWorld.Api.Treasury;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.Watchlist;
 using LivingWorld.Api.World;
-using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
@@ -43,49 +41,18 @@ builder.Services.ConfigureHttpJsonOptions(o => LivingWorld.Api.Realtime.WireMill
 // Testes continuam isolados em memória quando não configuram conexão. O app iniciado por
 // run.cmd injeta um SQLite em disco, portanto o último mundo sobrevive ao restart da API.
 var worldConnectionString = builder.Configuration.GetConnectionString("World") ?? "Data Source=:memory:";
+// Host canônico compartilhado: o mundo mais recente de um IWorldRepository real; sem nenhum (primeiro start), o cenário default já gravado.
 // #326 (ADR-0061): cada contexto abre a sua conexão (WAL no arquivo); nunca uma SqliteConnection dividida entre requisições.
-var worldDatabase = WorldDatabase.Open(worldConnectionString);
-var worldDbOptions = worldDatabase.Options;
-using (var migrationContext = new WorldDbContext(worldDbOptions))
-    migrationContext.Database.Migrate();
-
-// Host canônico compartilhado — resolve o mundo efêmero recriado a cada start carregando o
-// snapshot mais recente de um IWorldRepository real; sem snapshot salvo ainda (primeiro
-// start), cria o cenário default e já persiste, para o host nunca ficar sem lastro no
-// repositório. `historyRules: HistoryRules.Default` liga a separação Crença/Verdade que GET
-// /narratives/reports precisa para calcular confiança.
-var worldRepositoryContext = new WorldDbContext(worldDbOptions); // vive até o host parar (#351: descartado pelo WorldShutdown)
-var worldRepository = new SqliteWorldRepository(worldRepositoryContext);
-// Arquivo frio (ColdTierArchive) só persiste em disco quando o banco também é um arquivo real —
-// ":memory:" (default de teste/dev) não ganha cold tier, mesmo comportamento de antes desta
-// mudança; arquivo real (run.cmd) deriva o caminho do cold tier do mesmo arquivo do banco.
-var worldDataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(worldConnectionString).DataSource;
-var worldColdTier = worldDataSource is (":memory:" or "") ? null : new ColdTierPersistence(worldDataSource + ".coldtier");
-var worldRunner = new PersistentWorldRunner(worldRepository, BranchId.Root, snapshotIntervalTicks: 24, worldColdTier);
+// #1437: um arquivo que não abre não impede a API de ligar (HostStore, SavedWorldLibrary.Initialize).
 var worldSink = new BufferingWorldEventSink();
+var worldStore = HostStore.Open(worldConnectionString, worldSink);
+var worldDatabase = worldStore.Database;
+var worldDataSource = worldStore.DataSource;
 
 // Sessões e crônicas vivem em memória, mas a instância consultada pelos endpoints precisa ser
 // a mesma dirigida pelo relógio para eventos agendados e publicações ficarem observáveis.
 var sessions = new ConversationSessionStore();
 var chronicles = new ChronicleGenerationSystem();
-var world = worldRunner.LoadLatest();
-if (world is null)
-{
-    // 20, não `DefaultInitialPopulation` (100, usado pelos testes) — no mapa 10x10 padrão do
-    // bootstrap, 100 residentes todos materializados excede o footprint de cidade compacto
-    // (CityBoundsResolver trava em metade do mapa = 5x5 = 25 células aqui), empilhando várias
-    // famílias na mesma célula (LIVE-POLISH). 20 casa com o preset "Pequeno" do World Creator
-    // pro mesmo tamanho de mapa.
-    (world, _) = ScenarioRunner.Create(seed: 1, initialPopulation: 20, historyRules: HistoryRules.Default);
-    world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(null)); // #1383: como todo mundo novo
-
-    // Bugfix real (usuário, 2026-08-15): o comentário acima sempre disse "já persiste", mas
-    // nada chamava Snapshot aqui — só `PersistentWorldRunner.Run` salva, e só a cada 24 ticks
-    // (`snapshotIntervalTicks`). Um mundo recém-criado, reiniciado antes do tick 24 (ou nunca
-    // tickado, TICK_LOOP_ENABLED=false), perdia o "canônico compartilhado" que este host promete —
-    // reiniciar sorteava outro mundo do zero. Salva o snapshot inicial imediatamente.
-    worldRunner.Snapshot(world, worldSink);
-}
 
 var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
     builder.Configuration["WorldsDirectory"] ?? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "worlds");
@@ -93,7 +60,8 @@ var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
 var packLibrary = new LivingWorld.Api.Packs.PackLibrary(builder.Configuration["PacksDirectory"]
     ?? (worldDataSource is (":memory:" or "") ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "packs")));
 var savedWorlds = new SavedWorldLibrary(worldsDirectory, worldSink);
-world = savedWorlds.Initialize(world, worldRepository);
+savedWorlds.ReportLoose(worldStore.Problems);
+var world = savedWorlds.Initialize(worldStore.World, worldStore.Refused ? null : worldStore.Repository);
 
 // Snapshot extraordinário ligado precisa reconstruir o mesmo registro seletivo; o relógio
 // não pode ser composto antes de sabermos qual mundo persistido foi carregado.
@@ -159,6 +127,9 @@ builder.Services.AddSingleton(chronicles);
 // motivo documentado em WorldHost/Program.cs:71-74).
 builder.Services.AddSingleton<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-170: nomes do período, uma vez por período
 builder.Services.AddSingleton<TickLoopService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("Advance").Get<LivingWorld.Api.Advance.AdvanceOptions>() ?? new LivingWorld.Api.Advance.AdvanceOptions()); // #1466
+builder.Services.AddSingleton<LivingWorld.Api.Advance.AdvanceService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("LongRun").Get<LongRunOptions>() ?? new LongRunOptions()); // #1466
 // Heartbeat das fontes de observação no relógio do sistema; o teste troca por um relógio manual (sem espera de parede).
 builder.Services.AddSingleton(sp => new ObservationHeartbeat(
     TimeProvider.System, TimeSpan.FromSeconds(sp.GetRequiredService<IConfiguration>().GetValue("Observation:HeartbeatTimeoutSeconds", 30))));
@@ -188,12 +159,14 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
     }
     finally
     {
-        worldRepositoryContext.Dispose();
+        worldStore.Context.Dispose();
         worldDatabase.Dispose();
     }
 }, sp.GetRequiredService<ILogger<WorldShutdown>>()));
 
 var app = builder.Build();
+savedWorlds.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<SavedWorldLibrary>();
+foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)
@@ -370,6 +343,7 @@ app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
+LivingWorld.Api.Advance.AdvanceEndpoints.MapAdvanceEndpoints(app, app.Services.GetRequiredService<LivingWorld.Api.Advance.AdvanceService>(), worldHost, playerTokens, playerPolicy); // #1466
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
 app.MapAuthoringEndpoints(playerGateway.Catalog);
 app.MapWatchlistEndpoints(worldHost);

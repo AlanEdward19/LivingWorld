@@ -10,6 +10,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const FurnitureThumb := preload("res://Scenes/furniture_thumb.gd")
+const BuildStudio := preload("res://Scenes/home_build/build_studio.gd") ## #1365: busca, janela, cômodo, telhado, andares, desfazer e a conta
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal opened()
@@ -69,6 +70,7 @@ var overlay: Node3D
 var last_note := ""
 var mouse_follow := true ## o fantasma segue o mouse (os passos de captura o desligam e mandam a célula)
 
+var studio := BuildStudio.new(self)
 var _top: PanelContainer
 var _side: PanelContainer
 var _rooms_panel: PanelContainer
@@ -149,6 +151,7 @@ func _build_ui() -> void:
 		_tabs_row.add_child(button)
 		_tab_buttons[key] = button
 	top_row.add_child(_tabs_row)
+	studio.add_top(top_row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(spacer)
@@ -172,6 +175,7 @@ func _build_ui() -> void:
 	var side_box := VBoxContainer.new()
 	side_box.add_theme_constant_override("separation", 6)
 	_side.add_child(side_box)
+	studio.add_search(side_box)
 	_category_row = HFlowContainer.new()
 	side_box.add_child(_category_row)
 	var scroll := ScrollContainer.new()
@@ -253,6 +257,19 @@ func open() -> bool:
 	return true
 
 
+## #1365: mostra e edita outro andar da casa.
+func go_to_floor(level: int) -> void:
+	floor_level = clampi(level, 0, maxi(0, int(home.get("floors", 1)) - 1))
+	if stage != null and stage.has_method("set_floor"):
+		stage.set_floor(floor_level)
+	verdict = {}
+	verdict_for = ""
+	hover = NO_CELL
+	_raise_camera()
+	_rebuild_overlay()
+	_rebuild()
+
+
 func close() -> void:
 	if not is_open:
 		return
@@ -317,6 +334,7 @@ func after_redraw() -> void:
 		return
 	_prepare()
 	if stage != null and stage.interior_view != null:
+		floor_level = stage.interior_view.current_floor # #1365: o andar tirado leva a vista para o de baixo
 		stage.interior_view.wall_mode = stage.interior_view.WALLS_DOWN
 		stage.interior_view._last_fade_at = Vector3(INF, INF, INF)
 		_raise_camera()
@@ -425,7 +443,7 @@ func use_tool(tool_name: String) -> void:
 				if String(paint.kind) == kind and float(paint.get("price", 0)) > 0 and paint_id == "":
 					paint_id = String(paint.id)
 	_update_ghost()
-	_hint.text = String(TOOL_HINT.get(tool_name, ""))
+	_hint.text = String(TOOL_HINT.get(tool_name, BuildStudio.HINTS.get(tool_name, "")))
 	_rebuild()
 	_update_extend_hints()
 
@@ -521,6 +539,7 @@ func _rebuild() -> void:
 	_cards_generation += 1 # #536: cartões ainda entrando do redesenho anterior param aqui
 	_keep_focus()
 	_money.text = "Dinheiro: %d" % int(home.get("wallet", 0))
+	studio.refresh()
 	for child in _category_row.get_children():
 		child.queue_free()
 	for child in _list.get_children():
@@ -532,6 +551,7 @@ func _rebuild() -> void:
 		_add_category("", "Tudo")
 		for entry in home.get("categories", []):
 			_add_category(String(entry.id), String(entry.name))
+		studio.add_filter(_category_row)
 		if _text(home.get("shopNote")) != "":
 			_list.add_child(_label(_text(home.get("shopNote")), 14, Color("e8a090")))
 		var coming := false
@@ -541,7 +561,10 @@ func _rebuild() -> void:
 					_list.add_child(_label("Seus pedidos (pagos, ainda não estão em casa)", 15, Color("f2d36b")))
 					coming = true
 				_list.add_child(_parcel_row(data))
-		_add_cards(home.get("items", []).filter(func(item): return category == "" or String(item.category) == category), _cards_generation)
+		var shown: Array = home.get("items", []).filter(studio.shows)
+		if shown.is_empty():
+			_list.add_child(_label("Nada na loja com essa busca." if studio.query != "" else "Nada na loja nesta categoria.", 14))
+		_add_cards(shown, _cards_generation)
 	elif tab == "mine":
 		var depot := parcels().filter(func(p): return String(p.where) == "depot")
 		if not depot.is_empty():
@@ -655,6 +678,7 @@ func _card(item: Dictionary) -> Control:
 		heft_label.name = "heft"
 		column.add_child(heft_label)
 	if selected_now:
+		studio.preview(item, column)
 		var buy := Button.new()
 		buy.name = "buy_button"
 		buy.text = "Comprar por %d" % price
@@ -812,6 +836,7 @@ func _build_tools() -> void:
 		if tool_name == tool and tool_name == "extend":
 			_list.add_child(_annex_size())
 			_list.add_child(_extend_legend())
+	studio.add_tools(_list)
 
 
 ## #274: os lados da casa para ampliar, como o motor diz (`build.extend`): "Oeste: dá para ampliar (4 células)" ou "Sul: a rua está aí". O cliente não adivinha: o que não vem, não aparece.
@@ -930,7 +955,7 @@ func _rebuild_rooms() -> void:
 		var color := room_color(beauty, expected)
 		var line := _label("%s · %s%s" % [_text(room.get("kind")).capitalize(), beauty_text(beauty), (" (esperado %s)" % NumText.signed(expected)) if expected != 0.0 else ""], 14, color)
 		_rooms_box.add_child(line)
-	_rooms_panel.visible = any
+	_rooms_panel.visible = studio.add_account(_rooms_box) or any
 
 
 func _show_verdict() -> void:
@@ -1014,7 +1039,7 @@ func current_verb() -> String:
 				return "extend:%d:%d" % [hover.x, hover.y] if annex_w == 1 and annex_h == 1 else "extend:%d:%d:%d:%d" % [hover.x, hover.y, annex_w, annex_h]
 			"paint_floor", "paint_wall":
 				return "" if paint_id == "" else "paint:%s:%d:%d:%d:%s" % ["floor" if tool == "paint_floor" else "wall", floor_level, hover.x, hover.y, paint_id]
-		return ""
+		return studio.verb()
 	if moving >= 0:
 		return "move:%d:%d:%d:%d:%d" % [moving, floor_level, hover.x, hover.y, facing]
 	if placing >= 0:
@@ -1065,6 +1090,7 @@ func command(verb: String) -> bool:
 	if response.body is Dictionary:
 		note = String(response.body.get("note", ""))
 	last_note = note
+	studio.note(verb)
 	acted.emit(note)
 	verdict = {}
 	verdict_for = ""
@@ -1118,7 +1144,15 @@ func over_panel(position: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
+	if studio.typing(): # #1365: quem escreve na busca não gira nem fecha nada; Esc ou um clique na casa solta o campo
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE or event is InputEventMouseButton and event.pressed and not over_panel(event.position):
+			studio.search.release_focus()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if studio.key(event):
+			get_viewport().set_input_as_handled()
+			return
 		if PlayPrefs.is_key(event, "buy"): # #574: a tecla que abriu (a das Opções) fecha
 			close()
 			get_viewport().set_input_as_handled()
@@ -1213,7 +1247,7 @@ func _aim(delta: float) -> Vector2:
 		_pad_mark.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_pad_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_pad_mark)
-	_pad_mark.position = _pad_at - _pad_mark.size / 2.0
+	_pad_mark.global_position = _pad_at - _pad_mark.size / 2.0
 	return _pad_at
 
 
@@ -1364,6 +1398,11 @@ func _update_marks() -> void:
 			var span := Vector2i(annex_w, annex_h) if tool == "extend" else Vector2i(1, 1) # #272: o anexo inteiro, a partir da célula
 			box.size = Vector3(float(span.x), 0.05, float(span.y))
 			_mark.position = Grid.flat(origin + hover, base + 0.04) + Vector3(float(span.x - 1), 0.0, float(span.y - 1)) * Grid.CELL * 0.5
+			_mark.visible = true
+		elif not studio.mark().is_empty(): # #1365
+			var target: Dictionary = studio.mark()
+			box.size = target.size
+			_mark.position = Vector3((origin.x + target.at.x) * Grid.CELL, base + target.up, (origin.y + target.at.y) * Grid.CELL)
 			_mark.visible = true
 	elif tab != "build" and (placing >= 0 or moving >= 0) and hover != NO_CELL:
 		_mark.material_override = _tint(Color(_verdict_color(), 0.28))

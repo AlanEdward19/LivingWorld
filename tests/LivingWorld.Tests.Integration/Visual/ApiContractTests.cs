@@ -25,8 +25,10 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.NpcObservable Npc = new(
             "Ana", "Female",
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
-            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
+            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo", InHands: true)], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
+        public static readonly LivingWorld.Api.Visual.Events.EventTold Told = new("Ana e Beto se casaram em Alfa", "familia", 80, "Marriage", "{n} casais se casaram")
+        { Small = true, Count = 3, People = new([1L, 2L]), Source = "Você viu" }; // #1465
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
         { WellId = 13 };
@@ -181,9 +183,9 @@ public class ApiContractTests
 
     /// <summary>AD-172: forma de um snapshot = a resposta canônica + cada snapshot de um mundo rodando + um <c>livingState</c> com
     /// todo registro preenchido (lista que o mundo não encheu ainda fica com a forma do elemento).</summary>
-    private static JsonNode RunningShape(string canonical, IReadOnlyList<JsonNode> running)
+    private static JsonNode RunningShape(string canonical, JsonNode running)
     {
-        var shape = ContractShapes.Merge(ContractShapes.Of(JsonNode.Parse(canonical)), RunningWorldSamples.ShapeOf(running));
+        var shape = ContractShapes.Merge(ContractShapes.Of(JsonNode.Parse(canonical)), running);
         var city = new LivingWorld.Domain.Shared.CityId(Guid.Parse("11111111-1111-1111-1111-111111111111"));
         var cell = new LivingWorld.Domain.Geography.CellCoord(2, 3);
         var filled = LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
@@ -204,7 +206,7 @@ public class ApiContractTests
             Processes = [new LivingWorld.Api.Visual.Scope.ProcessVisual(1, "rest", 1, 0.5, "sleep-bed", 1, 3, cell, [cell], "brilho")
                 { ResourceId = 1, ResourceName = "trigo" }],
             Events = [new LivingWorld.Api.Visual.Scope.NotableVisualEvent(4, LivingWorld.Domain.History.WorldEventKind.Marriage, "Casamento", cell)
-                { Involved = ObservableSample.Involved, EventId = 12 }],
+                { Involved = ObservableSample.Involved, EventId = 12, Told = ObservableSample.Told }],
             BuildingStates = [ObservableSample.BuildingState],
             Crops = [ObservableSample.Crop],
             Animals = [ObservableSample.Animal],
@@ -249,6 +251,8 @@ public class ApiContractTests
     [InlineData("action-catalog", "/visual/catalog/actions")]
     [InlineData("world-subscribe", "/visual/subscribe?scope=World&mode=Spectator")]
     [InlineData("simulation-status", "/simulation/status")]
+    [InlineData("advance", "/simulation/advance")] // #1466: sem avanço nenhum; a tela trata o que falta
+    [InlineData("advance-options", "/simulation/advance/options")]
     [InlineData("world-calendar", "/world/calendar")]
     [InlineData("world-trees", "/world/trees")] // #243: as árvores cortadas (esparso: só as tocadas)
     [InlineData("world-info", "/world/info")]
@@ -264,7 +268,7 @@ public class ApiContractTests
 
         var shape = ShapeOf(JsonNode.Parse(await response.Content.ReadAsStringAsync()));
         if (name == "world-subscribe")
-            shape = RunningShape(await response.Content.ReadAsStringAsync(), RunningWorldSamples.ForRecording.WorldSnapshots);
+            shape = RunningShape(await response.Content.ReadAsStringAsync(), RunningWorldSamples.ForRecording.WorldShape);
         if (name == "simulation-status")
         {
             // Quem pausou, por quê, desde quando e até quando só existem com o mundo pausado por admin (ADR-0027).
@@ -282,6 +286,13 @@ public class ApiContractTests
             Optional(shape!, "speeds", new JsonArray { "number" });
             Optional(shape!, "speed", "number");
             Optional(shape!, "skipHoursPerSecond", "number");
+            // #1466: os ritmos longos (sem horas por segundo no «Máximo») e a velocidade conseguida, nula com o mundo parado
+            var pace = new JsonObject { ["rung"] = "number", ["label"] = "string" };
+            Optional(pace, "hoursPerSecond", "number");
+            if (shape!["longPaces"]?[0] is JsonObject observed) Optional(observed, "hoursPerSecond", "number");
+            Optional(shape!, "longPaces", new JsonArray { pace });
+            Optional(shape!, "achievedHoursPerSecond", "number");
+            Optional(shape!, "advance", "string"); // #1466: a fase do «avançar até»; só com um em curso
             Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
@@ -291,6 +302,11 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "saved-worlds") // #1437: só no mundo que não abre
+        {
+            Optional(shape![0]!, "unopenable", "string");
+            Optional(shape![0]!, "unopenableCause", "string");
+        }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
@@ -298,6 +314,8 @@ public class ApiContractTests
             shape![0]!["requires"] = new JsonArray("string");
             shape[0]!["replaces"] = new JsonArray("string");
             Optional(shape[0]!, "error", "string");
+            shape[0]!.AsObject().Remove("texts");
+            Optional(shape[0]!, "texts", "object"); // #1373: idioma → texto em português → tradução; opcional: servidor anterior não o traz
         }
         if (name == "extraordinary-primitives")
         {
@@ -468,7 +486,7 @@ public class ApiContractTests
         var city = JsonNode.Parse(cityText)!;
         var buildings = city["payload"]!["buildings"]!.AsArray();
         Assert.NotEmpty(buildings);
-        AssertMatchesContract("shape.city-subscribe.json", RunningShape(cityText, RunningWorldSamples.ForRecording.CitySnapshots));
+        AssertMatchesContract("shape.city-subscribe.json", RunningShape(cityText, RunningWorldSamples.ForRecording.CityShape));
         foreach (var marker in buildings)
         {
             Assert.True(marker!["floors"]!.GetValue<int>() >= 1);
@@ -516,7 +534,7 @@ public class ApiContractTests
             [1L],
             [new LivingWorld.Api.Visual.Scope.IndicatorUpdate("population", 10)],
             [new LivingWorld.Api.Visual.Scope.NotableVisualEvent(4, LivingWorld.Domain.History.WorldEventKind.Marriage, "Casamento", cell)
-                { Involved = ObservableSample.Involved, EventId = 12 }])
+                { Involved = ObservableSample.Involved, EventId = 12, Told = ObservableSample.Told }])
         {
             BuildingStateUpserts = [ObservableSample.BuildingState],
             BuildingStateRemoved = [7L],
@@ -554,7 +572,7 @@ public class ApiContractTests
         var minimal = ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(
             new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, MinimalSample.Delta(4)))));
         AssertMatchesContract("shape.visual-delta.json", ContractShapes.Merge(ContractShapes.Merge(sample, minimal),
-            RunningWorldSamples.ShapeOf(RunningWorldSamples.ForRecording.Deltas)));
+            RunningWorldSamples.ForRecording.DeltaShape));
         AssertMatchesContract("shape.interior-delta.json", ShapeOf(JsonNode.Parse(JsonSerializer.Serialize(interior, options))));
     }
 
@@ -679,6 +697,13 @@ public class ApiContractTests
                 {
                     obj["fellMs?"] = "number";
                     var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
+                    obj.Clear();
+                    foreach (var (key, value) in ordered) obj[key] = value;
+                }
+                // #1465: na frase do acontecimento, quantos, quem e como se soube só vêm quando existem (a amostra tem os três)
+                if (obj.ContainsKey("many") && obj.ContainsKey("topic"))
+                {
+                    var ordered = obj.Select(p => (Key: p.Key is "count" or "people" or "source" ? p.Key + "?" : p.Key, p.Value)).OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
                     obj.Clear();
                     foreach (var (key, value) in ordered) obj[key] = value;
                 }

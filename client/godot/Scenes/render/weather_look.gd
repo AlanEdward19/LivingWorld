@@ -106,6 +106,8 @@ static func cloud_cover(weather: Dictionary) -> float:
 	var fall := falling(weather)
 	if fall.kind != "":
 		return lerpf(0.72, 0.95, float(fall.ratio))
+	if weather.has("cloud"): # #1250: sem chuva, o céu é o que o motor sorteou: o mesmo que pesa em quem vive do sol
+		return lerpf(0.12, 0.8, float(weather.cloud))
 	return 0.22 if bool(weather.get("drought", false)) or bool(weather.get("heat_wave", false)) else 0.38
 
 

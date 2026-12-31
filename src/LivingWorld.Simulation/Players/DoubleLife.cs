@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
