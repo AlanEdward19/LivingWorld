@@ -1,17 +1,16 @@
 using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Population.Body;
 using Xunit.Abstractions;
 

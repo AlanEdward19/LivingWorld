@@ -59,23 +59,23 @@ public static class GuestLodging
         Room? best = null;
         long bestDistance = long.MaxValue;
         if (world.CityCatalog.HasNightlyLodging) foreach (var building in world.Buildings)
-        {
-            if (building.Position is not { } position || !recipes.TryGetValue(building.BuildingTypeId, out var recipe)
-                || recipe.Lodging is not { NightlyRate: > 0 } terms) continue;
+            {
+                if (building.Position is not { } position || !recipes.TryGetValue(building.BuildingTypeId, out var recipe)
+                    || recipe.Lodging is not { NightlyRate: > 0 } terms) continue;
 
-            long distance = Distance(npc.CurrentLocation, position);
-            if (homeDistance <= terms.GuestMinDistance || distance >= homeDistance) continue;
-            if (distance > bestDistance || (distance == bestDistance && best is { } current && current.Building.Id.Value < building.Id.Value)) continue;
+                long distance = Distance(npc.CurrentLocation, position);
+                if (homeDistance <= terms.GuestMinDistance || distance >= homeDistance) continue;
+                if (distance > bestDistance || (distance == bestDistance && best is { } current && current.Building.Id.Value < building.Id.Value)) continue;
 
-            var landlord = world.Workplaces.FirstOrDefault(w => w.Building == building.Id);
-            if (landlord is null || building.UnderWork is not null || Fire.Fires.Uninhabitable(world, building.Id.Value) || HasNoFreeUnit(world, building, npc)) continue;
+                var landlord = world.Workplaces.FirstOrDefault(w => w.Building == building.Id);
+                if (landlord is null || building.UnderWork is not null || Fire.Fires.Uninhabitable(world, building.Id.Value) || HasNoFreeUnit(world, building, npc)) continue;
 
-            long nightly = NightlyPrice(world, building, recipe);
-            if (npc.Wallet.Amount < nightly) continue;
+                long nightly = NightlyPrice(world, building, recipe);
+                if (npc.Wallet.Amount < nightly) continue;
 
-            best = new Room(building, landlord, nightly, DwellingCapacity.InteriorCellOf(building, position));
-            bestDistance = distance;
-        }
+                best = new Room(building, landlord, nightly, DwellingCapacity.InteriorCellOf(building, position));
+                bestDistance = distance;
+            }
         return Houses.OpenHouses.BedFor(world, npc, homeDistance, bestDistance) ?? best;
     }
 

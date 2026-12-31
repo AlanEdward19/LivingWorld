@@ -14,7 +14,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
-using Microsoft.AspNetCore.Http;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Trajectory;
@@ -22,6 +21,7 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -255,7 +255,7 @@ public class CityTrajectoryEndpointTests
         string directory = Directory.CreateTempSubdirectory("lw-1194").FullName;
         try
         {
-            using var factory = NewFactory().WithWebHostBuilder(b => 
+            using var factory = NewFactory().WithWebHostBuilder(b =>
             {
                 b.UseSetting("ConnectionStrings:World", $"Data Source={Path.Combine(directory, "legacy.db")};Pooling=False");
                 b.UseSetting("WorldsDirectory", Path.Combine(directory, "worlds"));

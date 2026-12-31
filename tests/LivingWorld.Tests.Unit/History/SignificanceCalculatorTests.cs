@@ -1,5 +1,4 @@
 using LivingWorld.Domain.History;
-using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Scenarios;
