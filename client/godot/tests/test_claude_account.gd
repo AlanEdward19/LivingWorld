@@ -26,7 +26,7 @@ static func status(state: String, account: Variant = {}, fallback := "none", usa
 	var body := {"provider": "rules", "state": state, "credential": "key" if saved else "none", "profile": "", "organization": "", "workspace": "",
 		"model": "claude-haiku-5-5", "budgetLeftToday": 0, "budgetPerDay": 0, "lastFallback": fallback, "help": "", "retryInSeconds": retry, "usage": spent}
 	if account != null:
-		body["account"] = {"accepted": saved, "keySaved": saved, "vault": "windows", "dailyCapCents": 25, "spentTodayMicros": 0, "lastTest": "",
+		body["account"] = {"accepted": saved, "keySaved": saved, "vault": "windows", "dailyCapCents": 25, "spentTodayMicros": 0, "lastTest": "", "chronicles": false,
 			"models": [{"id": "claude-haiku-5-5", "name": "Haiku 5.5", "perConversationMicros": 1380}, {"id": "claude-sonnet-5-6", "name": "Sonnet 5.6", "perConversationMicros": 45600}]}
 		body.account.merge(account, true)
 	return {"status": 200, "body": body}
