@@ -37,18 +37,26 @@ static func use(id: String) -> void:
 		TranslationServer.remove_translation(_on)
 	_on = wanted
 	current = id
+	var root: Window = Engine.get_main_loop().root if Engine.get_main_loop() is SceneTree else null
+	if root != null and not root.tree_exiting.is_connected(_let_go):
+		root.tree_exiting.connect(_let_go)
 	TranslationServer.add_translation(wanted)
 	TranslationServer.set_locale("C") # o Godot só avisa a tela quando o idioma muda
 	TranslationServer.set_locale(id)
 
 
-## Devolve o jogo ao estado de fábrica (testes).
-static func off() -> void:
+## O tradutor é um script: preso no TranslationServer depois do fim dos scripts, derruba o processo na saída.
+static func _let_go() -> void:
 	if _on != null:
 		TranslationServer.remove_translation(_on)
 	_on = null
-	current = PT
 	_made.clear()
+
+
+## Devolve o jogo ao estado de fábrica (testes).
+static func off() -> void:
+	_let_go()
+	current = PT
 	TranslationServer.set_locale(OS.get_locale())
 
 

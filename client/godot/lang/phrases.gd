@@ -27,7 +27,7 @@ var _hole := RegEx.create_from_string("%[sd]")
 var _number := RegEx.create_from_string("^[-−+±×]?\\d[\\d.,]*[%×]?$")
 var _edges := RegEx.create_from_string("^([^A-Za-zÀ-ÿ0-9]*)(.*?)([^A-Za-zÀ-ÿ0-9%]*)$") ## "🎲 Sortear", "◀ Voltar", "«Rua»"
 var _aside := RegEx.create_from_string("^([^()]+) \\((.+)\\)([.:!?]?)$") ## "Correr (segure; dois toques)"
-var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*%?)$") ## "2 vilas", "Didática 22"
+var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*(?:%|/h| kg| km| m)?)$") ## "2 vilas", "Didática 22"
 var _bullet := RegEx.create_from_string("^[•›▸◀▶✓✕+] ?(?=\\S)") ## "• Você está com fome"
 var _key := RegEx.create_from_string("^(\\S+) (?:(segurado): )?(.+)$") ## "Tab você", na linha das teclas
 var _tag := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
@@ -45,6 +45,10 @@ func learn(catalog: Dictionary, override := true) -> void:
 		if said is String and said != "" and (override or not pairs.has(key)):
 			pairs[key] = said
 			fresh[key] = said
+			var core := _edges.search(key) if not key.contains("%") else null # "▸ Acontecimentos" também ensina "Acontecimentos"
+			var core_said := _edges.search(said) if core != null and core.get_string(2) != "" else null
+			if core_said != null and core.get_string(2) != key and not pairs.has(core.get_string(2)):
+				pairs[core.get_string(2)] = core_said.get_string(2)
 	_index(fresh)
 	_memo.clear()
 

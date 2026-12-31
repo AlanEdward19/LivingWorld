@@ -198,7 +198,7 @@ func test_every_catalog_fits_its_own_keys() -> void:
 		for file in Lang.FILES:
 			var path := Lang.FOLDER % choice[0] + file + ".json"
 			if FileAccess.file_exists(path):
-				assert_true(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, path + " é JSON válido")
+				check(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, path + " é JSON válido")
 			var catalog := Lang.read(choice[0], file)
 			for key: String in catalog:
 				var said := String(catalog[key])
@@ -209,5 +209,5 @@ func test_every_catalog_fits_its_own_keys() -> void:
 				for place in places:
 					fits = fits and int(place.get_string(1)) >= 1 and int(place.get_string(1)) <= holes
 				if not fits:
-					assert_true(false, "%s/%s: «%s» -> «%s»" % [choice[0], file, key, said])
-	assert_true(Lang.read("en_US", "client").size() > 2500, "o catálogo do cliente está no jogo")
+					check(false, "%s/%s: «%s» -> «%s»" % [choice[0], file, key, said])
+	check(Lang.read("en_US", "client").size() > 2500, "o catálogo do cliente está no jogo")
