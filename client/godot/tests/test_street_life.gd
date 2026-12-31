@@ -73,6 +73,7 @@ func test_fixtures_follow_the_contract_shapes() -> void:
 
 
 func test_roads_arrive_with_the_scope_and_planned_reserve_is_not_a_street() -> void:
+	old_keys()
 	var fake = transport()
 	var app = await T.make_app(tree, fake)
 	await app.enter_scope("City", "city-a")
@@ -266,6 +267,7 @@ func test_selected_or_followed_route_is_drawn_and_follow_tracks_the_walker() -> 
 
 
 func test_plan_shows_people_works_accesses_and_heat_map() -> void:
+	old_keys()
 	var app = await city_app(tree)
 	app.stream.delta_applied.emit(delta(11, {"npcUpserts": [walk_payload(7, xy([[3, 3], [2, 3]]), 11, 12)]}))
 	Shortcuts.handle(app, _key(KEY_P))

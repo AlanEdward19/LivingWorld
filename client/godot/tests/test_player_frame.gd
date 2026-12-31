@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #222: jogabilidade simples no modo jogador — moldura de jogo (barras, dica do E, menu numerado), correr (Shift), pular (Espaço)
 ## e o passo recusado que não fica calado. O motor decide tudo; aqui só se confere o que o cliente pede e mostra.
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -180,8 +181,9 @@ func test_an_accepted_interaction_says_what_happened() -> void:
 const CameraRig := preload("res://Scenes/camera_rig.gd")
 
 
-## #222: zoom sem mouse: + e − na 3ª pessoa aproximam e afastam a câmera, dentro dos limites; na isométrica mudam o zoom.
+## #222, #1308: zoom pela roda e, para quem puser teclas nele, sem mouse: + e − na 3ª pessoa aproximam e afastam a câmera, dentro dos limites; na isométrica mudam o zoom.
 func test_plus_and_minus_zoom_without_a_mouse() -> void:
+	PlayPrefs.use(1.0, false, 1.0, {"zoom_in": KEY_EQUAL, "zoom_out": KEY_MINUS})
 	var rig := CameraRig.new()
 	rig.set_mode(rig.THIRD)
 	var key := InputEventKey.new()
@@ -195,7 +197,7 @@ func test_plus_and_minus_zoom_without_a_mouse() -> void:
 	eq(rig.third_scale, CameraRig.THIRD_SCALE_MAX, "− afasta até o limite")
 	rig.set_mode(rig.ISO)
 	var before: float = rig._zoom_goal
-	key.keycode = KEY_KP_ADD
+	key.keycode = KEY_EQUAL
 	rig._unhandled_input(key)
 	var after: float = rig._zoom_goal
 	check(after < before, "na isométrica + aproxima (%s → %s)" % [before, after])
@@ -444,7 +446,7 @@ func test_the_aim_target_is_announced_and_cleared_when_nothing_is_in_reach() -> 
 	_free(made)
 
 
-func test_the_backpack_opens_with_i_or_tab_and_shows_what_the_engine_says() -> void:
+func test_the_backpack_opens_with_tab_or_the_old_key_and_shows_what_the_engine_says() -> void:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("GET /npcs/7", {"status": 200, "body": {"health": 90, "hunger": 50, "thirst": 50, "sleep": 50,
@@ -460,11 +462,15 @@ func test_the_backpack_opens_with_i_or_tab_and_shows_what_the_engine_says() -> v
 	await hud.incarnate(7, "Ana")
 	hud.set_rpg(true)
 	var made := [hud]
+	old_keys()
 	for code in [KEY_I, KEY_TAB]:
 		var key := InputEventKey.new()
 		key.keycode = code
 		key.pressed = true
-		hud._unhandled_input(key)
+		if code == KEY_TAB:
+			hud.toggle_tab() # o Tab chega pelo app (Shortcuts)
+		else:
+			hud._unhandled_input(key)
 		check(hud.frame.inventory_open(), "abre com a tecla %d" % code)
 		for i in 6: # abrir a mochila pede a ficha na hora (o `_process` a lê)
 			await tree.process_frame
@@ -472,18 +478,24 @@ func test_the_backpack_opens_with_i_or_tab_and_shows_what_the_engine_says() -> v
 		for child in hud.frame.inventory_box.get_children():
 			text += (String(child.text) + "\n") if child is Label else ""
 		check("Dinheiro: 120" in text and "3 recurso 2" in text, "dinheiro e mãos da ficha (%s)" % text)
-		hud._unhandled_input(key)
+		hud.frame.person._input(key) if code == KEY_TAB else hud._unhandled_input(key)
 		check(not hud.frame.inventory_open(), "a mesma tecla fecha")
 	_free(made)
 
 
-## #227: a dica de teclas tem duas linhas, cada uma cabe em 1280 px, e nenhuma tecla some.
-func test_the_key_hints_fit_in_1280_in_two_lines() -> void:
-	var text: String = PlayerFrame.hint_text(5, true, true) # #543: o pior caso, em casa, numa briga e com o tempo do motor
-	var lines := text.split("\n")
-	eq(lines.size(), 2, "duas linhas")
+## #227, #1308: no máximo quatro dicas, numa linha que cabe em 1280 px, e nenhuma se perde: as seguintes entram quando as primeiras se aprendem.
+func test_the_key_hints_are_four_at_most_and_fit_in_1280() -> void:
 	var font := ThemeDB.fallback_font
-	for line in lines:
-		check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x < 1280.0 - 40.0, "a linha cabe em 1280 (%s)" % line)
-	for key in ["WASD", "Shift", "Espaço", "E interagir", "segure: roda", "Guarda + clique", "Botão direito", "Ctrl", "I mochila", "J metas", "C câmera", "Q ombro", "+ −", "F1", "P menu"]:
-		check(key in text, "a dica lista " + key)
+	for pad in [false, true]:
+		PlayPrefs.on_pad = pad
+		for place: String in PlayerFrame.HINTS_OF:
+			var list: Array = PlayerFrame.hint_list(5, place)
+			while not list.is_empty():
+				var line := PlayerFrame.join_hints(list, 5)
+				check(line.split("   ").size() <= PlayerFrame.HINTS_MAX, "%s: %s" % [place, line])
+				check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x < 1280.0 - 340.0, "cabe ao lado do cartão em 1280 (%s)" % line)
+				list.pop_front()
+	PlayPrefs.on_pad = false
+	var all := "   ".join(PlayerFrame.hint_list(5, "").map(func(hint: Array) -> String: return "%s %s" % [PlayerFrame.key_of(hint, 5), hint[1]]))
+	for key in ["WASD andar", "Shift correr", "Espaço pular", "E interagir (segure: mais)", "Clique ir até", "Tab você", "C câmera", "Roda do mouse zoom", "F1 ajuda", "0–5 tempo"]:
+		check(key in all, "a dica lista " + key)

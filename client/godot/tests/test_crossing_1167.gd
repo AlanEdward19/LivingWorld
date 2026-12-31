@@ -86,6 +86,7 @@ func _asked(transport, call: String) -> int:
 # --- nenhum caminho da tela leva a outro tempo ---------------------------------
 
 func test_the_key_and_the_button_open_a_diary_that_leads_nowhere() -> void:
+	old_keys()
 	var transport = _transport()
 	var app = await _play(transport)
 	await app.multiverse.offer()

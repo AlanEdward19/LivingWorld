@@ -259,6 +259,7 @@ func test_open_brain_panel_refreshes_on_clock_tick_and_dates_use_the_server_cale
 
 
 func test_brain_button_and_b_key_open_and_close_the_panel_with_dated_timeline() -> void:
+	old_keys()
 	var transport = _transport()
 	transport.on("GET /npcs/7", Fx.npc_inspect([Fx.trace_entry(55, 0)]))
 	var app = await _app(transport)

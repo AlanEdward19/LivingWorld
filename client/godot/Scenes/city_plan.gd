@@ -7,6 +7,7 @@ extends Control
 ## traço discreto, as pessoas como pontos onde estão desenhadas (amarelo = andando pela rota) e, com H, o mapa de calor do
 ## pisoteio. Redesenha quando a store muda e PEOPLE_REFRESH vezes por segundo enquanto aberta (as pessoas andam).
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const Style := preload("res://Scenes/render/street_style.gd")
 const Describe := preload("res://Scenes/inspector_describe.gd")
@@ -289,7 +290,7 @@ func _legend(font: Font) -> void:
 		draw_rect(Rect2(16, y - 12, 16, 16), row[0])
 		draw_string(font, Vector2(40, y + 1), row[1], HORIZONTAL_ALIGNMENT_LEFT, LEGEND_WIDTH - 30, 13, Color(1, 1, 1, 0.9))
 		y += 22.0
-	draw_string(font, Vector2(16, y + 14), "Clique: ficha · H: calor do pisoteio · P ou Esc: fecha", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.6))
+	draw_string(font, Vector2(16, y + 14), PlayPrefs.fill("Clique: ficha · {watch_layers}: camadas · %s: fecha" % ("B" if PlayPrefs.on_pad else "Esc")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.6))
 
 
 func update_tooltip(mouse: Vector2) -> void:

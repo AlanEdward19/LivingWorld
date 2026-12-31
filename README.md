@@ -65,7 +65,7 @@ It has a cost, a cooldown, practice that improves it, a shard that weakens him, 
 
 The build is not signed yet, so your system warns you the first time. **Windows:** open `LivingWorld.exe`, then choose *More info* and *Run anyway*. **macOS:** move `LivingWorld.app` to Applications and try to open it. If macOS blocks it, right-click the app and choose *Open*, or allow it in *System Settings › Privacy & Security*. **Linux:** run `LivingWorld.x86_64`.
 
-Click a person to meet them, press **I** to become them, **F1** for every shortcut. The game's interface is in Portuguese for now. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
+Click a person to meet them, press **E** to become them, **Tab** for who you are and **F1** for the controls that apply now. The game's interface is in Portuguese for now. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
 
 **Run it from source.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Godot 4.7](https://godotengine.org/download) and, on Windows, [Git](https://git-scm.com/) (for Git Bash).
 
