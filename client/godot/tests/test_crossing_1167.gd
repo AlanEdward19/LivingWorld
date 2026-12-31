@@ -38,7 +38,7 @@ func _heard(mine: Variant, more := {}) -> Dictionary:
 func _transport() -> Object:
 	var passage: Dictionary = Base.RISK.merged({"reachMs": 40 * DAY, "steps": STEPS}, true)
 	var transport = Base.new()._transport([Base.HOME, Base.LINE], passage)
-	transport.on("GET /multiverse/known", {"status": 200, "body": [{"id": "filha", "name": "Vila · linha 1", "isCurrent": true, "isHome": false, "memories": []},
+	transport.on("GET /multiverse/known", {"status": 200, "body": [{"id": "filha", "name": "Vila, 1ª mudança", "isCurrent": true, "isHome": false, "memories": []},
 		{"id": "mae", "name": "Vila", "isCurrent": false, "isHome": true, "memories": [{"text": "A festa da colheita", "agoMs": 95 * DAY}]}]})
 	transport.on("GET /multiverse/crossing", _heard(null))
 	transport.on("POST /multiverse/jump", {"status": 200, "body": {"universe": null, "atMs": 60 * DAY, "job": null, "outcome": "preparing", "npcId": 7}})
@@ -269,7 +269,7 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	held = false # já não há volta
 	app.multiverse.passage.undone = 0.999
 	await wait_until(func(): return app.multiverse.stage == null)
-	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
+	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila, 2ª mudança", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
 	transport.on("GET /multiverse/crossing", _heard(_mine("arrive"), {"universeId": "nova", "npcId": 41, "atMs": 60 * DAY, "dateKnown": false}))
 	check(await wait_until(func(): return not arrivals.is_empty()), "chegou")
 	eq([arrivals[0].npcId, arrivals[0].landed, arrivals[0].dateKnown], [41, true, false])
