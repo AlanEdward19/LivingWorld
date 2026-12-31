@@ -1,0 +1,221 @@
+using LivingWorld.Api.Multiverse;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Integration.Multiverse;
+
+/// <summary>#1453: o poder abre um portal; só viaja quem o atravessa andando. Fecha-se sozinho, dos dois lados, e por ele ainda se volta.</summary>
+public partial class PortalTravelTests
+{
+    private const string Player = "alan", Power = "power.portal";
+    private const int Step = 100, StaysMs = 12_000, AfterMs = 3000;
+    private const long DayMs = MultiverseHost.DayMs;
+    private static readonly PassageBreaks Safe = new() { Energy = new PassageBreak { Refund = true }, GiveUp = new PassageBreak { Refund = true } };
+
+    private static MultiverseHost Host() => new(rules: new MultiverseRules
+    {
+        Meeting = MeetingRules.Default,
+        Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 },
+        Passages = [new PassageRules
+        {
+            Id = "porta", Prepare = new() { Ms = 1000, Breaks = Safe }, Open = new() { Ms = 1000, Breaks = Safe }, Pass = new() { Ms = 300 }, Arrive = new() { Ms = 1000 },
+            Reactions = new() { Flee = 0, Stop = 0, Follow = 0 }, Portal = new() { StaysMs = StaysMs, MasteryMs = 20_000, AfterMs = AfterMs },
+        }],
+    }, powers: new(true, [new PowerDescriptor(Power, "test", ["multiverse.jump:3600"], "Active", ["carrier.health:5"], "Guaranteed", [], [], [], [])]));
+
+    private static TickContext Context(WorldState world) => new(world, world.Rng, world.Scheduler);
+
+    private static Npc Embodied(MultiverseHost host, int masteryMilli = 0)
+    {
+        host.Live(6);
+        host.LiveHours(10);
+        host.Host.Clock.Tick(host.World, Step);
+        var world = host.World;
+        var npc = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 20 and < 45);
+        npc.MarkPlayerCharacter(Player);
+        Assert.True(host.Gateway.Embody(Player, npc.Id, PossessionMode.Common));
+        long now = world.CurrentDate.TotalMilliseconds;
+        npc.SetBodyTask(null);
+        npc.SetCurrentActionAtMs(ActionType.Idle, now);
+        if (npc.Interior is not null) npc.ExitBuilding();
+        npc.MoveTo(ArrivalSpot.For(world, npc).Cell, world.CurrentDate.TotalHours);
+        npc.SetHealth(90);
+        foreach (string need in new[] { "hunger", "thirst", "sleep" }) npc.SetBuiltinNeedAtMs(need, 100, now);
+        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(npc.Id, [Power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1,
+            Runtime: new() { MasteryMilli = masteryMilli }));
+        return npc;
+    }
+
+    private static void Go(MultiverseHost host, int ms, Func<bool>? until = null)
+    {
+        for (int at = 0; at < ms && until?.Invoke() != true; at += Step)
+        {
+            host.Host.Clock.Tick(host.World, Step);
+            host.Service.Following.GetAwaiter().GetResult();
+        }
+    }
+
+    private static WorldPortal OpenPortal(MultiverseHost host, Npc me)
+    {
+        Assert.Equal(MultiverseService.Preparing, host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Value!.Outcome);
+        Go(host, 4000, () => host.World.Multiverse!.Portals is not null);
+        return Assert.Single(host.World.Multiverse!.Portals!);
+    }
+
+    /// <summary>Anda de verdade, com as pernas, célula a célula, até pisar no portal.</summary>
+    private static void WalkInto(MultiverseHost host, WorldPortal portal)
+    {
+        var world = host.World;
+        for (int i = 0; i < 100 && ReferenceEquals(world, host.World); i++)
+        {
+            var me = PlayerCommands.ControlledBy(world, Player)!;
+            if (world.Multiverse!.OngoingOf(me.Id) is { Step: PassageStep.Pass } || world.Multiverse.Requests.Count > 0) return;
+            var at = PlayerGround.PoseOf(world, me);
+            Assert.True(at != portal.Cell && world.Multiverse.PortalOf(portal.Number) is not null, $"{at} no portal {portal.Cell} aos {world.CurrentDate.TotalMilliseconds}, e nada; ele se fecha aos {portal.ClosesMs}");
+            var ahead = PlayerWalk.Route(world, me, 0, at, portal.Cell, cell => PlayerGround.At(world, cell))!;
+            var next = ahead.First(c => c != at);
+            Assert.True(PlayerWalk.Walk(world, Context(world), me, (next.X - at.X) * 1000, (next.Y - at.Y) * 1000).IsSuccess);
+            Go(host, Step);
+        }
+        Assert.Fail("não chegou ao portal");
+    }
+
+    [Fact]
+    public void Only_who_walks_into_the_portal_travels()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        var portal = OpenPortal(host, me);
+        Assert.Null(home.Multiverse!.Ongoing); // o corpo está livre
+        Assert.Empty(home.Multiverse.Requests);
+        var at = PlayerGround.PoseOf(home, me);
+        Assert.InRange(Math.Abs(portal.Cell.X - at.X) + Math.Abs(portal.Cell.Y - at.Y), 1, 3);
+        Assert.Equal(0, PlayerGround.CrowdAt(home, me, portal.Cell, 0, null, out _));
+        var seen = Assert.Single(host.Service.Passages(Player)!.Portals);
+        Assert.Equal((portal.Cell.X, portal.Cell.Y, true, false, portal.ClosesMs), (seen.X, seen.Y, seen.Mine, seen.Used, seen.ClosesMs));
+        Assert.False(host.Service.Jump(2 * DayMs, true, null, Player, host.Service.VoyagerOf(Player)).Ok); // um de cada vez
+        Go(host, 2000);
+        Assert.Same(home, host.World);
+
+        WalkInto(host, portal);
+        Go(host, 1000, () => !ReferenceEquals(home, host.World));
+        Assert.NotSame(home, host.World);
+        Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
+        var there = PlayerCommands.ControlledBy(host.World, Player)!;
+        var spot = PlayerGround.PoseOf(host.World, there);
+        Assert.All(host.World.Npcs.Where(n => n.IsAlive && n.Id != there.Id && n.City == there.City), n => Assert.NotEqual(spot, PlayerGround.PoseOf(host.World, n)));
+        var far = Assert.Single(host.World.Multiverse!.Portals!); // o outro lado, ao pé dele e não em cima
+        Assert.NotEqual(spot, far.Cell);
+        Assert.Equal((portal.Link, home.Seed, true), (far.Link, far.ToSeed!.Value, far.Used));
+        Go(host, 1000 + AfterMs + Step);
+        Assert.Null(host.World.Multiverse.Portals); // e some
+    }
+
+    [Fact]
+    public void Left_alone_it_closes_and_what_was_paid_stays_paid()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        var portal = OpenPortal(host, me);
+        int paid = me.Health;
+        Assert.Equal(StaysMs, portal.ClosesMs - portal.OpenedMs);
+        Go(host, StaysMs - 1500);
+        Assert.NotNull(home.Multiverse!.Portals);
+        Go(host, 2000);
+        Assert.Null(home.Multiverse.Portals);
+        Assert.Equal((home, paid), (host.World, me.Health));
+        me.SetFine(null);
+        me.MoveTo(portal.Cell, home.CurrentDate.TotalHours);
+        Portals.Stepped(home, Context(home), me, portal.Cell);
+        Go(host, 500);
+        Assert.Same(home, host.World); // fechado, já não leva ninguém
+    }
+
+    [Fact]
+    public void Mastery_keeps_it_open_longer()
+    {
+        using var host = Host();
+        var me = Embodied(host, masteryMilli: 50_000);
+        var portal = OpenPortal(host, me);
+        Assert.Equal(StaysMs + 10_000, portal.ClosesMs - portal.OpenedMs);
+        Assert.Equal(StaysMs + 10_000, host.Service.Preview(2 * DayMs, null, Player).Value!.Passage!.PortalMs);
+    }
+
+    [Fact]
+    public void While_it_lasts_one_comes_back_through_the_same_portal()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var (home, line) = (host.World, host.Library.CurrentId);
+        host.StepInto(me, OpenPortal(host, me));
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        var (past, there) = (host.World, host.Library.CurrentId);
+        Assert.NotEqual(line, there);
+        Go(host, 1500);
+        host.StepInto(PlayerCommands.ControlledBy(past, Player)!, Assert.Single(past.Multiverse!.Portals!));
+        Go(host, 2000, () => !ReferenceEquals(past, host.World));
+        Assert.Equal((line, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
+        var portal = Assert.Single(host.World.Multiverse!.Portals!); // o mesmo, que já só dá para a linha aberta
+        Assert.Equal((null, true), (portal.ToMs, portal.Used));
+        Assert.Equal(host.View(there).Id, host.Service.Universes().Single(u => u.Id == there).Id);
+        Go(host, 1000 + AfterMs + Step);
+        Assert.Null(host.World.Multiverse.Portals);
+        Assert.Equal(2, host.Service.Universes().Count); // ir e voltar por ele abriu uma linha só
+    }
+
+    /// <summary>#1463: sem poder nem objeto, a marca de onde chegou leva para casa, e só depois do tempo dela.</summary>
+    [Fact]
+    public void Who_lost_every_means_goes_home_through_the_place_he_came_by()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var (home, line) = (host.World, host.Library.CurrentId);
+        host.StepInto(me, OpenPortal(host, me));
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        Go(host, 1000 + AfterMs + Step);
+        var past = host.World;
+        var there = PlayerCommands.ControlledBy(past, Player)!;
+        Assert.Null(host.Service.Passages(Player)!.WayHome); // tem com que voltar
+        var had = past.CarrierOf(there.Id)!;
+        past.UpsertExtraordinaryCarrier(had with { PowerIds = [] });
+        var way = host.Service.Passages(Player)!.WayHome!;
+        var spot = new CellCoord(way.X, way.Y);
+        Assert.Contains("a sua marca", host.Service.Preview(null, line, Player).Value!.Passage!.Refusal, StringComparison.Ordinal);
+
+        void Step1() { there.SetFine(null); if (there.Interior is not null) there.ExitBuilding(); there.MoveTo(spot, past.CurrentDate.TotalHours); Portals.Stepped(past, Context(past), there, spot); }
+        Step1();
+        Assert.Null(past.Multiverse!.Portals); // cedo demais
+        host.LiveHours((int)((way.FromMs - past.CurrentDate.TotalMilliseconds) / 3_600_000) + 1);
+        Assert.Same(past, host.World);
+        Step1();
+        var portal = Assert.Single(past.Multiverse.Portals!);
+        Assert.Equal(home.Seed, portal.ToSeed);
+        host.StepInto(there, portal);
+        Go(host, 3000, () => !ReferenceEquals(past, host.World));
+        Assert.Equal((line, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
+        Assert.Null(host.Service.Passages(Player)!.WayHome);
+    }
+
+    [Fact]
+    public void It_is_saved_with_the_world()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var portal = OpenPortal(host, me);
+        var copy = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(host.World));
+        Assert.Equal(WorldSnapshot.CanonicalHash(host.World), WorldSnapshot.CanonicalHash(copy));
+        var kept = Assert.Single(copy.Multiverse!.Portals!);
+        Assert.Equal((portal.Cell, portal.ClosesMs, portal.ToMs, portal.Rolled), (kept.Cell, kept.ClosesMs, kept.ToMs, kept.Rolled));
+    }
+}

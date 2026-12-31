@@ -2,8 +2,11 @@ extends RefCounted
 ## #695: a porta entre o jogo e o multiverso, o único pedaço que existe com a tela fechada (sem nó e sem `_process`). Abre a tela, manda a
 ## travessia e acompanha; quando se chega, o Boot troca o App pelo do universo novo por baixo da passagem (`app.crossed`).
 ## #1167: quem administra o mundo escolhe na tela inteira (`open`). Quem joga só vai pelo meio que tem: a régua dele (`open_means`), a passagem
-## aberta enquanto segura (`begin`) e, da tela, só o diário do que sabe (`open_diary`).
+## aberta enquanto se concentra (`begin`) e, da tela, o diário do que sabe (`open_diary`).
+## #1453: de quem joga, um aviso por vez (`_say`); o portal que ele abre é do mundo (`portals`), e só atravessá-lo leva; a travessia é o mundo a correr em volta
+## do corpo (`_leave_world`), e a chegada, uma linha que some (`greet`).
 
+const Grid := preload("res://Scenes/grid.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
@@ -13,10 +16,18 @@ const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
 const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
+const PortalsOpen := preload("res://Scenes/multiverse/portals_open.gd")
+const PORTAL_OPENED := 252 ## `WorldEventKind.PortalOpened`: idem
+const GUARDIAN_ACTED := 251 ## `WorldEventKind.GuardianActed`: idem
+const SELF_MET := 254 ## `WorldEventKind.SelfMet`: idem
+const Tidings := preload("res://Scenes/multiverse/tidings.gd")
 const PASSAGE_STAGE := 189 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 const Collision := preload("res://Scenes/multiverse/incursion_text.gd")
+const WorldRewind := preload("res://Scenes/multiverse/world_rewind.gd")
+const ArrivalLine := preload("res://Scenes/multiverse/arrival_line.gd")
+const GUIDE := "tela:viagem" ## a explicação da primeira vez, lida uma vez só
 
 var app
 var data: Data
@@ -25,11 +36,16 @@ var passage: Passage = null
 var diary: DiaryScreen = null
 var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
 var watch: PassageWatch = null ## a passagem de outra pessoa, por perto
+var portals: PortalsOpen = null ## os portais abertos que o corpo vê
+var tidings: Tidings = null ## o que quem é de fora sente, vê e ouve: o outro eu, o guardião, o corpo estranho
+var _trip := {} ## o destino do portal que ele abriu e ainda não atravessou
 var _watching := false
 var _dated := -1 ## de quem é `app.date_known` (−1 = de quem se conduz)
 var _speed := 0 ## a velocidade do tempo de antes da passagem: o motor a baixa a 1×, e ela volta no fim
 var offered := false ## este mundo tem linhas do tempo: o menu ☰ (#1190) e a pausa ganham a opção
 var door: PortalDoor = null ## a passagem aberta na rua, à espera de quem ande até ela
+var rewind: WorldRewind = null ## o mundo daqui a correr para trás, enquanto se sai dele
+var _said := "" ## o último aviso desta porta: o seguinte o substitui
 var _opening := false
 var _paused := false ## o relógio corria e esta tela o parou
 var _cancelled := false
@@ -100,19 +116,38 @@ func _swept(before: String) -> void:
 	shut_door()
 	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
 	_cover_up()
-	await passage.undo("Este mundo se desfaz", false)
+	_leave_world(1.0, {})
 	var here: Dictionary = data.current()
 	_arrive({"universe": here, "atMs": here.nowMs, "npcId": await data.body_of(player), "detail": why}, {})
 
 
-## O que a tecla, o menu ☰ e a pausa abrem: quem conduz alguém lê o diário, que não leva a lugar nenhum.
+## Um aviso por vez: o novo toma o lugar do anterior.
+func _say(text: String) -> void:
+	if _said != "":
+		app.toasts.dismiss(_said)
+	_said = text
+	app.toasts.push(text)
+
+
+## O que a tecla, o menu ☰ e a pausa abrem. Quem conduz alguém com um poder que viaja escolhe o destino (ir continua a ser do corpo, no mundo); sem
+## meio nenhum, lê o diário, que não leva a lugar nenhum.
 func visit() -> bool:
 	if app.player_hud.is_active:
-		return await open_diary()
+		var means := own_power()
+		return await open_means(means) if not means.is_empty() else await open_diary()
 	if app.clock_panel.can_control:
 		return await open()
 	app.toasts.push("Só quem criou o mundo muda de linha sem entrar em alguém." if data.available or await data.probe() else NO_LINES)
 	return false
+
+
+## O primeiro poder do corpo que leva a outro tempo ({} = nenhum), na forma que `open_means` pede.
+func own_power() -> Dictionary:
+	var play = app.player_hud.power_play
+	for power in play.view.powers if play != null else []:
+		if power.jump or power.cross:
+			return {"id": power.id, "name": power.name, "jump": power.jump, "cross": power.cross}
+	return {}
 
 
 ## Há janela ou passagem à vista?
@@ -124,7 +159,7 @@ func busy() -> bool:
 	return active() or _opening or passage != null or stage != null
 
 
-## O corpo está preso à passagem? (soltou a tecla: já não está)
+## O corpo está preso à passagem? (desistiu: já não está)
 func holds_body() -> bool:
 	return passage != null or stage != null and not stage.gone and not stage.arriving
 
@@ -177,6 +212,7 @@ func open_diary() -> bool:
 		return active()
 	_opening = true
 	var answer: Dictionary = await data.known(app.player_hud.player_id)
+	var way := await _way_home() if answer.ok else ""
 	_opening = false
 	if not is_instance_valid(app) or not app.is_inside_tree() or not app.player_hud.is_active:
 		return false
@@ -185,11 +221,22 @@ func open_diary() -> bool:
 		return false
 	diary = DiaryScreen.new()
 	diary.known = answer.body
+	diary.way = way
 	diary.calendar = calendar()
 	diary.traveler = app.player_hud.npc_name
 	diary.closed.connect(close)
 	_show_screen(diary)
 	return true
+
+
+## #1463: como volta para casa quem não tem mais com que ("" = tem, ou está em casa).
+func _way_home() -> String:
+	var heard: Dictionary = await data.crossing(app.player_hud.player_id)
+	var me = app.player_actor()
+	if not heard.ok or not heard.body.get("wayHome") is Dictionary or me == null:
+		return ""
+	var mark: Dictionary = heard.body.wayHome
+	return Words.way_home(Vector2i((Vector2(me.position.x, me.position.z) / Grid.CELL).floor()), Vector2i(int(mark.x), int(mark.y)), Grid.cell_meters, int(mark.fromMs) - int(heard.body.atMs), calendar())
 
 
 ## #1167: concentrou-se num meio {id, name, jump, cross}: a régua com o que ele alcança.
@@ -204,7 +251,7 @@ func open_means(means: Dictionary) -> bool:
 	if not is_instance_valid(app) or not app.is_inside_tree() or not app.player_hud.is_active:
 		return false
 	if not answer.ok:
-		app.toasts.push("Aqui o tempo não cede." if data.asked and not data.available else "O mundo não respondeu.")
+		_say("Neste mundo não dá para viajar no tempo." if data.asked and not data.available else "O mundo não respondeu. Tente de novo.")
 		return false
 	var made := MeansScreen.new()
 	made.data = data
@@ -214,6 +261,9 @@ func open_means(means: Dictionary) -> bool:
 	made.means = means
 	made.places = answer.body
 	made.dated = app.date_known
+	made.npc_id = app.player_hud.npc_id
+	made.guide = app.settings != null and not app.settings.has_seen_guide(GUIDE)
+	made.guide_read.connect(_guide_read)
 	made.closed.connect(close)
 	made.began.connect(begin)
 	screen = made
@@ -223,14 +273,22 @@ func open_means(means: Dictionary) -> bool:
 
 
 func _show_screen(control: Control) -> void:
+	if is_instance_valid(_line_shown): # a linha da chegada não fica por cima da janela
+		_line_shown.queue_free()
 	if app.rig.cursor_captured:
 		app.rig.set_cursor_captured(false)
 	app._ui.add_child(control)
 	app.modal.watch(control) # jogando, o motor segura o tempo como em qualquer janela
 
 
-## #1167: segurou. O corpo se prepara no mundo, o motor conta as etapas, e soltar desiste.
-func begin(trip: Dictionary, key: int) -> void:
+func _guide_read() -> void:
+	app.settings.mark_guide_seen(GUIDE)
+	if app.settings.has_method("save"):
+		app.settings.save()
+
+
+## #1167: escolheu ir. O corpo se prepara no mundo, e o motor conta as etapas.
+func begin(trip: Dictionary) -> void:
 	if passage != null or stage != null:
 		return
 	var player: String = app.player_hud.player_id
@@ -242,8 +300,12 @@ func begin(trip: Dictionary, key: int) -> void:
 	mine.setup(app, data, player)
 	app.add_child(mine)
 	mine.over.connect(_let_down)
+	mine.opened.connect(func(body: Dictionary):
+		_trip = trip
+		_let_down("")
+		hear_portals(body))
 	mine.cover_wanted.connect(_carry.bind(trip, before, player))
-	mine.prepare(String(trip.title), trip.passage, key)
+	mine.prepare(trip.passage)
 	var power := String(trip.powerId)
 	var price: Variant = trip.passage.get("price") if trip.get("passage") is Dictionary else null
 	var seen: Variant = price.get("deathPercent") if price is Dictionary else null
@@ -253,7 +315,7 @@ func begin(trip: Dictionary, key: int) -> void:
 		return
 	if response.ok and String(response.body.get("outcome", "")) != "preparing":
 		_let_down(_why(response.body)) # o próprio poder falhou antes de a passagem começar
-	elif response.ok or response.status == 0: # sem resposta, a pergunta seguinte diz se começou
+	elif response.ok or response.status == 0 or response.status >= 500: # sem resposta, ou com um tropeço, a pergunta seguinte diz se começou
 		mine.accepted()
 	else:
 		_let_down(response.error)
@@ -264,14 +326,58 @@ func _let_down(why: String) -> void:
 	stage = null
 	if old != null:
 		old.queue_free()
+	if not is_instance_valid(_line_shown):
+		app.toasts.held = false
 	if why != "":
-		app.toasts.push(why)
-	if passage == null:
+		_say(why)
+	if passage == null and _trip.is_empty(): # com o portal à espera, o tempo não dispara
 		_speed_up()
+
+
+## O que mais a resposta do motor diz a quem viajou. O nó só existe com alguém conduzido, num mundo com linhas do tempo.
+func hear_tidings(body: Dictionary) -> void:
+	if not app.player_hud.is_active or passage != null:
+		return
+	if tidings == null:
+		tidings = Tidings.new()
+		tidings.setup(app, data)
+		app.add_child(tidings)
+	tidings.hear(body)
+
+
+## Os portais à vista de quem joga, como o motor os conta. O nó só existe enquanto há algum.
+func hear_portals(body: Dictionary) -> void:
+	hear_tidings(body)
+	if portals != null and (portals.player != app.player_hud.player_id or portals.open.is_empty() and (body.get("portals", []) as Array).is_empty()):
+		portals.queue_free()
+		portals = null
+	if passage != null or not app.player_hud.is_active or portals == null and (body.get("portals", []) as Array).is_empty():
+		return
+	if portals == null:
+		portals = PortalsOpen.new()
+		portals.setup(app, data, app.player_hud.player_id)
+		app.add_child(portals)
+		portals.crossed.connect(_through)
+		portals.closed_unused.connect(func():
+			_trip = {}
+			_say("O portal se fechou e você não passou. O que pagou se perdeu.")
+			_speed_up())
+	portals.hear(body)
+
+
+## O corpo passou por um portal: o que ele mesmo abriu leva aonde escolheu; qualquer outro, aonde o motor disser.
+func _through(portal: Dictionary) -> void:
+	var trip := _trip
+	_trip = {}
+	if trip.is_empty() or bool(portal.get("used", false)):
+		trip = {"kind": "jump" if portal.get("toMs") != null else "enter", "asPlayer": true, "meansName": "o mesmo poder"}
+	_carry(trip, String(data.current().get("id", "")), app.player_hud.player_id)
 
 
 ## A passagem acabou: o tempo volta a correr como quem joga tinha escolhido.
 func _speed_up() -> void:
+	if not is_instance_valid(app) or not app.is_inside_tree():
+		return
 	var speed := _speed
 	_speed = 0
 	var hud = app.player_hud
@@ -289,12 +395,14 @@ func _carry(trip: Dictionary, before: String, player: String) -> void:
 	if passage != null:
 		return
 	_cover_up()
-	await passage.undo(String(trip.title), trip.kind == "jump")
+	_leave_world(-1.0 if trip.kind == "jump" else 1.0, trip)
 	_let_down("")
 	var end := await _await_other_side(before, player)
 	if end.is_empty() or not bool(end.get("entered", false)):
 		await _stay(_why(end))
 		return
+	if not trip.has("universeId") and not trip.has("home"):
+		trip.home = trip.kind != "jump" and end.universe.get("parentId") == null
 	_arrive(end, trip)
 
 
@@ -304,6 +412,17 @@ func _cover_up() -> void:
 	passage.sound.muted = app.ambience.muted
 	passage.cancel_asked.connect(func(): _cancelled = true)
 	app.get_parent().add_child(passage)
+
+
+## #1453: sai deste mundo: ele corre para trás (ou para a frente) em volta de quem viaja até o de lá estar pronto (`two_worlds.gd`) ou a viagem falhar.
+func _leave_world(way: float, trip: Dictionary) -> void:
+	_still = true
+	passage.calm = app.settings != null and app.settings.reduce_flash
+	app._ui.visible = false
+	rewind = WorldRewind.new()
+	rewind.setup(app, way, Passage.FILM_S, trip.get("unbuilt", []))
+	app.add_child(rewind)
+	passage.film(way < 0.0)
 
 
 ## Espera o motor pôr o corpo do outro lado; mostra o andamento quando o mundo de lá ainda tem tempo a viver.
@@ -346,11 +465,29 @@ func land(speed := 0) -> void:
 	watch_date()
 	if not app.player_hud.is_active or stage != null:
 		return
+	app.toasts.held = true
 	stage = CrossingStage.new()
 	stage.setup(app, data, app.player_hud.player_id)
 	app.add_child(stage)
 	stage.over.connect(_let_down)
+	stage.told.connect(hear_portals)
 	stage.arrive()
+
+
+var _line_shown: Node
+
+
+## #1453: a chegada dita por cima do lugar, sem janela. Quem só assiste lê o aviso de sempre.
+func greet(arrival: Dictionary) -> void:
+	var line: Dictionary = arrival.get("line", {})
+	if line.is_empty() or not app.player_hud.is_active:
+		app.toasts.held = false
+		app.toasts.push(String(arrival.text))
+		return
+	app.toasts.held = true
+	_line_shown = ArrivalLine.new(line.title, line.change, line.back)
+	_line_shown.tree_exited.connect(func(): if is_instance_valid(app) and app.toasts != null: app.toasts.held = false)
+	app.add_child(_line_shown)
 
 
 ## #1167: ele sabe que dia é? Pergunta de novo, de tempos em tempos, só enquanto não sabe. Na volta ao jogo, a passagem que ninguém mais segura se fecha.
@@ -368,11 +505,12 @@ func watch_date() -> void:
 		if heard.ok:
 			if heard.body.get("mine") is Dictionary and String(heard.body.mine.step) != "arrive" and not busy():
 				await _pick_up()
+			hear_portals(heard.body)
 			var found: bool = bool(heard.body.dateKnown) and not app.date_known and _dated in [-1, who]
 			_dated = who
 			app.set_date_known(bool(heard.body.dateKnown))
 			if found:
-				app.toasts.push("Agora você sabe que dia é: %s." % Words.date(int(heard.body.atMs), calendar()))
+				_say("Agora você sabe que dia é: %s." % Words.date(int(heard.body.atMs), calendar()))
 			if app.date_known:
 				break
 		await app.get_tree().create_timer(DATE_POLL_S).timeout
@@ -384,6 +522,11 @@ func watch_date() -> void:
 
 ## #1167: alguém começou uma etapa de passagem. Quem joga olha em volta; o motor diz se ele percebe.
 func note(event: Dictionary) -> void:
+	if int(event.kind) in [PORTAL_OPENED, GUARDIAN_ACTED, SELF_MET] and app.player_hud.is_active and not busy():
+		var heard: Dictionary = await data.crossing(app.player_hud.player_id)
+		if is_instance_valid(app) and app.is_inside_tree() and heard.ok:
+			hear_portals(heard.body)
+		return
 	if int(event.kind) != PASSAGE_STAGE or not app.player_hud.is_active or int(event.involved.get("subjectId", -1)) == app.player_hud.npc_id:
 		return
 	if watch != null:
@@ -402,9 +545,9 @@ func _pick_up() -> void:
 	var player: String = app.player_hud.player_id
 	var answer: Dictionary = await data.give_up(player)
 	if answer.status == 200 and answer.body is Dictionary and answer.body.get("last") is Dictionary:
-		app.toasts.push(Words.ended(answer.body.last))
+		_say(Words.ended(answer.body.last))
 	elif answer.status == 409 and (await data.look()).ok:
-		_carry({"kind": "jump", "title": "Atravessando"}, String(data.current().get("id", "")), player)
+		_carry({"kind": "jump", "asPlayer": true}, String(data.current().get("id", "")), player)
 
 
 func close() -> void:
@@ -445,13 +588,13 @@ func travel(trip: Dictionary) -> void:
 	var player: String = app.player_hud.player_id if app.player_hud.is_active else ""
 	close()
 	_cover_up()
-	await passage.undo(String(trip.title), trip.kind == "jump")
+	_leave_world(-1.0 if trip.kind == "jump" else 1.0, trip)
 	var before := String(data.current().get("id", ""))
 	var jump: bool = trip.kind == "jump"
 	var response := await _send(data.jump.bind(int(trip.atMs), player, bool(trip.asPlayer), String(trip.get("name", ""))) if jump else data.enter.bind(String(trip.universeId), player, bool(trip.asPlayer)), before)
 	var end: Dictionary = response.body if response.ok else {}
 	if not response.ok:
-		if response.status != 0:
+		if response.status != 0 and response.status < 500: # um tropeço do servidor pode ter vindo depois da partida: vê-se onde ele deixou quem joga
 			await _stay(response.error)
 			return
 		end = await _find(trip, before, player) # a resposta se perdeu; a travessia, talvez não
@@ -471,13 +614,13 @@ func _open_door(trip: Dictionary) -> void:
 	app.add_child(door)
 	if not door.open(app):
 		shut_door()
-		app.toasts.push("Não há espaço à sua volta para abrir a passagem. Saia para um lugar aberto.")
+		_say("Não há espaço à sua volta. Vá para um lugar aberto.")
 		return
 	door.entered.connect(func(): travel(trip.merged({"onFoot": false}, true)))
 	door.faded.connect(func():
 		door = null
-		app.toasts.push("A passagem se fechou atrás de você."))
-	app.toasts.push("A passagem se abriu. Ande até ela para atravessar; ela se fecha se você se afastar.")
+		_say("A passagem se fechou."))
+	_say("A passagem se abriu. Ande até ela.")
 
 
 func shut_door() -> void:
@@ -506,7 +649,7 @@ func _follow(job: Dictionary, trip: Dictionary, before: String, player: String) 
 
 
 func _show_job(job: Dictionary, can_cancel: bool, dated: bool) -> void:
-	passage.show_progress(float(job.progress), "O mundo vive o tempo\nem que você esteve fora:\n%s%d%%" % [Words.date(int(job.atMs), calendar()) + " · " if dated else "", int(float(job.progress) * 100.0)], can_cancel)
+	passage.show_progress(float(job.progress), "O mundo vive o tempo em que você esteve fora: %s%d%%" % [Words.date(int(job.atMs), calendar()) + " · " if dated else "", int(float(job.progress) * 100.0)], can_cancel)
 
 
 var mute_s := 10.0 ## sem ouvir o servidor por este tempo, a passagem devolve o jogo
@@ -561,7 +704,7 @@ func _find(trip: Dictionary, before: String, player: String) -> Dictionary:
 
 static func _why(end: Dictionary) -> String:
 	if bool(end.get("lost", false)):
-		return "O mundo parou de responder, e a passagem se fechou." if bool(end.mute) else "A passagem se fechou antes de abrir. Você ficou onde estava."
+		return "O mundo parou de responder. Você ficou onde estava." if bool(end.mute) else "A viagem não aconteceu. Você ficou onde estava."
 	if String(end.get("stage", "")) == "cancelled":
 		return "Você desistiu e ficou. O que o outro mundo já viveu fica guardado."
 	if bool(end.get("failed", false)) and String(end.get("stage", "")) != "refused": # a recusa tem motivo a dizer; o defeito, não
@@ -570,15 +713,41 @@ static func _why(end: Dictionary) -> String:
 	for key in ["detail", "error"]:
 		if end.get(key) != null and String(end[key]) != "":
 			return Data.refusal({"status": 409, "body": {"error": end[key]}})
-	return "A passagem não se abriu."
+	return "A viagem não aconteceu. Você ficou onde estava."
+
+
+var _still := false ## o mundo daqui parou de receber o que o motor conta: está a desfazer-se
+var _kept: Array = []
+
+
+## #1453: o que o motor conta enquanto este mundo se desfaz fica guardado: desenhar centenas de pessoas de uma vez prendia a cena por mais de meio segundo,
+## e se a viagem acontece nada disso será visto. Verdadeiro = ficou aqui.
+func keeps(envelope: Dictionary) -> bool:
+	if _still:
+		_kept.append(envelope)
+	return _still
+
+
+## A viagem não aconteceu: o que ficou guardado entra pela ordem, um por quadro.
+func _catch_up() -> void:
+	while not _kept.is_empty():
+		app.store.apply_delta(_kept.pop_front())
+		await app.get_tree().process_frame
+	_still = false
 
 
 ## Não foi: o mundo de antes se refaz, com o motivo.
 func _stay(why: String) -> void:
-	app.toasts.push(why)
+	_say(why)
+	if rewind != null:
+		rewind.restore()
+		rewind.queue_free()
+		rewind = null
+	_catch_up()
+	app._ui.visible = true
 	var old := passage
 	passage = null
-	await old.remake()
+	await old.clear()
 	_speed_up()
 
 
@@ -597,8 +766,31 @@ func _arrive(end: Dictionary, trip: Dictionary) -> void:
 		text += " " + String(end.detail)
 	if bool(end.get("partial", false)):
 		text += " Este mundo ainda não alcançou o seu: volte quando quiser que ele viva o resto."
-	passage.arrive(where if known else "")
+	passage.arrive()
 	var old := passage
 	passage = null
-	app.crossed.emit({"npcId": int(end.npcId) if end.get("npcId") != null else -1, "text": text, "passage": old, "view": _view(),
+	app.crossed.emit({"npcId": int(end.npcId) if end.get("npcId") != null else -1, "text": text, "passage": old, "view": _view(), "line": _line(end, trip, known),
 		"landed": bool(end.get("landed", false)), "dateKnown": known, "speed": _speed})
+
+
+## As linhas da chegada de quem joga ({} = não foi por meio dele): que dia é, o que mudou e como se volta.
+func _line(end: Dictionary, trip: Dictionary, known: bool) -> Dictionary:
+	if not bool(trip.get("asPlayer", false)):
+		return {}
+	var at := int(end.atMs)
+	var home: bool = trip.kind != "jump" and bool(trip.get("home", false))
+	var line := {"title": "Outro tempo", "change": "Que dia é hoje? Um jornal ou uma conversa dirá.", "back": ""}
+	if home:
+		line = {"title": "De volta ao presente", "change": "Um jornal ou uma conversa dirá que dia é hoje.", "back": ""}
+	elif trip.kind == "jump" and int(trip.get("spanMs", 0)) > 0: # o que ele quis, não onde caiu: isso ele descobre lá
+		line.change = "Você quis voltar %s. Um jornal ou uma conversa dirá se acertou o dia." % Words.span(int(trip.spanMs), calendar())
+	if known:
+		line.title = Words.upper("%s, %s" % [Words.date(at, calendar()), Words.hour(at, calendar())])
+		line.change = "De volta ao presente." if home else ""
+		if trip.kind == "jump" and absi(at - int(trip.atMs)) < int(calendar().hours) * 3600000: # chegou ao dia que viu na escolha: vale o que leu lá
+			line.change = Words.changed(trip.get("gone", []), trip.get("notBorn", []), (trip.get("unbuilt", []) as Array).size())
+	if end.get("detail") != null and String(end.detail) != "":
+		line.change = String(end.detail)
+	if not home: # #1463: qualquer meio que sai também leva para casa
+		line.back = "Para voltar ao presente, use %s outra vez." % String(trip.get("meansName", "o mesmo poder"))
+	return line

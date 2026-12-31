@@ -21,6 +21,7 @@ public sealed record PassageRules
         Open = new() { Ms = 3000, LightM = 20, SoundM = 30, Breaks = new() { Injury = new(), Held = new(), Energy = new(), GiveUp = new() } },
         Pass = new() { Ms = 1500, LightM = 20 },
         Arrive = new() { Ms = 4000, LightM = 12, SoundM = 20 },
+        Portal = new(),
         Reactions = new() { Flee = 0, Stop = 0, Follow = 0 },
     };
 
@@ -44,6 +45,9 @@ public sealed record PassageRules
     public double GiveUpFear { get; init; } = 1;
 
     public PassageReactions Reactions { get; init; } = new();
+
+    /// <summary>#1453: a passagem aberta por quem alguém conduz fica no mundo como um portal, e só viaja quem o atravessa; nulo = leva quem a abriu, de onde está.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PassagePortal? Portal { get; init; }
 
     /// <summary>A marca no chão dos dois lados; nulo = nenhuma.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PassageMark? Mark { get; init; }
@@ -72,7 +76,7 @@ public sealed record PassageRules
         if (HurtFrom is < 1 or > 100) return $"{at}.HurtFrom: de 1 a 100";
         if (!(GiveUpFear is > 0 and <= 1)) return $"{at}.GiveUpFear: acima de 0 até 1";
         if (Reactions is null) return $"{at}.Reactions: objeto obrigatório quando declarado";
-        return Reactions.Validate($"{at}.Reactions") ?? Mark?.Validate($"{at}.Mark") ?? Drag?.Validate($"{at}.Drag");
+        return Reactions.Validate($"{at}.Reactions") ?? Mark?.Validate($"{at}.Mark") ?? Drag?.Validate($"{at}.Drag") ?? Portal?.Validate($"{at}.Portal");
     }
 }
 
@@ -173,6 +177,20 @@ public sealed record PassageReactions
         if (MaxFollowers is < 0 or > 20) return $"{at}.MaxFollowers: de 0 a 20";
         return null;
     }
+}
+
+/// <summary>#1453: quanto fica aberto o portal: <see cref="StaysMs"/>, mais até <see cref="MasteryMs"/> com o domínio completo do poder que o abre. Depois que alguém o
+/// atravessa, só mais <see cref="AfterMs"/>, dos dois lados.</summary>
+public sealed record PassagePortal
+{
+    public int StaysMs { get; init; } = 25_000;
+    public int MasteryMs { get; init; } = 35_000;
+    public int AfterMs { get; init; } = 8_000;
+
+    internal string? Validate(string at) =>
+        StaysMs is < 1000 or > PassageStage.MaxMs ? $"{at}.StaysMs: de 1000 a {PassageStage.MaxMs}"
+        : MasteryMs is < 0 or > PassageStage.MaxMs ? $"{at}.MasteryMs: de 0 a {PassageStage.MaxMs}"
+        : AfterMs is < 0 or > PassageStage.MaxMs ? $"{at}.AfterMs: de 0 a {PassageStage.MaxMs}" : null;
 }
 
 /// <summary>A marca no chão por onde alguém passou: enquanto dura, atravessar dali é mais fácil (<see cref="Ease"/> sai da dificuldade).</summary>

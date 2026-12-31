@@ -8,6 +8,7 @@ const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 
 var calendar := {}
 var traveler := ""
+var way := "" ## #1463: como voltar para casa, de quem não tem mais com que
 var known: Array = [] ## `GET /multiverse/known`
 
 
@@ -20,6 +21,8 @@ func _ready() -> void:
 	add_child(dim)
 	var box := Kit.screen(self, 760)
 	Kit.title("O que %s sabe das linhas do tempo" % traveler, 26, box, Kit.GOLD)
+	if way != "":
+		Kit.text(way, box, 17, Color.WHITE)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size.y = minf(460.0, get_viewport_rect().size.y - 300.0)

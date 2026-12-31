@@ -167,7 +167,6 @@ func test_when_the_world_ends_the_player_wakes_in_the_refuge() -> void:
 	after[0].isCurrent = true
 	app.multiverse.hear_sky([_incursion({"endedMs": 95 * DAY, "outcomeKind": "annihilated"})], after)
 	check(await wait_until(func(): return app.multiverse.passage != null), "a passagem cobre a troca")
-	app.multiverse.passage.undone = 0.999
 	check(await wait_until(func(): return arrivals.size() == 1, 600), "e o jogo troca de mundo")
 	if not arrivals.is_empty():
 		check("Você está em Vila" in arrivals[0].text and "Este mundo e A outra acabaram." in arrivals[0].text, arrivals[0].text)

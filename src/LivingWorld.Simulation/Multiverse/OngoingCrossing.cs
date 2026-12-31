@@ -22,6 +22,7 @@ public enum PassageReaction { Remember, Flee, Stop, Follow }
 /// <param name="PausedMs">O personagem saiu do mundo com quem joga: o que faltava da etapa espera a volta dele.</param>
 /// <param name="RunMs">Quando quem corre por causa dela dá o próximo passo; nulo = ninguém corre.</param>
 /// <param name="Rules">A passagem de quem chegou: o mundo de onde ele veio a declara, e este pode não a conhecer.</param>
+/// <param name="Portal">O portal por onde passa (#1453).</param>
 public sealed record OngoingCrossing(
     NpcId Npc, long Number, string Passage, string Source, PassageStep Step, long SinceMs, long EndsMs, CellCoord Cell, int Health,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ToMs = null,
@@ -34,7 +35,8 @@ public sealed record OngoingCrossing(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PassageWitness>? Witnesses = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PausedMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? RunMs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Portal = null)
 {
     /// <summary>Já cobrou algo, que uma interrupção devolve ou faz perder.</summary>
     [JsonIgnore] public bool Paid => Costs is { Count: > 0 } || Spent is not null;
@@ -58,7 +60,8 @@ public sealed record GroundMark(CellCoord Cell, double RadiusM, int Ease, long M
 public sealed record CapsulePassage(PassageRules Rules, CellCoord Cell,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Crooked = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Leads = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DraggedThing>? Dragged = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DraggedThing>? Dragged = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PortalEnd? Portal = null);
 
 /// <summary>Uma coisa do chão que a passagem arrastou, com a casa de quem era.</summary>
 public sealed record DraggedThing(int Resource, int Quantity, long House, long Heir, long Dead);

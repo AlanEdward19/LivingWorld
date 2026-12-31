@@ -1,3 +1,4 @@
+using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
@@ -100,6 +101,41 @@ public sealed class PendingDailySaveTests : IDisposable
             Assert.Equal(dayFour, WorldSnapshot.CanonicalHash(world));
             Assert.Equal(4 * Day, reopened.Info(child)!.CurrentDate);
             Assert.Equal(2 * Day, reopened.LoadDormant(mother).CurrentDate.TotalHours);
+        }
+        finally
+        {
+            if (Directory.Exists(crashed)) Directory.Delete(crashed, true);
+        }
+    }
+
+    /// <summary>#985: o viajante morre enquanto o save do dia ainda se codifica, e o processo cai antes do seguinte. O registro e o mundo salvo dizem o mesmo: está vivo.</summary>
+    [Fact]
+    public void A_traveler_who_dies_while_the_save_is_pending_is_not_mourned_before_the_world_knows()
+    {
+        string crashed = _directory + "-luto";
+        try
+        {
+            using var host = new MultiverseHost(_directory);
+            host.Live(3);
+            var home = host.Library.CurrentId;
+            var me = host.World.Npcs.First(n => n.IsAlive);
+            var jump = host.Service.Jump(2 * MultiverseHost.DayMs, true, null, "admin", new Voyager(me.Id, ByOrder: true)).Value!;
+            var body = new NpcId(jump.NpcId!.Value);
+            host.Live(1); // o save desta virada ainda se codifica
+            Assert.True(host.World.FindNpc(body)!.IsAlive);
+            host.World.FindNpc(body)!.Die(host.World.CurrentDate);
+            host.Library.FinishDailySave(wait: true);
+            Assert.Empty(host.Service.Registry()!.Lost);
+            Directory.CreateDirectory(crashed);
+            foreach (string file in Directory.GetFiles(_directory)) File.Copy(file, Path.Combine(crashed, Path.GetFileName(file)));
+
+            using (var reopened = new SavedWorldLibrary(crashed, new BufferingWorldEventSink()))
+                Assert.True(Restore(reopened).FindNpc(body)!.IsAlive);
+            Assert.DoesNotContain(Directory.GetFiles(crashed, "*.json").Select(File.ReadAllText), text => text.Contains("\"Person\"", StringComparison.Ordinal) && text.Contains("\"InName\"", StringComparison.Ordinal));
+
+            host.Live(1); // sem queda, o save seguinte leva a morte e a casa sabe
+            host.Library.FinishDailySave(wait: true);
+            Assert.Equal((home, me.Id), Assert.Single(host.Service.Registry()!.Lost) is var lost ? (lost.Home, lost.Person) : default);
         }
         finally
         {

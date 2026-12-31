@@ -115,6 +115,39 @@ public partial class TravelerTests
         Assert.Equal((0, 0L), Hands.Of(station.World, body));
     }
 
+    /// <summary>#1031: o lanche e a água vão com a pessoa, na ida, na volta e quando a travessia se desfaz, e a conta fecha dos dois lados. O que ela deixou pousado em casa fica.</summary>
+    [Fact]
+    public void Snack_goes_along_and_is_counted_once_on_each_side()
+    {
+        using var home = World("vila", Village, 690);
+        using var station = World("estacao", Station, 77);
+        foreach (var world in new[] { home.World, station.World }) OneInventory(world);
+        var npc = Smith(home, resource: 1, quantity: 4);
+        npc.TakeCarried();
+        long id = npc.Id.Value;
+        while (home.World.Invention!.Carried.FirstOrDefault(c => c.NpcId == id) is { Quantity: > 0 } old) home.World.Invention.Carry(id, old.ResourceId, -old.Quantity, old.Owner);
+        home.World.Invention.Carry(id, 1, 2);
+        home.World.Invention.Carry(id, 3, 1);
+        home.World.Invention.Carry(id, 1, 5, (byte)(Hands.Work | Hands.Laid));
+        long spent = Spent(home, 1), made = Made(station, 2);
+        var (body, lost, _) = Cross(home, npc, station);
+        Assert.Equal([(1, 5)], home.World.Invention.Carried.Where(c => c.NpcId == id).Select(c => (c.ResourceId, c.Quantity)));
+        Assert.Equal([(2, 2)], station.World.Invention!.Carried.Where(c => c.NpcId == body.Id.Value).Select(c => (c.ResourceId, c.Quantity)));
+        Assert.Equal((spent + 2, made + 2), (Spent(home, 1), Made(station, 2)));
+        Assert.Equal((LeftBehind.Resource, 3, 1L), Assert.Single(lost) is var left ? (left.Kind, left.Id, left.Quantity) : default); // lá não há ferro
+
+        long back = Made(home, 1);
+        npc = Cross(station, body, home).Body;
+        Assert.Equal(back + 2, Made(home, 1));
+        Assert.Contains(home.World.Invention.Carried, c => (c.NpcId, c.ResourceId, c.Quantity, c.Owner) == (id, 1, 2, Hands.Pack));
+
+        Crossing.Leave(home.World, Context(home.World), npc, station.World.Seed);
+        Crossing.Undo(home.World, Context(home.World), home.World.Multiverse!.Absent.Single(a => a.Home == npc.Id));
+        Assert.Contains(home.World.Invention.Carried, c => (c.NpcId, c.ResourceId, c.Quantity, c.Owner) == (id, 1, 2, Hands.Pack));
+        Assert.Equal((back + 4, spent + 4), (Made(home, 1), Spent(home, 1)));
+        Assert.Equal(WorldSnapshot.CanonicalHash(home.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(home.World))));
+    }
+
     [Fact]
     public void Key_kept_in_the_one_inventory_opens_the_way_and_is_spent()
     {

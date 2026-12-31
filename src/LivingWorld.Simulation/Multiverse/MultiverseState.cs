@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Multiverse.Incursions;
@@ -21,6 +22,9 @@ public sealed class MultiverseState
     private readonly List<NpcId> _undated;
     private readonly Dictionary<NpcId, PassageEnd> _ends = [];
     private readonly List<StayedBehind> _stays;
+    private readonly List<WorldPortal> _portals;
+    private readonly List<PersonSignature> _signatures;
+    private readonly List<SelfMeeting> _meetings;
     private List<WorldIncursion>? _incursions;
     private List<IncursionDeed>? _deeds;
 
@@ -28,7 +32,8 @@ public sealed class MultiverseState
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
-        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0)
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0,
+        IReadOnlyList<WorldPortal>? portals = null, IReadOnlyList<PersonSignature>? signatures = null, AlterationLedger? alteration = null, GuardianLedger? guardian = null, IReadOnlyList<SelfMeeting>? meetings = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -41,8 +46,13 @@ public sealed class MultiverseState
         _marks = [.. marks ?? []];
         _undated = [.. undated ?? []];
         _stays = [.. stays ?? []];
+        _portals = [.. portals ?? []];
         NextCrossing = nextCrossing;
         Acts = acts;
+        _signatures = [.. signatures ?? []];
+        _meetings = [.. meetings ?? []];
+        Alteration = alteration;
+        Guardian = guardian;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
@@ -84,6 +94,40 @@ public sealed class MultiverseState
     /// <summary>Quem abriu ou pegou uma passagem que não levou a lugar nenhum, e por quê (#691); nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<StayedBehind>? Stays => _stays.Count == 0 ? null : _stays;
+
+    /// <summary>Os portais abertos aqui (#1453), na ordem em que se abriram; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorldPortal>? Portals => _portals.Count == 0 ? null : _portals;
+
+    /// <summary>Alguém atravessa, ou há um portal aberto: pode haver quem deixou a rotina por causa disso.</summary>
+    [JsonIgnore]
+    public bool Moving => _ongoing.Count > 0 || _portals.Count > 0;
+
+    /// <summary>Os pares da mesma pessoa que convivem aqui (#1453, <see cref="SelfMeetings"/>); nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SelfMeeting>? Meetings => _meetings.Count == 0 ? null : _meetings;
+
+    public SelfMeeting? MeetingOf(NpcId body) => _meetings.Find(m => m.Body == body);
+
+    public WorldPortal? PortalOf(long number) => _portals.Find(p => p.Number == number);
+
+    /// <summary>Quem não é inteiramente daqui, ou ainda se cura de ter estado longe (#1172, <see cref="Signatures"/>); nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PersonSignature>? Signatures => _signatures.Count == 0 ? null : _signatures;
+
+    public PersonSignature? SignatureOf(NpcId npc) => _signatures.Find(s => s.Npc == npc);
+
+    /// <summary>O rastro de quem é de fora e mexeu na história daqui (#1173, <see cref="Alterations"/>); nulo = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AlterationLedger? Alteration { get; private set; }
+
+    internal void Altered(AlterationLedger ledger) => Alteration = ledger;
+
+    /// <summary>O que o guardião deste jogo fez aqui (#1174, <see cref="Guardians"/>); nulo = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardianLedger? Guardian { get; private set; }
+
+    internal void Guarded(GuardianLedger ledger) => Guardian = ledger;
 
     /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
     public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);
@@ -177,6 +221,20 @@ public sealed class MultiverseState
         if (at >= 0) _ongoing[at] = crossing; else _ongoing.Add(crossing);
     }
 
+    internal void Put(WorldPortal portal)
+    {
+        int at = _portals.FindIndex(p => p.Number == portal.Number);
+        if (at >= 0) _portals[at] = portal; else _portals.Add(portal);
+    }
+
+    internal void Put(SelfMeeting meeting)
+    {
+        int at = _meetings.FindIndex(m => m.Body == meeting.Body);
+        if (at >= 0) _meetings[at] = meeting; else _meetings.Add(meeting);
+    }
+
+    internal void Closed(long portal) => _portals.RemoveAll(p => p.Number == portal);
+
     internal void Tell(NpcId npc, PassageEnd end) => _ends[npc] = end;
     internal void LostTrack(NpcId npc)
     {
@@ -192,6 +250,14 @@ public sealed class MultiverseState
     }
 
     private const int StaysKept = 8;
+
+    internal void Signed(PersonSignature signature)
+    {
+        int at = _signatures.FindIndex(s => s.Npc == signature.Npc);
+        if (at >= 0) _signatures[at] = signature; else _signatures.Add(signature);
+    }
+
+    internal void Unsigned(NpcId npc) => _signatures.RemoveAll(s => s.Npc == npc);
 
     internal void Ended(NpcId npc) => _ongoing.RemoveAll(o => o.Npc == npc);
 
@@ -222,12 +288,17 @@ public sealed class MultiverseState
 /// <summary>Um viajante: o corpo daqui (<paramref name="Body"/>, identidade nova), de onde ele é (seed, linhagem e pessoa) e, se a mesma
 /// pessoa já existia aqui, quem ela é (<paramref name="Counterpart"/>). Os dois coexistem; o vínculo é explícito. Quando ele parte, o
 /// vínculo fica: se voltar, é o mesmo corpo que o povo daqui conheceu. Ramificar uma linha com um visitante dentro faz
-/// dele dois, com a mesma casa: <paramref name="SplitAt"/> (a seed da linha onde ele se separou; nulo = o original) diz qual é qual.</summary>
+/// dele dois, com a mesma casa: <paramref name="SplitAt"/> (a seed da linha onde ele se separou; nulo = o original) diz qual é qual.
+/// <paramref name="Stranger"/>: veio do céu antes (#1040), e este mundo não tem céu simulado que guarde isso. <paramref name="LeftAtMs"/>: a data de lá quando ele saiu (#1453).
+/// <paramref name="Spot"/>: onde ele pôs os pés ao chegar (#1463, <see cref="WayHome"/>).</summary>
 public sealed record TravelerLink(
     NpcId Body, string CrossingId, ulong HomeSeed, NpcId Home, long ArrivedAtMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Counterpart = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cosmos.Stranger? Stranger = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? LeftAtMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Spot = null);
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
 /// a pessoa e o que ela leva: é a parcela "em trânsito" da conservação, e é dela que se desfaz uma travessia interrompida.
@@ -256,7 +327,7 @@ public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
 /// Os outros só vêm de uma travessia em etapas (#1166): <paramref name="Rolled"/>, o que a história já respondeu; <paramref name="ToSeed"/>, o universo
 /// escolhido; <paramref name="LineName"/>, o nome pedido para a linha; <paramref name="Spent"/>, o objeto que se gastou; <paramref name="Passage"/>, por
 /// onde vai; <paramref name="Crooked"/>, levado à força; <paramref name="With"/>, quem passa junto.
-/// <paramref name="RiftTo"/> não é escolha de ninguém: a fenda de uma incursão (#691) o levou para esse universo, sem meio, sem preço e sem rolagem.</summary>
+/// <paramref name="RiftTo"/> não é escolha de ninguém: a fenda de uma incursão (#691) o levou para esse universo, sem meio, sem preço e sem rolagem. <paramref name="Portal"/>: o portal que atravessou (#1453).</summary>
 public sealed record CrossingRequest(
     NpcId Npc, long AtMs, string Source, long? ToMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
@@ -267,7 +338,8 @@ public sealed record CrossingRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Passage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Crooked = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NpcId>? With = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? RiftTo = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? RiftTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Portal = null)
 {
     /// <summary>O que devolver a quem não foi.</summary>
     [JsonIgnore] public CrossingPrice Paid => new(Costs ?? [], Spent is { } resource ? new Domain.Geography.ResourceType(resource) : null);

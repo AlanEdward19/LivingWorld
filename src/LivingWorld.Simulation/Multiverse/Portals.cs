@@ -1,0 +1,190 @@
+using System.Globalization;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Multiverse;
+
+/// <summary>#1453: o portal que se atravessa. Usar o poder abre-o num ponto livre à frente; só viaja quem entra nele com o corpo. Ninguém entrou: ele se
+/// fecha sozinho, no prazo que vem da passagem e do domínio do poder, e o que custou está pago. Depois de uma passagem fica só mais um pouco, dos dois
+/// lados, e por ele ainda se volta.</summary>
+public static class Portals
+{
+    private const string CloseEvent = "portal", StepEvent = "enter";
+
+    /// <summary>A que distância do corpo ele se abre, em células: perto o bastante para um passo, longe o bastante para não o engolir.</summary>
+    private const int Ahead = 3;
+
+    internal static PassageRules RulesOf(WorldState world, WorldPortal portal) =>
+        portal.Rules ?? Passages.RulesOf(world, portal.Passage) ?? new PassageRules { Id = portal.Passage };
+
+    /// <summary>O portal que <paramref name="npc"/> abriu e ainda não usou.</summary>
+    internal static WorldPortal? Waiting(WorldState world, NpcId npc)
+    {
+        foreach (var portal in world.Multiverse!.Portals ?? [])
+            if (portal.Owner == npc && !portal.Used) return portal;
+        return null;
+    }
+
+    /// <summary>Quanto fica aberto o portal de <paramref name="npc"/>: o que o dado diz, e mais com o domínio do poder que o abre.</summary>
+    public static long StaysMs(WorldState world, NpcId npc, PassagePortal portal) =>
+        portal.StaysMs + (long)Math.Round(portal.MasteryMs * PowerEnergy.MasteryShare(world.CarrierOf(npc)));
+
+    /// <summary>A história cedeu: o portal está aberto, e o corpo de quem o abriu fica livre para andar até ele.</summary>
+    internal static void Open(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassagePortal rule)
+    {
+        var state = world.TouchMultiverse();
+        long now = crossing.EndsMs, number = state.TakeCrossingNumber();
+        Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, crossing.Passage, crossing.Source, SpotFor(world, npc),
+            PlayerGround.FloorOf(npc), now, now + StaysMs(world, npc.Id, rule), crossing.Rolled!.Value, PlayerGround.InsideBuilding(world, npc), crossing.ToMs, crossing.ToSeed,
+            crossing.LineName, crossing.Costs, crossing.Spent));
+    }
+
+    /// <summary>#1463: a marca de quem não tem com que voltar se abre para a casa dele. Não custa nada nem falha: é o mesmo caminho por onde veio.</summary>
+    internal static void OpenHome(WorldState world, TickContext ctx, Npc npc, ulong home, PassageRules rules)
+    {
+        long now = world.CurrentDate.TotalMilliseconds, number = world.TouchMultiverse().TakeCrossingNumber();
+        Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, rules.Id, "", SpotFor(world, npc), PlayerGround.FloorOf(npc),
+            now, now + rules.Portal!.StaysMs, new CrossingAttempt(ResolutionResult.Success, null, 0), PlayerGround.InsideBuilding(world, npc), ToSeed: home, Rules: rules));
+    }
+
+    private static void Put(WorldState world, TickContext ctx, WorldPortal portal)
+    {
+        world.TouchMultiverse().Put(portal);
+        Log(ctx, WorldEventKind.PortalOpened, portal, portal.ClosesMs.ToString(CultureInfo.InvariantCulture));
+        ScheduleClose(ctx, portal);
+        PortalCrowd.Watch(world, ctx, portal);
+    }
+
+    private static void ScheduleClose(TickContext ctx, WorldPortal portal) =>
+        ctx.ScheduleEventAtMs(portal.ClosesMs, PassageSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{CloseEvent}|{portal.Number}"));
+
+    private static void Log(TickContext ctx, WorldEventKind kind, WorldPortal portal, string last) =>
+        ctx.LogEvent(kind, string.Create(CultureInfo.InvariantCulture, $"{portal.Owner.Value}|{portal.Passage}|{portal.Cell.X}|{portal.Cell.Y}|{last}"), sourceSystem: Crossing.SourceSystem);
+
+    /// <summary>Um corpo acabou de pôr o pé em <paramref name="cell"/>. Se há um portal ali, ele entra no instante seguinte: o passo em curso acaba antes.</summary>
+    internal static void Stepped(WorldState world, TickContext ctx, Npc npc, CellCoord cell)
+    {
+        if (world.Multiverse is null || npc.ControllerId is null) return;
+        WayHome.Stepped(world, ctx, npc, cell);
+        if (world.Multiverse.Portals is not { } portals) return;
+        foreach (var portal in portals)
+            if (portal.Cell == cell && SamePlace(world, npc, portal))
+            {
+                ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds, PassageSystem.SystemName,
+                    string.Create(CultureInfo.InvariantCulture, $"{StepEvent}|{portal.Number}|{npc.Id.Value}"));
+                return;
+            }
+    }
+
+    internal static bool SamePlace(WorldState world, Npc npc, WorldPortal portal) =>
+        PlayerGround.FloorOf(npc) == portal.Floor && PlayerGround.InsideBuilding(world, npc) == portal.Building;
+
+    /// <summary>Verdadeiro se o evento era de um portal.</summary>
+    internal static bool Handle(WorldState world, TickContext ctx, string[] parts)
+    {
+        if (parts[0] is not (CloseEvent or StepEvent or PortalCrowd.LookEvent)) return false;
+        long number = long.Parse(parts[1], CultureInfo.InvariantCulture), now = world.CurrentDate.TotalMilliseconds;
+        if (world.Multiverse!.PortalOf(number) is not { } portal) return true;
+        if (parts[0] == StepEvent) Enter(world, ctx, portal, new NpcId(long.Parse(parts[2], CultureInfo.InvariantCulture)));
+        else if (parts[0] == PortalCrowd.LookEvent) PortalCrowd.Look(world, ctx, number);
+        else if (portal.ClosesMs <= now) Close(world, ctx, portal);
+        return true;
+    }
+
+    /// <summary>O corpo cruza o portal: daqui em diante é a etapa de passar, como em qualquer passagem.</summary>
+    internal static void Enter(WorldState world, TickContext ctx, WorldPortal portal, NpcId id)
+    {
+        if (portal.ClosesMs < world.CurrentDate.TotalMilliseconds || world.FindNpc(id) is not { } npc || !CanEnter(world, npc)) return;
+        Passages.EnterPortal(world, ctx, npc, portal);
+        world.TouchMultiverse().Put(portal with { Costs = null, Spent = null, Used = true, Last = id }); // o preço foi com quem passou primeiro
+    }
+
+    /// <summary>Está aqui, vivo, e não está já de partida.</summary>
+    internal static bool CanEnter(WorldState world, Npc npc)
+    {
+        if (!npc.IsAlive || npc.IsAway || world.Multiverse!.OngoingOf(npc.Id) is not null) return false;
+        foreach (var request in world.Multiverse.Requests)
+            if (request.Npc == npc.Id || request.With?.Contains(npc.Id) == true) return false;
+        return true;
+    }
+
+    private static void Close(WorldState world, TickContext ctx, WorldPortal portal)
+    {
+        world.TouchMultiverse().Closed(portal.Number);
+        foreach (var one in portal.Onlookers ?? [])
+            if (one.Moves > 0 && world.FindNpc(one.Npc) is { IsAlive: true } waiting) PlayerCommands.WakeNow(world, waiting);
+        Log(ctx, WorldEventKind.PortalClosed, portal, portal.Used ? "used" : "unused");
+    }
+
+    /// <summary>O lugar aonde ele levava acabou: fecha-se, e quem o abriu sem o usar recebe de volta o que pagou.</summary>
+    public static void Unmake(WorldState world, TickContext ctx, WorldPortal portal)
+    {
+        Close(world, ctx, portal);
+        if (!portal.Used && world.FindNpc(portal.Owner) is { IsAlive: true, IsAway: false } npc)
+            CrossingRoll.CallOff(world, ctx, npc, new CrossingPrice(portal.Costs ?? [], portal.Spent is { } spent ? new ResourceType(spent) : null), CrossingRefusal.Gone);
+    }
+
+    /// <summary>Alguém acabou de sair por ele para o universo <paramref name="toSeed"/>: dá para lá, e só para lá, no pouco que lhe resta. Devolve o outro lado; nulo = já se fechou.</summary>
+    internal static PortalEnd? Left(WorldState world, TickContext ctx, long number, ulong toSeed)
+    {
+        if (world.Multiverse!.PortalOf(number) is not { } portal) return null;
+        long now = world.CurrentDate.TotalMilliseconds, closes = Math.Min(portal.ClosesMs, now + (RulesOf(world, portal).Portal?.AfterMs ?? 0));
+        portal = portal with { ToMs = null, LineName = null, Rolled = portal.Rolled with { ToMs = null }, ToSeed = toSeed == 0 ? portal.ToSeed : toSeed, ClosesMs = closes };
+        world.TouchMultiverse().Put(portal);
+        ScheduleClose(ctx, portal);
+        return new PortalEnd(portal.Link, Math.Max(0, closes - now), world.Seed);
+    }
+
+    /// <summary>O outro lado, ao pé de quem acabou de chegar. O prazo conta de quando ele volta a si; quem voltou pelo mesmo reencontra o que deixou.</summary>
+    internal static void Land(WorldState world, TickContext ctx, Npc body, CapsulePassage passage)
+    {
+        if (passage.Portal is not { LeftMs: > 0 } end) return;
+        long now = world.CurrentDate.TotalMilliseconds, closes = now + passage.Rules.Arrive.Ms + end.LeftMs;
+        foreach (var here in world.Multiverse!.Portals ?? [])
+            if (here.Link == end.Link)
+            {
+                if (closes >= here.ClosesMs) return;
+                world.TouchMultiverse().Put(here with { ClosesMs = closes });
+                ScheduleClose(ctx, here with { ClosesMs = closes });
+                return;
+            }
+        Put(world, ctx, new WorldPortal(world.TouchMultiverse().TakeCrossingNumber(), end.Link, body.Id, passage.Rules.Id, "", SpotFor(world, body), PlayerGround.FloorOf(body), now, closes,
+            new CrossingAttempt(ResolutionResult.Success, null, 0), PlayerGround.InsideBuilding(world, body), ToSeed: end.BackSeed, Used: true, Rules: passage.Rules));
+    }
+
+    /// <summary>A célula livre mais à mão, a que se chega andando de onde ele está, sem gente nela: a três passos se houver, e sem sair do prédio (ou da rua). Quem está emparedado o tem em cima de si.</summary>
+    private static CellCoord SpotFor(WorldState world, Npc npc)
+    {
+        var from = PlayerGround.PoseOf(world, npc);
+        var place = PlayerGround.BuildingIdAt(world, from);
+        int floor = PlayerGround.FloorOf(npc);
+        var seen = new HashSet<CellCoord> { from };
+        var ring = new List<CellCoord> { from };
+        var best = from;
+        for (int step = 1; step <= Ahead && ring.Count > 0; step++)
+        {
+            var next = new List<CellCoord>();
+            CellCoord? free = null;
+            foreach (var cell in ring)
+                for (int side = 0; side < 4; side++)
+                {
+                    var to = new CellCoord(cell.X + (side == 0 ? 1 : side == 1 ? -1 : 0), cell.Y + (side == 2 ? 1 : side == 3 ? -1 : 0));
+                    if (!seen.Add(to) || PlayerGround.BuildingIdAt(world, to) != place || PlayerGround.StepRefusal(world, npc, cell, to) is not null) continue;
+                    next.Add(to);
+                    if (PlayerGround.CrowdAt(world, npc, to, floor, npc.Interior?.Building, out _) == 0 && (free is not { } known || Straight(to) > Straight(known))) free = to;
+                }
+            if (free is { } spot) best = spot;
+            ring = next;
+        }
+        return best;
+
+        int Straight(CellCoord cell) => Math.Max(Math.Abs(cell.X - from.X), Math.Abs(cell.Y - from.Y)); // em linha reta antes de em diagonal
+    }
+}

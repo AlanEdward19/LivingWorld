@@ -817,6 +817,8 @@ func _update_minimap_focus() -> void:
 
 
 func _on_delta(envelope: Dictionary) -> void:
+	if multiverse != null and multiverse.keeps(envelope): # #1453: o mundo que se desfaz na tela não muda mais
+		return
 	store.apply_delta(envelope)
 
 
