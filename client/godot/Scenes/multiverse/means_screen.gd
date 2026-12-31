@@ -45,8 +45,8 @@ func _ready() -> void:
 	passage_box = _card(cards)
 	var buttons := Kit.row(box)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	Kit.button("Ainda não (Esc)", buttons, close)
-	go_button = Kit.button("Segure para abrir a passagem (Enter)", buttons, func(): pass)
+	Kit.button("Ainda não (%s)" % ("B" if PlayPrefs.on_pad else "Esc"), buttons, close)
+	go_button = Kit.button("Segure para abrir a passagem (%s)" % ("A" if PlayPrefs.on_pad else "Enter"), buttons, func(): pass)
 	go_button.add_theme_color_override("font_color", Kit.GOLD)
 	go_button.button_down.connect(func(): hold(CrossingStage.pressing()))
 	var here: Dictionary = data.current()

@@ -65,7 +65,7 @@ func test_free_will_is_a_toggle_in_the_card_that_the_engine_confirms() -> void:
 	var frame := PlayerFrame.new()
 	check(not frame.will_label.visible, "sem necessidade crítica no cenário, a linha não existe")
 	frame.set_free_will(true)
-	check(frame.will_label.visible and frame.will_label.text.begins_with("U · Livre-arbítrio: ligado"), "ligado: U desliga")
+	check(frame.will_label.visible and frame.will_label.text.begins_with("Livre-arbítrio: ligado"), "ligado")
 	frame.set_free_will(false)
 	check(frame.will_label.text.contains("desligado"), "desligado")
 	frame.set_free_will(null)

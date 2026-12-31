@@ -64,20 +64,20 @@ For a faster start, **Sandbox: casal** on the title screen opens a couple in a s
 You begin above the village, as an observer. Before touching anything:
 
 - Drag with the right mouse button to move and use the wheel to zoom.
-- Press **N** to jump to the latest event, or **V** to let the camera follow events by itself.
+- Press **Space** to jump to the latest event, or hold it to let the camera follow events by itself.
 - Click a person to open their sheet: family, home, work and recent history.
-- Press **B** to see the decisions they made and what weighed on each one.
+- With the sheet open, hold **E** and choose **O que pensa** to see the decisions they made and what weighed on each one.
 - Press **1** to **5** to change the speed of time, and **0** to pause.
 
 ## Become someone
 
-With a person selected, press **I**. You are now in their body, in third person.
+With a person selected, press **E**. You are now in their body, in third person.
 
 - Walk with **WASD** and look around with the mouse.
 - Aim at something and press **E** to use it. Hold **E** to see every option.
 - Eat, drink and sleep. The card on the screen shows the most urgent need.
-- Press **J** for goals and diary, **O** for the career, and **I** for the backpack.
-- Press **P** for the character menu, which is also where you leave the character.
+- Press **Tab** for your backpack, goals, career, life and card.
+- Press **Esc** for the menu, which is also where you leave the character.
 
 ![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")
 
@@ -87,7 +87,7 @@ There is an important difference in how you leave. If you took over a person who
 
 - Double-click a building to go inside.
 - Scroll out past the edge of the map until you reach space. **Esc** brings you home.
-- Talk to someone with **T**. They may refuse if they are busy or do not like you.
+- Talk to someone: aim at them and hold **E**. They may refuse if they are busy or do not like you.
 - Start one of the [worlds with powers](page:wiki/powers).
 - [Build a world of your own](page:create).
 

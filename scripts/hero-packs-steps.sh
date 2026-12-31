@@ -6,7 +6,7 @@ set -euo pipefail
 world="${1:?diga o período: vale-da-brasa, bairro-das-horas, altos-do-varal ou campina-do-poente}"
 case "$world" in
   vale-da-brasa) market="Armazém do Vale"
-    show="key:H=2;form:brasa-acesa;wait:1.4;power:disparo-de-brasa;wait:0.9;power:feixe-da-aurora;wait:3.2;power:voo-de-brasa;key:SPACE=2;orbit:70,2.5" ;;
+    show="key:F=2;form:brasa-acesa;wait:1.4;power:disparo-de-brasa;wait:0.9;power:feixe-da-aurora;wait:3.2;power:voo-de-brasa;key:SPACE=2;orbit:70,2.5" ;;
   bairro-das-horas) market="Mercado da Hora Certa"
     show="form:barro-antigo;wait:1.4;power:punho-de-barro;wait:1.6;form:lume-errante;wait:1.2;power:bola-de-lume;wait:1.2;form:trovao-oco;wait:1.2;power:trovoada;wait:1.8;form:asa-de-ardosia;wait:1.2;power:voo-de-ardosia;key:SPACE=2;orbit:50,1.5" ;;
   altos-do-varal) market="Mercado do Varal"

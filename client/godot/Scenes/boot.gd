@@ -66,6 +66,7 @@ func _ready() -> void:
 
 
 func _show_menu() -> void:
+	preload("res://Scenes/pad_menus.gd").set_on(true) # #1308: A confirma e B volta
 	if app != null:
 		await app.release_observation()
 		app.queue_free()

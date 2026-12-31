@@ -1,5 +1,5 @@
 extends PanelContainer
-## #263: "Carreira" (tecla O no modo jogador): cargo, salário, horário, próximo turno, desempenho do último turno, o que falta para subir, as contas abertas da casa e as vagas
+## #263: "Carreira" (aba Carreira da janela da pessoa): cargo, salário, horário, próximo turno, desempenho do último turno, o que falta para subir, as contas abertas da casa e as vagas
 ## que a última busca de emprego achou. Só mostra o que o motor diz (`career` da ficha do corpo): nada aqui é escrito à mão, calculado nem inventado pelo cliente.
 
 
@@ -293,7 +293,7 @@ func _rebuild() -> void:
 		if bool(job.get("canGo", false)):
 			box.add_child(_label("E: Ir ao trabalho", 13, Color("ffd27a")))
 	else:
-		box.add_child(_label("Sem emprego. Procure vagas no jornal da sala e candidate-se (E).", 14, Color(1, 1, 1, 0.8)))
+		box.add_child(_label("Sem emprego. Procure vagas no jornal da sala e candidate-se (%s)." % preload("res://Scenes/play_prefs.gd").label("interact"), 14, Color(1, 1, 1, 0.8)))
 	var listings = career.get("listings")
 	if listings is Array and not listings.is_empty():
 		box.add_child(_label("Vagas abertas", 15, Color("ffe9a6")))
@@ -315,4 +315,3 @@ func _rebuild() -> void:
 		box.add_child(_label("Saúde e comida da casa", 15, Color("ffe9a6")))
 		for line in health:
 			box.add_child(_label(line, 13, Color(1, 1, 1, 0.85)))
-	box.add_child(_label("O fecha", 12, Color(1, 1, 1, 0.55)))
