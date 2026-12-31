@@ -1108,6 +1108,8 @@ static func run(app: Node, steps: Array) -> void:
 				await _creator_set(app, arg)
 			"creatorstep": # #222: `creatorstep:N` vai à etapa N do criador (1 Origem … 5 Poderes, 6 Revisar), com a prévia do motor
 				await app.creator.designer.go_to(int(arg) - 1)
+			"camtrail": # #1443: grava e mede o balanço da câmera da 3ª pessoa num trajeto
+				await preload("res://Scenes/dev/camera_trail.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
