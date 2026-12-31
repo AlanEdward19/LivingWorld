@@ -6,7 +6,7 @@ const UP_S := 0.55 ## do chão ao colo, e de volta
 const WAIT_S := 0.3 ## o tempo de se abaixar até ela
 const BACK := 0.85 ## o quanto se deita (rad)
 const AHEAD := 0.30 ## do corpo de quem leva ao centro do colo, e a altura dele (partes do boneco)
-const HIGH := 0.82
+const HIGH := 0.64 ## na cintura: mais alto, ela tapa o rosto de quem a leva
 
 var actor_of := Callable() ## (id) -> o boneco, na rua ou em casa
 var held := {} ## id -> {by, weight, wait, from: Transform3D, off}
@@ -43,6 +43,11 @@ func tell(id: int, by: int) -> void:
 	if by >= 0 and (now == null or now.off):
 		var actor = actor_of.call(id)
 		held[id] = {"by": by, "weight": now.weight if now != null else 0.0, "wait": WAIT_S, "from": actor.global_transform if actor != null else Transform3D.IDENTITY, "off": false}
+	elif by >= 0 and now.by != by: # de um colo para o outro
+		var before = actor_of.call(now.by)
+		if before != null:
+			before.carries = false
+		now.by = by
 	elif by < 0 and now != null and not now.off:
 		now.off = true
 		now.wait = 0.0
@@ -71,6 +76,8 @@ func _process(dt: float) -> void:
 		if bearer == null:
 			continue
 		body.sit_in(body.position, body.rotation.y, body.rotation.x)
+		if body.veil != null and bearer.veil == null: # vai com quem a leva, por mais que ele ande num quadro: não some para voltar adiante
+			body.veil.drop(body)
 		var lap := lap_of(bearer, body)
 		if state.off: # pousa ao lado dos pés de quem a levava
 			var foot: Vector3 = bearer.global_transform * Vector3(0, 0, 0.45)

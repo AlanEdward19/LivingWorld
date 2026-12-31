@@ -90,7 +90,7 @@ public static class CareerWork
         LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, from); // a foto dos prédios de agora
         var known = world.Mines is null ? world.GroundCover?.Steps : null;
         if (known is not null && known.TryGetValue((from, to), out int steps)) return steps;
-        steps = HomeFreight.Path(world, npc, from, to)?.Count ?? -1;
+        steps = HomeFreight.Path(world, npc, from, to, cars: false)?.Count ?? -1; // #1361: o carro parado vai e volta sem a foto mudar: a conta guardada não o lê
         known?.TryAdd((from, to), steps);
         return steps;
     }

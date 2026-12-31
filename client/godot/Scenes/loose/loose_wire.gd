@@ -34,7 +34,7 @@ static func _build(app) -> void:
 	people.ground_of = func(at: Vector3) -> float: return ground(app, at)
 	people.solids_of = func(at: Vector3, reach: float) -> Array: return solids(app, at, reach)
 	people.allowed = func() -> bool: return app.settings == null or app.settings.loose_bodies
-	people.carried = func(id: int, cells: Vector2, _done: bool) -> void: _carry(app, id, cells)
+	people.carried = func(id: int, cells: Vector2, _done: bool, until_ms: float) -> void: _carry(app, id, cells, until_ms)
 	var clatter := Clatter.new()
 	people.clatter = clatter
 	people.thump = func(at: Vector3, force: float) -> void:
@@ -58,13 +58,14 @@ static func solids(app, at: Vector3, reach: float) -> Array:
 
 
 ## O corpo do jogador vai com o trajeto do motor: a câmera o segue sem girar com ele.
-static func _carry(app, id: int, cells: Vector2) -> void:
+static func _carry(app, id: int, cells: Vector2, until_ms: float) -> void:
 	var hud = app.player_hud
 	if hud == null or id != hud.npc_id or hud.body == null:
 		return
 	hud.body.stop()
 	hud.body.pos = cells
 	hud.fine = cells
+	hud.led_until_ms = until_ms
 
 
 ## As peças da casa aberta, no andar que se vê.

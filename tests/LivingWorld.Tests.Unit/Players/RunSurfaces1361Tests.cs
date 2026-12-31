@@ -118,6 +118,22 @@ public class RunSurfaces1361Tests
         Assert.Equal("batida", Cause(b));
     }
 
+    /// <summary>Bateu de frente: a parede para o corpo e o atrito com ela come a subida; ele cai ao pé dela, em vez de escorregar parede acima por segundos.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(60)]
+    [InlineData(260)]
+    public void Whoever_hits_the_wall_drops_at_its_foot_and_does_not_slide_up_it(int mps)
+    {
+        var (a, street, building, _) = Wall(mps);
+        Come(a, street, 1, mps, steps: 12);
+        var thrown = a.Hero.Combat!.Thrown!;
+        Assert.Equal(("batida", building), (thrown.Cause, thrown.Building));
+        Assert.True(thrown.Harm > 0);
+        Assert.InRange(thrown.Legs.Max(l => Math.Max(l.ApexCm, l.Cm)), 0, 100);
+        Assert.InRange(thrown.LandMs - thrown.StartMs, 1, 1000);
+    }
+
     /// <summary>O que o cliente lê a cada instante, da rua ao telhado: subindo pelo embalo o corpo não anda para lado nenhum, e ninguém lhe diz a velocidade do teto da corrida.</summary>
     [Fact]
     public void The_speed_told_while_he_climbs_never_jumps_and_he_does_not_slide_along_the_wall()

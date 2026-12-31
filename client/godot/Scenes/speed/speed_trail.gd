@@ -142,7 +142,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 	if there and dt > 0.0:
 		var at: Vector3 = _actor.position
 		var moved := at - _last if _last != Vector3.INF else Vector3.ZERO
-		if moved.length() > 8.0: # outro lugar (porta, viagem): não risca o caminho
+		if moved.length() > 8.0 and not _actor.dashing() and _actor.walk == null: # outro lugar (porta, viagem): não risca o caminho
 			_points.clear()
 			_marks.clear()
 			moved = Vector3.ZERO

@@ -565,7 +565,7 @@ func gesture(a) -> void:
 			_aim(1, p + Vector3(0.05, 0, 0), w)
 
 
-const LAP: Array[Vector3] = [Vector3(-0.17, 0.74, 0.31), Vector3(0.17, 0.80, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
+const LAP: Array[Vector3] = [Vector3(-0.17, 0.57, 0.31), Vector3(0.17, 0.63, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
 
 
 func cradle() -> void:

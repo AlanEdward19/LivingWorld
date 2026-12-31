@@ -163,12 +163,34 @@ internal static class PassageWitnesses
 
     /// <summary>Um passo a caminho de <paramref name="to"/>, de onde o corpo está. Dentro de um prédio ele anda na planta; quem estava no posto do
     /// campo, ou passa da porta, fica na rua (#615: só o lugar mudava, e quem tinha posto ou cama não saía dele).</summary>
-    /// <returns>Falso sem caminho reto.</returns>
-    internal static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
+    /// <param name="around">#1361: se a linha reta esbarra em algo (um carro parado, uma casa), dá a volta pela rota.</param>
+    /// <returns>Falso sem caminho.</returns>
+    internal static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to, bool around = true)
     {
         var from = PlayerGround.PoseOf(world, who);
+        if (around && !Straight(world, who, from, to))
+        {
+            int floor = PlayerGround.FloorOf(who);
+            if (PlayerWalk.Route(world, who, floor, from, to, cell => PlayerGround.At(world, cell, floor)) is { } route)
+            {
+                if (route.Count == 0) return false; // já está ao lado do carro que tapa o lugar
+                StepOnto(world, ctx, who, route[0]);
+                return true;
+            }
+        }
         if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
         StepOnto(world, ctx, who, next);
+        return true;
+    }
+
+    /// <summary>Indo sempre à vizinha mais perto se chega a <paramref name="to"/>? Pergunta-se a linha toda: quem desvia não volta atrás no passo seguinte.</summary>
+    private static bool Straight(WorldState world, Npc who, CellCoord from, CellCoord to)
+    {
+        for (var at = from; at != to;)
+        {
+            if (PlayerGround.OpenNeighbour(world, who, at, to) is not { } next || Distance(next, to) >= Distance(at, to)) return false;
+            at = next;
+        }
         return true;
     }
 
