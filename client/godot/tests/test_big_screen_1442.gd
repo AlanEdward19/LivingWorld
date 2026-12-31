@@ -151,3 +151,26 @@ func test_every_window_frees_the_mouse_and_the_last_one_gives_it_back() -> void:
 	app.pause_menu.visible = false
 	check(not app.rig.cursor_captured, "volta a como estava")
 	await _end(made)
+
+
+func test_the_pause_and_the_options_open_the_talks_with_ai() -> void:
+	var made := await _play()
+	var app = made[0]
+	app.rig.set_cursor_captured(true)
+	app.pause_menu.visible = true
+	app.pause_menu.show_account()
+	check(app.pause_menu.account.visible and not app.pause_menu._column_root.visible, "a pausa abre a tela")
+	check(not app.rig.cursor_captured, "com o mouse solto")
+	app.pause_menu.account.closed.emit()
+	check(app.pause_menu.account == null and app.pause_menu._column_root.visible, "e volta para a pausa")
+	check(app.pause_menu.talk_button.has_focus(), "no mesmo botão")
+	app.pause_menu.show_options()
+	var options = app.pause_menu.options
+	check(options.talk_button.visible, "o item está nas Opções")
+	options.talk_button.pressed.emit()
+	var screens: Array = options.get_children().filter(func(node: Node) -> bool: return node is Options.AccountScreen)
+	eq(screens.size(), 1, "e abre a mesma tela")
+	screens[0].closed.emit()
+	check(options.get_child(0).visible, "que volta para as Opções")
+	await app.pause_menu.close()
+	await _end(made)

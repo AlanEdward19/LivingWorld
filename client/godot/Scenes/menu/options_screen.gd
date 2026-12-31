@@ -8,7 +8,9 @@ signal closed()
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const TALK := "Conversas com IA"
 const SPACE_IMAGE := "lw_space_image" ## escrita por `cosmos_view.gd`
 const SCALE_NAMES: Array[String] = ["Pequena", "Normal", "Grande", "Maior", "Enorme"]
 const TAB_NAMES: Array[String] = ["Geral", "Gráficos", "Controles"]
@@ -25,6 +27,8 @@ const WIDTH := 720.0
 const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
+var api ## #1458: o servidor, para a tela da conta; sem ele o item não aparece
+var talk_button: Button ## "Conversas com IA"
 var tab_buttons: Array[Button] = []
 var pages: Array[VBoxContainer] = []
 var current_tab := GENERAL
@@ -158,6 +162,8 @@ func _build_general(page: VBoxContainer) -> void:
 	fight_check = _check(settings.fight_focus, func(on: bool): settings.fight_focus = on; _changed())
 	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("person_menu")
 	_line(page, "Recolher a interface na luta", fight_check)
+	talk_button = Kit.button(TALK, page, func(): show_account(self, get_child(0), api, talk_button.grab_focus))
+	talk_button.visible = api != null
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true
@@ -528,7 +534,23 @@ func _notice(text: String) -> void:
 	key_notice.visible = text != ""
 
 
+## #1458: a tela das conversas com IA por cima de `parent`; `behind` some enquanto ela está aberta, e `done` diz para onde volta o foco.
+static func show_account(parent: Control, behind: Control, server, done: Callable) -> Control:
+	var screen := AccountScreen.new()
+	screen.api = server
+	behind.visible = false
+	parent.add_child(screen)
+	screen.closed.connect(func():
+		screen.queue_free()
+		behind.visible = true
+		done.call())
+	screen.focus_default()
+	screen.refresh()
+	return screen
+
+
 func focus_default() -> void:
+	talk_button.visible = api != null
 	tab_buttons[current_tab].grab_focus()
 
 

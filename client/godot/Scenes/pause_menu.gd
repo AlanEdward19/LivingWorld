@@ -32,6 +32,8 @@ var mind_button: Button ## #207: a mente da pessoa possuída (só com posse plen
 var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do tempo)
 var menu_button: Button ## #1308: sai do mundo só no segundo aperto
 var leave_button: Button ## #222: "Sair do personagem" (só com alguém encarnado)
+var talk_button: Button
+var account: Control ## #1458: a tela das conversas com IA, aberta daqui
 var _box: VBoxContainer
 var _head: VBoxContainer
 var _scroll: ScrollContainer ## #1442: os botões rolam se a janela não os comporta todos
@@ -84,6 +86,7 @@ func _ready() -> void:
 	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 42)
 	Kit.big_button("Opções", _box, show_options, 42)
+	talk_button = Kit.big_button(OptionsScreen.TALK, _box, show_account, 42) # #1458
 	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 42)
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
 	menu_button = Kit.big_button(TO_MENU, _box, _to_menu, 42)
@@ -218,6 +221,10 @@ func close() -> void:
 		options.queue_free()
 		options = null
 		_column_root.visible = true
+	if account != null:
+		account.queue_free()
+		account = null
+		_column_root.visible = true
 	visible = false
 	_hide_hud_notices(false)
 	save_button.text = "Salvar agora"
@@ -243,8 +250,15 @@ func _restore_clock() -> void:
 		await app.clock_panel.command("resume")
 
 
+func show_account() -> void:
+	account = OptionsScreen.show_account(self, _column_root, app.api if app != null else null, func():
+		account = null
+		talk_button.grab_focus())
+
+
 func show_options() -> void:
 	options = OptionsScreen.new()
+	options.api = app.api if app != null else null
 	options.settings = app.settings if app != null else null
 	_column_root.visible = false # a coluna da pausa some enquanto as opções estão abertas
 	add_child(options)
@@ -259,6 +273,6 @@ func show_options() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and options == null and event.is_action_pressed("ui_cancel"):
+	if visible and options == null and account == null and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
