@@ -198,6 +198,8 @@ public class PositionalSnapshotTests
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([], [new(1, "brasa", 500, 3)]) { Placed = true }); // ADR-0073: sem origem declarada some do snapshot
         world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot
         world.SetLyingDead([new(1, 2, 3, 4, 5)]); // #1188: sem corpo no chão some do snapshot
+        world.SetBurials([new(2, "Ana", world.Cities[0].Id.Value, 2, 3, 4, LivingWorld.Domain.Population.BurialStage.Carried)]); // #1461: sem ninguém a caminho da terra some do snapshot
+        world.SetGraves([new(3, "Rui", world.Cities[0].Id.Value, 2, 3, 4, LivingWorld.Domain.Population.BurialStage.Grave)]); // #1461: sem túmulo some do snapshot
         world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
