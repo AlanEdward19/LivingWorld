@@ -68,7 +68,7 @@ public static class PossessionTreatment
             case RiteStage.Going: Begin(world, ctx, rules, rite, seeker, body, now); break;
             case RiteStage.Holding: Finish(world, ctx, rules, rite, seeker, body, now); break;
             default:
-                if (Jailed(world, body)) { Wait(world, ctx, rite, now + rules.EveryHours * WorldMillis.PerHour); break; }
+                if (Jailed(world, body) && !RiteVisits.LetsIn(world, body)) { Wait(world, ctx, rite, now + (RiteVisits.InCell(world, body) ? 1 : rules.EveryHours) * WorldMillis.PerHour); break; } // #1279: na cadeia, na hora da visita
                 if (!(rite.Asked && seeker is { IsAlive: true } && seeker.City == body.City && !Jailed(world, seeker)))
                 {
                     rite.Asked = false;
@@ -94,6 +94,14 @@ public static class PossessionTreatment
     /// <summary>Não está ali para tratar, chamar nem ser tratado agora: preso, seguro por um poder, fora (no turno, numa ida, do mundo), desmaiado ou no chão por um impacto.</summary>
     internal static bool Held(WorldState world, Npc npc) =>
         Jailed(world, npc) || Crime.Seizure.Holds(world, npc) || npc.IsAway || CareerWork.IsAway(world, npc) || Fainting.Down(npc) || Impacts.Down(world, npc);
+
+    /// <summary>#1279: não dá para tratá-lo agora: fora dali, ou numa cela em que a guarda não deixa ninguém entrar. Quem está na cadeia é tratado lá dentro.</summary>
+    internal static bool Out(WorldState world, Npc body, bool within = false) => Jailed(world, body)
+        ? !(within ? RiteVisits.InCell(world, body) : RiteVisits.LetsIn(world, body)) || Extraordinary.Realtime.PowerCombat.IsHeld(world, body) || body.IsAway || Fainting.Down(body) || Impacts.Down(world, body) : Held(world, body);
+
+    /// <summary>Quem trata ainda está nisso: por vontade própria ou, conduzido, pelo sim do jogador, enquanto não larga o que faz.</summary>
+    private static bool Treats(WorldState world, RiteCase rite, Npc healer, Npc body) => Came(world, healer, body)
+        || rite.LedBy is { } player && healer is { IsAlive: true, BodyTask: { Action: Action } task } && healer.ControllerId == player && task.Partner == body.Id.Value && !Held(world, healer);
 
     /// <summary>No meio de um ritual (a caminho dele ou nele): o emprego e o trabalho por dia não a tiram dali.</summary>
     internal static bool Busy(Npc npc) => npc.BodyTask is { Action: Action };
@@ -129,7 +137,7 @@ public static class PossessionTreatment
         npc.IsAlive && npc.ControllerId is null && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel) && !Visits.Holds(world, npc) && !Extraordinary.Mechanics.ControlMechanic.IsPossessed(world, npc) && !Held(world, npc);
 
     /// <summary>Quem mais sabe tratar na cidade e está livre agora, também quem aprendeu o ofício e vive de outro (a curandeira que lavra); <c>Known</c>: há alguém que saiba, livre ou não.</summary>
-    internal static (Npc? Healer, bool Known) FindHealer(WorldState world, PossessionRite rules, Npc body)
+    internal static (Npc? Healer, bool Known) FindHealer(WorldState world, PossessionRite rules, Npc body, Npc? seeker = null)
     {
         var skill = new SkillType(rules.Skill);
         Npc? healer = null;
@@ -139,7 +147,7 @@ public static class PossessionTreatment
             if (other.City != body.City || other.Id == body.Id || other.Skills.Get(skill) < rules.MinSkill
                 || world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child || !Believes(world, rules, other)) continue;
             known = true;
-            if (Free(world, rules, other) && !Population.Family.HouseholdCare.StaysHome(world, other, world.CurrentDate.TotalHours) // #760: o dia é de cuidar do idoso, ou do resguardo
+            if ((Free(world, rules, other) || seeker is not null && RiteVisits.Asks(world, seeker, other, body)) && !Population.Family.HouseholdCare.StaysHome(world, other, world.CurrentDate.TotalHours) // #760: o dia é de cuidar do idoso, ou do resguardo
                 && (healer is null || other.Skills.Get(skill) > healer.Skills.Get(skill))) healer = other;
         }
         return (healer, known);
@@ -147,7 +155,7 @@ public static class PossessionTreatment
 
     internal static void Call(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc seeker, Npc body, long now)
     {
-        var (healer, known) = FindHealer(world, rules, body);
+        var (healer, known) = FindHealer(world, rules, body, seeker);
         if (!known)
         {
             if (rite.Healer != RiteCase.Nobody) Sought(ctx, rite, RiteCase.Nobody);
@@ -155,10 +163,12 @@ public static class PossessionTreatment
             return;
         }
 
-        if (healer is null || Held(world, body) || (rite.Asked && seeker.ControllerId is not null ? Held(world, seeker) : !Free(world, rules, seeker))) { Wait(world, ctx, rite, now + WorldMillis.PerHour); return; } // de noite, em viagem: tenta na hora seguinte
+        if (healer is null || Out(world, body) || (rite.Asked && seeker.ControllerId is not null ? Held(world, seeker) : !Free(world, rules, seeker))) { Wait(world, ctx, rite, now + WorldMillis.PerHour); return; } // de noite, em viagem: tenta na hora seguinte
         if (rite.Healer != healer.Id.Value) Sought(ctx, rite, healer.Id.Value);
         if (Short(world, rules, seeker, healer) is { } lacking) { End(world, ctx, rules, rite, lacking, now); return; }
+        if (healer.ControllerId is not null && !RiteVisits.Agreed(world, rules, seeker, healer, body)) { Wait(world, ctx, rite, now + WorldMillis.PerHour); return; } // #1279: o jogador responde
 
+        rite.LedBy = healer.ControllerId;
         var spot = PlayerGround.PoseOf(world, body);
         long arrive = now + WalkMs(world, Cells(PlayerGround.PoseOf(world, seeker), PlayerGround.PoseOf(world, healer)) + Cells(PlayerGround.PoseOf(world, healer), spot));
         Move(rite, RiteStage.Going, now);
@@ -170,8 +180,8 @@ public static class PossessionTreatment
     /// <summary>Chegaram: confere de novo quem trata e quem chamou (no caminho um jogador pode ter tomado o corpo de um deles), gasta a paga e o material e começa. O corpo que ninguém ordena fica; o do jogador só fica se ele deixar.</summary>
     private static void Begin(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
-        if (world.FindNpc(new NpcId(rite.Healer)) is not { IsAlive: true } healer || seeker is not { IsAlive: true } || healer.City != body.City || Held(world, body)
-            || !Came(world, healer, body) || seeker.Id != healer.Id && !(rite.Asked && seeker.ControllerId is not null ? !Held(world, seeker) : Came(world, seeker, body)))
+        if (world.FindNpc(new NpcId(rite.Healer)) is not { IsAlive: true } healer || seeker is not { IsAlive: true } || healer.City != body.City || Out(world, body)
+            || !Treats(world, rite, healer, body) || seeker.Id != healer.Id && !(rite.Asked && seeker.ControllerId is not null ? !Held(world, seeker) : Came(world, seeker, body)))
         {
             Release(world, rite, now);
             Wait(world, ctx, rite, now + WorldMillis.PerHour);
@@ -190,14 +200,14 @@ public static class PossessionTreatment
         Move(rite, RiteStage.Holding, now);
         Hold(world, ctx, healer, body, now, until, walking: false);
         if (seeker.Id != healer.Id && seeker.ControllerId is null) Hold(world, ctx, seeker, body, now, until, walking: false);
-        if (body.ControllerId is null) body.SetBodyTask(new BodyTask(Action, now, until) { Partner = healer.Id.Value, Doing = true });
+        if (body.ControllerId is null && !Jailed(world, body)) body.SetBodyTask(new BodyTask(Action, now, until) { Partner = healer.Id.Value, Doing = true });
         Schedule(ctx, rite, until);
     }
 
     private static void Finish(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
         var healer = world.FindNpc(new NpcId(rite.Healer));
-        if (healer is null || !Came(world, healer, body) || Held(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
+        if (healer is null || !Treats(world, rite, healer, body) || Out(world, body, within: true)) { End(world, ctx, rules, rite, Stopped, now); return; }
         if (!Beside(world, healer, body)) { End(world, ctx, rules, rite, Escaped, now); return; }
 
         var skill = new SkillType(rules.Skill);

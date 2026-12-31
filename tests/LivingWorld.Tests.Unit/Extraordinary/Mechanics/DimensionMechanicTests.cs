@@ -117,21 +117,68 @@ public sealed class DimensionMechanicTests
         Assert.Null(world.ExtraordinaryCarriers.FirstOrDefault(item => item.CarrierId == carrier.Id));
     }
 
+    // --- #853: o que estava no bolso volta quando ninguém mais o abre ---
+
+    private static long Everywhere(WorldState world, int resource) => world.Households.Sum(h => h.Stock.GetValueOrDefault(new ResourceType(resource)))
+        + world.Cities.Sum(c => c.Stock.GetValueOrDefault(new ResourceType(resource)))
+        + world.ExtraordinaryCarriers.Sum(c => c.DimensionalPocket?.Where(p => p.ResourceId == resource).Sum(p => p.Quantity) ?? 0);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Losing_the_pocket_gives_back_what_was_inside_and_says_where(bool another)
+    {
+        var (world, carrier, target, home) = WorldWithPower(["dimension.pocket-store"], another);
+        var sink = new RecordingSink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        long before = Everywhere(world, 1), kept = home.Stock[new ResourceType(1)];
+        Assert.True(ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(420, carrier.Id, "test-power", target.Id)).IsSuccess);
+        Assert.Equal(before, Everywhere(world, 1));
+
+        Assert.True(ExtraordinaryStateSystem.RevokeAuthored(world, ctx, carrier.Id, "test-power").IsSuccess);
+
+        Assert.Equal((before, kept), (Everywhere(world, 1), home.Stock[new ResourceType(1)]));
+        Assert.Equal(another, world.CarrierOf(carrier.Id) is not null);
+        Assert.Empty(world.CarrierOf(carrier.Id)?.DimensionalPocket ?? []);
+        var revoked = sink.Events.Single(e => e.Kind == WorldEventKind.ExtraordinaryRevoked);
+        Assert.Contains(sink.Events, e => e.Payload == $"1|dimension.pocket-store|casa|{home.Id.Value}|1|1" && e.CauseEventId == revoked.EventId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_the_dead_kept_in_the_pocket_goes_home_or_is_told_lost(bool housed)
+    {
+        var (world, carrier, target, home) = WorldWithPower(["dimension.pocket-store"]);
+        var sink = new RecordingSink();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        Assert.True(ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(421, carrier.Id, "test-power", target.Id)).IsSuccess);
+        if (!housed) carrier.LeaveHousehold(world.CurrentDate);
+
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, carrier, WorldEventKind.Death, "teste");
+
+        Assert.Empty(world.CarrierOf(carrier.Id)?.DimensionalPocket ?? []);
+        string where = housed ? $"casa|{home.Id.Value}" : "perdido|";
+        var died = sink.Events.Single(e => e.Kind == WorldEventKind.Death);
+        Assert.Contains(sink.Events, e => e.Payload == $"1|dimension.pocket-store|{where}|1|1" && e.CauseEventId == died.EventId);
+    }
+
     private static (WorldState World, Npc Carrier, Npc Other, Household Home) WorldWithPower(
-        IReadOnlyList<string> effects)
+        IReadOnlyList<string> effects, bool another = false)
     {
         var descriptor = new PowerDescriptor(
             "test-power", "test-source", effects, "Active", [], "Guaranteed",
             [], [], [], []);
+        var strong = descriptor with { Id = "another", Effects = ["attribute.strength:1"] };
         var state = new ExtraordinaryCarrierState(
-            new NpcId(1), [descriptor.Id], true, "active",
+            new NpcId(1), another ? [descriptor.Id, strong.Id] : [descriptor.Id], true, "active",
             new ExtraordinaryAppearanceState(1, "", ""), null, 1);
         var world = new WorldState(
             ScenarioRunner.DefaultCalendar, 42, ScenarioRunner.DefaultMap(42),
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules,
-            extraordinary: new ExtraordinaryScenarioData(true, [descriptor]), extraordinaryCarriers: [state]);
+            extraordinary: new ExtraordinaryScenarioData(true, another ? [descriptor, strong] : [descriptor]), extraordinaryCarriers: [state]);
         var carrier = Npc(new NpcId(1), "carrier", 100, new CellCoord(0, 0));
         var other = Npc(new NpcId(2), "other", 50, new CellCoord(0, 1));
         var home = new Household(new HouseholdId(1), new CellCoord(0, 0), carrier.Id, [carrier.Id],

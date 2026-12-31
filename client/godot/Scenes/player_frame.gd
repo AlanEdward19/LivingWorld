@@ -699,6 +699,7 @@ static func _label(size: int, color: Color) -> Label:
 func set_body(name: String, action: String, needs: Dictionary) -> void:
 	if name != name_label.text:
 		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.text = name
 	_engine_action = action
 	_show_action()
@@ -1653,7 +1654,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 	var n := texts.size()
 	var circle := true
 	for text in texts:
-		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+		if f.get_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
 			circle = false
 	if circle:
 		var radius := wheel_radius(n)
@@ -1669,7 +1670,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 		var heights: Array[float] = []
 		var total := gap * maxf(n - 1, 0)
 		for text in texts:
-			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var lines := mini(2, ceili(f.get_multiline_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
 			var h := maxf(line_h * lines + 8.0, 28.0)
 			heights.append(h)
 			total += h

@@ -252,6 +252,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         existing = PowerMastery.Remembered(world, world.CarrierOf(npcId)!, powerId); // #1444
         world.UpsertExtraordinaryCarrier(existing);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
+        var pocket = existing.DimensionalPocket is { Count: > 0 } && !PocketReturn.Opens(world, ids) ? PocketReturn.Empty(world, npc) : null; // #853
         ExtraordinaryCarrierState? resolved = null;
         if (ids.Count == 0 && !(falls && existing.Runtime?.Air is not null)) Cease(world, ctx, npc);
         else
@@ -263,7 +264,9 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         }
         if (came > 0) HighSpeed.Falter(world, ctx, npc, came); // #1368: quem ia a toda freia já
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
+        long revoked = ctx.LogEvent(WorldEventKind.ExtraordinaryRevoked, $"{npcId.Value}|{powerId}|{why}", sourceSystem: SystemName);
+        PocketReturn.Log(ctx, npc, pocket, revoked);
+        PowerMobility.LetOut(world, ctx, npc);
         return resolved;
     }
 

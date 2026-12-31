@@ -151,3 +151,12 @@ func test_terrain_snow_only_when_the_engine_says_and_world_uses_region_under_cam
 	eq(app.store.weather_at(Vector2i(0, 0)).precipitation, "rain", "região 0")
 	eq(app.store.weather_at(Vector2i(7, 6)).precipitation, "snow", "região 1, a do centro mais perto")
 	app.queue_free()
+
+
+func test_dry_sky_draws_the_cloud_the_engine_drew() -> void: # #1250
+	var dry := {"precipitation": "none", "intensity": "none", "precipitationMm": 0.0, "storm": false}
+	var old := preload("res://Scenes/render/weather_look.gd").cloud_cover(Parse.weather(weather(dry)))
+	var clear := preload("res://Scenes/render/weather_look.gd").cloud_cover(Parse.weather(weather(dry.merged({"cloudPm": 0}))))
+	var closed := preload("res://Scenes/render/weather_look.gd").cloud_cover(Parse.weather(weather(dry.merged({"cloudPm": 1000}))))
+	eq(old, 0.38, "servidor sem a nuvem: o céu de antes")
+	check(clear < old and closed > old and closed <= 0.8, "limpo, meio e fechado se veem diferentes")

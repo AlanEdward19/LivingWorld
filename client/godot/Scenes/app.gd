@@ -453,6 +453,7 @@ func note_home_food(sheet: Dictionary) -> void:
 
 
 const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
+var advance_window = null ## #1466: «Avançar até» (Scenes/advance_window.gd)
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -465,6 +466,9 @@ func _on_clock_status(status: Dictionary) -> void:
 		status.get("speed") != null and preload("res://Scenes/time_ruler.gd").is_long(int(status.speed)))
 	store.lapse.set_on(store, day_cycle.steady) # #1466
 	world_view.set_steady(day_cycle.steady)
+	world_view.npcs.visible = not day_cycle.steady or player_hud.is_active # #1466: com os dias correndo, ninguém dá um passo que se veja
+	if advance_window != null:
+		advance_window.heard(status.get("advance"))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
@@ -705,7 +709,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 		return 0.0
 	var font: Font = label.get_theme_font("font")
 	var size := label.get_theme_font_size("font_size")
-	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
+	return ceilf(font.get_string_size(label.tr(WeatherLook.state_text(weather) + " · …"), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:
@@ -1437,6 +1441,7 @@ func _name_of(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id)
 	if detail.ok and detail.body is Dictionary and String(detail.body.get("name", "")) != "":
 		store.names[id] = String(detail.body.name)
+		preload("res://lang/lang.gd").person(store.names[id]) # #1373
 
 
 func _clock_for_play() -> void:
@@ -1459,6 +1464,7 @@ func enter_first_of_family() -> bool:
 				first_name = String(item.name)
 	if first >= 0:
 		store.names[first] = first_name
+		preload("res://lang/lang.gd").person(first_name) # #1373
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
@@ -1563,6 +1569,7 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
+	preload("res://lang/lang.gd").person(name) # #1373
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)

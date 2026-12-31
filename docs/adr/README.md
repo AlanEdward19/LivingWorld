@@ -76,3 +76,4 @@ conteúdo de ADR para dentro dele.
 | [0089](ADR-0089-tempo-de-quem-corre.md) | O mundo só desacelera para quem corre quando ele joga sozinho; com mais jogadores, sem escala e com ajuda de mira | aceito |
 | [0090](ADR-0090-de-onde-vem-o-caixa-do-servico.md) | O escritório vende para fora as horas cumpridas e a escola recebe da cidade por aluno; quem paga é o tesouro da cidade, sem moeda nova | aceito |
 | [0092](ADR-0092-poder-chega-a-um-mundo-vivo.md) | Um poder chega a um mundo que já vive: o recorte do pacote vai no registro do comando, e o mundo segue sem depender do arquivo | aceito |
+| [0093](ADR-0093-idioma-no-cliente-pela-frase-em-portugues.md) | O jogo é traduzido no cliente, com a frase em português como chave e modelos casados num ponto só; o mundo e o hash não sabem o idioma | aceito |
