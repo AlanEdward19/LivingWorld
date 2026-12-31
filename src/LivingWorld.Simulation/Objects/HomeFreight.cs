@@ -362,7 +362,7 @@ public static class HomeFreight
         if (building.Edit?.Parcels.Any(o => o.CarriedBy(npc.Id.Value)) == true) return HomeCommands.Refuse("guarde o móvel no porta-malas antes de dirigir");
         if (npc.Household is { } payer && Vehicles.Dry(world, building, payer.Value) is { } dry) return HomeCommands.Refuse(dry);
         CellCoord target;
-        if (to == "shop") target = ShopFront(world, shop).Park;
+        if (to == "shop") target = DailyCar.BayAt(world, building, shop) is { } bay && Cheb(ShopFront(world, shop).Front, bay) <= ReachCells(world, haul) ? bay : ShopFront(world, shop).Park; // #1418: a vaga da loja ou, com outro carro nela, a do lado
         else if (to == "home" && FrontOf(world, building) is { } front) target = front.Park;
         else return HomeCommands.Refuse("dirija para a loja (shop) ou para casa (home)");
         if (target == carCell) return HomeCommands.Refuse(to == "shop" ? "o carro já está na loja" : "o carro já está em casa");
@@ -403,7 +403,7 @@ public static class HomeFreight
         if (moved.Arrived)
         {
             npc.SetFine(moved.Pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
-            Park(world, ctx, npc, building, target);
+            Park(world, ctx, npc, building, PlayerGround.PoseOf(world, npc)); // no ponto ou, com outro carro nele, ao lado
             return;
         }
 

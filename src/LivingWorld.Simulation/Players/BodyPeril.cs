@@ -35,6 +35,7 @@ public static class BodyPeril
                 (list ??= []).Add(new("fire", LivingWorld.Simulation.Fire.FireCrew.Locked(world, npc) ? "Perigo: há fogo onde você está e a porta está trancada. Só alguém de fora pode abrir."
                     : "Perigo: há fogo onde você está. Saia já."));
             else if (LivingWorld.Simulation.Fire.Fires.IsNear(world, npc)) (list ??= []).Add(new("fire", "Há fogo perto de você. Afaste-se ou ajude a apagar.", true));
+        if (Extraordinary.Realtime.PowerSickness.Feels(world, npc) is { } sick) (list ??= []).Add(new("sick", sick)); // #1323
         foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
             if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
@@ -113,6 +114,7 @@ public static class BodyPeril
         "fraqueza" => "morreu do que o enfraquecia",
         Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
         Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
+        Extraordinary.Realtime.PowerSickness.DeathCause => "morreu de uma doença que foi piorando",
         "impacto" => "morreu no impacto",
         "queda" => "morreu de uma queda",
         HighSpeed.Crash => "morreu de uma batida",

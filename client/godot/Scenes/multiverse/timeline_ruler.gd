@@ -185,7 +185,7 @@ func labels(font: Font, font_size: int) -> Array:
 		var x := x_of(float(entry.atMs))
 		if x < SIDE - 4.0 or x > size.x - SIDE + 4.0:
 			continue
-		var text := Words.short_fact(entry)
+		var text := tr(Words.short_fact(entry))
 		if text.length() > 34:
 			text = text.left(33).strip_edges() + "…"
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
@@ -229,7 +229,7 @@ func _draw() -> void:
 	var now_x := x_of(now_ms)
 	if now_x <= right + 1.0:
 		draw_circle(Vector2(now_x, LINE_Y), 6.0, Color("9fe0a8"))
-		draw_string(font, Vector2(now_x - 34.0, LINE_Y - 11.0), "agora", HORIZONTAL_ALIGNMENT_RIGHT, 66, 13, Color("9fe0a8"))
+		draw_string(font, Vector2(now_x - 34.0, LINE_Y - 11.0), tr("agora"), HORIZONTAL_ALIGNMENT_RIGHT, 66, 13, Color("9fe0a8"))
 	if selected >= 0:
 		var x := x_of(at_ms())
 		draw_line(Vector2(x, 14.0), Vector2(x, LINE_Y + 10.0), Color(Kit.GOLD, 0.9), 2.0, true)
@@ -256,7 +256,7 @@ func _draw_dates(font: Font) -> void:
 		if not dated:
 			text = "" if at >= now_ms else "há " + Words.span(int(now_ms - at), calendar)
 		draw_line(Vector2(x, LINE_Y), Vector2(x, LINE_Y + 9.0), Color(1, 1, 1, 0.35), 1.0)
-		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
+		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), tr(text), HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
 		at += step
 
 
