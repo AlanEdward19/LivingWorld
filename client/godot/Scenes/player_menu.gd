@@ -51,15 +51,10 @@ func _show(from: Control, list: Array) -> void:
 		return
 	if not app.player_hud.is_active or app.modal.active:
 		return
-	var had_cursor: bool = app.rig.cursor_captured
-	app.rig.set_cursor_captured(false)
 	var opened := ActionMenu.open(from, list)
 	popup = opened
 	app.modal.open(self)
-	opened.popup_hide.connect(func():
-		app.modal.close(self)
-		if had_cursor and app.player_mode and not app.modal.active:
-			app.rig.set_cursor_captured(true))
+	opened.popup_hide.connect(func(): app.modal.close(self))
 
 
 ## Escolhe pelo id, no menu da pessoa ou no do relógio.
@@ -99,7 +94,7 @@ func entries() -> Array:
 		out.append({"id": "search_memory", "text": "Vasculhar a memória", "run": func(): hud.search_memory()})
 	if app.admin_enabled:
 		out.append({"id": "admin_names", "text": "Nomes que só o administrador sabe", "on": Registry.admin_names, "run": func(): Registry.admin_names = not Registry.admin_names})
-	if hud.full_possession:
+	if hud.can_enter_mind():
 		out.append(_item("mind", "Entrar na mente", "mind", func(): hud.mind_requested.emit()))
 	if app.multiverse != null and app.multiverse.offered:
 		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": PlayPrefs.code("timeline"), "run": func(): app.multiverse.open()})
