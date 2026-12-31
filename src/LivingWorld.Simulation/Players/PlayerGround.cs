@@ -168,7 +168,7 @@ public static class PlayerGround
         }
 
         bool hops = Escape.Hops(world, npc);
-        var cars = floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc) : default;
+        var cars = floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc, many: true) : default;
         CellCoord? best = null;
         long bestDistance = long.MaxValue;
         for (int dy = -1; dy <= 1; dy++)
@@ -254,7 +254,10 @@ public static class PlayerGround
         }
         Spot? Lookup(CellCoord c) => spots.TryGetValue(c, out var spot) ? spot : null;
         bool hops = body is not null && Escape.Hops(world, body);
-        var cars = body is not null && floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, body) : default;
+        var cars = body is not null && floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, body, many: true) : default;
+        bool[]? parked = null; // #1361: cada célula da janela se pergunta uma vez, não uma por vizinha
+        for (int k = 0; cars.Any && k < side * side; k++)
+            if (cars.At(new CellCoord(x0 + k % side, y0 + k / side))) (parked ??= new bool[side * side])[k] = true;
         int inner = 2 * radius + 1;
         var mask = new int[inner * inner];
         for (int j = 0; j < inner; j++)
@@ -268,7 +271,7 @@ public static class PlayerGround
                         if (dx == 0 && dy == 0) continue;
                         var step = new CellCoord(from.X + dx, from.Y + dy);
                         if (body is not null && !PlayerCustody.KeepsIn(world, body, step)) continue; // #165: a beira da cela, para o cliente prever como a parede
-                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops) is null && !cars.Bar(from, step)) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
+                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops) is null && !(parked is not null && parked[(j + 1 + dy) * side + i + 1 + dx] && !parked[(j + 1) * side + i + 1])) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
                     }
                 mask[j * inner + i] = bits;
             }

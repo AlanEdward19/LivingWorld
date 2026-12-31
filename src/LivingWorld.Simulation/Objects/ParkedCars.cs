@@ -21,15 +21,23 @@ internal readonly struct ParkedCars
     private readonly Dictionary<CellCoord, List<Building>>? _spots;
     private readonly HashSet<CellCoord>? _away;
 
-    private ParkedCars(WorldState world, Dictionary<CellCoord, List<Building>> spots, HashSet<CellCoord>? away) => (_world, _spots, _away) = (world, spots, away);
+    private readonly Npc? _npc;
+    private readonly Dictionary<Building, bool>? _known; // a vaga já perguntada nesta leitura
 
-    /// <summary>Os carros parados agora, para quem anda no térreo; vazio para quem está num deles.</summary>
-    internal static ParkedCars Of(WorldState world, Npc npc)
+    private ParkedCars(WorldState world, Npc npc, Dictionary<CellCoord, List<Building>> spots, HashSet<CellCoord>? away, bool many) =>
+        (_world, _npc, _spots, _away, _known) = (world, npc, spots, away, many ? [] : null);
+
+    /// <summary>Os carros parados agora, para quem anda no térreo; nenhum barra quem está num deles. <paramref name="many"/>: vão perguntar por muitas células (a máscara, uma busca).</summary>
+    internal static ParkedCars Of(WorldState world, Npc npc, bool many = false)
     {
-        if (DailyCar.RulesOf(world) is null || BuildingGroundIndex.Current(world) is not { } cover || npc.BodyTask is { } task && HomeHaulTrip.InCar(task) || DailyCar.OnRoad(world, npc)) return default;
-        if (!Lots.TryGetValue(cover, out var spots)) spots = Lots.GetValue(cover, _ => SpotsOf(world));
-        return new(world, spots, AwayFrom(world, spots));
+        if (DailyCar.RulesOf(world) is null || BuildingGroundIndex.Current(world) is not { } cover) return default;
+        return new(world, npc, Lots.TryGetValue(cover, out var spots) ? spots : Fill(world, cover), AwayFrom(world), many);
     }
+
+    private static Dictionary<CellCoord, List<Building>> Fill(WorldState world, object cover) => Lots.GetValue(cover, _ => SpotsOf(world));
+
+    /// <summary>Pode haver carro parado neste mundo?</summary>
+    internal bool Any => _spots is not null && (_spots.Count > 0 || _away is not null);
 
     /// <summary>Um carro parado tapa o passo de <paramref name="from"/> a <paramref name="to"/>?</summary>
     internal bool Bar(CellCoord from, CellCoord to) => _spots is not null && At(to) && !At(from);
@@ -38,12 +46,23 @@ internal readonly struct ParkedCars
     internal bool At(CellCoord cell)
     {
         if (_spots is null) return false;
-        if (_away?.Contains(cell) == true) return true;
+        if (_away?.Contains(cell) == true) return !InOne();
         if (!_spots.TryGetValue(cell, out var homes)) return false;
         foreach (var home in homes)
-            if (InSpot(_world!, home)) return true;
+        {
+            bool there = false;
+            if (_known?.TryGetValue(home, out there) != true)
+            {
+                there = InSpot(_world!, home);
+                _known?.Add(home, there);
+            }
+            if (there) return !InOne();
+        }
         return false;
     }
+
+    /// <summary>A própria pessoa está num carro: só se pergunta quando há um no caminho.</summary>
+    private bool InOne() => _npc!.BodyTask is { } task && HomeHaulTrip.InCar(task) || DailyCar.OnRoad(_world!, _npc);
 
     /// <summary>O carro desta casa está na vaga: mora gente nela, ninguém saiu com ele, nem o deixou noutro lugar, nem o dirige agora.</summary>
     private static bool InSpot(WorldState world, Building home)
@@ -59,7 +78,7 @@ internal readonly struct ParkedCars
     }
 
     /// <summary>As células dos carros parados fora da vaga da casa deles; nulo sem nenhum.</summary>
-    private static HashSet<CellCoord>? AwayFrom(WorldState world, Dictionary<CellCoord, List<Building>> spots)
+    private static HashSet<CellCoord>? AwayFrom(WorldState world)
     {
         HashSet<CellCoord>? away = null;
         long now = world.CurrentDate.TotalMilliseconds;

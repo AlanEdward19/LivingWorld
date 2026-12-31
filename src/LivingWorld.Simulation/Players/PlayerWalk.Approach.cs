@@ -80,7 +80,7 @@ public static partial class PlayerWalk
     /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um se parte dele, se vai a ele ou se não há outro caminho. #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.</summary>
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
         Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around
-        : Route(world, npc, floor, from, to, at, null, cars: floor == 0 ? Objects.ParkedCars.Of(world, npc) : default);
+        : Route(world, npc, floor, from, to, at, null, cars: floor == 0 ? Objects.ParkedCars.Of(world, npc, many: true) : default);
 
     /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>. Com <paramref name="maxSteps"/>, só as rotas de até tantos passos: a célula que não chega a <paramref name="to"/> dentro deles nem entra na fila.
     /// A rota achada é a mesma da busca inteira: quem descobre uma célula que fica também fica, então a ordem da fila não muda. <paramref name="hops"/> diz se o corpo pula cerca; nulo = pergunta a ele (<see cref="Escape.Hops"/>).</summary>
@@ -147,7 +147,7 @@ public static partial class PlayerWalk
         if (Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) * cellM > maxM) return false;
         var own = npc.Interior?.Building;
         bool hops = floor == 0 && Escape.Hops(world, npc);
-        var cars = floor == 0 ? Objects.ParkedCars.Of(world, npc) : default;
+        var cars = floor == 0 ? Objects.ParkedCars.Of(world, npc, many: true) : default;
         var seen = new HashSet<CellCoord> { from };
         var queue = new Queue<(CellCoord Cell, int Steps)>();
         queue.Enqueue((from, 0));
