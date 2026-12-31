@@ -46,6 +46,14 @@ public static class Portals
             crossing.LineName, crossing.Costs, crossing.Spent));
     }
 
+    /// <summary>#1463: a marca de quem não tem com que voltar se abre para a casa dele. Não custa nada nem falha: é o mesmo caminho por onde veio.</summary>
+    internal static void OpenHome(WorldState world, TickContext ctx, Npc npc, ulong home, PassageRules rules)
+    {
+        long now = world.CurrentDate.TotalMilliseconds, number = world.TouchMultiverse().TakeCrossingNumber();
+        Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, rules.Id, "", SpotFor(world, npc), PlayerGround.FloorOf(npc),
+            now, now + rules.Portal!.StaysMs, new CrossingAttempt(ResolutionResult.Success, null, 0), PlayerGround.InsideBuilding(world, npc), ToSeed: home, Rules: rules));
+    }
+
     private static void Put(WorldState world, TickContext ctx, WorldPortal portal)
     {
         world.TouchMultiverse().Put(portal);
@@ -63,7 +71,9 @@ public static class Portals
     /// <summary>Um corpo acabou de pôr o pé em <paramref name="cell"/>. Se há um portal ali, ele entra no instante seguinte: o passo em curso acaba antes.</summary>
     internal static void Stepped(WorldState world, TickContext ctx, Npc npc, CellCoord cell)
     {
-        if (world.Multiverse?.Portals is not { } portals || npc.ControllerId is null) return;
+        if (world.Multiverse is null || npc.ControllerId is null) return;
+        WayHome.Stepped(world, ctx, npc, cell);
+        if (world.Multiverse.Portals is not { } portals) return;
         foreach (var portal in portals)
             if (portal.Cell == cell && SamePlace(world, npc, portal))
             {

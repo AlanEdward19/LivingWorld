@@ -289,7 +289,7 @@ func _ask_enter(goal: Dictionary) -> void:
 	if behind >= int(calendar.hours) * 3600000:
 		detail += "\n" + ("Você esteve fora %s: o mundo vive esse tempo antes de você chegar." if home else "Faz %s que ninguém visita: o mundo de lá vive esse tempo antes de você chegar.") % Words.span(behind, calendar)
 	if response.ok and response.body.get("diedIn") != null:
-		detail += "\n" + Words.other_self(traveler, String(response.body.diedIn))
+		detail += "\n" + Words.other_self(traveler, String(response.body.diedIn), not pays or can_pay(passage))
 	_ask({"kind": "enter", "universeId": id, "asPlayer": pays, "title": "Voltando para casa" if home else "Indo para %s" % String(goal.name)},
 		("Voltar para %s?" if home else "Ir para %s?") % String(goal.name), detail, passage if pays else null)
 

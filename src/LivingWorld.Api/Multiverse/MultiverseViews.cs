@@ -123,7 +123,11 @@ public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianView? Guardian = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OtherSelfView? Self = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OtherSelfView? Self = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WayHomeView? WayHome = null);
+
+/// <summary>#1463: ele não tem mais com que voltar para casa: a célula onde chegou, e o instante a partir do qual ela se abre quando ele a pisa.</summary>
+public sealed record WayHomeView(int X, int Y, long FromMs);
 
 /// <summary>#1453: a outra pessoa que ele mesmo é neste tempo, enquanto a vê e já a reconheceu. <c>BehindMs</c>: quanto tempo ela tem a viver até ser ele (negativo = ela já viveu mais);
 /// nulo = não é questão de tempo, é outra linha. <c>Knows</c>: ela também já o reconheceu.</summary>

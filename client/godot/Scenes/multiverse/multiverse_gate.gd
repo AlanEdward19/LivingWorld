@@ -6,6 +6,7 @@ extends RefCounted
 ## #1453: de quem joga, um aviso por vez (`_say`); o portal que ele abre é do mundo (`portals`), e só atravessá-lo leva; a travessia é o mundo a correr em volta
 ## do corpo (`_leave_world`), e a chegada, uma linha que some (`greet`).
 
+const Grid := preload("res://Scenes/grid.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const TimeScreen := preload("res://Scenes/multiverse/time_screen.gd")
@@ -211,6 +212,7 @@ func open_diary() -> bool:
 		return active()
 	_opening = true
 	var answer: Dictionary = await data.known(app.player_hud.player_id)
+	var way := await _way_home() if answer.ok else ""
 	_opening = false
 	if not is_instance_valid(app) or not app.is_inside_tree() or not app.player_hud.is_active:
 		return false
@@ -219,11 +221,22 @@ func open_diary() -> bool:
 		return false
 	diary = DiaryScreen.new()
 	diary.known = answer.body
+	diary.way = way
 	diary.calendar = calendar()
 	diary.traveler = app.player_hud.npc_name
 	diary.closed.connect(close)
 	_show_screen(diary)
 	return true
+
+
+## #1463: como volta para casa quem não tem mais com que ("" = tem, ou está em casa).
+func _way_home() -> String:
+	var heard: Dictionary = await data.crossing(app.player_hud.player_id)
+	var me = app.player_actor()
+	if not heard.ok or not heard.body.get("wayHome") is Dictionary or me == null:
+		return ""
+	var mark: Dictionary = heard.body.wayHome
+	return Words.way_home(Vector2i((Vector2(me.position.x, me.position.z) / Grid.CELL).floor()), Vector2i(int(mark.x), int(mark.y)), Grid.cell_meters, int(mark.fromMs) - int(heard.body.atMs), calendar())
 
 
 ## #1167: concentrou-se num meio {id, name, jump, cross}: a régua com o que ele alcança.
@@ -302,7 +315,7 @@ func begin(trip: Dictionary) -> void:
 		return
 	if response.ok and String(response.body.get("outcome", "")) != "preparing":
 		_let_down(_why(response.body)) # o próprio poder falhou antes de a passagem começar
-	elif response.ok or response.status == 0: # sem resposta, a pergunta seguinte diz se começou
+	elif response.ok or response.status == 0 or response.status >= 500: # sem resposta, ou com um tropeço, a pergunta seguinte diz se começou
 		mine.accepted()
 	else:
 		_let_down(response.error)
@@ -581,7 +594,7 @@ func travel(trip: Dictionary) -> void:
 	var response := await _send(data.jump.bind(int(trip.atMs), player, bool(trip.asPlayer), String(trip.get("name", ""))) if jump else data.enter.bind(String(trip.universeId), player, bool(trip.asPlayer)), before)
 	var end: Dictionary = response.body if response.ok else {}
 	if not response.ok:
-		if response.status != 0:
+		if response.status != 0 and response.status < 500: # um tropeço do servidor pode ter vindo depois da partida: vê-se onde ele deixou quem joga
 			await _stay(response.error)
 			return
 		end = await _find(trip, before, player) # a resposta se perdeu; a travessia, talvez não

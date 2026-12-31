@@ -27,6 +27,11 @@ Usar o poder não leva ninguém: abre um **portal**, uma coisa do mundo, com lug
 O portal vai no save (`MultiverseState.Portals`, campo opcional: save antigo abre) e na cópia de uma linha: quem volta a um instante em que um portal
 seu estava aberto encontra-o aberto. Os fatos `PortalOpened` e `PortalClosed` ficam na história.
 
+## Sem poder e sem objeto (#1463)
+
+Sempre há como voltar para casa. O lugar onde alguém chegou guarda a marca dele: passados `WayHome.AfterDays` dias, se ele a pisa e não tem mais com que
+voltar, ela se abre por `StaysMs` para a casa dele, sem custo e sem risco. É um portal como os outros, e pode abrir-se de novo. O diário diz onde ela está.
+
 ## Para a tela
 
 `GET /multiverse/crossing` traz em `portals` os que ele vê e o que abriu: célula, andar, quando fecha, se é dele, se já foi usado. A prévia traz

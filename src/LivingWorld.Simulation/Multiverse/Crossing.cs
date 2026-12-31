@@ -144,6 +144,7 @@ public static partial class Crossing
         PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
         LostInTime.Lose(world, ctx, body, capsule);
+        if (state.LinkOf(body.Id) is { } come && come.HomeSeed != world.Seed) state.Arrived(come with { Spot = PlayerGround.PoseOf(world, body) }); // #1463
         if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         SelfMeetings.Arrived(world, ctx, body); // #1453
         return body;
@@ -187,6 +188,7 @@ public static partial class Crossing
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
         LostInTime.Lose(world, ctx, body, capsule);
+        if (state.LinkOf(body.Id) is { } come && come.HomeSeed != world.Seed) state.Arrived(come with { Spot = PlayerGround.PoseOf(world, body) }); // #1463
         if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         SelfMeetings.Arrived(world, ctx, body); // #1453
         return body;
