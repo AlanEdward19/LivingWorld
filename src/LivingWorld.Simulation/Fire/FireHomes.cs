@@ -89,8 +89,11 @@ internal static class FireHomes
 
     /// <summary>A casa dela está sendo erguida de novo: não procura nem começa outra.</summary>
     internal static bool IsAwaiting(WorldState world, long household) =>
-        world.Fire is { Displaced.Count: > 0 } ledger
-        && ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { UnderWork: not null });
+        world.Fire is { Displaced.Count: > 0 } ledger && IsAwaiting(world, ledger, household);
+
+    // separado (custo): a captura nasce na entrada do método, e quase sempre não há desabrigado
+    private static bool IsAwaiting(WorldState world, FireLedger ledger, long household) =>
+        ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { UnderWork: not null });
 
     /// <summary>O prédio ficou de pé: quem o fogo tirou dali e ainda mora de favor (ou na rua) volta, com o aluguel e as contas de onde
     /// pararam. Devolve verdadeiro se a casa era de outro: a obra foi do dono, que não se muda para ela.</summary>

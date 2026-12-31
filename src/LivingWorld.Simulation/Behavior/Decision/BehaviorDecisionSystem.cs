@@ -669,7 +669,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #151: quem conduz a mudança de cidade já chegou, mas a casa só muda na hora cheia: até lá todo destino é o da mudança, onde a pessoa já está. Espera ali à toa; antes quem queria ir
             // trabalhar ou comprar ficava "em viagem" sem perna até o próximo despertar (78 min, semente 11 da Vila)
-            else if (departing && fine && leg is null && RelocationDestinationOf(world, npc) == npc.CurrentLocation)
+            // o mesmo para quem busca a criança que ficou: por um instante o destino não é mais o da mudança, e a ida à toa acabava onde começou
+            else if (departing && fine && leg is null && (RelocationDestinationOf(world, npc) == npc.CurrentLocation || TravelDestinationOf(world, npc, marketIndex) == npc.CurrentLocation))
             {
                 departing = false;
                 StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);

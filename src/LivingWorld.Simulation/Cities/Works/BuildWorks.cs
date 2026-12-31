@@ -151,8 +151,8 @@ public static class BuildWorks
     /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
     internal static bool CanOrder(WorldState world, Household home, bool elders = false)
     {
-        foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+        for (int i = 0; i < home.Members.Count; i++) // por índice: o enumerador da lista aloca, e a pergunta é por casa
+            if (world.FindNpc(home.Members[i]) is { IsAlive: true } npc && (IsAdult(world, npc)
                 || (elders && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return true;
         return false;
     }
