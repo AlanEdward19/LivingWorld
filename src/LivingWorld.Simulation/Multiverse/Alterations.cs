@@ -67,19 +67,19 @@ public static class Alterations
         string[] parts = payload.Split('|');
         if (kind == WorldEventKind.TravelerArrived)
         {
-            if (Id(parts, 0) is { } came && Outsider(state, came)) Add(world, ctx, rules, AlterationKind.Crossing, rules.Crossing, came, null);
+            if (Id(parts, 0) is { } came && Outsider(world, state, came)) Add(world, ctx, rules, AlterationKind.Crossing, rules.Crossing, came, null);
             return;
         }
         if (LifeIn(kind, parts) is { } life)
         {
-            if (Outsider(state, life.Doer)) Add(world, ctx, rules, AlterationKind.Life, rules.Life, life.Doer, life.Touched);
+            if (Outsider(world, state, life.Doer)) Add(world, ctx, rules, AlterationKind.Life, rules.Life, life.Doer, life.Touched);
             return;
         }
         var evt = new WorldEvent(ctx.CurrentTick, kind, payload, 0, null, source);
         var people = EventPeople.Of(evt, world);
         NpcId? outsider = null, other = null;
         foreach (var id in people)
-            if (outsider is null && Outsider(state, id)) outsider = id;
+            if (outsider is null && Outsider(world, state, id)) outsider = id;
             else other ??= id;
         if (outsider is not { } who) return;
         if (kind == WorldEventKind.Birth)
@@ -92,7 +92,8 @@ public static class Alterations
     }
 
     /// <summary>Veio de outro universo por conta própria: o agente do guardião (#1174) não deixa rastro.</summary>
-    private static bool Outsider(MultiverseState state, NpcId npc) => state.LinkOf(npc) is { } link && link.HomeSeed != Guardians.HomeSeed;
+    private static bool Outsider(WorldState world, MultiverseState state, NpcId npc) =>
+        state.LinkOf(npc) is { } link && link.HomeSeed != Guardians.HomeSeed && !(link.HomeSeed == world.Seed && link.SplitAt is null); // quem voltou para casa num corpo novo é daqui
 
     /// <summary>O que não muda a história de ninguém daqui: a partida e as etapas da passagem (o rastro é o da chegada), a morte do próprio viajante, e a morte que já contou no golpe que a causou.</summary>
     private static bool Silent(WorldEventKind kind) => kind is WorldEventKind.TravelerDeparted or WorldEventKind.GuardianActed or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.PassageWitnessed

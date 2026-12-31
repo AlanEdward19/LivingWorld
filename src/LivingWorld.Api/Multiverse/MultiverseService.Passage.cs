@@ -57,9 +57,10 @@ public sealed partial class MultiverseService
     /// <summary>#1174: nulo até um agente falar com ele.</summary>
     private static GuardianView? GuardedBy(WorldState world, Npc npc)
     {
-        if (world.Multiverse!.Guardian is not { Open: { Step: >= GuardianStep.Warn } open } ledger || open.Suspect != npc.Id) return null;
+        if (world.Multiverse!.Guardian is not { Open: { Met: true } open } ledger || open.Suspect != npc.Id) return null;
         var agent = open.Agents.Select(world.FindNpc).FirstOrDefault(a => a is not null && PowerWitness.Sees(world, npc, a));
-        return new GuardianView(Name(open.Step), ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
+        return new GuardianView(Name(open.Step == GuardianStep.Follow ? GuardianStep.Warn : open.Step), // que o seguem, ele não sabe
+             ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
     }
 
     /// <summary>#1174: responde ao guardião. As respostas possíveis vêm em <see cref="GuardianView.Answers"/>.</summary>

@@ -33,7 +33,8 @@ public sealed record Guardian(
 
 /// <summary>Um caso aberto. <paramref name="Step"/>: o último degrau dado, em <paramref name="StepMs"/>; <paramref name="DueMs"/>: a próxima conferência; <paramref name="Place"/>: onde se procura; <paramref name="Suspect"/>:
 /// quem se procura, se já se sabe, visto por um agente em <paramref name="SeenMs"/>; <paramref name="LastTrace"/>: o último rastro que já contou; <paramref name="Sent"/>: quantos agentes já vieram;
-/// <paramref name="WaitMs"/>: antes disso não se tenta de novo; <paramref name="Deal"/>: o acordo em curso, desde <paramref name="DealMs"/>.</summary>
+/// <paramref name="WaitMs"/>: antes disso não se tenta de novo; <paramref name="Deal"/>: o acordo em curso, desde <paramref name="DealMs"/>;
+/// <paramref name="Met"/>: um agente já falou com ele neste caso; <paramref name="Asks"/>: e espera resposta.</summary>
 public sealed record GuardianCase(
     long Id, long SinceMs, GuardianStep Step, long StepMs, long DueMs, long LastTrace, IReadOnlyList<NpcId> Agents,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Place = null,
@@ -44,7 +45,9 @@ public sealed record GuardianCase(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long WaitMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianAnswer? Deal = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long DealMs = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Taken = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Taken = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Met = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Asks = false);
 
 /// <summary>Quantas vezes ele já teve de ir até <paramref name="Npc"/>.</summary>
 public sealed record GuardianFile(NpcId Npc, int Times);
@@ -119,7 +122,6 @@ public static partial class Guardians
         if (Of(world) is not { } who || world.Multiverse!.Guardian?.Open is not null || Alterations.ReadingOf(world, who.Sense) is null) return;
         long now = world.CurrentDate.TotalMilliseconds;
         Wait(world, ctx, new GuardianCase((world.Multiverse.Guardian?.LastCase ?? 0) + 1, now, GuardianStep.Observe, now, 0, LastTraceOf(world, null), []));
-        Log(world, ctx, GuardianStep.Observe, null, null, "opened");
     }
 
     /// <summary>Com alguém no lugar, olha de hora em hora; senão, uma vez por dia.</summary>
@@ -159,8 +161,8 @@ public static partial class Guardians
             Finish(world, ctx, who, open, "calm");
             return;
         }
-        if (reading.Who is { } named && open.Suspect != named && open.Step < GuardianStep.Intercept) // o rastro se definiu: antes disso um agente pode ter seguido a pessoa errada
-            open = open with { Suspect = named, Place = reading.Place, City = reading.City, SeenMs = now, LastTrace = LastTraceOf(world, named), Step = GuardianStep.Observe };
+        if (reading.Who is { } named && open.Suspect != named && open.Step < GuardianStep.Intercept && world.FindNpc(named) is { IsAlive: true, IsAway: false }) // o rastro se definiu: antes disso um agente pode ter seguido a pessoa errada
+            open = open with { Suspect = named, Place = reading.Place, City = reading.City, SeenMs = now, LastTrace = LastTraceOf(world, named), Step = GuardianStep.Observe, Met = false, Asks = false };
         open = open with { City = open.City ?? reading.City };
         if (open.Agents.Count == 0)
         {
@@ -256,7 +258,11 @@ public static partial class Guardians
             return open with { WaitMs = now + day };
         }
         open = open with { Step = step, StepMs = now, LastTrace = last, WaitMs = step == GuardianStep.Follow ? 0 : now + day };
-        Log(world, ctx, step, suspect, agent, "done");
+        if (step != GuardianStep.Follow) // seguir é às escondidas: não vira notícia
+        {
+            open = open with { Met = true, Asks = true };
+            Log(world, ctx, step, suspect, agent, "done");
+        }
         switch (step)
         {
             case GuardianStep.Warn:
@@ -276,7 +282,7 @@ public static partial class Guardians
                 Mend(world, ctx, who, suspect.Id);
                 break;
         }
-        return suspect.ControllerId is null && step is GuardianStep.Warn or GuardianStep.Intercept && Chosen(world, who, suspect) is { } answer
+        return suspect.ControllerId is null && step is GuardianStep.Warn or GuardianStep.Intercept && Chosen(world, who, open, suspect) is { } answer
             ? Accept(world, ctx, open, suspect, answer, now) : open;
     }
 
@@ -324,7 +330,10 @@ public static partial class Guardians
 
     /// <summary>O que <paramref name="npc"/> pode responder agora; vazio = ninguém o alcançou.</summary>
     public static IReadOnlyList<GuardianAnswer> AnswersOf(WorldState world, Npc npc) =>
-        Of(world) is { } who && world.Multiverse!.Guardian?.Open is { Deal: null, Step: >= GuardianStep.Warn } open && open.Suspect == npc.Id
+        Of(world) is { } who && world.Multiverse!.Guardian?.Open is { } open ? AnswersOf(world, who, open, npc) : [];
+
+    private static IReadOnlyList<GuardianAnswer> AnswersOf(WorldState world, Guardian who, GuardianCase open, Npc npc) =>
+        open is { Deal: null, Asks: true } && open.Suspect == npc.Id
             ? [.. who.Deals.Where(d => d != GuardianAnswer.Return || Brought(world, npc.Id)), GuardianAnswer.Refuse] : [];
 
     private static bool Brought(WorldState world, NpcId npc) =>
@@ -340,13 +349,13 @@ public static partial class Guardians
     }
 
     /// <summary>Quem ninguém conduz responde pelo que é; nulo = não responde.</summary>
-    private static GuardianAnswer? Chosen(WorldState world, Guardian who, Npc npc)
+    private static GuardianAnswer? Chosen(WorldState world, Guardian who, GuardianCase open, Npc npc)
     {
         var p = npc.Personality;
         if (p.Impulsivity + p.Ambition + (100 - p.Agreeableness) > p.Conscientiousness + p.Loyalty + p.RiskAversion) return null;
         GuardianAnswer? best = null;
         int most = -1;
-        foreach (var deal in AnswersOf(world, npc))
+        foreach (var deal in AnswersOf(world, who, open, npc))
         {
             int will = deal switch { GuardianAnswer.Return => p.Agreeableness, GuardianAnswer.Mend => p.Conscientiousness, GuardianAnswer.Serve => p.Altruism, GuardianAnswer.Leave => p.RiskAversion, _ => -1 };
             if (will > most) (best, most) = (deal, will);
@@ -360,7 +369,7 @@ public static partial class Guardians
         switch (answer)
         {
             case GuardianAnswer.Refuse:
-                return open with { StepMs = now - Rules(world).AnswerDays * DayMs(world), Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step, WaitMs = 0 };
+                return open with { StepMs = now - Rules(world).AnswerDays * DayMs(world), Step = open.Step < GuardianStep.Follow ? GuardianStep.Follow : open.Step, WaitMs = 0, Asks = false };
             case GuardianAnswer.Return:
                 int given = Alterations.TakeBack(world, ctx, npc.Id, anywhere: false);
                 Alterations.Ease(world, given * world.Multiverse!.Rules.Alteration!.LeftObject);
@@ -409,9 +418,9 @@ public static partial class Guardians
         var files = world.Multiverse!.Guardian?.Files;
         if (open.Suspect is { } npc && open.Step >= GuardianStep.Warn) files = [.. (files ?? []).Where(f => f.Npc != npc).TakeLast(FilesKept - 1), new GuardianFile(npc, Times(world, npc) + 1)];
         world.TouchMultiverse().Guarded(new GuardianLedger(who, open.Id, null, files));
-        Log(world, ctx, open.Step, open.Suspect is { } id ? world.FindNpc(id) : null, null, why);
+        if (open.Met) Log(world, ctx, open.Step, open.Suspect is { } id ? world.FindNpc(id) : null, null, why); // quem nunca foi abordado não fica sabendo
         foreach (var agent in open.Agents)
-            if (world.FindNpc(agent) is { IsAlive: true, IsAway: false } body && Crossing.Ready(world, ctx, body)) Crossing.Settle(world, Crossing.Leave(world, ctx, body, HomeSeed).CrossingId);
+            if (world.FindNpc(agent) is { IsAlive: true, IsAway: false, ControllerId: null } body && Crossing.Ready(world, ctx, body)) Crossing.Settle(world, Crossing.Leave(world, ctx, body, HomeSeed).CrossingId);
     }
 
     private static void Log(WorldState world, TickContext ctx, GuardianStep step, Npc? suspect, Npc? agent, string result) =>

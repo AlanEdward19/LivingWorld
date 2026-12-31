@@ -3,6 +3,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scenarios;
@@ -192,6 +193,59 @@ public class GuardianTests
         Kill(broken, who);
         Days(broken, 1);
         Assert.True(Open(broken) is { Deal: null, Step: > GuardianStep.Warn });
+    }
+
+    [Fact]
+    public void Person_nobody_plays_answers_by_personality()
+    {
+        GuardianAnswer? Answered(int meek)
+        {
+            var (world, outsider) = Visited(With(Plain));
+            outsider.ReleaseController();
+            outsider.RewritePersonality(outsider.Personality with { Impulsivity = 100 - meek, Ambition = 100 - meek, Agreeableness = meek, Conscientiousness = meek, Loyalty = meek, RiskAversion = 0 });
+            Loud(world, outsider);
+            Until(world, GuardianStep.Warn);
+            Assert.Equal(GuardianStep.Warn, Open(world)!.Step);
+            return Open(world)!.Deal;
+        }
+        Assert.Equal(GuardianAnswer.Mend, Answered(100));
+        Assert.Null(Answered(0));
+    }
+
+    [Fact]
+    public void Refusal_counts_once_and_who_was_not_met_has_nothing_to_answer()
+    {
+        var (world, outsider) = Visited(With(Plain));
+        Loud(world, outsider);
+        Until(world, GuardianStep.Warn);
+        Assert.Null(Guardians.Answer(world, Ctx(world), outsider, GuardianAnswer.Refuse));
+        Assert.NotNull(Guardians.Answer(world, Ctx(world), outsider, GuardianAnswer.Refuse));
+
+        world.TouchMultiverse().Guarded(world.Multiverse!.Guardian! with { Open = Open(world)! with { Step = GuardianStep.Follow, Met = false, Asks = false } }); // o segundo caso começa seguindo, sem falar
+        Assert.Empty(Guardians.AnswersOf(world, outsider));
+    }
+
+    [Fact]
+    public void Who_came_home_in_a_new_body_is_no_outsider()
+    {
+        var (world, outsider) = Visited(With(Plain));
+        world.TouchMultiverse().Arrived(world.Multiverse!.LinkOf(outsider.Id)! with { HomeSeed = world.Seed });
+        Loud(world, outsider);
+        Assert.Equal(0, Alterations.SignalOf(world));
+    }
+
+    [Fact]
+    public void Branched_line_keeps_the_trace_and_the_open_case()
+    {
+        var (world, outsider) = Visited(With(Plain));
+        Loud(world, outsider);
+        Until(world, GuardianStep.Warn);
+        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        WorldFork.Rewrite(tree, new BranchId(1), "teste");
+        var line = WorldSnapshot.Deserialize(tree.ToJsonString());
+        Assert.Equal((Alterations.SignalOf(world), Open(world)!.Suspect, Guardians.Of(world)!.Name), (Alterations.SignalOf(line), Open(line)!.Suspect, Guardians.Of(line)!.Name));
+        Days(line, 2);
+        Assert.NotNull(Open(line)); // a paciência dele não acabou só porque a linha se dividiu
     }
 
     [Fact]

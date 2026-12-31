@@ -118,7 +118,7 @@ public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnl
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianView? Guardian = null);
 
-/// <summary>#1174: quem zela pela história já o alcançou. <c>Step</c>: warn, follow, intercept, charge, capture; <c>AgentId</c> e <c>AgentName</c>: quem veio, se está à vista; <c>Name</c>: em nome de quem;
+/// <summary>#1174: quem zela pela história já o alcançou. <c>Step</c>: warn, intercept, charge, capture; <c>AgentId</c> e <c>AgentName</c>: quem veio, se está à vista; <c>Name</c>: em nome de quem;
 /// <c>Answers</c>: o que ele pode responder agora (return, mend, serve, leave, refuse); <c>Deal</c>: o que combinou. Antes de ser alcançado, nada disto vem: ele não sabe que o procuram.</summary>
 public sealed record GuardianView(string Step, string Name, string Says, IReadOnlyList<string> Answers,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AgentId = null,

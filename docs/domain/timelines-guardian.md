@@ -34,10 +34,13 @@ Devolver, consertar (não mexer mais), servir (ficar à vista dos agentes), ir e
 quem joga, por `POST /multiverse/guardian/answer` (`playerId`, `answer`: `return`, `mend`, `serve`, `leave`, `refuse`). Acordo quebrado sobe.
 
 ## O que a API mostra
-`GET /multiverse/crossing` traz `guardian` só depois do primeiro contato: degrau, nome, a fala, o agente à vista e as respostas possíveis.
+`GET /multiverse/crossing` traz `guardian` só depois que um agente fala com ele neste caso (que o seguem, ele não sabe): degrau, nome, a fala, o agente à vista e as respostas possíveis.
 
 ## Custo
 Nada roda sem um caso aberto. Com um: uma conferência por dia, ou por hora enquanto há agente no mundo.
+
+## Ramificação
+A linha nova herda o rastro e o caso aberto do instante em que nasceu: aquela história aconteceu nas duas.
 
 ## Falta
 A forma "organização" ainda não usa a filiação e a sucessão da #116: os agentes não são membros de uma organização do mundo.
