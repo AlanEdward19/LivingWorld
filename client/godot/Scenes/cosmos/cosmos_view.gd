@@ -533,7 +533,7 @@ func _approach(delta: float) -> void:
 			camera.map_offset = host.aim(spot)
 		return
 	if _asked == "":
-		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and camera.level > CITY_HOLD:
+		if cover >= 1.0 and model.on_home_body() and camera.level <= CITY_FROM and _town_unseen():
 			_asked = to_city
 			_arrival = 0
 			_waited = 0.0

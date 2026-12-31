@@ -299,6 +299,7 @@ func test_home_from_the_waiting_height_and_the_next_wish_wins() -> void:
 			break
 		view.step(Kit.DT)
 	eq(went, ["c1"], "volta à vila de onde se subiu")
+	check("c1" in view.host.called and view.host.settled, "e com ela pedida do alto e montada: %s" % [view.host.called])
 	await _drop(view)
 	for wish: String in ["mapa", "planeta", "lugar"]:
 		view = await _waiting_for("c2")
