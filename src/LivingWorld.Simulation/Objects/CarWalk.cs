@@ -3,7 +3,6 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Objects;
 

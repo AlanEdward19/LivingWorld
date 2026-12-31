@@ -36,8 +36,8 @@ internal static class CarBays
     /// <summary>As vagas com os prédios de agora; nulo sem carro com tamanho no dado, ou com a regra desligada.</summary>
     internal static Lot? Of(WorldState world)
     {
-        if (HomeFreight.HaulOf(world) is not { CurbSearchCells: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
-        return Lots.TryGetValue(cover, out var lot) ? lot : Lots.GetValue(cover, _ => Build(world, haul.CurbSearchCells));
+        if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
+        return Lots.TryGetValue(cover, out var lot) ? lot : Lots.GetValue(cover, _ => Build(world, haul.CurbReach));
     }
 
     internal static Bay? For(WorldState world, Building building) => Of(world) is { } lot && lot.Of.TryGetValue(building.Id.Value, out var bay) ? bay : null;

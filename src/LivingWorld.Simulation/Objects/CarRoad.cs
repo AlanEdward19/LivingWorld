@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Geography;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;

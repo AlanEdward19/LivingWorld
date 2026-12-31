@@ -198,7 +198,7 @@ func test_the_car_waits_for_whoever_is_in_front_and_still_drives_home() -> void:
 	layer.step(cars, home - 6.8 * second, 0.1)
 	walker.position = node.position + Vector3(-Grid.units(3.0), 0.0, 0.0) # volta para a esquerda
 	var stopped := node.position
-	for i in 20:
+	for i in 67: # até a hora em que o motor já o tem na vaga
 		layer.step(cars, home - (6.7 - i * 0.1) * second, 0.1)
 	check(node.position.distance_to(stopped) < Grid.units(0.3), "freou: %.2f" % node.position.distance_to(stopped))
 	walker.position = Vector3(500.0, 0.0, 500.0)
