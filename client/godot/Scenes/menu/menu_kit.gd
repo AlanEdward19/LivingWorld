@@ -34,12 +34,15 @@ static func sharp_port(frame: TextureRect, port: SubViewport) -> void:
 	frame.stretch_mode = TextureRect.STRETCH_SCALE
 	frame.add_child(port)
 	frame.texture = port.get_texture()
+	var held := [weakref(frame), weakref(port)] # a medida adiada pode chegar depois de a tela ter sido solta
 	var fit := func() -> void:
-		if not frame.is_inside_tree():
+		var shown: TextureRect = held[0].get_ref()
+		var drawn: SubViewport = held[1].get_ref()
+		if shown == null or drawn == null or not shown.is_inside_tree():
 			return
-		var wanted := Vector2i((frame.size * frame.get_viewport().get_screen_transform().get_scale()).round()).maxi(2)
-		if port.size != wanted:
-			port.size = wanted
+		var wanted := Vector2i((shown.size * shown.get_viewport().get_screen_transform().get_scale()).round()).maxi(2)
+		if drawn.size != wanted:
+			drawn.size = wanted
 	frame.resized.connect(fit)
 	frame.tree_entered.connect(func() -> void:
 		fit.call_deferred()

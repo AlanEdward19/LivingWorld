@@ -97,10 +97,10 @@ static func _check_icons(theme: Theme) -> void:
 ## O mesmo desenho de `check_image`, em vetor: o motor o refaz no tamanho real da tela.
 static func check_svg(checked: bool, alpha: float) -> String:
 	var fill := CHECK_FILL if checked else Color(0.1, 0.13, 0.18)
-	var box := '<rect x="1" y="1" width="16" height="16" rx="2" fill="#%s" fill-opacity="%.2f" stroke="#%s" stroke-width="2"/>' % [fill.to_html(false),
-		1.0 if checked else 0.9, (CHECK_FILL if checked else CHECK_EDGE).to_html(false)]
+	var box := '<rect x="1" y="1" width="16" height="16" rx="2" fill="#%s" fill-opacity="%s" stroke="#%s" stroke-width="2"/>' % [fill.to_html(false),
+		"1" if checked else "0.9", (CHECK_FILL if checked else CHECK_EDGE).to_html(false)]
 	var mark := '<path d="M4.5 9.2 L8 12.7 L14.5 5.8" fill="none" stroke="#%s" stroke-width="2.2"/>' % CHECK_MARK.to_html(false) if checked else ""
-	return '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><g opacity="%.2f">%s%s</g></svg>' % [CHECK_PX, CHECK_PX, alpha, box, mark]
+	return '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><g opacity="%s">%s%s</g></svg>' % [CHECK_PX, CHECK_PX, String.num(alpha, 2), box, mark]
 
 
 static func check_image(checked: bool, alpha: float) -> Image:
