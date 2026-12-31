@@ -52,7 +52,7 @@ quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem te
 |---|---|---|
 | fome | `HungerShare`, `WeakHunger`, `FaintHunger` | alimentado, quem acaba primeiro é o fôlego; com fome corre menos, é avisado e, insistindo, desmaia |
 | cansaço | `WeakSleep`, `SleepShare` | com pouco sono corre menos e gasta mais; correr dá sono |
-| frio | `StiffBelowC`, `StiffSpanC`, `ColdDamage` | a sensação fora de casa tira velocidade; quem resiste àquele dano enrijece menos |
+| frio | `StiffBelowC`, `StiffSpanC`, `ColdDamage` | a sensação na rua, ou a da casa sem lenha, menos o que a roupa de inverno segura, tira velocidade; quem resiste àquele dano enrijece menos |
 | curva | `TurnM`, `SkidDeg`, `FallDeg`, `SkidLoss` | derrapa e perde velocidade; se insiste, cai para onde ia |
 | perder a corrida | nenhum: o embalo | a forma acabou: freia em `StopM`; a energia: desce até a corrida que não a gasta; enfraquecido ou desmaiado, cai e se fere pela velocidade (`ScrapeShare`) |
 | chão | `DayGrip` (o tempo do dia) e `TerrainGrip` | lama, neve e gelo encolhem a curva segura e alongam a freada; a rua calçada segura na lama |

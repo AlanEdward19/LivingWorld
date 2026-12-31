@@ -29,6 +29,22 @@ public static class HearthNow
 
     internal static double FeltTodayC(WorldState world, Npc npc, HouseHearth house) => FeltIndoorC(world, npc, house.ChillCenti);
 
+    /// <summary>#1338: a temperatura (°C) que a pessoa sente hoje dentro deste prédio que a lenha não aquece, com a roupa que tem: a da família dela, se mora ali, senão a da família
+    /// da casa. Nula onde não falta calor, onde ninguém mora ou com a regra desligada.</summary>
+    internal static double? IndoorC(WorldState world, Npc npc, LivingWorld.Domain.Shared.BuildingId building)
+    {
+        if (world.HearthRules is not { } rules || world.Hearth is not { } ledger) return null;
+        HouseHearth? house = null;
+        var homes = world.HouseholdsIn(building);
+        for (int i = 0; i < homes.Count; i++)
+        {
+            if (homes[i].IsEmpty) continue;
+            if (homes[i].Id == npc.Household) { house = ledger.House(homes[i].Id.Value); break; }
+            house ??= ledger.House(homes[i].Id.Value);
+        }
+        return house is { ChillCenti: > 0 } ? rules.ComfortC - FeltTodayC(world, npc, house) : null;
+    }
+
     /// <summary>Multiplicador do risco de morte do mês pelo frio dentro de casa no mês que passou (1 na casa aquecida): a criança de
     /// colo e o velho sentem mais.</summary>
     public static double ColdHazard(WorldState world, Npc npc, double ageYears)
