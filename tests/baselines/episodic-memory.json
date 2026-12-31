@@ -1,9 +1,9 @@
 {
   "1": {
-    "MeanPerAdult": 1052,
+    "MeanPerAdult": 1032,
     "Most": 12,
     "WithPlace": 2,
-    "Beliefs": 3,
+    "Beliefs": 5,
     "MostBeliefs": 1
   },
   "2": {
@@ -112,7 +112,7 @@
     "MostBeliefs": 1
   },
   "17": {
-    "MeanPerAdult": 1082,
+    "MeanPerAdult": 1083,
     "Most": 12,
     "WithPlace": 2,
     "Beliefs": 4,
