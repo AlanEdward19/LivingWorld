@@ -372,7 +372,7 @@ func refresh_time() -> void:
 	if response.ok and response.body is Dictionary and is_active:
 		var died := loss_text(response.body, npc_id, npc_name)
 		if died != "":
-			_lost(died) # #908: o corpo morreu: a tela diz de quê
+			_lost(died, true) # #908: o corpo morreu: a tela diz de quê
 			return
 		apply_time(response.body)
 
@@ -486,7 +486,7 @@ static func loss_text(view: Variant, id: int, name: String) -> String:
 func _lost_control() -> void:
 	var id := npc_id
 	var name := npc_name
-	_lost("Você não controla mais %s." % name)
+	_lost("Você não controla mais %s." % name, true)
 	var response: Dictionary = await api.player_time(player_id)
 	if is_active or npc_id != id or not response.ok:
 		return
@@ -3518,8 +3518,12 @@ func action_text(action: String) -> String:
 	return action_buttons[action].text if action_buttons.has(action) else action
 
 
-func _lost(text: String) -> void:
+var fell := false ## #1361: a última perda foi do corpo (a morte, ou o motor o tirou do jogador), e não a saída por vontade
+
+
+func _lost(text: String, by_body := false) -> void:
 	is_active = false
+	fell = by_body
 	Registry.unnamed.clear() # #209: sem corpo, os nomes voltam a ser os do mundo
 	_drop_stale_balloons([])
 	_reset_combat()

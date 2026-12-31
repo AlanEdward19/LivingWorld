@@ -1800,9 +1800,22 @@ func player_released() -> void:
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
 			world_view.npcs.on_removed(player_hud.npc_id) # #249: o corpo que sobrou de outro escopo some ao soltar a posse
+	set_player_mode(false)
+	if player_hud.fell and rig.mode != rig.ISO: # #1361: morreu na batida: a câmera fica com o corpo um pouco, em vez de saltar para o mapa no mesmo quadro
+		rig.set_cursor_captured(false)
+		get_tree().create_timer(FELL_S).timeout.connect(_leave_body)
+		return
+	_leave_body()
+
+
+const FELL_S := 4.0 ## #1361: quanto a câmera fica com quem o jogador acaba de perder
+
+
+func _leave_body() -> void:
+	if player_hud.is_active: # já entrou noutro corpo
+		return
 	unfollow()
 	rig.set_mode(rig.ISO)
-	set_player_mode(false)
 
 
 ## #229: o que o corpo do jogador pode tocar ao redor de `center` (células): paredes de prédios num raio curto e quem está nas

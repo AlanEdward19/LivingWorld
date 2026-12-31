@@ -412,6 +412,24 @@ func test_leaving_the_body_leaves_the_doubt_with_it() -> void:
 	app.queue_free()
 
 
+## #1361: quem morre em plena corrida: a câmera fica com o corpo, e só depois sobe ao mapa.
+func test_who_dies_keeps_the_camera_for_a_moment() -> void:
+	var app = await _play(_transport())
+	app.rig.set_mode(app.rig.THIRD)
+	app.player_hud._lost("Elias morreu de uma batida.", true)
+	check(not app.player_hud.is_active and app.rig.mode == app.rig.THIRD, "a câmera não salta para o mapa: %s" % app.rig.mode)
+	check(not app.rig.cursor_captured, "o mouse volta para quem joga")
+	app._leave_body()
+	eq(app.rig.mode, app.rig.ISO, "depois, o mapa")
+	app.player_hud.is_active = true
+	app.rig.set_mode(app.rig.THIRD)
+	app._leave_body()
+	eq(app.rig.mode, app.rig.THIRD, "quem já entrou noutro corpo fica com ele")
+	app.player_hud._lost("Você saiu.")
+	eq(app.rig.mode, app.rig.ISO, "quem sai por vontade vai direto")
+	app.queue_free()
+
+
 func test_the_pause_and_the_wait_do_not_tell_the_hidden_date() -> void:
 	var transport = _transport()
 	var app = await _play(transport)
