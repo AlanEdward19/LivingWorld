@@ -26,7 +26,7 @@ public static class CriticalNeeds
 
     /// <summary>O botão do livre-arbítrio do corpo está ligado? O padrão é do dado; o livro guarda só quem inverteu o padrão. Só para mostrar o botão e para a reação ao golpe.</summary>
     public static bool FreeWillOn(WorldState world, Npc npc) =>
-        RulesOf(world) is { } rules && (npc.ControllerId is null || rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true)); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
+        RulesOf(world) is { } rules && (npc.ControllerId is null || (BodyCare.IsOwn(npc) ? BodyCare.OwnCareOn(world, npc) : rules.FreeWillDefault != (world.Careers?.FreeWillSet.Contains(npc.Id.Value) == true))); // #275: quem ninguém conduz decide e se cuida pelo mesmo caminho do corpo livre, sempre (o botão é do jogador)
 
     /// <summary>#280: o corpo que o jogador conduz mas deixou ao livre-arbítrio, sem ordem em curso: decide e se cuida como quem ninguém conduz (come com o cônjuge, espera por ele). O corpo com ordem do jogador ou
     /// com o livre-arbítrio desligado NÃO é este (uma ordem vence: o playtest 7 quebrava quando o plano puxava o corpo conduzido).</summary>
@@ -35,6 +35,7 @@ public static class CriticalNeeds
 
     public static void SetFreeWill(WorldState world, Npc npc, bool on)
     {
+        if (BodyCare.IsOwn(npc)) { npc.ChooseCare(on); return; } // #1187
         if (RulesOf(world) is not { } rules) return;
         var ledger = world.CareersLedger();
         bool flipped = rules.FreeWillDefault != on;
@@ -135,6 +136,9 @@ public static class CriticalNeeds
         return false;
     }
 
+    /// <summary>O passo de uma hora com a rotina encadeada (<c>bedtime.chain</c>): a pessoa só decide na hora cheia, e o que cabe nos minutos da hora é encadeado. O jogo em tempo real não passa por aqui.</summary>
+    internal static bool HourChain(WorldState world) => !world.FineTime && RulesOf(world) is { Bedtime.Chain: true };
+
     internal static long RetryMs(NeedCritical rules) => rules is { RetryMin: > 0 } ? rules.RetryMin * 60_000L : WorldMillis.PerHour;
 
     public static bool AtHomeNow(WorldState world, Npc npc) => AtHome(world, npc);
@@ -153,7 +157,9 @@ public static class CriticalNeeds
 
     private static bool AtHome(WorldState world, Npc npc) =>
         HomeLife.HomeOf(world, npc) is { } home && world.FindHousehold(npc.Household!.Value) is { } household
-        && (npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value);
+        && (Behavior.Decision.BehaviorDecisionSystem.RoadPoseOf(world, npc) is { } road // #872: quem já vai pela rua não está mais em casa
+            ? road == household.Location || PlayerGround.BuildingIdAt(world, road) == home.Id.Value
+            : npc.CurrentLocation == household.Location || PlayerGround.InsideBuilding(world, npc) == home.Id.Value);
 
     /// <summary>#273: a necessidade de <paramref name="it"/>.Below mais abaixo do nível de interromper agora (a de maior folga; empate: id).</summary>
     private static string? InterruptNeed(WorldState world, Npc npc, NeedInterrupt it, long ms)
@@ -214,7 +220,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
-        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs)? interrupted = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs, CellCoord? From, CellCoord? Stand)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -255,7 +261,7 @@ public static class CriticalNeeds
             needs.RemoveAll(n => Serves(action.ToString(), n) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose, n));
             if (!atHome || needs.Count == 0) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
-            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs);
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs, npc.TravelFrom, npc.TravelStand);
             if (action == ActionType.Work) CareerWork.ClosePlain(world, npc, nowMs); // #279 (15c): quem larga o turno comum para se cuidar recebe o pedaço que trabalhou (o que já foi pago não se repete: se a ação voltar, o estado "pago até" cobre)
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
@@ -278,7 +284,7 @@ public static class CriticalNeeds
                 var rest = ObjectUsage.Leftover(world, stopped, nowMs);
                 ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back, rest?.LeftMs ?? 0, leftover: rest is not null);
             }
-            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); npc.SetTravelFrom(before.From); npc.SetTravelStand(before.Stand); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }
@@ -541,8 +547,8 @@ public static class CriticalNeeds
         if (PlayerStance.Holds(world, npc)) return CareForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs); // #958
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
         if (rules.PayBills && world.Careers is { Bills.Count: > 0 } books && npc.Household is { } billHome)
-            foreach (var bill in books.Bills.Where(b => b.Household == billHome.Value && b.Open > 0 && nowMs >= b.DueMs).ToList())
-                if (CareerWork.PayBill(world, ctx, npc, bill.Bill, nowMs).IsSuccess)
+            foreach (var bill in books.Bills.FindAll(b => b.Household == billHome.Value && b.Open > 0 && nowMs >= b.DueMs))
+                if (!Groceries.FoodBeforeBill(world, npc, bill, nowMs) && CareerWork.PayBill(world, ctx, npc, bill.Bill, nowMs).IsSuccess)
                     Say(world, npc, catalog, nowMs, $"{npc.GivenName} pagou a conta de {CareerWork.CatalogOf(world)?.FindBill(bill.Bill)?.Name ?? bill.Bill}.");
         // #274: a fila que sobrou sem nada em curso trancava o livre-arbítrio para sempre (o corpo parado fora de casa chegava a tudo 0 e saúde 0 em dias): começa o que dá, descarta o que não dá
         if (npc.UseQueue is { Count: > 0 }) return ObjectUsage.DrainQueue(world, ctx, npc);
@@ -794,6 +800,15 @@ public static class CriticalNeeds
             if (ObjectUsage.TryCritical(world, ctx, npc, vital[pick]) is not null) return true;
         }
     }
+
+    /// <summary>A fome abaixo da linha em que o corpo procura comida (<c>seek</c>).</summary>
+    internal static bool HungryNow(WorldState world, Npc npc, long nowMs) =>
+        RulesOf(world) is { Seek: { } seek } && seek.TryGetValue("hunger", out double line) && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < line;
+
+    /// <summary>#1147: no passo de uma hora, quem está na rua à toa ou conversando, com fome e com comida em casa, volta para comer. Sem isto passava horas fora, a uma quadra da despensa, até a fome crítica.</summary>
+    internal static bool HungryAwayFromPantry(WorldState world, Npc npc, long nowMs) =>
+        HourChain(world) && HungryNow(world, npc, nowMs) && !AtHomeNow(world, npc) && !CareerWork.IsAway(world, npc) && Groceries.RulesOf(world)?.Groceries is { } g
+        && npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.DaysOf(world, g, household, nowMs) >= Groceries.EmptyDays && BodySymptoms.Refusing(world, npc, "hunger", nowMs) is null;
 
     /// <summary>#443: a necessidade vital (<c>vitalFirst</c>) abaixo da linha crítica (<c>below</c>) que o uso <paramref name="next"/> da fila não atende: ela passa na frente dele (a roupa depois do banho, a lavagem
     /// esperam a refeição). Nulo se nenhuma; a mais abaixo da linha primeiro.</summary>

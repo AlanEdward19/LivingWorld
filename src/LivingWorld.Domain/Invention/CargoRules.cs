@@ -39,6 +39,11 @@ public sealed record CargoRules
     public int GatherRadiusCells { get; init; } = 100;
     public int TreeRadiusCells { get; init; } = 40;
 
+    /// <summary>#1228: quem sai de casa para outra coisa (a fonte, a feira) deixa ali a carga da obra ou do frete e a retoma quando sai para o
+    /// trabalho; e a obra da fila que acaba devolve ao largo a de quem estava no caminho. Nulo = sim (e fora do snapshot); falso = a carga nunca sai das mãos.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? SetsLoadDown { get; init; }
+
     /// <summary>Dias que a encomenda espera por material antes de ser largada.</summary>
     public int MaterialWaitDays { get; init; } = 60;
 
@@ -65,7 +70,8 @@ public sealed record CargoRules
     /// <summary>De que distância (células) quem chega à beira d'água vê a peça de quem pesca (20 células de 1,5 m = 30 m).</summary>
     public int ShoreSightCells { get; init; } = 20;
 
-    /// <summary>Quão marcante é ver uma peça que não se conhecia (0 a 100): abaixo de qualquer acontecimento da vida da família.</summary>
+    /// <summary>Quão marcante é ver uma peça que não se conhecia (0 a 100): abaixo de qualquer acontecimento da vida da família. 0 desliga: o que se vê não
+    /// fica nem como lembrança nem como design a copiar.</summary>
     public int SightSalience { get; init; } = 20;
 
     /// <summary>A economia com o peixe: a comida fresca do mundo, com a taxa de estrago dela.</summary>

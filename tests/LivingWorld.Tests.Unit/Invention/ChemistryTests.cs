@@ -672,14 +672,15 @@ public class ChemistryTests(ITestOutputHelper output)
         (WorldState World, WorldClock Clock) New() => ScenarioRunner.Create(seed: 5, initialPopulation: 40,
             inventionRules: ScenarioRunner.DefaultInventionRules with { Chemistry = Eager });
         var (world, clock) = New();
-        clock.Run(world, 24 * 120);
+        int days = 0; // até a primeira doença ou o primeiro parto que faz alguém pensar num preparado (#1338: com lenha, vem mais tarde nesta vila)
+        for (; days < 360 && (days < 120 || world.Invention!.Chemistry is null); days += 30) clock.Run(world, 24 * 30);
         Assert.NotNull(world.Invention!.Chemistry);
         var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.Equal(world.Invention.Chemistry.Minds, back.Invention!.Chemistry!.Minds);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
 
         var (twin, twinClock) = New();
-        twinClock.Run(twin, 24 * 120);
+        twinClock.Run(twin, 24 * days);
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(twin));
 
         // o hash guardado anda junto com o livro da química
@@ -737,7 +738,7 @@ public class ChemistryTests(ITestOutputHelper output)
     {
         var world = OldSaves.Open(OldSaves.Village);
 
-        Assert.Equal(OldSaves.VillageHash, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(OldSaves.VillageHash, OldSaves.HashBeforeConversion(world));
         new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, 24 * 5);
         Assert.Null(world.InventionRules!.Chemistry);
         Assert.Null(world.Invention!.Chemistry);

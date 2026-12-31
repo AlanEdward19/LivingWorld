@@ -91,7 +91,11 @@ internal static class SkyDamage
                 if (npc.Interior is null) live *= 1 - ImpactPhysics.Curve(effects.DeathsByHeat, heat);
                 if (live < 1 && ctx.OneShot($"{e.Id}-npc-{npc.Id.Value}").NextDouble() >= live) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "impacto");
             }
-            Ruin(world, ctx, e.Id, cause, effects, Hit);
+            Ruin(world, ctx, e.Id, cause, cell =>
+            {
+                var (pressure, heat) = Hit(cell);
+                return (ImpactPhysics.Curve(effects.HousesByPressure, pressure), ImpactPhysics.Curve(effects.FiresByHeat, heat));
+            });
             Feel(world, ctx.CurrentTick, LifeEventKind.SkyStruck, cosmos.Rules.Events.Omens.Struck, cosmos.Rules.Events.Omens,
                 npc => Math.Clamp(Hit(npc.CurrentLocation).Pressure / 7, 0, 1)); // 7 kPa já derruba gente
         }
@@ -101,7 +105,9 @@ internal static class SkyDamage
         return e.StartMs + (long)(effects.DustDecayDays * Math.Max(1, CosmosMath.Log(cooling * 10)) * CosmosEvents.DayMs);
     }
 
-    private static void Ruin(WorldState world, TickContext ctx, string id, long cause, ImpactEffectRules effects, Func<CellCoord, (double Pressure, double Heat)> hit)
+    /// <summary>Derruba e queima pela chance de cada lugar: casa, estoque e lavoura. <paramref name="inside"/> diz o que houve com quem estava numa casa que caiu
+    /// (nulo: só sai dela); <paramref name="fireCause"/> é o nome da causa no incêndio (#210).</summary>
+    internal static void Ruin(WorldState world, TickContext ctx, string id, long cause, Func<CellCoord, (double Fall, double Burn)> chance, Action<Npc>? inside = null, string source = Source, string fireCause = "impacto")
     {
         // oficina, celeiro e prédio público ficam de pé (perdem o que guardam): só a casa some do mapa
         var working = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
@@ -109,36 +115,45 @@ internal static class SkyDamage
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value).ToList())
         {
             if (building.Position is not { } at || building.UnderWork is not null || working.Contains(building.Id) || !IsHome(world, building, homes.Contains(building.Id))) continue;
-            var (pressure, heat) = hit(at);
+            var (fall, burn) = chance(at);
+            if (fall <= 0 && burn <= 0) continue;
             var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
-            bool blast = rng.NextDouble() < ImpactPhysics.Curve(effects.HousesByPressure, pressure), fire = rng.NextDouble() < ImpactPhysics.Curve(effects.FiresByHeat, heat);
+            bool blast = rng.NextDouble() < fall, fire = rng.NextDouble() < burn;
             if (!blast && !fire) continue;
+            // #210: com o incêndio ligado a casa queima de verdade, e quem está dentro é do fogo: acorda, corre ou se fere (o inside é só de quem estava na que caiu)
+            if (!blast && (world.Fire?.OfBuilding(building.Id.Value) is not null
+                || LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, fireCause, building, world.FireRules?.ImpactHeatPm, cause) is not null)) continue;
+            // de hora em hora ninguém tem o interior marcado: em casa é estar na célula dela
+            var resting = inside is null ? [] : homes[building.Id].SelectMany(h => h.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.Interior is null && n.CurrentLocation == h.Location)).ToList();
             foreach (var household in homes[building.Id])
             {
                 foreach (var (resource, amount) in household.Stock.OrderBy(s => s.Key.Id).ToList())
                     if (household.Withdraw(resource, amount).IsSuccess) Lose(ctx, household.Id.Value, resource.Id, amount);
                 household.Evict(ctx.CurrentTick);
             }
-            foreach (var npc in world.AliveNpcIndex.Alive) if (npc.Interior?.Building == building.Id) npc.ExitBuilding();
+            var home = world.AliveNpcIndex.Alive.Where(npc => npc.Interior?.Building == building.Id).ToList();
+            foreach (var npc in home) npc.ExitBuilding();
             for (int piece = 0; world.Lights is { } lights && piece < lights.On.Count;)
                 if (lights.On[piece].Building == building.Id.Value) world.SetLight(building.Id.Value, lights.On[piece].Piece, false); else piece++;
             world.RemoveBuilding(building);
             world.TouchBuildings();
-            ctx.LogEvent(WorldEventKind.HouseDestroyed, $"{(blast ? "blast" : "fire")}|{building.Id.Value}|{building.City.Value}", Source, cause);
+            ctx.LogEvent(WorldEventKind.HouseDestroyed, $"{(blast ? "blast" : "fire")}|{building.Id.Value}|{building.City.Value}", source, cause);
+            if (inside is not null) foreach (var npc in home.Concat(resting)) inside(npc);
         }
 
         foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (workplace.Stock.Count == 0) continue;
-            if (ctx.OneShot($"{id}-stock-{workplace.Id.Value}").NextDouble() >= ImpactPhysics.Curve(effects.FiresByHeat, hit(workplace.Location).Heat)) continue;
+            double burn = chance(workplace.Location).Burn;
+            if (burn <= 0 || ctx.OneShot($"{id}-stock-{workplace.Id.Value}").NextDouble() >= burn) continue;
             foreach (var (resource, amount) in workplace.Stock.OrderBy(s => s.Key.Id).ToList())
                 if (amount > 0 && workplace.Withdraw(resource, amount).IsSuccess) Lose(ctx, workplace.Id.Value, resource.Id, amount);
         }
 
         foreach (var crop in world.CropBatches.OrderBy(c => c.Id.Value))
         {
-            var (pressure, heat) = hit(crop.Plot);
-            double burnt = ImpactPhysics.Curve(effects.FiresByHeat, heat), lost = Math.Max(burnt, ImpactPhysics.Curve(effects.HousesByPressure, pressure));
+            var (fall, burnt) = chance(crop.Plot);
+            double lost = Math.Max(burnt, fall);
             long grain = crop.LoseStanding((long)(crop.Standing * lost)) + crop.TakeBarn((long)(crop.Barn * burnt)) + crop.TakeSeed((long)(crop.SeedReserve * burnt));
             if (grain > 0) Lose(ctx, crop.Id.Value, crop.CropResourceId, grain);
         }

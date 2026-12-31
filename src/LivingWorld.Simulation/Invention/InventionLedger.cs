@@ -145,6 +145,9 @@ public sealed partial class InventionLedger
     public List<PrototypeWork>? Prototypes { get; set; }
 
     internal void TouchPrototypes() => Version++;
+    /// <summary>#187: recados, códigos e quem espera. Nulo até o primeiro recado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignalLedger? Signals { get; set; }
 
     /// <summary>AD-185: quem saiu para buscar água (ordenado por pessoa): a casa, a fonte, quando saiu e se já volta carregado. Nulo
     /// enquanto ninguém foi: o snapshot antigo abre igual.</summary>
@@ -351,9 +354,38 @@ public sealed partial class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<int>? HaulDesigns { get; set; }
 
+    /// <summary>#61: os designs que são variação de outro (ordenados por id). Nulo sem o bloco <c>Novelty</c> ou enquanto nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DesignVariation>? Variations { get; set; }
+
+    internal bool IsVariation(int designId) => VariationIndex(designId) >= 0;
+
+    /// <summary>A primeira invenção da linhagem deste design: ele mesmo, se não é variação.</summary>
+    public int RootOf(int designId) => VariationIndex(designId) is >= 0 and var i ? Variations![i].RootId : designId;
+
+    internal void MarkVariation(DesignVariation variation)
+    {
+        int i = VariationIndex(variation.DesignId);
+        if (i >= 0) return;
+        (Variations ??= []).Insert(~i, variation);
+        Version++;
+    }
+
+    private int VariationIndex(int designId)
+    {
+        int lo = 0, hi = (Variations?.Count ?? 0) - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, at = Variations![mid].DesignId;
+            if (at == designId) return mid;
+            if (at < designId) lo = mid + 1; else hi = mid - 1;
+        }
+        return ~lo;
+    }
+
     private Dictionary<int, Design>? _designById;
     private Dictionary<long, Craft>? _bestCraftByHousehold;
-    private Dictionary<long, int>? _listingsByMarket;
+    private Dictionary<(long Market, byte Function), int>? _listingsByMarket;
     private Dictionary<long, Carrier>? _bestCarrierByHousehold;
     private Dictionary<long, List<(long ItemId, Carrier Carrier)>>? _carriersByHousehold;
     private Dictionary<long, Hauler>? _bestHaulerByHousehold;
@@ -407,6 +439,7 @@ public sealed partial class InventionLedger
         _carriersByHousehold = null;
         _bestHaulerByHousehold = null;
         _itemsByHousehold = null;
+        _flyersByHousehold = null;
         _functionByItem = null;
     }
 
@@ -464,7 +497,9 @@ public sealed partial class InventionLedger
     internal byte FunctionOf(int designId)
     {
         if (HaulDesigns is { Count: > 0 } haul && haul.BinarySearch(designId) >= 0) return 2;
-        return CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0 ? (byte)1 : (byte)0;
+        if (IsAir(designId)) return AirInvention.Function; // #178
+        if (CarryDesigns.Count > 0 && CarryDesigns.BinarySearch(designId) >= 0) return 1;
+        return Signals is { Designs.Count: > 0 } signals && signals.Designs.BinarySearch(designId) >= 0 ? SignalInvention.Function : (byte)0; // #187
     }
 
     internal void MarkHaulDesign(int designId)
@@ -772,8 +807,8 @@ public sealed partial class InventionLedger
         return _bestCraftByHousehold.GetValueOrDefault(householdId);
     }
 
-    /// <summary>Peças expostas à venda num mercado (derivado). Com recipientes no mundo (AD-147), por função: a chave junta o mercado
-    /// e a função (0 = travessia, 1 = carregar, 2 = levar por terra).</summary>
+    /// <summary>Peças expostas à venda num mercado (derivado). Com recipientes no mundo (AD-147), por função
+    /// (<see cref="FunctionOf"/>).</summary>
     internal int ListingsAt(long marketId, byte function = 0)
     {
         if (_listingsByMarket is null)
@@ -782,11 +817,11 @@ public sealed partial class InventionLedger
             foreach (var item in Items)
                 if (item.MarketId is { } m)
                 {
-                    long key = m * 4 + FunctionOf(item.DesignId);
+                    var key = (m, FunctionOf(item.DesignId));
                     _listingsByMarket[key] = _listingsByMarket.GetValueOrDefault(key) + 1;
                 }
         }
-        return _listingsByMarket.GetValueOrDefault(marketId * 4 + function);
+        return _listingsByMarket.GetValueOrDefault((marketId, function));
     }
 
     internal long StoredGrams(long householdId, int materialId)
@@ -903,7 +938,16 @@ public sealed partial class InventionLedger
     {
         int i = CarriedIndex(npcId, int.MinValue);
         for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
-            if (Carried[i].Owner != Hands.Pack) return i;
+            if (Carried[i].Owner != Hands.Pack && !Hands.IsLaid(Carried[i].Owner)) return i;
+        return -1;
+    }
+
+    /// <summary>#1228: a primeira linha do que a pessoa deixou pousado em casa, ou -1.</summary>
+    internal int LaidIndex(long npcId)
+    {
+        int i = CarriedIndex(npcId, int.MinValue);
+        for (i = i >= 0 ? i : ~i; i < Carried.Count && Carried[i].NpcId == npcId; i++)
+            if (Hands.IsLaid(Carried[i].Owner)) return i;
         return -1;
     }
 
@@ -932,7 +976,7 @@ public sealed partial class InventionLedger
         long grams = 0;
         var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Carried);
         for (; i < span.Length && span[i].NpcId == npcId; i++)
-            grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
+            if (!Hands.IsLaid(span[i].Owner)) grams += (long)span[i].Quantity * rules.UnitGramsOf(span[i].ResourceId);
         return grams;
     }
 
@@ -947,7 +991,7 @@ public sealed partial class InventionLedger
     public long CarriedTotal(int resourceId)
     {
         long total = 0;
-        foreach (var load in Carried) if (load.ResourceId == resourceId && load.Owner != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
+        foreach (var load in Carried) if (load.ResourceId == resourceId && Hands.Kind(load.Owner) != Hands.Work) total += load.Quantity; // o material de obra já saiu da conta ao ser pego
         return total;
     }
 
@@ -1049,6 +1093,15 @@ public sealed partial class InventionLedger
             yield return Known[i];
     }
 
+    /// <summary>#148: ela já inventou algo? A mesma varredura de <see cref="KnownBy"/>, sem enumerador (pergunta-se de cada conhecido).</summary>
+    internal bool InventedAny(long npcId)
+    {
+        int index = KnownIndex(npcId, 0);
+        for (int i = index >= 0 ? index : ~index; i < Known.Count && Known[i].NpcId == npcId; i++)
+            if (Known[i].Origin == DesignOrigin.Invented) return true;
+        return false;
+    }
+
     internal void AddDesign(Design design)
     {
         if (FindDesign(design.Id) is not null) return;
@@ -1058,7 +1111,7 @@ public sealed partial class InventionLedger
 }
 
 /// <summary>Uma resposta guardada do alcance da despensa (AD-157): onde a casa estava, a cidade, as peças e a tecnologia de então.</summary>
-internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0);
+internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, bool Out, int Craft = 0, bool Fine = false);
 
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally
@@ -1116,14 +1169,25 @@ public sealed class InventionTally
     public long AloneAway, AloneContent, AloneNotLonely, AloneNowhere;
     // AD-185: buscar água andando (idas, chegadas em casa com água, unidades trazidas, goles na fonte, idas pela sede urgente,
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
+    /// <summary>#201: pequenas levadas na saída e as que ficaram sem ninguém em casa (por saída).</summary>
+    public long ChildrenTaken, ChildrenLeftAlone;
+    /// <summary>#201: as que ficaram sós fora de casa e as que alguém achou.</summary>
+    public long ChildrenStranded, ChildrenFound;
     /// <summary>#194: horas de rota (ida e volta) das idas de água que chegaram em casa.</summary>
     public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    /// <summary>#1262: pedidos de ajuda das casas em aperto (água, comida ou moeda), atendidos ou não: o que falta para dizer quantos ficam sem resposta.</summary>
+    public long AidAsked;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
     // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto
     public long HandcartTrips, PackAnimalTrips, TeamTrips, MeansKmGrams;
     public long FreightOrdered, FreightTrips, FreightUnits, FreightNoCarrier, FreightDropped;
     public long AnimalsBorn, AnimalsDied, AnimalsStarved, AnimalsSold, VehicleRepairs;
+    // #178: ideias de ir pelo ar, protótipos e como falharam, designs que voam (e os que levam gente), travessias e quedas
+    public long AirIdeas, AirIdeasDiscarded, AirAttempts, AirPrototypeFailures, AirBroke, AirTooHeavy, AirTooSmall, AirInventions, AirAboardDesigns;
+    public long AirLineTrips, AirAboardTrips, AirFalls, AirDeaths;
+    // #187: recados a pé e por peça, e a invenção do meio
+    public long MessagesOnFoot, MessagesByDesign, SignalAttempts, SignalFailures, SignalInventions, SignalTaught, SignalNoBase, SignalChain;
 }

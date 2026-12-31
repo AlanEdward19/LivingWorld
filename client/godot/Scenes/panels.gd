@@ -3,6 +3,7 @@ extends RefCounted
 ## Cada painel é um Control com API pública simples; todos os dados vêm do servidor pelo `api` (ApiClient).
 
 const AgeText := preload("res://Scenes/age_text.gd")
+const FaithText := preload("res://Scenes/faith_text.gd") ## #305
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const PAGE_SIZE := 50
@@ -418,6 +419,8 @@ class NpcDetailPanel extends PanelContainer:
 			lines.append("Traços fortes: %s, %s" % [trait_word(traits[0], int(npc.get("sex", 0))), trait_word(traits[1], int(npc.get("sex", 0)))])
 		if not npc.get("powerIds", []).is_empty():
 			lines.append("Poderes: %d" % npc.powerIds.size())
+		if npc.get("faith") is Dictionary: # #305
+			lines.append(FaithText.line(npc.faith))
 		lines.append_array(body_lines(npc))
 		return "\n".join(lines)
 

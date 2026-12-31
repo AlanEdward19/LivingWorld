@@ -94,7 +94,7 @@ public class CommuteLead409Tests
         if (positional) world = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _)); // o formato binário das gravações do servidor
         var clock = run.Clock;
         var walker = world.FindNpc(early.Id)!;
-        var post = walker.TravelLegTo!.Value;
+        var post = world.FindWorkplace(walker.Employer!.Value)!.Location; // #772: a perna acaba no posto da pessoa, que pode ser fora do prédio
         long arrival = walker.TravelLegEndMs, arrived = 0, worked = 0;
         Assert.Equal((ActionType.Travel, ActionType.Work), (walker.CurrentAction, walker.TravelPurpose));
         while (world.CurrentDate.TotalMilliseconds < start + 30 * Minute && worked == 0)
@@ -123,6 +123,7 @@ public class CommuteLead409Tests
         while (world.CurrentDate.Hour != 1) clock.Run(world, 1);
         var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Adult);
         var work = world.FindWorkplace(npc.Employer!.Value)!.Location;
+        npc.ExitBuilding(); // o corpo sai do prédio antes de ir para longe: a viagem parte de onde ele está (#614)
         npc.MoveTo(new CellCoord(work.X + 28, work.Y + 28), world.CurrentDate.TotalHours);
         world.TickDeltaMs = 300_000;
         long path = BehaviorDecisionSystem.CommuteLeadMs(world, npc, ActionType.Work);

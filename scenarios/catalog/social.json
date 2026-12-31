@@ -33,11 +33,11 @@
    },
    "outing": {"aloneGiveUpMin": 20, "emptyMemoryHours": 168, "emptyHourSpan": 2, "emptyFactor": 0.15, "worthMin": 60},
    "visits": {
-    "custom": {"darkFactor": 0.3, "awakeMin": 120, "duskHours": 2.5, "nearM": 30, "afterMeal": true}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 40, "answerReachM": 12,
+    "custom": {"darkFactor": 0.3, "awakeMin": 120, "duskHours": 2.5, "nearM": 60, "afterMeal": true}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 80, "answerReachM": 12,
     "ringWaitMin": 3, "answerSec": 10, "partnerAnswers": true, "cannotAnswer": ["shower", "bath", "toilet"], "stayMin": 40, "hostCheckMin": 2, "slackMin": 30, "stayInteraction": "chat",
     "retry": {"afterMin": 90, "maxTries": 3, "memoryHours": 24, "maxAgeHours": 24},
     "want": {
-     "base": 12,
+     "base": 21,
      "terms": [
       {"of": "actor.need.social", "weight": -0.15, "from": 80},
       {"of": "actor.trait.extroversion", "weight": 0.1, "from": 50},

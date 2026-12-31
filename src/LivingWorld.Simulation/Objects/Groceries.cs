@@ -32,10 +32,10 @@ public static class Groceries
     private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
     /// <summary>A casa desta pessoa faz as compras pelo mercado do sandbox (o caminho da vila, AD-148, não a leva à banca). #908, #1141: a ida da lista sai da porta de casa (<see cref="Shop"/>);
-    /// quem não tem teto, ou nem domicílio, não tem porta de onde sair, e vai à banca a pé pelo caminho da vila. Antes a vontade de comprar virava cama ou ficar à toa, e ele morria de sede e
+    /// quem não tem casa (o abrigo da #831 não tem despensa nem torneira), ou nem domicílio, não tem porta de onde sair, e vai à banca a pé pelo caminho da vila. Antes a vontade de comprar virava cama ou ficar à toa, e ele morria de sede e
     /// fome ao lado do mercado, com dinheiro no bolso.</summary>
     public static bool Handles(WorldState world, Npc npc) =>
-        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false };
+        npc.ExtraNeeds is not null && Of(world) is not null && npc.Household is { } h && world.FindHousehold(h) is { LostHome: false };
 
     /// <summary>A pessoa está no mercado (fora do mapa).</summary>
     public static bool IsAway(WorldState world, Npc npc) => world.Food is { Out: > 0 } food && npc.Household is { } h && food.TripOf(h.Value, npc.Id.Value) is not null;
@@ -45,6 +45,16 @@ public static class Groceries
     private static double FreshShare(WorldState world, GroceryRules g) => FoodSpoilage.RulesOf(world)?.Item(g.Resource)?.Share ?? 1;
 
     internal static double PerDay(GroceryRules g, Household household) => Math.Max(1, household.Members.Count) * g.PerMemberPerDay;
+
+    /// <summary>#1147: no passo de uma hora, com menos de <paramref name="belowDays"/> dias de comida em casa, o dinheiro da comida de um dia não vai para o gasto de <paramref name="cost"/> que pode esperar (a consulta,
+    /// a conta): ele levava as últimas moedas, e a casa passava dias em jejum. Quem paga as duas coisas paga.</summary>
+    internal static bool FoodFirst(WorldState world, Npc npc, long cost, double belowDays, long ms) =>
+        CriticalNeeds.HourChain(world) && RulesOf(world)?.Groceries is { } g && npc.Household is { } hid && world.FindHousehold(hid) is { } household
+        && DaysOf(world, g, household, ms) < belowDays && HomePlan.HouseMoney(world, npc) - cost < PerDay(g, household) * FreshPrice(world, g);
+
+    /// <summary>#1147: a conta atrasada espera a comida do dia (<see cref="FoodFirst"/>), até o aviso de despejo.</summary>
+    internal static bool FoodBeforeBill(WorldState world, Npc npc, LivingWorld.Simulation.Careers.BillState bill, long ms) =>
+        !bill.EvictWarned && RulesOf(world)?.Groceries is { } g && FoodFirst(world, npc, bill.Open + bill.Fee, g.TopUp.BelowDays, ms);
 
     /// <summary>Os dias de comida da casa: o que não estragou (a refeição pronta conta; #360: o básico seco também) pelo que a casa come por dia.</summary>
     public static double DaysOf(WorldState world, GroceryRules g, Household household, long ms) =>
@@ -108,11 +118,12 @@ public static class Groceries
     /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).
     /// #362: a reserva (as contas e a meta da casa) é guardada uma vez pela casa, não uma em cada carteira: o dinheiro da casa acima dela, até o que vai na carteira de quem vai ao mercado
     /// (antes o casal guardava a conta duas vezes e quem chegava primeiro trazia 1 unidade da compra rápida, 6 da grande, e o outro voltava ao mercado). Quem mora só: como antes.</summary>
-    internal static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
+    /// <param name="theirs">#694: o que os outros da casa ainda vão pôr na carteira dele (<see cref="HousematesMoney"/>): vai com ele, mas não abre a reserva.</param>
+    internal static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms, long theirs = 0)
     {
         bool short_ = DaysOf(world, g, household, ms) < g.Big.BelowDays;
         long reserve = short_ ? 0 : HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, ms) : 0;
-        return HomePlan.AboveReserve(world, npc, reserve);
+        return HomePlan.AboveReserve(world, npc, reserve, theirs);
     }
 
     /// <summary>#360: o mercado do bairro (aberto ou não) e o preço do alimento da lista nele (0 sem mercado com o que vender).</summary>
@@ -125,14 +136,10 @@ public static class Groceries
     {
         var resource = new ResourceType(g.Resource);
         var careers = CareerWork.CatalogOf(world);
-        foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
-        {
-            if (w.Closed || w.LocationType.Id != g.LocationType || w.Stock.GetValueOrDefault(resource) < 1 || w.Prices.GetValueOrDefault(resource) <= 0) continue;
-            if (open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, ms)) continue;
-            return w;
-        }
-
-        return null;
+        Workplace? first = null; // a de menor id, sem ordenar todas
+        foreach (var w in world.Workplaces)
+            if (w.LocationType.Id == g.LocationType && !w.Closed && (first is null || w.Id.Value < first.Id.Value) && w.Stock.GetValueOrDefault(resource) >= 1 && w.Prices.GetValueOrDefault(resource) > 0) first = w;
+        return first is not null && open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, ms) ? null : first; // o horário é do tipo de lugar: o mesmo para todas
     }
 
     // ------------------------------------------------------------------------------------------------ onde comprar (#349)
@@ -147,6 +154,9 @@ public static class Groceries
 
     internal static long WalkMs(WorldState world, GroceryRules g, Npc npc, Workplace store) =>
         StoreRule(g, store.LocationType.Id) is { } rule ? ShopTrip.WalkToMs(world, npc, store, rule.WalkMin) : ShopTrip.WalkMs(world, npc, store, g.WalkMin);
+
+    /// <summary>#296: a ida desta pessoa a esta loja para trazer <paramref name="units"/>: de carro, se é de carro que ela vai agora; senão a pé.</summary>
+    private static long GoMs(WorldState world, GroceryRules g, Npc npc, Workplace store, long units, int stayMin, long ms) => ShopTrip.GoMs(world, npc, WalkMs(world, g, npc, store), units, stayMin, ms);
 
     /// <summary>#349: as lojas com o alimento, da melhor à pior para uma lista de <paramref name="list"/> unidades: o preço da unidade mais o caminho (<c>minuteCost</c>) dividido pelo que ela consegue trazer
     /// dali. A compra grande não vai a quem só vende o fresco. O mercado do bairro precisa estar aberto agora; as outras, na chegada. Sem <c>stores</c>, só o mercado.</summary>
@@ -163,14 +173,14 @@ public static class Groceries
             if (rule.FreshOnly && !freshOnly) continue;
             foreach (var w in world.Workplaces)
                 if (!w.Closed && w.LocationType.Id == rule.LocationType && w.Stock.GetValueOrDefault(resource) >= 1 && w.Prices.GetValueOrDefault(resource) > 0
-                    && (careers is null || CareerWork.PlaceIsOpen(world, careers, rule.LocationType, ms + WalkMs(world, g, npc, w))))
+                    && (careers is null || CareerWork.PlaceIsOpen(world, careers, rule.LocationType, ms + GoMs(world, g, npc, w, list, g.Big.StayMin, ms))))
                     found.Add((Cost(w), w));
         }
 
         return found.OrderBy(f => f.Cost).ThenBy(f => f.Store.Id.Value).Select(f => f.Store).ToList();
 
         double Cost(Workplace w) => w.Prices.GetValueOrDefault(resource)
-            + 2.0 * WalkMs(world, g, npc, w) / MinuteMs * g.MinuteCost / Math.Max(1, Math.Min(list, w.Stock.GetValueOrDefault(resource)));
+            + 2.0 * GoMs(world, g, npc, w, list, g.Big.StayMin, ms) / MinuteMs * g.MinuteCost / Math.Max(1, Math.Min(list, w.Stock.GetValueOrDefault(resource)));
     }
 
     /// <summary>#349: a feira de hoje que vale a ida desta pessoa: aberta na chegada, perto de casa (<c>nearMin</c>), com o fresco da casa abaixo da linha dela e sem ninguém da casa ter ido hoje.</summary>
@@ -220,7 +230,7 @@ public static class Groceries
         if (FairDue(world, g, npc, household, house, nowMs) is not var (store, run) || BodySymptoms.WantsRest(world, npc, nowMs) || RainWaits(world, g, npc, household, nowMs)
             || (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.LeaveHungerAbove) return false;
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource)), list = ListOf(world, g, run, household, house, nowMs);
-        if (list <= 0 || Spendable(world, g, npc, household, nowMs) < price * Math.Max(1, list / 2) || WaitsForIncome(world, g, npc, household, store, list, price, nowMs)
+        if (list <= 0 || Spendable(world, g, npc, household, nowMs) < price * Math.Max(1, list / 2) || WaitsForIncome(world, g, npc, household, store, list, price, 0, nowMs)
             || ShopTrip.Plan(world, npc, WalkMs(world, g, npc, store), run.StayMin, g.SlackMin, nowMs, store.LocationType.Id, woke: woke) is not { } plan) return false;
         Begin(world, ctx, npc, house, store, big: false, freshOnly: true, 0, plan, delivery: false, nowMs, fair: true);
         return true;
@@ -238,22 +248,23 @@ public static class Groceries
             && (fair.Sellers is null || FairSellers.StallsAt(world, store, world.CurrentDate.TotalMilliseconds).Count > 0); // #1027: sem quem venda, a barraca não abre
     }
 
-    /// <summary>#349: as outras lojas que o corpo do jogador pode escolher agora (abertas na chegada, com volta antes do turno; a feira, só para quem mora perto): o tipo, o nome, o preço, os minutos a pé e a lista da casa nela.</summary>
-    public static IReadOnlyList<(int Type, string Name, long Price, int WalkMin, long List)> StoreOffers(WorldState world, Npc npc, long nowMs)
+    /// <summary>#349: as outras lojas que o corpo do jogador pode escolher agora (abertas na chegada, com volta antes do turno; a feira, só para quem mora perto): o tipo, o nome, o preço, os minutos da ida, se é de carro (#296) e a lista da casa nela.</summary>
+    public static IReadOnlyList<(int Type, string Name, long Price, int GoMin, bool Car, long List)> StoreOffers(WorldState world, Npc npc, long nowMs)
     {
         if (Of(world) is not { Stores: { } stores } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household
             || world.Food?.Of(hid.Value) is not { } house) return [];
         var resource = new ResourceType(g.Resource);
-        var list = new List<(int, string, long, int, long)>();
+        var list = new List<(int, string, long, int, bool, long)>();
         foreach (var rule in stores)
             foreach (var w in world.Workplaces)
             {
                 if (w.Closed || w.LocationType.Id != rule.LocationType || w.Stock.GetValueOrDefault(resource) < 1 || w.Prices.GetValueOrDefault(resource) <= 0) continue;
-                long walk = WalkMs(world, g, npc, w);
-                if (rule.Fair is { } fair && walk > fair.NearMin * MinuteMs || ShopTrip.Plan(world, npc, walk, (rule.Fair is { } at ? RunOf(at) : g.Big).StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is null) continue;
-                if (rule.Fair?.Sellers is not null && FairSellers.StallsAt(world, w, nowMs + walk).Count == 0) continue; // #1027
-                list.Add((rule.LocationType, PlaceName(world, w), w.Prices.GetValueOrDefault(resource), (int)Math.Ceiling(walk / (double)MinuteMs),
-                    ListOf(world, g, rule.Fair is { } f ? RunOf(f) : g.Big, household, house, nowMs)));
+                var run = rule.Fair is { } at ? RunOf(at) : g.Big;
+                long walk = WalkMs(world, g, npc, w), units = ListOf(world, g, run, household, house, nowMs);
+                long go = rule.Fair is null ? GoMs(world, g, npc, w, units, run.StayMin, nowMs) : walk;
+                if (rule.Fair is { } fair && walk > fair.NearMin * MinuteMs || ShopTrip.Plan(world, npc, go, run.StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is null) continue;
+                if (rule.Fair?.Sellers is not null && FairSellers.StallsAt(world, w, nowMs + go).Count == 0) continue; // #1027
+                list.Add((rule.LocationType, PlaceName(world, w), w.Prices.GetValueOrDefault(resource), (int)Math.Ceiling(go / (double)MinuteMs), go < walk, units));
             }
 
         return list;
@@ -267,10 +278,18 @@ public static class Groceries
     /// <param name="starving">#908: o corpo conduzido, parado numa forma (#958), que a fome já está matando: vai como o corpo livre iria.</param>
     public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false, bool starving = false)
     {
-        if (Of(world) is not { } g || !Decides(world, npc, starving) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
+        if (Of(world) is not { } g || !Decides(world, npc, starving) || !npc.IsAlive || !OldEnough(world, g, npc) || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (FairSellers.TryGo(world, ctx, g, npc, nowMs, woke)) return true; // #1027: vender na feira de hoje
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
+        if (CriticalNeeds.HourChain(world) && household.Members.Count > 1 && DaysOf(world, g, household, nowMs) < EmptyDays) // #1147: a despensa vazia de uma casa com mais gente: a compra, que alimenta todos por dias; a refeição de um só se ela não cabe agora
+            return RunList(world, ctx, g, npc, household, house, nowMs, woke) || MealsOut.TryGo(world, ctx, g, npc, household, house, nowMs, woke);
         if (MealsOut.TryGo(world, ctx, g, npc, household, house, nowMs, woke) || GoFair(world, ctx, g, npc, household, house, nowMs, woke)) return true; // #349: a refeição de fora e a feira do dia
+        return RunList(world, ctx, g, npc, household, house, nowMs, woke);
+    }
+
+    /// <summary>A ida da lista da casa (a grande ou a rápida), o pedido de ajuda de quem não tem como pagar e a entrega de quem não pode ir. Verdadeiro se saiu ou pediu.</summary>
+    private static bool RunList(WorldState world, TickContext ctx, GroceryRules g, Npc npc, Household household, HouseFood house, long nowMs, bool woke)
+    {
         if (Due(world, g, household, house, nowMs) is not { } run) return Craving(world, ctx, g, npc, household, house, nowMs, woke);
         if (run.FreshOnly && DaysOf(world, g, household, nowMs) >= EmptyDays && FairSoon(world, g, npc, house, nowMs)) return false;
         var stores = Ranked(world, g, npc, run.FreshOnly, ListOf(world, g, run, household, house, nowMs), nowMs);
@@ -279,6 +298,9 @@ public static class Groceries
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource));
         double days = DaysOf(world, g, household, nowMs);
         bool broke = Spendable(world, g, npc, household, nowMs) < price;
+        long theirsFor = broke ? price * Math.Max(1, ListOf(world, g, run, household, house, nowMs)) : 0;
+        long theirs = broke ? HousematesMoney(world, g, npc, household, theirsFor, price, take: false) : 0; // #694: só conta; muda de mão quando a ida ou a entrega começa
+        if (theirs > 0) broke = Spendable(world, g, npc, household, nowMs, theirs) < price;
         if (broke && MarketOf(world, g) is { } tabs) (store, stores) = (tabs, [tabs]); // #349: o básico barato e o fiado são da venda do bairro
         if (broke) // quem não paga uma unidade deixa para outro da casa
         {
@@ -288,7 +310,10 @@ public static class Groceries
         bool resting = BodySymptoms.WantsRest(world, npc, nowMs);
         bool tried = !resting && !RainWaits(world, g, npc, household, nowMs) && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) >= g.LeaveHungerAbove || days < EmptyDays); // com fome e comida em casa, come antes de sair; #362: na chuva, a casa com comida espera
         bool empty = g.HungryBelow > 0 && days < 0.25 && !MealUnderWay(world, household); // #404: sem o que comer em casa e ninguém cozinhando ou comendo: a janela da refeição (o hábito ainda não cumprido) não segura a ida
-        bool hungry = empty && HungryAndEmpty(world, g, npc, days, nowMs); // #404: com fome e a despensa vazia a cama espera a compra
+        // #1147: de hora em hora a janela da janta cobre toda a noite livre de quem trabalha, e a manhã de quem entra às 13 h cabe na cama: com menos de um dia de comida, a ida não espera por nenhuma das duas.
+        // Os pais comiam o resto da despensa, voltavam a deitar com dinheiro no bolso e saíam até as 22 h: a criança passava o dia numa casa vazia
+        bool lastDay = days < g.TopUp.BelowDays && household.Members.Count > 1 && CriticalNeeds.HourChain(world); // quem mora só não deixa ninguém em jejum: dorme, e compra ao acordar
+        bool hungry = lastDay || empty && HungryAndEmpty(world, g, npc, days, nowMs); // #404: com fome e a despensa vazia a cama espera a compra
         if (tried)
             foreach (var option in run == g.Big ? new[] { g.Big, g.TopUp } : new[] { g.TopUp })
             {
@@ -296,8 +321,9 @@ public static class Groceries
                 long list = ListOf(world, g, option, household, house, nowMs);
                 foreach (var shop in stores)
                 {
-                    if (list <= 0 || WaitsForIncome(world, g, npc, household, shop, list, shop.Prices.GetValueOrDefault(new ResourceType(g.Resource)), nowMs)) continue;
-                    if (ShopTrip.Plan(world, npc, WalkMs(world, g, npc, shop), option.StayMin, g.SlackMin, nowMs, shop.LocationType.Id, hungry: hungry, noMeal: empty, woke: woke) is not { } plan) continue;
+                    if (list <= 0 || WaitsForIncome(world, g, npc, household, shop, list, shop.Prices.GetValueOrDefault(new ResourceType(g.Resource)), theirs, nowMs)) continue;
+                    if (ShopTrip.Plan(world, npc, GoMs(world, g, npc, shop, list, option.StayMin, nowMs), option.StayMin, g.SlackMin, nowMs, shop.LocationType.Id, hungry: hungry, noMeal: empty || lastDay, woke: woke) is not { } plan) continue;
+                    if (theirs > 0) HousematesMoney(world, g, npc, household, theirsFor, price, take: true);
                     Begin(world, ctx, npc, house, shop, option == g.Big, option.FreshOnly, 0, plan, delivery: false, nowMs);
                     return true;
                 }
@@ -313,9 +339,65 @@ public static class Groceries
         // a entrega: quem está de cama, ou quis ir e não teve como (o turno, a loja fechando na chegada), com a casa quase sem comida; a refeição para começar e a cama esperam
         bool cannotGo = resting || tried && (empty || !HomePlan.MealAtHand(world, npc, nowMs)) && (hungry || !Rhythm.WantsBed(world, npc, nowMs));
         if (g.Delivery is not { } d || days >= d.BelowDays || !cannotGo) return false;
-        if (ListOf(world, g, g.Big, household, house, nowMs) <= 0 || Spendable(world, g, npc, household, nowMs) < price + d.Fee) return false;
+        long units = ListOf(world, g, g.Big, household, house, nowMs);
+        if (units <= 0) return false;
+        theirsFor = Spendable(world, g, npc, household, nowMs) < price + d.Fee ? price * units + d.Fee : 0; // #694: o que falta para a lista e a taxa, e não só para a comida
+        theirs = theirsFor > 0 ? HousematesMoney(world, g, npc, household, theirsFor, price + d.Fee, take: false) : 0;
+        if (Spendable(world, g, npc, household, nowMs, theirs) < price + d.Fee) return false;
+        if (theirs > 0) HousematesMoney(world, g, npc, household, theirsFor, price + d.Fee, take: true);
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
+    }
+
+    /// <summary>Tem idade para ir ao mercado: a do dado ou, na casa sem ninguém dessa idade (#694, <c>aloneMinAgeYears</c>), é o mais velho dela. Sem isto o órfão de 15 anos morria de fome com moeda no bolso
+    /// e o mercado aberto.</summary>
+    private static bool OldEnough(WorldState world, GroceryRules g, Npc npc)
+    {
+        double age = npc.AgeYears(world.CurrentDate);
+        if (age >= g.MinAgeYears) return true;
+        if (g.AloneMinAgeYears <= 0 || age < g.AloneMinAgeYears || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
+        foreach (var id in household.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } other || world.IsTakenAway(id)) continue; // o adulto preso não faz a compra
+            if ((CareerWork.IsAway(world, other) || AtPost(world, other)) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays) continue; // sem o que comer em casa e o pai no turno: a filha de 14 anos ficava o dia a zero com moeda e o mercado aberto
+            double his = other.AgeYears(world.CurrentDate);
+            if (his >= g.MinAgeYears || his > age || his == age && id.Value < npc.Id.Value) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>#694: no posto do bairro (<c>OnSite</c>) o turno não tem hora de volta no livro: está fora quem trabalha longe de casa agora.</summary>
+    private static bool AtPost(WorldState world, Npc npc) =>
+        (npc.CurrentAction == ActionType.Work || npc.TravelPurpose == ActionType.Work) && CareerWork.OnSiteOf(world, npc) is not null && !CriticalNeeds.AtHomeNow(world, npc);
+
+    /// <summary>#694: a criança que herdou não vai ao mercado, e quem vai não tem dinheiro: o responsável leva o dela, até <paramref name="cost"/>. Sem isto a mãe com 1 moeda deixava a compra para os filhos
+    /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. A que foi levada não empresta; a acolhida, sem pai nem mãe na casa, paga só a parte dela da lista, e ao menos <paramref name="least"/> (uma unidade), se tiver. O corpo que um jogador conduz fica com
+    /// o dele. O filho que faz a compra leva a que o pai, no turno, deixou em casa: o de 11 anos ficava sem comer com o dinheiro no bolso do pai.
+    /// Com a despensa vazia, a do cônjuge também é da casa: a mulher sem moeda passava o dia ao lado dos filhos com fome, o mercado aberto e 131 mil na carteira do marido, no trabalho. Devolve as moedas; <paramref name="take"/>: elas mudam de mão agora.</summary>
+    internal static long HousematesMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost, long least, bool take)
+    {
+        long lack = Math.Max(0, cost - npc.Wallet.Amount), sum = 0;
+        bool minor = npc.AgeYears(world.CurrentDate) < g.MinAgeYears, empty = CriticalNeeds.HourChain(world) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays;
+        foreach (var id in household.Members)
+        {
+            if (sum >= lack) break;
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || world.IsTakenAway(id)) continue;
+            bool shares = minor && (id == npc.MotherId || id == npc.FatherId) || empty && id == npc.Spouse;
+            if (!shares && child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
+            bool withParent = shares || household.Members.Any(m => (m == child.MotherId || m == child.FatherId) && world.FindNpc(m) is { IsAlive: true });
+            long part = Math.Min(Math.Min(lack - sum, child.Wallet.Amount), withParent ? long.MaxValue : Math.Max(least, cost / household.Members.Count));
+            if (part <= 0) continue;
+            if (take)
+            {
+                child.TryDebitWallet(new Money(part));
+                npc.CreditWallet(new Money(part));
+            }
+
+            sum += part;
+        }
+
+        return sum;
     }
 
     /// <summary>#420 (AD-361): sem ida da lista devida, a ida só pelo desejo da gestante (<see cref="Cravings.Errand"/>): a ida rápida (<c>topUp.stayMin</c>) pelo caminho comum, o mercado aberto na
@@ -345,7 +427,7 @@ public static class Groceries
         world.FoodChanged();
         world.FoodLedger().Out++;
         Wardrobe.Outing(world, npc, nowMs, store.Location);
-        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location, store, WalkMs(world, Of(world)!, npc, store));
         Cravings.Went(world, npc, house, her, kind, nowMs);
     }
 
@@ -373,7 +455,26 @@ public static class Groceries
     /// <summary>#404 (<c>groceries.hungryBelow</c>): a casa não tem o que comer (menos de um quarto de dia de comida, a linha de "sem comida" da ida) e a fome de quem vai está abaixo da linha do dado:
     /// a compra vem antes da cama (a ida não espera o sono, e sem como ir a entrega também não).</summary>
     internal static bool HungryAndEmpty(WorldState world, GroceryRules g, Npc npc, double days, long nowMs) =>
-        g.HungryBelow > 0 && days < 0.25 && (HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.HungryBelow;
+        g.HungryBelow > 0 && days < 0.25 && ((HomeLife.Value(world, npc, "hunger", nowMs) ?? 100) < g.HungryBelow || CriticalNeeds.HourChain(world) && MateHungry(world, g, npc, nowMs));
+
+    /// <summary>#1147: alguém da casa, em casa, está com fome abaixo da mesma linha: quem pode ir compra por ele (a criança não vai ao mercado).</summary>
+    private static bool MateHungry(WorldState world, GroceryRules g, Npc npc, long nowMs)
+    {
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
+        foreach (var id in household.Members)
+            if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && (HomeLife.Value(world, mate, "hunger", nowMs) ?? 100) < g.HungryBelow && CriticalNeeds.AtHomeNow(world, mate)) return true;
+        return false;
+    }
+
+    /// <summary>#1147: de hora em hora, quem ia ficar ao lado de quem está mal de fome numa casa sem comida vai buscar a comida, que é o socorro. Verdadeiro se saiu ou pediu a entrega.</summary>
+    internal static bool FetchesFor(WorldState world, TickContext ctx, Npc helper, Npc patient, long nowMs)
+    {
+        if (!CriticalNeeds.HourChain(world) || Of(world) is not { HungryBelow: > 0 } g || helper.Household is not { } hid || helper.Household != patient.Household || helper.AgeYears(world.CurrentDate) < g.MinAgeYears
+            || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } || DaysOf(world, g, household, nowMs) >= EmptyDays
+            || (HomeLife.Value(world, patient, "hunger", nowMs) ?? 100) >= g.HungryBelow) return false;
+        Fainting.Drop(world, ctx, helper, nowMs);
+        return Shop(world, ctx, helper, nowMs);
+    }
 
     /// <summary>#404: a casa de quem ninguém conduz não tem o que comer (com o dado <c>hungryBelow</c>): a ida ao mercado (ou a entrega) vem antes do cuidado que pode esperar (o banho, a roupa, a TV).
     /// No mundo de passo de uma hora cada despertar achava um cuidado desses e a compra, no fim da fila, nunca chegava: a despensa vazia por dois dias, a fome a 0 e os desmaios. #475 (<c>firstBelowDays</c>):
@@ -384,13 +485,27 @@ public static class Groceries
         Of(world) is { } g && FirstLine(g) > 0 && Decides(world, npc) && npc.Household is { } hid && world.FindHousehold(hid) is { } household
         && DaysOf(world, g, household, nowMs) < FirstLine(g) && Shop(world, ctx, npc, nowMs, woke) && CareerWork.IsAway(world, npc);
 
+    /// <summary>#694: o turno de hoje leva a pessoa antes de o mercado, aberto agora, fechar, e só a devolve com ele fechado: a compra é antes de sair ou fica para amanhã.</summary>
+    private static bool ShiftOutlastsStore(WorldState world, GroceryRules g, Npc npc, long nowMs)
+    {
+        if (CareerWork.CatalogOf(world) is not { } careers || careers.PlaceOf(g.LocationType) is null || world.Careers?.JobOf(npc.Id.Value) is not { } job || !CareerWork.PlaceIsOpen(world, careers, g.LocationType, nowMs)) return false;
+        long closes = nowMs;
+        while (closes < nowMs + DayMs(world) && CareerWork.PlaceIsOpen(world, careers, g.LocationType, closes)) closes += WorldMillis.PerHour;
+        return CareerWork.ShiftLeavesBefore(world, npc, nowMs, closes) && careers.Find(job.Career)?.Levels.ElementAtOrDefault(job.Level) is { } level
+            && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, CareerWork.Shift(world, level, nowMs / DayMs(world)).End);
+    }
+
     /// <summary>#475: o crítico que vem antes da compra devida. Com comida em casa, todo crítico (o banho de quem está imundo vem antes de sair). Com a casa sem o que comer (a linha "sem comida" da
     /// ida), só o vital da lista do dado (<c>NeedCritical.sleepFirst</c>: a bexiga, a sede) segura a ida: a fome é o que a compra atende, a higiene e o tédio esperam e, com a fome abaixo de
     /// <c>hungryBelow</c>, o sono também (#404: a cama espera a compra). O casal com a fome a 0, imundo e exausto ficava à toa das 18 h às 22 h com o mercado aberto, sem ir.</summary>
     public static Func<string, bool>? CriticalFirst(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= 0.25) return null;
+        if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= Math.Max(EmptyDays, g.TopUp.BelowDays)) return null;
+        // #1147: o tédio não segura a compra de quem tem menos de um dia de comida para a casa: o pai com a diversão a 0 via TV até a hora do turno e voltava às 22 h, e os filhos passavam a noite com a despensa vazia
+        // #694: nem o banho segura a última ida antes do turno: quem trabalha à noite acordava às 11 h, imundo, via TV à espera do chuveiro e saía; o mercado fechava antes da volta. O sono e o vital ainda vêm antes
         var vital = CriticalNeeds.RulesOf(world)?.SleepFirst;
+        if (days >= EmptyDays)
+            return !CriticalNeeds.HourChain(world) ? null : ShiftOutlastsStore(world, g, npc, nowMs) ? id => id == "sleep" || vital?.Contains(id) != false : household.Members.Count > 1 ? id => id != "fun" : null;
         bool bedWaits = HungryAndEmpty(world, g, npc, days, nowMs);
         return id => id != "hunger" && (id == "sleep" ? !bedWaits : vital?.Contains(id) != false);
     }
@@ -405,15 +520,18 @@ public static class Groceries
     /// <summary>#404: alguém da casa está num uso que gasta comida (cozinhando, comendo): a refeição da casa está de fato a caminho, mesmo com a despensa já sem nada.</summary>
     internal static bool MealUnderWay(WorldState world, Household household)
     {
+        if (Of(world) is not { } g) return false;
+        bool anyUse = !CriticalNeeds.HourChain(world); // #1147: de hora em hora o copo d'água e o banho ocupam a hora inteira, e numa casa cheia há sempre um: só o que gasta comida é refeição. No tempo real são minutos
         foreach (var id in household.Members)
             if (world.FindNpc(id) is { IsAlive: true, BodyTask: { Action: ObjectUsage.Action, Use: { } use } task }
-                && ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } r && r.Value!.Use.Consumes is { Count: > 0 }) return true;
+                && ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } r && r.Value!.Use.Consumes is { } spent
+                && spent.Any(c => anyUse || c.Resource == g.Resource || c.Resource == g.MealResource)) return true;
         return false;
     }
 
     /// <summary>#350: a casa que conta o dinheiro até a renda já tem a comida até lá e o dinheiro não paga a lista: a ida espera a renda (no balcão a sacola sairia vazia).</summary>
-    private static bool WaitsForIncome(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long list, long price, long nowMs) =>
-        Shortfall.AtCounter(world, g, npc, household, store, list, price, Spendable(world, g, npc, household, nowMs), delivery: false, listed: true, nowMs) is { Fresh: 0, Paid: 0, OnTab: 0 };
+    private static bool WaitsForIncome(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long list, long price, long theirs, long nowMs) =>
+        Shortfall.AtCounter(world, g, npc, household, store, list, price, Spendable(world, g, npc, household, nowMs, theirs), delivery: false, listed: true, nowMs) is { Fresh: 0, Paid: 0, OnTab: 0 };
 
     private static void Begin(WorldState world, TickContext ctx, Npc npc, HouseFood house, Workplace store, bool big, bool freshOnly, long units, (long AtMs, long BackMs) plan, bool delivery, long nowMs, bool fair = false)
     {
@@ -444,7 +562,7 @@ public static class Groceries
 
         world.FoodLedger().Out++;
         Wardrobe.Outing(world, npc, nowMs, store.Location); // veste a roupa de sair (no frio, o agasalho), como para a loja de roupa; #388: o frio do mercado também conta
-        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, store.Location, store, WalkMs(world, Of(world)!, npc, store));
         Say(world, npc, nowMs, fair ? "goFair" : StoreRule(Of(world)!, store.LocationType.Id) is not null ? "goStore" : big ? "goBig" : "goTopUp", 0, 0, PlaceName(world, store));
     }
 
@@ -507,12 +625,12 @@ public static class Groceries
             if (store.Closed || store.LocationType.Id != rule.LocationType || store.Stock.GetValueOrDefault(resource) < 1 || store.Prices.GetValueOrDefault(resource) <= 0) continue;
             if (npc.Wallet.Amount < store.Prices.GetValueOrDefault(resource)) return $"falta dinheiro: a unidade custa {store.Prices.GetValueOrDefault(resource)} e você tem {npc.Wallet.Amount}";
             var run = rule.Fair is { } fair ? RunOf(fair) : g.Big;
-            long walk = WalkMs(world, g, npc, store);
+            long list = units > 0 ? units : ListOf(world, g, run, household, house, nowMs), walk = rule.Fair is null ? GoMs(world, g, npc, store, list, run.StayMin, nowMs) : WalkMs(world, g, npc, store);
             if (ShopTrip.Plan(world, npc, walk, run.StayMin, g.SlackMin, nowMs, rule.LocationType, ordered: true) is not { } plan)
                 return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, rule.LocationType, nowMs + walk) ? "está fechado na chegada" : "não dá tempo antes do turno";
             if (rule.Fair?.Sellers is not null && FairSellers.StallsAt(world, store, nowMs + walk).Count == 0) return "não há ninguém vendendo na feira agora"; // #1027
-            if (units <= 0 && (units = ListOf(world, g, run, household, house, nowMs)) <= 0) return "a despensa está cheia"; // a lista de quem escolheu a loja vale como pedido dele: até onde a carteira der
-            Begin(world, ctx, npc, house, store, big: rule.Fair is null, freshOnly: rule.Fair is not null, units, plan, delivery: false, nowMs, fair: rule.Fair is not null);
+            if (list <= 0) return "a despensa está cheia"; // a lista de quem escolheu a loja vale como pedido dele: até onde a carteira der
+            Begin(world, ctx, npc, house, store, big: rule.Fair is null, freshOnly: rule.Fair is not null, list, plan, delivery: false, nowMs, fair: rule.Fair is not null);
             return null;
         }
 
@@ -542,6 +660,16 @@ public static class Groceries
         PutAway(world, g, npc, household, house, trip, from, nowMs);
         world.FoodChanged();
         if (!trip.Delivery) ShopTrip.Return(world, ctx, npc);
+    }
+
+    /// <summary>#1264: pega no meio da ida: a sacola já paga vai à despensa e a casa deixa de esperar; sem ter chegado ao balcão, a casa pode mandar outro.</summary>
+    internal static void CutTrip(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!IsAway(world, npc) || world.Food!.Of(npc.Household!.Value.Value) is not { Trip: { } trip } house) return;
+        long last = house.LastRunMs;
+        trip.BackMs = world.CurrentDate.TotalMilliseconds;
+        TripEvent(world, ctx, npc, trip.BackMs, "gb");
+        if (!trip.Done) house.LastRunMs = last;
     }
 
     /// <summary>O que a sacola trouxe vai à despensa e à geladeira, com o aviso.</summary>
@@ -684,12 +812,28 @@ public static class Groceries
     public static long NextWakeMs(WorldState world, Npc npc, long nowMs)
     {
         if (Of(world) is not { } g || !Decides(world, npc) || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Trip: null } house
-            || world.FindHousehold(hid) is not { } household || npc.AgeYears(world.CurrentDate) < g.MinAgeYears) return long.MaxValue;
+            || world.FindHousehold(hid) is not { } household || !OldEnough(world, g, npc)) return long.MaxValue;
         long fair = FairSellers.NextMs(world, g, npc, household, house, nowMs); // #1027: a hora desta casa na feira, a de sair para vender
         return Due(world, g, household, house, nowMs) is null && FairDue(world, g, npc, household, house, nowMs) is null && Cravings.Errand(world, npc, household, house, g.MinAgeYears, nowMs) is null ? fair : Math.Min(fair, nowMs + g.RetryMin * MinuteMs); // #420: o desejo também
     }
 
     // ------------------------------------------------------------------------------------------------ a torneira e o fornecedor
+
+    /// <summary>#694: a volta que não chegou (quem foi ao mercado ou comer fora morreu ou mudou de casa no caminho, e o evento dela já não acha esta casa): a ida acaba e a casa volta a poder comprar, como a da peça
+    /// (#430). Sem isto a ida ficava aberta para sempre e quem sobrava morria de fome com dinheiro e o mercado cheio. A entrega já paga chega mesmo assim; a sacola de quem se foi, não.</summary>
+    private static void DropLostTrips(WorldState world, long nowMs)
+    {
+        if (world.Food?.Houses is not { Count: > 0 } houses) return;
+        foreach (var house in houses)
+        {
+            if (house.Trip is not { } lost || nowMs - lost.BackMs <= WorldMillis.PerHour) continue; // de hora em hora esta passada corre antes dos eventos da última hora: a volta de minutos atrás ainda vai chegar
+            house.Trip = null;
+            if (!lost.Delivery) world.FoodLedger().Out--;
+            else if (Of(world) is { } g && world.FindHousehold(new HouseholdId(house.Household)) is { IsEmpty: false } household && world.FindNpc(new NpcId(lost.Npc)) is { } buyer)
+                PutAway(world, g, buyer, household, house, lost, world.FindWorkplace(new WorkplaceId(lost.Store)), nowMs);
+            world.FoodChanged();
+        }
+    }
 
     /// <summary>De hora em hora: a caixa d'água de cada casa enche da rede (<c>tap</c>) e, na hora e no dia do dado, o fornecedor entrega nas lojas até o nível do dado (<c>supply</c>), pago do caixa.
     /// O fornecedor é a economia de fora do mapa: o pagamento vai ao tesouro da cidade (que paga a aposentadoria), e a moeda não some do mundo (a conservação dos testes de economia).</summary>
@@ -697,6 +841,7 @@ public static class Groceries
     {
         if (RulesOf(world) is not { } rules) return;
         Shortfall.Hourly(world, nowMs); // #360: a dívida vencida e a de quem morreu
+        DropLostTrips(world, nowMs);
         if (rules.Tap is { } tap)
         {
             var water = new ResourceType(tap.Resource);
@@ -724,7 +869,7 @@ public static class Groceries
                 if (w.Closed || w.LocationType.Id != rule.LocationType) continue;
                 long missing = rule.Keep - w.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
-                long units = rule.UnitCost > 0 ? Math.Min(missing, w.Treasury.Amount / rule.UnitCost) : missing;
+                long units = rule.UnitCost > 0 ? Math.Min(missing, (w.Treasury.Amount - CareerWork.WorkingCash(world, w)) / rule.UnitCost) : missing; // #694
                 if (units <= 0) continue;
                 long cost = units * rule.UnitCost;
                 if (cost > 0)

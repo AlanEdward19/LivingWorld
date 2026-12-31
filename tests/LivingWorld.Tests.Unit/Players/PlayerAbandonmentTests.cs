@@ -86,7 +86,8 @@ public class PlayerAbandonmentTests
         Assert.True(declared.IsSuccess, declared.Error);
         var rules = declared.Value.World.PlayerRules!;
         Assert.Equal((AbandonmentPolicy.DeclareDead, 90, false), (rules.Abandonment, rules.DeclareDeadAfterDays, rules.PresumedDeadMayReturn));
-        Assert.Null(plain.Value.World.PlayerRules);
+        Assert.Equal(PlayerRules.ForNewWorld(null), plain.Value.World.PlayerRules); // #1383: sem o bloco, só o corpo e a corrida de mundo novo
+        plain.Value.World.UsePlayers(PlayerRules.Default);
         Assert.DoesNotContain("\"PlayerRules\"", WorldSnapshot.Serialize(plain.Value.World), StringComparison.Ordinal);
     }
 

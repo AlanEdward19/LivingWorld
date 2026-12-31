@@ -41,8 +41,10 @@ public sealed class EmploymentSystem : ISimulationSystem
         }
 
         // AD-149: passada a ceifa, a fazenda solta as mãos da ceifa que a terra não paga
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces; // em ordem de id (a lista do mundo cresce por id)
+        for (int i = 0; i < workplaces.Count; i++)
         {
+            var workplace = workplaces[i];
             if (LivingWorld.Simulation.Economy.Production.CropSystem.HandsPastTheHarvest(world, workplace) is not { } released) continue;
             foreach (var npc in released)
             {
@@ -56,11 +58,17 @@ public sealed class EmploymentSystem : ISimulationSystem
         var needs = new Dictionary<WorkplaceId, bool>(); // #151: "precisa de mais uma mão" é a mesma resposta para todos que procuram, até alguém ser contratado
         foreach (var npc in JobSeekers(world))
         {
-            if (WorkplaceThatHires(world, vacancyIndex, npc, needs: needs) is not { } workplace) continue;
+            if (WorkplaceThatHires(world, vacancyIndex, npc, needs: needs, heardOf: true) is not { } workplace) continue; // #163: só a vaga de que ele sabe
             if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)) // #955: o emprego do personagem próprio é escolha do jogador
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, workplace, LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), null); // #96: pelo ofício do lugar, que tem salário
+                continue;
+            }
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             needs.Clear();
             npc.Hire(workplace.Id);
+            npc.ChangeTrade(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // #96: volta ao ofício do lugar
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
         }
     }
@@ -77,14 +85,16 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (!LivingWorld.Simulation.Population.Family.HouseholdCare.CanBeHired(world, npc, world.LifeStageRules.LifeStageOf(age)) || !world.PopulationRules.IsTradeAge(age)) continue; // #532 (AD-375)
             seekers.Add(npc);
         }
+        double referral = world.EconomyRules.DayLabour?.ReferralWeight ?? 0; // #172: quem tem conhecido no ofício é indicado
         bool names = world.FamilyRules.Names.ReputationHiringOrder && (world.Honor is not null || world.CrimeOn);
-        if (seekers.Count < 2 || (!names && world.Organizations is null)) return seekers;
+        if (seekers.Count < 2 || (!names && referral <= 0 && world.Organizations is null)) return seekers;
         long now = world.CurrentDate.TotalHours;
         var regard = new double[seekers.Count];
         bool any = false;
         for (int i = 0; i < seekers.Count; i++)
         {
-            regard[i] = names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0;
+            regard[i] = (names ? LivingWorld.Simulation.Population.Naming.Honor.RegardOf(world, seekers[i], now) : 0)
+                + (referral > 0 ? referral * Daily.Acquaintance.InTrade(world, seekers[i]) : 0);
             // #116: o membro leva o nome da organização dele
             if (world.Organizations is not null) regard[i] += LivingWorld.Simulation.Organizations.OrganizationMechanic.HiringRegard(world, seekers[i]);
             any |= regard[i] != 0;
@@ -95,14 +105,18 @@ public sealed class EmploymentSystem : ISimulationSystem
 
     /// <summary>A oficina da cidade que contrataria <paramref name="npc"/> hoje: a primeira com vaga do ofício dele, que paga a
     /// folha, e que precisa da mão — a encomenda pede (AD-144) e a terra paga o que ela come (AD-149). Nula: não há lugar
-    /// para ele. A emigração usa a mesma pergunta (<c>EmigrationSystem</c>).</summary>
+    /// para ele. A emigração usa a mesma pergunta (<c>EmigrationSystem</c>). <paramref name="heardOf"/> (#163): só as vagas de que ele sabe; a que ninguém lhe
+    /// contou não esconde a do lado.</summary>
     internal static Workplace? WorkplaceThatHires(WorldState world, VacancyIndex vacancyIndex, LivingWorld.Domain.Population.Npc npc, CityId? city = null,
-        Dictionary<WorkplaceId, bool>? needs = null)
+        Dictionary<WorkplaceId, bool>? needs = null, bool heardOf = false)
     {
-        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
-        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City, needs);
+        var trade = LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc); // #96: o pedreiro pelo ofício que tinha
+        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out var locationTypeId)) return null;
+        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, trade, locationTypeId, city ?? npc.City, needs, heardOf);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
-        if (workplace is null || !Payroll.CanPay(world, workplace, npc.Profession)) return null;
+        if (heardOf && workplace is not null && !LivingWorld.Simulation.Cognition.BiasMechanic.KnowsOpening(world, npc, workplace))
+            workplace = NextHeardOf(world, npc, workplace);
+        if (workplace is null || !Payroll.CanTakeOn(world, workplace, trade, npc)) return null;
         return NeedsAnother(world, workplace, needs) ? workplace : null;
     }
 
@@ -116,21 +130,38 @@ public sealed class EmploymentSystem : ISimulationSystem
         return answer;
     }
 
+    /// <summary>#163: a primeira com vaga ele não conhece: a seguinte, em ordem de id, de que ele sabe.</summary>
+    private static Workplace? NextHeardOf(WorldState world, LivingWorld.Domain.Population.Npc npc, Workplace unknown)
+    {
+        var workplaces = world.Workplaces;
+        for (int i = 0; i < workplaces.Count; i++)
+        {
+            var workplace = workplaces[i];
+            if (workplace.Id.Value > unknown.Id.Value && !workplace.Closed && workplace.LocationType.Id == unknown.LocationType.Id && workplace.City == unknown.City
+                && workplace.Employees.Count < workplace.MaxVacancies && LivingWorld.Simulation.Cognition.BiasMechanic.KnowsOpening(world, npc, workplace)) return workplace;
+        }
+        return null;
+    }
+
     /// <summary>AD-185: entre as oficinas do ofício na cidade com vaga hoje, que pagam e precisam da mão, a mais perto da casa de
     /// quem procura pela rota (empate: a de menor id). Sem casa, de onde a pessoa está.</summary>
-    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc, int locationTypeId, CityId city, Dictionary<WorkplaceId, bool>? needs)
+    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc,
+        LivingWorld.Domain.Population.ProfessionType trade, int locationTypeId, CityId city, Dictionary<WorkplaceId, bool>? needs, bool heardOf)
     {
         var from = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : npc.CurrentLocation;
         Workplace? best = null;
         double bestCost = double.MaxValue;
-        foreach (var workplace in world.Workplaces) // em ordem de id (a lista do mundo cresce por id)
+        var workplaces = world.Workplaces; // em ordem de id (a lista do mundo cresce por id)
+        for (int i = 0; i < workplaces.Count; i++)
         {
+            var workplace = workplaces[i];
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanPay(world, workplace, npc.Profession) || !NeedsAnother(world, workplace, needs)) continue;
+            if (!Payroll.CanTakeOn(world, workplace, trade, npc) || !NeedsAnother(world, workplace, needs)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;
             if (cost < bestCost || (cost == bestCost && best is not null && workplace.Id.Value < best.Id.Value))
             {
+                if (heardOf && !LivingWorld.Simulation.Cognition.BiasMechanic.KnowsOpening(world, npc, workplace)) continue;
                 best = workplace;
                 bestCost = cost;
             }
@@ -144,12 +175,15 @@ public sealed class EmploymentSystem : ISimulationSystem
     private static void ReleaseTheDead(WorldState world, TickContext ctx)
     {
         List<NpcId>? gone = null;
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces;
+        for (int w = 0; w < workplaces.Count; w++)
         {
+            var workplace = workplaces[w];
             gone?.Clear();
-            foreach (var employeeId in workplace.Employees)
-                if (world.FindNpc(employeeId) is not { IsAlive: true })
-                    (gone ??= []).Add(employeeId);
+            var employees = workplace.Employees;
+            for (int i = 0; i < employees.Count; i++)
+                if (world.FindNpc(employees[i]) is not { IsAlive: true })
+                    (gone ??= []).Add(employees[i]);
             if (gone is null || gone.Count == 0) continue;
 
             gone.Sort((a, b) => a.Value.CompareTo(b.Value));

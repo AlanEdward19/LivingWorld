@@ -55,11 +55,8 @@ public static partial class PhysicsEvaluator
             zMin = Math.Min(zMin, p.OffsetZMm);
         }
 
-        var contacts = new List<int>(parts.Count);
-        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
-        var (ppm, alongY) = (Resistance(parts, materials, rules, contacts, alongY: false), false);
-        long ppmY = Resistance(parts, materials, rules, contacts, alongY: true);
-        if (ppmY < ppm) (ppm, alongY) = (ppmY, true);
+        var contacts = ContactsOf(parts, zMin);
+        var (ppm, alongY) = EasiestWay(parts, materials, rules, contacts);
         var mode = ModeOf(parts, rules, contacts, alongY);
         int resistancePm = (int)Math.Min(int.MaxValue, ppm / 1000);
         int emptyPullN = (int)Int128.Min(int.MaxValue, (Int128)ppm * massG * rules.GravityMmS2 / 1_000_000_000_000_000);
@@ -87,6 +84,28 @@ public static partial class PhysicsEvaluator
         return new Haulage(failure, mode, massG, failure == FailureMode.None ? lo : 0, resistancePm, roomG, emptyPullN, buildMinutes);
     }
 
+    /// <summary>#47: a peça se puxa de lado (sentido Y) e não de comprido: é o sentido em que a sonda mediu a menor resistência.</summary>
+    public static bool HaulsAcross(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        int zMin = int.MaxValue;
+        for (int i = 0; i < parts.Count; i++) zMin = Math.Min(zMin, parts[i].OffsetZMm);
+        return EasiestWay(parts, rules.Materials, rules, ContactsOf(parts, zMin)).AlongY;
+    }
+
+    /// <summary>O sentido em que a peça resiste menos (no empate, o comprido) e quanto: uma regra só para quem mede, para quem puxa (#179) e para o ponto de uso (#47).</summary>
+    private static (long Ppm, bool AlongY) EasiestWay(IReadOnlyList<DesignPart> parts, IReadOnlyList<MaterialSpec> materials, InventionRules rules, List<int> contacts)
+    {
+        long x = Resistance(parts, materials, rules, contacts, alongY: false), y = Resistance(parts, materials, rules, contacts, alongY: true);
+        return y < x ? (y, true) : (x, false);
+    }
+
+    private static List<int> ContactsOf(IReadOnlyList<DesignPart> parts, int zMin)
+    {
+        var contacts = new List<int>(parts.Count);
+        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
+        return contacts;
+    }
+
     /// <summary>#179: o que a peça é para quem a puxa, seja gente ou animal, em qualquer piso: massa, o que ela aguenta e onde cabe, e a
     /// resistência em terra batida separada no que o piso muda (rolar, deslizar) e no que não muda (o eixo).</summary>
     public static PullProfile Pull(IReadOnlyList<DesignPart> parts, InventionRules rules)
@@ -95,9 +114,8 @@ public static partial class PhysicsEvaluator
         if (!whole.Works) return new PullProfile(whole.Failure, whole.Mode, whole.MassG, 0, 0, 0, 0, whole.BuildMinutes);
         int zMin = int.MaxValue;
         foreach (var p in parts) zMin = Math.Min(zMin, p.OffsetZMm);
-        var contacts = new List<int>(parts.Count);
-        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
-        bool alongY = Resistance(parts, rules.Materials, rules, contacts, alongY: true) < Resistance(parts, rules.Materials, rules, contacts, alongY: false);
+        var contacts = ContactsOf(parts, zMin);
+        bool alongY = EasiestWay(parts, rules.Materials, rules, contacts).AlongY;
         if (Falls(parts, rules, contacts, alongY))
             return new PullProfile(FailureMode.None, whole.Mode, whole.MassG, whole.CapacityG, 0, 0, rules.DragFrictionPm * 1000L, whole.BuildMinutes);
         long roll = 0, axle = 0, slide = 0;

@@ -101,7 +101,7 @@ public static class CityPopulationQuery
     /// <see cref="BuildingRecipe.HousingCapacityProvided"/> dos <see cref="Building"/> concluídos
     /// da cidade (mesmo cálculo já usado internamente por <see cref="CityGrowthSystem"/>).</summary>
     public static long Housing(WorldState world, CityId city) =>
-        world.BuildingsIn(city).Where(b => b.UnderWork is null) // AD-184: canteiro ainda não abriga ninguém
+        world.BuildingsIn(city).Where(b => b.UnderWork is null && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) // AD-184: canteiro ainda não abriga ninguém; #1338: nem o que queima ou virou ruína
             .Sum(b => world.CityCatalog.BuildingRecipes.TryGetValue(b.BuildingTypeId, out var recipe) ? recipe.HousingCapacityProvided : 0);
 
     // Segurança, Educação e Infraestrutura NÃO têm fonte: a contagem de prédios que ocupava o lugar

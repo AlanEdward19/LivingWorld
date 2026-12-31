@@ -3,6 +3,7 @@
   "Width": 10,
   "Height": 10,
   "Seed": 404,
+  "Fire": { "Enabled": true },
   "RegionSize": 5,
   "TerrainIds": [
     1,
@@ -29,6 +30,7 @@
       "Y": 5
     }
   ],
+  "Marriage": { "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 } },
   "InitialPopulation": 100,
   "Culture": 1,
   "VillageX": 5,

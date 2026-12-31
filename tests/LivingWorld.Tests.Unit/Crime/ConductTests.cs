@@ -232,7 +232,7 @@ public class ConductTests
             var kid = Kid(world, home, null, father, 10);
             for (int i = 0; i < 28; i++) { var at = new CellCoord(5 + 2 * i, 1); Home(world, at, Add(world, Average, at: at)); }
             var sink = new Sink();
-            Kidnapping.Abduct(world, Ctx(world, sink), captor, kid, "posse", 0, world.Rng.OneShot("k"));
+            Kidnapping.Abduct(world, Ctx(world, sink), captor, kid, "vinganca", 0, world.Rng.OneShot("k"));
             Run(world, sink, 60 * Hpd, daily: true, until: () =>
             {
                 long now = world.CurrentDate.TotalHours; // ninguém come nem dorme aqui: só a busca importa
@@ -524,6 +524,83 @@ public class ConductTests
         Assert.False(Leaves((w, n) => Elder(w, n, dependent: true), age: 70));
         Assert.True(Leaves((w, n) => Birth(w, n, 90)));
         Assert.False(Leaves((w, n) => Birth(w, n, 1)));
+    }
+
+    /// <summary>#201: quem sai a pé com uma pequena que ficaria só leva-a no colo, e ela chega com quem a leva; à taverna ninguém vai deixando-a nem a levando.</summary>
+    [Fact]
+    public void Whoever_sets_out_takes_the_small_child_that_would_be_left_alone_and_nobody_goes_drinking_with_one()
+    {
+        (WorldState World, Npc Thief, Npc Child, Household There) Village()
+        {
+            var (world, _) = ScenarioRunner.Create(3, initialPopulation: 0);
+            var thief = Add(world, Average, sex: Sex.Female);
+            var home = Home(world, Here, thief);
+            var child = Kid(world, home, thief, null, 1);
+            child.SetBody(0.7, 8, 2);
+            child.SetHunger(5, world.CurrentDate.TotalHours); // com fome: só, corre risco
+            var there = new CellCoord(6, 1);
+            return (world, thief, child, Home(world, there, Add(world, Average, wallet: 200, at: there)));
+        }
+
+        var (world, thief, child, target) = Village();
+        Assert.True(LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, thief));
+        Assert.True(TheftTrip.Go(world, Ctx(world, new Sink()), thief, TheftMotive.Opportunity,
+            new TheftTarget(TheftTargetKind.House, world.FindNpc(target.Head)!, target, null, 0, 0, 50, 50, target.Location), world.Rng.OneShot("go")));
+        Assert.Equal(thief.Id.Value, child.CarriedBy);
+        var errand = world.Crime!.ErrandOf(thief.Id.Value)!;
+        Errands.OnEvent(world, Ctx(world, new Sink()), thief, errand.DepartMs.ToString(System.Globalization.CultureInfo.InvariantCulture), world.Rng.OneShot("a"));
+        Assert.Equal(target.Location, thief.CurrentLocation);
+        Assert.Equal(target.Location, child.CurrentLocation);
+
+        var (village, drinker, baby, _) = Village();
+        village.CrimeRules = village.CrimeRules! with { Drink = new DrinkRules { ResourceId = 1, VenueLocationTypeIds = [1], KeepCoin = 0 } };
+        drinker.CreditWallet(new Money(100));
+        var tavern = Shop(village, 1, new CellCoord(5, 5), new() { [1] = 10 });
+        Tavern.Leave(village, Ctx(village, new Sink()), drinker, tavern.Id.Value);
+        Assert.Null(village.Crime!.ErrandOf(drinker.Id.Value));
+        baby.SetCarriedBy(null);
+        Home(village, Here, Add(village, Average)); // e com outro adulto em casa, vai
+        village.FindHousehold(drinker.Household!.Value)!.AddMember(village.Npcs[^1].Id);
+        village.Npcs[^1].JoinHousehold(drinker.Household.Value);
+        Tavern.Leave(village, Ctx(village, new Sink()), drinker, tavern.Id.Value);
+        Assert.NotNull(village.Crime.ErrandOf(drinker.Id.Value));
+    }
+
+    /// <summary>O corpo que caiu, foi agarrado ou desmaiou no caminho não chega: a ida acaba onde ele está.</summary>
+    [Fact]
+    public void Whoever_is_stopped_on_the_way_does_not_arrive()
+    {
+        var world = New(crime: Rules());
+        var thief = Add(world, Criminal);
+        Home(world, Here, thief);
+        var there = new CellCoord(6, 1);
+        var home = Home(world, there, Add(world, Average, wallet: 200, at: there));
+        var ctx = Ctx(world, new Sink());
+        Assert.True(TheftTrip.Go(world, ctx, thief, TheftMotive.Opportunity,
+            new TheftTarget(TheftTargetKind.House, world.FindNpc(home.Head)!, home, null, 0, 0, 50, 50, there), world.Rng.OneShot("go")));
+        long departed = world.Crime!.ErrandOf(thief.Id.Value)!.DepartMs;
+        thief.SetCurrentAction(ActionType.Idle, ctx.CurrentTick); // algo tirou o corpo da viagem
+        Errands.OnEvent(world, ctx, thief, departed.ToString(System.Globalization.CultureInfo.InvariantCulture), world.Rng.OneShot("a"));
+        Assert.Equal(Here, thief.CurrentLocation);
+        Assert.Null(world.Crime.ErrandOf(thief.Id.Value));
+    }
+
+    /// <summary>#192: o jovem que serve na casa de outro e apanha nela larga o serviço e volta para a casa dele.</summary>
+    [Fact]
+    public void A_servant_who_is_beaten_goes_back_to_their_own_family()
+    {
+        var world = New(crime: Rules(aftermath: new AftermathRules { FleeChance = 1, FleeMaxChance = 1 }));
+        var master = Add(world, Hot);
+        var house = Home(world, Here, master);
+        var mother = Add(world, Average, at: new CellCoord(5, 5), sex: Sex.Female, age: 45);
+        var origin = Home(world, new CellCoord(5, 5), mother);
+        var youth = Kid(world, house, null, null, 16);
+        youth.SetService(new LivingWorld.Domain.Population.Family.ServiceState(origin.Id.Value, 0, 0, 0));
+        var sink = new Sink();
+        HomeFlight.Consider(world, Ctx(world, sink), master, youth, "outro", 50, repeated: true, world.Rng.OneShot("f"));
+        Assert.Equal(origin.Id, youth.Household);
+        Assert.Null(youth.Service);
+        Assert.Equal($"{youth.Id.Value}|{master.Id.Value}|outro|{origin.Id.Value}|parente|{mother.Id.Value}", Assert.Single(sink.Of(WorldEventKind.FledHome)).Payload);
     }
 
     /// <summary>#164: a gestação que acaba sem criança viva não deixa pendência: um filho posterior do mesmo casal não é tratado como o daquela gravidez. Dos gêmeos, a decisão vale para os dois.</summary>

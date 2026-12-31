@@ -119,7 +119,7 @@ public class Round17dTests
     [Fact]
     public void The_inside_index_costs_nothing_until_asked_and_then_is_exact_through_entry_exit_death_and_reload()
     {
-        var run = Playtest13Tests.Couple(body: false, startHour: 23, seed: 290);
+        var run = Playtest13Tests.Couple(body: false, startHour: 23, seed: 290, edit: r => SandboxFixtures.WithoutFaith(r)); // #305: num mundo com poder o motor dele também ouve quem entra e sai
         var (world, rafael, marina) = (run.World, run.Rafael, run.Marina);
         var home = HomeLife.HomeOf(world, rafael)!;
         var pieces = HomeFurniture.Of(home, world.ObjectCatalog!);

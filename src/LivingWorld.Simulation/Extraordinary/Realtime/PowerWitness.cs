@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -36,6 +37,20 @@ public static class PowerWitness
         return false;
     }
 
+    /// <summary>Enxerga <paramref name="npc"/> agora, seja ele quem for (até alguém da própria casa).</summary>
+    internal static bool InView(WorldState world, Npc observer, Npc npc) =>
+        InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
+
+    /// <summary>Enxerga o chão de <paramref name="cell"/> agora: acordado, perto e sem parede no meio.</summary>
+    internal static bool SeesGround(WorldState world, Npc observer, CellCoord cell)
+    {
+        if (!observer.IsAlive || observer.CurrentAction == ActionType.Sleep) return false;
+        var from = PlayerGround.PoseOf(world, observer);
+        int sight = Sight(world);
+        return Math.Abs(from.X - cell.X) <= sight && Math.Abs(from.Y - cell.Y) <= sight
+            && SamePlace(world, observer, from, BuildingGroundIndex.Covering(world, cell)?.Id.Value);
+    }
+
     /// <summary>Quem vê o portador agora: acordado, perto, no mesmo lugar (rua ou o mesmo prédio) e de outra casa.</summary>
     internal static bool Sees(WorldState world, Npc observer, Npc npc) =>
         !SameHome(observer, npc) && InView(world, observer, npc, PlayerGround.PoseOf(world, npc), PlayerGround.InsideBuilding(world, npc), Sight(world), SeeThroughMechanic.Exists(world));
@@ -44,7 +59,7 @@ public static class PowerWitness
 
     /// <summary>Enxerga <paramref name="npc"/>, seja quem for. O que vale para todos vem já lido (quem varre os vivos o lê uma vez): onde ele está, o alcance
     /// da vista e se há no cenário quem veja através de parede.</summary>
-    private static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
+    internal static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
         if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
@@ -61,6 +76,14 @@ public static class PowerWitness
         // da rua não se vê quem está dentro de casa: o índice do chão responde sem buscar a planta do prédio de cada um
         if (inside is null && observer.Interior is { } at && BuildingGroundIndex.Covering(world, from)?.Id == at.Building) return false;
         return PlayerGround.InsideBuilding(world, observer) == inside;
+    }
+
+    /// <summary>#1397: alguém de fora da casa dele enxerga este chão agora? Quem viaja por poder fica de fora: onde ele está sai da corrida dele, que pode estar perguntando por este.</summary>
+    internal static bool AnyoneAt(WorldState world, Npc npc, CellCoord cell)
+    {
+        foreach (var other in Around(world, cell, Sight(world)))
+            if (other.Id != npc.Id && !SameHome(other, npc) && !(other.CurrentAction == ActionType.Travel && world.CarrierOf(other.Id) is not null) && SeesGround(world, other, cell)) return true;
+        return false;
     }
 
     internal static bool AnyoneSees(WorldState world, Npc npc, NpcId? besides = null)
@@ -97,12 +120,13 @@ public static class PowerWitness
             bool through = SeeThroughMechanic.Exists(world);
             present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
         }
+        if (world.Players.Fast is not null) present = present.Where(n => HighSpeed.Recognizes(world, n, offender)); // #1163: quem só viu um rastro não sabe quem foi
         return present.OrderBy(n => n.Id.Value).ToList();
     }
 
     /// <summary>Quem pode estar a até <paramref name="sight"/> células de <paramref name="here"/>, com sobra e repetição, sem percorrer os vivos do mundo: quem está
     /// parado sai do índice por bloco; quem viaja e quem está dentro de prédio têm a pose noutra célula, e vêm das listas deles.</summary>
-    private static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
+    internal static IEnumerable<Npc> Around(WorldState world, CellCoord here, int sight)
     {
         var index = world.AliveNpcIndex;
         int x0 = AliveNpcIndex.BlockOf(here.X - sight), x1 = AliveNpcIndex.BlockOf(here.X + sight);
@@ -142,7 +166,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;
@@ -190,8 +214,9 @@ public static class PowerWitness
                     new LifeEventImpact(60, Fear: 0.6));
                 break;
             case PowerReactionKind.Awe:
-                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0),
+                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0) * FaithMechanic.AweOf(world, observer, ctx.CurrentMs), // #305: quem crê se admira mais
                     new LifeEventImpact(60, Joy: 0.4));
+                FaithMechanic.Practiced(world, observer, Domain.Objects.FaithRules.Witness, ctx.CurrentMs);
                 Bond(RelationshipEventType.Help);
                 break;
             default:

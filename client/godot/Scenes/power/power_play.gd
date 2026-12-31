@@ -23,7 +23,9 @@ var _since := REREAD_S
 var _slept_ms := -1 ## quando parou de processar (relógio da máquina); -1 = acordado
 var _charging := false ## a tecla da carga está segurada e o motor foi avisado
 var _steering := 0 ## no voo: +1 subindo, -1 descendo, 0 na altura em que está
-var _used_number := false ## um número foi apertado com a tecla segurada: soltar não dispara de novo
+const HOLD_S := 0.22 ## segurar a tecla dos poderes por tanto abre a roda; menos é um toque
+var _held_s := 0.0
+var _used_number := false ## já escolheu com a tecla segurada: soltar não dispara o poder
 
 
 func setup(player_hud, frame: Control) -> void:
@@ -85,6 +87,10 @@ func wake(reread: bool = false) -> void:
 
 func _process(delta: float) -> void:
 	_since += delta
+	if view.held and not view.wheel_open and not _used_number:
+		_held_s += delta
+		if _held_s >= HOLD_S:
+			view.open_wheel()
 	if _held() and (not hud.is_active or hud.popup_open() or hud.typing()):
 		release()
 	var now: Dictionary = live.call()
@@ -129,7 +135,38 @@ func _note_form() -> void:
 		focus.hold_form(view.form_left_ms >= 0.0)
 
 
-## Verdadeiro = a tecla era dos poderes. Segurar a tecla dos poderes arma os números; soltar sem número usa o escolhido.
+## #1361: a tecla dos poderes (R, ou RB no controle): um toque usa o escolhido; segurar abre a roda, e soltar nela escolhe. Verdadeiro = há o que usar.
+func power_key(pressed: bool) -> bool:
+	if not view.visible or view.entries.is_empty() and not pressed and not view.held or pressed and view.entries.is_empty():
+		return false
+	wake()
+	var was_held: bool = view.held
+	view.held = pressed
+	view.queue_redraw()
+	if pressed:
+		_dirty = true # um segundo poder ganho não muda o que o corpo mostra: a lista é relida ao abrir
+		_used_number = false
+		_held_s = 0.0
+		view.set_process(true)
+	elif view.wheel_open:
+		view.close_wheel(true)
+	elif was_held and not _used_number:
+		if view.powers.is_empty():
+			view.say("Segure %s para a roda." % PlayPrefs.label("power"))
+		else:
+			press(view.powers[view.selected].id)
+	return true
+
+
+## #1361: com a roda aberta, o analógico direito é dela, não da vista.
+func aims(relative: Vector2) -> bool:
+	if not view.wheel_open:
+		return false
+	view.aim_wheel(relative)
+	return true
+
+
+## Verdadeiro = a tecla era dos poderes. Quem não carrega energia por vontade não tem a tecla da carga.
 func input(event: InputEvent) -> bool:
 	if not view.visible:
 		return false
@@ -137,41 +174,36 @@ func input(event: InputEvent) -> bool:
 		wake()
 	if view.wheel_open:
 		return _wheel_input(event)
+	var charges: bool = view.charges
 	if not event is InputEventKey or event.echo:
-		return event is InputEventKey and (PlayPrefs.is_key(event, "power") or PlayPrefs.is_key(event, "charge") or PlayPrefs.is_key(event, "forms"))
+		return event is InputEventKey and (PlayPrefs.is_key(event, "power") and not view.entries.is_empty() or PlayPrefs.is_key(event, "charge") and charges or PlayPrefs.is_key(event, "forms"))
 	for way in [["jump", 1], ["descend", -1]]:
 		if PlayPrefs.is_key(event, way[0]) and _flies(live.call()) and _flight() != "":
 			steer(way[1] if event.pressed else 0)
 			return true
-	if PlayPrefs.is_key(event, "power") and not view.powers.is_empty():
-		var was_held: bool = view.held
-		view.held = event.pressed
-		view.queue_redraw()
-		if event.pressed:
-			_dirty = true # um segundo poder ganho não muda o que o corpo mostra: a lista é relida ao abrir
-			_used_number = false
-			view.set_process(true)
-		elif was_held and not _used_number:
-			press(view.powers[view.selected].id)
-		return true
+	if PlayPrefs.is_key(event, "power"):
+		return power_key(event.pressed)
 	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		if event.pressed:
-			_used_number = true
-			var n: int = event.keycode - KEY_0
-			if n == 9:
-				view.page = (view.page + 1) % view.pages()
-				view.queue_redraw()
-			elif view.power_at(n) != "":
-				press(view.power_at(n))
+			_pick(event.keycode - KEY_1)
 		return true
-	if PlayPrefs.is_key(event, "charge") and view.energy_max > 0.0:
+	if PlayPrefs.is_key(event, "charge") and (charges or _charging):
 		if event.pressed or _charging:
 			charge(event.pressed)
 		return true
-	if PlayPrefs.is_key(event, "forms") and event.pressed and view.forms.size() > 1:
+	if PlayPrefs.is_key(event, "forms") and event.pressed and not view.entries.is_empty():
 		view.open_wheel()
 		return true
 	return false
+
+
+## O número `i` (0 a 7) da roda; o 9 passa a página.
+func _pick(i: int) -> void:
+	if i == 8:
+		view.turn_page(1)
+		return
+	_used_number = true
+	view.pick_entry(i)
 
 
 func _wheel_input(event: InputEvent) -> bool:
@@ -179,12 +211,15 @@ func _wheel_input(event: InputEvent) -> bool:
 		view.aim_wheel(event.relative)
 		return true
 	if event is InputEventMouseButton and event.pressed:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			view.turn_page(1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
+			return true
+		_used_number = true
 		view.close_wheel(event.button_index == MOUSE_BUTTON_LEFT)
 		return true
 	if event is InputEventKey and not event.echo:
 		if not event.pressed and PlayPrefs.is_key(event, "power"):
-			view.held = false # soltou com a roda aberta: nada sai
-			return true
+			return power_key(false)
 		if not event.pressed and PlayPrefs.is_key(event, "charge") and _charging:
 			charge(false)
 			return true
@@ -192,10 +227,11 @@ func _wheel_input(event: InputEvent) -> bool:
 			view.close_wheel(true)
 			return true
 		if event.pressed and event.keycode == KEY_ESCAPE:
+			_used_number = true
 			view.close_wheel(false)
 			return true
 		if event.pressed and event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			view.pick_form(event.keycode - KEY_1)
+			_pick(event.keycode - KEY_1)
 			return true
 	return false
 
@@ -211,6 +247,10 @@ func press(id: String) -> void:
 func use(id: String) -> String:
 	wake()
 	view.select(id)
+	var power: Dictionary = view.find(id)
+	if power.jump or power.cross: # #1167: o destino vem antes; quem abre a passagem é quem segura, na régua
+		hud.passage_wanted.emit({"id": id, "name": power.name, "jump": power.jump, "cross": power.cross})
+		return ""
 	if hud.has_method("note_power_use"):
 		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))

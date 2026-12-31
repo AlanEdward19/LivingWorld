@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## #241: ação em andamento visível. O motor diz (`busy` na pose: `action`, `totalMs`, `remainingMs`): o cliente mostra a barra com o nome
-## ("Cortando lenha — 40%"), anima o corpo em laço, não manda passo nem mostra erro cru ocupado, e uma tecla (Espaço) interrompe.
+## ("Cortando madeira — 40%"), anima o corpo em laço, não manda passo nem mostra erro cru ocupado, e uma tecla (Espaço) interrompe.
 
 const PlayerHud := preload("res://Scenes/player_hud.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
@@ -46,8 +46,8 @@ func test_the_bar_says_what_the_body_is_doing_and_how_far_along() -> void:
 	check(not busy.active(), "sem busy na pose, livre")
 	check(busy.note_pose(POSE, 1000.0, 1.0), "começou: mudou")
 	eq(busy.action, "gather", "a ação é a do motor")
-	eq(busy.text(1000.0), "Cortando lenha — 40% · faltam 6 min", "faltam 360 s de 600 s: 40% (tempo real, escala 1), e quanto falta em minutos de mundo")
-	eq(busy.text(1000.0 + 180000.0), "Cortando lenha — 70% · faltam 3 min", "o tempo real passa e a barra anda")
+	eq(busy.text(1000.0), "Cortando madeira — 40% · faltam 6 min", "faltam 360 s de 600 s: 40% (tempo real, escala 1), e quanto falta em minutos de mundo")
+	eq(busy.text(1000.0 + 180000.0), "Cortando madeira — 70% · faltam 3 min", "o tempo real passa e a barra anda")
 	check(busy.expired(1000.0 + 360000.0), "vence quando o tempo que o motor disse acaba")
 	check(busy.note_pose({"x": 1}, 2000.0, 1.0), "pose sem busy: terminou")
 	check(not busy.active(), "e fica livre")
@@ -61,7 +61,7 @@ func test_the_hud_shows_the_bar_above_the_card_and_hides_it_when_free() -> void:
 	var hud = made[0]
 	hud.apply_pose(POSE)
 	check(hud.frame.busy_panel.visible, "a barra aparece")
-	check(hud.frame.busy_label.text.begins_with("Cortando lenha — "), "com o nome da ação: " + hud.frame.busy_label.text)
+	check(hud.frame.busy_label.text.begins_with("Cortando madeira — "), "com o nome da ação: " + hud.frame.busy_label.text)
 	check(absf(hud.frame.busy_bar.value - 0.4) < 0.02, "no ponto que o motor disse")
 	check(hud.frame.busy_panel.offset_bottom < hud.frame.card.offset_bottom, "acima do cartão do jogador")
 	hud.apply_pose(FREE)
@@ -82,7 +82,7 @@ func test_walking_while_busy_sends_no_step_and_says_why_in_plain_words() -> void
 	hud.glide(Vector2(1, 0), 0.2)
 	await tree.process_frame
 	eq(transport.count_calls("POST /players/p-1/walk"), before, "WASD ocupado não manda passo ao servidor")
-	eq(warnings, ["Ocupado: cortando lenha (Espaço para parar)"], "e diz o que fazer, sem erro cru nem milissegundos")
+	eq(warnings, ["Ocupado: cortando madeira (Espaço para parar)"], "e diz o que fazer, sem erro cru nem milissegundos")
 	hud._refresh_busy(true, 0.2)
 	eq(warnings.size(), 1, "sem repetir a cada quadro")
 	_free(made)
@@ -117,7 +117,7 @@ func test_space_interrupts_the_action_instead_of_jumping_and_the_engine_decides(
 	eq(transport.count_calls("POST /players/p-1/jump"), 0, "e não pula")
 	check(not hud.busy.active(), "a pose do motor sem busy libera o corpo")
 	check("" in changes, "o app é avisado para soltar o gesto")
-	eq(warnings, ["Parou de cortar lenha."], "e o aviso diz o que aconteceu")
+	eq(warnings, ["Parou de cortar madeira."], "e o aviso diz o que aconteceu")
 	check(not hud.frame.busy_panel.visible, "a barra some")
 	_free(made)
 
@@ -154,7 +154,7 @@ func test_the_body_chops_in_a_loop_while_busy_and_stops_with_the_engine() -> voi
 	var actor := NpcActor.new()
 	actor.setup(9, Vector2i(0, 0), 5, ActionLabels.new())
 	actor.set_detail(true)
-	eq(BodyBusy.gesture_for("gather"), "chop", "cortar lenha é o golpe de machado")
+	eq(BodyBusy.gesture_for("gather"), "chop", "cortar madeira é o golpe de machado")
 	actor.play_loop("chop", 30.0)
 	var arms: Array = []
 	for i in 24: # 2,4 s: mais de dois golpes (período 1,15 s)
@@ -227,7 +227,7 @@ func test_the_gather_offer_reads_cut_wood_at_the_tree_and_aims_the_ring_at_the_t
 		"resources": [{"resourceId": 3, "quantity": 2, "price": 0}], "fx": 40.328, "fy": 0.68}]
 	var entries := PlayerHud.menu_entries(offers, func(id: int): return "Madeira")
 	eq(entries.size(), 1, "uma linha")
-	eq(PlayerFrame.prompt_text(String(entries[0].text)), "Cortar lenha · Árvore", "o rótulo diz árvore, não mata")
+	eq(PlayerFrame.prompt_text(String(entries[0].text)), "Cortar madeira · Árvore", "o rótulo diz árvore, não mata")
 	var made: Array = await _hud()
 	var hud = made[0]
 	var aimed: Array = []
@@ -282,10 +282,10 @@ func test_the_bar_says_time_is_accelerated_and_follows_the_pace_of_the_world() -
 	var busy := BodyBusy.new()
 	var jornada := {"busy": {"action": "gather", "untilMs": 24000000, "totalMs": 24000000, "remainingMs": 24000000}} # ~6 h 40 min de mundo
 	busy.note_pose(jornada, 0.0, 1.0) # o relógio ainda em tempo real: 6 h 40 min faltam
-	eq(busy.text(0.0), "Cortando lenha — 0% · faltam 6 h 40 min", "sem poder pular (ou antes do salto), diz o que falta em horas e minutos de mundo")
+	eq(busy.text(0.0), "Cortando madeira — 0% · faltam 6 h 40 min", "sem poder pular (ou antes do salto), diz o que falta em horas e minutos de mundo")
 	busy.retime(0.0, 8.0 * 3600.0, 1.0) # o motor acelera a 8 h de mundo por segundo real
 	check(busy.accelerated, "ritmo bem acima do real: acelerado")
-	eq(busy.text(0.0), "Cortando lenha — 0% · tempo acelerado", "o rótulo diz que o tempo está acelerado")
+	eq(busy.text(0.0), "Cortando madeira — 0% · tempo acelerado", "o rótulo diz que o tempo está acelerado")
 	check(absf(busy.seconds_left(0.0) - 24000.0 / (8.0 * 3600.0)) < 0.01, "a espera real cai para menos de um segundo por hora de mundo: %f s" % busy.seconds_left(0.0))
 	var half := busy.seconds_left(0.0) * 1000.0 / 2.0
 	check(absf(busy.fraction(half) - 0.5) < 0.01, "a barra anda pelo mundo: metade do tempo, metade da barra")
@@ -344,9 +344,47 @@ func test_a_jailed_body_shows_why_and_how_long_and_can_still_walk() -> void:
 	_free(made)
 
 
+## #171: o prazo do despejo fica na barra enquanto o corpo está livre; a prisão vem antes dele.
+func test_the_notice_to_leave_the_house_stays_on_the_bar_with_the_days_left() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	hud.is_active = true
+	hud._note_home({"text": "Aviso de despejo: faltam 20 dias para sair", "remainingMs": 20.0 * 24 * 3600 * 1000, "progress": 0.25})
+	check(hud.frame.busy_panel.visible, "a barra aparece")
+	eq(hud.frame.busy_label.text, "Aviso de despejo: faltam 20 dias para sair", "o prazo do motor")
+	eq(hud.frame.busy_bar.value, 0.25, "o quanto do prazo já passou")
+	var jailed := FREE.duplicate()
+	jailed["custody"] = {"kind": "sentence", "text": "Preso por furto — faltam 12 dias de pena", "untilMs": 9, "remainingMs": 5, "progress": 0.5}
+	hud._note_busy(jailed)
+	eq(hud.frame.busy_label.text, "Preso por furto — faltam 12 dias de pena", "preso: a pena primeiro")
+	hud._note_busy(FREE)
+	hud._note_home(null)
+	check(not hud.frame.busy_panel.visible, "sem aviso, a barra some")
+	_free(made)
+
+
 func test_the_requests_to_the_court_are_lines_of_the_wheel() -> void:
 	var lines: Array = PlayerHud.menu_entries([{"kind": "custody", "id": 7, "label": "Preso por furto", "verbs": ["bail", "appeal"], "x": 1, "y": 1, "resources": [],
 		"uses": [{"id": "bail", "name": "Pagar a fiança (40 moedas)", "minutes": 0, "need": null, "busy": false},
 			{"id": "appeal", "name": "Avisar que vai apelar", "minutes": 0, "need": null, "busy": false}]}])
 	eq(lines.map(func(l): return l.text), ["Pagar a fiança (40 moedas)", "Avisar que vai apelar"], "o texto do motor")
 	eq(lines.map(func(l): return l.verb), ["bail", "appeal"], "o verbo que volta ao motor")
+
+
+## #208: o aviso do ritual diz uma vez cada mudança, com o motivo do motor; o que a resposta do pedido já disse não se repete.
+func test_the_rite_over_the_body_is_told_once_with_the_reason() -> void:
+	var made: Array = await _hud()
+	var hud = made[0]
+	var said: Array = []
+	hud.warning.connect(func(text): said.append(text))
+	hud._note_rite(null)
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "Ana começou o ritual por Rui", "atMs": 10})
+	hud._note_rite({"text": "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade", "atMs": 20, "outcome": "falhou"})
+	hud._rite_said = "Rui recusou o ritual de Ana"
+	hud._note_rite({"text": "Rui recusou o ritual de Ana", "atMs": 30, "outcome": "recusou"})
+	eq(said, ["Ana começou o ritual por Rui", "O ritual de Ana falhou: a prática não bastou, e Rui perdeu saúde e vontade"], "uma vez por mudança")
+	var lines: Array = PlayerHud.menu_entries([{"kind": "rite", "id": 7, "label": "Ritual", "verbs": ["refuse"], "x": 1, "y": 1, "resources": [],
+		"uses": [{"id": "refuse", "name": "Recusar o ritual de Ana", "minutes": 0, "need": null, "busy": false}]}])
+	eq(lines.map(func(l): return [l.text, l.verb]), [["Recusar o ritual de Ana", "refuse"]], "a linha da roda é do motor")
+	_free(made)

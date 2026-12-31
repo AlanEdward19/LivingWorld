@@ -48,6 +48,19 @@ internal static class Gales
     public static bool HoldsDepartures(WorldState world) =>
         WindNow(world) > 0 || RulesOf(world)?.WarningHours is { } hours && BlowsWithin(world, hours);
 
+    /// <summary>O vento da hora <paramref name="hour"/> do mundo (de hoje ou de ontem) fere quem está na rua? A resposta é da hora, não de quando se pergunta.</summary>
+    internal static bool Hurts(WorldState world, long hour)
+    {
+        if (RulesOf(world) is not { } rules || world.Weather is null) return false;
+        long day = hour / world.Calendar.HoursPerDay;
+        int at = (int)(hour % world.Calendar.HoursPerDay) + 1;
+        var winds = world.GaleDay is not { } known ? OfDay(world, rules, day)
+            : known.Day == day ? known.Winds
+            : known.Day == day + 1 && at == world.Calendar.HoursPerDay ? known.Winds is { } next ? [.. new double[at], next[0]] : null
+            : OfDay(world, rules, day);
+        return winds is not null && winds[at] >= Math.Max(rules.WindMs, rules.HurtMs);
+    }
+
     private static double WindAt(WorldState world, int offset) =>
         Today(world) is { } winds ? WindAt(world, winds, offset) : 0;
 
@@ -72,6 +85,7 @@ internal static class Gales
     public static bool InTheOpen(WorldState world, Npc npc)
     {
         if (npc.IsAway || world.Careers is not null && Careers.CareerWork.IsAway(world, npc)) return false;
+        if (npc.CarriedBy is not null && Population.Family.ChildCare.OnTheWayWith(world, npc) is not null) return true; // #201: na rua com quem a leva
         return npc.CurrentAction == ActionType.Travel || !BuildingGroundIndex.Covered(world, npc.CurrentLocation) || AtOpenPost(world, npc)
             || npc.CurrentAction == ActionType.Work && WorksInTheOpen(world, npc);
     }
@@ -237,14 +251,19 @@ internal static class Gales
 
         double chance = rules.HurtChance(wind);
         if (chance <= 0) return;
-        List<Npc>? dying = null;
+        List<Npc>? dying = null, blown = null;
         foreach (var npc in alive)
         {
             if (!npc.IsAlive || !InTheOpen(world, npc) || world.Rng.DrawFor("gale-hurt", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) >= chance) continue;
             ctx.LogEvent(WorldEventKind.GaleInjury, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{Math.Round(wind * 10)}|{rules.HurtHealth}"), GaleSystem.SystemName);
             if (npc.Health <= rules.HurtHealth) (dying ??= []).Add(npc);
-            else npc.SetHealth(npc.Health - rules.HurtHealth);
+            else
+            {
+                npc.SetHealth(npc.Health - rules.HurtHealth);
+                if (world.Players.Impact is not null) (blown ??= []).Add(npc);
+            }
         }
+        if (blown is not null) foreach (var npc in blown) LivingWorld.Simulation.Players.Impacts.Gust(world, ctx, npc, wind); // #1191: a rajada que feriu foi a que derrubou
         if (dying is null) return;
         foreach (var npc in dying) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "vendaval");
     }

@@ -44,12 +44,18 @@ public sealed class ProductionSystem : ISimulationSystem
 
         var catalog = world.EconomyCatalog;
         var rules = world.EconomyRules;
+        var skills = _skillsRules is null ? null : world.SkillsFor(_skillsRules);
         var vacancyIndex = VacancyIndex.BuildForTick(world);
 
-        foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
+        var workplaces = world.Workplaces;
+        for (int i = 0; i < workplaces.Count; i++) // em ordem de id (a lista do mundo cresce por id), sem ordenar nem alocar por dia
         {
+            var workplace = workplaces[i];
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
-                Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
+                Produce(world, ctx, workplace, recipe, rules, skills, vacancyIndex);
+
+            if (LivingWorld.Simulation.Hearth.HearthWorkshop.HasByproductOrder(world, workplace)) // #189
+                LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentCountAt(workplace));
 
             // Spoilage é propriedade do estoque, não da recipe — roda em todo Workplace, mesmo
             // um sem produção declarada (mercado, guarda, etc).
@@ -75,12 +81,13 @@ public sealed class ProductionSystem : ISimulationSystem
     {
         _stockBuffer.Clear();
         _stockBuffer.AddRange(household.Stock);
+        double bare = Circulation.HomeWaresSystem.SpoilageFactor(world, household); // #168: sem panela nem faca perde mais (1 sem a regra)
         foreach (var (resource, amount) in _stockBuffer)
         {
             if (!rules.SpoilagePerDayByResource.TryGetValue(resource.Id, out var rate) || rate <= 0 || amount <= 0) continue;
             if (resource.Id == rules.FreshFoodResourceId) continue; // #176: já estragou dia a dia
             double monthly = 1 - DeterministicMath.Exp(days * DeterministicMath.Log(1 - Math.Min(rate, 0.999999)));
-            double losing = amount * monthly;
+            double losing = amount * Math.Min(1, monthly * bare);
             if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que está no recipiente fechado dura mais
                 losing = LivingWorld.Simulation.Invention.Spill.PantryLoss(world, household, resource, amount, rate, days, losing);
             long spoiled = Math.Min(amount, CropSystem.RoundStochastic(losing, ctx, "household-spoilage", household.Id.Value * 64 + resource.Id, ctx.CurrentTick));
@@ -104,8 +111,11 @@ public sealed class ProductionSystem : ISimulationSystem
             && !world.Map.CellAt(workplace.Location).Resources.Any(r => r.Id == requiredResource))
             return;
 
+        double intact = LivingWorld.Simulation.Fire.Fires.OutputFactor(world, workplace); // #210: o prédio queimado rende menos; em chamas ou em ruína, nada
+        if (intact <= 0) return;
+
         int effectiveWorkers = Math.Min(presentWorkers.Count, recipe.MaxWorkersPerCycle);
-        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers);
+        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers) * intact;
         ToolMechanic.Wear(world, ctx, workplace, recipe, effectiveWorkers);
 
         // Escala pra baixo pelo insumo mais escasso — nunca debita além do que o próprio
@@ -125,7 +135,7 @@ public sealed class ProductionSystem : ISimulationSystem
             world.RecordResourceConsumed(new ResourceType(resourceId), perWorker * scale);
         }
 
-        double skillMultiplier = SkillMultiplierOf(presentWorkers, skillsRules);
+        double skillMultiplier = SkillMultiplierOf(world, presentWorkers, skillsRules);
         double strengthMultiplier = StrengthMultiplierOf(world, presentWorkers, scale);
         double workCapacityMultiplier = WorkCapacityMultiplierOf(world, presentWorkers, scale);
 
@@ -152,10 +162,17 @@ public sealed class ProductionSystem : ISimulationSystem
                 ? world.ClimateFactorAt(workplace.Location, ctx.CurrentTick) / 1000.0
                 : 1.0;
             long produced = (long)(perWorker * scale * skillMultiplier * strengthMultiplier * workCapacityMultiplier * climate * toolFactor);
+            long forgeDay = produced;
             // ferramenta se faz por encomenda (AD-144): a oficina não enche o depósito além do que os clientes usam
             if (world.EconomyCatalog.IsTool(resourceId))
             {
                 produced = Math.Min(produced, Math.Max(0, ToolMechanic.OrderBook(world, workplace.City, resourceId) - workplace.Stock.GetValueOrDefault(resource)));
+                produced = Circulation.OreMechanic.Smelt(world, workplace, produced, forgeDay, effectiveWorkers, ctx.CurrentTick); // #168: o ferro vem do minério
+                if (produced <= 0) continue;
+            }
+            else if (LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId)) // #189: a lenha encomendada, até onde a mata dá
+            {
+                produced = LivingWorld.Simulation.Hearth.HearthWorkshop.Cut(world, workplace.City, produced);
                 if (produced <= 0) continue;
             }
             world.RecordResourceProduced(resource, produced); // conta o bruto, antes do clamp de capacidade
@@ -168,17 +185,19 @@ public sealed class ProductionSystem : ISimulationSystem
     /// <summary>1.0 (neutro, byte-idêntico ao comportamento sem skills) sem <see cref="SkillsRules"/>
     /// ou sem nenhum trabalhador presente com profissão mapeada; senão
     /// <c>1 + habilidadeMédia/Cap</c> — dono melhor produz mais, nunca menos que o baseline.</summary>
-    private static double SkillMultiplierOf(IReadOnlyList<Npc> presentWorkers, SkillsRules? skillsRules)
+    private static double SkillMultiplierOf(WorldState world, IReadOnlyList<Npc> presentWorkers, SkillsRules? skillsRules)
     {
         if (skillsRules is null) return 1.0;
 
         double sum = 0;
         int mapped = 0;
-        foreach (var npc in presentWorkers)
+        for (int i = 0; i < presentWorkers.Count; i++) // por índice: sem enumerador alocado
         {
+            var npc = presentWorkers[i];
             if (!skillsRules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
             // quem trabalha no que combina com ele rende mais (AD-136)
-            sum += (1.0 + npc.Skills.Get(skillType) / skillsRules.Cap) * VocationMechanic.OutputFit(skillsRules, npc);
+            sum += (1.0 + npc.Skills.Get(skillType) / skillsRules.Cap) * VocationMechanic.OutputFit(skillsRules, npc)
+                * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc); // #148
             mapped++;
         }
         if (mapped == 0) return 1.0;

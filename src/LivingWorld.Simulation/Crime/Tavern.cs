@@ -63,6 +63,7 @@ internal static class Tavern
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (!Errands.Free(world, npc) || npc.CurrentAction == ActionType.Sleep || venue.City != npc.City || !CanPay(rules, npc, venue)) return;
         if (npc.HungerAt(now) <= urgent || npc.ThirstAt(now) <= urgent || npc.SleepAt(now) <= urgent) return;
+        if (LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, npc)) return; // #201: a pequena da casa ficaria só, e a taverna não é lugar dela
         Errands.Walk(world, ctx, npc, new Errand { Npc = npc.Id.Value, Kind = ErrandKind.Drink, TargetId = venueId }, venue.Location);
     }
 

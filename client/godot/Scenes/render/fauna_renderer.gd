@@ -2,7 +2,8 @@ extends Node3D
 ## Fauna (AD-170): na cidade, cada animal desenhado pela espécie (quadrúpede grande, pequeno ou ave), cor e porte pela
 ## espécie, um pouco magro quando a energia é baixa; no mapa-múndi, cada bando agregado vira um grupinho de animais no
 ## centro com o número. Um MultiMesh por forma (malha única feita de caixas), refeito só quando a fauna muda.
-## `positions` (animal) e `group_positions` (bando) servem à seleção. O motor não dá idade, porte nem atividade (lacuna).
+## `positions` (animal) e `group_positions` (bando) servem à seleção. #167: o porte (o filhote é
+## menor) e a atividade vêm do motor: quem dorme ou descansa deita, quem pasta baixa a cabeça, quem foge desliza mais depressa.
 ## AD-188: entre um delta e o outro o animal desliza da célula de antes para a nova em GLIDE segundos (virado para onde
 ## anda), em vez de saltar; salto longo (mais de JUMP células: entrou no escopo, nasceu) vai direto. Só as instâncias de
 ## quem se move são reescritas por quadro.
@@ -31,6 +32,7 @@ const SPECIES := {
 const FORMS := ["quad", "small", "bird"]
 const GROUP_SHOWN := 5
 const GLIDE := 0.9 ## segundos do deslize entre a célula de antes e a nova
+const FLEE_GLIDE := 0.45 ## quem foge atravessa a célula na metade do tempo
 const JUMP := 3.0 ## acima disso (em células) não desliza: aparece no lugar
 
 var store
@@ -109,6 +111,20 @@ func _init() -> void:
 	add_child(_labels)
 
 
+## O comprimento de quem tem aquela parte do peso do adulto: o peso cresce com o cubo do tamanho.
+static func length_of(animal: Dictionary) -> float:
+	return clampf(pow(float(animal.get("size", 1.0)), 1.0 / 3.0), 0.35, 1.3)
+
+
+## A postura da atividade: deitado (dorme, descansa), cabeça baixa (pasta) ou de pé.
+static func pose_of(animal: Dictionary) -> Basis:
+	match String(animal.get("activity", "")):
+		"Sleep": return Basis.from_scale(Vector3(1.1, 0.55, 1.0))
+		"Rest": return Basis.from_scale(Vector3(1.05, 0.75, 1.0))
+		"Graze": return Basis(Vector3.RIGHT, 0.22)
+	return Basis()
+
+
 ## #611: o ponto onde o bicho pisa: no rio, o leito; onde a água passaria do meio do corpo dele, ele nada (o pato, o coelho).
 func _grounded(at: Vector3, look: Array) -> Vector3:
 	var lift := Grid.lift_at(at.x, at.z) # #308: a encosta; o leito e a água do rio contam a partir dela
@@ -131,7 +147,8 @@ func _instances() -> Array:
 		var animal: Dictionary = store.animals[id]
 		if bounds_filter.size != Vector2i.ZERO and not bounds_filter.has_point(animal.cell):
 			continue
-		var look := look_of(String(animal.species))
+		var adult := look_of(String(animal.species))
+		var look := [adult[0], adult[1], float(adult[2]) * length_of(animal)] # #167: o filhote pisa e nada com o tamanho dele
 		var jitter := Vector3(fmod(float(id) * 0.37, 1.0) - 0.5, 0, fmod(float(id) * 0.61, 1.0) - 0.5) * 0.5
 		var at := _grounded(Grid.to_world(animal.cell) + jitter, look)
 		var lean: float = 0.85 if int(animal.energy) < 30 else 1.0
@@ -139,13 +156,14 @@ func _instances() -> Array:
 		var from: Vector3 = drawn.get(int(id), at)
 		var gone := Vector2(at.x - from.x, at.z - from.z).length()
 		if gone > 0.01 and gone <= JUMP: # andou uma ou poucas células: desliza até lá
-			moving[int(id)] = {"from": from, "to": at, "t": 0.0, "look": look}
+			moving[int(id)] = {"from": from, "to": at, "t": 0.0, "look": look,
+				"span": FLEE_GLIDE if String(animal.get("activity", "")) == "Flee" else GLIDE}
 			yaw = atan2(at.x - from.x, at.z - from.z)
 			_yaw[int(id)] = yaw
 		else:
 			moving.erase(int(id))
 			drawn[int(id)] = at
-		var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(lean, 1, 1) * float(look[2]))
+		var basis := Basis(Vector3.UP, yaw) * pose_of(animal) * Basis.from_scale(Vector3(lean, 1, 1) * float(look[2]))
 		var color: Color = look[1].darkened(0.25) if bool(animal.disease) else look[1]
 		out.append({"form": look[0], "transform": Transform3D(basis, drawn[int(id)]), "color": color, "id": int(id)})
 		positions[int(id)] = drawn[int(id)] + Vector3(0, 0.3, 0)
@@ -216,7 +234,7 @@ func step(delta: float) -> void:
 		return
 	for id in moving.keys():
 		var glide: Dictionary = moving[id]
-		glide.t = minf(1.0, float(glide.t) + delta / GLIDE)
+		glide.t = minf(1.0, float(glide.t) + delta / float(glide.span))
 		var at := _grounded(Vector3(glide.from).lerp(glide.to, smoothstep(0.0, 1.0, float(glide.t))), glide.look)
 		drawn[id] = at
 		positions[id] = at + Vector3(0, 0.3, 0)

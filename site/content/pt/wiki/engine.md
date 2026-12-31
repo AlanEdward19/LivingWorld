@@ -1,0 +1,29 @@
+title: Motor e IA
+nav: Motor e IA
+desc: Só o motor pode mudar o mundo. O jogo mostra, e um modelo de linguagem opcional apenas fala sobre ele.
+---
+## Três partes
+
+- **Dados do mundo:** o mapa, as pessoas, os objetos e as regras, em arquivos JSON.
+- **O motor:** escrito em .NET. Ele faz o tempo andar, decide o que acontece e salva.
+- **O jogo:** feito em Godot. Ele desenha o que o motor informa e devolve o que você quer fazer.
+
+## Mesma semente, mesmo mundo
+
+Todo sorteio vem da semente do mundo. Rode o mesmo cenário pelo mesmo tempo e o mundo sai exatamente igual, conferido byte a byte. O teste de referência são 100 pessoas numa vila por 100 anos.
+
+Isso permite rastrear histórias estranhas. Quando algo surpreendente acontece, dá para rodar de novo e seguir até a causa.
+
+## O que o modelo de linguagem pode fazer
+
+Ele pode pôr palavras na boca de alguém, sugerir uma intenção de uma lista fechada e recontar algo que já aconteceu. Recebe só o que aquela pessoa sabe.
+
+Ele não pode criar, matar nem mover ninguém, mudar um preço ou afirmar um fato que o motor não conhece. Toda resposta é conferida antes de ser usada, e a ruim é trocada pela resposta do próprio motor.
+
+## Conversar pelo Claude
+
+As pessoas podem responder pela conta Claude de quem liga o servidor. A conta fica nesse computador e nunca é enviada ao jogo. O uso é cobrado nessa conta, com limite por dia. Os passos estão no [guia do servidor](repo:docs/server.md).
+
+## Mais
+
+[Determinismo](repo:rules/simulation-determinism.md), [limites do modelo de linguagem](repo:rules/llm-boundary.md), [registros de decisão](repo:docs/adr), [guia de contribuição](repo:CONTRIBUTING.md) (em inglês).

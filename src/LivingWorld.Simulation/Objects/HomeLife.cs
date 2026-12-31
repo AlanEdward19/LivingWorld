@@ -93,10 +93,12 @@ public static class HomeLife
     {
         if (def.Variation?.Traits is not { } traits) return 1;
         double factor = 1;
-        foreach (var (name, weight) in traits.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        foreach (var (name, weight) in Ordered.GetValue(traits, static t => [.. t.OrderBy(kv => kv.Key, StringComparer.Ordinal)])) // a ordem é a do dado, achada uma vez: a conta roda a cada olhada na bexiga
             factor += weight * (SocialInteractions.Trait(npc.Personality, name) - 50) / 50.0;
         return Math.Clamp(factor, 0.5, 1.5);
     }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyDictionary<string, double>, KeyValuePair<string, double>[]> Ordered = new();
 
     /// <summary>#301: refaz a taxa da necessidade que enche com a água do corpo (<see cref="NeedWater"/>: a bexiga) pela hidratação de agora e pelo sono. Chamado quando a água entra (a sede sobe), ao deitar e
     /// levantar e de hora em hora (<see cref="Hourly"/>): a taxa segue a sede de perto, sem estado novo além da própria necessidade. Sem bloco <c>water</c> no dado, nada muda.</summary>
@@ -270,7 +272,7 @@ public static class HomeLife
         if (HomeOf(world, npc) is { } building)
         {
             // #246 (6º teste): o objeto que MAIS atende (a TV para a diversão, não o fogão que dá +6 ao cozinhar); empate fica com o primeiro da casa
-            foreach (var id in catalog.FurnishingFor(building.BuildingTypeId))
+            foreach (var id in catalog.FurnishingFor(building))
             {
                 if (catalog.Find(id) is not { Uses: { } uses } descriptor) continue;
                 foreach (var use in uses)
@@ -304,7 +306,7 @@ public static class HomeLife
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
-            if (home is { IsHomeless: true }) CareOutdoors(world, npc, home, def, nowMs);
+            if (home is { LostHome: true }) CareOutdoors(world, npc, home, def, nowMs);
             double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
             foreach (var effect in effects)
             {
@@ -351,7 +353,7 @@ public static class HomeLife
     /// <summary>#908: sem teto, já precisando de banho (a linha de urgência do próprio dado) e sem a água dele: vale ir buscá-la na banca ou no poço, como quem tem casa vai ao chuveiro.</summary>
     internal static bool LacksWashWater(WorldState world, Npc npc)
     {
-        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { IsHomeless: true } onStreet) return false;
+        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { LostHome: true } onStreet) return false;
         if (Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         foreach (var def in needs.Needs)

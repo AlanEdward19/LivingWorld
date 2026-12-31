@@ -35,14 +35,15 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Comprar e vender", "junto à banca de uma oficina: E e o número da opção"],
 	["Trabalhar", "no posto do seu emprego (oficina ou lavoura): segure E e escolha Trabalhar"],
 	["Beber e encher o cântaro", "colado na água (rio, lago, fonte): E"],
-	["Cortar lenha", "junto de uma árvore, fora da cidade: segure E e escolha Cortar lenha"],
+	["Cortar madeira", "junto de uma árvore, fora da cidade: segure E e escolha Cortar madeira"],
+	["Catar lenha", "no mesmo lugar: a lenha guardada na despensa mantém o fogo de casa aceso no frio"],
 	["Usar a mobília", "dentro da sua casa ou do seu posto, junto ao objeto: E"],
 	["Entrar, sair e subir", "na porta ou na escada do prédio: E"],
 	["Recolher espólio", "onde alguém deixou coisas no chão: E"],
 	["Furtar", "banca ou casa alheia: segure E e escolha Furtar (tem consequência)"],
 	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele (WASD ou Espaço param)"],
 	["Entrar na mente", "M (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
-	["Bater e se defender", "R (ou Shift+clique sem andar) bate; botão direito ou F bloqueia; Ctrl ou Alt esquiva"],
+	["Bater e se defender", "segure o botão direito (guarda) e clique na pessoa; na briga, só o clique; Ctrl ou Alt esquiva"],
 	["Tela na luta", "a interface se recolhe sozinha e volta depois; F2 mostra tudo (Opções > Geral desliga)"], # #929
 ]
 var spectator_grid: GridContainer
@@ -82,7 +83,7 @@ const SHORTCUTS: Array[Array] = [
 	["Som liga/desliga", "M"],
 	["Minimapa", "K"],
 	["Fechar janela ou ficha · menu de pausa", "Esc"],
-	["Viajar no tempo (mundo com linhas do tempo)", "F6"], # #695
+	["Diário das linhas do tempo (mundo que as tem)", "F6"], # #1167
 	["Console do mundo", "F8"],
 	["Esta ajuda", "F1"],
 	["Voltar ao menu principal", "F10"],
@@ -258,7 +259,7 @@ func refresh_speeds() -> void:
 ## #574: as teclas do jogador como estão nas Opções (as linhas fixas trazem as padrão: sem troca, o texto é o mesmo).
 func refresh_keys() -> void:
 	var spaced := " ".join(PackedStringArray([PlayPrefs.label("forward"), PlayPrefs.label("left"), PlayPrefs.label("back"), PlayPrefs.label("right")]))
-	var cells := {0: "%s · mexer o mouse (%s corre, %s pula)" % [spaced, PlayPrefs.label("run"), PlayPrefs.label("jump")],
+	var cells := {0: "%s · mexer o mouse (%s corre, duas vezes: supervelocidade; %s pula)" % [spaced, PlayPrefs.label("run"), PlayPrefs.label("jump")],
 		1: "%s (segure %s para a roda de ações)" % [PlayPrefs.label("interact"), PlayPrefs.label("interact")],
 		3: PlayPrefs.label("walls"), 4: "%s · + e −" % PlayPrefs.label("camera")}
 	for row in cells:
@@ -267,7 +268,6 @@ func refresh_keys() -> void:
 	for row in PLAYER_ACTIONS.size():
 		var text: String = key.sub(String(PLAYER_ACTIONS[row][1]), PlayPrefs.label("interact"), true)
 		text = text.replace("WASD ou Espaço", "%s ou %s" % [PlayPrefs.move_label(), PlayPrefs.label("jump")])
-		text = text.replace("R (ou Shift", "%s (ou Shift" % PlayPrefs.label("strike")).replace("ou F bloqueia", "ou %s bloqueia" % PlayPrefs.label("block"))
 		(actions_grid.get_child(row * 2 + 1) as Label).text = text
 
 

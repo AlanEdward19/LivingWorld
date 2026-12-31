@@ -264,6 +264,7 @@ public class BodyCareWhileHeldTests(ITestOutputHelper output)
     {
         var root = SandboxFixtures.Parse();
         root["Seed"] = 11;
+        SmallMaps.OldNeighborhood(root); // #468: no bairro em que a pia cabe na casa da Dona Lúcia (numa planta em cada cinco não cabe)
         root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [ {{PowerArena.Power("brasa", extra: Energy)}} ] }""");
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);

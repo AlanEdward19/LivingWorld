@@ -37,7 +37,7 @@ internal static class DomesticViolence
         }
         Weigh(CrimeSystem.FamilyHunger(world, npc, now) >= 0, rules.HungerStress, "fome");
         Weigh(CrimeSystem.IsPoor(world, npc), rules.PovertyStress, "miseria");
-        Weigh(npc.Employer is null && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult,
+        Weigh(!world.HasWork(npc) && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult,
             rules.UnemployedStress, "desemprego");
         motive = cause;
         double jealousy = rules.JealousyGain * Math.Clamp((npc.Union?.Grievance ?? 0) / 100.0, 0, 1);

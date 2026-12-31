@@ -48,14 +48,14 @@ public sealed class NatalitySystem : ISimulationSystem
         {
             var mother = alive[i];
             if (mother.Sex != Sex.Female || mother.PregnantUntil is not null) continue;
-            if (mother.ControllerId is not null) continue; // #923: ter um filho é de quem conduz (no casamento, a escolha é a #955)
+            if (mother.ControllerId is not null && !LivingWorld.Simulation.Players.LifeOfferActs.TriesForChild(world, mother, FindLivingSpouse(world, mother))) continue; // #923, #955: ter um filho é de quem conduz
             if (mother.Reproduction is { } history && history.InfecundUntilTick > now) continue;
 
             // AD-139: casada concebe pelo ciclo (sexo regular); quem não é casada, só no mês em que houve sexo
             var spouse = FindLivingSpouse(world, mother);
             double sexChance = 1.0;
             var partner = spouse ?? (intimacy.Enabled ? NonMaritalPartner(world, mother, intimacy, now, out sexChance) : null);
-            if (partner is null or { ControllerId: not null }) continue; // #923: o pai conduzido também
+            if (partner is null || (partner.ControllerId is not null && !LivingWorld.Simulation.Players.LifeOfferActs.TriesForChild(world, partner, spouse is null ? null : mother))) continue; // #923: o pai conduzido também
 
             // Mesmo teto de população viva usado por split-on-death (fase 16.4).
             if (populationRules.RemainingAliveSlots(alive.Count) <= 0) return;
@@ -76,6 +76,7 @@ public sealed class NatalitySystem : ISimulationSystem
                     * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, partner)
                     * PowerGeneticsMechanic.FertilityMultiplier(world, mother) * PowerGeneticsMechanic.FertilityMultiplier(world, partner)
                     * (1 - ContraceptiveProtection(world, mother));
+            if (chance > 0 && world.LineageRules is not null) chance *= Lineages.LineageGenes.FertilityMultiplier(world, mother, partner); // #61
             // AD-145: o casal sem trabalho e sem despensa adia o primeiro filho, no tanto em que é prudente
             if (chance > 0 && spouse is not null && (mother.Reproduction?.Parity ?? 0) == 0)
             {
@@ -152,6 +153,7 @@ public sealed class NatalitySystem : ISimulationSystem
         if (chance > 0 && fertility.Endocrine.Enabled)
             chance *= (Endocrine.IsPubertal(world, mother, now) && Endocrine.IsPubertal(world, father, now) ? 1.0 : 0.0)
                 * Genome.FertilityMultiplier(world, mother) * Genome.FertilityMultiplier(world, father);
+        if (chance > 0) chance *= Lineages.LineageGenes.FertilityMultiplier(world, mother, father); // #61
         if (chance <= 0 || rng.NextDouble() >= chance) return false;
         if (mother.Household is not { } householdId || world.FindHousehold(householdId) is not { } household) return false;
         Conceive(world, ctx, mother, father, household, motherAge, rng, now, outOfUnion: false);
@@ -188,7 +190,7 @@ public sealed class NatalitySystem : ISimulationSystem
     }
 
     /// <summary>Proteção da contracepção (AD-139): só se a cidade dela adotou uma tecnologia da categoria do cenário (alguém
-    /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer. Sem tecnologia: 0, sem custo.</summary>
+    /// a inventou), ela é usuária (sorteio fixo contra a norma) e já tem os filhos que quer ou ainda adia o primeiro. Sem tecnologia: 0, sem custo.</summary>
     public static double ContraceptiveProtection(WorldState world, Npc woman)
     {
         // #177: com a química no mundo vale o que ela mesma usa e o efeito medido, nunca uma categoria de tecnologia
@@ -196,16 +198,26 @@ public sealed class NatalitySystem : ISimulationSystem
             return LivingWorld.Simulation.Invention.ChemistryInvention.Protection(world, chemistry, woman);
         if (world.Technologies.Count == 0) return 0;
         var rules = world.PopulationRules.Fertility.Contraception;
-        if ((woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
+        bool postpones = rules.PostponeUntilAgeYears is { } until && woman.AgeYears(world.CurrentDate) < until; // #183: adia o primeiro filho
+        if (!postpones && (woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
         double best = 0;
         foreach (var tech in world.Technologies)
         {
             if (tech.Category != rules.Category || !LivingWorld.Simulation.Cultures.CultureMechanic.Knows(world, tech, woman.Culture) || !tech.AdoptedBy.Contains(woman.City)) continue;
             double axes = tech.Vector.Axes.Length == 0 ? 0 : tech.Vector.Axes.Average();
-            best = Math.Max(best, Math.Clamp(axes / Math.Max(1, world.EmergenceRules.AxisMax), 0, 1) * rules.MaxEfficacy);
+            best = Math.Max(best, Math.Clamp(axes / Math.Max(1, rules.AxisMax), 0, 1) * rules.MaxEfficacy);
         }
         if (best <= 0) return 0;
-        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < rules.UseShare ? best : 0;
+        return world.Rng.DrawFor("contraception-user", woman.Id.Value) < UseShareOf(world, woman, rules) ? best : 0;
+    }
+
+    /// <summary>#163: a norma, puxada pelo que as mulheres próximas fazem (a disposição de cada uma, sem recursão). O puxão é na razão entre usar e não usar:
+    /// onde todas usam, ou nenhuma, ver as outras não muda nada.</summary>
+    private static double UseShareOf(WorldState world, Npc woman, LivingWorld.Domain.Population.Body.ContraceptionRules rules)
+    {
+        double pull = LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, woman,
+            other => other.Sex == Sex.Female && other.IsAlive && world.Rng.DrawFor("contraception-user", other.Id.Value) < rules.UseShare);
+        return rules.UseShare * pull / (1 - rules.UseShare + rules.UseShare * pull);
     }
 
     /// <summary>Sorteio fixo da mulher contra a fração estéril por idade: a mesma em toda chamada (inclui a menopausa).</summary>
@@ -383,6 +395,7 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Invention.ChemistryInvention.OnBirth(world, mother, father); // #177: um filho a mais do que a casa quer
         PostpartumMood(world, ctx, mother, now);
         LivingWorld.Simulation.Health.Lactation.RefreshHousehold(world, mother, now);
+        if (world.IsTakenAway(mother.Id)) LivingWorld.Simulation.Crime.CellNursling.Follow(world, mother, now); // #1258: nascido na cadeia, fica com ela desde já
     }
 
     /// <summary>Tristeza pós-parto (AD-139): parte das mães, pela queda hormonal do parto, fica abatida por meses; pesa como
@@ -414,11 +427,17 @@ public sealed class NatalitySystem : ISimulationSystem
         if (father is { IsAlive: true })
         {
             outcome = "abandono";
-            bool free = father.ControllerId is null && mother.ControllerId is null // #923: quem é conduzido não é casado à força pelo motor
-                && FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
+            bool free = FindLivingSpouse(world, father) is null && (father.Union?.CourtFromTick ?? 0) <= ctx.CurrentTick
                 && (father.CourtingWith is null || father.CourtingWith == mother.Id) && !Kinship.IsTaboo(world, mother, father);
             double accept = rules.ForcedMarriageShare * (0.5 + father.Personality.Loyalty / 100.0);
-            if (free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept)
+            bool asks = free && ctx.OneShot($"natality-shows-{mother.Id.Value}-{evt.Id}").NextDouble() < accept;
+            if (free && (father.ControllerId is not null || mother.ControllerId is not null)) // #923, #955: quem é conduzido não é casado à força: a família (ou ele, se quer) propõe
+            {
+                if (father.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskShotgun(world, father, mother);
+                else if (asks) LivingWorld.Simulation.Players.LifeOfferActs.AskShotgun(world, mother, father);
+                if (father.ControllerId is not null || asks) return; // o desfecho sai com a resposta
+            }
+            else if (asks)
             {
                 mother.EndCourtship();
                 father.EndCourtship();
@@ -429,11 +448,35 @@ public sealed class NatalitySystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.UnwedPregnancy, $"{mother.Id.Value}|{fatherId}|{outcome}", sourceSystem: SystemName);
     }
 
+    /// <summary>#955: a resposta ao casamento por gravidez; o desfecho entra na história como o dos outros.</summary>
+    internal static string? Settle(WorldState world, TickContext ctx, Npc driven, Npc other, bool yes)
+    {
+        var (mother, father) = driven.Sex == Sex.Female ? (driven, other) : (other, driven);
+        bool can = mother.IsAlive && father.IsAlive && FindLivingSpouse(world, mother) is null && FindLivingSpouse(world, father) is null && !Kinship.IsTaboo(world, mother, father);
+        if (yes && !can) return "um dos dois já não pode casar";
+        if (yes)
+        {
+            mother.EndCourtship();
+            father.EndCourtship();
+            MarriageSystem.Marry(world, ctx, mother, father);
+        }
+        ctx.LogEvent(WorldEventKind.UnwedPregnancy, $"{mother.Id.Value}|{father.Id.Value}|{(yes ? "casamento" : "abandono")}", sourceSystem: SystemName);
+        return null;
+    }
+
     /// <summary>O parto gasta reserva (hemorragia, anemia) na proporção do risco obstétrico; a fisiologia diária recupera.</summary>
     private static void ApplyDeliveryStrain(Npc mother, LivingWorld.Domain.Health.PhysiologyRules physiology, double risk)
     {
         if (!physiology.Enabled || physiology.DeliveryHealthLoss <= 0) return;
         mother.SetHealth(Math.Max(physiology.HealthFloor, mother.Health - (int)Math.Round(physiology.DeliveryHealthLoss * risk)));
+    }
+
+    /// <summary>#173: a vitalidade que o parentesco dos pais tira do filho (F = metade do coeficiente de Wright entre eles).</summary>
+    internal static double InbreedingDepression(WorldState world, Npc mother, Npc? father, double vitality)
+    {
+        if (world.FamilyRules.Kin is not { InbreedingVitalityLoss: > 0 } kin || father is null) return vitality;
+        double inbreeding = Kinship.Relatedness(world, mother, father, world.FamilyRules.Unions.KinshipDepth) / 2;
+        return inbreeding <= 0 ? vitality : Math.Max(0, vitality - kin.InbreedingVitalityLoss * inbreeding);
     }
 
     private static Npc Deliver(
@@ -446,8 +489,9 @@ public sealed class NatalitySystem : ISimulationSystem
 
         // a personalidade mistura a dos pais com sorteio próprio, no peso do cenário (personality-heredity)
         var personality = Personality.Inherit(
-            mother.Personality, father?.Personality ?? mother.Personality, ctx.StreamFor("personality", babyId.Value),
-            familyRules.PersonalityHeritability, identicalTwin is null ? null : ctx.StreamFor("personality", identicalTwin.Id.Value));
+            mother.Nature, father?.Nature ?? mother.Nature, ctx.StreamFor("personality", babyId.Value), // #150: herda-se o nascimento, não a vida
+            familyRules.PersonalityHeritability, identicalTwin is null ? null : ctx.StreamFor("personality", identicalTwin.Id.Value),
+            world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
         // #161: o gêmeo do mesmo óvulo repete os genes do irmão (estes, a doença, o poder e a estatura); o ambiente é próprio
         // aparência herdada dos pais; só com AppearanceRules (sem ele o stream nem é aberto: hash igual ao de antes)
         var appearance = identicalTwin is not null ? identicalTwin.Appearance : world.AppearanceRules is { } appearanceRules && mother.Appearance is { } motherLook
@@ -461,6 +505,7 @@ public sealed class NatalitySystem : ISimulationSystem
         double vitality = identicalTwin is not null ? identicalTwin.Vitality : HeredityService.InheritVitality(
             mother.Vitality, father?.Vitality ?? mother.Vitality, familyRules, genetics,
             ctx.StreamFor("vitality", babyId.Value));
+        if (identicalTwin is null) vitality = InbreedingDepression(world, mother, father, vitality); // a do gêmeo idêntico já vem com a perda
         double upbringing = HeredityService.DeriveUpbringingFromConceptionStock(conceptionStock, familyRules);
         var body = world.BodyRules;
         double height = BodyGeneration.RollHeight(ctx.StreamFor("height", babyId.Value), body);
@@ -475,6 +520,7 @@ public sealed class NatalitySystem : ISimulationSystem
             rateGene: rateGene, vitality: vitality, upbringing: upbringing,
             height: height, weight: weight, muscleMass: muscleMass, appearance: appearance);
         baby.SetGestationAtBirth(gestationDays);
+        Fatherhood.OnBirth(world, baby, mother, fatherId); // #173
         // AD-142: ganhos sinápticos herdados (só com o cérebro ligado; desligado o stream nem é aberto)
         if (world.BrainRules is { Enabled: true } brainRules)
             baby.SetBrain(LivingWorld.Simulation.Cognition.BrainMechanic.Inherit(
@@ -487,6 +533,7 @@ public sealed class NatalitySystem : ISimulationSystem
             identicalTwin.SetIdenticalTwin(baby.Id);
         }
         LivingWorld.Simulation.Cosmos.Strangers.OnBirth(world, babyId, mother, father); // #697: antes do corpo, que lê de onde vem a linhagem
+        Lineages.LineageGenes.OnBirth(world, baby, mother, father, identicalTwin); // #61: só com o bloco Lineages
         // AD-134: tamanho de recém-nascido (menor se prematuro) e estatura herdada dos dois pais
         LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeNewborn(world, baby, mother, father, identicalTwin);
 
@@ -504,6 +551,7 @@ public sealed class NatalitySystem : ISimulationSystem
             WorldEventKind.Birth,
             $"{baby.Id.Value}|{motherId.Value}|{fatherId.Value}|{household.Id.Value}",
             sourceSystem: "NatalitySystem");
+        LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Christening, mother, father, household, birthEventId, newborn: baby); // #149
         if (world.Extraordinary.Enabled) // AD-156: um alelo de cada pai por poder; o início vem na puberdade
             LivingWorld.Simulation.Extraordinary.Inheritance.PowerGeneticsMechanic.OnBirth(world, ctx, baby, mother, father, birthEventId, identicalTwin);
         NpcInstantiationMechanic.ApplyPendingReincarnation(world, ctx, baby);

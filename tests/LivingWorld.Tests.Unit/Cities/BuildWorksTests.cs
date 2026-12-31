@@ -28,7 +28,8 @@ public class BuildWorksTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 3, StreetRules? streets = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets });
+        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets },
+            economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null }); // #168: com a poupança do começo, quem está sem emprego não precisa do jornal da obra ("sem-necessidade")
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -122,6 +123,37 @@ public class BuildWorksTests
         double chosen = places.YearlyCost(world, new LivingWorld.Domain.Geography.CellCoord(work.X, work.Y));
         Assert.True(chosen <= places.YearlyCost(world, options[0].Origin) + 1e-6, "não pior que o lote de sempre");
         Assert.True(chosen <= options.Min(o => places.YearlyCost(world, o.Origin)) + 1e-6, "o melhor dos que ela podia ter");
+    }
+
+    /// <summary>#691: as famílias apertadas perguntam uma atrás da outra; o que a cidade não comporta fica sabido entre elas, e nenhuma resposta muda por isso.</summary>
+    [Fact]
+    public void What_the_city_has_no_room_for_is_remembered_and_no_answer_changes()
+    {
+        var (world, clock, _) = World();
+        clock.Run(world, 24);
+        var city = world.ActiveCities().First();
+        var bounds = LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, city,
+            LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
+        var barren = new HashSet<(CityId City, ulong Plan)>();
+        int full = 0, room = 0;
+        foreach (var home in world.Households.Where(h => !h.IsEmpty).Take(12))
+        {
+            var members = home.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();
+            var profile = LivingWorld.Simulation.Cities.Layout.LotProfiles.ForHousehold(world, city.Id, members);
+            var anchors = HomePlaces.Of(world, city.Id, members).Anchors(world);
+            var wanted = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), -1, profile);
+            foreach (var shape in new[] { wanted, new LivingWorld.Domain.Cities.Buildings.BuildingShape(60, 60, 1) }) // a que cabe, e a que não cabe em lugar nenhum
+                for (int level = 0; level <= 1; level++)
+                {
+                    List<(LivingWorld.Domain.Geography.CellCoord Origin, int Croft, int Orientation)> Ask(HashSet<(CityId City, ulong Plan)>? known) =>
+                        LivingWorld.Simulation.Cities.CityOccupancy.CandidateLots(world, city, bounds, new BuildingId(world.NextBuildingId), -1, 0, profile, level, 8, anchors, shape, known);
+                    var lots = Ask(null);
+                    Assert.Equal(lots, Ask(barren));
+                    if (lots.Count == 0) full++;
+                    else room++;
+                }
+        }
+        Assert.True(full > barren.Count && barren.Count > 0 && room > 0, $"{full} sem lote, {barren.Count} guardadas, {room} com lote");
     }
 
     /// <summary>Quem mora (de favor, apertado) só muda se a casa nova não custa em idas mais que o que vale ter casa própria; quem não
@@ -341,8 +373,13 @@ public class BuildWorksTests
         Assert.Equal("sem-mao", abandoned.Payload.Split('|')[5]);
     }
 
-    [Fact]
-    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it()
+    /// <summary>A oficina paga antes abre no nome do dono; o motor não o emprega se ele é conduzido, está preso ou depende de cuidado.</summary>
+    [Theory]
+    [InlineData("livre", true)]
+    [InlineData("conduzido", false)]
+    [InlineData("preso", false)]
+    [InlineData("dependente", false)]
+    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it(string owner, bool works)
     {
         var (world, _, sink) = World();
         var ctx = Ctx(world, sink);
@@ -359,12 +396,17 @@ public class BuildWorksTests
         work.Prices[4] = 10;
         work.Origin = "poupanca|500|500|0";
         Assert.Equal(shopsBefore, world.Workplaces.Count); // em obra: o negócio ainda não existe
+        if (owner == "conduzido") Assert.True(founder.Incarnate("jogador").IsSuccess);
+        if (owner == "preso") LivingWorld.Simulation.Crime.CourtCustody.Put(world, founder, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, founder.CurrentLocation, world.CurrentDate.TotalHours + 2000, world.CurrentDate.TotalHours);
+        if (owner == "dependente") world.HouseholdCareBook.EnsureElder(founder.Id.Value, 0).Dependent = true;
+        var jobBefore = founder.Employer;
         work.MaterialOnSite = work.MaterialNeeded - work.MaterialPlaced; // AD-195: o material já trazido
         BuildWorks.Progress(world, ctx, work, founder, 1_200, paid: 0, world.CurrentDate.TotalHours); // AD-194: as cargas e a parede
         Assert.Equal(shopsBefore + 1, world.Workplaces.Count);
         var shop = world.Workplaces[^1];
         Assert.Equal(founder.Id, shop.Owner);
-        Assert.Equal(shop.Id, founder.Employer);
+        Assert.Equal(works ? shop.Id : jobBefore, founder.Employer);
+        Assert.Equal(works ? 1 : 0, shop.Employees.Count);
         Assert.Equal(new BuildingId(work.Building), shop.Building);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.VentureFounded && e.Payload.StartsWith($"{shop.Id.Value}|", StringComparison.Ordinal));
     }
@@ -567,7 +609,13 @@ public class BuildWorksTests
     [InlineData(true)]
     public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one(bool alone)
     {
-        var (world, clock, _) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        var (world, clock, _) = World(streets: StreetRules.Default with
+        {
+            HouseHours = 60,
+            HouseGatherHours = 0,
+            HouseMaterialUnits = 0,
+            Shelter = new ShelterRules { Enabled = false }, // #831: aqui só a casa vazia; quem é acolhido por outra família está em Shelter831Tests
+        });
         bool Child(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child;
         var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
             && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));

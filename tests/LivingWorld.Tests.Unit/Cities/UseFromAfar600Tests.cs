@@ -142,7 +142,7 @@ public class UseFromAfar600Tests
             var uses = Enumerable.Range(0, world.ObjectCatalog!.FurnishingFor(home.BuildingTypeId).Count).Where(i => pieces[i].Spot is not null && world.ObjectCatalog.Find(pieces[i].Id)?.Uses is { Count: > 0 }).ToList();
             foreach (int up in uses.Where(i => pieces[i].Spot!.Value.Floor > 0))
             {
-                int down = uses.First(i => pieces[i].Id == "toilet" && pieces[i].Spot!.Value.Floor == 0);
+                int down = uses.First(i => pieces[i].Spot!.Value.Floor == 0); // qualquer uma do térreo: no lote estreito até o banheiro sobe
                 if (npc.Interior is not null) npc.ExitBuilding();
                 var entry = BuildingLayoutCache.Of(home).Layout.FloorLayouts[0].Cells[0].Cell;
                 npc.MoveTo(new CellCoord(home.Position!.Value.X + entry.X, home.Position.Value.Y + entry.Y), 0);

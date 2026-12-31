@@ -43,12 +43,19 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - O preso come da própria casa; se falta, da casa de um parente; se falta, a cidade compra na banca. Sem ninguém, sai sob palavra. Na carestia ele não entra no rol da cozinha do celeiro (#191); ao banido escondido, alguém da casa leva o prato.
 - Quem está preso, em asilo, escondido ou sequestrado não leva frete nem trabalha em obra, rua ou poço (`WorldState.IsHeld`). O portador
   preso antes de pegar a carga perde a encomenda, e outro vai.
+- Quem é pego no meio de um turno ou de uma ida (compras, médico, passeio, visita, carro) larga tudo ali (`Seizure`, #1264): o empregador paga
+  as horas feitas, a compra já paga vai à despensa e a casa deixa de esperar. Preso, não sai para nenhuma ida, e o dia de trabalho é falta.
 - A casa de todo preso: se quem ficou não tem um dia de comida nem salário, a cidade compra 14 dias (até onde o caixa dá). Criança
   sem outro adulto em casa vai para quem a acolha (`OrphanCareSystem`) e volta quando quem cuida dela sai (`CourtLedger.Wards`).
+- **Lactente** (`CellNursling`, #1258): vai com a mãe para a cela ou o asilo, mama nela e volta com ela quando é solta, banida ou morre, ou
+  quando desmama; se ela passa fome, ele come papa de quem a sustenta. Com `NurslingStaysHome: true` ele fica: outra lactante da casa ou
+  papa, e o leite da mãe seca no prazo de sempre (`LapseDays`). Quem é sequestrada vai sozinha. Ninguém amamenta de longe.
+  Quem nasce na cadeia fica com a mãe desde o parto. A cela conta como lugar fechado: a noite de geada não alcança o preso sem casa nem o
+  filho com ela (`CellNursling.UnderRoof`; o prédio próprio é da #124).
 - Fiança: o dobro do que pode vir a dever, paga pela casa ou por parente ao caixa e devolvida no julgamento; 5% fogem e a perdem.
 - Asilo: só onde o cenário diz qual local acolhe (`AsylumLocationTypeId`). Aos 40 dias, entrega-se ou jura não voltar.
 - **Fora da lei**: o banido com família na cidade pode voltar escondido (15% ao ano, uma vez), vive da comida da casa, pode ser
-  reconhecido, e a corte o perdoa ou bane de novo.
+  reconhecido, e a corte o perdoa ou bane de novo. Também quem fugiu da cela por uma passagem ([timelines-passages.md](timelines-passages.md)).
 
 ## O jogador diante da corte (`PlayerCustody`)
 Preso, a ordem que o tiraria dali é recusada com o motivo e o prazo, sem mudar o mundo; ele anda pela cela (3 × 3 células; no asilo e no
@@ -72,3 +79,6 @@ Custo: por caso, por preso e por revista mensal; sem preso, a decisão faz uma c
 ## Fontes (de memória; precisam de conferência)
 Asilo de 40 dias e abjuração do reino, fiança por fiadores, clamor público e cadeia curta à espera da corte: costume inglês dos
 séculos XIII–XIV. As taxas e chances são calibração, não medida histórica.
+
+Lida: crianças pequenas iam para a prisão com a mãe, nunca com o pai, sobretudo sem outro lugar para ficar, na Irlanda do século XIX
+([Farrell, Social History Blog](https://socialhistoryblog.com/?p=404)). Usar o mesmo costume na Idade Média é extrapolação.

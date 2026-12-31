@@ -181,7 +181,7 @@ public class VillageStreets659Tests
     [Fact]
     public void The_small_sandbox_still_has_a_lot_for_a_new_house()
     {
-        var root = SandboxFixtures.Parse();
+        var root = SmallMaps.OldNeighborhood(SandboxFixtures.Parse()); // #468: o sandbox de hoje tem 56 × 56; o chão apertado se declara
         root["Seed"] = 275UL;
         var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         Assert.Equal((24, 24, 2), (world.Map.Width, world.Map.Height, world.CityRules.EffectiveLayout().EffectiveRowGap()));
@@ -207,6 +207,7 @@ public class VillageStreets659Tests
                     var root = JsonNode.Parse(modern)!;
                     (root["Width"], root["Height"], root["Seed"]) = (size, size, seed);
                     root["CityLayout"] = new JsonObject { ["SquareMapShare"] = share };
+                    root.AsObject().Remove("Marriage"); // as 45 casas são da vila em que todo adulto já casou; com o costume (#192) o solteiro mora com os pais e pede menos casas
                     var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
                     homes += world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).Select(h => h.Dwelling!.Value).Distinct().Count();
                 }
@@ -233,7 +234,7 @@ public class VillageStreets659Tests
         {
             var root = JsonNode.Parse(payload)!;
             root["Seed"] = seed;
-            if (share is { } s) root["CityLayout"]!["SquareMapShare"] = s;
+            if (share is { } s) (root["CityLayout"] ??= new JsonObject())["SquareMapShare"] = s;
             var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
             return (StreetLayoutStats.LotLines(world), [.. world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells)]);
         }

@@ -4,6 +4,7 @@ extends RefCounted
 ## cama. Malhas e materiais são compartilhados entre todos os NPCs (chave por forma e cor); nenhuma peça projeta sombra.
 
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const Pose := preload("res://Scenes/body_pose.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 
 static var _meshes: Dictionary = {}
@@ -204,48 +205,55 @@ static func _tail(verts: PackedVector3Array, colors: PackedColorArray, at: Vecto
 		colors.append(color)
 
 
-## Ferramenta do ofício na mão (filho do braço direito, a mão fica em y = -0.34).
-static func tool(arm: Node3D, kind: String) -> Node3D:
+## Ferramenta do ofício: a pega na origem, o cabo em +Y até a cabeça dela, o gume em +Z (`npc_grips.gd` diz onde ela passa e quem a segura).
+static func tool(parent: Node3D, kind: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Tool"
-	arm.add_child(root)
+	parent.add_child(root)
 	var wood := Color("6b4a2b")
 	var iron := Color("7d838c")
+	var flat := Basis(Vector3.RIGHT, PI * 0.5)
 	match kind:
 		"hoe":
-			part(root, _box(Vector3(0.03, 0.62, 0.03)), wood, Vector3(0, -0.4, 0.06))
-			part(root, _box(Vector3(0.16, 0.03, 0.08)), iron, Vector3(0, -0.7, 0.1))
+			part(root, _cylinder(0.011, 0.013, 0.65, 8), wood, Vector3(0, 0.175, 0))
+			part(root, _merged("tool-hoe", [[_box(Vector3(0.13, 0.012, 0.11)), _at(Vector3(0, 0.492, 0.06))], [_cylinder(0.018, 0.018, 0.04, 8), _at(Vector3(0, 0.49, 0))]]), iron, Vector3.ZERO)
 		"axe":
-			part(root, _box(Vector3(0.035, 0.42, 0.035)), wood, Vector3(0, -0.4, 0.06))
-			part(root, _box(Vector3(0.04, 0.1, 0.13)), iron, Vector3(0, -0.58, 0.12))
+			part(root, _cylinder(0.012, 0.014, 0.50, 8), wood, Vector3(0, 0.10, 0))
+			part(root, _merged("tool-axe", [[_box(Vector3(0.026, 0.055, 0.06)), _at(Vector3(0, 0.32, 0.0))], [_box(Vector3(0.012, 0.085, 0.05)), _at(Vector3(0, 0.32, 0.05))],
+				[_box(Vector3(0.005, 0.105, 0.02)), _at(Vector3(0, 0.32, 0.082))]]), iron, Vector3.ZERO)
 		"pick":
-			part(root, _box(Vector3(0.035, 0.44, 0.035)), wood, Vector3(0, -0.4, 0.06))
-			part(root, _box(Vector3(0.26, 0.035, 0.035)), iron, Vector3(0, -0.6, 0.06))
+			part(root, _cylinder(0.012, 0.014, 0.54, 8), wood, Vector3(0, 0.12, 0))
+			part(root, _merged("tool-pick", [[_cylinder(0.004, 0.015, 0.15, 6), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 + 0.22), Vector3(0, 0.352, 0.075))],
+				[_cylinder(0.015, 0.006, 0.13, 6), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.22), Vector3(0, 0.354, -0.065))], [_box(Vector3(0.034, 0.05, 0.04)), _at(Vector3(0, 0.37, 0))]]), iron, Vector3.ZERO)
 		"rod":
-			part(root, _box(Vector3(0.02, 0.9, 0.02)), wood, Vector3(0, -0.55, 0.2), Vector3(0.5, 0, 0))
+			part(root, _cylinder(0.003, 0.011, 0.90, 7), wood, Vector3(0, 0.285, 0))
 		"peel":
-			part(root, _box(Vector3(0.03, 0.5, 0.03)), wood, Vector3(0, -0.45, 0.06))
-			part(root, _box(Vector3(0.16, 0.02, 0.16)), Color("a07a4a"), Vector3(0, -0.72, 0.06))
+			part(root, _cylinder(0.011, 0.012, 0.54, 8), wood, Vector3(0, 0.11, 0))
+			part(root, _box(Vector3(0.15, 0.17, 0.010)), Color("a07a4a"), Vector3(0, 0.455, 0))
 		"spear":
-			part(root, _box(Vector3(0.025, 1.0, 0.025)), wood, Vector3(0, -0.3, 0.06))
-			part(root, _cylinder(0.0, 0.03, 0.1, 6), iron, Vector3(0, 0.25, 0.06))
+			part(root, _cylinder(0.010, 0.011, 1.20, 8), wood, Vector3(0, 0.60, 0))
+			part(root, _merged("tool-spear", [[_cylinder(0.0, 0.022, 0.10, 6), _at(Vector3(0, 1.27, 0))], [_cylinder(0.022, 0.010, 0.025, 6), _at(Vector3(0, 1.208, 0))]]), iron, Vector3.ZERO)
 		"staff":
-			part(root, _box(Vector3(0.03, 0.95, 0.03)), wood, Vector3(0, -0.3, 0.06))
-		"scale":
-			part(root, _box(Vector3(0.22, 0.015, 0.015)), Color("b8963a"), Vector3(0, -0.4, 0.1))
-			for side in [-1, 1]:
-				part(root, _cylinder(0.05, 0.05, 0.015, 8), Color("b8963a"), Vector3(side * 0.1, -0.46, 0.1))
-		"needle":
-			part(root, _box(Vector3(0.1, 0.1, 0.1)), Color("c8b8a0"), Vector3(0, -0.4, 0.08))
+			part(root, _cylinder(0.014, 0.011, 1.08, 8), wood, Vector3(0, 0.54, 0))
+		"scale": # segura pelo cabo curto; o braço da balança e os pratos pendem
+			var brass := Color("b8963a")
+			part(root, _cylinder(0.006, 0.006, 0.07, 6), wood, Vector3.ZERO)
+			part(root, _merged("tool-scale", [[_cylinder(0.003, 0.003, 0.07, 5), Transform3D(flat, Vector3(0, 0, 0.035))],
+				[_box(Vector3(0.22, 0.008, 0.008)), _at(Vector3(0, 0, 0.07))], [_cylinder(0.0015, 0.0015, 0.08, 4), Transform3D(flat, Vector3(0.1, 0, 0.11))],
+				[_cylinder(0.0015, 0.0015, 0.08, 4), Transform3D(flat, Vector3(-0.1, 0, 0.11))], [_cylinder(0.04, 0.03, 0.012, 10), Transform3D(flat, Vector3(0.1, 0, 0.15))],
+				[_cylinder(0.04, 0.03, 0.012, 10), Transform3D(flat, Vector3(-0.1, 0, 0.15))]]), brass, Vector3.ZERO)
+		"needle": # a agulha numa mão e o pano na outra
+			part(root, _cylinder(0.001, 0.002, 0.09, 5), iron, Vector3(0, 0.0, 0))
+			part(root, _box(Vector3(0.10, 0.09, 0.006)), Color("c8b8a0"), Vector3(0, -0.075, 0.0))
 		_: # martelo
-			part(root, _box(Vector3(0.035, 0.34, 0.035)), wood, Vector3(0, -0.36, 0.08))
-			part(root, _box(Vector3(0.14, 0.07, 0.07)), iron, Vector3(0, -0.52, 0.08))
+			part(root, _cylinder(0.010, 0.012, 0.25, 8), wood, Vector3(0, 0.075, 0))
+			part(root, _box(Vector3(0.045, 0.05, 0.10)), iron, Vector3(0, 0.205, 0.01))
 	return root
 
 
 ## Barriga de gravidez (filho do tronco do corpo); a escala acompanha a fração da gestação.
 static func belly(body: Node3D, cloth: Color) -> MeshInstance3D:
-	var node := part(body, _sphere(0.14), cloth, Vector3(0, 0.56, 0.11))
+	var node := part(body, _sphere(0.14), cloth, Vector3(0, Pose.fit_y(0.56), 0.11))
 	node.name = "Belly"
 	return node
 

@@ -143,10 +143,9 @@ public static class FurnitureWear
             world.FoodChanged();
         }
 
-        for (int i = 0; i < pieces.Count; i++) // #428: o tempo ligado gasta (a lâmpada acesa, a geladeira gelando), uma hora por hora cheia
+        foreach (var (i, runner) in PieceIndex.Of(pieces, catalog).Runners(rules)) // #428: o tempo ligado gasta (a lâmpada acesa, a geladeira gelando), uma hora por hora cheia
         {
-            if (pieces[i].Spot is null || rules.Item(pieces[i].Id) is not { Run: { } run } runner) continue;
-            if (run == WearItem.Lit ? world.LightIsOn(dwelling.Value, i) : FoodSpoilage.Running(world, household, house, runner.Object))
+            if (runner.Run == WearItem.Lit ? world.LightIsOn(dwelling.Value, i) : FoodSpoilage.Running(world, household, house, runner.Object))
                 Accrue(world, rules, household, house, home, i, runner, catalog, 1, nowMs);
         }
 

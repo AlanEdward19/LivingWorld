@@ -146,7 +146,7 @@ func start(id: int, name: String) -> void:
 		return
 	var decision := String(response.body.get("decision", ""))
 	if decision != "Accepted" or response.body.get("sessionId") == null:
-		warning.emit(BodyBusy.talk_refusal(decision, name))
+		warning.emit(BodyBusy.talk_refusal(decision, name, String(response.body.get("why", ""))))
 		return
 	await _open(id, name, int(response.body.sessionId))
 

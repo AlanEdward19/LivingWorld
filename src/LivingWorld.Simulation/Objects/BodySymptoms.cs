@@ -69,8 +69,8 @@ public static class BodySymptoms
         if (npc.ExtraNeeds is null || RulesOf(world) is not { } rules) return null;
         foreach (var def in rules.Defs)
             if (def.Refuse is { } refuse && refuse.TryGetValue(need, out var above) && Intensity(world, rules, npc, def.Id, ms) is var felt && felt >= above)
-                return !world.FineTime && felt < 2 * above && CriticalNeeds.RulesOf(world) is { } critical && critical.Below.TryGetValue(need, out double line) && HomeLife.Value(world, npc, need, ms) < line
-                    ? null : def; // #1147: de hora em hora, a necessidade crítica vence o enjoo moderado: entre uma onda e outra desce um pouco, e a hora cheia não vê esse intervalo. O forte, o dobro da linha do dado, ainda recusa tudo
+                return !world.FineTime && felt < 2 * above && CriticalNeeds.RulesOf(world) is { } critical && (def.Yields is { } yields && yields.TryGetValue(need, out double line) || critical.Below.TryGetValue(need, out line)) && HomeLife.Value(world, npc, need, ms) < line
+                    ? null : def; // #1147: de hora em hora, a necessidade abaixo da linha do dado (yields; sem ele, a crítica) vence o enjoo moderado: entre uma onda e outra desce um pouco, e a hora cheia não vê esse intervalo. O forte, o dobro da linha do dado, ainda recusa tudo
         return null;
     }
 

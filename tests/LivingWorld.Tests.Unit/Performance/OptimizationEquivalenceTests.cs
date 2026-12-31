@@ -18,6 +18,7 @@ using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Performance;
 
@@ -46,9 +47,17 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "086d9762700b21d22fdc3b607462b1193bac166152dbae07a8a3c0ca0a7ef280", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9")]
+    // #1338 (#189, #167, #210, #674, #684): canônico e volátil regravados de propósito: a vila padrão ganha lenha, roupa de inverno, caça, celeiro que decide, fogo e quintal
+    // cercado; sem as regras os hashes são os de antes (o teste das regras da Economia, logo abaixo, desliga todas)
+    [InlineData(1UL, "ddbadf1888ca7de37a3374d7a4eb052726bfe78523ed54758332247b2dad9ca4", "3d5d21d46d590cd8d802bc3765b518dc9361df1b603ceb0b48b589adec823207")]
+    // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
+    // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
+    // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
+    // #175: canônico e volátil regravados de propósito: as regras da tecnologia por cidade saíram do estado e entraram as de calçar (`PavingRules`); a vida da vila é a mesma
+    // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
+    // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b")]
+    [InlineData(2UL, "3aa66d32b195cc6bf5feb75686a524c3f3e593f33cc57e218fe50741bff0e9b3", "e7c2a8fccaf69b3cedcffabc45fcc2b680c2b0d132bbd802dc9548b4aeefb297")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -56,6 +65,46 @@ public class OptimizationEquivalenceTests
 
         Assert.Equal(canonical, actualCanonical);
         Assert.Equal(volatileHash, actualVolatile);
+    }
+
+    /// <summary>A economia padrão sem a #903, a #168, a #170 e a #171.</summary>
+    private static readonly LivingWorld.Domain.Economy.EconomyRules BeforeTheEconomySlice = ScenarioRunner.DefaultEconomyRules with
+    {
+        Credit = LivingWorld.Domain.Economy.CreditRules.Default,
+        Circulation = null,
+        InitialCoin = null,
+        Reactive = null,
+        Tenure = null,
+    };
+
+    /// <summary>#903, #168, #170 e #171 desligadas: a vila é a que a <c>main</c> tinha antes delas, byte a byte (os hashes são os dela).</summary>
+    [Theory]
+    [InlineData("733f9ab01c245dea6ef35385ff3b0719d6228a1e191ce1fe26343b0c63cc98f6", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9", 1UL)]
+    [InlineData("45b1c028e81cf2a6486f3a7588b4c0fce09e4fd7313c328dbf96dc761f55365f", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
+    public void Without_the_economy_slice_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed) =>
+        AssertNinetyDays(BeforeTheEconomySlice, canonical, volatileHash, seed);
+
+    /// <summary>#172: sem ela também (<c>DayLabour = null</c>), a vila é a de antes do trabalho por dia, byte a byte.</summary>
+    [Theory]
+    [InlineData("086d9762700b21d22fdc3b607462b1193bac166152dbae07a8a3c0ca0a7ef280", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9", 1UL)]
+    [InlineData("77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
+    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed) =>
+        AssertNinetyDays(BeforeTheEconomySlice with { DayLabour = null }, canonical, volatileHash, seed);
+
+    private static void AssertNinetyDays(LivingWorld.Domain.Economy.EconomyRules economy, string canonical, string volatileHash, ulong seed)
+    {
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
+            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
+            climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
+            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
+        clock.Run(world, 90 * 24);
+        LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);
+
+        Assert.Equal(canonical, OldSaves.HashWithOldTechnology(ScenarioRunner.WithoutOpenYards(world)));
+        Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
     }
 
     // --- Hash de stream sem alocação ---

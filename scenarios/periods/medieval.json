@@ -1,11 +1,20 @@
 {
-  "Players": { "Possession": { "Knowledge": {} } },
-  "Width": 10,
-  "Height": 10,
-  "_cityLayoutComment": "#214: mapa autorado de 10x10 (15 m) na planta e na rua de antes; o mundo gerado usa os metros reais",
-  "CityLayout": { "Sizes": null, "StreetWidthCells": 1, "SquareRadiusCells": 1, "MaxStreetCells": 40, "LaneSpacingCells": 13, "FarmerCroftCells": 2, "ArtisanCroftCells": 1 },
+  "Players": { "Possession": { "Knowledge": {}, "Rite": { "Profession": 4, "Skill": 9, "SeekBelief": 0.9 } } },
+  "CultureValues": {
+    "Axes": [{ "Id": "crenca" }],
+    "Cultures": [{ "Culture": 1, "Values": { "crenca": 60 } }],
+    "Effects": [{ "Target": "belief.possession", "Axis": "crenca", "Weight": 1 }],
+    "Experiences": [],
+    "TemperamentShift": 0,
+    "PersonalSpread": 20,
+    "SplitDistance": 100
+  },
+  "Width": 120,
+  "Height": 120,
+  "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
   "Seed": 1,
-  "RegionSize": 5,
+  "Fire": { "Enabled": true },
+  "RegionSize": 20,
   "TerrainIds": [
     1,
     2,
@@ -16,8 +25,8 @@
   ],
   "ResourceIds": [],
   "CostWeights": {
-    "Base": 1.0,
-    "AltitudeWeight": 0.5,
+    "Base": 0.0002976190476190476,
+    "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": {
       "1": 1.0,
       "2": 1.5,
@@ -27,21 +36,23 @@
   "Settlements": [
     {
       "Name": "vila",
-      "X": 5,
-      "Y": 5
+      "X": 60,
+      "Y": 60
     }
   ],
+  "Marriage": { "Common": { "UsualAgeWomen": 25, "UsualAgeMen": 27 } },
   "InitialPopulation": 100,
   "Culture": 1,
-  "VillageX": 5,
-  "VillageY": 5,
+  "VillageX": 60,
+  "VillageY": 60,
   "CultureIds": [
     1
   ],
   "ProfessionIds": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "LocationTypeIds": [],
   "MaxLongevityYears": 90,
@@ -157,6 +168,12 @@
       {
         "ProfessionId": 1,
         "Weight": 1.2
+      },
+      {
+        "ProfessionId": 4,
+        "Weight": 0.1,
+        "Name": "Curandeiro",
+        "NameFemale": "Curandeira"
       }
     ],
     "TransformationRules": [

@@ -30,12 +30,12 @@ public static class PostpartumCare
         if (sadness <= 0 || !IsLowAfterBirth(world, mother, baby.BirthDate.TotalHours)) return 0;
         double missing = rules.PostpartumCareWithdrawal * Math.Min(1, sadness);
 
-        if (world.FindHousehold(home) is not { } household) return missing;
+        if (world.FindHousehold(home) is not { } household || LivingWorld.Simulation.Crime.CellNursling.CellOf(world, baby, tick) is not null) return missing; // #1258: na cela ninguém cobre
         bool covered = false;
         foreach (var id in household.Members)
         {
             if (id == mother.Id || id == baby.Id || world.FindNpc(id) is not { IsAlive: true } other || other.City != baby.City
-                || world.IsHeld(id)) continue; // #165: quem está preso não está em casa para dar o peito nem para cobrir
+                || world.IsTakenAway(id)) continue; // #165: quem está preso não está em casa para dar o peito nem para cobrir (o escondido está)
             if (Lactation.CanNurse(world, other, tick)) return 0;
             covered |= world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
                 && !SickBehavior.IsBedridden(world, other.Id)

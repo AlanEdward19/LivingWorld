@@ -14,7 +14,8 @@ namespace LivingWorld.Api.Conversation;
 
 public sealed record ConversationStartRequest(long NpcId);
 
-public sealed record ConversationStartResponse(string Decision, long? SessionId);
+public sealed record ConversationStartResponse(string Decision, long? SessionId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Why = null);
 
 /// <summary>#707: <c>PlayerId</c> diz de quem é o corpo que fala, no modo local; com sessão, o token já diz. Sem nenhum, a fala é de ninguém.</summary>
 public sealed record ConversationSendRequest(long SessionId, string Message, string? PlayerId = null);
@@ -51,16 +52,18 @@ public static class ConversationEndpoints
         object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null, PlayerCommandGateway? players = null,
         PlayerSessionTokens? tokens = null, PlayerAuthPolicy? policy = null)
     {
-        app.MapPost("/conversations/start", (ConversationStartRequest request) =>
+        app.MapPost("/conversations/start", (HttpContext http, ConversationStartRequest request) =>
         {
             var world = host.Current;
             var npc = FindNpc(world, request.NpcId);
             if (npc is null) return Results.NotFound();
 
+            // #1295: quem pede é o jogador da sessão; a recusa hostil tem motivo e ele vai à tela
+            string? why = tokens?.PlayerOf(PlayerEndpoints.BearerOf(http)) is { } player ? players?.HostilityOf(player, npc.Id.Value) : null;
             var ctx = NewRequestScopedTickContext(world);
-            var (decision, session) = sessions.StartConversation(npc, NeedsRules, ConversationLlmRules, relationshipToInitiator: null, ctx, ExpireAfterTicks);
+            var (decision, session) = sessions.StartConversation(npc, NeedsRules, ConversationLlmRules, why, ctx, ExpireAfterTicks);
 
-            return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId));
+            return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId, decision == ConversationStartDecision.RejectedHostile ? why : null));
         });
 
         app.MapPost("/conversations/send", async (HttpContext http, ConversationSendRequest request) =>

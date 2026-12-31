@@ -78,9 +78,21 @@ public static class CareerWork
         long fallback = def.CommuteMin * 60_000L;
         if (world.FindBuilding(dwelling) is not { } home || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
             || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
-        if (HomeFreight.Path(world, npc, from.Doorstep, to.Doorstep) is not { } path) return fallback;
-        double seconds = Math.Max(1, path.Count) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
+        if (StepsBetween(world, npc, from.Doorstep, to.Doorstep) is not (>= 0 and var steps)) return fallback;
+        double seconds = Math.Max(1, steps) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
         return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
+    }
+
+    /// <summary>#468 (custo): os passos da rota de uma soleira a outra (<see cref="HomeFreight.Path"/>), ou -1 sem caminho. A busca varre o bairro inteiro, e cada empregado a refazia todo dia: com os
+    /// mesmos prédios de pé (a foto <see cref="WorldState.GroundCover"/>) a resposta é a mesma, seja quem for que anda. Com mina no mundo o poço e o monte crescem fora da foto: ali a busca é refeita.</summary>
+    internal static int StepsBetween(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, from); // a foto dos prédios de agora
+        var known = world.Mines is null ? world.GroundCover?.Steps : null;
+        if (known is not null && known.TryGetValue((from, to), out int steps)) return steps;
+        steps = HomeFreight.Path(world, npc, from, to, cars: false)?.Count ?? -1; // #1361: o carro parado vai e volta sem a foto mudar: a conta guardada não o lê
+        known?.TryAdd((from, to), steps);
+        return steps;
     }
 
     /// <summary>#278: guarda no emprego o tempo de ida de hoje se a casa, o empregador ou o dia mudaram desde a última conta. Verdadeiro se renovou (o livro mudou).</summary>
@@ -104,10 +116,10 @@ public static class CareerWork
     public static int LeaveHour(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
         (int)Math.Max(0, Math.Floor(LeaveOffsetMs(world, npc, def, level, employerId) / (double)WorldMillis.PerHour));
 
-    /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>, a pé: ninguém tem carro) menos a folga do dado
+    /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>; #296: longe e com o carro da casa livre, a ida de carro) menos a folga do dado
     /// (<see cref="CareerRules.CommuteMarginMin"/>). No mundo de minuto a saída é neste minuto (evento agendado); no de hora em hora, na hora cheia de antes (como sempre foi).</summary>
     public static long LeaveOffsetMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
-        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - CommuteMsOf(world, npc, def, employerId) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - DailyCar.CommuteMs(world, npc, HighSpeed.OnFootMs(world, npc, CommuteMsOf(world, npc, def, employerId))) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
 
     /// <summary>#263: o instante de sair para o turno do dia <paramref name="day"/>: no minuto (<see cref="LeaveOffsetMs"/>) quando o mundo anda de minuto; senão na hora cheia da janela.</summary>
     public static long LeaveMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId, long day) =>
@@ -213,7 +225,7 @@ public static class CareerWork
             npc.Hire(employer.Id);
         }
 
-        var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value };
+        var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value, HiredMs = catalog.Rules.CashReserveDays > 0 ? world.CurrentDate.TotalMilliseconds : null };
         ledger.AddJob(job);
         RefreshCommute(world, npc, job, def);
         OpenAccounts(world, ledger, catalog, npc, nowMs);
@@ -226,7 +238,7 @@ public static class CareerWork
 
     private static void OpenAccounts(WorldState world, CareerLedger ledger, CareerCatalog catalog, Npc npc, long nowMs)
     {
-        if (npc.Household is not { } household || world.FindHousehold(household) is { IsHomeless: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
+        if (npc.Household is not { } household || world.FindHousehold(household) is { LostHome: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
         long day = DayOf(world, nowMs);
         bool tenant = ledger.TenancyOf(household.Value) is not null;
         foreach (var bill in catalog.Bills)
@@ -272,6 +284,8 @@ public static class CareerWork
         if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { } job || Resolve(catalog, job) is not { } r) return "sem emprego";
         if (job.ReturnMs > 0) return "já está no trabalho";
         if (Fainting.Down(npc)) return "sem sentidos"; // #320; #593: sem gênero
+        if (Crime.Seizure.Holds(world, npc)) return Held(npc); // #1264
+        if (PossessionTreatment.Busy(npc)) return "está num ritual"; // #208
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null) return "foi à loja ou ao médico"; // #321
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day)) return "hoje não é dia de trabalho";
@@ -316,7 +330,9 @@ public static class CareerWork
         if (def.OnSite) return GoOnSite(world, npc); // #285: o posto é no bairro: o corpo vai a pé, não some
         long day = DayOf(world, nowMs);
         var (start, end) = Shift(world, level, day);
-        long commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, CommuteMsOf(world, npc, def, job.Employer), end, nowMs); // #304: no veículo que a casa tem, ou a pé
+        long foot = CommuteMsOf(world, npc, def, job.Employer), walk = HighSpeed.OnFootMs(world, npc, foot), commute = DailyCar.CommuteMs(world, npc, walk); // #1397: quem corre por poder corre ao turno
+        bool drives = commute < walk; // #296: longe, com o carro da casa
+        if (!drives) commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, walk, end, nowMs); // #304: sem o carro, no veículo que a casa tem, ou a pé
         long arrive = Math.Max(start, nowMs + commute);
         long late = arrive - start;
         double lateFraction = Math.Clamp(late / (double)(end - start), 0, 1);
@@ -347,6 +363,8 @@ public static class CareerWork
         if (npc.Household is { } hh && world.FindHousehold(hh)?.Dwelling is { } dw && world.FindBuilding(dw) is { } house) Noise.AtDoor(world, ctx, house, npc.Id.Value, Noise.EventDoor, nowMs); // #283: a porta da frente
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
+        if (drives) DailyCar.Depart(world, ctx, npc, world.FindWorkplace(new WorkplaceId(job.Employer)), commute, job.ReturnMs, nowMs);
+        else if (commute == walk) HighSpeed.PayOnFoot(world, ctx, npc, foot, walk);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.TitleFor(npc.Sex)}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
         world.CareersChanged();
@@ -371,7 +389,7 @@ public static class CareerWork
     /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
     private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
     {
-        if (Fainting.Holds(npc)) return; // #320: caído, ou acudindo quem caiu
+        if (Fainting.Holds(npc) || PossessionTreatment.Busy(npc)) return; // #320: caído, ou acudindo quem caiu; #208: num ritual
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
         if (npc.ExtraNeeds is not null && (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || CriticalNeeds.InCare(world, npc, nowMs))) return; // #368: nem desmancha o cuidado já começado
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
@@ -501,6 +519,7 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.TitleFor(npc.Sex)}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, job, nowMs);
         HomeHaulTrip.AfterShift(world, ctx, npc, employer, nowMs); // #422: quem trabalha na loja de móveis leva a peça pequena da casa na volta
         world.CareersChanged();
     }
@@ -653,10 +672,40 @@ public static class CareerWork
         EnterHome(world, ctx, npc);
 
         long net = Pay(world, ctx, npc, job, gross, nowMs);
-        Notify(world, ledger, catalog, nowMs, npc, "returned", $"Voltou do trabalho. Desempenho do dia: {score}%.", 0, null);
+        Notify(world, ledger, catalog, nowMs, npc, "returned", $"{(world.IsHeld(npc.Id) ? "O turno acabou no meio" : "Voltou do trabalho")}. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, job, nowMs);
         world.CareersChanged();
+    }
+
+    private static string Held(Npc npc) => Agreed(npc, "preso", "presa");
+
+    /// <summary>#1264: a pessoa foi pega no meio do turno, do chamado ou da candidatura: acabam ali. O empregador paga as horas feitas, e o desempenho do dia é a parte do turno que ela fez; o chamado
+    /// que não terminou ninguém paga. O turno no bairro (<see cref="TickOnSite"/>) já só conta a hora com o corpo no posto.</summary>
+    internal static void CutAway(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Careers is not { } ledger) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (ledger.SearchOf(npc.Id.Value) is { Out: true } search) CancelTrip(world, search);
+        if (ledger.JobOf(npc.Id.Value) is not { } job) return;
+        if (job.CallBackMs > 0)
+        {
+            job.CallBackMs = job.CallLabor = 0;
+            world.CareersChanged();
+        }
+
+        if (job.ReturnMs <= 0) return;
+        if (nowMs < job.WorkEndMs)
+        {
+            double span = Math.Max(1, job.WorkEndMs - job.ArriveMs);
+            job.ArriveMs = Math.Min(job.ArriveMs, nowMs);
+            job.WorkEndMs = nowMs;
+            job.PendingScore = (int)Math.Round(job.PendingScore * Math.Clamp((nowMs - job.ArriveMs) / span, 0, 1));
+        }
+
+        job.ReturnMs = nowMs;
+        Return(world, ctx, npc, nowMs);
     }
 
     /// <summary>#322: passou mal no turno fora do mapa (vomitou): larga o trabalho agora e volta para casa. O empregador paga só as horas feitas (a volta usa o fim do trabalho de agora); quem ainda
@@ -670,6 +719,7 @@ public static class CareerWork
         job.WorkEndMs = nowMs;
         job.ReturnMs = nowMs + Math.Max(60_000L, commute);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}"); // o evento da volta antiga não bate mais com o livro e sai sem efeito
+        DailyCar.Reschedule(world, ctx, npc, job.ReturnMs);
         world.CareersChanged();
         return true;
     }
@@ -702,6 +752,8 @@ public static class CareerWork
     /// na célula logo depois da porta; quem ninguém conduz entra no prédio. Casa sem posição ou sem planta deixa o corpo onde estava.</summary>
     internal static void EnterHome(WorldState world, TickContext ctx, Npc npc)
     {
+        if (Crime.Seizure.Holds(world, npc)) return; // #1264: preso ou sequestrado, ninguém o põe em casa
+        if (DailyCar.LeftElsewhere(world, ctx, npc)) return; // #296: veio com o carro da casa que deixou
         if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { Position: { } origin } home
             || PlayerGround.DoorOf(home) is not { } door) return;
         var inner = new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y));
@@ -710,7 +762,8 @@ public static class CareerWork
         npc.MoveTo(cell, ctx.CurrentTick); // também quem ninguém conduz: entrar no prédio sem sair da soleira do empregador deixava o corpo "em casa" na célula do emprego, e a próxima passada o punha na rua (playtest 14)
         if (npc.ControllerId is null) Cities.InteriorEntry.TryEnter(world, npc, home.Id, new FloorLevel(0), new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
         Noise.AtDoor(world, ctx, home, npc.Id.Value, Noise.EventDoor, world.CurrentDate.TotalMilliseconds); // #283: quem chega do turno (o vigia às seis da manhã) abre a porta da casa onde alguém dorme
-        Wardrobe.CameHome(world, npc); // #316: chegou na chuva: a roupa molhada pede troca
+        Wardrobe.CameHome(world, npc); // #316: chegou na chuva: a roupa molhada pede troca (#296: de carro, não)
+        DailyCar.End(world, ctx, npc);
     }
 
     /// <summary>#267: quem assume o corpo depois da hora do aviso também o recebe: com a janela do turno aberta e sem o aviso desta janela no livro, avisa agora.</summary>
@@ -761,6 +814,7 @@ public static class CareerWork
         var ledger = world.Careers!;
         var catalog = CatalogOf(world)!;
         if (gross <= 0 || world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } employer) return 0;
+        ServiceIncome.Bill(world, ctx, catalog, job, employer, gross); // #694: a hora cumprida vira nota para o freguês de fora
         long pay = Math.Min(gross, employer.Treasury.Amount);
         if (pay < gross)
         {
@@ -823,6 +877,58 @@ public static class CareerWork
         Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o empregador não tem caixa para o salário ({job.Unpaid} turnos pagos a menos).", nowMs, "laid-off");
     }
 
+    /// <summary>#694: a folha de uma semana do empregador, pelo salário, as horas e os dias do nível de cada um.</summary>
+    private static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
+    {
+        long sum = 0;
+        foreach (var job in ledger.Jobs)
+            if (job.Employer == employer && Resolve(catalog, job) is { } r) sum += WeeklyWage(r.Level);
+        return sum;
+    }
+
+    /// <summary>#694: o posto com encomenda de fora traz a moeda do próprio salário (o preço da peça cobre as horas): abre com o caixa de duas semanas dele, não com a folga da folha inteira, e só sai quando o caixa não paga a semana seguinte. Sem isto a loja sem caixa não chamava
+    /// de volta quem a tiraria do buraco.</summary>
+    private static bool EarnsItsWage(CareerDef def) => def.Workshop?.Orders is not null;
+
+    private static long WeeklyWage(CareerLevel level) => (long)level.WagePerHour * level.Hours * level.Days.Count;
+
+    /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
+    private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
+
+    /// <summary>#694: o que a loja não gasta com o fornecedor: o salário de duas semanas do posto que paga o próprio salário, o mesmo caixa que a deixa contratá-lo. Sem isto a loja punha a última moeda em
+    /// estoque, ficava sem quem fizesse as encomendas e não saía do zero.</summary>
+    internal static long WorkingCash(WorldState world, Workplace shop)
+    {
+        if (CatalogOf(world) is not { Rules.CashReserveDays: > 0 } catalog) return 0;
+        long keep = 0;
+        foreach (var def in catalog.Careers)
+            if (def.EmployerType == shop.LocationType.Id && EarnsItsWage(def)) keep += 2 * WeeklyWage(def.Levels[0]);
+        return keep;
+    }
+
+    /// <summary>#694: com o caixa abaixo da metade da folga da folha (<c>cashReserveDays</c>), no fim de um turno o empregador dispensa quem entrou por último, um por vez e nunca no meio do turno dele: a folha
+    /// cai antes de a reposição do estoque ficar sem moeda. O último assalariado, e o posto que paga o próprio salário, só saem quando o caixa não paga a semana seguinte; quem não custa salário não conta.</summary>
+    private static void LayOffTheNewest(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, CareerJob job, long nowMs)
+    {
+        if (catalog.Rules.CashReserveDays <= 0 || world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } shop
+            || shop.Treasury.Amount >= CashReserve(catalog, WeeklyWages(ledger, catalog, job.Employer)) / 2) return;
+        CareerJob? last = null;
+        bool pays = false;
+        long wage = 0;
+        int waged = 0; // os assalariados que não trazem o próprio salário: saem antes
+        foreach (var other in ledger.Jobs)
+        {
+            if (other.Employer != job.Employer || Resolve(catalog, other) is not { } r || WeeklyWage(r.Level) is not (> 0 and var weekly)) continue;
+            bool own = EarnsItsWage(r.Def);
+            if (!own) waged++;
+            if (last is not null && (own != pays ? own : (other.HiredMs ?? 0, other.Npc).CompareTo((last.HiredMs ?? 0, last.Npc)) < 0)) continue;
+            (last, pays, wage) = (other, own, weekly);
+        }
+
+        if (last is null || waged <= 1 && shop.Treasury.Amount >= wage || last.OnPost || last.ArriveMs > 0 || last.ReturnMs > 0 || world.FindNpc(new NpcId(last.Npc)) is not { } npc) return;
+        Fire(world, ctx, ledger, catalog, npc, last, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha{(waged > 1 ? ", e saiu quem entrou por último" : "")}.", nowMs, "laid-off");
+    }
+
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")
     {
         ledger.RemoveJob(npc.Id.Value);
@@ -837,6 +943,28 @@ public static class CareerWork
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
 
+    /// <summary>#148: quem parte da cidade larga o cargo: o turno em curso acaba ali, pago pelas horas feitas, e a vaga abre.</summary>
+    internal static void Quit(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is null) return;
+        CutAway(world, ctx, npc);
+        ledger.RemoveJob(npc.Id.Value);
+        world.CareersChanged();
+    }
+
+    /// <summary>#694: a pena de prisão tira o cargo no dia, como tira o emprego comum. Sem isto quem foi preso seguia empregado até a terceira falta, e a casa contava com o salário.</summary>
+    internal static void Jailed(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { } job) return;
+        Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Demitido", "Demitida")}: {Agreed(npc, "condenado", "condenada")} à prisão.", world.CurrentDate.TotalMilliseconds);
+        world.CareersChanged();
+    }
+
+    /// <summary>#694: o salário de um mês do cargo de carreira; 0 sem cargo.</summary>
+    internal static long MonthlyOf(WorldState world, Npc npc) =>
+        CatalogOf(world) is { } catalog && world.Careers?.JobOf(npc.Id.Value) is { } job && Resolve(catalog, job) is { } r
+            ? (long)Math.Round(WeeklyWage(r.Level) * world.Calendar.DaysPerMonth / (double)Math.Max(1, catalog.Rules.WeekDays)) : 0;
+
     /// <summary>A falta do dia: o corpo não saiu a tempo. Desempenho zero conta como turno ruim; faltas seguidas demitem.</summary>
     public static void Absent(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
@@ -850,7 +978,7 @@ public static class CareerWork
         }
         else
         {
-            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho: {npc.GivenName} perdeu o turno de hoje ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento; com {catalog.Rules.AbsencesToFire} faltas seguidas, a demissão.", 0, null);
+            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho: {npc.GivenName} perdeu o turno de hoje{(world.IsHeld(npc.Id) ? $", {Held(npc)}" : "")} ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento; com {catalog.Rules.AbsencesToFire} faltas seguidas, a demissão.", 0, null);
             Evaluate(world, ctx, ledger, catalog, npc, job, r.Def, r.Level, 0, nowMs);
         }
 
@@ -897,7 +1025,7 @@ public static class CareerWork
             return true;
         }
 
-        if (!BodySymptoms.SkipsShift(world, npc, nowMs)) return false;
+        if (world.IsHeld(npc.Id) || !BodySymptoms.SkipsShift(world, npc, nowMs)) return false; // #1264: da cela ninguém avisa que está doente: é falta
         job.ShiftDay = DayOf(world, nowMs);
         double share = Illness.SickPay(world, npc, nowMs, out bool note); // #321: o dia de quem avisou é pago pela fração do dado (com atestado do médico, sem atestado)
         string text = (note ? Illness.SickNoteText(world) : null) ?? BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("sickCall") ?? "{who} avisou o trabalho: está doente e não vai hoje.";
@@ -934,6 +1062,7 @@ public static class CareerWork
                 if (workplace.Closed || workplace.LocationType.Id != def.EmployerType) continue;
                 int used = ledger is null ? 0 : ledger.Jobs.Count(j => j.Employer == workplace.Id.Value);
                 if (used >= workplace.MaxVacancies || workplace.Treasury.Amount < entry.WagePerHour * entry.Hours * 3) continue;
+                if (catalog.Rules.CashReserveDays > 0 && workplace.Treasury.Amount < (EarnsItsWage(def) ? 2 * WeeklyWage(entry) : CashReserve(catalog, WeeklyWage(entry) + (ledger is null ? 0 : WeeklyWages(ledger, catalog, workplace.Id.Value))))) continue; // #694: o caixa segura a folha com mais um
                 if (def.OnSite && ledger is not null && ledger.Jobs.Exists(j => j.Employer == workplace.Id.Value && j.Career == def.Id)) continue; // #285: o posto no local é de uma pessoa (o comerciante do mercado): ocupado, não é vaga
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
@@ -1036,7 +1165,7 @@ public static class CareerWork
     internal static void LeaveToApply(WorldState world, TickContext ctx, Npc npc, long leaveMs)
     {
         if (world.Careers?.SearchOf(npc.Id.Value) is not { PendingCareer: not null } search || search.LeaveMs != leaveMs || search.Out) return;
-        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
+        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || Crime.Seizure.Holds(world, npc) || PossessionTreatment.Busy(npc) || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
         {
             CancelTrip(world, search);
             return;
@@ -1313,6 +1442,7 @@ public static class CareerWork
         long day = DayOf(world, nowMs);
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
+        ServiceIncome.PayPublicServices(world, ctx, catalog, day); // #694
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
         HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
@@ -1340,7 +1470,7 @@ public static class CareerWork
             }
 
             if (state.Open == 0) continue;
-            if (!human && nowMs >= state.DueMs - DayMs(world) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
+            if (!human && nowMs >= state.DueMs - DayMs(world) && !LivingWorld.Simulation.Objects.Groceries.FoodBeforeBill(world, voice, state, nowMs) && PayBill(world, ctx, voice, bill.Id, nowMs).IsSuccess) continue; // quem ninguém conduz paga a conta antes do vencimento, se pode
             if (!state.Warned && nowMs >= state.DueMs - DayMs(world) && nowMs < state.DueMs)
             {
                 state.Warned = true;
@@ -1390,7 +1520,7 @@ public static class CareerWork
         var landlord = ledger.TenancyOf(hid) is { } t ? world.FindNpc(new NpcId(t.Landlord)) : null;
         string owner = landlord?.Name ?? "O locador";
         long debt = ledger.BillOf(hid, bill.Id) is { } rent ? rent.Open + rent.Fee : 0;
-        household.Evict(ctx.CurrentTick);
+        household.Evict(ctx.CurrentTick, onItsOwn: bill.EvictTo == "street");
         ledger.Tenancies?.RemoveAll(x => x.Household == hid);
         if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
         ledger.Bills.RemoveAll(b => b.Household == hid);
@@ -1457,11 +1587,18 @@ public static class CareerWork
     internal static long OutsideFunds(WorldState world, LivingWorld.Domain.Cities.City city)
     {
         long treasury = city.Treasury.Amount;
-        if (treasury <= 0 || CatalogOf(world)?.Pension is not { } p) return Math.Max(0, treasury);
+        if (treasury <= 0 || CatalogOf(world) is not { } catalog) return Math.Max(0, treasury);
+        return Math.Max(0, treasury - PensionReserve(world, catalog, city) - ServiceIncome.Reserve(world, catalog, city)); // #694: nem a folha do serviço público
+    }
+
+    /// <summary>A próxima aposentadoria de quem tem a idade na cidade.</summary>
+    internal static long PensionReserve(WorldState world, CareerCatalog catalog, LivingWorld.Domain.Cities.City city)
+    {
+        if (catalog.Pension is not { } p) return 0;
         long reserve = 0;
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (npc.AgeYears(world.CurrentDate) >= p.MinAgeYears && npc.Household is { } hid && world.FindHousehold(hid) is { } household && household.City == city.Id) reserve += p.Amount;
-        return Math.Max(0, treasury - reserve);
+        return reserve;
     }
 
     private static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)

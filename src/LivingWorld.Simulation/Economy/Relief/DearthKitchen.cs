@@ -106,6 +106,19 @@ internal static class DearthKitchen
         return Covers(world, field, seedMissing, residents, farms, harvestDays) || rules.TableShare > 0 && OneDayAtMost(rules, barn, residents);
     }
 
+    /// <summary>#1206: o grão que a mesa da cidade guarda até a próxima ceifa: a refeição de fome de cada boca, sem passar da parte da mesa no grão que
+    /// há (no celeiro, na semente e já na terra). Num ano normal o que sobra de semear passa muito disto; na carestia a semeadura levava o último
+    /// grão, e a vila inteira morria com o trigo por nascer.</summary>
+    internal static long TableGrain(WorldState world, CityId city, List<(Workplace Farm, CropBatch Field)> farms, long residents, long days)
+    {
+        if (!On(world)) return 0;
+        var rules = world.DearthRules!.Kitchen!;
+        long grain = 0;
+        foreach (var (farm, field) in farms)
+            if (farm.City == city) grain += field.Barn + field.SeedReserve + (field.Status == CropStatus.Growing ? field.LastSeedSown : 0);
+        return Math.Min((long)Math.Ceiling(residents * rules.FastMeals * days), (long)Math.Floor(grain * rules.TableShare));
+    }
+
     private static bool OneDayAtMost(DearthKitchenRules rules, long barn, long residents) => barn <= (long)Math.Ceiling(residents * rules.MealsPerMouth / rules.ShareOfRation);
 
     /// <summary>O rol do dia. Com panela para todas as bocas não há rol. Quando não dá, chama tantas quantas refeições há, a começar por quem
@@ -167,7 +180,8 @@ internal static class DearthKitchen
     /// <summary>Na carestia, por quantos dos dias que faltam para a ceifa esta cidade tem comida (0 a 1): a despensa, em dias por morador, mais a parte
     /// das bocas que a cozinha serve por dia. A ração já é a que dura até a ceifa, sem a semente: celeiro quase vazio, ou que não serve ninguém, dá
     /// quase nada. A casa que come da panela nunca tem despensa, e pesadas só por ela as famílias largavam a cidade do celeiro por outra sem comida.</summary>
-    internal static double FoodUntilHarvest(WorldState world, CityId city, long residents)
+    /// <returns>A parte que a cozinha serve e as rações que um morador come até lá; quem chama soma a despensa dividida por elas.</returns>
+    internal static (double Served, double RationsEach) FoodUntilHarvest(WorldState world, CityId city)
     {
         double perDay = world.DearthRules!.Kitchen!.MealsPerMouth;
         long days = 1, meals = 0;
@@ -177,14 +191,7 @@ internal static class DearthKitchen
                 days = Math.Max(days, Production.CropSystem.DaysToNextHarvest(world, world.AgricultureRules, field));
                 if (farm.City == city) meals += k.Budget;
             }
-        double level = meals > 0 ? meals / Math.Max(1, Mouths(world, city).Count * perDay) : 0;
-        if (residents > 0)
-        {
-            long pantries = 0;
-            foreach (var home in world.Households) if (home.City == city) pantries += world.EconomyRules.FoodIn(home.Stock);
-            level += pantries / (residents * perDay * days);
-        }
-        return Math.Min(1, level);
+        return (meals > 0 ? meals / Math.Max(1, Mouths(world, city).Count * perDay) : 0, perDay * days);
     }
 
     /// <summary>As casas socorridas há mais tempo que a memória da regra saem do livro, e com elas quem já não leva a refeição da panela.</summary>

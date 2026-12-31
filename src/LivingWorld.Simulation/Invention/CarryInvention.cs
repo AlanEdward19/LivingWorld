@@ -4,6 +4,7 @@ using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -26,7 +27,7 @@ internal static class CarryInvention
             {
                 // AD-157b: o que sai do mundo com a pessoa vai ao razão de consumido (antes sumia da conta: conservação)
                 var load = ledger.Carried[i];
-                if (load.Owner != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
+                if (Hands.Kind(load.Owner) != Hands.Work) world.RecordResourceConsumed(new LivingWorld.Domain.Geography.ResourceType(load.ResourceId), load.Quantity);
                 ledger.Carry(load.NpcId, load.ResourceId, -load.Quantity, load.Owner);
             }
         Minds(world, ctx, now);
@@ -77,9 +78,9 @@ internal static class CarryInvention
             double chance = rules.BaseAttemptChancePm / 1000.0
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
-                * InventionSystem.FreeHours(npc, rules) / 4.0
+                * InventionSystem.FreeHours(world, npc, rules) / 4.0
                 * (0.5 + skill / 100.0);
-            if (rng.NextDouble() >= chance) continue;
+            if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 2)) continue; // #1187
 
             if (improveOn > 0 && current.NeedsClosed && FirstKnown(world, npc.Id.Value, rules, closed: true) is { } lidded)
                 InventionSystem.StartBuild(world, npc, lidded, current, now, onCarryMind: true); // já sabe fazer um que fecha
@@ -131,7 +132,7 @@ internal static class CarryInvention
             .Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
         if (mind.LastTried is { } tried && Design.Decode(tried) is { } failed) seeds.Add(failed);
-        long bar = InventionSystem.WorksScore;
+        long bar = InventionSystem.ServesFrom;
         if (improveOn > 0 && ledger.FindDesign(improveOn) is { } current)
         {
             seeds.Add(current.Parts);
@@ -239,6 +240,7 @@ internal static class CarryInvention
         ledger.AddDesign(design);
         if (haul && ledger.FunctionOf(design.Id) != Function) ledger.MarkHaulDesign(design.Id);
         else if (ledger.FunctionOf(design.Id) != HaulInvention.Function) ledger.MarkCarryDesign(design.Id);
+        if (isNew) DesignNovelty.Register(world, design);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
         ledger.PutCarryMind(mind with
@@ -255,6 +257,7 @@ internal static class CarryInvention
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -336,6 +339,7 @@ internal static class CarryInvention
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-carry-{teacher.Id.Value}-{now}");
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(teacher)) continue; // #1187: ensinar e construir são ordens dele
             if (rng.NextDouble() < rules.TeachChancePm / 1000.0 && InventionSystem.PickLearner(world, teacher, known.DesignId, rng) is { } learner)
                 lessons.Add((learner.Id.Value, teacher.Id.Value, known));
             int mindIndex = ledger.CarryMindIndex(teacher.Id.Value);
@@ -347,7 +351,7 @@ internal static class CarryInvention
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
             bool hasOne = function == HaulInvention.Function ? ledger.BestHauler(home.Value, rules).Exists
                 : needs && ledger.CarryMinds[mindIndex].NeedsClosed ? ledger.HasClosed(home.Value, rules) : ledger.BestCarrier(home.Value, rules).Exists;
-            if (needs && !hasOne && rng.NextDouble() < rules.BuildChancePm / 1000.0)
+            if (needs && !hasOne && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, function))
                 builders.Add((teacher, known, null));
             else if (open.GetValueOrDefault((teacher.City, function)) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)
@@ -361,11 +365,13 @@ internal static class CarryInvention
         {
             if (world.FindNpc(new NpcId(learnerId)) is not { } learner || ledger.FindDesign(from.DesignId) is not { } design) continue;
             int fidelity = (int)Math.Clamp((long)from.FidelityPm * rules.TeachFidelityPm / 1000 * (700 + 3 * (int)InventionSystem.Skill(learner, rules)) / 1000, 100, 1000);
+            if (world.FindNpc(new NpcId(teacherId)) is { } teacher) fidelity = Math.Max(100, fidelity * Denominating.UnderstoodPm(world, teacher, learner, design.Id) / 1000);
             ledger.Learn(new KnownDesign(learnerId, design.Id, (short)fidelity, DesignOrigin.Taught, now));
             if (ledger.FunctionOf(design.Id) == HaulInvention.Function) world.InventionTally.HaulTaught++;
             else world.InventionTally.CarryTaught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{design.Id}|{(int)DesignOrigin.Taught}|{fidelity}"), InventionSystem.SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)

@@ -15,14 +15,14 @@ public class MenuWorldsDearth1197Tests
     private const double DearthYield = 2.2;
 
     [Theory]
-    [InlineData("vila-pequena", 5)]
-    [InlineData("cidade-media", 5)]
-    public void In_a_forced_dearth_the_granary_kitchen_saves_people_and_no_village_dies_out(string period, int years)
+    [InlineData("vila-pequena", 5, 50)] // com 10 sementes uma só vila, a da semente 8, decidia o resultado (main 18 contra 68, fatia 28 contra 35); em 50, 85 contra 290 e 73 contra 241
+    [InlineData("cidade-media", 5, 10)]
+    public void In_a_forced_dearth_the_granary_kitchen_saves_people_and_no_village_dies_out(string period, int years, int seeds)
     {
-        var on = new int[10];
-        var off = new int[10];
-        var alive = new int[10];
-        Parallel.For(0, 20, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        var on = new int[seeds];
+        var off = new int[seeds];
+        var alive = new int[seeds];
+        Parallel.For(0, 2 * seeds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
         {
             int s = i / 2;
             var (starved, left) = Starved(period, (ulong)s + 1, years, kitchen: i % 2 == 0);

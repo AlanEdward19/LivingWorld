@@ -136,7 +136,7 @@ public static class HomePlan
     // ---------------------------------------------------------------- "já almocei hoje" (canônico)
 
     /// <summary>Prefixo da chave, no livro de hábitos, dos passatempos <c>oncePerDay</c>.</summary>
-    private const string PastimeKey = "pastime:";
+    private const string PastimeKey = PlanPastime.DonePrefix;
 
     private static bool DoneOn(WorldState world, long npc, string habit, long day) => world.Careers?.HabitDoneOf(npc, habit) is { } d && d.Day == day;
 
@@ -532,11 +532,11 @@ public static class HomePlan
         for (int hi = 0; hi < pt.Items.Count; hi++)
         {
             var item = pt.Items[hi];
-            if (item.OncePerDay && DoneOn(world, npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
+            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
+            if (item.OncePerDay && DoneOn(world, npc.Id.Value, item.DoneKey, nowMs / DayMs(world))) continue; // já fez hoje (por pessoa, pelo dia do mundo)
             if (!AllHold(world, npc, home, catalog, item.When, nowMs)) continue;
             double weight = item.Weight + (item.Need is null ? 0 : item.PerDeficit * Math.Max(0, 100 - (HomeLife.Value(world, npc, item.Need, nowMs) ?? 100)));
             if (session is { } open && item.HasSession && item.Id != open.Item) continue; // #295: no meio da sessão (a TV) a pessoa não zapeia para outro lazer; conversa, visita e afazer seguem no sorteio
-            if (session is not null && item.AfterSession) continue; // #295: o afazer espera o fim do programa (a louça fica para depois do filme)
             if (item.AfterMeal && MealsOut.ChoresWait(world, npc)) continue; // #349: alguém da casa está cozinhando agora
             if (item.AfterMeal && (MealAtHand(world, npc, nowMs) || item.ReadyWithinMin > 0 && FoodSpoilage.ReadySince(world, npc, nowMs - item.ReadyWithinMin * 60_000L))) continue; // #397: e com a comida pronta feita há pouco (`readyWithinMin`) à espera da mesa; #289 (AD-321): com a refeição da casa para começar (a comida no fogão, o cônjuge chegando à mesa) a louça espera o fim dela: lava-se uma vez, depois de comer
             if (item.Taste is { } taste) weight += Taste(world, npc, taste); // #297: o caráter, a aspiração e a prática pesam o gosto (nunca portão)
@@ -605,7 +605,7 @@ public static class HomePlan
             {
                 if (PastimeOuting.Start(world, ctx, npc, item, pt.LeaveSlackMin, rng, nowMs))
                 {
-                    if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
+                    if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, item.DoneKey, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                     return item.Name ?? item.Id;
                 }
             }
@@ -615,7 +615,7 @@ public static class HomePlan
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, chosen.Piece, chosen.Use ?? item.Use, planned).IsSuccess)
             {
                 if (npc.BodyTask is { } started) npc.SetBodyTask(started with { Auto = true }); // por vontade dela: o jogador a interrompe com um comando
-                if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, PastimeKey + item.Id, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
+                if (item.OncePerDay) { world.CareersLedger().MarkHabitDone(npc.Id.Value, item.DoneKey, nowMs / DayMs(world), nowMs); world.CareersChanged(); }
                 if (sessionUntil > 0) { world.CareersLedger().SetSession(npc.Id.Value, item.Id, sessionUntil); world.CareersChanged(); }
                 return NameOfUse(catalog.Find(pieces[chosen.Piece].Id)?.Uses, chosen.Use ?? item.Use) ?? item.Id;
             }
@@ -634,6 +634,7 @@ public static class HomePlan
         if (taste.Traits is { } traits)
             foreach (var (trait, weight) in traits) w += weight * (SocialInteractions.Trait(npc.Personality, trait) - 50) / 50.0;
         if (taste.Aspirations is { Count: > 0 } aspirations && MoodMechanic.AspirationOf(world, npc) is { } mine && aspirations.TryGetValue(mine.Id, out var bonus)) w += bonus;
+        if (taste.Faith != 0 && FaithMechanic.LevelOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) w += taste.Faith * (faith - 50) / 50.0; // #305
         if (taste.PerSkill > 0) w += taste.PerSkill * npc.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(taste.Skill));
         return w;
     }
@@ -889,12 +890,15 @@ public static class HomePlan
             "owns" => Owned(home, catalog, c.Id) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min),
             "spouse" => npc.Spouse is { } sp && world.FindNpc(sp) is { IsAlive: true } mate && mate.Household == npc.Household,
             "mood" => SocialInteractions.CatalogOf(world) is { } social && Band(SocialInteractions.Mood(world, social, npc, nowMs).Score),
+            "faith" => FaithMechanic.LevelOf(world, npc, nowMs) is { } faith && Band(faith), // #305
+            "weekday" => world.Calendar.WeekdayOf(nowMs / DayMs(world)) is var weekday && (c.Max is null || weekday <= c.Max) && (c.Min is null || weekday >= c.Min),
+            "hour" => nowMs % DayMs(world) / (double)WorldMillis.PerHour is var hour && (c.Below is null || hour < c.Below) && (c.Above is null || hour >= c.Above),
             "trait" => Band(SocialInteractions.Trait(npc.Personality, c.Id)),
             "mark" => (world.Careers?.HomeMarked(home.Id.Value, c.Id) ?? false) is var on && (c.Max is null || (on ? 1 : 0) <= c.Max) && (c.Min is null || (on ? 1 : 0) >= c.Min), // #279 (15c): a marca da casa (a louça na pia): da cozinha, não de quem a sujou
             "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
-            "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
-            "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,
+            "unemployed" => !world.HasWork(npc), // #279: sem emprego (livro de carreiras e vínculo do mundo)
+            "employed" => world.HasWork(npc),
             "laundry" => Wardrobe.HamperCount(world, npc) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #316: as peças no cesto da casa
             "stock" => int.TryParse(c.Id, out var resource) && npc.Household is { } hid && world.FindHousehold(hid) is { } household && FoodSpoilage.UsableStock(world, household, resource, nowMs) is var units
                 && (c.Max is null || units <= c.Max) && (c.Min is null || units >= c.Min), // #297: o que a casa tem de bom do recurso (cozinhar com capricho pede a comida crua e a falta da pronta)
@@ -950,13 +954,14 @@ public static class HomePlan
         long house = 0;
         if (npc.Household is { } hid && world.FindHousehold(hid) is { } household)
             foreach (var m in household.Members)
-                if (world.FindNpc(m) is { IsAlive: true } member) house += member.Wallet.Amount;
+                if (world.FindNpc(m) is { IsAlive: true, Service: null } member) house += member.Wallet.Amount; // #192: sem a bolsa do criado
         return Math.Max(house, npc.Wallet.Amount);
     }
 
     /// <summary>#362 (AD-299): o que <paramref name="npc"/> pode gastar sem tocar a reserva da casa: o dinheiro da casa acima de <paramref name="reserve"/>, até o que vai na carteira dele. Quem mora só:
     /// a carteira acima da reserva, como antes; o casal deixa de guardar a mesma conta duas vezes (a compra do mercado, a roupa, os desejos da casa).</summary>
-    public static long AboveReserve(WorldState world, Npc npc, long reserve) => Math.Max(0, Math.Min(npc.Wallet.Amount, HouseMoney(world, npc) - reserve));
+    /// <param name="theirs">#694: o que outros da casa ainda vão passar à carteira dele: soma ao que ele leva, não ao dinheiro da casa.</param>
+    public static long AboveReserve(WorldState world, Npc npc, long reserve, long theirs = 0) => Math.Max(0, Math.Min(npc.Wallet.Amount + theirs, HouseMoney(world, npc) - reserve));
 
     /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
     /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>

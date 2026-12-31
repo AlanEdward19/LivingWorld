@@ -135,6 +135,7 @@ public sealed class GaleTests
             while (BuildingGroundIndex.Covered(v.World, street)) street = new CellCoord(street.X + 1, street.Y);
             npc.ExitBuilding();
             npc.MoveTo(street, v.World.CurrentDate.TotalHours);
+            Assert.True(npc.Incarnate($"fora-{npc.Id.Value}").IsSuccess); // conduzida de verdade: sem isso ela acorda, decide e pode voltar para casa
             npc.SetControlledAction(ActionType.Idle);
         }
         v.Clock.Run(v.World, 1);
@@ -188,6 +189,14 @@ public sealed class GaleTests
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 var pose = PlayerGround.PoseOf(world, npc);
+                if (npc.CarriedBy is { } arms) // #201: a do colo não anda: está onde está quem a leva, e é o passo dele que se mede
+                {
+                    var who = world.FindNpc(new NpcId(arms))!;
+                    Assert.True(PlayerGround.PoseOf(world, who) == pose, $"{s} s, {npc.Id} {npc.CurrentAction} {npc.CurrentLocation} {npc.Interior} pose {pose}; quem leva {who.CurrentAction} {who.CurrentLocation} {who.Interior} pose {PlayerGround.PoseOf(world, who)}");
+                    last.Remove(npc.Id.Value);
+                    continue;
+                }
+
                 if (last.TryGetValue(npc.Id.Value, out var was) && was.Outside)
                 {
                     double Meters(CellCoord to) => Math.Sqrt(Math.Pow(to.X - was.Pose.X, 2) + Math.Pow(to.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;
@@ -253,6 +262,7 @@ public sealed class GaleTests
         Assert.NotEqual(first, Assert.Single(members, n => !Gales.Shelters(v.World, n, now)));
         v.World.Crime!.Court!.Custody.Clear();
         var goes = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
+        if (goes.CurrentAction == ActionType.Sleep) goes.SetCurrentActionAtMs(ActionType.Idle, v.World.CurrentDate.TotalMilliseconds); // #149: no inverno o turno já acabou e ele cochila; aqui se prova a saída, não o sono
         bool left = false;
         for (int m = 0; m < 120 && !left; m++)
         {
@@ -368,6 +378,58 @@ public sealed class GaleTests
         clock.Run(world, 12);
     }
 
+    /// <summary>#674: na rua com o vendaval ferindo, quem está no fundo de um quintal pula a cerca se o portão é mais longe: chega antes, a pose e o desenho
+    /// seguem a mesma corrida, e o mundo reaberto no meio dela segue igual. Em dia calmo, a mesma ida é pelo portão.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // com um incêndio em outra casa: a rota de quem corre não pode perguntar onde ele está, que sai dela mesma
+    public void In_the_gale_whoever_is_in_a_yard_jumps_the_fence_and_the_world_reopened_midway_runs_the_same(bool burning)
+    {
+        var v = BeforeTheGale("{}");
+        if (burning) v.World.UseFire(Fire.FireWorlds.Quiet);
+        while (Gales.WindNow(v.World) < 20.8) v.Clock.Run(v.World, 1);
+        Assert.True(Gales.Hurts(v.World, v.World.CurrentDate.TotalHours));
+        v.Clock.Run(v.World, 1, 2000);
+        var world = v.World;
+        if (burning) Assert.NotNull(LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, new TickContext(world, world.Rng, world.Scheduler), "cozinha", LivingWorld.Simulation.Cities.CityStreets.Placed(world, world.ActiveCities().First()).First().Building, 100));
+        int jumped = 0;
+        foreach (var city in world.ActiveCities().ToList())
+            foreach (var lot in LivingWorld.Simulation.Cities.CityStreets.Placed(world, city).Select(p => LivingWorld.Simulation.Cities.CityStreets.LotOf(world, city, p.Building, p.Origin, p.Croft)).Where(l => l.Croft.Count > 0 && l.Gates.Count > 0).ToList())
+            {
+                var npc = world.AliveNpcIndex.Alive.First(n => n.Household is not null && n.ControllerId is null);
+                foreach (var cell in lot.Croft)
+                {
+                    npc.ExitBuilding();
+                    npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+                    npc.MoveTo(cell, world.CurrentDate.TotalHours);
+                    if (Gales.RefugeFor(world, npc) is not { } refuge || LivingWorld.Simulation.Cities.Streets.Escape.FromTheGale(world, npc, cell, refuge) is not { } run || run.Share > 0.9) continue;
+
+                    npc.SetCurrentActionAtMs(ActionType.Travel, world.CurrentDate.TotalMilliseconds);
+                    long usual = LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, cell, refuge, LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc));
+                    world.PosePaths.Exits.Clear(); // a rota se acha com ele já correndo
+                    long trip = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, cell, refuge);
+                    Assert.True(trip < usual, $"{trip} ms contra {usual} pelo portão");
+                    npc.SetTravelLeg(refuge, npc.ActionStartedAtMs + trip);
+                    var drawn = LivingWorld.Simulation.Behavior.Decision.TravelPose.TripPath(world, npc, refuge);
+                    Assert.Equal(run.Cells, drawn);
+                    Assert.Contains(LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc), drawn);
+                    Assert.True(LivingWorld.Simulation.Cities.Streets.Escape.Fences(world, drawn) > 0);
+                    var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+                    Assert.Equal(drawn, LivingWorld.Simulation.Behavior.Decision.TravelPose.TripPath(again, again.FindNpc(npc.Id)!, refuge));
+                    long middle = npc.ActionStartedAtMs + trip / 2;
+                    Assert.Equal(LivingWorld.Simulation.Behavior.Decision.TravelPose.CellAt(world, npc, middle), LivingWorld.Simulation.Behavior.Decision.TravelPose.CellAt(again, again.FindNpc(npc.Id)!, middle));
+                    Assert.Equal(0, LivingWorld.Simulation.Cities.Streets.Escape.Fences(world, LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, cell, refuge)));
+                    jumped++;
+                    break;
+                }
+            }
+
+        Assert.True(jumped >= 3, $"{jumped} quintais de onde se pula");
+        while (Gales.WindNow(world) > 0) v.Clock.Run(world, 1);
+        v.Clock.Run(world, 3);
+        Assert.False(Gales.Hurts(world, world.CurrentDate.TotalHours));
+    }
+
     /// <summary>#966: com o aviso, o céu fecha três horas antes, o trabalho no campo segue, e na hora anterior a rua se recolhe: o vendaval só encontra
     /// na rua quem a sede ou a fome obriga, também quando ele chega logo depois da meia-noite. No fim, uma notícia com as horas e o maior vento.</summary>
     [Theory]
@@ -385,12 +447,14 @@ public sealed class GaleTests
         v.Clock.Run(v.World, 1);
         if (from == 9) Assert.True(working >= 5 && InTheOpen(v.World) >= 5, $"na rua a três horas: {working}; a duas: {InTheOpen(v.World)}");
         v.Clock.Run(v.World, 1);
-        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede)
+        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede) e quem já corre para o abrigo da ponta do campo
         var exposed = v.World.AliveNpcIndex.Alive.Where(n => Gales.InTheOpen(v.World, n)).ToList();
-        Assert.DoesNotContain(exposed, n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours));
+        Assert.All(exposed.Where(n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours)), n => Assert.Equal(ActionType.Travel, n.CurrentAction));
         Assert.True(exposed.Count <= 1, $"{exposed.Count} na rua");
         v.Clock.Run(v.World, 1);
         Assert.Equal(arrives, v.World.CurrentDate.TotalHours);
+        // e o vendaval não encontra na rua ninguém que se guarde
+        Assert.DoesNotContain(v.World.AliveNpcIndex.Alive, n => Gales.InTheOpen(v.World, n) && Gales.Shelters(v.World, n, arrives));
         Assert.Equal($"{Math.Round(v.Wind * 10)}|{exposed.Count}", Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload);
 
         v.Clock.Run(v.World, v.End - arrives);
@@ -398,6 +462,20 @@ public sealed class GaleTests
         Assert.Equal(Math.Min(72, v.End - arrives), passed[1]);
         Assert.True(passed[0] >= Math.Round(v.Wind * 10));
         Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleWarning);
+    }
+
+    /// <summary>De hora em hora, as sobras das idas de segundos somam até ocupar uma hora de caminho (#353). Quem corre do vendaval não a paga nessa hora:
+    /// a corrida de dois minutos acaba debaixo de teto, e a sobra fica para a próxima ida.</summary>
+    [Fact]
+    public void The_minutes_owed_from_earlier_trips_do_not_hold_anyone_in_the_street_when_the_gale_comes()
+    {
+        var v = BeforeTheGale("""{ "WarningHours": 3 }""", hoursBefore: 2);
+        Assert.True(InTheOpen(v.World) >= 5, $"{InTheOpen(v.World)} na rua");
+        int owed = (int)(LivingWorld.Domain.Shared.WorldMillis.PerHour / 2) - 1;
+        foreach (var npc in v.World.AliveNpcIndex.Alive) npc.SetTravelCarryMs(owed);
+        v.Clock.Run(v.World, 1);
+        Assert.DoesNotContain(v.World.AliveNpcIndex.Alive, n => Gales.InTheOpen(v.World, n) && Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours));
+        Assert.Contains(v.World.AliveNpcIndex.Alive, n => n.TravelCarryMs == owed);
     }
 
     /// <summary>#966: a família que ia mudar de cidade não parte com o vendaval já avisado; sem aviso, a mesma família parte.</summary>
@@ -408,7 +486,14 @@ public sealed class GaleTests
     {
         var v = BeforeTheGale(gale, hoursBefore: 2);
         var near = v.World.Cities[0].Location;
-        v.World.AddCity(new LivingWorld.Domain.Cities.City(new CityId(new Guid(77, 0, 0, new byte[8])), new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        var other = new CityId(new Guid(77, 0, 0, new byte[8]));
+        v.World.AddCity(new LivingWorld.Domain.Cities.City(other, new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        foreach (var here in v.World.Workplaces)
+            foreach (var (good, held) in here.Stock.ToList()) here.Withdraw(good, held);
+        long shop = 1_000_000;
+        foreach (int trade in v.World.EconomyCatalog.LocationTypeByProfession.Values.Distinct().Order().ToList()) // #141: vila deserta sem nada não atrai; esta tem vaga de todo ofício e celeiro
+            v.World.AddWorkplace(new Workplace(new WorkplaceId(shop++), new LocationType(trade), new CellCoord(near.X + 12, near.Y), 40, [],
+                new Dictionary<ResourceType, long> { [new ResourceType(v.World.EconomyRules.FoodResourceId)] = 5_000 }, Money.Zero, new Dictionary<ResourceType, long>(), city: other));
         foreach (var household in v.World.Households)
         {
             household.Evict(v.World.CurrentDate.TotalHours); // sem teto e sem comida, toda casa procura outra cidade
@@ -437,7 +522,7 @@ public sealed class GaleTests
         var v = BeforeTheGale("{}");
         v.Clock.Run(v.World, 2);
         var child = PositionalSnapshot.DecodeFork(PositionalSnapshot.EncodeFull(v.World, out _), v.World.CurrentDate.TotalHours, null, _ => null,
-            tree => WorldFork.Rewrite(tree, new BranchId(1), "teste"), out _);
+            tree => WorldFork.Rewrite(tree, new BranchId(1), "teste"), out _, out _);
         Assert.NotEqual(v.World.Seed, child.Seed);
         int open = InTheOpen(child);
         Assert.Equal(InTheOpen(v.World), open);

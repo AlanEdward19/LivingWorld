@@ -83,6 +83,12 @@ internal static class BuildingRooms
         var floors = new FloorRooms[layout.FloorLayouts.Count];
         for (int level = 0; level < floors.Length; level++)
         {
+            if (building.Shape?.Plan is { } drawn) // #46: os cômodos que o jogador desenhou
+            {
+                floors[level] = drawn.RoomsAt(level, building.Orientation ?? BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId), wall);
+                continue;
+            }
+
             var cells = layout.FloorLayouts[level].Cells;
             var all = cells.Select(c => c.Cell).ToArray();
             var plan = catalog?.PlanFor(building.BuildingTypeId, level) ?? [];

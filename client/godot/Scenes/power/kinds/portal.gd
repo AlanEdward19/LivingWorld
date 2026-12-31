@@ -6,6 +6,8 @@ const SOCKET := ""
 const HITS_AT_START := false
 const BOUNDS := 4.0
 const AHEAD := 1.5
+const FRAME := 0.95 ## o meio tamanho do quadro, em células, na escala 1
+const RING := FRAME * 0.70 ## a meia largura do anel aceso, aberto (0,70 é a abertura no `portal.gdshader`)
 const RISE := 0.95 ## do meio ao chão, em raios do quadro: a borda acesa (0,7) e as labaredas dela cabem acima do chão
 
 
@@ -14,7 +16,7 @@ static func parts(_fx) -> Array:
 
 
 static func step(fx, _dt: float) -> void:
-	var r: float = 0.95 * fx.size()
+	var r: float = FRAME * fx.size()
 	if not fx.memory.has("at"):
 		var ahead := Vector3(0, 0, 1)
 		if fx.memory.fixed_to:

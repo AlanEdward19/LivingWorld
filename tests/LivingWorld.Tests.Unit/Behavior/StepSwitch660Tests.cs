@@ -108,6 +108,7 @@ public class StepSwitch660Tests(Xunit.Abstractions.ITestOutputHelper output)
             {
                 clock.Run(world, 1);
                 midway = Midway(world, 10 * Fine);
+                midway.RemoveAll(n => !TravelPose.HourlyLeg(n)); // a ida que sobrou do passo fino do dia de antes é do outro teste
             }
             var trips = midway.Select(n => (Npc: n, From: n.CurrentLocation, To: n.TravelLegTo!.Value, End: n.TravelLegEndMs, Start: n.ActionStartedAtMs)).ToList();
             var last = trips.ToDictionary(t => t.Npc, t => Pose(world, t.Npc));

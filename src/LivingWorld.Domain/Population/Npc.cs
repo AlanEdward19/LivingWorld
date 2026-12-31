@@ -40,9 +40,13 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CityId>? CityObserver { get; set; }
 
-    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta, e (#1246) quando o corpo conduzido morre: quem precisa dos corpos conduzidos não varre os vivos.</summary>
     [JsonIgnore]
     public Action<Npc>? ControllerObserver { get; set; }
+
+    /// <summary>#1228: avisa com a casa de antes quando a pessoa troca de casa ou fica sem ela: o que tinha pousado lá sai com ela ou fica para trás.</summary>
+    [JsonIgnore]
+    public Action<Npc, HouseholdId?>? HouseholdObserver { get; set; }
 
     /// <summary>AD-197l: avisa quem acompanha os viajantes (índice dos vivos, só no passo fino) quando o NPC começa ou deixa de viajar.</summary>
     [JsonIgnore]
@@ -140,9 +144,9 @@ public sealed class Npc
     public WorldDate? DeathDate { get; private set; }
 
     // Necessidades lazy — canônicas no snapshot.
-    public LazyNeed HungerNeed { get; private set; }
-    public LazyNeed ThirstNeed { get; private set; }
-    public LazyNeed SleepNeed { get; private set; }
+    public LazyNeed HungerNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed ThirstNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
+    public LazyNeed SleepNeed { get; private set { field = value; _bodyHoldsBefore = 0; } }
     public LazyNeed SocialNeed { get; private set; }
     public Personality Personality { get; private set; }
     public ProfessionType Profession { get; private set; }
@@ -171,6 +175,35 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#772: o posto (célula do mundo) guardado na saída para o trabalho, no passo fino: a viagem acaba nele e a lotação já o conta.
+    /// Vale até a chegada, que o ocupa, ou até a pessoa mudar de ação. Fora do JSON quando é nulo (de hora em hora, sempre).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelStand { get; private set; }
+
+    public void SetTravelStand(CellCoord? stand)
+    {
+        if (TravelStand == stand) return;
+        TravelStand = stand;
+        TouchCanonical();
+    }
+
+    /// <summary>#614: a célula de onde o corpo partiu na viagem em curso, quando não é a do lugar em que estava (<see cref="CurrentLocation"/>): o canteiro da roça, a bancada, a
+    /// cama, ou o ponto da rua em que mudou de destino. Vale só enquanto viaja, no passo fino. Fora do JSON quando nula: o mundo de hora em hora tem os bytes de antes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelFrom { get; private set; }
+
+    /// <summary>#614: de onde a viagem em curso conta (o tempo, a pose e a rota desenhada).</summary>
+    [JsonIgnore]
+    public CellCoord TravelOrigin => TravelFrom ?? CurrentLocation;
+
+    public void SetTravelFrom(CellCoord? cell)
+    {
+        if (cell == CurrentLocation) cell = null;
+        if (TravelFrom == cell) return;
+        TravelFrom = cell;
+        TouchCanonical();
+    }
+
     /// <summary>#353: o tempo de caminho que o passo de hora cheia ainda não cobrou (ms, entre −½ h e ½ h). De hora em hora a viagem
     /// ocupa as horas inteiras mais perto do caminho real somado a esta sobra; a diferença fica para a próxima ida. Assim a ida de
     /// segundos não ocupa a hora, e o tempo de caminho do mundo é o real. Omitido do snapshot quando 0.</summary>
@@ -181,6 +214,27 @@ public sealed class Npc
     {
         if (TravelCarryMs == carryMs) return;
         TravelCarryMs = carryMs;
+        TouchCanonical();
+    }
+
+    /// <summary>#201: quem leva esta criança pequena agora (id), e as pequenas que esta pessoa leva. Nulos: ninguém leva ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CarriedBy { get; private set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Family.ArmsLoad? Arms { get; private set; }
+
+    public void SetCarriedBy(long? carrier)
+    {
+        if (CarriedBy == carrier) return;
+        CarriedBy = carrier;
+        TouchCanonical();
+    }
+
+    public void SetArms(Family.ArmsLoad? arms)
+    {
+        if (Arms == arms) return;
+        Arms = arms;
         TouchCanonical();
     }
 
@@ -277,6 +331,17 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PlayerCharacterOf { get; private set; }
 
+    /// <summary>#1187: o jogador escolheu se o personagem próprio se cuida sozinho sem ordem. Nulo (omitido) = vale o padrão do mundo
+    /// (<c>Players.OwnCharacterCare</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CareChoice { get; private set; }
+
+    public void ChooseCare(bool on)
+    {
+        CareChoice = on;
+        TouchCanonical();
+    }
+
     /// <summary>#63 (AD-366): desde quando (ms) o personagem próprio está fora do mundo: nenhum sistema o vê (<see cref="IsAlive"/> é
     /// falso), ele não envelhece e as necessidades não andam; volta no mesmo lugar. Omitido enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -322,6 +387,7 @@ public sealed class Npc
             SocialNeed = Frozen(SocialNeed, since, nowMs);
             if (ExtraNeeds is { } extra)
                 foreach (var key in extra.Keys.ToList()) extra[key] = Frozen(extra[key], since, nowMs);
+            if (InnerNeeds is { } inner) (inner.SettledMs, inner.MoodMs) = (inner.SettledMs + away, inner.MoodMs + away); // #147: o tempo fora não gasta nem enche, nem pesa
             if (PregnantUntil is { } due) PregnantUntil = due.AddMilliseconds(away);
             long hours = away / LivingWorld.Domain.Shared.WorldMillis.PerHour;
             if (hours > 0 && Reproduction?.Pregnancy is { } pregnancy)
@@ -463,10 +529,57 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong PowerGenome { get; private set; }
 
+    /// <summary>#163: a ação de sempre de cada parte do dia (<see cref="LivingWorld.Domain.Cognition.Habit"/>). Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong Habits { get; private set; }
+
+    /// <summary>#150: o quanto a idade e a vida já mudaram cada traço (<see cref="Population.TraitDrift"/>). <see cref="Personality"/> é sempre a de agora;
+    /// a de nascimento, que os filhos herdam, é <see cref="Nature"/>. Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong TraitDrift { get; private set; }
+
+    [JsonIgnore]
+    public Personality Nature => Population.TraitDrift.NatureOf(Personality, TraitDrift);
+
+    /// <summary>A personalidade mudou com a idade ou com a vida. Só <c>PersonalityMechanic</c> chama.</summary>
+    public void DriftPersonality(Personality now, ulong drift)
+    {
+        if (now == Personality && drift == TraitDrift) return;
+        if (now != Personality) Personality = now;
+        TraitDrift = drift;
+        TouchCanonical();
+    }
+
+    public void SetHabits(ulong habits)
+    {
+        if (Habits == habits) return;
+        Habits = habits;
+        TouchCanonical();
+    }
+
     public void SetPowerGenome(ulong genome)
     {
         if (PowerGenome == genome) return;
         PowerGenome = genome;
+        TouchCanonical();
+    }
+
+    /// <summary>#61: 32 loci que contam de que povo ela vem (2 bits cada), guardados só por quem nasceu no mundo; do fundador, lidos da semente por
+    /// <c>LineageGenes.Of</c>. 0 é valor de verdade: em quem nasceu (<see cref="GestationAtBirthDays"/> presente), genes todos do alelo 0; no fundador, "leia da
+    /// semente". Por isso o 0 fica fora do snapshot e volta igual, sem precisar de nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong LineageGenome { get; private set; }
+
+    /// <summary>#61: a linhagem que se separou a que ela pertence. 0 é valor de verdade, a linhagem de todos, de onde as outras saíram: não quer dizer "sem
+    /// linhagem". Fica fora do snapshot e volta igual, sem precisar de nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Lineage { get; private set; }
+
+    public void SetLineage(ulong genome, int lineage)
+    {
+        if (LineageGenome == genome && Lineage == lineage) return;
+        LineageGenome = genome;
+        Lineage = lineage;
         TouchCanonical();
     }
 
@@ -789,19 +902,33 @@ public sealed class Npc
         VocationState? vocation = null, UnionState? union = null,
         LivingWorld.Domain.Cognition.PsycheState? psyche = null,
         LivingWorld.Domain.Cognition.BrainState? brain = null,
-        long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0,
+        long? pubertyTick = null, uint genome = 0, bool emigrated = false, long inheritance = 0, ulong powerGenome = 0, ulong lineageGenome = 0, int lineage = 0,
         string? controlledPowerId = null, long? presumedDeadAtTick = null,
         PossessionMode? controlMode = null, CaptiveMind? captive = null, WillContest? will = null, int actionPhaseMs = 0,
-        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, long? arrivedAtTick = null,
+        long travelLegEndMs = 0, CellCoord? travelLegTo = null, int travelCarryMs = 0, CellCoord? travelFrom = null, long? carriedBy = null, Family.ArmsLoad? arms = null, long? arrivedAtTick = null,
         long stepReadyAtMs = 0, FinePose? fine = null, long jumpUntilMs = 0, CombatState? combat = null, BodyTask? bodyTask = null,
         SortedDictionary<string, LazyNeed>? extraNeeds = null, IReadOnlyList<LivingWorld.Domain.Objects.QueuedUse>? useQueue = null,
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
+        EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0,
+        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null,
+        LivingWorld.Domain.Behavior.Invitation? invitation = null, PaidNight? paidNight = null)
     {
+        PaidNight = paidNight;
+        Engagement = engagement;
+        Service = service;
+        SocialFather = socialFather;
+        TravelStand = travelStand;
+        Habits = habits;
+        TraitDrift = traitDrift;
+        InnerNeeds = innerNeeds;
+        Aspiration = aspiration;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
+        CareChoice = careChoice;
+        Invitation = invitation;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -842,6 +969,9 @@ public sealed class Npc
         TravelLegEndMs = travelLegEndMs;
         TravelLegTo = travelLegTo;
         TravelCarryMs = travelCarryMs;
+        TravelFrom = travelFrom;
+        CarriedBy = carriedBy;
+        Arms = arms;
         StepReadyAtMs = stepReadyAtMs;
         Fine = fine;
         JumpUntilMs = jumpUntilMs;
@@ -881,6 +1011,8 @@ public sealed class Npc
         PubertyTick = pubertyTick;
         Genome = genome;
         PowerGenome = powerGenome;
+        LineageGenome = lineageGenome;
+        Lineage = lineage;
         Emigrated = emigrated;
         Inheritance = Math.Max(0, inheritance);
         IsGhost = isGhost;
@@ -1024,6 +1156,8 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        if (ControllerId is not null) ControllerObserver?.Invoke(this);
+        Memo = null; // o que a simulação guardava do dia de quem vivia
         LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
@@ -1134,9 +1268,11 @@ public sealed class Npc
 
     public void JoinHousehold(HouseholdId household)
     {
+        var before = Household;
         Household = household;
         HomelessSince = null;
         TouchCanonical();
+        if (before != household) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>Limpa a referência quando o household deixa de existir (dissolvido) — nunca
@@ -1146,9 +1282,11 @@ public sealed class Npc
     /// no momento exato em que a referência é limpa.</summary>
     public void LeaveHousehold(WorldDate now)
     {
+        var before = Household;
         Household = null;
         HomelessSince = now;
         TouchCanonical();
+        if (before is not null) HouseholdObserver?.Invoke(this, before);
     }
 
     /// <summary>#270: quanto o sono sobe por hora enquanto a pessoa dorme (0 = o jeito antigo: o sono sobe de uma vez ao fim da ação). Vem do cenário (<c>SleepRecoverPerHour</c>).</summary>
@@ -1321,7 +1459,7 @@ public sealed class Npc
         TouchCanonical();
     }
 
-    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar lenha...). Nula enquanto nunca houve; vencida (agora ≥
+    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar madeira...). Nula enquanto nunca houve; vencida (agora ≥
     /// <c>UntilMs</c>) vale como livre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BodyTask? BodyTask { get; private set; }
@@ -1340,6 +1478,34 @@ public sealed class Npc
     public void SetExtraNeed(string id, LazyNeed need)
     {
         (ExtraNeeds ??= new SortedDictionary<string, LazyNeed>(StringComparer.Ordinal))[id] = need;
+        TouchCanonical();
+    }
+
+    /// <summary>#147 (custo): o que a simulação já calculou desta pessoa e segue valendo; derivado, fora do snapshot e do hash.</summary>
+    [JsonIgnore]
+    public object? Memo { get; set; }
+
+    /// <summary>#147: os níveis das necessidades de dentro (segurança, pertencer, estima...) do catálogo do cenário (<c>NeedCatalog</c>), acertados quando a
+    /// pessoa desperta. Nulo sem catálogo ou antes da idade (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Needs.NeedLevels? InnerNeeds { get; private set; }
+
+    public void SetInnerNeeds(LivingWorld.Domain.Behavior.Needs.NeedLevels? levels)
+    {
+        InnerNeeds = levels;
+        TouchCanonical();
+    }
+
+    /// <summary>#147: os níveis foram reescritos no lugar (o acerto não aloca): avisa quem guarda o hash.</summary>
+    public void InnerNeedsSettled() => TouchCanonical();
+
+    /// <summary>#148: o que ela persegue e quando torna a pesar a vida. Nulo enquanto nunca pesou (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Cognition.Aspirations.AspirationState? Aspiration { get; private set; }
+
+    public void SetAspiration(LivingWorld.Domain.Cognition.Aspirations.AspirationState state)
+    {
+        Aspiration = state;
         TouchCanonical();
     }
 
@@ -1462,6 +1628,7 @@ public sealed class Npc
     {
         var previous = CurrentLocation;
         CurrentLocation = destination;
+        TravelFrom = null;
         if (previous != destination)
             LocationObserver?.Invoke(this, previous);
         TouchCanonical();
@@ -1481,6 +1648,8 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelStand = null; // #772: quem muda de rumo devolve o posto guardado
+        TravelFrom = null;
         if (action != ActionType.Travel)
             TravelPurpose = null;
         if (action != ActionType.UsePower)
@@ -1538,6 +1707,19 @@ public sealed class Npc
     {
         Personality = personality;
         TouchCanonical();
+    }
+
+    // #147 (custo): antes desta hora nem fome, nem sede, nem sono chegam a zero, e não há fome zerada por encerrar. Derivado das três: qualquer escrita nelas o zera
+    private long _bodyHoldsBefore;
+
+    /// <summary>Na hora <paramref name="tick"/> a fome, a sede e o sono estão com certeza acima de zero (e não há fome zerada aberta): quem confere a falta de
+    /// cada um, de hora em hora, não refaz as três contas. Falso não quer dizer que algo zerou, só que é preciso olhar.</summary>
+    public bool BodyHolds(long tick)
+    {
+        if (tick < _bodyHoldsBefore) return true;
+        if (HungerZeroSinceTick is not null) return false;
+        _bodyHoldsBefore = Math.Min(HungerNeed.PositiveBefore, Math.Min(ThirstNeed.PositiveBefore, SleepNeed.PositiveBefore));
+        return tick < _bodyHoldsBefore;
     }
 
     public void MarkHungerZeroSince(long tick)
@@ -1702,12 +1884,26 @@ public sealed class Npc
     /// cref="City"/> (localização global preservada). Chamável de fora ou de dentro de outro
     /// prédio (troca direta, sem passar por <see cref="ExitBuilding"/> — mesmo espírito de <see
     /// cref="JoinCity"/>, nunca um tick intermediário "sem escopo").</summary>
-    public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell)
+    public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell) => EnterBuilding(Inside(building, floor, localCell));
+
+    /// <summary>#1338 (custo): o lugar já pronto, que quem trabalha em turma divide (o posto muda de pessoa a cada dia).</summary>
+    public void EnterBuilding(InteriorOccupancy place)
     {
         var before = Interior?.Building;
-        Interior = new InteriorOccupancy(building, floor, localCell);
+        Interior = place;
         InteriorObserver?.Invoke(this, before); // #496: no mesmo prédio, o anterior é ele (mudou de célula)
         TouchCanonical();
+    }
+
+    // #147 (custo): os dois últimos lugares de dentro (quase sempre a cama e o posto). O registro é imutável: quem volta ao mesmo lugar usa o mesmo, em vez de criar outro igual a cada entrada.
+    private InteriorOccupancy? _lastInside, _insideBefore;
+
+    private InteriorOccupancy Inside(BuildingId building, FloorLevel floor, CellCoord cell)
+    {
+        if (_lastInside is { } last && last.Building == building && last.Floor == floor && last.LocalCell == cell) return last;
+        var found = _insideBefore is { } before && before.Building == building && before.Floor == floor && before.LocalCell == cell ? before : new InteriorOccupancy(building, floor, cell);
+        (_insideBefore, _lastInside) = (_lastInside, found);
+        return found;
     }
 
     /// <summary>Move dentro do mesmo prédio, mesmo andar — exige estar dentro
@@ -1716,7 +1912,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { LocalCell = localCell };
+        Interior = Inside(current.Building, current.Floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outra célula
         TouchCanonical();
     }
@@ -1728,7 +1924,7 @@ public sealed class Npc
     {
         if (Interior is not { } current)
             throw new InvalidOperationException($"NPC {Id} não está dentro de um prédio");
-        Interior = current with { Floor = floor, LocalCell = localCell };
+        Interior = Inside(current.Building, floor, localCell);
         InteriorObserver?.Invoke(this, current.Building); // #496: mesmo prédio, outro andar
         TouchCanonical();
     }
@@ -1753,6 +1949,51 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UnionState? Union { get; private set; }
 
+    /// <summary>Serve na casa de outra família antes de casar (#192). Nulo = mora na própria casa ou na dos pais: omitido do
+    /// snapshot, snapshot antigo abre com nulo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ServiceState? Service { get; private set; }
+
+    /// <summary>Quem o cria sem ser o pai de sangue (#173). Nulo = ninguém: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SocialFather? SocialFather { get; private set; }
+
+    /// <summary>A espera pelo casamento com quem um jogador conduz, e como acabou (#1186). Nulo = nunca esperou: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EngagementState? Engagement { get; private set; }
+
+    /// <summary>A cama de fora que já pagou e até quando a noite dela vai (#186): quem levanta no meio volta a ela sem pagar de novo.
+    /// Nulo = nenhuma: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PaidNight? PaidNight { get; private set; }
+
+    public void SetPaidNight(PaidNight? night)
+    {
+        if (PaidNight == night) return;
+        PaidNight = night;
+        TouchCanonical();
+    }
+
+    public void SetEngagement(EngagementState? state)
+    {
+        if (ReferenceEquals(Engagement, state)) return;
+        Engagement = state;
+        TouchCanonical();
+    }
+
+    public void SetSocialFather(SocialFather? father)
+    {
+        SocialFather = father;
+        TouchCanonical();
+    }
+
+    public void SetService(ServiceState? state)
+    {
+        if (ReferenceEquals(Service, state)) return;
+        Service = state;
+        TouchCanonical();
+    }
+
     public void SetVocation(VocationState? state)
     {
         if (ReferenceEquals(Vocation, state)) return;
@@ -1764,6 +2005,16 @@ public sealed class Npc
     /// snapshot, snapshot antigo abre com nulo. Só o motor grava (<c>PsycheMechanic</c>); a LLM nunca.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Cognition.PsycheState? Psyche { get; private set; }
+
+    /// <summary>#149: o costume a que foi chamada (casamento, velório, batizado). Nulo sem convite (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Invitation? Invitation { get; private set; }
+
+    public void Invite(LivingWorld.Domain.Behavior.Invitation? invitation)
+    {
+        Invitation = invitation;
+        TouchCanonical();
+    }
 
     public void SetPsyche(LivingWorld.Domain.Cognition.PsycheState? state)
     {

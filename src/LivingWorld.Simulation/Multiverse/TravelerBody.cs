@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lineages;
 
 namespace LivingWorld.Simulation.Multiverse;
 
@@ -21,20 +22,29 @@ internal static class TravelerBody
     [
         nameof(Npc.Household), nameof(Npc.HomelessSince), nameof(Npc.Spouse), nameof(Npc.CourtingWith), nameof(Npc.Union), nameof(Npc.Employer),
         nameof(Npc.Mentor), nameof(Npc.LastJobChangeTick), nameof(Npc.PlayerCharacterOf), nameof(Npc.PresumedDeadAtTick), nameof(Npc.Inheritance),
-        nameof(Npc.MaterializedAtTick),
+        nameof(Npc.MaterializedAtTick), nameof(Npc.Service), nameof(Npc.Engagement),
     ];
 
     /// <summary>O instante que ele vivia: ação, trajeto, combate e quem o conduzia.</summary>
     private static readonly string[] OfTheMoment =
     [
         nameof(Npc.CurrentAction), nameof(Npc.ActionPhaseMs), nameof(Npc.CurrentIntent), nameof(Npc.IntentStartedTick), nameof(Npc.IntentTarget),
-        nameof(Npc.IntentStatus), nameof(Npc.TravelPurpose), nameof(Npc.TravelLegEndMs), nameof(Npc.TravelLegTo), nameof(Npc.TravelCarryMs),
+        nameof(Npc.IntentStatus), nameof(Npc.TravelPurpose), nameof(Npc.TravelLegEndMs), nameof(Npc.TravelLegTo), nameof(Npc.TravelStand), nameof(Npc.TravelFrom), nameof(Npc.TravelCarryMs),
         nameof(Npc.StepReadyAtMs), nameof(Npc.Fine), nameof(Npc.JumpUntilMs), nameof(Npc.Combat), nameof(Npc.BodyTask), nameof(Npc.UseQueue),
         nameof(Npc.Interior), nameof(Npc.ControllerId), nameof(Npc.ControlledAction), nameof(Npc.ControlledPowerId), nameof(Npc.ControlMode),
         nameof(Npc.Captive), nameof(Npc.Will), nameof(Npc.DisappearedAtTick), nameof(Npc.AwaySinceMs), nameof(Npc.ArrivedAtTick), nameof(Npc.Wallet),
+        nameof(Npc.Arms), nameof(Npc.CarriedBy), nameof(Npc.PaidNight),
     ];
 
     internal static JsonObject Of(Npc npc) => JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();
+
+    /// <summary>O corpo na partida. Os genes do povo vão escritos: o do fundador é lido da semente do mundo (#61), e noutro universo seria outro.</summary>
+    internal static JsonObject Leaving(WorldState world, Npc npc)
+    {
+        var body = Of(npc);
+        if (world.LineageRules is not null) body[nameof(Npc.LineageGenome)] = LineageGenes.Of(world, npc);
+        return body;
+    }
 
     /// <summary>O corpo pronto para nascer em <paramref name="world"/> com <paramref name="id"/>. Com <paramref name="own"/> (o corpo que
     /// ele deixou aqui), a casa, a família e o ofício são os de lá; sem ele, chega estranho.</summary>
@@ -54,6 +64,9 @@ internal static class TravelerBody
         body[nameof(Npc.City)] = Json(own?.City ?? world.Cities.OrderBy(c => c.Id.Value).First().Id);
         body[nameof(Npc.CurrentLocation)] = Json(own?.CurrentLocation ?? world.Cities.OrderBy(c => c.Id.Value).First().Location);
         Relate(body, left, samePerson, SameMap(world, capsule));
+        // #61: a linhagem é um registro do livro de cada universo; a que aqui não existe conta como a de todos (0). Os genes ficam: os filhos dizem
+        if (left?[nameof(Npc.Lineage)] is { } lineage) body[nameof(Npc.Lineage)] = lineage.DeepClone();
+        else if (!SameMap(world, capsule) || world.LineageBook?.Find(body[nameof(Npc.Lineage)]?.GetValue<int>() ?? 0) is null) body.Remove(nameof(Npc.Lineage));
         waiting = Translate(world, capsule, body, left, lost);
         return body.Deserialize<Npc>(WorldSnapshot.SnapshotJsonOptions)!;
     }
@@ -67,6 +80,13 @@ internal static class TravelerBody
         {
             var known = left?[parent] ?? (body[parent]?["Value"] is { } id && samePerson(id.GetValue<long>()) is { } same ? Json(new NpcId(same)) : null);
             body[parent] = known?.DeepClone();
+        }
+        var rearedBy = left?[nameof(Npc.SocialFather)] ?? body[nameof(Npc.SocialFather)]; // #173: quem o cria, pela mesma conta
+        body.Remove(nameof(Npc.SocialFather));
+        if (rearedBy?.DeepClone() is JsonObject reared && (left?[nameof(Npc.SocialFather)] is not null ? reared["Father"]!.GetValue<long>() : samePerson(reared["Father"]!.GetValue<long>())) is { } raises)
+        {
+            reared["Father"] = raises;
+            body[nameof(Npc.SocialFather)] = reared;
         }
         if (body["Reproduction"]?["Pregnancy"] is JsonObject pregnancy && pregnancy["FatherId"] is { } father)
             pregnancy["FatherId"] = samePerson(father.GetValue<long>()) ?? Nobody;

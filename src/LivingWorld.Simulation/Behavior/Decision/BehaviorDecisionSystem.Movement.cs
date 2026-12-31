@@ -25,16 +25,48 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.ControllerId is not null || npc.ControlledAction is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return;
         CellCoord here;
+        RoadSoFar? road = null;
         if (npc.CurrentAction == ActionType.Travel)
         {
             if (npc.TravelLegTo is not { } to || to == npc.CurrentLocation || npc.TravelLegEndMs <= nowMs) return;
             here = TravelPose.CellAt(world, npc, nowMs);
+            road = RoadOf(world, npc);
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
         else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
         else return;
         npc.ExitBuilding();
-        if (here != npc.CurrentLocation) MoveTracked(npc, here, now, occupancy);
+        var from = npc.CurrentLocation;
+        if (here != from) MoveTracked(npc, here, now, occupancy);
+        if (npc.Arms is not null && here != from) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, here, now, occupancy); // #201: a do colo para com quem a leva
+        PayRoad(world, null, npc, road);
+    }
+
+    /// <summary>#614: quem está num prédio com o corpo em <paramref name="to"/> (o canteiro da roça), outra célula que a do lugar, passa a estar ali. Falso para os demais.</summary>
+    private static bool StandsAlready(WorldState world, Npc npc, CellCoord to, long now, GroundOccupancy occupancy)
+    {
+        if (npc.Interior is null || to == npc.CurrentLocation || LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc) != to
+            || LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return false;
+        var from = npc.CurrentLocation;
+        npc.ExitBuilding();
+        MoveTracked(npc, to, now, occupancy);
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, to, now, occupancy); // #201: a do colo para com quem a leva
+        return true;
+    }
+
+    /// <summary>#201: viu ou ouviu alguém ao passar por <paramref name="cell"/> e parou ali: larga a ida e paga o trecho andado.</summary>
+    internal static void StopOnTheWay(WorldState world, Npc npc, CellCoord cell, long now, long nowMs)
+    {
+        var road = RoadOf(world, npc);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        var from = npc.CurrentLocation;
+        npc.ExitBuilding();
+        if (cell != from)
+        {
+            npc.MoveTo(cell, now);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, now);
+        }
+        PayRoad(world, null, npc, road is { } walked ? walked with { Here = cell } : null);
     }
 
     private static string AmbientPurpose(ActionType action) => action switch
@@ -69,7 +101,8 @@ public sealed partial class BehaviorDecisionSystem
     {
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
         // o punha na rua no meio do uso; no posto (a lavoura, a oficina), o passo da lida tirava a célula do posto e a passada horária o soltava do prédio. Sair do prédio é a ida (a viagem tira dele na saída)
-        if (npc.Interior is not null) return;
+        if (npc.Interior is not null || npc.CarriedBy is not null) return; // #201: a pequena no colo não anda por conta
+        if (world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.Holds(world, npc)) return; // nem a que ficou só
         if (LivingWorld.Simulation.Climate.Gales.Threat(world) > 0) return; // #317: no vendaval ninguém sai a passo
         // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
         // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama
@@ -93,6 +126,7 @@ public sealed partial class BehaviorDecisionSystem
         // Vizinhos válidos em ordem (Y, X) crescente — o próprio laço dy→dx já gera essa ordem.
         Span<CellCoord> neighbors = stackalloc CellCoord[8];
         int count = 0;
+        bool yards = LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardsAround(world, npc.CurrentLocation); // uma pergunta por passo, e não duas por vizinha
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
             {
@@ -104,6 +138,8 @@ public sealed partial class BehaviorDecisionSystem
                 // #324: o passo à toa não entra na casa de outra família (o mesmo do #286 para o fim do passeio): a parede geminada não leva o corpo de quem está em casa
                 // para dentro da casa do vizinho, onde a passada horária o deixava ao tirá-lo do prédio
                 if (OthersDwelling(world, npc, cell)) continue;
+                if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem entra no quintal do vizinho
+                if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.FenceBetween(world, npc.CurrentLocation, cell)) continue; // #684: nem pula a cerca do próprio
                 neighbors[count++] = cell;
             }
 
@@ -132,6 +168,8 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Wardrobe is not null && LeavesHome(world, npc, step) && !LeavesHome(world, npc, npc.CurrentLocation))
             LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, world.CurrentDate.TotalMilliseconds, to: step);
         if (npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.StaysInFromCold(world, npc, npc.CurrentLocation, step)) return; // #388: sem agasalho, fica no abrigo
+        var from = npc.CurrentLocation;
         MoveTracked(npc, step, tick, occupancy);
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, step, tick, occupancy); // #201
     }
 }

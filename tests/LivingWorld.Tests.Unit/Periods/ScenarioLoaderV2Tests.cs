@@ -18,8 +18,7 @@ public class ScenarioLoaderV2Tests
         // footprints. The authored map is used exactly as declared now, so this fixture declares
         // enough room itself instead of depending on that removed behavior -- unrelated to what
         // each test actually exercises (population split, workplace placement, dynamics).
-        root["Width"] = 40;
-        root["Height"] = 40;
+        LivingWorld.Tests.Unit.Cities.SmallMaps.OldStreets(LivingWorld.Tests.Unit.Cities.SmallMaps.Shrink(root, side: 40, center: 5));
 
         root["EconomyEnabled"] = true;
         root["FoodResourceId"] = 1;

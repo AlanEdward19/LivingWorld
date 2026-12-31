@@ -25,7 +25,7 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 /// deslocamento com custo real quando a ação vencedora exige um local diferente do atual.
 /// <c>Sleep</c> usa um lugar de descanso alcançável (chão/moradia/cama); sem caminho o NPC
 /// bloqueia no local atual em vez de teleportar.</summary>
-[LivingCapability("BEHAVIOR", Events = [WorldEventKind.TheftDiscovered], Consumers = ["map.npc.action"])]
+[LivingCapability("BEHAVIOR", Events = [WorldEventKind.TheftDiscovered, WorldEventKind.VisitorArrived, WorldEventKind.VisitorLeft], Consumers = ["map.npc.action"])]
 [RunsAfter(typeof(NeedsDecaySystem))]
 public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 {
@@ -36,12 +36,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>Déficit a partir do qual uma necessidade de sobrevivência (fome, sede, sono) deixa de
     /// competir como "mais uma preferência" e passa a escalar: ninguém trabalha até morrer de sede só
     /// porque a personalidade pesa muito em Work (peso até ~2,3 × 50 já passa de 100, o teto linear).</summary>
-    private const int CriticalDeficit = 80;
+    internal const int CriticalDeficit = 80;
     private const double CriticalEscalation = 3.0;
 
     /// <summary>Despensa que uma ida ao mercado tenta formar e abaixo da qual a casa pede reposição.</summary>
     private const int ProvisionTargetDays = 2;
-    private const int PurchaseDaysOfSupply = 4;
+    internal const int PurchaseDaysOfSupply = 4;
 
     /// <summary>Quem mora longe do mercado repõe a despensa para a ida e a volta, não só para o dia: cada dia de caminho
     /// (ida e volta) soma um dia à meta, e a compra cobre a meta mais uma folga.</summary>
@@ -123,6 +123,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         cityPopulationCache.Clear();
         cityBoundsCache.Clear();
 
+        var innerNeeds = InnerNeeds.TablesOf(rules); // #147: nulo sem catálogo: nada abaixo lê ou escreve estado novo
+
         // AD-142: cérebro (experimento atrás de flag); desligado, nada abaixo lê ou escreve estado novo
         bool brainOn = world.BrainOn;
         var brainGroups = _brainGroups;
@@ -146,7 +148,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
-            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction or LivingWorld.Simulation.Objects.WashWork.Action } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null || LivingWorld.Simulation.Players.PossessionPursuit.Holds(npc, nowMs)) // #320: caído ou acudindo, também (#322: vomitando na rua; #954: indo até o corpo possuído)
+            if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action or LivingWorld.Simulation.Objects.SocialInteractions.Action or LivingWorld.Simulation.Objects.Fainting.FaintAction or LivingWorld.Simulation.Objects.Fainting.AidAction or LivingWorld.Simulation.Objects.Fainting.RetchAction or LivingWorld.Simulation.Objects.WashWork.Action } && LivingWorld.Simulation.Players.PlayerTasks.Of(world, npc) is not null || LivingWorld.Simulation.Players.PossessionPursuit.Holds(npc, nowMs) || LivingWorld.Simulation.Players.PossessionTreatment.Holds(npc, nowMs)) // #320: caído ou acudindo, também (#322: vomitando na rua; #954: indo até o corpo possuído)
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
+            // #210: quem apaga ou foge de um incêndio fica fora da rotina até ele acabar (o fim do fogo o solta)
+            if (LivingWorld.Simulation.Fire.Fires.Holds(npc))
             {
                 if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
@@ -162,8 +171,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // AD-154: quem está preso num sequestro fica fora da rotina, no cativeiro (come do que o sequestrador tem)
             // #165: e o preso da corte, o asilado e o banido escondido, com a comida de quem paga por eles
-            if (world.Crime is { AnyHeld: true } && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
+            if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
+                && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
+                LivingWorld.Simulation.Cities.Visits.CityVisits.Held(world, ctx, npc, now); // #204: a visita de quem foi preso acabou
+                if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: na cela a falta corre, e não tira ninguém de lá
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
@@ -178,6 +190,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc))
             {
                 LivingWorld.Simulation.Cosmos.Landings.Ride(world, ctx, npc);
+                continue;
+            }
+            // #1166: quem atravessa em etapas, e quem corre por causa disso, só decide quando acabar (o fim o acorda)
+            if (world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
+            {
+                NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
             // #263: quem está no turno de trabalho (fora do mapa) fica fora da rotina até voltar
@@ -204,9 +222,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
             if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
+            if (npc.Invitation is not null) Customs.Expire(world, npc, now); // #149
             if (!possessed)
+            {
+                if (npc.Aspiration is { ExtraHours: > 0 }) PersonalRhythm.CountStay(world, npc, stage, nowMs); // #148: antes de a vontade ou a ação mudar
+                LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnWake(world, ctx, npc, stage, _skillsRules, now); // #148: de tempos em tempos pesa o que quer da vida
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
+            }
 
+            if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: antes de a ação acabar e o corpo sair do lugar
             long startedBefore = npc.ActionStartedAtTick;
             var actionBefore = npc.CurrentAction;
             bool justCompleted = TryCompleteAction(
@@ -228,6 +252,19 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             LivingWorld.Simulation.Population.Presence.Encounters.Settle(world, ctx, npc); // #68: quem leva algo a alguém que está aqui entrega
             SettleCarried(world, npc, now); // AD-147: devolve em casa; longe, bebe do que leva se a sede é crítica
+            // #201: a pequena que alguém leva segue com ele: come e bebe do que ele tem, dorme ou fica quieta
+            var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.CarrierOf(world, npc);
+            // e a que ainda não anda e ficou só fora de casa fica onde está, até alguém achá-la
+            if ((carrier is not null ? LivingWorld.Simulation.Population.Family.ChildCare.Held(world, npc, carrier, now)
+                : world.Stranded is null ? null : LivingWorld.Simulation.Population.Family.StrandedChildren.Keep(world, ctx, npc, now)) is { } kept)
+            {
+                if (justCompleted || kept != npc.CurrentAction) StartAction(world, ctx, npc, kept, now, nowMs, fine);
+                world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+                if (carrier is null) world.ReplaceNpcWakeAtMs(npc.Id.Value, nowMs + LivingWorld.Simulation.Population.Family.StrandedChildren.StepMs(world));
+                else if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // #246 (6º teste): o sono que a cama delegou (uso do catálogo ou livre-arbítrio) acabou: a ordem volta a "à toa". Sem isto o corpo ficava com a ordem Sono para sempre,
             // a ação Sono sem descanso e o livre-arbítrio (que só age sem ordem) nunca mais se cuidava: bexiga 0, higiene 0 e saúde caindo
             if (justCompleted && actionBefore == ActionType.Sleep && npc.ControllerId is not null && npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle);
@@ -283,7 +320,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty,
+                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger,
                             reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
                         rules,
                         world.EconomyRules,
@@ -340,6 +377,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     // #406: a solidão crítica que a utilidade manda "viajar" sem motivo (a ida sem destino ia e voltava entre a casa e o posto) vai atrás de
                     // companhia pelo caminho de sempre (a conversa: a ida com destino de AD-186/#378, a conversa em casa, a visita) ou, sem como conversar, fica
                     if (candidate == ActionType.Travel && !forWater) candidate = LonelyInsteadOfAimless(world, npc, now);
+                    // #196: a solidão sem companhia ao alcance deixava à toa em casa, meses a fio, quem mora só e tem uma peça por fazer: a hora livre é da bancada
+                    if (candidate == ActionType.Idle && LivingWorld.Simulation.Invention.PrototypeBench.FillsLoneliness(world, npc, rules.UrgencyThreshold)) candidate = ActionType.Work;
                     if (workHour) diag.UrgentAtWork[Math.Min(15, (int)candidate)]++;
                     if (brainOn)
                     {
@@ -349,7 +388,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         BrainRemember(world, npc, candidate, brainGroups.AsSpan(BrainState.Groups, BrainState.Groups), now, justCompleted);
                         if (LivingWorld.Simulation.Observation.BrainDecisionTally.Diagnose) // AD-160: sonda, só o brain-trace liga
                             ProbeBrain(npc, DecisionContextBuilder.Build(world, npc, now, provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty),
+                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger),
                                 rules, world.EconomyRules, continuityAction,
                                 EligibilityOf(world, npc), candidate, now);
                     }
@@ -375,13 +414,18 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
                     candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
+                    // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
+                    bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
+                    if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
-                    if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
+                if (npc.ControllerId is null && (candidate is ActionType.Idle or ActionType.Socialize) && LivingWorld.Simulation.Objects.CriticalNeeds.HungryAwayFromPantry(world, npc, nowMs)) candidate = ActionType.Eat; // #1147
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
                 if (npc.ControlledAction is null && HouseHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184, #1215
                 // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame
@@ -392,6 +436,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (toKitchen) candidate = ActionType.Eat;
                 var beforeSteps = candidate;
                 candidate = ApplyPerception(world, npc, candidate);
+                // #831: quem perdeu a casa não foge de quem está fraco ao lado: segue com o que escolheu. A fuga, refeita a cada despertar, o prendia parado até morrer de sede
+                // com água consigo, ou o levava da venda para o abrigo e de volta, dia e noite, sem comprar a comida que havia; e a fraqueza dele assustava o seguinte
+                if (candidate == ActionType.Travel && beforeSteps != ActionType.Travel && npc.Household is { } lost && world.FindHousehold(lost) is { LostHome: true })
+                    candidate = beforeSteps;
                 if (workHour && !urgent && candidate != beforeSteps) diag.PerceptionAtWork++;
                 beforeSteps = candidate;
                 candidate = ConstrainByDevelopment(world, npc, candidate);
@@ -418,6 +466,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     candidate = LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is { SleepFirst: not null } && LivingWorld.Simulation.Objects.Rhythm.Applies(world, npc)
                         && (npc.CurrentAction == ActionType.Sleep || LivingWorld.Simulation.Objects.Rhythm.WantsBed(world, npc, nowMs)) ? ActionType.Sleep : ActionType.Idle;
 
+                if (LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world)) candidate = LivingWorld.Simulation.Cities.Visits.CityVisits.Steer(world, ctx, npc, candidate, now); // #204: quem está numa visita a outra cidade segue nela
                 if (caring) candidate = LivingWorld.Simulation.Players.BodyCare.Limit(candidate); // #908: trabalhar, conversar e usar poder são do jogador
 
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
@@ -435,6 +484,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && CareCallsHome(world, npc, nowMs))
                     candidate = ActionType.Sleep;
                 // #258: a casa que a pessoa mantém (luz ao escurecer, apagar ao dormir ou sair, preparar a refeição) pelos usos do catálogo
+                // #872: quem larga a ida no meio para onde está, e o que escolheu começa dali (a volta para casa é uma ida nova). Antes o corpo voltava num tick à célula de onde tinha saído
+                if (fine && OnTheRoad(world, npc) && (justCompleted || BreaksOff(world, npc, candidate, marketIndex)) && StopOnTheWay(world, ctx, npc, nowMs, occupancy)
+                    && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.DownAtMs(world, npc) is var landing && landing > nowMs)
+                {
+                    world.ReplaceNpcWakeAtMs(npc.Id.Value, landing); // ADR-0073: ia voando: desce ali e decide no chão
+                    continue;
+                }
                 bool tended = !urgent && npc.ControllerId is null && LivingWorld.Simulation.Objects.HomeTending.Applies(world)
                     && LivingWorld.Simulation.Objects.HomeTending.TryTend(world, ctx, npc, candidate,
                         world.Lights is not null && candidate != ActionType.Sleep && RefineForLocation(world, npc, candidate, marketIndex) == ActionType.Travel);
@@ -519,6 +575,17 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs);
                     chosen = ActionType.Idle;
                 }
+                // #694: o choro de fome atendido: a conta de Comer só vê a comida da lista, e com o básico seco (arroz e feijão) sozinho na despensa a pequena chorava horas ao lado dos pais até a fome zerar.
+                // Quem está ali com idade a serve pelo mesmo uso; sem nada que o uso coma, o choro continua
+                else if (chosen == ActionType.Cry && npc.ControllerId is null && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc) && npc.Household is { } cradleId && world.FindHousehold(cradleId) is { } cradle)
+                {
+                    if (LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
+                    {
+                        if (LivingWorld.Simulation.Population.Family.ChildCare.CryAnswered(world, cradle, npc, now)
+                            && LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs) is not null) chosen = ActionType.Idle;
+                    }
+                    else if (LivingWorld.Simulation.Population.Family.ChildCare.MinderAtHome(world, cradle, npc)) (candidate, chosen) = (ActionType.Sleep, ActionType.Travel); // no quintal, a passos da porta: quem está em casa a traz para dentro
+                }
                 bool covering = false; // #317: o vendaval manda para debaixo de teto, ou segura quem já está
                 if (LivingWorld.Simulation.Climate.Gales.Cover(world, npc, candidate, chosen, now) is { } cover)
                     (chosen, candidate, covering) = (cover, cover == ActionType.Sleep ? cover : ActionType.Idle, cover == ActionType.Travel);
@@ -578,17 +645,29 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 npc.SetTravelPurpose(travelPurpose);
             if (departing && travelPurpose == ActionType.Idle && fine && OutdoorsRulesFor(world, npc) is not null) StoppedOutdoors(world, npc, now, ctx); // #594: a parada na rua acabou ali
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
+            if (npc.Arms is not null && (departing || npc.CurrentAction != ActionType.Travel)) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, ctx, npc); // #201: a saída que não aconteceu
+            if (departing) TakeSmallChildren(world, ctx, npc, marketIndex, now); // #201: antes de arrumar a carga e de medir a ida
+            if (departing && world.InventionOn) LivingWorld.Simulation.Invention.AirCrossing.OnDeparture(world, npc); // #178: o vento da saída decide o meio
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir
             if (departing && LivingWorld.Simulation.Objects.SocialOuting.RulesOf(world) is not null) // #488: quem esperava gente ali com ela como a única companhia fica só a partir de agora
                 LivingWorld.Simulation.Objects.SocialOuting.Left(world, npc, null, nowMs, marketIndex); // o destino só se pede se houver quem fica (custo)
             world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
-            var leg = fine ? TravelLegNow(world, npc, marketIndex) : null;
+            var held = npc.TravelStand;
+            var leg = fine ? TravelLegNow(world, npc, marketIndex, reserve: true) : null;
+            if (leg is { } aimed && (departing ? LeaveFromPose(world, npc, aimed.To) : TurnOnTheWay(world, ctx, npc, aimed.To, nowMs, held))) // #614: de onde o corpo está
+            {
+                if (world.InventionOn) LivingWorld.Simulation.Invention.AirCrossing.OnDeparture(world, npc); // #178: a ida nova sai dali, com o vento de agora
+                leg = TravelLegNow(world, npc, marketIndex);
+            }
             // #607: a ida para onde a pessoa já está não é viagem: a companhia está ali (AD-186), ou ela já chegou à casa nova da mudança e quer dormir. Faz ali mesmo agora; antes ficava "em viagem" sem sair do
             // lugar até o próximo despertar (20 min na conversa, 4 h na cama)
-            if (departing && fine && leg is null && travelPurpose is ActionType.Socialize or ActionType.Sleep && !ExtraordinaryLocomotion.Resolve(world, npc).HasModifier)
+            // #614: o mesmo para quem está no canteiro para onde ia passear: o corpo já está lá, só o lugar de trabalho fica noutra célula (saltava para a porta da fazenda e voltava andando)
+            bool there = departing && fine && leg is { } near && StandsAlready(world, npc, near.To, now, occupancy);
+            if (there) leg = null;
+            if (departing && fine && leg is null && (there || travelPurpose is ActionType.Socialize or ActionType.Sleep) && !ExtraordinaryLocomotion.Resolve(world, npc).HasModifier)
             {
                 departing = false;
-                StartAction(world, ctx, npc, travelPurpose.Value, now, nowMs, fine);
+                StartAction(world, ctx, npc, travelPurpose ?? ActionType.Idle, now, nowMs, fine);
                 npc.SetTravelPurpose(null);
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex);
             }
@@ -600,6 +679,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
                 npc.SetTravelPurpose(null);
             }
+            // #872: no meio da ida, a vontade nova não tem para onde ir (o passeio sem lugar): larga a ida e fica à toa onde está; antes chegava ao destino velho e lá ficava "em viagem" até o próximo despertar (18 min)
+            else if (!departing && fine && leg is null && OnTheRoad(world, npc) && StopOnTheWay(world, ctx, npc, nowMs, occupancy))
+            {
+                npc.SetTravelPurpose(null);
+                LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex);
+            }
             // #361: quem sai de casa a pé se veste na porta (no frio, o agasalho); #375: o caminho até a cama noutra célula da casa não é sair (antes a porta vestia a roupa da rua em quem ia deitar)
             if (departing && npc.Wardrobe is not null && LeavesHome(world, npc, leg?.To ?? TravelDestinationOf(world, npc, marketIndex))) LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, nowMs, to: TravelDestinationOf(world, npc, marketIndex)); // #388: o frio do destino também conta
             if (fine) // AD-197h: a chegada no instante do caminho em ms; a perna fica no viajante para a pose de cada tick
@@ -607,6 +692,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (leg is { } planned)
                 {
                     npc.SetTravelLeg(planned.To, planned.EndMs);
+                    LivingWorld.Simulation.Players.HighSpeed.Departed(world, ctx, npc); // #1361
                     StepOutFor(world, npc, planned.To); // #371: a caminho de fora do prédio, já fora dele (a passada horária só o tirava na hora cheia)
                 }
                 NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, leg?.EndMs, stage);
@@ -638,12 +724,22 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         return true;
     }
 
+    /// <summary>O começo da pessoa que a decisão lê (<see cref="MemoryHint"/>): errar para mais ou para menos só muda o custo.</summary>
+    private const int NpcBytes = 640;
+
     /// <summary>#353: o lote do tick e, depois dele, quem saiu e chegou dentro da mesma hora (a ida de segundos): a chegada e a ação do motivo
     /// (o turno, a compra, a cama) começam no tick da saída, pela mesma decisão de quem chega (até <see cref="SameHourTrips"/> idas por
     /// pessoa e tick; a seguinte chega no próximo despertar). A lista cresce enquanto é lida (por índice).</summary>
-    private IEnumerable<Npc> WithSameHourArrivals(WorldState world, IEnumerable<Npc> batch)
+    private IEnumerable<Npc> WithSameHourArrivals(WorldState world, IReadOnlyList<Npc> batch)
     {
-        foreach (var npc in batch) yield return npc;
+        long today = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        for (int i = 0; i < batch.Count; i++)
+        {
+            // #167 (custo): quem vem logo atrás na fila já vai sendo buscado na memória: primeiro a pessoa, depois o plano do dia dela
+            if (i + 4 < batch.Count) MemoryHint.Fetch(batch[i + 4], NpcBytes);
+            if (i + 2 < batch.Count) PersonalRhythm.Expect(world, batch[i + 2].Id, today);
+            yield return batch[i];
+        }
         for (int i = 0; i < _arrivedNow.Count; i++)
         {
             if (!_arrivedNow[i].IsAlive) continue;
@@ -674,7 +770,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             : eligibility with { BlockedMask = eligibility.BlockedMask | (1u << (int)ActionType.Work) };
     }
 
-    internal static IEnumerable<Npc> TargetsForTick(WorldState world) => world.NpcWakeBatch;
+    internal static IReadOnlyList<Npc> TargetsForTick(WorldState world) => world.NpcWakeBatch;
 
     /// <summary>Só grava rastro quando o NPC está materializado (linha em
     /// <see cref="WorldState.Npcs"/>) e dentro do escopo observacional com detalhe cosmético
@@ -691,30 +787,37 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     {
         if (npc.CurrentAction is not { } action) return false;
 
-        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation)
+        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation
+            && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Reaches(world, npc, npc.CurrentLocation, destination)) // #184: sem ponte não se atravessa: a ida acaba onde está
         {
+            var from = npc.CurrentLocation;
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);
             if (extraordinary.HasModifier && !world.FineTime) // ADR-0073: no passo fino a viagem por poder é em ms, como a de todos
             {
                 var advance = ExtraordinaryLocomotion.Advance(
                     world, npc, destination, now, occupancy, extraordinary, ctx);
+                if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, npc.CurrentLocation, now, occupancy); // #201
                 return advance.Reached;
             }
 
             long walkMs = -1;
+            var headed = destination; // onde a ida acaba: a água e o vento (#178) contam até lá, como na saída
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
+                var end = LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, destination); // #772: até o posto guardado
+                if (npc.TravelLegTo is { } heading && heading != end) return false; // #872: o destino mudou no caminho: ela vira onde está; a conta da ida nova pelo relógio da antiga a dava por chegada
                 // #660: a ida gravada de hora em hora chega quando a perna diz (a pose anda por ela), e acerta a sobra na conta de hora em
                 // hora: a pé (mesmo de quem voa agora) e sem o chão de dentro do lote, como foi cobrada na saída
                 if (OnHourlyLegTo(npc, destination))
                 {
                     if (nowMs < npc.TravelLegEndMs) return false;
-                    walkMs = Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc), step: true);
+                    walkMs = Mobility.TravelMs(world, npc, npc.TravelOrigin, destination, BodyMechanic.MovementCostMultiplier(world, npc), step: true);
                 }
                 else
                 {
-                    long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.CurrentLocation, destination);
+                    headed = end;
+                    long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, end);
                     if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
                     LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
                 }
@@ -722,30 +825,26 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             else
             {
                 // AD-197c: em ms; #353: de hora em hora, as horas cheias mais perto do caminho real com a sobra das idas de antes
-                walkMs = Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc));
-                if (Underway(nowMs, npc.ActionStartedAtMs, Mobility.HourlyTicks(npc, walkMs))) return false;
+                walkMs = Mobility.TravelMs(world, npc, npc.TravelOrigin, destination, BodyMechanic.MovementCostMultiplier(world, npc));
+                if (Underway(nowMs, npc.ActionStartedAtMs, Mobility.HourlyTicks(world, npc, walkMs))) return false;
             }
             if (world.IsExtraordinaryConstructCell(destination)) return false;
             if (walkMs >= 0) Mobility.SettleHourlyTrip(npc, walkMs, nowMs - npc.ActionStartedAtMs); // #353: o cobrado a mais ou a menos fica para a próxima ida
 
-            // AD-141: quem atravessou água a pé sente o tempo perdido; quem foi na embarcação da casa, não
-            if (world.InventionOn) LivingWorld.Simulation.Invention.InventionIntake.OnTravelArrived(world, npc, npc.CurrentLocation, destination, now);
-            if (world.InventionOn && world.InventionRules!.Cargo is not null) // #176: o que derramou no caminho e o que se vê ao chegar
-            {
-                LivingWorld.Simulation.Invention.Spill.OnArrived(world, ctx, npc, npc.CurrentLocation, destination);
-                LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination);
-            }
-            LivingWorld.Simulation.Invention.Transport.OnArrived(world, npc, npc.CurrentLocation, destination); // #179: o veículo se gasta pelo uso
-            if (world.StreetsOn) world.Ground!.RecordTrip(npc.CurrentLocation, destination); // AD-176: o pisoteio desta viagem
+            PayGround(world, ctx, npc, npc.TravelOrigin, destination, npc.ActionStartedAtMs, headed);
+            if (world.InventionOn && world.InventionRules!.Cargo is not null) LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination); // #176: o que se vê ao chegar
             // #488: de hora em hora quem sai do posto segue nele durante a hora da ida (#353/#354); quem chega fora do prédio na mesma hora já não está nele. Antes a pose seguia a do posto e,
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali
             if (LivingWorld.Simulation.Objects.SocialOuting.LeavingWakes(world)) StepOutFor(world, npc, destination);
             MoveTracked(npc, destination, now, occupancy);
+            if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, destination, now, occupancy); // #201
+            LivingWorld.Simulation.Cities.StandReservation.Take(world, npc, destination); // #772: a viagem acabou no posto: está nele, comece o turno já ou não
             LivingWorld.Simulation.Climate.Gales.OnArrived(world, npc, destination); // #317: o abrigo cheio de gente
             LivingWorld.Simulation.Invention.Leavings.OnArrived(world, ctx, npc, destination); // AD-168: o espólio no caminho
             LivingWorld.Simulation.Economy.Supply.Freight.OnArrived(world, npc, destination); // #179: pega ou entrega o frete
             LivingWorld.Simulation.Economy.Supply.WaterFetch.OnArrived(world, ctx, npc, destination); // AD-185: fonte ou casa da ida de água
             LivingWorld.Simulation.Population.Presence.Encounters.OnArrived(world, ctx, npc, destination); // #68: o encontro
+            if (IsOutingPurpose(world, npc.TravelPurpose)) LivingWorld.Simulation.Cities.Houses.OpenHouses.Serve(world, npc, now); // #186: chegou à mesa de alguém
             return true;
         }
 
@@ -770,7 +869,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         }
         else if (action is ActionType.Idle or ActionType.Socialize
             || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
-                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)))
+                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)
+                && !LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.FollowsTheLight(world, npc))) // #149: o turno da luz acaba no posto, de onde todos saem pelo mesmo caminho (o passo dava a cada um uma rota nova)
             MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache);
 
         // AD-142: a ação que a utilidade escolheu e o cérebro guardou ensina pelo alívio que deu
@@ -794,12 +894,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>AD-197c: no passo fino a ação começa no instante do tick (dentro da hora); de hora em hora, na hora cheia, como antes.</summary>
     private static void StartAction(WorldState world, TickContext ctx, Npc npc, ActionType action, long now, long nowMs, bool fine)
     {
+        if (fine) StopOnTheWay(world, ctx, npc, nowMs); // #872: a ação que toma o lugar de uma ida em curso começa onde o corpo está
         bool lyingDown = action == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep;
         if (lyingDown && npc.SleepRecoverPerHour > 0) // #273: a cama melhor recupera mais; #288: a taxa da noite vem da curva (quem deita mais cansado recupera mais depressa, a noite não cresce na proporção)
             npc.PrepareSleep(LivingWorld.Simulation.Objects.BedQuality.Factor(world, npc) * LivingWorld.Simulation.Objects.ObjectUse.NightFactor(world, npc, npc.SleepNeed.ValueAtMs(nowMs)));
         if (lyingDown && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.LieDown(world, npc, nowMs); // #416: deita de pijama (a cama de verdade, não o cochilo)
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        BiasMechanic.Began(world, npc, action, now); // #163: o hábito daquela parte do dia
         if (action == ActionType.Work) LivingWorld.Simulation.Invention.PrototypeBench.Begin(world, npc, npc.ActionStartedAtTick); // #196: a sessão na bancada
         if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
             LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)

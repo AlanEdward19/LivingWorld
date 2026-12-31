@@ -30,11 +30,18 @@ public class TravelLegReopen660Tests
         && n.ActionStartedAtMs < world.CurrentDate.TotalMilliseconds && n.TravelLegEndMs > world.CurrentDate.TotalMilliseconds + 10 * Fine).ToList();
 
     [Theory]
-    [InlineData(true)] // a ida gravada de hora em hora
-    [InlineData(false)] // a do passo fino
-    public void A_world_saved_with_someone_on_the_way_reopens_from_the_file_with_the_same_hash_and_goes_on_the_same(bool hourly)
+    [InlineData(true, 3)] // a ida gravada de hora em hora
+    [InlineData(false, 3)] // a do passo fino
+    // #150: o "longe de casa?" guardado de hora em hora valia no passo fino do mundo que seguia, e o reaberto refazia a conta (15 de 60 mundos divergiam; a semente 3 passava por sorte)
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    [InlineData(true, 10)]
+    [InlineData(false, 1)]
+    [InlineData(false, 8)]
+    [InlineData(false, 18)]
+    public void A_world_saved_with_someone_on_the_way_reopens_from_the_file_with_the_same_hash_and_goes_on_the_same(bool hourly, ulong seed)
     {
-        var (world, _) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+        var (world, _) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights);
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink());
         clock.Run(world, 5);
         List<Npc> midway = [];

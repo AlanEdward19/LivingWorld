@@ -18,6 +18,8 @@ var _opening := false
 func _init(p_app) -> void:
 	app = p_app
 	data = Data.new(func(path: String) -> Dictionary: return await app.transport.request("GET", path), _tick)
+	if app.admin_enabled: # #1181: as ordens às naves a caminho são de quem administra
+		data.give = func(path: String, body: Dictionary) -> Dictionary: return await app.transport.request("POST", path, body, {"X-Admin-Actor": app.admin_window.actor})
 	app.rig.beyond.connect(func() -> void: open(1.0))
 
 
@@ -76,6 +78,12 @@ func back_to_multiverse() -> bool:
 		return false
 	view.back_to_multiverse()
 	return true
+
+
+## #1376: um acontecimento, uma pessoa ou um ponto do mapa foi escolhido com o espaço na frente: a câmera desce até lá.
+func visit(point: Vector3) -> void:
+	if active() and point.is_finite():
+		view.visit(Vector2i(floori(point.x), floori(point.z)))
 
 
 func close() -> void:

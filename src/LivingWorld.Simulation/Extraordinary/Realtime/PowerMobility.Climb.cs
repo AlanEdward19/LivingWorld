@@ -42,6 +42,14 @@ public static partial class PowerMobility
     /// <summary>Está de pé no telhado em que subiu ou pousou (ou descendo sobre ele)?</summary>
     public static bool OnRoof(WorldState world, Npc npc) => AirOf(world, npc) is { Kind: PowerAir.Climb } air && OnRoof(world, npc, air);
 
+    /// <summary>#1361: está num telhado a que o embalo o levou, sem poder que o desça: dali só se sai caindo.</summary>
+    internal static bool Stranded(WorldState world, Npc npc)
+    {
+        if (!OnRoof(world, npc) || ClimbOf(world, npc) is not null || world.CarrierOf(npc.Id) is not { } carrier) return false;
+        foreach (string effect in PowerEffects.Of(world, carrier)) if (Mechanics.AscendMechanic.Ascend.TryParse(effect, out _)) return false;
+        return true;
+    }
+
     private static bool OnRoof(WorldState world, Npc npc, PowerAir air) => RoofAt(world, PlayerGround.PoseOf(world, npc))?.Id.Value == air.AnchorBuilding;
 
     /// <summary>O ponto da parede em que o corpo está grudado (células), para quem o desenha; nulo no telhado e para quem não escala.</summary>
@@ -117,7 +125,9 @@ public static partial class PowerMobility
         {
             var here = PlayerGround.PoseOf(world, npc);
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            var left = npc.CurrentLocation;
             npc.MoveTo(here, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         }
         if (npc.Fine is not { } pose) return;
         var (x, y) = PlayerCombat.Where(world, npc);
@@ -179,7 +189,7 @@ public static partial class PowerMobility
     internal static string? ClimbRefusal(WorldState world, Npc npc, CellCoord? target, double heightM)
     {
         if (heightM < 0) return "z: a altura começa em 0";
-        if (PowerCombat.IsHeld(world, npc)) return $"{PlayerCommands.Conflict} movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
+        if (PowerCombat.IsHeld(world, npc)) return $"{PlayerCommands.Conflict} movement: {npc.Name} está {PowerCombat.HeldWord(npc)}";
         var air = AirOf(world, npc)!;
         if (world.FindBuilding(new BuildingId(air.AnchorBuilding ?? 0)) is not { } building) return $"{PlayerCommands.Conflict} movement: a parede não está mais ali";
         if (!OnRoof(world, npc, air)) return heightM <= 0 ? DeadEnd(world, npc, air, _ => PlayerGround.PoseOf(world, npc)) : null;
@@ -237,6 +247,7 @@ public static partial class PowerMobility
     {
         var cell = new CellCoord((int)Math.Floor(to.X), (int)Math.Floor(to.Y));
         if (OnRoof(world, npc, air)) return RoofAt(world, cell)?.Id.Value == air.AnchorBuilding;
+        if (RisesByMomentum(world, npc, air)) return false;
         if (!OpenGround(world, cell) || air.AnchorBuilding is not { } anchor) return false;
         double clearance = StandingCells(world, npc), reach = clearance + ClingSlack;
         if (!Passes(Gap(world, from.X, from.Y, 0, clearance), Gap(world, to.X, to.Y, 0, clearance), clearance)) return false;
@@ -334,7 +345,7 @@ public static partial class PowerMobility
         var roof = RoofAt(world, PlayerGround.PoseOf(world, npc))!;
         if (Lost(world, npc, air)) FallOff(world, ctx, npc, air);
         else if (Cm(HeightM(roof)) != air.ToCm) Stand(world, ctx, npc, (air.PowerId, new PowerClimb(air.ClimbMps, 0)), roof, HeightM(roof), 0);
-        else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
+        else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc) && !(npc.ControllerId is not null && world.Players.Fast is { RampS: > 0 } && SprintOf(world, npc) is not null)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
         else if (leaves && Climbing(world, npc, air.PowerId) is { } climb)
         {
             if (Beside(world, npc, null, new LandingGround(world, PlayerGround.PoseOf(world, npc)).Fits) is not null) ClimbTo(world, ctx, npc, climb, null, 0);

@@ -35,14 +35,21 @@ public static class DwellingCapacity
     /// cada pergunta (paredes, conjunto de células) custava mais que o resto da conta, e a casa em metros tem muito mais arestas.</summary>
     public static int FloorsOf(Building building) => BuildingLayoutCache.Of(building).Layout.Floors;
 
-    /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)).</summary>
+    /// <summary>Domicílios por prédio em que moram agora, de uma só passada (O(domicílios)). #186: quem aluga uma cama não ocupa vaga de
+    /// família (a cama é do piso que sobrava, não um andar).</summary>
     public static Dictionary<BuildingId, int> TenantsByBuilding(WorldState world)
     {
         var tenants = new Dictionary<BuildingId, int>();
-        foreach (var household in world.Households)
-            if (household.Dwelling is { } dwelling)
-                tenants[dwelling] = tenants.GetValueOrDefault(dwelling) + 1;
+        TenantsByBuilding(world, tenants);
         return tenants;
+    }
+
+    /// <summary>#147 (custo): a mesma conta numa tabela que quem chama reaproveita (vem vazia).</summary>
+    internal static void TenantsByBuilding(WorldState world, Dictionary<BuildingId, int> tenants)
+    {
+        foreach (var household in world.Households)
+            if (household.Dwelling is { } dwelling && Houses.OpenHouses.GuestOf(world, household) is null)
+                tenants[dwelling] = tenants.GetValueOrDefault(dwelling) + 1;
     }
 
     /// <summary>Célula de casa do domicílio no prédio (#226): a de piso logo à frente da porta, por dentro (em linha reta com a abertura), onde

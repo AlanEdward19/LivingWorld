@@ -44,8 +44,8 @@ public static class PlayerStartQuery
         int age = npc.AgeYears(world.CurrentDate);
         var stage = world.LifeStageRules.LifeStageOf(age);
         bool adult = stage == LifeStage.Adult;
-        bool retired = stage == LifeStage.Elder && npc.Employer is null; // #434: o motor só contrata adulto; o idoso sem emprego vive de renda
-        bool works = adult || (stage == LifeStage.Elder && npc.Employer is not null);
+        bool retired = stage == LifeStage.Elder && !world.HasWork(npc); // #434: o motor só contrata adulto; o idoso sem emprego vive de renda
+        bool works = adult || (stage == LifeStage.Elder && world.HasWork(npc));
         bool pension = CareerWork.CatalogOf(world)?.Pension is { } p && age >= p.MinAgeYears;
 
         StartHome? home = null;
@@ -70,7 +70,7 @@ public static class PlayerStartQuery
             if (open is not null) vacancy = new StartPlace(open.Location.X, open.Location.Y, Dist(open.Location), open.LocationType.Id);
         }
 
-        return new PlayerStart(stage == LifeStage.Child, household is null || household.IsHomeless, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
+        return new PlayerStart(stage == LifeStage.Child, household is null || household.LostHome, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
             npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose), lost ? true : null);
     }
 

@@ -11,6 +11,25 @@ public sealed partial class WorldState
     /// <summary>ADR-0073: o que emana dos emissores do mundo e onde (<see cref="LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions"/>). Derivado, fora do estado canônico.</summary>
     internal LivingWorld.Simulation.Extraordinary.Realtime.PowerEmissions.Field? Emitting;
 
+    /// <summary>#1368: os poderes chegaram a um mundo que começou sem eles; o relógio dele ainda precisa receber os sistemas (<see cref="WorldClock"/>). Não é estado:
+    /// o mundo reaberto já monta o relógio com eles.</summary>
+    internal bool PowersArrived { get; private set; }
+
+    internal void PowersSettled() => PowersArrived = false;
+
+    /// <summary>#1368: o único ponto em que o mundo em andamento ganha poderes que não tinha. O bloco antigo não muda: o "desligado" é um só para todos.</summary>
+    internal void UseExtraordinary(ExtraordinaryScenarioData data)
+    {
+        bool arrived = data.Enabled && !Extraordinary.Enabled;
+        Extraordinary = data;
+        Emitting = null;
+        _carriersVersion++;
+        CanonicalHashCache.MarkPropertyDirty(nameof(Extraordinary));
+        if (!arrived) return;
+        PowersArrived = true;
+        AliveNpcIndex.WatchCondition(npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(this, npc));
+    }
+
     private long _carriersVersion;
     private (long Carriers, AliveNpcIndex Index, long Alive, List<(ExtraordinaryCarrierState State, LivingWorld.Domain.Population.Npc Npc)> List)? _livingCarriers;
 

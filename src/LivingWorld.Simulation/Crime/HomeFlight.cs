@@ -30,6 +30,15 @@ internal static class HomeFlight
             * (harm >= world.CrimeRules.Domestic!.SevereHarm ? rules.FleeWorseFactor : 1.0) * (repeated ? rules.FleeWorseFactor : 1.0);
         if (rng.NextDouble() >= Math.Min(rules.FleeMaxChance, chance)) return;
 
+        if (victim.Service is not null) // #192: quem serve na casa de outro larga o serviço e volta para a dele
+        {
+            ServiceSystem.End(world, ctx, victim, "saiu");
+            if (victim.Household is { } back && world.FindHousehold(back) is { } own && own.Members.Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true } && n.Id != victim.Id
+                    && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) != LifeStage.Child) is { } waiting)
+                Log(ctx, victim, aggressor, bond, own.Id.Value, "parente", waiting.Id.Value);
+            return;
+        }
+
         var kids = new List<Npc>();
         foreach (var m in home.Members.OrderBy(m => m.Value))
             if (world.FindNpc(m) is { IsAlive: true } kid && (kid.MotherId == victim.Id || kid.FatherId == victim.Id)
@@ -37,14 +46,7 @@ internal static class HomeFlight
 
         if (Shelter(world, rules, victim, home) is var (host, where, kinship))
         {
-            foreach (var who in kids.Prepend(victim))
-            {
-                home.RemoveMember(who.Id);
-                who.LeaveHousehold(world.CurrentDate);
-                where.AddMember(who.Id);
-                who.JoinHousehold(where.Id);
-            }
-            HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
+            foreach (var who in kids.Prepend(victim)) UnionDissolution.Move(world, ctx, who, home, where);
             Log(ctx, victim, aggressor, bond, where.Id.Value, kinship, host.Id.Value);
             return;
         }
@@ -61,7 +63,7 @@ internal static class HomeFlight
     {
         double Affection(Npc other) => world.Relationships.TryGetValue(new RelationshipKey(victim.Id, other.Id), out var tie) ? tie.Affection : 0;
         Household? Open(Npc? host) =>
-            host is { IsAlive: true, Household: { } h } && h != home.Id && host.City == victim.City && !world.IsHeld(host.Id) // quem está preso ou levado não abre a porta
+            host is { IsAlive: true, Service: null, Household: { } h } && h != home.Id && host.City == victim.City && !world.IsHeld(host.Id) // quem está preso ou levado não abre a porta
             && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) != LifeStage.Child
             && world.FindHousehold(h) is { IsHomeless: false, IsEmpty: false } open && !HouseholdCare.IsPlayersHome(world, open) ? open : null; // na casa de quem joga, receber alguém é decisão dele
 

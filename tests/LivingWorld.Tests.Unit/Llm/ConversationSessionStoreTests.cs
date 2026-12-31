@@ -35,7 +35,7 @@ public class ConversationSessionStoreTests
 
     private static LlmRules MakeLlmRules(ActionType forbiddenAction = ActionType.Sleep) =>
         LlmRules.Create(
-            hostileTrustThreshold: 20,
+            hostileGrudge: 20,
             actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(
                 a => a, a => a == forbiddenAction ? ConversationCompatibility.Forbidden : ConversationCompatibility.Compatible))
             .Value!;

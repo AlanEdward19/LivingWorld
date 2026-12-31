@@ -62,7 +62,9 @@ public sealed class WaterFetchTests
                 && BehaviorDecisionSystem.WaterFromSource(world, h, m) == fetch);
             var free = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 16).OrderBy(n => n.Id.Value).First();
             free.CreditWallet(new Money(500));
-            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market);
+            // a meta desta pessoa: a paciência (#163) e a prudência (#150) dela mudam a da casa
+            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market) * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, free)
+                * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, free, world.CurrentDate.TotalHours);
             // comida a três quartos da meta, água cheia: com a água da fonte a casa repõe; comprando a água, ainda não
             long foodLevel = (long)Math.Floor(target * 0.75 * home.Members.Count);
             home.Withdraw(food, home.Stock.GetValueOrDefault(food));
@@ -224,6 +226,24 @@ public sealed class WaterFetchTests
         Drain(world, home);
         Assert.True(WaterFetch.WantsToFetch(world, other, Now(world)));
         _ = free;
+    }
+
+    /// <summary>#1258: o morador sem emprego que está preso (a cadeia pode ficar a passos de casa) não vai buscar água: quem trabalha não espera por ele.</summary>
+    [Fact]
+    public void The_employed_member_does_not_wait_for_a_free_member_who_is_in_jail()
+    {
+        var (world, _) = NewWorld();
+        var (home, _, other, _) = Scene(world);
+        if (other.Employer is null) { var job = world.Workplaces.First(w => !w.Closed); job.Hire(other.Id); other.Hire(job.Id); }
+        Drain(world, home);
+        home.Deposit(Water(world), home.Members.Count * 1L);
+        Assert.False(WaterFetch.WouldFetch(world, other));
+
+        foreach (var id in home.Members)
+            if (id != other.Id)
+                (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = id.Value });
+
+        Assert.True(WaterFetch.WouldFetch(world, other));
     }
 
     [Fact]

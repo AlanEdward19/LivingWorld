@@ -339,7 +339,8 @@ public enum WorldEventKind
     /// (quemPaga: tesouro ou frente = as casas de frente).</summary>
     StreetWorkStarted,
 
-    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago</c>.</summary>
+    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago|x|y</c>; #184: a ponte
+    /// termina em <c>|ponte</c>, aqui e na abertura.</summary>
     StreetWorkDone,
 
     /// <summary>Diarista entrou na turma da obra (AD-179), decisão dele pela utilidade — payload: <c>npcId|obraId|oferta</c>
@@ -609,7 +610,7 @@ public enum WorldEventKind
     /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
     Arrested,
 
-    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca)|fianca paga|dias</c>.</summary>
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca, fuga, fuga_asilo)|fianca paga|dias</c>.</summary>
     Released,
 
     /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
@@ -626,6 +627,212 @@ public enum WorldEventKind
 
     /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
     ElderTakenIn,
+
+    /// <summary>#1166: quem atravessa entrou numa etapa — payload: <c>npcId|passagem|etapa (Prepare, Open, Pass, Arrive)|x|y</c>.</summary>
+    PassageStage,
+
+    /// <summary>#1166: algo interrompeu a travessia — payload: <c>npcId|causa (Injury, Held, Energy, GiveUp)|etapa|saúde perdida|1 se foi levado
+    /// assim mesmo|quem segurou (0 = ninguém)</c>.</summary>
+    PassageBroken,
+
+    /// <summary>#1166: alguém percebeu a passagem e reagiu — payload: <c>npcId|quemAtravessaId|como (Light, Sound, Tremor)|reação (Flee, Stop,
+    /// Follow)|etapa</c>. Quem só guardou na lembrança não gera evento.</summary>
+    PassageWitnessed,
+
+    /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
+    /// designId 0 = a pé; minutos até chegar).</summary>
+    HelpAsked,
+
+    /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
+    HelpHeard,
+
+    /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
+    DayJobTaken,
+
+    /// <summary>#172: o trato por dia acabou — payload: <c>npcId|tipo|oficinaId ou casaId|motivo (fim, emprego, preso, corpo, cuidado…)|horas|pago</c>.</summary>
+    DayJobEnded,
+
+    /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
+    MovedForWork,
+
+    /// <summary>#168: a casa comprou peças de ferro (faca, panela, ferramenta de quintal) da oficina — payload:
+    /// <c>casaId|oficinaId|recursoId|unidades|moeda</c>.</summary>
+    HomeWaresBought,
+
+    /// <summary>#168: a cidade repartiu parte do que passa da reserva do cofre entre as casas — payload: <c>cidadeId|moeda|moradores|porMorador</c>.</summary>
+    CommonsShared,
+
+    /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
+    /// (milésimos da tabela).</summary>
+    WageChanged,
+
+    /// <summary>#171: uma casa, uma parcela de terra ou uma cota de sócio mudou de dono — payload: <c>bem (casa, terra, cota)|id|deId|paraId|como
+    /// (obra, venda, heranca, partida, penhora)|preço (na cota, a parte em décimos de milésimo)|cidadeId</c>; −1 = a comuna.</summary>
+    PropertyTransferred,
+
+    /// <summary>#171: uma família passou a morar numa casa, ou o trato dela mudou — payload: <c>prédioId|famíliaId|donoId|trato (propria, familia,
+    /// aluguel, abrigo)|aluguel</c>.</summary>
+    HouseOccupied,
+
+    /// <summary>#171: a fazenda pagou a renda do ano ao dono da parcela — payload: <c>parcelaId|donoId|fazendaId|moeda|grão|como</c>.</summary>
+    LandRentPaid,
+
+    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
+    DebtJudged,
+
+    /// <summary>#1191: um impacto derrubou ou lançou alguém — payload: <c>npcId|quem empurrou (-1 = ninguém)|caido ou lancado|causa (golpe, disparo, estouro, corpo,
+    /// veiculo, vento, desabamento)|velocidade em cm/s|dano do choque|x|y|prédio em que bateu (-1 = nenhum)|1 se desmaiou</c>.</summary>
+    BodyThrown,
+
+    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s|como reagiu</c>
+    /// (<c>Look</c>, <c>Startle</c>, <c>Fear</c> ou <c>Awe</c>; ausente nos mundos de antes da #1361).</summary>
+    StreakSeen,
+
+    /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
+    LifeProposalMade,
+
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou, sem-resposta ou partiu (um dos dois deixou este universo, #691)</c>.</summary>
+    LifeProposalAnswered,
+
+    /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
+    /// cidade não tem ninguém que saiba)</c>.</summary>
+    RiteSought,
+
+    /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
+    /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
+    RiteHeld,
+
+    /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
+    /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
+    IncursionStage,
+
+    /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
+    IncursionEnded,
+
+    /// <summary>#691 (ADR-0069): uma leva de quem fugiu de um universo que acabou chegou a este — payload:
+    /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
+    RefugeesArrived,
+
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
+
+    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
+    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c> (-1 = sem casa).</summary>
+    ServiceBegan,
+
+    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (casa -1 = nenhuma; motivo: casou, idade, voltou, gravidez,
+    /// sem-paga, casa-acabou, mudanca, partiu, morte, saiu).</summary>
+    ServiceEnded,
+
+    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
+    DowryPaid,
+
+    /// <summary>#1186: quem espera o casamento perguntou, cobrou, magoou-se, deu o ultimato ou desistiu — payload:
+    /// <c>quemEsperaId|quemNãoRespondeId|degrau (EngagementStage)|diasEsperados</c>, e na desistência o motivo (EngagementMotive).</summary>
+    EngagementStrained,
+
+    /// <summary>#201: a pequena que ainda não anda ficou só fora de casa — payload: <c>criançaId|quemId|x|y</c>; a causa é a morte, o sequestro ou o sumiço de quem a levava, se foi isso.</summary>
+    ChildStranded,
+
+    /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
+    ChildFound,
+
+    /// <summary>#148: alguém passou a querer algo da vida — payload: <c>npcId|tipo|meta|causa (trait:Nome, home, envy, lived:Tipo, chance)|deQuemId (-1 = ninguém)</c>.</summary>
+    AspirationFormed,
+
+    /// <summary>#148: o desfecho do que alguém queria — payload: <c>npcId|tipo|desfecho (achieved, abandoned, changed)|causa|dias desde que quis</c>.
+    /// A causa do evento é o <see cref="AspirationFormed"/> dela.</summary>
+    AspirationEnded,
+
+    /// <summary>#149: um casamento, uma morte ou um nascimento chamou família e vizinhos — payload:
+    /// <c>npcId (quem recebe)|costume (Wedding, Funeral, Christening)|chamados|tick em que começa|x|y</c>. Vem do fato que o convocou.</summary>
+    CustomCalled,
+
+    /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
+    TradeEmerged,
+
+    /// <summary>#96: ninguém mais exerce nem sabe um ofício nascido no mundo — payload: <c>ofícioId|habilidadeId|cidadeId|-1|chave</c>.</summary>
+    TradeForgotten,
+
+    /// <summary>#61: uma cultura deu nome a uma coisa que nasceu no mundo — payload: <c>quem (-1 = ninguém em particular)|culturaId|coisa|token</c>.</summary>
+    ThingNamed,
+
+    /// <summary>#61: um povo isolado virou linhagem própria — payload: <c>linhagemId|de onde saiu (0 = a de todos)|cidadeId|pessoas|distância ‰</c>.</summary>
+    LineageSplit,
+
+    /// <summary>#61: alguém fundou uma ideologia — payload: <c>ideologiaId|fundadorId|cidadeId|o que ela muda</c>. A causa é o acontecimento que marcou a cidade.</summary>
+    IdeologyFounded,
+
+    /// <summary>#61: alguém aderiu a uma ideologia — payload: <c>ideologiaId|npcId|quemContouId</c> (-1 = ninguém: chegou sozinho ao mesmo). A causa é a fundação dela.</summary>
+    IdeologyAdopted,
+
+    /// <summary>#61: ninguém mais segue uma ideologia — payload: <c>ideologiaId|cidadeId|quantos já a seguiram</c>.</summary>
+    IdeologyFaded,
+
+    /// <summary>#178: alguém caiu de uma peça que o levava pelo ar — payload: <c>npcId|designId|altura em mm|dano|morto ou ferido</c>.</summary>
+    FlightFell,
+
+    /// <summary>#186: uma casa passou a atender gente de fora — payload: <c>prédioId|casaId|quemAtendeId|lugares|camas|falta|nome</c>
+    /// (falta: <c>companhia:N</c> e <c>cama:N</c>, a que levou a isso). Vem da obra que a preparou.</summary>
+    HouseOpened,
+
+    /// <summary>#186: a casa deixou de atender — payload: <c>prédioId|casaId|motivo (sem-gente, sem-dono)|atendidos|nome</c>.</summary>
+    HouseClosed,
+
+    /// <summary>#186: alguém alugou uma cama numa casa aberta — payload: <c>npcId|prédioId|casaNovaId|aluguel|motivo (aperto, sem-teto)</c>.</summary>
+    BedTaken,
+
+    /// <summary>#186: o hóspede deixou a cama — payload: <c>casaId|prédioId|motivo (saiu, atraso)</c>.</summary>
+    BedLeft,
+
+    /// <summary>#218: uma parte de um prédio passou a ser feita com a técnica da cidade — payload:
+    /// <c>prédioId|casaId|parte|nível|tecnologia|como (tentativa, reforma, casa-nova)</c>.</summary>
+    BuildingImproved,
+
+    /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
+    VisitorArrived,
+
+    /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
+    /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida; #151: cuida-de-idoso, ajuda-em-casa, dependente, resguardo)</c>.</summary>
+    VisitorLeft,
+
+    /// <summary>#1361: o primeiro espanto com quem corre por poder, de quem nunca viu nem ouviu falar disso: vira fato e corre de boca em boca — payload:
+    /// <c>quem corria (-1 = só se viu um rastro)|quem viu|x|y|velocidade em m/s|como reagiu</c>.</summary>
+    RunnerSeen,
+
+    /// <summary>#1361: alguém passou da velocidade do som, e a onda foi com ele — payload: <c>x|y|velocidade em m/s</c>. O vidro que quebrar aponta para este fato.</summary>
+    SonicBoom,
+
+    /// <summary>#1361: alguém foi visto armando o chão contra quem corre por poder — payload: <c>quem armou|x|y|o quê (rope, grease, ice, sand)</c>. Contra quem, só ele e quem ouvir dele.</summary>
+    SnareSet,
+
+    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
+    HouseWentCold,
+
+    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
+    WinterGarmentMade,
+    /// <summary>#167: um animal foi caçado por gente — payload: <c>animalId|caçadorId|espécie|unidadesDeCarne</c>.</summary>
+    AnimalHunted,
+
+    /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
+    HuntingAccident,
+
+    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
+    GranarySale,
+
+    /// <summary>#210: começou um incêndio — payload: <c>focoId|x|y|o quê (building, crop, woods)|alvoId|causa|0</c>.</summary>
+    FireStarted,
+
+    /// <summary>#210: o fogo pulou para outro lugar — payload: <c>focoId|x|y|o quê|alvoId|causa|foco de onde veio</c>.</summary>
+    FireSpread,
+
+    /// <summary>#210: um foco acabou — payload: <c>focoId|x|y|o quê|alvoId|causa|queimado (milésimos)|minutos|quantos apagaram|mortos|como
+    /// (agua, chuva, fim)</c>.</summary>
+    FireOut,
+
+    /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
+    BuildingBurned,
 
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,

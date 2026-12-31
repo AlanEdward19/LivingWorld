@@ -164,7 +164,7 @@ static func steps_for(start: Dictionary, name: String, fine: Vector2, forward: V
 	var livelihood := _livelihood(start, fine, forward, child)
 	if livelihood != "":
 		out.append({"title": "Trabalho e dinheiro" if not child else "O que fazer", "text": livelihood})
-	out.append({"title": "Teclas que você vai usar", "text": "W A S D andam (Shift corre, Espaço pula). E faz a ação sob a mira; segure E para abrir a roda de ações. J mostra metas e diário, I a mochila. F1 lista tudo o que dá para fazer e reabre este guia."})
+	out.append({"title": "Teclas que você vai usar", "text": "W A S D andam (Shift corre, Espaço pula). Quem tem a velocidade no corpo só precisa segurar Shift para acelerar. E faz a ação sob a mira; segure E para abrir a roda de ações. J mostra metas e diário, I a mochila. F1 lista tudo o que dá para fazer e reabre este guia."})
 	return out
 
 
@@ -239,5 +239,5 @@ static func _livelihood(start: Dictionary, fine: Vector2, forward: Vector2, chil
 		parts.append("Você está sem emprego e não há vaga aberta por perto.")
 	var wild: Variant = start.get("wild")
 	if wild is Dictionary:
-		parts.append("Outra saída: a árvore mais perto, %s. Fora da cidade, chegue a 1,5 m do tronco, segure E e escolha Cortar lenha." % where(wild, fine, forward))
+		parts.append("Outra saída: a árvore mais perto, %s. Fora da cidade, chegue a 1,5 m do tronco, segure E e escolha Cortar madeira." % where(wild, fine, forward))
 	return " ".join(parts)

@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
 
-/// <summary>#243: dono da capacidade BODY_TASK. A ação longa do corpo conduzido (cortar lenha...) rende item unidade a unidade (e, #255, o uso de objeto da casa: caminhar até a peça e a ação em fatias): cada unidade
+/// <summary>#243: dono da capacidade BODY_TASK. A ação longa do corpo conduzido (cortar madeira...) rende item unidade a unidade (e, #255, o uso de objeto da casa: caminhar até a peça e a ação em fatias): cada unidade
 /// é um evento agendado no instante em que sai (<see cref="PlayerTasks.Settle"/>), também dentro da hora e nos ticks de uma hora do salto de
 /// tempo. Nada por tick: sem ação em andamento, nada roda.</summary>
 [LivingCapability("BODY_TASK", Events = [], Consumers = ["economy.stock", "nature.trees"])]
@@ -59,11 +59,13 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
-        if (parts.Length == 3 && parts[2] is "fa" or "fw" or "fh" && long.TryParse(parts[0], out long bodyId) && long.TryParse(parts[1], out long faintMs))
+        if (parts.Length == 3 && parts[2] is "fa" or "fw" or "fh" or "fs" or "fb" && long.TryParse(parts[0], out long bodyId) && long.TryParse(parts[1], out long faintMs))
         {
             if (world.FindNpc(new NpcId(bodyId)) is not { IsAlive: true } body) return;
             if (parts[2] == "fa") LivingWorld.Simulation.Objects.Fainting.At(world, ctx, body); // #320: o desmaio sorteado na hora
             else if (parts[2] == "fw") LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, body, faintMs); // #320: volta a si
+            else if (parts[2] == "fs") LivingWorld.Simulation.Objects.Fainting.Starved(world, ctx, body); // #1361: correu até a fome derrubar
+            else if (parts[2] == "fb") LivingWorld.Simulation.Objects.Fainting.Overcome(world, ctx, body); // #1361: forçou o corpo além do que ele aguenta
             else LivingWorld.Simulation.Objects.Fainting.Release(world, ctx, body, faintMs); // #320: quem acudiu volta à vida dele
             return;
         }
@@ -131,6 +133,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
         if (parts.Length == 3 && parts[2] == "s" && long.TryParse(parts[0], out long actorId) && long.TryParse(parts[1], out long met))
         {
             if (world.FindNpc(new NpcId(actorId)) is { IsAlive: true } actor) LivingWorld.Simulation.Objects.SocialInteractions.Step(world, ctx, actor, met); // #259: interação social
+            return;
+        }
+
+        if (parts.Length == 3 && parts[2] == LivingWorld.Simulation.Objects.DailyCar.EventKind && long.TryParse(parts[0], out long carHome) && long.TryParse(parts[1], out long carOut))
+        {
+            if (world.FindBuilding(new BuildingId(carHome)) is { } garage) LivingWorld.Simulation.Objects.DailyCar.Step(world, ctx, garage, carOut); // #296: o carro no dia a dia
             return;
         }
 

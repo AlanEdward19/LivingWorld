@@ -7,7 +7,9 @@ const PowerLayer := preload("res://Scenes/power/power_layer.gd")
 const PowerDirector := preload("res://Scenes/power/power_director.gd")
 const PowerSound := preload("res://Scenes/power/power_sound.gd")
 const PowerPlay := preload("res://Scenes/power/power_play.gd")
+const Indoors := preload("res://Scenes/power/power_indoors.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
+const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 const FxKit := preload("res://Scenes/power/fx_kit.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
@@ -15,6 +17,8 @@ const Registry := preload("res://Store/entity_registry.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
+const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
+const AIM_HELP := 0.14 ## da altura da tela
 const AIM_M := 14.0 ## sem ninguém sob a mira, o poder vai para a célula a esta distância à frente
 
 
@@ -29,11 +33,15 @@ static func load_into(app, mine: int) -> void:
 	attach(app, catalog)
 
 
-static func attach(app, catalog) -> void:
+## `asked`: o que já se pediu de novo ao servidor e ele também não conhece (#1368); vale enquanto o mundo for o mesmo.
+static func attach(app, catalog, asked := {}) -> void:
 	detach(app)
+	SpeedFeel.looks = catalog.runs
 	app.player_hud.powers_changed = func(has: bool) -> void: _player_panel(app, has)
 	var asking := {"on": false}
-	app.world_view.npcs.powers_heard = func(id: int) -> void: _heard(app, id, asking)
+	app.world_view.npcs.powers_heard = func(id: int) -> void:
+		_learn(app, id, catalog, asked)
+		_heard(app, id, asking)
 	if catalog.is_empty(): # nada nasce até alguém sair do chão por poder
 		app.world_view.npcs.powers_wanted = func() -> void: _build(app, catalog)
 		return
@@ -52,6 +60,7 @@ static func _build(app, catalog) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)
 	layer.fov_cb = func(degrees: float) -> void: app.rig.fx_fov = degrees
+	layer.bits = func(at: Vector3, out: Vector3, color: Color, size: float) -> void: app.world_view.ground_life.bits(at, out, color, size) # #1320
 	layer.calm_of = func() -> bool: return app.settings != null and app.settings.reduce_flash
 	layer.daylight = func() -> float: return app.day_cycle.daylight()
 	app.world_view.add_child(layer)
@@ -62,9 +71,9 @@ static func _build(app, catalog) -> void:
 		layer.add_child(sound)
 	var director := PowerDirector.new(layer)
 	director.open_side = func() -> bool: return app.rig.ots_side > 0.0 # sobre o ombro direito, quem se vê é a mão direita
-	director.node_of = func(id: int) -> Variant: return app.world_view.npc_nodes.get(id)
 	director.thread_of = func(id: int, path: Array, wish: Variant) -> Dictionary: return Room.thread(app.world_view.building_nodes, id, path, wish)
-	director.solids_of = func(at: Vector3, reach: float) -> Array: return Room.around(at, reach, app.world_view.building_nodes, app.world_view.npcs.room)
+	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
+	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
 	app.world_view.npcs.powers = director
 	director.woke = func(on: bool) -> void:
 		app.world_view.npcs.powers_on = on
@@ -72,9 +81,12 @@ static func _build(app, catalog) -> void:
 	app.power_layer = layer
 	for id in app.world_view.npc_nodes: # quem já estava na cena
 		app.world_view.npcs.apply_observable(id)
+	Indoors.attach(app, layer, director)
 
 
 static func detach(app) -> void:
+	Indoors.detach(app)
+	SpeedFeel.looks = {}
 	if app.world_view.npcs != null:
 		app.world_view.npcs.powers_heard = Callable()
 		app.world_view.npcs.powers_wanted = Callable()
@@ -90,10 +102,7 @@ static func detach(app) -> void:
 
 
 static func _warm(app) -> void:
-	var holder := Node3D.new()
-	holder.name = "PowerPrewarm"
-	holder.position = Vector3(0, -0.5, -4)
-	app.rig.camera.add_child(holder)
+	var holder := Prewarm.booth(app.rig.camera, "PowerPrewarm")
 	Prewarm._drive(holder, FxKit.prewarm_steps(holder))
 
 
@@ -113,8 +122,39 @@ static func _player_panel(app, has: bool) -> void:
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
 	play.setup(hud, app.player_frame)
+	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
+
+
+## #1368: alguém ganhou (ou nasceu com) um poder que este mundo não tinha: a aparência dele chegou ao mundo depois de a tela ler o bloco. Um efeito ou
+## uma forma desconhecidos fazem ler de novo, uma vez por nome; quem não tem poder à vista custa uma pergunta ao dicionário.
+static func _learn(app, id: int, catalog, asked: Dictionary) -> void:
+	if app.store == null:
+		return
+	var unknown := false
+	for who in app.store.npcs.keys() if id < 0 else [id]:
+		var power: Variant = app.store.npcs.get(who, {}).get("power")
+		if not power is Dictionary or power.is_empty():
+			continue
+		var wants: Array = power.casts.filter(func(c): return not catalog.effects.has(c.effect)).map(func(c): return c.effect)
+		if power.form != "" and not catalog.forms.has(power.form):
+			wants.append(power.form)
+		var run: String = app.store.npcs[who].get("obs", {}).get("run", "")
+		if run != "" and not catalog.runs.has(run):
+			wants.append(run)
+		for want in wants:
+			unknown = unknown or not asked.has(want)
+			asked[want] = true
+	if not unknown:
+		return
+	var mine: int = app._starts
+	var response: Dictionary = await app.api.power_presentation()
+	if mine != app._starts or not response.ok:
+		return
+	var fresh = Presentation.parse(response.body)
+	if asked.keys().any(func(want): return fresh.effects.has(want) or fresh.forms.has(want) or fresh.runs.has(want)):
+		attach(app, fresh, asked)
 
 
 ## O observável do corpo conduzido chegou: acorda o painel. Quem ganha (ou perde) poder no meio do jogo não passa pela entrada no corpo, que
@@ -124,6 +164,8 @@ static func _heard(app, id: int, asking: Dictionary) -> void:
 	if hud == null or not hud.is_active or (id != hud.npc_id and id >= 0) or app.store == null or not app.store.npcs.has(hud.npc_id):
 		return
 	var has: bool = app.store.npcs[hud.npc_id].has("power")
+	var air: Dictionary = app.store.npcs[hud.npc_id].power.get("air", {}) if has else {}
+	hud.scale_house(ClimbSkin.house_of(app.world_view.building_nodes, air), air.get("kind", "") == "roof") # #953
 	var play = hud.power_play if hud.power_play != null and is_instance_valid(hud.power_play) else null
 	if play != null:
 		play.wake()
@@ -147,10 +189,29 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 	var hit: Dictionary = app.selection.hit_at(at)
 	var look: Vector2 = hud.heading.call()
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON and int(hit.id) != hud.npc_id:
-		var other = app.world_view.npc_nodes.get(int(hit.id))
+		var other = Indoors.body_of(app, int(hit.id))
 		return aim_at(body.position, look, power, int(hit.id), other.position if other != null else null)
+	if hud.run_mps > SpeedFeel.FAST_MPS and hud.world_scale >= 1.0: # #1163 (ADR-0089): corre muito e o mundo não desacelera
+		var closest := near_aim(app.rig.camera, at, app.world_view.npc_nodes, hud.npc_id)
+		if closest >= 0:
+			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))
+
+
+## A pessoa à vista mais perto da mira, até AIM_HELP da altura da tela; -1 = nenhuma.
+static func near_aim(camera: Camera3D, at: Vector2, nodes: Dictionary, me: int) -> int:
+	var best := -1
+	var far: float = camera.get_viewport().get_visible_rect().size.y * AIM_HELP
+	for id in nodes:
+		var node = nodes[id]
+		if id == me or not is_instance_valid(node) or not node.is_visible_in_tree() or camera.is_position_behind(node.global_position):
+			continue
+		var apart := camera.unproject_position(node.global_position + Vector3(0, 0.6, 0)).distance_to(at)
+		if apart < far:
+			far = apart
+			best = int(id)
+	return best
 
 
 ## `point`: onde está a pessoa `npc` (ou o ponto do chão, sem ela) sob a mira; nulo = nada ali. O motor diz em que o poder mira (`aim`: npc,
@@ -307,14 +368,34 @@ static func nearest(app, own: int) -> Node3D:
 	return best
 
 
+## O cômodo da casa aberta em que a câmera mira (o mais perto dela), ou nada na rua.
+static func _stress_room(app) -> AABB:
+	var best := AABB()
+	if app.stage == null or not app.stage.active:
+		return best
+	var gap := INF
+	for box: AABB in app.stage.interior_view.room_boxes():
+		var off: Vector3 = app.rig.target - app.rig.target.clamp(box.position, box.end)
+		if off.length_squared() < gap:
+			gap = off.length_squared()
+			best = box
+	return best
+
+
 ## Passo `fxstress:<n>`: mantém n efeitos vivos em volta do alvo da câmera (em laço) até `fxstress:0`.
 static func dev_stress(app, count: int) -> String:
 	if app.power_layer == null:
 		attach(app, Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string(DEV_CATALOG))))
 	app.power_layer.clear()
 	var ids: Array = app.power_layer.catalog.effects.keys().filter(func(id: String) -> bool: return not app.power_layer.catalog.effects[id].kind in ["eyes", "sky"])
+	var room := _stress_room(app)
 	for i in count:
-		var at: Vector3 = app.rig.target + Vector3.FORWARD.rotated(Vector3.UP, i * 2.39996) * sqrt(i + 1.0) * 1.1
+		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 2.39996)
+		var at: Vector3 = app.rig.target + way * sqrt(i + 1.0) * 1.1
 		at.y = app.power_layer.height_under(at) + 0.6
-		app.power_layer.play(ids[i % ids.size()], {"from": at, "to": at + Vector3(3, 0, 1), "loop": true})
+		var to := at + Vector3(3, 0, 1)
+		if room.size != Vector3.ZERO: # com a casa aberta, todos no cômodo que se vê, virados para o meio dele
+			to = Vector3(room.get_center().x, room.position.y + 0.6, room.get_center().z)
+			at = to + way * sqrt((i + 0.5) / count) * (room.size * 0.5 - Vector3(0.5, 0, 0.5))
+		app.power_layer.play(ids[i % ids.size()], {"from": at, "to": to, "loop": true})
 	return "%d efeitos vivos, %d desenhos (orçamento %d), %d nós criados" % [app.power_layer.active(), app.power_layer.draws(), PowerLayer.MAX_DRAWS, app.power_layer.nodes_made()]

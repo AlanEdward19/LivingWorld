@@ -148,13 +148,15 @@ public static class NpcWakeScheduler
         long hour = date.TotalHours;
 
         // #285: o horário do cargo no local é a rotina (sem cargo no local, a tabela de sempre)
-        int untilChange = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
-        var upcoming = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + untilChange);
+        var (untilChange, upcoming) = LivingWorld.Simulation.Careers.CareerRoutine.NextChange(world, npc, catalog, profession, stage, hour);
         // Quem já está a caminho da próxima ação da rotina não precisa sair mais cedo de novo: sem isto, um trajeto
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
         // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na
         // virada: 9 em cada 10 desses despertares não mudavam nada; o fim da ação em curso acorda e decide já na faixa nova
         if (npc.CurrentAction == upcoming) return long.MaxValue;
+        // #189, #167: quem hoje não vai ao trabalho (na mata, ou o frio o segura) e está à toa segue à toa na hora do turno: a mesma regra acima
+        if (npc.CurrentAction == ActionType.Idle && upcoming == ActionType.Work && hour / world.Calendar.HoursPerDay is var today
+            && (hour + untilChange) / world.Calendar.HoursPerDay == today && LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, today)) return long.MaxValue;
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
         long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadHours(world, npc, upcoming);
         return now + Math.Max(1, untilChange - lead);
@@ -279,6 +281,8 @@ public static class NpcWakeScheduler
             // #410 (achado na fusão com #297/#398): a necessidade já urgente (o sono abaixo da linha) não empurra para uma hora depois a desistência de quem espera sozinho no largo nem o fim da
             // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
             if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
+            // #1338: nem o olhar em volta de quem ainda tinha companhia ali: ela foi embora no minuto seguinte e o Seu Joaquim (semente 19) ficou 55 min sozinho no largo antes de reparar
+            else if (LivingWorld.Simulation.Objects.SocialOuting.LookAgainMs(world, npc, nowMs) is { } look && look < next) { next = look; cause = WakeCause.Attention; }
             // #607: a chegada também é um instante marcado: quem viaja com o sono (ou a fome) já urgente ficava parado no fim da perna, "em viagem", até uma hora
             // depois da saída, e só então dormia, comia ou começava o turno. Quem mudou de motivo no meio do caminho e já andou o bastante para o destino novo chega no próximo tick
             if (travelArrivalMs is { } reach && reach < next && !(npc.TravelLegTo is { } to && world.IsExtraordinaryConstructCell(to))) { next = Math.Max(nowMs + 1, reach); cause = WakeCause.TravelArrival; }

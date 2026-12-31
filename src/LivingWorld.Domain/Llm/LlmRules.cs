@@ -31,6 +31,9 @@ public enum ConversationCompatibility
 /// task.</summary>
 /// <remarks>Default usado quando o chamador (ex.: montagem de contexto de LLM em
 /// <c>LivingWorld.Simulation</c>) não tem cenário próprio ainda: ver <see cref="Default"/>.</remarks>
+/// <param name="HostileGrudge">#1295: a mágoa (0-100, já decaída) a partir da qual a pessoa recusa a conversa.</param>
+/// <param name="OffenseHours">Por quantas horas de mundo uma ofensa do catálogo social ainda faz recusar.</param>
+/// <param name="OffenseFrom">Quanto afeto e confiança, somados, a interação tira para contar como ofensa.</param>
 /// <param name="RecallImportanceWeight">Peso da importância (0-100 normalizada) no score do
 /// <c>Recall</c>.</param>
 /// <param name="RecallRecencyWeight">Peso da recência (quão perto do tick atual) no score.</param>
@@ -40,20 +43,22 @@ public enum ConversationCompatibility
 /// canônica (<see cref="CanonicalAttribute"/>); abaixo é volátil e compactável
 /// livremente.</param>
 public sealed record LlmRules(
-    double HostileTrustThreshold,
+    double HostileGrudge,
     IReadOnlyDictionary<ActionType, ConversationCompatibility> ActionCompatibility,
     double RecallImportanceWeight = 1.0,
     double RecallRecencyWeight = 1.0,
     double RecallRelevanceWeight = 1.0,
-    int CanonicalMemoryImportanceThreshold = 50)
+    int CanonicalMemoryImportanceThreshold = 50,
+    double OffenseHours = 24,
+    double OffenseFrom = 5)
 {
     public static Result<LlmRules> Create(
-        double hostileTrustThreshold, IReadOnlyDictionary<ActionType, ConversationCompatibility> actionCompatibility,
+        double hostileGrudge, IReadOnlyDictionary<ActionType, ConversationCompatibility> actionCompatibility,
         double recallImportanceWeight = 1.0, double recallRecencyWeight = 1.0, double recallRelevanceWeight = 1.0,
-        int canonicalMemoryImportanceThreshold = 50)
+        int canonicalMemoryImportanceThreshold = 50, double offenseHours = 24, double offenseFrom = 5)
     {
-        if (hostileTrustThreshold is < 0 or > 100)
-            return Result<LlmRules>.Fail("HostileTrustThreshold: fora de [0,100]");
+        if (hostileGrudge is < 0 or > 100)
+            return Result<LlmRules>.Fail("HostileGrudge: fora de [0,100]");
 
         foreach (var action in Enum.GetValues<ActionType>())
             if (!actionCompatibility.ContainsKey(action))
@@ -67,16 +72,21 @@ public sealed record LlmRules(
             return Result<LlmRules>.Fail("RecallRelevanceWeight: deve ser >= 0");
         if (canonicalMemoryImportanceThreshold is < 0 or > 100)
             return Result<LlmRules>.Fail("CanonicalMemoryImportanceThreshold: fora de [0,100]");
+        if (!(offenseHours >= 0))
+            return Result<LlmRules>.Fail("OffenseHours: deve ser >= 0");
+        if (!(offenseFrom > 0))
+            return Result<LlmRules>.Fail("OffenseFrom: deve ser > 0");
 
         return Result<LlmRules>.Ok(new LlmRules(
-            hostileTrustThreshold, actionCompatibility,
-            recallImportanceWeight, recallRecencyWeight, recallRelevanceWeight, canonicalMemoryImportanceThreshold));
+            hostileGrudge, actionCompatibility,
+            recallImportanceWeight, recallRecencyWeight, recallRelevanceWeight, canonicalMemoryImportanceThreshold,
+            offenseHours, offenseFrom));
     }
 
     /// <summary>Default usado quando o chamador não tem cenário próprio ainda — todo-Compatible,
     /// pesos iguais, limiar canônico no meio da escala.</summary>
     public static readonly LlmRules Default = Create(
-        hostileTrustThreshold: 20,
+        hostileGrudge: 20,
         actionCompatibility: Enum.GetValues<ActionType>().ToDictionary(a => a, _ => ConversationCompatibility.Compatible)).Value
         ?? throw new InvalidOperationException("LlmRules.Default inválida — bug no cenário");
 }

@@ -15,7 +15,7 @@ public static class FactText
     public static string Of(WorldState world, Fact fact)
     {
         var when = WorldDate.FromHours(world.Calendar, fact.Tick);
-        string text = $"No dia {when.Day + 1} do mês {when.Month + 1} do ano {CalendarText.ShownYear(when.Year)}: {LivingEventPresentationCatalog.Describe(fact.Kind)}";
+        string text = $"No dia {when.Day + 1} do mês {when.Month + 1} do ano {CalendarText.ShownYear(when.Year)}: {LivingEventPresentationCatalog.Describe(fact)}";
         if (!FactPeople.AreRight(fact, world) || CrimeEventNarrator.Describe(world, new WorldEvent(fact.Tick, fact.Kind, fact.Payload)) is not null) return text;
         var names = fact.Participants.Select(id => world.FindNpc(id)?.Name ?? world.ColdArchive.Lookup(id.Value)?.Name).OfType<string>().Distinct().ToList();
         return names.Count == 0 ? text : $"{text} ({string.Join(", ", names)})";

@@ -35,7 +35,7 @@ public static class InteriorEntry
         var local = new CellCoord(worldCell.X - origin.X, worldCell.Y - origin.Y);
         var cached = BuildingLayoutCache.Of(building);
         if (cached.CoversGround(local) && !cached.IsWalkable(0, local)) return Result<Unit>.Fail($"célula {local} não caminhável");
-        npc.EnterBuilding(buildingId, new FloorLevel(0), local);
+        npc.EnterBuilding(WorkStands.PostAt(world, buildingId, local));
         return Result<Unit>.Ok(Unit.Value);
     }
 }

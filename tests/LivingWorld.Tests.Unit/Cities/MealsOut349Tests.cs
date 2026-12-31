@@ -21,7 +21,7 @@ public class MealsOut349Tests
     private static readonly ResourceType Food = new(1), Meal = new(3);
     private const int Market = 5, Super = 6, Fair = 7, Snack = 8, Restaurant = 9;
 
-    private sealed record Trip(long Ms, long House, long Npc, int Store, bool Big, bool AtFair, string? Meal, double Hunger);
+    private sealed record Trip(long Ms, long House, long Npc, int Store, bool Big, bool AtFair, string? Meal, double Hunger, bool Driving);
 
     private sealed record Fortnight(WorldState World, List<Trip> Trips, double MinHunger, long Spent, long Eaten, long Wasted, bool AllAlive);
 
@@ -41,7 +41,7 @@ public class MealsOut349Tests
             foreach (var n in w.Npcs) if (n.IsAlive) min = Math.Min(min, HomeLife.Value(w, n, "hunger", now) ?? 100);
             foreach (var h in w.Households)
                 if (w.Food?.Of(h.Id.Value)?.Trip is { Delivery: false } t && seen.Add((h.Id.Value, t.AtMs)))
-                    trips.Add(new Trip(now, h.Id.Value, t.Npc, w.FindWorkplace(new WorkplaceId(t.Store))!.LocationType.Id, t.Big, t.Fair, t.Meal, HomeLife.Value(w, w.FindNpc(new NpcId(t.Npc))!, "hunger", now) ?? 100));
+                    trips.Add(new Trip(now, h.Id.Value, t.Npc, w.FindWorkplace(new WorkplaceId(t.Store))!.LocationType.Id, t.Big, t.Fair, t.Meal, HomeLife.Value(w, w.FindNpc(new NpcId(t.Npc))!, "hunger", now) ?? 100, DailyCar.OnRoad(w, w.FindNpc(new NpcId(t.Npc))!)));
         });
         var books = world.Households.Select(h => world.Food?.Of(h.Id.Value)).OfType<HouseFood>().ToList();
         return new Fortnight(world, trips, min, books.Sum(b => b.BoughtCoins + b.MealsOutCoins), books.Sum(b => b.Eaten), books.Sum(b => b.Wasted), world.Npcs.All(n => n.IsAlive));
@@ -73,7 +73,7 @@ public class MealsOut349Tests
         var runs = life.Trips.Where(t => t.Meal is null && !t.AtFair).ToList();
         Assert.Contains(runs, t => t.Store == Super && t.Big); // a lista grande paga a caminhada
         Assert.Contains(runs, t => t.Store == Market);
-        Assert.DoesNotContain(runs, t => t.Store == Super && !t.Big); // a passada pelo fresco não
+        Assert.DoesNotContain(runs, t => t.Store == Super && !t.Big && !t.Driving); // a passada pelo fresco não. #296: de carro (na chuva ou com a lista cheia) o supermercado fica perto; a pé, nenhuma em 48 sementes
         Assert.True(world.Households.Sum(h => world.Food?.Of(h.Id.Value)?.Lunchboxes ?? 0) > 20, "o turno come da marmita");
     }
 
@@ -476,6 +476,35 @@ public class MealsOut349Tests
             var fair = world.Workplaces.Single(w => w.LocationType.Id == Fair);
             Assert.Equal(saturday, Groceries.HasStallNow(world, fair));
         }
+    }
+
+    /// <summary>A barraca da feira se encosta na parede de um prédio: quem está do lado de dentro, a uma célula dela, não compra através da parede; do lado de fora, sim.</summary>
+    [Fact]
+    public void A_fair_stall_against_the_wall_is_not_offered_to_who_is_inside()
+    {
+        var (run, _, _) = House(hour: 8, body: true);
+        var (world, marina) = (run.World, run.Marina);
+        var fair = world.Workplaces.Single(w => w.LocationType.Id == Fair);
+        RunUntil(run, () => Groceries.HasStallNow(world, fair) && FairGround.StallsOf(world, fair).Count > 0, hours: 200);
+        bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == "stall" && o.Id == fair.Id.Value);
+        int walls = 0;
+        foreach (var stall in FairGround.StallsOf(world, fair).ToList())
+        {
+            marina.MoveTo(stall.Cell, world.CurrentDate.TotalHours);
+            Assert.True(Offered(), $"na frente da barraca {stall.Cell} dá para comprar");
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var inside = new CellCoord(stall.Cell.X + dx, stall.Cell.Y + dy);
+                    if (PlayerGround.BuildingIdAt(world, inside) is null) continue;
+                    marina.MoveTo(inside, world.CurrentDate.TotalHours);
+                    Assert.Equal(inside, PlayerGround.PoseOf(world, marina));
+                    Assert.False(Offered(), $"de dentro do prédio, em {inside}, a barraca {stall.Cell} foi oferecida através da parede");
+                    walls++;
+                }
+        }
+
+        Assert.True(walls > 0, "nenhuma barraca encostada numa parede: o teste não provou nada");
     }
 
     [Fact]

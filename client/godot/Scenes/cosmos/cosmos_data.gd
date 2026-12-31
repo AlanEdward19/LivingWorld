@@ -8,6 +8,7 @@ const Read := preload("res://Scenes/cosmos/cosmos_read.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
 const Terrain := preload("res://Scenes/cosmos/cosmos_terrain.gd")
+const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 const NEIGHBOUR_LY := 70.0
 const MIN_LUMINOSITY := 0.01 ## anãs mais fracas que isto não se veem nesta escala
 const MAX_SYSTEMS_KEPT := 8
@@ -37,6 +38,14 @@ var revision := 0 ## muda quando chega outra lista de universos ou de incursões
 var events: Array = []
 var universes: Array = []
 var incursions: Array = []
+var crafts: Array = [] ## #1181: as naves a caminho que quem olha pode ver (`cosmos_voyage.gd`)
+var hazards: Array = [] ## [{id, name}]: o que quem administra pode causar
+var give: Callable ## `give.call(caminho, corpo)`: manda uma ordem de administrador; vazia = quem joga não administra
+var overseeing := false ## o painel de administrador está aberto: `crafts` diz tudo, e não só o que se vê daqui
+var underway := 0 ## quantas naves vêm a caminho; só o servidor de quem administra diz
+var overseen: Array = [] ## as viagens que quem administra tem à mão
+var lights: Array = []
+var _aloft := false ## havia nave no céu na última leitura
 var surfaces := {} ## corpo -> {land: Texture2D, relief: Texture2D, size, bytes}; no máximo Textures.MAX_PLANETS
 var weathers := {} ## corpo -> {texture, storms}
 var errors: Array[String] = []
@@ -122,7 +131,7 @@ func open() -> bool:
 
 
 func load_rest(now_ms: float) -> void:
-	for job in [_load_neighbours, _load_multiverse, _load_events.bind(now_ms), load_planet.bind(universe.body, now_ms)]:
+	for job in [_load_neighbours, _load_multiverse, _load_events.bind(now_ms), load_crafts, load_planet.bind(universe.body, now_ms)]:
 		_count(job)
 
 
@@ -134,6 +143,7 @@ func refresh(body: String, now_ms: float) -> void:
 		_count(_load_neighbours)
 	_count(_load_multiverse)
 	_count(_load_events.bind(now_ms))
+	_count(load_crafts)
 	if not _asked.has(universe.body):
 		_count(load_planet.bind(universe.body, now_ms))
 	if body != universe.body and body != "" and not _asked.has(body):
@@ -214,6 +224,11 @@ func _load_multiverse() -> void:
 	changed.emit("incursions")
 
 
+func reload_events(now_ms: float) -> void:
+	if busy == 0:
+		_count(_load_events.bind(now_ms))
+
+
 func _load_events(now_ms: float) -> void:
 	var got := await _ask("/cosmos/events?fromMs=%d&toMs=%d" % [int(maxf(now_ms - EVENT_WINDOW_MS, 0.0)), int(clampf(now_ms + EVENT_WINDOW_MS, 1.0, EVENT_LAST_MS))])
 	if got.gone and not closed: # o cenário pode aceitar uma janela menor: sem pedir janela, vem a dele
@@ -227,6 +242,72 @@ func _load_events(now_ms: float) -> void:
 			e.at = _to_ecliptic(e.at, Model.tilted())
 	_note(read)
 	changed.emit("events")
+
+
+## #1181: a luz que se vê daqui e, para quem administra, as viagens inteiras.
+func load_crafts() -> void:
+	var raw: Variant = await _route("/cosmos/voyages")
+	if closed:
+		return
+	var read := Read.new()
+	if raw != null: # sem resposta desta vez: vale o que se sabia
+		lights = Voyage.lights(read, raw)
+		underway = int(read.num(raw, "underway", "/cosmos/voyages", 0.0, 1e6, underway)) if give.is_valid() else 0
+	if overseeing: # com o painel fechado não se pede a conta das viagens, que é cara
+		raw = await _route("/admin/cosmos/voyages")
+		if closed:
+			return
+		if raw != null:
+			overseen = Voyage.voyages(read, raw)
+			hazards = read._list(raw, "hazards")
+	_note(read)
+	_pick_crafts()
+
+
+func oversee(on: bool) -> void:
+	overseeing = on and give.is_valid()
+	_pick_crafts()
+	if overseeing:
+		_count(load_crafts)
+
+
+func _pick_crafts() -> void:
+	var before := _aloft
+	_aloft = not lights.is_empty() or underway > 0
+	if not _aloft and not before:
+		return # nada no céu, nem antes: ninguém é avisado de nada
+	if underway == 0:
+		overseeing = false
+		overseen = []
+	crafts = overseen if overseeing and not overseen.is_empty() else lights
+	changed.emit("crafts")
+
+
+## Dá uma ordem a uma viagem. {ok, before, craft} ou {ok, why}: quem decide é o motor.
+func order(id: String, body: Dictionary) -> Dictionary:
+	var got: Dictionary = await give.call("/admin/cosmos/voyages/%s/orders" % id.uri_encode(), body)
+	var answer: Dictionary = got.get("body") if got.get("body") is Dictionary else {}
+	if closed or int(got.get("status", 0)) != 200:
+		return {"ok": false, "why": str(answer.get("error", "o servidor não respondeu"))}
+	var read := Read.new()
+	var craft := Voyage.voyage(read, answer.get("voyage"), 0.0, "ordem")
+	_note(read)
+	for i in overseen.size():
+		if overseen[i].id == id and not craft.is_empty():
+			craft.read_ms = overseen[i].read_ms
+			overseen[i] = craft
+	_count(load_crafts) # a lista inteira, com a hora do motor
+	return {"ok": true, "before": float(answer.get("chanceBefore", 0.0)), "craft": craft}
+
+
+## O lugar do mapa em que esta nave caiu ou vai cair; (-1, -1) = ainda não se sabe, ou é fora dele.
+func landing(craft: Dictionary) -> Vector2i:
+	for e in events:
+		if e.kind == "arrival" and (e.id == "arrival-" + craft.id or (not craft.known and not is_nan(craft.since_ms) and absf(e.warning_ms - craft.since_ms) < 2000.0)):
+			var cell: Variant = e.data.get("cell")
+			if cell is Array and cell.size() == 2:
+				return Vector2i(int(cell[0]), int(cell[1]))
+	return Vector2i(-1, -1)
 
 
 func system(id: String) -> Dictionary:
@@ -372,6 +453,7 @@ func release_textures() -> void:
 
 func close() -> void:
 	closed = true
+	give = Callable()
 	fetch = Callable() # quem abriu guarda este leitor, e a pergunta guardava quem abriu: um segurava o outro para sempre
 	stamp = Callable()
 	release_textures()

@@ -102,7 +102,7 @@ public sealed record KidnappingRules
 /// <summary>Violência sexual (AD-154): evento abstrato do motor (autor, vítima, caso, consequências), sem cena nem descrição.
 /// Sai do temperamento do autor (agressividade do corpo, pouca amabilidade e consciência), da oportunidade (vítima mais fraca,
 /// sozinha) e da impunidade percebida (dissuasão). Consequências: trauma e medo duradouros, gravidez possível em vítima adulta
-/// fértil pelas regras de concepção, revelação à família (vingança), denúncia rara, julgamento e má fama do autor.</summary>
+/// fértil pelas regras de concepção, revelação à família (vingança), denúncia rara, julgamento e má fama do autor. Só entre adultos.</summary>
 public sealed record SexualViolenceRules
 {
     public bool Enabled { get; init; } = true;
@@ -110,8 +110,11 @@ public sealed record SexualViolenceRules
     /// <summary>Chance por ano, para propensão 1 e dissuasão nula, de planejar o ato.</summary>
     public double PerYear { get; init; } = 0.004;
 
-    public int MinAgeYears { get; init; } = 15;
-    public int MinVictimAgeYears { get; init; } = 4;
+    /// <summary>Nenhum crime destes envolve quem tem menos de 18 anos, seja qual for o cenário ou o mundo salvo (#164, #1319).</summary>
+    public const int AdultYears = 18;
+
+    public int MinAgeYears { get; init; } = AdultYears;
+    public int MinVictimAgeYears { get; init; } = AdultYears;
 
     /// <summary>Peso de uma vítima do mesmo sexo do autor na escolha (o resto é do outro sexo).</summary>
     public double SameSexWeight { get; init; } = 0.1;
@@ -127,8 +130,10 @@ public sealed record SexualViolenceRules
     public double ReportFactor { get; init; } = 0.3;
     public double ConvictFactor { get; init; } = 0.5;
 
-    /// <summary>Punição do condenado: forca, banimento, senão multa e açoite; contra criança, nunca só multa.</summary>
+    /// <summary>Punição do condenado: forca, banimento, senão multa e açoite.</summary>
     public double ExecutionShare { get; init; } = 0.15;
     public double BanishShare { get; init; } = 0.4;
     public long Fine { get; init; } = 40;
+
+    public string? Invalid() => MinAgeYears < AdultYears ? "MinAgeYears: deve ser >= 18" : MinVictimAgeYears < AdultYears ? "MinVictimAgeYears: deve ser >= 18" : null;
 }

@@ -70,11 +70,18 @@ public static class HomeFurniture
         var layout = BuildingLayoutCache.BaseOf(building).Layout;
         var rooms = BuildingRooms.BaseOf(building, catalog);
         long seed = building.Id.Value * 31 + building.BuildingTypeId;
-        var furnishing = catalog.FurnishingFor(building.BuildingTypeId);
-        var upper = catalog.UpperFurnishingFor(building.BuildingTypeId);
-        var family = catalog.FamilyBedsFor(building.BuildingTypeId);
+        var furnishing = catalog.FurnishingFor(building);
+        var upper = catalog.UpperFurnishingFor(building);
+        var family = catalog.FamilyBedsFor(building);
         int familyMax = family?.Max ?? 0;
         var result = new List<HomePiece>();
+        if (building.Shape?.Plan is { } drawn) // #46: os móveis onde o jogador os pôs; o interior é o declarado, sem cama de hospedagem a mais
+        {
+            var spots = drawn.SpotsAt(building.Orientation ?? BuildingFootprintGenerator.DerivedOrientation(building.Id, building.BuildingTypeId));
+            for (int slot = 0; slot < furnishing.Count; slot++)
+                result.Add(new HomePiece(furnishing[slot], ObjectVariation.Index(catalog.Find(furnishing[slot])?.VariationSeed ?? 0, slot), spots[slot]));
+            return (result, result.Count, 0, []); // o que o morador mudou entra depois (`Finished`)
+        }
 
         // as camas de hospedagem tomam os primeiros lugares do térreo; a mobília do catálogo fica com o que sobra, e as camas da gente da casa com o fim.
         // #226: cada peça só vai para os cômodos que atendem ao uso dela (o que o catálogo declara), senão para qualquer um
@@ -181,11 +188,11 @@ public static class HomeFurniture
 
     /// <summary>Quantas peças do catálogo do tipo de prédio há (as compradas vêm depois delas na mobília); #516: com as dos andares de cima e as camas da gente da casa, postas ou não.</summary>
     public static int BaseCount(Building building, ObjectCatalog catalog) =>
-        FamilyBedStart(building, catalog) + (catalog.FamilyBedsFor(building.BuildingTypeId)?.Max ?? 0);
+        FamilyBedStart(building, catalog) + (catalog.FamilyBedsFor(building)?.Max ?? 0);
 
     /// <summary>#516: o índice da primeira cama da gente da casa na mobília.</summary>
     internal static int FamilyBedStart(Building building, ObjectCatalog catalog) =>
-        catalog.FurnishingFor(building.BuildingTypeId).Count + catalog.UpperFurnishingFor(building.BuildingTypeId).Count;
+        catalog.FurnishingFor(building).Count + catalog.UpperFurnishingFor(building).Count;
 
     /// <summary>As células dos cômodos do andar que atendem a algum uso do objeto (pontos de uso com ação, no catálogo, contra os usos do cômodo); nulo = sem
     /// restrição (objeto sem uso declarado, andar sem divisão ou nenhum cômodo que o atenda). Os cômodos nomeados da peça (<c>rooms</c>) vêm antes; sem

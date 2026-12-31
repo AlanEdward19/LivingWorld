@@ -41,6 +41,12 @@ public sealed class CultureLedger
     public List<CultureRecord> Cultures { get; set; } = [];
     public List<CityExperience> Year { get; set; } = [];
 
+    /// <summary>#61: as ideologias do mundo, vivas e acabadas, na ordem em que nasceram. Nulo = nenhuma nasceu ainda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Ideology>? Ideologies { get; set; }
+
+    /// <summary>Os valores com que cada adepto decide (<see cref="CultureMechanic.ActingValuesOf"/>): derivado, nunca guardado. Nulo = refazer.</summary>
+    [JsonIgnore] internal Dictionary<long, int[]>? Acting { get; set; }
+
     public CultureRecord? Find(int id)
     {
         foreach (var c in Cultures) if (c.Id == id) return c;

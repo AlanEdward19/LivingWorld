@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -22,7 +23,8 @@ namespace LivingWorld.Simulation.Invention;
 [LivingCapability("INVENTION", Events = [WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
         WorldEventKind.DesignSold, WorldEventKind.LeavingsLeft, WorldEventKind.LeavingsCollected, WorldEventKind.PrototypeStarted, WorldEventKind.PrototypeStalled,
         WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded,
-        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold],
+        WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold,
+        WorldEventKind.HelpAsked, WorldEventKind.HelpHeard, WorldEventKind.FlightFell],
     Consumers = ["behavior.travel", "economy.purchase", "economy.production", "cognition.memory", "needs.food"])]
 public sealed class InventionSystem : ISimulationSystem
 {
@@ -42,6 +44,7 @@ public sealed class InventionSystem : ISimulationSystem
         Knowers(world, ctx, now);
         CarryInvention.Month(world, ctx, now); // AD-147: o problema de carregar
         ChemistryInvention.Month(world, ctx, now); // #177: remédio e contracepção
+        SignalInvention.Month(world, ctx, now); // #187: a espera por resposta
         Fishing.Month(world, ctx);
         RawMaterials.Regrow(world);
         DraftHerd.Month(world, ctx); // #179: o rebanho de tração
@@ -65,12 +68,19 @@ public sealed class InventionSystem : ISimulationSystem
             return CompletePrototype(world, ctx, npc, intended, (DesignOrigin)Int(f[2]), Int(f[3]), Int(f[4]));
         if (f[0] == "C" && f.Length == 7 && Design.Decode(f[6]) is { } container)
             return CarryInvention.CompletePrototype(world, ctx, npc, container, (DesignOrigin)Int(f[2]), Int(f[3]));
-        if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
+        if (f[0] == "S" && f.Length == 7 && Design.Decode(f[6]) is { } sounding)
+            return SignalInvention.CompletePrototype(world, ctx, npc, sounding, (DesignOrigin)Int(f[2]), Int(f[3])); // #187
+        if (world.InventionRules!.Air is not null && f[0] == "A" && f.Length == 7 && Design.Decode(f[6]) is { } flown) // #178
+            return AirInvention.CompletePrototype(world, ctx, npc, flown, (DesignOrigin)Int(f[2]), Int(f[3]), f[4] == "1");
+        if (world.InventionRules!.Air is not null && f[0] == "F" && f.Length == 4)
+        {
+            if (npc.IsAway || world.Crime?.Court?.AwayFromHome(npc.Id.Value) == true) return 0; // saiu do mundo ou foi preso antes da queda: não vale mais
+            AirInvention.Fall(world, ctx, npc, world.Invention!.FindDesign(Int(f[2]))?.Parts ?? [], Int(f[2]), Int(f[3]), ctx.OneShot($"fall-{npc.Id.Value}-{ctx.CurrentTick}"));
+        }
+        else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
             ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
-        else if (f[0] == "M" && f.Length == 5)
-            LivingWorld.Simulation.Emergence.TechDiscoverySystem.Discover(world, ctx, $"{f[2]}|{f[3]}|{f[4]}");
         return 0;
     }
 
@@ -116,21 +126,29 @@ public sealed class InventionSystem : ISimulationSystem
             double chance = rules.BaseAttemptChancePm / 1000.0
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
-                * FreeHours(npc, rules) / 4.0
-                * (0.5 + skill / 100.0);
+                * FreeHours(world, npc, rules) / 4.0
+                * (0.5 + skill / 100.0)
+                * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Invention); // #148
             // relato vivo de que alguém da cidade já fez funcionar (e se perdeu): sabe-se que dá
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
-            if (rng.NextDouble() >= chance) continue;
+            if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 1)) continue; // #1187
 
-            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0) is { DesignId: > 0 } known)
+            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0 || CanFly(world, npc, k, home.Value)) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
             else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: false) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
                 StartCopy(world, ctx, npc, seen, current, skill, rng, now);
+            else if (AirInvention.Thinks(world, npc, current, rng)) // #178: por cima, em vez de pela água
+                AirInvention.Start(world, ctx, npc, current, skill, rng, now);
             else
                 StartInvention(world, ctx, npc, current, skill, rng, now);
         }
     }
+
+    /// <summary>#178: sabe fazer uma peça de ar, a casa ainda não tem nenhuma e ela a termina no prazo que aceita.</summary>
+    private static bool CanFly(WorldState world, Npc npc, KnownDesign known, long home) =>
+        world.Invention!.IsAir(known.DesignId) && !world.Invention.HasFlyer(home)
+        && world.Invention.FindDesign(known.DesignId) is { } design && AirInvention.InTime(world, npc, design.Parts);
 
     /// <summary>Concebe variantes a partir do que conhece, julga com a crença e manda construir a melhor que acredita funcionar.</summary>
     private static void StartInvention(WorldState world, TickContext ctx, Npc npc, InventionMind mind, double skill, WorldRng rng, long now)
@@ -167,7 +185,7 @@ public sealed class InventionSystem : ISimulationSystem
         }
 
         var next = mind with { Attempts = mind.Attempts + 1 };
-        if (best is null || bestScore < WorksScore) { world.InventionTally.IdeasDiscarded++; ledger.PutMind(next); return; } // nada parece funcionar: desiste por ora
+        if (best is null || !Serves(bestScore)) { world.InventionTally.IdeasDiscarded++; ledger.PutMind(next); return; } // nada parece funcionar: desiste por ora
         Schedule(world, ctx, npc, next, best, DesignOrigin.Invented, 0, 0, now);
     }
 
@@ -180,6 +198,12 @@ public sealed class InventionSystem : ISimulationSystem
         bool anyoneKnows = ledger.Known.Any(k => k.DesignId == design.Id && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true });
         int fidelity = (int)(rules.CopyFidelityPm * (0.6 + 0.4 * skill / 100.0));
         var parts = Mutated(design.Parts, fidelity, rules, rng);
+        if (ledger.IsAir(design.Id)) // #178
+        {
+            ledger.PutMind(mind with { Attempts = mind.Attempts + 1, SeenDesignId = 0 });
+            AirInvention.StartCopy(world, ctx, npc, design, anyoneKnows ? DesignOrigin.Copied : DesignOrigin.ReverseEngineered, parts, now);
+            return;
+        }
         Schedule(world, ctx, npc, mind with { Attempts = mind.Attempts + 1, SeenDesignId = 0 }, parts,
             anyoneKnows ? DesignOrigin.Copied : DesignOrigin.ReverseEngineered, design.Id, 0, now);
     }
@@ -270,6 +294,7 @@ public sealed class InventionSystem : ISimulationSystem
         var design = Design.Create(built, npc.Id.Value, now, parent, secondParent, origin);
         bool isNew = ledger.FindDesign(design.Id) is null;
         ledger.AddDesign(design);
+        if (isNew) DesignNovelty.Register(world, design);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         AddItem(world, npc, design, skill, now);
         ledger.PutMind(mind with { FrustrationMinutes = 0, LastTried = null, LastFailure = FailureMode.None });
@@ -278,6 +303,7 @@ public sealed class InventionSystem : ISimulationSystem
         if (origin == DesignOrigin.ReverseEngineered) world.InventionTally.ReverseEngineered++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|{secondParent}"), SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -357,19 +383,20 @@ public sealed class InventionSystem : ISimulationSystem
         long last = -1;
         foreach (var known in ledger.Known.ToList())
         {
-            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) == CarryInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
+            if (known.NpcId == last || ledger.FunctionOf(known.DesignId) is CarryInvention.Function or SignalInvention.Function) continue; // uma vez por pessoa por mês: ensina e constrói o primeiro que sabe (recipiente tem o seu caminho, AD-147)
             last = known.NpcId;
             if (world.FindNpc(new NpcId(known.NpcId)) is not { IsAlive: true } teacher || teacher.Household is not { } home) continue;
             var rng = ctx.OneShot($"teach-{teacher.Id.Value}-{now}");
+            if (LivingWorld.Simulation.Players.BodyCare.IsOwn(teacher)) continue; // #1187: ensinar e construir são ordens dele
             if (rng.NextDouble() < rules.TeachChancePm / 1000.0 && PickLearner(world, teacher, known.DesignId, rng) is { } learner)
                 lessons.Add((learner.Id.Value, teacher.Id.Value, known));
             int mindIndex = ledger.MindIndex(teacher.Id.Value);
             bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.Minds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0)
+            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && (!ledger.IsAir(known.DesignId) || CanFly(world, teacher, known, home.Value)) && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, 0))
                 builders.Add((teacher, known, null));
-            else if (open.GetValueOrDefault(teacher.City) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0
+            else if (open.GetValueOrDefault(teacher.City) > 0 && !ledger.IsAir(known.DesignId) && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)
             {
                 builders.Add((teacher, known, market.Id.Value)); // a cidade procura: faz para vender
@@ -383,10 +410,12 @@ public sealed class InventionSystem : ISimulationSystem
             // a perda fica na fidelidade: aparece como erro na hora de construir, não como design novo que ninguém provou
             int fidelity = (int)Math.Clamp((long)from.FidelityPm * rules.TeachFidelityPm / 1000 * (700 + 3 * (int)Skill(learner, rules)) / 1000, 100, 1000);
             int learnedId = design.Id;
+            if (world.FindNpc(new NpcId(teacherId)) is { } teacher) fidelity = Math.Max(100, fidelity * Denominating.UnderstoodPm(world, teacher, learner, learnedId) / 1000);
             ledger.Learn(new KnownDesign(learnerId, learnedId, (short)fidelity, DesignOrigin.Taught, now));
             world.InventionTally.Taught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{learnedId}|{(int)DesignOrigin.Taught}|{fidelity}"), SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, learnedId), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)
@@ -425,7 +454,7 @@ public sealed class InventionSystem : ISimulationSystem
     internal static IReadOnlyList<DesignPart> Mutated(IReadOnlyList<DesignPart> parts, int fidelityPm, InventionRules rules, WorldRng rng)
     {
         if (rng.NextDouble() * 1000 >= 1000 - fidelityPm) return parts;
-        return DesignSearch.AsBuilt(parts, rules.Materials, 1000 - fidelityPm, rng);
+        return DesignSearch.AsBuilt(parts, rules.AllMaterials, 1000 - fidelityPm, rng);
     }
 
     internal static void AddItem(WorldState world, Npc npc, Design design, double skill, long now)
@@ -453,11 +482,12 @@ public sealed class InventionSystem : ISimulationSystem
     }
 
     /// <summary>Crença da pessoa sobre os materiais: densidade e resistência com erro que cai com a habilidade.</summary>
-    internal static List<MaterialSpec> Belief(InventionRules rules, IReadOnlyList<MaterialSpec> usable, double skill, WorldRng rng)
+    internal static List<MaterialSpec> Belief(InventionRules rules, IReadOnlyList<MaterialSpec> usable, double skill, WorldRng rng, bool air = false)
     {
         double noise = rules.JudgmentNoisePm / 1000.0 * (100 - skill) / 100.0;
-        var belief = new List<MaterialSpec>(rules.Materials.Count);
-        foreach (var m in rules.Materials)
+        var of = air ? rules.AllMaterials : rules.Materials;
+        var belief = new List<MaterialSpec>(usable.Count);
+        foreach (var m in of)
         {
             if (!usable.Contains(m)) { belief.Add(m); continue; }
             belief.Add(m with
@@ -469,9 +499,17 @@ public sealed class InventionSystem : ISimulationSystem
         return belief;
     }
 
-    internal const long WorksScore = 1_000_000;
+    /// <summary>#1255: de onde parte a nota do que a pessoa acha que funciona. A folga até <see cref="Serves"/> é maior que qualquer desconto de esforço
+    /// ou de peso: a obra demorada perde para a rápida que serve, nunca para a que não serve.</summary>
+    internal const long WorksScore = 1L << 40;
 
-    private static long Score(Performance perf) => perf.Failure switch
+    /// <summary>A partir desta nota a ideia funciona (a nota de quem falha fica muito abaixo).</summary>
+    internal const long ServesFrom = WorksScore / 2;
+
+    /// <summary>Se a pessoa acha que a ideia funciona; o resto da nota só escolhe entre as que funcionam.</summary>
+    internal static bool Serves(long score) => score >= ServesFrom;
+
+    internal static long Score(Performance perf) => perf.Failure switch
     {
         // quem nunca fez tenta primeiro o mais simples que acha que serve: o esforço pesa mais que a sobra de carga
         FailureMode.None => WorksScore + perf.SpeedMmS * 10L + Math.Min(perf.PayloadG / 1000, 100) * 50 - perf.BuildMinutes * 20L,
@@ -484,19 +522,17 @@ public sealed class InventionSystem : ISimulationSystem
     internal static double Skill(Npc npc, InventionRules rules)
     {
         double craft = npc.Skills.Get(new SkillType(rules.CraftSkillId));
-        double best = 0;
-        foreach (var value in npc.Skills.Values.Values) if (value > best) best = value;
-        return Math.Clamp(Math.Max(craft, best / 2), 0, 100);
+        return Math.Clamp(Math.Max(craft, npc.Skills.Best() / 2), 0, 100);
     }
 
-    internal static int FreeHours(Npc npc, InventionRules rules) => npc.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
+    internal static int FreeHours(WorldState world, Npc npc, InventionRules rules) => world.HasWork(npc) ? rules.FreeHoursEmployed : rules.FreeHoursIdle;
 
     internal static int RiderKg(Npc npc, InventionRules rules) => npc.Weight > 0 ? (int)Math.Round(npc.Weight) : rules.ReferenceRiderKg;
 
     /// <summary>As horas de trabalho espalhadas pelo tempo livre da pessoa, em dias de calendário.</summary>
     internal static long DurationTicks(WorldState world, Npc npc, long hours)
     {
-        int free = Math.Max(1, FreeHours(npc, world.InventionRules!));
+        int free = Math.Max(1, FreeHours(world, npc, world.InventionRules!));
         return (hours + free - 1) / free * world.Calendar.HoursPerDay;
     }
 

@@ -81,6 +81,14 @@ public sealed class City
         return result;
     }
 
+    /// <summary>#168: encomendas das casas e minério da terra da cidade (<see cref="CityCommons"/>); nulo sem as regras de circulação.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CityCommons? Commons { get; private set; }
+
+    /// <summary>O livro para escrever (criado na primeira vez).</summary>
+    public CityCommons OpenCommons() => Commons ??= new CityCommons();
+
     private readonly List<ConstructionProject> _constructionQueue;
 
     /// <summary>Fila FIFO de obras em progresso — <see

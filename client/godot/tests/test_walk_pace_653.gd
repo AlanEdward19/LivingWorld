@@ -109,9 +109,10 @@ func test_before_the_first_status_the_game_clock_runs_at_real_time() -> void:
 	app.queue_free()
 
 
-## Quem está à vista quando o relógio volta: não recua, não corre nem anda a meio passo; chega ao fim da perna e espera ali. Quem está fora
-## da vista vai na hora para onde o motor diz.
-func test_when_the_clock_goes_back_who_is_in_view_keeps_the_pace_and_waits_at_the_end_and_the_rest_is_put_right() -> void:
+## Quem está à vista quando o relógio volta: não recua nem corre. Quem está fora da vista vai na hora para onde o motor diz.
+## #615 mudou o que se cobra aqui: a #653 mantinha o passo (1,2 a 1,6 m/s) e a pessoa esperava no fim da perna, desenhada até 40 m à frente de
+## onde o motor a tem o caminho todo. Agora ela para de pé onde está (pose de parada, sem arrastar o passo) até o motor alcançá-la, e segue no passo dela.
+func test_when_the_clock_goes_back_who_is_in_view_stands_until_the_engine_catches_up_and_the_rest_is_put_right() -> void:
 	var app = await S.city_app(tree)
 	var npcs = app.world_view.npcs
 	npcs.clock.tick = 11.0
@@ -138,33 +139,39 @@ func test_when_the_clock_goes_back_who_is_in_view_keeps_the_pace_and_waits_at_th
 	npcs.clock.tick -= 30.0 * ONE_X
 	npcs._keep_place(-30.0 * ONE_X, func(actor) -> bool: return actor.npc_id == 81)
 	var last: float = here.x
-	var slowest := INF
+	var back := 0.0
 	var fastest := 0.0
-	var done_at := INF
-	for f in int(30.0 / FRAME):
+	var dragging := 0
+	for f in int(12.0 / FRAME):
 		npcs.clock.tick += FRAME * ONE_X
 		npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
 		var actor = npcs.nodes[81]
 		actor.walk.step(npcs.clock.tick)
-		if actor.walk.done:
-			done_at = minf(done_at, f * FRAME)
-			continue
 		var moved: float = (actor.walk.centre.x - last) * Grid.cell_meters / FRAME
 		last = actor.walk.centre.x
-		if f > 0:
-			slowest = minf(slowest, moved)
-			fastest = maxf(fastest, moved)
+		back = minf(back, moved)
+		fastest = maxf(fastest, moved)
+		dragging += 1 if f > 1 and moved > 0.01 and moved < 0.8 else 0
 		if f == 0:
 			var other = npcs.nodes[82]
 			check(absf(other.walk.centre.x - 0.5 - 10.0 * 1.4 / Grid.cell_meters) < 0.3, "fora da vista: já onde o motor diz (x=%.1f)" % other.walk.centre.x)
-	check(slowest > 1.2 and fastest < 1.6, "à vista: no passo dela, sem recuar nem correr: de %.2f a %.2f m/s" % [slowest, fastest])
-	check(done_at < 26.0, "chega ao fim da perna antes do motor (aos %.0f s) e espera ali" % done_at)
+	check(back > -0.001 and fastest < 1.6, "à vista: nunca para trás e sem correr: de %.2f a %.2f m/s" % [back, fastest])
+	check(dragging == 0, "sem câmera lenta: %d quadros a menos de 0,8 m/s" % dragging)
+	check(npcs.nodes[81].walk.waiting and npcs.nodes[81].walk.halt > 0.0, "de pé à espera, na pose de parada")
 	var at: Vector3 = npcs.nodes[81].position
-	npcs._keep_place(20.0 * ONE_X, func(_actor) -> bool: return true) # o relógio adianta: ela já andou esse tempo
-	check(absf(npcs.nodes[81].walk.early - 10.0 * ONE_X) < 0.001 * ONE_X, "a dianteira é gasta antes de qualquer salto")
-	npcs.clock.tick += 20.0 * ONE_X
+	var ahead: float = npcs.nodes[81].walk.early
+	check(ahead > 17.0 * ONE_X and ahead < 19.0 * ONE_X, "12 s de pé descontam 12 dos 30 s (%.1f s)" % (ahead / ONE_X))
+	npcs._keep_place(10.0 * ONE_X, func(_actor) -> bool: return true) # o relógio adianta: ela já andou esse tempo
+	check(absf(npcs.nodes[81].walk.early - (ahead - 10.0 * ONE_X)) < 0.001 * ONE_X, "a dianteira é gasta antes de qualquer salto")
+	npcs.clock.tick += 10.0 * ONE_X
 	npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
 	check(npcs.nodes[81].position.distance_to(at) < 0.2, "sem sair do lugar")
+	for f in int(12.0 / FRAME):
+		npcs.clock.tick += FRAME * ONE_X
+		npcs.advance(0.0, Vector3.ZERO, 40.0, false, false)
+	var engine_x: float = 0.5 + (npcs.clock.tick - 11.0) / ONE_X * 60.0 / 64.0
+	var off: float = absf(npcs.nodes[81].walk.centre.x - engine_x) * Grid.cell_meters
+	check(not npcs.nodes[81].walk.waiting and off < 1.0, "e volta a andar junto do motor: %.2f m" % off)
 	app.queue_free()
 
 

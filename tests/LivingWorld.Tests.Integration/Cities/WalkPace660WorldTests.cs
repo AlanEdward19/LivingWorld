@@ -43,7 +43,7 @@ public class WalkPace660WorldTests(Xunit.Abstractions.ITestOutputHelper output)
                 if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to || to == npc.CurrentLocation
                     || npc.TravelLegEndMs <= npc.ActionStartedAtMs || !seen.Add((npc.Id.Value, npc.TravelLegEndMs)))
                     continue;
-                var path = StreetRoutes.PathOf(world, npc.CurrentLocation, to, TravelPose.HourlyLeg(npc));
+                var path = StreetRoutes.PathOf(world, npc.TravelOrigin, to, TravelPose.HourlyLeg(npc));
                 double cells = 0;
                 for (int i = 1; i < path.Count; i++)
                     cells += Math.Sqrt(Math.Pow(path[i].X - path[i - 1].X, 2) + Math.Pow(path[i].Y - path[i - 1].Y, 2));

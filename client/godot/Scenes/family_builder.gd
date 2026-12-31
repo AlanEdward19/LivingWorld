@@ -11,6 +11,14 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const GENE_LABELS := ["Tom da pele", "Tom do cabelo", "Cabelo ondulado", "Porte"]
 const TRAIT_LABELS := ["Extroversão", "Amabilidade", "Disciplina", "Estabilidade", "Abertura", "Ambição", "Lealdade", "Altruísmo", "Impulsividade", "Aversão a risco"]
 
+const TEMPLATE_SHELF := "res://Scenes/creator/template_shelf.gd"
+const PLAN_EDITOR := "res://Scenes/creator/plan_editor.gd"
+
+var api ## #46: com ele, dá para guardar e usar famílias como modelo
+var scenario := "" ## o rascunho do mundo novo: com ele, dá para desenhar a casa (no mundo já rodando, não)
+var shelf: Control
+var plan_button: Button
+var plan_editor: Control
 var families: Array = []
 var professions: Dictionary = {} ## id (int) -> nome
 var settlements: Array[String] = []
@@ -73,6 +81,8 @@ func _ready() -> void:
 	_button("+ Família", left, add_family)
 	_button("+ Pessoa nesta família", left, add_member)
 	_button("Remover pessoa", left, remove_member)
+	plan_button = _button("Desenhar a casa…", left, draw_home)
+	plan_button.visible = scenario != ""
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -149,6 +159,15 @@ func _ready() -> void:
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.modulate = Color("e08a8a")
 	box.add_child(message)
+	if api != null:
+		shelf = load(TEMPLATE_SHELF).new()
+		shelf.kind = "family"
+		shelf.api = api
+		shelf.current = func() -> String: return "" if families.is_empty() else WorldEditor.family_block(families[family_index])
+		shelf.used.connect(use_template)
+		shelf.said.connect(say)
+		box.add_child(shelf)
+		shelf.load_list()
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
@@ -221,6 +240,13 @@ func _rebuild_skills() -> void:
 		skill_spins[skill_id] = spin
 
 
+## #46: Esc fecha como "Cancelar" (o editor de planta aberto por cima trata o dele antes).
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
+
+
 ## Define o catálogo (profissões, assentamentos e habilidades) e as famílias de partida; chamado antes de mostrar.
 func setup(p_families: Array, p_professions: Dictionary, p_settlements: Array[String], p_skills: Dictionary = {}) -> void:
 	families = p_families.duplicate(true)
@@ -253,6 +279,43 @@ func add_family() -> void:
 	families.append({"settlement": "", "members": [new_member()]})
 	family_index = families.size() - 1
 	member_index = 0
+	_refresh()
+
+
+## #46: traz a família de um modelo, inteira (pessoas, laços e a casa desenhada).
+func use_template(block: String) -> void:
+	var family := WorldEditor.family_from_block(block)
+	if family.is_empty():
+		say("Este modelo não é uma família.", false)
+		return
+	families.append(family)
+	family_index = families.size() - 1
+	member_index = 0
+	_refresh()
+	say("Família do modelo acrescentada.", true)
+
+
+func say(text: String, good: bool) -> void:
+	message.text = text
+	message.modulate = Color("9fe0a8") if good else Color("e08a8a")
+
+
+## A casa da família escolhida, desenhada (ou de volta à que o jogo escolhe).
+func draw_home() -> void:
+	if families.is_empty():
+		return
+	var family: Dictionary = families[family_index]
+	plan_editor = load(PLAN_EDITOR).new()
+	add_child(plan_editor)
+	plan_editor.done.connect(func(plan: Dictionary): family["plan"] = plan; _close_plan())
+	plan_editor.cleared.connect(func(): family.erase("plan"); _close_plan())
+	plan_editor.cancelled.connect(_close_plan)
+	plan_editor.setup(api, scenario, family.get("plan", {}), "A casa da família %d" % (family_index + 1))
+
+
+func _close_plan() -> void:
+	plan_editor.queue_free()
+	plan_editor = null
 	_refresh()
 
 
@@ -316,7 +379,7 @@ func _refresh() -> void:
 	tree_list.clear()
 	_rows.clear()
 	for f in families.size():
-		tree_list.add_item("Família %d" % (f + 1))
+		tree_list.add_item("Família %d%s" % [f + 1, " · casa desenhada" if families[f].get("plan") is Dictionary else ""])
 		tree_list.set_item_disabled(tree_list.item_count - 1, true)
 		_rows.append([f, -1])
 		for m in families[f].members.size():
@@ -460,6 +523,6 @@ func validation_error() -> String:
 
 
 func finish() -> void:
-	message.text = validation_error()
+	say(validation_error(), false)
 	if message.text == "":
 		done.emit(families)

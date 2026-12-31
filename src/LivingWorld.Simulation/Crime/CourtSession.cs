@@ -141,6 +141,7 @@ internal static class CourtSession
         if (refuge is null) return false;
         long now = ctx.CurrentTick;
         CourtCustody.Put(world, accused, CustodyKind.Asylum, crime.Id, refuge.Location, now + (long)rules.AsylumDays * world.Calendar.HoursPerDay, now);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, accused); // #201
         ctx.LogEvent(WorldEventKind.AsylumTaken, $"{accused.Id.Value}|{crime.Id}|{Justice.KindName(crime.Kind)}", Theft.SourceName);
         return true;
     }
@@ -295,7 +296,7 @@ internal static class CourtSession
     /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>
     internal static bool CanAppeal(CrimeCase crime) => crime.Witnesses <= 1 && !crime.Caught;
 
-    private static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
+    internal static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
     {
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindActiveCity(npc.City) is not { } city) return;
@@ -303,6 +304,8 @@ internal static class CourtSession
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
+        LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
         if (npc.Employer is not { } employer) return;
         world.FindWorkplace(employer)?.Fire(npc.Id); // o patrão não espera
         npc.Fire();
@@ -419,6 +422,7 @@ internal static class CourtSession
     public static void OnBanished(WorldState world, Npc npc, CrimeCase crime, long now)
     {
         var court = world.Crime!.Court ??= new CourtLedger();
+        CellNursling.GoHome(world, npc, now);
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Debts.RemoveAll(d => d.Npc == npc.Id.Value);
         if (court.OutlawOf(npc.Id.Value) is { } again) { again.SinceTick = now; return; }
@@ -445,7 +449,14 @@ internal static class CourtSession
         for (int i = 0; i < court.Outlaws.Count; i++)
         {
             var outlaw = court.Outlaws[i];
-            if (world.FindNpc(new NpcId(outlaw.Npc)) is not { } npc || (!npc.IsAlive && !npc.Emigrated)) { court.Outlaws.RemoveAt(i--); continue; }
+            if (world.FindNpc(new NpcId(outlaw.Npc)) is not { } npc || (!npc.IsAlive && !npc.Emigrated && !npc.IsAway)) { court.Outlaws.RemoveAt(i--); continue; }
+            if (npc.IsAway) continue; // #1166: fugiu para onde a corte não alcança; o que deve o espera
+            if (npc.IsAlive && court.CustodyOf(outlaw.Npc) is null && npc.City.Value == outlaw.City) // voltou, e anda solto
+            {
+                if (rng.NextDouble() < rules.OutlawSpottedPerDay * (1 + CityWatch.Density(world, npc.City)))
+                    CourtCustody.Arrest(world, ctx, npc, outlaw.CaseId, Justice.KindName(outlaw.Kind), "reconhecido");
+                continue;
+            }
             if (!npc.IsAlive && outlaw.Returns < rules.OutlawMaxReturns && rng.NextDouble() < back) CourtCustody.ReturnHidden(world, ctx, outlaw);
         }
     }
@@ -455,6 +466,7 @@ internal static class CourtSession
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { court.Custody.Remove(held); return; }
         if (held.Kind is CustodyKind.Awaiting or CustodyKind.Sentence) SupportHome(world, npc, now);
+        CellNursling.GoHome(world, npc, now, onlyGrown: true);
         var outlaw = court.OutlawOf(held.Npc);
         switch (held.Kind)
         {
@@ -471,6 +483,7 @@ internal static class CourtSession
                 CourtCustody.Release(world, ctx, held, "cumpriu");
                 return;
             case CustodyKind.Asylum when now >= held.UntilTick || held.Unfed:
+                CellNursling.GoHome(world, npc, now);
                 court.Custody.Remove(held);
                 if (world.Crime!.Cases.Find(c => c.Id == held.CaseId && !c.Closed) is not { } crime) return;
                 if (rng.NextDouble() < rules.AsylumSurrenderChance) CourtCustody.Arrest(world, ctx, npc, crime.Id, Justice.KindName(crime.Kind), "entregou-se");

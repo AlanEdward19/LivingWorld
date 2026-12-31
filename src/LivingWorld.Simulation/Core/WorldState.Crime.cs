@@ -21,6 +21,10 @@ public sealed partial class WorldState
     /// ajudar numa obra. A consulta de quem escolhe gente para um serviço fora de casa.</summary>
     internal bool IsHeld(NpcId npc) => Crime is { AnyHeld: true } crime && crime.Holds(npc.Value);
 
+    /// <summary>#1258: levada de casa (a cadeia, o asilo, o cativeiro): não dá o peito a quem ficou. O banido escondido está em casa.</summary>
+    internal bool IsTakenAway(NpcId npc) => Crime is { AnyHeld: true } crime
+        && (crime.CaptivityOf(npc.Value) is not null || crime.Court?.AwayFromHome(npc.Value) == true);
+
     internal bool CrimeOn => CrimeRules is { Enabled: true } && Crime is not null;
 
     /// <summary>Liga violência, justiça e herança (criação do mundo) ou restaura o estado guardado (snapshot).</summary>

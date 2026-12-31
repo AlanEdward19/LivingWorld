@@ -34,6 +34,13 @@ static var _lists_left := LISTS
 static var _lists_frame := -1
 
 
+## Volta inteiro já.
+func drop(actor) -> void:
+	_fade(actor, 1.0)
+	actor.veil = null
+	actor.show_if(actor.wanted)
+
+
 ## Um quadro do boneco com o pulo em curso (ou ainda sumindo/voltando). `advance_motion(dt, true)` é o movimento de sempre.
 static func step(actor, dt: float) -> void:
 	var veil = actor.veil
@@ -157,6 +164,8 @@ func _fade(actor, to: float) -> void:
 	for part in _parts:
 		if is_instance_valid(part):
 			part.transparency = 1.0 - step_now
+	if actor.skin != null: # #1188: o corpo que ficou pronto depois da lista
+		actor.skin.fade(1.0 - step_now)
 
 
 ## O pulo, pelo relógio da rota: o ritmo do pulo e o instante logo depois dele. `left` é o que resta desse instante (s).

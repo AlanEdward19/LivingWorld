@@ -147,7 +147,7 @@ internal static class WorkPlaces
                     int count = 0;
                     foreach (var id in h.Members)
                         if (world.FindNpc(id) is { IsAlive: true } npc && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult
-                            && (anyone || npc.Id == founder?.Id || npc.Employer is null || npc.Profession.Id == trade)) count++;
+                            && (anyone || npc.Id == founder?.Id || npc.Employer is null || LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, trade))) count++;
                     if (count > 0) _workers.Add((h.Location, count));
                 }
             }
@@ -196,7 +196,9 @@ internal static class WorkPlaces
             {
                 if (x >= 0 && y >= 0 && x < width && y < height) taken[y * width + x] = true;
             }
-            foreach (var cell in WorkStands.KnownBlockedCells(world)) Mark(cell.X, cell.Y);
+            var known = WorkStands.KnownBlockedCells(world);
+            foreach (var cell in known.Closed) Mark(cell.X, cell.Y);
+            foreach (var cell in known.Paths) Mark(cell.X, cell.Y);
             foreach (var cell in CityStreets.Of(world, city).Set) Mark(cell.X, cell.Y);
             var ground = CityOccupancy.GroundOfCity(world, city, bounds, new BuildingId(world.NextBuildingId));
             foreach (var cell in ground.Crofts) Mark(cell.X, cell.Y);

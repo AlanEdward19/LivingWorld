@@ -8,8 +8,10 @@ extends Node3D
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const SpeedNotice := preload("res://Scenes/speed/speed_notice.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -19,10 +21,13 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const SkinLight := preload("res://Scenes/people/skin_light.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -50,9 +55,10 @@ var detail_zoom := false ## LOD "perto": o app liga quando a câmera está bem p
 var _frame := 0
 var far_merge := FarMerge.new() ## #527: de longe, na multidão, cada pessoa é uma malha só
 var pose_lod := PoseLod.new() ## #564: quem posa em cada quadro, pelo tamanho na tela
+var _beat := 1.0 / 60.0 ## #1188: quanto dura um quadro, na média
 var full_posed := 0 ## testável: poses completas (perto da câmera) no último quadro
 var lod_posed := 0 ## testável: poses de quem não está perto no último quadro (no máximo PoseLod.BUDGET)
-var _lod_cursor := 0
+var _lod_cursor := -1
 var _hovered := -1
 var _links: MultiMeshInstance3D
 var _link_clock := 0.0
@@ -115,6 +121,7 @@ var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o moto
 var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
+var nature := Callable() ## #1188: (célula) -> Array[Rect2], os troncos e as pedras em volta (o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _left: Dictionary = {} ## #782: id -> onde estava à vista quem saiu do desenho neste quadro (o retrato novo o refaz noutro lugar)
 var _skip_left := 0.0 ## #782: o pulo do tempo ainda vale por tantos segundos (`skip_veil.gd`)
@@ -356,6 +363,8 @@ func _fit(actor, goal: Vector3, lead: float, react: float) -> Vector3:
 
 ## #653: `actor` não cabe ao lado de `standing`, `along` células à frente: pede passagem e, perto dele, espera.
 func _make_room(actor, standing, along: float, react: float) -> void:
+	if _world_rate() * 3600.0 > MEET_MAX_X: # #615: a 60× a espera de uma olhada são 36 s de mundo e o corpo passa num quadro: esperar só o deixava dezenas de metros atrás do motor
+		return
 	if standing != null:
 		var its = standing.walk if standing.walk != null and not standing.walk.done else null
 		if its == null:
@@ -886,6 +895,7 @@ func reseat() -> void:
 ## #673: o quintal ou os prédios mudaram: quem trabalha confere de novo se o golpe cabe onde está.
 func use_edges(ground) -> void:
 	room.fences = ground.fences
+	room.gates = ground.gates
 	room.walls = ground.walls
 	room.forget()
 	room.posts = posts
@@ -919,6 +929,9 @@ func refit_near_posts() -> void:
 func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
+	actor.street_near = room.obstacles
+	if actor.driven: # #678: ele confere o golpe a cada rumo da câmera, com os obstáculos daqui
+		actor.forget_near()
 	if actor._tool_kind == "":
 		return spot
 	var cell: Vector2i = actor.cell
@@ -936,6 +949,21 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
+
+
+## #1188: as cercas, as paredes, os troncos, as pedras e quem mais está em volta da pessoa, para a carga que ela pousa.
+func _around_person(who) -> Dictionary:
+	var cell: Vector2i = Grid.to_cell(who.position)
+	var things: Array[Rect2] = []
+	if nature.is_valid():
+		things.append_array(nature.call(cell))
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for id in cell_members.get(cell + Vector2i(dx, dy), []):
+				var other = nodes.get(id)
+				if other != null and other != who and other.visible and absf(other.position.y - who.position.y) < 0.5:
+					things.append_array(LoadSpot.taken_by(other))
+	return {"walls": room.obstacles(cell), "things": things}
 
 
 ## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
@@ -969,6 +997,9 @@ func rebuild() -> void:
 	nodes.clear()
 	cell_members.clear()
 	_hovered = -1
+	if lying != null:
+		lying.clear()
+	sync_lying()
 	for id in store.npcs:
 		spawn(store.npcs[id])
 	if powers_heard.is_valid():
@@ -983,6 +1014,7 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 		if not store.npcs.has(id):
 			on_removed(id) # (o corpo do jogador atravessa a troca de escopo na mesma figura: `on_removed` o guarda)
 	_hovered = -1
+	sync_lying()
 	_spawn_queue.clear()
 	for id in store.npcs:
 		var info: Dictionary = store.npcs[id]
@@ -1042,6 +1074,8 @@ func set_interior_hidden(ids: Dictionary) -> void:
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
 			nodes[id].show_if(true)
+			if powers != null: # #722: saiu da casa aberta: o poder dela volta a ser deste boneco
+				apply_observable(id)
 	for id in ids:
 		if nodes.has(id):
 			nodes[id].show_if(false)
@@ -1052,6 +1086,12 @@ const REAP_PER_FRAME := 5
 var _dying: Array = []
 var powers_wanted := Callable() ## #692: cenário sem `Presentation`: cria o diretor na primeira vez que alguém voa
 var powers = null ## #692: `PowerDirector`; null sem o bloco `Presentation`: nenhum custo
+var thrown = null ## #1192: `LoosePeople`: quem um impacto move; null até o primeiro
+var lying = null ## #1188: `LyingPeople`: os corpos no chão; null até o primeiro
+var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido demais; null até o primeiro
+var streaks_wanted := Callable()
+var arms_told := Callable() ## #1361: (id, quem o leva nos braços; -1 = ninguém)
+var thrown_wanted := Callable() ## () -> cria-o
 var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
 const ALL := -1
 var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
@@ -1088,6 +1128,7 @@ func spawn(info: Dictionary) -> void:
 	actor.set_selected(info.id == selected)
 	actor.ground_zone = ground_zone
 	actor.ground_probe = ground_probe
+	actor.street_around = _around_person # #1188
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor
@@ -1143,14 +1184,54 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	tell_thrown(id, actor, obs.get("thrown", {}))
+	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
+		arms_told.call(id, int(obs.get("held_by", -1)))
+	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
+		SpeedNotice.tell(actor.get_parent(), actor, obs.notice)
+	if _sprints(id) and not _dashed.has(id) and actor.walk == null and ground_meters(actor.position, Grid.to_world(actor.cell)) > STEP_CELLS * 2.0 * Grid.cell_meters:
+		_dash(id, actor, actor.cell) # a célula chegou antes de o motor dizer que ele corre: o corpo já ia no passo de quem caminha
+	if obs.get("blur", false) or streaks != null:
+		if streaks == null and streaks_wanted.is_valid():
+			streaks_wanted.call()
+		if streaks != null:
+			streaks.observe(id, actor, obs.get("blur", false))
 	_lift(actor, npc) # o retrato novo (`sync`) de quem paira sem rota só passa por aqui
 	if powers == null and powers_wanted.is_valid() and not (npc.get("power", {}).get("air", {}) as Dictionary).is_empty():
 		powers_wanted.call() # reaplica quem está na cena, este corpo também
 		return
-	if powers != null: # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
+	if powers != null and not interior_hidden.has(id): # #692: forma, efeitos e pose de poder (só existe com o bloco `Presentation` no cenário)
 		powers.observe(id, actor, npc.get("power", {}), clock.tick * 3600000.0)
 		if not actor.driven and not (npc.get("power", {}).get("air", {}).get("route", []) as Array).is_empty():
 			_apply_route(actor, npc, true)
+
+
+## #1188: os corpos no chão mudaram (alguém morreu, ou levaram um). Sem nenhum, uma comparação por aviso e nada por quadro.
+func sync_lying() -> void:
+	if lying == null and store.lying.is_empty():
+		return
+	_lying_people().sync(store.lying, nodes, labels)
+
+
+func _lying_people():
+	if lying == null:
+		lying = LyingPeople.new()
+		lying.layer = self
+		if thrown == null and thrown_wanted.is_valid():
+			thrown_wanted.call()
+		if thrown != null:
+			lying.ground_of = thrown.ground_of
+			lying.solids_of = thrown.solids_of
+	return lying
+
+
+## #1192: o impacto que move esta pessoa, como o motor o projeta (na rua ou no andar à vista). Sem ele, uma comparação por aviso e nada por quadro.
+func tell_thrown(id: int, actor, path: Dictionary) -> void:
+	if thrown == null:
+		if path.is_empty() or not thrown_wanted.is_valid():
+			return
+		thrown_wanted.call()
+	thrown.observe(id, actor, path, clock.tick * 3600000.0)
 
 
 ## #322/#320: o corpo de quem está na rua como o motor o tem (`body` do observável: vomitando ali mesmo, caído, acudindo): a pose do dado por cima da
@@ -1167,14 +1248,35 @@ func _apply_body(actor, body: Variant) -> void:
 		return
 	actor.set_meta("body_pose", pose)
 	actor.set_use_motion(pose)
+	actor.carrying = pose == "carry" # #869
+	actor.carrier = nodes.get(int(body.with)) if (pose == "carried" or pose == "riding") and body.get("with") != null else null
+	actor.on_back = pose == "riding"
 	if pose == "":
 		actor.rest_yaw = NAN
 		actor.set_thought("", actor.mood_text, actor.mood_color)
 		return
 	var other = nodes.get(int(body.with)) if body.get("with") != null else null
 	var away: Vector3 = other.position - actor.position if other != null and is_instance_valid(other) else Vector3.ZERO
+	var at_fire := pose == "douse" or pose == "watch"
+	var in_arms: bool = actor.carrying or actor.carrier != null # vê-se quem leva quem: sem texto por cima
+	if at_fire:
+		away = _to_fire(actor.position, away) # #210: de frente para o fogo
 	actor.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else actor.rotation.y
-	actor.set_thought(String(body.get("label", "")) if body.get("label") != null else "", actor.mood_text, actor.mood_color)
+	# em volta de um incêndio são dezenas: o fogo e o balde já dizem o que fazem, o texto sobre cada um vira um borrão (a ficha o mostra)
+	actor.set_thought(String(body.get("label", "")) if body.get("label") != null and not at_fire and not in_arms else "", actor.mood_text, actor.mood_color)
+
+
+## Do ponto até a borda do foco mais perto (`other` se nada queima).
+func _to_fire(from: Vector3, other: Vector3) -> Vector3:
+	var best := INF
+	var way := other
+	for fire in store.fires.values():
+		var rect: Rect2i = fire.rect
+		var to := Vector3(clampf(from.x, rect.position.x, rect.end.x), from.y, clampf(from.z, rect.position.y, rect.end.y)) - from
+		if to.length_squared() < best:
+			best = to.length_squared()
+			way = to
+	return way
 
 
 ## Para onde o boneco olha e, no lote de uma obra (alvo `work`, AD-193), o martelo na mão em vez da ferramenta do ofício.
@@ -1192,6 +1294,9 @@ func _aim(actor, npc: Dictionary) -> void:
 func _apply_held(actor, design_id: int) -> void:
 	var body = design_of.call(design_id)
 	if body is Dictionary:
+		if not DesignMesh.carry_point(body).is_empty():
+			actor.set_held_design(body)
+			return
 		var parts: Array = body.get("parts", [])
 		var materials: Array = body.get("materials", [])
 		var shape := String(parts[0].get("shape", "cylinder")) if not parts.is_empty() else "cylinder"
@@ -1276,8 +1381,62 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 	if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
 		actor.cell = to_cell
 		_finishing[id] = to_cell
+		if actor.walk.cells[-1] == to_cell: # #772: a rota do motor já acaba no posto: sai dele pelo caminho até a entrada (`set_route`)
+			actor.post_way = store.npcs[id].get("post_route", [])
+		return
+	if old_cell != to_cell and _out_of_fire(actor, old_cell, to_cell): # #210
+		actor.cell = to_cell
+		_finishing[id] = to_cell
+		return
+	if (_dashed.has(id) or _sprints(id)) and _dash(id, actor, to_cell):
 		return
 	_go(id, actor, was, to_cell)
+
+
+const FEED_S := 0.2 ## #1361: s de mundo entre dois avisos de quem anda solto, enquanto não se mediu
+const FEED_MOST_S := 1.0 ## mais que isto sem aviso: parou, e o próximo é outra corrida
+const FEED_SPARE := 1.25 ## o trecho dura um pouco mais que o intervalo: o aviso que atrasa não o deixa parado no ar
+var _dashed: Dictionary = {} ## id -> o tick do último aviso de quem corre sem rota; vazio enquanto ninguém corre
+
+
+## O motor diz que esta pessoa corre acima de gente (borrada ou com o rastro do poder)?
+func _sprints(id: int) -> bool:
+	var obs: Dictionary = store.npcs.get(id, {}).get("obs", {})
+	return bool(obs.get("blur", false)) or String(obs.get("run", "")) != ""
+
+
+## #1361: quem corre sem rota (outro jogador) chega à célula nova no tempo que o motor levou, e não no passo de quem caminha: ficava dezenas de metros para trás, e
+## a corrida acabava sem ninguém o ver passar.
+func _dash(id: int, actor, to_cell: Vector2i) -> bool:
+	if actor.driven or actor.routed or actor.aloft or clock.paused:
+		return false
+	var since: float = (clock.tick - float(_dashed.get(id, -INF))) * 3600.0
+	var goes := _sprints(id)
+	if not goes and (since > FEED_MOST_S or since <= 0.0): # acabou a corrida: daqui em diante é o passo de sempre
+		_dashed.erase(id)
+		return false
+	_dashed[id] = clock.tick
+	var s := clampf(since, FEED_S * 0.5, FEED_MOST_S) if since > 0.0 and since <= FEED_MOST_S else FEED_S
+	actor.dash_to(to_cell, s * FEED_SPARE / 3600.0, _corner(actor.position, Grid.to_world(to_cell)))
+	return true
+
+
+## A esquina por onde se vai de `from` a `to` quando a reta entra num prédio; INF se a reta serve, ou se nenhuma das duas esquinas serve.
+func _corner(from: Vector3, to: Vector3) -> Vector3:
+	if room.walls.is_empty() or _clear(from, to):
+		return Vector3.INF
+	for bend: Vector3 in [Vector3(from.x, to.y, to.z), Vector3(to.x, to.y, from.z)]:
+		if _clear(from, bend) and _clear(bend, to):
+			return bend
+	return Vector3.INF
+
+
+func _clear(from: Vector3, to: Vector3) -> bool:
+	var steps := ceili(Vector2(to.x - from.x, to.z - from.z).length() / (Grid.CELL * 0.5))
+	for i in range(1, steps):
+		if room.walls.has(Grid.to_cell(from.lerp(to, float(i) / steps))):
+			return false
+	return true
 
 
 const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um caminho
@@ -1328,6 +1487,47 @@ func _way_to(actor, was, post: Array, to_cell: Vector2i) -> Array:
 		at += Vector2i(signi(to_cell.x - at.x), signi(to_cell.y - at.y))
 		line.append(at)
 	return line if line.size() < 3 else line.slice(1) # sem voltar ao centro da célula de onde sai
+
+
+## #210: quem o motor tirou de dentro de um prédio em chamas sem dizer a rota (desmaiado, carregado) sai desenhado pela porta e pela soleira,
+## nunca em linha reta pela parede. Quem corre sozinho já traz a rota do motor. Devolve se a saída começou.
+func _out_of_fire(actor, from_cell: Vector2i, to_cell: Vector2i) -> bool:
+	if store.fires.is_empty() or clock.paused or clock.rate <= 0.0:
+		return false
+	for fire in store.fires.values():
+		var building = store.buildings.get(int(fire.building_id))
+		if building == null or not _covers(building, from_cell) or _covers(building, to_cell):
+			continue
+		for door in building.get("doors", []):
+			var way := doorway(building, door)
+			if way.is_empty():
+				continue
+			var cells: Array = [from_cell]
+			for cell in [way[0], way[1], to_cell]:
+				if cell != cells[cells.size() - 1]:
+					cells.append(cell)
+			var meters := 0.0
+			for i in range(1, cells.size()):
+				meters += ground_meters(Grid.to_world(cells[i - 1]), Grid.to_world(cells[i]))
+			return actor.set_route(cells, clock.tick, clock.tick + maxf(meters, 0.1) / float(_pace.get(actor.npc_id, WALK_MPS)) / 3600.0)
+	return false
+
+
+static func _covers(building: Dictionary, cell: Vector2i) -> bool:
+	for entry in building.footprint:
+		if building.cell + entry.cell == cell:
+			return true
+	return false
+
+
+## As duas células de uma abertura (aresta {a, b} em células locais): [a de dentro, a soleira]; vazio se ela não dá para fora.
+static func doorway(building: Dictionary, door: Dictionary) -> Array:
+	var a: Vector2i = building.cell + door.a
+	var one := a
+	var other := a + (Vector2i(-1, 0) if door.a.x == door.b.x else Vector2i(0, -1))
+	if _covers(building, one) == _covers(building, other):
+		return []
+	return [one, other] if _covers(building, one) else [other, one]
 
 
 ## #695: o primeiro delta depois de entrar num mundo pode trazer a vila inteira (~50 ms num quadro): passada a fatia, o resto entra na fila
@@ -1405,6 +1605,10 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		placed[1] = flight_heights(air.route_heights)
 	else:
 		placed = CavePlaces.route(cells, over_heights(cells, info.get("route_over", [])))
+	if not hold: # #615: quem aparece no meio da ida: a rota começa de onde o motor saiu (o posto, #614), não da célula do lugar
+		actor.position = Grid.to_world(placed[0][0], float(placed[1].get(0, 0.0)))
+	elif not flies:
+		_from_inside(actor, placed[0][0])
 	if not actor.set_route(placed[0], start, arrival, placed[1]):
 		return false
 	_lift(actor, info)
@@ -1415,6 +1619,14 @@ func _apply_route(actor, info: Dictionary, hold := false) -> bool:
 		note_leaving(actor, start, not placed[1].is_empty())
 	_pace[int(info.id)] = actor.walk.pace_mps()
 	return true
+
+
+## #615: quem estava dentro do prédio fechado (o boneco espera na entrada, coberto) sai de onde o motor o tem lá dentro (a cama, a bancada): ir da
+## entrada até lá e voltar deixava-o atrás do motor a ida toda.
+func _from_inside(actor, start: Vector2i) -> void:
+	var building := int(room.walls.get(start, -1))
+	if building >= 0 and actor.walk == null and start != actor.cell and int(room.walls.get(actor.cell, -1)) == building and actor.post_way.is_empty():
+		actor.position = Grid.to_world(start)
 
 
 ## #653: no ar ou no chão, como o motor diz agora, com rota nova ou não.
@@ -1474,6 +1686,9 @@ func _keep_place(by: float, seen: Callable) -> void:
 			var spent := minf(walk.early, by)
 			walk.from_tick += spent
 			walk.early -= spent
+			walk._last_tick += spent # #615: o salto do relógio não é tempo de pé: contava duas vezes e puxava para trás quem esperava
+			if spent > 0.0: # #615: o motor já o alcançou nesse tanto: a espera encurta
+				walk.halt = minf(walk.halt, maxf(walk.due - walk.from_tick, 0.0))
 		elif seen.call(nodes[id]):
 			walk.from_tick += by
 			walk.early -= by
@@ -1541,6 +1756,7 @@ func over_heights(cells: Array, over: Array) -> Dictionary:
 
 
 func on_removed(id: int) -> void:
+	_dashed.erase(id)
 	var actor = nodes.get(id)
 	if actor != null and actor.driven:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)
@@ -1548,17 +1764,36 @@ func on_removed(id: int) -> void:
 	if actor != null:
 		if powers != null:
 			powers.forget(id)
-		if _departing.has(id):
-			_leave(id, _departing[id])
-			_departing.erase(id)
-		elif actor.walk == null or _finishing.has(id):
-			_leave(id, actor.cell)
+		var died: Dictionary = store.lying.get(id, {})
+		var loose = null
+		if thrown != null:
+			loose = thrown.hand_over(id) if not died.is_empty() else null
+			thrown.forget(id)
+		if streaks != null:
+			streaks.forget(id)
+		if not died.is_empty() and int(died.building) < 0: # #1188: morreu: o boneco dele fica, caído
+			_leave_place(id, actor)
+			_lying_people().take(id, died, actor, loose)
+			nodes.erase(id)
+			_finishing.erase(id)
+			_pace.erase(id)
+			return
+		_leave_place(id, actor)
 		if actor.is_visible_in_tree():
 			_left[id] = actor.position
 		_dispose(actor)
 		nodes.erase(id)
 	_finishing.erase(id)
 	_pace.erase(id)
+
+
+## Quem sai do desenho deixa a célula em que ainda conta (a da saída, se espera a vez de andar; quem já vai pelo caminho não conta em nenhuma).
+func _leave_place(id: int, actor) -> void:
+	if _departing.has(id):
+		_leave(id, _departing[id])
+		_departing.erase(id)
+	elif actor.walk == null or _finishing.has(id):
+		_leave(id, actor.cell)
 
 
 func highlight(id: int) -> void:
@@ -1616,6 +1851,35 @@ func refresh_links() -> void:
 	_links.visible = not transforms.is_empty()
 
 
+## #1188: corre mais depressa do que gente corre? Pela velocidade medida no tempo do mundo (em 60× quem passeia não vira corredor); `dt` serve ao
+## passo que anda no tempo real. Quem tem poder e só caminha não conta.
+func _outruns_people(actor, dt: float) -> bool:
+	if not actor.is_moving():
+		actor.ran = []
+		return false
+	var was: Array = actor.ran
+	var mps := 0.0
+	if not was.is_empty():
+		mps = was[3]
+		var s: float = (clock.tick - was[2]) * 3600.0 if NpcActor.world_rate > 0.0 else dt
+		if was[0] == _frame - 1 and s > 0.0 and not NpcActor.world_leaps:
+			mps = lerpf(mps, Vector2(actor.position.x - was[1].x, actor.position.z - was[1].z).length() * Grid.cell_meters / s, 0.3)
+	actor.ran = [_frame, actor.position, clock.tick, mps]
+	return mps > PoseLod.SPRINT_MPS * (0.8 if actor.sprints else 1.0)
+
+
+## A pose de quem não está perto, na vez dele.
+func _pose_far(actor) -> void:
+	var posed := Time.get_ticks_usec()
+	actor.pose_now()
+	actor.posed_frame = _frame
+	FrameCost.add("npc_pose", posed)
+
+
+const CUT := 8.0 ## unidades: a câmera que anda mais que isto num quadro saltou (12 m; nem quem corre com poder chega a tanto)
+var _eye := Vector3.INF
+
+
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
 	spawn_step()
@@ -1626,6 +1890,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var view_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
 	pose_lod.begin(camera, view_size.x / view_size.y if view_size.y > 0.0 else 0.0)
+	SkinLight.follow(camera)
+	var cut := camera != null and camera.global_position.distance_squared_to(_eye) > CUT * CUT # #1399
+	_eye = camera.global_position if camera != null else Vector3.INF
 	var person_view := pose_lod.active and not pose_lod.ortho
 	var crowded := nodes.size() > 150
 	var far_iso := far_zoom and crowded and not person_view
@@ -1654,21 +1921,41 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	clock.leapt = false
 	if not _finishing.is_empty():
 		_settle_finished()
+	if thrown != null and thrown.busy():
+		thrown.step(delta * NpcActor.world_share, clock.tick * 3600000.0)
 	if powers_on and powers != null:
 		powers.step(delta, clock.tick * 3600000.0)
+	if lying != null and lying.busy():
+		lying.step(delta * NpcActor.world_share)
+	if lying != null and not lying.bodies.is_empty():
+		lying.look()
+	if streaks != null and streaks.busy():
+		streaks.step(clock.tick * 3600.0)
+	var share: float = NpcActor.world_share
 	var any_far := false
 	var detail_radius := 6.0
 	var radius_sq := view_radius * view_radius
 	var detail_sq := detail_radius * detail_radius
 	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
+	var places := PackedInt32Array() ## o lugar de cada um deles em `nodes`
+	var place := -1
+	var sprinters: Array = [] ## #1188: [tamanho na tela, lugar, boneco] de quem corre mais que gente
+	var start := 0 ## a fila gira: começa em quem vem depois do último que posou
 	full_posed = 0
+	_beat = lerpf(_beat, delta, 0.05)
+	var skip := PoseLod.skip_for(_beat)
+	var now := Time.get_ticks_msec()
 	for id in nodes:
+		place += 1
 		var actor = nodes[id]
 		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
 		var frac: float = 0.0 if far_iso or bubble_zoom else pose_lod.screen_frac(at, actor.scale.y)
 		var far_now := far_iso
-		if person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
+		var climbs: bool = powers_on and actor.power != null and actor.power.climb != null # #953: na parede ou no telhado o corpo só está no lugar com a pose
+		if climbs:
+			far_now = false
+		elif person_view: # fora da tela fica como está (girar a câmera não refaz a multidão de uma vez)
 			far_now = actor.far_lod if frac <= 0.0 else (crowded and not actor.driven and PoseLod.far_for(frac, actor.far_lod))
 		# AD-189: os setters só quando o estado muda (500 chamadas a menos de cada por quadro)
 		if actor.far_lod != far_now:
@@ -1684,30 +1971,53 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		var detail: bool = detail_zoom and distance_sq <= detail_sq
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
+		near = near or climbs and not bubble_zoom
+		if camera != null and frac > 0.0 and not actor.embodied and not actor.far_lod and actor.skin != null and actor.visible: # #1399
+			actor.skin.awaits(camera, now, cut)
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
-			actor.tick(delta, false, false)
+			actor.tick(delta * share, false, false)
 			continue
 		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
-		if actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
+		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
-			actor.tick(delta, true, true)
-			actor.posed_frame = _frame
-			full_posed += 1
-			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
+			var plain: bool = not climbs and not actor.driven and id != selected and actor.power == null and actor.loose == null
+			var due: bool = not plain or (_frame + int(id)) % skip == 0 and (not actor.embodied or not actor.skin.waits(now)) # #1188
+			actor.tick(delta if actor.driven else delta * share, true, due)
+			if due:
+				actor.posed_frame = _frame
+				full_posed += 1
+				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
-		var rests: bool = actor.tick(delta, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()):
-			waiting.append(actor)
-	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
-	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo
-		var start := _lod_cursor % waiting.size()
+		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
+		if powers_on and actor.power != null and _outruns_people(actor, delta * share):
+			sprinters.append([frac, place, actor])
+			continue
+		actor.sprints = false
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
+			if actor.embodied and actor.skin.changed(): # #1188: a peça trocada não espera a fila
+				_pose_far(actor)
+			else:
+				if place <= _lod_cursor:
+					start += 1
+				waiting.append(actor)
+				places.append(place)
+	if sprinters.size() > PoseLod.SPRINTERS:
+		sprinters.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for k in sprinters.size():
+		var actor = sprinters[k][2]
+		actor.sprints = k < PoseLod.SPRINTERS
+		if actor.sprints:
+			_pose_far(actor)
+		elif _frame - actor.posed_frame >= PoseLod.stride_for(sprinters[k][0], true) and (not actor.embodied or not actor.skin.waits(now)): # sem vaga: a fila, no lugar dele
+			var spot := places.bsearch(sprinters[k][1])
+			places.insert(spot, sprinters[k][1])
+			waiting.insert(spot, actor)
+			start += int(sprinters[k][1] <= _lod_cursor)
+	lod_posed = mini(ceili(waiting.size() / float(PoseLod.spread_for(_beat))), PoseLod.BUDGET - mini(sprinters.size(), PoseLod.SPRINTERS))
+	if lod_posed > 0: # quem ficou de fora deste quadro entra primeiro no próximo
 		for k in lod_posed:
-			var actor = waiting[(start + k) % waiting.size()]
-			var posed := Time.get_ticks_usec()
-			actor.pose_now()
-			actor.posed_frame = _frame
-			FrameCost.add("npc_pose", posed)
-		_lod_cursor = start + lod_posed
+			_pose_far(waiting[(start + k) % waiting.size()])
+		_lod_cursor = places[(start + lod_posed - 1) % waiting.size()]
 	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:

@@ -292,7 +292,7 @@ public class PersonCrimeTests
     }
 
     [Fact]
-    public void An_adult_fertile_victim_can_conceive_by_the_rules_of_conception_and_a_child_never()
+    public void An_adult_fertile_victim_can_conceive_by_the_rules_of_conception()
     {
         var world = New(crime: Rules() with { SexualViolence = new SexualViolenceRules { DisclosureChance = 0, SingleActFecundability = 1000 } });
         var offender = Add(world, Hot);
@@ -303,12 +303,34 @@ public class PersonCrimeTests
         SexualViolence.Commit(world, Ctx(world, sink), offender, woman, world.Rng.OneShot("s"));
         Assert.Equal(offender.Id.Value, woman.Reproduction!.Pregnancy!.FatherId);
         Assert.EndsWith("|1", Assert.Single(sink.Of(WorldEventKind.SexualAssault)).Payload);
+    }
 
-        var girl = Add(world, Average, sex: Sex.Female, age: 9);
-        SexualViolence.Commit(world, Ctx(world, sink), offender, girl, world.Rng.OneShot("s2"));
-        Assert.Null(girl.PregnantUntil);
-        var last = sink.Of(WorldEventKind.SexualAssault).Last().Payload.Split('|');
-        Assert.Equal(("crianca", "0"), (last[2], last[5]));
+    /// <summary>Nem com o cenário ou o mundo salvo dizendo outra idade: abaixo de 18 anos ninguém entra neste crime, de nenhum dos dois lados.</summary>
+    [Theory]
+    [InlineData(17, 30)]
+    [InlineData(30, 17)]
+    public void Nobody_under_eighteen_is_ever_part_of_it_whatever_the_saved_rules_say(int offenderAge, int otherAge)
+    {
+        var old = new SexualViolenceRules { MinAgeYears = 0, MinVictimAgeYears = 0 };
+        var world = New(crime: Rules() with { SexualViolence = old });
+        var offender = Add(world, Hot, age: offenderAge);
+        var other = Add(world, Average, sex: Sex.Female, age: otherAge);
+        Home(world, Here, offender, other);
+        var sink = new Sink();
+        if (otherAge < 18) Assert.Null(SexualViolence.Target(world, old, offender, world.Rng.OneShot("t")));
+        SexualViolence.Commit(world, Ctx(world, sink), offender, other, world.Rng.OneShot("s"));
+        Assert.Empty(sink.Events);
+        Assert.Empty(world.Crime!.Cases);
+    }
+
+    [Theory]
+    [InlineData("MinAgeYears")]
+    [InlineData("MinVictimAgeYears")]
+    public void A_scenario_that_lowers_the_age_below_eighteen_is_refused(string field)
+    {
+        var loaded = LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadCrime($$"""{ "Crime": { "SexualViolence": { "{{field}}": 17 } } }""");
+        Assert.False(loaded.IsSuccess);
+        Assert.Contains($"Crime.SexualViolence.{field}", loaded.Error);
     }
 
     [Fact]

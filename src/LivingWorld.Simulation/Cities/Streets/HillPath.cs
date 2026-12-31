@@ -139,7 +139,7 @@ internal static class HillPath
     }
 
     private static bool Open(WorldState world, CellCoord cell) =>
-        world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !BuildingGroundIndex.Covered(world, cell);
+        world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !BuildingGroundIndex.Covered(world, cell) && StreetRoutes.YardOwnerAt(world, cell) is null; // #674: nem por dentro de quintal
 
     private static List<CellCoord>? Detour(WorldState world, MineLedger mines, CellCoord from, CellCoord to, bool openOnly)
     {

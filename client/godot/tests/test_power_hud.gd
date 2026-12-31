@@ -71,6 +71,12 @@ func _play() -> Array:
 	return [hud, play, frame]
 
 
+## Um toque na tecla dos poderes: usa o escolhido.
+func _tap(play) -> void:
+	play.input(_key(KEY_R))
+	play.input(_key(KEY_R, false))
+
+
 func _key(code: int, pressed: bool = true) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.keycode = code
@@ -143,23 +149,21 @@ func test_a_dangerous_use_shows_the_price_and_waits_for_the_second_press() -> vo
 	hud.api.answer.body["powers"] = costly
 	hud.api.sent.clear()
 	var before: Vector2 = play.view.panel_size()
-	play.input(_key(KEY_X))
-	play.input(_key(KEY_1))
+	_tap(play)
 	eq(hud.api.sent, [], "o primeiro toque não usa")
 	for part in ["13% de chance de morrer", "tira 6 de saúde", "5% de perder 20% da visão", "cansaço 30", "De novo para confirmar"]:
 		check(play.view.warning.contains(part), "o aviso diz '%s': %s" % [part, play.view.warning])
 	check(play.view.panel_size().y > before.y and play.view.panel_size().x == before.x, "o painel cresce para cima para caber o aviso")
-	play.input(_key(KEY_1))
+	_tap(play)
 	eq(hud.api.sent, [["use", "p-feixe", -1, null]], "o segundo confirma")
 	eq(play.view.warning, "", "e o aviso sai")
 	eq(hud.api.risks, [12.5], "e leva o risco que ele leu, para o motor recusar se subiu")
-	play.input(_key(KEY_1))
+	_tap(play)
 	eq(hud.api.sent.size(), 2, "logo em seguida não pergunta de novo")
 	costly.powers[0].price.deathPercent = 40.0
 	play.view.set_view(costly)
-	play.input(_key(KEY_1))
+	_tap(play)
 	eq(hud.api.sent.size(), 2, "se o risco de morrer sobe, pergunta outra vez")
-	play.input(_key(KEY_X, false))
 	hud.api.sent.clear()
 	play.view.pick_form(1)
 	eq(hud.api.sent, [], "a forma também")
@@ -199,44 +203,104 @@ func test_a_risk_that_grew_since_it_was_read_is_shown_again() -> void:
 	hud.free()
 
 
-func test_keys_use_powers_charge_and_change_form() -> void:
+func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	var made: Array = await _play()
 	var hud = made[0]
 	var play = made[1]
 	play.aim = func(_power: Dictionary) -> Dictionary: return {"npc": 9}
 	hud.api.sent.clear()
-	check(play.input(_key(KEY_X)), "a tecla dos poderes é do painel")
+	check(play.input(_key(KEY_R)), "a tecla dos poderes é do painel")
 	check(play.input(_key(KEY_2)), "e arma os números")
-	check(play.input(_key(KEY_X, false)), "solta")
-	eq(hud.api.sent, [["use", "p-orbe", 9, null]], "X+2 usa o segundo em quem está sob a mira, uma vez")
-	eq(play.view.powers[1].ready_ms, 2000.0, "a recarga da resposta aparece")
+	check(play.input(_key(KEY_R, false)), "solta")
+	eq(hud.api.sent, [], "o número escolhe, não usa")
+	eq(play.view.selected, 1, "o segundo poder fica escolhido")
 	check(not play.input(_key(KEY_2)), "sem a tecla, o número é do jogo")
+	_tap(play)
+	eq(hud.api.sent, [["use", "p-orbe", 9, null]], "um toque usa o escolhido em quem está sob a mira, uma vez")
+	eq(play.view.powers[1].ready_ms, 2000.0, "a recarga da resposta aparece")
 	hud.api.sent.clear()
 	play.aim = func(_power: Dictionary) -> Dictionary: return {"cell": Vector2i(4, 7)}
-	play.input(_key(KEY_X))
-	play.input(_key(KEY_X, false))
-	eq(hud.api.sent, [["use", "p-orbe", -1, Vector2i(4, 7)]], "um toque repete o último, na célula à frente")
+	_tap(play)
+	eq(hud.api.sent, [["use", "p-orbe", -1, Vector2i(4, 7)]], "ou na célula à frente")
 	hud.api.sent.clear()
-	play.input(_key(KEY_H))
-	play.input(_key(KEY_H, false))
-	eq(hud.api.sent, [["charge", true], ["charge", false]], "segurar carrega, soltar para")
+	play.input(_key(KEY_F))
+	play.input(_key(KEY_F, false))
+	eq(hud.api.sent, [["charge", true], ["charge", false]], "segurar concentra, soltar para")
 	hud.api.sent.clear()
-	play.input(_key(KEY_N))
-	check(play.view.wheel_open, "a roda abre")
+	var shown: Array = []
+	play.view.wheel_shown.connect(func(open: bool) -> void: shown.append(open))
+	play.input(_key(KEY_R))
+	play._process(0.1)
+	check(not play.view.wheel_open, "um toque ainda não é segurar")
+	play._process(0.2)
+	check(play.view.wheel_open, "segurando, a roda abre")
+	eq(shown, [true], "e avisa")
+	eq(play.view.wheel_entries().map(func(e: Dictionary) -> String: return e.get("power", e.get("form")).name), ["P feixe", "P orbe", "Forma solar", "Forma abissal"], "uma roda só, com o que este corpo tem")
 	var motion := InputEventMouseMotion.new()
-	motion.relative = Vector2(60, 25)
+	motion.relative = Vector2(0, 60)
 	check(play.input(motion), "com a roda aberta o mouse é dela")
-	eq(play.view.wheel_pick, 1, "à direita, a primeira forma")
-	play.input(_key(KEY_N, false))
-	eq(hud.api.sent, [["form", "solar"]], "soltar escolhe")
-	play.input(_key(KEY_N))
-	play.input(_key(KEY_3))
-	eq(hud.api.sent.size(), 1, "forma que não se sabe não vira pedido")
+	eq(play.view.wheel_pick, 2, "embaixo, a primeira forma")
+	play.input(_key(KEY_R, false))
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [["form", "solar"]], "soltar veste a forma, e nenhum poder sai")
+	eq(shown, [true, false], "e avisa que fechou")
+	hud.api.sent.clear()
+	play.input(_key(KEY_R))
+	play._process(0.3)
+	play.input(_key(KEY_4))
+	play.input(_key(KEY_R, false))
 	eq(play.view.hint, "Ainda não aprendeu esta forma", "o motivo aparece")
-	play.input(_key(KEY_N))
+	play.input(_key(KEY_R))
+	play._process(0.3)
 	play.input(_key(KEY_ESCAPE))
-	check(not play.view.wheel_open and hud.api.sent.size() == 1, "Esc fecha sem escolher")
+	play.input(_key(KEY_R, false))
+	eq([play.view.wheel_open, hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list")], [false, []], "Esc fecha sem escolher nem usar")
 	hud.free()
+
+
+## #1361: quem corre não carrega nada: sem a concentração do dado a tecla não é do painel nem aparece; o fôlego tem a barra dele.
+func test_a_runner_has_breath_and_nothing_to_concentrate() -> void:
+	var made: Array = await _play()
+	var hud = made[0]
+	var play = made[1]
+	var runner: Dictionary = VIEW.duplicate(true)
+	runner["charges"] = false
+	runner["breath"] = 0.5
+	runner.powers[2].effects = ["movement.sprint:260"]
+	var before: Vector2 = play.view.panel_size()
+	play.view.set_view(runner)
+	hud.api.sent.clear()
+	check(not play.input(_key(KEY_F)), "F não é do painel")
+	check(not play.input(_key(KEY_X)) and not play.input(_key(KEY_H)) and not play.input(_key(KEY_N)), "nem X, H e N")
+	eq(hud.api.sent, [], "e nada vai ao motor")
+	check(not play.view._foot().contains("concentrar") and not play.view._foot().contains("carregar") and play.view._foot().contains("Shift 2×"), play.view._foot())
+	eq(play.view.breath, 0.5, "o fôlego do motor")
+	check(play.view.panel_size().y > before.y, "e o lugar da barra")
+	runner.erase("breath")
+	play.view.set_view(runner)
+	eq(play.view.breath, -1.0, "sem fôlego no dado, sem barra")
+	eq(play.view.panel_size().y, before.y, "e o painel tem a altura de sempre")
+	hud.free()
+
+
+## #1361: doze formas não cabem numa roda legível: ela vira página pela roda do mouse e pelo 9.
+func test_a_full_wheel_has_pages() -> void:
+	var made: Array = await _play()
+	var play = made[1]
+	var many: Dictionary = VIEW.duplicate(true)
+	for i in 11:
+		many.forms.append({"id": "f%d" % i, "known": true, "active": false, "usable": true, "readyInMs": 0})
+	play.view.set_view(many)
+	play.input(_key(KEY_R))
+	play._process(0.3)
+	eq([play.view.wheel_pages(), play.view.wheel_entries().size()], [2, 8], "oito por página")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	play.input(wheel)
+	eq(play.view.wheel_entries().size(), 7, "a segunda")
+	play.input(_key(KEY_9))
+	eq(play.view.wheel_page, 0, "e volta")
+	made[0].free()
 
 
 ## Revisão do #698, item 3: o soltar da tecla não chega com painel aberto, texto em edição, janela sem foco ou corpo largado: tudo se solta
@@ -247,8 +311,8 @@ func test_what_is_held_lets_go_when_the_keys_stop_coming() -> void:
 		var hud = made[0]
 		var play = made[1]
 		hud.api.sent.clear()
-		play.input(_key(KEY_H))
-		play.input(_key(KEY_X))
+		play.input(_key(KEY_F))
+		play.input(_key(KEY_R))
 		check(play.view.held, "%s: segurando" % why)
 		match why:
 			"painel":
@@ -269,8 +333,8 @@ func test_what_is_held_lets_go_when_the_keys_stop_coming() -> void:
 		if why == "saiu":
 			play.free()
 		else:
-			play.input(_key(KEY_X, false))
-			play.input(_key(KEY_H, false))
+			play.input(_key(KEY_R, false))
+			play.input(_key(KEY_F, false))
 			eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list").size(), 2, "%s: soltar depois não usa nem repete" % why)
 		hud.free()
 
@@ -354,7 +418,7 @@ func test_the_wheel_sectors_and_the_keys_are_unique() -> void:
 	eq(PowerHud.sector_at(Vector2(-30, 0), 4), 3, "à esquerda")
 	var used := {}
 	for action in PlayPrefs.ACTIONS:
-		check(not used.has(action[2]), "tecla repetida em %s" % action[0])
+		check(action[2] == KEY_NONE or not used.has(action[2]), "tecla repetida em %s" % action[0])
 		used[action[2]] = true
 	eq(PowerHud.label_of({"id": "raio-de_luz"}), "Raio de luz", "id escrito como gente")
 
@@ -389,16 +453,16 @@ func test_keys_pressed_while_a_request_is_out_are_not_lost() -> void:
 	var play = made[1]
 	hud.api.sent.clear()
 	play._busy = true
-	play.input(_key(KEY_H))
+	play.input(_key(KEY_F))
 	eq(hud.api.sent, [], "um pedido por vez")
 	play._busy = false
 	await tree.process_frame
 	await tree.process_frame
 	eq(hud.api.sent, [["charge", true]], "a carga sai quando o outro volta")
 	play._busy = true
-	play.input(_key(KEY_H, false))
-	play.input(_key(KEY_H))
-	play.input(_key(KEY_H, false))
+	play.input(_key(KEY_F, false))
+	play.input(_key(KEY_F))
+	play.input(_key(KEY_F, false))
 	play._busy = false
 	for _i in 4:
 		await tree.process_frame
@@ -471,4 +535,58 @@ func test_a_use_says_whether_it_happened() -> void:
 	eq(await made[1].use("p-feixe"), "A reserva não chega", "recusado: o porquê")
 	made[0].api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: formId: ainda não aprendeu esta forma"}}
 	check("aprendeu" in await made[1].change_form("abissal"), "a forma também")
+	made[0].free()
+
+
+## #1361: quem só tem fôlego não tem o arco da energia, e correndo o fôlego está só no medidor do centro.
+func test_breath_has_no_ring_and_shows_in_one_place() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var runner := {"energy": 0.0, "energyMax": 0.0, "charges": false, "breath": 0.5, "forms": [], "powers": [
+		{"id": "passo", "mode": "Passive", "effects": ["movement.sprint:260"]}, {"id": "salto", "mode": "Active", "effects": ["movement.leap:30:12"]}]}
+	view.set_view(runner)
+	check(not view._has_ring(), "sem reserva, sem arco")
+	eq(view.wheel_entries().map(func(e: Dictionary) -> String: return e.power.id), ["salto"], "o passivo não ocupa lugar da roda")
+	var still: Vector2 = view.panel_size()
+	check(view._has_bar(), "parado, a barra é do painel")
+	view.gauged = true
+	check(not view._has_bar() and view.panel_size().y < still.y, "correndo, ela é do centro")
+	made[0].free()
+
+
+## #1361: quem ganhou pelo catálogo a corrida, o raio e o voo: a roda tem o raio e o voo, nunca a corrida nem o corpo que veio junto; só a corrida, e não há o que carregar.
+func test_the_gifted_runner_has_the_same_wheel_and_no_charge() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var run := [{"id": "corpo-de-corredor", "mode": "Passive", "effects": ["attribute.reaction-speed:2", "combat.resist:impact:55"]},
+		{"id": "passo-do-poente", "mode": "Passive", "effects": ["movement.sprint:260"]}]
+	view.set_view({"energy": 0.0, "energyMax": 0.0, "charges": false, "breath": 1.0, "forms": [], "powers": run})
+	check(not view.charges and view.sprints and view.visible, "sem carga, e o rodapé ensina os dois toques")
+	eq(view.wheel_entries(), [], "a corrida não está na roda")
+	view.set_view({"energy": 100.0, "energyMax": 100.0, "charges": true, "breath": 1.0, "forms": [], "powers": run + [
+		{"id": "raio-de-quartzo", "mode": "Active", "effects": ["combat.beam:luz:70:26"]}, {"id": "voo-do-poente", "mode": "Active", "effects": ["movement.ascend:80:14"]}]})
+	eq(view.wheel_entries().map(func(e: Dictionary) -> String: return e.power.id), ["raio-de-quartzo", "voo-do-poente"], "só o que se aperta")
+	made[0].free()
+
+
+## #1361: o desenho diz o que o poder faz, pelo efeito dele, nunca pelo nome.
+func test_the_icon_comes_from_what_the_power_does() -> void:
+	const Icons := preload("res://Scenes/power/power_icons.gd")
+	for pair in [[["movement.sprint:260"], "", "run"], [["movement.leap:30:12"], "aura", "leap"], [["movement.ascend:80:14"], "trail", "wings"], [["combat.beam:calor:70:26"], "eyes", "eyes"],
+			[["combat.beam:calor:70:26"], "", "beam"], [["attribute.strength:2"], "", "fist"], [["mind.read"], "", "mind"], [["algo.novo"], "", ""]]:
+		eq(Icons.kind_of(pair[0], pair[1]), pair[2], str(pair[0]))
+
+
+## #1361: o nome comprido parte em duas linhas e nenhum texto da roda passa da borda, com qualquer número de lugares.
+func test_long_names_fit_inside_the_wheel() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var font: Font = view.get_theme_default_font()
+	eq(view.split_name("Calor nos olhos", font, 13, 60.0), ["Calor nos", "olhos"] as Array[String], "parte no espaço")
+	eq(view.split_name("Salto", font, 13, 20.0), ["Salto"] as Array[String], "uma palavra só não parte")
+	for n in range(1, 9):
+		for i in n:
+			var at: Vector2 = Vector2.from_angle(-PI / 2.0 + TAU / n * i) * (view.WHEEL_HOLE + view.WHEEL_R) * 0.52 + Vector2(0, 26)
+			var half: float = view._room(at, TAU / n) / 2.0
+			check(Vector2(absf(at.x) + half, at.y).length() <= view.WHEEL_R, "%d de %d passa da borda" % [i, n])
 	made[0].free()

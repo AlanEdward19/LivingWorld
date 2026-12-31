@@ -78,7 +78,7 @@ contrataria na cidade** (ofício dele, folha paga, encomenda ou terra pedindo a 
 empurram, aversão a risco segura) e menos os laços (pais vivos na cidade, o maior afeto por alguém dela).
 - Com cidades ligadas e outra cidade com vaga paga, vai para lá (viagem da migração, `RelocationArrivalSystem`; AD-190: a mudança se completa quando o chefe chega, e quem vem atrás segue para a casa nova).
 - Sem nenhuma, **sai do mundo simulado**: deixa o dinheiro com um adulto da casa (ou o herdeiro), a casa perde o morador,
-  `Npc.Emigrated` = verdadeiro e `DeathDate` marca a partida. Não é morte: o relatório conta à parte (`emigrantes`).
+  `Npc.Emigrated` = verdadeiro e `DeathDate` marca a partida. A oficina dele passa a quem herdaria (ou ao oficial, ou ao caixa da cidade) e ele deixa o cargo de carreira. Não é morte: o relatório conta à parte (`emigrantes`).
 - Desenho honesto com o motor: a migração de casa inteira (`MigrationSystem`) exige duas cidades e só move a casa pelo
   chefe; não havia como sair do cenário de uma vila só. A agregada (`CityGrowthSystem`) já deixava gente sair do pool.
 
@@ -94,5 +94,5 @@ quem fecha a compra com fome ou sede crítica come e bebe do que a casa tem.
 ## Números
 Sem fonte própria (calibração do modelo): peso dos meios 0,9, economias de 24 meses, 40% dos meios no trabalho, peso do
 primeiro filho 0,5, chance de partir 35%/ano, laços seguram até 50%. Referência de checagem (Hajnal 1965; Wrigley e
-Schofield): mulher casa pela 1ª vez a ~23–26 anos, 10–20% nunca casam. Posse de 3,5 ha e 0,7 ha por pessoa: calibração
+Schofield): [casar tarde](late-marriage.md). Posse de 3,5 ha e 0,7 ha por pessoa: calibração
 do modelo (meia virgata inglesa ~6 ha, 2/3 semeados, precisa de conferência). Medidas em `docs/decisions-log.md` (AD-145, AD-158).

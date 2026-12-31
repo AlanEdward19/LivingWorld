@@ -85,16 +85,54 @@ public class EventPeopleTests
         Assert.Equal(city, fact.Location);
     }
 
+    /// <summary>#96: o ofício novo é da história de quem primeiro viveu dele, e o esquecido, da cidade; nunca da pessoa que tem o número do ofício.</summary>
+    [Fact]
+    public void A_new_trade_belongs_to_its_founder_and_a_forgotten_one_to_the_city()
+    {
+        var world = World(); // o limiar do mundo padrão
+        var alive = world.Npcs.Where(n => n.IsAlive).Take(2).ToList();
+        var (founder, other, city) = (alive[0], alive[1], world.Cities.First().Id);
+
+        Ctx(world).LogEvent(WorldEventKind.TradeEmerged, $"{other.Id.Value}|7|{city.Value}|{founder.Id.Value}|a:SiteWork", sourceSystem: "TradeEmergenceSystem");
+        Ctx(world).LogEvent(WorldEventKind.TradeForgotten, $"{other.Id.Value}|7|{city.Value}|-1|a:SiteWork", sourceSystem: "TradeEmergenceSystem");
+
+        Assert.Equal([WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten], world.Facts.Select(f => f.Kind));
+        Assert.Equal([founder.Id], world.Facts[0].Participants);
+        Assert.Empty(world.Facts[1].Participants);
+        Assert.All(world.Facts, f => Assert.Equal(city, f.Location));
+    }
+
+    /// <summary>#61: a ideologia é de quem a funda e de quem adere (e de quem lha contou); o fim dela e a linhagem nova são da cidade; o nome, de quem o deu.</summary>
+    [Fact]
+    public void An_ideology_a_lineage_and_a_name_belong_to_who_made_them_and_never_to_the_person_with_their_number()
+    {
+        var world = World(threshold: 0);
+        var alive = world.Npcs.Where(n => n.IsAlive).Take(3).ToList();
+        var (founder, follower, other, city) = (alive[0].Id, alive[1].Id, alive[2].Id, world.Cities.First().Id);
+        void Log(WorldEventKind kind, string payload) => Ctx(world).LogEvent(kind, payload, sourceSystem: "teste");
+
+        Log(WorldEventKind.IdeologyFounded, $"{other.Value}|{founder.Value}|{city.Value}|x+,y-");
+        Log(WorldEventKind.IdeologyAdopted, $"{other.Value}|{follower.Value}|{founder.Value}");
+        Log(WorldEventKind.IdeologyFaded, $"{other.Value}|{city.Value}|9");
+        Log(WorldEventKind.LineageSplit, $"{other.Value}|0|{city.Value}|30|310");
+        Log(WorldEventKind.ThingNamed, $"{founder.Value}|1|ideology:{other.Value}|77");
+        Log(WorldEventKind.ThingNamed, $"-1|1|culture:{other.Value}|78");
+
+        Assert.Equal([[founder], [follower, founder], [], [], [founder], []], world.Facts.Select(f => f.Participants.ToArray()));
+        Assert.All(world.Facts.Take(4), f => Assert.Equal(city, f.Location));
+    }
+
     [Theory]
-    [InlineData(WorldEventKind.Evicted)]
-    [InlineData(WorldEventKind.HouseAbandoned)]
-    public void What_happens_to_a_house_is_recorded_for_its_people_and_not_for_the_person_with_its_number(WorldEventKind kind)
+    [InlineData(WorldEventKind.Evicted, "")]
+    [InlineData(WorldEventKind.HouseAbandoned, "")]
+    [InlineData(WorldEventKind.BuildingBurned, "1|1|2|1|")] // #210: a casa vem depois do prédio, do lugar e do foco
+    public void What_happens_to_a_house_is_recorded_for_its_people_and_not_for_the_person_with_its_number(WorldEventKind kind, string before)
     {
         var world = World();
         var home = world.Households.First(h => h.Members.Count > 0
             && world.FindNpc(new NpcId(h.Id.Value)) is { IsAlive: true } && !h.Members.Contains(new NpcId(h.Id.Value)));
 
-        Ctx(world).LogEvent(kind, $"{home.Id.Value}|1|2", sourceSystem: "teste");
+        Ctx(world).LogEvent(kind, $"{before}{home.Id.Value}|1|2", sourceSystem: "teste");
 
         var fact = Assert.Single(world.Facts); // o limiar é o do carregador de cenários
         Assert.Equal(home.Members, fact.Participants);
@@ -118,6 +156,7 @@ public class EventPeopleTests
     [InlineData(WorldEventKind.SettlementFounded, "1|2|-1|novo")] // -1 = ninguém fundou
     [InlineData(WorldEventKind.ProfitDrawn, "1|city-2|3")]
     [InlineData(WorldEventKind.WindStorm, "1|2")]
+    [InlineData(WorldEventKind.GranarySale, "1|2|3|4|5")]
     [InlineData(WorldEventKind.DistantWorldEnded, "1|2|3|4|5|6|7")]
     [InlineData(WorldEventKind.StrangerFell, "1|2|3|4|5|6|7|8|9")]
     [InlineData(WorldEventKind.StrangerLost, "1|died")]
@@ -156,6 +195,17 @@ public class EventPeopleTests
         Assert.Equal([new NpcId(5)], Assert.Single(world.Facts).Participants);
     }
 
+    /// <summary>#1166: a reação a uma passagem entra na vida de quem reagiu e de quem atravessava.</summary>
+    [Fact]
+    public void A_witnessed_passage_names_who_reacted_and_who_was_crossing()
+    {
+        var world = World(threshold: 0);
+
+        Ctx(world).LogEvent(WorldEventKind.PassageWitnessed, "5|7|Light|Flee|Open", sourceSystem: "teste");
+
+        Assert.Equal([new NpcId(5), new NpcId(7)], Assert.Single(world.Facts).Participants);
+    }
+
     [Theory]
     [InlineData(WorldEventKind.AsteroidImpact, "999999|2|3|4")]
     [InlineData(WorldEventKind.GridFailure, "1|2|3")]
@@ -188,18 +238,22 @@ public class EventPeopleTests
 
     private static readonly HashSet<string> People =
     [
-        "npcId", "npcIds", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
+        "quemAtendeId", "npcId", "npcIds", "quemContouId", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
-        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "spouseBId", "npcBId", "quemDecidiuId", "doenteId",
-        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId", "donoDaCasaId",
+        "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "caçadorId", "deId", "paraId", "quemDecidiuId", "doenteId",
+        "jovemId", "chefeId", "quemDáId", "filhoId", "cônjugeId", // #192
+        "quemEsperaId", "quemNãoRespondeId", // #1186
+        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId", "donoDaCasaId", "testemunhaId",
+        "quemPede", "quemOuviu", "quemFezId", "paraQuemId",
+        "quemProcuraId", "quemTrataId", "quemChamouId", "corpoId", // #208
     ];
 
     private static readonly HashSet<string> Things =
     [
-        "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
-        "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId",
-        "culturaNovaId", "organizacaoId",
+        "x", "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
+        "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId", "bem", "parcelaId", "focoId",
+        "fazendaId", "culturaNovaId", "organizacaoId", "ofícioId", "linhagemId", "ideologiaId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

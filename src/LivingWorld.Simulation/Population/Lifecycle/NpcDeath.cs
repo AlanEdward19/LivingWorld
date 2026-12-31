@@ -25,23 +25,35 @@ public static class NpcDeath
     public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
     {
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
+        ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
+        LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
+        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, killer is { } hand ? world.FindNpc(hand) : null); // #1188
+        bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
+        if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
         npc.Die(world.CurrentDate);
+        if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
         long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        if (leavesChild) StrandedChildren.CausedBy(world, npc, deathEvent);
         LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149: antes do velório, para quem ia à festa dele poder ir a ele
+        LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Funeral, npc, null, npc.Household is { } wake ? world.FindHousehold(wake) : null, deathEvent); // #149
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)
+        world.ForgetFaithOf(npc.Id); // #305
 
         if (npc.Household is not { } householdId) return;
 
         var household = world.FindHousehold(householdId);
         if (household is null) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
+        ServiceSystem.Dismiss(world, ctx, household, "casa-acabou"); // #192: sem dono, os criados voltam para as casas deles
+        if (world.FindHousehold(householdId) is null) return;
 
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(

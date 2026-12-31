@@ -10,9 +10,11 @@ signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e so
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
 
+const Veil := preload("res://Scenes/render/arm_veil.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd") ## #641: a altura das paredes sob a caixa do prédio (o telhado começa ali)
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
+const ZoomFeel := preload("res://Scenes/zoom_feel.gd") ## #1376: o passo do zoom, igual ao do espaço
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade, inversão e teclas das Opções
 
 const ISO_PITCH := deg_to_rad(-35.264)
@@ -138,6 +140,8 @@ var _ots := 0.0
 var _v_ots := 0.0
 var _arm_hold := 0.0
 var _run_fov := 0.0
+var speed_fov := 0.0 ## #1164: graus que a corrida extrema abre
+var speed_lean := 0.0 ## rad: o quanto ela inclina na curva
 var fx_fov := 0.0 ## #692: o empurrão do campo de visão dos efeitos de poder (graus; 0 sem efeito)
 var fx_lifts := false ## #692: há alguém com poder à vista: só então se olha se o corpo seguido voa
 var _blend_t := 1.0
@@ -183,6 +187,12 @@ var walking: Callable ## AD-197e: verdadeiro com personagem encarnado (as teclas
 var camera: Camera3D
 var following: Node3D = null
 var _zoom_goal := 22.0 ## alvo do zoom suave (roda do mouse); `zoom_by` vai direto
+var feel := ZoomFeel.new() ## #1376: a mesma mão segue na vista do espaço: um gesto só não vai da cidade ao planeta
+var _zoom_pull := Vector3.ZERO ## #1376: quanto o meio da vista anda por unidade de zoom, para o chão sob o ponteiro ficar no lugar
+var _map_cells := 0
+var covered: Callable ## #1376: há uma janela aberta por cima? (o gatilho segurado ao abri-la não segue mexendo no mapa)
+var _pad_in := 0.0 ## gatilhos do controle: aproximar e afastar
+var _pad_out := 0.0
 var _goal := Vector3.ZERO
 var _goal_active := false
 var _requested := false
@@ -208,7 +218,14 @@ func _init() -> void:
 	_apply()
 
 
+## #1361: a distância até o corpo é da placa, não desta cena: sem câmera de jogador, as copas do próximo mundo e do menu ficam inteiras.
+func _exit_tree() -> void:
+	Veil.tell(0.0)
+
+
 func _apply() -> void:
+	if mode != THIRD or build_view:
+		Veil.tell(0.0)
 	if build_view: # #264: o modo comprar olha a casa de cima, em projeção ortogonal, sem seguir o corpo
 		position = build_center
 		rotation = Vector3(0, build_yaw, 0)
@@ -252,7 +269,9 @@ func _apply() -> void:
 	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
 		var at := _world_xf().origin
 		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
-	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov
+	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov + speed_fov
+	if speed_lean != 0.0:
+		camera.rotation.z += speed_lean
 	_last_xf = _world_xf()
 	_has_xf = true
 	if _blend_t < 1.0:
@@ -260,6 +279,8 @@ func _apply() -> void:
 	elif shake_amount > 0.0: # #232: o tremor entra por cima da câmera já posta (as molas e o enquadramento não o veem)
 		camera.position += shake_offset
 		camera.rotation.z += shake_roll
+	if mode == THIRD:
+		Veil.tell(_last_xf.origin.distance_to((_spot(following) if following != null and is_instance_valid(following) else view_target) + Vector3(0, eye_height(), 0)))
 
 
 ## #655: a câmera que desliza rente ao prédio, ou que ele encurta até quase a cabeça, mira o corpo de onde ela está: a vista gira o que o
@@ -735,6 +756,14 @@ func pan(screen_delta: Vector2) -> void:
 	_apply()
 
 
+## O ponto passa a ser o meio da vista já neste quadro, sem viagem (quem chega do espaço pousa ali, #1181).
+func center_on(point: Vector3) -> void:
+	following = null
+	_goal_active = false
+	target = Vector3(point.x, Grid.lift_at(point.x, point.z), point.z)
+	_apply()
+
+
 func orbit(delta_yaw: float) -> void:
 	yaw = wrapf(yaw + delta_yaw, -PI, PI)
 	_apply()
@@ -766,6 +795,7 @@ static func iso_back(size: float, pitch: float = ISO_PITCH) -> float:
 
 ## Alcance do zoom acompanha o tamanho do mapa: tudo visível no máximo; a bolha começa em 60% dele.
 func fit_to_map(map_cells: int) -> void:
+	_map_cells = map_cells
 	max_size = maxf(48.0, map_cells * 1.4)
 	bubble_size = maxf(24.0, max_size * 0.6)
 	_zoom_goal = clampf(_zoom_goal, min_size, max_size)
@@ -781,6 +811,47 @@ func zoom_smooth(factor: float) -> void:
 	if factor > 1.0 and scope_kind == "World" and zoom_size >= max_size * 0.995:
 		beyond.emit()
 	_zoom_goal = clampf(_zoom_goal * factor, min_size, max_size)
+
+
+## #1376: a mão do jogador (roda, teclas, touchpad, gatilhos): passo proporcional, para o lado do ponteiro (`at`, na tela). Na beira de uma
+## escala (sair da cidade, entrar nela, subir ao espaço) a câmera para, e só passa com um pouco mais de giro.
+func wheel(clicks: float, at := Vector2.INF) -> void:
+	var goal := _zoom_goal * pow(10.0, feel.turn(clicks))
+	if scope_kind == "City" and clicks > 0.0 and goal >= city_exit_size and not _requested:
+		goal = maxf(goal, city_exit_size * 1.001) if feel.may_pass(clicks) else city_exit_size * 0.999
+	elif scope_kind == "World" and clicks > 0.0 and zoom_size >= max_size * 0.995:
+		if feel.may_pass(clicks):
+			beyond.emit()
+	elif scope_kind == "World" and clicks < 0.0 and zoom_size > city_enter_size and goal <= city_enter_size and not _requested \
+			and city_at.is_valid() and city_at.call(target) != "" and not feel.may_pass(clicks):
+		goal = city_enter_size * 1.001
+	_zoom_goal = clampf(goal, min_size, max_size)
+	_zoom_pull = _pull_of(at)
+
+
+## Solta os gatilhos: com o espaço na frente este nó não ouve o controle, e o que se soltou lá ficaria apertado aqui.
+func let_go() -> void:
+	_pad_in = 0.0
+	_pad_out = 0.0
+
+
+## O chão sob o ponto `at` da tela, a partir do meio da vista, por unidade de zoom.
+func _pull_of(at: Vector2) -> Vector3:
+	if not at.is_finite() or not is_inside_tree():
+		return Vector3.ZERO
+	var screen := get_viewport().get_visible_rect().size
+	var off := (at - screen * 0.5) / screen.y
+	return Vector3.RIGHT.rotated(Vector3.UP, yaw) * off.x - Vector3.FORWARD.rotated(Vector3.UP, yaw) * (off.y / maxf(sin(-iso_pitch), 0.2))
+
+
+func _pull(change: float) -> void:
+	if _zoom_pull == Vector3.ZERO or following != null or _goal_active:
+		return
+	var to := target + _zoom_pull * change
+	if _map_cells > 0: # perto da borda o mapa segue na tela
+		to.x = clampf(to.x, minf(target.x, 0.0), maxf(target.x, _map_cells))
+		to.z = clampf(to.z, minf(target.z, 0.0), maxf(target.z, _map_cells))
+	target = Vector3(to.x, Grid.lift_at(to.x, to.z), to.z)
 
 
 func _apply_zoom(size: float) -> void:
@@ -812,6 +883,7 @@ func focus(point: Vector3) -> void:
 
 
 func set_zoom(size: float) -> void:
+	_zoom_pull = Vector3.ZERO
 	_zoom_goal = clampf(size, min_size, max_size)
 	_apply_zoom(_zoom_goal)
 
@@ -857,8 +929,15 @@ func _process(delta: float) -> void:
 	step_shake(delta)
 	if shake_amount > 0.0 and following == null and mode != ISO:
 		_apply()
+	if (_pad_out > 0.0 or _pad_in > 0.0) and covered.is_valid() and covered.call():
+		let_go()
+	var pad := ZoomFeel.pad_clicks(_pad_out, _pad_in, delta)
+	if pad != 0.0 and mode == ISO:
+		wheel(pad)
 	if absf(_zoom_goal - zoom_size) > 0.001:
-		_apply_zoom(zoom_size * pow(_zoom_goal / zoom_size, clampf(delta * 9.0, 0.0, 1.0)))
+		var next := zoom_size * pow(_zoom_goal / zoom_size, clampf(delta * 9.0, 0.0, 1.0))
+		_pull(zoom_size - next)
+		_apply_zoom(next)
 	if _goal_active:
 		target = target.lerp(_goal, clampf(delta * 5.0, 0.0, 1.0))
 		_apply()
@@ -869,7 +948,7 @@ func _process(delta: float) -> void:
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim := _spot(following)
 		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto
-			aim.y += following.power.lift * following.scale.y
+			aim += following.power.drawn_at() - following.position # a altura da casa no lote (#308) mais a do poder
 		if scene_framing and framing_with != null and is_instance_valid(framing_with) and framing_with != following:
 			aim = aim.lerp(_spot(framing_with), 0.5) # #246: os dois corpos da interação no quadro
 		target = aim if mode != ISO else target.lerp(aim, clampf(delta * 6.0, 0.0, 1.0))
@@ -935,6 +1014,8 @@ func _spring_arm(delta: float) -> void:
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
 		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
+	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
+		plan = following.power.climb.clear_arm(plan, eye, view_yaw, view_pitch, boxes)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))
@@ -1706,6 +1787,12 @@ static func covering(from: Vector3, body: Vector3, boxes: Array, kept: Dictionar
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion: # #1376: gatilhos: o direito aproxima, o esquerdo afasta (só a vista de cima os lê)
+		if event.axis == JOY_AXIS_TRIGGER_RIGHT:
+			_pad_in = event.axis_value
+		elif event.axis == JOY_AXIS_TRIGGER_LEFT:
+			_pad_out = event.axis_value
+		return
 	if mode != ISO:
 		_player_input(event)
 		return
@@ -1716,13 +1803,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			pan(event.relative)
 	elif event is InputEventMouseButton and event.pressed and not event.alt_pressed: # Alt+roda alterna o prédio sob o cursor
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom_smooth(0.85)
+			wheel(ZoomFeel.clicks_of(event), event.position)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom_smooth(1.18)
+			wheel(ZoomFeel.clicks_of(event), event.position)
+	elif event is InputEventMagnifyGesture:
+		wheel(-log(event.factor) / log(ZoomFeel.STEP), event.position)
+	elif event is InputEventPanGesture:
+		wheel(event.delta.y * 0.5, event.position)
 	elif event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
-		zoom_smooth(0.85) # #222: zoom sem mouse
+		wheel(-1.0) # #222: zoom sem mouse
 	elif event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
-		zoom_smooth(1.18)
+		wheel(1.0)
 	elif event is InputEventKey and event.pressed:
 		if walking.is_valid() and walking.call() and PlayPrefs.step_keys().has(event.keycode):
 			return # encarnado, as teclas de direção andam com o personagem (player_hud), não movem a câmera
@@ -1746,15 +1837,21 @@ func zoom_third(factor: float) -> void:
 	third_scale = clampf(third_scale * factor, THIRD_SCALE_MIN, THIRD_SCALE_MAX)
 
 
+var pace_wheel: Callable = Callable() ## #1361: em supervelocidade a roda segura o ritmo, não o zoom
+
+
 func _player_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and pace_wheel.is_valid() \
+			and pace_wheel.call(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
+		return
 	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
-		zoom_third(0.85)
+		zoom_third(pow(0.85, PlayPrefs.zoom_scale))
 		return
 	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
-		zoom_third(1.18)
+		zoom_third(pow(1.18, PlayPrefs.zoom_scale))
 		return
 	if mode == THIRD and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		zoom_third(0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18)
+		zoom_third(pow(0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18, PlayPrefs.zoom_scale))
 		return
 	if event is InputEventMouseMotion and (cursor_captured or event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 		look(event.relative)

@@ -39,13 +39,14 @@ public sealed record DialogueLine(bool FromSpeaker, string Text);
 /// provider): é com isto que o provider "sem LLM" monta a fala. Opcional — quem não o preenche mantém o contrato antigo.</summary>
 /// <param name="UrgentNeed">Necessidade mais urgente (<c>hunger</c>, <c>thirst</c>, <c>sleep</c> ou <c>social</c>); null se nenhuma aperta.</param>
 /// <param name="Affection">Afeto do NPC por quem fala (0 a 100; 0 = desconhecidos); null se ainda não se conhecem.</param>
-/// <param name="Relation">#260: o laço de quem fala com o NPC, lido da família do estado (<c>spouse</c>, <c>parent</c>, <c>child</c>); null para quem não é da família.</param>
+/// <param name="Relation">#260: o laço de quem fala com o NPC, lido da família do estado (<c>spouse</c>, <c>betrothed</c>, <c>parent</c>, <c>child</c>); null para quem não é da família.</param>
 /// <param name="HourOfDay">#260: a hora do dia do mundo agora (0 a <paramref name="HoursPerDay"/> menos um): a saudação não diz "Bom dia" à meia-noite.</param>
 /// <param name="Activity">#303: o que o NPC está fazendo agora (o <c>ActionType</c> corrente do motor); null se nada.</param>
 /// <param name="Mood">#303: a emoção dominante do NPC pelo catálogo de humor do cenário (nome de tela); null sem catálogo.</param>
 /// <param name="Illness">#303: como o NPC se sente da doença em curso, só o que ele sente (<c>sick</c> ou <c>bedridden</c>), nunca o nome da doença.</param>
 /// <param name="Symptoms">#320/#303: o que o corpo sente agora, já em palavras por intensidade (ex.: "náusea forte", "acabou de desmaiar"),
 /// nunca o número cru; null se nada.</param>
+/// <param name="Betrothal">#1186: o que a pessoa diz da espera pelo casamento (a cobrança, a mágoa, o ultimato, por que desistiu); null se nada.</param>
 /// <param name="HasHome">#303: se o NPC tem casa; <paramref name="AtHome"/> se está nela agora.</param>
 public sealed record NpcDialogueState(
     int Health,
@@ -63,7 +64,8 @@ public sealed record NpcDialogueState(
     string? Illness = null,
     bool? HasHome = null,
     bool? AtHome = null,
-    IReadOnlyList<string>? Symptoms = null);
+    IReadOnlyList<string>? Symptoms = null,
+    string? Betrothal = null);
 
 public sealed record MemoryCandidate(string Event, int Importance);
 

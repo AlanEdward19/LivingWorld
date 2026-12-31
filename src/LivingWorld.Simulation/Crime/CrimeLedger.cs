@@ -11,6 +11,15 @@ public enum CrimeKind : byte
 
     /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
     Damage = 7,
+
+    /// <summary>#1166: a fuga da cadeia ou do asilo, quando o caso que o prendeu já não está nos autos. Só na ficha do fora da lei.</summary>
+    Escape = 8,
+
+    /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
+    Poaching = 9,
+
+    /// <summary>#210: fogo posto na casa de alguém.</summary>
+    Arson = 10,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador
@@ -33,6 +42,10 @@ public sealed class Captivity
     /// <summary>#164: quem leva a conversa do resgate entre a família e o sequestrador (0 = ninguém).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public long Broker { get; set; }
+
+    /// <summary>#201: as crianças que ficaram sem adulto em casa e com quem estão até a vítima voltar. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Ward>? Wards { get; set; }
 }
 
 /// <summary>#164: uma ida a pé do crime em curso: o ladrão a caminho do alvo que escolheu, o parente de casa em casa atrás de quem foi levado,
@@ -153,6 +166,10 @@ public sealed class CrimeCase
     /// suspeita). Nulo = testemunha ou a própria fama; fora do snapshot quando nulo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Why { get; set; }
+
+    /// <summary>#210: os mortos do incêndio criminoso (o caso passa a ser de homicídio); nulo e fora do snapshot nos outros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Dead { get; set; }
 
     public long Accused { get; set; } = -1;
     public int Witnesses { get; set; }
@@ -311,6 +328,15 @@ public sealed class CrimeLedger
     {
         if (Captives is null) return null;
         foreach (var c in Captives) if (c.Victim == victim) return c;
+        return null;
+    }
+
+    /// <summary>A guarda de <paramref name="child"/> enquanto quem cuidava dela está preso ou em cativeiro; nulo = nenhuma.</summary>
+    public Ward? WardOf(long child)
+    {
+        if (Court?.Wards?.Find(w => w.Child == child) is { } ward) return ward;
+        if (Captives is null) return null;
+        foreach (var c in Captives) if (c.Wards?.Find(w => w.Child == child) is { } held) return held;
         return null;
     }
 

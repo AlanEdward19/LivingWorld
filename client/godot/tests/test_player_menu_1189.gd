@@ -172,6 +172,29 @@ func test_the_menu_opens_by_key_and_pad_frees_the_cursor_and_leaves_nothing_behi
 	await _end(made)
 
 
+## Menos botões não tira o corpo da mão: com o menu aberto a tecla é dele; fechado, correr, bater e usar poder chegam ao motor.
+func test_after_the_menu_running_striking_and_powers_still_reach_the_engine() -> void:
+	var made := await _play()
+	var app = made[0]
+	var sent: Dictionary = made[1].bodies
+	made[1].on("POST /players/p-1/walk", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "x": 5, "y": 5, "fx": 5.5, "fy": 5.5, "speedMps": 3.1, "cellMeters": 1.5, "running": true}})
+	made[1].on("POST /players/p-1/strike", {"status": 200, "body": {"outcome": "Miss"}})
+	made[1].on("POST /players/p-1/action", {"status": 200, "body": {"playerId": "p-1"}})
+	app.player_hud.set_powers(["salto"])
+	_press(app, PlayPrefs.code("person_menu"))
+	eq(app.player_hud.body_keys_off(), true, "aberto: as teclas do corpo esperam")
+	app.player_menu.popup.hide()
+	await tree.process_frame
+	eq(app.player_hud.body_keys_off(), false, "fechado: voltam")
+	await app.player_hud.send_walk(Vector2(0, -1), true)
+	eq(bool(sent["POST /players/p-1/walk"].back().get("run", false)), true, "correr")
+	await app.player_hud.strike(9)
+	eq(int(sent["POST /players/p-1/strike"].back().npcId), 9, "bater")
+	await app.player_hud.use_power("salto")
+	eq(sent["POST /players/p-1/action"].back(), {"action": "UsePower", "powerId": "salto"}, "usar poder")
+	await _end(made)
+
+
 func _calm(app) -> void:
 	app.player_frame.focus.fade_s = 0.0
 	app.player_frame.focus._calm()

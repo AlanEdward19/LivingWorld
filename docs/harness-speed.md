@@ -1,5 +1,6 @@
 # docs/harness-speed.md — tempo do gate (#330, AD-277)
 
+> A CI em partes, com os tempos de um PR (#1329): [harness-ci.md](harness-ci.md).
 > Quanto custa cada etapa do `scripts/verify.sh` e onde ainda está o tempo. Índice: [HARNESS.md](../HARNESS.md) §4.
 > Remeça ao mexer no gate: `LW_VERIFY_LOGS=<dir> LW_TEST_TRX_DIR=<dir> bash scripts/verify.sh` grava um log por suíte
 > (`verify-tempo:`) e um `.trx` com a duração de cada teste.
@@ -60,19 +61,24 @@ duas coleções são seriais (`CosmeticEquivalence`, `Population baseline`), e s
 Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 min e era cancelado (de 03/12 em diante só
 07/12 e 13/12 chegaram ao fim, vermelhas). Na 1ª matriz (uma suíte por runner, run 50152923102) o século sozinho levou
 66,6 min (20 seeds × 100 anos em 4 núcleos) e o Unit inteiro 34 min. Agora cada job roda `verify.sh --nightly --only
-<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 4 shards (`LW_CENTURY_SHARD=k/4` grava as corridas; o job
+<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 8 shards (4 até a #1393; `LW_CENTURY_SHARD=k/8` grava as corridas; o job
 `century` lê as 20 e roda os leitores). Dispatch na branch, run 50165601990 (ubuntu-latest, 4 núcleos):
 
 | Job | Tempo | Limite (min) |
 |---|---|---|
 | lint · report · integration | 3,0 · 3,0 · 3,8 min | 60 |
 | heavy-timing (sensor de 5 mil + razão 10 mil/5 mil, sozinhos no runner) | 6,0 min | 60 |
-| longrunning (sem século e sem `Timing`) · heavy | 9,9 · 10,4 min | 60 |
+| longrunning (sem século e sem `Timing`; em 2 partes desde a #1393, com 55 min num runner só) · heavy | 9,9 · 10,4 min | 60 |
+| well-century (#583: 20 vilas com poço × 100 anos, tirado do `longrunning`, que ia de 33 min a mais de 60 conforme o runner; aqui, 15,3 min e o `longrunning` 18,9) | a medir no runner | 60 |
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
-| century seeds 0/1/2/3 (5 seeds cada) | 15,2 / 10,0 / 9,4 / 14,5 min | 60 |
-| century (lê as 20 corridas, 22 leitores) | 7,7 min | 30 |
+| chemistry (120 sementes × 25 anos; 33 min aqui, com a máquina livre; eram 26 no runner com 12 anos) | a medir no runner | 90 |
+| century seeds, 8 shards (#1393: 2 ou 3 seeds da vila e 5 mundos das épocas cada; eram 4, de 21 a 29 min) | a medir no runner | 60 |
+| century em 3 partes por duração + o veredito da união (#1393: num runner só, 56 min depois da #1346) | a medir no runner | 30 |
 | **Noite inteira (caminho crítico: shards + century)** | **23,4 min** | — |
+
+O cenário de referência (20 seeds × 300 anos, #141) entra do mesmo jeito: `reference-seeds` em 7 shards (`LW_REFERENCE_SHARD=k/7`, até 3
+seeds, ~40 min de CPU cada na máquina local dividida; tempo no runner ainda não medido) e o leitor `reference`.
 
 O limite de 60 min por job é ~3x o pior medido (folga para runner lento sem esconder travamento); o `century` só lê
 arquivo, por isso 30. O custo por NPC-tick do século não regrediu (20 anos, seeds 1–3, máquina local com outros agentes:
@@ -85,5 +91,5 @@ bugs com issue (ver AD-371). Noite vermelha abre/comenta a issue `nightly-red`.
 `test.sh --project integration` (636 testes, 2026-12-17, 4 núcleos, máquina dividida com outros agentes): 137 s de relógio e
 762 s de CPU; 26 testes passam de 5 s e somam 545 s (cenário de economia 90 s, contrato do `world-subscribe` 79 s, mundo rodando
 63 s). O verify de rotina na mesma máquina: 372 s (lint 113 s, Unit 298 s). Somar a integração ao Unit no mesmo gate estoura os
-~3 min de #330, então ela roda no CI em job próprio (`integration`), em paralelo ao gate (~8 min no CI): um vermelho dela deixa o
+~3 min de #330, então ela roda no CI em jobs próprios (`integration`), em paralelo ao gate: um vermelho dela deixa o
 PR vermelho sem alongar a espera. Localmente: `bash scripts/test.sh --project integration` antes do PR que mexe em API, contrato ou cenário.

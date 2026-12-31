@@ -9,7 +9,7 @@ using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Players;
 
-/// <summary>#239/#241: onde há árvore para o corpo conduzido cortar lenha. A árvore é a que o cliente desenha (<c>scenery.gd</c>): terra seca,
+/// <summary>#239/#241: onde há árvore para o corpo conduzido cortar madeira. A árvore é a que o cliente desenha (<c>scenery.gd</c>): terra seca,
 /// fora do contorno das cidades (já crescido, mais uma célula de folga) e com o sorteio da célula abaixo de 16%; o motor diz onde cada
 /// árvore está (o sorteio é função pura da célula, o mesmo <c>cell_hash</c> do cliente, travado por teste de paridade) e o cliente
 /// desenha o que o motor aceita. A oferta <c>nature</c>/<c>gather</c> só aparece a até 1,5 m do tronco. Só lê; o limite das cidades

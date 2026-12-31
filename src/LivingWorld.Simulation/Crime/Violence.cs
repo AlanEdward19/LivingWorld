@@ -23,7 +23,7 @@ internal static class Violence
         double body = LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, npc, now);
         double pow = 1.0;
         for (int i = 0; i < (int)rules.SexAgeExponent; i++) pow *= body;
-        var p = npc.Personality;
+        var p = PersonalityMechanic.AgainstPeers(world, npc); // a idade já está no corpo: aqui conta só a diferença para os da mesma idade
         return pow * (0.5 + p.Impulsivity / 100.0) * (1.5 - p.EmotionalStability / 100.0) * Nurture(world, npc, now);
     }
 
@@ -112,6 +112,9 @@ internal static class Violence
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
         bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense);
+        if (world.Players.Impact is not null) // #1191: o golpe também empurra
+            LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
+                defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds), bare: true);
         return (harm, lethal);
     }
 

@@ -34,7 +34,7 @@ internal static class BrainMechanic
 
     /// <summary>Depois de uma escolha pela utilidade: guarda a participação (milésimos, com sinal) de cada grupo na nota da
     /// vencedora. Nota sem nenhum grupo (poder, furto) não deixa nada para aprender.</summary>
-    internal static void Remember(Npc npc, ActionType action, ReadOnlySpan<double> groups, double valueNow = 0)
+    internal static void Remember(Npc npc, ActionType action, ReadOnlySpan<double> groups, double valueNow = 0, bool exactShares = false)
     {
         double total = 0;
         foreach (double g in groups) total += Math.Abs(g);
@@ -57,6 +57,7 @@ internal static class BrainMechanic
         }
 
         brain.Remember(action, shares, valueNow);
+        if (exactShares) brain.RememberExact(shares); // #185: só no experimento de resolução
         npc.TouchBrain();
     }
 
@@ -96,7 +97,8 @@ internal static class BrainMechanic
     {
         var rules = world.BrainRules!;
         if (rules.WageHoursPerMonth <= 0 || npc.Employer is null) return 0;
-        if (!world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage) || wage <= 0) return 0;
+        long wage = LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc); // #170
+        if (wage <= 0) return 0;
         int members = npc.Household is { } id && world.FindHousehold(id) is { } home ? Math.Max(1, home.Members.Count) : 1;
         double days = wage * hours / rules.WageHoursPerMonth / (FoodReferencePrice(world) * members);
         return rules.MoneyDayValue * days; // fluxo, não estoque: sem o teto do horizonte

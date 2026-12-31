@@ -46,6 +46,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     private readonly Dictionary<Guid, SavedWorldInfo> _info = new();
     private readonly Dictionary<Guid, Entry> _entries = new();
     private readonly BufferingWorldEventSink _sink;
+    private readonly TimeProvider _time;
     private Guid _current;
     public const string PlayerOrigin = "player";
     public const string AutomaticOrigin = "automatic";
@@ -60,8 +61,10 @@ public sealed partial class SavedWorldLibrary : IDisposable
     public PersistentWorldRunner Runner => _entries[_current].Runner;
     public IWorldRepository Repository => _entries[_current].Repository;
 
-    public SavedWorldLibrary(string? directory, BufferingWorldEventSink sink)
+    /// <param name="time">O relógio de quem joga: a data do cartão e a do nome padrão.</param>
+    public SavedWorldLibrary(string? directory, BufferingWorldEventSink sink, TimeProvider? time = null)
     {
+        _time = time ?? TimeProvider.System;
         _directory = directory;
         _sink = sink;
         if (directory is null) return;
@@ -175,6 +178,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             var renamed = info with { Name = name };
             if (_directory is not null) WriteAtomic(Path.Combine(_directory, $"{id:D}.json"), JsonSerializer.Serialize(renamed));
             _info[id] = renamed;
+            if (id != _current) Adopted?.Invoke(id); // a cópia montada ainda leva o nome de antes
             return RenameOutcome.Renamed;
         }
     }
@@ -196,6 +200,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             _current = id;
             var ready = Runner.Prepare(world, _sink);
             Runner.Commit(ready);
+            _refusedAt = null;
             RecordInfo(world);
             if (world.Multiverse is not null) Weigh(id, ready.EventBytes);
             Saved?.Invoke(id, world);
@@ -208,7 +213,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
     {
         lock (Gate)
         {
-            FinishDailySave(wait: true);
+            if (_dailySave is { } begun && ReferenceEquals(begun.World, world) && begun.Info.CurrentDate == world.CurrentDate.TotalHours) return; // quem atendeu a virada já o começou
+            try { FinishDailySave(wait: true); }
+            catch (Exception error) when (SaveFailed is not null) { SaveFailed(error); } // o que ele levava vai neste, que é mais novo
             var id = WorldIdentity.WorldIdFor(world.Seed);
             Open(id);
             _current = id;
@@ -219,6 +226,46 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
 
     private (PersistentWorldRunner Runner, SavedWorldInfo Info, WorldState World)? _dailySave;
+
+    /// <summary>Há um save do dia por confirmar. Só com o <see cref="Gate"/>.</summary>
+    internal bool SavingDay => _dailySave is not null;
+
+    /// <summary>Quem ouve a recusa de um save que outro mais novo já substitui: o laço, enquanto está no ar. Sem ele, ela sobe a quem pediu.</summary>
+    public Action<Exception>? SaveFailed { get; set; }
+
+    /// <summary>O laço está no ar e confirma sozinho, a cada ciclo, o save que começou: quem depende dele não precisa parar o mundo à espera.</summary>
+    internal bool LoopRuns => SaveFailed is not null;
+
+    private long? _refusedAt;
+
+    /// <summary>#691: o banco recusou um save. O mundo aberto se grava de novo, como está agora e com os eventos daquele, sem esperar o dia seguinte: o que alguém pediu (e já ouviu que
+    /// valeu) não se perde. Uma tentativa a cada dois segundos, para um disco que segue ruim não prender o relógio.</summary>
+    public void SaveRefused(WorldState world)
+    {
+        lock (Gate)
+        {
+            if (_refusedAt is not { } at || _dailySave is not null || System.Diagnostics.Stopwatch.GetElapsedTime(at) < RefusedWait) return;
+            _refusedAt = null;
+            SaveDaily(world);
+        }
+    }
+
+    public TimeSpan RefusedWait { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>#691: o tick em curso é do laço, que grava o dia logo depois da virada e a cada ciclo confirma o que terminou. Quem atende a virada pode começar
+    /// esse mesmo save e deixar para <see cref="Saved"/> o que depende dele, em vez de parar o mundo com uma gravação inteira. Só com o <see cref="Gate"/>.</summary>
+    public bool SavesDay { get; private set; }
+
+    /// <summary>Um tick do laço (<see cref="SavesDay"/>).</summary>
+    public T DuringLoop<T>(Func<T> tick)
+    {
+        lock (Gate)
+        {
+            SavesDay = true;
+            try { return tick(); }
+            finally { SavesDay = false; }
+        }
+    }
 
     /// <summary>Confirma o save diário que terminou de codificar; com <paramref name="wait"/>, espera por ele.</summary>
     public void FinishDailySave(bool wait = false)
@@ -233,10 +280,12 @@ public sealed partial class SavedWorldLibrary : IDisposable
             catch
             {
                 _dailySave = null; // a falha do banco sobe uma vez, e o catálogo não anuncia o que não foi gravado
+                _refusedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 throw;
             }
 
             _dailySave = null;
+            _refusedAt = null;
             var id = save.Info.WorldId;
             // o cartão pode ter andado enquanto o bloco era codificado (os números do multiverso nunca voltam atrás)
             Write(save.Info with { Universe = _info.GetValueOrDefault(id)?.Universe ?? save.Info.Universe });
@@ -250,7 +299,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     private SavedWorldInfo CardOf(WorldState world, string? origin = null)
     {
         var id = WorldIdentity.WorldIdFor(world.Seed);
-        var now = DateTimeOffset.UtcNow;
+        var now = _time.GetUtcNow();
         _info.TryGetValue(id, out var previous);
         if (string.IsNullOrWhiteSpace(world.Name)) // #225: nada de "Mundo sem nome": o nome guardado ou a cidade e o dia em que nasceu
             world.Rename(previous is { } known && !string.IsNullOrWhiteSpace(known.Name) ? known.Name : DefaultName(world, id, now));
@@ -261,7 +310,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
 
     /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
-    /// em que foi gravado pela primeira vez ("Galmor · 13/12/2026"); repetido, ganha " (2)", " (3)"… Metadado volátil, fora do hash.</summary>
+    /// em que foi gravado pela primeira vez ("Galmor · 13/12/2026"); repetido, ganha " (2)", " (3)"… O nome
+    /// não entra no hash canônico do próprio mundo (<see cref="WorldState.Name"/> é volátil), mas entra no de quem colide com ele: a incursão guarda o nome do
+    /// outro (<c>WorldIncursion.OtherName</c>, #691). Quem compara mundos de duas execuções dá um nome fixo antes.</summary>
     internal string DefaultName(WorldState world, Guid id, DateTimeOffset now)
     {
         string place = world.Cities.Select(c => c.Name).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "Mundo";
@@ -279,13 +330,13 @@ public sealed partial class SavedWorldLibrary : IDisposable
         var id = WorldIdentity.WorldIdFor(world.Seed);
         if (saved || !_info.TryGetValue(id, out var info)) return;
         if (string.IsNullOrWhiteSpace(info.Name)) // #225: o mundo gravado sem nome ganha o padrão ao abrir
-            world.Rename(DefaultName(world, id, DateTimeOffset.UtcNow));
+            world.Rename(DefaultName(world, id, _time.GetUtcNow()));
         Write(info with
         {
             Name = world.Name,
             PeriodId = world.PeriodId,
             Year = world.CurrentDate.Year,
-            LastPlayedAtUtc = DateTimeOffset.UtcNow,
+            LastPlayedAtUtc = _time.GetUtcNow(),
             Origin = info.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin),
         });
     }
@@ -309,6 +360,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
 
     public bool Create(WorldHost host, SimulationHost simulation, WorldState world, WorldClock clock)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (Contains(world.Seed)) return false;
@@ -330,6 +382,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
     public bool Load(Guid id, WorldHost host, SimulationHost simulation, Func<WorldState, WorldClock> clockFor)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return false;
@@ -350,6 +403,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
     }
     public int Delete(Guid id)
     {
+        Settling?.Invoke();
         lock (Gate)
         {
             if (id == _current) return 409;

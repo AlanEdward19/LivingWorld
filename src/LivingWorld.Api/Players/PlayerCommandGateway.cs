@@ -10,12 +10,12 @@ namespace LivingWorld.Api.Players;
 /// <summary>Um comando de jogador vindo da rota HTTP ou do canal persistente. <c>Mode</c> só com <c>Incarnate</c> (posse plena é
 /// do admin); <c>Dx</c>/<c>Dy</c> com <c>Move</c>; <c>NpcId</c> é o alvo no <c>Incarnate</c> e no <c>Strike</c>. AD-197c: <c>UntilHour</c>
 /// (hora do dia) com <c>Sleep</c>; sem ela, dormir acelerando. AD-197d: <c>Interaction</c> (door, stock, stall, bed, person, house),
-/// <c>TargetId</c>, <c>Verb</c>, <c>ResourceId</c> e <c>Quantity</c> com <c>Interact</c>. AD-197u: <c>Run</c> com <c>Walk</c> pede correr.</summary>
+/// <c>TargetId</c>, <c>Verb</c>, <c>ResourceId</c> e <c>Quantity</c> com <c>Interact</c>. AD-197u: <c>Run</c> com <c>Walk</c> pede correr; #1361: <c>Pace</c> é quanto do próprio poder de correr ele quer (0 = a corrida de qualquer pessoa, 100 ou ausente = tudo).</summary>
 public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = null, ActionType? Action = null, string? PowerId = null,
     LivingWorld.Domain.Population.PossessionMode Mode = LivingWorld.Domain.Population.PossessionMode.Common, int Dx = 0, int Dy = 0,
     int? UntilHour = null, string? Interaction = null, long? TargetId = null, string? Verb = null, int? ResourceId = null,
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null, double? SeenDeathPercent = null);
+    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null, double? SeenDeathPercent = null, int? Pace = null);
 
 /// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
 public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
@@ -25,7 +25,7 @@ public sealed record InteractedView(string Kind, long Id, string Verb, long Quan
 /// <c>LastWakeReason</c>: o que encerrou o último (golpe, fogo, fome, sede, chamado, hora, descansado, outro jogador, comando).
 /// #220: <c>Growth</c>, só para a criança pequena (o que o corpo já faz e os alvos de crescer); <c>Growing</c>, o pulo em curso é crescer.
 /// #535 (AD-391): <c>SkipHoursPerSecond</c>, as horas de mundo por segundo real do pulo (o degrau depois da última velocidade da régua).
-/// #908: <c>Danger</c>, o que ameaça a vida do corpo agora (sede, fome, frio); <c>Loss</c>, de que morreu o corpo que ele conduzia; <c>Lodging</c>, a pensão onde ele mora e o aluguel. Omitidos sem nada a dizer.</summary>
+/// #908: <c>Danger</c>, o que ameaça a vida do corpo agora (sede, fome, frio); <c>Loss</c>, de que morreu o corpo que ele conduzia; <c>Lodging</c>, a pensão onde ele mora e o aluguel; #1186: <c>Engagement</c>, o que diz o noivo que o espera. Omitidos sem nada a dizer.</summary>
 public sealed record PlayerTimeView(
     string Rhythm, int TickDeltaMs, double TimeScale, int PlayersPresent, bool CanSkip, bool Skipping, bool Sleeping, long? UntilMs,
     string? LastWakeReason, int Speed = 1, int MaxSpeed = 3, IReadOnlyList<int>? Speeds = null, int WalkMaxSpeed = 10,
@@ -33,7 +33,12 @@ public sealed record PlayerTimeView(
     bool Growing = false, double SkipHoursPerSecond = 8,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyDangerView>? Danger = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLossView? Loss = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] BodyLodgingView? Lodging = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SelfCare = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HeldForCare = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LifeOfferView>? Proposals = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeNoticeView? HomeNotice = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Population.Family.EngagementNoticeView? Engagement = null);
 
 /// <summary>A pose do corpo do jogador na resposta de um comando. <c>AirMs</c> (ms no ar) só na resposta do pulo (AD-197u). #248: <c>Seq</c> é o
 /// último número de comando de andar aplicado e <c>AtMs</c> o instante de mundo da pose.</summary>
@@ -48,7 +53,20 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long AtMs = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.QueueView>? Queue = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunFed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RunHeldBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunGrip = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunCeiling = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunLeftS = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunSkid = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null);
+
+/// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
+public sealed record InArmsView(long By, string Name, bool Asked);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -136,6 +154,17 @@ public sealed partial class PlayerCommandGateway(
         lock (library.Gate) PlayerCommands.Supersede(host.Current, library.ContextOf(host.Current), playerId, arrived, own);
     }
 
+    /// <summary>#691: o personagem próprio de quem não está no jogo chegou a este mundo: sai dele já, como o de quem sai do jogo (#63), e volta onde estava com o dono.</summary>
+    public void StepOut(string playerId, NpcId npcId)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            if (world.FindNpc(npcId) is not { IsAlive: true } npc || !PlayerAway.IsOwnCharacter(world, npc, playerId)) return;
+            PlayerAway.Leave(world, library.ContextOf(world), npc);
+        }
+    }
+
     private int Release(LivingWorld.Simulation.Core.WorldState world, List<string> dead)
     {
         if (dead.Count == 0) return 0;
@@ -199,6 +228,7 @@ public sealed partial class PlayerCommandGateway(
             if (command is { Kind: PlayerCommandKind.Incarnate, NpcId: { } wanted } && world.FindNpc(new NpcId(wanted))?.PlayerCharacterOf == playerId
                 && LostAbroad?.Invoke(new NpcId(wanted)) is { } lost) return new PlayerReply(StatusCodes.Status409Conflict, null, lost);
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            if (command is { Kind: PlayerCommandKind.Character, Spec: { Powers: not null } picked } && Catalog is { } catalog) command = command with { Spec = catalog.Fill(world, picked) }; // #1368
             var before = players.Log.Last;
             var captive = BeforeOrder(world, playerId, command.Kind); // #207
             // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
@@ -237,7 +267,7 @@ public sealed partial class PlayerCommandGateway(
                 PlayerCommandKind.Wake => players.Skip?.PlayerId == playerId
                     ? Map(players.EndSkip(world, "jogador"), _ => TimeOf(world, playerId))
                     : new PlayerReply(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} sem pulo de tempo em curso"),
-                PlayerCommandKind.Walk => Map(players.Walk(world, playerId, command.Dx, command.Dy, command.Run, command.Seq), _ => PoseOf(world, playerId)),
+                PlayerCommandKind.Walk => Map(players.Walk(world, playerId, command.Dx, command.Dy, command.Run, command.Seq, command.Pace), _ => PoseOf(world, playerId)),
                 PlayerCommandKind.Jump => Map(players.Jump(world, playerId), air => PoseOf(world, playerId, air)),
                 // ADR-0073: a resposta é a lista de poderes já com o efeito do comando (energia, recarga, forma)
                 PlayerCommandKind.UsePower => Map(players.UsePower(world, playerId, command.PowerId ?? "", command.NpcId, command.X, command.Y, command.Z, command.SeenDeathPercent),
@@ -273,6 +303,7 @@ public sealed partial class PlayerCommandGateway(
             if (reply.Ok
                 && command.Kind is PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Create or PlayerCommandKind.Character)
                 simulation.AdoptRhythm(players);
+            if (reply.Ok && PlayerService.IsOrder(command.Kind, command.Dx != 0 || command.Dy != 0)) simulation.ReleaseCareHold(); // #1187: agiu, o tempo volta
             if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
             if (reply.Ok && command.Kind is (PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Logout)) Mind.Forget(playerId);
             if (captive is { } held && reply.Ok) AfterOrder(world, playerId, command, held); // #207: a pessoa presa pensa sobre a ordem
@@ -359,7 +390,31 @@ public sealed partial class PlayerCommandGateway(
             simulation.EffectiveSpeed(world), world.Players.Time.MaxPlayerSpeed, world.Players.Time.SpeedList, world.Players.Time.WalkMaxSpeed,
             body is null ? null : PlayerBody.GrowthOf(world, body, canSkip, skip is not null), skip?.Grow == true, simulation.SkipHoursPerSecond(world),
             Danger: body is null ? null : BodyPeril.Of(world, body), Loss: body is null ? BodyPeril.LossOf(world, playerId) : null,
-            Lodging: body is null ? null : PlayerHome.LodgingOf(world, body));
+            Lodging: body is null ? null : PlayerHome.LodgingOf(world, body),
+            SelfCare: body is not null && BodyCare.IsOwn(body) ? BodyCare.OwnCareOn(world, body) : null, HeldForCare: simulation.HeldForCare && simulation.PlayerPaused(world),
+            Proposals: body is null || LifeOffers.For(world, body) is not { Count: > 0 } asked ? null : asked,
+            HomeNotice: body is null ? null : PlayerHome.NoticeOf(world, body), // #171: o prazo para sair da casa
+            Engagement: body is null ? null : LivingWorld.Simulation.Population.Family.EngagementText.NoticeOf(world, body)); // #1186: o noivo que espera
+    }
+
+    /// <summary>#1368: quem conduz o mundo dá ou tira um poder; vai ao registro do jogador, porque o replay do mundo precisa dele.</summary>
+    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState> GivePower(string actor, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel) =>
+        Conducted(world => players.GivePower(world, actor, npcId, powerId, origin, parcel));
+
+    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState?> TakePower(string actor, NpcId npcId, string powerId) =>
+        Conducted(world => players.TakePower(world, actor, npcId, powerId));
+
+    private Result<T> Conducted<T>(Func<LivingWorld.Simulation.Core.WorldState, Result<T>> command)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            var before = players.Log.Last;
+            var result = command(world);
+            if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
+            return result;
+        }
     }
 
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>
@@ -386,7 +441,11 @@ public sealed partial class PlayerCommandGateway(
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return new PlayerPose(playerId, -1L, 0, 0, null, 0, 0L, 0.0, 0.0, 0.0, world.Players.CellM, false, airMs);
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
-        var fine = PlayerWalk.FineOf(world, npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
+        var bearer = LiftedPeople.BearerOf(world, npc); // #1361: vai onde vai quem o leva, e não anda por si
+        var fine = PlayerWalk.FineOf(world, bearer ?? npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
+        double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
+        var hold = HighSpeed.HoldOf(world, npc);
+        bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
             playerId,
             npc.Id.Value,
@@ -397,7 +456,7 @@ public sealed partial class PlayerCommandGateway(
             Math.Max(0, npc.StepReadyAtMs - world.CurrentDate.TotalMilliseconds),
             fine.X / (double)FinePose.PerCell,
             fine.Y / (double)FinePose.PerCell,
-            WalkSpeed(world, npc, running),
+            speed,
             world.Players.CellM,
             running,
             airMs,
@@ -410,7 +469,17 @@ public sealed partial class PlayerCommandGateway(
             world.CurrentDate.TotalMilliseconds, // #248: o instante de mundo (ms) desta pose
             LivingWorld.Simulation.Objects.ObjectUsage.QueueOf(world, npc), // #255: a fila de ações do corpo
             LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
-            LivingWorld.Simulation.Players.PlayerCustody.View(world, npc)); // #165: preso, por quê e quanto falta
+            LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
+            simulation.WorldScale(world, players), // #1163: quanto do tempo de todos o mundo anda agora, por ele correr; nulo = o de sempre
+            hold?.Share, // #1361: o que sobra da corrida por poder (0 a 1) e o que a segura: fome, frio, fraqueza, energia; nulo = inteira
+            hold?.Why,
+            runs && HighSpeed.Grip(world, npc) is < 0.9 and var grip ? Math.Round(grip, 2) : null, // #1361: o chão que não segura a curva
+            runs ? Math.Round(Math.Min(1, made / HighSpeed.CeilingOf(world, npc)!.Value), 3) : null, // #1361: quanto do próprio teto ele usa agora
+            runs && HighSpeed.LeftSeconds(world, npc, felt: true) is { } left ? Math.Round(left, 1) : null, // #1361: segundos de quem joga até a fome derrubá-lo neste passo
+            runs && HighSpeed.SkidOf(world, npc) is > 0.01 and var skid ? Math.Round(skid, 2) : null, // #1361: o quanto derrapa (1 = mais um puxão e cai)
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null, // #1361: o fôlego da corrida (0 a 1)
+            HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
+            bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null));
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -427,18 +496,7 @@ public sealed partial class PlayerCommandGateway(
         pose = PoseOf(world, playerId),
     };
 
-    /// <summary>AD-197k: a velocidade do corpo no rumo em que anda (parado: para o lado de +x), em m/s, para o cliente prever o passo;
-    /// correndo (AD-197u), a da corrida.</summary>
-    private static double WalkSpeed(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc, bool running)
-    {
-        var at = npc.CurrentLocation;
-        int hx = Math.Sign(npc.Fine?.HeadingX ?? 0), hy = Math.Sign(npc.Fine?.HeadingY ?? 0);
-        var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)
-            : new LivingWorld.Domain.Geography.CellCoord(at.X + hx, at.Y + hy);
-        return world.Map.TryGetCell(ahead, out _) ? PlayerWalk.SpeedMps(world, npc, at, ahead, running) : world.Players.WalkMps;
-    }
-
-    /// <summary>#238: o chão sob o corpo e o que atrasa o passo (terreno, carga, sono, tempo, corpo), no mesmo rumo de <see cref="WalkSpeed"/>.</summary>
+    /// <summary>#238: o chão sob o corpo e o que atrasa o passo (terreno, carga, sono, tempo, corpo), no mesmo rumo de <see cref="PlayerWalk.TriesMps"/>.</summary>
     private static LivingWorld.Simulation.Players.WalkDrag? WalkGround(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc)
     {
         var at = npc.CurrentLocation;
@@ -446,6 +504,16 @@ public sealed partial class PlayerCommandGateway(
         var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)
             : new LivingWorld.Domain.Geography.CellCoord(at.X + hx, at.Y + hy);
         return npc.Interior is null && world.Map.TryGetCell(ahead, out _) ? LivingWorld.Simulation.Players.PlayerWalk.DragOf(world, npc, at, ahead) : null;
+    }
+
+    /// <summary>#1295: por que <paramref name="npcId"/> não quer conversa com quem o jogador conduz; nulo se não há motivo.</summary>
+    public string? HostilityOf(string playerId, long npcId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && host.Current.FindNpc(new NpcId(npcId)) is { } other
+                ? !HandReach.Level(host.Current, me, other) ? "não ouve você dessa altura" // #1368
+                : LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
+                : null;
     }
 
     /// <summary>AD-197d: o que a interação fez, a pose depois dela e, na conversa aceita, a sessão aberta para o chat de sempre.</summary>

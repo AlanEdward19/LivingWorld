@@ -228,6 +228,13 @@ public sealed partial record StreetRules(
     /// cozinha). Desligado: cada casa come só do seu.</summary>
     public bool LodgersShareTable { get; init; } = true;
 
+    /// <summary>#831: quem perde a casa: quem a acolhe e o abrigo improvisado. Nulo = <see cref="ShelterRules.Default"/>, fora do snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ShelterRules? Shelter { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ShelterRules ShelterOf => Shelter ?? ShelterRules.Default;
+
     /// <summary>AD-184: o casal mora sozinho (casa própria) e não com os pais: costume do noroeste europeu (neolocal).</summary>
     public bool NeolocalCouples { get; init; } = true;
 
@@ -248,6 +255,9 @@ public sealed partial record StreetRules(
     {
         Places = PlaceRules.Default,
         Wells = WellRules.Default,
+        OpenHouses = new(),
+        Crafts = new(),
+        CityVisits = CityVisitRules.Default,
     };
 
     /// <summary>AD-184 desligada (<c>LW_AD184=off</c>), para medir pareado: a obra da AD-179 como era.</summary>

@@ -74,6 +74,9 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
+    /// <summary>#210: escapou de um incêndio ou perdeu a casa para ele (o impacto vem do bloco <c>Fire</c> do cenário).</summary>
+    HouseFire = 42,
+
     /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
     SawDesign = 43,
 
@@ -85,6 +88,22 @@ public enum LifeEventKind : byte
 
     /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
     PastLifeMet = 46,
+
+    /// <summary>#691: viu o céu ou a terra de outro universo (impacto em <c>Multiverse.Incursions.Seen</c>).</summary>
+    RiftSeen = 47,
+
+    /// <summary>#691: estava onde o chão cedeu entre dois universos, ou perdeu o seu (impacto em <c>Multiverse.Incursions.Struck</c>).</summary>
+    RiftStruck = 48,
+
+    /// <summary>#148: alcançou o que queria da vida (orgulho).</summary>
+    AspirationAchieved = 49,
+    /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
+    AspirationAbandoned = 50,
+
+    /// <summary>#1368: passou a ter um poder (<c>Other</c> é ele mesmo; o impacto vem da origem, em <c>powers.json</c>).</summary>
+    GainedPower = 51,
+    /// <summary>#1368: perdeu um poder que tinha (<c>Other</c> é ele mesmo).</summary>
+    LostPower = 52,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),
@@ -99,7 +118,7 @@ public readonly record struct EpisodicMemory(LifeEventKind Kind, long Other, lon
 /// milésimos no tick <see cref="AffectTick"/> e decaem sozinhas com o tempo (meia-vida por emoção), sem passo por tick:
 /// quem lê calcula o valor atual. <see cref="CalmFromTick"/> é o tick a partir do qual todas já estão abaixo de 2% (leitura
 /// barata). #145: <see cref="Beliefs"/> guarda o que
-/// as lembranças fracas e repetidas deixaram ao se fundir. #144: <see cref="Heard"/> é o que ela viu ou ouviu contar da história. Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
+/// as lembranças fracas e repetidas deixaram ao se fundir. #144: <see cref="Heard"/> é o que ela viu ou ouviu contar da história. #163: <see cref="Prices"/>, os preços que ela conhece. Estado canônico; nulo = nada vivido ainda (snapshot antigo abre com nulo).</summary>
 public sealed record PsycheState(
     IReadOnlyList<EpisodicMemory> Memories,
     long AffectTick = 0,
@@ -111,7 +130,8 @@ public sealed record PsycheState(
     int Shame = 0,
     int Loneliness = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PersonalBelief>? Beliefs = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeardFact>? Heard = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HeardFact>? Heard = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<KnownPrice>? Prices = null)
 {
     public static PsycheState Empty { get; } = new(Array.Empty<EpisodicMemory>());
 }

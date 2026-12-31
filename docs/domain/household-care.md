@@ -23,7 +23,7 @@ Entra-se por evento e só quem está no livro é olhado; nenhuma casa é varrida
 | Velho que largou o pesado | deixa a vaga, não é contratado; em casa ensina: a criança aprende 1,3× |
 | Ofício leve (`LightProfessionIds`) | continua até a dependência |
 | Dependente | fica em casa e come da despensa; não busca água se outro puder |
-| Quem cuida dele | perde 20% dos dias: filha, nora, cônjuge, outra mulher, quem tiver 14 anos ou mais |
+| Quem cuida dele | perde 20% dos dias: filha, nora, cônjuge, outra mulher, quem tiver 14 anos ou mais; por fim o criado da casa (#192) |
 | Dependente sem ninguém | risco de morte × 1,6 |
 
 O dia é inteiro e sai de um sorteio por pessoa e dia, como no cuidado do doente.

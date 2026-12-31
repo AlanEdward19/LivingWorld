@@ -206,7 +206,7 @@ public class CareerGaps263Tests
         }
 
         Assert.Null(tenant.Dwelling); // o locador retomou a casa
-        Assert.True(tenant.IsHomeless); // o dado diz "street": sem teto
+        Assert.True(tenant.LostHome); // o dado diz "street": sem teto
         Assert.Null(ledger.TenancyOf(hid));
         Assert.False(ledger.HasAccount(hid)); // as contas do imóvel saíram com a casa
         Assert.Contains(notices, n => n.Kind == "evicted" && n.Household == hid && n.Text.Contains("Seu Joaquim"));
@@ -244,7 +244,7 @@ public class CareerGaps263Tests
         Assert.NotEqual(retaken, tenant.Dwelling); // a casa voltou ao locador nos dois braços
         if (evictTo == "street")
         {
-            Assert.True(tenant.IsHomeless); // com parente e tudo, o dado manda para a rua
+            Assert.True(tenant.LostHome); // com parente e tudo, o dado manda para a rua
             return;
         }
 

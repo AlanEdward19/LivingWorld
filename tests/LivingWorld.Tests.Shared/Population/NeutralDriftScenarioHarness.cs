@@ -14,9 +14,10 @@ namespace LivingWorld.Tests.Shared.Population;
 public static class NeutralDriftScenarioHarness
 {
     public static (WorldState World, WorldClock Clock) Create(
-        ulong seed, bool neutralDriftEnabled, int initialPopulation = ScenarioRunner.DefaultInitialPopulation)
+        ulong seed, bool neutralDriftEnabled, int initialPopulation = ScenarioRunner.DefaultInitialPopulation,
+        LivingWorld.Domain.Population.Family.FamilyRules? rules = null)
     {
-        var familyRules = ScenarioRunner.DefaultFamilyRules with
+        var familyRules = (rules ?? ScenarioRunner.DefaultFamilyRules) with
         {
             NeutralDriftEnabled = neutralDriftEnabled,
             VitalityMortalitySelectionEnabled = !neutralDriftEnabled,

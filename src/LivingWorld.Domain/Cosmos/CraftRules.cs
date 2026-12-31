@@ -31,6 +31,10 @@ public sealed record CraftRules
 
     public IReadOnlyList<CraftHazard> Hazards { get; init; } = [];
 
+    /// <summary>#1181: o que se vê daqui de quem vem chegando. Nulo = nada: só quem administra sabe.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GlowRules? Glow { get; init; }
+
     /// <summary>A nave (0 a 1) é tão boa quanto o nível de quem a fez, entre os que viajam, e o tempo que teve antes de partir.</summary>
     public double QualityOf(LifeRules life, int stage, double days)
     {

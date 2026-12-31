@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.Shared;
@@ -19,8 +20,8 @@ public class DenseQuarterTests
 {
     private const int House = LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
 
-    private static (WorldState World, WorldClock Clock) Village(StreetRules? streets = null, DiseaseRules? disease = null) =>
-        ScenarioRunner.Create(4, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets }, diseaseRules: disease);
+    private static (WorldState World, WorldClock Clock) Village(StreetRules? streets = null, DiseaseRules? disease = null, EconomyRules? economy = null) =>
+        ScenarioRunner.Create(4, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets }, diseaseRules: disease, economyRules: economy);
 
     /// <summary>Duas casas coladas (parede-meia) num canto seco do mapa, cada uma com uma família da vila; já obstáculo da rota.</summary>
     private static (Building A, Building B) GluedPair(WorldState world) => GluedPair(world, out _);
@@ -116,7 +117,8 @@ public class DenseQuarterTests
             CommunityContagionPerContact = 0.6,
         };
         var rules = new DiseaseRules(true, [cold], int.MaxValue, 0) { CommunityContactsPerDay = 0 };
-        var (world, clock) = Village(StreetRules.Default with { WallContagion = walls }, rules);
+        // sem o mercado de casas (#171): a família posta neste canto longe trocaria de casa no primeiro mês e levaria o doente da parede
+        var (world, clock) = Village(StreetRules.Default with { WallContagion = walls }, rules, ScenarioRunner.DefaultEconomyRules with { Tenure = null });
         var (a, b) = GluedPair(world);
         var sickHome = world.Households.First(h => h.Dwelling == a.Id);
         var otherHome = world.Households.First(h => h.Dwelling == b.Id);
@@ -124,6 +126,8 @@ public class DenseQuarterTests
         world.AddInfection(new Infection(sickHome.Members[0], cold.Id, now + 24 * 30) { InfectedTick = now, OnsetTick = now, Symptomatic = true });
         clock.Run(world, 24 * 10);
         bool spread = otherHome.Members.Any(m => world.IsInfected(m, cold.Id) || world.IsImmune(m, cold.Id));
+        Assert.Equal(a.Id, sickHome.Dwelling);
+        Assert.Equal(b.Id, otherHome.Dwelling);
         Assert.Equal(walls, spread);
     }
 

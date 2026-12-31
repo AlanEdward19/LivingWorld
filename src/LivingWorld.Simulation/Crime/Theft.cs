@@ -119,7 +119,7 @@ internal static class Theft
         if (guardId < 0) return 0;
         int guards = 0;
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.City == city && npc.Profession.Id == guardId) guards++;
+            if (npc.City == city && LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, guardId)) guards++;
         return guards;
     }
 
@@ -198,7 +198,7 @@ internal static class Theft
         Npc? best = null;
         foreach (var other in world.AliveNpcIndex.At(thief.CurrentLocation))
         {
-            if (other.Id == thief.Id || other.Wallet.Amount < 1 || SameHome(thief, other)) continue;
+            if (other.Id == thief.Id || other.Wallet.Amount < 1 || SameHome(thief, other) || !Players.HandReach.Touches(world, thief, other)) continue;
             if (best is null || other.Wallet.Amount > best.Wallet.Amount
                 || (other.Wallet.Amount == best.Wallet.Amount && other.Id.Value < best.Id.Value))
                 best = other;

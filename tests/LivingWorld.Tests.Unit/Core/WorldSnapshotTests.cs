@@ -133,6 +133,11 @@ public class WorldSnapshotTests
         // AD-142: cérebro ligado (experimento), para o mutador ter folha em BrainRules.
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default);
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
+        world.RestoreTrades(new([new(9, 21, new([0, 1], 0.5))], [new(21, false, 1.5, [0, 7])]), new() { MinMonths = 7 }, // #96: sem ofício próprio some do snapshot
+            new() { Practices = [new() { Npc = 1, Key = "k", Months = 2, Hours = 3 }], Trades = [new() { ProfessionId = 9, SkillId = 21, Key = "k", LocationTypeId = 2, Activity = "SiteWork", FromProfessionId = 1, Skills = [0, 7], Founder = 1, City = world.Cities[0].Id, Culture = 1, FoundedTick = 5, IdleMonths = 1 }] },
+            new() { Items = [new("trade:9", 1, 77, 5, 1)] }, new() { ["1|trade:9"] = new("Oleiro", "t") });
+        world.UseEmergentNames(new() { NoWordLossPm = 250 }, new() { MinParts = 3 }); // #61: sem os blocos some do snapshot
+        world.UseLineages(new() { MinMembers = 9 }, new() { LastCountTick = 7, Lineages = [new(1_000_001, 0, world.Cities[0].Id, 5, 9, 310, [1, 2], [3, 4])], Settlements = [new() { City = world.Cities[0].Id, IsolatedYears = 2, Residents = [1, 2] }] });
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
         var dearth = new LivingWorld.Simulation.Economy.Relief.DearthLedger(); // #191: sem o bloco, ou em ano normal, some do snapshot
         dearth.Set(3, 10, 5);
@@ -143,6 +148,7 @@ public class WorldSnapshotTests
         dearth.Remember(2, 7);
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
+        world.SetTownYear([new(world.Npcs[0].City, "famine", WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
@@ -154,6 +160,7 @@ public class WorldSnapshotTests
             Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, AppearedAtTick = 3, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
             PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
         });
+        world.RestoreLifeOffers(new LivingWorld.Simulation.Players.LifeOfferLedger { NextId = 2 }); // #955: sem proposta some do snapshot
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
@@ -165,9 +172,10 @@ public class WorldSnapshotTests
             NextSeq = 2,
             Houses = [new() { Household = 1, Storage = "fridge", SinceMs = 1, Lots = [new() { Seq = 1, Resource = 1, Units = 3, Wear = 0.5, AtMs = 2, UnitCostMilli = 400 }], Bought = 1, BoughtCoins = 2, Eaten = 3, EatenMilli = 4, Wasted = 5, WastedMilli = 6, Sick = 1, PendingBy = 1, PendingWear = 0.2, PendingCostMilli = 7 }],
         });
+        world.RestoreFaith(new LivingWorld.Simulation.Objects.FaithLedger { Shifts = [new() { Npc = 1, Points = 2.5, AtMs = 7 }], Tally = new(StringComparer.Ordinal) { ["pray"] = 1 } }); // #305: sem prática o livro some do snapshot
         world.RestoreIllness(new LivingWorld.Simulation.Objects.IllnessLedger // #321: sem doença no livro some do snapshot
         {
-            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4 }],
+            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4, EasedMs = 3, SoughtMs = 2 }],
             Immune = [new() { Npc = 2, Profile = "flu", UntilMs = 9 }],
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
@@ -183,14 +191,34 @@ public class WorldSnapshotTests
         });
         world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules(), new LivingWorld.Simulation.Cultures.CultureLedger { Cultures = [new() { Id = 1, Reference = new int[11] }] }); // #115: sem o bloco some do snapshot
         world.UseOrganizations(new LivingWorld.Domain.Organizations.OrganizationRules()); // #116: sem o bloco some do snapshot
+        // #167: a mata ligada com um lote de carne, para o mutador ter folha em Wildlife e WildlifeRules.
+        world.UseWildlife(LivingWorld.Domain.Ecology.WildlifeRules.Default, new LivingWorld.Simulation.Wildlife.WildLedger
+        {
+            Meat = [new LivingWorld.Simulation.Wildlife.MeatLot { Household = 1, Units = 2, WearMilli = 300 }],
+            Hunts = 3,
+        });
         // AD-150: crime ligado com uma mágoa, para o mutador ter folha em Crime e CrimeRules.
         var crime = new LivingWorld.Simulation.Crime.CrimeLedger();
         crime.InsertGrudge(new LivingWorld.Simulation.Crime.Grudge { Holder = 1, Target = 2, Motive = "ofensa", Intensity = 40, Tick = 3 });
         world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, crime);
+        // #189: uma casa com lenha, uma peça de roupa e uma mata, para o mutador ter folha em Hearth e HearthRules.
+        world.UseHearth(LivingWorld.Domain.Hearth.HearthRules.Default, new LivingWorld.Simulation.Hearth.HearthLedger
+        {
+            Houses = [new LivingWorld.Simulation.Hearth.HouseHearth { Household = 1, EmberMilli = 300, ChillCenti = 150 }],
+            Garments = [new LivingWorld.Simulation.Hearth.WinterGarment { Npc = 1, Material = 7 }],
+            Cities = [new LivingWorld.Simulation.Hearth.CityWoods { City = Guid.Empty, Hectares = 3, StandingMilli = 4000 }],
+        });
+        world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: um foco aceso, para o mutador ter folha em Fire e FireRules
         // AD-155: um empréstimo no livro do crédito, para o mutador ter folha em Credit.
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });
         world.RestoreCredit(credit);
+        // #172: um trato por dia, para o mutador ter folha em DayLabour.
+        world.RestoreDayLabour(new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger { Jobs = [new() { Npc = 1, Payer = 2, UntilTick = 3 }] });
+        // #171: uma casa com dono, para o mutador ter folha em Titles.
+        var titles = new LivingWorld.Simulation.Economy.Tenure.TitleLedger();
+        titles.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 });
+        world.RestoreTitles(titles);
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot
@@ -201,6 +229,7 @@ public class WorldSnapshotTests
         });
         // ADR-0073: um objeto que dá poder e uma dose, para o mutador ter folha em PowerOrigins (sem origem declarada some do snapshot).
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([new(7, "aro", 1, 3, ["brasa"])], [new(1, "brasa", 500, 3)]) { Placed = true });
+        world.SetLyingDead([new(1, 2, 3, 4, 5)]); // #1188: sem corpo no chão some do snapshot
         world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
         world.RecordTreasury(city.Id, tick: 5, revenue: 3, spending: 1);
@@ -223,6 +252,9 @@ public class WorldSnapshotTests
 
         var clock = new WorldClock(ScenarioRunner.DefaultSystems());
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
+        world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
+        world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
+        world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
         world.OweOpeningPass(); // #290: o mundo que ainda não andou deve a passada da hora em que começa; depois do primeiro tick some do snapshot
         // força ao menos um evento pendente e um stream de RNG usado, para o snapshot não ficar vazio
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
@@ -251,7 +283,7 @@ public class WorldSnapshotTests
             LastHopTick: world.CurrentDate.TotalHours);
         world.RegisterReport(report);
         world.AddTechnology(new LivingWorld.Domain.Emergence.Technology(
-            world.Npcs[0].Culture, "mobility", new LivingWorld.Domain.Emergence.TechnologyVector([2, 3, 4]), 5,
+            world.Npcs[0].Culture, "paving", new LivingWorld.Domain.Emergence.TechnologyVector([2, 3, 4]), 5,
             world.Npcs[0].City, null, [world.Npcs[0].City]));
         world.AddBook(new Book(
             world.NextBookIdAndAdvance(),
@@ -288,6 +320,7 @@ public class WorldSnapshotTests
         world.AddEnvironmentTemperatureAdjustment(new EnvironmentTemperatureAdjustment(
             world.Map.Regions[0].Id, 1.5f, world.CurrentDate.TotalHours + 24));
         world.RestoreDiseases(new LivingWorld.Domain.Health.DiseaseLedger(1001, 1, [], [])); // #166: sem doença nascida o livro some do snapshot; depois da corrida, para ela não limpar os casos acima
+        world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         FillFineStepMemory(world);
         return world;
     }

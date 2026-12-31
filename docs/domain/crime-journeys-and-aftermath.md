@@ -12,6 +12,8 @@ mundo de antes, com o mesmo hash. Padrões, limites e o que cada número quer di
   passagem ao furto (0,5) e apontar o ladrão: vira suspeito e caso, com a prova fraca de quem não viu o ato.
 - **Busca** (`SearchTrip`): cada parente de 14 anos ou mais sai 2 h por dia, da casa mais provável (a de quem se desconfia, depois a mais perto) à
   seguinte, 20 minutos em cada; na casa certa, pode dar com o cativo (0,35). Preso perto de casa é achado antes.
+- **O corpo a caminho**: quem é agarrado, cai, desmaia ou é preso no trecho não chega. A pequena que ficaria só vai no colo ou fica, pela regra
+  da #201; à taverna ninguém vai deixando uma só. Quem está de visita noutra cidade, em travessia ou no colo de alguém não sai.
 - **Espólio sabido** (`KnownLeavings`): quem viu onde ficou o que um morto levava conta a um conhecido (0,2 por dia), e isso vira alvo.
 - **Peça inventada** de outra casa é alvo do furto de oportunidade; muda de dono e o uso segue com a casa do ladrão. À venda, na mão de
   alguém ou no chão, não. Furto de animal: quando houver rebanho com dono.
@@ -19,13 +21,13 @@ mundo de antes, com o mesmo hash. Padrões, limites e o que cada número quer di
 ## Depois da violência (`Aftermath`)
 - **Fuga de casa** (`HomeFlight`, evento `FledHome`): o filho a partir de 7 anos, o velho ou outro morador agredido pode sair (0,15 no
   medo médio, teto 0,6; mais quando é grave ou repetida). Vai para parente, depois para quem estima (≥ 40), e a partir dos 16 anos
-  para outro povoado. O cônjuge tem a separação. Em casa sem agressão ninguém foge. Quem está preso ou foi levado não abriga
+  para outro povoado. O cônjuge tem a separação, e quem serve na casa de outro (#192) larga o serviço e volta para a dele. Em casa sem agressão ninguém foge. Quem está preso ou foi levado não abriga
   ninguém, e na casa de quem joga receber alguém é decisão dele.
 - **Agressividade aprendida** (`Violence.Nurture`): cada agressão sofrida (20) ou vista (10) na infância deixa uma marca de 0 a 100 que
   só pesa no adulto: até dobra a propensão. Não decai, ao contrário da lembrança.
 - **Gravidez que veio de violência** (eventos `UnwantedPregnancy`, `UnwantedChild`): a norma (`ShameNorm`) pesa na vergonha da mãe e na
   mágoa do marido, que aceita ou não; dias depois do parto ela aceita a criança ou a entrega a uma casa que a acolha. Sem quem
-  acolha, fica: nenhuma criança é abandonada sem casa. Só engravida quem a concepção do AD-154 admite. Gestação que
+  acolha, fica: nenhuma criança é abandonada sem casa. Só entre adultos de 18 anos ou mais. Gestação que
   acaba sem criança viva encerra a pendência; dos gêmeos, a decisão vale para os dois.
 - **União imposta**: só com a norma do cenário (`OffenderMustMarry`, `BrideAbduction`), **desligada no padrão**, e só entre adultos livres:
   menos de 18 anos é erro de validação. A família cede ou não, recebe a indenização, e a união começa com mágoa.

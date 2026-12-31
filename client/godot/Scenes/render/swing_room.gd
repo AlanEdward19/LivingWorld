@@ -7,6 +7,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const FENCE_AT := 0.47 ## do centro da célula ao eixo da cerca (`ground_renderer._fence`)
@@ -22,15 +23,15 @@ const ELBOW_ROOM := 0.4 ## o passo não encosta em quem divide a célula
 
 enum {FULL, BRIEF, HANDS} ## o golpe inteiro, o curto, ou a ferramenta posta de lado
 
-const ARM_HIGH := -2.1 ## o braço no alto do golpe (rad) e embaixo; `npc_actor` balança entre os dois
-const ARM_LOW := -0.3
+const ARM_HIGH := Grips.HIGH ## o braço no alto do golpe (rad) e embaixo; `npc_actor` balança entre os dois
+const ARM_LOW := Grips.LOW
 const SHORT_ARC := 0.45 ## o golpe curto: só este tanto de arco, com a ferramenta junto do corpo
 const LEAN := 0.15 ## a inclinação do tronco no golpe e o quanto ela balança
 const LEAN_SWAY := 0.05
 const BODY := Rect2(-0.27, -0.2, 0.54, 0.42) ## o corpo com os braços, visto de cima (unidades do boneco, +y do Rect2 = à frente)
-const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao mais largo
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
+var gates: Dictionary = {} ## #684: célula do quintal -> [Rect2] dos mourões e da folha do portão
 var walls: Dictionary = {} ## célula coberta por prédio -> id
 var water := Callable() ## #653: (célula) -> bool, a água desenhada: quem anda não se desvia para dentro dela (`side_room.gd`)
 var posts = null ## LampPosts: os postes e a frente dos enfeites de fachada (bigorna, tonel, caixote; #669)
@@ -62,10 +63,11 @@ func forget() -> void:
 
 
 ## Onde passa a ferramenta `kind` no golpe: {full, brief: Rect2 visto de cima (x do boneco, z à frente), low (o braço embaixo, onde ela não
-## entra no chão)}. `lean` e `drop`: a inclinação e a descida a mais da postura.
-static func measure(kind: String, lean := 0.0, drop := 0.0) -> Dictionary:
+## entra no chão)}. `lean` e `drop`: a inclinação e a descida a mais da postura; `hip_y`: onde o tronco
+## gira (#592: a criança tem o quadril mais baixo).
+static func measure(kind: String, lean := 0.0, drop := 0.0, hip_y := Pose.HIP_Y) -> Dictionary:
 	lean = ceilf(lean / 0.05 - 0.001) * 0.05
-	var key := [kind, roundi(lean * 20.0), roundi(drop * 100.0)]
+	var key := [kind, roundi(lean * 20.0), roundi(drop * 100.0), roundi(hip_y * 100.0)]
 	if _measured.has(key):
 		return _measured[key]
 	var points := PackedVector3Array()
@@ -77,37 +79,37 @@ static func measure(kind: String, lean := 0.0, drop := 0.0) -> Dictionary:
 			points.append(part.transform * box.get_endpoint(c))
 	holder.free()
 	var low := ARM_LOW
-	while low > ARM_HIGH + SHORT_ARC and _lowest(points, low, LEAN + LEAN_SWAY + lean, drop) < FLOOR_GAP:
+	while low > ARM_HIGH + SHORT_ARC and _lowest(kind, points, low, LEAN + LEAN_SWAY + lean, drop, hip_y) < FLOOR_GAP:
 		low -= 0.05
-	_measured[key] = {"full": _swept(points, ARM_HIGH, low, lean), "brief": _swept(points, low - SHORT_ARC, low, lean), "low": low}
+	_measured[key] = {"full": _swept(kind, points, ARM_HIGH, low, lean, hip_y), "brief": _swept(kind, points, low - SHORT_ARC, low, lean, hip_y, true), "low": low}
 	return _measured[key]
 
 
-## Um ponto da ferramenta no corpo (unidades do boneco) com o braço em `arm` e o tronco em `lean`: a mesma cadeia do rig (ombro, cotovelo
-## que dobra com o braço, mão, e o tronco que gira no quadril).
-static func _at(p: Vector3, arm: float, lean: float) -> Vector3:
-	var flex := clampf(0.10 + 0.32 * maxf(0.0, -arm), 0.0, 2.3)
-	var fore := Basis(Vector3.RIGHT, flex) * (p + Vector3(0, Pose.UPPER_ARM, 0)) - Vector3(0, Pose.UPPER_ARM, 0)
-	var hip := Vector3(0, Pose.HIP_Y, 0)
-	return Basis(Vector3.RIGHT, lean) * (Basis(Vector3.RIGHT, arm) * fore + Vector3(0, Pose.SHOULDER_Y, 0) - hip) + hip
+## Um ponto da ferramenta no corpo (unidades do boneco) com o braço em `arm` e o tronco em `lean`: a mesma conta do desenho (`npc_grips.gd`).
+static func _at(kind: String, p: Vector3, arm: float, lean: float, hip_y: float, s: float, tight: bool) -> Vector3:
+	var at := Grips.place(kind, arm, s, Pose.SHOULDER_Y, tight) * p
+	if Grips.stands(kind):
+		return at
+	var hip := Vector3(0, hip_y, 0)
+	return Basis(Vector3.UP, Grips.twist(kind, s, tight)) * (Basis(Vector3.RIGHT, lean + Grips.bend(kind, arm)) * (at - hip)) + hip
 
 
-static func _lowest(points: PackedVector3Array, arm: float, lean: float, drop: float) -> float:
+static func _lowest(kind: String, points: PackedVector3Array, arm: float, lean: float, drop: float, hip_y: float) -> float:
 	var low := INF
 	for p in points:
-		low = minf(low, _at(p, arm, lean).y - drop)
+		low = minf(low, minf(_at(kind, p, arm, lean, hip_y, -1.0, false).y, _at(kind, p, arm, lean, hip_y, -1.0, true).y) - (0.0 if Grips.stands(kind) else drop))
 	return low
 
 
-static func _swept(points: PackedVector3Array, from: float, to: float, lean: float) -> Rect2:
+static func _swept(kind: String, points: PackedVector3Array, from: float, to: float, lean: float, hip_y: float, tight := false) -> Rect2:
 	var lo := Vector2(INF, 0.0) # desde o corpo: a cerca fina entre ele e a ponta também conta
 	var hi := Vector2(-INF, 0.0)
 	for k in 17:
 		var s := k / 8.0 - 1.0
 		for p in points:
-			var at := _at(p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean)
-			lo = lo.min(Vector2(at.x + SHOULDER_X.x, at.z))
-			hi = hi.max(Vector2(at.x + SHOULDER_X.y, at.z))
+			var at := _at(kind, p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean, hip_y, -1.0, tight)
+			lo = lo.min(Vector2(minf(at.x, -at.x), at.z)) # dos dois lados: destro ou canhoto
+			hi = hi.max(Vector2(maxf(at.x, -at.x), at.z))
 	return Rect2(lo, hi - lo)
 
 
@@ -119,11 +121,9 @@ func obstacles(cell: Vector2i) -> Array[Rect2]:
 	for dy: int in [-1, 0, 1]:
 		for dx: int in [-1, 0, 1]:
 			var at := cell + Vector2i(dx, dy)
-			var mask := int(fences.get(at, 0))
 			var here := int(walls.get(at, -1))
+			add_fences(out, at, fences, gates)
 			for i in 4:
-				if mask & (1 << i):
-					out.append(_edge(at, DIRS[i], FENCE_AT, FENCE_HALF))
 				var once: bool = i % 2 == 0 or (i == 1 and dx == -1) or (i == 3 and dy == -1) # a aresta é de duas células: uma vez só
 				if once and int(walls.get(at + DIRS[i], -1)) != here:
 					out.append(_edge(at, DIRS[i], 0.5, WALL_HALF))
@@ -132,6 +132,17 @@ func obstacles(cell: Vector2i) -> Array[Rect2]:
 		for post: Vector2 in posts.around(Vector2(cell) + Vector2(0.5, 0.5), 1.5):
 			out.append(Rect2(post - half, half * 2.0))
 	return out
+
+
+## A cerca e o portão da célula `at`, na planta.
+static func add_fences(out: Array[Rect2], at: Vector2i, fence_bits: Dictionary, gate_rects: Dictionary) -> void:
+	var mask := int(fence_bits.get(at, 0))
+	if mask != 0:
+		for i in 4:
+			if mask & (1 << i):
+				out.append(_edge(at, DIRS[i], FENCE_AT, FENCE_HALF))
+	if gate_rects.has(at):
+		out.append_array(gate_rects[at])
 
 
 static func _edge(cell: Vector2i, dir: Vector2i, at: float, half: float) -> Rect2:
@@ -163,6 +174,13 @@ static func hits(part: Rect2, spot: Vector2, yaw: float, scale: float, rects: Ar
 
 static func fits(tool: Rect2, spot: Vector2, yaw: float, scale: float, rects: Array[Rect2]) -> bool:
 	return not hits(tool, spot, yaw, scale, rects) and not hits(BODY, spot, yaw, scale, rects)
+
+
+## #678: o golpe que cabe com o corpo parado em `spot` e virado para `yaw` (na peça do ofício e no corpo do jogador o rumo já está dado).
+static func arc_at(swing: Dictionary, spot: Vector2, yaw: float, scale: float, rects: Array[Rect2]) -> int:
+	if rects.is_empty() or not hits(swing.full, spot, yaw, scale, rects):
+		return FULL
+	return HANDS if hits(swing.brief, spot, yaw, scale, rects) else BRIEF
 
 
 ## Onde e para onde trabalhar: {spot, yaw, arc}. Prefere o lugar `home` e o rumo `prefer`; depois vira, depois dá um passo (`steps`: os

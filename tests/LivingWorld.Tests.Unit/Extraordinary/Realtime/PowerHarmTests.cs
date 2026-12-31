@@ -199,8 +199,9 @@ public class PowerHarmTests
         Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan", PossessionMode.Common).IsSuccess);
         Place(a.World, a.Hero, at);
         a.Fast(0);
-        string hash = a.Hash();
         var there = PlayerGround.PoseOf(a.World, a.Other);
+        a.ClearOutdoors(there, 9); // só o alvo pesa: a gente da lavoura ali perto também contaria
+        string hash = a.Hash();
         var used = ground switch
         {
             true => a.Service.UsePower(a.World, "alan", power, null, there.X, there.Y),
@@ -225,6 +226,7 @@ public class PowerHarmTests
             && h.Members.Contains(a.Hero.Id) == own && world.FindNpc(h.Head) is { IsAlive: true });
         var house = world.FindBuilding(home.Dwelling!.Value)!;
         foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.CurrentLocation == house.Position)) Place(world, npc, new CellCoord(1, 1));
+        a.ClearOutdoors(PlayerGround.DoorOf(house)!.Value.Doorstep, 9); // a lavoura encosta na frente da casa: quem trabalha nela seria ferido, e o caso seria outro
         return (a, house, world.FindNpc(new NpcId(RepairWorks.OwnerOf(world, house).Owner))!);
     }
 

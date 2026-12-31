@@ -49,6 +49,8 @@ func recalling() -> bool:
 
 ## A lição da tecla: "" = a tecla não faz nada; "other" = faz algo que a faixa não ensina.
 static func lesson_of(keycode: int) -> String:
+	if keycode == KEY_NONE: # #1361: ação sem tecla
+		return "other"
 	if PlayPrefs.step_keys().has(keycode):
 		return "move"
 	if FIXED.has(keycode):

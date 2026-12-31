@@ -37,7 +37,7 @@ public sealed record BusyView(string Action, long UntilMs, long TotalMs, long Re
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? PartnerPose { get; init; }
 }
 
-/// <summary>#241/#243: tarefas que ocupam o corpo conduzido (hoje, cortar lenha na mata). O padrão de toda ação que rende item: a unidade
+/// <summary>#241/#243: tarefas que ocupam o corpo conduzido (hoje, cortar madeira e catar lenha na mata). O padrão de toda ação que rende item: a unidade
 /// <c>k</c> sai da fonte (a árvore, que é estado do mundo e finita: <see cref="PlayerNature.Take"/>) e vai para as mãos em
 /// <c>início + k × ritmo</c> (o ritmo por unidade dos NPCs da obra); parar a qualquer hora deixa o que já saiu, sem entrega adiantada e
 /// sem devolução; a árvore que se esgota acaba a tarefa. O motor decide a duração e quando o corpo volta a andar.</summary>
@@ -58,9 +58,10 @@ public static class PlayerTasks
         if (task.Action == LivingWorld.Simulation.Objects.Visits.Action && LivingWorld.Simulation.Objects.Visits.ViewOf(world, task) is { } visit)
             return view with { Use = task.Use, Label = visit.Label, Phase = visit.Phase, With = task.Partner }; // #272
         if (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } body) return view with { Use = task.Action, Label = body.Label, Phase = "do", Pose = body.Pose, With = body.With }; // #320: caído ou acudindo
+        if (LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) is { } fire) return view with { Use = task.Use, Label = fire.Label, Phase = "do", Pose = fire.Pose }; // #210
         if (LivingWorld.Simulation.Objects.HomeHaulTrip.ViewOf(world, task) is { } haul) return view with { Use = task.Action, Label = haul.Label, Phase = "walk", SlotFx = haul.Fx, SlotFy = haul.Fy }; // #422: buscando o móvel na loja
         if (PlayerGo.View(task) is { } go) return view with { Use = PlayerGo.Action, Label = go.Label, Phase = "walk", SlotFx = go.Fx, SlotFy = go.Fy }; // #267
-        return task is { Action: Gather, PerUnitMs: > 0 }
+        return task is { Action: Gather or PlayerFirewood.Verb, PerUnitMs: > 0 }
             ? view with { Units = task.Units, Done = Math.Min(task.Units, (now - task.StartedAtMs) / task.PerUnitMs), ResourceId = task.ResourceId }
             : view;
     }
@@ -93,11 +94,11 @@ public static class PlayerTasks
 
     /// <summary>Começa o corte: o corpo fica ocupado as <paramref name="units"/> unidades no ritmo <paramref name="perUnitMs"/>, e a
     /// primeira sai ao fim da primeira unidade de tempo (nada entregue de antemão).</summary>
-    internal static void BeginGather(WorldState world, TickContext ctx, Npc npc, ResourceType resource, CellCoord tree, long units, long perUnitMs)
+    internal static void BeginGather(WorldState world, TickContext ctx, Npc npc, ResourceType resource, CellCoord tree, long units, long perUnitMs, string action = Gather)
     {
         long now = world.CurrentDate.TotalMilliseconds, start = Math.Max(now, npc.StepReadyAtMs), until = start + units * perUnitMs; // #604: o passo em curso acaba antes do 1º golpe
         npc.Step(until, 0, now);
-        npc.SetBodyTask(new BodyTask(Gather, start, until)
+        npc.SetBodyTask(new BodyTask(action, start, until)
         { ResourceId = resource.Id, Units = units, PerUnitMs = perUnitMs, CellX = tree.X, CellY = tree.Y });
         ScheduleNext(ctx, npc, start + perUnitMs, start);
     }
@@ -109,7 +110,7 @@ public static class PlayerTasks
     /// (outro a cortou) ou mãos que não comportam mais acabam a tarefa aí; a última unidade a encerra e libera o corpo.</summary>
     internal static void Settle(WorldState world, TickContext ctx, Npc npc, long startedAtMs)
     {
-        if (npc.BodyTask is not { Action: Gather } task || task.StartedAtMs != startedAtMs || task.PerUnitMs <= 0) return; // evento velho: a ação foi interrompida
+        if (npc.BodyTask is not { Action: Gather or PlayerFirewood.Verb } task || task.StartedAtMs != startedAtMs || task.PerUnitMs <= 0) return; // evento velho: a ação foi interrompida
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.ControllerId is null)
         {
@@ -123,13 +124,15 @@ public static class PlayerTasks
         bool ended = false;
         for (; done < due && !ended; done++)
         {
-            if (PlayerNature.Take(world, tree, now, 1) < 1) { ended = true; break; } // a árvore acabou
+            bool firewood = task.Action == PlayerFirewood.Verb;
+            if ((firewood ? PlayerFirewood.Take(world, npc) : PlayerNature.Take(world, tree, now, 1)) < 1) { ended = true; break; } // a árvore (ou a mata) acabou
             if (!LivingWorld.Simulation.Invention.Hands.Add(world, npc, resource, 1, WorkHaul.CapacityUnits(world, npc, resource)).IsSuccess)
             {
-                PlayerNature.Give(world, tree, now, 1); // não coube nas mãos: a madeira volta para a árvore
+                if (firewood) PlayerFirewood.Give(world, npc); else PlayerNature.Give(world, tree, now, 1); // não coube nas mãos: a madeira volta para a árvore
                 ended = true;
                 break;
             }
+            if (firewood) PlayerFirewood.Tire(world, npc);
             world.RecordResourceProduced(resource, 1);
         }
         if (ended || done >= task.Units)
@@ -165,7 +168,7 @@ public static class PlayerTasks
             PlayerGo.Stop(world, npc);
             return Result<BusyView>.Ok(busy);
         }
-        if (task.Action == Gather) Settle(world, ctx, npc, task.StartedAtMs); // o que já devia ter saído entre dois ticks sai agora
+        if (task.Action is Gather or PlayerFirewood.Verb) Settle(world, ctx, npc, task.StartedAtMs); // o que já devia ter saído entre dois ticks sai agora
         npc.Step(now, 0, now);
         npc.SetBodyTask(null);
         return Result<BusyView>.Ok(busy);

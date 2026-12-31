@@ -7,6 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -16,7 +17,7 @@
           "Effects": ["attribute.strength:2.5", "attribute.reaction-speed:2", "movement.sprint:9", "combat.resist:impact:30"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "Energy": {"Max": 60, "Regen": ["base:240", "rest:120", "food:60"], "ChargePerSecond": 2, "MasteryScale": 1.5},
+          "Energy": {"Max": 60, "Regen": ["base:1800", "rest:900", "food:300"], "MasteryScale": 1.5},
           "Forms": [
             {
               "Id": "traje-de-telhado",
@@ -110,7 +111,7 @@
           "Reliability": "Guaranteed",
           "Manifestations": ["pele que borbulha"],
           "Cast": {"EffectId": "soro-cospe", "WindupMs": 350, "DurationMs": 600, "CooldownMs": 1600},
-          "Energy": {"Max": 70, "Regen": ["base:50", "food:60"], "ChargePerSecond": 2, "MasteryPerUse": 1},
+          "Energy": {"Max": 70, "Regen": ["base:600", "food:600"], "MasteryPerUse": 1},
           "Forms": [
             {
               "Id": "pele-de-soro",

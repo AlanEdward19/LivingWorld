@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -13,7 +12,6 @@ using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
-using LivingWorld.Tests.Shared.Baselines;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -417,48 +415,23 @@ public class GossipTests
 
     // ---------------- regra desligada ----------------
 
-    private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
-
-    /// <summary>90 dias da vila padrão com história e a conversa desligada. O bloco sai da regra antes do hash: na vila de antes ele não existia. O lugar
-    /// da oficina (#195), o poço (#194), a cozinha da carestia (#191) e a corte (#165) também vieram depois, e ficam desligados.</summary>
-    private static Dictionary<int, string> WithoutGossip() => new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
-    {
-        var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create((ulong)seed, historyRules: HistoryRules.Default, crimeRules: CrimeRules.Default with { Court = null, Journey = null, Aftermath = null, RansomTalks = null, Danger = null },
-            needsRules: needs with
-            {
-                Psyche = needs.Psyche with { Gossip = GossipRules.Disabled },
-                DyingInSight = LivingWorld.Domain.Behavior.DyingInSightRules.Legacy, // #1214: na vila de antes todos fugiam do doente
-                Provisioning = needs.Provisioning with { DependentHungerSendsShopper = false }, // #1215: e só a fome da criança mandava comprar
-            },
-            diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
-            populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
-            familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null }, // #151: nem o cuidado de gestante e idoso
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
-            dearthRules: new LivingWorld.Domain.Economy.DearthRules());
-        clock.Run(world, 90 * Day);
-        world.NeedsRules = world.NeedsRules with
-        {
-            Psyche = world.NeedsRules.Psyche with { Gossip = null },
-            DyingInSight = null,
-            Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
-        };
-        return WorldSnapshot.CanonicalHash(world);
-    });
-
-    /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados saíram do código da <c>main</c> que ainda não tinha a conversa, com a mesma
-    /// semente, 90 dias e história, e não deste.</summary>
+    /// <summary>Desligada, a vila é a de antes da #144.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
-        BaselineFixture.AssertMatches(BaselinesDir, "world-without-gossip", WithoutGossip());
+        WorldWithout.MatchesBefore("gossip");
 
-    /// <summary>Regrava só com <c>LW_RECORD_WITHOUT_GOSSIP=1</c>, à mão e fora de <c>scripts/refresh-world-hashes.sh</c>: regravado junto com os outros, o teste
-    /// de cima se compararia com ele mesmo. Quem mudar o mundo confere antes que a mudança também vale com a conversa desligada.</summary>
-    [Fact]
-    public void Record_world_without_gossip_when_explicitly_requested()
+    /// <summary>Esta base não se regrava, e as outras só pelo nome da regra.</summary>
+    [Theory]
+    [InlineData("gossip")]
+    [InlineData("1")]
+    public void The_world_without_gossip_is_never_recorded_again(string asked)
     {
-        if (Environment.GetEnvironmentVariable("LW_RECORD_WITHOUT_GOSSIP") == "1") BaselineFixture.Record(BaselinesDir, "world-without-gossip", WithoutGossip());
+        Assert.Throws<InvalidOperationException>(() => WorldWithout.ShouldRecord("gossip", asked));
+        Assert.Throws<InvalidOperationException>(() => WorldWithout.ShouldRecord("biases", asked));
+        Assert.False(WorldWithout.ShouldRecord("gossip", "biases"));
+        Assert.True(WorldWithout.ShouldRecord("biases", "biases"));
+        Assert.False(WorldWithout.ShouldRecord("biases", null));
     }
 
     // ---------------- mundo salvo antes ----------------
@@ -470,5 +443,5 @@ public class GossipTests
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = GossipRules.Default } };
             npc.SetPsyche(npc.Psyche! with { Heard = [new HeardFact(1, WorldEventKind.Homicide, KnowledgeKind.Danger, 3, 4, 1, 80, 1, 2, 1, Far)] });
             world.DeathNewsBook().Entries.Add(new UnheardDeath { Dead = 9 });
-        }, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard");
+        }, p => p, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard");
 }

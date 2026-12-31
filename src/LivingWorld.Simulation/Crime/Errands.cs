@@ -21,11 +21,12 @@ internal static class Errands
     /// <summary>Quantas horas seguidas quem não pode sair agora adia antes de desistir.</summary>
     public const int MaxDelays = 6;
 
-    /// <summary>Está numa ida (a rotina o deixa em paz). A ida de quem foi assumido por um jogador ou preso acaba aqui.</summary>
+    /// <summary>Está numa ida (a rotina o deixa em paz). A ida de quem foi assumido por um jogador, preso, agarrado ou tirado do caminho (caiu, desmaiou,
+    /// foi lançado) acaba aqui: nada mais leva o corpo ao destino.</summary>
     public static bool Holds(WorldState world, Npc npc)
     {
         if (world.Crime?.ErrandOf(npc.Id.Value) is not { } errand) return false;
-        if (npc.ControllerId is null && !world.Crime.Holds(npc.Id.Value)) return true;
+        if (npc.ControllerId is null && npc.BodyTask is null && !Seizure.Holds(world, npc) && (errand.There || npc.CurrentAction == ActionType.Travel)) return true;
         world.Crime.EndErrand(errand);
         return false;
     }
@@ -33,9 +34,11 @@ internal static class Errands
     /// <summary>Pode sair agora: ninguém conduz o corpo, não está preso, em visita, buscando um móvel, no turno fora do mapa, em viagem nem noutra ida; e o corpo
     /// deixa: não está de cama nem fica em casa hoje (o idoso dependente, a parida no resguardo, quem está no dia de cuidar).</summary>
     public static bool Free(WorldState world, Npc npc) =>
-        npc.IsAlive && npc.ControllerId is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Travel
-        && world.Crime is { } ledger && !ledger.Holds(npc.Id.Value) && ledger.ErrandOf(npc.Id.Value) is null
+        npc.IsAlive && npc.ControllerId is null && npc.BodyTask is null && npc.CurrentAction != ActionType.Travel && npc.CarriedBy is null
+        && world.Crime is { } ledger && !Seizure.Holds(world, npc) && ledger.ErrandOf(npc.Id.Value) is null
         && !LivingWorld.Simulation.Objects.Visits.Holds(world, npc) && !LivingWorld.Simulation.Objects.HomeHaulTrip.Holds(world, npc)
+        && LivingWorld.Simulation.Cities.Visits.CityVisits.Of(world, npc.Id.Value) is null && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)
+        && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
         && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours)
         && !(world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc));
 
@@ -46,6 +49,8 @@ internal static class Errands
     public static void Walk(WorldState world, TickContext ctx, Npc npc, Errand errand, CellCoord to)
     {
         long now = ctx.CurrentMs;
+        long stay = errand.Kind == ErrandKind.Search ? (errand.BudgetEndMs - now) / WorldMillis.PerHour : 0;
+        LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, Math.Max(0, stay), ctx.CurrentTick); // #201: a pequena que ficaria só
         errand.DepartMs = now;
         errand.UntilMs = now + WalkMs(world, npc, to);
         (errand.ToX, errand.ToY, errand.There) = (to.X, to.Y, false);
@@ -82,7 +87,12 @@ internal static class Errands
         if (world.Crime?.ErrandOf(npc.Id.Value) is not { } errand
             || errand.DepartMs != long.Parse(departed, CultureInfo.InvariantCulture)) return; // ida que já acabou ou foi trocada
         if (!npc.IsAlive || !Holds(world, npc)) { world.Crime.EndErrand(errand); return; }
-        if (!errand.There) npc.MoveTo(new CellCoord(errand.ToX, errand.ToY), ctx.CurrentTick);
+        if (!errand.There)
+        {
+            var left = npc.CurrentLocation;
+            npc.MoveTo(new CellCoord(errand.ToX, errand.ToY), ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201: a que vai no colo
+        }
         switch (errand.Kind)
         {
             case ErrandKind.Theft: TheftTrip.Arrive(world, ctx, npc, errand, rng); return;

@@ -137,6 +137,21 @@ internal static class MineSpoil
         return Math.Min(radius, shaft.SpoilCells * WorldScale.CellMeters);
     }
 
+    /// <summary>O chão que <see cref="Blocks"/> tranca hoje, num número: muda só quando uma célula passa a ser do poço ou do monte.</summary>
+    internal static long ShapeOf(WorldState world)
+    {
+        long shape = 17;
+        foreach (var mine in world.Mines?.Mines ?? [])
+            foreach (var cut in mine.Cuts)
+            {
+                if (!cut.Shaft) continue;
+                double radius = RadiusM(cut), reach = radius / WorldScale.CellMeters + 0.5;
+                shape = unchecked((((shape * 31 + cut.X) * 31 + cut.Y) * 31 + cut.SpoilX) * 31 + cut.SpoilY);
+                shape = unchecked(shape * 31 + (radius <= 0 ? 0 : (long)Math.Ceiling(reach * reach))); // a distância ao quadrado entre células é inteira
+            }
+        return shape;
+    }
+
     /// <summary>Hoje a célula está tomada pelo poço ou pelo monte (o do tamanho de agora): não se pisa.</summary>
     internal static bool Blocks(WorldState world, CellCoord cell)
     {

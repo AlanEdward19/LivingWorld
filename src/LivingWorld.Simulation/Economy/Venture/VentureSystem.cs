@@ -39,7 +39,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
             foreach (int type in rules.LocationTypeIds.Distinct().OrderBy(t => t))
             {
-                if (VentureTrade.Of(world, skillsRules, type) is not { } trade) continue;
+                if (VentureTrade.Of(world, world.SkillsFor(skillsRules), type) is not { } trade) continue;
                 var plan = VenturePlan.For(world, rules, trade, city.Id);
                 if (plan.Margin <= 0) continue;
 
@@ -71,19 +71,26 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
     {
         bool needsWork = npc.Employer is not { } employer || world.FindWorkplace(employer) is not { } job
             || job.PayrollFailed || job.LocationType.Id != trade.LocationTypeId;
-        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc.City) ? 2 : 1));
+        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc) ? 2 : 1));
         var p = npc.Personality;
-        return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0);
+        return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0)
+            * LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, npc) * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc) // #163: abrir é arriscar hoje pelo lucro de depois
+            * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Workshop); // #148
     }
 
+    /// <summary>O motor pode abrir negócio e trocar o trabalho desta pessoa: não a conduzida (#923, é de quem conduz), nem o preso (#165), nem quem
+    /// depende de cuidado (#151).</summary>
+    internal static bool DecidesForSelf(WorldState world, Npc npc) =>
+        npc.ControllerId is null && !world.IsHeld(npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id);
+
     /// <summary>Adultos vivos com a idade de mestre, em ordem de id (a ordem decide quem abre primeiro no mês).</summary>
-    private static List<Npc> Grown(WorldState world)
+    internal static List<Npc> Grown(WorldState world)
     {
         int minAge = world.EconomyRules.Venture!.MinAgeYears;
         var grown = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.ControllerId is not null) continue; // #923: abrir negócio com o próprio dinheiro é de quem conduz
+            if (!DecidesForSelf(world, npc)) continue;
             int age = npc.AgeYears(world.CurrentDate);
             if (age >= minAge && world.LifeStageRules.LifeStageOf(age) == LifeStage.Adult) grown.Add(npc);
         }

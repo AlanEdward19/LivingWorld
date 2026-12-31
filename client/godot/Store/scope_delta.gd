@@ -22,6 +22,8 @@ static func apply_observable(store, delta: Dictionary) -> void:
 		store.burst.tell(store, &"building_states_changed", states)
 	if Parse.apply_bag(store.crops, _list(delta, "cropUpserts"), _list(delta, "cropRemoved"), Parse.crop):
 		store.burst.tell(store, &"crops_changed")
+	if Parse.apply_bag(store.fires, _list(delta, "fireUpserts"), _list(delta, "fireRemoved"), Parse.fire): # #210
+		store.burst.tell(store, &"fires_changed")
 	var fauna_touched := Parse.apply_bag(store.animals, _list(delta, "animalUpserts"), _list(delta, "animalRemoved"), Parse.animal)
 	for raw in _list(delta, "faunaGroupUpserts"):
 		var group := Parse.fauna_group(raw)
@@ -41,6 +43,25 @@ static func apply_observable(store, delta: Dictionary) -> void:
 		store.burst.tell(store, &"climate_changed")
 	elif store.climate.get("weather") is Dictionary and Parse.at_hour(store.climate.weather, WorldTime.hours_of(delta, "atMs", -1)):
 		store.burst.tell(store, &"climate_changed") # AD-189: a hora nova da curva do dia (o servidor não reenvia o clima por isso)
+
+
+## #1188: o corpo de quem morreu {at (células), way (o rumo da queda), died_ms, building (-1 = na rua), look, obs}.
+static func lying(store, raw: Dictionary) -> Dictionary:
+	return {"id": int(raw.id), "at": Vector2(float(raw.x), float(raw.y)), "way": Vector2(float(raw.get("wayX", 0.0)), float(raw.get("wayY", 0.0))),
+		"died_ms": float(raw.get("diedAtMs", 0.0)), "building": int(raw.buildingId) if raw.get("buildingId") != null else -1,
+		"look": store.look_of(raw.appearance) if raw.get("appearance") is Dictionary else {}, "obs": Parse.observable(raw.get("observable"))}
+
+
+static func apply_lying(store, delta: Dictionary) -> void:
+	var upserts := _list(delta, "lyingUpserts")
+	var removed := _list(delta, "lyingRemoved")
+	if upserts.is_empty() and removed.is_empty():
+		return
+	for raw in upserts:
+		store.lying[int(raw.id)] = lying(store, raw)
+	for id in removed:
+		store.lying.erase(int(_id(id)))
+	store.burst.tell(store, &"lying_changed")
 
 
 ## Ruas por delta: troca/apaga as células e guarda onde a última obra acabou (lugar do evento `StreetWorkDone`).

@@ -39,7 +39,9 @@ const CameraRig := preload("res://Scenes/camera_rig.gd")
 const Underground := preload("res://Scenes/underground.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
+const FireSound := preload("res://Scenes/fire_sound.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
+const IncursionSky := preload("res://Scenes/incursion_sky.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
@@ -248,7 +250,10 @@ static func _top_bar(app, ui: Control) -> void:
 	backing.content_margin_top = 2
 	backing.content_margin_bottom = 3
 	notices.resized.connect(func(): for notice: Label in notices.get_children(): notice.queue_redraw())
-	for notice: Label in [app.pause_label, app.spectator_banner, app.banner]:
+	app.clash_banner = Label.new() # #695
+	app.clash_banner.visible = false
+	app.clash_banner.add_theme_color_override("font_color", Color("ff9d7a"))
+	for notice: Label in [app.pause_label, app.spectator_banner, app.clash_banner, app.banner]:
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -290,6 +295,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	inspector.enter_requested.connect(func(id: int): app.enter_building(id))
 	inspector.trades_requested.connect(func(id: int): app.open_trades(id))
 	inspector.focus_requested.connect(app.focus_point)
+	inspector.powers_requested.connect(func(id: int, who: String, take: bool): app.open_powers(id, who, take))
 	side.add_child(inspector)
 	app.inspector = inspector
 	var npc_panel = inspector.npc_panel
@@ -327,6 +333,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.labels = app.labels
 	app.player_hud.player_id = app.player_id if app.player_id != "" else PlayerProfile.load_or_create()
 	app.player_hud.session_enabled = true
+	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
+	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
@@ -360,6 +368,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.released.connect(func(): app.player_released())
 	app.player_hud.return_requested.connect(func(id: int): app.incarnate(id)) # #63: "Voltar como Ana" (o personagem próprio volta onde estava)
 	app.player_hud.switched.connect(app._on_player_switched)
+	app.player_hud.passage_wanted.connect(func(means: Dictionary): app.multiverse.open_means(means)) # #1167
 	app.player_hud.body_away.connect(app._on_player_away) # #263: o corpo no turno de trabalho some do mapa
 	app.player_hud.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	app.player_hud.offset_left = 310
@@ -382,7 +391,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
 		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
 		app.conversation.attach(id, name if name != "" else app.registry.person_name(id), session)) # #631: o T não passa pela lista de ofertas: o nome vem de quem é
-	app.player_hud.input_blocked = func() -> bool: return app.modal.active or app.multiverse.passage != null # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
+	app.player_hud.input_blocked = func() -> bool: return app.modal.active or (app.multiverse != null and app.multiverse.holds_body()) # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
+	app.player_hud.crossing = func() -> bool: return app.multiverse != null and app.multiverse.holds_body()
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
 	app.player_hud.carried.connect(app._on_body_carried) # #956
@@ -423,7 +433,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.home_freight.active = func() -> bool: return app.player_hud != null and app.player_hud.is_active
 	app.home_freight.actor_of = func() -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active else null
 	app.home_freight.catalog_of = func() -> Array: return app.store.interior.get("objects", {}).get("catalog", []) if app.store.interior.get("objects") is Dictionary else []
-	app.home_freight.set_driver_of(func() -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active else null)
+	app.home_freight.set_driver_of(func(id: int) -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active and (id <= 0 or id == app.player_hud.npc_id) else app._actor_by_id(id))
+	app.home_freight.in_street = func(home: int) -> bool: return app.store.cars.has(home)
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo
@@ -749,6 +760,8 @@ static func _popups(app) -> void:
 	app.popup_hold.api = app.api
 	app.popup_hold.bind(app.modal)
 	app.add_child(app.popup_hold)
+	if bool(app.arrival.get("landed", false)):
+		app.popup_hold.set_reason("arrival", true) # #1167: a tontura de quem chegou espera o lugar aparecer
 
 
 ## Por cima de tudo: dicas dos primeiros passos, ajuda, menu de pausa e a cortina que abre suave ao entrar no mundo.
@@ -764,6 +777,7 @@ static func _overlays(app, ui: Control) -> void:
 	app.pause_menu.help_pressed.connect(func(): app.first_steps.open_help())
 	ui.add_child(app.pause_menu)
 	app.multiverse = MultiverseGate.new(app) # #695
+	app.incursion_sky.told.connect(app.multiverse.hear_sky) # o céu vem antes (`build_scene`)
 	_popups(app)
 	app.curtain = ColorRect.new()
 	app.curtain.color = Color("0d1420")
@@ -808,12 +822,14 @@ static func build_scene(app) -> void:
 	app.world_view.add_child(app.home_freight)
 	app.rig = CameraRig.new()
 	app.rig.city_at = func(point: Vector3) -> String: return app.world_view.city_at(point)
+	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
+	app.rig.pace_wheel = func(clicks: int) -> bool: return app.player_hud != null and app.player_hud.hold_pace(clicks) # #1361
 	app.rig.scope_requested.connect(func(kind: String, ref_id: String): app.enter_scope(kind, ref_id))
 	app.add_child(app.rig)
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
-		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
+		app.warm = Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings, app.loading.set_notice if app.loading != null else Callable()) # #536/#561: compila atrás da tela de entrada, não na cidade
 	app.underground = Underground.new() # #308: o corte do chão e a gruta por dentro
 	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()
@@ -826,8 +842,7 @@ static func build_scene(app) -> void:
 	app._environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	app._environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	app._environment.tonemap_exposure = 0.9
-	app._environment.ssao_enabled = true
-	app._environment.ssao_intensity = 1.6
+	app._environment.ssao_enabled = true # os números são do nível das Opções (`render/sky_light.gd`)
 	app._environment.glow_enabled = true # #306: só o que emite acima de 1 (cúpula acesa, janela à noite, poste) ganha halo; o resto fica igual
 	app._environment.glow_intensity = 0.6
 	app._environment.glow_bloom = 0.0
@@ -844,15 +859,27 @@ static func build_scene(app) -> void:
 	app.ambience = Ambience.new()
 	app.ambience.catalog = app.catalog
 	app.add_child(app.ambience)
+	app.fire_sound = FireSound.new() # #869
+	app.fire_sound.store = app.store
+	app.fire_sound.muted = func() -> bool: return app.ambience.muted
+	app.fire_sound.ear = func() -> Dictionary: return app.Soundscape.ear(app)
+	app.add_child(app.fire_sound)
+	if app.store != null:
+		app.store.fires_changed.connect(app.fire_sound.rebuild)
 	app.day_cycle = DayCycle.new()
 	app.add_child(app.day_cycle)
 	app.day_cycle.lamp_glow = app.world_view.buildings.glow
 	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
 	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
+	app.day_cycle.shade = app.sky_life.shade # #1091: a sombra das nuvens pela mesma luz
+	app.world_view.terrain.land_drawn.connect(app.day_cycle.set_land)
 	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
 	app.sky_life.lightning.connect(app.day_cycle.set_flash)
 	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
+	app.incursion_sky = IncursionSky.new() # #912: outro universo no céu, quando houver
+	app.incursion_sky.setup(app)
+	app.add_child(app.incursion_sky)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
 

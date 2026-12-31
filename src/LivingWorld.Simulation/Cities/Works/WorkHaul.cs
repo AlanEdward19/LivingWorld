@@ -136,6 +136,7 @@ internal static class WorkHaul
             }
             else if (trip.Stage == 1 && npc.CurrentLocation == site)
             {
+                if (LivingWorld.Simulation.Invention.Hands.LeftAtHome(world, npc, resource.Id)) continue; // #1228: a carga ficou em casa, vem na próxima saída
                 var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                 work.Hauls.RemoveAt(i);
                 if (res != work.MaterialResource || units <= 0) continue;
@@ -346,7 +347,7 @@ internal static class WorkHaul
                     var tree = new CellCoord(site.X + dx, site.Y + dy);
                     if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
                     tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
+                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, tree)) return tree;
                 }
         tried = 0;
         // a célula mais perto do lote onde o mapa tem o material (a mata de verdade), alcançável a pé
@@ -358,7 +359,7 @@ internal static class WorkHaul
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
                     if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
+                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
                     if (tried >= 6) break;
                 }
         return EdgeWoods(world, city, site);
@@ -381,7 +382,7 @@ internal static class WorkHaul
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
             if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
-            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
+            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
         }
         return first ?? site;
     }
@@ -392,9 +393,10 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
-        var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
-        if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
-        LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
+        long units = LivingWorld.Simulation.Invention.Hands.TakeBack(world, npc, resource.Id); // #1228: a que ficou pousada em casa também
+        if (units <= 0) return;
+        home.Deposit(resource, units);
         world.RecordResourceProduced(resource, units); // AD-195: o que era da obra volta à despensa
     }
 

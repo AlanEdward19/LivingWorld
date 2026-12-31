@@ -63,4 +63,43 @@ public class SnapshotPlateauVerdictTests
         Assert.Empty(SnapshotPlateau.Verdict(measured, noisy));
         Assert.NotEmpty(SnapshotPlateau.Verdict(measured, quiet));
     }
+
+    /// <summary>A medida de agora também sai de um sorteio de 20 vilas: a folga soma o erro dela ao da gravação. Os números são os da seção Ground no
+    /// século (#150): 0,30% ± 0,08% contra −0,07% ± 0,10%. Crescimento de verdade, ou medida sem ruído, continua reprovando.</summary>
+    [Fact]
+    public void The_slack_counts_the_noise_of_the_measure_as_well_as_the_noise_of_the_record()
+    {
+        static SnapshotPlateau.Baseline Ground(double slope, double error) => new(new(30, 0, 0), new() { ["Ground"] = new(900, slope, error) });
+        var recorded = Ground(-0.00071, 0.00097);
+
+        Assert.Empty(SnapshotPlateau.Verdict(Ground(0.00299, 0.00084), recorded));
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.00299, 0), recorded));
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.0045, 0.00084), recorded));
+    }
+
+    /// <summary>A folga não cresce sem fim com o ruído de agora: a mesma subida de 1,2% ao ano reprova tanto com a medida no teto do erro como com uma dez vezes mais ruidosa.</summary>
+    [Theory]
+    [InlineData(SnapshotPlateau.LargestErrorNow)]
+    [InlineData(10 * SnapshotPlateau.LargestErrorNow)]
+    public void A_noisier_measure_does_not_buy_more_slack_than_the_ceiling(double error)
+    {
+        static SnapshotPlateau.Baseline Ground(double slope, double error) => new(new(30, 0, 0), new() { ["Ground"] = new(900, slope, error) });
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.012, error), Ground(0, 0.001)));
+        Assert.Empty(SnapshotPlateau.Verdict(Ground(0.009, error), Ground(0, 0.001)));
+    }
+
+    /// <summary>Mapa, clima e regras não acompanham a população: a vila que encolhe não faz a seção crescer, nem a vila menor a faz pesar mais.
+    /// O total que sobe reprova.</summary>
+    [Fact]
+    public void A_section_of_fixed_size_is_judged_by_its_whole_and_not_by_person()
+    {
+        var before = SnapshotPlateau.Summarize([Run(year => 200 + year, (_, _) => 40_000)]);
+        var shrinking = SnapshotPlateau.Summarize([Run(year => 200 - year, (_, _) => 40_100)]);
+        var heavier = SnapshotPlateau.Summarize([Run(year => 200 + year, (_, _) => 60_000)]);
+
+        Assert.Equal(40_000, before.Sections["Livro"].FixedBytes);
+        Assert.Empty(SnapshotPlateau.Verdict(shrinking, before));
+        Assert.StartsWith("Livro pesa mais", Assert.Single(SnapshotPlateau.Verdict(heavier, before)));
+        Assert.Null(SnapshotPlateau.Summarize([Run(year => 200 + year, (_, alive) => 50L * alive)]).Sections["Livro"].FixedBytes);
+    }
 }

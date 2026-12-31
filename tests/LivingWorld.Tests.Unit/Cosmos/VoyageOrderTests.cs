@@ -14,14 +14,14 @@ namespace LivingWorld.Tests.Unit.Cosmos;
 /// <summary>#1179: a viagem dentro de um mundo: quem chega cai, quem se perde não, e a ordem de quem administra muda a agenda do céu.</summary>
 public sealed class VoyageOrderTests
 {
-    private sealed class Log : IWorldEventSink
+    internal sealed class Log : IWorldEventSink
     {
         public List<WorldEvent> Events { get; } = [];
         public void Record(WorldEvent evt) => Events.Add(evt);
         public int Count(WorldEventKind kind) => Events.Count(e => e.Kind == kind);
     }
 
-    private sealed record Run(WorldState World, WorldClock Clock, Log Log)
+    internal sealed record Run(WorldState World, WorldClock Clock, Log Log)
     {
         public long Now => World.CurrentDate.TotalMilliseconds;
         public void Hours(int n) { for (int i = 0; i < n; i++) Clock.Tick(World); }
@@ -34,7 +34,7 @@ public sealed class VoyageOrderTests
     private static readonly CraftHazard Leak = new() { Id = "leak", Health = new(0.5, 0.5), DelayDays = new(2, 2) };
 
     /// <summary>O vizinho condenado de <see cref="StrangerTests"/>: a viagem leva dias. Devolve o mundo no meio dela.</summary>
-    private static (Run Run, Castaway Plain) Midway(CraftRules craft, double share = 0.5)
+    internal static (Run Run, Castaway Plain) Midway(CraftRules craft, double share = 0.5)
     {
         var plain = StrangerTests.Doomed();
         ulong seed = StrangerTests.SeedWithOne(plain);

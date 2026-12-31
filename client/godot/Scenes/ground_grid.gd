@@ -10,6 +10,8 @@ var floor_level := 0
 var building_id := -1
 var crowd_limit := 3
 var mask := PackedInt32Array()
+var over: Dictionary = {} ## #953: as células da casa que o corpo escala; {} = não escala (vale só a máscara, que é a do chão)
+var on_top := false ## de pé no telhado: as paredes de baixo não barram e a rua barra (dali se desce). Na parede, só se sai da casa
 
 
 static func from_body(body: Dictionary):
@@ -47,6 +49,9 @@ func can_step(from: Vector2i, to: Vector2i) -> bool:
 	var d := to - from
 	if absi(d.x) > 1 or absi(d.y) > 1:
 		return false
+	if not over.is_empty():
+		if on_top or over.has(from) or over.has(to):
+			return over.has(to) == on_top
 	var at := from - origin
 	if at.x < 0 or at.y < 0 or at.x >= size or at.y >= size:
 		return false

@@ -12,6 +12,8 @@ const QUARTER_FRAC := 0.022 ## acima disso, a cada 3; abaixo, a cada 4 (parado, 
 const FAR_FRAC := 0.035 ## vista de gente, multidão: abaixo disso a pessoa é a figura de longe (tronco e cabeça, juntada na malha da #527)
 const FAR_BACK := 1.3 ## histerese: volta a ter braços e pernas só acima de FAR_FRAC × isto (não pisca na borda)
 const MIN_FRAC := 0.008 ## menor que isto (~9 px) ninguém vê o gesto: não posa
+const SPRINT_MPS := 9.0 ## #1188: m/s de mundo acima dos quais ninguém corre a pé (o `FAST_MPS` de `speed_feel.gd`)
+const SPRINTERS := 6 ## quantos desses, os maiores na tela, posam em todo quadro (como o rastro inteiro, `speed_streaks.MOST`); saem do BUDGET
 const BUDGET := 24 ## poses de quem NÃO está perto por quadro (as de perto não entram na conta)
 const BODY_UNITS := 1.15 ## altura do boneco adulto (escala 1) em unidades, do pé ao topo da cabeça
 const MARGIN := 0.6 ## unidades a mais em volta do corpo no teste da tela: braço estendido e a câmera que gira no quadro
@@ -62,6 +64,40 @@ func screen_frac(at: Vector3, scale_y: float) -> float:
 	if absf(local.x) > maxf(depth, 0.0) * _tan_h + radius * _slack_h or absf(local.y) > maxf(depth, 0.0) * _tan_v + radius * _slack_v:
 		return 0.0
 	return height / (2.0 * maxf(depth, 0.05) * _tan_v)
+
+
+## #1188: o mesmo tamanho na tela, para a malha do corpo, também de quem está fora dela (`screen_frac` dá zero): em perspectiva, o que teria de
+## frente àquela distância, sem passar de `UNSEEN` (a malha cheia é de quem se vê); na isométrica, cai depressa com o quanto ela teria de abrir (no
+## zoom máximo a cidade inteira pedia a malha de perto).
+const UNSEEN := 0.43
+static func size_frac(camera: Camera3D, at: Vector3, scale_y: float, aspect: float) -> float:
+	var height := BODY_UNITS * maxf(scale_y, 0.1)
+	var local := camera.global_transform.affine_inverse() * (at + Vector3(0, height * 0.5, 0))
+	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		var size := maxf(camera.size, 0.01)
+		var open := maxf(size, 2.0 * maxf(absf(local.y) - height, (absf(local.x) - height) / maxf(aspect, 0.01)))
+		return height / size * pow(size / open, 6.0)
+	var tan_v := tan(deg_to_rad(clampf(camera.fov, 1.0, 179.0)) * 0.5)
+	var seen := -local.z > 0.0 and absf(local.x) < -local.z * tan_v * aspect + height and absf(local.y) < -local.z * tan_v + height
+	var frac := height / (2.0 * maxf(-local.z if seen else local.length(), 0.05) * tan_v)
+	return frac if seen else minf(frac, UNSEEN)
+
+
+const POSE_S := 0.008 ## #1188: perto da câmera, nenhuma pose dura menos que isto
+
+## #1188: de quantos em quantos quadros posa quem está perto, com o quadro de `beat` s: todo quadro até 125 FPS; acima disso as poses se
+## revezam, sempre mais de 60 por segundo. O corpo anda em todo quadro.
+static func skip_for(beat: float) -> int:
+	return clampi(ceili(POSE_S / maxf(beat, 0.0001)), 1, 8)
+
+
+const SPREAD_S := 0.0168 ## #1188: a fila de quem não está perto se divide pelos quadros que cabem num quadro de 60 FPS (até 6). Como entra gente o
+## tempo todo, a espera de cada um pode passar disso; o teste não deixa chegar a 0,1 s.
+
+## #1188: por quantos quadros se divide a fila de quem não está perto: todos de uma vez até 60 FPS; acima disso, aos poucos (as poses que caíam juntas
+## num quadro só eram os quadros mais lentos).
+static func spread_for(beat: float) -> int:
+	return clampi(floori(SPREAD_S / maxf(beat, 0.0001)), 1, 6)
 
 
 ## A cada quantos quadros a pose é refeita para quem ocupa `frac` da tela (1 = todo quadro). Parado, o dobro fora de perto.

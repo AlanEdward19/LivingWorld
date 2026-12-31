@@ -91,12 +91,13 @@ public static class NpcInspectionQuery
                 : null,
             Money: npc.Wallet.Amount,
             Carrying: LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands ? new NpcCarryDto(hands.ResourceId, hands.Quantity) : null,
-            CatalogNeeds: LivingWorld.Simulation.Objects.HomeLife.Readings(world, npc, nowMs) is { Count: > 0 } readings ? readings : null,
-            NeedHint: LivingWorld.Simulation.Objects.HomeLife.Hint(world, npc, nowMs),
+            CatalogNeeds: LivingWorld.Simulation.Objects.HomeLife.Readings(world, npc, nowMs) is { Count: > 0 } readings ? readings : LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Readings(world, npc, nowMs), // #147: o que falta por dentro
+            NeedHint: LivingWorld.Simulation.Objects.HomeLife.Hint(world, npc, nowMs) ?? LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Hint(world, npc, nowMs),
             NeedRates: world.ObjectCatalog?.Needs is not null ? LivingWorld.Simulation.Objects.HomeLife.Rates(world, npc) : null,
             SocialNote: LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, 5 * 60_000),
             SocialBusy: LivingWorld.Simulation.Objects.SocialInteractions.Active(npc),
             Custody: LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
+            RiteNote: LivingWorld.Simulation.Players.PlayerRite.NoteFor(world, npc), // #208
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, nowMs),
             Career: LivingWorld.Simulation.Careers.CareerViews.Of(world, npc),
             Home: LivingWorld.Simulation.Objects.HomeFreightViews.SheetOf(world, npc),
@@ -106,7 +107,8 @@ public static class NpcInspectionQuery
             Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),
             Clothesline: LivingWorld.Simulation.Objects.Wardrobe.Clothesline(world, npc, nowMs),
             Pack: NpcPackView.Of(world, npc),
-            TradeHistory: NpcTradeHistoryDto.Of(world, npc));
+            TradeHistory: NpcTradeHistoryDto.Of(world, npc),
+            Faith: LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, nowMs));
     }
 
     /// <summary>#321: a doença na ficha, do sintoma até a cura (na incubação a pessoa ainda não sabe); nula sem doença ou sem o perfil no dado.</summary>

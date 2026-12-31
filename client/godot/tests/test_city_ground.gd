@@ -62,7 +62,7 @@ func test_roads_layer_is_read_in_the_contract_shape_and_unknown_fields_are_toler
 	eq(Ground.roads({"isModeled": false, "payload": [road(1, 1, 1, 1)]}), {}, "camada não modelada: sem rua")
 	eq(Ground.roads(null), {}, "camada ausente: sem rua")
 	eq(Ground.lot(null), {}, "lote nulo")
-	eq(Ground.lot({"croft": null, "frontPath": [], "street": null}), {"croft": [], "front_path": [], "street": null, "access": "", "access_cells": [], "access_via": -1, "access_state": ""},
+	eq(Ground.lot({"croft": null, "frontPath": [], "street": null}), {"croft": [], "gates": [], "front_path": [], "street": null, "access": "", "access_cells": [], "access_via": -1, "access_state": ""},
 		"listas vazias (acesso ausente = servidor sem a rua de verdade)")
 
 
@@ -252,6 +252,25 @@ func test_building_labels_are_readable_up_close_and_hidden_from_afar() -> void:
 	check(labels.labels[4].visible, "de perto aparece")
 	labels.set_zoom(8.0, false)
 	check(not labels.labels[4].visible, "no mapa-múndi não")
+	app.queue_free()
+
+
+## #1361: a primeira parede ferida por quem corre refazia os nomes da cidade inteira no mesmo quadro.
+func test_the_names_that_did_not_change_are_not_made_again() -> void:
+	var app = await city_app(tree)
+	var view = app.world_view
+	var was: Dictionary = view.building_labels.labels.duplicate()
+	check(was.has(4), "a padaria tem nome")
+	view._relabel()
+	for id in was:
+		check(view.building_labels.labels.get(id) == was[id], "o nome do prédio %d é o mesmo nó" % id)
+	view.store.building_states[4] = {"function": "house", "location_type_name": "Forno"}
+	view._relabel()
+	eq(view.building_labels.labels[4].text, "Forno", "o que mudou muda, no mesmo rótulo")
+	check(view.building_labels.labels[4] == was[4], "sem outro nó")
+	view.store.buildings.erase(4)
+	view._relabel()
+	check(not view.building_labels.labels.has(4), "o prédio que sumiu perde o nome")
 	app.queue_free()
 
 

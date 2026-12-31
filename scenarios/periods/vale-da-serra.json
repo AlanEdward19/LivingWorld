@@ -1,4 +1,5 @@
 {
+  "Fire": { "Enabled": true },
   "Presentation": {
     "Name": "Vale da serra",
     "Era": "Aldeias agrícolas, antes da indústria",
@@ -92,6 +93,12 @@
       "Y": 90
     }
   ],
+  "Marriage": {
+    "Common": {
+      "UsualAgeWomen": 25,
+      "UsualAgeMen": 27
+    }
+  },
   "InitialPopulation": 60,
   "Culture": 1,
   "VillageX": 90,
@@ -334,7 +341,8 @@
     "EquipmentUnits": 40
   },
   "Credit": {
-    "Enabled": true
+    "Enabled": true,
+    "HiringPayrollMonths": 3
   },
   "CapacityByResourceLocation": {
     "1,1": 1000,
@@ -473,9 +481,10 @@
       }
     }
   ],
-  "Emergence": {
+  "Paving": {
     "Enabled": true
   },
+  "TownHistory": {},
   "CitiesEnabled": true,
   "CityLayout": {
     "Sizes": {

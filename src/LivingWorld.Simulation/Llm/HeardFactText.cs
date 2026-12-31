@@ -53,6 +53,9 @@ internal static class HeardFactText
         WorldEventKind.Evicted => "uma família despejada",
         WorldEventKind.Death or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.Exhaustion or WorldEventKind.MaternalDeath
             or WorldEventKind.PresumedDead => "uma morte",
+        WorldEventKind.SonicBoom => "um estrondo que fez tremer as janelas",
+        WorldEventKind.SnareSet => "alguém que armou o chão para derrubar outra pessoa",
+        WorldEventKind.RunnerSeen => "alguém que corre como ninguém corre",
         _ => null,
     };
 }

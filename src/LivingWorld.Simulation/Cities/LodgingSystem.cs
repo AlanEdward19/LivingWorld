@@ -94,6 +94,17 @@ public sealed class LodgingSystem : ISimulationSystem
         }
     }
 
+    /// <summary>#1187: a pensão que o jogador aceitou; o motivo, se já não dá.</summary>
+    internal static string? Lodge(WorldState world, Household household, long buildingId, long rent)
+    {
+        if (world.FindBuilding(new BuildingId(buildingId)) is not { Position: { } at } building || building.City != household.City) return "a pensão já não existe";
+        if (LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, buildingId)) return "a pensão está em chamas ou em ruína";
+        if (world.Households.Count(h => h.Dwelling == building.Id && !h.IsEmpty) >= DwellingCapacity.Of(world, building)) return "a pensão encheu";
+        if (world.FindNpc(household.Head) is not { IsAlive: true } head || head.Wallet.Amount < rent) return $"quem chefia a casa não tem as {rent} moedas do primeiro mês";
+        world.MoveHousehold(household, building.Id, DwellingCapacity.InteriorCellOf(building, at));
+        return null;
+    }
+
     private static void MoveInHomeless(
         WorldState world, TickContext ctx, IReadOnlyList<Building> lodgings, Dictionary<BuildingId, List<Household>> tenants,
         Func<Building, long> rentOf)
@@ -107,7 +118,7 @@ public sealed class LodgingSystem : ISimulationSystem
             long bestRent = long.MaxValue;
             foreach (var building in lodgings)
             {
-                if (building.City != household.City || building.Position is null) continue;
+                if (building.City != household.City || building.Position is null || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, building.Id.Value)) continue;
                 if (LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, building.Id)) continue; // #217
                 long rent = rentOf(building);
                 int occupied = tenants.TryGetValue(building.Id, out var residents) ? residents.Count : 0;
@@ -117,6 +128,11 @@ public sealed class LodgingSystem : ISimulationSystem
             }
 
             if (best is null) continue;
+            if (LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household)) // #1187: morar na pensão, e pagar por ela, é escolha do jogador
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskLodging(world, household, best, bestRent);
+                continue;
+            }
 
             world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
             if (!tenants.TryGetValue(best.Id, out var list))

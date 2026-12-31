@@ -55,6 +55,32 @@ internal static class Gossip
         }
     }
 
+    /// <summary>#1361: o fato que acaba de entrar na história, na versão de cada um que o viu de longe: quem reconheceu guarda o nome, quem só viu um rastro não.</summary>
+    /// <returns>O fato, se há um.</returns>
+    internal static long? LearnSight(WorldState world, WorldEventKind kind, IReadOnlyList<(Npc Who, long Named)> seen)
+    {
+        if (!On(world, out var rules) || world.Facts.Count == 0 || world.Facts[^1] is not { } fact || fact.Kind != kind) return null;
+        foreach (var (who, named) in seen)
+            if (who.IsAlive) Learn(world, who, VersionOf(fact, who.CurrentLocation) with { Who = named, Whom = Knowledge.Nobody }, rules);
+        return fact.Id.Value;
+    }
+
+    /// <summary>#1361: já lhe contaram, ou viu, algo deste tipo?</summary>
+    internal static bool HeardOf(Npc npc, WorldEventKind kind)
+    {
+        if (npc.Psyche?.Heard is not { } heard) return false;
+        for (int i = 0; i < heard.Count; i++) if (heard[i].What == kind) return true;
+        return false;
+    }
+
+    /// <summary>#1361: o nome do relato mais recente deste tipo que ele conhece, certo ou trocado no caminho; -1 = nenhum.</summary>
+    internal static long NameIn(Npc npc, WorldEventKind kind)
+    {
+        if (npc.Psyche?.Heard is not { } heard) return Knowledge.Nobody;
+        for (int i = heard.Count - 1; i >= 0; i--) if (heard[i].What == kind && heard[i].Who >= 0) return heard[i].Who;
+        return Knowledge.Nobody;
+    }
+
     /// <summary>O relato de quem esteve lá.</summary>
     private static HeardFact VersionOf(Fact fact, CellCoord place) => new(fact.Id.Value, fact.Kind, KnowledgeCatalog.Of(fact.Kind), fact.Participants[0].Value,
         fact.Participants.Count > 1 ? fact.Participants[1].Value : Knowledge.Nobody, fact.Tick,
@@ -88,6 +114,7 @@ internal static class Gossip
     public static void Converse(WorldState world, Npc speaker, Npc listener, long tick, Scheduling.TickContext ctx)
     {
         if (DeathNews.PassOn(world, ctx, speaker, listener)) return;
+        if (BiasMechanic.TellPrice(world, speaker, listener, tick) || BiasMechanic.TellPrice(world, listener, speaker, tick)) return; // #163
         if ((speaker.Psyche?.Heard ?? listener.Psyche?.Heard) is null || !On(world, out var rules)) return;
         if (!Tell(world, speaker, listener, tick, rules, ctx)) Tell(world, listener, speaker, tick, rules, ctx);
     }
@@ -115,6 +142,7 @@ internal static class Gossip
         var told = Retold(world, teller, hearer, known[best], tick);
         Learn(world, hearer, told, rules);
         if (IsDeath(told.What)) DeathNews.HeardOf(world, ctx, told.Who, hearer, teller.Id.Value); // o nome que chegou, certo ou trocado
+        else LivingWorld.Simulation.Players.SnareNews.Heard(world, ctx, hearer, told); // #1361
         return true;
     }
 
@@ -160,6 +188,7 @@ internal static class Gossip
             world.Rng.OneShot(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"gossip-{fact.Fact}-{teller.Id.Value}-{hearer.Id.Value}-{tick}")), world);
         long who = after.Participants.Count > 0 ? after.Participants[0].Value : Knowledge.Nobody;
         long whom = after.Participants.Count > 1 ? after.Participants[1].Value : Knowledge.Nobody;
+        if (said.Who < 0) (who, whom) = (Knowledge.Nobody, said.Whom < 0 ? Knowledge.Nobody : who); // #1361: do rastro ninguém sabe o nome
         if (who >= 0 && who != said.Who && who != said.Whom) who = Testimony.WrongPerson(world, teller.Id, new NpcId(said.Who), [], tick);
         return said with
         {

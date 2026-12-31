@@ -7,6 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1200, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 2.6, "StrainPower": 6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -16,8 +17,10 @@
           "Effects": ["attribute.reaction-speed:1.1"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["vidro-de-cacador:2"],
           "Manifestations": ["corpo que não é o seu"],
-          "Energy": {"Max": 100, "Regen": ["base:300"], "ChargePerSecond": 2, "MasteryScale": 1},
+          "Energy": {"Max": 100, "Regen": ["base:1800"], "MasteryScale": 1},
+          "Breath": {"Max": 100, "SpendPerSecond": 2.3, "StillPerSecond": 6, "WalkPerSecond": 2},
           "Forms": [
             {
               "Id": "barro-antigo",
@@ -33,7 +36,7 @@
             {
               "Id": "vento-fino",
               "EffectId": "vira-vento-fino",
-              "Effects": ["movement.sprint:20", "attribute.reaction-speed:2"],
+              "Effects": ["movement.sprint:20", "time.scale:10:82", "time.scale:18:58", "movement.trail:fita-de-vento", "attribute.reaction-speed:2"],
               "Powers": ["rajada-fina"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -348,7 +351,7 @@
           "Reliability": "Guaranteed",
           "Manifestations": ["pele de vidro"],
           "Cast": {"EffectId": "vidro-lasca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1500},
-          "Energy": {"Max": 60, "Regen": ["base:60"], "ChargePerSecond": 2},
+          "Energy": {"Max": 60, "Regen": ["base:900"]},
           "Forms": [
             {
               "Id": "cacador-de-vidro",
@@ -375,6 +378,12 @@
         {"CultureId": 1, "Manifestation": "pele de vidro", "Response": "apedrejam quem tem pele de vidro", "Reaction": "hostility:40"}
       ],
       "Origins": {
+        "Emitters": [
+          {"Id": "vidro-no-chao", "Type": "vidro-de-cacador", "Source": "near:town:14", "RadiusM": 9, "DosePerHour": 0}
+        ],
+        "Weaknesses": [
+          {"Type": "vidro-de-cacador", "CutPercent": 70, "AfterSeconds": 8, "FullWithinM": 4, "Sources": ["caçadores de vidro"]}
+        ],
         "Artifacts": [
           {
             "Id": "relogio-das-doze-vidas",
@@ -392,6 +401,20 @@
       }
     },
     "Presentation": {
+      "runs": [
+        {
+          "id": "fita-de-vento",
+          "form": "veil",
+          "colors": ["5fe6cf", "2a6fd6", "f0fffb"],
+          "width": 0.07,
+          "jag": 0.6,
+          "discharge": 0.12,
+          "lastsS": 1.0,
+          "light": 1.6,
+          "bands": 5,
+          "steps": [7, 11, 17, 343]
+        }
+      ],
       "effects": [
         {
           "id": "vira-barro-antigo",

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace LivingWorld.Domain.Population;
 
-/// <summary>#241: a tarefa que ocupa o corpo conduzido pelo jogador por um tempo (cortar lenha, trabalhar...): o que é (<see cref="Action"/>),
+/// <summary>#241: a tarefa que ocupa o corpo conduzido pelo jogador por um tempo (cortar madeira, trabalhar...): o que é (<see cref="Action"/>),
 /// quando começou e quando acaba (ms de mundo) e, na coleta, o que estava na carga cheia (<see cref="ResourceId"/>, <see cref="Units"/>),
 /// para que interromper deixe só a parte proporcional. Omitida do JSON (e do hash) enquanto nula.</summary>
 public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
@@ -24,6 +24,12 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int CellX { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int CellY { get; init; }
+
+    /// <summary>#1397: a velocidade (cm/s) do último trecho de quem faz esta ida correndo por poder; nula para quem anda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Cmps { get; init; }
+
+    /// <summary>#1361: o fato do estrondo desta ida, enquanto ela segue acima do som.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Boom { get; init; }
 
     /// <summary>#255: o uso de objeto em curso. <see cref="Use"/> é o id do uso no catálogo, <see cref="Building"/> e <see cref="Piece"/> dizem qual peça
     /// de qual prédio; <see cref="Doing"/> é falso enquanto o corpo anda até o lugar de uso e verdadeiro quando a ação começou;

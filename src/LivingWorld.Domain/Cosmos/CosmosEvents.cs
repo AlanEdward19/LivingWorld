@@ -463,7 +463,7 @@ public sealed class CosmosEvents
         foreach (var c in Castaways(from, to, orders))
         {
             var e = Arrival(c.Voyage);
-            into.Add(e with { StartMs = c.EndMs, EndMs = c.EndMs, Lat = null, Lon = null, Data = e.Data with { PeakMs = c.EndMs, ShipYears = c.AboardYears, Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule) } });
+            into.Add(e with { StartMs = c.EndMs, EndMs = c.EndMs, Lat = null, Lon = null, Data = e.Data with { PeakMs = c.EndMs, WarningMs = _rules.Flight.Craft?.Glow is { } glow ? c.Passage!.SeenFromMs(glow, _rules.NakedEyeMagnitude) : null, ShipYears = c.AboardYears, Type = c.End.Data.Type, DiameterM = SizeM(_rules.Flight.Capsule), CraterKm = PitKm(SizeM(_rules.Flight.Capsule), ImpactPhysics.HullKgM3, braked: true) } });
         }
         foreach (var v in _rules.Voyages)
             if (Plan(v) is { } voyage) into.Add(Arrival(voyage, v.Name, v.Lat, v.Lon));
@@ -476,6 +476,10 @@ public sealed class CosmosEvents
         foreach (var p in parts ?? []) most = Math.Max(most, Math.Max(p.LengthMm, Math.Max(p.SpanY, p.SpanZ)) / 1000.0);
         return most > 0 ? most : null;
     }
+
+    /// <summary>#904: a cova (km) que uma coisa deste tamanho abre neste planeta; nulo sem tamanho.</summary>
+    public double? PitKm(double? sizeM, double? densityKgM3 = null, bool braked = false) =>
+        sizeM is { } d ? ImpactPhysics.PitKm(d, densityKgM3 ?? _rules.Impacts.DensityKgM3, _world.World.GravityMs2, braked) : null;
 
     public Voyage? Plan(VoyageSpec v)
     {

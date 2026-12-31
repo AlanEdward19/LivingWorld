@@ -9,10 +9,10 @@ Código: `src/LivingWorld.Domain/Organizations/` e `src/LivingWorld.Simulation/O
 
 ```
 "Organizations": {}                          // preset medieval: a guilda de ofício
-"Organizations": { "Types": [ { "Id": "confraria", "FoundingMembers": 5, "Succession": "oldest" } ] }
+"Organizations": { "Types": [ { "Id": "confraria", "Name": "confraria do pão", "FoundingMembers": 5, "Succession": "oldest" } ] }
 ```
 
-Campo desconhecido, tipo repetido, faixa inválida ou regra de sucessão que não existe recusam o cenário, citando o campo.
+`Name` é como o jogador lê o tipo (sem ele, o `Id` em palavras). Campo desconhecido, tipo repetido, faixa inválida ou regra de sucessão que não existe recusam o cenário, citando o campo.
 
 ## O que é
 

@@ -14,8 +14,8 @@ public sealed record PlayerSwitchRequest(long NpcId);
 /// <c>PowerId</c> (AD-196, opcional) é o poder que o NPC porta, exigido com UsePower.</summary>
 public sealed record PlayerActionRequest(string? Action, string? PowerId = null);
 /// <summary>Passo do jogador (AD-197e): direção −1..1 em cada eixo, intenção e não posição.</summary>
-/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
-public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null);
+/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #1361: <c>Pace</c> (opcional) separa a corrida comum (0) da supervelocidade (1 a 100, quanto dela; até 130, forçando o corpo além do que ele aguenta). #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
+public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null, int? Pace = null);
 /// <summary>Golpe do jogador (AD-197e) no NPC ao alcance.</summary>
 public sealed record PlayerStrikeRequest(long NpcId);
 /// <summary>AD-197d: interagir com o que está perto (<c>GET /players/{playerId}/reach</c> diz o quê): <c>Kind</c> (door, stock, stall,
@@ -92,17 +92,20 @@ public static class PlayerEndpoints
         // AD-197t: criador de personagem de verdade — o que a cidade oferece (só lê), a prévia validada pelo motor (só lê, não registra)
         // e a criação (nome, idade, traços, família ou chegada, dinheiro, aparência); incoerência é 409 com o motivo e o mundo intacto
         app.MapGet("/players/origins/{cityId:guid}", (Guid cityId) => Reply(gateway.CityOptions(cityId)));
-        app.MapPost("/players/{playerId}/character/preview", (HttpContext http, string playerId, JsonObject body) =>
+        app.MapPost("/players/{playerId}/character/preview", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (Identify(http, tokens, policy.Required, playerId) is { } refused) return refused;
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
-            return TryParseSpec(body, out var spec, out var error) ? Reply(gateway.Preview(playerId, spec)) : Results.BadRequest(new { error });
+            if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
+            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: nem a prévia lê o catálogo por ele
+            return Reply(gateway.Preview(playerId, spec));
         });
-        app.MapPost("/players/{playerId}/character", (HttpContext http, string playerId, JsonObject body) =>
+        app.MapPost("/players/{playerId}/character", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
-            return !TryParseSpec(body, out var spec, out var error) ? Results.BadRequest(new { error })
-                : Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
+            if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
+            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: visitante não chega com poder
+            return Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
         });
 
         app.MapPost("/players/{playerId}/action", (HttpContext http, string playerId, PlayerActionRequest request) =>
@@ -125,13 +128,13 @@ public static class PlayerEndpoints
 
         // AD-197k: o passo solto (rumo em milésimos); o canal é o caminho de sempre, a rota serve a quem não o abre
         app.MapPost("/players/{playerId}/walk", (HttpContext http, string playerId, PlayerMoveRequest request) =>
-            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: request.Dx, Dy: request.Dy, Run: request.Run == true, Seq: request.Wseq ?? 0)));
+            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: request.Dx, Dy: request.Dy, Run: request.Run == true, Seq: request.Wseq ?? 0, Pace: request.Pace)));
 
         // AD-197u: pular (corpo vazio ou {}): o motor decide pelo corpo e pelo fôlego; 409 com o motivo; 200 = a pose e airMs
         app.MapPost("/players/{playerId}/jump", (HttpContext http, string playerId) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Jump)));
 
-        // #241: interromper a ação que ocupa o corpo (cortar lenha...): o motor deixa a parte proporcional; 409 sem ação em andamento
+        // #241: interromper a ação que ocupa o corpo (cortar madeira...): o motor deixa a parte proporcional; 409 sem ação em andamento
         app.MapPost("/players/{playerId}/interrupt", (HttpContext http, string playerId) =>
             Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Interrupt)));
 
@@ -245,6 +248,7 @@ public static class PlayerEndpoints
             var parsed = node?.Deserialize<CharacterSpec>(SpecJson);
             if (parsed is null || parsed.CityId == Guid.Empty) { error = "cityId: obrigatório"; return false; }
             if (parsed.Sex is { } sex && !Enum.IsDefined(sex)) { error = "sex: Female ou Male"; return false; }
+            if (parsed.PowersProblem() is { } powers) { error = powers; return false; }
             spec = parsed;
             return true;
         }

@@ -30,6 +30,8 @@ internal static class BuildingGroundIndex
         public required Dictionary<CellCoord, Building> First;
         /// <summary>As células de <see cref="First"/> num mapa de bits sobre a caixa que as contém (a pergunta "há prédio aqui?" sem a tabela); nulo se a caixa é grande demais.</summary>
         public ulong[]? Bits;
+        /// <summary>#468 (custo): os passos já contados de uma soleira a outra nesta foto (<see cref="LivingWorld.Simulation.Careers.CareerWork.StepsBetween"/>; -1 sem caminho). Outra foto, outra conta.</summary>
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<(CellCoord From, CellCoord To), int> Steps = new();
         public int MinX, MinY, Width, Height;
 
         public bool Covers(CellCoord cell)
@@ -60,14 +62,21 @@ internal static class BuildingGroundIndex
     /// <summary>Há prédio em <paramref name="cell"/> (<see cref="Covering"/> não é nulo), sem dizer qual.</summary>
     public static bool Covered(WorldState world, CellCoord cell)
     {
+        return world.Buildings.Count > 0 && Snapped(world).Covers(cell);
+    }
+
+    /// <summary>#147 (custo): a foto do chão dos prédios em vigor: a mesma instância enquanto nada muda (nula sem prédio), a chave de quem guarda o que tirou dela.</summary>
+    internal static object? Current(WorldState world) => world.Buildings.Count > 0 ? Snapped(world) : null;
+
+    private static Snapshot Snapped(WorldState world)
+    {
         var buildings = world.Buildings;
-        if (buildings.Count == 0) return false;
         long now = world.CurrentDate.TotalHours;
         var snapshot = world.GroundCover;
         if (snapshot is null || !ReferenceEquals(snapshot.List, buildings) || snapshot.Stamp != world.BuildingsStamp || snapshot.Layout != Building.LayoutVersion
             || now < snapshot.FromHour || now >= snapshot.UntilHour)
             snapshot = Refresh(world, snapshot, buildings, now);
-        return snapshot.Covers(cell);
+        return snapshot;
     }
 
     private static Snapshot Refresh(WorldState world, Snapshot? old, IReadOnlyList<Building> buildings, long now)

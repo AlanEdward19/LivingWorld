@@ -70,7 +70,7 @@ public class FairSellers1027Tests
     [InlineData(280)]
     public void On_saturday_someone_sells_all_morning_and_the_customers_come_at_different_hours(ulong seed)
     {
-        var day = Live(Couple(body: false, 7, seed));
+        var day = Live(Couple(body: false, 7, seed, root => SandboxFixtures.WithoutFaith(root))); // #305: a manhã de cada semente muda com a reza; com a fé quem responde é Faith305Tests.Faith_does_not_empty_the_saturday_fair
         for (int hour = 7; hour < 13; hour++) Assert.True(day.SellersAt[hour] == 1, $"{hour} h: {day.SellersAt[hour]} vendendo"); // oito moradores em cinco casas: uma barraca
         Assert.True(day.Hours >= 3, $"fregueses em {day.Hours} horas");
         Assert.Contains(day.CustomersAt[9..13], c => c.Count > 0);

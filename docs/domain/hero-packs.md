@@ -10,15 +10,16 @@ tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [pod
 | `altos-do-varal` | `fio-e-telhado` | Lívia: corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem trabalha perto; prender gente dá má fama |
 | `campina-do-poente` | `filho-do-poente` | Elias: força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
 
-O pacote não leva mapa nem gente; o período leva: 36 × 36 células de 1,5 m, seis ou sete famílias, quatro locais de trabalho, na escala do
-[sandbox](sandbox.md).
+O pacote não leva mapa nem gente; o período leva: 64 × 64 células de 1,5 m, 67 ou 68 moradores em 21 ou 22 famílias, um largo de 11 × 11
+células no centro com mercado, trabalho, escola e loja nas quinas, e quatro lojas sem prédio, como no [sandbox](sandbox.md).
 
 ## Jogar
 
 1. Novo mundo → escolha o período: ele já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Entre na pessoa que o cartão apresenta: a primeira da
    **primeira família** é quem recebe o objeto. O pacote também soma a outro mundo: marque-o no passo Começo e entre na casa mais antiga.
 2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
-3. **X** + número usa, **H** carrega, **N** abre as formas. Nos corpos do relógio, os poderes mudam com a forma.
+3. **R** usa o poder escolhido e, segurado, abre a roda de poderes e formas; **F** segurado concentra energia, em quem sabe (Caio); dois toques em **Shift**, segurando o
+   segundo, correm por poder. Nos corpos do relógio, os poderes mudam com a forma.
 
 ## Como cada peça vira regra
 
@@ -79,5 +80,5 @@ Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seu
 ## Conferir
 
 - Carrega e roda sem abrir o jogo: `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 <pack.json>`.
-- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; dois processos e cinco anos: `LW_HERO_PACKS_MONTHS=60 bash scripts/test.sh --project longrunning --heavy --filter HeroPackWorldsTests` (sem a variável, um mês).
+- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; dois processos e cinco anos: `LW_HERO_PACKS_MONTHS=60 bash scripts/test.sh --project longrunning --heavy --filter HeroPackWorldsTests` (sem a variável, um mês; outra semente, `LW_HERO_PACKS_SEED`). Reprova morte por fome ou sede, fome a zero de quem tem comida ou moeda, mais de 1 em 4 casas pobres (do 3º mês em diante) e caixa vazio; o de cinco anos ainda reprova, ver [service-income](service-income.md).
 - Uma cena de 10 a 15 s: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh vale-da-brasa)"`.

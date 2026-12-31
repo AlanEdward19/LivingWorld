@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Extraordinary.Engine;
@@ -83,10 +84,12 @@ public static class WorldAuthoringCommands
             .GroupBy(n => n.Culture).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Id)
             .Select(g => g.Key).FirstOrDefault(new CultureId(1));
 
+        var drawnLot = DrawnPlanRules.HomeLot(world, city, family, "AuthoredHouseholds[0]"); // #46: a recusa vem antes de criar qualquer coisa
+        if (!drawnLot.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(drawnLot.Error!);
         long firstNpc = world.NextNpcId, firstHousehold = world.NextHouseholdId;
         try
         {
-            PopulationSeeder.SeedAuthored(world, family, culture, city.Location, city);
+            PopulationSeeder.SeedAuthored(world, family, culture, city.Location, city, drawnLot.Value);
         }
         catch (InvalidOperationException ex)
         {
@@ -123,7 +126,7 @@ public static class WorldAuthoringCommands
             return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].LocationTypeId: fora do catálogo do período");
         if (spec.Location.X < 0 || spec.Location.Y < 0 || spec.Location.X >= world.Map.Width || spec.Location.Y >= world.Map.Height)
             return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].X/Y: fora do mapa");
-        if (spec.MaxVacancies < 1) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].MaxVacancies: precisa ser ao menos 1");
+        if (spec.MaxVacancies < 1 && (spec.Plan is null || spec.MaxVacancies < 0)) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].MaxVacancies: precisa ser ao menos 1");
         if (spec.Treasury.Amount < 0) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].Treasury: não pode ser negativo");
 
         var placed = WorkplacePlacer.Place(world, spec);
