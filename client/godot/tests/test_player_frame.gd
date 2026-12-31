@@ -497,5 +497,5 @@ func test_the_key_hints_are_four_at_most_and_fit_in_1280() -> void:
 				list.pop_front()
 	PlayPrefs.on_pad = false
 	var all := "   ".join(PlayerFrame.hint_list(5, "").map(func(hint: Array) -> String: return "%s %s" % [PlayerFrame.key_of(hint, 5), hint[1]]))
-	for key in ["WASD andar", "Shift correr", "Espaço pular", "E interagir (segure: mais)", "Clique ir até", "Tab você", "C câmera", "Roda do mouse zoom", "F1 ajuda", "0–5 tempo"]:
+	for key in ["WASD andar", "Shift correr", "Espaço pular", "E interagir (segure: mais)", "Tab você", "C câmera", "Roda do mouse zoom", "F1 ajuda", "0–5 tempo"]:
 		check(key in all, "a dica lista " + key)

@@ -311,6 +311,11 @@ public class ApiContractTests
                 ["chronicles"] = "boolean",
                 ["models"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["perConversationMicros"] = "number" }),
             });
+        if (name == "saved-worlds") // #1437: só no mundo que não abre
+        {
+            Optional(shape![0]!, "unopenable", "string");
+            Optional(shape![0]!, "unopenableCause", "string");
+        }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
