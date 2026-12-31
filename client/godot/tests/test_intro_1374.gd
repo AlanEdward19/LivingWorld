@@ -155,3 +155,16 @@ func test_the_title_shows_the_logo() -> void:
 	eq(logos.size(), 1, "a logo no título")
 	eq(logos[0].get_parent().text, "LIVING WORLD", "no lugar do nome")
 	title.free()
+
+
+## A logo é lida do arquivo: uma cópia recém-baixada, sem importação, abre o título; e o pacote de cada sistema a leva.
+func test_the_logo_needs_no_import_and_goes_in_every_package() -> void:
+	var brand = load("res://Scenes/menu/brand.gd")
+	check("importer=\"keep\"" in FileAccess.get_file_as_string(brand.LOGO + ".import"), "sem importação")
+	var logo: Texture2D = brand.texture()
+	check(logo != null and logo.get_width() > 1200, "nítida em tela grande")
+	eq(brand.texture(), logo, "desenhada uma vez só")
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	for i in 3:
+		check(brand.LOGO.trim_prefix("res://") in String(presets.get_value("preset.%d" % i, "include_filter", "")), "no pacote %d" % i)

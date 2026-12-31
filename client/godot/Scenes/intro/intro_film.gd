@@ -29,7 +29,7 @@ var planet: ColorRect
 var _stars: Array[Vector4] = [] ## x, y, distância e tamanho
 var _arms: Array[Vector3] = [] ## a galáxia: raio, ângulo, brilho
 var _city := Skyline.new()
-var _name: Texture2D = preload("res://icon/logo.svg")
+var _name: Texture2D = preload("res://Scenes/menu/brand.gd").texture()
 
 
 func _init() -> void:
