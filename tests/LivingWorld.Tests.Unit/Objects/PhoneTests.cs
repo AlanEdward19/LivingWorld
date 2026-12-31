@@ -215,6 +215,36 @@ public class PhoneTests
     }
 
     [Fact]
+    public void Each_lease_in_the_same_building_has_its_own_meter_and_the_lights_are_split()
+    {
+        var (world, _) = World();
+        var ledger = world.CareersLedger();
+        var homes = world.Households.Where(h => h.Dwelling is not null).OrderBy(h => h.Id.Value).Take(2).ToList();
+        Assert.Equal(2, homes.Count);
+        var building = homes[0].Dwelling!.Value;
+        world.MoveHousehold(homes[1], building, world.FindNpc(homes[1].Members[0])!.CurrentLocation);
+
+        Assert.False(SharedMeters.HasNeighbour(world, homes[0].Id.Value)); // de favor na casa do outro: uma conta só
+        Assert.Equal(5, SharedMeters.ShareOfLights(world, ledger, homes[0], 5));
+
+        foreach (var home in homes) Lease(ledger, home.Id.Value, building.Value);
+        Assert.True(SharedMeters.HasNeighbour(world, homes[0].Id.Value));
+        Assert.Equal(3, SharedMeters.ShareOfLights(world, ledger, homes[0], 5));
+        Assert.Equal(2, SharedMeters.ShareOfLights(world, ledger, homes[1], 5));
+
+        world.SetLight(building.Value, 1, true);
+        Assert.Equal(0, CareerWork.CutLights(world, homes[0].Id.Value)); // a conta cortada de um não apaga o vizinho
+        Assert.Contains(world.Lights!.On, l => l.Building == building.Value);
+
+        static void Lease(CareerLedger ledger, long household, long building)
+        {
+            ledger.SetTenancy(household, 0);
+            var deal = ledger.TenancyOf(household)!;
+            (deal.Rent, deal.Building) = (100, building);
+        }
+    }
+
+    [Fact]
     public void A_lonely_resident_writes_to_the_player_and_the_player_answers()
     {
         var p = Start(edit: root => { });

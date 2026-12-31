@@ -441,15 +441,14 @@ public static class CareerLoader
             workshop, outside));
     }
 
-    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id, da carreira ou de outra do catálogo que não copie de ninguém. O dado não muda.</summary>
+    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira, que não copie de ninguém (só dela: um pacote que troque outra carreira não quebra esta). O dado não muda.</summary>
     private static string? LikeAnother(JsonObject career, JsonNode? level, string path, out JsonNode? copied)
     {
         copied = level;
         if (level is not JsonObject o || o["like"] is not { } like) return null;
-        var careers = career.Parent as JsonArray ?? [career];
-        var model = careers.Prepend(career).OfType<JsonObject>().SelectMany(c => c["levels"] as JsonArray ?? []).OfType<JsonObject>()
+        var model = (career["levels"] as JsonArray ?? []).OfType<JsonObject>()
             .FirstOrDefault(l => l["like"] is null && l["id"]?.ToString() == like.ToString());
-        if (model is null) return $"{path}.like: '{like}' não é um cargo completo do catálogo";
+        if (model is null) return $"{path}.like: '{like}' não é um cargo completo desta carreira";
         var full = (JsonObject)o.DeepClone();
         foreach (var (key, value) in model)
             if (key is not ("id" or "title" or "titleFemale" or "minSkill") && !full.ContainsKey(key)) full[key] = value?.DeepClone();

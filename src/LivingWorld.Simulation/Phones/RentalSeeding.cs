@@ -41,7 +41,7 @@ public static class RentalSeeding
             }
 
             var id = new BuildingId(world.NextBuildingId);
-            var shape = BuildingSizes.For(world, id, type, 0);
+            var shape = world.ObjectCatalog?.Rooms?.ShapeFor(type) ?? BuildingSizes.For(world, id, type, 0); // o tamanho de casa que o cenário mobília, como o das famílias
             if (o["Width"] is not null || o["Depth"] is not null || o["Floors"] is not null)
             {
                 int width = shape?.Width ?? 6, depth = shape?.Depth ?? 6, floors = 1;
