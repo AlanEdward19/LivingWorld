@@ -376,7 +376,7 @@ public sealed class CosmosEvents
         if (_rules.Flight.PerEnd <= 0 || to <= from) return found;
         foreach (var d in _rules.Ends.Declared)
             if (Target(d.Target) is { } lost)
-                foreach (var c in Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body))
+                foreach (var c in Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body, d.Sends))
                     found.Add(Exodus.Fly(_world, c));
         if (_rules.Ends.PerCentury > 0)
         {

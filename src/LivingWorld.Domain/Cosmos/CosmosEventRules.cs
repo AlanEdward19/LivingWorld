@@ -217,6 +217,10 @@ public sealed record WorldEndSpec
     /// <summary>Só no impacto gigante: massa (kg) e velocidade (km/s) do que bate.</summary>
     public double ImpactorMassKg { get; init; }
     public double ImpactorVelocityKmS { get; init; } = 20;
+
+    /// <summary>#1369: quantos saem dali a tempo; nulo = o sorteio de <see cref="ExodusRules.PerEnd"/>. É o que um mundo que começa por uma chegada declara.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Sends { get; init; }
 }
 
 /// <summary>Viagem entre sistemas, com aceleração constante até o meio e freio no resto (ou até a velocidade máxima).</summary>
