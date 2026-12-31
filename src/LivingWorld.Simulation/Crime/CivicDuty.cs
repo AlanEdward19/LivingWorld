@@ -20,12 +20,17 @@ internal static class CivicDuty
 
     // --- o turno ---
 
-    /// <summary>Está de guarda agora: serve à cidade, é a hora do turno dele e ninguém o prende nem o conduz.</summary>
+    /// <summary>Pode cumprir o dever: vivo, solto, sem jogador, no mapa e sem outra estrada a acabar (a mudança da casa, a encomenda que leva).</summary>
+    private static bool Free(WorldState world, Npc npc) =>
+        npc is { IsAlive: true, ControllerId: null } && !world.IsHeld(npc.Id) && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)
+        && !(npc.Household is { } h && world.FindHousehold(h)?.PendingRelocationCity is not null) && !LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc);
+
+    /// <summary>Está de guarda agora: serve à cidade, é a hora do turno dele e nada o prende nem o leva a outro lugar.</summary>
     internal static bool OnShift(WorldState world, PatrolRules rules, Npc npc, long now)
     {
         if (world.Crime?.Court?.CityOf(npc.City.Value) is not { Guards.Count: > 0 } court) return false;
         int place = court.Guards.IndexOf(npc.Id.Value);
-        return place >= 0 && InShift(world, rules, place, now) && npc is { IsAlive: true, ControllerId: null } && !world.IsHeld(npc.Id);
+        return place >= 0 && InShift(world, rules, place, now) && Free(world, npc);
     }
 
     private static bool InShift(WorldState world, PatrolRules rules, int place, long now)
@@ -117,7 +122,7 @@ internal static class CivicDuty
         bool judge = ledger.Court?.CityOf(npc.City.Value)?.Judge == npc.Id.Value;
         foreach (var crime in ledger.Cases)
             if (Triable(crime) && crime.City == npc.City.Value && (judge || crime.Accused == npc.Id.Value || crime.ReportedBy == npc.Id.Value))
-                return npc is { IsAlive: true, ControllerId: null } && !world.IsHeld(npc.Id);
+                return Free(world, npc);
         return false;
     }
 

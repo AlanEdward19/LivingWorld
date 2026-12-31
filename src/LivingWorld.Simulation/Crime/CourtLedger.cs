@@ -52,6 +52,13 @@ public sealed class Custody
     public long Basket { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? LastVisitTick { get; set; }
+
+    /// <summary>#1022: a vítima e quem denunciou, guardados com a pena: o caso sai do livro no dia seguinte ao julgamento, e nenhum dos dois visita quem os
+    /// feriu. Só com a regra das visitas.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Victim { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Accuser { get; set; }
 }
 
 /// <summary>Fiança no caixa da cidade: de quem, por quem foi paga e quanto. Volta a quem pagou no julgamento.</summary>

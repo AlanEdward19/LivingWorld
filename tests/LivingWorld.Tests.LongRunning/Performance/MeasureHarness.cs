@@ -87,6 +87,12 @@ public class MeasureHarness
         // LW_MEASURE_IMPACT=1 liga Players.Impact e Players.Fast (#1191, #1163): mede os blocos presentes sem ninguém ser empurrado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_IMPACT") == "1")
             world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(world.Players)); // #1383: a regra de um mundo novo
+        // LW_MEASURE_COURT=1 liga a corte (#165); =rondas soma a visita ao preso e a ronda da guarda (#1022, #1020): compare os dois
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_COURT") is "1" or "rondas" && world.CrimeRules is { } crime)
+        {
+            var court = crime.Court ?? new LivingWorld.Domain.Crime.CourtRules();
+            world.UseCrime(crime with { Court = Environment.GetEnvironmentVariable("LW_MEASURE_COURT") == "1" ? court : court with { Visits = new(), Patrol = new() } });
+        }
         // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
         if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
         // LW_MEASURE_FIRE=quieto sorteia todo dia as mesmas causas com chance ínfima: o custo de ter o bloco sem ninguém queimando

@@ -91,10 +91,11 @@ internal static class CourtCustody
         return bought;
     }
 
-    public static void Put(WorldState world, Npc npc, CustodyKind kind, long caseId, CellCoord cell, long? until, long now)
+    public static void Put(WorldState world, Npc npc, CustodyKind kind, long caseId, CellCoord cell, long? until, long now, Custody? from = null)
     {
         var court = world.Crime!.Court ??= new CourtLedger();
-        var before = court.CustodyOf(npc.Id.Value); // #1022: a cesta e a última visita seguem com ele (da espera à pena)
+        var before = from ?? court.CustodyOf(npc.Id.Value); // #1022: a cesta e a última visita seguem com ele (da espera à pena)
+        var crime = PrisonVisits.Rules(world) is null ? null : world.Crime.Cases.Find(c => c.Id == caseId);
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Custody.Add(new Custody
         {
@@ -108,6 +109,8 @@ internal static class CourtCustody
             Y = cell.Y,
             Basket = before?.Basket ?? 0,
             LastVisitTick = before?.LastVisitTick,
+            Victim = crime is { Victim: >= 0 } ? crime.Victim : before?.Victim,
+            Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : before?.Accuser,
         });
         Players.LiftedPeople.Freed(world, npc); // #1361: quem é preso sai dos braços de quem o levava
         Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
@@ -124,11 +127,11 @@ internal static class CourtCustody
         return true;
     }
 
-    public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false)
+    public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false, bool onward = false)
     {
         if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
-        PrisonVisits.EmptyBasket(world, held); // #1022
+        if (!onward) PrisonVisits.EmptyBasket(world, held); // #1022: quem vai da espera à pena leva a cesta
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
         npc.SetCurrentAction(ActionType.Idle, ctx.CurrentTick);

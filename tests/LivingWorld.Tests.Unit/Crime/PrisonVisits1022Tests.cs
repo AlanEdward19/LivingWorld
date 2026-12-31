@@ -240,4 +240,53 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
         Assert.True(said.IsSuccess, said.Error);
         Assert.Equal(now, w.Crime.Court.CustodyOf(other.Id.Value)!.LastVisitTick);
     }
+
+    /// <summary>O caso sai do livro no dia seguinte ao julgamento; a pena dura mais que ele.</summary>
+    [Fact]
+    public void The_victim_and_the_accuser_do_not_visit_even_after_the_case_leaves_the_book()
+    {
+        var (world, prisoner, visitor, _, held, visit) = Promised();
+        world.EncounterBook.Remove(visit);
+        var rules = world.CrimeRules!.Court!.Visits!;
+        CourtCustody.Release(world, Ctx(world), held, "teste");
+        foreach (bool victim in new[] { true, false })
+        {
+            var crime = new CrimeCase { Id = 900, Kind = CrimeKind.DomesticAssault, Accused = prisoner.Id.Value, Offender = prisoner.Id.Value, City = prisoner.City.Value, Victim = victim ? visitor.Id.Value : -1, ReportedBy = victim ? -1 : visitor.Id.Value };
+            world.Crime!.Cases.Add(crime);
+            CourtSession.Jail(world, Ctx(world), prisoner, crime, 2);
+            world.Crime.Cases.Clear();
+            var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            foreach (var w in new[] { world, back })
+                Assert.Equal(0, PrisonVisits.Will(w, rules, w.Crime!.Court!.CustodyOf(prisoner.Id.Value)!, w.FindNpc(visitor.Id)!, w.FindNpc(prisoner.Id)!));
+            world.Crime.Court!.Custody.Clear();
+        }
+        CourtSession.Jail(world, Ctx(world), prisoner, new CrimeCase { Id = 901, Accused = prisoner.Id.Value, City = prisoner.City.Value }, 2); // sem um nem outro, a mesma pessoa vai
+        Assert.True(PrisonVisits.Will(world, rules, world.Crime!.Court!.CustodyOf(prisoner.Id.Value)!, visitor, prisoner) > 0);
+    }
+
+    [Fact]
+    public void The_basket_and_the_last_visit_go_from_the_wait_to_the_sentence()
+    {
+        var (world, prisoner, _, home, held, _) = Promised();
+        (held.Kind, held.Basket, held.LastVisitTick) = (CustodyKind.Awaiting, 3, 40);
+        long total = AllFood(world), pantry = home.Stock.GetValueOrDefault(Food(world));
+        CourtCustody.Release(world, Ctx(world), held, "sentenca", silent: true, onward: true);
+        CourtSession.Jail(world, Ctx(world), prisoner, new CrimeCase { Id = 900, Accused = prisoner.Id.Value, City = prisoner.City.Value }, 2, held);
+        var sentence = world.Crime!.Court!.CustodyOf(prisoner.Id.Value)!;
+        Assert.Equal((CustodyKind.Sentence, 3L, 40L), (sentence.Kind, sentence.Basket, sentence.LastVisitTick!.Value));
+        Assert.Equal((total, pantry), (AllFood(world), home.Stock.GetValueOrDefault(Food(world))));
+    }
+
+    /// <summary>A comida da cesta entra no espólio: não fica nas mãos de quem morreu, onde ninguém a comeria.</summary>
+    [Fact]
+    public void The_basket_of_who_dies_in_prison_alone_in_the_world_is_not_left_in_dead_hands()
+    {
+        var (world, _, prisoner, held, _) = Jail(3, new VisitRules());
+        var home = world.FindHousehold(prisoner.Household!.Value)!;
+        foreach (var m in home.Members.Where(m => m != prisoner.Id).ToList())
+            LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), world.FindNpc(m)!, WorldEventKind.Accident);
+        held.Basket = 5;
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), prisoner, WorldEventKind.Disease);
+        Assert.Equal((0L, 0L), (held.Basket, world.Invention!.CarriedQuantity(prisoner.Id.Value, Food(world).Id)));
+    }
 }

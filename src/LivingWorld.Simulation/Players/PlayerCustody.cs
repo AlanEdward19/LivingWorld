@@ -125,8 +125,13 @@ public static class PlayerCustody
     private static long CourtPeriod(WorldState world) =>
         world.CurrentDate.TotalHours / world.Calendar.HoursPerDay / Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays);
 
-    private static long NextCourtMs(WorldState world) =>
-        (CourtPeriod(world) + 1) * Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays) * world.Calendar.HoursPerDay * WorldMillis.PerHour;
+    /// <summary>Quando a próxima corte julga: na virada do dia dela ou, com a ronda da guarda (#1020), na hora da corte.</summary>
+    private static long NextCourtMs(WorldState world)
+    {
+        long every = Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays) * (long)world.Calendar.HoursPerDay;
+        long hour = CivicDuty.Rules(world)?.CourtHour ?? 0, now = world.CurrentDate.TotalHours;
+        return (now < hour ? hour : ((now - hour) / every + 1) * every + hour) * WorldMillis.PerHour;
+    }
 
     /// <summary>O que o corpo alcança quando está preso: só o que cabe ali, mais os pedidos à corte (por último: nunca a ação principal do E).</summary>
     internal static IReadOnlyList<InteractionOffer> Offers(WorldState world, Npc npc, List<InteractionOffer> offers)

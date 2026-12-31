@@ -32,6 +32,7 @@ public static class NpcDeath
         if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
         npc.Die(world.CurrentDate);
         if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
+        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is { } cell) LivingWorld.Simulation.Crime.PrisonVisits.EmptyBasket(world, cell); // #1022: antes do espólio, para os herdeiros
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);

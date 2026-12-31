@@ -175,4 +175,47 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
             Assert.Equal(WorldSnapshot.CanonicalHash(alive), WorldSnapshot.CanonicalHash(back));
         }
     }
+
+    /// <summary>Quem já está noutra estrada não é puxado para a ronda, e quem está fora do mapa não vigia nada.</summary>
+    [Fact]
+    public void A_guard_moving_house_or_out_of_the_map_is_not_on_the_round()
+    {
+        var (world, city) = CourtTests.Town(Court(new PatrolRules { ShiftHours = 24 }), treasury: 1_000_000);
+        for (int i = 0; i < 30; i++) CourtTests.Resident(world, city, Honest, wallet: 300);
+        CityWatch.Review(world, Ctx(world));
+        var rules = world.CrimeRules!.Court!.Patrol!;
+        var guard = Guards(world, city)[0];
+        world.Crime!.Court!.CityOf(city.Id.Value)!.Guards.RemoveAll(g => g != guard.Id.Value);
+        bool Watching() => CivicDuty.GuardInSight(world, rules, city.Id, guard.CurrentLocation, -1, -1) is not null;
+        bool Walking() => CivicDuty.Now(world, guard, world.CurrentDate.TotalHours, finished: true) is not null;
+        var home = Home(world, guard.CurrentLocation, guard);
+        home.JoinCity(city.Id);
+        Assert.Equal((true, true), (Watching(), Walking()));
+
+        var elsewhere = new City(world.NextCityId(), new CellCoord(60, 60), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(elsewhere);
+        home.BeginRelocation(elsewhere.Id);
+        Assert.Equal((false, false), (Watching(), Walking()));
+        home.CompleteRelocation(city.Id);
+        Assert.True(Watching());
+
+        guard.SetWardrobe(new LivingWorld.Domain.Objects.WardrobeState([], 0, 0, 1) { Trip = new LivingWorld.Domain.Objects.ClothesTrip(1, 0, 10_000_000, true) });
+        Assert.Equal((false, false), (Watching(), Walking()));
+    }
+
+    [Fact]
+    public void Who_waits_in_prison_sees_the_hour_the_court_sits()
+    {
+        long Left(PatrolRules? patrol, long hour)
+        {
+            var (world, city) = CourtTests.Town(Court(patrol));
+            var npc = CourtTests.Resident(world, city);
+            world.CurrentDate = world.CurrentDate.AddHours(hour);
+            CourtCustody.Put(world, npc, CustodyKind.Awaiting, -1, Here, null, world.CurrentDate.TotalHours);
+            return PlayerCustody.View(world, npc)!.RemainingMs!.Value / 3_600_000;
+        }
+        long every = CrimeRules.Default.Justice.CourtEveryDays * 24;
+        Assert.Equal(every - 5, Left(null, 5));
+        Assert.Equal((5L, 1L, every, every - 5), (Left(new PatrolRules(), 5), Left(new PatrolRules(), 9), Left(new PatrolRules(), 10), Left(new PatrolRules(), 15)));
+    }
 }

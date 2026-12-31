@@ -298,12 +298,12 @@ internal static class CourtSession
         ctx.LogEvent(WorldEventKind.Verdict,
             $"{accused.Id.Value}|{crime.Victim}|{crime.Id}|{Justice.KindName(crime.Kind)}|{(guilty ? "culpado" : "inocentado")}|{punishment}|{paid}|"
                 + $"{(accused.Id.Value == crime.Offender ? 1 : 0)}|{judge?.Id.Value ?? -1}|{via}|{relief}", Theft.SourceName);
-        if (held is not null) CourtCustody.Release(world, ctx, held, guilty ? "sentenca" : "inocentado", silent: guilty);
+        if (held is not null) CourtCustody.Release(world, ctx, held, guilty ? "sentenca" : "inocentado", silent: guilty, onward: guilty && degree == SentenceDegree.Jail);
         CourtCustody.SettleBond(world, accused.Id.Value, crime.Id, forfeited: false);
         if (!guilty) return;
         switch (degree)
         {
-            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); return;
+            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity, held); return;
             case SentenceDegree.Flogging: // nunca abaixo do piso de perigo, de onde a vizinhança fugiria
                 accused.SetHealth(Math.Max(Math.Min(accused.Health, AliveNpcIndex.EndangeredHealth + 1), accused.Health - world.CrimeRules.Justice.CorporalHarm));
                 return;
@@ -315,16 +315,20 @@ internal static class CourtSession
     /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>
     internal static bool CanAppeal(CrimeCase crime) => crime.Witnesses <= 1 && !crime.Caught;
 
-    internal static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
+    internal static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity, Custody? from = null)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (world.FindActiveCity(npc.City) is not { } city) return;
+        if (world.FindActiveCity(npc.City) is not { } city)
+        {
+            if (from is not null) PrisonVisits.EmptyBasket(world, from);
+            return;
+        }
         double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? 1
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = GraveOf(world, crime.Kind) is { JailDays: > 0 } grave ? grave.JailDays
             : rules.Penalties?.DaysFor(crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? Math.Max(gravity, rules.BanishFrom) : gravity)
                 ?? rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
-        CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+        CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick, from);
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
         if (npc.Employer is not { } employer) return;
@@ -441,8 +445,8 @@ internal static class CourtSession
         else if (world.CrimeRules!.CourtOn!.Penalties is { } epoch && !epoch.Has((int)SentenceDegree.Banishment)) // #1023: quem fugiu e voltou cumpre a pena que a época tem
         {
             court.Outlaws.Remove(outlaw);
-            CourtCustody.Release(world, ctx, held, "sentenca", silent: true);
-            if (epoch.Has((int)SentenceDegree.Jail)) Jail(world, ctx, npc, asCase, world.CrimeRules.CourtOn!.BanishFrom);
+            CourtCustody.Release(world, ctx, held, "sentenca", silent: true, onward: epoch.Has((int)SentenceDegree.Jail));
+            if (epoch.Has((int)SentenceDegree.Jail)) Jail(world, ctx, npc, asCase, world.CrimeRules.CourtOn!.BanishFrom, held);
         }
         else Justice.Banish(world, ctx, npc, asCase, "reincidente");
     }

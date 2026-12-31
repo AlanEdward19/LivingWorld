@@ -90,7 +90,9 @@ internal static class PrisonVisits
     internal static double Will(WorldState world, VisitRules rules, Custody held, Npc visitor, Npc prisoner)
     {
         if (!Able(world, visitor) || visitor.City != prisoner.City || Encounters.Current(world, visitor.Id.Value) is not null) return 0;
-        if (world.Crime!.Cases.Find(c => c.Id == held.CaseId) is { } crime && (crime.Victim == visitor.Id.Value || crime.ReportedBy == visitor.Id.Value)) return 0;
+        long id = visitor.Id.Value;
+        if (held.Victim == id || held.Accuser == id) return 0;
+        if (world.Crime!.Cases.Find(c => c.Id == held.CaseId) is { } crime && (crime.Victim == id || crime.ReportedBy == id)) return 0;
         double affection = world.FindRelationship(visitor.Id, prisoner.Id)?.Affection ?? 0;
         if (visitor.Household is { } home && home == prisoner.Household || RelationshipSystem.IsKin(visitor, prisoner)) affection = Math.Max(affection, rules.KinDuty);
         if (world.Crime.GrudgeOf(visitor.Id.Value, prisoner.Id.Value) is { } grudge)
