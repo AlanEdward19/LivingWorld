@@ -124,6 +124,8 @@ internal static class Kidnapping
 
     private static long FamilyCoin(WorldState world, Npc victim, Npc? offender) => Payers(world, victim, offender).Sum(p => p.Wallet.Amount);
 
+    private static bool BothAdults(WorldState world, Npc a, Npc b) => SexualViolence.IsAdult(world, a) && SexualViolence.IsAdult(world, b);
+
     /// <summary>O sequestro na hora sorteada: quem estiver no lugar pode ver (caso aberto já); a vítima vai para a casa do
     /// sequestrador e fica presa.</summary>
     public static void Abduct(WorldState world, TickContext ctx, Npc offender, Npc victim, string motive, long ransom, WorldRng rng)
@@ -131,6 +133,7 @@ internal static class Kidnapping
         var ledger = world.Crime!;
         if (!offender.IsAlive || !victim.IsAlive || offender.City != victim.City || offender.Id == victim.Id) return;
         if (ledger.Holds(victim.Id.Value) || ledger.Holds(offender.Id.Value)) return;
+        if (motive == "posse" && !BothAdults(world, offender, victim)) return; // #164: vale também para o ato que um mundo salvo antigo já tinha marcado
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
@@ -218,6 +221,7 @@ internal static class Kidnapping
             int days = (int)((now - held.StartTick) / hpd);
             if (victim is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "morte", 0, null, days, rng); continue; }
             if (offender is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "autor_saiu", 0, null, days, rng); continue; }
+            if (held.Motive == "posse" && !BothAdults(world, offender, victim)) { End(world, ctx, held, victim, offender, "soltura", 0, null, days, rng); continue; } // #164: o cativeiro que veio de um mundo salvo antigo
             bool child = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child;
             double escape = rules.EscapePerDay * (1.5 - victim.Personality.RiskAversion / 100.0) * (child ? rules.ChildEscapeFactor : 1.0);
             if (rng.NextDouble() < escape) { End(world, ctx, held, victim, offender, "fuga", 0, null, days, rng); continue; }

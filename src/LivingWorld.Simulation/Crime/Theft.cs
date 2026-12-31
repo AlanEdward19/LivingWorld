@@ -377,10 +377,11 @@ internal static class Theft
     internal static TheftTarget? Planned(WorldState world, Npc thief, Errand errand)
     {
         var where = new CellCoord(errand.ToX, errand.ToY);
+        bool byNeed = (TheftMotive)errand.Motive == TheftMotive.Hunger; // a sede leva os mesmos dias que a fome, como quando saiu
         switch ((TheftTargetKind)errand.TargetKind)
         {
             case TheftTargetKind.House when world.FindHousehold(new HouseholdId(errand.TargetId)) is { IsEmpty: false } house && house.Location == where:
-                if (errand.ResourceId != 0) return Goods(world, thief, house, null, errand.ResourceId, where);
+                if (errand.ResourceId != 0) return Goods(world, thief, house, null, errand.ResourceId, where, byNeed);
                 Npc? keeper = null;
                 foreach (var id in house.Members)
                     if (world.FindNpc(id) is { IsAlive: true } m && m.Wallet.Amount >= 1
@@ -395,7 +396,7 @@ internal static class Theft
                 long coin = CoinTaken(world.TheftRules, shop.Treasury.Amount);
                 return new TheftTarget(TheftTargetKind.Till, null, null, shop, 0, 0, coin, coin, where);
             case TheftTargetKind.Stall when world.FindWorkplace(new WorkplaceId(errand.TargetId)) is { } stall:
-                return Goods(world, thief, null, stall, errand.ResourceId, where);
+                return Goods(world, thief, null, stall, errand.ResourceId, where, byNeed);
             case TheftTargetKind.Barn when world.DearthRules?.Theft is { } dearth && world.FindWorkplace(new WorkplaceId(errand.TargetId)) is { } farm && farm.Location == where:
                 long units = BarnUnits(world, farm, world.TheftRules.FoodDaysTaken * (long)Math.Max(1, HomeSize(world, thief)), dearth); // quem chega depois da cozinha vazia não leva nada
                 return units < 1 ? null : new TheftTarget(TheftTargetKind.Barn, null, null, farm, errand.ResourceId, units, 0, units * PriceOf(world, thief.City, errand.ResourceId), where);
@@ -420,16 +421,16 @@ internal static class Theft
         }
     }
 
-    private static TheftTarget? Goods(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where) =>
-        Chosen(world, thief, house, shop, resourceId, where) is { Units: > 0 } target ? target : null;
+    private static TheftTarget? Goods(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where, bool byNeed) =>
+        Chosen(world, thief, house, shop, resourceId, where, byNeed) is { Units: > 0 } target ? target : null;
 
     /// <summary>AD-197j: o alvo que quem furta escolheu (o jogador, ao lado dele): a despensa de uma casa, o estoque de uma oficina ou um
     /// espólio no chão, levando o que um furto leva (a comida de alguns dias da casa de quem furta, ou poucas unidades do resto).</summary>
-    internal static TheftTarget Chosen(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where)
+    internal static TheftTarget Chosen(WorldState world, Npc thief, Household? house, Workplace? shop, int resourceId, CellCoord where, bool byNeed = false)
     {
         var resource = new ResourceType(resourceId);
         long stock = house?.Stock.GetValueOrDefault(resource) ?? shop!.Stock.GetValueOrDefault(resource);
-        long want = resourceId == world.EconomyRules.FoodResourceId
+        long want = byNeed || resourceId == world.EconomyRules.FoodResourceId
             ? world.TheftRules.FoodDaysTaken * (long)Math.Max(1, HomeSize(world, thief)) : world.TheftRules.GoodsUnitsTaken;
         long units = Math.Min(stock, want);
         long value = units * PriceOf(world, thief.City, resourceId);

@@ -116,7 +116,7 @@ internal static class TheftTrip
             return true;
         }
         if (!Errands.Free(world, thief)) return false;
-        if (Errands.WalkMs(world, thief, target.Where) > rules.MaxTheftHours * WorldMillis.PerHour) return true; // longe demais: desiste
+        if (TooFar(world, rules, thief, target)) return true; // desiste
         var errand = new Errand
         {
             Npc = thief.Id.Value,
@@ -136,6 +136,14 @@ internal static class TheftTrip
         Errands.Walk(world, ctx, thief, errand, target.Where);
         return true;
     }
+
+    private static bool TooFar(WorldState world, JourneyRules rules, Npc thief, in TheftTarget target) =>
+        Errands.WalkMs(world, thief, target.Where) > rules.MaxTheftHours * WorldMillis.PerHour;
+
+    /// <summary>Pode ir até o alvo agora: quem não pode sair, ou o tem longe demais, não escolhe furtar no lugar de comer ou comprar.</summary>
+    public static bool CanReach(WorldState world, Npc thief, in TheftTarget target) =>
+        world.CrimeRules?.JourneyOn is not { } rules || world.Crime is null || target.Where == thief.CurrentLocation
+        || (Errands.Free(world, thief) && !TooFar(world, rules, thief, target));
 
     public static void Arrive(WorldState world, TickContext ctx, Npc thief, Errand errand, WorldRng rng)
     {

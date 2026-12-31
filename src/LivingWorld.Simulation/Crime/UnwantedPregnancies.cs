@@ -117,9 +117,10 @@ internal static class UnwantedPregnancies
             }
         }
         bool nursling = Lactation.Enabled(world) && Lactation.IsNursling(world, child, now);
+        var fathers = world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
         var hosts = new List<Npc>(); // de outra casa da cidade; enquanto a criança mama, só quem a possa amamentar
         foreach (var host in world.AliveNpcIndex.Alive)
-            if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is not null && host.Household != child.Household
+            if (host.City == child.City && !world.IsHeld(host.Id) && host.ControllerId is null && host.Household is not null && host.Household != child.Household && host.Household != fathers
                 && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (!nursling || Lactation.CanNurse(world, host, now))) hosts.Add(host);
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

@@ -23,7 +23,7 @@ internal static class TheftResolver
         if (missing < 0 || Theft.CanBuy(world, npc, missing)) return false;
         double barrier = rules.NeedBarrier(need, Theft.Deterrence(world, npc, now));
         if (PersonalityWeighting.WeightOf(npc.Personality, ActionType.Steal) < barrier) return false;
-        return Theft.FindTarget(world, npc, TheftMotive.Hunger, resourceId: missing) is not null;
+        return Theft.FindTarget(world, npc, TheftMotive.Hunger, resourceId: missing) is { } target && TheftTrip.CanReach(world, npc, target); // #164
     }
 
     public static void Resolve(WorldState world, Npc thief, long tick, TickContext ctx)
