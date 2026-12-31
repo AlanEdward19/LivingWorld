@@ -355,7 +355,10 @@ public static class Aftershock
         Impacts.LetGo(world, ctx, killer, now);
         Put(killer, new ShakenState(now, now + 40_000 + (long)(30_000 * rng.NextDouble()), dead.Id.Value, how)
         {
-            Victim = dead.Id.Value, Moves = how == CombatReaction.Flee ? 16 : 0, NextMs = now + PassageWitnesses.StrideMs(world), OffWorkUntilMs = EndOfDay(world, now),
+            Victim = dead.Id.Value,
+            Moves = how == CombatReaction.Flee ? 16 : 0,
+            NextMs = now + PassageWitnesses.StrideMs(world),
+            OffWorkUntilMs = EndOfDay(world, now),
         });
         PlayerCommands.WakeNow(world, killer);
     }

@@ -197,7 +197,10 @@ public static class Burials
             var at = building is null ? to : bearer is not null && PassageWitnesses.RoofOf(world, bearer) == building.Id.Value ? PlayerGround.PoseOf(world, bearer) : FreeIn(world, building, to);
             Put(world, burial with
             {
-                Stage = BurialStage.Wake, Bearer = null, X = at.X * 1000L + 500, Y = at.Y * 1000L + 500,
+                Stage = BurialStage.Wake,
+                Bearer = null,
+                X = at.X * 1000L + 500,
+                Y = at.Y * 1000L + 500,
                 Inside = building?.Position is { } origin ? new InteriorOccupancy(building.Id, new FloorLevel(0), new CellCoord(at.X - origin.X, at.Y - origin.Y)) : null,
             });
             ctx.ScheduleEventAtMs(burial.WakeUntilMs, BurialSystem.SystemName, Payload("call", burial));

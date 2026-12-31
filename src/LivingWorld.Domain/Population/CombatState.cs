@@ -8,9 +8,12 @@ public enum CombatGuard { None = 0, Dodge = 1, Block = 2 }
 /// <summary>#234: o que a pessoa atingida decidiu fazer (decisão do motor a partir de traços, saúde, vínculo e força).
 /// #1460: encolher-se (sem para onde fugir), discutir (tirar satisfação, ralhar com a criança que bateu), ficar de olho em quem bateu; e, de quem viu, parar e olhar
 /// ou ir para junto de quem apanhou.</summary>
-public enum CombatReaction { None = 0, Recoil = 1, Flee = 2, Retaliate = 3, CallHelp = 4, Cower = 5, Argue = 6, Wary = 7, Watch = 8, Aid = 9,
+public enum CombatReaction
+{
+    None = 0, Recoil = 1, Flee = 2, Retaliate = 3, CallHelp = 4, Cower = 5, Argue = 6, Wary = 7, Watch = 8, Aid = 9,
     /// <summary>#1461: achou morto alguém de quem gostava: ajoelha e chora junto dele.</summary>
-    Mourn = 10 }
+    Mourn = 10
+}
 
 /// <summary>#1460: o abalo de uma agressão, em quem apanhou ou em quem viu: largou o que fazia e só volta à vida dele quando passar. <see cref="By"/> é quem bateu;
 /// tempos em ms de mundo. Só no passo fino (alguém está olhando); omitido enquanto nulo.</summary>

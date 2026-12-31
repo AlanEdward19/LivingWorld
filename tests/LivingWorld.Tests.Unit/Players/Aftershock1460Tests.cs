@@ -7,10 +7,8 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
@@ -46,7 +44,12 @@ public class Aftershock1460Tests
     private static void Temper(Npc npc, int risk, int stability, int impulsivity, int extroversion) =>
         npc.ImprintPersonality(npc.Personality with
         {
-            RiskAversion = risk, EmotionalStability = stability, Impulsivity = impulsivity, Extroversion = extroversion, Loyalty = 50, Altruism = 50,
+            RiskAversion = risk,
+            EmotionalStability = stability,
+            Impulsivity = impulsivity,
+            Extroversion = extroversion,
+            Loyalty = 50,
+            Altruism = 50,
         });
 
     private static void Fast(Arm arm, PlayerService service, int ticks)
