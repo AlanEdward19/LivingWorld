@@ -6,7 +6,9 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Crime;
@@ -18,18 +20,23 @@ internal static class JailBreak
     /// <summary>O dia de um preso que ninguém conduz: verdadeiro se ele fugiu. Quem não tem poder que o tire dali não custa nem sorteia nada.</summary>
     internal static bool Tried(WorldState world, TickContext ctx, CourtLedger court, Custody held, Npc npc)
     {
-        if (held.Kind is not (CustodyKind.Awaiting or CustodyKind.Sentence) || npc.ControllerId is not null || !world.Extraordinary.Enabled || WayOut(world, npc) is not { } way) return false;
+        if (held.Kind is not (CustodyKind.Awaiting or CustodyKind.Sentence) || npc.ControllerId is not null || !world.Extraordinary.Enabled || Objects.Fainting.Down(npc) || Impacts.Down(world, npc)
+            || WayOut(world, npc) is not { } way) return false;
         var rules = world.CrimeRules!.CourtOn!.Breakout ?? JailBreakRules.Default;
         var rng = ctx.OneShot($"jailbreak-{npc.Id.Value}-{ctx.CurrentTick}");
         if (rng.NextDouble() >= Temptation(world, rules, held, npc, way)) return false;
-        // o poder cobra o que sempre cobra, dê certo ou não
+        // o poder cobra o que sempre cobra, dê certo ou não; o voo, o que gasta por segundo até sumir de vista
+        double flight = FlightEnergy(way);
+        if (flight > 0 && PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) < flight * 1000) return false;
         if (ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, way.Id, way.Costs) is not null || !ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, way.Id, way.Costs).IsSuccess) return false;
         if (!npc.IsAlive) return true;
+        if (flight > 0) PowerEnergy.Add(world, ctx, npc, -flight);
         double guard = CityWatch.Density(world, npc.City);
         if (rng.NextDouble() < Math.Min(rules.GuardCeiling, rules.CaughtPerGuard * guard))
         {
             ctx.LogEvent(WorldEventKind.ExtraordinaryEffectApplied, $"{npc.Id.Value}|custody.breakout|{way.Id}|apanhado", Theft.SourceName);
             if (held.UntilTick is { } until) held.UntilTick = until + (long)rules.CaughtDays * world.Calendar.HoursPerDay;
+            else held.Attempts++; // a corte cobra no julgamento
             return false;
         }
         ctx.LogEvent(WorldEventKind.ExtraordinaryEffectApplied, $"{npc.Id.Value}|custody.breakout|{way.Id}|fugiu", Theft.SourceName);
@@ -39,6 +46,19 @@ internal static class JailBreak
         CourtCustody.SettleBond(world, npc.Id.Value, held.CaseId, forfeited: true);
         Justice.Banish(world, ctx, npc, crime ?? new CrimeCase { Id = held.CaseId, Kind = CrimeKind.Escape, Accused = npc.Id.Value, City = held.City }, "fuga");
         return true;
+    }
+
+    /// <summary>Condenado depois de tentar fugir antes do julgamento: os dias a mais, na pena que recebeu ou, se ela não era de cadeia, nela só por isso.</summary>
+    internal static void Owed(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, Custody? before)
+    {
+        if (before is not { Attempts: > 0 and var times } || world.FindActiveCity(npc.City) is not { } city) return;
+        long more = (long)times * (world.CrimeRules!.CourtOn!.Breakout ?? JailBreakRules.Default).CaughtDays * world.Calendar.HoursPerDay;
+        if (world.Crime!.Court!.CustodyOf(npc.Id.Value) is { UntilTick: { } until } held) held.UntilTick = until + more;
+        else
+        {
+            CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + more, ctx.CurrentTick);
+            Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
+        }
     }
 
     /// <summary>A vontade de tentar hoje (0 a 1): cresce com o quadrado da coragem e com o que ainda tem de pena, cai com quem deixa em casa e com o risco do poder para o corpo.</summary>
@@ -65,6 +85,16 @@ internal static class JailBreak
                 if (PowerMobility.LeavesWalls(effect)) return power;
         }
         return null;
+    }
+
+    private const double FlightSeconds = 10; // escolhido: o voo que o tira dali e da vista da guarda
+
+    private static double FlightEnergy(PowerDescriptor way)
+    {
+        double spends = 0;
+        foreach (string effect in way.Effects)
+            if (AscendMechanic.Ascend.TryParse(effect, out var ascend)) spends = Math.Max(spends, ascend.EnergyPerSecond * FlightSeconds);
+        return spends;
     }
 
     // --- quem não está aqui ---

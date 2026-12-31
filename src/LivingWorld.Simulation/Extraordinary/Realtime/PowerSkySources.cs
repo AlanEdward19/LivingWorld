@@ -75,12 +75,12 @@ internal static class PowerSkySources
     /// <summary>O emissor emana agora sobre esta célula: o evento dura e nada a cobre.</summary>
     internal static bool Reaches(WorldState world, string emitterId, CellCoord cell) => Of(world, emitterId) is not null && !BuildingGroundIndex.Covered(world, cell);
 
-    /// <summary>O registro do evento do céu que faz emanar este tipo agora; nulo se não é o céu.</summary>
-    internal static long? CauseOf(WorldState world, string type)
+    /// <summary>O registro do evento do céu que faz emanar este tipo agora sobre esta célula; nulo se não é o céu.</summary>
+    internal static long? CauseOf(WorldState world, string type, CellCoord cell)
     {
         if (world.PowerOrigins?.Sky is not { } sky) return null;
         for (int i = 0; i < sky.Count; i++)
-            if (PowerEmissions.EmitterOf(world, sky[i].EmitterId)?.Type == type) return sky[i].LogId;
+            if (PowerEmissions.EmitterOf(world, sky[i].EmitterId)?.Type == type && Reaches(world, sky[i].EmitterId, cell)) return sky[i].LogId;
         return null;
     }
 }

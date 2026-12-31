@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -60,6 +61,7 @@ public class PowerSkySourcesTests
             bool on = a.World.PowerOrigins?.Sky is not null;
             Assert.Equal(on ? "vento" : null, a.State.Runtime?.WeakenedBy);
             Assert.Equal(on, Dose(a, a.Hero.Id.Value) > had);
+            if (on && !during) Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World)))); // salvo e aberto no meio do evento
             during |= on;
             after = during && !on;
         }
@@ -156,6 +158,27 @@ public class PowerSkySourcesTests
         wet.Storm = true;
         double storm = PowersView.Of(a.World, a.Ctx, a.Hero).Sun!.Percent;
         Assert.Equal((100.0, 50.0, 10.0), (clear, closed, storm));
+    }
+
+    /// <summary>Com um terço da reserva e o céu fechado, quem vive do sol espera abrir; com o céu limpo, sai.</summary>
+    [Fact]
+    public void Who_lives_on_the_sun_waits_for_the_sky_to_open()
+    {
+        const string cover = "\"Weather\": { \"Cloud\": 20 }";
+        var a = Of(3, Power("sol", "\"attribute.strength:2\"", mode: "Passive", extra: $"\"Energy\": {{ \"Max\": 1000, \"Start\": 0.3, \"Regen\": [\"sun:1\"], \"Sun\": {{ {cover} }} }}"), "sol", player: false, climate: Weathered);
+        a.Clock.Run(a.World, 24);
+        bool went = false, waited = false;
+        for (int d = 0; d < 60 && !(went && waited); d++)
+        {
+            a.World.CurrentDate = a.World.CurrentDate.AddHours(d == 0 ? 12 - a.World.CurrentDate.Hour + 24 : 24);
+            Place(a.World, a.Hero, new CellCoord(1, 1));
+            var row = WeatherNow.RowAt(a.World, a.Hero.CurrentLocation)!;
+            (row.Kind, row.Storm) = (Precipitation.None, false);
+            int cloud = WeatherNow.CloudPm(a.World, row);
+            if (cloud == 0) { Assert.NotNull(PowerSunSeeking.Spot(a.World, a.Hero)); went = true; }
+            if (cloud == 1000) { Assert.Null(PowerSunSeeking.Spot(a.World, a.Hero)); waited = true; }
+        }
+        Assert.True(went && waited, $"{went} {waited}");
     }
 
     // --- #1013 ---

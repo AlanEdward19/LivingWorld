@@ -1,8 +1,11 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
@@ -152,6 +155,40 @@ public class PowerSicknessTests(ITestOutputHelper output)
         Place(a.World, a.Other, new CellCoord(1, 21));
         Hours(a, 48);
         Assert.Equal("fenda", a.World.PowerOrigins!.Doses.Single(d => d.NpcId == a.Other.Id.Value).Blames);
+    }
+
+    /// <summary>O corpo conduzido avisa que está doente sem dizer de quê, e quem trata só o faz quando o jogador pede, pela paga e uma vez por dia.</summary>
+    [Fact]
+    public void The_player_feels_it_and_asks_for_care()
+    {
+        var a = Near(Block(0, Ill.Replace("\"AvoidDays\"", "\"Care\": { \"Skill\": 3, \"Fee\": 3 }, \"AvoidDays\"")));
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.Null(BodyPeril.Of(a.World, a.Other)?.FirstOrDefault(d => d.Id == "sick"));
+        Hours(a, 48);
+        var felt = BodyPeril.Of(a.World, a.Other)!.Single(d => d.Id == "sick");
+        Assert.DoesNotContain("brasa", felt.Text, StringComparison.Ordinal);
+        Assert.Empty(Told(a, "tratou"));
+        Assert.DoesNotContain(LifeRequests.ForSelf(a.World, a.Other), u => u.Id == PowerSickness.CareVerb); // ninguém sabe tratar
+
+        a.Hero.GainSkill(new SkillType(3), 80, 100);
+        a.Other.CreditWallet(new Money(10));
+        long coins = a.Other.Wallet.Amount, dose = a.World.PowerOrigins!.Doses.Single(d => d.NpcId == a.Other.Id.Value).Milli;
+        Assert.Contains(LifeRequests.ForSelf(a.World, a.Other), u => u.Id == PowerSickness.CareVerb);
+        Assert.True(LifeRequests.Do(a.World, a.Ctx, a.Other, LifeRequests.Self, PowerSickness.CareVerb).IsSuccess);
+        Assert.Equal(coins - 3, a.Other.Wallet.Amount);
+        Assert.True(a.World.PowerOrigins.Doses.Single(d => d.NpcId == a.Other.Id.Value).Milli < dose);
+        Assert.DoesNotContain(LifeRequests.ForSelf(a.World, a.Other), u => u.Id == PowerSickness.CareVerb); // uma vez por dia
+    }
+
+    /// <summary>A dose que vai com a pessoa para outro mundo lembra de onde veio.</summary>
+    [Fact]
+    public void The_dose_keeps_its_source_across_worlds()
+    {
+        var a = Near(Block(0, Ill));
+        Hours(a, 48);
+        var mine = a.World.PowerOrigins!.Doses.Where(d => d.NpcId == a.Other.Id.Value).ToList();
+        PowerAbsence.BringDoses(a.World, a.Other.Id, mine, 0);
+        Assert.Equal("poco", a.World.PowerOrigins.Doses.Single(d => d.NpcId == a.Other.Id.Value).From);
     }
 
     /// <summary>Sem o bloco, nada do que ele guarda aparece no mundo salvo.</summary>

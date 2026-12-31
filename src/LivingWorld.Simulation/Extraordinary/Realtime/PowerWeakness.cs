@@ -464,7 +464,7 @@ internal static class PowerWeakness
         bool news = !Knows(npc, npc, type);
         for (int i = 0; i < seers.Count && !news; i++) news = !Knows(seers[i], npc, type);
         if (!news) return;
-        ctx.LogEvent(WorldEventKind.PowerWeakened, $"{npc.Id.Value}|{type}", PowerRealtimeSystem.SystemName, PowerSkySources.CauseOf(world, type));
+        ctx.LogEvent(WorldEventKind.PowerWeakened, $"{npc.Id.Value}|{type}", PowerRealtimeSystem.SystemName, PowerSkySources.CauseOf(world, type, npc.CurrentLocation));
         if (Known(npc, npc, type) is not { } told) return;
         foreach (var seer in seers)
             if (!Knows(seer, npc, type)) Gossip.Learn(world, seer, told, gossip);

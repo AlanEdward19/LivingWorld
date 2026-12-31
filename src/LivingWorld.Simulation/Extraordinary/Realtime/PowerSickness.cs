@@ -143,25 +143,74 @@ internal static class PowerSickness
 
     // --- tratar ---
 
-    /// <summary>Quem mais sabe na cidade, e está livre, tira parte da dose, pela paga.</summary>
+    /// <summary>Quem mais sabe na cidade, e está livre, tira parte da dose, pela paga. Quem um jogador conduz gasta o dele quando pedir.</summary>
     private static void Treat(WorldState world, TickContext ctx, Npc npc, PowerDose dose, PowerCareRule care)
+    {
+        if (npc.ControllerId is null && HealerFor(world, npc, care) is var (healer, fee) && npc.Wallet.Amount >= fee) Cure(world, ctx, npc, dose, care, healer, fee);
+    }
+
+    private static (Npc Healer, long Fee)? HealerFor(WorldState world, Npc npc, PowerCareRule care)
     {
         var skill = new SkillType(care.Skill);
         Npc? healer = null;
         foreach (var other in world.AliveNpcIndex.Alive) // em ordem de id: empate fica com o menor
             if (other.Id != npc.Id && other.City == npc.City && other.ControllerId is null && !other.IsAway && !world.IsHeld(other.Id) && other.Skills.Get(skill) >= care.Level
                 && (healer is null || other.Skills.Get(skill) > healer.Skills.Get(skill))) healer = other;
-        if (healer is null || world.IsHeld(npc.Id)) return;
-        var fee = new Money(healer.Household is { } home && home == npc.Household ? 0 : care.Fee);
-        if (npc.ControllerId is not null || npc.Wallet.Amount < fee.Amount) return; // quem um jogador conduz gasta o dele quando quiser
-        if (fee.Amount > 0)
+        if (healer is null || world.IsHeld(npc.Id)) return null;
+        return (healer, healer.Household is { } home && home == npc.Household ? 0 : care.Fee);
+    }
+
+    private static void Cure(WorldState world, TickContext ctx, Npc npc, PowerDose dose, PowerCareRule care, Npc healer, long fee)
+    {
+        var skill = new SkillType(care.Skill);
+        if (fee > 0)
         {
-            npc.TryDebitWallet(fee);
-            healer.CreditWallet(fee);
+            npc.TryDebitWallet(new Money(fee));
+            healer.CreditWallet(new Money(fee));
         }
         dose.Milli = (long)Math.Round(dose.Milli * (1 - care.CutsPercent / 100 * healer.Skills.Get(skill) / 100));
         healer.GainSkill(skill, SkillPracticeSystem.PracticeGain(world, world.TradesOf(ScenarioRunner.DefaultSkillsRules), healer, skill), 100);
         Tell(ctx, npc, dose, "tratou", $"{healer.Id.Value}");
+    }
+
+    // --- quem um jogador conduz ---
+
+    internal const string CareVerb = "care-sick";
+    private const int SkipStopsAt = 5; // a saúde perdida que tira do tempo acelerado quem adoeceu nele
+
+    /// <summary>A pior dose que o tem doente agora, e a regra dela; nulo se nada disso o adoece.</summary>
+    private static (PowerDose Dose, PowerSicknessRule Rule)? WorstOf(WorldState world, Npc npc)
+    {
+        if (world.Extraordinary is not { Enabled: true, Origins: { } rules } || world.PowerOrigins is not { Doses: { Count: > 0 } doses }) return null;
+        (PowerDose Dose, PowerSicknessRule Rule)? worst = null;
+        foreach (var dose in doses)
+            if (dose.Ill && dose.NpcId == npc.Id.Value && RuleOf(rules, dose.Type) is var (_, rule) && (worst is not { } had || rule.HealthPerDay > had.Rule.HealthPerDay)) worst = (dose, rule);
+        return worst;
+    }
+
+    /// <summary>O que o corpo doente sente, sem dizer de quê: descobrir a causa é com ele.</summary>
+    internal static string? Feels(WorldState world, Npc npc) => WorstOf(world, npc) is not { } sick ? null
+        : "Perigo: você está doente, com enjoo e sem forças, e piora a cada dia. " + (sick.Rule.Care is { } care && HealerFor(world, npc, care) is not null ? "Peça a quem saiba tratar." : "Alguma coisa por onde você anda faz mal.");
+
+    /// <summary>Adoeceu, ou piorou bastante, com o tempo acelerado: o jogador precisa saber antes de seguir.</summary>
+    internal static bool Worsens(WorldState world, Npc npc, int healthBefore) => healthBefore - npc.Health >= SkipStopsAt && WorstOf(world, npc) is not null;
+
+    /// <summary>O pedido que cabe agora: quem trata e quanto cobra; nulo se não está doente, se ninguém sabe ou se já foi tratado hoje.</summary>
+    internal static string? CareOffer(WorldState world, Npc npc) => Care(world, npc) is not var (_, _, healer, fee) ? null
+        : $"Pedir a {healer.Name} que trate você" + (fee > 0 ? $" ({fee} moedas)" : "");
+
+    private static (PowerDose Dose, PowerCareRule Care, Npc Healer, long Fee)? Care(WorldState world, Npc npc) =>
+        WorstOf(world, npc) is { Rule.Care: { } care, Dose: var dose } && !(world.CurrentDate.TotalHours - dose.TreatedTick < world.Calendar.HoursPerDay)
+            && HealerFor(world, npc, care) is var (healer, fee) ? (dose, care, healer, fee) : null;
+
+    /// <summary>O jogador pediu: a mesma regra dos outros, uma vez por dia. O erro diz por que não.</summary>
+    internal static (string? No, string Done) AskCare(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Care(world, npc) is not var (dose, care, healer, fee)) return ("ninguém pode tratar você agora", "");
+        if (npc.Wallet.Amount < fee) return ($"{healer.Name} cobra {fee} moedas, e você tem {npc.Wallet.Amount}", "");
+        Cure(world, ctx, npc, dose, care, healer, fee);
+        dose.TreatedTick = ctx.CurrentTick;
+        return (null, $"{healer.Name} tratou você: o enjoo cede um pouco. Longe do que lhe faz mal, passa.");
     }
 
     private static void Tell(TickContext ctx, Npc npc, PowerDose dose, string what, string who = "") => Tell(ctx, npc, dose.Type, what, who);

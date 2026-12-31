@@ -45,7 +45,7 @@ internal static class PowerPractices
     {
         if (world.PowerOrigins is not { Practice: { } practice } origins || !practice.Any(p => p.NpcId == id.Value)) return;
         var others = practice.Where(p => p.NpcId != id.Value).ToList();
-        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false } ? null
+        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false, Sky: null } ? null
             : origins with { Practice = others.Count > 0 ? others : null });
     }
 

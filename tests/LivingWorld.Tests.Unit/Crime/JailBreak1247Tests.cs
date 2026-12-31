@@ -72,11 +72,13 @@ public class JailBreak1247Tests
 
     /// <summary>Sem energia para o salto não há fuga; com ela, o salto gasta a de sempre.</summary>
     [Theory]
-    [InlineData(5, false)]
-    [InlineData(100, true)]
-    public void Breaking_out_costs_what_the_power_always_costs(int energy, bool leaves)
+    [InlineData("\"npc.teleport:50\"", "\"energy.spend:40\"", 5, false)]
+    [InlineData("\"npc.teleport:50\"", "\"energy.spend:40\"", 100, true)]
+    [InlineData("\"movement.ascend:40:12:4\"", "", 5, false)] // o voo gasta por segundo: dez deles
+    [InlineData("\"movement.ascend:40:12:4\"", "", 100, true)]
+    public void Breaking_out_costs_what_the_power_always_costs(string effect, string costs, int energy, bool leaves)
     {
-        var a = Of(3, Power("porta", "\"npc.teleport:50\"", costs: "\"energy.spend:40\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }"), "porta", player: false);
+        var a = Of(3, Power("porta", effect, costs: costs, extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }"), "porta", player: false);
         a.World.UseCrime(CrimeRules.Default with { Court = new CourtRules { Breakout = new JailBreakRules { ChancePerDay = 1, FamilyHolds = 0, CaughtPerGuard = 0 } } });
         a.Hero.ImprintPersonality(a.Hero.Personality with { RiskAversion = 0 });
         LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.Add(a.World, a.Ctx, a.Hero, energy - 100);
@@ -84,6 +86,42 @@ public class JailBreak1247Tests
         CourtCustody.Put(a.World, a.Hero, CustodyKind.Sentence, 1, a.Hero.CurrentLocation, now + 9600, now);
         Assert.Equal(leaves, JailBreak.Tried(a.World, a.Ctx, a.World.Crime!.Court!, a.World.Crime.Court!.CustodyOf(a.Hero.Id.Value)!, a.Hero));
         Assert.Equal(leaves ? 60 : 5, a.Energy, 1);
+    }
+
+    private static readonly CrimeRules Eager = CrimeRules.Default with { Court = new CourtRules { Breakout = new JailBreakRules { ChancePerDay = 1, FamilyHolds = 0, CaughtPerGuard = 0 } } };
+
+    [Fact]
+    public void Who_lies_senseless_does_not_escape()
+    {
+        var a = Cell(3, "porta", fear: 0, days: 400);
+        a.World.UseCrime(Eager, a.World.Crime);
+        a.Hero.SetBodyTask(new LivingWorld.Domain.Population.BodyTask(LivingWorld.Simulation.Objects.Fainting.FaintAction, 0, long.MaxValue));
+        Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(a.Hero));
+        Assert.False(JailBreak.Tried(a.World, a.Ctx, a.World.Crime!.Court!, a.World.Crime.Court!.CustodyOf(a.Hero.Id.Value)!, a.Hero));
+    }
+
+    /// <summary>Apanhado antes do julgamento: a tentativa espera a corte e pesa na pena, de cadeia ou não.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_was_caught_trying_before_the_trial_pays_for_it_in_the_sentence(bool jailed)
+    {
+        var a = Cell(3, "porta", fear: 0, days: 10);
+        var rules = Eager.CourtOn!.Breakout! with { CaughtPerGuard = 1000, GuardCeiling = 1, LongDays = 1 };
+        a.World.UseCrime(Eager with { Court = new CourtRules { Breakout = rules } }, a.World.Crime);
+        var court = a.World.Crime!.Court!;
+        var held = court.CustodyOf(a.Hero.Id.Value)!;
+        long now = a.World.CurrentDate.TotalHours, more = rules.CaughtDays * a.World.Calendar.HoursPerDay;
+        (held.Kind, held.UntilTick) = (CustodyKind.Awaiting, null);
+        var city = court.EnsureCity(a.Hero.City.Value);
+        (city.Residents, city.Guards) = (40, [a.Other.Id.Value]);
+        Assert.False(JailBreak.Tried(a.World, a.Ctx, court, held, a.Hero));
+        Assert.Equal((1, null), (held.Attempts, held.UntilTick));
+        var crime = a.World.Crime.Cases.Single(c => c.Id == held.CaseId);
+        CourtCustody.Release(a.World, a.Ctx, held, "sentenca", silent: true);
+        if (jailed) CourtCustody.Put(a.World, a.Hero, CustodyKind.Sentence, crime.Id, a.Hero.CurrentLocation, now + 240, now);
+        JailBreak.Owed(a.World, a.Ctx, a.Hero, crime, held);
+        Assert.Equal(now + more + (jailed ? 240 : 0), court.CustodyOf(a.Hero.Id.Value)!.UntilTick);
     }
 
     /// <summary>Um mundo sem ninguém que saia da cela é o mesmo com a regra calibrada de outro jeito.</summary>

@@ -322,7 +322,7 @@ internal static class PowerEmissions
                 Hurt(npc, exposure, held, weighed, ctx.CurrentTick);
                 if (held + weighed < exposure.Threshold) continue;
                 foreach (string power in exposure.Powers)
-                    PowerArrivals.Awaken(world, ctx, npc, power, $"exposure:{exposure.Type}", ArrivalOf(world, nearby!));
+                    PowerArrivals.Awaken(world, ctx, npc, power, $"exposure:{exposure.Type}", ArrivalOf(world, nearby!, cell));
             }
         }
         // uma vez por dia, a dose que já passou, ou de quem morreu, sai do livro (a de quem saiu do jogo espera a volta)
@@ -347,7 +347,7 @@ internal static class PowerEmissions
     }
 
     /// <summary>#697: o que emana é um objeto que chegou ao mundo? O registro de quando chegou.</summary>
-    private static long? ArrivalOf(WorldState world, Source source) => source.Emission.Kind == PowerEmissionKind.Sky ? PowerSkySources.CauseOf(world, source.Emitter.Type)
+    private static long? ArrivalOf(WorldState world, Source source, CellCoord cell) => source.Emission.Kind == PowerEmissionKind.Sky ? PowerSkySources.CauseOf(world, source.Emitter.Type, cell)
         : source.Emission.Kind == PowerEmissionKind.Artifact ? world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == source.Emission.Key && a.Event is not null)?.Event : null;
 
     /// <summary>A posição da dose no livro (em ordem de pessoa e tipo), das de <paramref name="npc"/> que começam em <paramref name="first"/>, ou o

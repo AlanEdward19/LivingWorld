@@ -109,6 +109,9 @@ public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick)
 
     /// <summary>#1323: o emissor de que ela veio da última vez, quando a dose adoece: o que uma desconfiança certa aponta.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? From { get; set; }
+
+    /// <summary>#1323: a última vez que quem é conduzido pagou para ser tratado dela: uma vez por dia, como os outros.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? TreatedTick { get; set; }
 }
 
 /// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (em ordem de pessoa e tipo).</summary>

@@ -285,13 +285,14 @@ internal static class CourtSession
         if (!guilty) return;
         switch (degree)
         {
-            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); return;
+            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); break;
             case SentenceDegree.Flogging: // nunca abaixo do piso de perigo, de onde a vizinhança fugiria
                 accused.SetHealth(Math.Max(Math.Min(accused.Health, AliveNpcIndex.EndangeredHealth + 1), accused.Health - world.CrimeRules.Justice.CorporalHarm));
                 return;
             case SentenceDegree.Banishment: Justice.Banish(world, ctx, accused, crime, "sentenca"); return;
             case SentenceDegree.Execution: NpcDeath.Apply(world, ctx, accused, WorldEventKind.Executed); return;
         }
+        JailBreak.Owed(world, ctx, accused, crime, held); // #1247
     }
 
     /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>

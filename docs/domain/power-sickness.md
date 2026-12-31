@@ -22,7 +22,9 @@ ali por semanas, sem piorar nem reagir (#1323). Com `Sickness`, ela adoece, desc
   larga se é o doente ou se importa com os outros.
 - Sabendo, e se é um lugar, passa o tempo livre longe dele. A dose cai `DecayPerDay` por dia.
 - Quem sabe tratar e está na cidade tira parte da dose, pela paga; dentro de casa, de graça. Tratar é praticar.
-- Quem um jogador conduz adoece igual, mas não gasta moeda, não larga o objeto nem se afasta sem a ordem dele.
+- Quem um jogador conduz adoece igual, mas não gasta moeda, não larga o objeto nem se afasta sem a ordem dele. O corpo avisa (`danger` com
+  id `sick`: enjoo e fraqueza, sem a causa), o tempo acelerado para quando ele piora, e em «Sua vida» ele pede a quem saiba tratar, pela paga,
+  uma vez por dia.
 
 Limite: a família não se muda quando a própria casa está ao alcance de um lugar que emana. Ela conta com o cuidado.
 

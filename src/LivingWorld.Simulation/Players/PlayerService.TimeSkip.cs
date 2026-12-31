@@ -204,6 +204,7 @@ public static class SkipWatch
             >= rules.BurnTemperatureC) return "fogo";
         if (100 - npc.HungerAt(now) >= rules.CriticalNeedDeficit) return "fome";
         if (100 - npc.ThirstAt(now) >= rules.CriticalNeedDeficit) return "sede";
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.Worsens(world, npc, skip.HealthAtStart)) return "doenca"; // #1323
         if (!skip.Grow && Caller(world, npc, rules.CallerAffection) is not null) return "chamado"; // #220: falarem com a criança não acaba o crescer
         return null;
     }
