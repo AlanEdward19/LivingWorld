@@ -42,7 +42,7 @@ Tecla **J** abre "Metas e diário"; a meta mais urgente fica numa linha discreta
 - A pose do `walk` traz `ground` (`PlayerWalk.DragOf`): `terrain`, `terrainPct` (peso sobre o terreno mais fácil), `slowPct` (quanto o passo
   está abaixo do normal) e `cause` (load, tired, weather, body, ground). O passo do jogador usa a referência do par de células, então o
   terreno em si quase não muda a velocidade; o que atrasa de fato é carga, sono, lama/neve e corpo.
-- Cliente: o guia da primeira posse (`player_guide.gd`, uma vez por mundo, F1 reabre), "O que dá para fazer" na ajuda e o chão no cartão.
+- Cliente: o guia da primeira posse (`player_guide.gd`, uma vez por mundo, a ajuda em «?» o reabre), "O que dá para fazer" na ajuda e o chão no cartão.
 
 ## Cortar madeira e ação em andamento (#239, #241)
 - **Árvore**: `PlayerNature.TreeAt` é a árvore que o cliente desenha (`scenery.gd`): célula seca fora do contorno das cidades (+1), sorteio

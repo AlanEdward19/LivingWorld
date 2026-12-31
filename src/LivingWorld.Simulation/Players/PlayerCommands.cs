@@ -366,6 +366,7 @@ public static class PlayerCommands
     internal static void ReleaseBody(WorldState world, Npc npc)
     {
         if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        PlayerService.PutAway(world, npc); // #1452
         npc.ReleaseController();
         WakeNow(world, npc);
     }

@@ -87,8 +87,8 @@ func _draw_entry(shown: Dictionary, rect: Rect2, font: Font) -> bool:
 	match String(shown.kind):
 		"form":
 			Icons.figure(self, center, SLOT * 0.34, tint, alpha, true)
-		"item", "drop":
-			_draw_item(shown.kind, center, Color(tint, alpha))
+		"item":
+			_draw_item(shown.thing, center, alpha)
 		"":
 			draw_string(font, center + Vector2(-SLOT / 2.0, 7), "?", HORIZONTAL_ALIGNMENT_CENTER, SLOT, 20, Color(1, 1, 1, alpha))
 		_:
@@ -121,16 +121,56 @@ func _charge(slot: String) -> float:
 	return 1.0 if windup <= 0.0 else clampf((Time.get_ticks_msec() - play.grip_at) * play.view.rate / windup, 0.02, 1.0)
 
 
-func _draw_item(kind: String, at: Vector2, color: Color) -> void:
+## As cores e os desenhos por tipo (`hotbar.gd.thing_of`); tipo que esta versão não conhece é o embrulho.
+const THINGS := {"drink": Color("9fd0ff"), "food": Color("e3ab5c"), "meat": Color("d5675a"), "fish": Color("8fc3cf"), "fuel": Color("b07a45"),
+	"wood": Color("b07a45"), "stone": Color("a9afb8"), "cloth": Color("d8c7a0"), "light": Color("ffd76a")}
+
+
+func _draw_item(thing: String, at: Vector2, alpha: float) -> void:
 	var r := SLOT * 0.24
-	if kind == "drop":
-		draw_circle(at + Vector2(0, r * 0.3), r * 0.75, color)
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r * 1.2), at + Vector2(r * 0.68, r * 0.02), at + Vector2(-r * 0.68, r * 0.02)]), color)
-		return
-	# um embrulho: a coisa que se leva, seja qual for (o nome e o número dizem qual)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(-r, -r * 0.5), at + Vector2(0, -r), at + Vector2(r, -r * 0.5), at + Vector2(0, 0)]), color.lightened(0.25))
-	draw_colored_polygon(PackedVector2Array([at + Vector2(-r, -r * 0.5), at, at + Vector2(0, r), at + Vector2(-r, r * 0.5)]), color)
-	draw_colored_polygon(PackedVector2Array([at + Vector2(r, -r * 0.5), at, at + Vector2(0, r), at + Vector2(r, r * 0.5)]), color.darkened(0.25))
+	var color := Color(THINGS.get(thing, Color("e0a43a")), alpha)
+	var dark := color.darkened(0.3)
+	match thing:
+		"drink":
+			draw_circle(at + Vector2(0, r * 0.3), r * 0.75, color)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r * 1.2), at + Vector2(r * 0.68, r * 0.02), at + Vector2(-r * 0.68, r * 0.02)]), color)
+		"food": # o pão
+			draw_circle(at + Vector2(-r * 0.45, 0), r * 0.7, color)
+			draw_circle(at + Vector2(r * 0.45, 0), r * 0.7, color)
+			draw_rect(Rect2(at + Vector2(-r * 1.15, 0), Vector2(r * 2.3, r * 0.75)), color)
+			for x in [-0.55, 0.0, 0.55]:
+				draw_line(at + Vector2(r * (x - 0.12), -r * 0.35), at + Vector2(r * (x + 0.12), r * 0.15), dark, 2.0, true)
+		"meat": # o pernil com o osso
+			draw_line(at + Vector2(r * 0.2, r * 0.2), at + Vector2(r, r), Color(0.95, 0.92, 0.85, alpha), 4.0, true)
+			draw_circle(at + Vector2(r, r), 3.0, Color(0.95, 0.92, 0.85, alpha))
+			draw_circle(at + Vector2(-r * 0.2, -r * 0.2), r * 0.85, color)
+		"fish":
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-r * 1.1, 0), at + Vector2(-r * 0.3, -r * 0.6), at + Vector2(r * 0.6, 0), at + Vector2(-r * 0.3, r * 0.6)]), color)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(r * 0.4, 0), at + Vector2(r * 1.15, -r * 0.6), at + Vector2(r * 1.15, r * 0.6)]), dark)
+			draw_circle(at + Vector2(-r * 0.65, -r * 0.08), 1.6, Color(0, 0, 0, alpha))
+		"fuel", "wood": # a lenha e a tora: três cortadas; a madeira de obra, tábuas
+			if thing == "wood":
+				for y in [-0.75, -0.1, 0.55]:
+					draw_rect(Rect2(at + Vector2(-r * 1.1, r * y), Vector2(r * 2.2, r * 0.48)), color if y != -0.1 else dark)
+			else:
+				for spot in [Vector2(-0.52, 0.45), Vector2(0.52, 0.45), Vector2(0, -0.45)]:
+					draw_circle(at + spot * r, r * 0.5, dark)
+					draw_circle(at + spot * r, r * 0.34, color.lightened(0.25))
+		"stone":
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-r, r * 0.7), at + Vector2(-r * 0.7, -r * 0.4), at + Vector2(0, -r * 0.85), at + Vector2(r * 0.8, -r * 0.3), at + Vector2(r, r * 0.7)]), color)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r * 0.85), at + Vector2(r * 0.8, -r * 0.3), at + Vector2(r, r * 0.7), at + Vector2(r * 0.15, r * 0.7)]), dark)
+		"cloth": # o novelo
+			draw_circle(at, r * 0.9, color)
+			for turn in [0.0, 0.7, 1.4]:
+				draw_arc(at + Vector2(r * 0.35, 0).rotated(turn), r * 0.55, turn + 1.6, turn + 4.6, 12, dark, 1.6, true)
+		"light": # a vela
+			draw_rect(Rect2(at + Vector2(-r * 0.32, -r * 0.15), Vector2(r * 0.64, r * 1.15)), Color(0.95, 0.92, 0.85, alpha))
+			draw_circle(at + Vector2(0, -r * 0.55), r * 0.3, color)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r * 1.25), at + Vector2(r * 0.27, -r * 0.6), at + Vector2(-r * 0.27, -r * 0.6)]), color)
+		_: # um embrulho: a coisa sem papel próprio (o nome e o número dizem qual)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-r, -r * 0.5), at + Vector2(0, -r), at + Vector2(r, -r * 0.5), at + Vector2(0, 0)]), color.lightened(0.25))
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-r, -r * 0.5), at, at + Vector2(0, r), at + Vector2(-r, r * 0.5)]), color)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(r, -r * 0.5), at, at + Vector2(0, r), at + Vector2(r, r * 0.5)]), color.darkened(0.25))
 
 
 ## --- arrumar: só na mochila ----------------------------------------------------------------------------------------------------------------------

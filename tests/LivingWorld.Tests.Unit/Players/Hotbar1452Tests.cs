@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Players;
@@ -83,5 +82,47 @@ public class Hotbar1452Tests
         Assert.True(Hands.PickUp(world, npc, new ResourceType(3), 2, 2, Hands.Work).IsSuccess);
         Assert.Contains("mãos cheias", service.Hand(world, "alan", "hold", food).Error);
         Assert.Equal((3, 2L), Hands.Of(world, npc));
+    }
+
+    [Fact]
+    public void Letting_the_body_go_puts_the_food_away_and_leaves_the_work_load()
+    {
+        var (world, service, npc) = Playing();
+        int food = world.EconomyRules.FoodResourceId;
+        int had = world.Invention!.CarriedQuantity(npc.Id.Value, food);
+        world.Invention.Carry(npc.Id.Value, food, 2);
+        Assert.True(service.Hand(world, "alan", "hold", food).IsSuccess);
+        var other = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && n.AgeYears(world.CurrentDate) >= 20);
+        Assert.True(service.Switch(world, other.Id, "alan").IsSuccess);
+        Assert.False(Hands.Busy(world, npc));
+        Assert.Equal(had + 2, world.Invention.CarriedQuantity(npc.Id.Value, food));
+        Assert.True(Hands.PickUp(world, other, new ResourceType(3), 2, 2, Hands.Work).IsSuccess);
+        Assert.True(service.ReleaseDead(world, "alan").IsSuccess);
+        Assert.Equal((3, 2L), Hands.Of(world, other));
+    }
+
+    [Fact]
+    public void Left_to_look_after_itself_the_body_eats_what_is_in_its_hand()
+    {
+        var (world, service, npc) = Playing();
+        int food = world.EconomyRules.FoodResourceId;
+        world.Invention!.Carry(npc.Id.Value, food, 2);
+        Assert.True(service.Hand(world, "alan", "hold", food).IsSuccess);
+        long held = Hands.Of(world, npc).Quantity;
+        npc.SetHunger(5, world.CurrentDate.TotalHours);
+        Assert.True(PersonalCarry.InHand(world, npc));
+        Assert.True(PersonalCarry.PackServes(world, npc, world.CurrentDate.TotalHours, world.NeedsRules.UrgencyThreshold));
+        PersonalCarry.ConsumeFromPack(world, npc, 10);
+        Assert.Equal(held - 1, Hands.Of(world, npc).Quantity);
+        Assert.True(npc.HungerAt(world.CurrentDate.TotalHours) > 5);
+    }
+
+    [Fact]
+    public void Each_thing_has_the_kind_the_rules_give_it()
+    {
+        var (world, _, _) = Playing();
+        Assert.Equal("food", LivingWorld.Simulation.Cities.Queries.NpcPackView.KindOf(world, world.EconomyRules.FoodResourceId));
+        Assert.Equal("drink", LivingWorld.Simulation.Cities.Queries.NpcPackView.KindOf(world, world.EconomyRules.WaterResourceId));
+        Assert.Null(LivingWorld.Simulation.Cities.Queries.NpcPackView.KindOf(world, 999));
     }
 }

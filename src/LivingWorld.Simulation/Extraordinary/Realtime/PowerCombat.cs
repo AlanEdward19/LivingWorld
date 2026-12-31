@@ -179,7 +179,7 @@ public static class PowerCombat
     private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured, bool goes)
     {
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
-        if (goes && !lethal && world.CrimeOn && (defending || Violence.Goes(world, attacker, victim, harm, ctx.CurrentTick)))
+        if (goes && !lethal && world.CrimeOn && (defending || Violence.Goes(world, attacker, victim, harm, world.CarrierOf(attacker.Id)?.Runtime?.Held?.FirstCase)))
         {
             victim.SetHealth(victim.Health - harm); // #1452: a mesma agressão que não parou: fere mais, sem virar outro caso, outra mágoa e outro fato
             Wounded(world, ctx, victim);

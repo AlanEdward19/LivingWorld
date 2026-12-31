@@ -24,7 +24,7 @@ public static class NpcPackView
         {
             long grams = rules is null ? 0 : quantity * rules.UnitGramsOf(resourceId);
             long ml = rules is null ? 0 : quantity * rules.UnitMlOf(resourceId);
-            contents.Add(new NpcPackItemDto(resourceId, quantity, grams, ml, rules?.IsLiquid(resourceId) ?? false, inHands));
+            contents.Add(new NpcPackItemDto(resourceId, quantity, grams, ml, rules?.IsLiquid(resourceId) ?? false, inHands, Kind: KindOf(world, resourceId)));
             loadG += grams;
             filledMl += ml;
         }
@@ -64,6 +64,28 @@ public static class NpcPackView
         if (jarMl > rules.HandsVolumeMl && filledMl > rules.HandsVolumeMl && contents.Exists(c => c.Liquid && !c.InHands))
             return new NpcPackDto("jar", false, body, loadG, jarMl, filledMl, contents);
         return new NpcPackDto("hands", false, body, loadG, rules.HandsVolumeMl, filledMl, contents);
+    }
+
+    /// <summary>#1452: para que o mundo usa este recurso, lido das regras; nulo sem papel próprio.</summary>
+    internal static string? KindOf(WorldState world, int id)
+    {
+        var econ = world.EconomyRules;
+        if (id == econ.WaterResourceId) return "drink";
+        if (world.WildlifeRules is { } wild && id == wild.MeatResourceId) return "meat";
+        if (world.InventionRules?.Cargo is { } cargo)
+        {
+            if (cargo.FishResourceId > 0 && id == cargo.FishResourceId) return "fish";
+            if (cargo.GravelResourceId > 0 && id == cargo.GravelResourceId) return "stone";
+        }
+        if (id == econ.FoodResourceId || econ.FreshFoodResourceId > 0 && id == econ.FreshFoodResourceId) return "food";
+        if (world.HearthRules is { } hearth)
+        {
+            if (id == hearth.FuelResourceId) return "fuel";
+            if (id == hearth.FibreResourceId) return "cloth";
+            if (id == hearth.LampResourceId) return "light";
+        }
+        var streets = world.StreetRules;
+        return id == streets.HouseMaterialResourceId ? "wood" : id == streets.StoneResourceId ? "stone" : null;
     }
 
     private static CraftedItem? ItemOf(InventionLedger ledger, long itemId)

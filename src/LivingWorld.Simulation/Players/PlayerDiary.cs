@@ -59,7 +59,7 @@ public static class PlayerDiary
             }
         foreach (var r in log?.Records ?? [])
             if (r.PlayerId == playerId && r.NpcId == npc.Id.Value && !r.Refused && r.AtMs >= since && Deeds.Contains(r.Kind)
-                && !(r.Kind == PlayerCommandKind.UsePower && r.Verb == PlayerService.HeldOn)) // #1452: continuar segurando não é outro uso
+                && !(r.Kind == PlayerCommandKind.UsePower && r.Verb is PlayerService.HeldOn or PlayerService.HeldCancel)) // #1452: continuar segurando não é outro uso
                 entries.Add(new DiaryEntry(r.AtMs, "own", r.Kind.ToString(), 0, false, true,
                     Verb: r.Action?.ToString() ?? r.Verb ?? r.Interaction, TargetId: r.TargetId, Interaction: r.Interaction));
         // #272: o emprego e as contas são a vida da casa e não eram WorldEvents da pessoa: o diário lia só a biografia e ficava com "Agiu"; o livro de carreira diz contratada, paga, voltou, faltou

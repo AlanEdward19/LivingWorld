@@ -54,6 +54,7 @@ func clear() -> void:
 	_seeded = {}
 	_reads = 0
 	_hand = ""
+	_save_again = false # o que faltava gravar era do personagem de antes
 
 
 ## --- o que o motor diz ----------------------------------------------------------------------------------------------------------------------------
@@ -153,7 +154,7 @@ func sync() -> void:
 		if view != null:
 			if _seeded.get("power", false):
 				fresh.append_array(powers())
-			elif _reads > WAIT_READS:
+			elif _reads >= WAIT_READS:
 				fresh.append_array(powers()) # não tinha poder nenhum e ganhou agora
 			else:
 				_note(powers() + forms())
@@ -186,6 +187,13 @@ func entry(i: int) -> Dictionary:
 	return entry_of(slots[i])
 
 
+## O tipo da coisa, que escolhe o desenho: o papel que ela tem nas regras do mundo (`kind`); sem papel, o que escorre é gota e o resto, embrulho.
+static func thing_of(line: Dictionary) -> String:
+	if line.get("kind") is String:
+		return line.kind
+	return "drink" if bool(line.get("liquid", false)) else ""
+
+
 ## {slot, title, dim, why, count, kind, colors, ready_ms, total_ms}: `dim` = ele não tem (ou não pode) isso agora.
 func entry_of(slot: String) -> Dictionary:
 	if slot == "":
@@ -200,7 +208,7 @@ func entry_of(slot: String) -> Dictionary:
 		if not lines.is_empty() and lines[0].get("name") is String and lines[0].name != "":
 			title = lines[0].name
 		return {"slot": slot, "title": title.left(1).to_upper() + title.substr(1), "dim": count == 0, "why": "Acabou" if count == 0 else "", "count": count,
-			"kind": "drop" if not lines.is_empty() and bool(lines[0].get("liquid", false)) else "item", "colors": [Color("9fd0ff") if not lines.is_empty() and bool(lines[0].get("liquid", false)) else Color("e0a43a")],
+			"kind": "item", "thing": thing_of(lines[0] if not lines.is_empty() else {}), "colors": [Color("e0a43a")],
 			"ready_ms": 0.0, "total_ms": 0.0}
 	var id := slot.substr(slot.find(":") + 1)
 	var view = _view()
@@ -255,7 +263,7 @@ func _process(delta: float) -> void:
 func choose(i: int) -> void:
 	if i < 0 or i >= slots.size():
 		return
-	_let_go()
+	_drop_grip()
 	chosen = -1 if i == chosen and loose == "" else i
 	loose = ""
 	_take()
@@ -263,7 +271,7 @@ func choose(i: int) -> void:
 
 ## A roda do mouse e o direcional: o espaço ao lado, dando a volta.
 func step(way: int) -> void:
-	_let_go()
+	_drop_grip()
 	chosen = posmod((chosen if chosen >= 0 else (-1 if way > 0 else 0)) + way, slots.size())
 	loose = ""
 	_take()
@@ -271,7 +279,7 @@ func step(way: int) -> void:
 
 ## Escolhido na roda dos poderes: se está na barra, é aquele espaço; senão fica na mão até outra escolha.
 func take(slot: String) -> void:
-	_let_go()
+	_drop_grip()
 	var at := slots.find(slot)
 	loose = slot if at < 0 else ""
 	chosen = at
@@ -287,9 +295,10 @@ func _take() -> void:
 	_fill_hand()
 
 
-func _let_go() -> void:
+## Escolher outra coisa desiste do que o clique segurava: só soltar o botão dispara o que se carrega.
+func _drop_grip() -> void:
 	if hud.power_play != null and is_instance_valid(hud.power_play):
-		hud.power_play.let_go()
+		hud.power_play.cancel()
 
 
 ## A coisa escolhida vai para a mão do corpo; escolhido outro espaço, volta para a mochila. Só o último pedido vale: girar a roda depressa não enfileira.
@@ -340,8 +349,10 @@ func press() -> bool:
 	return true
 
 
+## O botão do clique subiu.
 func let_go() -> void:
-	_let_go()
+	if hud.power_play != null and is_instance_valid(hud.power_play):
+		hud.power_play.let_go()
 
 
 func _use_item(shown: Dictionary) -> void:
@@ -396,13 +407,14 @@ func save() -> void:
 	if _saving:
 		return
 	_saving = true
-	while _save_again and is_inside_tree():
+	while _save_again and is_inside_tree() and ready_for == hud.npc_id:
 		_save_again = false
 		var list: Array = slots.map(func(slot: String) -> Variant: return slot if slot != "" else null)
 		var response: Dictionary = await hud.api.player_set_hotbar(hud.player_id, list)
 		if not response.ok and hud.is_active:
 			hud.warning.emit("A barra não foi guardada: %s" % _why(response))
 	_saving = false
+	_save_again = false
 
 
 ## A tecla é de um espaço? -1 = não.

@@ -12,12 +12,16 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>#1452: o jeito de usar um poder que age enquanto se segura (<see cref="Hold"/>) ou que se carrega segurando e sai ao soltar (<see cref="Charge"/>); o resto é de um
 /// toque. O que passa da duração de um uso cobra e fere na proporção do tempo: segurar 3 s rende o mesmo que o dado diz por segundo. Quem segura avisa de novo a mira; calado por
-/// <see cref="KeepMs"/>, o poder para sozinho.</summary>
+/// <see cref="KeepMs"/> de quem segura (o prazo cresce com o ritmo do mundo, <see cref="KeepFor"/>), o poder para sozinho.</summary>
 public static class PowerHolds
 {
     public const string Tap = "tap", Hold = "hold", Charge = "charge";
 
     internal const long KeepMs = 2000;
+
+    /// <summary>O silêncio que vale quando o mundo anda <paramref name="pace"/> vezes o relógio de quem joga: os avisos vêm no tempo dele.</summary>
+    internal static long KeepFor(double pace) => (long)Math.Clamp(KeepMs * pace, KeepMs, KeepMs * 3600.0);
+
     private const long LongMs = 1000; // o preparo que vale a pena segurar, e a explosão que dura como um sopro
 
     internal static bool IsManner(string manner) => manner is Tap or Hold or Charge;
@@ -39,8 +43,8 @@ public static class PowerHolds
     }
 
     /// <summary>Ele segura este poder agora?</summary>
-    internal static bool Live(WorldState world, NpcId npc, string powerId) =>
-        world.CarrierOf(npc)?.Runtime?.Held is { } held && held.PowerId == powerId && world.CurrentDate.TotalMilliseconds - held.LastMs <= KeepMs;
+    internal static bool Live(WorldState world, NpcId npc, string powerId, long keep = KeepMs) =>
+        world.CarrierOf(npc)?.Runtime?.Held is { } held && held.PowerId == powerId && world.CurrentDate.TotalMilliseconds - held.LastMs <= Math.Max(keep, held.KeepMs ?? KeepMs);
 
     /// <summary>O preparo que ainda falta: quem carregou segurando já fez parte dele.</summary>
     internal static long WindupMs(WorldState world, NpcId npc, PowerDescriptor power)
@@ -51,18 +55,20 @@ public static class PowerHolds
     }
 
     /// <summary>Passou a segurar agora (o uso contínuo já saiu; o carregado ainda não), ou continua.</summary>
-    internal static void Begin(WorldState world, Npc npc, PowerDescriptor power)
+    /// <param name="firstCase">O número do próximo caso de crime antes deste uso.</param>
+    internal static void Begin(WorldState world, Npc npc, PowerDescriptor power, long keep = KeepMs, long? firstCase = null)
     {
         if (!world.FineTime || world.CarrierOf(npc.Id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        var held = Live(world, npc.Id, power.Id) ? carrier.Runtime!.Held! with { LastMs = now } : new PowerHeld(power.Id, now, FirstMs(power, now), now);
+        long? kept = keep > KeepMs ? keep : null;
+        var held = Live(world, npc.Id, power.Id, keep) ? carrier.Runtime!.Held! with { LastMs = now, KeepMs = kept } : new PowerHeld(power.Id, now, FirstMs(power, now), now, kept, firstCase);
         Save(world, npc, carrier, (carrier.Runtime ?? new PowerRuntime()) with { Held = held });
     }
 
     private static long FirstMs(PowerDescriptor power, long startMs) => startMs + power.Cast!.WindupMs + power.Cast.DurationMs;
 
     /// <summary>Continua segurando: cobra e fere pelo tempo que passou desde a última vez, na mira de agora. Sem fôlego, para; sem alvo ao alcance, segue sem cobrar.</summary>
-    internal static PowerUseResult Go(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, NpcId? target, CellCoord? cell)
+    internal static PowerUseResult Go(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power, NpcId? target, CellCoord? cell, long keep = KeepMs)
     {
         var carrier = world.CarrierOf(npc.Id)!;
         var held = carrier.Runtime!.Held!;
@@ -70,7 +76,7 @@ public static class PowerHolds
         long now = world.CurrentDate.TotalMilliseconds, first = FirstMs(power, held.StartMs), since = held.PaidMs;
         if (now <= since)
         {
-            Begin(world, npc, power);
+            Begin(world, npc, power, keep);
             return new PowerUseResult(power.Id, true, null, 0);
         }
         long Part(double whole) => PowerEnergy.Whole(whole / cast.DurationMs, now - first, now - since);
@@ -101,11 +107,11 @@ public static class PowerHolds
         }
         var runtime = carrier.Runtime!;
         var casts = runtime.Casts?.Select(c => c.PowerId != power.Id || c.StartMs != held.StartMs ? c
-            : c with { DurationMs = now - held.StartMs + KeepMs, TargetNpcId = aimed == npc ? null : aimed.Id.Value, TargetX = cell?.X, TargetY = cell?.Y }).ToList();
-        Save(world, npc, carrier, PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + KeepMs + cast.CooldownMs, now) with
+            : c with { DurationMs = now - held.StartMs + keep, TargetNpcId = aimed == npc ? null : aimed.Id.Value, TargetX = cell?.X, TargetY = cell?.Y }).ToList();
+        Save(world, npc, carrier, PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + keep + cast.CooldownMs, now) with
         {
             Casts = casts,
-            Held = held with { PaidMs = now, LastMs = now },
+            Held = held with { PaidMs = now, LastMs = now, KeepMs = keep > KeepMs ? keep : null },
         });
         if (blocked is not null) return new PowerUseResult(power.Id, false, blocked, 0);
         foreach (var (token, shot) in shots)
@@ -113,7 +119,8 @@ public static class PowerHolds
         return new PowerUseResult(power.Id, true, null, 0);
     }
 
-    /// <summary>Soltou: o que se via acaba agora e a recarga corre daqui. Quem soltou antes de o disparo sair deu um toque: ele sai como sempre.</summary>
+    /// <summary>Soltou: o que se via acaba agora e a recarga corre daqui. Quem soltou antes de o disparo sair deu um toque: ele sai como sempre.
+    /// No que se carrega é a desistência: a carga acaba sem sair, sem custo e sem recarga.</summary>
     internal static void Stop(WorldState world, Npc npc, PowerDescriptor power)
     {
         if (world.CarrierOf(npc.Id) is not { Runtime: { Held: { } held } runtime } carrier || held.PowerId != power.Id) return;

@@ -434,6 +434,18 @@ const OLD_KEYS := {
 const TIME_KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12] ## #1452: as de antes que caíam aqui não voltam: são do tempo
 
 
+## #1452: o que o jogo guardou com «as teclas de antes» quando elas ainda não eram do tempo: a tecla volta a ser dele. Quem a escolheu depois
+## (e então o degrau do tempo foi para outra, também guardada) fica com ela.
+static func off_time(bindings: Dictionary) -> Dictionary:
+	var base := _default_map()
+	var out := bindings.duplicate()
+	for id in OLD_KEYS:
+		if OLD_KEYS[id] in TIME_KEYS and int(bindings.get(id, KEY_NONE)) == OLD_KEYS[id] \
+				and not bindings.keys().any(func(other: String) -> bool: return other.begins_with("speed_") and base.get(other) == OLD_KEYS[id]):
+			out.erase(id)
+	return out
+
+
 static func with_old_keys(bindings: Dictionary) -> Dictionary:
 	var out := sanitize(bindings)
 	for id in OLD_KEYS:

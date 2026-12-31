@@ -2,7 +2,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -162,5 +161,69 @@ public class PowerHolds1452Tests
             new LivingWorld.Tests.Unit.Players.PlayerAbsenceTests.AllEvents(), a.World.CurrentDate.TotalMilliseconds);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(replayed));
         Assert.Single(PlayerDiary.Of(a.World, a.Hero, "alan", a.Service.Log, 0), e => e.Kind == nameof(PlayerCommandKind.UsePower));
+    }
+
+    [Fact]
+    public void Giving_up_a_charge_shoots_nothing_costs_nothing_and_is_replayed()
+    {
+        var a = Of(3, Big, "clarao", player: false);
+        string start = WorldSnapshot.Serialize(a.World);
+        Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan", LivingWorld.Domain.Population.PossessionMode.Full).IsSuccess);
+        a.Fast(50);
+        double full = a.Energy;
+        Hold(a, "clarao", true);
+        HoldFor(a, "clarao", 2000);
+        Assert.True(a.Service.UsePower(a.World, "alan", "clarao", null, null, null, cancel: true).IsSuccess);
+        Assert.Null(a.State.Runtime?.Held);
+        a.Fast(3000);
+        Assert.Equal((100, full), (a.Other.Health, a.Energy));
+        Assert.Equal(0, PowerCasts.ReadyInMs(a.World, a.State, "power:clarao"));
+        Assert.DoesNotContain(PlayerDiary.Of(a.World, a.Hero, "alan", a.Service.Log, 0), e => e.Kind == nameof(PlayerCommandKind.UsePower));
+        var replayed = PlayerReplay.Run(start, a.Service.Log.Records, new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: a.World.Extraordinary)),
+            new LivingWorld.Tests.Unit.Players.PlayerAbsenceTests.AllEvents(), a.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(replayed));
+        Hold(a, "clarao", true); // e pode carregar de novo na hora
+        Assert.NotNull(a.State.Runtime!.Held);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(300)]
+    public void With_the_time_faster_the_held_ray_never_goes_out_between_two_notices(int pace)
+    {
+        var a = Of(3, Ray.Replace("\"Max\": 1000", "\"Max\": 1000000").Replace(":40:10", ":40:1"), "raio");
+        a.Fast(50);
+        for (int i = 0; i < 8; i++)
+        {
+            var used = a.Service.UsePower(a.World, "alan", "raio", a.Other.Id.Value, null, null, held: true, pace: pace);
+            Assert.True(used.IsSuccess && used.Value!.Applied, used.Error ?? used.Value?.Reason);
+            for (int step = 0; step < 5; step++) // um quarto de segundo de quem joga
+            {
+                a.Fast(pace * 50);
+                a.Other.SetHealth(100);
+                Assert.Contains(a.State.Runtime!.Casts ?? [], c => c.StartMs + c.DurationMs > a.World.CurrentDate.TotalMilliseconds);
+            }
+        }
+        Assert.Single(a.World.Crime!.Cases, c => c.Kind == LivingWorld.Simulation.Crime.CrimeKind.Assault && c.Victim == a.Other.Id.Value);
+        a.Fast(pace * (int)PowerHolds.KeepMs + 100); // calou-se: o prazo é o mesmo no relógio dele
+        Assert.DoesNotContain(a.State.Runtime!.Casts ?? [], c => c.StartMs + c.DurationMs > a.World.CurrentDate.TotalMilliseconds);
+    }
+
+    [Fact]
+    public void The_shot_of_a_moment_ago_is_another_assault()
+    {
+        var a = Of(3, Ray, "raio");
+        a.Fast(50);
+        Hold(a, "raio", true);
+        a.Fast(100);
+        Hold(a, "raio", false);
+        a.Fast(3000);
+        a.Other.SetHealth(100);
+        int first = Assert.Single(a.World.Crime!.Cases, c => c.Kind == LivingWorld.Simulation.Crime.CrimeKind.Assault).Value is var harm ? (int)harm : 0;
+        Hold(a, "raio", true);
+        HoldFor(a, "raio", 2000);
+        var cases = a.World.Crime!.Cases.Where(c => c.Kind == LivingWorld.Simulation.Crime.CrimeKind.Assault && c.Victim == a.Other.Id.Value).ToList();
+        Assert.Equal(2, cases.Count);
+        Assert.Equal(first, (int)cases[0].Value); // o de antes não cresce com o de agora
     }
 }

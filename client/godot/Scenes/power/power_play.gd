@@ -28,6 +28,7 @@ const GRIP_SEND_S := 0.25 ## #1452: de quanto em quanto o poder segurado diz ao 
 var list_of: Variant = null ## #1452: de que corpo é a lista lida: ao trocar de pessoa, a anterior ainda está aqui até a nova chegar
 var grip := "" ## o poder que o clique segura agora; "" = nenhum
 var grip_at := 0 ## quando o clique desceu (ms da máquina)
+var _fired := -1 ## o clique que terminou por o botão subir; os outros desistiram
 var _grips := 0 ## um número por clique: o que ficou para trás sabe que não vale mais
 
 
@@ -68,7 +69,7 @@ func _notification(what: int) -> void:
 func release() -> void:
 	if view != null and is_instance_valid(view):
 		view.close_wheel(false)
-	let_go()
+	cancel()
 	_want = 0
 	_jump_at = NEVER
 	if _charging:
@@ -156,7 +157,7 @@ func power_key(pressed: bool) -> bool:
 	if view.wheel_open:
 		view.close_wheel(true)
 		return true
-	let_go()
+	cancel()
 	_dirty = true # um segundo poder ganho não muda o que o corpo mostra: a lista é relida ao abrir
 	view.open_wheel()
 	return true
@@ -356,17 +357,24 @@ func _in_hand(slot: String) -> void:
 		_bar().take(slot)
 
 
-## O clique subiu, ou o que segurava deixou de valer (janela, foco, corpo largado): o poder para, e o carregado sai.
+## O clique subiu: o poder para, e o carregado sai.
 func let_go() -> void:
+	if grip != "":
+		_fired = _grips
+	cancel()
+
+
+## O que segurava deixou de valer (janela, foco, roda, outro espaço, corpo largado): o poder para, e o carregado não sai nem se gasta.
+func cancel() -> void:
 	grip = ""
 	_grips += 1
 
 
-## Enquanto o clique segura: repete o pedido com a mira de agora. O soltar vai sempre, mesmo com outro pedido no ar.
+## Enquanto o clique segura: repete o pedido com a mira de agora. O soltar (ou a desistência) vai sempre, mesmo com outro pedido no ar.
 func _run_grip(mine: int, id: String) -> void:
 	await _turn()
-	if not is_inside_tree() or not hud.is_active:
-		return
+	if not is_inside_tree() or not hud.is_active or mine != _grips and mine != _fired:
+		return # desistiu antes de o primeiro pedido sair
 	if hud.has_method("note_power_use"):
 		hud.note_power_use()
 	var began := false
@@ -376,7 +384,7 @@ func _run_grip(mine: int, id: String) -> void:
 		refused = _used(id, await _send_grip(id, true))
 		if refused != "" and not (began and _keeps):
 			if mine == _grips:
-				let_go()
+				cancel()
 			if not began:
 				return
 			break
@@ -388,9 +396,17 @@ func _run_grip(mine: int, id: String) -> void:
 		await _turn()
 	if not is_inside_tree():
 		return
+	if mine != _fired:
+		_give_up(id)
+		return
 	var last := _used(id, await _send_grip(id, false))
 	if refused != "" and last == "":
 		view.say(refused)
+
+
+## A desistência vai direto, como a da carga (`release`): o corpo pode já não ser dele e não há resposta a mostrar.
+func _give_up(id: String) -> void:
+	api.player_power_use(hud.player_id, id, -1, null, -1.0, -1.0, null, true)
 
 
 var _keeps := false ## a última recusa foi só da mira: o poder segue ligado e volta a valer com alguém ao alcance

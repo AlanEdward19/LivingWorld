@@ -206,6 +206,73 @@ func test_a_charged_power_leaves_on_release_and_a_tap_power_once_per_click() -> 
 	await _kit._end(made)
 
 
+## Só soltar o botão dispara: o foco, uma janela, R e outro espaço desistem, sem gastar o poder.
+func test_a_charge_interrupted_by_anything_but_the_release_is_given_up() -> void:
+	for way in ["foco", "janela", "R", "outro espaço", "roda do mouse"]:
+		var made := await _play()
+		var app = made[0]
+		await _kit._tap(app, KEY_2)
+		await _kit._send(app, _kit._event(LEFT))
+		await _frames(6)
+		match way:
+			"foco":
+				app.player_hud.power_play.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+			"janela":
+				app.player_hud.toggle_tab()
+			"R":
+				await _kit._tap(app, KEY_R)
+			"outro espaço":
+				await _kit._tap(app, KEY_3)
+			"roda do mouse":
+				await _kit._tap(app, DOWN)
+		await _frames(6)
+		await _kit._send(app, _kit._event(LEFT, false)) # e o botão sobe depois: já não há o que disparar
+		await _frames(12)
+		var sent := _uses(made[1])
+		eq([sent[0].get("held"), sent.any(func(b): return b.get("held") == false), sent.back().get("cancel")], [true, false, true], "%s: %s" % [way, sent])
+		await _kit._end(made)
+
+
+func test_a_bar_is_only_saved_on_the_character_it_belongs_to() -> void:
+	var made := await _play()
+	var bar = made[0].player_hud.hotbar
+	bar._saving = true # um pedido no ar
+	bar.put(8, "item:3")
+	eq(bar._save_again, true, "espera a vez")
+	bar.clear() # trocou de pessoa
+	eq(bar._save_again, false, "a barra vazia não vai para a outra")
+	bar._saving = false
+	var before: int = made[1].count_calls("POST " + BAR)
+	bar.save()
+	await _frames(3)
+	eq(made[1].count_calls("POST " + BAR), before, "nem antes de se saber qual é a dela")
+	await _kit._end(made)
+
+
+func test_powers_that_arrive_late_still_enter() -> void:
+	var made := await _play(null, {})
+	var hud = made[0].player_hud
+	for i in 2:
+		await hud.hotbar.body_read({"pack": PACK})
+	eq(Array(hud.hotbar.slots).slice(0, 3), ["item:3", "item:5", ""], "a terceira leitura monta com o que leva")
+	made[1].on("GET /players/p-1/powers", {"status": 200, "body": POWERS})
+	var play := PowerPlay.new()
+	play.setup(hud, made[0].player_frame)
+	hud.power_play = play
+	hud.add_child(play)
+	await play.refresh()
+	eq(Array(hud.hotbar.slots).slice(2, 5), ["power:feixe", "power:bola", "power:clarao"], "e os poderes entram logo a seguir")
+	await _kit._end(made)
+
+
+func test_each_thing_is_drawn_by_its_kind() -> void:
+	var made := await _play()
+	var bar = made[0].player_hud.hotbar
+	eq([bar.thing_of({"kind": "fuel"}), bar.thing_of({"liquid": true}), bar.thing_of({})], ["fuel", "drink", ""], "o papel dado pelo motor; sem ele, gota ou embrulho")
+	eq(bar.entry(4).thing, "drink", "a água")
+	await _kit._end(made)
+
+
 func test_the_form_turns_on_with_a_click_and_off_with_another() -> void:
 	var made := await _play()
 	var app = made[0]
@@ -317,4 +384,6 @@ func test_old_choices_survive_the_new_keys() -> void:
 	eq([PlayPrefs.code("jump"), PlayPrefs.code("speed_0"), PlayPrefs.code("slot_1")], [KEY_K, KEY_J, KEY_G], "todas trocáveis, e a escolha antiga fica")
 	PlayPrefs.reset()
 	eq(PlayPrefs.code("help"), KEY_SLASH, "a ajuda em «?»")
-
+	eq(PlayPrefs.off_time({"show_all": KEY_F2, "timeline": KEY_F6, "goals": KEY_J, "strike": KEY_F3}), {"goals": KEY_J, "strike": KEY_F3}, "as teclas de antes que são do tempo voltam a ele; a escolhida fica")
+	var chosen: Dictionary = PlayPrefs.assign({}, "show_all", KEY_F2).bindings
+	eq(PlayPrefs.off_time(chosen), chosen, "quem a põe ali de novo fica com ela")

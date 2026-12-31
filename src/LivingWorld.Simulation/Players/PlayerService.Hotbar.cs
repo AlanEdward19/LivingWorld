@@ -81,6 +81,10 @@ public sealed partial class PlayerService
         return Result<Unit>.Ok(Unit.Value);
     }
 
+    /// <summary>Quem conduzia larga o corpo: o que ele pôs na mão volta ao que ele leva, senão a pessoa seguia de mãos ocupadas, sem comer dali nem trabalhar.
+    /// A carga da obra e a do frete são da vida dela e ficam.</summary>
+    internal static void PutAway(WorldState world, Npc npc) => Stow(world, npc);
+
     private static Result<Unit> Stow(WorldState world, Npc npc)
     {
         if (!Hands.Busy(world, npc)) return Result<Unit>.Ok(Unit.Value);
