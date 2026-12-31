@@ -215,6 +215,8 @@ public class Aftershock1460Tests
         {
             RelationshipDeltas = new Dictionary<(RelationshipEventType, RelationshipAxis), double>(w.FamilyRules.RelationshipDeltas) { [(RelationshipEventType.Betrayal, RelationshipAxis.Trust)] = -8 },
         };
+        w.GetOrCreateRelationship(new RelationshipKey(friend.Id, body.Id), 0).Shift(RelationshipAxis.Trust, 30); // a confiança vai de 0 a 100: conheciam-se de vista
+        double trusted = w.Relationships[new RelationshipKey(friend.Id, body.Id)].Trust;
         Hit(service, w, target);
 
         Assert.Equal(CombatReaction.Aid, friend.Combat!.Shaken!.How);
@@ -225,7 +227,7 @@ public class Aftershock1460Tests
             Assert.Contains(who.Psyche!.Memories, m => m.Kind == LifeEventKind.SawViolence && m.Other == body.Id.Value);
             Assert.Contains(w.CanonicalMemories.Concat(w.VolatileMemories), m => m.OwnerId == who.Id && m.Content.Contains(target.Name) && m.Content.Contains(body.Name));
         });
-        Assert.True(w.Relationships[new RelationshipKey(friend.Id, body.Id)].Trust < 0 || w.Relationships[new RelationshipKey(friend.Id, body.Id)].Affection < 0, "quem gosta da vítima passa a desconfiar de quem bateu");
+        Assert.Equal(trusted - 8, w.Relationships[new RelationshipKey(friend.Id, body.Id)].Trust, 3); // quem gosta da vítima passa a desconfiar de quem bateu
         double far = PlayerCombat.MetersBetween(w, friend, target);
         Fast(arm, service, 160);
         Assert.True(PlayerCombat.MetersBetween(w, friend, target) < far, "foi até ela");
