@@ -59,7 +59,10 @@
       ["Uma linhagem rara acende a própria luz: aquece e cura quem está perto, ao preço do próprio fôlego.", "A rare lineage lights its own light: it warms and heals those nearby, at the cost of its own breath."],
       ["linhagem do farol", "lighthouse lineage"],
       ["luz âmbar na pele", "amber light on the skin"],
-      ["Farol aceso", "Lighthouse lit"]
+      ["Farol aceso", "Lighthouse lit"],
+      ["Os que curam com luz", "Those who heal with light"],
+      ["Pessoas raras curam quem está perto com a luz do próprio corpo. Cada cura custa sono e fome.", "Rare people heal those nearby with the light of their own body. Each healing costs sleep and hunger."],
+      ["Corpo de luz", "Light body"]
     ]
   }
 }

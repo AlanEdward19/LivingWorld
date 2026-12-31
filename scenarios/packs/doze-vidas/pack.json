@@ -1150,7 +1150,22 @@
       ["Trovão oco", "Hollow thunder"],
       ["Noite líquida", "Liquid night"],
       ["Vidro lido", "Glass read"],
-      ["Caçador de vidro", "Glass hunter"]
+      ["Caçador de vidro", "Glass hunter"],
+      ["O relógio das transformações", "The watch of transformations"],
+      ["Um relógio troca o corpo de quem o usa por doze outros. Cada corpo dura três minutos e tem o seu poder.", "A watch swaps the body of whoever wears it for twelve others. Each body lasts three minutes and has its own power."],
+      ["Gigante de barro", "Clay giant"],
+      ["Corredor do vento", "Wind runner"],
+      ["Criatura alada", "Winged creature"],
+      ["Criatura do mar", "Sea creature"],
+      ["Corpo de fogo", "Fire body"],
+      ["Sapo saltador", "Leaping frog"],
+      ["Criatura das teias", "Web creature"],
+      ["Criatura de cristal", "Crystal creature"],
+      ["Corpo minúsculo", "Tiny body"],
+      ["Gigante de madeira", "Wooden giant"],
+      ["Criatura do trovão", "Thunder creature"],
+      ["Corpo de sombra", "Shadow body"],
+      ["Corpo de vidro", "Glass body"]
     ]
   }
 }

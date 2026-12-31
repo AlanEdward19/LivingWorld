@@ -370,7 +370,12 @@
       ["correm e trancam as casas", "they run and lock their houses"],
       ["Traje de telhado", "Rooftop suit"],
       ["Fio dourado", "Golden thread"],
-      ["Pele de soro", "Serum skin"]
+      ["Pele de soro", "Serum skin"],
+      ["O herói das teias", "The web hero"],
+      ["Uma pessoa lança teias, se balança entre as casas e sente o perigo antes. Quem trabalha perto do soro derramado também muda.", "One person shoots webs, swings between the houses and feels danger before it comes. Whoever works near the spilled serum changes too."],
+      ["Traje de teias", "Web suit"],
+      ["Teias douradas", "Golden webs"],
+      ["Criatura de ácido", "Acid creature"]
     ]
   }
 }

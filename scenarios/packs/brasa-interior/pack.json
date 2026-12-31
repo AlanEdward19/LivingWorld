@@ -509,7 +509,14 @@
       ["Brasa rubra", "Red ember"],
       ["Brasa violeta", "Violet ember"],
       ["Brasa branca", "White ember"],
-      ["Cinza viva", "Living ash"]
+      ["Cinza viva", "Living ash"],
+      ["Guerreiros de energia", "Energy warriors"],
+      ["Uma pessoa guarda energia no corpo, voa e dispara calor. Com treino ou raiva, ela muda de forma e fica mais forte.", "One person stores energy in the body, flies and shoots heat. With training or rage, they change form and get stronger."],
+      ["Corpo em chamas", "Blazing body"],
+      ["Fúria vermelha", "Red fury"],
+      ["Fúria violeta", "Violet fury"],
+      ["Fúria branca", "White fury"],
+      ["Corpo de cinza", "Ash body"]
     ]
   }
 }
