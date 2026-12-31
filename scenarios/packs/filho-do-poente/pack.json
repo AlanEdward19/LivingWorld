@@ -36,13 +36,27 @@
           "Effects": ["body.native:4:0.5", "combat.resist:all:55", "attribute.reaction-speed:1.5"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Energy": {
             "Max": 120,
             "Start": 0.8,
             "Regen": ["sun:3600", "base:20", "food:20"],
-            "MasteryScale": 2
+            "MasteryScale": 2,
+            "WeakBelow": 15,
+            "Sun": {
+              "Stars": [
+                {"FromK": 2000, "ToK": 4200, "Percent": 0, "Power": 15, "Name": "vermelha"},
+                {"FromK": 4200, "ToK": 5200, "Percent": 60, "Power": 70, "Name": "laranja"},
+                {"FromK": 5200, "ToK": 7500, "Percent": 100, "Power": 100, "Name": "amarela"},
+                {"FromK": 7500, "ToK": 30000, "Percent": 180, "Power": 100, "Effects": ["attribute.strength:1.5"], "Name": "azul"}
+              ],
+              "Height": 40,
+              "Eclipse": true,
+              "Weather": {"Rain": 60, "Snow": 70, "Storm": 30},
+              "PerKm": 10,
+              "Store": {"Max": 600, "Keep": 10, "PerHour": 40, "Start": 0.5}
+            }
           },
           "Forms": [
             {"Id": "manto-do-poente", "EffectId": "poente-veste", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
@@ -68,7 +82,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:12"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -79,7 +93,16 @@
           "Effects": ["attribute.perception:12", "combat.danger-sense:20"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"]
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"]
+        },
+        {
+          "Id": "olhos-do-poente",
+          "Name": "Visão além da parede",
+          "Source": "sangue do poente",
+          "Effects": ["perception.see-through:30"],
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"]
         },
         {
           "Id": "passo-do-poente",
@@ -87,7 +110,7 @@
           "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Breath": {"Max": 100, "SpendPerSecond": 95, "StillPerSecond": 9, "WalkPerSecond": 3}
         },
@@ -98,7 +121,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:10"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "sopro-frio", "WindupMs": 400, "DurationMs": 1100, "CooldownMs": 3000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -110,7 +133,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "poente-rastro", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -122,7 +145,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:60"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "clarao-estoura", "WindupMs": 1500, "DurationMs": 1500, "CooldownMs": 15000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -166,8 +189,15 @@
         "Emitters": [
           {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:58:37", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
-          {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
+          {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1},
+          {"Id": "caco-do-corrego", "Type": "caco-de-cinza", "Source": "place:12:57", "RadiusM": 9, "DosePerHour": 1},
+          {"Id": "caco-da-divisa", "Type": "caco-de-aurora", "Source": "place:57:60", "RadiusM": 9, "DosePerHour": 1}
         ],
+        "Weaknesses": [
+          {"Type": "caco-de-cinza", "CutPercent": 50, "FullWithinM": 4, "FullDoseSeconds": 20, "AfterSeconds": 600, "Emotion": "fear:45", "BlockedBy": ["box:5:3", "wall:stone"]},
+          {"Type": "caco-de-aurora", "CutPercent": 0, "FullDoseSeconds": 30, "AfterSeconds": 1800, "Trait": "impulsivity:40", "Emotion": "anger:50", "BlockedBy": ["box:5:3"]}
+        ],
+        "WeaknessSum": "add",
         "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
         "Artifacts": [
           {
@@ -176,7 +206,7 @@
               {"Shape": "Capsule", "LengthMm": 900, "WidthMm": 500, "HeightMm": 400, "WallMm": 40, "Material": 5},
               {"Shape": "Cylinder", "LengthMm": 300, "WidthMm": 40, "HeightMm": 40, "WallMm": 0, "Material": 5, "XMm": 0, "YMm": 0, "ZMm": 230}
             ],
-            "Powers": ["corpo-de-outro-sol", "olhar-de-brasa", "ouvido-do-poente", "passo-do-poente", "sopro-de-inverno", "voo-do-poente"],
+            "Powers": ["corpo-de-outro-sol", "olhar-de-brasa", "olhos-do-poente", "ouvido-do-poente", "passo-do-poente", "sopro-de-inverno", "voo-do-poente"],
             "Bond": "touch",
             "Keeps": true,
             "LifeHours": 8760000

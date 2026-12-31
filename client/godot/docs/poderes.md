@@ -11,6 +11,8 @@
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
 | `power_landing.gd` | o anel no chão, ou deitado na água do telhado, de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
+| `flight_feel.gd` | #1369: voar na tela de quem joga: pó na arrancada, vento, riscos das mãos, câmera que abre, deita e fecha, anel no pouso forte |
+| `sense_view.gd` | #1369: ver através da parede: parado 0,9 s, o contorno de quem está nas casas até a distância do dado (um desenho só) |
 | `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |

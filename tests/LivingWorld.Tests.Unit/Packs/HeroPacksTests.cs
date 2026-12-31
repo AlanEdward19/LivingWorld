@@ -753,9 +753,31 @@ public class HeroPacksTests
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+        Assert.Null(PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM);
         Place(world, scene.Hero, scene.Start);
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+    }
+
+    /// <summary>#1369: os outros dois cacos não calam: o de cinza tira metade da força, com o contato, e o de aurora não tira nada, só o gênio.</summary>
+    [Theory]
+    [InlineData("caco-de-cinza", 50)]
+    [InlineData("caco-de-aurora", 0)]
+    public void The_other_shards_do_not_silence_the_sunset_child(string type, int cut)
+    {
+        var scene = new Scene(Read("filho-do-poente"), hours: 5, scenario: Period("campina-do-poente"));
+        var world = scene.World;
+        double through = PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value;
+        var at = world.Extraordinary.Origins!.Emitters.Single(e => e.Type == type).Source.Split(':');
+        Place(world, scene.Hero, new CellCoord(int.Parse(at[1]), int.Parse(at[2])));
+        PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
+        scene.Fast(35_000);
+
+        Assert.Null(scene.State.Runtime!.WeakenedBy);
+        Assert.Equal(type, Assert.Single(scene.State.Runtime.Weakened!).Type);
+        Assert.Equal(cut * 10, PowerWeakness.CutPm(world, scene.State.Runtime.Weakened!, "corpo-de-outro-sol"));
+        Assert.True(AttributeMechanic.StrengthMultiplier(world, scene.Hero) > 1);
+        Assert.Equal(through * (100 - cut) / 100, PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value, 1); // a tela mostra o alcance já cortado
     }
 
     /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
@@ -914,6 +936,7 @@ public class HeroPacksTests
             "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),
             "time.scale" => PowerMobility.SprintOf(world, hero) is { } run && run.Mps >= double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), // a escala em si: HighSpeedTests
             "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
+            "perception.see-through" => SeeThroughMechanic.Reaches(world, hero, hero.CurrentLocation, new CellCoord(hero.CurrentLocation.X + (int)(number / world.Players.CellM), hero.CurrentLocation.Y)),
             "body.native" => AttributeMechanic.StrengthMultiplier(world, hero) > 1.5 && PowerBody.StarFactor(world, s.State) > 1.5,
             _ => throw new InvalidOperationException($"efeito sem prova: {effect}"),
         };
