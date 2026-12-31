@@ -21,6 +21,7 @@ public sealed class MultiverseState
     private readonly List<NpcId> _undated;
     private readonly Dictionary<NpcId, PassageEnd> _ends = [];
     private readonly List<StayedBehind> _stays;
+    private readonly List<PersonSignature> _signatures;
     private List<WorldIncursion>? _incursions;
     private List<IncursionDeed>? _deeds;
 
@@ -28,7 +29,8 @@ public sealed class MultiverseState
         IReadOnlyList<AbsentPerson>? absent = null, IReadOnlyList<CrossingRequest>? requests = null, long nextCrossing = 0,
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
-        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0)
+        IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0,
+        IReadOnlyList<PersonSignature>? signatures = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -43,6 +45,7 @@ public sealed class MultiverseState
         _stays = [.. stays ?? []];
         NextCrossing = nextCrossing;
         Acts = acts;
+        _signatures = [.. signatures ?? []];
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
@@ -84,6 +87,12 @@ public sealed class MultiverseState
     /// <summary>Quem abriu ou pegou uma passagem que não levou a lugar nenhum, e por quê (#691); nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<StayedBehind>? Stays => _stays.Count == 0 ? null : _stays;
+
+    /// <summary>Quem não é inteiramente daqui, ou ainda se cura de ter estado longe (#1172, <see cref="Signatures"/>); nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PersonSignature>? Signatures => _signatures.Count == 0 ? null : _signatures;
+
+    public PersonSignature? SignatureOf(NpcId npc) => _signatures.Find(s => s.Npc == npc);
 
     /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
     public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);
@@ -192,6 +201,14 @@ public sealed class MultiverseState
     }
 
     private const int StaysKept = 8;
+
+    internal void Signed(PersonSignature signature)
+    {
+        int at = _signatures.FindIndex(s => s.Npc == signature.Npc);
+        if (at >= 0) _signatures[at] = signature; else _signatures.Add(signature);
+    }
+
+    internal void Unsigned(NpcId npc) => _signatures.RemoveAll(s => s.Npc == npc);
 
     internal void Ended(NpcId npc) => _ongoing.RemoveAll(o => o.Npc == npc);
 

@@ -49,8 +49,35 @@ public sealed partial class MultiverseService
                 [.. (state.Ongoing ?? []).Where(o => Perceives(world, npc, o)).Select(o => NearOf(world, o, o.Witnesses!.First(w => w.Npc == npc.Id)))],
                 [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))],
                 _library.CurrentId, npc.Id.Value, _leaving == playerId || state.Requests.Any(r => r.Npc == npc.Id), !LostInTime.Is(world, npc.Id),
-                end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid));
+                end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid),
+                FeltBy(world, npc.Id), ReadBy(world, npc));
         }
+    }
+
+    private static int Third(double share) => share < 1.0 / 3 ? 1 : share < 2.0 / 3 ? 2 : 3;
+
+    /// <summary>#1172: o que ele sente de estar longe de casa, e por quê, se já sabe. Nulo = nada que se note.</summary>
+    private static SignatureView? FeltBy(WorldState world, NpcId id)
+    {
+        if (world.Multiverse is not { Rules.Signature.FirstSign: { } first } state || state.SignatureOf(id) is not { Level: > 0 } mine || mine.Level < first) return null;
+        int level = Third(mine.Level);
+        bool home = Signatures.DistanceOf(world, id) <= 0;
+        string feeling = home ? "O corpo vai voltando ao normal." : level switch
+        {
+            1 => "O sono não descansa, e algo no corpo não se acerta com este lugar.",
+            2 => "O corpo falha sem aviso, e o que você trouxe se gasta mais depressa.",
+            _ => "O corpo se desfaz aos poucos. Cada dia aqui custa saúde.",
+        };
+        return new SignatureView(level, feeling, !mine.Known ? null : home ? "Você ficou tempo demais longe do seu universo." : "Você não é deste universo. Voltar para casa cura; esconder-se dele alivia.");
+    }
+
+    private static List<ReadSignatureView>? ReadBy(WorldState world, Npc npc)
+    {
+        List<ReadSignatureView>? read = null;
+        foreach (var other in world.Multiverse!.Signatures ?? [])
+            if (other.Npc != npc.Id && world.FindNpc(other.Npc) is { IsAlive: true, IsAway: false } person && Signatures.Read(world, npc, other.Npc) is > 0 and var far && PowerWitness.Sees(world, npc, person))
+                (read ??= []).Add(new ReadSignatureView(person.Id.Value, person.Name, Third(far)));
+        return read;
     }
 
     /// <summary>#1167: as linhas que o personagem de <paramref name="playerId"/> conhece: a em que está, a de onde é e as de que se lembra, com o que se

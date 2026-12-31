@@ -112,7 +112,16 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
 /// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
-    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last);
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignatureView? Signature = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null);
+
+/// <summary>#1172: o que o corpo de quem joga sente por estar longe do próprio universo. <c>Level</c>: 1 (leve) a 3 (forte), sem o número do motor; <c>Feeling</c>: a frase para a ficha;
+/// <c>Why</c>: só quando a pessoa já sabe.</summary>
+public sealed record SignatureView(int Level, string Feeling, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why = null);
+
+/// <summary>Alguém à vista que não é deste universo, para quem sabe ler assinaturas. <c>Far</c>: 1 (quase daqui) a 3 (de muito longe).</summary>
+public sealed record ReadSignatureView(long NpcId, string Name, int Far);
 
 /// <summary><c>Cause</c> (como em <c>PassageBreakView</c>) nulo: foi até o fim e a história não cedeu. <c>Injury</c>: a saúde que isso custou.</summary>
 public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund, bool Paid);

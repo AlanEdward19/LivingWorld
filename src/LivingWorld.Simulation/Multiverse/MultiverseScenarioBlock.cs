@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Bloco opcional <c>Multiverse</c> do cenário (épico #687). Ausente = desligado: o mundo, o snapshot e o hash ficam byte a
 /// byte os de antes. <c>{"Multiverse": {}}</c> liga com o padrão; <c>"Enabled": false</c> desliga. Campo desconhecido ou fora da
-/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão.</summary>
+/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão. <c>Signature</c> (#1172) também.</summary>
 public static class MultiverseScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -37,10 +37,16 @@ public static class MultiverseScenarioBlock
             if (wanted is not JsonValue flag || !flag.TryGetValue(out collides)) return Result<MultiverseRules?>.Fail("Multiverse.Incursions.Enabled: true ou false");
             incursions.Remove("Enabled");
         }
+        bool signed = true;
+        if (copy["Signature"] is JsonObject signature && signature["Enabled"] is { } asked)
+        {
+            if (asked is not JsonValue flag || !flag.TryGetValue(out signed)) return Result<MultiverseRules?>.Fail("Multiverse.Signature.Enabled: true ou false");
+            signature.Remove("Enabled");
+        }
         try
         {
             var rules = copy.Deserialize<MultiverseRules>(Options)!;
-            rules = rules with { Incursions = collides ? rules.Incursions ?? IncursionRules.Default : null };
+            rules = rules with { Incursions = collides ? rules.Incursions ?? IncursionRules.Default : null, Signature = signed ? rules.Signature ?? SignatureRules.Default : null };
             return (rules.Validate() ?? CostError(rules)) is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
         }
         catch (JsonException e)
@@ -60,6 +66,10 @@ public static class MultiverseScenarioBlock
                     if (ExtraordinaryPrimitiveCatalog.Validate(ExtraordinaryMechanicRegistry.Default, costs[j], ExtraordinaryMechanicKind.Cost) is { IsSuccess: false } wrong)
                         return $"Multiverse.Passages[{i}].{step}.Costs[{j}]: {wrong.Error}";
             }
+        for (int i = 0; i < (rules.Signature?.Suppressors.Count ?? 0); i++)
+            for (int j = 0; j < rules.Signature!.Suppressors[i].Costs.Count; j++)
+                if (ExtraordinaryPrimitiveCatalog.Validate(ExtraordinaryMechanicRegistry.Default, rules.Signature.Suppressors[i].Costs[j], ExtraordinaryMechanicKind.Cost) is { IsSuccess: false } wrong)
+                    return $"Multiverse.Signature.Suppressors[{i}].Costs[{j}]: {wrong.Error}";
         return null;
     }
 }
