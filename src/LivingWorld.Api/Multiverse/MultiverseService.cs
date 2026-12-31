@@ -42,6 +42,7 @@ public sealed partial class MultiverseService
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
         library.Saving = (_, world) => _asSaved = (world, world.CurrentDate.TotalHours, TravelersOf(world));
+        library.SavesEachDay = () => _store.Of(_library.CurrentId) is { } known && (known.Universes.Count() > 1 || known.Crossings.Any() || known.Lost.Any());
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);

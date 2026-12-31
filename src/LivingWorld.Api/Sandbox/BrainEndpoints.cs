@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
@@ -64,7 +65,7 @@ public static class BrainEndpoints
                 NameMotives(world, new NpcId(id), reading.Synapses.Any(s => s.Term == UtilityTerm.Grief && s.Value != 0))
                     .Concat(CareMotives(world, new NpcId(id), reading.Synapses.Any(s => s.Action == ActionType.Socialize && s.Term == UtilityTerm.Social && s.Value != 0)))
                     .ToList(), site, VisitOf(world, new NpcId(id))));
-        });
+        }).WithStillWorld();
     }
 
     /// <summary>#204: por que a pessoa iria, ou não, visitar outra cidade agora; nulo com a regra desligada.</summary>
