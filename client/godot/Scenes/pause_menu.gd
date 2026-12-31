@@ -193,7 +193,10 @@ func close() -> void:
 	if options != null:
 		options.queue_free()
 		options = null
-		_column_root.visible = true
+	if account != null:
+		account.queue_free()
+		account = null
+	_column_root.visible = true
 	visible = false
 	_hide_hud_notices(false)
 	save_button.text = "Salvar agora"

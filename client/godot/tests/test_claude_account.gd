@@ -213,6 +213,9 @@ func test_the_pause_opens_the_account_and_back_returns_to_it() -> void:
 	pause.account.back_button.pressed.emit()
 	eq(pause.account, null)
 	check(pause.visible and pause.continue_button.is_visible_in_tree(), "de volta à pausa")
+	pause.show_account()
+	pause.close()
+	eq([pause.account, pause.continue_button.get_parent().visible], [null, true], "fechar a pausa com a conta aberta não a deixa vazia na volta")
 	pause.free()
 
 
