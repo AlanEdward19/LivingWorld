@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -17,19 +18,16 @@ public sealed partial class BehaviorDecisionSystem
     internal static ActionType ApplyPerceptionWithin(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
+        if (AggressorInSight(world, npc, radius)) return ActionType.Travel; // #164
 
         var index = world.AliveNpcIndex;
         // Sem ninguém em perigo no mundo não há ameaça a achar; com raio ≤ 1 a mera presença de outros
         // também não muda nada (só raio > 1 aproxima socialmente): o resultado é o candidato.
-        // #164: quem acabou de agredir (fora ele mesmo e os da casa dele) também é perigo, e dele foge até quem come ou dorme; do doente, só quem não tem o que fazer ali (#1214)
-        var aggressors = world.CrimeOn && world.CrimeRules!.Danger is { Enabled: true } ? world.Crime!.Aggressors : null;
-        long tick = aggressors is null ? 0 : world.CurrentDate.TotalHours;
-        bool anyDying = index.EndangeredCount > 0, anyEndangered = anyDying || aggressors is not null;
+        bool anyEndangered = index.EndangeredCount > 0;
         if (!anyEndangered && radius <= 1) return candidate;
-        bool stays = anyDying && StaysNearTheDying(world, npc, candidate);
-        if (stays && radius <= 1 && aggressors is null) return candidate; // nem procura: vendo ou não, a escolha é a mesma
+        bool stays = anyEndangered && StaysNearTheDying(world, npc, candidate);
+        if (stays && radius <= 1) return candidate; // nem procura: vendo ou não, a escolha é a mesma
 
-        bool chased = false;
         bool threat = false;
         bool otherNpc = false;
         long? within = null; // o prédio onde o observador está (lido só se houver alguém em perigo ao alcance)
@@ -58,14 +56,9 @@ public sealed partial class BehaviorDecisionSystem
             if (other.Id == npc.Id) return false;
             if (Chebyshev(origin, other.CurrentLocation) > radius) return false;
             otherNpc = true;
-            // #1147: nem do agressor que a parede esconde; no mesmo prédio, ou os dois na rua, foge-se dele
-            if (aggressors is not null && LivingWorld.Simulation.Crime.CrimeLedger.Active(aggressors, other.Id.Value, tick)
-                && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
-                && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other))
-                return chased = true;
             if (other.Health <= AliveNpcIndex.EndangeredHealth && !OutOfSight(other))
                 threat = true;
-            return threat && (!stays || aggressors is null) || (!anyEndangered && radius > 1);
+            return threat || (!anyEndangered && radius > 1);
         }
 
         // #487 (AD-353): com o socorro no dado (Symptoms.help, #320), quem está em perigo no mesmo prédio (o colega caído no posto, o doente da casa) é alguém a acudir, não uma ameaça
@@ -85,12 +78,27 @@ public sealed partial class BehaviorDecisionSystem
             return aid && (within is not null || LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other) is not null);
         }
 
-        if (chased) return ActionType.Travel;
         if (threat) return stays ? candidate : ActionType.Travel;
         // #1147: ver ou ouvir longe aproxima quem está à toa, não quem vai dormir, comer ou trabalhar. O herói de sentidos aguçados sempre tem alguém ao alcance: toda decisão dele virava conversa, e ele passava semanas
         // sem dormir, perdia as refeições e o emprego.
         if (otherNpc && radius > 1 && (npc.ExtraNeeds is null || candidate is ActionType.Idle or ActionType.Socialize or ActionType.Travel)) return ActionType.Socialize;
         return candidate;
+    }
+
+    /// <summary>#164: quem acabou de agredir, ao alcance e à vista (no mesmo prédio, ou os dois na rua: #1147), é perigo de que foge até quem come ou dorme;
+    /// quem mora com ele, não. Parte da lista de agressores, quase sempre nula e sempre curta, e não dos vizinhos: a varredura de vizinhos custava a toda decisão.</summary>
+    private static bool AggressorInSight(WorldState world, Npc npc, int radius)
+    {
+        if (!world.CrimeOn || world.Crime!.Aggressors is not { } aggressors || world.CrimeRules!.Danger is not { Enabled: true }) return false;
+        long tick = world.CurrentDate.TotalHours;
+        for (int i = 0; i < aggressors.Count; i++)
+        {
+            var mark = aggressors[i];
+            if (mark.UntilTick <= tick || mark.Npc == npc.Id.Value || world.FindNpc(new NpcId(mark.Npc)) is not { IsAlive: true } other) continue;
+            if (Chebyshev(npc.CurrentLocation, other.CurrentLocation) <= radius && !LivingWorld.Simulation.Crime.Violence.Domestic(npc, other)
+                && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, npc) == LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, other)) return true;
+        }
+        return false;
     }
 
     /// <summary>#1214: a escolha não muda por causa de alguém à beira da morte por perto (<see cref="DyingInSightRules"/>): o que o corpo e a casa pedem
