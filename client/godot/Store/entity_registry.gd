@@ -117,9 +117,30 @@ static func learn_names(offers: Array) -> void:
 			unnamed.erase(int(offer.id))
 
 
+## #1462: quem está à vista e de quem o corpo não tem o nome, dito com as metas: o rótulo, o mapa e as fichas chamam a pessoa como o motor a descreve.
+static func learn_strangers(list: Array) -> void:
+	for person in list:
+		if person is Dictionary and person.has("id"):
+			unnamed[int(person.id)] = String(person.get("label", ""))
+
+
+## #1462: o administrador lê também o nome que o corpo não sabe, sempre marcado como dele; desliga na janela da pessoa.
+static var admin_names := false
+const ADMIN_MARK := "%s [admin: %s]"
+
+
+## O nome de `id` como quem joga o tem; `real` é o do mundo.
+static func shown_name(id: int, real: String) -> String:
+	if not unnamed.has(id):
+		return real
+	return ADMIN_MARK % [unnamed[id], real] if admin_names and real != "" else String(unnamed[id])
+
+
 func person_name(id: int) -> String:
-	if unnamed.has(id):
-		return String(unnamed[id])
+	return shown_name(id, _real_name(id)) if unnamed.has(id) else _real_name(id)
+
+
+func _real_name(id: int) -> String:
 	if store != null and store.names.has(id):
 		return String(store.names[id])
 	var detail = details.get(id)

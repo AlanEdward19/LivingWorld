@@ -905,6 +905,7 @@ func _became(id: int, name: String) -> void:
 	_reset_combat()
 	is_active = true
 	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
+	mind_access = {}
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
@@ -1290,12 +1291,34 @@ func load_goals() -> void:
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
 	if rpg and goals.ok and goals.body is Dictionary:
+		mind_access = goals.body.get("mindAccess") if goals.body.get("mindAccess") is Dictionary else {}
+		Registry.learn_strangers(goals.body.get("strangers") if goals.body.get("strangers") is Array else [])
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():
 		var diary: Dictionary = await api.player_diary(player_id)
 		if rpg and diary.ok and diary.body is Dictionary:
 			frame.set_diary(diary.body)
 	_goals_pending = false
+
+
+var mind_access: Dictionary = {} ## #1462: o acesso à mente da pessoa possuída, do motor {mode, level, name, access, reach, next, nextAt, how}; vazio no personagem próprio
+
+
+## #1462: vasculha a memória da pessoa possuída: o motor diz o que ela lembrou, e os nomes aprendidos voltam na hora.
+func search_memory() -> void:
+	if not is_active or api == null:
+		return
+	var response: Dictionary = await api.player_persuade(player_id)
+	if not is_active:
+		return
+	if not response.ok:
+		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
+		warning.emit("A memória não cedeu: %s" % (error.get_slice(": ", error.get_slice_count(": ") - 1) if error != "" else "erro %d" % response.status))
+		return
+	var told: Variant = response.body.get("told") if response.body is Dictionary else null
+	warning.emit(String(told) if told != null else "Nada novo lhe veio à memória, mas a pessoa resiste menos.")
+	Registry.unnamed.clear()
+	await load_goals()
 
 
 ## #1308: a janela da pessoa (Tab), na aba `id` ou na última usada; o corpo e as metas são lidos na hora ao abrir.

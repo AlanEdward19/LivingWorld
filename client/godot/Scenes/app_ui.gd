@@ -8,6 +8,7 @@ const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo r
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
+const Registry := preload("res://Store/entity_registry.gd")
 const Minimap := preload("res://Scenes/minimap.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
@@ -342,6 +343,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
 	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
+	Registry.admin_names = app.admin_enabled # #1462: o administrador vê, marcado, o nome que o corpo não sabe
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
@@ -676,8 +678,8 @@ const CONVERSATION_W := 440.0 ## #631: px da coluna da conversa no modo jogador 
 const CONVERSATION_TOP := 64.0 ## #631: px do alto até a coluna: abaixo do relógio, da meta e dos botões de tempo
 
 
-## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, do alto
-## (abaixo dos botões de tempo) até a base, como a mochila: o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
+## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, da base
+## para cima até caber o que foi dito (#1462): o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
 ## faixa de 900 px na base cobria o corpo de quem joga e deixava o realce dele vazar pelo painel). Nunca cobre o cartão do corpo.
 static func place_conversation(app) -> void:
 	var talk: Control = app.conversation
@@ -686,12 +688,15 @@ static func place_conversation(app) -> void:
 	talk.offset_top = -262
 	if app.player_mode:
 		talk.anchor_left = 1.0
-		talk.anchor_top = 0.0
 		talk.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
 		talk.offset_right = -PlayerFrame.EDGE
-		talk.offset_top = CONVERSATION_TOP
 		talk.offset_bottom = -PlayerFrame.EDGE
+		talk.offset_top = talk.offset_bottom # #1462: a altura é a do que foi dito, crescendo para cima até CONVERSATION_TOP: sem vão vazio
+		talk.top_room = CONVERSATION_TOP
+		talk.fit()
 	else:
+		talk.top_room = -1.0
+		talk.fit()
 		talk.offset_left = 310
 		talk.offset_right = -430
 		talk.offset_bottom = -34

@@ -43,9 +43,13 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RelationView? Relation { get; init; }
 
-    /// <summary>#209 (pessoa): o corpo a conhece, mas quem o possui ainda não sabe o nome (o <c>Label</c> diz isso no lugar dele).</summary>
+    /// <summary>#1462 (pessoa): quem conduz o corpo não tem o nome dela: o <c>Label</c> a descreve (o ofício, a vizinhança, a aparência).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Unnamed { get; init; }
+
+    /// <summary>#1462 (pessoa): o corpo sabe o nome e quem o possui ainda não alcança a lembrança: a frase diz isso, o nível que abre e como chegar lá.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Unreached { get; init; }
 
     /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -85,8 +89,7 @@ public static partial class PlayerInteractions
             {
                 if (at == door.Doorstep || at != door.Door && Chebyshev(at, door.Doorstep) <= DoorReachCells(world)) // #269: "Entrar" também a poucos passos da soleira
                 {
-                    if (PossessorLore.UnsureDoor(world, npc, building.Id)) offers.Add(UnsureDoorOffer(world, npc, building.Id, door.Door)); // #209: quem possui não sabe qual é a casa: todas as portas dizem o mesmo
-                    else if (Visits.OthersHome(world, npc, building)) // #272: a casa de outra pessoa: toca a campainha (quem atende decide se abre)
+                    if (Visits.OthersHome(world, npc, building)) // #272: a casa de outra pessoa: toca a campainha (quem atende decide se abre)
                         offers.Add(Offer("door", building.Id.Value, "", [RingVerb], door.Door) with { Uses = [new OfferUse(RingVerb, Visits.RingText(world), 0, null, false)] });
                     else offers.Add(Offer("door", building.Id.Value, "", ["enter"], door.Door));
                 }
@@ -149,10 +152,11 @@ public static partial class PlayerInteractions
                 if (npc.CarriedBy == other.Id.Value && other.Arms is { Lifted: true, AskedDownMs: null }) verbs.Insert(0, LiftedPeople.DownVerb);
             }
 
-            bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #209: o corpo conhece, quem possui não sabe o nome
-            offers.Add(Offer("person", other.Id.Value, unnamed ? PossessorLore.NameFor(world, npc, other) : other.Name, verbs, pose) with
+            bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #1462: quem o corpo só conhece de vista, ou nem isso
+            offers.Add(Offer("person", other.Id.Value, PossessorLore.LabelFor(world, npc, other), verbs, pose) with
             {
                 Unnamed = unnamed ? true : null,
+                Unreached = unnamed ? PossessorLore.UnreachedText(world, npc, other) : null,
                 Social = unnamed ? PossessorLore.Mask(world, npc, other, SocialInteractions.OptionsFor(world, npc, other)) : SocialInteractions.OptionsFor(world, npc, other),
                 Relation = SocialInteractions.RelationOf(world, npc, other) is { } tie && unnamed ? tie with { Last = PossessorLore.Mask(world, npc, other, tie.Last) } : SocialInteractions.RelationOf(world, npc, other),
             });
@@ -225,9 +229,6 @@ public static partial class PlayerInteractions
         return (kind, verb) switch
         {
             ("visit", _) => VisitAnswer(world, ctx, npc, offer, verb),
-            ("door", PossessorLore.HomeVerb) => EnterAsHome(world, ctx, npc, offer),
-            ("door", RingVerb) when PossessorLore.UnsureDoor(world, npc, new BuildingId(id)) && OwnDwelling(world, npc, id) => RingOwnDoor(world, ctx, npc, offer),
-            (_, PossessorLore.CraftVerb) => ChooseCraft(world, ctx, npc, offer, resourceId),
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),

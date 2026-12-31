@@ -40,10 +40,6 @@ public static partial class PlayerInteractions
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
 
         bool steal = CanSteal(world, npc);
-        bool lost = PossessorLore.CraftUnknown(world, npc); // #209: quem possui não sabe o que o corpo faz aqui: escolhe o serviço
-        if (lost && world.FindWorkplace(npc.Employer!.Value) is { } post && Near(at, inside, post.Location, post.Building))
-            offers.Add(Offer(post.LocationType.Id == Economy.Production.CropSystem.DefaultFarmLocationTypeId ? "field" : "workshop", post.Id.Value, "",
-                [PossessorLore.CraftVerb], post.Location, PossessorLore.CraftChoices(world)));
         if (steal)
             foreach (var other in world.Households.OrderBy(h => h.Id.Value))
             {
@@ -58,7 +54,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, farm.Location, farm.Building)) continue;
             var stock = farm.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == farm.Id && !lost) verbs.Add("work");
+            if (npc.Employer == farm.Id) verbs.Add("work");
             if (steal && Outsider(npc, farm) && stock.Count > 0 && farm.Prices.Count == 0) verbs.Add("steal"); // com preço, a banca oferece
             if (verbs.Count > 0) offers.Add(Offer("field", farm.Id.Value, "", verbs, farm.Location, stock));
         }
@@ -70,7 +66,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, shop.Location, shop.Building)) continue;
             var stock = shop.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == shop.Id && !lost) verbs.Add("work");
+            if (npc.Employer == shop.Id) verbs.Add("work");
             if (steal && Outsider(npc, shop) && stock.Count > 0) verbs.Add("steal");
             if (verbs.Count > 0) offers.Add(Offer("workshop", shop.Id.Value, "", verbs, shop.Location, stock));
         }
