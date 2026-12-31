@@ -298,6 +298,20 @@ func test_the_frame_is_never_held() -> void:
 	label.free()
 
 
+func test_a_window_that_left_the_tree_is_skipped() -> void:
+	Lang.use("en_US")
+	var gone := Window.new()
+	var label := Label.new()
+	label.text = "Texto adiado"
+	tree.root.add_child(label)
+	Lang._fresh = {"Texto adiado": true}
+	Lang._visit = [label, gone]
+	Lang._deliver(Time.get_ticks_usec() + 100000)
+	check(Lang._visit.is_empty(), "a visita passa da janela solta e termina")
+	gone.free()
+	label.free()
+
+
 func test_a_name_that_arrives_during_the_work_is_respected() -> void:
 	Lang.use("en_US")
 	Lang.pace(tree)

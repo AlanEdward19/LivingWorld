@@ -165,7 +165,7 @@ static func _deliver(until: int) -> void:
 			_visit = _scene
 			_scene = []
 		var node = _visit.pop_back()
-		if not is_instance_valid(node):
+		if not is_instance_valid(node) or not node.is_inside_tree(): # saiu da tela no meio da visita
 			continue
 		for child in node.get_children(true):
 			if child is Node3D and not node is Node3D:
