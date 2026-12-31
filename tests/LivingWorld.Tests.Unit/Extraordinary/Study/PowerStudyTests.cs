@@ -394,7 +394,9 @@ public partial class PowerStudyTests
         var s = new Scene();
         var w = s.World;
         var hidden = w.Extraordinary.Study!.Hidden[0];
-        CellCoord inside = new(hidden.X, 50), outside = new(hidden.X - 1, 50);
+        int row = hidden.Y + hidden.Height / 2; // a semente do mundo escolhe onde a rua fica
+        CellCoord inside = new(hidden.X, row), outside = new(hidden.X - 1, row);
+        Assert.DoesNotContain(w.Extraordinary.Study.Hidden, h => h.Has(outside));
         Place(w, s.Outsider, outside);
         Place(w, s.Hero, outside);
         Assert.Equal(StudySecrets.TurnedBack, PlayerGround.Step(w, s.Outsider, outside, inside).Error);
@@ -402,7 +404,7 @@ public partial class PowerStudyTests
 
         s.Face(s.Folk, s.Outsider, 5);
         Assert.Single(StudySecrets.Outsiders(w, w.Extraordinary.Study, s.Folk));
-        Place(w, s.Folk, new CellCoord(hidden.X + 1, 50));
+        Place(w, s.Folk, new CellCoord(hidden.X + 1, row));
         Place(w, s.Outsider, outside);
         Assert.Empty(StudySecrets.Outsiders(w, w.Extraordinary.Study, s.Folk));
     }
