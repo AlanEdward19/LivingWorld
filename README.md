@@ -4,10 +4,10 @@
 
 ## New in v0.2.0
 - **Powers for anyone.** Open a person's card and give them a power, or take one away, even in a world that started without any. The character creator has a step for it too. The catalog gathers every power from the installed packs and the ones you made yourself.
-- **Winter means something.** In new worlds started from Vila pequena, Vila or Cidade, homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
+- **Winter means something.** In new worlds started from Small village, Village or City, homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
 - **Years in seconds.** Ask for a day, a month or a year per second and the world runs as close to that as your computer can manage. Or ask for a date, a wedding or an epidemic and read who was born, who died and what was built on the way.
 - **Fire.** A hearth, a lamp, lightning or a grudge can start one. It follows the wind from roof to roof while neighbors line up with buckets, and someone may go back in for a child.
-- **Three keys to play, or a gamepad.** **E** acts, **Tab** is you, **Esc** is the menu, and gamepads work, menus included. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
+- **In English, on a keyboard or a gamepad.** The game now comes in English and Portuguese. **E** acts, **Tab** is you, **Esc** is the menu, and gamepads work, menus included. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
 
 ## From the multiverse to a front door
 Scroll out from a street and you reach the planet, then its star, the galaxy, and the other universes. Scroll back in and someone is still working the same field, in light that follows the hour and the weather, under drifting cloud shadows, until the lamps come on. The sky is not a backdrop: day length, year, seasons and tides are computed from the planet's size, tilt, orbit and moon. Change the numbers and you change the harvest.
@@ -18,7 +18,7 @@ Scroll out from a street and you reach the planet, then its star, the galaxy, an
 | <img alt="An orange sky and a low sun over a village street, with lit windows and people between the houses" src="docs/media/town-dusk.webp"> | <img alt="A blue river reflecting trees, with timber-framed houses on the bank above it" src="docs/media/river.webp"> |
 | <sub>The same sky, seen from a village street.</sub> | <sub>The river below the houses.</sub> |
 
-<p align="center"><img alt="The sky splits into glowing violet cracks and another universe's city towers hang through them, above a village house" src="docs/media/colliding-universes.webp" width="100%"><br><sub>Two universes can collide, and the street sees it first. Turn on <i>Linhas do tempo</i> (timelines) in a new world.</sub></p>
+<p align="center"><img alt="The sky splits into glowing violet cracks and another universe's city towers hang through them, above a village house" src="docs/media/colliding-universes.webp" width="100%"><br><sub>Two universes can collide, and the street sees it first. Turn on <i>Timelines</i> in a new world.</sub></p>
 
 ## People, not props
 Everyone has a body, needs, a temperament, a family, a job and a memory. They learn trades, earn wages, pay rent, marry, pass on their genes and grow old. Each one has a face, a build and hair of their own, drawn from the same seed as the rest of the world. Towns grow, shrink and found new towns. When the last witness dies, the facts turn into stories, and every retelling bends them a little more.
@@ -40,14 +40,14 @@ An origin, a gift, a weakness, a town that has to live with it. The four worlds 
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
-| <sub><b>Vale da Brasa.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Bairro das Horas.</b> A watch with twelve bodies, three minutes each.</sub> |
+| <sub><b>Ember Vale.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Hours Quarter.</b> A watch with twelve bodies, three minutes each.</sub> |
 | <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
-| <sub><b>Altos do Varal.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Campina do Poente.</b> Raised by a family here, built for another gravity.</sub> |
+| <sub><b>Clothesline Heights.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Sunset Meadow.</b> Raised by a family here, built for another gravity.</sub> |
 | <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |
 | <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
 ## Build your own world
-Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
+Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Sunset Meadow, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
 
 ```json
 {
@@ -74,7 +74,7 @@ It has a cost, a cooldown, practice that improves it, a shard that weakens him, 
 
 The build is not signed yet, so your system warns you the first time. **Windows:** open `LivingWorld.exe`, then choose *More info* and *Run anyway*. **macOS:** move `LivingWorld.app` to Applications and try to open it. If macOS blocks it, right-click the app and choose *Open*, or allow it in *System Settings › Privacy & Security*. **Linux:** run `LivingWorld.x86_64`.
 
-Click a person to meet them, press **E** to become them, **Tab** for who you are and **F1** for the controls that apply now. The game's interface is in Portuguese for now. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
+Click a person to meet them, press **E** to become them, **Tab** for who you are and **F1** for the controls that apply now. The game speaks English and Portuguese; its newest screens are still partly in Portuguese. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
 
 **Run it from source.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Godot 4.7](https://godotengine.org/download) and, on Windows, [Git](https://git-scm.com/) (for Git Bash).
 

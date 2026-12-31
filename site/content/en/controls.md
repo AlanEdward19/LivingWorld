@@ -1,6 +1,6 @@
 title: Controls
 nav: Controls
-desc: The keys and gamepad buttons for watching the world, for living in it and for using powers. Every one except Esc can be changed in Opções > Controles.
+desc: The keys and gamepad buttons for watching the world, for living in it and for using powers. Every one except Esc can be changed in Options > Controls.
 ---
 Three keys carry the same idea everywhere. **E** acts on what is in front of you, **Tab** opens who you are (or the world, when you are watching), and **Esc** is the game menu. **F1** lists what works right now, with your own keys.
 
@@ -31,7 +31,7 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | E; hold E | Use what you are aiming at; everything you can do there, including buying and walls at home |
 | Click | Use what you are holding, if it is good for something here |
 | B, inside your home | Build and furnish, in worlds with a furniture store |
-| Tab | You: backpack, goals, career, life and card, in one window |
+| Tab | You: backpack, story, career, life and profile, in one window |
 | C; hold C | First or third person; swap shoulder |
 | Wheel; press the wheel | Zoom; free the cursor |
 | 0 to 9 | Pause and speeds, when you are alone in the world |
@@ -80,8 +80,8 @@ In menus, the D-pad moves, A picks, B goes back, and LB and RB change tabs.
 
 ## Your own keys
 
-Under **Opções > Controles** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle.
+Under **Options > Controls** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle.
 
-If you played before these controls, the keys you had chosen still work. The game tells you once what moved, and **Voltar às minhas teclas antigas** brings the old keys back.
+If you played before these controls, the keys you had chosen still work. The game tells you once what moved, and **Go back to my old keys** brings the old keys back.
 
-If flashes bother you, turn on **Reduzir clarões** (reduce flashes) in the video options.
+If flashes bother you, turn on **Reduce flashes** in the video options.

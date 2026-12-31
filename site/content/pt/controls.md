@@ -31,7 +31,7 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | E; segurar E | Usa o que está na mira; tudo o que dá para fazer ali, com comprar e paredes em casa |
 | Clique | Usa o que você leva nas mãos, se servir para algo ali |
 | B, dentro da sua casa | Construir e mobiliar, nos mundos com loja de móveis |
-| Tab | Você: mochila, metas, carreira, vida e ficha, numa janela só |
+| Tab | Você: mochila, minha história, carreira, vida e ficha, numa janela só |
 | C; segurar C | Primeira ou terceira pessoa; troca de ombro |
 | Roda; apertar a roda | Zoom; solta o cursor |
 | 0 a 9 | Pausa e velocidades, quando você está sozinho no mundo |

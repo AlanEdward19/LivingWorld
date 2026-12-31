@@ -1,8 +1,12 @@
 title: Novidades da v0.2.0
 nav: Novidades
-desc: Poderes para qualquer pessoa, anos que passam em segundos, a casa inteira para construir, inverno que pesa e controle de videogame.
+desc: O jogo também em inglês, poderes para qualquer pessoa, anos que passam em segundos, a casa inteira para construir, inverno que pesa e controle de videogame.
 ---
 [Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest). Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
+
+## Também em inglês
+
+Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para trocar depois em **Opções > Geral**, e a troca vale na hora. Em inglês, as telas mais novas ainda têm partes em português.
 
 ## Poderes para qualquer pessoa
 
@@ -13,6 +17,14 @@ Dê um poder a qualquer pessoa, ou tire, em qualquer mundo, mesmo num que nasceu
 - O criador de personagem tem uma etapa opcional, **Poderes**.
 
 O catálogo junta os poderes do mundo aberto, os de todo pacote instalado e os que você guardou no editor. Você também escolhe de onde o poder veio, e isso decide se quem está perto percebe. Veja [como os poderes funcionam](page:wiki/powers).
+
+## Aprenda os seus poderes
+
+Nos mundos novos, cada poder tem quatro níveis, **Descobriu**, **Controla**, **Domina** e **Mestre**, e cada um se aprende à parte: saber usar o fogo não ensina a voar. Você aprende treinando, usando o poder quando importa e com quem sabe mais, se essa pessoa gostar de você o bastante.
+
+- Um poder que você acabou de ganhar pode escapar: gasta a sua energia e nada sai. Isso acaba quando você aprende a controlar.
+- Os níveis mais altos gastam menos e se recuperam mais depressa.
+- **Tab** mostra os seus poderes lado a lado, com o que fazer para melhorar.
 
 ## Anos em segundos
 

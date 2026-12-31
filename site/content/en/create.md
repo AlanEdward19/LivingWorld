@@ -4,7 +4,7 @@ desc: Add people's trades, objects, powers and skies to a world with one JSON fi
 ---
 ## What a pack is
 
-A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **Novo mundo** (new world).
+A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **New world**.
 
 A pack combines the effects the engine already knows. A completely new kind of effect still needs code.
 
@@ -14,7 +14,7 @@ This one is about a shell that chooses someone. Water obeys that person, and a h
 
 1. In the project folder, create `scenarios/packs/guarda-da-mare/pack.json`.
 2. Paste the complete file from the [hero packs guide](repo:docs/domain/hero-packs.md). It is written in Portuguese, but the JSON works as it is.
-3. Open the game, choose **Novo mundo** and mark the pack in the first step.
+3. Open the game, choose **New world** and mark the pack in the first step.
 4. Create the world and enter someone from the oldest family. The shell reaches them at the first full hour, so speed up time.
 5. Hold **R** and press a number to pick a power; **R** alone uses it.
 
@@ -56,11 +56,11 @@ This is the water spear from that file:
 
 This needs no file, and it works in any world, even one that was born without powers.
 
-1. Open someone's sheet and choose **Mais ▾** (more), then **Dar poder…** (give a power). When you are playing a person, the same thing is in the person menu, under **Ganhar ou perder um poder…**.
+1. Open someone's sheet and choose **More ▾**, then **Grant power…**. When you are playing a person, the same thing is in the person menu, under **Gain or lose a power…**.
 2. Pick one from the list, grouped by type, or search with everyday words in Portuguese, such as "voar" (fly) and "correr" (run). It brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
 3. Say where it came from: birth, an accident, an object, training or another world. The person remembers it, and whoever was close may have seen it.
 
-**Criar um poder novo…** (make a new power) opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.
+**Create a new power…** opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.
 
 ## Check it without opening the game
 

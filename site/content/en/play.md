@@ -17,7 +17,7 @@ To update, download the new zip. Your worlds are stored outside the game folder 
 ### What is still rough
 
 - The first time you enter a world, the picture can freeze for about three seconds.
-- The interface is in Portuguese only.
+- In English, the newest screens still show some Portuguese, and AI conversations still come in Portuguese.
 
 ## Run from source
 
@@ -50,14 +50,12 @@ export GODOT_BIN=/path/to/Godot
 
 ## Create a world
 
-The interface is in Portuguese for now, so the button names below come with a translation.
-
-1. Choose **Novo mundo** (new world).
-2. Pick a place. **Vila pequena** (small village) starts with 40 people, few enough to know by name. **Vila** has 150 and **Cidade** has 400.
+1. Choose **New world**.
+2. Pick a place. **Small village** starts with 40 people, few enough to know by name. **Village** has 150 and **City** has 400.
 3. Give it a name and a seed. The same seed always produces the same world.
-4. Look over the plan and the summary, then create it. **Surpreenda-me** (surprise me) fills in the choices for you.
+4. Look over the plan and the summary, then create it. **Surprise me** fills in the choices for you.
 
-For a faster start, **Sandbox: casal** on the title screen opens a couple in a suburban house. You control either of them while the other lives on their own.
+For a faster start, **Sandbox: couple** on the title screen opens a couple in a suburban house. You control either of them while the other lives on their own.
 
 ## Watch for a while
 
@@ -66,7 +64,7 @@ You begin above the village, as an observer. Before touching anything:
 - Drag with the right mouse button to move and use the wheel to zoom.
 - Press **Space** to jump to the latest event, or hold it to let the camera follow events by itself.
 - Click a person to open their sheet: family, home, work and recent history.
-- With the sheet open, hold **E** and choose **O que pensa** to see the decisions they made and what weighed on each one.
+- With the sheet open, hold **E** and choose **What they think** to see the decisions they made and what weighed on each one.
 - Press **1** to **5** to change the speed of time, and **0** to pause.
 
 ## Become someone
@@ -76,7 +74,7 @@ With a person selected, press **E**. You are now in their body, in third person.
 - Walk with **WASD** and look around with the mouse.
 - Aim at something and press **E** to use it. Hold **E** to see every option.
 - Eat, drink and sleep. The card on the screen shows the most urgent need.
-- Press **Tab** for your backpack, goals, career, life and card.
+- Press **Tab** for your backpack, story, career, life and profile.
 - Press **Esc** for the menu, which is also where you leave the character.
 
 ![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")

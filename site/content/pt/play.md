@@ -17,7 +17,7 @@ Para atualizar, baixe o zip novo. Os seus mundos ficam fora da pasta do jogo e c
 ### O que ainda falta polir
 
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
-- A interface é só em português.
+- Em inglês, as telas mais novas ainda têm partes em português.
 
 ## Rodar a partir do código
 
@@ -74,7 +74,7 @@ Com uma pessoa selecionada, aperte **E**. Agora você está no corpo dela, em te
 - Ande com **WASD** e olhe em volta com o mouse.
 - Mire em algo e aperte **E** para usar. Segure **E** para ver todas as opções.
 - Coma, beba e durma. O cartão na tela mostra a necessidade mais urgente.
-- Aperte **Tab** para a mochila, as metas, a carreira, a vida e a ficha.
+- Aperte **Tab** para a mochila, a sua história, a carreira, a vida e a ficha.
 - Aperte **Esc** para o menu, onde também fica a opção de sair do personagem.
 
 ![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila, com gente cuidando do trabalho.")

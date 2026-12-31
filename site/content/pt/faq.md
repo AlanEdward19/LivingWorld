@@ -8,7 +8,7 @@ Sim. A [build mais recente](https://github.com/AlanEdward19/LivingWorld/releases
 
 ## O jogo está em português?
 
-Sim, a interface é só em português por enquanto. Os documentos internos também são quase todos em português, e as páginas principais do projeto no GitHub estão em inglês.
+Sim, e em inglês também. Na primeira abertura o jogo pergunta o idioma, e dá para trocar depois em **Opções > Geral**. Os documentos internos também são quase todos em português, e as páginas principais do projeto no GitHub estão em inglês.
 
 ## As pessoas usam IA?
 

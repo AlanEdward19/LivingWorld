@@ -1,23 +1,35 @@
 title: What's new in v0.2.0
 nav: What's new
-desc: Powers for anyone, years that pass in seconds, a full home builder, winters that bite and gamepad support.
+desc: The game in English, powers for anyone, years that pass in seconds, a full home builder, winters that bite and gamepad support.
 ---
-[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note saying so. Button names are given in Portuguese, the game's language for now.
+[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note saying so.
+
+## Now in English
+
+The game asks for English or Portuguese the first time it opens. You can change it later in **Options > General**, and the change is immediate. The newest screens are still partly in Portuguese, so this page gives those names in Portuguese with a translation. AI conversations still come in Portuguese too.
 
 ## Powers for anyone
 
 Give a power to any person, or take one away, in any world, even one that started without any.
 
-- On someone's card, open **Mais** and choose **Dar poder…** or **Tirar poder…**.
-- While playing, press **Tab** and choose **Ganhar ou perder um poder…** at the top, to change your own.
-- The character creator has an optional **Poderes** step.
+- On someone's card, open **More** and choose **Grant power…** or **Remove power…**.
+- While playing, press **Tab** and choose **Gain or lose a power…** at the top, to change your own.
+- The character creator has an optional **Powers** step.
 
 The catalog gathers the powers of the open world, those of every installed pack and the ones you saved in the editor. You also choose where the power came from, which decides whether people nearby notice. More about [how powers work](page:wiki/powers).
+
+## Learn your powers
+
+In new worlds, each power has four levels, from just discovered to master, and each one is learned on its own: knowing fire does not teach you to fly. You learn by practicing, by using a power when it matters and from someone who knows more, if they like you enough.
+
+- A power you have just gained may slip: it costs you energy and nothing comes out. That stops as you learn to control it.
+- Higher levels cost less energy and recover faster.
+- **Tab** shows your powers side by side, with what to do next to improve.
 
 ## Years in seconds
 
 - **New speeds.** While you watch, the speed button now goes up to a day, a week, a month or a year per second, and then to the fastest your computer can manage. The real speed shows next to it, because big towns take longer.
-- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose **Avançar anos, até…**. The game stops early if that person is in danger, or if they or someone close to them dies. You can turn off either one.
+- **Avançar até…** (skip until). Under **Menu**, then **Skip time**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose the option that starts with **Avançar anos** (skip years). The game stops early if that person is in danger, or if they or someone close to them dies. You can turn off either one.
 - **A summary at the end.** Who was born, who died, what was built and invented, with links to the people and places.
 - **A way back.** In worlds with timelines, you can return to the moment before you skipped. What happened stays in another line.
 
@@ -25,7 +37,7 @@ If you were playing someone, they live those years on their own. They grow older
 
 ## Build the whole house
 
-In worlds with a furniture store, such as **Sandbox: casal**, go inside your home and choose **Construir e mobiliar**, or press **B**.
+In worlds with a furniture store, such as **Sandbox: couple**, go inside your home and choose the build button, or press **B**.
 
 - Draw walls, open windows, change the roof and add floors with stairs.
 - Drop in a ready-made bedroom, bathroom, kitchen or living room at the size you want.
@@ -34,7 +46,7 @@ In worlds with a furniture store, such as **Sandbox: casal**, go inside your hom
 
 ## A home in winter
 
-This part runs in new worlds started from **Vila pequena**, **Vila** or **Cidade**. Worlds you already have keep the rules they were created with.
+This part runs in new worlds started from **Small village**, **Village** or **City**. Worlds you already have keep the rules they were created with.
 
 - **Firewood.** Each home buys it or sends someone to gather it. Woods run out and grow back.
 - **Clothes and light.** People make winter clothes in the evenings and burn lamps after dark, if they can afford them.
@@ -61,7 +73,7 @@ Every key and button is on the [controls page](page:controls).
 - A new logo, and a short opening film. Any key skips it.
 - The list of events says who, what and where. While you play, it shows only the news your character has heard.
 - Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall. Hitting one hurts, and if you push past your limit it can kill.
-- In **Campina do Poente** and **Altos do Varal**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
+- In **Sunset Meadow** and **Clothesline Heights**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
 - Someone in jail with the right power may try to escape.
 - The interface fits large and ultrawide screens.
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.

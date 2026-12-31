@@ -19,27 +19,27 @@ The source matters little to the engine and a lot to people. The same cure may b
 
 ## Four worlds to try
 
-Each one appears under **Novo mundo** (new world), with its pack already on. Enter the person named on the card and speed up time: the power arrives at the first full hour.
+Each one appears under **New world**, with its pack already on. Enter the person named on the card and speed up time: the power arrives at the first full hour.
 
 | World | Who you play | What gets in the way |
 |---|---|---|
-| Vale da Brasa | Caio charges energy, flies and climbs through four forms | A rival family with its own fire |
-| Bairro das Horas | Nuno has a watch with twelve bodies, three minutes each | Hunters, theft and frightened neighbors |
-| Altos do Varal | Lívia has a light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
-| Campina do Poente | Elias has the strength of another gravity and heat in his eyes | Shards that weaken him and change the neighbors |
+| Ember Vale | Caio charges energy, flies and climbs through four forms | A rival family with its own fire |
+| Hours Quarter | Nuno has a watch with twelve bodies, three minutes each | Hunters, theft and frightened neighbors |
+| Clothesline Heights | Lívia has a light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
+| Sunset Meadow | Elias has the strength of another gravity and heat in his eyes | Shards that weaken him and change the neighbors |
 
-![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Altos do Varal.")
+![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Clothesline Heights.")
 
 ## Give one to anyone
 
-A power does not have to come with the world. On someone's card, open **Mais** and choose **Dar poder…** to pick one from the catalog, or **Tirar poder…** to take it away. Nobody is special: neighbors, rivals and you all follow the same rules.
+A power does not have to come with the world. On someone's card, open **More** and choose **Grant power…** to pick one from the catalog, or **Remove power…** to take it away. Nobody is special: neighbors, rivals and you all follow the same rules.
 
 ## Every gift has a price
 
 - **Fire you charge** runs out, and grows with practice, anger or grief.
 - **A borrowed body** lasts a few minutes and then leaves you as you were.
 - **A strong thread** does not make you tough: you still fall, and you still get hurt.
-- **Speed** slows the world around the runner when you play alone. It burns breath and food, needs wide turns on mud and ice, and hurts both sides in a crash. To try it, become Elias in Campina do Poente, tap Shift twice and hold the second tap.
+- **Speed** slows the world around the runner when you play alone. It burns breath and food, needs wide turns on mud and ice, and hurts both sides in a crash. To try it, become Elias in Sunset Meadow, tap Shift twice and hold the second tap.
 - **A weak point** comes with some powers. Someone who learns yours can use it against you.
 
 ## Using them

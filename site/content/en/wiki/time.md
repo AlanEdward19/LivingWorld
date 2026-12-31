@@ -4,19 +4,19 @@ desc: Going back does not rewrite the past. It opens a new line from that day on
 ---
 ## Turning it on
 
-Timelines are optional. In the last step of **Novo mundo** (new world), mark **Linhas do tempo** (timelines). You can also add the pack **Fio das Horas**, in which some people are born with the power to go back.
+Timelines are optional. In the last step of **New world**, mark **Timelines**. You can also add the pack **Thread of Hours**, in which some people are born with the power to go back.
 
 ## Going back
 
 You need a way through: a power that goes back, or an object that allows it.
 
-1. Use the power, or hold the object, press **E** and choose **Concentrar-se em…** (concentrate on it). Time stops and a ruler shows the days it can reach.
+1. Use the power, or hold the object, press **E** and choose **Focus on…**. Time stops and a ruler shows the days it can reach.
 2. Choose a day. The cost, the risk and the length of each step stay in view.
 3. Hold **Enter** or the powers key to open the passage. Letting go gives up, until the world starts to come apart.
 
 You arrive dizzy, and nobody tells you the date: read a newspaper, talk to someone or live a day there. The trip can go wrong.
 
-If you created the world and are not playing anyone, **F8** and **Linhas do tempo** opens the whole tree of lines, free of cost and risk.
+If you created the world and are not playing anyone, **F8** and **Timelines** opens the whole tree of lines, free of cost and risk.
 
 ## Two lines, side by side
 
