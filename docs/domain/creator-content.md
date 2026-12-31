@@ -3,6 +3,10 @@
 O que o jogador monta no Novo mundo é **dado de cenário**: o cliente só escreve o texto, o servidor valida e o motor abre o mundo. Sem os
 blocos abaixo, o mundo (e o hash) é o de sempre. Decisões: [ADR-0080](../adr/ADR-0080-conteudo-do-criador-de-mundo.md). Criação ao vivo de família e local: [live-world-creation.md](live-world-creation.md).
 
+## Veículo da casa (`Vehicle`)
+
+Em `AuthoredHouseholds[]`, opcional: o id de um modelo da frota do mundo (`Home.haul.fleet`), como `"Vehicle": "car"`. Sem ele, a casa escolhe o seu.
+
 ## Planta desenhada (`Plan`)
 
 Em `Workplaces[]` e em `AuthoredHouseholds[]` (cenário e rotas ao vivo), opcional:

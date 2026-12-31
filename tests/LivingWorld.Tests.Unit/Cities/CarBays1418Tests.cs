@@ -201,7 +201,7 @@ public class CarBays1418Tests
                 {
                     var body = CarOn(line, at, size);
                     var what = Touches(world, streets, body);
-                    Assert.True(what is null, $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate {what}");
+                    Assert.True(what is null, $"{id}: o carro da casa {car.Home} ({world.FindBuilding(new(car.Home))!.Vehicle?.Model}, na vaga {car.Cell}), a caminho de {end}, em {at:0.0} de {line.Count - 1}, {body}, bate {what}");
                     foreach (var other in cars)
                         if (other.Home != car.Home && other.Cell != end) Assert.False(Cross(body, CarAt(other.Cell, other.HeadX, SizeOf(world, other.Home))), $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate no da casa {other.Home}");
                 }

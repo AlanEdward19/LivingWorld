@@ -194,9 +194,11 @@ internal static class CarBays
         }
 
         foreach (var (building, _, _, _) in buildings)
-            if (lot.Of[building.Id.Value] is var bay)
+        {
+            var bay = lot.Of[building.Id.Value];
             foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, (bay.Axis.Y, bay.Axis.X), building))
                 if (!steps.Contains(cell)) lot.Cells.Add(cell);
+        }
         return lot;
 
         void Around(Building home, Bay bay, StreetNetwork net) // a folga em volta de uma vaga dada

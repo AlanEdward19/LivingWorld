@@ -47,9 +47,6 @@ public class Vehicles1426Tests
     public void Homes_pick_different_vehicles_and_the_same_world_picks_the_same()
     {
         var (one, two) = (World(), World());
-        Assert.All(Owned(one), Assert.Null);
-        Vehicles.Hourly(one, one.CurrentDate.TotalMilliseconds);
-        Vehicles.Hourly(two, two.CurrentDate.TotalMilliseconds);
         Assert.Equal(Owned(one), Owned(two));
         Assert.True(Owned(one).OfType<OwnedVehicle>().Select(v => v.Model).Distinct().Count() >= 3);
         var before = Owned(one);
@@ -160,6 +157,24 @@ public class Vehicles1426Tests
         Assert.Contains("taper", Say(part with { Taper = [9, 9, 0] }));
         Assert.Contains("seats", VehicleLoader.Error(car with { Seats = 0 }, "v"));
     }
+
+    [Fact]
+    public void An_authored_home_has_the_vehicle_its_author_gave_it()
+    {
+        var world = SandboxWorld(null);
+        var marina = world.Npcs.Single(n => n.Name == "Marina");
+        Assert.Equal("car", world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!.Vehicle!.Model);
+        Assert.NotNull(ScenarioLoaderV2.LoadWorld(Authored("spaceship")).Error);
+    }
+
+    private static string Authored(string? model)
+    {
+        var root = SandboxFixtures.Parse();
+        if (model is not null) root["AuthoredHouseholds"]![0]!["Vehicle"] = model;
+        return root.ToJsonString();
+    }
+
+    private static WorldState SandboxWorld(string? model) => ScenarioLoaderV2.LoadWorld(Authored(model)).Value.World;
 
     [Fact]
     public void Every_lived_in_home_starts_with_its_vehicle_and_no_bay_moves_in_the_first_hours()

@@ -192,6 +192,7 @@
           "x": "number",
           "y": "number"
         },
+        "model?": "string",
         "sizeM": [
           "number"
         ],
