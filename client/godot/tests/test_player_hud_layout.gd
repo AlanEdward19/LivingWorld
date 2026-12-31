@@ -372,7 +372,7 @@ func test_the_key_strip_stays_readable_by_day_and_night_after_the_fade() -> void
 	for ground in [night, day]:
 		var ratio := _strip_contrast(frame.hints, ground)
 		check(ratio >= 4.5, "contraste da faixa depois do fade >= 4,5:1 sobre %s: %.2f" % [ground, ratio])
-	frame.set_hint_context(false, true) # muda o contexto: volta a 100%
+	frame.set_hint_context(false, false) # muda o contexto: volta a 100%
 	eq(frame.hints.modulate.a, 1.0, "mudou o contexto: a faixa volta a 100%")
 	await wait_until(func(): return frame.hints.modulate.a < 0.85)
 	var key := InputEventKey.new()

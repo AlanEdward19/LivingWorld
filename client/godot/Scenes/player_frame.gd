@@ -135,7 +135,7 @@ var reason_label: Label ## #259: o motivo de a linha esmaecida não valer, sob a
 var _all_entries: Array = [] ## a lista inteira da roda; `entries` é a página mostrada
 var _page := 0
 var busy_panel: PanelContainer ## #252: a troca de corpo disponível ("" = ninguém para quem trocar): uma linha discreta sob o nome.
-var will_label: Label ## #268: "U · Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
+var will_label: Label ## #268: "Livre-arbítrio: ligado" (some sem necessidade crítica no cenário)
 
 
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.

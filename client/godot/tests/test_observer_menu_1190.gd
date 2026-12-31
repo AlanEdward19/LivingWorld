@@ -142,7 +142,7 @@ func test_the_person_sheet_reaches_every_old_action_and_the_links() -> void:
 	var ids := ActionMenu.ids(app.inspector.actions_now())
 	for id in ["incarnate", "follow", "talk", "brain", "biography", "trades", "technologies", "close", "link0"]:
 		check(id in ids, "a ficha oferece %s: %s" % [id, ids])
-	eq(app.inspector.main_button.text, "Jogar com esta pessoa (I)")
+	eq(app.inspector.main_button.text, "Jogar com esta pessoa (E)")
 	await app.inspector.choose("follow")
 	check(app.director.active(), "segue")
 	check("unfollow" in ActionMenu.ids(app.inspector.actions_now()), "seguindo, oferece parar")
@@ -159,7 +159,7 @@ func test_who_only_watches_gets_follow_as_the_main_action() -> void:
 	var app = await T.make_app(tree, T.transport())
 	await app.select_npc(7)
 	app.set_spectating(true)
-	eq(app.inspector.main_button.text, "Seguir (F)")
+	eq(app.inspector.main_button.text, "Seguir (E)")
 	eq(await app.inspector.choose("incarnate"), false, "encarnar fica apagado, com o motivo")
 	app.queue_free()
 
@@ -167,11 +167,11 @@ func test_who_only_watches_gets_follow_as_the_main_action() -> void:
 func test_a_city_seen_from_the_map_can_be_entered_from_its_sheet() -> void:
 	var app = await T.make_app(tree, T.transport())
 	await app.inspect(Registry.ref(Registry.CITY, "city-a"))
-	eq(app.inspector.main_button.text, "Entrar na cidade")
+	eq(app.inspector.main_button.text, "Entrar na cidade (E)")
 	await app.inspector.run_main()
 	eq(app.store.kind, "City", "entra")
 	await app.inspect(Registry.ref(Registry.CITY, "city-a"))
-	eq(app.inspector.main_button.text, "Crônica", "já dentro dela, a principal é a história")
+	eq(app.inspector.main_button.text, "Crônica (E)", "já dentro dela, a principal é a história")
 	for id in ["beliefs", "treasury", "follow"]:
 		check(id in ActionMenu.ids(app.inspector.actions_now()), id)
 	app.queue_free()
