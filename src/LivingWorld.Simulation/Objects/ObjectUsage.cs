@@ -266,6 +266,7 @@ public static class ObjectUsage
     {
         if (!world.FineTime || npc.ControllerId is null && task.Waits) // #604: o NPC que esperou o passo acabar chega na hora, como em Begin
         {
+            if (Taken(world, ctx, npc, target, now)) return;
             Place(world, npc, target);
             Arrive(world, ctx, npc, target, now);
             return;
@@ -278,6 +279,7 @@ public static class ObjectUsage
         if (moved.Arrived)
         {
             npc.SetFine(moved.Pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
+            if (Taken(world, ctx, npc, target, now)) return;
             Arrive(world, ctx, npc, target, now);
             return;
         }
@@ -292,6 +294,14 @@ public static class ObjectUsage
 
         npc.SetBodyTask(task with { LastMs = now, Waits = false, UntilMs = Math.Max(task.UntilMs, now + Math.Max(4000, world.TickDeltaMs + 1)) }); // #301: a caminho até o próximo passo da andada; no passo largo do admin (5 min) a decisão do tick seguinte trocava o destino antes de o corpo andar (a refeição e o copo se revezavam e ninguém chegava)
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, Payload(npc, task.StartedAtMs));
+    }
+
+    /// <summary>#830: entre a escolha e a chegada outra pessoa pode ter fechado a porta: a privacidade se confere de novo, e quem chega depois larga o uso (tenta de novo, ou outra coisa).</summary>
+    private static bool Taken(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
+    {
+        if (Privacy(world, ctx, npc, target) is null) return false;
+        Finish(world, ctx, npc, now, startNext: true);
+        return true;
     }
 
     /// <summary>O corpo chegou: gasta o que o uso gasta e começa a ação (a do catálogo, ou a do motor quando o uso delega: dormir, comer à mesa).</summary>
@@ -566,6 +576,15 @@ public static class ObjectUsage
     internal static void YieldAuto(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.BodyTask is { Action: Action, Auto: true }) Stop(world, ctx, npc);
+    }
+
+    /// <summary>#830: o que cede à ordem de cortar: o passatempo por vontade e a ida até um móvel que ainda não começou.</summary>
+    internal static bool GivesWay(Npc npc) => npc.BodyTask is { Action: Action } task && (task.Auto || !task.Doing);
+
+    /// <summary>Larga o que cede (<see cref="GivesWay"/>).</summary>
+    internal static void GiveWay(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (GivesWay(npc)) Stop(world, ctx, npc);
     }
 
     /// <summary>Para o uso agora (o jogador mexeu, apertou Espaço): o que já subiu fica, o resto não existiu, e a fila é descartada (o jogador tomou o corpo).

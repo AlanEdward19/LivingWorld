@@ -258,7 +258,8 @@ public sealed partial class BehaviorDecisionSystem
                 if (TryRation(world, npc, ration))
                 {
                     world.PurchaseTally.FoodRationsAway++;
-                    npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, ration, ObjectEffectTargets.Hunger)), tick);
+                    var eats = SelfCare.ChildToFeedHere(world, household, npc, tick) ?? npc; // #1358
+                    eats.SetHunger(Math.Max(eats.HungerAt(tick), ObjectUse.ConsumeLevel(world, ration, ObjectEffectTargets.Hunger)), tick);
                     world.RecordResourceConsumed(ration, 1);
                     rationed = true;
                 }
@@ -280,6 +281,7 @@ public sealed partial class BehaviorDecisionSystem
         // que vem a cada dia, levava uma ração a cada vez e a despensa das casas pobres esvaziava (fome nas seeds pobres)
         bool appetite = !(world.InventionOn && world.InventionRules!.PantryNeedsPresence)
             || 100 - npc.HungerAt(tick) >= LivingWorld.Simulation.Invention.PersonalCarry.AppetiteDeficit;
+        appetite = appetite && !SelfCare.LeavesForChild(world, household, npc, tick); // #1358
         bool ownMeal = appetite && meal.Id > 0 && household?.Withdraw(meal, 1).IsSuccess == true;
         if (appetite && !ownMeal && LivingWorld.Simulation.Economy.Supply.WaterFetch.DrawMealFromTable(world, household) is { } shared)
         {

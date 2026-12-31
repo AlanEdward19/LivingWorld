@@ -44,7 +44,7 @@ public static class ScenarioPackBlocks
             + "AnnualConceptionChance# GestationDays# ConditionalInitialMortality? Reproduction TradeMinAgeYears#"),
         .. Group(BehaviorScenarioLoader.Load, "HungerDecayPerHour# ThirstDecayPerHour# SleepDecayPerHour# SocialDecayPerHour# UrgencyThreshold# HysteresisEnabled? "
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# SeekCompanyMaxCells# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
-            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] NeedCatalog Aspirations"),
+            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] SelfCare NeedCatalog Aspirations"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
             + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Circulation DayLabour InitialCoin Reactive Tenure Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),

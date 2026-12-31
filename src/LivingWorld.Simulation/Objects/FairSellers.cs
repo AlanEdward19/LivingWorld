@@ -41,6 +41,43 @@ public static class FairSellers
         return open ?? (IReadOnlyList<int>)[];
     }
 
+    /// <summary>#868: quem chega à feira cumprimenta o primeiro freguês que já está lá e aceita umas palavras, pela regra da conversa do balcão. Só na chegada.</summary>
+    internal static void Greet(WorldState world, Npc npc, long store, FairSellerRules rules, long nowMs)
+    {
+        if (!rules.Greets || !npc.IsAlive) return;
+        foreach (var id in Customers(world, store, nowMs).Where(id => id != npc.Id.Value).Order().ToList())
+            if (world.FindNpc(new NpcId(id)) is { IsAlive: true, ControllerId: null } other && WorkTalk.AtStall(world, npc, other, nowMs)) return;
+    }
+
+    /// <summary>Quem está agora na feira comprando ou passeando.</summary>
+    private static IEnumerable<long> Customers(WorldState world, long store, long nowMs)
+    {
+        foreach (var house in world.Food?.Houses ?? [])
+            if (house.Trip is { Fair: true, Done: true } t && t.Store == store && nowMs >= t.AtMs && nowMs < t.BackMs) yield return t.Npc;
+        foreach (var o in world.Careers?.Outings ?? [])
+            if (o.Place == PastimeOuting.Fair && o.Store == store && nowMs >= o.AtMs && nowMs < o.AtMs + o.StayMs) yield return o.Npc;
+    }
+
+    private const long LookAgainMs = 5 * MinuteMs;
+
+    /// <summary>#1201: chegou à feira e a barraca escolhida na saída não tem quem venda: vai a outra aberta; sem nenhuma, espera por ali a que alguém vem montar (a
+    /// hora em que quem já saiu chega, ou olha de novo daqui a pouco) enquanto ainda há tempo para comprar (verdadeiro: a compra fica para essa hora). Senão, volta de mãos vazias, como antes.</summary>
+    internal static bool WaitsForStall(WorldState world, TickContext ctx, Npc npc, GroceryTrip trip)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store || FairGround.RuleOf(world, store) is not { Sellers: not null } fair
+            || At(world, store, trip.Stall, now) is not null) return false;
+        if (FairGround.Pick(world, store, npc, now) is { } open) { trip.Stall = open; return false; }
+        long opens = now + LookAgainMs, last = Math.Min(trip.BackMs, trip.AtMs + fair.StayMin * MinuteMs);
+        foreach (var o in world.Careers?.Outings ?? [])
+            if (o.Place == Selling && o.Store == trip.Store && o.AtMs > now && world.FindNpc(new NpcId(o.Npc)) is { IsAlive: true }) opens = Math.Min(opens, o.AtMs);
+        if (opens >= last) return false;
+        trip.AtMs = opens;
+        trip.Stall = FairGround.Pick(world, store, npc, opens);
+        ctx.ScheduleEventAtMs(opens, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{npc.Id.Value}|{opens}|ga");
+        return true;
+    }
+
     /// <summary>Quem vende na barraca <paramref name="stall"/> agora.</summary>
     internal static Npc? At(WorldState world, Workplace store, int? stall, long nowMs)
     {
@@ -134,6 +171,7 @@ public static class FairSellers
             if (At(world, store, trip.Stall, atMs) is not { } seller) return;
             Snack(world, npc, store, rules, seller);
             WorkTalk.AtStall(world, npc, seller, atMs);
+            Greet(world, npc, trip.Store, rules, atMs);
         }
         else if (stage == "op" && trip.Place == Selling && atMs > trip.AtMs && atMs < trip.AtMs + trip.StayMs)
         {

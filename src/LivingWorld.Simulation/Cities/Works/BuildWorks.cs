@@ -201,7 +201,8 @@ public static class BuildWorks
                     adult |= IsAdult(world, npc);
                 }
             var asked = LivingWorld.Simulation.Players.LifeOfferActs.DeciderOf(world, household); // #1065: quem um jogador conduz
-            if (!adult && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
+            bool elder = !adult && world.NeedsRules.SelfCare is { EldersSeekHouse: true } && CanOrder(world, household, elders: true); // #1068: o idoso só procura teto; a obra não
+            if (!adult && !elder && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
             if (asked is not null && LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) && BestVacant(world, city, household, tenants, members, asked) is { } vacant) // o personagem próprio escolhe
             {
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, vacant.House, vacant.Deal);
@@ -211,6 +212,12 @@ public static class BuildWorks
             // #171: ninguém assina aluguel nem compra pelo corpo possuído; a casa que custa vira proposta
             if (asked is not null && world.TenureOn && BestVacant(world, city, household, tenants, members, asked) is { } priced)
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, priced.House, priced.Deal);
+            if (elder && asked is null)
+            {
+                TakingIn.TryHost(world, ctx, household, elder: true); // sem casa vazia, um parente ou amigo que o queira
+                continue;
+            }
+
             if (!StartHouse(world, ctx, city, household, members, barren: barren)) continue;
             building.Add(household.Id.Value);
             barren.Clear();

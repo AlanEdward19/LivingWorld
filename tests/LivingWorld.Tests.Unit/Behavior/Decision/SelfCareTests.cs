@@ -1,0 +1,373 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Relief;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Population.Lifecycle;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Tests.Unit.Behavior.Decision;
+
+/// <summary>O cuidado do dia a dia (<see cref="SelfCareRules"/>): cada regra ligada contra a mesma cena sem o bloco.</summary>
+public sealed class SelfCareTests
+{
+    private static readonly Personality Mid = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
+    private static readonly Personality Careless = Personality.Create(0, 0, 0, 0, 0, 0, 0, 0, 0, 0).Value!;
+
+    private static (WorldState World, WorldClock Clock) Village(SelfCareRules? care, ulong seed = 7) =>
+        ScenarioRunner.Create(seed, needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = care });
+
+    /// <summary>Uma casa só com estas idades, todos nela, à toa e com moeda, e a despensa dada.</summary>
+    private static (Household Home, List<Npc> People) House(WorldState world, long food, long water, Personality personality, params int[] ages)
+    {
+        long now = world.CurrentDate.TotalHours;
+        var near = world.Households.First(h => !h.IsEmpty && !h.IsHomeless);
+        var people = ages.Select(age =>
+        {
+            var npc = new Npc(world.NextNpcIdAndAdvance(), "npc", Sex.Female, world.CurrentDate.AddYears(-age), new CultureId(1), near.Location, null, null, household: null,
+                health: 100, personality: personality, profession: new ProfessionType(1), currentLocation: near.Location, wallet: new Money(age >= 15 ? 500 : 0), city: near.City);
+            world.AddNpc(npc);
+            npc.SetHunger(100, now);
+            npc.SetThirst(100, now);
+            return npc;
+        }).ToList();
+        var stock = new Dictionary<ResourceType, long>();
+        if (food > 0) stock[new ResourceType(world.EconomyRules.FoodResourceId)] = food;
+        if (water > 0) stock[new ResourceType(world.EconomyRules.WaterResourceId)] = water;
+        var home = new Household(world.NextHouseholdIdAndAdvance(), near.Location, people[0].Id, [.. people.Select(p => p.Id)], stock, city: near.City);
+        world.AddHousehold(home);
+        foreach (var p in people) p.JoinHousehold(home.Id);
+        return (home, people);
+    }
+
+    private static void Fond(WorldState world, Npc from, Npc to) =>
+        world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, 80);
+
+    // #1390, #1392
+    [Fact]
+    public void A_meal_takes_half_an_hour_and_a_drink_ten_minutes()
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, _) = Village(care);
+            var (_, people) = House(world, 50, 50, Mid, 30);
+            var catalog = ScenarioRunner.DefaultActionCatalog;
+            long now = world.CurrentDate.TotalHours;
+            people[0].SetHunger(20, now);
+            long meal = ObjectUse.DurationMs(world, people[0], ActionType.Eat, catalog);
+            Assert.Equal(care is null ? null : 30 * 60_000L, SelfCare.MealMs(world, people[0]));
+            Assert.True(care is null ? meal > WorldMillis.PerHour : meal <= 30 * 60_000L, $"{meal / 60_000} min");
+            Assert.False(SelfCare.OnlyDrinks(world, people[0]));
+            people[0].SetHunger(95, now);
+            people[0].SetThirst(20, now);
+            people[0].SetCurrentAction(ActionType.Eat, now);
+            Assert.Equal(care is not null, SelfCare.OnlyDrinks(world, people[0]));
+            if (care is not null) Assert.Equal(10 * 60_000L, SelfCare.MealMs(world, people[0]));
+        }
+    }
+
+    // #1358
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)] // há a porção dela e a dele: come
+    public void The_last_portion_is_left_for_the_hungry_small_child(long food, bool leaves)
+    {
+        var (world, _) = Village(SelfCareRules.Default);
+        long now = world.CurrentDate.TotalHours;
+        var (home, people) = House(world, food, 5, Mid, 40, 1, 20);
+        Fond(world, people[0], people[1]);
+        people[0].SetHunger(5, now);
+        people[1].SetHunger(5, now);
+        Assert.Equal(leaves, SelfCare.LeavesForChild(world, home, people[0], now));
+        Assert.False(SelfCare.LeavesForChild(world, home, people[1], now)); // a criança come
+
+        people[1].SetHunger(90, now);
+        Assert.False(SelfCare.LeavesForChild(world, home, people[0], now)); // sem fome, não espera por ela
+    }
+
+    [Fact]
+    public void Who_does_not_care_or_is_starving_much_longer_eats_anyway()
+    {
+        var (world, clock) = Village(SelfCareRules.Default);
+        clock.Run(world, 100);
+        long now = world.CurrentDate.TotalHours;
+        var (home, people) = House(world, 1, 5, Careless, 40, 1);
+        people[1].SetHunger(0, now);
+        Assert.False(SelfCare.LeavesForChild(world, home, people[0], now)); // sem laço nem responsabilidade: a pessoa realista de má vontade
+        Fond(world, people[0], people[1]);
+        Assert.True(SelfCare.LeavesForChild(world, home, people[0], now));
+        long later = now + SelfCareRules.Default.OwnHungerFirstHours + 1;
+        people[0].SetHungerDecayRate(1, now);
+        people[0].SetHunger(0, now);
+        people[1].SetHunger(0, later);
+        Assert.False(SelfCare.LeavesForChild(world, home, people[0], later), $"{people[0].HungerNeed.TicksAtZero(later)} e {people[1].HungerNeed.TicksAtZero(later)}; {later}"); // não morre para dar de comer
+
+        var (before, _) = Village(null);
+        var (oldHome, old) = House(before, 1, 5, Mid, 40, 1);
+        Fond(before, old[0], old[1]);
+        old[1].SetHunger(0, before.CurrentDate.TotalHours);
+        Assert.False(SelfCare.LeavesForChild(before, oldHome, old[0], before.CurrentDate.TotalHours));
+    }
+
+    [Fact]
+    public void The_ration_of_the_job_goes_to_the_hungry_child_who_is_there()
+    {
+        var (world, _) = Village(SelfCareRules.Default);
+        long now = world.CurrentDate.TotalHours;
+        var (home, people) = House(world, 0, 5, Mid, 40, 1);
+        Fond(world, people[0], people[1]);
+        people[0].SetHunger(5, now);
+        people[1].SetHunger(5, now);
+        Assert.Equal(people[1], SelfCare.ChildToFeedHere(world, home, people[0], now));
+        people[1].MoveTo(new CellCoord(people[0].CurrentLocation.X + 5, people[0].CurrentLocation.Y), now);
+        Assert.Null(SelfCare.ChildToFeedHere(world, home, people[0], now)); // longe dela, come
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_small_child_taken_to_the_granary_eats_there_too(bool on)
+    {
+        var (world, _) = ScenarioRunner.Create(23, dearthRules: DearthRules.Default, needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = on ? SelfCareRules.Default : null });
+        long now = world.CurrentDate.TotalHours;
+        var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => world.FindCropAt(w.Location) is not null);
+        world.FindCropAt(farm.Location)!.StoreBarn(20_000);
+        var (_, people) = House(world, 0, 5, Mid, 40, 1);
+        foreach (var p in people)
+            if (p.Wallet.Amount > 0) p.TryDebitWallet(p.Wallet);
+        Assert.True(DearthKitchen.Open(world, farm, rationing: true, 20_000, seedMissing: 0, days: 10) > 0);
+        world.CurrentDate = world.CurrentDate.AddHours(DearthRules.Default.Kitchen!.RollHours); // passada a hora do rol
+        now = world.CurrentDate.TotalHours;
+        foreach (var p in people)
+        {
+            p.MoveTo(farm.Location, now);
+            p.SetHunger(5, now);
+        }
+
+        Assert.True(DearthKitchen.TryServe(world, people[0], now));
+        Assert.True(people[0].HungerAt(now) > 30);
+        Assert.Equal(on, people[1].HungerAt(now) > 30); // sem a regra, quem foi junto não comia
+    }
+
+    // #1292
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void One_sleeping_adult_wakes_for_the_child_who_has_nothing_to_eat_or_drink(bool thirst)
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, _) = Village(care);
+            long now = world.CurrentDate.TotalHours;
+            var (home, people) = House(world, thirst ? 5 : 0, thirst ? 0 : 5, Mid, 30, 32, 6);
+            world.Workplaces.First(w => w.City == people[0].City).Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 50, world.EconomyRules); // há o que comprar na cidade
+            var (first, second, child) = (people[0], people[1], people[2]);
+            first.SetCurrentAction(ActionType.Sleep, now);
+            second.SetCurrentAction(ActionType.Sleep, now);
+            if (thirst) child.SetThirst(3, now); else child.SetHunger(3, now);
+            if (care is null)
+            {
+                Assert.Null(SelfCare.AnswersCall(world, first, now));
+                continue;
+            }
+
+            Assert.NotNull(SelfCare.AnswersCall(world, first, now));
+            Assert.Null(SelfCare.AnswersCall(world, second, now)); // um só levanta
+            second.SetCurrentAction(ActionType.Idle, now);
+            Assert.Null(SelfCare.AnswersCall(world, first, now)); // há um adulto acordado em casa
+            second.SetCurrentAction(ActionType.Sleep, now);
+            home.Deposit(new ResourceType(thirst ? world.EconomyRules.WaterResourceId : world.EconomyRules.FoodResourceId), 3);
+            Assert.Null(SelfCare.AnswersCall(world, first, now)); // há na despensa
+        }
+    }
+
+    // #1229
+    [Fact]
+    public void The_young_who_live_alone_buy_for_themselves()
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, _) = Village(care);
+            var (_, alone) = House(world, 0, 0, Mid, 12);
+            var (_, small) = House(world, 0, 0, Mid, 7);
+            var (_, kept) = House(world, 0, 0, Mid, 12, 40);
+            Assert.Equal(care is not null, SelfCare.BuysForSelf(world, alone[0]));
+            Assert.False(SelfCare.BuysForSelf(world, small[0]));
+            Assert.False(SelfCare.BuysForSelf(world, kept[0]));
+        }
+    }
+
+    // #1010
+    [Fact]
+    public void An_idle_order_that_has_run_out_does_not_hide_the_next_need()
+    {
+        var (world, _) = Village(SelfCareRules.Default);
+        var (_, people) = House(world, 5, 5, Mid, 30);
+        var npc = people[0];
+        Assert.Equal(1_000, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 1_000, 5_000)); // ninguém conduz: o fim é o fim
+        Assert.True(npc.Incarnate("quem-joga").IsSuccess);
+        npc.SetControlledAction(ActionType.Idle);
+        Assert.Equal(5_000 + WorldMillis.PerHour, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 1_000, 5_000));
+        Assert.Equal(9_000, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 9_000, 5_000));
+    }
+
+    // #1232
+    [Fact]
+    public void Who_dies_while_finishing_an_action_starts_nothing_else()
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, start) = Village(care);
+            var killer = new DiesArriving(world);
+            var clock = new WorldClock(start.Systems, start.MaxIterationsPerTick, killer);
+            for (int day = 0; day < 40 && killer.Dead.Count < 3; day++)
+            {
+                clock.Run(world, 24);
+                var left = world.AliveNpcIndex.Alive.FirstOrDefault(n => n.AgeYears(world.CurrentDate) >= 20 && n.Household is { } h && world.FindHousehold(h) is { Members.Count: > 2, IsHomeless: false });
+                if (left is null) break;
+                left.MoveTo(new CellCoord(left.CurrentLocation.X + 3, left.CurrentLocation.Y), world.CurrentDate.TotalHours);
+                world.Invention!.Carry(left.Id.Value, world.EconomyRules.FoodResourceId, 3); // o que levava fica no lugar, e alguém de casa vai buscar
+                NpcDeath.Apply(world, new TickContext(world, world.Rng, world.Scheduler), left, WorldEventKind.Death, "teste");
+            }
+
+            Assert.True(killer.Dead.Count > 0, "ninguém foi buscar o que ficou");
+            int started = killer.Dead.Count(d => d.Npc.CurrentAction != d.Action || d.Npc.ActionStartedAtMs != d.StartedAtMs);
+            if (care is null) Assert.True(started > 0, "o controle precisa começar outra ação depois de morto"); else Assert.Equal(0, started);
+        }
+    }
+
+    /// <summary>Mata quem recolhe o que um morto deixou, no instante em que a viagem se completa: a morte no meio da própria decisão.</summary>
+    private sealed class DiesArriving(WorldState world) : IWorldEventSink
+    {
+        public List<(Npc Npc, ActionType? Action, long StartedAtMs)> Dead { get; } = [];
+
+        public void Record(WorldEvent e)
+        {
+            if (e.Kind != WorldEventKind.LeavingsCollected || !long.TryParse(e.Payload!.Split('|')[1], out long id) || world.FindNpc(new NpcId(id)) is not { IsAlive: true, CurrentAction: ActionType.Travel } npc) return;
+            Dead.Add((npc, npc.CurrentAction, npc.ActionStartedAtMs));
+            NpcDeath.Apply(world, new TickContext(world, world.Rng, world.Scheduler), npc, WorldEventKind.Death, "teste");
+        }
+    }
+
+    // #1068
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_homeless_elder_moves_into_an_empty_house_or_in_with_someone_who_wants_them(bool vacant)
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, clock) = Village(care);
+            clock.Run(world, 24);
+            var (home, people) = House(world, 60, 60, Mid, 75);
+            Assert.Equal(LifeStage.Elder, world.LifeStageRules.LifeStageOf(people[0].AgeYears(world.CurrentDate)));
+            Assert.Null(home.Dwelling);
+            var other = world.Households.First(h => h != home && h.Dwelling is not null && h.City == home.City && h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) >= 20));
+            if (vacant) // uma casa que ficou vazia: quem morava nela foi viver com outros
+            {
+                var emptied = other.Dwelling!.Value;
+                var refuge = world.Households.First(h => h.Dwelling is { } d && d != emptied && h.City == home.City);
+                foreach (var h in world.Households.Where(h => h.Dwelling == emptied).ToList()) world.MoveHousehold(h, refuge.Dwelling!.Value, refuge.Location);
+            }
+            else
+                foreach (var m in other.Members) world.GetOrCreateRelationship(new RelationshipKey(m, people[0].Id), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, 100);
+            for (int h = 0; h < 24 * 8 && home.Dwelling is null; h++) clock.Run(world, 1);
+            Assert.Equal(care is not null, home.Dwelling is not null);
+            if (care is not null && !vacant) Assert.NotNull(home.HostedSinceTick);
+            Assert.DoesNotContain(world.Ground!.Builds, b => b.Household == home.Id.Value); // idoso sozinho não abre obra
+        }
+    }
+
+    // #978
+    [Fact]
+    public void A_baby_sleeps_through_the_night_and_no_loneliness_keeps_it_up()
+    {
+        double Hours(SelfCareRules? care)
+        {
+            var (world, clock) = Village(care);
+            clock.Run(world, 24 * 20);
+            long asleep = 0, all = 0;
+            for (int h = 0; h < 24 * 20; h++)
+            {
+                clock.Run(world, 1);
+                foreach (var n in world.AliveNpcIndex.Alive)
+                {
+                    if (n.AgeYears(world.CurrentDate) >= 4) continue;
+                    all++;
+                    if (n.CurrentAction == ActionType.Sleep) asleep++;
+                }
+            }
+
+            Assert.True(all > 24 * 20, "a vila precisa de crianças pequenas");
+            return 24.0 * asleep / all;
+        }
+
+        var (with, without) = (Hours(SelfCareRules.Default), Hours(null));
+        Assert.True(with is > 10 and < 15, $"dormem {with:F1} h por dia");
+        Assert.True(without < 8, $"o controle dorme {without:F1} h por dia");
+    }
+
+    // #1392, caso 1
+    [Fact]
+    public void Someone_let_go_in_the_street_hungry_is_done_eating_within_the_hour()
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, clock) = Village(care);
+            clock.Run(world, 24 * 3 + 9);
+            var npc = world.AliveNpcIndex.Alive.First(n => n.AgeYears(world.CurrentDate) is > 20 and < 50 && n.Household is { } h
+                && world.EconomyRules.FoodIn(world.FindHousehold(h)!.Stock) > 5);
+            Assert.True(npc.Incarnate("quem-joga").IsSuccess);
+            npc.MoveTo(new CellCoord(npc.CurrentLocation.X + 1, npc.CurrentLocation.Y), world.CurrentDate.TotalHours);
+            npc.SetHunger(5, world.CurrentDate.TotalHours);
+            npc.ReleaseController();
+            world.ReplaceNpcWakeAtMs(npc.Id.Value, world.CurrentDate.TotalMilliseconds + 1);
+            long eatingSince = 0, longest = 0;
+            for (int m = 0; m < 180; m++)
+            {
+                clock.Tick(world, 60_000);
+                long ms = world.CurrentDate.TotalMilliseconds;
+                if (npc.CurrentAction != ActionType.Eat) { eatingSince = 0; continue; }
+                if (eatingSince == 0) eatingSince = ms;
+                longest = Math.Max(longest, ms - eatingSince);
+            }
+
+            Assert.True(care is null ? longest > 60 * 60_000 : longest <= 31 * 60_000, $"{longest / 60_000} min comendo");
+            Assert.True(npc.HungerAt(world.CurrentDate.TotalHours) > 60, $"fome {npc.HungerAt(world.CurrentDate.TotalHours)}");
+        }
+    }
+
+    [Fact]
+    public void The_scenario_block_defaults_turns_off_and_names_the_bad_field()
+    {
+        var rules = ScenarioRunner.DefaultNeedsRules with { SelfCare = null };
+        NeedsRules? Load(string? block, out string? error)
+        {
+            var root = new JsonObject();
+            if (block is not null) root["SelfCare"] = JsonNode.Parse(block);
+            var result = SelfCareScenarioBlock.Apply(root, rules);
+            error = result.Error;
+            return result.IsSuccess ? result.Value : null;
+        }
+
+        Assert.Equal(SelfCareRules.Default, Load(null, out _)!.SelfCare);
+        Assert.Null(Load("""{"Enabled": false}""", out _)!.SelfCare);
+        Assert.Equal(45, Load("""{"MealMinutes": 45}""", out _)!.SelfCare!.MealMinutes);
+        Assert.Null(Load("""{"MealMinutes": 0}""", out var error));
+        Assert.Contains("MealMinutes", error);
+        Assert.Null(Load("""{"ChildSleep": [{"UntilAgeYears": 4, "Hours": 12, "MinHours": 13}]}""", out error));
+        Assert.Contains("ChildSleep[0].MinHours", error);
+        Assert.Null(Load("""{"Refeicao": 3}""", out error));
+        Assert.Contains("Refeicao", error);
+    }
+}

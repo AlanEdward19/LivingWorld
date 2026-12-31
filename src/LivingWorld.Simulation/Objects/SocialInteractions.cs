@@ -162,7 +162,7 @@ public static partial class SocialInteractions
     private static bool Adult(WorldState world, SocialCatalog catalog, Npc npc) => npc.AgeYears(world.CurrentDate) >= catalog.Rules.AdultYears;
 
     private static bool Busy(WorldState world, Npc npc, long nowMs, bool starts = false) =>
-        PlayerTasks.Of(world, npc) is not null || (starts && npc.ControllerId is not null ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
+        PlayerTasks.Of(world, npc) is not null || (starts && (npc.ControllerId is not null || world.FineTime) ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
         || (npc.Fine is { } f && (f.HeadingX != 0 || f.HeadingY != 0) && npc.ControllerId is not null);
 
     /// <summary>#300: o par ainda está na pausa entre uma interação e outra (<see cref="SocialRules.CooldownMin"/>), a mesma da iniciativa.</summary>
@@ -424,7 +424,7 @@ public static partial class SocialInteractions
         }
 
         bool light = def.CompatibleWithUse && targetSits; // o alvo segue no uso dele; só quem começou anda até ele
-        long start = actor.ControllerId is not null && world.FineTime ? Math.Max(now, actor.StepReadyAtMs) : now; // #604: o passo em curso acaba primeiro; a ida até a pessoa conta dali
+        long start = world.FineTime ? Math.Max(now, actor.StepReadyAtMs) : now; // #604, #830 (e o morador): o passo em curso acaba primeiro; a ida até a pessoa conta dali
         var mine = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = target.Id.Value, Initiator = true, LastMs = start };
         var theirs = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = actor.Id.Value };
         if (!light)
@@ -437,7 +437,7 @@ public static partial class SocialInteractions
         }
         if (actor.ControllerId is not null) PlayerCommands.TakeTheWheel(world, actor);
         actor.SetBodyTask(mine);
-        if (actor.ControllerId is null || !world.FineTime)
+        if (start == now && (actor.ControllerId is null || !world.FineTime))
         {
             PlaceBeside(world, actor, target);
             Arrive(world, ctx, actor, target, def, now);
@@ -567,6 +567,13 @@ public static partial class SocialInteractions
         {
             if (now >= task.UntilMs) Complete(world, ctx, def, actor, partner, 1.0, now);
             else ctx.ScheduleEventAtMs(task.UntilMs, BodyTaskSystem.SystemName, Payload(actor, task.StartedAtMs));
+            return;
+        }
+
+        if (actor.ControllerId is null) // #830: o morador esperou o próprio passo acabar; a ida dele é na hora, como sempre
+        {
+            PlaceBeside(world, actor, partner);
+            Arrive(world, ctx, actor, partner, def, now);
             return;
         }
 
