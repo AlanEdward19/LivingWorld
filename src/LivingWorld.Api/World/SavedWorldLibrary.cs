@@ -74,7 +74,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             // #222: só o cartão do mundo ({id}.json); o registro do jogador ({id}.players.base.json) mora na mesma pasta e não é cartão
             if (!Guid.TryParse(Path.GetFileNameWithoutExtension(file), out _)) continue;
             var info = JsonSerializer.Deserialize<SavedWorldInfo>(File.ReadAllText(file));
-            if (info is not null && File.Exists(DatabasePath(info.Line?.FileId ?? info.WorldId))) _info.Add(info.WorldId, info);
+            if (info is not null && File.Exists(DatabasePath(info.Line?.FileId ?? info.WorldId))) _info.Add(info.WorldId, info with { Name = Multiverse.LineNames.Modern(info.Name) });
         }
     }
 
