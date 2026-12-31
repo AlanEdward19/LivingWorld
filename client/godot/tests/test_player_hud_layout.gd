@@ -31,8 +31,9 @@ const LONG_TOASTS := ["Agora o tempo corre em tempo real (1 segundo de jogo por 
 
 
 ## O HUD numa "tela" do tamanho pedido (a janela headless não muda de tamanho: um Control faz o papel dela), cheio como no jogo.
-func _screen(size: Vector2i, floors := false) -> Array:
+func _screen(size: Vector2i, floors := false, room := 0.0) -> Array:
 	var host := Control.new()
+	host.position.x = room # #1442: a sobra de cada lado na tela ultrawide
 	host.size = Vector2(size)
 	tree.root.add_child(host)
 	var frame := PlayerFrame.new()
@@ -186,6 +187,31 @@ func test_the_hud_leaves_the_return_panel_alone() -> void:
 		check(popups.has("return"), "%dx%d: o painel da volta está aberto" % [size.x, size.y])
 		_no_overlap("%dx%d" % [size.x, size.y], frame.hud_layout(), popups)
 		made[0].queue_free()
+
+
+## #1442: na tela ultrawide a moldura mora numa área central: os avisos desviam do painel da volta no lugar dela, e não no da tela inteira.
+func test_the_toasts_leave_the_return_panel_alone_in_the_central_area_too() -> void:
+	var places: Array = []
+	for room in [0.0, 190.0]:
+		var made: Array = await _screen(Vector2i(1770, 900), false, room)
+		var frame = made[1]
+		frame.return_panel.open({"name": "Marina", "daysAway": 400, "ageYears": 31, "declaredDeadDaysAfter": 90, "declaredDeadBy": "a vila",
+			"mourned": [{"name": "Rafael", "tie": "marido"}, {"name": "Ana", "tie": "irmã"}], "employed": false, "know": [{"name": "Rafael", "tie": "marido"}],
+			"stillUnaware": [{"name": "Ana", "tie": "irmã"}]}, 365)
+		frame.return_panel.custom_minimum_size.y = 560 # desce até a faixa dos avisos
+		frame.blocked = true
+		for i in 3:
+			await tree.process_frame
+		var popups: Dictionary = frame.popup_layout()
+		check((popups["return"] as Rect2).end.y > 900 * PlayerFrame.BELOW_MIDDLE + PlayerFrame.PROMPT_BAND, "o painel chega à altura dos avisos: %s" % popups["return"])
+		var rects: Dictionary = frame.hud_layout()
+		check(rects.has("toast0"), "há aviso na tela")
+		for key in rects:
+			if String(key).begins_with("toast"):
+				check(not (rects[key] as Rect2).intersects(popups["return"]), "sobra de %d: %s %s não cobre o painel %s" % [room, key, rects[key], popups["return"]])
+		places.append([made[2].offset_left, made[2].offset_right])
+		made[0].queue_free()
+	eq(places[1], places[0], "o mesmo lugar dentro da área")
 
 
 func test_a_long_toast_wraps_beside_the_card_instead_of_crossing_it() -> void:

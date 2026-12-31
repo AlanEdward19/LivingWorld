@@ -1,5 +1,5 @@
 extends RefCounted
-## #1460 (só captura): `golpe:entra` encarna o adulto mais perto de quem trabalha na rua com mais gente em volta; `golpe:perto[,trabalho]` leva o corpo de quem joga até a pessoa mais próxima (de preferência a que trabalha, com gente em volta);
+## #1460 (só captura): `golpe:entra` encarna o adulto mais perto de quem trabalha na rua com mais gente em volta; `golpe:perto[,trabalho]` leva o corpo de quem joga até a pessoa mais próxima (com `trabalho`, a que `golpe:entra` achou trabalhando);
 ## `golpe:bate[,n]` golpeia pelo jogo, como a tecla; `golpe:diz` imprime o que o motor diz de quem está a 20 m; `golpe:olha,<graus>` põe a câmera de lado.
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -11,7 +11,7 @@ static func run(app: Node, arg: String) -> void:
 	var a := arg.split(",")
 	match a[0]:
 		"entra": await _enter(app)
-		"perto": await _near(app, a.size() > 1)
+		"perto": await _near(app, a.size() > 1, target if a.size() > 1 else -1)
 		"bate":
 			for i in int(a[1]) if a.size() > 1 else 1:
 				var heard := func(id: int, body: Dictionary) -> void: print("golpe: em ", id, " -> ", body.get("outcome"), " dano=", body.get("damage"), " reação=", body.get("reaction"), " morreu=", body.get("lethal"))
@@ -54,6 +54,7 @@ static func _enter(app: Node) -> void:
 		busy = people
 	busy.sort_custom(func(x: Node3D, y: Node3D) -> bool: return around.call(x) > around.call(y))
 	var worker: Node3D = busy[0]
+	target = worker.npc_id
 	people.erase(worker)
 	people.sort_custom(func(x: Node3D, y: Node3D) -> bool: return x.position.distance_to(worker.position) < y.position.distance_to(worker.position))
 	print("golpe: entro em ", people[0].npc_id, ", a ", snappedf(people[0].position.distance_to(worker.position) / Grid.units(1.0), 0.1), " m de ", worker.npc_id, " que trabalha com ", around.call(worker), " em volta")
