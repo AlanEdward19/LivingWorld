@@ -80,8 +80,14 @@ func _fit(label: Label) -> void:
 	label.custom_minimum_size.x = max_width if wide else 0.0
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and compact: # #1373
+		for item in _items:
+			_fit(item.label)
+
+
 func _text_width(text: String) -> float:
-	return get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, COMPACT_SIZE).x
+	return get_theme_default_font().get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, COMPACT_SIZE).x
 
 
 ## #543: a altura da pilha de avisos (px), pelo texto e pela largura de cada um (sem esperar o layout do quadro).
@@ -91,7 +97,7 @@ func stack_height() -> float:
 	for item in _items:
 		var label: Label = item.label
 		var width := label.custom_minimum_size.x - PILL_PAD.x if label.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0
-		total += font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, width, COMPACT_SIZE).y + PILL_PAD.y
+		total += font.get_multiline_string_size(tr(label.text), HORIZONTAL_ALIGNMENT_LEFT, width, COMPACT_SIZE).y + PILL_PAD.y
 	return total + maxf(0.0, _items.size() - 1) * float(get_theme_constant("separation"))
 
 

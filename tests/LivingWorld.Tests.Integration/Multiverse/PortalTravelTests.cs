@@ -281,6 +281,24 @@ public class PortalTravelTests
         Assert.Null(host.Service.Passages(Player)!.WayHome);
     }
 
+    /// <summary>Num mundo de antes da marca, ela se fixa no primeiro passo: sem isso mudaria de lugar com a casa de quem espera por ela.</summary>
+    [Fact]
+    public void The_mark_of_an_older_world_stays_where_it_was_first_shown()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        host.StepInto(me, OpenPortal(host, me));
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        Go(host, 1000 + AfterMs + Step);
+        var (past, there) = (host.World, PlayerCommands.ControlledBy(host.World, Player)!);
+        past.UpsertExtraordinaryCarrier(past.CarrierOf(there.Id)! with { PowerIds = [] });
+        past.TouchMultiverse().Arrived(past.Multiverse!.LinkOf(there.Id)! with { Spot = null });
+        var shown = host.Service.Passages(Player)!.WayHome!;
+        Portals.Stepped(past, Context(past), there, there.CurrentLocation);
+        Assert.Equal(new CellCoord(shown.X, shown.Y), past.Multiverse.LinkOf(there.Id)!.Spot);
+    }
+
     [Fact]
     public void It_is_saved_with_the_world()
     {

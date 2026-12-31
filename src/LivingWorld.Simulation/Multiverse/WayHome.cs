@@ -27,6 +27,11 @@ public static class WayHome
     internal static void Stepped(WorldState world, TickContext ctx, Npc npc, CellCoord cell)
     {
         if (world.Multiverse is not { Travelers.Count: > 0 } state || state.LinkOf(npc.Id) is not { } link || link.HomeSeed == world.Seed) return;
+        if (link.Spot is null) // mundo de antes da marca: ela fica onde se apontou no primeiro passo, e não muda mais com a casa nem com quem está na rua
+        {
+            link = link with { Spot = ArrivalSpot.For(world, npc).Cell };
+            world.TouchMultiverse().Arrived(link);
+        }
         var rules = state.Rules.WayHome ?? WayHomeRules.Default;
         if (link.Spot is { } spot && !Near(world, rules, spot, cell)) return; // o caso de quase todo passo: longe dela
         long now = world.CurrentDate.TotalMilliseconds;

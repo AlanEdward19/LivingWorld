@@ -190,7 +190,7 @@ func labels(font: Font, font_size: int) -> Array:
 		var x := x_of(float(entry.atMs))
 		if x < SIDE - 4.0 or x > size.x - SIDE + 4.0:
 			continue
-		var text := Words.short_fact(entry)
+		var text := tr(Words.short_fact(entry))
 		if text.length() > 34:
 			text = text.left(33).strip_edges() + "…"
 		if said.has(text): # #1453: a mesma frase duas vezes não diz mais que uma; o losango do outro continua lá
@@ -277,6 +277,7 @@ func _draw_dates(font: Font) -> void:
 		if not dated:
 			text = "" if at >= now_ms else "há " + Words.span(int(now_ms - at), calendar)
 		draw_line(Vector2(x, LINE_Y), Vector2(x, LINE_Y + 9.0), Color(1, 1, 1, 0.35), 1.0)
+		text = tr(text)
 		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
 		var left := maxf(x - wide / 2.0, 6.0)
 		if text != "" and text != last and left >= used and left + wide <= free:
