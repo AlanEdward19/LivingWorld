@@ -101,7 +101,8 @@
    "BanishAfterConvictions": 1000
   },
   "Court": { "FlogFrom": 1000, "BanishFrom": 1000 },
-  "Inheritance": { "SpouseShare": 0.5, "WorkplaceToEldestSon": false, "DisputeChance": 0.15 }
+  "Inheritance": { "SpouseShare": 0.5, "WorkplaceToEldestSon": false, "DisputeChance": 0.15 },
+  "RefusedBirth": { "EndingNorm": "Shameful", "InfanticideNorm": "Crime", "FailChance": 0.02, "HarmChance": 0.02, "Harm": 5, "DeathRisk": 0.000007, "ExecutionShare": 0, "BanishShare": 0 }
  },
  "Theft": { "Enabled": true, "DiscoveryChance": 0.5 },
  "Disease": {

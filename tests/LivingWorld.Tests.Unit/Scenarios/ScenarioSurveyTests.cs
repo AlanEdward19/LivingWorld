@@ -88,10 +88,9 @@ public sealed class ScenarioSurveyTests
         Assert.Equal(Text(World(Payload(scenario)), "Climate"), Text(world, "Climate")); // o clima é do lugar, não da época
         Assert.Equal(code.EconomyRules.Credit, world.EconomyRules.Credit);
         Assert.Equal(JsonSerializer.Serialize(code.PopulationRules.LifeTable), JsonSerializer.Serialize(world.PopulationRules.LifeTable));
-        // #1436: só a época traz o filho que não se podia ter; sem ela, nem a vila de código nem o cenário o têm
+        // #1436: a época traz o filho que não se podia ter; a vila de código não o tem (os mundos do menu, sim)
         var refused = world.CrimeRules!.RefusedBirthOn!;
         Assert.Equal((RefusedBirthNorm.Shameful, RefusedBirthNorm.Crime), (refused.EndingNorm, refused.InfanticideNorm));
         Assert.Null(code.CrimeRules!.RefusedBirth);
-        Assert.Null(World(Payload(scenario)).CrimeRules?.RefusedBirth);
     }
 }

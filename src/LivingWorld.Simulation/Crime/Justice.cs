@@ -506,8 +506,12 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
-        if (crime.Kind == CrimeKind.Infanticide)
-            return (rng.NextDouble() < (world.CrimeRules.RefusedBirth?.ExecutionShare ?? 0) ? "forca" : "banimento", 0); // #1436
+        if (crime.Kind == CrimeKind.Infanticide && world.CrimeRules.RefusedBirth is { } refused) // #1436
+        {
+            double fate = rng.NextDouble();
+            if (fate < refused.ExecutionShare) return ("forca", 0);
+            if (fate < refused.ExecutionShare + refused.BanishShare) return ("banimento", 0);
+        }
         if (crime.Kind == CrimeKind.Arson)
             return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)

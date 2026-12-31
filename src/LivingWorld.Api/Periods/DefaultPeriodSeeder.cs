@@ -336,6 +336,7 @@ public static class DefaultPeriodSeeder
     private const string PresenceKey = "Presence";
     private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
+    private const string CrimeKey = "Crime";
     private const string TownHistoryKey = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Key;
 
     private const string ExtraordinaryKey = "Extraordinary";
@@ -367,6 +368,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
+        if (!full.ContainsKey(CrimeKey)) full[CrimeKey] = CrimeOf(); // #1436
         if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
@@ -390,6 +392,9 @@ public static class DefaultPeriodSeeder
     private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
+
+    /// <summary>#1436: o filho que não se pode ter, com o costume de uma aldeia de antes da indústria: interromper é vergonha, infanticídio é crime.</summary>
+    private static JsonObject CrimeOf() => new() { ["RefusedBirth"] = new JsonObject { ["EndingNorm"] = "Shameful", ["InfanticideNorm"] = "Crime" } };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
@@ -658,6 +663,7 @@ public static class DefaultPeriodSeeder
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
+            [CrimeKey] = CrimeOf(), // #1436
             [TownHistoryKey] = new JsonObject(), // #827: os moradores contam a fundação, a fome e o surto da cidade
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação

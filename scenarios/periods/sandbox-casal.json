@@ -10,6 +10,7 @@
     "PersonalSpread": 0,
     "SplitDistance": 100
   },
+  "Crime": { "RefusedBirth": { "EndingNorm": "Shameful", "InfanticideNorm": "Crime", "FailChance": 0.02, "HarmChance": 0.02, "Harm": 5, "DeathRisk": 0.000007, "ExecutionShare": 0, "BanishShare": 0 } },
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Sandbox: casal",

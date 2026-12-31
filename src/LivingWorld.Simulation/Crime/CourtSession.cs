@@ -204,8 +204,11 @@ internal static class CourtSession
                 return rng.NextDouble() < crimes.Justice.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
             case CrimeKind.Kidnapping:
                 return rng.NextDouble() < crimes.Kidnapping!.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
-            case CrimeKind.Infanticide: // #1436
-                return rng.NextDouble() < (crimes.RefusedBirth?.ExecutionShare ?? 0) ? SentenceDegree.Execution : SentenceDegree.Banishment;
+            case CrimeKind.Infanticide when crimes.RefusedBirth is { } refused: // #1436
+                double fate = rng.NextDouble();
+                if (fate < refused.ExecutionShare) return SentenceDegree.Execution;
+                if (fate < refused.ExecutionShare + refused.BanishShare) return SentenceDegree.Banishment;
+                break;
             case CrimeKind.SexualAssault:
                 double roll = rng.NextDouble();
                 if (roll < crimes.SexualViolence!.ExecutionShare) return SentenceDegree.Execution;

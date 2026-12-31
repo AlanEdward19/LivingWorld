@@ -1,3 +1,4 @@
+using LivingWorld.Api.Periods;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Crime;
@@ -379,6 +380,7 @@ public class RefusedBirthTests
     [Theory]
     [InlineData("""{ "Crime": { "RefusedBirth": { "MinAgeYears": 16 } } }""", "Crime.RefusedBirth.MinAgeYears")]
     [InlineData("""{ "Crime": { "RefusedBirth": { "DeathRisk": 2 } } }""", "Crime.RefusedBirth.DeathRisk")]
+    [InlineData("""{ "Crime": { "RefusedBirth": { "ExecutionShare": 0.6 } } }""", "Crime.RefusedBirth.BanishShare")]
     public void A_scenario_out_of_range_names_the_field(string json, string field)
     {
         var loaded = WorldRulesScenarioLoader.LoadCrime(json);
@@ -393,6 +395,50 @@ public class RefusedBirthTests
         Assert.True(on.IsSuccess, on.Error);
         Assert.Equal((RefusedBirthNorm.Tolerated, RefusedBirthNorm.Crime), (on.Value!.RefusedBirthOn!.EndingNorm, on.Value.RefusedBirthOn.InfanticideNorm));
         Assert.Null(WorldRulesScenarioLoader.LoadCrime("{}").Value!.RefusedBirth);
+    }
+
+    /// <summary>O dono pediu a regra em todo mundo do menu; o costume e o risco são os da época de cada um.</summary>
+    [Fact]
+    public void Every_world_of_the_menu_has_the_rule_with_the_custom_and_the_risk_of_its_epoch()
+    {
+        var periods = DefaultPeriodSeeder.PresetIds.Select(id => (Id: id, Json: DefaultPeriodSeeder.PayloadFor(id)))
+            .Concat(DefaultPeriodSeeder.DataPeriodIds.Select(id => (Id: id, Json: DefaultPeriodSeeder.DataPayloadFor(id)!))).ToList();
+        Assert.True(periods.Count >= 11);
+        foreach (var (id, json) in periods)
+        {
+            var loaded = WorldRulesScenarioLoader.LoadCrime(json);
+            Assert.True(loaded.IsSuccess, $"{id}: {loaded.Error}");
+            var crime = loaded.Value!;
+            var rules = crime.RefusedBirthOn;
+            Assert.True(rules is not null, id);
+            bool today = System.Text.Json.Nodes.JsonNode.Parse(json)!["Presentation"]!["Wardrobe"]?.GetValue<string>() == "modern";
+            Assert.True(today ? rules!.DeathRisk < 0.0001 : rules!.DeathRisk > 0.001, $"{id}: risco {rules!.DeathRisk}");
+            if (today) Assert.Equal((0.0, 0.0), (rules.ExecutionShare, rules.BanishShare));
+            if (crime.Justice.Authority == JusticeAuthority.None) Assert.NotEqual(RefusedBirthNorm.Crime, rules.InfanticideNorm); // sem corte não há crime
+        }
+    }
+
+    /// <summary>No bairro de hoje o castigo não fere o corpo: a condenação acaba na cadeia.</summary>
+    [Fact]
+    public void Where_nobody_is_hanged_or_banished_the_sentence_is_jail()
+    {
+        var bairro = WorldRulesScenarioLoader.LoadCrime(DefaultPeriodSeeder.DataPayloadFor("bairro")!).Value!;
+        var world = New(crime: bairro with { RefusedBirth = bairro.RefusedBirth! with { InfanticideChance = 1, NeighbourNoticeChance = 1 }, Justice = bairro.Justice with { ReportChance = 1, FearSilence = 0, ConvictBase = 1, CourtEveryDays = 1 } });
+        var city = new LivingWorld.Domain.Cities.City(world.NextCityId(), Here, 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        world.AddCity(city);
+        var father = Add(world, Average);
+        var mother = Mother(world, Personality.Create(50, 50, 50, 0, 50, 50, 50, 50, 50, 50).Value!);
+        mother.JoinCity(city.Id);
+        var neighbour = Add(world, Honest, sex: Sex.Female);
+        neighbour.JoinCity(city.Id);
+        world.GetOrCreateRelationship(new RelationshipKey(mother.Id, neighbour.Id), 0);
+        var crime = new CrimeCase { Id = 1, Kind = CrimeKind.Infanticide, Offender = mother.Id.Value, Accused = mother.Id.Value, Victim = -1, Tick = world.CurrentDate.TotalHours, City = city.Id.Value, Good = "crianca",
+            Knowers = [new CaseKnower { Npc = neighbour.Id.Value, Accused = mother.Id.Value }] };
+        world.Crime!.Cases.Add(crime);
+        var sink = new Sink();
+        for (int day = 1; day <= 6; day++) Justice.Daily(world, Ctx(world, sink), day);
+        var verdict = Only(sink, WorldEventKind.Verdict);
+        Assert.Equal(("culpado", "cadeia"), (verdict[4], verdict[5]));
     }
 
     // --- o mundo sem a regra ---

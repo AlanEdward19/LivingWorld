@@ -67,9 +67,11 @@ public sealed record RefusedBirthRules
     public double Shame { get; init; } = 0.6;
     public double SpouseGrievance { get; init; } = 45;
 
-    /// <summary>A pena onde é crime: a multa de quem interrompeu; no infanticídio, a parte das condenações que vai à forca (o resto é banida).</summary>
+    /// <summary>A pena onde é crime: a multa de quem interrompeu; no infanticídio, a parte das
+    /// condenações que vai à forca e a que é banida; o resto segue a escala de pena da época (a cadeia, onde o castigo não fere o corpo).</summary>
     public long EndingFine { get; init; } = 40;
     public double ExecutionShare { get; init; } = 0.3;
+    public double BanishShare { get; init; } = 0.7;
 
     public double FactorOf(RefusedBirthNorm norm) => norm switch
     {
@@ -101,9 +103,10 @@ public sealed record RefusedBirthRules
                      (ShamefulFactor, nameof(ShamefulFactor)), (CrimeFactor, nameof(CrimeFactor)), (EndingChance, nameof(EndingChance)),
                      (FailChance, nameof(FailChance)), (HarmChance, nameof(HarmChance)), (DeathRisk, nameof(DeathRisk)),
                      (InfanticideChance, nameof(InfanticideChance)), (HouseNoticeChance, nameof(HouseNoticeChance)),
-                     (NeighbourNoticeChance, nameof(NeighbourNoticeChance)), (Grief, nameof(Grief)), (Shame, nameof(Shame)), (ExecutionShare, nameof(ExecutionShare)),
+                     (NeighbourNoticeChance, nameof(NeighbourNoticeChance)), (Grief, nameof(Grief)), (Shame, nameof(Shame)), (ExecutionShare, nameof(ExecutionShare)), (BanishShare, nameof(BanishShare)),
                  })
             if (ConductChecks.Chance(value, field) is { } wrong) return wrong;
+        if (ExecutionShare + BanishShare > 1 + 1e-9) return "BanishShare: somada a ExecutionShare não pode passar de 1";
         return null;
     }
 }
