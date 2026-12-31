@@ -532,6 +532,47 @@ public class WorksLabourTests
         Assert.Equal(home.Id.Value, work.Hauls.Single(h => h.Npc == mate.Id.Value).ToolHome); // quem a tem continua com ela
     }
 
+    /// <summary>A peça some no meio do corte (furto, ou o local fecha): a hora seguinte já é sem ferramenta. Enquanto está lá, gasta-se.</summary>
+    [Theory]
+    [InlineData("casa")]
+    [InlineData("furto")]
+    [InlineData("fechou")]
+    public void Who_cuts_with_a_tool_that_is_gone_stops_using_it(string how)
+    {
+        var (world, sink, work, home, led, mate) = LedAtWork();
+        led.Disappear(world.CurrentDate.TotalHours);
+        work.Crew.Remove(led.Id.Value);
+        var shop = world.Workplaces.First(w => !w.Closed && w.City == mate.City);
+        bool lent = how != "casa";
+        if (lent)
+        {
+            home.Withdraw(Tool, home.Stock.GetValueOrDefault(Tool));
+            shop.Deposit(Tool, 1, world.EconomyRules);
+        }
+        var tree = TreeNear(world, home.Location);
+        var trip = new HaulTrip { Npc = mate.Id.Value, Source = "natureza", Units = 4, X = tree.X, Y = tree.Y, Reached = true, Started = world.CurrentDate.TotalHours };
+        if (lent) trip.ToolShop = shop.Id.Value; else trip.ToolHome = home.Id.Value;
+        work.Hauls.Add(trip);
+        mate.MoveTo(tree, world.CurrentDate.TotalHours);
+        Felling.Retime(world, work, trip, mate);
+        var (city, tooled) = (world.FindActiveCity(new CityId(work.City))!, trip.GatherHours);
+        long key = lent ? -shop.Id.Value - 1 : home.Id.Value;
+        long Worn() => world.Ground!.ToolWear?.Find(r => r[0] == key)?[1] ?? 0;
+
+        Felling.Hour(world, Ctx(world, sink), city, work, trip, mate);
+        Assert.True(Felling.HasTool(trip));
+        long worn = Worn();
+        Assert.True(worn > 0);
+
+        if (how == "fechou") shop.SetClosed(true);
+        else if (lent) shop.Withdraw(Tool, 1);
+        else home.Withdraw(Tool, 1);
+        Felling.Hour(world, Ctx(world, sink), city, work, trip, mate);
+        Assert.False(Felling.HasTool(trip));
+        Assert.Equal(worn, Worn());
+        Assert.True(trip.GatherHours > tooled, $"{tooled} -> {trip.GatherHours}");
+    }
+
     [Fact]
     public void Nobody_takes_the_tool_of_a_players_home_without_asking()
     {
