@@ -45,7 +45,7 @@ public static class AuthoredHouseholdsLoader
             if (!members.Any(p => p.AgeYears >= 18)) return Fail($"{at}.Members: a família precisa de ao menos um adulto");
             var plan = Cities.DrawnPlanRules.Read(family["Plan"], $"{at}.Plan"); // #46
             if (!plan.IsSuccess) return Fail(plan.Error!);
-            families.Add(new AuthoredHousehold(settlement, members, plan.Value));
+            families.Add(new AuthoredHousehold(settlement, members, plan.Value, family["Vehicle"]?.GetValue<string>()));
         }
         return Result<IReadOnlyList<AuthoredHousehold>>.Ok(families);
     }

@@ -11,5 +11,5 @@ public sealed record AuthoredPerson(
     Appearance? Appearance = null, IReadOnlyDictionary<int, int>? Skills = null, int? Workplace = null,
     IReadOnlyList<string>? Powers = null);
 
-/// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial. <c>Plan</c> (#46) é a casa que o autor desenhou; nulo = a do tipo.</summary>
-public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members, Cities.Buildings.DrawnPlan? Plan = null);
+/// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial. <c>Plan</c> (#46) é a casa que o autor desenhou; nulo = a do tipo. <c>Vehicle</c> (#1426) é o modelo do veículo dela, por id da frota; nulo = ela escolhe.</summary>
+public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members, Cities.Buildings.DrawnPlan? Plan = null, string? Vehicle = null);

@@ -346,7 +346,7 @@
             "x": "number",
             "y": "number"
           },
-          "model?": "null",
+          "model?": "string",
           "sizeM": [
             "number"
           ],
@@ -841,7 +841,65 @@
           }
         }
       ],
-      "vehicleModels?": "[]",
+      "vehicleModels?": [
+        {
+          "id": "string",
+          "name": "string",
+          "open": "boolean",
+          "shape": [
+            {
+              "accent?": "string",
+              "breaks?": "string",
+              "color": "string",
+              "material?": "string",
+              "motion?": {
+                "deg": "number",
+                "kind": "string",
+                "phaseDeg": "number",
+                "pivot": [
+                  "number"
+                ],
+                "radPerM": "number"
+              },
+              "name?": "string",
+              "offset": [
+                "number"
+              ],
+              "posts?": "number",
+              "rotation?": [
+                "number"
+              ],
+              "shape": "string",
+              "size": [
+                "number"
+              ],
+              "spokes?": "number",
+              "strengthJ?": "number",
+              "symmetry?": "string",
+              "taper?": [
+                "number"
+              ]
+            }
+          ],
+          "sizeM": [
+            "number"
+          ],
+          "style": {
+            "glass": "string"
+          },
+          "usePoints": [
+            {
+              "action": "number",
+              "facing": "number",
+              "name": "string",
+              "offset": [
+                "number"
+              ],
+              "pose": "string"
+            }
+          ]
+        }
+      ],
       "wells?": [
         {
           "access": "string",

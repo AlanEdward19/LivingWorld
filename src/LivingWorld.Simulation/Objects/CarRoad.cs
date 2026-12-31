@@ -12,7 +12,7 @@ internal static class CarRoad
     private const int Street = 1, Paved = 8, Rough = 24, Wild = 120; // o peso de uma célula: a rua, a calçada a beira de terra rente à rua, e o que não encosta nela longe das pontas
     private const int Yard = 5; // a quantas células da vaga a meia-volta pela terra ainda conta como beira: numa rua estreita ela não cabe, e dá-la mais adiante só alonga a ida
     private const int TurnCost = 6, BendCost = 12; // por oitavo de volta, e a mais se há outro logo em seguida
-    private const double Fine = 0.25; // de quanto em quanto passo se confere a lataria
+    private const double Fine = 0.125; // de quanto em quanto passo se confere a lataria: na curva, a cada 0,25 um canto entrava até 7 cm sem ser visto
     private static readonly (int X, int Y)[] Ways = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
     /// <summary>Uma manobra: as voltas (em oitavos) e os passos de cada trecho reto. A primeira é seguir em frente.</summary>

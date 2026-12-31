@@ -348,6 +348,7 @@ public static class ScenarioLoaderV2
             if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
             PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
+            if (LivingWorld.Simulation.Objects.Vehicles.Give(world, new NpcId(firstId), family.Vehicle) is { } unknown) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Vehicle: {unknown}"); // #1426
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
