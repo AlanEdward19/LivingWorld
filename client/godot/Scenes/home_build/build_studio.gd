@@ -28,8 +28,8 @@ var plan_id := ""
 var wide := 3
 var deep := 3
 var kind := ""
-var done: Array[String] = [] ## o que foi feito e o motor sabe desfazer, na ordem
 var undone: Array[String] = [] ## o que foi desfeito e ainda dá para refazer
+var undoing := "" ## o verbo da mudança que o motor vai desfazer agora
 var search: LineEdit
 var undo_button: Button
 var redo_button: Button
@@ -325,18 +325,19 @@ func mark() -> Dictionary:
 ## O motor aceitou um verbo: guarda para refazer depois de um desfazer. Coisa nova apaga o que havia para refazer.
 func note(text: String) -> void:
 	if text == "undo":
-		if not done.is_empty():
-			undone.append(done.pop_back())
+		if undoing != "":
+			undone.append(undoing)
+		undoing = ""
 	elif text.get_slice(":", 0) in REDOES:
 		if not undone.is_empty() and undone[-1] == text:
 			undone.pop_back()
 		else:
 			undone.clear()
-		done.append(text)
 
 
 func undo() -> void:
 	if _text(data().get("undo")) != "":
+		undoing = _text(data().get("undoVerb")) # é o motor que diz qual mudança volta: a compra que já saiu da loja, por exemplo, fica
 		await order("undo")
 
 

@@ -5,7 +5,7 @@ tipo do cômodo, desfazer, a conta do dinheiro e o que ainda falta para morar. O
 
 ## Os dados (`Home.build`, `scenarios/catalog/home-build.json`)
 - `window` `{price, close, beauty}` · `storey` (moedas por célula do andar novo), `maxStoreys`, `storeyKind` (o tipo do cômodo que nasce lá em cima).
-- `roofs[]` `{id, name, form, color, price, beauty}`: `form` é um perfil de telhado que o cliente sabe desenhar; o preço é por célula do térreo.
+- `roofs[]` `{id, name, form, color, price, beauty}`: `form` é um perfil de `house_forms.gd` (forma desconhecida muda só a cor); o preço é por célula do térreo.
 - `rooms[]` `{id, name, kind, width, depth, floor?, wall?}`: o cômodo pronto, com a tinta do piso e da parede (`Home.paints`).
 - `essentials[]` `{id, name, objects, perResidents?, sleeps?}`: o que uma casa precisa ter; `objects` são as peças que resolvem.
 - `undoMin`: por quantos minutos de mundo dá para desfazer. Campo ausente = sem aquela obra; referência quebrada recusa o cenário com o caminho do campo.
@@ -27,7 +27,8 @@ Toda obra é tentada numa cópia (`HomeBuilding`): só vale se ninguém fica pre
 O dinheiro vai da carteira ao caixa da loja de móveis, como nas obras de sempre; desfazer o traz de volta do mesmo caixa.
 
 ## O que o motor guarda (`Building.Edit`)
-Janelas mudadas (só as diferentes das de sempre), tipos dados, telhado, andares, escada, o total gasto em obra e a fila do desfazer. Tudo fora do JSON quando
+Janelas mudadas (só as diferentes das de sempre), tipos dados, telhado, andares, escada, o total gasto em obra e a fila do desfazer (o que cada obra mudou, nunca
+a casa inteira: a obra que outra pessoa já mudou por cima deixa de voltar). Tudo fora do JSON quando
 vazio: o save antigo abre e a casa sem obra não muda. As janelas "de sempre" saem de `CellNoise`, o mesmo sorteio que o cliente usa para desenhar.
 
 ## Quem mais usa
@@ -43,7 +44,7 @@ a prévia, as ferramentas novas, desfazer (Ctrl+Z), refazer (Ctrl+Y: pede o mesm
 
 ## Limites
 - Telhado de forma escolhida só na planta retangular; na recortada muda só a cor.
-- `sellp` (vender do depósito) não se desfaz. Se a última mudança não pode voltar (a loja já vendeu a peça), as de antes esperam por ela.
+- `sellp` (vender do depósito) não se desfaz; a encomenda que a loja ainda faz espera ficar pronta. Se a última mudança não pode voltar (a loja já vendeu a peça), as de antes esperam por ela.
 - Não há compra de lote, modo sem dinheiro, nem guardar e trocar plantas; os moradores usam a obra, mas não decidem uma sozinhos (#1365 segue aberta para isso).
 
 Testes: `HomeBuildingTests`, `client/godot/tests/test_build_studio.gd`.

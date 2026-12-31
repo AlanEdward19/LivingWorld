@@ -32,15 +32,21 @@ public sealed record RoomMark(int Floor, int X, int Y, string Kind);
 public sealed record WorkParts(IReadOnlyList<EdgeEdit>? Edges = null, IReadOnlyList<CellCoord>? Cells = null, IReadOnlyList<PaintMark>? Paints = null,
     IReadOnlyList<WindowEdit>? Windows = null, IReadOnlyList<RoomMark>? Kinds = null);
 
-/// <summary>#1365: uma mudança que ainda dá para desfazer. A obra guarda o que pôs (<c>Came</c>), o que tirou (<c>Gone</c>) e como estavam o telhado, os andares e a escada; o móvel guarda o
+/// <summary>#1365: uma mudança que ainda dá para desfazer. A obra guarda o que pôs (<c>Came</c>), o que tirou (<c>Gone</c>) e, só se mudaram, o telhado e os andares de antes e de depois; o móvel guarda o
 /// comando que o devolve (<c>Verb</c>). <c>Paid</c> volta para quem pagou (<c>By</c>); negativo, é o que a venda deu e a pessoa devolve.</summary>
 public sealed record WorkUndo(long AtMs, long By, long Paid, string Note,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verb = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkParts? Came = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkParts? Gone = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Roof = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Storeys = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Stair = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoofChange? Roof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoreyChange? Storeys = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Did = null);
+
+/// <summary>#1365: o telhado antes e depois da obra (nulo = o original).</summary>
+public sealed record RoofChange(string? From, string? To);
+
+/// <summary>#1365: os andares levantados antes e depois da obra, e a escada de antes.</summary>
+public sealed record StoreyChange(int From, int To, CellCoord? Stair);
 
 /// <summary>#265: um móvel pago e ainda não posicionado, com o lugar físico em que está (<c>Where</c>): <c>shop</c> (reservado no estoque da loja em nome da casa; com <c>ReadyAtMs</c> no
 /// futuro a loja ainda o fabrica), <c>hands</c> (nas mãos de <c>Carrier</c>, com <c>Helper</c> se dois levam), <c>car</c> (no porta-malas do veículo da casa), <c>courier</c> (a caminho nas mãos do

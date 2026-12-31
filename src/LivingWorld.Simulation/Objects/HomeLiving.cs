@@ -23,7 +23,7 @@ public sealed record HomeWindowView(int Floor, int AX, int AY, int BX, int BY, b
 
 /// <summary>#1365: o que o modo construção mostra além da compra: a conta, o que falta para morar, os telhados, os cômodos prontos, as janelas mudadas, o andar novo e o que dá para desfazer.</summary>
 public sealed record HomeStudioView(HomeAccountView Account, IReadOnlyList<HomeNeedView> Needs, bool Livable, IReadOnlyList<HomeRoofView> Roofs, string? Roof, IReadOnlyList<HomeRoomPlanView> Plans,
-    IReadOnlyList<string> Kinds, long WindowPrice, long WindowClose, double WindowBeauty, bool CanWindow, IReadOnlyList<HomeWindowView> Windows, long StoreyPrice, int MaxFloors, int AddedFloors, string? Undo, long UndoBack);
+    IReadOnlyList<string> Kinds, long WindowPrice, long WindowClose, double WindowBeauty, bool CanWindow, IReadOnlyList<HomeWindowView> Windows, long StoreyPrice, int MaxFloors, int AddedFloors, string? Undo, long UndoBack, string? UndoVerb);
 
 /// <summary>#1365: a conta do dinheiro e o que ainda falta para morar na casa, lidos do motor (só leitura, sob pedido). O que é preciso vem do dado (<see cref="HomeBuild.Essentials"/>); conta a peça que está
 /// no lugar, a do catálogo, a comprada e a inventada que a leva embutida.</summary>
@@ -56,7 +56,7 @@ public static class HomeLiving
             [.. (build.Rooms ?? []).Select(r => new HomeRoomPlanView(r.Id, r.Name, r.Kind, r.Width, r.Depth, catalog.Rooms?.Kinds.FirstOrDefault(k => k.Id == r.Kind)?.MinCells ?? 1))],
             [.. (catalog.Rooms?.Kinds ?? []).Select(k => k.Id)], build.Window?.Price ?? 0, build.Window?.Close ?? 0, build.Window?.Beauty ?? 0, build.Window is not null,
             [.. (building.Edit?.Windows ?? []).Select(w => new HomeWindowView(w.Floor, w.AX, w.AY, w.BX, w.BY, w.Open))],
-            HomeBuilding.StoreyPrice(building, home), HomeBuilding.MaxFloors(home), building.Edit?.Storeys ?? 0, undo?.Note, undo?.Paid ?? 0);
+            HomeBuilding.StoreyPrice(building, home), HomeBuilding.MaxFloors(home), building.Edit?.Storeys ?? 0, undo?.Note, undo?.Paid ?? 0, undo?.Did);
     }
 
     /// <summary>O que a casa precisa ter e o que já tem, na ordem do dado.</summary>
@@ -65,13 +65,14 @@ public static class HomeLiving
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
         int residents = Math.Max(1, household?.Members.Count(m => world.FindNpc(m) is { IsAlive: true }) ?? 1);
         var pieces = HomeFurniture.Of(building, catalog);
+        string? kinBed = catalog.FamilyBedsFor(building)?.Object; // a cama que a própria casa dá a cada morador também conta
         var shop = HomeCommands.Shop(world, home);
         var views = new List<HomeNeedView>();
         foreach (var essential in home.Build.Essentials ?? [])
         {
             int need = essential.Sleeps ? residents : essential.PerResidents > 0 ? (residents + essential.PerResidents - 1) / essential.PerResidents : 1;
             int have = 0, coming = 0;
-            foreach (var piece in pieces) if (piece.Spot is not null) have += Worth(catalog, home, essential, piece.Id);
+            foreach (var piece in pieces) if (piece.Spot is not null) have += essential.Sleeps && piece.Id == kinBed ? Math.Max(1, Worth(catalog, home, essential, piece.Id)) : Worth(catalog, home, essential, piece.Id);
             foreach (var parcel in building.Edit?.Parcels ?? []) coming += Worth(catalog, home, essential, parcel.Id);
             string? buy = null;
             long cost = 0;

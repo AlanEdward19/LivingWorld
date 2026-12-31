@@ -291,8 +291,7 @@ public static class HomeCommands
         var simulated = building.Edit?.Copy() ?? new HomeEdit();
         simulated.Edges.RemoveAll(e => e.Floor == floor && e.Edge == edge);
         simulated.Edges.Add(new EdgeEdit(floor, edge.A.X, edge.A.Y, edge.B.X, edge.B.Y, result));
-        var wall = BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId);
-        var after = HomeEditor.ApplyRooms(BuildingRooms.BaseOf(building, catalog).Floors[floor], layout.FloorLayouts[floor], simulated, floor, wall);
+        var after = BuildingRooms.With(building, simulated, catalog).Rooms.Floors[floor]; // #1365: vale também no andar que o morador levantou
         var pieces = HomeFurniture.Of(building, catalog);
         if (!HomeEditor.AllConnected(layout.FloorLayouts[floor], after, Occupied(building, catalog, pieces, floor))) return Refuse("deixaria parte da casa sem caminho até a porta");
         if (result == "wall" && HomeBuilding.Splits(pieces, catalog, floor, edge) is { } piece) return Refuse($"a parede atravessaria: {catalog.Find(piece)?.Name ?? piece}");
@@ -327,7 +326,7 @@ public static class HomeCommands
     internal static string? Grow(WorldState world, Building building, HomeCatalog home, int x, int y, int w, int h, out List<CellCoord> added)
     {
         added = [];
-        if (w < 1 || h < 1 || w * h > MaxAnnexCells) return $"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez";
+        if (w < 1 || h < 1 || w > BuildingShape.MaxSide || h > BuildingShape.MaxSide) return $"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez";
         var layout = BuildingLayoutCache.Of(building).Layout;
         var cells = layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
         var doorOutside = (layout.FloorLayouts[0].Doors ?? []).SelectMany(d => new[] { d.A, d.B }).FirstOrDefault(c => !cells.Contains(c));
@@ -339,6 +338,7 @@ public static class HomeCommands
             for (int dx = 0; dx < w; dx++)
                 if (!cells.Contains(new CellCoord(x + dx, y + dy))) pending.Add(new CellCoord(x + dx, y + dy));
         // (o anexo pode encostar em células que já são casa: só as novas contam)
+        if (pending.Count > MaxAnnexCells) return $"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez";
         if (pending.Count == 0 && w * h == 1) return "aí já é casa";
         while (pending.Count > 0)
         {
@@ -454,9 +454,10 @@ public static class HomeCommands
     /// <summary>Quanto se paga à obra: da carteira para o caixa do empreiteiro (a loja de móveis). Nulo se pode; o motivo se não.</summary>
     internal static string? Pay(WorldState world, Npc npc, HomeCatalog home, long price, bool commit, string what)
     {
+        if (price <= 0) return null; // #1365: o que não custa não precisa de loja
         if (Shop(world, home) is not { } shop) return "não há loja de móveis no bairro para fazer a obra";
         if (npc.Wallet.Amount < price) return $"falta dinheiro: {what} custa {price}, você tem {npc.Wallet.Amount}";
-        if (!commit || price <= 0) return null;
+        if (!commit) return null;
         npc.TryDebitWallet(new Money(price));
         shop.CreditTreasury(new Money(price));
         return null;

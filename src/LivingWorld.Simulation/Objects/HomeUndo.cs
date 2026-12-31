@@ -54,12 +54,15 @@ public static class HomeUndo
             "buy" => $"cancel:{edit.NextParcel - 1}",
             _ => null,
         };
+        string did = string.Join(':', before.Parts);
         WorkUndo entry;
-        if (verb is not null) entry = new WorkUndo(now, npc.Id.Value, before.Parts[0] == "sell" ? -done.Refund : done.Price, done.Note, verb);
+        if (verb is not null) entry = new WorkUndo(now, npc.Id.Value, before.Parts[0] == "sell" ? -done.Refund : done.Price, done.Note, verb, Did: did);
         else if (Changed(before.Edit, edit))
         {
             edit.WorkPaid += done.Price;
-            entry = new WorkUndo(now, npc.Id.Value, done.Price, done.Note, null, Minus(edit, before.Edit), Minus(before.Edit, edit), before.Edit.Roof, before.Edit.Storeys, before.Edit.Stair);
+            entry = new WorkUndo(now, npc.Id.Value, done.Price, done.Note, null, Minus(edit, before.Edit), Minus(before.Edit, edit),
+                before.Edit.Roof == edit.Roof ? null : new RoofChange(before.Edit.Roof, edit.Roof),
+                before.Edit.Storeys == edit.Storeys ? null : new StoreyChange(before.Edit.Storeys, edit.Storeys, before.Edit.Stair), did);
         }
         else return;
 
@@ -85,7 +88,8 @@ public static class HomeUndo
 
     private static bool Expired(WorldState world, WorkUndo entry) => world.CurrentDate.TotalMilliseconds - entry.AtMs > (world.ObjectCatalog?.Home?.Build.UndoMin ?? 0) * MinuteMs;
 
-    /// <summary>A última mudança que esta pessoa ainda pode desfazer, ou nulo. A compra que já saiu da loja não volta por aqui (vende-se), e a de antes dela fica à vista.</summary>
+    /// <summary>A última mudança que esta pessoa ainda pode desfazer, ou nulo. A compra que já saiu da loja não volta por aqui (vende-se), a que a loja ainda faz espera ficar pronta, e a obra que
+    /// outra pessoa já mudou por cima não é mais desta: nos três casos a de antes fica à vista.</summary>
     public static WorkUndo? Last(WorldState world, Npc npc, Building building)
     {
         if (building.Edit?.Undo is not { } list) return null;
@@ -93,11 +97,26 @@ public static class HomeUndo
         {
             if (Expired(world, list[i])) return null;
             if (list[i].By != npc.Id.Value) continue;
-            if (list[i].Verb is { } verb && verb.StartsWith("cancel:", StringComparison.Ordinal) && HomeFreight.Find(building, Int(verb[7..])) is not { Where: "shop" }) continue;
+            if (list[i].Verb is { } verb && verb.StartsWith("cancel:", StringComparison.Ordinal) && (HomeFreight.Find(building, Int(verb[7..])) is not { Where: "shop" } order || order.ReadyAtMs > world.CurrentDate.TotalMilliseconds)) continue;
+            if (list[i].Verb is null && Overtaken(building.Edit, list, i)) continue;
             return list[i];
         }
 
         return null;
+    }
+
+    /// <summary>A casa já não está como a obra <paramref name="at"/> a deixou: outra mudança mexeu no mesmo telhado, andar, parede, tinta, janela ou tipo de cômodo. Desfazê-la devolveria dinheiro por algo que não existe
+    /// mais, ou apagaria a obra do outro.</summary>
+    private static bool Overtaken(HomeEdit edit, List<WorkUndo> list, int at)
+    {
+        var entry = list[at];
+        if (entry.Roof is { } roof && (edit.Roof != roof.To || Later(e => e.Roof is not null))) return true;
+        if (entry.Storeys is { } storeys && (edit.Storeys != storeys.To || Later(e => e.Storeys is not null))) return true;
+        return Touched(edit.Edges, entry.Came?.Edges, entry.Gone?.Edges) || Touched(edit.Cells, entry.Came?.Cells, entry.Gone?.Cells) || Touched(edit.Paints, entry.Came?.Paints, entry.Gone?.Paints)
+            || Touched(edit.Windows ?? [], entry.Came?.Windows, entry.Gone?.Windows) || Touched(edit.Kinds ?? [], entry.Came?.Kinds, entry.Gone?.Kinds);
+
+        bool Later(Func<WorkUndo, bool> same) => list.Skip(at + 1).Any(same);
+        static bool Touched<T>(List<T> now, IReadOnlyList<T>? came, IReadOnlyList<T>? gone) => came?.All(now.Contains) == false || gone?.Any(now.Contains) == true;
     }
 
     private static int Int(string text) => int.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture);
@@ -122,7 +141,8 @@ public static class HomeUndo
         Swap(draft.Paints, entry.Came?.Paints, entry.Gone?.Paints);
         Swap(draft.Windows ??= [], entry.Came?.Windows, entry.Gone?.Windows);
         Swap(draft.Kinds ??= [], entry.Came?.Kinds, entry.Gone?.Kinds);
-        (draft.Roof, draft.Storeys, draft.Stair) = (entry.Roof, entry.Storeys, entry.Stair);
+        if (entry.Roof is { } roof) draft.Roof = roof.From;
+        if (entry.Storeys is { } storeys) (draft.Storeys, draft.Stair) = (storeys.From, storeys.Stair);
         if (HomeBuilding.Trouble(world, building, catalog, draft) is { } why) return HomeCommands.Refuse($"não dá para desfazer agora: {why}");
         if (entry.Paid > 0 && (HomeCommands.Shop(world, home) is not { } shop || shop.Treasury.Amount < entry.Paid)) return HomeCommands.Refuse("a loja não tem caixa para devolver agora");
         if (!commit) return HomeCommands.Ok(0, entry.Paid, $"Desfazer: {entry.Note}");

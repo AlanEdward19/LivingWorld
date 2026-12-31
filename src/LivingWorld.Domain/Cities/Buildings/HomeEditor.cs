@@ -155,6 +155,25 @@ public static class HomeEditor
         return FurniturePlanner.AllReachable(walkable, blocked.ToHashSet(), start, FurniturePlanner.WallsOf(layout, rooms));
     }
 
+    /// <summary>#1365: quantas células andáveis livres ficam sem caminho até a entrada do andar (0 = <see cref="AllConnected"/>).</summary>
+    public static int Unreached(FloorLayout layout, FloorRooms rooms, IReadOnlySet<CellCoord> blocked)
+    {
+        var materials = layout.Cells.ToDictionary(c => c.Cell, c => c.Material);
+        if (FurniturePlanner.StartOf(materials, layout.Level) is not { } start) return 0;
+        var left = materials.Where(kv => InteriorWalkability.IsWalkable(kv.Value) && !blocked.Contains(kv.Key)).Select(kv => kv.Key).ToHashSet();
+        var walls = FurniturePlanner.WallsOf(layout, rooms);
+        var queue = new Queue<CellCoord>([start]);
+        left.Remove(start);
+        while (queue.TryDequeue(out var cell))
+            foreach (var d in Around)
+            {
+                var next = new CellCoord(cell.X + d.X, cell.Y + d.Y);
+                if (left.Contains(next) && walls?.Contains(WallEdge.Between(cell, next)) != true && left.Remove(next)) queue.Enqueue(next);
+            }
+
+        return left.Count;
+    }
+
     /// <summary>O estado da aresta (vizinhas de 4): <c>outer</c> (parede ou porta de fora), <c>wall</c>, <c>door</c>, <c>open</c> ou <c>none</c> (as duas pontas fora da planta).</summary>
     public static string EdgeState(FloorLayout layout, FloorRooms rooms, WallEdge edge)
     {

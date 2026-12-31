@@ -228,6 +228,134 @@ public class HomeBuildingTests
         Assert.Contains("não há o que desfazer", p.Do("undo").Error);
     }
 
+    /// <summary>Dois jogadores na mesma casa: Marina ("alan") e Rafael ("bia").</summary>
+    private static (Play P, Func<string, Result<InteractionResult>> Bia) Two()
+    {
+        var p = Start();
+        Assert.True(p.Service.SetTickDelta(p.World, "bia", 250).IsSuccess);
+        var taken = p.Service.Incarnate(p.World, p.Other.Id, "bia", PossessionMode.Full);
+        Assert.True(taken.IsSuccess, taken.Error);
+        p.Other.CreditWallet(new Money(5000));
+        return (p, verb => p.Service.Interact(p.World, "bia", "home", p.House.Id.Value, verb));
+    }
+
+    [Fact]
+    public void Undo_never_takes_back_or_gives_away_what_someone_else_built()
+    {
+        var (p, bia) = Two();
+        var floor = p.Layout.FloorLayouts[0].Cells[0].Cell;
+        string paint = p.World.ObjectCatalog!.Home!.Paints.Where(x => x.Kind == "floor").Select(x => $"paint:floor:0:{floor.X}:{floor.Y}:{x.Id}").First(v => p.Check(v).IsSuccess);
+
+        // Alan levanta o andar, Bia pinta: o desfazer de cada um só mexe no que é dele
+        Assert.True(p.Do("storey:add").IsSuccess);
+        Assert.True(bia(paint).IsSuccess);
+        Assert.True(p.Do("undo").IsSuccess);
+        Assert.Equal(1, p.Layout.Floors);
+        Assert.True(bia("undo").IsSuccess);
+        Assert.Equal((1, 0), (p.Layout.Floors, p.House.Edit!.Storeys)); // nenhum andar de graça
+        Assert.Empty(p.House.Edit.Paints);
+
+        // Alan pinta, Bia levanta: desfazer a tinta não derruba o andar pago por ela
+        Assert.True(p.Do(paint).IsSuccess);
+        Assert.True(bia("storey:add").IsSuccess);
+        Assert.True(p.Do("undo").IsSuccess);
+        Assert.Equal(2, p.Layout.Floors);
+
+        // Alan tira o andar de Bia: ela não recebe por um andar que não existe mais; se ele volta atrás, ela pode de novo
+        Assert.True(p.Do("storey:drop").IsSuccess);
+        Assert.Contains("não há o que desfazer", bia("undo").Error);
+        Assert.True(p.Do("undo").IsSuccess);
+        Assert.True(bia("undo").IsSuccess);
+        Assert.Equal(1, p.Layout.Floors);
+        Assert.Equal(0, p.House.Edit.WorkPaid);
+    }
+
+    [Fact]
+    public void An_order_the_shop_is_still_making_does_not_hold_back_the_works_before_it()
+    {
+        var p = Start();
+        Assert.True(p.Do("roof:slate").IsSuccess);
+        Assert.True(p.Do("buy:sofa").IsSuccess);
+        Assert.Equal("buy:sofa", p.Studio.UndoVerb);
+        var parcels = p.House.Edit!.Parcels;
+        parcels[^1] = parcels[^1] with { ReadyAtMs = p.World.CurrentDate.TotalMilliseconds + 3_600_000 };
+        Assert.Equal("roof:slate", p.Studio.UndoVerb);
+        Assert.True(p.Do("undo").IsSuccess);
+        Assert.Null(p.House.Edit.Roof);
+        Assert.Single(p.House.Edit.Parcels);
+    }
+
+    [Fact]
+    public void Single_walls_and_doors_work_on_the_storey_the_player_raised()
+    {
+        var p = Start();
+        Assert.True(p.Do("storey:add").IsSuccess);
+        var cells = p.Layout.FloorLayouts[1].Cells.Select(c => c.Cell).ToHashSet();
+        var edges = cells.Where(c => cells.Contains(new CellCoord(c.X + 1, c.Y))).Select(c => WallEdge.Between(c, new CellCoord(c.X + 1, c.Y)));
+        var edge = edges.First(e => p.Check($"wall:{Ask(e, 1)}").IsSuccess);
+        foreach (string op in new[] { "wall", "door", "shut", "open" })
+        {
+            var done = p.Do($"{op}:{Ask(edge, 1)}");
+            Assert.True(done.IsSuccess, $"{op}: {done.Error}");
+        }
+    }
+
+    [Theory]
+    [InlineData(264)]
+    [InlineData(7)]
+    [InlineData(19)]
+    public void The_new_stair_never_ends_up_under_a_bed_of_the_family(ulong seed)
+    {
+        var p = Start(seed);
+        Assert.True(p.Do("storey:add").IsSuccess);
+        p.House.FamilyBeds = p.World.ObjectCatalog!.FamilyBedsFor(p.House)?.Max ?? 0; // a família cresceu tudo o que podia
+        Assert.DoesNotContain(p.House.Edit!.Stair!.Value, HomeFurniture.CellsOf(HomeFurniture.Of(p.House, p.World.ObjectCatalog!), p.World.ObjectCatalog!, 0));
+        Assert.True(p.Check("roof:slate").IsSuccess, p.Check("roof:slate").Error);
+    }
+
+    [Fact]
+    public void A_big_ready_room_that_needs_few_new_cells_is_not_refused_for_its_size()
+    {
+        var p = Start();
+        var cells = p.Layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
+        var spots = Enumerable.Range(-4, 14).SelectMany(x => Enumerable.Range(-4, 14).Select(y => (x, y)));
+        foreach (var (x, y) in spots)
+        {
+            int added = Enumerable.Range(0, 16).Count(i => !cells.Contains(new CellCoord(x + i % 4, y + i / 4)));
+            string? why = p.Check($"room:living:0:{x}:{y}:4:4").Error;
+            if (added is > 0 and <= 12) Assert.DoesNotContain("células de uma vez", why ?? "");
+            if (added > 12) Assert.Contains("células de uma vez", why);
+        }
+    }
+
+    [Fact]
+    public void A_broken_reference_in_the_data_is_refused_with_its_path()
+    {
+        foreach (var (path, change) in new (string, Action<System.Text.Json.Nodes.JsonNode>)[]
+                 { ("Home.build.storeyKind", b => b["storeyKind"] = "nada"), ("Home.build.rooms[0].kind", b => b["rooms"]![0]!["kind"] = "nada") })
+        {
+            var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
+            root["Home"] ??= System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+            change(root["Home"]!["build"]!);
+            Assert.Contains(path, ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+        }
+    }
+
+    [Fact]
+    public void The_same_works_make_the_same_world_and_it_opens_again_as_it_was()
+    {
+        static WorldState Built()
+        {
+            var p = Start();
+            foreach (string verb in new[] { "roof:gambrel", "storey:add", "kind:sala:1:2:2" }) Assert.True(p.Do(verb).IsSuccess, verb);
+            return p.World;
+        }
+
+        var (a, b) = (Built(), Built());
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(b));
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a))));
+    }
+
     [Fact]
     public void What_is_missing_to_live_there_is_listed_with_the_cheapest_way_to_solve_it()
     {

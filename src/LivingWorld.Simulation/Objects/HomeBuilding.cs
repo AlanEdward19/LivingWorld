@@ -301,9 +301,10 @@ public static class HomeBuilding
             var ground = job.Layout.FloorLayouts[0].Cells.Where(c => c.Material == BuildingMaterial.Floor).Select(c => c.Cell).ToHashSet();
             if (stair is { } wanted && !ground.Contains(wanted)) return Refuse("a escada fica numa célula de piso da casa");
             var taken = HomeFurniture.CellsOf(HomeFurniture.Of(job.Building, job.Catalog), job.Catalog, 0);
+            var kept = HomeFurniture.FamilyBedCells(job.Building, job.Catalog, 0); // o lugar guardado das camas de quem ainda vai chegar fica para o fim
             var closed = job.Rooms.Blocked[0];
             IEnumerable<CellCoord> options = stair is { } one ? [one] // sem pedido, o canto mais fechado que não atrapalha
-                : ground.Where(c => !taken.Contains(c)).OrderByDescending(c => HomeEditor.Around.Count(d => closed.Contains(WallEdge.Between(c, new CellCoord(c.X + d.X, c.Y + d.Y))))).ThenBy(c => c.Y).ThenBy(c => c.X);
+                : ground.Where(c => !taken.Contains(c)).OrderBy(c => kept.Contains(c)).ThenByDescending(c => HomeEditor.Around.Count(d => closed.Contains(WallEdge.Between(c, new CellCoord(c.X + d.X, c.Y + d.Y))))).ThenBy(c => c.Y).ThenBy(c => c.X);
             string why = "não há lugar livre para a escada: tire um móvel de um canto";
             bool found = false;
             foreach (var cell in options)
@@ -416,7 +417,12 @@ public static class HomeBuilding
         }
 
         for (int floor = 0; floor < layout.FloorLayouts.Count; floor++)
-            if (!HomeEditor.AllConnected(layout.FloorLayouts[floor], rooms.Floors[floor], HomeFurniture.CellsOf(pieces, catalog, floor))) return "deixaria parte da casa sem caminho até a porta";
+        {
+            var taken = HomeFurniture.CellsOf(pieces, catalog, floor);
+            int cut = HomeEditor.Unreached(layout.FloorLayouts[floor], rooms.Floors[floor], taken);
+            if (cut > 0 && cut > (floor < now.FloorLayouts.Count ? HomeEditor.Unreached(now.FloorLayouts[floor], nowRooms.Floors[floor], taken) : 0)) return "deixaria parte da casa sem caminho até a porta";
+        }
+
         return null;
     }
 

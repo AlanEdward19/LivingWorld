@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Shared;
 
@@ -53,7 +54,7 @@ public static class HomeLoader
     }
 
     /// <summary>O bloco <c>Home</c>; ausente = nulo. Valida ids, objetos, categorias, recursos e números.</summary>
-    public static Result<HomeCatalog?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects)
+    public static Result<HomeCatalog?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, RoomCatalog? rooms = null)
     {
         if (node is null) return Result<HomeCatalog?>.Ok(null);
         if (node is JsonObject piece && piece["fragment"] is JsonValue flag && flag.TryGetValue(out bool fragment) && fragment) return Result<HomeCatalog?>.Ok(null); // #316: só o pedaço (sem o catálogo de compra home-build): nada à venda, inerte
@@ -66,7 +67,7 @@ public static class HomeLoader
         if (rules.ResalePercent is < 0 or > 100 || rules.DeliveryMin < 0 || rules.OrderMarkupPercent < 0 || rules.MaxPieces is < 1 or > 500) return Fail("Home.rules: números fora do limite");
         var build = catalog.Build;
         if (build.Wall < 0 || build.Door < 0 || build.Demolish < 0 || build.Cell < 0 || build.MaxExtraCells is < 0 or > 64) return Fail("Home.build: preço negativo ou MaxExtraCells fora de 0 a 64");
-        if (BuildError(catalog, build, objects) is { } buildError) return Fail(buildError);
+        if (BuildError(catalog, build, objects, rooms) is { } buildError) return Fail(buildError);
         for (int i = 0; i < catalog.Categories.Count; i++)
         {
             var c = catalog.Categories[i];
@@ -99,12 +100,14 @@ public static class HomeLoader
     }
 
     /// <summary>#1365: a obra grande: janela, andar, telhados, cômodos prontos e o que a casa precisa ter.</summary>
-    private static string? BuildError(HomeCatalog catalog, HomeBuild build, IReadOnlyList<ObjectDescriptor> objects)
+    private static string? BuildError(HomeCatalog catalog, HomeBuild build, IReadOnlyList<ObjectDescriptor> objects, RoomCatalog? kinds)
     {
         static bool Beauty(double b) => double.IsFinite(b) && Math.Abs(b) <= 50;
         static bool Named(string? id, string? name) => !string.IsNullOrWhiteSpace(id) && id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') && name is { Length: > 0 and <= 24 };
         if (build.Window is { } w && (w.Price < 0 || w.Close < 0 || !Beauty(w.Beauty))) return "Home.build.window: preço negativo ou beleza fora de -50 a 50";
         if (build.Storey < 0 || build.MaxStoreys is < 0 or > 3 || build.UndoMin is < 0 or > 1440) return "Home.build: storey >= 0, maxStoreys de 0 a 3 e undoMin de 0 a 1440";
+        bool Kind(string? id) => id is null || kinds is null || kinds.Kinds.Any(k => k.Id == id);
+        if (!Kind(build.StoreyKind)) return $"Home.build.storeyKind: '{build.StoreyKind}' não existe em Rooms.kinds";
         for (int i = 0; i < (build.Roofs?.Count ?? 0); i++)
         {
             var r = build.Roofs![i];
@@ -117,6 +120,7 @@ public static class HomeLoader
             var r = build.Rooms![i];
             if (!Named(r.Id, r.Name) || build.Rooms.Count(x => x.Id == r.Id) > 1 || string.IsNullOrWhiteSpace(r.Kind) || r.Width is < 1 or > 8 || r.Depth is < 1 or > 8)
                 return $"Home.build.rooms[{i}]: {{id único, name (1 a 24), kind, width e depth de 1 a 8}}";
+            if (!Kind(r.Kind)) return $"Home.build.rooms[{i}].kind: '{r.Kind}' não existe em Rooms.kinds";
             if (r.Floor is not null && catalog.Paint(r.Floor)?.Kind != "floor" || r.Wall is not null && catalog.Paint(r.Wall)?.Kind != "wall") return $"Home.build.rooms[{i}]: floor e wall são pinturas de Home.paints do tipo certo";
         }
 
