@@ -13,7 +13,9 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 
 ## Preço
 - **Casa** = jornais e material da obra × tamanho × estado (idade) × procura (famílias sem casa menos casas vazias).
+  A casa que o fogo estragou vale só a parte de pé, até o conserto ou o fim da obra; em chamas ou em ruína, ninguém a vende.
   Se o cenário dá preço ao imóvel (`Pricing`), a base é ele. O jogador vende pelo mesmo preço (AD-197d).
+- Quem mora de favor não é o inquilino: o trato é da família que acolheu, enquanto ela estiver na casa.
 - **Terra** = renda de um ano × 15. A renda é 10% da última colheita que cabe à parcela.
 
 ## Como a posse muda (`PropertyTransferred`)
