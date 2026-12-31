@@ -1,6 +1,6 @@
 # ADR-0013: Emergência aberta — o motor cria a estrutura, a LLM só nomeia
 
-- **Status**: aceito
+- **Status**: aceito; emendado em 2026-12-31 (#1458: a LLM não dá mais nome; ver o fim)
 - **Data**: 2026-07-26
 - **Decisores**: Alan
 
@@ -55,3 +55,8 @@ Regras que tornam isso seguro:
   sem gate possível.
 - **Follow-ups**: a fase de emergência aberta declara os eixos de cada categoria e o
   critério de "suficientemente novo para virar entidade" em vez de variação de uma existente.
+
+## Emenda (#1458, 2026-12-31): os nomes saem só das regras
+O dono decidiu que a IA só é chamada quando um jogador conversa com um morador ([ADR-0057](ADR-0057-conversa-com-npc-pelo-claude.md)). O nome
+composto pelo motor deixa de ser reserva e passa a ser o único, ao lado do que o autor do mundo escreveu. O resto desta decisão continua: a
+estrutura vem do motor, a denominação é canônica, o rótulo não. O nome que uma LLM deu num save antigo continua aparecendo.
