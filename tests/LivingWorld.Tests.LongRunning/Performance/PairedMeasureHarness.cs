@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Simulation.Core;
@@ -10,7 +11,7 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 
 /// <summary>Custo de um bloco opcional sem o ruído de comparar processos (#96): dois mundos da mesma seed no mesmo processo, um com o bloco, um sem,
 /// avançam um dia cada, alternando quem vai primeiro. Cada dia dá uma razão; a mediana dos dias é a resposta e os pares do mesmo braço contra
-/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c>, <c>names</c> ou <c>ideologies</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
+/// ele mesmo (<c>controle</c>) dizem o quanto ela pode errar. Só roda com <c>LW_MEASURE_PAIR</c>=<c>trades</c>, <c>names</c>, <c>ideologies</c>, <c>rondas</c>, <c>ronda</c> ou <c>visita</c>; grava em <c>LW_MEASURE_OUT</c>.</summary>
 [Trait("Category", "Scenario")]
 [Trait("Category", "Measure")]
 [Trait("Category", "Report")]
@@ -34,15 +35,37 @@ public class PairedMeasureHarness
                 adults[0], new SortedDictionary<int, int> { [0] = 1_000, [1] = 9_000 }, null);
             for (int i = 3; i < adults.Count; i += 3) ideology.Add(new IdeologyFollower(adults[i].Id.Value, 0, ideology.Founder));
         },
+        ["ronda"] = world => Guarded(world, new CourtRules { Patrol = new PatrolRules() }), // #1020
+        ["visita"] = world => Guarded(world, new CourtRules { Visits = new VisitRules() }), // #1022
+        ["rondas"] = world => Guarded(world, new CourtRules { Visits = new VisitRules(), Patrol = new PatrolRules() }), // #1022, #1020
     };
 
     /// <summary>O que os dois mundos do par têm, para a razão ser só do bloco medido.</summary>
-    private static readonly Dictionary<string, Action<WorldState>> Bases = new() { ["ideologies"] = world => Cultured(world, null) };
+    private static readonly Dictionary<string, Action<WorldState>> Bases = new()
+    {
+        ["ideologies"] = world => Cultured(world, null),
+        ["rondas"] = world => Guarded(world, new CourtRules()),
+        ["ronda"] = world => Guarded(world, new CourtRules()),
+        ["visita"] = world => Guarded(world, new CourtRules()),
+    };
 
     private static void Cultured(WorldState world, IdeologyRules? ideologies)
     {
         world.UseCultures(CultureRules.Medieval with { Ideologies = ideologies });
         new CultureSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler)); // dá os valores de cada um
+    }
+
+    /// <summary>A guarda contratada em toda cidade e um em cada cem moradores cumprindo pena: o que a ronda e a visita têm para fazer.</summary>
+    private static void Guarded(WorldState world, CourtRules court)
+    {
+        world.UseCrime(CrimeRules.Default with { Court = court });
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        foreach (var city in world.Cities) city.CreditTreasury(new LivingWorld.Domain.Shared.Money(10_000_000));
+        LivingWorld.Simulation.Crime.CityWatch.Review(world, ctx);
+        var adults = world.AliveNpcIndex.Alive.Where(n => n.Household is not null && !CultureSystem.IsChild(world, n)).ToList();
+        long now = world.CurrentDate.TotalHours;
+        for (int i = 7; i < adults.Count; i += 100)
+            LivingWorld.Simulation.Crime.CourtCustody.Put(world, adults[i], LivingWorld.Simulation.Crime.CustodyKind.Sentence, -1, adults[i].CurrentLocation, now + 100_000, now);
     }
 
     [Fact]
@@ -79,8 +102,12 @@ public class PairedMeasureHarness
             (timeOn, timeOff, bytesOn, bytesOff) = (timeOn + on.Micros, timeOff + off.Micros, bytesOn + on.Bytes, bytesOff + off.Bytes);
         }
         ratios.Sort();
-        return FormattableString.Invariant($"seed={seed} dias={Days} mediana={(ratios[Days / 2] + ratios[Days / 2 - 1]) / 2:F4} soma={timeOn / timeOff:F4} aloc={bytesOn / bytesOff:F4} us/npc-tick={timeOff / (Days * 24.0):F3}");
+        return FormattableString.Invariant($"seed={seed} dias={Days} mediana={(ratios[Days / 2] + ratios[Days / 2 - 1]) / 2:F4} soma={timeOn / timeOff:F4} aloc={bytesOn / bytesOff:F4} us/npc-tick={timeOff / (Days * 24.0):F3}{Duty(with.World)}");
     }
+
+    /// <summary>Prova de que o bloco teve o que fazer: guardas no posto, presos e quantos deles já tiveram visita.</summary>
+    private static string Duty(WorldState world) => world.Crime?.Court is not { } court ? ""
+        : $" guardas={court.Cities.Sum(c => c.Guards.Count)} presos={court.Custody.Count} visitados={court.Custody.Count(c => c.LastVisitTick is not null)}";
 
     /// <summary>Um dia do mundo: microssegundos e bytes por pessoa viva (os mundos podem divergir).</summary>
     private static (double Micros, double Bytes) Day((WorldState World, WorldClock Clock) arm)

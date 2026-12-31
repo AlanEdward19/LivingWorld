@@ -122,6 +122,7 @@ public sealed partial class WorldState
         }
         foreach (var building in _buildings.Where(building => building.City == daughter.Id).OrderBy(building => building.Id.Value))
             building.JoinCity(mother.Id);
+        _watchRounds.Clear(); // #1020
         foreach (var workplace in _workplaces.Where(workplace => workplace.City == daughter.Id).OrderBy(workplace => workplace.Id.Value))
             workplace.JoinCity(mother.Id);
         foreach (var household in _households.OrderBy(household => household.Id.Value))

@@ -74,16 +74,23 @@ internal static class PrisonVisits
         }
     }
 
-    /// <summary>Quem poderia ir: os parentes próximos, os da casa e os amigos do preso, em ordem de id.</summary>
-    private static IEnumerable<Npc> Close(WorldState world, VisitRules rules, Npc prisoner)
+    [ThreadStatic] private static List<Npc>? t_close; // rascunho por fio: só vive dentro da escolha de um preso
+
+    /// <summary>Quem poderia ir: os parentes próximos, os da casa e os amigos do preso, em ordem de id, cada um uma vez.</summary>
+    private static List<Npc> Close(WorldState world, VisitRules rules, Npc prisoner)
     {
-        var close = new SortedDictionary<long, Npc>();
-        foreach (var kin in Violence.KinOf(world, prisoner)) close[kin.Id.Value] = kin;
+        var close = t_close ??= [];
+        close.Clear();
+        close.AddRange(Violence.KinOf(world, prisoner));
         if (prisoner.Household is { } h && world.FindHousehold(h) is { } home)
-            foreach (var id in home.Members) if (id != prisoner.Id && world.FindNpc(id) is { IsAlive: true } member) close[id.Value] = member;
+            foreach (var id in home.Members) if (id != prisoner.Id && world.FindNpc(id) is { IsAlive: true } member) close.Add(member);
         if (world.RelationshipsFrom(prisoner.Id) is { } bonds)
-            foreach (var bond in bonds) if (bond.Affection >= rules.FriendAffection && world.FindNpc(bond.To) is { IsAlive: true } friend) close[friend.Id.Value] = friend;
-        return close.Values;
+            foreach (var bond in bonds) if (bond.Affection >= rules.FriendAffection && world.FindNpc(bond.To) is { IsAlive: true } friend) close.Add(friend);
+        close.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        int kept = 0;
+        for (int i = 0; i < close.Count; i++) if (kept == 0 || close[i].Id != close[kept - 1].Id) close[kept++] = close[i];
+        close.RemoveRange(kept, close.Count - kept);
+        return close;
     }
 
     /// <summary>A vontade de ir hoje, sem contar a saudade: o afeto de quem visita (ou o dever de parente), menos a mágoa, vezes a distância. A vítima do caso e quem o denunciou não vão.</summary>

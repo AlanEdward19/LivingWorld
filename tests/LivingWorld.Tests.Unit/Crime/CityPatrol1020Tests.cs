@@ -1,9 +1,11 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
@@ -201,6 +203,38 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
 
         guard.SetWardrobe(new LivingWorld.Domain.Objects.WardrobeState([], 0, 0, 1) { Trip = new LivingWorld.Domain.Objects.ClothesTrip(1, 0, 10_000_000, true) });
         Assert.Equal((false, false), (Watching(), Walking()));
+    }
+
+    /// <summary>A lista dos lugares fica pronta de uma pergunta para a outra: tem de acompanhar a casa que esvazia, a família sem teto que ergue abrigo onde está e a
+    /// banca que fecha, senão o mundo salvo e reaberto seguiria outro caminho.</summary>
+    [Fact]
+    public void The_round_follows_who_moves_out_who_takes_shelter_and_what_closes()
+    {
+        var (world, city) = CourtTests.Town(Court(new PatrolRules()), treasury: 0);
+        int stride = new PatrolRules().StrideCells;
+        CellCoord At(int n) => new(city.Location.X + n * stride, city.Location.Y);
+        Household Family(int n)
+        {
+            var home = Home(world, At(n), CourtTests.Resident(world, city, Honest, wallet: 0));
+            home.JoinCity(city.Id);
+            return home;
+        }
+        var (first, second) = (Family(1), Family(2));
+        var shop = new Workplace(world.NextWorkplaceIdAndAdvance(), world.EconomyCatalog.MarketLocationTypeIds.Select(id => new LocationType(id)).First(), At(3), 1, [], new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city.Id);
+        world.AddWorkplace(shop);
+        CellCoord? Next(int skip) => world.WatchRoundOf(city.Id, stride).Next(At(0), back: false, skip);
+        Assert.Equal((At(1), At(2), At(3)), (Next(0), Next(1), Next(2)));
+
+        shop.SetClosed(true);
+        Assert.Equal(At(2), Next(2)); // com menos lugares, o último deles
+        shop.SetClosed(false);
+        first.Evict(world.CurrentDate.TotalHours);
+        Assert.Equal((At(2), At(3)), (Next(0), Next(1)));
+        first.TakeShelter(first.Location, world.CurrentDate.TotalHours);
+        Assert.Equal(At(1), Next(0));
+        second.RemoveMember(second.Members[0]);
+        Assert.Equal((At(1), At(3)), (Next(0), Next(1)));
+        Assert.Equal(At(3), world.WatchRoundOf(city.Id, stride).Next(At(0), back: true, skip: 0)); // o segundo guarda anda ao contrário
     }
 
     [Fact]

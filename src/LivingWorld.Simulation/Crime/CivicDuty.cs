@@ -59,36 +59,8 @@ internal static class CivicDuty
 
     private const int Routes = 3;
 
-    private static CellCoord? Choose(WorldState world, PatrolRules rules, Npc npc)
-    {
-        var stops = new SortedSet<(int Band, int Along, int X, int Y)>();
-        foreach (var shop in world.Workplaces) if (shop.City == npc.City && !shop.Closed) stops.Add(Key(shop.Location));
-        foreach (var home in world.Households) if (home.City == npc.City && !home.IsEmpty && !home.IsHomeless) stops.Add(Key(home.Location));
-        if (stops.Count == 0) return null;
-        var here = Key(npc.CurrentLocation);
-        bool back = world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1;
-        var order = back ? stops.Reverse().ToList() : stops.ToList();
-        int first = order.FindIndex(s => back ? s.CompareTo(here) < 0 : s.CompareTo(here) > 0);
-        if (first < 0) first = 0;
-        long skip = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes;
-        CellCoord? far = null;
-        for (int i = 0; i < order.Count && skip >= 0; i++)
-        {
-            var (_, _, x, y) = order[(first + i) % order.Count];
-            if (Math.Max(Math.Abs(x - npc.CurrentLocation.X), Math.Abs(y - npc.CurrentLocation.Y)) < rules.StrideCells) continue;
-            far = new CellCoord(x, y);
-            skip--;
-        }
-        if (far is not null) return far;
-        var next = order[first];
-        return next.X == npc.CurrentLocation.X && next.Y == npc.CurrentLocation.Y ? null : new CellCoord(next.X, next.Y); // vila pequena: um a um
-
-        (int, int, int, int) Key(CellCoord at)
-        {
-            int band = at.X / rules.StrideCells;
-            return (band, band % 2 == 0 ? at.Y : -at.Y, at.X, at.Y);
-        }
-    }
+    private static CellCoord? Choose(WorldState world, PatrolRules rules, Npc npc) => world.WatchRoundOf(npc.City, rules.StrideCells).Next(npc.CurrentLocation,
+        back: world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1, skip: (int)(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes));
 
     /// <summary>O guarda de turno à vista de <paramref name="where"/> (fora o autor e a vítima), o mais perto; empate, o primeiro do posto.</summary>
     internal static Npc? GuardInSight(WorldState world, PatrolRules rules, CityId city, CellCoord where, long offender, long victim)
