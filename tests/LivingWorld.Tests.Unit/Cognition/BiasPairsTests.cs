@@ -262,8 +262,10 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         [Trait("Category", "Scenario")]
         public void Imitation_concentrates_adoption_among_people_close_to_each_other()
         {
-            var pairs = ParallelSeeds.Map(1, Seeds, s => (On: Adoption(s, Default.PeerWeight), Off: Adoption(s, 0)));
+            var pairs = ParallelSeeds.Map(1, 2 * Seeds, s => (On: Adoption(s, Default.PeerWeight), Off: Adoption(s, 0)));
             // #1338: pelo tamanho do efeito. A conta de vilas ficava no limite por sorte da amostra: nas sementes 21 a 60, 34 de 40 na main e 35 de 40 aqui
+            // #205: em 40 sementes, com a mesma certeza de 99%. Com 20, a main 57b0244e8 reprovava nas 41 a 60 (t de 2,85) e esta mudança nas 1 a 20 (1,64); em
+            // 40 dá 6,8 lá e 3,3 aqui, e nas 40 seguintes as duas não se separam
             PairedRise.Holds([.. pairs.Select(p => (100 * p.Off.Lift, 100 * p.On.Lift))]);
         }
     }
