@@ -11,7 +11,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.CarBays1418Tests;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
@@ -47,7 +46,7 @@ public class CarsInTheWay1418Tests
         int trips = 0, across = 0, held = 0;
         foreach (var car in DailyCar.InCity(world, city.Id))
         {
-            var home = world.FindBuilding(new BuildingId(car.Home))!;
+            var home = world.FindBuilding(new(car.Home))!;
             foreach (var (from, to) in shops.SelectMany(s => new[] { (car.Cell, s), (s, car.Cell) }))
             {
                 if (from == to) continue;
@@ -81,7 +80,7 @@ public class CarsInTheWay1418Tests
         var shop = HomeCommands.Shop(world, world.ObjectCatalog!.Home!)!;
         var bay = HomeFreight.ShopFront(world, shop).Park;
         var way = PlayerWalk.Route(world, npc, 0, start, bay, c => PlayerGround.At(world, c), blocked: null)!;
-        var others = DailyCar.InCity(world, home.City).Where(c => c.Home != home.Id.Value).Select(c => world.FindBuilding(new BuildingId(c.Home))!).Take(2).ToList();
+        var others = DailyCar.InCity(world, home.City).Where(c => c.Home != home.Id.Value).Select(c => world.FindBuilding(new(c.Home))!).Take(2).ToList();
         (others[0].Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, others[0], way[way.Count / 2]);
         (others[1].Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, others[1], bay);
         world.CarsStray = null;
@@ -167,7 +166,7 @@ public class CarsInTheWay1418Tests
             if (HomeLife.HomeOf(world, npc) is not { } home || DailyCar.GoMs(world, npc, walk, 0, 30, now) is null) continue;
             var park = HomeFreight.FrontOf(world, home)!.Value.Park;
             var left = new List<Building>();
-            foreach (var other in DailyCar.InCity(world, city.Id).Where(c => c.Home != home.Id.Value).Select(c => world.FindBuilding(new BuildingId(c.Home))!))
+            foreach (var other in DailyCar.InCity(world, city.Id).Where(c => c.Home != home.Id.Value).Select(c => world.FindBuilding(new(c.Home))!))
             {
                 if (Way() is not { } way) break;
                 (other.Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, other, way.Cells[Math.Min(way.Cells.Count - 1, 8)]);
