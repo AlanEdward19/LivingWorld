@@ -124,10 +124,22 @@ public static class PowerEffects
     /// <summary>A luz de alguma estrela adoece este corpo?</summary>
     internal static bool FeelsStars(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Sickens;
 
+    /// <summary>#1224: nenhum poder deste mundo adoece sob estrela nenhuma. Guardado para o último catálogo que esta linha de execução leu.</summary>
+    internal static bool NoStars(WorldState world)
+    {
+        var catalog = world.Extraordinary.Descriptors;
+        if (!ReferenceEquals(_starsOf, catalog))
+            (_starsOf, _noStars) = (catalog, !catalog.Any(power => power.Energy?.Sun?.Stars.Any(star => star.Sickens is not null) == true));
+        return _noStars;
+    }
+
+    [ThreadStatic] private static IReadOnlyList<PowerDescriptor>? _starsOf;
+    [ThreadStatic] private static bool _noStars;
+
     /// <summary>O que fica dos efeitos com uma fraqueza com regra (#1155), sob a estrela daqui e com a reserva de agora (#1156).</summary>
     private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
     {
-        double full = sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
+        double full = !sheet.Varies || sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
         if (carrier.Runtime?.Weakened is null && !sheet.Starred && full >= sheet.WeakBelow) return sheet.Effects;
         int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
         Span<char> cuts = size <= 64 ? stackalloc char[size] : new char[size];

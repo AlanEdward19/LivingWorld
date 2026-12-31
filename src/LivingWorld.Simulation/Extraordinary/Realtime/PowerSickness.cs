@@ -8,7 +8,6 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;

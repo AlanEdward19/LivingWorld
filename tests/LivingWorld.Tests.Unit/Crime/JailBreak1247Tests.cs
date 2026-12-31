@@ -1,12 +1,9 @@
 using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
-using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Crime;

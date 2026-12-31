@@ -162,7 +162,8 @@ internal static class PowerOriginLoader
         if (!emitters.Any(e => e.Type == type && e.DosePerHour > 0)) throw new FieldError($"{at}.Type: nada emana '{type}' com dose");
         if (block["Threshold"] is null) throw new FieldError($"{at}.Threshold: campo obrigatório ausente");
         return new PowerExposure(type, Number(block, at, "Threshold", 0, 0.001, 1_000_000), Granted(block, at, powers),
-            Number(block, at, "HealthPerDose", 0, 0, 100), Number(block, at, "DecayPerDay", 0, 0, 1_000_000)) { Sickness = Sickness(block["Sickness"], $"{at}.Sickness") };
+            Number(block, at, "HealthPerDose", 0, 0, 100), Number(block, at, "DecayPerDay", 0, 0, 1_000_000))
+        { Sickness = Sickness(block["Sickness"], $"{at}.Sickness") };
     }
 
     private static PowerSicknessRule? Sickness(JsonNode? node, string at)

@@ -203,7 +203,7 @@ internal static class PowerEmissions
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (state.Runtime is not ({ WeakenedBy: not null } or { Weakened: not null }) && PowerEffects.Weaknesses(world, state).Length == 0) continue;
-            PowerWeakness.Settle(world, ctx, npc, located: true);
+            PowerWeakness.Settle(world, ctx, npc, located: true, state);
         }
     }
 
@@ -223,14 +223,23 @@ internal static class PowerEmissions
 
     /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem. <paramref name="settling"/>: quem chama acerta o
     /// corpo em seguida e marca ele o próximo instante.</summary>
-    internal static void Refresh(WorldState world, TickContext? ctx, Npc npc, bool located = false, bool settling = false)
+    internal static void Refresh(WorldState world, TickContext? ctx, Npc npc, bool located = false, bool settling = false) =>
+        Refreshed(world, ctx, npc, world.CarrierOf(npc.Id), located, settling);
+
+    /// <summary>O mesmo, com o portador que quem chama já tem em mãos (#1224); devolve o de depois, sem o procurar de novo se nada mudou.</summary>
+    internal static ExtraordinaryCarrierState? Refreshed(WorldState world, TickContext? ctx, Npc npc, ExtraordinaryCarrierState? carrier, bool located, bool settling)
     {
-        if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
+        if (world.Extraordinary.Origins is null || carrier is null) return carrier;
         var cell = PlayerGround.PoseOf(world, npc);
         string? type = Weakening(world, carrier, cell, located);
         var weakened = PowerWeakness.Next(world, npc, carrier, cell, located);
         if (type != carrier.Runtime?.WeakenedBy || !ReferenceEquals(weakened, carrier.Runtime?.Weakened))
+        {
             Write(world, ctx ?? BetweenTicks(world), npc, type, weakened, settling);
+            return world.CarrierOf(npc.Id);
+        }
+
+        return carrier;
     }
 
     /// <summary>Grava o que o enfraquece agora; o que não se sustenta com isso cai.</summary>
