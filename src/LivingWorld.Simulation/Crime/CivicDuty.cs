@@ -39,9 +39,23 @@ internal static class CivicDuty
     private static int StartOf(PatrolRules rules, int place, int hpd) =>
         (((rules.ShiftFrom - place % 2 * rules.ShiftHours) % hpd) + hpd) % hpd;
 
-    /// <summary>O próximo lugar da ronda: as casas e as bancas da cidade em faixas, como quem varre o mapa; a partir de onde está, o primeiro que fica longe o
-    /// bastante para valer a ida. O segundo guarda anda ao contrário do primeiro. Nulo = a cidade não tem dois lugares.</summary>
+    /// <summary>A última conta de <see cref="NextStop"/>: a decisão, a partida e a chegada do mesmo guarda no mesmo instante perguntam a mesma coisa. Só custo.</summary>
+    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? To) _asked;
+
+    /// <summary>O próximo lugar da ronda: as casas e as bancas da cidade em faixas, como quem varre o mapa; a partir de onde está, um dos primeiros que ficam
+    /// longe o bastante para valer a ida (qual deles muda com o dia, e a ronda com ele). O segundo guarda anda ao contrário do primeiro. Nulo = não há dois lugares.</summary>
     internal static CellCoord? NextStop(WorldState world, PatrolRules rules, Npc npc)
+    {
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (ReferenceEquals(_asked.World, world) && _asked.Npc == npc.Id.Value && _asked.AtMs == nowMs && _asked.From == npc.CurrentLocation) return _asked.To;
+        var to = Choose(world, rules, npc);
+        _asked = (world, npc.Id.Value, nowMs, npc.CurrentLocation, to);
+        return to;
+    }
+
+    private const int Routes = 3;
+
+    private static CellCoord? Choose(WorldState world, PatrolRules rules, Npc npc)
     {
         var stops = new SortedSet<(int Band, int Along, int X, int Y)>();
         foreach (var shop in world.Workplaces) if (shop.City == npc.City && !shop.Closed) stops.Add(Key(shop.Location));
@@ -52,11 +66,16 @@ internal static class CivicDuty
         var order = back ? stops.Reverse().ToList() : stops.ToList();
         int first = order.FindIndex(s => back ? s.CompareTo(here) < 0 : s.CompareTo(here) > 0);
         if (first < 0) first = 0;
-        for (int i = 0; i < order.Count; i++)
+        long skip = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes;
+        CellCoord? far = null;
+        for (int i = 0; i < order.Count && skip >= 0; i++)
         {
             var (_, _, x, y) = order[(first + i) % order.Count];
-            if (Math.Max(Math.Abs(x - npc.CurrentLocation.X), Math.Abs(y - npc.CurrentLocation.Y)) >= rules.StrideCells) return new CellCoord(x, y);
+            if (Math.Max(Math.Abs(x - npc.CurrentLocation.X), Math.Abs(y - npc.CurrentLocation.Y)) < rules.StrideCells) continue;
+            far = new CellCoord(x, y);
+            skip--;
         }
+        if (far is not null) return far;
         var next = order[first];
         return next.X == npc.CurrentLocation.X && next.Y == npc.CurrentLocation.Y ? null : new CellCoord(next.X, next.Y); // vila pequena: um a um
 

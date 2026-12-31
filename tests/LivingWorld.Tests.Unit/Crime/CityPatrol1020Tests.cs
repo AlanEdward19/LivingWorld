@@ -95,9 +95,10 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
             Assert.NotEmpty(guards);
             var seen = guards.ToDictionary(g => g.Id.Value, _ => new HashSet<(long Day, CellCoord At)>());
             int work = 0;
-            for (int h = 0; h < 5 * 24; h++)
+            for (int step = 0; step < 5 * 24 * (fine ? 12 : 1); step++)
             {
-                Hours(clock, world, 1, fine);
+                if (fine) clock.Run(world, 1, 300_000);
+                else clock.Run(world, 1);
                 long now = world.CurrentDate.TotalHours;
                 foreach (var g in guards.Where(g => g.IsAlive))
                 {
@@ -112,7 +113,7 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
 
         var (on, off) = (Week(new PatrolRules()), Week(null));
         output.WriteLine($"lugares por turno: {on.Places:F1} com ronda, {off.Places:F1} sem; horas no outro ofício: {on.Work} e {off.Work}");
-        Assert.True(on.Places >= 3 && on.Places > off.Places, $"lugares por turno {on.Places} e {off.Places}");
+        Assert.True(on.Places >= 4 && on.Places > off.Places, $"lugares por turno {on.Places} e {off.Places}");
         Assert.True(on.Work < off.Work, $"horas no outro ofício {on.Work} e {off.Work}");
     }
 
