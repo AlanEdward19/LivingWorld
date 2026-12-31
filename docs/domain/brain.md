@@ -6,7 +6,7 @@
 > Os números, a origem e a faixa a testar: [neural-brain-numbers.md](neural-brain-numbers.md).
 
 ## A rede
-- **Entrada**: os 22 `UtilityTerm` (fome, sede, despensa, luto, medo, memória de fome...).
+- **Entrada**: os 33 `UtilityTerm` (fome, sede, despensa, luto, medo, memória de fome...).
 - **Camada do meio**: 8 `UtilityGroup`: Base, Comfort, Personality, Context, Affect, Pressure, Foresight, Continuity.
 - **Saída**: as 10 `ActionType`; vence a maior nota.
 - **Sinapse**: grupo da ação × `1 + g/1000`, `g` inteiro (milésimos) por NPC em `Npc.Brain` (`BrainState.Gains`, 80
@@ -31,6 +31,18 @@
   temperamento e hábito. Com fome ou sede < 50 segue a rotina; não troca conversar por ficar à toa (o passeio à toa levava
   para longe da água). Não guarda essa escolha para aprender (`LeisureLearns`: custo e bytes).
 
+## O plano do dia (#1428, `PsycheRules.KeepsDayPlan`; ausente = desligado, o save antigo segue como era)
+A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e só o larga com motivo:
+- **Falta de gente, sozinha, espera** o fim do turno ou da noite; fome, sede e sono não esperam. Antes, com o convívio no
+  zero, trabalhar vencia conversar e dormir a cada hora (58 h seguidas no posto).
+- **Trabalhar fora do turno** cede ao sono e à falta de gente; com fome ou sede fica (é de onde sai o pão).
+- **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
+  (`OpenHouseDecision`) lê essa mesma falta.
+- **Em casa, sem ninguém ao alcance, não "conversa"**: fica à toa, e volta à conversa quando alguém chega.
+
+## Mais neurônios? (medido no #1428)
+Não. Com 4, 8 (hoje) e 33 grupos (um por termo) a vida sai igual; ver [os números](neural-brain-numbers.md#tamanho-da-rede-1428).
+
 ## Exemplo concreto
 Lavrador de 30 anos, despensa com 1 dia, 2 dias de comida em moedas. Compra 3 dias: despensa +40, moeda −20, a ida custou
 5 de necessidades: recompensa +15 contra uma expectativa de +5. Os grupos que o levaram a comprar (pressão da memória de
@@ -46,6 +58,8 @@ estado por parcela. API: `GET /npcs/{id}/brain`. Cliente: linha do painel Céreb
 - Vila com e sem: `LW_BRAIN_OUT=f LW_BRAIN_SEEDS=n LW_BRAIN_YEARS=a [LW_BRAIN_VARIANT=v] ... --filter BrainExperimentHarness`
   (variedade de dias, bytes, e `brainBytesShare`: bytes do cérebro no mesmo mundo).
 - Aflição: `demography-report` com `LW_BRAIN=0` (sem) e sem a variável (com); variantes em `BrainRules.Variant`.
+- Escolhas estranhas hora a hora (varar a noite no posto, conversar sozinho, vaivém, 8 h parado) e o quanto as pessoas se
+  distinguem: `LW_THOUGHT_OUT=f [LW_THOUGHT_PERIODS|SEEDS|DAYS|WARMUP|BRAIN|PLAN|FOLLOW=…] ... --filter ThoughtReport`.
 - Motor: `MeasureHarness` com `LW_MEASURE_BRAIN=off|1|<variante>`.
 
 ## Histórico

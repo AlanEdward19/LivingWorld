@@ -125,6 +125,20 @@ public class DayPlan1428Tests
         Assert.Null(BehaviorDecisionSystem.CompanyDestinationOf(before, Person(before, social: social)));
     }
 
+    /// <summary>Quem já sai atrás de gente conta como freguês de quem pensa em abrir a casa (#186): o motivo de sair e o de abrir são o mesmo.</summary>
+    [Theory]
+    [InlineData(true, 40, true)]
+    [InlineData(true, 80, false)]
+    [InlineData(false, 40, false)]
+    public void An_open_house_counts_who_goes_out_for_company(bool plan, int social, bool counts)
+    {
+        var world = World(plan);
+        var npc = Person(world, social: social);
+        npc.CreditWallet(new Money(100_000));
+        var company = LivingWorld.Simulation.Cities.Houses.OpenHouseDecision.Read(world, new LivingWorld.Domain.Cities.OpenHouseRules(), world.ActiveCities().First(), 1, 1_000_000).Company;
+        Assert.Equal(counts, company.Exists(w => w.Npc.Id == npc.Id));
+    }
+
     /// <summary>Pelo tick inteiro: a falta de gente não tira da cama.</summary>
     [Fact]
     public void Lonely_people_sleep_at_night()
