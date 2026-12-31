@@ -196,7 +196,9 @@ func labels(font: Font, font_size: int) -> Array:
 		if said.has(text): # #1453: a mesma frase duas vezes não diz mais que uma; o losango do outro continua lá
 			continue
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var left := clampf(x + 5.0, 4.0, maxf(size.x - width - 4.0, 4.0))
+		var left := x + 5.0
+		if left + width > size.x - 4.0: # não cabe à direita do traço: vai para a esquerda dele, nunca por cima
+			left = maxf(x - width - 7.0, 4.0)
 		for row in LABEL_ROWS:
 			if taken[row].all(func(span): return left > span.y + 10.0 or left + width < span.x - 10.0):
 				taken[row].append(Vector2(left, left + width))
@@ -220,9 +222,13 @@ func _draw() -> void:
 		if x >= SIDE - 1.0 and x <= right + 1.0 and x - last >= 3.0:
 			draw_line(Vector2(x, LINE_Y - 4.0), Vector2(x, LINE_Y + 4.0), Color("a9c4e6", 0.7), 1.0)
 			last = x
+	var cursor := x_of(at_ms()) if selected >= 0 else -1.0
+	var from := 14.0 # o traço da escolha começa abaixo dos nomes que cruzaria
 	for entry in labels(font, FONT):
 		var hot: bool = entry.fact == hover
 		var top: float = 22.0 + entry.row * 19.0
+		if cursor > entry.left - 3.0 and cursor < entry.left + font.get_string_size(entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x + 3.0:
+			from = maxf(from, top + 6.0)
 		draw_line(Vector2(entry.x, top + 3.0), Vector2(entry.x, FACT_Y - 6.0), Color(1, 1, 1, 0.16), 1.0)
 		draw_string(font, Vector2(entry.left, top), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color.WHITE if hot else Color(1, 1, 1, 0.78))
 	for entry in facts:
@@ -239,7 +245,7 @@ func _draw() -> void:
 		draw_circle(Vector2(now_x, LINE_Y), 6.0, Color("9fe0a8"))
 	if selected >= 0:
 		var x := x_of(at_ms())
-		draw_line(Vector2(x, 14.0), Vector2(x, LINE_Y + 10.0), Color(Kit.GOLD, 0.9), 2.0, true)
+		draw_line(Vector2(x, from), Vector2(x, LINE_Y + 10.0), Color(Kit.GOLD, 0.9), 2.0, true)
 		_diamond(Vector2(x, LINE_Y), 8.0, Kit.GOLD)
 
 

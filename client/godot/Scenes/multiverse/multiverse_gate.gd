@@ -300,6 +300,8 @@ func _let_down(why: String) -> void:
 	stage = null
 	if old != null:
 		old.queue_free()
+	if not is_instance_valid(_line_shown):
+		app.toasts.held = false
 	if why != "":
 		_say(why)
 	if passage == null:
@@ -357,6 +359,7 @@ func _portal_on_screen() -> Vector2:
 
 ## #1453: sai deste mundo: com o corpo à vista, ele corre para trás (ou para a frente) em volta dele antes de se desfazer. Só assistindo, desfaz-se já.
 func _leave_world(way: float, trip: Dictionary) -> void:
+	_still = true
 	var hud = app.player_hud
 	var info: Dictionary = app.store.npcs.get(hud.npc_id, {}) if hud.is_active else {}
 	var actor = app.player_actor() if hud.is_active else null
@@ -413,6 +416,7 @@ func land(speed := 0) -> void:
 	watch_date()
 	if not app.player_hud.is_active or stage != null:
 		return
+	app.toasts.held = true
 	stage = CrossingStage.new()
 	stage.setup(app, data, app.player_hud.player_id)
 	app.add_child(stage)
@@ -427,9 +431,12 @@ var _line_shown: Node
 func greet(arrival: Dictionary) -> void:
 	var line: Dictionary = arrival.get("line", {})
 	if line.is_empty() or not app.player_hud.is_active:
+		app.toasts.held = false
 		app.toasts.push(String(arrival.text))
 		return
+	app.toasts.held = true
 	_line_shown = ArrivalLine.new(line.title, line.change, line.back)
+	_line_shown.tree_exited.connect(func(): if is_instance_valid(app) and app.toasts != null: app.toasts.held = false)
 	app.add_child(_line_shown)
 
 
@@ -653,6 +660,26 @@ static func _why(end: Dictionary) -> String:
 	return "A viagem não aconteceu. Você ficou onde estava."
 
 
+var _still := false ## o mundo daqui parou de receber o que o motor conta: está a desfazer-se
+var _kept: Array = []
+
+
+## #1453: o que o motor conta enquanto este mundo se desfaz fica guardado: desenhar centenas de pessoas de uma vez prendia a cena por mais de meio segundo,
+## e se a viagem acontece nada disso será visto. Verdadeiro = ficou aqui.
+func keeps(envelope: Dictionary) -> bool:
+	if _still:
+		_kept.append(envelope)
+	return _still
+
+
+## A viagem não aconteceu: o que ficou guardado entra pela ordem, um por quadro.
+func _catch_up() -> void:
+	while not _kept.is_empty():
+		app.store.apply_delta(_kept.pop_front())
+		await get_tree().process_frame
+	_still = false
+
+
 ## Não foi: o mundo de antes se refaz, com o motivo.
 func _stay(why: String) -> void:
 	_say(why)
@@ -660,6 +687,7 @@ func _stay(why: String) -> void:
 		rewind.restore()
 		rewind.queue_free()
 		rewind = null
+	_catch_up()
 	app._ui.visible = true
 	var old := passage
 	passage = null

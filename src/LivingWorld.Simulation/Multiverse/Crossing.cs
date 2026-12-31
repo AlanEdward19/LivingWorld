@@ -169,6 +169,7 @@ public static partial class Crossing
         bool outdoors = PowerMobility.LeftOutdoors(world, own, state.Absent.Any(a => a.Home == own.Id && a.InAddedRoom));
         world.ReplaceAwayNpc(body);
         if (outdoors) PowerMobility.ToTheStreet(world, ctx, body);
+        if (capsule.Passage is not null) PassageGround.MakeRoom(world, ctx, body);
         Remember(world, capsule, body, samePerson, MemoriesOf(world, body.Id).Select(m => (m.FromSeed, m.FromId)).ToHashSet());
         Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);

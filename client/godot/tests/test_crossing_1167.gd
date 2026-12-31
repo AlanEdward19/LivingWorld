@@ -841,6 +841,55 @@ func test_a_trip_that_failed_puts_the_world_back() -> void:
 	app.queue_free()
 
 
+## #1453: o que o motor conta enquanto o mundo se desfaz não é desenhado (prendia a cena); se a viagem não acontece, nada se perdeu.
+func test_the_world_that_comes_down_stops_changing_until_the_trip_fails() -> void:
+	var app = await _play(_transport())
+	var delta := func(id: int) -> Dictionary: return {"payload": {"npcUpserts": [{"id": {"value": id}, "location": {"x": 3, "y": 4}, "currentAction": 0}]}}
+	app._on_delta(delta.call(9001))
+	check(app.store.npcs.has(9001), "antes de partir, o mundo muda")
+	app.multiverse._cover_up()
+	app.multiverse.passage.skip()
+	await app.multiverse._leave_world(-1.0, {"asPlayer": true})
+	app._on_delta(delta.call(9002))
+	app._on_delta(delta.call(9003))
+	check(not app.store.npcs.has(9002), "a desfazer-se, não")
+	app.multiverse._stay("Não deu.")
+	check(await wait_until(func(): return app.store.npcs.has(9002) and app.store.npcs.has(9003)), "ficou: o que esperava entrou")
+	app._on_delta(delta.call(9004))
+	check(await wait_until(func(): return app.store.npcs.has(9004)), "e o mundo volta a mudar")
+	app.queue_free()
+
+
+## #1453: aviso nenhum divide a tela com a frase da chegada; ele espera sem gastar o tempo dele.
+func test_ordinary_notices_wait_for_the_arrival_to_be_read() -> void:
+	var app = await _play(_transport())
+	app.multiverse.greet({"text": "", "line": {"title": "Ano 1", "change": "", "back": ""}})
+	app.toasts.push("Agora o tempo corre.")
+	for i in 3:
+		app.toasts._process(20.0)
+	check(app.toasts.held and app.toasts.modulate.a == 0.0, "enquanto se lê a chegada, nada por trás")
+	app.multiverse._line_shown.free()
+	check(not app.toasts.held and app.toasts.modulate.a == 1.0, "acabou: os avisos voltam")
+	check(app.toasts.visible_texts().any(func(text): return "Agora o tempo corre." in text), "e o que esperava ainda está lá")
+	app.queue_free()
+
+
+## #1453: na ponta da régua o nome do fato vai para o outro lado do traço, nunca por cima dele.
+func test_a_fact_name_never_crosses_its_own_mark() -> void:
+	var ruler := preload("res://Scenes/multiverse/timeline_ruler.gd").new()
+	ruler.size = Vector2(700, 172)
+	tree.root.add_child(ruler)
+	var facts := [100, 250, 399].map(func(day): return {"id": day, "atMs": day * DAY, "kind": "Arrival", "participants": [day], "names": ["Dunina Barsil %d" % day], "significance": 0.5, "label": "", "inherited": false})
+	ruler.show_line([50 * DAY, 200 * DAY, 398 * DAY], facts, [], 400 * DAY, CAL)
+	var font := ruler.get_theme_default_font()
+	var names: Array = ruler.labels(font, ruler.FONT)
+	check(names.size() > 0, "há nomes na régua")
+	for entry in names:
+		var right: float = entry.left + font.get_string_size(entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, ruler.FONT).x
+		check(entry.left > entry.x or right < entry.x, "%s: %s a %s sobre %s" % [entry.text, entry.left, right, entry.x])
+	ruler.queue_free()
+
+
 ## #1453: enquanto o mundo antigo sai aos poucos, o que ainda se solta sozinho nele não quebra o desmonte.
 func test_the_old_world_comes_down_even_if_parts_of_it_leave_first() -> void:
 	var old := Node3D.new()

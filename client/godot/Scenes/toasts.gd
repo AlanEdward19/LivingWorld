@@ -14,6 +14,10 @@ var max_height := 0.0 ## #543: px da pilha: passando disso sai o aviso mais velh
 var history: Array[String] = []
 var _items: Array = [] ## [{label: Label, born: float}]
 var _clock := 0.0
+var held := false: ## #1453: a cena não divide a tela com aviso: ele espera, sem gastar o tempo dele, e aparece depois
+	set(value):
+		held = value
+		modulate.a = 0.0 if held else 1.0
 
 
 func _init() -> void:
@@ -124,6 +128,8 @@ func visible_texts() -> Array:
 
 
 func _process(delta: float) -> void:
+	if held:
+		return
 	_clock += delta
 	for item in _items.duplicate():
 		var age: float = _clock - item.born

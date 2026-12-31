@@ -103,7 +103,15 @@ internal static class PassageGround
             int Off() => (8 + (int)(rng.NextDouble() * 8)) * (rng.NextDouble() < 0.5 ? -1 : 1);
             aim = new CellCoord(aim.X + Off(), aim.Y + Off());
         }
-        return ArrivalSpot.Near(world, body, aim) ?? usual;
+        return ArrivalSpot.Roomy(world, body, aim) ?? ArrivalSpot.Near(world, body, aim) ?? usual;
+    }
+
+    /// <summary>#1453: quem volta para casa pela passagem volta aonde estava; se na rua alguém parou ali enquanto isso, surge ao lado, com folga.</summary>
+    internal static void MakeRoom(WorldState world, TickContext ctx, Npc body)
+    {
+        var at = PlayerGround.PoseOf(world, body);
+        if (body.Interior is not null || PlayerGround.BuildingIdAt(world, at) is not null) return;
+        if (ArrivalSpot.Roomy(world, body, at) is { } free && free != at) body.MoveTo(free, ctx.CurrentTick);
     }
 
     /// <summary>Do outro lado: a marca e o que veio junto. O que aqui não existe ficou para trás (<paramref name="lost"/>).</summary>
