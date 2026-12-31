@@ -53,7 +53,7 @@ static func _mix(at: float, key: String, slot := -1) -> Color:
 
 
 ## `zoom` leva a medida da cidade à tela; `focus` é o ponto dela no meio da tela.
-func paint(on: Control, at: float, size: Vector2, focus: Vector2, zoom: float, show: float) -> void:
+func paint(on: Control, at: float, size: Vector2, focus: Vector2, zoom: float, show: float, crowd := 1.0) -> void:
 	var sky := [_mix(at, "sky", 0), _mix(at, "sky", 1)]
 	Pen.fade(on, Pen.box(0, 0, size.x, size.y), sky, 0.0, size.y * 0.75, show)
 	var half := size.x * 0.5 / zoom + 160.0
@@ -77,7 +77,7 @@ func paint(on: Control, at: float, size: Vector2, focus: Vector2, zoom: float, s
 		var w := _walkers[i]
 		var x := wrapf(w.x + w.y * at, -1000.0, 1000.0)
 		if absf(x) > 100.0 and absf(x - focus.x) < half:
-			walker(on, Vector2(x, GROUND + 34.0 * w.z), 46.0 * w.z, at * 7.0 + w.x, signf(w.y), Color(SHIRTS[i % SHIRTS.size()], show))
+			walker(on, Vector2(x, GROUND + 34.0 * w.z), 46.0 * w.z, at * 7.0 + w.x, signf(w.y), Color(SHIRTS[i % SHIRTS.size()], show * crowd))
 
 
 ## O sol que desce, a lua que sobe e, no futuro, outro mundo no céu.
@@ -155,8 +155,8 @@ func _powers(on: Control, at: float, show: float) -> void:
 		on.draw_line(head, head - Vector2.from_angle(way) * 34.0, Color(Pen.SHADE, flight), 11.0)
 		on.draw_circle(head + Vector2.from_angle(way) * 8.0, 8.0, Color(Pen.SHADE, flight))
 	var gate := standing(3, at) * show
-	if gate > 0.0:
-		var open := smoothstep(FIRST + STEP * 3.0 + 0.2, FIRST + STEP * 3.0 + 1.2, at)
+	var open := smoothstep(FIRST + STEP * 3.0 + 0.2, FIRST + STEP * 3.0 + 1.2, at)
+	if gate > 0.0 and open > 0.03: # antes disso seria só um risco
 		Pen.fade(on, Pen.arch(400, 40.0, 190.0 * open + 1.0, 300.0), Pen.CORAL, -260, 40, gate * 0.9)
 		Pen.fade(on, Pen.arch(400, 40.0, 160.0 * open + 1.0, 278.0), Pen.TEAL, -238, 40, gate)
 		on.draw_circle(Vector2(400, -120), 30.0 * open, Color(Color("fffbe9"), gate))

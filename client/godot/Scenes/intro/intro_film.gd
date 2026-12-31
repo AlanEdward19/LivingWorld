@@ -14,7 +14,8 @@ const DOOR := 14.6 ## a porta toma a tela: daqui em diante é a logo
 const LOGO_SECONDS := 2.2 ## do recuo até a logo parada
 const LENGTH := 18.6 ## o fim, com a logo já lida
 const DOOR_SCALE := 0.30 ## a casa na cidade, em relação à logo (1024 de lado)
-const CLOSE := 4.6 ## o tamanho da logo quando só a porta e a parede em volta cabem na tela
+const CLOSE := 4.6 ## o tamanho da logo quando só a porta e a parede em volta cabem na tela (numa tela larga, `_close`)
+const WALL := 424.0 ## a largura da parede em volta da porta, na logo
 const REST := 0.40 ## o tamanho da logo parada
 const CAPTIONS := [[1.0, 4.4, "Qualquer universo."], [5.3, 8.2, "Qualquer época."], [8.5, 11.3, "Qualquer poder."], [11.7, 13.3, "Qualquer vida."]]
 
@@ -59,6 +60,11 @@ static func ease_in_out(from: float, to: float, value: float) -> float:
 
 func _unit() -> float:
 	return size.y / 900.0
+
+
+## A parede cobre a tela inteira na troca da cidade pela logo, mesmo numa tela muito larga.
+func _close() -> float:
+	return maxf(CLOSE, size.x / _unit() / WALL * 1.02)
 
 
 ## Cresce sempre na mesma proporção, para o mergulho parecer um só: de um ponto até tomar a tela.
@@ -111,16 +117,15 @@ func _space(unit: float) -> void:
 func _town(unit: float) -> void:
 	var dive := ease_in_out(DIVE, DOOR, at)
 	var slow := inverse_lerp(CITY_START, DOOR, at)
-	var zoom := lerpf(0.86, 1.18, slow) * pow(CLOSE / DOOR_SCALE / 1.18, dive)
+	var zoom := lerpf(0.86, 1.18, slow) * pow(_close() / DOOR_SCALE / 1.18, dive)
 	var door := Vector2(0, Skyline.GROUND - 158.0 * DOOR_SCALE)
 	var from := Vector2(0, -10.0)
 	var focus := door + (from - door) * (1.0 - dive) * minf(1.0, 1.18 / zoom)
 	var show := ease_in_out(CITY_START, SPACE_END, at)
-	_city.paint(self, at, size, focus, zoom * unit, show)
+	_city.paint(self, at, size, focus, zoom * unit, show, 1.0 - ease_in_out(DIVE, DIVE + 1.0, at))
 	draw_set_transform_matrix(_door_place(focus, zoom * unit))
 	Pen.home(self, show)
 	Pen.person(self, 1.0, show, at)
-	_child(show)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -131,23 +136,10 @@ func _door_place(focus: Vector2, zoom: float) -> Transform2D:
 	return Transform2D(Vector2(scale_of, 0), Vector2(0, scale_of), origin)
 
 
-## Uma criança atravessa a porta correndo quando a câmera chega.
-func _child(show: float) -> void:
-	var run := inverse_lerp(12.9, 14.3, at)
-	if run <= 0.0 or run >= 1.0:
-		return
-	var x := lerpf(380.0, 640.0, run)
-	if x < 440.0 or x > 584.0: # atrás da parede
-		return
-	var hop := absf(sin(run * 16.0)) * 7.0
-	draw_circle(Vector2(x, 726.0 - hop), 20.0, Color("e8506b") * Color(1, 1, 1, show))
-	draw_colored_polygon(Pen.arch(x, 808.0 - hop, 44.0, 60.0), Color("e8506b") * Color(1, 1, 1, show))
-
-
 ## O recuo: a porta encolhe e as outras aparecem em volta, até a logo parada com o nome.
 func _logo(unit: float) -> void:
 	var pull := ease(clampf((at - DOOR) / LOGO_SECONDS, 0.0, 1.0), -2.2)
-	var big := CLOSE * pow(REST / CLOSE, pull) * unit
+	var big := _close() * pow(REST / _close(), pull) * unit
 	var door := size * 0.5 + Vector2(0, lerpf(0.0, -48.0, pull)) * unit
 	draw_set_transform(door - Vector2(512, 650) * big, 0.0, Vector2.ONE * big)
 	Pen.symbol(self, at)

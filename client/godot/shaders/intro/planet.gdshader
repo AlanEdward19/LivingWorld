@@ -27,7 +27,7 @@ void fragment() {
 	float r = length(q);
 	vec3 sun = normalize(vec3(-0.62, -0.5, 0.6));
 	float lit_side = dot(normalize(vec3(q, 0.35)), sun);
-	float halo = exp(-max(r - 1.0, 0.0) * 14.0) * smoothstep(1.25, 1.1, r) * smoothstep(-0.5, 0.7, lit_side);
+	float halo = exp(-max(r - 1.0, 0.0) * 14.0) * (1.0 - smoothstep(1.1, 1.25, r)) * smoothstep(-0.5, 0.7, lit_side);
 	vec4 color = vec4(vec3(0.45, 0.82, 0.95), halo * 0.75);
 	if (r < 1.0) {
 		vec3 n = vec3(q, sqrt(1.0 - r * r));
@@ -45,7 +45,7 @@ void fragment() {
 		vec3 night = vec3(0.07, 0.065, 0.19) + vec3(1.0, 0.78, 0.4) * towns * (1.0 - cloud);
 		vec3 body = mix(night, surface * (0.45 + 0.65 * max(dot(n, sun), 0.0)), day);
 		body += vec3(0.35, 0.75, 0.95) * pow(1.0 - n.z, 3.0) * (0.15 + day * 0.7);
-		float edge = smoothstep(1.0, 1.0 - fwidth(r) * 1.5, r);
+		float edge = 1.0 - smoothstep(1.0 - fwidth(r) * 1.5, 1.0, r);
 		color = mix(color, vec4(body, 1.0), edge);
 	}
 	COLOR = vec4(color.rgb, color.a * show);

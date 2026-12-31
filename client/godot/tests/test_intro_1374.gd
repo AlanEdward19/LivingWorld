@@ -6,6 +6,7 @@ const Intro := preload("res://Scenes/intro/intro.gd")
 const Film := preload("res://Scenes/intro/intro_film.gd")
 const Skyline := preload("res://Scenes/intro/intro_skyline.gd")
 const Pen := preload("res://Scenes/intro/intro_pen.gd")
+const PadMenus := preload("res://Scenes/pad_menus.gd")
 const PATH := "user://test_intro_1374.cfg"
 
 
@@ -45,28 +46,52 @@ func test_any_key_click_or_pad_button_skips_and_nothing_reaches_the_menu() -> vo
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
+	click.position = Vector2(60, 30)
+	click.global_position = click.position
 	var pad := InputEventJoypadButton.new()
-	pad.button_index = JOY_BUTTON_B
+	pad.button_index = JOY_BUTTON_A
 	pad.pressed = true
-	for event: InputEvent in [_key(), click, pad]:
+	var enter := _key()
+	enter.keycode = KEY_ENTER
+	PadMenus.set_on(true)
+	for event: InputEvent in [enter, click, pad]:
 		var pressed: Array = [0]
+		var chosen: Array = [0]
 		var button := Button.new()
+		button.size = Vector2(200, 80)
+		button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+		button.pressed.connect(func(): chosen[0] += 1)
 		tree.root.add_child(button)
+		button.grab_focus()
+		tree.root.push_input(event, true)
+		eq(chosen[0], 1, "sem a introdução, %s escolhe o botão" % event.get_class())
+		_release(event)
 		var intro = _open()
 		intro.finished.connect(func(): pressed[0] += 1)
-		tree.root.push_input(event)
+		tree.root.push_input(event, true)
+		_release(event)
+		tree.root.push_input(event, true) # quem aperta duas vezes, com a introdução ainda sumindo
+		_release(event)
+		eq(chosen[0], 1, "com ela, nem o aperto que pula nem o segundo chegam ao menu")
 		check(intro.leaving, "%s encerra na hora" % event.get_class())
 		eq(intro.film.at < 0.5 or intro.short, true, "sem esperar o filme")
 		check(await wait_until(func() -> bool: return pressed[0] == 1), "e some sozinha")
 		await tree.process_frame
 		eq(is_instance_valid(intro), false, "sem sobrar nada")
 		button.free()
+	PadMenus.set_on(false)
+
+
+func _release(event: InputEvent) -> void:
+	var up := event.duplicate()
+	up.pressed = false
+	tree.root.push_input(up, true)
 
 
 func test_moving_the_mouse_or_releasing_a_key_does_not_skip() -> void:
 	var intro = _open()
 	for event: InputEvent in [InputEventMouseMotion.new(), _key(false), _key(true, true)]:
-		tree.root.push_input(event)
+		tree.root.push_input(event, true)
 	eq(intro.leaving, false, "só um aperto novo pula: nem o mouse, nem soltar, nem a tecla presa")
 	intro.free()
 
@@ -94,11 +119,15 @@ func test_the_intro_has_its_own_music() -> void:
 ## A troca da cidade pela logo não se vê: a porta está no mesmo lugar e do mesmo tamanho dos dois lados.
 func test_the_door_of_the_house_is_the_door_of_the_logo() -> void:
 	var film := Film.new()
+	film.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	film.size = Vector2(1600, 900)
 	var door := Vector2(0, Skyline.GROUND - 158.0 * Film.DOOR_SCALE)
 	var place := film._door_place(door, Film.CLOSE / Film.DOOR_SCALE)
 	check(place.origin.distance_to(film.size * 0.5 - Vector2(512, 650) * Film.CLOSE) < 0.5, "mesmo lugar: %s" % place.origin)
 	check(absf(place.get_scale().x - Film.CLOSE) < 0.001, "mesmo tamanho")
+	for wide: float in [1200.0, 1600.0, 2100.0, 3200.0]:
+		film.size = Vector2(wide, 900)
+		check(film._close() * Film.WALL >= wide, "a parede cobre a tela de %d na troca" % wide)
 	film.free()
 	var svg := FileAccess.get_file_as_string("res://icon/icon.svg")
 	for pair: Array in [Pen.VIOLET, Pen.TEAL, Pen.CORAL, Pen.LIGHT, [Pen.SHADE]]:

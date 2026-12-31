@@ -75,12 +75,10 @@ func _music() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if leaving:
-		return
 	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) \
 			or (event is InputEventJoypadButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
 	if pressed:
-		get_viewport().set_input_as_handled() # o aperto que pula não escolhe nada no menu
+		get_viewport().set_input_as_handled() # nem o aperto que pula nem o segundo, no sumiço, escolhem algo no menu
 		leave()
 
 
@@ -92,7 +90,6 @@ func leave() -> void:
 	var memory := ConfigFile.new()
 	memory.set_value("intro", "seen", true)
 	memory.save(memory_path)
-	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tween := create_tween().set_parallel()
 	tween.tween_property(film, "modulate:a", 0.0, OUT)
 	tween.tween_property(_player, "volume_db", -50.0, OUT * 2.0)
@@ -103,3 +100,4 @@ func _exit_tree() -> void:
 	get_viewport().msaa_2d = _old_msaa
 	if _player.stream == null: # a leitura pedida precisa ser recolhida antes de o jogo fechar
 		ResourceLoader.load_threaded_get(TRACK)
+	_player.stop() # fechar com a música tocando deixava a faixa presa
