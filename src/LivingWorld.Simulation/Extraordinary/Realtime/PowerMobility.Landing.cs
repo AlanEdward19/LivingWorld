@@ -3,6 +3,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -12,15 +13,6 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 public static partial class PowerMobility
 {
     private const double FallAcrossMps = 15; // o mais rápido que uma queda leva o corpo para o lado
-
-    /// <summary>#1448: preso num vão de onde não se sai a pé (na rua, no chão), o ponto livre mais perto; nulo se dali se sai.</summary>
-    internal static CellCoord? WayOut(WorldState world, Npc npc)
-    {
-        if (PlayerGround.InsideBuilding(world, npc) is not null || PlayerGround.FloorOf(npc) != 0 || Aloft(world, npc)) return null;
-        var here = PlayerGround.PoseOf(world, npc);
-        var ground = new LandingGround(world, here);
-        return ground.Closed(here) && ground.Safe(ground.Spot) ? ground.Spot : null;
-    }
 
     /// <summary>O chão em volta de <paramref name="from"/>, para um pouso. Guarda o que já conferiu: um vão fechado se percorre uma vez só.</summary>
     private sealed class LandingGround(WorldState world, CellCoord from)
@@ -103,6 +95,33 @@ public static partial class PowerMobility
             return null;
         }
     }
+
+    /// <summary>#1063: a célula é um vão fechado entre paredes, de onde não se sai a pé?</summary>
+    internal static bool ClosedIn(WorldState world, CellCoord cell) => new LandingGround(world, cell).Closed(cell);
+
+    /// <summary>#1063: quem perdeu um poder de pé num vão fechado e não tem outro que o tire dali sai por uma das casas em volta, até o chão seguro mais perto. Conferido só na perda.</summary>
+    internal static void LetOut(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!npc.IsAlive || npc.Interior is not null || npc.CarriedBy is not null || world.IsHeld(npc.Id) || AirOf(world, npc) is not null || CanLeaveWalls(world, npc)) return;
+        var here = PlayerGround.PoseOf(world, npc);
+        if (BuildingGroundIndex.Covering(world, here) is not null) return;
+        var ground = new LandingGround(world, here);
+        if (ground.Closed(here) && ground.Spot != here) Place(world, ctx, npc, ground.Spot, null);
+    }
+
+    /// <summary>Tem um poder que passa por cima ou através da parede?</summary>
+    private static bool CanLeaveWalls(WorldState world, Npc npc)
+    {
+        if (world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return false;
+        foreach (var power in PowerEffects.Powers(world, carrier))
+            foreach (string effect in power.Effects)
+                if (LeavesWalls(effect)) return true;
+        return false;
+    }
+
+    /// <summary>O efeito leva a pessoa para o outro lado de uma parede: por dentro dela ou por cima.</summary>
+    internal static bool LeavesWalls(string effect) => TeleportMechanic.Range.TryParse(effect, out _) || AscendMechanic.Ascend.TryParse(effect, out _)
+        || LeapMechanic.Leap.TryParse(effect, out _) || ClimbMechanic.Climb.TryParse(effect, out _);
 
     /// <summary>Cai de onde está até onde pode ser posto: em arco ou, sem arco que passe, já por cima do lugar.</summary>
     private static void Drop(WorldState world, TickContext ctx, Npc npc, PowerAir air, LandingGround ground)

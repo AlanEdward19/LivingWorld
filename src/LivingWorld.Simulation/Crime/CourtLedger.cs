@@ -46,6 +46,10 @@ public sealed class Custody
     /// <summary>Hoje ninguém teve com que alimentar o preso (a casa, os parentes nem a cidade): a corte o solta sob palavra.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Unfed { get; set; }
+
+    /// <summary>#1247: quantas vezes foi apanhado tentando fugir antes do julgamento: pesa na pena.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempts { get; set; }
 }
 
 /// <summary>Fiança no caixa da cidade: de quem, por quem foi paga e quanto. Volta a quem pagou no julgamento.</summary>

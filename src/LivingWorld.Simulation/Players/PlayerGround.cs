@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Players;
 /// posicionado fica na grade do mundo (a mesma das rotas, <c>StreetRoutes</c>), andar por andar (<c>BuildingLayoutCache</c>): parede
 /// não se atravessa, piso, porta e escada sim; entre fora e dentro só pela porta, vinda da soleira; nos andares de cima só dentro do
 /// prédio, e de um andar a outro só pela escada; quem está na célula (pela pose, no mesmo andar) ocupa a célula. Só lê.</summary>
-public static class PlayerGround
+public static partial class PlayerGround
 {
     /// <summary>O prédio cuja planta cobre a célula, com o material do andar ali e a porta e a soleira dele (coordenadas do mundo).</summary>
     public readonly record struct Spot(Building Building, BuildingMaterial Material, CellCoord Door, CellCoord Doorstep, CellCoord Origin, IReadOnlySet<WallEdge> Walls)
@@ -228,20 +228,29 @@ public static class PlayerGround
     }
 
     /// <summary>#1448: o que barra o corpo no rumo em que ele tenta andar agora, em palavras de quem joga; nulo se passa ou se está parado.</summary>
-    public static string? Barrier(WorldState world, Npc npc)
+    /// <param name="toward">O rumo que a pessoa pede quando o desenho já a segura e o corpo está parado; nulo, o rumo em que ele anda.</param>
+    public static string? Barrier(WorldState world, Npc npc, (int X, int Y)? toward = null)
     {
-        if (npc.Fine is not { } pose || pose.HeadingX == 0 && pose.HeadingY == 0 || Impacts.Down(world, npc) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return null;
+        if (npc.Fine is { } still && toward is { } wish) return Barred(world, npc, still with { HeadingX = wish.X, HeadingY = wish.Y }, PushedReach);
+        return npc.Fine is { } moving ? Barred(world, npc, moving, 0.3) : null;
+    }
+
+    private const double PushedReach = 0.45; // quem o desenho segura está a um ombro da cerca, mais longe que quem encosta na parede
+
+    private static string? Barred(WorldState world, Npc npc, FinePose pose, double reach)
+    {
+        if (pose.HeadingX == 0 && pose.HeadingY == 0 || Impacts.Down(world, npc) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return null;
         var from = new CellCoord(pose.CellX, pose.CellY);
         if (from != PoseOf(world, npc)) return null;
         string? said = null;
         foreach (var (hx, hy) in (ReadOnlySpan<(int, int)>)[(pose.HeadingX, pose.HeadingY), (pose.HeadingX, 0), (0, pose.HeadingY)]) // raspando ainda se anda: só barra quem não passa em eixo nenhum
         {
             if (hx == 0 && hy == 0) continue;
-            var to = new CellCoord((int)Math.Floor((pose.X + hx * 0.3) / FinePose.PerCell), (int)Math.Floor((pose.Y + hy * 0.3) / FinePose.PerCell));
+            var to = new CellCoord((int)Math.Floor((pose.X + hx * reach) / FinePose.PerCell), (int)Math.Floor((pose.Y + hy * reach) / FinePose.PerCell));
             if (to == from || Step(world, npc, from, to) is not { IsSuccess: false, Error: { } why }) return null;
             said ??= why;
         }
-        return said is null ? null : said.Contains("cerca do quintal") ? "Uma cerca: pule por cima ou saia pelo portão" : said.StartsWith("move: ") ? char.ToUpperInvariant(said[6]) + said[7..] : said;
+        return said is null ? null : said.Contains("cerca do quintal") ? PlayerJump.Clearable(world, npc) ? "Uma cerca: pule por cima ou saia pelo portão" : "Uma cerca, alta demais para este corpo agora: saia pelo portão" : said.StartsWith("move: ") ? char.ToUpperInvariant(said[6]) + said[7..] : said;
     }
 
     /// <summary>#248: a máscara de passos ao redor de <paramref name="center"/> (janela de lado 2·<paramref name="radius"/>+1, linha a linha a partir

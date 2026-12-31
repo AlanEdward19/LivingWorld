@@ -27,8 +27,9 @@ namespace LivingWorld.Simulation.Players;
 /// carregar energia (<see cref="PlayerCommandRecord.Verb"/>) e <see cref="Form"/> troca de forma (<see cref="PlayerCommandRecord.Interaction"/>; nula volta ao corpo).
 /// #1368: <see cref="GivePower"/> e <see cref="TakePower"/> são de quem conduz o mundo, não do corpo: a pessoa em <see cref="PlayerCommandRecord.NpcId"/>, a origem em
 /// <see cref="PlayerCommandRecord.Origin"/> e o que o mundo recebeu em <see cref="PlayerCommandRecord.Parcel"/>.
+/// #1466: <see cref="LetLive"/> é o jogador deixar o corpo viver sozinho, no mundo, enquanto o tempo avança.
 /// #220: <see cref="Grow"/> é a criança pequena crescer com o tempo acelerado até <see cref="PlayerCommandRecord.UntilMs"/>.
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form, GivePower, TakePower }
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form, GivePower, TakePower, LetLive }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -46,7 +47,8 @@ public sealed record PlayerCommandRecord(
     Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
     CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null, int? Pace = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Push = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -283,10 +285,12 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para): o motor anda o corpo pelo rumo anterior até agora.</summary>
-    public Result<Unit> Walk(WorldState world, string playerId, int dx, int dy, bool run = false, int seq = 0, int? pace = null)
+    public Result<Unit> Walk(WorldState world, string playerId, int dx, int dy, bool run = false, int seq = 0, int? pace = null, bool push = false)
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
+        var asked = (X: dx, Y: dy);
+        if (push) (dx, dy, run) = (0, 0, false); // #1448: quer ir para lá, e o desenho já o segura: o corpo fica
         if (AwayRefusal(world, npc, dx != 0 || dy != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         if (PlayerCustody.WalkRefusal(world, npc, dx, dy) is { } held) return Result<Unit>.Fail(held); // #165: na beira da cela, com o motivo e o prazo
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
@@ -294,10 +298,11 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq, pace);
+        if (push && result.IsSuccess) PlayerWalk.Push(world, Context(world), npc, asked.X, asked.Y);
         if (result.IsSuccess && (dx != 0 || dy != 0)) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
-            Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: dx, Dy: dy, Run: run ? true : null, Seq: seq > 0 ? seq : null, Pace: run ? pace : null));
+            Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: asked.X, Dy: asked.Y, Run: run ? true : null, Seq: seq > 0 ? seq : null, Pace: run ? pace : null, Push: push ? true : null));
         return result;
     }
 
@@ -336,6 +341,15 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         var result = PlayerCommands.ReleaseDead(world, Context(world), playerId);
         if (result.IsSuccess) Record(world, playerId, PlayerCommandKind.Release, result.Value!.Id.Value);
+        return result;
+    }
+
+    /// <summary>#1466: o jogador larga o corpo e ele segue no mundo como qualquer morador (<see cref="PlayerCommands.LetLive"/>).</summary>
+    public Result<Npc> LetLive(WorldState world, string playerId)
+    {
+        EndSkipOnCommand(world, playerId);
+        var result = PlayerCommands.LetLive(world, Context(world), playerId);
+        if (result.IsSuccess) Record(world, playerId, PlayerCommandKind.LetLive, result.Value!.Id.Value);
         return result;
     }
 
@@ -476,7 +490,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Sleep => service.Sleep(world, record.PlayerId, record.UntilMs).IsSuccess,
                 PlayerCommandKind.Accelerate => service.Accelerate(world, record.PlayerId, record.UntilMs).IsSuccess,
                 PlayerCommandKind.Wake => service.EndSkip(world, record.Reason ?? "").IsSuccess,
-                PlayerCommandKind.Walk => service.Walk(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0, record.Run == true, record.Seq ?? 0, record.Pace).IsSuccess,
+                PlayerCommandKind.Walk => service.Walk(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0, record.Run == true, record.Seq ?? 0, record.Pace, record.Push == true).IsSuccess,
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
@@ -486,6 +500,7 @@ public static class PlayerReplay
                 PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel).IsSuccess, // #1368
                 PlayerCommandKind.TakePower => service.TakePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
+                PlayerCommandKind.LetLive => service.LetLive(world, record.PlayerId).IsSuccess, // #1466
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,

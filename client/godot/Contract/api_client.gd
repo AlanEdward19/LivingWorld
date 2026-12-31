@@ -52,6 +52,29 @@ func observer_speed(speed: int) -> Dictionary:
 	return await transport.request("POST", "/simulation/observer-speed", {"speed": speed})
 
 
+## #1466: «Avançar até»: o que este mundo oferece, o avanço agora, o pedido, a resposta de quem joga junto e as ordens (pause, resume, stop, close).
+func advance_options() -> Dictionary:
+	return await _fetch("/simulation/advance/options", "advance-options")
+
+
+func advance() -> Dictionary:
+	return await _fetch("/simulation/advance", "advance")
+
+
+func advance_ask(body: Dictionary) -> Dictionary:
+	return _checked("/simulation/advance", await transport.request("POST", "/simulation/advance", body, _player_headers()), "advance")
+
+
+func advance_answer(player_id: String, agree: bool, body: String) -> Dictionary:
+	return _checked("/simulation/advance/answer", await transport.request("POST", "/simulation/advance/answer",
+		{"playerId": player_id, "agree": agree, "body": body if body != "" else null}, _player_headers()), "advance")
+
+
+func advance_order(order: String, player_id: String = "") -> Dictionary:
+	return _checked("/simulation/advance/" + order, await transport.request("POST", "/simulation/advance/" + order,
+		{"playerId": player_id if player_id != "" else null}, _player_headers()), "advance")
+
+
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
 func world_info() -> Dictionary:
 	return await _fetch("/world/info", "world-info")
@@ -359,8 +382,10 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100, push: bool = false) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
+	if push:
+		body["push"] = true # #1448: já encostado, só quer ir para lá: o corpo fica, e a pose diz o que barra
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:

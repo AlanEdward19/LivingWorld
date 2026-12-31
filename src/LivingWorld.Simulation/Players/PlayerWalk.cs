@@ -99,11 +99,7 @@ public static partial class PlayerWalk
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
         var pose = FineOf(world, npc, now);
-        if ((dx != 0 || dy != 0) && now / WorldMillis.PerSecond != pose.CmdMs / WorldMillis.PerSecond && PlayerGround.Barrier(world, npc) is not null && PowerMobility.WayOut(world, npc) is { } free)
-        {
-            npc.MoveTo(free, ctx.CurrentTick); // #1448: num vão sem saída o corpo não fica preso
-            pose = FineOf(world, npc, now);
-        }
+        if ((dx != 0 || dy != 0) && now / WorldMillis.PerSecond != pose.CmdMs / WorldMillis.PerSecond && PlayerGround.Barrier(world, npc) is not null && Frees(world, ctx, npc)) pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
         if (PowerMobility.ArcPoint(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo, por cima de um prédio: cai até a rua
         if (PowerMobility.AirOf(world, npc) is not null) pose = FineOf(world, npc, now);
@@ -339,6 +335,25 @@ public static partial class PlayerWalk
             walked += chunk;
         }
         return pose with { X = x, Y = y };
+    }
+
+    /// <summary>#1448: a pessoa empurra para lá e o desenho já a segura: o corpo não anda, mas quem está preso num vão sem saída se solta.</summary>
+    internal static void Push(WorldState world, TickContext ctx, Npc npc, int dx, int dy)
+    {
+        if (npc.Fine is { HeadingX: 0, HeadingY: 0 } && PlayerGround.Barrier(world, npc, Normalized(dx, dy)) is not null) Frees(world, ctx, npc);
+    }
+
+    /// <summary>#1448: num vão sem saída o corpo não fica preso: vai ao ponto livre mais perto, com quem leva nos braços.</summary>
+    private static bool Frees(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (PlayerGround.WayOut(world, npc) is not { } free) return false;
+        var from = npc.CurrentLocation;
+        PlayerCommands.TakeTheWheel(world, npc);
+        npc.MoveTo(free, ctx.CurrentTick);
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, ctx.CurrentTick);
+        npc.SetFine(FineOf(world, npc, world.CurrentDate.TotalMilliseconds));
+        return true;
     }
 
     /// <summary>Como <see cref="TryEnter"/>, sem mover o corpo na grade.</summary>

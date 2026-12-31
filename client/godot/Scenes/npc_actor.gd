@@ -2609,7 +2609,7 @@ func set_combat_reaction(kind: String) -> void:
 
 ## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
 func play_jump(air_s: float) -> void:
-	var fell := maxf(0.15, air_s) * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
 	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
 	_jump_air = maxf(0.15, air_s)
