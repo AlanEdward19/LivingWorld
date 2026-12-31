@@ -107,9 +107,9 @@ func _init() -> void:
 	name = "WildFlora"
 	if _shader == null:
 		_shader = Shader.new()
-		var code := SHADER.replace("CLOUD_CHUNK", Clouds.chunk()).replace("SMALL", "%.3f" % SMALL).replace("MIDDLE", "%.3f" % MIDDLE)
+		var code := SHADER.replace("CLOUD_CHUNK", Clouds.chunk()).replace("SMALL", var_to_str(float(SMALL))).replace("MIDDLE", var_to_str(float(MIDDLE)))
 		for k in BANDS.size():
-			code = code.replace("BAND_%d" % k, "%.3f" % BANDS[k])
+			code = code.replace("BAND_%d" % k, var_to_str(float(BANDS[k])))
 		_shader.code = code
 	material.shader = _shader
 	Clouds.use(material)
