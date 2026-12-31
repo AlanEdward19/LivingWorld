@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -13,8 +14,9 @@ namespace LivingWorld.Api.Visual.Events;
 /// <param name="Field">O texto cru daquele campo; nulo = não se sabe.</param>
 /// <param name="NameOf">Como chamar a pessoa, e se dá para ir até ela.</param>
 /// <param name="KnowsPlace">Sabe onde foi.</param>
+/// <param name="Then">O fato guardado, quando se conta o que já passou: o lugar é a cidade que ele guardou, não a de onde a pessoa mora hoje.</param>
 /// <param name="First">De quem se fala, quando o acontecimento só traz o número da casa.</param>
-internal sealed record EventVoice(Func<int, long?> Person, Func<int, string?> Field, Func<Someone, (string Name, bool Known)> NameOf, bool KnowsPlace, long? First = null);
+internal sealed record EventVoice(Func<int, long?> Person, Func<int, string?> Field, Func<Someone, (string Name, bool Known)> NameOf, bool KnowsPlace, long? First = null, Fact? Then = null);
 
 /// <summary>Uma pessoa do mundo ou do arquivo.</summary>
 internal sealed record Someone(long Id, string Name, Sex Sex, WorldDate BirthDate, ProfessionType Trade, Npc? Npc);
@@ -94,7 +96,7 @@ public static class EventTeller
 
     private static string? Fill(WorldState world, WorldEvent evt, EventInvolved involved, PresentationNames names, EventVoice voice, List<long> people, string slot)
     {
-        if (slot == "onde") return voice.KnowsPlace ? PlaceOf(world, evt, involved) : null;
+        if (slot == "onde") return voice.KnowsPlace ? PlaceOf(world, evt, involved, voice) : null;
         if (slot.IndexOf('~') is > 0 and var instead) slot = slot[..instead];
         if (slot[0] == '$') return voice.Field(Number(slot[1..])) is { } raw && raw.Any(char.IsLetter) ? raw : null;
         if (slot[0] == '@') return City(world, voice.Field(Number(slot[1..])));
@@ -165,13 +167,14 @@ public static class EventTeller
         }
     }
 
-    /// <summary>«em Vila Nova»: a cidade que o acontecimento diz; senão, a de quem o viveu; sem nenhuma, nada (não se fala do lugar que não há).</summary>
-    private static string? PlaceOf(WorldState world, WorldEvent evt, EventInvolved involved)
+    /// <summary>«em Vila Nova»: a cidade que o acontecimento diz; senão, a que o fato guardou ou, na hora em que acontece, a de quem o vive; sem nenhuma, nada (não se fala do lugar que não há).</summary>
+    private static string? PlaceOf(WorldState world, WorldEvent evt, EventInvolved involved, EventVoice voice)
     {
         if (SignificanceCalculator.IsOfNature(evt.SourceSystem)) return null;
         var city = EventPeople.CityOf(evt) ?? (Guid.TryParse(involved.CityId, out var said) ? new CityId(said) : null);
         if (city is null && involved.WorkplaceId is { } shop) city = world.FindWorkplace(new WorkplaceId(shop))?.City;
-        if (city is null)
+        if (city is null && voice.Then is { } then) city = then.Location;
+        else if (city is null)
             foreach (long id in EventInvolvementReader.People(involved))
                 if (world.FindNpc(new NpcId(id))?.City is { } home) { city = home; break; }
         return city is { } at ? City(world, at.Value.ToString()) is { } name ? $"em {name}" : null : null;

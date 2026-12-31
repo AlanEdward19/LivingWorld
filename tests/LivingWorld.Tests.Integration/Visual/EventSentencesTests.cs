@@ -3,7 +3,9 @@ using LivingWorld.Api.Players;
 using LivingWorld.Api.Visual.Events;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -242,6 +244,85 @@ public class EventSentencesTests
         var other = Record(WorldEventKind.PowerInvoked, $"{a[1].Id.Value}|fogo|x", a[1]);
         var line = Assert.Single(NewsOf(a[0], Version(own, a[0].Id.Value, -1, 0, -1), Version(other, a[1].Id.Value, -1, 0, -1)));
         Assert.Equal(other.Id.Value, line.EventId);
+    }
+
+    /// <summary>O que ele fez não é notícia para ele, em espécie nenhuma; a mesma coisa feita por outro é.</summary>
+    [Fact]
+    public void What_he_did_is_no_news_to_him_whatever_the_kind()
+    {
+        var a = Adults;
+        var bad = new List<string>();
+        foreach (var (kind, said) in EventSentences.Default.Kinds)
+            foreach (int by in said.Deed)
+            {
+                string Payload(Npc doer) => string.Join('|', Enumerable.Range(0, 11).Select(i => i == by ? doer.Id.Value.ToString()
+                    : said.DeedWhen is [var when, ..] && when.StartsWith($"{i}=") ? when.Split('=')[1] : a[i + 2].Id.Value.ToString()));
+                var own = Record(kind, Payload(a[0]), a[0]);
+                var other = Record(kind, Payload(a[1]), a[1]);
+                if (NewsOf(a[0], Version(own, a[0].Id.Value, -1, 0, -1)).Count > 0) bad.Add($"{kind}: o próprio ato virou notícia");
+                bool reserved = kind is WorldEventKind.DomesticViolence or WorldEventKind.SexualAssault;
+                if (!reserved && NewsOf(a[0], Version(other, a[1].Id.Value, -1, 0, -1)).Count == 0) bad.Add($"{kind}: o ato de outro sumiu");
+            }
+        Assert.Empty(bad);
+    }
+
+    /// <summary>Crime: quem o motor registra como autor não o recebe, e quem sofreu recebe. Espécie nova com autor cai aqui até dizer quem fez.</summary>
+    [Fact]
+    public void A_crime_he_committed_is_no_news_to_him_but_reaches_the_victim()
+    {
+        var a = Adults;
+        string held = $"{a[0].Id.Value}|{a[1].Id.Value}|posse|adulto|0|1|-1"; // segurou um adulto no colo e não soltou
+        var fact = Record(WorldEventKind.Kidnapped, held, a[0], a[1]);
+        Assert.Empty(NewsOf(a[0], Version(fact, a[0].Id.Value, a[1].Id.Value, 0, -1)));
+        Assert.Contains("sequestrou", Assert.Single(NewsOf(a[1], Version(fact, a[0].Id.Value, a[1].Id.Value, 0, -1))).Told!.Text);
+
+        // o que outro fez com ele, ou decidiu sobre ele, continua sendo notícia
+        WorldEventKind[] done = [WorldEventKind.TheftDiscovered, WorldEventKind.CrimeReported, WorldEventKind.Verdict, WorldEventKind.KidnappingEnded];
+        var missing = Enum.GetValues<WorldEventKind>().Except(done).Where(kind =>
+        {
+            var by = EventInvolvementReader.Read(_world, new WorldEvent(Now, kind, "0|1|2|3|4|5|6|7|8")).AuthorId;
+            return by is { } field && !EventSentences.Default.Kinds[kind].Deed.Contains((int)field);
+        });
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Someone_he_killed_is_no_news_to_him_but_a_false_accusation_is()
+    {
+        var a = Adults;
+        Record(WorldEventKind.Assault, $"{a[0].Id.Value}|{a[1].Id.Value}|poder|50|morto|2|7", a[0]);
+        var death = Record(WorldEventKind.Homicide, $"{a[1].Id.Value}", a[1]);
+        Assert.Empty(NewsOf(a[0], Version(death, a[1].Id.Value, -1, 0, -1)));
+        Assert.Single(NewsOf(a[2], Version(death, a[1].Id.Value, -1, 0, -1)));
+
+        var theft = Record(WorldEventKind.TheftCommitted, $"{a[3].Id.Value}|{a[4].Id.Value}|casa|fome|pao|1|2|ok|0|7", a[3]);
+        Assert.Contains(a[0].Name, Assert.Single(NewsOf(a[0], Version(theft, a[0].Id.Value, -1, 2, a[5].Id.Value))).Told!.Text);
+    }
+
+    /// <summary>A notícia velha diz onde foi, não onde a pessoa mora hoje.</summary>
+    [Fact]
+    public void Old_news_keeps_its_place_when_the_people_move()
+    {
+        var a = Adults;
+        var here = new City(_world.NextCityId(), a[1].CurrentLocation, 0, null, AggregatePopulationPool.Empty, name: "Vila Velha");
+        var there = new City(_world.NextCityId(), new CellCoord(a[1].CurrentLocation.X + 5, a[1].CurrentLocation.Y), 0, null, AggregatePopulationPool.Empty, name: "Vila Nova");
+        _world.AddCity(here);
+        _world.AddCity(there);
+        a[1].JoinCity(here.Id);
+        a[2].JoinCity(here.Id);
+        var fact = Record(WorldEventKind.Marriage, $"{a[1].Id.Value}|{a[2].Id.Value}", a[1], a[2]) with { Location = here.Id };
+        fact = fact with { Id = _world.NextFactIdAndAdvance() };
+        _world.AddFact(fact);
+        string Told() => Assert.Single(NewsOf(a[0], Version(fact, a[1].Id.Value, a[2].Id.Value, 0, -1))).Told!.Text;
+
+        string before = Told();
+        Assert.EndsWith($" em {here.Name}", before);
+        a[1].JoinCity(there.Id);
+        a[2].JoinCity(there.Id);
+        Assert.Equal(before, Told());
+
+        var nowhere = Record(WorldEventKind.Marriage, $"{a[1].Id.Value}|{a[2].Id.Value}", a[1], a[2]); // o fato não guardou o lugar: não se diz
+        Assert.DoesNotContain(" em ", Assert.Single(NewsOf(a[0], Version(nowhere, a[1].Id.Value, a[2].Id.Value, 0, -1))).Told!.Text);
     }
 
     [Fact]

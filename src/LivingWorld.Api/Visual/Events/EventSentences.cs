@@ -17,7 +17,9 @@ public sealed record SentenceVariant(string When, EventSentence Sentence);
 /// <summary>Namoro, casamento, gravidez: com alguém menor de idade entre os campos <c>Who</c>, a frase é outra, sem nada disso.</summary>
 public sealed record YoungSentence(IReadOnlyList<int> Who, EventSentence Sentence);
 
-public sealed record KindSentences(EventSentence Main, IReadOnlyList<SentenceVariant> Variants, YoungSentence? Young, bool Deed);
+/// <param name="Deed">Em que campos do registro está quem fez isto por vontade própria (vazio: aconteceu, ninguém fez).</param>
+/// <param name="DeedWhen">Só foi feito por ele se algum destes («campo=valor») valer; vazio, sempre.</param>
+public sealed record KindSentences(EventSentence Main, IReadOnlyList<SentenceVariant> Variants, YoungSentence? Young, IReadOnlyList<int> Deed, IReadOnlyList<string> DeedWhen);
 
 /// <summary>#1465: as frases da lista de acontecimentos, uma por espécie, do dado <c>src/LivingWorld.Api/Visual/Events/sentences.json</c> (embutido). A linguagem das
 /// frases está em <c>docs/domain/event-sentences.md</c>.</summary>
@@ -66,7 +68,9 @@ public sealed class EventSentences
         if (kind.TryGetProperty("young", out var y))
             young = new([.. y.GetProperty("who").EnumerateArray().Select(i => i.GetInt32())],
                 y.TryGetProperty("one", out var one) ? new EventSentence(main.Topic, one.GetString()!, main.Many) : hidden);
-        return new(main, variants, young, kind.TryGetProperty("deed", out var deed) && deed.GetBoolean());
+        return new(main, variants, young,
+            kind.TryGetProperty("deed", out var deed) ? [.. deed.EnumerateArray().Select(i => i.GetInt32())] : [],
+            kind.TryGetProperty("deedWhen", out var when) ? [.. when.EnumerateArray().Select(w => w.GetString()!)] : []);
     }
 
     private static EventSentence Sentence(JsonElement e, EventSentence? main) => new(

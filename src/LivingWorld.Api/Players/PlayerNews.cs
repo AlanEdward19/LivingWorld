@@ -1,3 +1,4 @@
+using System.Globalization;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.Visual.Events;
 using LivingWorld.Api.Visual.Observable;
@@ -7,6 +8,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Players;
 
@@ -30,7 +32,7 @@ public static class PlayerNews
         var evt = new WorldEvent(fact.Tick, fact.Kind, fact.Payload);
         var kind = EventSentences.Default.Kinds[fact.Kind];
         long who = heard.Who, whom = heard.Whom, self = npc.Id.Value;
-        if (kind.Deed && who == self) return null; // o que ele mesmo faz não é notícia
+        if (DidIt(fact, self) || KilledThem(world, fact, self)) return null; // o que ele mesmo faz não é notícia
         var truth = EventInvolvementReader.Read(world, evt);
         if (truth.RecordOnly) return null; // o que a lista não conta a ninguém com detalhe, o personagem não recebe
 
@@ -45,7 +47,7 @@ public static class PlayerNews
             other => other.Id == self ? (other.Name, true)
                 : other.Npc is { } person ? PossessorLore.Acquainted(world, npc, person) ? (PossessorLore.NameFor(world, npc, person), true) : (EventTeller.Describe(other, fact.Tick, names), false)
                 : (EventTeller.Describe(other, fact.Tick, names), false),
-            KnowsPlace: heard.Hops == 0 || heard.Place is not null, First: Known(who));
+            KnowsPlace: heard.Hops == 0 || heard.Place is not null, First: Known(who), Then: fact);
         if (kind.Young is { } young && young.Sentence.Many != kind.Main.Many && EventTeller.Shields(world, evt, kind, voice)) return null;
         var told = EventTeller.Tell(world, evt, truth, names, voice, WeightFor(world, npc, heard));
         return new NotableVisualEvent(heard.When, fact.Kind, LivingEventPresentationCatalog.Describe(evt), heard.Place)
@@ -59,12 +61,34 @@ public static class PlayerNews
             && EventTeller.Find(world, id) is { } born && EventTeller.AgeAt(born, fact.Tick) > 0 ? null : Known(id);
     }
 
+    /// <summary>Foi ele que fez, pela verdade do fato: o boato que culpa outro não lhe conta nada, e o que o culpa sem razão é notícia.</summary>
+    private static bool DidIt(Fact fact, long self)
+    {
+        var kind = EventSentences.Default.Kinds[fact.Kind];
+        if (kind.Deed.Count == 0) return false;
+        var fields = fact.Payload.Split('|');
+        return kind.Deed.Any(i => i < fields.Length && long.TryParse(fields[i], out long id) && id == self)
+            && (kind.DeedWhen.Count == 0 || kind.DeedWhen.Any(w => w.Split('=') is [var i, var value] && int.Parse(i, CultureInfo.InvariantCulture) is var at && at < fields.Length && fields[at] == value));
+    }
+
+    /// <summary>A morte por agressão só guarda quem morreu; quem matou está no golpe da mesma hora, ou no caso que a justiça abriu.</summary>
+    private static bool KilledThem(WorldState world, Fact fact, long self)
+    {
+        if (fact.Kind != WorldEventKind.Homicide || fact.Participants is not [var dead, ..]) return false;
+        if (world.Crime?.Cases.Exists(c => c.Offender == self && c.Victim == dead.Value && c.Kind == CrimeKind.Homicide) == true) return true;
+        for (int i = world.Facts.Count - 1; i >= 0 && world.Facts[i].Tick >= fact.Tick; i--)
+            if (world.Facts[i] is { Kind: WorldEventKind.Assault or WorldEventKind.CombatResolved or WorldEventKind.BodyThrown } blow && blow.Tick == fact.Tick
+                && blow.Payload.Split('|').ElementAtOrDefault(blow.Kind == WorldEventKind.BodyThrown ? 0 : 1) == dead.Value.ToString(CultureInfo.InvariantCulture)
+                && DidIt(blow, self)) return true;
+        return false;
+    }
+
     private static long? Known(long id) => id >= 0 ? id : null;
 
     private static int FieldOf(Fact fact, string[] fields, int participant)
     {
         if (participant >= fact.Participants.Count || EventPeople.FieldsOf(fact.Kind) is not { } people) return -1;
-        string id = fact.Participants[participant].Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string id = fact.Participants[participant].Value.ToString(CultureInfo.InvariantCulture);
         foreach (int i in people)
             if (i < fields.Length && fields[i].Split(',').Contains(id)) return i;
         return -1;

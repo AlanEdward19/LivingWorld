@@ -18,7 +18,8 @@ código e «sem lugar». Campos de cada linha:
 - `topic`: `familia`, `trabalho`, `crime`, `clima`, `poderes` ou `cidade` (o ícone, a cor e o filtro).
 - `one` e `many`: a frase de um e a de vários (`{n}` = quantos).
 - `small`: força ser (ou não ser) miudeza. Sem ele, decide o peso: abaixo de `smallBelow` é miudeza.
-- `deed`: quem está no campo 0 fez de propósito; quando é o próprio jogador, não é notícia para ele.
+- `deed`: os campos de quem fez isto por vontade própria (`[0]`, `[0, 1]`); quando é o próprio jogador, não é notícia para ele. Com
+  `deedWhen`, só quando um dos «campo=valor» valer (o cativeiro que acabou em fuga não foi ele que acabou).
 - `young`: quem não pode ser menor de idade para a frase inteira valer; se for, vale a frase neutra, sem nome nem detalhe.
 - `variants`: outra frase quando um campo do registro (ou a origem) tem certo valor. Muda de planta e filhote de bicho usam a mesma espécie
   do nascimento de gente (`Birth`): é a origem (`flora-lifecycle`, `fauna-lifecycle`) que os separa.
