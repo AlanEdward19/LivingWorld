@@ -89,6 +89,15 @@ internal static class Violence
         return (harm, lethal);
     }
 
+    /// <summary>#1452: a agressão que ele já responde e que não parou de ferir: o caso de agora mesmo fica mais grave. Falso = não há caso.</summary>
+    internal static bool Goes(WorldState world, Npc aggressor, Npc victim, int harm, long now)
+    {
+        var known = world.Crime!.Cases.FindLast(c => c.Kind == CrimeKind.Assault && c.Offender == aggressor.Id.Value && c.Victim == victim.Id.Value && c.Tick >= now - 1);
+        if (known is null) return false;
+        known.Value += harm;
+        return true;
+    }
+
     /// <summary>O ferimento já medido (pela briga ou por um poder, ADR-0073) e as consequências dele: caso, mágoa, vingança, morte.</summary>
     internal static void Wound(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, int harm, bool lethal, WorldRng rng,
         bool defense, bool victimKnows = false)

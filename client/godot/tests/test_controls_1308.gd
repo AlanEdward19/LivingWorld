@@ -267,7 +267,7 @@ func test_going_back_to_the_old_keys_brings_them_all_and_respects_the_swaps() ->
 	PlayPrefs.use(1.0, false, 1.0, back)
 	for id in PlayPrefs.OLD_KEYS:
 		if id != "goals" and id != "career":
-			eq(PlayPrefs.code(id), PlayPrefs.OLD_KEYS[id], id)
+			eq(PlayPrefs.code(id), KEY_NONE if PlayPrefs.OLD_KEYS[id] in PlayPrefs.TIME_KEYS else PlayPrefs.OLD_KEYS[id], id) # #1452: F1 a F7 são do tempo
 	for a in PlayPrefs.ACTIONS:
 		for b in PlayPrefs.ACTIONS:
 			check(PlayPrefs.code(a[0]) == KEY_NONE or PlayPrefs.code(a[0]) != PlayPrefs.code(b[0]) or not PlayPrefs.clash(a[0], b[0]), "%s e %s disputam" % [a[0], b[0]])
@@ -348,7 +348,7 @@ func test_the_controller_does_what_the_keyboard_does() -> void:
 	var mode: String = app.rig.mode
 	await _tap(app, pad.call(JOY_BUTTON_RIGHT_STICK))
 	check(app.rig.mode != mode, "R3 troca a câmera")
-	await _tap(app, pad.call(JOY_BUTTON_DPAD_RIGHT))
+	await _tap(app, pad.call(JOY_BUTTON_DPAD_UP))
 	eq(transport.count_calls("POST /players/p-1/speed"), 1, "o direcional muda o tempo")
 	await _tap(app, pad.call(JOY_BUTTON_START))
 	eq(app.pause_menu.is_open(), true, "Start abre o menu")

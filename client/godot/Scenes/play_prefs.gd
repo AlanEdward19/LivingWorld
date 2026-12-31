@@ -444,6 +444,8 @@ static func with_old_keys(bindings: Dictionary) -> Dictionary:
 
 ## #1308: a tecla que já não faz nada: o que ela fazia e onde isso está agora ("Mochila agora é Tab"). "" = nunca fez, ou alguém a usa.
 static func retired(keycode: int, watching: bool) -> String:
+	if keycode in TIME_KEYS:
+		return "" # #1452: agora mudam o tempo
 	for id in OLD_KEYS:
 		if OLD_KEYS[id] != keycode or situation(id) != (WATCH if watching else PLAY) and situation(id) != BOTH or code(id) == keycode:
 			continue

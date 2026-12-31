@@ -223,7 +223,7 @@ func test_at_rest_the_card_keeps_health_and_what_is_urgent() -> void:
 
 
 func test_the_key_opens_the_whole_card_and_remembers_it() -> void:
-	old_keys()
+	PlayPrefs.use(1.0, false, 1.0, {"show_all": KEY_F9}) # #1452: a de antes, F2, é do tempo
 	var made := await _play()
 	var app = made[0]
 	var frame = app.player_frame
@@ -264,7 +264,7 @@ func test_a_key_hint_leaves_when_learned_and_returns_on_a_wrong_key() -> void:
 	var frame = app.player_frame
 	var run := PlayPrefs.code("camera")
 	check("E interagir" in frame.hints.text and not "câmera" in frame.hints.text, "quatro de cada vez: %s" % frame.hints.text)
-	for id in ["move", "interact", "person_menu"]:
+	for id in ["move", "interact", "person_menu", "slots", "use"]:
 		made[2].lessons[id] = KeyLessons.LEARNED
 	frame._refresh_hints()
 	check("C câmera" in frame.hints.text and not "interagir" in frame.hints.text, "aprendidas, dão lugar às seguintes: %s" % frame.hints.text)
@@ -342,4 +342,40 @@ func test_the_views_below_the_ground_are_not_offered_with_a_body() -> void:
 		_press(app, code)
 		eq(app.underground.is_open(), false, "a tecla não abre a vista de baixo")
 	Grid.clear_hills()
+	await _end(made)
+
+
+## #1452: a janela da pessoa não abre por cima do aviso da volta; ele espera e reaparece.
+func test_the_person_window_never_covers_the_return_notice() -> void:
+	var made := await _play()
+	var app = made[0]
+	var frame = app.player_frame
+	frame.return_panel.open({"name": "Marina", "daysAway": 1, "ageYears": 31})
+	eq([frame.return_panel.visible, app.modal.active], [true, true], "o aviso está aberto")
+	frame.person.toggle("goals")
+	eq([frame.person.visible, frame.return_panel.visible, app.modal.active], [true, false, true], "uma janela de cada vez")
+	frame.person.toggle("goals")
+	eq([frame.person.visible, frame.return_panel.visible, app.modal.active], [false, true, true], "fechou: o aviso, que ele não leu, volta")
+	frame.return_panel.close()
+	frame.person.toggle("goals")
+	frame.person.toggle("goals")
+	eq([frame.return_panel.visible, app.modal.active], [false, false], "lido, não volta mais")
+	await _end(made)
+
+
+## #1452: quem larga o personagem próprio não lê "erro 404": ele saiu do mundo, e a ficha dele fecha. A de outra pessoa segue dizendo o que houve.
+func test_leaving_my_character_closes_its_sheet() -> void:
+	var made := await _play()
+	var app = made[0]
+	var me: int = app.player_hud.npc_id
+	app.inspector.current = {"kind": "person", "id": me}
+	app.inspector.visible = true
+	app.store.npcs.erase(me)
+	made[1].on("GET /npcs/%d" % me, {"status": 404, "body": {}})
+	app.inspector.left_body = me
+	await app.inspector.refresh(true)
+	eq([app.inspector.is_open(), app.inspector.visible], [false, false], "a minha fecha")
+	made[1].on("GET /npcs/99", {"status": 404, "body": {}})
+	await app.inspector.inspect({"kind": "person", "id": 99})
+	check("erro 404" in app.inspector._generic.text, "a de outra pessoa diz: %s" % app.inspector._generic.text)
 	await _end(made)

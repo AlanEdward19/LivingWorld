@@ -16,8 +16,8 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// <summary>Um ponto do mundo: células (fracionárias) no plano e metros de altura.</summary>
 internal readonly record struct ShotPoint(double X, double Y, double H);
 
-/// <summary>O uso de que o disparo saiu: o poder e o instante (ms de mundo).</summary>
-internal readonly record struct ShotUse(string PowerId, long StartMs);
+/// <summary>O uso de que o disparo saiu: o poder e o instante (ms de mundo). <c>Goes</c> (#1452): é o mesmo uso que segue saindo, não um novo.</summary>
+internal readonly record struct ShotUse(string PowerId, long StartMs, bool Goes = false);
 
 /// <summary>ADR-0073: projétil, feixe e explosão no tempo do mundo. Usado o poder, o preparo (<c>Cast.WindupMs</c>) corre, o disparo mira onde o
 /// alvo está quando sai, e o impacto acontece quando chega: quem saiu do caminho não é atingido. Prédio mais alto que a linha barra e
@@ -112,7 +112,7 @@ public static class PowerShots
 
     /// <summary>#1452: o disparo que não parou de sair: sem preparo, na mira de agora.</summary>
     internal static void Stream(WorldState world, TickContext ctx, Npc npc, Npc target, CellCoord? cell, string token, PowerShot shot, ShotUse use) =>
-        Release(world, ctx, npc, target.Id.Value, cell, token, shot, use);
+        Release(world, ctx, npc, target.Id.Value, cell, token, shot, use with { Goes = true });
 
     /// <summary>Sai agora: mira onde o alvo está.</summary>
     private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot, ShotUse use)
@@ -192,7 +192,7 @@ public static class PowerShots
         foreach (var body in bodies)
         {
             PowerCombat.Hit(world, ctx, npc, body, shot.Type, shot.Damage * Falloff(world, shot, stop, body), now, sinceMs: use.StartMs, powerId: use.PowerId,
-                impact: burst ? null : Impacts.Shot, from: (from.X, from.Y));
+                impact: burst ? null : Impacts.Shot, from: (from.X, from.Y), goes: use.Goes);
             if (burst && body.Combat is { LastIncoming: CombatOutcome.Dodged } c && c.LastIncomingAtMs == now) (dodged ??= []).Add(body.Id.Value);
         }
         if (burst) Impacts.Burst(world, ctx, npc, stop, shot.RadiusM, shot.Damage, dodged ?? []); // #1191: empurra também quem o dano não alcança

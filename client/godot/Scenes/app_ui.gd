@@ -765,8 +765,20 @@ static func _popups(app) -> void:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
-		for popup in [app.player_frame.person, app.player_frame.menu_panel, app.player_frame.guide, app.player_frame.return_panel]:
+		var person: Control = app.player_frame.person
+		var back: Control = app.player_frame.return_panel
+		var waiting := [false] # #1452: a janela da pessoa não abre por cima do aviso da volta: ele espera e reaparece quando ela fecha
+		person.visibility_changed.connect(func():
+			if waiting[0] and not person.visible: # antes do registro: sem um instante de "nada aberto" entre os dois
+				waiting[0] = false
+				back.visible = true)
+		for popup in [person, app.player_frame.menu_panel, app.player_frame.guide, back]:
 			app.modal.watch(popup)
+		person.visibility_changed.connect(func():
+			if person.visible and back.visible:
+				waiting[0] = true
+				back.visible = false)
+		app.player_hud.released.connect(func(): waiting[0] = false)
 	app.modal.changed.connect(app._on_modal)
 	app.popup_hold = PopupHold.new()
 	app.popup_hold.api = app.api

@@ -78,7 +78,8 @@ public class PowerHolds1452Tests
         double left = a.Energy;
         a.Fast(1000);
         Assert.Equal((hurt, left), (100 - a.Other.Health, a.Energy));
-        Assert.Single(a.World.Crime!.Cases);
+        var crime = Assert.Single(a.World.Crime!.Cases); // um raio que não parou é uma agressão só, com o ferimento todo
+        Assert.Equal(hurt, crime.Value);
     }
 
     [Fact]

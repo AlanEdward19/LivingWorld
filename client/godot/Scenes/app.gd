@@ -1805,6 +1805,8 @@ func player_released() -> void:
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):
 			_glide_anchor.queue_free()
 		_glide_anchor = null
+	inspector.left_body = player_hud.npc_id
+	inspector.refresh(true)
 	if stage != null:
 		stage.interior_view.release_guided() # #227: o corpo guiado da casa não fica como fantasma
 	var node = world_view.npc_nodes.get(player_hud.npc_id)

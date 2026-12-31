@@ -44,10 +44,13 @@ public class Hotbar1452Tests
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(loaded));
     }
 
-    [Fact]
-    public void What_was_carried_goes_to_the_hand_and_back_and_the_slot_survives_the_last_unit()
+    [Theory]
+    [InlineData(false)] // a maioria dos mundos: sem a regra da carga a coisa sumia da mão
+    [InlineData(true)]
+    public void What_was_carried_goes_to_the_hand_and_back_and_the_slot_survives_the_last_unit(bool cargo)
     {
         var (world, service, npc) = Playing();
+        if (cargo) world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules));
         int food = world.EconomyRules.FoodResourceId;
         int had = world.Invention!.CarriedQuantity(npc.Id.Value, food);
         world.Invention.Carry(npc.Id.Value, food, 2);
@@ -55,6 +58,7 @@ public class Hotbar1452Tests
         Assert.False(service.Hand(world, "alan", "hold", 999).IsSuccess);
         Assert.True(service.Hand(world, "alan", "hold", food).IsSuccess);
         Assert.Equal((food, (long)had + 2), Hands.Of(world, npc));
+        Assert.False(Hands.PickUp(world, npc, new ResourceType(3), 1, 5).IsSuccess); // uma coisa por vez na mão
         npc.SetHunger(5, world.CurrentDate.TotalHours);
         Assert.True(service.Hand(world, "alan", "use").IsSuccess);
         Assert.True(npc.HungerAt(world.CurrentDate.TotalHours) > 5);

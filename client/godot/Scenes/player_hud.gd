@@ -576,7 +576,7 @@ static func speed_refusal(error: String, status: int, view: Dictionary) -> Strin
 
 
 static func speed_note(speed: int) -> String:
-	return "Tempo pausado (1 continua)." if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
+	return "Tempo pausado (%s continua)." % TimeRuler.key_text(1) if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
 
 
 ## #535: o aviso de tempo real ("agora o tempo corre em tempo real…") só na 1ª entrada em cada mundo, guardado nas preferências desta

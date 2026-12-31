@@ -156,6 +156,7 @@ func test_a_dangerous_use_shows_the_price_and_waits_for_the_second_press() -> vo
 	costly["harms"] = [{"kind": "health", "lost": 12.0, "heals": false}, {"kind": "sight", "lost": 30.0, "heals": true}]
 	play.view.set_view(costly)
 	hud.api.answer.body["powers"] = costly
+	hud.api.answer.body["use"] = {"applied": true, "readyInMs": 0} # em recarga, o clique nem pergunta
 	hud.api.sent.clear()
 	var before: Vector2 = play.view.panel_size()
 	_tap(play)
@@ -226,10 +227,14 @@ func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	eq(play.view.selected, 1, "o segundo poder fica escolhido")
 	check(not play.input(_key(KEY_2)), "com a roda fechada, o número é do jogo")
 	_tap(play)
+	eq([hud.api.sent, "recupera" in play.view.hint], [[], true], "em recarga não pede, e diz")
+	play.view.powers[1].merge({"ready_ms": 0.0, "usable": true}, true)
+	_tap(play)
 	eq(hud.api.sent, [["use", "p-orbe", 9, null]], "um toque usa o escolhido em quem está sob a mira, uma vez")
 	eq(play.view.powers[1].ready_ms, 2000.0, "a recarga da resposta aparece")
 	hud.api.sent.clear()
 	play.aim = func(_power: Dictionary) -> Dictionary: return {"cell": Vector2i(4, 7)}
+	play.view.powers[1].merge({"ready_ms": 0.0, "usable": true}, true)
 	_tap(play)
 	eq(hud.api.sent, [["use", "p-orbe", -1, Vector2i(4, 7)]], "ou na célula à frente")
 	hud.api.sent.clear()

@@ -41,6 +41,7 @@ var watching_only: Callable = func() -> bool: return false ## #1190: só assisti
 var is_followed: Callable = func(_entity: Dictionary) -> bool: return false
 var city_is_open: Callable = func(_id: String) -> bool: return false
 var current: Dictionary = {} ## {kind, id}; vazio = fechado
+var left_body := -1 ## #1452: de quem se largou o corpo. O personagem próprio sai do mundo com o jogador: a ficha dele fecha, em vez de dizer que não o achou
 var history: Array = [] ## referências anteriores (Voltar)
 var text := "" ## corpo da ficha genérica (o que não é pessoa nem cidade), testável
 var link_refs: Array = [] ## referências dos links mostrados agora, na ordem
@@ -252,6 +253,9 @@ func refresh(auto: bool = false) -> void:
 			else:
 				response = await reader.npc_detail(int(current.id))
 			if ticket != _request:
+				return
+			if int(response.status) == 404 and int(current.id) == left_body:
+				close()
 				return
 			if response.ok and response.body is Dictionary:
 				npc_panel._present(int(current.id), response.body, auto)

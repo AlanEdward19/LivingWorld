@@ -104,9 +104,12 @@ func test_each_f_key_is_a_step_of_the_time() -> void:
 	var values: Array = hud.frame.speed_values
 	for i in PlayPrefs.RUNGS:
 		var before: int = made[1].count_calls("POST /players/p-1/speed")
+		hud.apply_time(_kit.Player.TIME.merged({"speed": 0 if i > 0 else 1}, true)) # noutro degrau: pedir o que já corre não manda nada
 		await _kit._tap(made[0], KEY_F1 + i)
 		await _frames(4)
-		if i < values.size():
+		if i < values.size() and int(values[i]) == -1:
+			eq(made[1].count_calls("POST /players/p-1/accelerate"), 1, "F%d pula" % (i + 1))
+		elif i < values.size():
 			eq(int(made[1].bodies["POST /players/p-1/speed"].back().speed), int(values[i]), "F%d" % (i + 1))
 		else:
 			eq(made[1].count_calls("POST /players/p-1/speed"), before, "F%d sem degrau: nada" % (i + 1))
@@ -229,7 +232,7 @@ func test_r_only_opens_the_wheel_and_picking_puts_the_power_in_hand() -> void:
 
 func test_a_click_that_cannot_work_says_why() -> void:
 	var slow: Dictionary = POWERS.duplicate(true)
-	slow.powers[2].readyInMs = 4000
+	slow.powers[2].readyInMs = 4000000 # o relógio do mundo corre mais que o da parede
 	slow.powers[2].usable = false
 	var made := await _play(null, slow)
 	var app = made[0]
