@@ -1,142 +1,142 @@
 {
   "1": {
-    "MeanPerAdult": 1052,
+    "MeanPerAdult": 1103,
     "Most": 12,
-    "WithPlace": 2,
-    "Beliefs": 3,
+    "WithPlace": 4,
+    "Beliefs": 31,
     "MostBeliefs": 1
   },
   "2": {
-    "MeanPerAdult": 944,
+    "MeanPerAdult": 1096,
     "Most": 12,
-    "WithPlace": 7,
-    "Beliefs": 4,
-    "MostBeliefs": 1
+    "WithPlace": 6,
+    "Beliefs": 32,
+    "MostBeliefs": 2
   },
   "3": {
-    "MeanPerAdult": 1015,
-    "Most": 12,
-    "WithPlace": 3,
-    "Beliefs": 2,
-    "MostBeliefs": 1
-  },
-  "4": {
-    "MeanPerAdult": 931,
-    "Most": 12,
-    "WithPlace": 4,
-    "Beliefs": 6,
-    "MostBeliefs": 1
-  },
-  "5": {
-    "MeanPerAdult": 970,
-    "Most": 12,
-    "WithPlace": 2,
-    "Beliefs": 2,
-    "MostBeliefs": 1
-  },
-  "6": {
-    "MeanPerAdult": 963,
+    "MeanPerAdult": 1126,
     "Most": 12,
     "WithPlace": 5,
-    "Beliefs": 6,
+    "Beliefs": 23,
+    "MostBeliefs": 2
+  },
+  "4": {
+    "MeanPerAdult": 1083,
+    "Most": 12,
+    "WithPlace": 6,
+    "Beliefs": 27,
+    "MostBeliefs": 2
+  },
+  "5": {
+    "MeanPerAdult": 1119,
+    "Most": 12,
+    "WithPlace": 4,
+    "Beliefs": 27,
+    "MostBeliefs": 2
+  },
+  "6": {
+    "MeanPerAdult": 1164,
+    "Most": 12,
+    "WithPlace": 7,
+    "Beliefs": 34,
     "MostBeliefs": 1
   },
   "7": {
-    "MeanPerAdult": 950,
+    "MeanPerAdult": 1095,
     "Most": 12,
-    "WithPlace": 6,
-    "Beliefs": 4,
-    "MostBeliefs": 1
+    "WithPlace": 10,
+    "Beliefs": 34,
+    "MostBeliefs": 2
   },
   "8": {
-    "MeanPerAdult": 1109,
+    "MeanPerAdult": 1148,
     "Most": 12,
-    "WithPlace": 1,
-    "Beliefs": 22,
+    "WithPlace": 14,
+    "Beliefs": 27,
     "MostBeliefs": 1
   },
   "9": {
-    "MeanPerAdult": 954,
+    "MeanPerAdult": 1093,
     "Most": 12,
-    "WithPlace": 4,
-    "Beliefs": 3,
+    "WithPlace": 14,
+    "Beliefs": 26,
     "MostBeliefs": 1
   },
   "10": {
-    "MeanPerAdult": 1115,
+    "MeanPerAdult": 1120,
     "Most": 12,
-    "WithPlace": 5,
-    "Beliefs": 13,
+    "WithPlace": 3,
+    "Beliefs": 39,
     "MostBeliefs": 1
   },
   "11": {
-    "MeanPerAdult": 1052,
+    "MeanPerAdult": 1116,
     "Most": 12,
     "WithPlace": 4,
-    "Beliefs": 3,
-    "MostBeliefs": 1
+    "Beliefs": 22,
+    "MostBeliefs": 2
   },
   "12": {
-    "MeanPerAdult": 1033,
+    "MeanPerAdult": 1131,
     "Most": 12,
-    "WithPlace": 0,
-    "Beliefs": 0,
-    "MostBeliefs": 0
-  },
-  "13": {
-    "MeanPerAdult": 979,
-    "Most": 12,
-    "WithPlace": 3,
-    "Beliefs": 3,
+    "WithPlace": 2,
+    "Beliefs": 24,
     "MostBeliefs": 1
   },
-  "14": {
-    "MeanPerAdult": 1056,
+  "13": {
+    "MeanPerAdult": 1096,
     "Most": 12,
-    "WithPlace": 0,
-    "Beliefs": 3,
+    "WithPlace": 7,
+    "Beliefs": 32,
+    "MostBeliefs": 2
+  },
+  "14": {
+    "MeanPerAdult": 1154,
+    "Most": 12,
+    "WithPlace": 1,
+    "Beliefs": 23,
     "MostBeliefs": 1
   },
   "15": {
-    "MeanPerAdult": 956,
+    "MeanPerAdult": 1122,
     "Most": 12,
-    "WithPlace": 4,
-    "Beliefs": 1,
-    "MostBeliefs": 1
+    "WithPlace": 6,
+    "Beliefs": 29,
+    "MostBeliefs": 2
   },
   "16": {
-    "MeanPerAdult": 927,
-    "Most": 12,
-    "WithPlace": 3,
-    "Beliefs": 7,
-    "MostBeliefs": 1
-  },
-  "17": {
-    "MeanPerAdult": 1082,
+    "MeanPerAdult": 1089,
     "Most": 12,
     "WithPlace": 2,
-    "Beliefs": 4,
-    "MostBeliefs": 1
+    "Beliefs": 29,
+    "MostBeliefs": 2
+  },
+  "17": {
+    "MeanPerAdult": 1151,
+    "Most": 12,
+    "WithPlace": 3,
+    "Beliefs": 37,
+    "MostBeliefs": 2
   },
   "18": {
-    "MeanPerAdult": 883,
+    "MeanPerAdult": 1079,
     "Most": 12,
     "WithPlace": 1,
-    "Beliefs": 2,
-    "MostBeliefs": 1
+    "Beliefs": 26,
+    "MostBeliefs": 2
   },
   "19": {
-    "MeanPerAdult": 937,
+    "MeanPerAdult": 1050,
     "Most": 12,
-    "WithPlace": 1,
-    "Beliefs": 2,
+    "WithPlace": 5,
+    "Beliefs": 26,
     "MostBeliefs": 1
   },
   "20": {
-    "MeanPerAdult": 1028,
+    "MeanPerAdult": 1135,
     "Most": 12,
-    "WithPlace": 2,
-    "Beliefs": 17,
-    "MostBeliefs": 2
+    "WithPlace": 1,
+    "Beliefs": 31,
+    "MostBeliefs": 1
   }
 }

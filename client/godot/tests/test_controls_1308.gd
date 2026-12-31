@@ -72,7 +72,7 @@ func test_tab_opens_one_window_with_everything_about_who_i_am() -> void:
 	var window = app.player_frame.person
 	await _tap(app, KEY_TAB)
 	eq([window.visible, window.tab], [true, "backpack"], "Tab abre")
-	for id in ["goals", "career", "life", "card", "backpack"]:
+	for id in ["goals", "favors", "career", "life", "card", "backpack"]:
 		await _tap(app, KEY_E)
 		eq(window.tab, id, "E passa à aba seguinte")
 		check(window.pages[id].is_visible_in_tree(), "%s à vista" % id)
