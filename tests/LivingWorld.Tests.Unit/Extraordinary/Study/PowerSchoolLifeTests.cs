@@ -106,6 +106,26 @@ public partial class PowerStudyTests
     }
 
     [Fact]
+    public void A_school_without_a_building_does_not_take_over_the_first_workplace()
+    {
+        var s = new Scene();
+        var w = s.World;
+        StudySocietyLife.Commons(w).Founded = [new StudyFounded { Id = "nova", Name = "Nova", City = s.Folk.City.ToString(), OpensTick = long.MaxValue }];
+        Assert.False(StudyFoundations.IsFounded(w, w.FindWorkplace(new WorkplaceId(0))!));
+        Watch(s);
+        Assert.Equal(s.Folk.City.ToString(), w.PowerStudy!.Commons!.Founded![0].City);
+        Assert.Equal(0, w.PowerStudy.Commons.Founded[0].Place);
+    }
+
+    [Fact]
+    public void Who_is_born_with_the_gift_comes_by_name_from_the_data_and_only_in_a_world_that_has_them_all()
+    {
+        Assert.Equal(30, FolkOf(new Scene(hours: 0).World).Count);
+        var other = new Scene(study: b => b["Folk"]!["Born"]![0]!["People"]!.AsArray().Add("Ninguém Daqui"));
+        Assert.DoesNotContain(FolkOf(other.World), n => StudyPeople.Has(other.World, n.Id, "mal-da-lua"));
+    }
+
+    [Fact]
     public void With_room_for_all_no_one_founds_and_the_player_may_and_pays_for_it()
     {
         var s = new Scene(study: OneChildIsEnough);

@@ -386,7 +386,7 @@ public static class ScenarioLoaderV2
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
         if (LivingWorld.Simulation.Extraordinary.Study.StudyBrews.Problem(world) is { } brews) return Result<(WorldState, WorldClock)>.Fail(brews); // #1371
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
-            foreach (var (id, powers) in gifted)
+            foreach (var (id, powers) in gifted.Concat(LivingWorld.Simulation.Extraordinary.Study.StudyPeople.Born(world))) // #1371: e quem o estudo do poder marca pelo nome
             {
                 LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
                 LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);

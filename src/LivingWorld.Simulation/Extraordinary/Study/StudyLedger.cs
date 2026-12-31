@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Simulation.Extraordinary.Study;
 
 /// <summary>Um frasco pronto: a poção, a força (‰) e o veneno (‰) da mistura.</summary>
-public sealed record StudyFlask(string Brew, int StrengthPm, int ToxicityPm);
+public sealed record StudyVial(string Brew, int StrengthPm, int ToxicityPm);
 
 /// <summary>#1371: o que alguém do povo sabe e o que pesa sobre ele agora.</summary>
 public sealed class StudyPerson
@@ -25,7 +25,7 @@ public sealed class StudyPerson
     /// <summary>O caldeirão no fogo e quando fica pronto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Brewing { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BrewedAtMs { get; set; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyFlask>? Flasks { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyVial>? Vials { get; set; }
 
     // --- a sociedade do povo (Study.Society): tudo ausente sem ela ---
 
@@ -88,7 +88,7 @@ public sealed class StudyCommons
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Fallen { get; set; }
 }
 
-/// <summary>Uma escola que alguém fundou: quem, onde, quando abre, o prédio (0 = no largo), as casas e as turmas.</summary>
+/// <summary>Uma escola que alguém fundou: quem, onde, quando abre, o prédio (-1 = no largo), as casas e as turmas.</summary>
 public sealed class StudyFounded
 {
     public string Id { get; set; } = "";
@@ -97,7 +97,13 @@ public sealed class StudyFounded
     public long Founder { get; set; }
     public long OpensTick { get; set; }
     public bool Opened { get; set; }
-    public long Workplace { get; set; }
+    public long Workplace { get; set; } = Square;
+
+    /// <summary>Sem prédio: em obra, ou a turma se reúne no largo (o lugar 0 existe).</summary>
+    public const long Square = -1;
+
+    /// <summary>O lugar das aulas dela, com sinal trocado para não se confundir com um tipo de lugar; 0 = o largo.</summary>
+    [JsonIgnore] public int Place => Workplace > 0 ? -(int)Workplace : 0;
     public List<LivingWorld.Domain.Extraordinary.StudyHouse> Houses { get; set; } = [];
     public List<LivingWorld.Domain.Extraordinary.StudyClass> Classes { get; set; } = [];
 }

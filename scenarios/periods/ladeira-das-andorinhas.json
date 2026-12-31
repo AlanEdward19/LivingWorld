@@ -151,8 +151,7 @@
             "Impulsivity": 74,
             "RiskAversion": 23
           },
-          "Appearance": {"SkinTone": 34, "HairTone": 42, "HairCurl": 52, "Build": 40, "EyeTone": 58, "FaceShape": 40, "Outfit": 5, "BodyFrame": 44},
-          "Powers": ["acendalha", "dom-de-dentro"]
+          "Appearance": {"SkinTone": 34, "HairTone": 42, "HairCurl": 52, "Build": 40, "EyeTone": 58, "FaceShape": 40, "Outfit": 5, "BodyFrame": 44}
         },
         {
           "Name": "Alba",
@@ -328,8 +327,7 @@
             "Impulsivity": 28,
             "RiskAversion": 52
           },
-          "Appearance": {"SkinTone": 48, "HairTone": 17, "HairCurl": 71, "Build": 46, "EyeTone": 81, "FaceShape": 44, "Outfit": 1, "BodyFrame": 44},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 48, "HairTone": 17, "HairCurl": 71, "Build": 46, "EyeTone": 81, "FaceShape": 44, "Outfit": 1, "BodyFrame": 44}
         }
       ]
     },
@@ -474,8 +472,7 @@
             "Impulsivity": 56,
             "RiskAversion": 65
           },
-          "Appearance": {"SkinTone": 33, "HairTone": 5, "HairCurl": 13, "Build": 54, "EyeTone": 4, "FaceShape": 54, "Outfit": 3, "BodyFrame": 52},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 33, "HairTone": 5, "HairCurl": 13, "Build": 54, "EyeTone": 4, "FaceShape": 54, "Outfit": 3, "BodyFrame": 52}
         },
         {
           "Name": "Malu",
@@ -494,8 +491,7 @@
             "Impulsivity": 45,
             "RiskAversion": 23
           },
-          "Appearance": {"SkinTone": 34, "HairTone": 2, "HairCurl": 9, "Build": 52, "EyeTone": 3, "FaceShape": 70, "Outfit": 2, "BodyFrame": 43},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 34, "HairTone": 2, "HairCurl": 9, "Build": 52, "EyeTone": 3, "FaceShape": 70, "Outfit": 2, "BodyFrame": 43}
         },
         {
           "Name": "Gaspar",
@@ -514,8 +510,7 @@
             "Impulsivity": 60,
             "RiskAversion": 43
           },
-          "Appearance": {"SkinTone": 26, "HairTone": 11, "HairCurl": 9, "Build": 54, "EyeTone": 6, "FaceShape": 36, "Outfit": 0, "BodyFrame": 38},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 26, "HairTone": 11, "HairCurl": 9, "Build": 54, "EyeTone": 6, "FaceShape": 36, "Outfit": 0, "BodyFrame": 38}
         },
         {
           "Name": "Hélio",
@@ -534,8 +529,7 @@
             "Impulsivity": 32,
             "RiskAversion": 87
           },
-          "Appearance": {"SkinTone": 22, "HairTone": 16, "HairCurl": 60, "Build": 52, "EyeTone": 34, "FaceShape": 40, "Outfit": 2, "BodyFrame": 71},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 22, "HairTone": 16, "HairCurl": 60, "Build": 52, "EyeTone": 34, "FaceShape": 40, "Outfit": 2, "BodyFrame": 71}
         }
       ]
     },
@@ -693,8 +687,7 @@
             "Impulsivity": 67,
             "RiskAversion": 62
           },
-          "Appearance": {"SkinTone": 26, "HairTone": 73, "HairCurl": 97, "Build": 72, "EyeTone": 52, "FaceShape": 37, "Outfit": 3, "BodyFrame": 47},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 26, "HairTone": 73, "HairCurl": 97, "Build": 72, "EyeTone": 52, "FaceShape": 37, "Outfit": 3, "BodyFrame": 47}
         },
         {
           "Name": "Matias",
@@ -713,8 +706,7 @@
             "Impulsivity": 69,
             "RiskAversion": 30
           },
-          "Appearance": {"SkinTone": 34, "HairTone": 70, "HairCurl": 97, "Build": 64, "EyeTone": 47, "FaceShape": 54, "Outfit": 1, "BodyFrame": 42},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 34, "HairTone": 70, "HairCurl": 97, "Build": 64, "EyeTone": 47, "FaceShape": 54, "Outfit": 1, "BodyFrame": 42}
         },
         {
           "Name": "Nestor",
@@ -733,8 +725,7 @@
             "Impulsivity": 72,
             "RiskAversion": 70
           },
-          "Appearance": {"SkinTone": 33, "HairTone": 37, "HairCurl": 88, "Build": 47, "EyeTone": 92, "FaceShape": 46, "Outfit": 4, "BodyFrame": 67},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 33, "HairTone": 37, "HairCurl": 88, "Build": 47, "EyeTone": 92, "FaceShape": 46, "Outfit": 4, "BodyFrame": 67}
         }
       ]
     },
@@ -801,8 +792,7 @@
             "Impulsivity": 59,
             "RiskAversion": 23
           },
-          "Appearance": {"SkinTone": 50, "HairTone": 21, "HairCurl": 72, "Build": 39, "EyeTone": 82, "FaceShape": 51, "Outfit": 0, "BodyFrame": 45},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 50, "HairTone": 21, "HairCurl": 72, "Build": 39, "EyeTone": 82, "FaceShape": 51, "Outfit": 0, "BodyFrame": 45}
         },
         {
           "Name": "Patrício",
@@ -868,8 +858,7 @@
             "Impulsivity": 59,
             "RiskAversion": 43
           },
-          "Appearance": {"SkinTone": 34, "HairTone": 40, "HairCurl": 96, "Build": 70, "EyeTone": 60, "FaceShape": 53, "Outfit": 3, "BodyFrame": 54},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 34, "HairTone": 40, "HairCurl": 96, "Build": 70, "EyeTone": 60, "FaceShape": 53, "Outfit": 3, "BodyFrame": 54}
         },
         {
           "Name": "Dora",
@@ -890,8 +879,7 @@
             "Impulsivity": 68,
             "RiskAversion": 49
           },
-          "Appearance": {"SkinTone": 34, "HairTone": 42, "HairCurl": 6, "Build": 57, "EyeTone": 70, "FaceShape": 57, "Outfit": 1, "BodyFrame": 57},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 34, "HairTone": 42, "HairCurl": 6, "Build": 57, "EyeTone": 70, "FaceShape": 57, "Outfit": 1, "BodyFrame": 57}
         },
         {
           "Name": "Elisa",
@@ -911,8 +899,7 @@
             "Impulsivity": 59,
             "RiskAversion": 32
           },
-          "Appearance": {"SkinTone": 35, "HairTone": 35, "HairCurl": 96, "Build": 62, "EyeTone": 62, "FaceShape": 65, "Outfit": 5, "BodyFrame": 44},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 35, "HairTone": 35, "HairCurl": 96, "Build": 62, "EyeTone": 62, "FaceShape": 65, "Outfit": 5, "BodyFrame": 44}
         },
         {
           "Name": "Flora",
@@ -932,8 +919,7 @@
             "Impulsivity": 61,
             "RiskAversion": 38
           },
-          "Appearance": {"SkinTone": 23, "HairTone": 20, "HairCurl": 94, "Build": 60, "EyeTone": 74, "FaceShape": 30, "Outfit": 4, "BodyFrame": 40},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 23, "HairTone": 20, "HairCurl": 94, "Build": 60, "EyeTone": 74, "FaceShape": 30, "Outfit": 4, "BodyFrame": 40}
         },
         {
           "Name": "Silas",
@@ -953,8 +939,7 @@
             "Impulsivity": 44,
             "RiskAversion": 24
           },
-          "Appearance": {"SkinTone": 44, "HairTone": 8, "HairCurl": 14, "Build": 70, "EyeTone": 57, "FaceShape": 63, "Outfit": 3, "BodyFrame": 36},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 44, "HairTone": 8, "HairCurl": 14, "Build": 70, "EyeTone": 57, "FaceShape": 63, "Outfit": 3, "BodyFrame": 36}
         }
       ]
     },
@@ -1067,8 +1052,7 @@
             "Impulsivity": 49,
             "RiskAversion": 71
           },
-          "Appearance": {"SkinTone": 31, "HairTone": 12, "HairCurl": 18, "Build": 34, "EyeTone": 83, "FaceShape": 66, "Outfit": 2, "BodyFrame": 35},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 31, "HairTone": 12, "HairCurl": 18, "Build": 34, "EyeTone": 83, "FaceShape": 66, "Outfit": 2, "BodyFrame": 35}
         },
         {
           "Name": "Ubaldo",
@@ -1089,8 +1073,7 @@
             "Impulsivity": 52,
             "RiskAversion": 85
           },
-          "Appearance": {"SkinTone": 37, "HairTone": 79, "HairCurl": 93, "Build": 37, "EyeTone": 99, "FaceShape": 72, "Outfit": 0, "BodyFrame": 71},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 37, "HairTone": 79, "HairCurl": 93, "Build": 37, "EyeTone": 99, "FaceShape": 72, "Outfit": 0, "BodyFrame": 71}
         },
         {
           "Name": "Lídia",
@@ -1111,8 +1094,7 @@
             "Impulsivity": 75,
             "RiskAversion": 53
           },
-          "Appearance": {"SkinTone": 33, "HairTone": 90, "HairCurl": 6, "Build": 41, "EyeTone": 91, "FaceShape": 38, "Outfit": 5, "BodyFrame": 47},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 33, "HairTone": 90, "HairCurl": 6, "Build": 41, "EyeTone": 91, "FaceShape": 38, "Outfit": 5, "BodyFrame": 47}
         },
         {
           "Name": "Valter",
@@ -1132,8 +1114,7 @@
             "Impulsivity": 48,
             "RiskAversion": 22
           },
-          "Appearance": {"SkinTone": 31, "HairTone": 28, "HairCurl": 6, "Build": 34, "EyeTone": 89, "FaceShape": 48, "Outfit": 0, "BodyFrame": 44},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 31, "HairTone": 28, "HairCurl": 6, "Build": 34, "EyeTone": 89, "FaceShape": 48, "Outfit": 0, "BodyFrame": 44}
         }
       ]
     },
@@ -1158,8 +1139,7 @@
             "Impulsivity": 56,
             "RiskAversion": 53
           },
-          "Appearance": {"SkinTone": 65, "HairTone": 48, "HairCurl": 47, "Build": 60, "EyeTone": 0, "FaceShape": 31, "Outfit": 4, "BodyFrame": 48},
-          "Powers": ["apego-a-casa", "dom-de-dentro"]
+          "Appearance": {"SkinTone": 65, "HairTone": 48, "HairCurl": 47, "Build": 60, "EyeTone": 0, "FaceShape": 31, "Outfit": 4, "BodyFrame": 48}
         },
         {
           "Name": "Mirela",
@@ -1179,8 +1159,7 @@
             "Impulsivity": 70,
             "RiskAversion": 42
           },
-          "Appearance": {"SkinTone": 54, "HairTone": 90, "HairCurl": 37, "Build": 52, "EyeTone": 92, "FaceShape": 64, "Outfit": 3, "BodyFrame": 62},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 54, "HairTone": 90, "HairCurl": 37, "Build": 52, "EyeTone": 92, "FaceShape": 64, "Outfit": 3, "BodyFrame": 62}
         }
       ]
     },
@@ -1293,8 +1272,7 @@
             "Impulsivity": 32,
             "RiskAversion": 36
           },
-          "Appearance": {"SkinTone": 31, "HairTone": 38, "HairCurl": 82, "Build": 63, "EyeTone": 48, "FaceShape": 59, "Outfit": 5, "BodyFrame": 36},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 31, "HairTone": 38, "HairCurl": 82, "Build": 63, "EyeTone": 48, "FaceShape": 59, "Outfit": 5, "BodyFrame": 36}
         },
         {
           "Name": "Bento",
@@ -1315,8 +1293,7 @@
             "Impulsivity": 47,
             "RiskAversion": 49
           },
-          "Appearance": {"SkinTone": 64, "HairTone": 68, "HairCurl": 38, "Build": 72, "EyeTone": 37, "FaceShape": 48, "Outfit": 2, "BodyFrame": 59},
-          "Powers": ["apaga-lume", "dom-de-dentro"]
+          "Appearance": {"SkinTone": 64, "HairTone": 68, "HairCurl": 38, "Build": 72, "EyeTone": 37, "FaceShape": 48, "Outfit": 2, "BodyFrame": 59}
         },
         {
           "Name": "Cícero",
@@ -1336,8 +1313,7 @@
             "Impulsivity": 44,
             "RiskAversion": 28
           },
-          "Appearance": {"SkinTone": 51, "HairTone": 50, "HairCurl": 70, "Build": 63, "EyeTone": 44, "FaceShape": 69, "Outfit": 4, "BodyFrame": 42},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 51, "HairTone": 50, "HairCurl": 70, "Build": 63, "EyeTone": 44, "FaceShape": 69, "Outfit": 4, "BodyFrame": 42}
         },
         {
           "Name": "Quitéria",
@@ -1357,8 +1333,7 @@
             "Impulsivity": 63,
             "RiskAversion": 33
           },
-          "Appearance": {"SkinTone": 49, "HairTone": 53, "HairCurl": 61, "Build": 65, "EyeTone": 45, "FaceShape": 35, "Outfit": 1, "BodyFrame": 37},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 49, "HairTone": 53, "HairCurl": 61, "Build": 65, "EyeTone": 45, "FaceShape": 35, "Outfit": 1, "BodyFrame": 37}
         }
       ]
     },
@@ -1452,8 +1427,7 @@
             "Impulsivity": 46,
             "RiskAversion": 71
           },
-          "Appearance": {"SkinTone": 44, "HairTone": 43, "HairCurl": 84, "Build": 40, "EyeTone": 68, "FaceShape": 44, "Outfit": 5, "BodyFrame": 58},
-          "Powers": ["dom-de-dentro", "mal-da-lua"]
+          "Appearance": {"SkinTone": 44, "HairTone": 43, "HairCurl": 84, "Build": 40, "EyeTone": 68, "FaceShape": 44, "Outfit": 5, "BodyFrame": 58}
         },
         {
           "Name": "Tainá",
@@ -1474,8 +1448,7 @@
             "Impulsivity": 39,
             "RiskAversion": 59
           },
-          "Appearance": {"SkinTone": 22, "HairTone": 32, "HairCurl": 90, "Build": 46, "EyeTone": 47, "FaceShape": 38, "Outfit": 3, "BodyFrame": 41},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 22, "HairTone": 32, "HairCurl": 90, "Build": 46, "EyeTone": 47, "FaceShape": 38, "Outfit": 3, "BodyFrame": 41}
         },
         {
           "Name": "Firmino",
@@ -1496,8 +1469,7 @@
             "Impulsivity": 61,
             "RiskAversion": 42
           },
-          "Appearance": {"SkinTone": 31, "HairTone": 42, "HairCurl": 87, "Build": 49, "EyeTone": 60, "FaceShape": 65, "Outfit": 4, "BodyFrame": 46},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 31, "HairTone": 42, "HairCurl": 87, "Build": 49, "EyeTone": 60, "FaceShape": 65, "Outfit": 4, "BodyFrame": 46}
         },
         {
           "Name": "Úrsula",
@@ -1517,8 +1489,7 @@
             "Impulsivity": 65,
             "RiskAversion": 29
           },
-          "Appearance": {"SkinTone": 30, "HairTone": 18, "HairCurl": 84, "Build": 42, "EyeTone": 57, "FaceShape": 62, "Outfit": 3, "BodyFrame": 41},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 30, "HairTone": 18, "HairCurl": 84, "Build": 42, "EyeTone": 57, "FaceShape": 62, "Outfit": 3, "BodyFrame": 41}
         },
         {
           "Name": "Violeta",
@@ -1537,8 +1508,7 @@
             "Impulsivity": 69,
             "RiskAversion": 67
           },
-          "Appearance": {"SkinTone": 24, "HairTone": 94, "HairCurl": 69, "Build": 65, "EyeTone": 59, "FaceShape": 60, "Outfit": 3, "BodyFrame": 43},
-          "Powers": ["dom-de-dentro"]
+          "Appearance": {"SkinTone": 24, "HairTone": 94, "HairCurl": 69, "Build": 65, "EyeTone": 59, "FaceShape": 60, "Outfit": 3, "BodyFrame": 43}
         }
       ]
     },

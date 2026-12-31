@@ -402,21 +402,21 @@ public partial class PowerStudyTests
     {
         var s = new Scene();
         var w = s.World;
-        (StudyPeople.Edit(w, s.Folk.Id).Flasks, StudyPeople.Edit(w, s.Folk.Id).Brewing) = (null, null);
+        (StudyPeople.Edit(w, s.Folk.Id).Vials, StudyPeople.Edit(w, s.Folk.Id).Brewing) = (null, null);
         foreach (string brew in new[] { "xarope-de-peito", "caldo-forte" }) StudyPeople.Edit(w, s.Folk.Id).Skill[brew] = 1000;
 
         Assert.True(LifeRequests.Do(w, s.Ctx, s.Folk, -1, "study-brew:xarope-de-peito").IsSuccess);
-        Assert.Null(StudyPeople.Of(w, s.Folk.Id)!.Flasks);
+        Assert.Null(StudyPeople.Of(w, s.Folk.Id)!.Vials);
         s.Clock.Run(w, 8); // 90 min de fogo e 4 h 30 de colheita
-        var flask = Assert.Single(StudyPeople.Of(w, s.Folk.Id)!.Flasks!);
-        Assert.InRange(flask.StrengthPm, 400, 900);
+        var vial = Assert.Single(StudyPeople.Of(w, s.Folk.Id)!.Vials!);
+        Assert.InRange(vial.StrengthPm, 400, 900);
 
         s.Folk.SetHealth(50);
         Assert.True(LifeRequests.Do(w, s.Ctx, s.Folk, -1, "study-drink:xarope-de-peito").IsSuccess);
         Assert.InRange(s.Folk.Health, 56, 68);
-        Assert.Null(StudyPeople.Of(w, s.Folk.Id)!.Flasks);
+        Assert.Null(StudyPeople.Of(w, s.Folk.Id)!.Vials);
 
-        StudyPeople.Edit(w, s.Folk.Id).Flasks = [new("caldo-forte", 938, 500), new("caldo-forte", 0, 1300)];
+        StudyPeople.Edit(w, s.Folk.Id).Vials = [new("caldo-forte", 938, 500), new("caldo-forte", 0, 1300)];
         s.Folk.SetHealth(40);
         Assert.Null(StudyBrews.Drink(w, s.Ctx, s.Folk, "caldo-forte"));
         Assert.Equal(40 + 38 - 4, s.Folk.Health); // força 938 de 40, menos 200 ‰ acima do seguro × 20

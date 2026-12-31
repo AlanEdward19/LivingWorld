@@ -57,7 +57,7 @@ internal static class StudySchools
         StudySocietyLife.Rules(world)?.OwnerOf(lesson.Id) is not { } school || StudyPeople.Of(world, npc.Id)?.School == school.Id;
 
     /// <summary>Pode dar esta turma: quem é da escola; na fundada no jogo, quem da cidade souber.</summary>
-    internal static bool MayTeach(WorldState world, StudyClass lesson, Npc npc) => lesson.Place < 0 || Admits(world, lesson, npc);
+    internal static bool MayTeach(WorldState world, StudyClass lesson, Npc npc) => StudySocietyLife.Rules(world)?.OwnerOf(lesson.Id)?.City is not null || Admits(world, lesson, npc);
 
     internal static StudyHouse? HouseOf(StudySociety society, StudyPerson? page) => society.School(page?.School)?.Houses.FirstOrDefault(h => h.Id == page!.House);
 

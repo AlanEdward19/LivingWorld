@@ -24,8 +24,12 @@ public sealed record PowerStudyRules(
 }
 
 /// <summary>Quem é do povo que estuda: o poder que marca a pessoa. <see cref="Share"/>: num mundo em que ninguém nasce marcado, a parte das casas (‰) que começa assim.
-/// <see cref="StartPerYear"/>: quanto (‰) de cada feitiço sabe, por ano desde a idade de aprender, quem já é do povo quando o mundo começa.</summary>
-public sealed record StudyFolk(string Power, int Share, int StartPerYear);
+/// <see cref="StartPerYear"/>: quanto (‰) de cada feitiço sabe, por ano desde a idade de aprender, quem já é do povo quando o mundo começa.
+/// <see cref="Born"/>: quem do cenário já nasce com cada poder, pelo nome; vale só no mundo em que todos eles existem.</summary>
+public sealed record StudyFolk(string Power, int Share, int StartPerYear, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudyBorn>? Born = null);
+
+/// <summary>Um poder e as pessoas do cenário que nascem com ele.</summary>
+public sealed record StudyBorn(string Power, IReadOnlyList<string> People);
 
 /// <summary>Um feitiço: o poder que ele é, a peça que o conduz (vazio = nenhuma), a palavra e o gesto, a dificuldade (‰ de errar sem treino nenhum), o mínimo que
 /// qualquer um erra, quanto ensina cada vez que se lança, a idade de aprender e o que o erro pode fazer ao corpo.</summary>

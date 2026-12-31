@@ -19,11 +19,12 @@ internal static class PowerStudyLoader
         try
         {
             var block = Object(node, Root, "Folk", "Spells", "Kits", "Classes", "Hidden", "Secrecy", "Brews", "Society");
-            var folk = Object(block["Folk"] ?? throw new FieldError($"{Root}.Folk: campo obrigatório ausente"), $"{Root}.Folk", "Power", "Share", "StartPerYear");
+            var folk = Object(block["Folk"] ?? throw new FieldError($"{Root}.Folk: campo obrigatório ausente"), $"{Root}.Folk", "Power", "Share", "StartPerYear", "Born");
             var brews = List(block, Root, "Brews", Brew);
             var spells = List(block, Root, "Spells", Spell);
             var rules = new PowerStudyRules(
-                new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000)),
+                new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000),
+                    folk["Born"] is null ? null : List(folk, $"{Root}.Folk", "Born", Born)),
                 spells, List(block, Root, "Kits", Kit), List(block, Root, "Classes", Class), List(block, Root, "Hidden", Hidden), brews, Secrecy(block["Secrecy"]));
             rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers) };
             Unique(rules.Spells.Select(s => s.Power), "Spells", "Power");
@@ -61,6 +62,12 @@ internal static class PowerStudyLoader
         {
             string id = Need(o, at, field);
             return powers.Any(p => p.Id == id) ? id : throw new FieldError($"{at}.{field}: poder ausente '{id}'");
+        }
+
+        StudyBorn Born(JsonNode? entry, string at)
+        {
+            var o = Object(entry, at, "Power", "People");
+            return new StudyBorn(Power(o, at, "Power"), Texts(o, at, "People"));
         }
 
         string Artifact(JsonObject o, string at, string field, bool required)

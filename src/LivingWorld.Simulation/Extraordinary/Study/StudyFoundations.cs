@@ -37,9 +37,9 @@ internal static class StudyFoundations
         var before = rules.Society ?? new StudySociety([], []);
         var opened = (commons.Founded ?? []).Where(f => f.Opened).ToList();
         var schools = before.Schools.Select(s => Down(s.Id) ? s with { Ruined = true } : s)
-            .Concat(opened.Select(f => new StudySchool(f.Id, f.Name, -(int)f.Workplace, "", f.Houses, f.Classes.ConvertAll(c => c.Id)) { City = f.City, Ruined = Down(f.Id) })).ToList();
+            .Concat(opened.Select(f => new StudySchool(f.Id, f.Name, f.Place, "", f.Houses, f.Classes.ConvertAll(c => c.Id)) { City = f.City, Ruined = Down(f.Id) })).ToList();
         // a turma da escola fundada chama antes da turma de todos: o aluno dela vai à dela
-        var classes = opened.Where(f => !Down(f.Id)).SelectMany(f => f.Classes.Select(c => c with { Place = -(int)f.Workplace }))
+        var classes = opened.Where(f => !Down(f.Id)).SelectMany(f => f.Classes.Select(c => c with { Place = f.Place }))
             .Concat(rules.Classes.Where(c => before.OwnerOf(c.Id) is not { } owner || !Down(owner.Id))).ToList();
         (book.EffectiveOf, book.Effective) = (rules, rules with { Classes = classes, Society = before with { Schools = schools } });
         return book.Effective;
@@ -69,7 +69,7 @@ internal static class StudyFoundations
         bool moved = false;
         foreach (var school in world.PowerStudy?.Commons?.Founded ?? [])
         {
-            var at = world.FindWorkplace(new WorkplaceId(school.Workplace))?.City ?? new CityId(Guid.Parse(school.City));
+            var at = (school.Workplace >= 0 ? world.FindWorkplace(new WorkplaceId(school.Workplace))?.City : null) ?? new CityId(Guid.Parse(school.City));
             if (world.FindActiveCity(at) is not { } city || city.Id.ToString() == school.City) continue;
             school.City = city.Id.ToString();
             moved = true;
@@ -201,7 +201,7 @@ internal static class StudyFoundations
     internal static List<Npc> Unserved(WorldState world, PowerStudyRules rules, List<Npc> folk, CityId city)
     {
         string here = city.ToString();
-        var near = (rules.Society?.Schools ?? []).Where(s => !s.Ruined && (s.City is null || s.City == here)).ToList(); // a do dado recebe de qualquer cidade
+        var near = (rules.Society?.Schools ?? []).Where(s => !s.Ruined && (s.City is null ? Stands(world, s.Place, city) : s.City == here)).ToList(); // a do dado recebe de qualquer cidade, menos daquela em que o prédio dela caiu
         int room = near.Sum(s => rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.Size).DefaultIfEmpty(DefaultSize).Min())
             + rules.Classes.Where(c => rules.Society?.OwnerOf(c.Id) is null && c.FromAgeYears < GrownYears && Stands(world, c.Place, city)).Select(c => c.Size).DefaultIfEmpty(0).Min() // e a turma aberta a todos
             + (world.PowerStudy!.Commons?.Founded?.Where(f => !f.Opened && f.City == here).Sum(_ => DefaultSize) ?? 0);
@@ -285,7 +285,7 @@ internal static class StudyFoundations
             var waiting = Unserved(world, rules, folk, city.Id); // antes de ela contar como vaga
             any = true;
             school.City = city.Id.ToString();
-            school.Workplace = Raise(world, ctx, rules, city)?.Id.Value ?? 0;
+            school.Workplace = Raise(world, ctx, rules, city)?.Id.Value ?? StudyFounded.Square;
             school.Opened = true;
             Changed(world);
             var made = StudyPeople.Rules(world)!.Society!.School(school.Id)!;

@@ -213,7 +213,7 @@ public partial class PowerStudyTests
         var wolf = Named(w, "Edgar");
         for (int h = 0; h < 40 * 24 && !(StudyCurses.MoonPm(w) >= 970 && w.CurrentDate.TotalMilliseconds / 3_600_000 % 24 == 23); h++) s.Clock.Run(w, 1);
         Assert.True(StudyCurses.MoonPm(w) >= 970);
-        StudyPeople.Edit(w, wolf.Id).Flasks = null;
+        StudyPeople.Edit(w, wolf.Id).Vials = null;
         StudyPeople.Edit(w, wolf.Id).RemedyUntilMs = 0;
         s.Face(wolf, s.Outsider, 1);
         StudyCurses.Hourly(w, s.Ctx, Society(w), 23);
@@ -223,7 +223,7 @@ public partial class PowerStudyTests
         StudyCurses.Hourly(w, s.Ctx, Society(w), 9);
         Assert.Null(w.CarrierOf(wolf.Id)!.Runtime!.FormId);
 
-        StudyPeople.Edit(w, wolf.Id).Flasks = [new("cha-de-lua-mansa", 900, 0)];
+        StudyPeople.Edit(w, wolf.Id).Vials = [new("cha-de-lua-mansa", 900, 0)];
         StudyCurses.Hourly(w, s.Ctx, Society(w), 23);
         Assert.Null(w.CarrierOf(wolf.Id)!.Runtime!.FormId);
         Assert.True(StudyPeople.Of(w, wolf.Id)!.RemedyUntilMs > s.Ctx.CurrentMs);

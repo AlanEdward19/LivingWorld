@@ -42,7 +42,7 @@ internal static class StudyWheel
         foreach (var brew in rules.Brews)
         {
             if (page.Skill.ContainsKey(brew.Id) && page.Brewing is null) Add($"{Brew}:{brew.Id}", $"Preparar {brew.Name}");
-            if (page.Flasks?.Count(f => f.Brew == brew.Id) is > 0 and var left) Add($"{Drink}:{brew.Id}", $"Beber {brew.Name} ({left})");
+            if (page.Vials?.Count(f => f.Brew == brew.Id) is > 0 and var left) Add($"{Drink}:{brew.Id}", $"Beber {brew.Name} ({left})");
         }
     }
 

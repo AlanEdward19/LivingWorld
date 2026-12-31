@@ -7,7 +7,7 @@ Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece pe�
 ## O bloco
 | Campo | O que diz |
 |---|---|
-| `Folk` | O poder que marca quem é do povo; a parte da população que nasce nele quando o mundo não diz quem é; quanto um adulto já sabe por ano estudado |
+| `Folk` | O poder que marca quem é do povo; quem do cenário nasce com cada poder, pelo nome (`Born`); a parte da população que nasce nele quando o mundo não diz quem é; quanto um adulto já sabe por ano estudado |
 | `Spells[]` | Qual poder se estuda, com que peça na mão, a palavra e o gesto, dificuldade, piso de erro, quanto se aprende a cada uso, idade mínima e o que acontece no erro |
 | `Kits[]` | As peças do povo (ids de `Origins.Artifacts`): idade em que se ganha, loja, preço, desenho na mão, e se é de montar |
 | `Classes[]` | Dias da semana, hora, duração, lugar, o que ensina, idades, tamanho da turma e quanto se aprende por hora |

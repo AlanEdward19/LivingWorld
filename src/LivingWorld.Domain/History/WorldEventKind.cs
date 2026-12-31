@@ -873,7 +873,7 @@ public enum WorldEventKind
     /// <summary>#1371: o mal que muda o corpo passou numa mordida — payload: <c>quem|mal|agressorId</c>.</summary>
     PowerCurseCaught,
 
-    /// <summary>#1371: abriu uma escola fundada no jogo — payload: <c>quem|escolaId|local de trabalho (0 = no largo)|cidade</c>.</summary>
+    /// <summary>#1371: abriu uma escola fundada no jogo — payload: <c>quem|escolaId|local de trabalho (-1 = no largo)|cidade</c>.</summary>
     PowerSchoolFounded,
 
     /// <summary>#1371: uma escola veio abaixo — payload: <c>escolaId|prédio</c>.</summary>

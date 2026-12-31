@@ -32,6 +32,17 @@ internal static class StudyPeople
     }
 
     /// <summary>É do povo: porta o poder que marca.</summary>
+    /// <summary>Quem o bloco diz que nasce com um poder, pelo nome (<see cref="StudyFolk.Born"/>). Falta alguém da lista neste mundo: ela não é dele, e ninguém recebe nada.</summary>
+    internal static IEnumerable<(NpcId Id, IReadOnlyList<string> Powers)> Born(WorldState world)
+    {
+        if (world.Extraordinary is not { Enabled: true, Study.Folk.Born: { Count: > 0 } born }) return [];
+        var byName = new Dictionary<string, NpcId>(StringComparer.Ordinal);
+        foreach (var npc in world.Npcs) byName.TryAdd(npc.Name, npc.Id);
+        if (born.Any(b => b.People.Any(name => !byName.ContainsKey(name)))) return [];
+        return born.SelectMany(b => b.People.Select(name => (Id: byName[name], b.Power))).GroupBy(p => p.Id).OrderBy(g => g.Key.Value)
+            .Select(g => (g.Key, (IReadOnlyList<string>)[.. g.Select(p => p.Power).Order(StringComparer.Ordinal)]));
+    }
+
     internal static bool Folk(WorldState world, PowerStudyRules rules, Npc npc) => Has(world, npc.Id, rules.Folk.Power);
 
     /// <summary>Pode saber do segredo: é do povo ou mora com alguém que é.</summary>
