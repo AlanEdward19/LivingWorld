@@ -2,6 +2,8 @@ extends SubViewportContainer
 ## #1440: a prévia viva do criador de poderes: um boneco usa o poder, sem parar, num pedaço de rua. O corpo, o desenho, a pose e o som são os do jogo (`PowerLayer`,
 ## `PowerDirector`, `SpeedTrail`); as distâncias, as velocidades e os tempos são os números do próprio poder. Mundo 3D próprio; escondida, não custa nada.
 
+signal left_hands()
+
 const Model := preload("res://Scenes/creator/power_model.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const PowerLayer := preload("res://Scenes/power/power_layer.gd")
@@ -21,6 +23,7 @@ const PATH_M := 26.0 ## o mesmo para o salto, o balanço e a corrida
 const LEAD_S := 0.7
 const REST_S := 1.5
 const FULL := 100.0
+const WALK_M := 3.0 ## por segundo, com o poder nas mãos
 const HEARD := 2 ## o som toca nas primeiras vezes depois de uma mudança; depois a cena segue muda
 
 var power: Dictionary = {}
@@ -46,8 +49,14 @@ var _move := "" ## como o corpo se move: "", flight, leap, tether, run
 var _kick := 0.0
 var _from := Vector3.ZERO
 var _path := 0.0
+var _gap := 0.0
 var _said := 0.0
 var _heard := 0
+var hands := false ## "Experimentar": quem usa é a pessoa, quando quer e de onde quer
+var steer := 0.0 ## para que lado anda, além do teclado e do controle (roteiros e testes)
+var _using := false
+var _ready_at := 0.0
+var _help: Label
 
 
 func _init() -> void:
@@ -87,6 +96,13 @@ func _init() -> void:
 	note.add_theme_constant_override("outline_size", 5)
 	note.position = Vector2(14, 10)
 	_over.add_child(note)
+	_help = note.duplicate()
+	_help.text = "← →  andar     Espaço, clique ou A  usar     Esc  sair"
+	_help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_help.position = Vector2(14, -34)
+	_help.visible = false
+	_over.add_child(_help)
+	focus_exited.connect(let_go)
 	set_process(false)
 
 
@@ -166,11 +182,7 @@ func show_power(p_power: Dictionary, p_part: Dictionary) -> void:
 	_heard = 0
 	power = p_power.duplicate(true)
 	part = p_part.duplicate(true)
-	note.text = ""
-	if Model.effect_of(power).is_empty():
-		note.text = "Este poder não se vê de fora."
-	elif value("alcance", 0.0) > NEAR_M and String(power.Effects[part.at]).begins_with("combat."):
-		note.text = "O alvo está a %d m. O poder chega a %d m." % [roundi(NEAR_M), roundi(value("alcance", 0.0))]
+	_tell()
 	if kept and not power.is_empty(): # só os números mudaram: vale do próximo uso em diante
 		return
 	director.clear()
@@ -190,6 +202,101 @@ func show_power(p_power: Dictionary, p_part: Dictionary) -> void:
 	set_process(is_inside_tree() and not power.is_empty())
 
 
+func _tell(why := "") -> void:
+	note.text = why
+	if why != "" or hands:
+		return
+	if Model.effect_of(power).is_empty():
+		note.text = "Este poder não se vê de fora."
+	elif value("alcance", 0.0) > NEAR_M and String(power.Effects[part.at]).begins_with("combat."):
+		note.text = "O alvo está a %d m. O poder chega a %d m." % [roundi(NEAR_M), roundi(value("alcance", 0.0))]
+
+
+# --- com o poder nas mãos ------------------------------------------------------------
+
+func take_hands() -> void:
+	if part.is_empty() or caster == null:
+		return
+	hands = true
+	_using = false
+	_ready_at = 0.0
+	_heard = 0
+	health = FULL
+	uses = 0
+	_help.visible = true
+	focus_mode = Control.FOCUS_ALL
+	grab_focus()
+	director.clear()
+	layer.clear()
+	_place()
+	_tell()
+
+
+func let_go() -> void:
+	if not hands:
+		return
+	hands = false
+	_help.visible = false
+	focus_mode = Control.FOCUS_NONE
+	health = FULL
+	uses = 0
+	_began = _clock
+	_hit = false
+	_place()
+	_tell()
+	left_hands.emit()
+
+
+## Usa o poder agora. O que o jogo recusaria (longe demais, ainda recarregando) é recusado aqui, com o motivo.
+func use() -> void:
+	if not hands or _using:
+		return
+	if _clock < _ready_at:
+		return # a contagem já está à vista
+	var away: float = Grid.cell_meters * absf(foe.position.x - caster.position.x)
+	if foe.visible and away > value("alcance", 1000.0) + 0.05:
+		_tell("Longe demais: o alvo está a %d m e o poder chega a %d m." % [ceili(away), floori(value("alcance", 0.0))])
+		return
+	_tell()
+	if health <= 1.0:
+		health = FULL
+	_using = true
+	_hit = false
+	_from = caster.position
+	caster.rotation.y = PI * 0.5
+	_began = _clock - LEAD_S
+	_ready_at = _clock + float((power.get("Cast") if power.get("Cast") is Dictionary else {}).get("CooldownMs", 0)) / 1000.0
+
+
+func _walk(dt: float) -> void:
+	var side := steer
+	if has_focus():
+		side += Input.get_axis("ui_left", "ui_right") + float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+	side = clampf(side, -1.0, 1.0)
+	var going := absf(side) > 0.2 and not _using
+	caster.routed = going
+	caster.stepping = going
+	if not going:
+		return
+	var edge: float = foe.position.x - Grid.units(0.9) if foe.visible else Grid.units(3.0) - (_path * 0.5)
+	var start: float = -(maxf(_path, _gap)) * 0.5 - Grid.units(1.0)
+	caster.position.x = clampf(caster.position.x + side * Grid.units(WALK_M) * dt, start, maxf(edge, start))
+	caster.rotation.y = PI * 0.5 * signf(side)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not hands:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		accept_event()
+		let_go()
+	elif event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		accept_event()
+		use()
+	elif event.is_action("ui_left") or event.is_action("ui_right") or event.is_action("ui_up") or event.is_action("ui_down"):
+		accept_event() # anda, não troca de botão
+
+
 func value(id: String, fallback: float) -> float:
 	return float(part.get("values", {}).get(id, fallback))
 
@@ -203,6 +310,9 @@ func _place() -> void:
 	var gap := Grid.units(clampf(reach, 2.5, NEAR_M)) if token.begins_with("combat.") else Grid.units(3.0)
 	if token.begins_with("npc.health"):
 		gap = Grid.units(1.4)
+	if hands and token.begins_with("combat."): # começa fora do alcance: chegar perto faz parte
+		gap += Grid.units(2.0)
+	_gap = gap
 	var alone: bool = _move != "" or token.begins_with("attribute.")
 	foe.visible = not alone
 	_wall.visible = _move == "tether"
@@ -237,7 +347,7 @@ func _process(delta: float) -> void:
 		return
 	var dt := minf(delta, 0.05)
 	_clock += dt
-	var t := _clock - _began - LEAD_S
+	var t := _clock - _began - LEAD_S if not hands or _using else -LEAD_S
 	var cast: Dictionary = power.get("Cast") if power.get("Cast") is Dictionary else {}
 	var windup := float(cast.get("WindupMs", 0)) / 1000.0
 	var flight := 0.0
@@ -255,7 +365,20 @@ func _process(delta: float) -> void:
 		director.observe(CASTER, caster, _state([], {}), _clock * 1000.0)
 	if _move == "run":
 		_run(t, dt)
-	if t > maxf(maxf(lasts, travel), out + hold) + REST_S:
+	var over := maxf(maxf(lasts, travel), out + hold)
+	if hands:
+		if _using and t > over:
+			_using = false
+			if _move != "":
+				_place()
+		if _move != "run" or not _using:
+			_walk(dt)
+		var left := _ready_at - _clock
+		if left > 0.0 and not _using:
+			note.text = "Recarregando: %s s" % String.num(left, 1).replace(".", ",")
+		elif note.text.begins_with("Recarregando"):
+			note.text = ""
+	elif t > over + REST_S:
 		_began = _clock
 		_hit = false
 		_heard += 1
@@ -341,6 +464,8 @@ func _land() -> void:
 
 
 func _draw_over() -> void:
+	if hands:
+		_over.draw_rect(Rect2(Vector2.ONE, _over.size - Vector2.ONE * 2.0), Color("f0c75e"), false, 2.0)
 	if part.is_empty() or foe == null or not foe.visible or not is_inside_tree():
 		return
 	var head := String(power.Effects[part.at]).get_slice(":", 0)

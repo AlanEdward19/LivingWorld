@@ -6,6 +6,7 @@ extends RefCounted
 ##   press,<texto>         aperta o botão com este texto
 ##   slide,<id>,<valor>[,<s>]  leva o deslizante até o valor em tantos segundos
 ##   name,<nome>           escreve o nome, letra por letra
+##   try · walk,<-1 a 1>,<s> · use   "Experimentar": pega o poder, anda e usa
 ##   verdict               espera a conferência e imprime a frase, o preço e o motivo de uma recusa
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
@@ -57,6 +58,14 @@ static func run(editor, name: String, arg: String) -> bool:
 				editor.name_edit.text_changed.emit(editor.name_edit.text)
 				editor.name_edit.caret_column = i + 1
 				await tree.create_timer(0.05).timeout
+		"try":
+			editor.preview.take_hands()
+		"walk":
+			editor.preview.steer = float(arg.get_slice(",", 0))
+			await tree.create_timer(float(arg.get_slice(",", 1))).timeout
+			editor.preview.steer = 0.0
+		"use":
+			editor.preview.use()
 		"verdict":
 			while editor.error == "conferindo":
 				await tree.process_frame

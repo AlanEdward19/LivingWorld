@@ -202,3 +202,40 @@ func test_the_preview_uses_the_numbers_of_the_power() -> void:
 	eq(view.health, 88.0, "o alvo perde o dano do poder")
 	eq(view.layer.catalog.effects.keys(), [editor.powers[0].Cast.EffectId], "e se vê o desenho dele")
 	editor.free()
+
+
+## "Experimentar": anda-se até o alvo, o poder só pega de perto o bastante, só de novo depois da recarga, e nada acontece sem apertar.
+func test_the_power_is_tried_in_your_own_hands() -> void:
+	var editor: PowerEditor = await _editor()
+	editor._pick_card(_card("atirar"))
+	editor.powers[0].Cast.CooldownMs = 3000
+	editor.preview.show_power(editor.powers[0], editor._seen(editor.powers[0]))
+	var view = editor.preview
+	view.part.values.alcance = 4.0
+	editor.try_button.pressed.emit()
+	var pass_time := func(seconds: float) -> void:
+		for _i in int(seconds * 60.0):
+			view._process(1.0 / 60.0)
+	pass_time.call(6.0)
+	eq([view.hands, view.uses], [true, 0], "ninguém usa por você")
+	view.use()
+	check(view.note.text.begins_with("Longe demais"), "de longe o motivo aparece: " + view.note.text)
+	view.steer = 1.0
+	pass_time.call(1.0)
+	view.steer = 0.0
+	view.use()
+	pass_time.call(1.5)
+	eq([view.uses, view.health], [1, 88.0], "de perto o alvo perde o dano do poder")
+	view.use()
+	pass_time.call(0.2)
+	check(view.uses == 1 and view.note.text.begins_with("Recarregando"), "a recarga vale: " + view.note.text)
+	pass_time.call(2.0)
+	view.use()
+	pass_time.call(1.5)
+	eq(view.uses, 2, "e depois dela, de novo")
+	var out := InputEventAction.new()
+	out.action = "ui_cancel"
+	out.pressed = true
+	view._gui_input(out)
+	check(not view.hands and not view._help.visible, "Esc devolve a prévia")
+	editor.free()

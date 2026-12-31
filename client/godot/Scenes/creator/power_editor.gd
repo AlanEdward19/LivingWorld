@@ -44,6 +44,7 @@ var cards: Cards
 var tuning: Tuning
 var preview: Preview
 var name_edit: LineEdit
+var try_button: Button
 var name_error: Label
 var summary: Label
 var _joining := false ## o próximo cartão se soma ao poder em vez de trocá-lo
@@ -155,6 +156,12 @@ func _right(body: Control) -> void:
 	name_edit.add_theme_font_size_override("font_size", 20)
 	name_edit.text_changed.connect(_rename)
 	row.add_child(name_edit)
+	try_button = Kit.button("Experimentar", row, func(): preview.take_hands())
+	try_button.tooltip_text = "O poder fica nas suas mãos, no campo ao lado"
+	preview.left_hands.connect(func():
+		var at := get_viewport().gui_get_focus_owner()
+		if at == null or at == preview:
+			try_button.grab_focus())
 	name_error = Kit.text("", right, 15, Kit.ERROR)
 	name_error.visible = false
 	summary = Kit.text("", right, 17, Color.WHITE)
@@ -321,6 +328,7 @@ func _refresh() -> void:
 		name_edit.text = _title(powers[index])
 	tuning.show_power(powers[index])
 	preview.show_power(powers[index], _seen(powers[index]))
+	try_button.disabled = preview.part.is_empty()
 
 
 ## O pedaço que a prévia encena.
