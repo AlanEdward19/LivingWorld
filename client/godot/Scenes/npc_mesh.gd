@@ -362,11 +362,13 @@ static func fit_under(p: Vector3, shell: Dictionary) -> Vector3:
 
 
 ## #650: a ponta de cima do cabelo solto, na linha do chapéu: só não passa da borda dele (sob a aba larga da palha o volume segue inteiro;
-## puxado até a copa, a cabeça aparecia sem cabelo sob a aba).
+## puxado até a copa, a cabeça aparecia sem cabelo sob a aba). #930: dali para baixo ele ganha volume aos poucos (HAIR_SPREAD por unidade que
+## desce): o volume inteiro logo abaixo do boné saía em duas pontas.
+const HAIR_SPREAD := 0.22
 static func fit_rim(p: Vector3, shell: Dictionary) -> Vector3:
 	var turn := fposmod(atan2(p.z, p.x), TAU) / TAU * SHELL_BINS
 	var rim: PackedFloat32Array = shell.rim
-	var reach := minf(rim[floori(turn) % SHELL_BINS], rim[ceili(turn) % SHELL_BINS])
+	var reach := minf(rim[floori(turn) % SHELL_BINS], rim[ceili(turn) % SHELL_BINS]) + maxf(float(shell.band) - p.y, 0.0) * HAIR_SPREAD
 	var flat := Vector2(p.x, p.z).limit_length(reach)
 	return Vector3(flat.x, p.y, flat.y)
 
@@ -418,7 +420,7 @@ static func hair_under(style: String, hat: String, shell: Dictionary, volume: in
 						var p: Vector3 = corner[0]
 						if is_same(side, above):
 							p = fit_under(p, shell)
-						elif p.y >= band:
+						else:
 							p = fit_rim(p, shell)
 						out.append(p / full)
 						out_normals.append(corner[1])
@@ -526,10 +528,21 @@ static func pelvis() -> Mesh:
 
 ## Saia/túnica: tronco de cone aberto embaixo, achatado como o tronco; origem no cós, desce `length` (em -Y).
 ## #454: `top` = raio no cós (o quadril largo da mulher pede cós mais largo, senão o tronco sobra por cima da saia).
-static func skirt(length: float, flare: float, top: float = 0.15) -> Mesh:
-	return _cached("skirt-%s-%s-%s" % [length, flare, top], func():
-		return lathe([Vector2(top + flare, -length), Vector2(top + flare * 0.5, -length * 0.55), Vector2(top - 0.003, 0.0), Vector2(top - 0.05, 0.01)], 12,
-			Vector2(1.0, 0.8)))
+## `open` (#1213): quantas vezes a roda é mais funda (z) que a de quem está parado, do meio da saia para baixo; o cós não muda.
+static func skirt(length: float, flare: float, top: float = 0.15, open: float = 1.0) -> Mesh:
+	return _cached("skirt-%s-%s-%s-%s" % [length, flare, top, open], func():
+		var made := lathe([Vector2(top + flare, -length), Vector2(top + flare * 0.5, -length * 0.55), Vector2(top - 0.003, 0.0), Vector2(top - 0.05, 0.01)], 12,
+			Vector2(1.0, 0.8))
+		if open == 1.0:
+			return made
+		var arrays := made.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var opened := (open - 1.0) * clampf(-vertices[i].y / (length * 0.55), 0.0, 1.0)
+			vertices[i].z *= 1.0 + opened
+			vertices[i].x *= 1.0 + opened * 0.2 # a coxa que avança também empurra o pano para o lado
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		return MeshArrays.mesh_from(arrays))
 
 
 static func shoulder() -> Mesh:

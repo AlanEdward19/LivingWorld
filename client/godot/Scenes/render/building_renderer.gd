@@ -1170,12 +1170,31 @@ static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material
 			base = maxf(base, (child.transform * child.get_aabb()).end.y)
 		elif child.material_override in walls:
 			continue # a empena
-		elif cells.has(Vector2i(floori(child.position.x), floori(child.position.z))):
-			if child.position.y > height * 0.5:
-				stacks.append(child.transform * child.get_aabb())
-		elif child.get_parent() == dress:
-			fronts.append(child.transform * child.get_aabb())
+		else:
+			var box: AABB = child.transform * child.get_aabb()
+			var over := cells.has(Vector2i(floori(child.position.x), floori(child.position.z)))
+			if over and child.position.y > height * 0.5:
+				stacks.append(box)
+			if not over and child.get_parent() == dress or box.position.y < height and _stands_out(box, cells):
+				fronts.append(box)
 	return {"cells": cells, "base": base if base > 0.0 else height, "tiles": tiles, "top": height, "stacks": stacks, "fronts": fronts}
+
+
+const FLUSH := 0.06 ## u: o friso, o vidro e a folha da porta saem até isto da parede, e quem escala tem folga para eles
+## #1067: a peça posta direto na casa (o poste, a lâmpada, a veneziana que passa da quina) sai de alguma parede e é mais alta que o degrau?
+static func _stands_out(box: AABB, cells: Dictionary) -> bool:
+	if box.end.y < 0.15:
+		return false
+	for corner in 4:
+		var at := Vector2(box.position.x if corner & 1 else box.end.x, box.position.z if corner & 2 else box.end.z)
+		var cell := Vector2i(at.floor())
+		if cells.has(cell):
+			continue
+		for step: Vector2i in DIRS:
+			var face := (Vector2(cell) + Vector2(0.5, 0.5) - Vector2(step) * 0.5).dot(Vector2(step))
+			if cells.has(cell - step) and at.dot(Vector2(step)) - face > FLUSH:
+				return true
+	return false
 
 
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor

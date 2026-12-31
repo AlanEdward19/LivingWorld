@@ -800,7 +800,9 @@ func _process(delta: float) -> void:
 ## #540: a caixa do prédio aberto em foco (vazia fora de casa).
 func _open_house_box() -> AABB:
 	if not stage.active or stage.covered_building < 0:
-		return AABB()
+		if world_view.weather.ratio <= 0.0 or rig.mode == rig.ISO: # de cima a casa tem o telhado dela; sem chuva nem neve, nada a perguntar
+			return AABB()
+		return world_view.house_box_at(rig.target + Vector3(0, 0.3, 0)) # #1099: quem observa e segue alguém para dentro vê a casa cortada sem ela entrar em foco
 	var node = world_view.buildings.nodes.get(stage.covered_building)
 	return node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
 
@@ -890,7 +892,7 @@ func toggle_watch() -> void:
 	timeline.set_watching(director.watching)
 	timeline.visible = true
 	if director.watching and cosmos != null and cosmos.active():
-		cosmos.view.go_home() # #1376: o que se assiste está no mapa
+		cosmos.view.go_map() # #1376: o que se assiste está no mapa
 
 
 ## Design de uma invenção (`/designs/{id}`), lido uma vez: o recipiente na mão e a peça no chão ganham forma e cor.
@@ -1028,7 +1030,7 @@ func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
 		if cosmos != null and cosmos.active():
-			cosmos.view.go_home() # #1376: quem se segue está no mapa
+			cosmos.view.go_map() # #1376: quem se segue está no mapa
 		if player_hud != null:
 			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
@@ -1994,7 +1996,7 @@ func _on_player_target(kind: String, id: int, cell: Vector2) -> void:
 	if person != null and person.seated and own.carries: # #1361: quem vai no colo não tem anel no chão
 		aim_highlight.clear()
 		return
-	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y), person)
+	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y, own.position), person)
 
 
 ## AD-197j: a mira do modo jogador é o centro da tela.
