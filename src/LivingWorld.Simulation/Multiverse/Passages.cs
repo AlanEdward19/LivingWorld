@@ -147,7 +147,7 @@ public static class Passages
                     break;
                 case PassageStep.Open:
                     if (Cede(world, ctx, npc, crossing) is not { } open) break;
-                    if (npc.ControllerId is not null && RulesOf(world, open).Portal is { } portal)
+                    if (npc.ControllerId is not null && Portals.Walkable(world) && RulesOf(world, open).Portal is { } portal)
                     {
                         End(world, open);
                         Portals.Open(world, ctx, npc, open, portal);

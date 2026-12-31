@@ -546,7 +546,12 @@ public partial class TravelerTests
     {
         using var host = new MultiverseHost(rules: Easy with { CatchUpMaxDays = 1 }, powers: Costly());
         var (me, home, line) = OpenFromInside(host);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
         for (bool asked = false; !asked;) // a primeira brecha entre duas rodadas: a última terminou e a próxima ainda monta o mundo
+        {
+            if (waited.Elapsed.TotalSeconds > 120)
+                Assert.Fail($"nenhuma rodada acabou em 120 s: andamento {host.Service.CurrentJob}; quem leva {host.Service.Following.Status} {host.Service.Following.Exception?.InnerException}; "
+                    + $"rodada {host.Service.Running.Status}; vivo {me.IsAlive}, de quem {me.ControllerId}; pedidos {string.Join(' ', host.World.Multiverse!.Requests)}; {host.StoryOf(me.Id)}");
             lock (host.Library.Gate)
                 if (host.Service.CurrentJob is { Done: true } round)
                 {
@@ -554,6 +559,7 @@ public partial class TravelerTests
                     Assert.Equal(403, host.Service.Cancel(round.JobId, "outro").Status);
                     Assert.True(host.Service.Cancel(round.JobId, Player).Ok);
                 }
+        }
         await host.Service.Following;
         var job = host.Service.CurrentJob!;
         Assert.Equal(("cancelled", true, false, false), (job.Stage, job.Done, job.Entered, job.Failed));

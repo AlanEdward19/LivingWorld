@@ -36,6 +36,9 @@ public static class Portals
     public static long StaysMs(WorldState world, NpcId npc, PassagePortal portal) =>
         portal.StaysMs + (long)Math.Round(portal.MasteryMs * PowerEnergy.MasteryShare(world.CarrierOf(npc)));
 
+    /// <summary>O tempo corre devagar o bastante para alguém andar até um portal? De hora em hora ele se abriria e se fecharia no mesmo passo, com o preço perdido: aí quem o abriu vai no fim da abertura.</summary>
+    internal static bool Walkable(WorldState world) => world.TickDeltaMs <= world.Players.Time.WalkMaxStepMs;
+
     /// <summary>A história cedeu: o portal está aberto, e o corpo de quem o abriu fica livre para andar até ele.</summary>
     internal static void Open(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassagePortal rule)
     {

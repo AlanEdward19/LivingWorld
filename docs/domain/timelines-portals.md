@@ -18,6 +18,7 @@ Usar o poder não leva ninguém: abre um **portal**, uma coisa do mundo, com lug
 
 1. No fim de `Open` a história cede ou não, como sempre. Cedeu: o portal se abre na célula livre mais à mão, até três passos à frente de quem o abriu, no
    mesmo prédio e andar, a que se chega andando. O corpo dele fica livre.
+   Com o tempo acelerado (passo maior que `WalkMaxStepMs`, em que ninguém anda com as próprias pernas) não há portal a esperar: quem abriu vai na hora.
 2. O que se pagou está pago. Se ninguém passa, o portal se fecha no prazo e nada volta. Um portal por pessoa: com um à espera, não abre outro.
 3. Quem o jogador conduz entra ao pisar a célula dele. Daí em diante é a etapa `Pass`, com tudo o que ela já tem (luz, quem segura, quem vai junto).
 4. Do outro lado ele chega num ponto livre, nunca sobre alguém, e o portal está ao pé dele, pelo que resta de `AfterMs`. Enquanto está aberto, por

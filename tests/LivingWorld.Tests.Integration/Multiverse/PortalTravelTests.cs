@@ -79,6 +79,11 @@ public class PortalTravelTests
             var me = PlayerCommands.ControlledBy(world, Player)!;
             if (world.Multiverse!.OngoingOf(me.Id) is { Step: PassageStep.Pass } || world.Multiverse.Requests.Count > 0) return;
             var at = PlayerGround.PoseOf(world, me);
+            if (at == portal.Cell) // pisou-o dentro do passo que acabou: entra no seguinte
+            {
+                Go(host, Step);
+                if (!ReferenceEquals(world, host.World) || world.Multiverse!.OngoingOf(me.Id) is { Step: PassageStep.Pass } || world.Multiverse.Requests.Count > 0) return;
+            }
             Assert.True(at != portal.Cell && world.Multiverse.PortalOf(portal.Number) is not null, $"{at} no portal {portal.Cell} aos {world.CurrentDate.TotalMilliseconds}, e nada; ele se fecha aos {portal.ClosesMs}");
             var ahead = PlayerWalk.Route(world, me, 0, at, portal.Cell, cell => PlayerGround.At(world, cell))!;
             var next = ahead.First(c => c != at);
@@ -141,6 +146,21 @@ public class PortalTravelTests
         Assert.Same(home, host.World); // fechado, já não leva ninguém
     }
 
+    /// <summary>De hora em hora ninguém chega a pé: o portal não se abre só para se fechar com o preço dentro.</summary>
+    [Fact]
+    public void With_the_clock_running_by_the_hour_who_opened_it_goes_at_once()
+    {
+        using var host = Host();
+        Embodied(host);
+        var home = host.World;
+        Assert.Equal(MultiverseService.Preparing, host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Value!.Outcome);
+        host.Host.Clock.Tick(home);
+        host.Service.Following.GetAwaiter().GetResult();
+        Assert.DoesNotContain(host.Lived, e => e.Kind == Domain.History.WorldEventKind.PortalClosed);
+        Assert.NotSame(home, host.World);
+        Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
+    }
+
     [Fact]
     public void Mastery_keeps_it_open_longer()
     {
@@ -195,11 +215,12 @@ public class PortalTravelTests
         void Step1() { there.SetFine(null); if (there.Interior is not null) there.ExitBuilding(); there.MoveTo(spot, past.CurrentDate.TotalHours); Portals.Stepped(past, Context(past), there, spot); }
         Step1();
         Assert.Null(past.Multiverse!.Portals); // cedo demais
-        while (past.CurrentDate.TotalMilliseconds < way.FromMs) // ele come, bebe e dorme enquanto espera
+        for (int hour = 0; hour < 5 * MultiverseHost.Day && past.CurrentDate.TotalMilliseconds < way.FromMs; hour++) // ele come, bebe e dorme enquanto espera
         {
             foreach (string need in new[] { "hunger", "thirst", "sleep" }) there.SetBuiltinNeedAtMs(need, 100, past.CurrentDate.TotalMilliseconds);
             host.LiveHours(1);
         }
+        Assert.True(past.CurrentDate.TotalMilliseconds >= way.FromMs, "a marca não chegou à hora");
         Assert.Same(past, host.World);
         Assert.True(there.IsAlive && there.ControllerId == Player, $"vivo: {there.IsAlive}; de quem: {there.ControllerId}; {host.StoryOf(there.Id)}");
         Step1();
