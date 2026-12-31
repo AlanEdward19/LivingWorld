@@ -62,6 +62,7 @@ public sealed record PossessionKnowledge
         ["unreached"] = "Você ainda não alcança esta lembrança",
         ["how"] = "Precisa de {level}: fique mais tempo no corpo ou vasculhe a memória de {actor}",
         ["how.open"] = "Os segredos só vêm se {actor} ceder de vez",
+        ["how.beyond"] = "Precisa de {level}, e este modo de possuir não chega lá: só se {actor} ceder de vez",
         ["how.swap"] = "{actor} não está aqui para lembrar: o corpo só guarda os hábitos",
     };
 
