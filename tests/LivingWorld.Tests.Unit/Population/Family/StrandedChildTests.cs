@@ -329,12 +329,12 @@ public class StrandedChildTests
         Assert.Equal(s.Log.Events.Single(e => e.Kind == how).EventId, s.Log.Events.Single(e => e.Kind == WorldEventKind.ChildStranded).CauseEventId);
     }
 
-    /// <summary>Um sequestro do qual ninguém foge nem é achado durante o teste.</summary>
+    /// <summary>Um sequestro do qual ninguém foge nem é achado durante o teste. Por resgate: por posse só se leva adulto (#164).</summary>
     private static void Kidnap(Scene s, Npc victim, Npc? sparing = null)
     {
         s.World.UseCrime(s.World.CrimeRules! with { Kidnapping = s.World.CrimeRules!.Kidnapping! with { EscapePerDay = 0, SearchFindPerDay = 0, RansomPayPerDay = 0 } }, s.World.Crime);
         var offender = s.World.AliveNpcIndex.Alive.First(n => n.Id != sparing?.Id && n.Household is { } h && h != s.Home.Id && n.AgeYears(s.World.CurrentDate) >= 20);
-        LivingWorld.Simulation.Crime.Kidnapping.Abduct(s.World, s.Ctx, offender, victim, "posse", 0, s.World.Rng.OneShot("k"));
+        LivingWorld.Simulation.Crime.Kidnapping.Abduct(s.World, s.Ctx, offender, victim, "resgate", 0, s.World.Rng.OneShot("k"));
         Assert.True(s.World.IsTakenAway(victim.Id));
     }
 
