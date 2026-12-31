@@ -21,11 +21,12 @@ public sealed record CrossingPrice(IReadOnlyList<string> Costs, ResourceType? Ar
 public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, long? ReachMs)
 {
     /// <summary>O meio de <paramref name="npc"/>, ou nulo sem nenhum. O poder vem antes do objeto (não se gasta); entre poderes, o de
-    /// maior alcance. <paramref name="powerId"/>: só este poder (#1167, quem joga disse com qual vai), ou só o objeto (<see cref="ObjectId"/>).</summary>
-    public static CrossingMeans? Of(WorldState world, Npc npc, bool jump, string? powerId = null)
+    /// maior alcance. <paramref name="powerId"/>: só este poder (#1167, quem joga disse com qual vai), ou só o objeto (<see cref="ObjectId"/>).
+    /// <paramref name="home"/>: o destino é a casa dele (<see cref="IsHome"/>). O que só volta no tempo também leva até lá: quem saiu com ele não fica preso do lado de cá (#1463).</summary>
+    public static CrossingMeans? Of(WorldState world, Npc npc, bool jump, string? powerId = null, bool home = false)
     {
         if (world.Multiverse is not { } state) return null;
-        CrossingMeans? best = null;
+        CrossingMeans? best = null, back = null;
         bool byObject = powerId?.StartsWith(ObjectPrefix, StringComparison.Ordinal) == true;
         if (!byObject) foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
         {
@@ -36,11 +37,16 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
                 if (best is null || reach > best.ReachMs) best = new CrossingMeans(opportunity.PowerId, null, reach);
             }
             else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
+            else if (!jump && home && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out _)) back ??= new CrossingMeans(opportunity.PowerId, null, null);
         }
+        best ??= back; // o feito para atravessar vem antes
         if (best is not null || (powerId is not null && !byObject) || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
-        return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross)) is { } artifact
+        return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross || home && a.Jump)) is { } artifact
             ? new CrossingMeans(null, artifact, null) : null;
     }
+
+    /// <summary>O universo de seed <paramref name="seed"/> é a casa de <paramref name="npc"/>, e ele está longe dela.</summary>
+    public static bool IsHome(WorldState world, Npc npc, ulong? seed) => seed is { } to && to != world.Seed && world.Multiverse?.LinkOf(npc.Id)?.HomeSeed == to;
 
     private const string ObjectPrefix = "object:";
 
