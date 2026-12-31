@@ -909,8 +909,8 @@ func set_hotbar(bar: Node) -> void:
 
 ## Entre o cartão e o painel dos poderes, o mais no meio que couber, logo acima da faixa de teclas.
 func _place_hotbar() -> void:
-	var wide := hotbar.custom_minimum_size
-	var right := size.x - EDGE if power_panel == null or not power_panel.visible else power_panel.panel_rect().position.x - GAP
+	var wide: Vector2 = hotbar.custom_minimum_size
+	var right: float = size.x - EDGE if power_panel == null or not power_panel.visible else power_panel.panel_rect().position.x - GAP
 	var x := clampf((size.x - wide.x) / 2.0, EDGE + CARD_W + GAP, maxf(EDGE + CARD_W + GAP, right - wide.x))
 	var at := Vector2(x, size.y - HINTS_BOTTOM - _hints_height() - GAP - wide.y).round()
 	if hotbar.position != at or hotbar.size != wide:
