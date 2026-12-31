@@ -62,7 +62,7 @@ public static class ExtraordinaryInvocationEngine
         return result;
     }
 
-    private const string HealthCost = CarrierCostMechanic.KeyPrefix + "health:";
+    private static readonly string HealthCost = CarrierCostMechanic.KeyPrefix + NpcStatAccessors.Health.Key + ":";
 
     public static Result<ExtraordinaryInvocationResult> Invoke(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
