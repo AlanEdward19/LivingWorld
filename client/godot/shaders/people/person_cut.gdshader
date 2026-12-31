@@ -43,7 +43,7 @@ void fragment() {
 	vec3 plane = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	plane *= dot(plane, VIEW) < 0.0 ? -1.0 : 1.0;
 	vec3 soft = dot(NORMAL, plane) < 0.0 ? -NORMAL : NORMAL;
-	vec3 n = normalize(mix(soft, plane, part == 2 ? 0.0 : part == 1 ? facet * 0.8 : facet)); // no rosto a aresta é mais macia: ele tem planos pequenos
+	vec3 n = normalize(mix(soft, plane, part == 2 ? 0.0 : part == 1 ? facet * 0.6 : facet)); // no rosto a aresta é mais macia: ele tem planos pequenos
 	float gap = COLOR.g, form = COLOR.b - 0.5;
 	float light = dot(skin_tone.rgb, vec3(0.3, 0.59, 0.11));
 	vec3 c = skin_tone.rgb;
@@ -105,7 +105,7 @@ void fragment() {
 		else { c = hat_tone.rgb; }
 		float big = noise_at(UV * vec2(2.6, 0.35)), wide = noise_at(UV * vec2(6.5, 0.55) + 0.37);
 		brush = (big + wide) * 0.5 - 0.5;
-		c *= 1.0 + 0.65 * brush * strokes;
+		c *= 1.0 + 0.48 * brush * strokes;
 		c = mix(c, vec3(dot(c, vec3(0.33))) * 1.12, worn * 0.25);
 		c = mix(c, vec3(0.20, 0.15, 0.10), dirt * 0.45 * smoothstep(0.45, 0.60, big * 0.7 + wide * 0.4));
 	}

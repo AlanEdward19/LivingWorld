@@ -15,10 +15,10 @@ const DT := 1.0 / 30.0
 static func until(app: Node, hour: float) -> void:
 	await app.api.transport.request("POST", "/simulation/speed", {"ticksPerSecond": 300})
 	await app.api.transport.request("POST", "/simulation/resume", {})
-	for k in 240:
+	for k in 120:
 		await app.get_tree().create_timer(0.25).timeout
 		var got: Dictionary = await app.api.transport.request("GET", "/simulation/status", {})
-		var at := fposmod(float((got.get("data", got) as Dictionary).get("atMs", 0.0)) / 3600000.0, 24.0)
+		var at := fposmod(float((got.body if got.body is Dictionary else {}).get("atMs", 0.0)) / 3600000.0, 24.0)
 		if at >= hour and at < hour + 2.0:
 			print("estilos: hora=", at)
 			break
@@ -30,9 +30,18 @@ static func until(app: Node, hour: float) -> void:
 static func run(app: Node, a: PackedStringArray) -> void:
 	for n in app.find_children("*", "CanvasLayer", true, false) + app.find_children("*", "Label3D", true, false):
 		n.visible = false
+	app.rig.release() # o chão, o capim e a gente de perto são os de quem anda na rua, não os do mapa
+	app.rig.set_mode(app.rig.FIRST)
+	app.rig.set_cursor_captured(false)
+	var out_there: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree() and not People._inside(app, n.global_position))
+	if not out_there.is_empty():
+		app.rig.target = out_there[out_there.size() / 2].global_position
+		app.focus_point(app.rig.target)
+	await app.get_tree().create_timer(2.0).timeout
 	app.world_view.process_mode = Node.PROCESS_MODE_DISABLED
 	app.rig.process_mode = Node.PROCESS_MODE_DISABLED
 	var cam: Camera3D = app.get_viewport().get_camera_3d()
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
 	cam.fov = 42.0
 	cam.near = 0.05
 	cam.far = 400.0
@@ -78,6 +87,17 @@ static func run(app: Node, a: PackedStringArray) -> void:
 	Figure.body_material()
 	app.world_view.process_mode = Node.PROCESS_MODE_INHERIT
 	app.rig.process_mode = Node.PROCESS_MODE_INHERIT
+
+
+static func switch(app: Node, id: String) -> void:
+	Style.use(id)
+	Figure.body_material()
+	for n in app.world_view.npc_nodes.values():
+		if n.skin != null and n.skin.fig != null:
+			n.skin._key = 0
+			n.skin._shape = 0
+			n.skin.refit(n.skin.level, true)
+	print("estilo: ", id if id != "" else "de sempre")
 
 
 static func _dress(app: Node, near: Array, cam: Camera3D, s: int, still: bool) -> void:

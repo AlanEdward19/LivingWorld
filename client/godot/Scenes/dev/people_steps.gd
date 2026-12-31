@@ -18,6 +18,9 @@ static func run(app: Node, arg: String) -> void:
 	if a[0] == "ate":
 		await load("res://Scenes/dev/style_steps.gd").until(app, float(a[1]))
 		return
+	if a[0] == "estilo": # `gente:estilo,<id>`: a cidade aberta passa a esse estilo (a medida pareada, na mesma sessão)
+		load("res://Scenes/dev/style_steps.gd").switch(app, a[1])
+		return
 	if a[0] == "estilos": # #1420: a mesma cena em cada estilo de corpo
 		await load("res://Scenes/dev/style_steps.gd").run(app, a.slice(1))
 		return
