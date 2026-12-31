@@ -47,7 +47,11 @@ func _init() -> void:
 	catalog.showing = func(p: Dictionary) -> bool: return (String(p.id) in catalog.has) == taking
 	catalog.action_of = func(_p: Dictionary) -> String: return "Dar os %d marcados a %s" % [catalog.picked.size(), npc_name] if catalog.picked.size() > 1 \
 		else ("Tirar de %s" if taking else "Dar a %s") % npc_name
-	catalog.chosen.connect(func(p: Dictionary, from: String): _send(p, from) if catalog.picked.is_empty() else _send_all())
+	catalog.chosen.connect(func(p: Dictionary, from: String):
+		if catalog.picked.is_empty():
+			await _send(p, from)
+		else:
+			await _send_all())
 	box.add_child(catalog)
 	status = Kit.text("", box, 16)
 	status.custom_minimum_size.y = 24

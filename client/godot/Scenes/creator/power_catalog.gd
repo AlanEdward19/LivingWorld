@@ -30,7 +30,7 @@ var boxes := false ## #1435: cada linha leva uma caixa: um clique nela, dois na 
 var arriving := false ## a pessoa ainda vai chegar: vale a licença de quem cria um personagem, não a de quem conduz o mundo
 var picked: Array = [] ## os marcados, em ordem de nome: {id, name, origin, mastery}
 var levels: Array = [] ## os níveis de domínio que o servidor tem, do menor ao maior: {id, name, text}; vazio num servidor sem eles
-var top_level := "" ## o maior nível que o servidor deixa escolher; vazio = ele não deixa (ou ainda não sabe) escolher, e a escolha nem aparece
+var top_mastery := "" ## o maior nível que o servidor deixa escolher; vazio = ele não deixa (ou ainda não sabe) escolher, e a escolha nem aparece
 var action_of: Callable = func(_power: Dictionary) -> String: return "Escolher" ## o texto do botão
 var with_origin := true
 var editor: Control
@@ -229,7 +229,7 @@ func _retune() -> void:
 ## O domínio com que se chega com este poder: cada poder tem o seu.
 func _list_levels(p: Dictionary) -> void:
 	level_pick.clear()
-	level_box.visible = levels.size() > 1 and top_level != ""
+	level_box.visible = levels.size() > 1 and top_mastery != ""
 	var at := pick_at(String(p.id))
 	var over := false # já passou do que o administrador deixa
 	for l in levels:
@@ -239,7 +239,7 @@ func _list_levels(p: Dictionary) -> void:
 		level_pick.set_item_disabled(i, over)
 		if at >= 0 and String(picked[at].get("mastery", "")) == String(l.id):
 			level_pick.select(i)
-		over = over or String(l.id) == top_level
+		over = over or String(l.id) == top_mastery
 
 
 # --- teclado e controle ---------------------------------------------------------------
@@ -359,7 +359,7 @@ func load_list(npc: int = -1, select: String = "") -> void:
 	_list_types()
 	may_give = bool(body.get("mayArrive", body.get("mayGive", false)) if arriving else body.get("mayGive", false))
 	levels = body.get("mastery", []) if body.get("mastery") is Array else []
-	top_level = String(body.masteryMax) if body.get("masteryMax") != null else ""
+	top_mastery = String(body.masteryMax) if body.get("masteryMax") != null else ""
 	has = body.get("has", []) if body.get("has") is Array else []
 	create_button.disabled = not bool(body.get("mayGive", false))
 	_fill(select)
@@ -530,8 +530,8 @@ func _say_origin() -> void:
 	for l in levels:
 		if level_pick.selected >= 0 and String(l.id) == String(level_pick.get_item_metadata(level_pick.selected)):
 			level_text.text = String(l.text)
-	if top_level != "" and not levels.is_empty() and String(levels.back().id) != top_level:
-		level_text.text += " Neste mundo o administrador deixa chegar até “%s”." % String(levels.filter(func(l): return String(l.id) == top_level).map(func(l): return l.name).front())
+	if top_mastery != "" and not levels.is_empty() and String(levels.back().id) != top_mastery:
+		level_text.text += " Neste mundo o administrador deixa chegar até “%s”." % String(levels.filter(func(l): return String(l.id) == top_mastery).map(func(l): return l.name).front())
 
 
 func _show_facts(p: Dictionary) -> void:

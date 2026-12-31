@@ -387,6 +387,12 @@
       },
       "CreateWorldRequest": {
         "properties": {
+          "lifeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "name": {
             "type": "string"
           },
