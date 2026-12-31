@@ -71,11 +71,13 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	state.solids = [] as Array[AABB]
 	state.done = 0.0
 	state.off = Vector3.ZERO
+	var ran: float = actor.dash_reach() # antes de o trajeto o tomar
 	actor.routed = true
 	actor.stepping = path.how == "step"
 	var goal := _spot(state, now_ms)
 	var gap := was - goal
-	state.off = gap if gap.length() < maxf(JUMP_U, Grid.units(path.speed) * NEWS_S) else Vector3.ZERO # #1361: a 190 m/s a notícia da freada chega 8 m atrasada, e o corpo saltava
+	# o corredor que outro vê vem um trecho atrás do motor (`dash_to`): a queda dele começa até um trecho adiante do desenho
+	state.off = gap if gap.length() < maxf(JUMP_U + ran, Grid.units(path.speed) * NEWS_S) else Vector3.ZERO # #1361: a 190 m/s a notícia da freada chega 8 m atrasada, e o corpo saltava
 	state.waits = Path.falls(path) and now_ms < path.land + LATE_MS
 
 

@@ -197,7 +197,7 @@ internal static class CarBays
         (int X, int Y) side = (axis.Y, axis.X);
         var cells = HomeFreight.Covered(world, at, axis, side);
         foreach (var cell in cells)
-            if (!net.Contains(cell) || paths.Contains(cell) || near.Contains(cell) || !HomeFreight.Free(world, cell)) return null;
+            if (!net.Contains(cell) || paths.Contains(cell) || near.Contains(cell) || world.Mines?.Keeps(cell) == true || !HomeFreight.Free(world, cell)) return null; // #308: nem sobre o poço ou o chão do monte da mina
         int along = 0;
         foreach (var cell in cells) along = Math.Max(along, Math.Abs((cell.X - at.X) * axis.X + (cell.Y - at.Y) * axis.Y));
         for (int s = -1; s <= 1; s += 2)

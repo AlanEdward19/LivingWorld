@@ -43,6 +43,11 @@ func tell(id: int, by: int) -> void:
 	if by >= 0 and (now == null or now.off):
 		var actor = actor_of.call(id)
 		held[id] = {"by": by, "weight": now.weight if now != null else 0.0, "wait": WAIT_S, "from": actor.global_transform if actor != null else Transform3D.IDENTITY, "off": false}
+	elif by >= 0 and now.by != by: # de um colo para o outro
+		var before = actor_of.call(now.by)
+		if before != null:
+			before.carries = false
+		now.by = by
 	elif by < 0 and now != null and not now.off:
 		now.off = true
 		now.wait = 0.0

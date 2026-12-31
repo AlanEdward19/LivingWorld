@@ -35,6 +35,25 @@ func test_the_braking_body_never_jumps() -> void:
 	scene.free_all()
 
 
+## O corredor que outro jogador vê vem um trecho atrás do motor: ao cair ou ser lançado, vai até lá em vez de saltar. Quem o motor põe noutro lugar aparece lá.
+func test_the_runner_another_sees_falls_without_a_jump() -> void:
+	for case: Array in [[11.0, 11.0, true], [11.0, 13.5, true], [11.0, 40.0, false], [0.0, 8.0, false]]:
+		var scene := Fall.new()
+		scene.build(tree)
+		var actor := scene.add(1, Vector2(4.5, 4.5))
+		var from: Vector3 = actor.position
+		if case[0] > 0.0:
+			actor.dash_to(Vector2i(4, 4 + int(case[0] / Grid.CELL)), 1.0 / 3600.0)
+		var y: float = 4.5 + case[1] / Grid.CELL
+		var raw := {"how": "fall", "cause": "trip", "startMs": scene.clock, "landMs": scene.clock + 300.0, "upMs": scene.clock + 3000.0, "wayY": 1, "x": 4.5, "y": y, "h": 0, "speed": 12,
+			"legs": [{"kind": "slide", "endMs": scene.clock + 300.0, "x": 4.5, "y": y + 1.0, "h": 0}]}
+		scene.people.observe(1, actor, Path.parse(raw), scene.clock)
+		scene.people.step(FRAME, scene.clock)
+		var moved: float = actor.position.distance_to(from)
+		check((moved < case[1] * 0.25) == case[2], "trecho de %.0f, notícia a %.1f u: andou %.1f no quadro" % [case[0], case[1], moved])
+		scene.free_all()
+
+
 class App:
 	var player_hud
 	var settings = null

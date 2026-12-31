@@ -51,7 +51,8 @@ De frente contra a parede, o corpo bate com o que não conseguiu frear (a reaç�
 atropelado, e os dois se ferem. O atrito com a parede come a subida: ninguém escorrega parede acima.
 
 **Carro parado** (`ParkedCars`, #1361): sólido até 1,4 m para quem anda, corre ou é lançado, na vaga ou onde o largaram; a máscara de passos do cliente diz o mesmo.
-Quem já está na área dele sai, a soleira nunca é tapada, carro que fecharia uma porta não barra e quem está num carro passa. A rota de rua dos NPCs ainda não o conhece (#1417).
+Quem já está na área dele sai, a soleira nunca é tapada, carro que fecharia uma porta ou um pedaço de rua (na vaga ou largado) não barra e quem está num carro passa.
+Ir a um lugar tapado por carro, ou a quem está nele, acaba na célula livre mais perto dele; sem rota nenhuma a ida acaba onde a pessoa está, sem salto. A rota de rua dos NPCs ainda não o conhece (#1417).
 
 ## `time.scale:<m/s>:<% do mundo>`: o relógio de quem corre
 
