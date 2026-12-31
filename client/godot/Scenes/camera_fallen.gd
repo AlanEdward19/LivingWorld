@@ -7,6 +7,7 @@ const Body := preload("res://Scenes/loose/loose_body.gd")
 
 const OMEGA := 7.0 ## rad/s: a descida e a subida do olho
 const ROLL_OMEGA := 5.0
+const PITCH_OMEGA := 4.0 ## por segundo: quem caiu olhando para o chão levanta o olhar até o limite
 const ROLL_MOST := deg_to_rad(7.0)
 const OVER_HEAD_M := 0.27 ## o olho fica por cima da própria cabeça: o peito não tapa a vista
 const FLOOR_M := 0.3 ## e nunca mais perto do chão que isto
@@ -21,6 +22,7 @@ var down := false
 var _v := Vector3.ZERO
 var _v_roll := 0.0
 var _yaw := 0.0
+var _pitch := 0.0
 
 
 ## `standing` = o olho de quem está de pé onde o corpo está agora; `yaw` = para onde se olha.
@@ -61,11 +63,22 @@ static func lowest(loose, at: Vector3) -> float:
 	return (loose.ground_of.call(at) if loose.ground_of.is_valid() else 0.0) + Grid.units(FLOOR_M)
 
 
-## O rumo e a inclinação que o mouse pode dar a quem está no chão.
+## O rumo e a inclinação que o mouse pode dar a quem está no chão. Quem caiu olhando além do limite (`settle` o traz devagar) não é puxado de uma vez: o mouse
+## só não o leva para mais longe.
 func hold(yaw: float, pitch: float) -> Vector2:
 	if not down:
 		return Vector2(yaw, pitch)
-	return Vector2(wrapf(_yaw + clampf(wrapf(yaw - _yaw, -PI, PI), -YAW_MOST, YAW_MOST), -PI, PI), clampf(pitch, PITCH_LOW, PITCH_HIGH))
+	var was := _pitch
+	_pitch = clampf(pitch, minf(PITCH_LOW, was), maxf(PITCH_HIGH, was))
+	return Vector2(wrapf(_yaw + clampf(wrapf(yaw - _yaw, -PI, PI), -YAW_MOST, YAW_MOST), -PI, PI), _pitch)
+
+
+## #1443: o limite da inclinação entra com a queda, devagar: a vista chega a ele antes de o mouse o pedir.
+func settle(pitch: float, delta: float) -> float:
+	if down:
+		pitch = lerpf(pitch, clampf(pitch, PITCH_LOW, PITCH_HIGH), 1.0 - exp(-PITCH_OMEGA * delta))
+	_pitch = pitch
+	return pitch
 
 
 func clear() -> void:

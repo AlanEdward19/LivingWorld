@@ -9,6 +9,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const FAR_M := 0.05 ## ida e volta menor que isto não se vê
 const TURN_DEG := 1.0
+const NOTICE := 2.0 ## ida e volta dentro de 2 s que já se nota: 10 cm de distância, 2 graus de vista
 
 var app: Node
 var path := ""
@@ -148,8 +149,29 @@ static func _swings(v: PackedFloat32Array, t: PackedFloat32Array, least: float) 
 			way = -way
 			flips += 1
 			top = v[i]
+	var back := 0.0 # a maior ida e volta em 2 s
+	var seen := 0 # quantas passam do que se nota
+	var last := -9.0
+	for i in range(1, v.size()):
+		if is_equal_approx(v[i], v[i - 1]):
+			continue
+		var before := Vector2(v[i], v[i]) # (menor, maior) no segundo de antes, e no de depois
+		var after := before
+		var j := i - 1
+		while j >= 0 and t[i] - t[j] <= 1.0:
+			before = Vector2(minf(before.x, v[j]), maxf(before.y, v[j]))
+			j -= 1
+		j = i + 1
+		while j < v.size() and t[j] - t[i] <= 1.0:
+			after = Vector2(minf(after.x, v[j]), maxf(after.y, v[j]))
+			j += 1
+		var there := maxf(minf(v[i] - before.x, v[i] - after.x), minf(before.y - v[i], after.y - v[i]))
+		back = maxf(back, there)
+		if there > least * NOTICE and t[i] - last > 1.0:
+			seen += 1
+			last = t[i]
 	var span: float = maxf(t[-1] - t[0], 0.001) if t.size() > 1 else 1.0
-	return {"inversões": flips, "por_s": snappedf(travel / span, 0.01), "pico_1s": snappedf(second, 0.01), "vel_max": snappedf(fastest, 0.1), "passo_max": snappedf(step, 0.001)}
+	return {"ida_e_volta": snappedf(back, 0.001), "notadas": seen, "inversões": flips, "por_s": snappedf(travel / span, 0.01), "pico_1s": snappedf(second, 0.01), "vel_max": snappedf(fastest, 0.1), "passo_max": snappedf(step, 0.001)}
 
 
 ## Leva o corpo gravado (`rows`: os quadros de `row`) por uma câmera nova e devolve as linhas que ela dá. `offset` afasta o trajeto (m).

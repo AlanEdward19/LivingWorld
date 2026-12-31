@@ -43,23 +43,27 @@ func test_walking_and_running_along_the_houses_the_camera_does_not_sway() -> voi
 		for speed in [1.4, 4.0]:
 			var flips := 0
 			var turns := 0
+			var noticed := 0
 			for look in [0.0, 20.0, 45.0, -45.0, 90.0]:
 				for z in [86.5, 85.5]:
 					var m: Dictionary = Trail.measure(_walk(boxes, speed, look, z, tall))
 					var what := "corpo %.2f a %.1f m/s, olhar %d°, z %.1f" % [tall, speed, look, z]
 					flips += m.dist_m["inversões"]
 					turns += m.giro_graus["inversões"]
+					noticed += m.dist_m["notadas"] + m.giro_graus["notadas"]
 					check(m.dist_m.passo_max < STEP_M, "%s: sem salto de distância (%.2f m num quadro)" % [what, m.dist_m.passo_max])
 					check(m.giro_graus.passo_max < 6.5, "%s: sem salto de rumo (%.1f graus num quadro)" % [what, m.giro_graus.passo_max])
-			print("  corpo %.2f a %.1f m/s: distância %d inversões, giro %d" % [tall, speed, flips, turns])
+			print("  corpo %.2f a %.1f m/s: distância %d inversões, giro %d, que se notam %d" % [tall, speed, flips, turns, noticed])
 			check(flips <= FLIPS, "corpo %.2f a %.1f m/s: a distância troca de sentido %d vezes em 10 passeios (teto %d)" % [tall, speed, flips, FLIPS])
 			check(turns <= TURNS, "corpo %.2f a %.1f m/s: a vista troca de sentido %d vezes em 10 passeios (teto %d)" % [tall, speed, turns, TURNS])
+			check(noticed <= NOTICED, "corpo %.2f a %.1f m/s: %d idas e voltas que se notam em 10 passeios (teto %d)" % [tall, speed, noticed, NOTICED])
 	Grid.cell_meters = before
 
 
 const STEP_M := 0.6
 const FLIPS := 18
 const TURNS := 14
+const NOTICED := 6 ## mais de 10 cm ou de 2 graus, ida e volta dentro de 2 s
 
 
 func test_at_super_speed_the_camera_keeps_out_of_the_houses_and_does_not_sway() -> void:

@@ -96,3 +96,53 @@ func test_from_the_ground_the_mouse_looks_around_within_a_limit() -> void:
 	check(absf(wrapf(rig.yaw - yaw, -PI, PI)) > Fallen.YAW_MOST or not rig._fallen.down, "de pé, sem limite")
 	rig.free()
 	scene.free_all()
+
+
+## Quem caiu olhando para o chão: a vista sobe até o limite sozinha e devagar, e o primeiro toque no mouse não a faz pular.
+func test_who_falls_looking_down_does_not_see_the_view_jump() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+	var rig := _rig(actor, [])
+	rig.pitch = deg_to_rad(-70.0)
+	for i in 30:
+		rig._process(1.0 / 60.0)
+	var path := scene.hit(1, Vector2(1, 0), 3.0, {"how": "fall"})
+	var was: float = rig.view_pitch
+	var most := 0.0
+	var touched := false
+	while scene.clock < path.up - 500.0:
+		scene.frame()
+		if rig._fallen.down: # cada quadro, um toque quase nada
+			touched = true
+			rig.look(Vector2(0, 1))
+		rig._process(1.0 / 60.0)
+		most = maxf(most, absf(rig.view_pitch - was))
+		was = rig.view_pitch
+	check(touched, "caiu")
+	check(most < deg_to_rad(3.0), "a vista não pula (%.1f graus num quadro)" % rad_to_deg(most))
+	check(rig.pitch > Fallen.PITCH_LOW - deg_to_rad(4.0), "e chega ao limite (%.0f graus)" % rad_to_deg(rig.pitch))
+	rig.free()
+	scene.free_all()
+
+
+## Os vãos entre casas que ficaram para trás não se acumulam na memória.
+func test_the_gaps_left_behind_are_forgotten() -> void:
+	var rig := CameraRig.new()
+	var body := Node3D.new()
+	rig.add_child(body)
+	var near := []
+	rig.blockers = func() -> Array: return near
+	rig.set_mode(rig.THIRD)
+	rig.follow(body)
+	for block in 40:
+		near = []
+		for i in 3:
+			var box := AABB(Vector3(block * 100 + i * 5, 0, 2), Vector3(4, 5, 4))
+			near.append([block * 10 + i, box, box.grow(0.2), []])
+		body.position = Vector3(block * 100 + 5, 0, 1)
+		rig._snap = true
+		for i in 5:
+			rig._process(1.0 / 60.0)
+	check(rig._open.size() <= 3, "só os vãos daqui (%d guardados)" % rig._open.size())
+	rig.free()
