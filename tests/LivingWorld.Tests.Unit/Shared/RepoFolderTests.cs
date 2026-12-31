@@ -29,10 +29,10 @@ public class RepoFolderTests
     [Fact]
     public void No_test_climbs_the_folders_looking_for_scenarios()
     {
-        var climbs = new Regex(@"while \(.*""scenarios""", RegexOptions.CultureInvariant);
+        var climbs = new Regex(@"\b(while|for) ?\([^;{}]*(;[^;{}]*;[^;{}]*)?Exists\([^;{}]*""scenarios""", RegexOptions.CultureInvariant);
         var found = Directory.EnumerateFiles(RepoFolder.Of("tests"), "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .Where(f => Path.GetFileName(f) != "RepoFolderTests.cs" && File.ReadLines(f).Any(climbs.IsMatch))
+            .Where(f => Path.GetFileName(f) != "RepoFolderTests.cs" && climbs.IsMatch(File.ReadAllText(f)))
             .Select(f => Path.GetRelativePath(RepoFolder.Root, f)).ToList();
         Assert.Empty(found);
     }

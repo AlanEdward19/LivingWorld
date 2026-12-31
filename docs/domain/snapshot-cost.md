@@ -32,7 +32,7 @@ Gravação diária em avanço rápido (1 ano): 75,8% → 66,7%. Um dia de vila s
 | Baseline | O que prende | Folga |
 |---|---|---|
 | `snapshot-cost.json` | por gravação, a 1.000 e 5.000: bytes do bloco e bytes trabalhados por seção (determinístico), tempo contra um padrão da própria máquina e alocação | no `SnapshotCostRatchet` |
-| os campos `Freeze*` e `PendingPeakBytes` dele (#947) | só a espera do mundo: bytes e tempo com ele parado, e o que fica na memória até a confirmação | no `SnapshotCostRatchet` |
+| os campos `Freeze*` e `PendingPeakBytes` dele (#947) | só a espera do mundo: bytes e tempo com ele parado, e o pico de memória do congelamento ao bloco pronto (a cópia e a codificação do arquivo frio ficam de fora) | no `SnapshotCostRatchet` |
 | `snapshot-plateau.json` | anos 50–100 de 20 séculos: nível por pessoa viva e inclinação de cada seção, e relações por pessoa | 0,1% do nível por ano ou 3 erros padrão entre seeds |
 | `bytes-per-npc-year.json` | disco por pessoa viva por ano, anos 4–10, 20 seeds e a 42 | 10% por seed |
 
