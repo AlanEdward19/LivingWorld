@@ -26,6 +26,10 @@ public class SnapshotCostRatchetTests
             var failures = SnapshotCostRatchet.WorkVerdict("completa", doubled, recorded);
             Assert.Contains(failures, f => f.Contains($"seção {section} ") && f.Contains("subiu"));
         }
+
+        // #947: a mesma gravação com a codificação feita enquanto o relógio espera: a soma é igual, e só a régua da espera reprova.
+        var moved = SnapshotCostRatchet.WorkVerdict("completa", SnapshotCostRatchet.MeasureWork(world, null, encodeWhileFrozen: true), recorded);
+        Assert.Contains("relógio parado", Assert.Single(moved));
     }
 
     [Fact]

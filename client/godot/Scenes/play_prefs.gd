@@ -63,7 +63,7 @@ const RESERVED := {
 }
 ## #1308: o controle: [id, nome só para quem não está em ACTIONS, botão, situação]. Os analógicos andam e olham; observando, os gatilhos são o zoom.
 const PAD: Array[Array] = [
-	["jump", "", PAD_CODE + JOY_BUTTON_A, PLAY], ["interact", "", PAD_CODE + JOY_BUTTON_X, PLAY], ["go", "Ir até, ou interagir com o que está na mira", PAD_CODE + JOY_BUTTON_Y, PLAY],
+	["jump", "", PAD_CODE + JOY_BUTTON_A, PLAY], ["interact", "", PAD_CODE + JOY_BUTTON_X, PLAY],
 	["run", "", PAD_CODE + JOY_BUTTON_LEFT_STICK, PLAY], ["person_menu", "", PAD_CODE + JOY_BUTTON_BACK, PLAY], ["camera", "", PAD_CODE + JOY_BUTTON_RIGHT_STICK, PLAY],
 	["block", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_LEFT, PLAY], ["strike", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT, PLAY],
 	["dodge", "", PAD_CODE + JOY_BUTTON_B, PLAY], ["descend", "", PAD_CODE + JOY_BUTTON_B, PLAY],
@@ -77,7 +77,7 @@ const PAD: Array[Array] = [
 ]
 ## #1308: como as Opções juntam as ações. As que ficam de fora (sem tecla de fábrica) são os atalhos diretos, à parte.
 const GROUPS: Array[Array] = [
-	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "go", "person_menu", "camera", "cursor", "time_up", "time_down"]],
+	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "person_menu", "camera", "cursor", "time_up", "time_down"]],
 	["Briga", ["block", "strike", "dodge"]],
 	["Poderes (para quem os tem)", ["power", "charge", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
@@ -268,7 +268,7 @@ static func move_label() -> String:
 static func fill(text: String) -> String:
 	if not text.contains("{"):
 		return text
-	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("go") if on_pad else "clique")
+	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("strike") if on_pad else "clique")
 	for action in ACTIONS:
 		if text.contains("{%s}" % action[0]):
 			text = text.replace("{%s}" % action[0], label(action[0]))

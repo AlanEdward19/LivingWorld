@@ -12,6 +12,17 @@ public class SnapshotCostRatchetTimingTests
     public void Time_and_allocation_of_a_write_at_one_thousand_stay_on_the_ratchet() =>
         SnapshotCostRatchet.AssertClock(ScaleScenarioFixture.PopulationSmall);
 
+    /// <summary>#947: a codificação feita com o mundo parado dá a mesma soma, e só a régua da espera a vê.</summary>
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void Encoding_with_the_world_stopped_fails_only_the_clock_of_the_wait()
+    {
+        var (world, snapshotBase) = SnapshotCostRatchet.Prepare(ScaleScenarioFixture.PopulationSmall);
+        var usual = SnapshotCostRatchet.MeasureClock(world, snapshotBase).Full;
+        var moved = SnapshotCostRatchet.MeasureClock(world, snapshotBase, encodeWhileFrozen: true).Full;
+        Assert.Contains("relógio parado", Assert.Single(SnapshotCostRatchet.ClockVerdict("completa", moved, usual)));
+    }
+
     [Fact]
     [Trait("Category", "Heavy")]
     [Trait("Category", "Timing")]
@@ -28,7 +39,8 @@ public class SnapshotCostRatchetTimingTests
     [Trait("Category", "Measure")]
     public void Record_snapshot_cost_when_explicitly_requested()
     {
-        if (Environment.GetEnvironmentVariable(SnapshotCostRatchet.RecordVariable) != "1") return;
-        SnapshotCostRatchet.Record(ScaleScenarioFixture.PopulationSmall, ScaleScenarioFixture.PopulationLarge);
+        string? asked = Environment.GetEnvironmentVariable(SnapshotCostRatchet.RecordVariable);
+        if (asked is not ("1" or "wait")) return;
+        SnapshotCostRatchet.Record(asked == "wait", ScaleScenarioFixture.PopulationSmall, ScaleScenarioFixture.PopulationLarge);
     }
 }
