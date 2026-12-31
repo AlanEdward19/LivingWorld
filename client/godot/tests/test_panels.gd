@@ -117,6 +117,28 @@ func test_failed_list_shows_error_not_empty() -> void:
 	panel.free()
 
 
+## #1424: a criança vem sem ofício (`professionId` nulo): a conferência da forma recusava a página inteira por causa dela.
+func test_list_with_a_child_loads_through_the_shape_check() -> void:
+	var transport := FakeTransport.new()
+	var child := {"id": {"value": 1}, "name": "Bia", "cityId": {"value": "c"}, "action": null, "location": {"x": 0, "y": 0},
+		"professionId": null, "profession": null, "ageYears": 5, "place": "home"}
+	var adult := child.duplicate(true)
+	adult.merge({"id": {"value": 2}, "name": "Caio", "professionId": 1, "profession": "Lavrador", "ageYears": 30}, true)
+	transport.on("GET /npcs?", {"status": 200, "body": {"items": [child, adult], "total": 2}})
+	var panel := Panels.NpcListPanel.new()
+	panel.api = ApiClient.new(transport) # com a conferência ligada, como no jogo
+
+	await panel.load_page()
+
+	eq(panel.failed, false, "a criança sem ofício não derruba a lista")
+	eq(panel.rows.size(), 2)
+	eq(panel.empty_label.visible, false)
+	adult.professionId = "1"
+	await panel.load_page()
+	eq(panel.failed, true, "ofício de outro tipo continua recusado")
+	panel.free()
+
+
 func test_list_filters_by_city_scope() -> void:
 	var transport := FakeTransport.new()
 	transport.on("GET /npcs?", _page(["Ana"], 1))
