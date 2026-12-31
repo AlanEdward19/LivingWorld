@@ -1,5 +1,7 @@
+using LivingWorld.Api.Visual.Events;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.History.Trajectory;
 
@@ -284,10 +286,15 @@ public static class LivingEventPresentationCatalog
     /// <summary>#184: a obra de rua que é ponte tem rótulo próprio; o resto segue pelo kind.</summary>
     public static string Describe(WorldEvent evt) => evt.Kind switch
     {
+        // #1465: a muda e o filhote usam a mesma espécie de acontecimento que a criança
+        _ when SignificanceCalculator.IsOfNature(evt.SourceSystem) && OfNature(evt) is { } nature => nature,
         WorldEventKind.StreetWorkStarted when evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) => "Começou a obra de uma ponte",
         WorldEventKind.StreetWorkDone when evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) => "Uma ponte ficou pronta",
         _ => Describe(evt.Kind),
     };
+
+    private static string? OfNature(WorldEvent evt) =>
+        EventSentences.Default.Kinds[evt.Kind].Variants.FirstOrDefault(v => v.When == $"source={evt.SourceSystem}")?.Sentence.One;
 
     public static string Describe(WorldEventKind kind) =>
         Labels.GetValueOrDefault(kind, "Um acontecimento foi registrado");

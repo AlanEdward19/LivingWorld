@@ -73,6 +73,28 @@ func test_the_observer_the_village_and_the_sandbox_have_the_same_keys_and_labels
 	panel.queue_free()
 
 
+## #1466: os ritmos longos que o motor declara entram depois do pulo, com o nome dele, e a barra diz quanto o mundo anda de fato.
+func test_the_long_paces_of_the_engine_follow_the_skip_and_the_panel_tells_the_achieved_speed() -> void:
+	var transport := FakeTransport.new()
+	var panel = await _observer_panel(transport)
+	check(not panel.pace_label.visible, "fora de um ritmo longo não há velocidade conseguida")
+	var paces := [{"rung": -2, "label": "1 dia/s", "hoursPerSecond": 24.0}, {"rung": -3, "label": "1 semana/s", "hoursPerSecond": 168.0},
+		{"rung": -4, "label": "1 mês/s", "hoursPerSecond": 720.0}, {"rung": -5, "label": "1 ano/s", "hoursPerSecond": 8640.0}, {"rung": -6, "label": "Máximo", "hoursPerSecond": null}]
+	transport.on("GET /simulation/status", {"status": 200, "body": OBSERVER.merged({"rhythm": "Accelerated", "longPaces": paces, "speed": -5, "achievedHoursPerSecond": 612.0}, true)})
+	await panel.refresh()
+	eq(range(5, 11).map(func(i): return panel.speed_picker.get_item_text(i)), ["Pular", "1 dia/s", "1 semana/s", "1 mês/s", "1 ano/s", "Máximo"] as Array, "os degraus longos vêm depois do pulo")
+	eq(panel.speed_picker.selected, 9, "o degrau em vigor fica marcado")
+	eq(panel.pace_label.text, "26 dias/s", "a barra diz o conseguido, não o ano por segundo pedido")
+	var tip: String = panel.speed_picker.get_item_tooltip(9)
+	check("360 dias de jogo por segundo" in tip and "agora: 26 dias/s" in tip and not "(10)" in tip, tip)
+	check("(7)" in panel.speed_picker.get_item_tooltip(6) and not "agora" in panel.speed_picker.get_item_tooltip(6), panel.speed_picker.get_item_tooltip(6))
+	panel.choose(-6)
+	for i in 6:
+		await tree.process_frame
+	eq(int(transport.bodies["POST /simulation/observer-speed"][-1].speed), -6, "escolher pede o degrau ao motor")
+	panel.queue_free()
+
+
 func test_one_times_is_real_time_in_every_mode_and_the_rate_comes_from_the_engine() -> void:
 	var panel = await _observer_panel(FakeTransport.new())
 	var frame := PlayerFrame.new()
