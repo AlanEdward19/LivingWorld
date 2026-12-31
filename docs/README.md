@@ -53,7 +53,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Memória operacional/episódica/semântica/social, compactação, crenças | [memory.md](domain/memory.md) |
 | Recursos, produção, empregos, salários, preços, comércio | [economy.md](domain/economy.md) |
 | Cidades, edifícios, crescimento, migração, fundação de assentamentos | [cities.md](domain/cities.md) |
-| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) |
+| Ruas, lotes, quintal, caminho e superfície de rua (AD-173) | [city-layout.md](domain/city-layout.md) · análise: cidade moderna gerada, [generated-modern-city.md](domain/generated-modern-city.md) |
 | Toda construção é obra: casa, oficina, jornal que disputa a mão (AD-184) | [build-works.md](domain/build-works.md) |
 | Material de verdade no canteiro e o dia perdido pelo tempo (AD-194) | [work-material.md](domain/work-material.md) |
 | Bairro denso: sujeira da casa, higiene na doença, como cada um vê o bairro, onde morar (AD-192) | [dense-quarter.md](domain/dense-quarter.md) |
@@ -78,7 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) · vida dupla e emergências com causa (#1369): [double-life.md](domain/double-life.md) · [emergencies.md](domain/emergencies.md) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |

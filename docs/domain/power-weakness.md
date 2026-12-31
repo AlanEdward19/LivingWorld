@@ -56,6 +56,11 @@ por célula e de novo quando um prédio muda. Quem só anda para mais perto ou m
 O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que estava; quem parte para outro universo leva o que faltava.
 Perder o poder no meio devolve o traço.
 
+## O que se vê e se sente
+
+O pacote diz em `Presentation.stones[]`, por tipo, as três cores do cristal (`colors`), o tamanho (`sizeM`), a luz (`light`) e o que se sente (`feel`): `pain` (dor), `euphoria`, `numb`
+(dormência), `hollow` (vazio), `dread` (pavor) ou `other` (não é mais ele). O cliente põe os cristais onde os emissores estão e pinta a tela de quem os sente.
+
 O jogador lê em `GET /players/{id}/powers` o campo `weakened`: a força de cada uma agora (0 a 100) e o tipo, este só depois que ele descobriu. Omitido sem
 fraqueza; não diz quando passa, porque ele não tem como saber.
 
