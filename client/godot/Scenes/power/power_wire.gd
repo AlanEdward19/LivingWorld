@@ -17,6 +17,8 @@ const Registry := preload("res://Store/entity_registry.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
+const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
+const SenseView := preload("res://Scenes/power/sense_view.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
 const AIM_HELP := 0.14 ## da altura da tela
 const AIM_M := 14.0 ## sem ninguém sob a mira, o poder vai para a célula a esta distância à frente
@@ -75,7 +77,10 @@ static func _build(app, catalog) -> void:
 	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
 	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
 	app.world_view.npcs.powers = director
+	var own: Array = [FlightFeel.attach(app, layer), SenseView.attach(app, layer)] # #1369: o voo e a visão de quem joga
 	director.woke = func(on: bool) -> void:
+		for one in own:
+			one.wake(on)
 		app.world_view.npcs.powers_on = on
 		app.rig.fx_lifts = on
 	app.power_layer = layer
