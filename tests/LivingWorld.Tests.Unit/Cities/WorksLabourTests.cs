@@ -464,6 +464,85 @@ public class WorksLabourTests
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.SiteWorkLeft && e.Payload == $"{carrier.Id.Value}|77|vez");
     }
 
+    /// <summary>Uma casa em obra com a mata por perto, uma ferramenta, e dois adultos da casa na turma: o primeiro é conduzido por um jogador.</summary>
+    private static (WorldState World, Sink Sink, BuildWork Work, Household Home, Npc Led, Npc Mate) LedAtWork()
+    {
+        var (world, clock, sink) = Village();
+        do clock.Run(world, 1); while (world.CurrentDate.Hour != 9); // de manhã, com luz para ir e voltar
+        StripTools(world);
+        var home = Homes(world).First(h => h.Members.Count(m => world.FindNpc(m) is { IsAlive: true } n && Adult(world, n)) >= 2);
+        home.Deposit(Tool, 1);
+        var adults = home.Members.OrderBy(m => m.Value).Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && Adult(world, n)).ToList();
+        world.Ground!.Builds.Clear();
+        foreach (var npc in adults) { LivingWorld.Simulation.Invention.Hands.Take(world, npc); npc.MoveTo(home.Location, world.CurrentDate.TotalHours); }
+        var work = Work(world, home);
+        (work.MaterialResource, work.MaterialNeeded) = (world.StreetRules.HouseMaterialResourceId, 40);
+        work.Crew.AddRange([adults[0].Id.Value, adults[1].Id.Value]);
+        adults[0].Incarnate("alan");
+        return (world, sink, work, home, adults[0], adults[1]);
+    }
+
+    [Fact]
+    public void A_body_led_by_a_player_gets_no_trip_without_an_order_and_never_ties_up_the_tool_on_the_way()
+    {
+        var (world, sink, work, home, led, mate) = LedAtWork();
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.Equal(mate.Id.Value, Assert.Single(work.Hauls).Npc); // o outro vai, embora o conduzido venha antes na turma
+        work.Hauls.Clear();
+        work.Crew.Remove(mate.Id.Value);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.Empty(work.Hauls); // sozinho e sem ordem: nada
+        led.SetControlledAction(LivingWorld.Domain.Behavior.ActionType.Work);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        var trip = Assert.Single(work.Hauls); // no lote, com ordem de trabalhar
+        Assert.Equal((led.Id.Value, home.Id.Value), (trip.Npc, trip.ToolHome!.Value));
+        Assert.NotNull(Felling.HomeWithTool(world, home.Id.Value, Tool)); // e a ferramenta segue livre enquanto ele não está na árvore
+        led.MoveTo(new CellCoord(trip.X, trip.Y), world.CurrentDate.TotalHours);
+        Assert.Null(Felling.HomeWithTool(world, home.Id.Value, Tool));
+    }
+
+    [Fact]
+    public void Nobody_takes_the_tool_of_a_players_home_without_asking()
+    {
+        var (world, _, _) = Village();
+        StripTools(world);
+        var homes = Homes(world);
+        var (mine, theirs) = (homes[0], homes[1]);
+        var (player, cutter) = (AdultOf(world, mine), AdultOf(world, theirs));
+        cutter.Fire();
+        world.RemoveRelationshipsOf(cutter.Id);
+        mine.Deposit(Tool, 1);
+        var work = Work(world, theirs);
+        work.Crew.Add(player.Id.Value);
+        Assert.Equal(mine.Id.Value, Felling.Find(world, work, cutter)!.Value.Home); // colega de obra: empresta
+        player.Incarnate("alan");
+        Assert.Null(Felling.Find(world, work, cutter)); // de casa de jogador, só pedindo
+        work.Crew.Clear();
+        world.GetOrCreateRelationship(new RelationshipKey(cutter.Id, player.Id), world.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, 90);
+        Assert.Null(Felling.Find(world, work, cutter)); // nem como amigo
+        player.Disappear(world.CurrentDate.TotalHours);
+        Assert.Equal(mine.Id.Value, Felling.Find(world, work, cutter)!.Value.Home);
+        player.Incarnate("alan");
+        Assert.Equal(mine.Id.Value, Felling.Find(world, Work(world, mine), cutter)!.Value.Home); // a obra é da casa dele: a ferramenta vai junto
+        theirs.Deposit(Tool, 1);
+        mine.Withdraw(Tool, 1);
+        Assert.Null(Felling.Find(world, work, player)); // e ele não leva a dos outros sem querer
+    }
+
+    [Fact]
+    public void The_order_at_the_smith_ends_when_no_more_wood_is_needed()
+    {
+        var (world, sink, work, _, _, _) = LedAtWork();
+        work.ToolShort = true;
+        work.Hauls.Add(new HaulTrip { Npc = work.Crew[1], Source = "natureza", Units = 40, X = 0, Y = 0, Started = world.CurrentDate.TotalHours });
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.Equal(1, Felling.Orders(world, new(work.City), Tool.Id)); // ainda cortam sem ela
+        work.Hauls.Clear();
+        work.MaterialOnSite = 40;
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.Equal(0, Felling.Orders(world, new(work.City), Tool.Id));
+    }
+
     [Fact]
     public void Mud_and_traffic_make_the_same_street_worth_more_to_pave()
     {

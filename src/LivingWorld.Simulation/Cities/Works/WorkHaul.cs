@@ -115,6 +115,7 @@ internal static class WorkHaul
             }
             if (trip.Stage == 0 && npc.CurrentLocation == new CellCoord(trip.X, trip.Y))
             {
+                if (!trip.Reached && npc.ControllerId is not null && trip.Source == "natureza") Felling.Equip(world, work, trip, npc); // a ferramenta de agora: a dele não ficou presa no caminho
                 trip.Reached = true;
                 if (trip.Source == "natureza")
                 {
@@ -190,21 +191,37 @@ internal static class WorkHaul
         long coming = 0;
         foreach (var going in work.Hauls) coming += going.Units;
         long missing = work.MaterialNeeded - work.MaterialPlaced - work.MaterialOnSite - coming;
-        if (missing <= 0) return;
+        if (missing <= 0)
+        {
+            // #205: ninguém mais sai para cortar: o pedido ao ferreiro acaba, a não ser que alguém ainda corte sem ferramenta
+            if (work.ToolShort && !work.Hauls.Exists(t => t is { Stage: 0, Source: "natureza" } && !Felling.HasTool(t))) work.ToolShort = false;
+            return;
+        }
         int team = Math.Max(1, work.Crew.Count + work.Helpers.Count);
         long day = CeilDiv(work.MaterialNeeded * world.StreetRules.CrewHoursPerDay * team, Math.Max(1, work.HoursTotal));
         // quem não tem material no lote para a jornada vai buscar (o que já vem a caminho ainda não serve à parede): no começo da obra a
         // turma toda carrega; com o lote abastecido, só o que falta (AD-195: antes um só carregava e os outros esperavam parados)
         if (work.MaterialOnSite >= Math.Max(1, day)) return;
         Npc? who = null;
+        Npc? led = null; // #205: quem um jogador conduz só vai se está no lote com ordem de trabalhar, e se não há outro
+        bool ordered = Felling.ToolOf(world) is not null;
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
         {
             foreach (long id in list)
                 if (!Hauling(work, id) && world.FindNpc(new NpcId(id)) is { IsAlive: true } npc && !LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && npc.City.Value == work.City
                     && LivingWorld.Simulation.Economy.Supply.Freight.OrderOf(world, id) is null) // #179: quem já vai buscar um frete não tem mãos para isto
-                { who = npc; break; }
+                {
+                    if (ordered && npc.ControllerId is not null)
+                    {
+                        if (npc.ControlledAction == LivingWorld.Domain.Behavior.ActionType.Work && npc.CurrentLocation == new CellCoord(work.X, work.Y)) led ??= npc;
+                        continue;
+                    }
+                    who = npc;
+                    break;
+                }
             if (who is not null) break;
         }
+        who ??= led;
         if (who is null) return;
         long units = Math.Min(missing, CapacityUnits(world, who, resource, new CellCoord(work.X, work.Y)));
         var trip = Plan(world, city, work, who, resource, units);

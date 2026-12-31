@@ -148,10 +148,11 @@ internal static class Felling
         var tool = new ResourceType(id);
         long orderer = WorkHaul.HomeOf(world, work);
         if (npc.Household is { } mine && HomeWithTool(world, mine.Value, tool) is { } own) return new(own.Id.Value, -1, own.Location, false, false);
+        if (npc.ControllerId is not null) return null; // pedir emprestada ou comprar é escolha de quem conduz
         if (HomeWithTool(world, orderer, tool) is { } theirs) return new(orderer, -1, theirs.Location, true, false);
         foreach (var list in (ReadOnlySpan<List<long>>)[work.Crew, work.Helpers])
             foreach (long mate in list)
-                if (world.FindNpc(new NpcId(mate)) is { IsAlive: true, Household: { } mh } && HomeWithTool(world, mh.Value, tool) is { } lent)
+                if (world.FindNpc(new NpcId(mate)) is { IsAlive: true, Household: { } mh } && !Played(world, mh) && HomeWithTool(world, mh.Value, tool) is { } lent)
                     return new(lent.Id.Value, -1, lent.Location, true, false);
         if (npc.Employer is { } job && world.FindWorkplace(job) is { Closed: false } place && place.Stock.GetValueOrDefault(tool) > InUse(world, -1, job.Value)
             && !place.Prices.ContainsKey(tool)) // a do estoque de quem a vende compra-se
@@ -166,13 +167,28 @@ internal static class Felling
     internal static Household? HomeWithTool(WorldState world, long home, ResourceType tool) =>
         world.FindHousehold(new HouseholdId(home)) is { IsEmpty: false } h && h.Stock.GetValueOrDefault(tool) > InUse(world, home, -1) ? h : null;
 
+    /// <summary>Mora ali alguém de um jogador: a ferramenta da casa não sai emprestada sem ele dizer. A família dele a usa, e a obra que a casa
+    /// encomendou também.</summary>
+    private static bool Played(WorldState world, HouseholdId id)
+    {
+        if (world.FindHousehold(id) is not { } home) return false;
+        foreach (var member in home.Members)
+            if (world.FindNpc(member) is { IsAlive: true } npc && (npc.ControllerId is not null || npc.PlayerCharacterOf is not null)) return true;
+        return false;
+    }
+
+    /// <summary>A viagem está com a peça? A de um morador, desde que sai; a de um corpo conduzido, só enquanto ele está na árvore: pelo caminho ele pode
+    /// ter ido fazer outra coisa.</summary>
+    private static bool Holds(WorldState world, HaulTrip trip) =>
+        world.FindNpc(new NpcId(trip.Npc)) is not { ControllerId: not null } led || led.CurrentLocation == new CellCoord(trip.X, trip.Y);
+
     /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata: quem corta para uma obra e o corpo conduzido que corta para si.</summary>
     private static int InUse(WorldState world, long home, long shop)
     {
         int used = 0;
         foreach (var work in world.Ground!.Builds)
             foreach (var trip in work.Hauls)
-                if ((home >= 0 && trip.ToolHome == home) || (shop >= 0 && trip.ToolShop == shop)) used++;
+                if (((home >= 0 && trip.ToolHome == home) || (shop >= 0 && trip.ToolShop == shop)) && Holds(world, trip)) used++;
         if (home >= 0 && world.FindHousehold(new HouseholdId(home)) is { } house) // o jogador só leva a da própria casa
             foreach (var id in house.Members)
                 if (world.FindNpc(id) is { IsAlive: true, BodyTask: { Action: PlayerTasks.Gather, ToolHome: { } held } } && held == home) used++;
@@ -190,7 +206,7 @@ internal static class Felling
         {
             if (relations[i].Affection < most || (best is not null && relations[i].Affection <= most)) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true, Household: { } h } friend || friend.City != npc.City) continue;
-            if (HomeWithTool(world, h.Value, tool) is { } home) (best, most) = (home, relations[i].Affection);
+            if (!Played(world, h) && HomeWithTool(world, h.Value, tool) is { } home) (best, most) = (home, relations[i].Affection);
         }
         return best;
     }

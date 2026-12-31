@@ -10,6 +10,7 @@ Nos testes e relatórios, `LW_205=off` desliga todas, e `nofelling|noqueue|nofav
 - **De quem**: a da casa de quem corta; a de quem encomenda; a de um colega da obra; a do lugar onde trabalha; a de um amigo que a empreste
   (afeto do mutirão). Sem nenhuma livre, quem encomenda compra a mais barata da cidade, paga com moeda. Quem não a tem em casa passa para pegá-la.
   A mesma peça não vai com duas pessoas. Na obra paga pela cidade, o tesouro compra e a peça fica na casa de quem corta.
+  Colega e amigo não levam a da casa onde mora alguém de um jogador; a obra que essa casa encomendou usa a dela.
 - **Qual árvore**: das seis vivas mais perto do lote (até 32 células), a que custa menos horas por unidade posta na obra, contando a ida, o corte e a
   volta. Uma árvore nova dá três vezes mais trabalho por unidade, e quem corta passa por ela.
 - **Gasto**: cada hora de corte gasta a parte de uma hora do desgaste anual da ferramenta (`WearPerWorkerYear` ÷ horas do ano de trabalho). A gasta
@@ -28,7 +29,7 @@ Nos testes e relatórios, `LW_205=off` desliga todas, e `nofelling|noqueue|nofav
   pela ida, nunca antes do nascer do sol. O tronco pela metade fica na pilha e quem vem depois continua dele, no próprio ritmo
   (guarda-se a parte cortada, não as horas);
   quem passa uma semana sem voltar à mata cede a viagem a outro.
-- **Jogador**: `PlayerTasks` usa a mesma conta de tempo e de gasto; a luz não o impede, ele decide se corta no escuro. A peça que ele leva (`BodyTask.ToolHome`) conta como em uso, e a que outro levou não serve a ele. Só essa
+- **Jogador**: na turma, só recebe viagem se está no lote com ordem de trabalhar e não há outro; a ferramenta só fica com ele na árvore. `PlayerTasks` usa a mesma conta de tempo e de gasto; a luz não o impede, ele decide se corta no escuro. A peça que ele leva (`BodyTask.ToolHome`) conta como em uso, e a que outro levou não serve a ele. Só essa
   se gasta; se ela acaba na mão, o corte para. A oferta da mata diz o tempo e, sem ferramenta, o motivo e o tempo com uma (`cut`: `ms`, `tooledMs`,
   `noTool` = `none` ou `in-use`); a tarefa em curso diz `busy.untooled`.
 
