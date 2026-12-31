@@ -130,6 +130,8 @@ func test_closing_the_house_is_respected_until_she_leaves_it() -> void:
 func test_from_the_world_map_the_view_goes_to_her_city_and_the_map_stays_when_asked() -> void:
 	var got: Array = await _city([_on_floor(0)])
 	var app = got[0]
+	got[1].on("GET /npcs/7", T.person("Ana", {"currentScope": {"kind": 1, "cityId": {"value": "city-a"}}})) # como o motor a manda
+	app.api.invalidate_npc(ANA)
 	await app.enter_scope("World", "")
 	app.follow(Registry.ref(Registry.PERSON, ANA)) # ninguém desenhado: a ficha diz a cidade
 	await _pass(app)
