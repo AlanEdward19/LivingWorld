@@ -13,6 +13,13 @@
         "SurplusDrawShare": 1,
         "PresenceNeedsWork": true,
         "Credit": { "Preset": "Default", "HiringPayrollMonths": 3 }
+      },
+      "Crime": {
+        "RefusedBirth": {
+          "_porque": "O filho que não se podia ter fazia parte da vida da época: interromper era vergonha, e o infanticídio era crime (#1436).",
+          "EndingNorm": "Shameful",
+          "InfanticideNorm": "Crime"
+        }
       }
     }
   }

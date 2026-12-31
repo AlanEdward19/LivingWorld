@@ -6,7 +6,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
@@ -26,8 +25,15 @@ public class RefusedBirthTests
     /// <summary>Certo de acontecer onde há causa: o que varia nos testes é a causa, o costume ou quem está por perto.</summary>
     private static readonly RefusedBirthRules Sure = new()
     {
-        EndingChance = 1, InfanticideChance = 1, FailChance = 0, HarmChance = 0, DeathRisk = 0, CrimeFactor = 1, ShamefulFactor = 1,
-        HouseNoticeChance = 0, NeighbourNoticeChance = 0,
+        EndingChance = 1,
+        InfanticideChance = 1,
+        FailChance = 0,
+        HarmChance = 0,
+        DeathRisk = 0,
+        CrimeFactor = 1,
+        ShamefulFactor = 1,
+        HouseNoticeChance = 0,
+        NeighbourNoticeChance = 0,
     };
 
     private static CrimeRules Rules(RefusedBirthRules? refused) => CrimeRules.Default with { Court = null, RefusedBirth = refused };

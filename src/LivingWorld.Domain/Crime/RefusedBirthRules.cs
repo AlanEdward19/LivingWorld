@@ -47,7 +47,7 @@ public sealed record RefusedBirthRules
     /// <summary>Interromper: dias da concepção até ela saber e decidir, chance com pressão 1, e o que o corpo dela arrisca: não dar certo, ficar
     /// ferida (pontos de saúde) e morrer.</summary>
     public int KnowsAfterDays { get; init; } = 60;
-    public double EndingChance { get; init; } = 0.15;
+    public double EndingChance { get; init; } = 0.5;
     public double FailChance { get; init; } = 0.4;
     public double HarmChance { get; init; } = 0.25;
     public int Harm { get; init; } = 15;
@@ -55,7 +55,7 @@ public sealed record RefusedBirthRules
 
     /// <summary>Infanticídio: dias depois do parto e chance com pressão 1. Havendo quem acolha a criança, ela é entregue.</summary>
     public int InfanticideAfterDays { get; init; } = 1;
-    public double InfanticideChance { get; init; } = 0.01;
+    public double InfanticideChance { get; init; } = 0.03;
 
     /// <summary>O segredo: chance de cada adulto da casa perceber, e de cada conhecido de fora perceber que a criança sumiu.</summary>
     public double HouseNoticeChance { get; init; } = 0.4;
