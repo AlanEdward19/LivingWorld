@@ -179,7 +179,7 @@ public static class Impacts
     /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
-        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null)
+        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null, HashSet<long>? passed = null, double? eases = null)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -215,7 +215,7 @@ public static class Impacts
         long senseless = Math.Max(npc.BodyTask is { Action: Fainting.FaintAction } faint ? faint.UntilMs : 0, was is { Out: true } ? was.UpMs : 0);
         long lying = was is { Landed: true, How: not ThrownHow.Stagger } ? was.UpMs : 0;
         LetGo(world, ctx, npc, now);
-        var course = PowerMobility.Course(world, npc, start, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps, passed);
+        var course = PowerMobility.Course(world, npc, start, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps, passed, eases);
         double worst = shockMps, harm = 0;
         long? building = null;
         foreach (var shock in course.Shocks)
