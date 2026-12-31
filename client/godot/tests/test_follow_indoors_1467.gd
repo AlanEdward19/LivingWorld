@@ -6,6 +6,8 @@ const T := preload("res://tests/test_inspector.gd")
 const Fx := preload("res://tests/fixtures.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 
+const Shortcuts := preload("res://Scenes/shortcuts.gd")
+
 const ANA := 7
 const HOUSE := 4
 const AT_HOME := Vector3(2.5, 0, 2.5) ## na planta do prédio 4 (células 1,1 a 2,2)
@@ -136,4 +138,45 @@ func test_from_the_world_map_the_view_goes_to_her_city_and_the_map_stays_when_as
 	await _pass(app)
 	await _pass(app)
 	eq(app.store.kind, "World", "quem abre o mapa seguindo alguém fica no mapa")
+	app.queue_free()
+
+
+func test_the_strip_says_who_where_and_what_and_how_to_stop() -> void:
+	var got: Array = await _city([_on_floor(1)])
+	var app = got[0]
+	_put(app, AT_HOME)
+	app.follow(Registry.ref(Registry.PERSON, ANA))
+	await _pass(app)
+	await _pass(app)
+	var strip = app.indoors.strip
+	check(strip.visible, "a faixa aparece")
+	check(app.registry.person_name(ANA) in strip.who.text, strip.who.text)
+	check("no 1º andar" in strip.what.text, strip.what.text)
+	check("Esc" in strip.stop.text, "e diz como parar")
+	app.indoors.strip.lost = true
+	strip.step(ANA, 0.0)
+	check("entre os vivos" in strip.what.text, "quem morreu ou sumiu: a faixa diz (%s)" % strip.what.text)
+
+	Shortcuts.escape(app)
+	eq(app.director.active(), false, "Esc para de seguir")
+	eq(app.stage.active, true, "e a casa continua aberta: o próximo Esc sai dela")
+	await _pass(app)
+	eq(strip.visible, false)
+	app.queue_free()
+
+
+func test_dragging_the_camera_away_stops_following() -> void:
+	var got: Array = await _city([])
+	var app = got[0]
+	_put(app, ON_THE_STREET)
+	app.follow(Registry.ref(Registry.PERSON, ANA))
+	app.director.step(0.1)
+	eq(app.rig.following, app.world_view.npc_nodes[ANA])
+	app.rig.orbit(0.3)
+	app.rig.zoom_by(0.9)
+	app.director.step(0.1)
+	eq(app.director.active(), true, "girar e aproximar não param")
+	app.rig.pan(Vector2(60, 0))
+	app.director.step(0.1)
+	eq(app.director.active(), false, "arrastar para longe para")
 	app.queue_free()

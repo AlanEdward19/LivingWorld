@@ -50,6 +50,8 @@ static func escape(app, menu := false) -> void:
 		return
 	if app.conversation.is_open:
 		app.conversation.end_conversation()
+	elif not in_space and not menu and app.indoors != null and app.indoors.followed() >= 0: # #1467: a faixa promete que o Esc para de seguir
+		app.unfollow()
 	elif app.stage.active and not escape_pauses(app):
 		app.exit_building()
 	elif app.inspector.is_open() and not app.player_mode: # #1190: a ficha não tem mais o ✕

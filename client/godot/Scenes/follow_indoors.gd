@@ -6,6 +6,7 @@ extends RefCounted
 const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const BodyScope := preload("res://Scenes/body_scope.gd")
+const Strip := preload("res://Scenes/follow_strip.gd")
 
 const EVERY_S := 0.25
 const DOOR_REACH := 0.75 ## células: a soleira conta como a casa
@@ -23,6 +24,7 @@ var _left := -1 ## a casa que o observador fechou com a pessoa ainda lá: não r
 var _scope: Array = [] ## o escopo desenhado na última passada
 var _own_map := false ## o observador abriu o mapa-múndi por conta própria: a vista não o puxa de volta
 var _asking := BodyScope.new() ## um pedido da ficha por vez, no ritmo do corpo do jogador
+var strip: Strip ## nasce na primeira vez que se segue alguém
 var _zoom := {} ## {before, set}: o enquadramento da rua, para a volta
 
 
@@ -46,6 +48,11 @@ func step(delta: float) -> void:
 	var id := followed()
 	if id != _id:
 		_start(id)
+	if strip == null and id >= 0 and app._ui != null:
+		strip = Strip.new(app)
+		app._ui.add_child(strip)
+	if strip != null:
+		strip.step(id, delta)
 	if id < 0 or _busy:
 		return
 	_gone = 0.0 if not app.stage.active or app.store.interior.is_empty() or not occupant(id).is_empty() else _gone + delta
@@ -105,7 +112,7 @@ func _inside(id: int) -> void:
 			_frame_street()
 		return
 	_shown = app.session.interior_building
-	var level := int(here.floor.value) if here.floor is Dictionary else int(here.floor)
+	var level := level_of(here)
 	if level != _floor:
 		_floor = level
 		app.stage.set_floor(level)
@@ -136,6 +143,10 @@ func occupant(id: int) -> Dictionary:
 		if (int(entry.npc.value) if entry.npc is Dictionary else int(entry.npc)) == id:
 			return entry
 	return {}
+
+
+static func level_of(entry: Dictionary) -> int:
+	return int(entry.floor.value) if entry.floor is Dictionary else int(entry.floor)
 
 
 static func cell_of(at: Vector3) -> Vector2:
