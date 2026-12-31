@@ -914,10 +914,16 @@ static func run(app: Node, steps: Array) -> void:
 				var quiet = preload("res://Scenes/menu/game_settings.gd").new()
 				quiet.path = "user://quietui.cfg"
 				if arg == "known":
-					for lesson in app.AppUi.KeyLessons.TAUGHT.values() + ["show_all"]:
+					for lesson in app.AppUi.KeyLessons.TAUGHT:
 						quiet.lessons[lesson] = 9
 				app.AppUi.quiet_player(app, quiet)
 				app.player_frame.focus.refresh()
+				if arg == "keys": # #1308: `quietui:keys` o aviso das teclas novas, como o vê quem já tinha trocado algumas
+					quiet.bindings_before = {"goals": KEY_K, "strike": KEY_F}
+					quiet.bindings = quiet.bindings_before.duplicate()
+					quiet.keys_changed = true
+					app.settings = quiet
+					app.keys_notice.offer()
 			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
 				if arg == "time":
 					app.player_menu.open_time()

@@ -412,7 +412,7 @@ func show_tab(index: int) -> void:
 
 ## A página rola num quadro da altura que sobra depois do título, das abas, do Voltar e das margens (cabe em qualquer janela).
 func fit() -> void:
-	if scroll == null or not is_inside_tree():
+	if _footer == null or not is_inside_tree(): # ainda montando as páginas
 		return
 	var box := scroll.get_parent() as VBoxContainer
 	var frame := box.get_parent() as Control

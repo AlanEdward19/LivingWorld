@@ -124,7 +124,7 @@ static func _play(app, event: InputEvent) -> void:
 ## Atalhos diretos de quem observa: só valem se o jogador pôs uma tecla neles (#1308).
 const DIRECT := {"watch_people": "people", "watch_reports": "reports", "watch_live": "watch", "watch_sound": "sound", "watch_xray": "xray", "watch_plan": "plan",
 	"watch_heat": "heat", "watch_minimap": "minimap", "watch_section": "section", "watch_cave": "cave", "floor_up": "floor_up", "floor_down": "floor_down"}
-const ON_SHEET := {"watch_play": "incarnate", "watch_talk": "talk", "watch_brain": "brain"}
+const ON_SHEET := {"watch_play": "incarnate", "watch_talk": "talk"}
 
 
 ## Quem observa. Verdadeiro = o comando valia.
@@ -157,6 +157,8 @@ static func _watch(app, event: InputEvent) -> bool:
 		app.selection.pick_center()
 	elif PlayPrefs.down(event, "watch_more"):
 		app.inspector.open_more()
+	elif PlayPrefs.down(event, "watch_brain"):
+		app._toggle_brain()
 	elif PlayPrefs.down(event, "watch_back"):
 		if app.inspector.is_open() and not app.inspector.history.is_empty():
 			app.inspector.back()

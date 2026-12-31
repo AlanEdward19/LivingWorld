@@ -84,7 +84,7 @@ func test_the_window_offers_only_what_exists_now_and_takes_items_off_the_queue()
 	var window = app.player_frame.person
 	hud.free_will = null
 	hud.toggle_tab()
-	eq(window.actions.get_children().map(func(b): return String(b.name)), [], "sozinha, sem poder nem posse: nada no alto")
+	eq(window.actions.get_children().map(func(b): return String(b.name)), ["powers"], "sozinha: só ganhar ou perder um poder")
 	hud.toggle_tab()
 	hud.housemates = [{"id": 9, "name": "Rafael"}]
 	hud.free_will = true
@@ -160,11 +160,11 @@ func test_camera_tap_and_hold() -> void:
 	var rig := CameraRig.new()
 	tree.root.add_child(rig)
 	rig.set_mode(rig.THIRD)
-	var side: float = rig.shoulder
+	var side: float = rig.ots_side
 	rig._player_input(_event(KEY_C))
 	await tree.create_timer(0.35).timeout
 	rig._player_input(_event(KEY_C, false))
-	eq([rig.mode, rig.shoulder != side], [rig.THIRD, true], "segurar C troca o ombro e não a câmera")
+	eq([rig.mode, rig.ots_side != side], [rig.THIRD, true], "segurar C troca o ombro e não a câmera")
 	rig._player_input(_event(KEY_C))
 	rig._player_input(_event(KEY_C, false))
 	eq(rig.mode, rig.FIRST, "o toque troca a câmera")
@@ -298,7 +298,7 @@ func test_the_controller_does_what_the_keyboard_does() -> void:
 	eq(transport.count_calls("POST /players/p-1/dodge"), 0, "sem esquivar")
 	await _tap(app, pad.call(JOY_BUTTON_B))
 	eq(transport.count_calls("POST /players/p-1/dodge"), 1, "B esquiva")
-	var mode: int = app.rig.mode
+	var mode: String = app.rig.mode
 	await _tap(app, pad.call(JOY_BUTTON_RIGHT_STICK))
 	check(app.rig.mode != mode, "R3 troca a câmera")
 	await _tap(app, pad.call(JOY_BUTTON_DPAD_RIGHT))

@@ -292,7 +292,7 @@ func test_every_hint_of_the_strip_can_be_learned() -> void:
 	for place in ["", "home", "fight"]:
 		eq(KeyLessons.new(settings).missing(PlayerFrame.hint_list(5, place)), [], place)
 	eq(KeyLessons.lesson_of(KEY_SEMICOLON), "", "tecla sem função")
-	for action in PlayPrefs.ACTIONS:
+	for action in PlayPrefs.ACTIONS.filter(func(a): return a[3] != PlayPrefs.WATCH): # #1308: jogando, a tecla de quem observa não faz nada
 		check(KeyLessons.lesson_of(PlayPrefs.code(action[0])) != "", "%s não é erro" % action[0])
 
 
