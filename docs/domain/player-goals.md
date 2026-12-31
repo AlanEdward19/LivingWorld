@@ -33,7 +33,9 @@ Reaproveita a linha do tempo da biografia (`NpcBiographyQuery`, os fatos do mund
 Texto do catálogo de apresentação (`LivingEventPresentationCatalog`), nunca da LLM.
 
 ## Cliente
-Tecla **J** abre "Metas e diário"; a meta mais urgente fica numa linha discreta sob o relógio (atualiza a cada 5 s).
+Na janela da pessoa (#1444): **Minha história** (domínio do [poder](power-mastery.md), habilidades, fé, diário) e **Vida** (metas, aspiração e
+desejos, contas, casa, saúde, pedidos de vida). A meta mais urgente fica numa linha discreta sob o relógio (a cada 5 s); "Mostrar na tela" troca
+pela escolhida, até acabar ou o jogador a tirar. A escolha é do cliente e não passa de uma sessão para outra. "Pedidos" só existirá com dado.
 
 ## Ponto de partida e chão (#238)
 - `GET /players/{id}/goals?start=true` acrescenta `start` (`PlayerStartQuery`, só sob pedido: a busca da mata custa): `child`, `homeless`,

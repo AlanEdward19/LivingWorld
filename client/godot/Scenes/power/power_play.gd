@@ -28,7 +28,7 @@ const GRIP_SEND_S := 0.25 ## #1452: de quanto em quanto o poder segurado diz ao 
 var list_of: Variant = null ## #1452: de que corpo é a lista lida: ao trocar de pessoa, a anterior ainda está aqui até a nova chegar
 var grip := "" ## o poder que o clique segura agora; "" = nenhum
 var grip_at := 0 ## quando o clique desceu (ms da máquina)
-var _fired := -1 ## o clique que terminou por o botão subir; os outros desistiram
+var _fired: Dictionary = {} ## os cliques que terminaram por o botão subir (o pedido de um pode estar no ar quando o outro sobe); os outros desistiram
 var _grips := 0 ## um número por clique: o que ficou para trás sabe que não vale mais
 
 
@@ -360,7 +360,7 @@ func _in_hand(slot: String) -> void:
 ## O clique subiu: o poder para, e o carregado sai.
 func let_go() -> void:
 	if grip != "":
-		_fired = _grips
+		_fired[_grips] = true
 	cancel()
 
 
@@ -373,7 +373,7 @@ func cancel() -> void:
 ## Enquanto o clique segura: repete o pedido com a mira de agora. O soltar (ou a desistência) vai sempre, mesmo com outro pedido no ar.
 func _run_grip(mine: int, id: String) -> void:
 	await _turn()
-	if not is_inside_tree() or not hud.is_active or mine != _grips and mine != _fired:
+	if not is_inside_tree() or not hud.is_active or mine != _grips and not _fired.has(mine):
 		return # desistiu antes de o primeiro pedido sair
 	if hud.has_method("note_power_use"):
 		hud.note_power_use()
@@ -396,7 +396,7 @@ func _run_grip(mine: int, id: String) -> void:
 		await _turn()
 	if not is_inside_tree():
 		return
-	if mine != _fired:
+	if not _fired.erase(mine):
 		_give_up(id)
 		return
 	var last := _used(id, await _send_grip(id, false))

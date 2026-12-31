@@ -206,6 +206,23 @@ func test_a_charged_power_leaves_on_release_and_a_tap_power_once_per_click() -> 
 	await _kit._end(made)
 
 
+## Com o pedido do primeiro ainda no ar, os dois que se soltaram disparam.
+func test_two_charges_released_in_a_row_both_leave() -> void:
+	var made := await _play()
+	var play = made[0].player_hud.power_play
+	play._busy = true
+	for i in 2:
+		play.press("bola")
+		play.let_go()
+	await _frames(3)
+	eq(_uses(made[1]).size(), 0, "o pedido no ar segura os dois")
+	play._busy = false
+	await _frames(20)
+	var sent := _uses(made[1])
+	eq([sent.filter(func(b): return b.get("held") == false).size(), sent.any(func(b): return b.has("cancel"))], [2, false], "os dois saem: %s" % [sent])
+	await _kit._end(made)
+
+
 ## Só soltar o botão dispara: o foco, uma janela, R e outro espaço desistem, sem gastar o poder.
 func test_a_charge_interrupted_by_anything_but_the_release_is_given_up() -> void:
 	for way in ["foco", "janela", "R", "outro espaço", "roda do mouse"]:

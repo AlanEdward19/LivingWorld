@@ -1,15 +1,27 @@
 extends PanelContainer
-## #235: "Metas e diário" (aba Metas da janela da pessoa). Só mostra o que o motor diz: as metas nascem do estado do corpo (fome, família,
+## #235, #1444: "Minha história" (o poder, o que sabe fazer, a fé e o diário, em `box`) e o alto da aba Vida (metas, aspiração e desejos, em `life`). Cada
+## objetivo tem um botão que o fixa na tela; largar qualquer um não custa nada. Só mostra o que o motor diz: as metas nascem do estado do corpo (fome, família,
 ## trabalho, dívida...), cada uma com motivo, urgência e o próximo passo; as habilidades com nível e o que falta; o diário com o que
 ## aconteceu enquanto o jogador controla e os marcos da vida. Nada aqui é escrito à mão nem inventado pelo cliente.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const PowerCard := preload("res://Scenes/power_card.gd") ## #1444
+const Cards := preload("res://Scenes/objective_cards.gd")
 const FaithText := preload("res://Scenes/faith_text.gd") ## #305
 const URGENT := 70 ## fallback da linha de urgência; o motor manda a dele em `urgencyLine`
-const DIARY_SHOWN := 14 ## linhas do diário na tela (o motor manda até 60; o resto fica de fora, as mais novas primeiro)
+const DIARY_SHOWN := 4 ## linhas do diário à vista, as mais novas primeiro; o resto (o motor manda até 60) abre no botão
 const PRACTICE_ICON := "▲"
 
+signal pin_changed ## #1444: o jogador escolheu ou largou o objetivo da linha da tela
+
 var box: VBoxContainer
+var life: VBoxContainer ## #1444: o que a aba Vida mostra no alto (a janela da pessoa a adota)
+var power: Dictionary = {} ## #1444: os poderes, cada um com o seu nível (`power` da resposta de metas)
+var open_power := "" ## #1444: o poder aberto na tela; vazio = o primeiro que ainda sobe
+var pinned := "" ## #1444: o objetivo escolhido (o `kind` da meta ou `PowerCard.PIN` com o id do poder); vazio = o mais urgente
+var diary_open := false
+var _shown := 0 ## o que está desenhado agora: a resposta igual não redesenha, e o botão em foco fica
 var goals: Array = []
 var skills: Array = []
 var entries: Array = []
@@ -27,9 +39,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	box = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 10)
 	add_child(box)
+	life = VBoxContainer.new()
+	life.add_theme_constant_override("separation", 10)
+	life.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rebuild()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(life) and life.get_parent() == null:
+		life.free() # ninguém a adotou
 
 
 static func _style(color: Color, radius: int) -> StyleBoxFlat:
@@ -41,17 +61,6 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	return style
-
-
-static func _label(text: String, size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = 360
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
 
 
 ## "Pegar comida na despensa" / "Seu posto de trabalho · a 9 m" (o passo do motor; sem passo, nada). #541: a distância em metros
@@ -86,6 +95,30 @@ static func top_line(body: Variant, with_distance: bool = true) -> String:
 	return goal_line(body.goals[0], with_distance)
 
 
+## #1444: a meta que vai na linha da tela: a fixada enquanto existir, senão a mais urgente. Vazio sem nenhuma.
+static func shown_goal(body: Dictionary, pin: String) -> Dictionary:
+	var list: Array = body.get("goals", []) if body.get("goals") is Array else []
+	for goal in list:
+		if pin != "" and String(goal.get("kind", "")) == pin:
+			return goal
+	return {} if list.is_empty() or pinned_power(body, pin) != "" else list[0]
+
+
+static func pinned_power(body: Dictionary, pin: String) -> String:
+	if not pin.begins_with(PowerCard.PIN) or not body.get("power") is Dictionary:
+		return ""
+	for one: Dictionary in body.power.get("powers", []):
+		if PowerCard.PIN + String(one.get("id", "")) == pin:
+			return PowerCard.top_line(one)
+	return ""
+
+
+## A linha da tela com o que o jogador fixou.
+static func pinned_line(body: Dictionary, pin: String, with_distance: bool = true) -> String:
+	var own := pinned_power(body, pin)
+	return own if own != "" else top_line({"goals": [shown_goal(body, pin)]} if not shown_goal(body, pin).is_empty() else {}, with_distance)
+
+
 static func is_urgent(goal: Dictionary, line: int = URGENT) -> bool:
 	return int(goal.get("urgency", 0)) > line
 
@@ -93,6 +126,17 @@ static func is_urgent(goal: Dictionary, line: int = URGENT) -> bool:
 ## "Ano 2 · mês 3 · dia 4 · 14h" a partir dos campos do diário do motor.
 static func when_text(entry: Dictionary) -> String:
 	return "Ano %d · mês %d · dia %d · %dh" % [int(entry.get("year", 1)), int(entry.get("month", 1)), int(entry.get("day", 1)), int(entry.get("hour", 0))]
+
+
+## #1444: as linhas do diário como `[entrada, vezes]`: o que se repetiu em seguida na mesma hora vira uma linha só.
+static func diary_lines(list: Array) -> Array:
+	var lines: Array = []
+	for entry in list:
+		if not lines.is_empty() and when_text(lines[-1][0]) == when_text(entry) and entry_text(lines[-1][0]) == entry_text(entry):
+			lines[-1][1] += 1
+		else:
+			lines.append([entry, 1])
+	return lines
 
 
 ## #260: linguagem de jogo, sem "7/10" nem casas decimais: "Ferreiro · nível 2 de 10 · faltam 5 pontos para subir" (ou "no nível máximo"), com ▲ quando sobe agora.
@@ -137,6 +181,7 @@ static func plain_goals(list: Array) -> Array:
 
 
 func set_goals(body: Dictionary) -> void:
+	power = body.get("power", {}) if body.get("power") is Dictionary else {}
 	mood = body.get("mood", {}) if body.get("mood") is Dictionary else {}
 	faith = body.get("faith", {}) if body.get("faith") is Dictionary else {}
 	goals = plain_goals(body.get("goals", []) if body.get("goals") is Array else [])
@@ -150,45 +195,119 @@ func set_diary(body: Dictionary) -> void:
 	_rebuild()
 
 
+func _pin(kind: String) -> void:
+	pinned = "" if pinned == kind else kind
+	_rebuild()
+	pin_changed.emit()
+
+
+func _pin_button(parent: Control, kind: String, what: String) -> void:
+	var on := pinned == kind
+	var button := Kit.button("Tirar da tela" if on else "Mostrar na tela", parent, _pin.bind(kind))
+	button.name = "pin_" + kind.replace(".", "_").replace(":", "_")
+	button.tooltip_text = what
+	button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", 13)
+	button.custom_minimum_size.y = 30
+
+
+func _focused() -> String:
+	var owner_now := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return String(owner_now.name) if owner_now != null and String(owner_now.name).begins_with("pin_") and (box.is_ancestor_of(owner_now) or life.is_ancestor_of(owner_now)) else ""
+
+
 func _rebuild() -> void:
-	for child in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
-	box.add_child(_label("Metas e diário", 18, Color("ffe9a6")))
-	box.add_child(_label("Metas", 14, Color(1, 1, 1, 0.6)))
+	var now := hash([goals, skills, entries, faith, mood, power, pinned, urgent_line, diary_open, open_power])
+	if now == _shown:
+		return
+	_shown = now
+	var focus := _focused()
+	for part: Control in [box, life]:
+		for child in part.get_children():
+			part.remove_child(child)
+			child.queue_free()
+	_fill_story()
+	_fill_life()
+	if focus != "":
+		for part: Control in [box, life]:
+			var again := part.find_child(focus, true, false)
+			if again is Button and again.is_visible_in_tree():
+				again.grab_focus()
+
+
+## Quem sou: o poder, o que aprendi, em que creio e o que vivi.
+func _fill_story() -> void:
+	if not power.is_empty():
+		var id := String(PowerCard.open_power(power, open_power).get("id", ""))
+		PowerCard.build_story(box, power, open_power, _open_power, func(where: Control) -> void: _pin_button(where, PowerCard.PIN + id, "O próximo nível deste poder na linha sob o relógio"))
+	if not faith.is_empty(): # #305
+		Cards.text(Cards.card(box), FaithText.line(faith), 15, Color("d8c7ff"))
+	if not skills.is_empty():
+		Cards.heading(box, "O que você sabe fazer")
+		var cells := Cards.grid(box)
+		for skill in skills:
+			var level := int(skill.get("level", 0))
+			var side := Cards.ringed(Cards.card(cells), float(skill.get("fraction", 0.0)), str(level), float(skill.get("toNext", 0.0)) <= 0.0)
+			var parts := skill_text(skill).split(" · ")
+			Cards.text(side, parts[0], 16)
+			Cards.text(side, " · ".join(parts.slice(1)), 13, Cards.SOFT)
+	var diary := Cards.card(box)
+	Cards.heading(diary, "Diário")
+	var lines := diary_lines(entries)
+	if lines.is_empty():
+		Cards.text(diary, "Ainda sem registros.", 14, Cards.SOFT)
+	for line in lines if diary_open else lines.slice(0, DIARY_SHOWN):
+		var entry: Dictionary = line[0]
+		var row := Cards.row(diary)
+		var when := Cards.text(row, when_text(entry), 13, Color(1, 1, 1, 0.55))
+		when.custom_minimum_size.x = 190
+		when.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		Cards.text(row, entry_text(entry) + (" (%d vezes)" % line[1] if line[1] > 1 else ""), 15,
+			Cards.GOLD if bool(entry.get("milestone", false)) else Color(1, 1, 1, 0.95 if bool(entry.get("whileControlled", false)) else 0.7))
+	if lines.size() > DIARY_SHOWN:
+		var more := Kit.button("Ver menos" if diary_open else "Ver tudo", diary, _toggle_diary)
+		more.name = "pin_diary" # o foco volta para ele como para os outros
+		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		more.add_theme_font_size_override("font_size", 13)
+		more.custom_minimum_size.y = 30
+
+
+func _open_power(id: String) -> void:
+	open_power = id
+	_shown = 0 # clicar no que já está aberto também redesenha: o botão não fica solto
+	_rebuild()
+
+
+func _toggle_diary() -> void:
+	diary_open = not diary_open
+	_rebuild()
+
+
+## O que a vida pede agora e o que se quer dela.
+func _fill_life() -> void:
+	Cards.heading(life, "O que a vida pede agora")
 	if goals.is_empty():
-		box.add_child(_label("Nada urgente por enquanto.", 14, Color(1, 1, 1, 0.8)))
+		Cards.text(Cards.card(life, Cards.OK), "Nada urgente por enquanto.", 15)
 	for goal in goals:
 		var urgent := is_urgent(goal, urgent_line)
-		box.add_child(_label(("! " if urgent else "• ") + goal_line(goal), 14, Color("ff9a8a") if urgent else Color.WHITE))
+		var row := Cards.row(Cards.card(life, Cards.BAD if urgent else Color("7cc4ff")))
+		var words := Cards.column(row, 0)
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if urgent:
+			Cards.text(words, "Urgente", 13, Cards.BAD)
+		Cards.text(words, goal_line(goal), 16)
+		_pin_button(row, String(goal.get("kind", "")), String(goal.get("reason", "")))
 	var wishes: Array = mood.get("wishes", []) if mood.get("wishes") is Array else []
 	if aspiration_text(mood) != "" or not wishes.is_empty():
-		box.add_child(_label("Desejos", 14, Color(1, 1, 1, 0.6)))
+		var wanted := Cards.card(life, Color("ffd27a"))
+		Cards.heading(wanted, "Desejos")
 		if aspiration_text(mood) != "":
-			box.add_child(_label(aspiration_text(mood), 13, Color("ffe9a6")))
+			Cards.text(wanted, aspiration_text(mood), 14, Cards.SOFT)
 		for wish in wishes:
-			box.add_child(_label("★ " + wish_line(wish), 14, Color("ffd27a")))
+			Cards.text(wanted, "★ " + wish_line(wish), 16)
 		for done in (mood.get("recent", []) if mood.get("recent") is Array else []).slice(0, 2):
-			box.add_child(_label("✓ " + done_line(done), 13, Color("8fdc9a")))
-	if not faith.is_empty(): # #305
-		box.add_child(_label(FaithText.line(faith), 14, Color("d8c7ff")))
-	if not skills.is_empty():
-		box.add_child(_label("O que você sabe fazer", 14, Color(1, 1, 1, 0.6)))
-		for skill in skills:
-			box.add_child(_label(skill_text(skill), 14, Color.WHITE))
-			var bar := ProgressBar.new()
-			bar.show_percentage = false
-			bar.max_value = 1.0
-			bar.value = float(skill.get("fraction", 0.0))
-			bar.custom_minimum_size = Vector2(240, 6)
-			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			box.add_child(bar)
-	box.add_child(_label("Diário", 14, Color(1, 1, 1, 0.6)))
-	if entries.is_empty():
-		box.add_child(_label("Ainda sem registros.", 14, Color(1, 1, 1, 0.8)))
-	for entry in entries.slice(0, DIARY_SHOWN):
-		box.add_child(_label("%s  %s" % [when_text(entry), entry_text(entry)], 13,
-			Color("ffe9a6") if bool(entry.get("milestone", false)) else Color(1, 1, 1, 0.85 if bool(entry.get("whileControlled", false)) else 0.55)))
+			Cards.text(wanted, "✓ " + done_line(done), 14, Cards.OK)
 
 
 func toggle() -> void:

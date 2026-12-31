@@ -102,6 +102,21 @@ public class Hotbar1452Tests
     }
 
     [Fact]
+    public void The_banished_leaves_with_empty_hands_and_the_food_in_the_bag()
+    {
+        var (world, service, npc) = Playing();
+        int food = world.EconomyRules.FoodResourceId;
+        int had = world.Invention!.CarriedQuantity(npc.Id.Value, food);
+        world.Invention.Carry(npc.Id.Value, food, 2);
+        Assert.True(service.Hand(world, "alan", "hold", food).IsSuccess);
+        if (world.CrimeRules is null) world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        LivingWorld.Simulation.Crime.Justice.Banish(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, null), npc,
+            new LivingWorld.Simulation.Crime.CrimeCase { Id = 7, Kind = LivingWorld.Simulation.Crime.CrimeKind.Homicide }, "sentenca");
+        Assert.False(Hands.Busy(world, npc));
+        Assert.Equal(had + 2, world.Invention.CarriedQuantity(npc.Id.Value, food));
+    }
+
+    [Fact]
     public void Left_to_look_after_itself_the_body_eats_what_is_in_its_hand()
     {
         var (world, service, npc) = Playing();

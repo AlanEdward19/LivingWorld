@@ -102,7 +102,7 @@ public sealed record PowersView(
             {
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
-                return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
+                return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
                     power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power), PowerHolds.MannerOf(power) is not PowerHolds.Tap and var manner ? manner : null,

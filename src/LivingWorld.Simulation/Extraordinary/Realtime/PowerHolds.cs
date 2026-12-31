@@ -86,6 +86,7 @@ public static class PowerHolds
             Begin(world, npc, power, keep);
             return new PowerUseResult(power.Id, true, null, 0);
         }
+        long Begun(long at) => (at - first + cast.DurationMs - 1) / cast.DurationMs; // quantos usos além do primeiro já começaram
         long Part(double whole) => PowerEnergy.Whole(whole / cast.DurationMs, now - first, now - since);
         var aimed = target is { } id && world.FindNpc(id) is { IsAlive: true } other ? other : npc;
         var shots = new List<(string Token, PowerShot Shot)>();
@@ -99,23 +100,37 @@ public static class PowerHolds
         if (blocked is null)
         {
             var costs = new List<string>();
-            foreach (string cost in power.Costs)
+            foreach (string cost in PowerMastery.Costs(world, carrier, power.Id, power.Costs)) // o desconto do domínio é no uso inteiro: em cada parte ele sumiria no arredondar
                 if (cost.LastIndexOf(':') is > 0 and var at && int.TryParse(cost.AsSpan(at + 1), out int whole) && Part(whole) is > 0 and var part) costs.Add($"{cost[..at]}:{part}");
-            if (ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, costs, use: false) is { IsSuccess: false, Error: var broke })
+            long attempt = world.NextEventId;
+            bool real = PowerMastery.IsReal(world, npc.Id, power.Id, aimed.Id);
+            bool slipped = Slips(world, ctx, carrier, power, Begun(now) - Begun(since), attempt)
+                && ExtraordinaryInvocationEngine.CostsNow(world, ctx, npc, power.Id, costs).Missing == 0;
+            if (slipped) costs.RemoveAll(c => c.StartsWith(ExtraordinaryInvocationEngine.HealthCost, StringComparison.Ordinal));
+            if (ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, power.Id, costs, use: false, eased: true) is { IsSuccess: false, Error: var broke })
             {
                 Stop(world, npc, power);
                 return new PowerUseResult(power.Id, false, broke, PowerCasts.ReadyInMs(world, world.CarrierOf(npc.Id)!, PowerCasts.TimerKey(power.Id)));
             }
             if (!npc.IsAlive) return new PowerUseResult(power.Id, true, null, 0);
+            if (slipped)
+            {
+                Stop(world, npc, power);
+                PowerMastery.Slipped(world, ctx, npc.Id, power.Id, attempt);
+                return new PowerUseResult(power.Id, false, PowerMastery.SlipReason, PowerCasts.ReadyInMs(world, world.CarrierOf(npc.Id)!, PowerCasts.TimerKey(power.Id)));
+            }
             carrier = world.CarrierOf(npc.Id)!;
-            double practiced = PowerCasts.Practiced(world, power, carrier, costs.Count > 0) * (now - since) / cast.DurationMs;
+            double practiced = PowerCasts.Practiced(world, power, carrier, costs.Count > 0) * (real ? world.Extraordinary.Mastery?.RealFactor ?? 1 : 1) * (now - since) / cast.DurationMs;
             if (practiced > 0)
-                carrier = carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { MasteryMilli = PowerEnergy.Practice(carrier.Runtime!.MasteryMilli, practiced) } };
+                carrier = carrier with
+                {
+                    Runtime = PowerMastery.Practiced(world, PowerEnergy.Settled(world, carrier) with { MasteryMilli = PowerEnergy.Practice(carrier.Runtime!.MasteryMilli, practiced) }, power.Id, practiced),
+                };
         }
         var runtime = carrier.Runtime!;
         var casts = runtime.Casts?.Select(c => c.PowerId != power.Id || c.StartMs != held.StartMs ? c
             : c with { DurationMs = now - held.StartMs + keep, TargetNpcId = aimed == npc ? null : aimed.Id.Value, TargetX = cell?.X, TargetY = cell?.Y }).ToList();
-        Save(world, npc, carrier, PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + keep + cast.CooldownMs, now) with
+        Save(world, npc, carrier, PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + keep + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now) with
         {
             Casts = casts,
             Held = held with { PaidMs = now, LastMs = now, KeepMs = keep > KeepMs ? keep : null },
@@ -124,6 +139,15 @@ public static class PowerHolds
         foreach (var (token, shot) in shots)
             if (shot.Damage > 0) PowerShots.Stream(world, ctx, npc, aimed, cell, token, shot, new ShotUse(power.Id, held.StartMs));
         return new PowerUseResult(power.Id, true, null, 0);
+    }
+
+    /// <summary>#1444: segurar é usar de novo a cada duração: em cada uma o poder ainda não controlado pode escapar, com a chance de um uso.</summary>
+    private static bool Slips(WorldState world, TickContext ctx, ExtraordinaryCarrierState carrier, PowerDescriptor power, long uses, long attempt)
+    {
+        if (uses <= 0 || PowerMastery.SlipChance(world, carrier, power) is not (> 0 and var chance)) return false;
+        double stays = 1;
+        for (long i = 0; i < uses && stays > 0.001; i++) stays *= 1 - chance;
+        return ctx.DrawFor("power-slip", attempt) < 1 - stays;
     }
 
     /// <summary>Soltou: o que se via acaba agora e a recarga corre daqui. Quem soltou antes de o disparo sair deu um toque: ele sai como sempre.
@@ -138,7 +162,7 @@ public static class PowerHolds
             var casts = runtime.Casts?.Select(c => c.PowerId != power.Id || c.StartMs != held.StartMs ? c
                 : c with { DurationMs = Math.Min(c.DurationMs, Math.Max(now, c.Strike?.HitMs ?? 0) - c.StartMs) }).Where(c => c.StartMs + c.DurationMs > now).ToList();
             runtime = runtime with { Casts = casts is { Count: > 0 } ? casts : null };
-            if (held.PaidMs > FirstMs(power, held.StartMs)) runtime = PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + power.Cast.CooldownMs, now);
+            if (held.PaidMs > FirstMs(power, held.StartMs)) runtime = PowerCasts.WithTimer(runtime, PowerCasts.TimerKey(power.Id), now + PowerMastery.CooldownMs(world, carrier, power.Id, power.Cast.CooldownMs), now);
         }
         Save(world, npc, carrier, runtime);
     }

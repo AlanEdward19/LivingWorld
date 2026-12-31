@@ -50,7 +50,7 @@ func _free(made: Array) -> void:
 
 func _texts(panel: Control) -> String:
 	var text := ""
-	for child in panel.box.get_children():
+	for child in panel.life.find_children("*", "Label", true, false) + panel.box.find_children("*", "Label", true, false):
 		text += (String(child.text) + "\n") if child is Label else ""
 	return text
 

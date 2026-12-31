@@ -15,7 +15,7 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
 | | usar o que está na mão: poder, forma ou coisa (não manda andar nem interage; o que não se desfaz pergunta antes: #1446) | clique | RT |
 | | barra de atalhos: escolher; o mesmo número solta (#1452) | 1–9 · roda | direcional ←→ |
-| | janela da pessoa (Mochila, Metas, Carreira, Vida, Ficha) | Tab | Select |
+| | janela da pessoa (Mochila, Minha história, Carreira, Vida, Ficha) | Tab | Select |
 | | câmera 1ª/3ª · trocar o ombro | C · segurar C | R3 · segurar R3 |
 | | zoom · soltar o cursor | Alt + roda · apertar a roda | – |
 | | tempo, se sozinho | F1 pausa, F2 a F7; observando, F8 a F12 são dia, semana, mês e ano por segundo e o máximo | direcional ↑↓ |
