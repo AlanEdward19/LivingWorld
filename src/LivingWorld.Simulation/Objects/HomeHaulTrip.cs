@@ -102,7 +102,7 @@ public static class HomeHaulTrip
             if (walk is { } dry && !Wet(world, npc)) return dry;
         }
 
-        if (Vehicles.Of(haul, home) is { } car && heft.Kg <= car.TrunkKg && heft.Liters <= car.TrunkLiters && DriveMs(world, home, shop, car) is { } drive)
+        if (Vehicles.Of(haul, home) is { } car && (npc.Household is not { } payer || Vehicles.Dry(world, home, payer.Value) is null) && heft.Kg <= car.TrunkKg && heft.Liters <= car.TrunkLiters && DriveMs(world, home, shop, car) is { } drive)
         {
             double minutes = 2 * drive / (double)MinuteMs + 2 * rule.StayMin; // ida, volta, o balcão e pôr/tirar do porta-malas
             // #503: a peça que uma pessoa não ergue sozinha só vai de carro com alguém da casa junto (o vendedor ajuda a pôr no porta-malas, mas não vem tirar em casa), e o tempo dele também custa
@@ -233,6 +233,7 @@ public static class HomeHaulTrip
             companion.SetBodyTask(new BodyTask(RideAction, nowMs, npc.BodyTask!.UntilMs) { Use = phase, Building = home.Id.Value, Units = parcel.Seq, CellX = target.X, CellY = target.Y, LastMs = nowMs, Partner = npc.Id.Value });
         }
 
+        if (way == Way.Car && car is not null && npc.Household is { } burns) Vehicles.Burn(world, home, burns.Value, 2 * goMs / 1000.0 * car.Mps); // ida e volta
         if (way == Way.Car && !boards) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // #283: o motor do carro na frente da casa
         return true;
     }

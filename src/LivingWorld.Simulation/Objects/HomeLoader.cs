@@ -61,6 +61,7 @@ public static class HomeLoader
         try { catalog = node.Deserialize<HomeCatalog>(Options); }
         catch (JsonException e) { return Fail($"Home: {e.Message}"); }
         if (catalog is null) return Fail("Home: precisa ser um objeto");
+        catalog = VehicleLoader.WithReadyModels(catalog);
 
         var rules = catalog.Rules;
         if (rules.ResalePercent is < 0 or > 100 || rules.DeliveryMin < 0 || rules.OrderMarkupPercent < 0 || rules.MaxPieces is < 1 or > 500) return Fail("Home.rules: números fora do limite");
@@ -138,7 +139,7 @@ public static class HomeLoader
         }
 
         for (int i = 0; i < haul.Fleet.Count; i++)
-            if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles";
+            if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles nem no catálogo pronto (scenarios/catalog/vehicles.json)";
         for (int i = 0; i < catalog.Items.Count; i++)
             if (haul.HeftOf(catalog.Items[i].Object) is not { } heft || !double.IsFinite(heft.Kg) || heft.Kg <= 0 || !double.IsFinite(heft.Liters) || heft.Liters <= 0)
                 return $"Home.haul.heft.{catalog.Items[i].Object}: o móvel precisa de peso (kg) e volume (litros) maiores que zero";

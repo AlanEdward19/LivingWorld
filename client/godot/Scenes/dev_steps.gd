@@ -336,7 +336,7 @@ static func run(app: Node, steps: Array) -> void:
 					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
 					for id in app.store.cars:
 						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
-						print("streetcar: casa %d em %s andando=%s fora=%s ida=%s" % [id, spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
+						print("streetcar: casa %d (%s) em %s andando=%s fora=%s ida=%s" % [id, app.store.cars[id].look.get("model", ""), spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
 						if picked < 0 and spot.moving:
 							picked = id
 					var car: Node3D = layer.get_node_or_null("Car%d" % picked)

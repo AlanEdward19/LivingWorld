@@ -346,6 +346,7 @@
             "x": "number",
             "y": "number"
           },
+          "model?": "null",
           "sizeM": [
             "number"
           ],
@@ -364,7 +365,8 @@
                 "y": "number"
               }
             ]
-          }
+          },
+          "wear?": "number"
         }
       ],
       "cities": [
@@ -833,6 +835,7 @@
           }
         }
       ],
+      "vehicleModels?": "[]",
       "wells?": [
         {
           "access": "string",

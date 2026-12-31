@@ -29,6 +29,19 @@ public static class Vehicles
         return (model, own.Color, (int)Math.Clamp(100 * years / (model.LifeYears ?? 20), 0, 100));
     }
 
+    /// <summary>O serviço que a conta de combustível mede (em litros) e corta, no dado das contas (<c>meterUses</c>, <c>blocks</c>).</summary>
+    public const string Fuel = "vehicle:fuel";
+
+    /// <summary>O veículo de <paramref name="home"/> andou <paramref name="meters"/> por conta desta casa: os litros do modelo vão ao medidor dela.</summary>
+    internal static void Burn(WorldState world, Building home, long household, double meters)
+    {
+        if (HomeFreight.HaulOf(world) is { } haul && Of(haul, home)?.LitersPer100 is > 0 and var per) Careers.CareerWork.Meter(world, household, Fuel, meters / 100_000 * per);
+    }
+
+    /// <summary>O motivo de o veículo não sair: a conta do combustível cortada, num modelo que o gasta; nulo se ele anda.</summary>
+    internal static string? Dry(WorldState world, Building home, long household) =>
+        HomeFreight.HaulOf(world) is { } haul && Of(haul, home)?.LitersPer100 is > 0 && Careers.CareerWork.ServiceCut(world, household, Fuel) ? "sem combustível: conta em atraso (pague nas Contas)" : null;
+
     /// <summary>O veículo da casa desta pessoa é aberto (moto, bicicleta, carroça): quem vai nele toma chuva.</summary>
     internal static bool IsOpen(WorldState world, Npc npc) =>
         HomeFreight.HaulOf(world) is { } haul && Of(haul, HomeLife.HomeOf(world, npc)) is { Open: true };
@@ -99,5 +112,5 @@ public static class Vehicles
         return catalog with { Home = home with { Haul = haul with { Pick = fleet.Pick, Fleet = fleet.Fleet, Vehicles = [.. haul.Vehicles.Select(v => v.Id == "car" ? now : v), .. fleet.Vehicles.Where(v => haul.Vehicle(v.Id) is null)] } } };
     }
 
-    private static readonly Lazy<HomeHaul?> Fleet = new(() => HomeLifeLoader.Embedded("home-build")?["Home"]?.Deserialize<HomeCatalog>(new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Haul);
+    private static readonly Lazy<HomeHaul?> Fleet = new(() => HomeLifeLoader.Embedded("home-build")?["Home"]?.Deserialize<HomeCatalog>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) is { } home ? VehicleLoader.WithReadyModels(home).Haul : null);
 }

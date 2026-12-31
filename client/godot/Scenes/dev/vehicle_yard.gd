@@ -14,8 +14,8 @@ var _eye := Camera3D.new()
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	var file := FileAccess.open("res://../../scenarios/catalog/home-build.json", FileAccess.READ)
-	_models = JSON.parse_string(file.get_as_text()).Home.haul.vehicles
+	var file := FileAccess.open("res://../../scenarios/catalog/vehicles.json", FileAccess.READ)
+	_models = JSON.parse_string(file.get_as_text()).VehicleCatalog
 	Grid.cell_meters = 1.0 # o pátio é em metros
 	var stage := Node3D.new()
 	root.add_child(stage)

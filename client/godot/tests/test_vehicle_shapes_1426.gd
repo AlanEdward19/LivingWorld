@@ -11,7 +11,7 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 
 
 func _models() -> Array:
-	return JSON.parse_string(FileAccess.get_file_as_string("res://../../scenarios/catalog/home-build.json")).Home.haul.vehicles
+	return JSON.parse_string(FileAccess.get_file_as_string("res://../../scenarios/catalog/vehicles.json")).VehicleCatalog
 
 
 func test_every_model_is_drawn_at_its_own_size_on_the_ground_and_one_mesh_serves_all_the_cars_of_it() -> void:

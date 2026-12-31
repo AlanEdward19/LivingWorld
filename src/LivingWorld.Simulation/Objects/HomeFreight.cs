@@ -360,6 +360,7 @@ public static class HomeFreight
         var carCell = CarCell(world, building);
         if (Cheb(PlayerGround.PoseOf(world, npc), carCell) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro está longe de você");
         if (building.Edit?.Parcels.Any(o => o.CarriedBy(npc.Id.Value)) == true) return HomeCommands.Refuse("guarde o móvel no porta-malas antes de dirigir");
+        if (npc.Household is { } payer && Vehicles.Dry(world, building, payer.Value) is { } dry) return HomeCommands.Refuse(dry);
         CellCoord target;
         if (to == "shop") target = ShopFront(world, shop).Park;
         else if (to == "home" && FrontOf(world, building) is { } front) target = front.Park;
@@ -373,6 +374,7 @@ public static class HomeFreight
         npc.SetFine(new FinePose(carCell.X * FinePose.PerCell + 500, carCell.Y * FinePose.PerCell + 500, 0, 0, now)); // entra no carro: o corpo vai para onde ele está
         if (PlayerGround.PoseOf(world, npc) != carCell) npc.MoveTo(carCell, world.CurrentDate.TotalHours);
         long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000;
+        if (npc.Household is { } burns) Vehicles.Burn(world, building, burns.Value, Cheb(carCell, target) * 1.6 * world.Players.CellM);
         npc.SetBodyTask(new BodyTask(DriveAction, now, now + estimate) { Building = building.Id.Value, CellX = target.X, CellY = target.Y, LastMs = now });
         ctx?.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|f");
         if (ctx is not null) Noise.Outside(world, ctx, building, carCell, npc.Id.Value, Noise.EventCar, now); // #283: o motor do carro na frente da casa

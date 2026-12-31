@@ -210,7 +210,8 @@
               "y": "number"
             }
           ]
-        }
+        },
+        "wear?": "number"
       }
     ],
     "cityRemoved": [

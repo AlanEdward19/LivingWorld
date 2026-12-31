@@ -547,7 +547,7 @@ public class HeroPacksTests
     {
         var root = SandboxFixtures.Parse();
         SandboxFixtures.Daily296(root); // traz o catálogo da casa para editar
-        root["Home"]!["haul"]!["vehicles"]![0]!["mps"] = 16;
+        root["Home"]!["haul"]!["vehicles"]!.AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""{"id":"car","name":"Carro","trunkKg":250,"trunkLiters":1400,"mps":16,"sizeM":[4.2,1.8,1.5]}""")); // o do cenário vence o do catálogo pronto (#1426)
         var scene = Running("filho-do-poente", root.ToJsonString());
         var (world, hero) = (scene.World, scene.Hero);
         var service = new PlayerService(scene.Sink);

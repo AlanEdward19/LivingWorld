@@ -8,12 +8,10 @@ const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 
-const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
 const TURN := 8.0 ## por segundo: quanto o carro vira para o rumo da rota (a esquina não é um estalo)
-const LOOK_M := 4.6 ## #1418: até onde, do meio do carro, quem dirige olha se há gente na frente (m)
-const HALF_WIDTH_M := 1.25 ## ... e a que distância do rumo dele, para cada lado (m)
-const REACH_M := 3.8 ## do meio do carro, para a frente e para trás: a lataria (2,1 m) e a célula de onde ele veio
-const SIDE_M := 0.9 ## ... e para cada lado: a lataria
+const LOOK_M := 2.5 ## #1418: até onde, da frente do carro, quem dirige olha se há gente (m)
+const ROOM_M := 0.35 ## ... e a folga para cada lado (m)
+const BEHIND_M := 1.7 ## da ponta do carro até a célula de onde ele veio
 const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem não sai do lugar
 const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 
@@ -55,6 +53,8 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			node.set_meta("ride", VehicleRider.ride_of(VehicleModels.model_of(car.look)))
 			node.scale = Vector3.ONE * Grid.units(1.0)
 			node.set_meta("look", look)
+			var size := VehicleModels.size_m(car.look)
+			node.set_meta("half", Vector2(Grid.units(size.x), Grid.units(size.z)) * 0.5)
 		var held: Dictionary = _ending.get(id, before.get(id, {}))
 		if car.trip.is_empty() and not fresh and _late.get(id, 0.0) > 0.0 and not held.is_empty() and CarBook.at(held, now - _late[id]).moving:
 			_ending[id] = held # freou no caminho: chega à vaga andando, e não num salto
@@ -108,20 +108,25 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
 
 
+## #1426: metade do comprimento e da largura deste modelo, em unidades do mundo.
+func _half(node: MeshInstance3D) -> Vector2:
+	return node.get_meta("half")
+
+
 ## A célula desta figura (a última que o motor mandou) ainda fica debaixo do carro, ou logo atrás dele, por onde ele chegou?
 func _under(node: MeshInstance3D, who) -> bool:
 	if who == null or not is_instance_valid(who):
 		return false
 	var to: Vector3 = Grid.to_world(who.cell) - node.position
 	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
-	return absf(to.x * ahead.x + to.z * ahead.z) < Grid.units(REACH_M) and absf(to.x * ahead.z - to.z * ahead.x) < Grid.units(SIDE_M)
+	return absf(to.x * ahead.x + to.z * ahead.z) < _half(node).x + Grid.units(BEHIND_M) and absf(to.x * ahead.z - to.z * ahead.x) < maxf(_half(node).y, Grid.units(0.9)) # numa moto, quem monta vem da célula ao lado
 
 
 ## #1418: há gente a pé na frente deste carro? Só a olha quem está num carro andando.
 func _someone_ahead(node: MeshInstance3D, driver: int) -> bool:
 	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
-	var look := Grid.units(LOOK_M)
-	var half := Grid.units(HALF_WIDTH_M)
+	var look := _half(node).x + Grid.units(LOOK_M)
+	var half := _half(node).y + Grid.units(ROOM_M)
 	for who in people:
 		var figure = people[who]
 		if who == driver or not is_instance_valid(figure) or not figure.visible or figure.seated:
@@ -151,7 +156,7 @@ func _put(node: MeshInstance3D, spot: Dictionary, turn: float) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, heading, turn)
 	node.position = Vector3(spot.at.x * Grid.CELL, 0.0, spot.at.y * Grid.CELL)
 	if Grid.hilly(): # #308: as quatro rodas na encosta: a altura e a inclinação são as do chão sob os dois eixos
-		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * Grid.units(AXLE_M)
+		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * _half(node).x * 0.62
 		var front := Grid.lift_at(node.position.x + axle.x, node.position.z + axle.z)
 		var back := Grid.lift_at(node.position.x - axle.x, node.position.z - axle.z)
 		node.position.y = (front + back) * 0.5

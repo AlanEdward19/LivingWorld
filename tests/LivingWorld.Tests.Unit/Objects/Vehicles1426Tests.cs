@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Objects;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
@@ -54,6 +55,60 @@ public class Vehicles1426Tests
         var before = Owned(one);
         Vehicles.Hourly(one, one.CurrentDate.TotalMilliseconds + 3_600_000);
         Assert.Equal(before, Owned(one)); // quem já tem não troca
+    }
+
+    [Fact]
+    public void The_worlds_share_one_catalog_of_models_and_what_a_world_declares_wins()
+    {
+        var root = SandboxFixtures.Parse();
+        Assert.True(HomeLifeLoader.Extend(root).IsSuccess);
+        var haul = root["Home"]!["haul"]!.AsObject();
+        Assert.Empty(haul["vehicles"]!.AsArray()); // o cenário cita os modelos, não os carrega
+        haul["vehicles"] = JsonNode.Parse("""[{"id":"car","name":"Meu","trunkKg":1,"trunkLiters":1,"mps":3},{"id":"sled","name":"Trenó","trunkKg":1,"trunkLiters":1,"mps":2}]""");
+        haul["fleet"] = new JsonArray("car", "sled", "bus");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var made = Haul(loaded.Value.World);
+        Assert.Equal(["car", "sled", "bus"], made.Vehicles.Select(v => v.Id));
+        Assert.Equal((3.0, null), (made.Vehicle("car")!.Mps, made.Vehicle("car")!.Shape));
+        Assert.NotNull(made.Vehicle("bus")!.Shape);
+    }
+
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    public void Buses_and_trucks_are_rare_even_among_the_trades_that_use_them(string id)
+    {
+        var world = World(id);
+        Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds);
+        var haul = Haul(world);
+        var owned = Owned(world).OfType<OwnedVehicle>().ToList();
+        int big = owned.Count(v => haul.Vehicle(v.Model)!.TradeOnly == true);
+        Assert.True(owned.Count >= 10 && big * 5 <= owned.Count, $"{big} de {owned.Count}: {string.Join(", ", owned.Select(v => v.Model))}");
+    }
+
+    [Fact]
+    public void The_road_goes_to_the_fuel_bill_by_the_model_and_an_unpaid_bill_keeps_the_car_home()
+    {
+        var world = World();
+        long now = world.CurrentDate.TotalMilliseconds;
+        var house = world.Households.First(h => h.Dwelling is not null && h.Members.Count > 0);
+        var home = world.FindBuilding(house.Dwelling!.Value)!;
+        var bill = world.CareersLedger().BillOf(house.Id.Value, "combustivel");
+        if (bill is null) world.CareersLedger().AddBill(bill = new BillState { Household = house.Id.Value, Bill = "combustivel", NextIssueDay = 100 });
+
+        home.Vehicle = new OwnedVehicle("bicycle", "3d7a5a", now);
+        Vehicles.Burn(world, home, house.Id.Value, 10_000);
+        Assert.Equal(0, bill.Usage);
+        home.Vehicle = new OwnedVehicle("truck", "3d5a80", now);
+        Vehicles.Burn(world, home, house.Id.Value, 10_000);
+        Assert.Equal(2.2, bill.Usage, 6);
+
+        Assert.Null(Vehicles.Dry(world, home, house.Id.Value));
+        bill.Cut = true;
+        Assert.NotNull(Vehicles.Dry(world, home, house.Id.Value));
+        home.Vehicle = new OwnedVehicle("bicycle", "3d7a5a", now);
+        Assert.Null(Vehicles.Dry(world, home, house.Id.Value)); // a bicicleta não depende da bomba
     }
 
     [Fact]

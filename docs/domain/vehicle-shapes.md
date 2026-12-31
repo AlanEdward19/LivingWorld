@@ -1,6 +1,8 @@
 # Forma de veículos (e de qualquer coisa feita de peças)
 
-Um modelo de veículo é só dado: um item de `Home.haul.vehicles` (hoje em `scenarios/catalog/home-build.json`).
+Um modelo de veículo é só dado. Os que o jogo traz estão em `scenarios/catalog/vehicles.json`, um catálogo só para todos os
+mundos; `Home.haul.fleet` diz, por id, quais existem no mundo. Um cenário ou pacote acrescenta o seu em `Home.haul.vehicles`
+(mais o id em `fleet`); com o id de um pronto, o dele vence inteiro.
 O motor lê os números, o cliente monta a malha das peças. O editor 3D (#1430) usa este mesmo formato.
 
 **Eixos**: metros; frente em `+x`, cima em `+y`, direita em `+z`; origem no chão, no meio do veículo.
