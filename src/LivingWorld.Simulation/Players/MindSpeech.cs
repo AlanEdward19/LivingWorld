@@ -137,9 +137,6 @@ public static class MindSpeech
         utterance, ["answer", "ask", "decline", "warn"], BeliefFacts: mind.Facts.Select(f => f.Text).ToList(),
         SessionId: -1 - mind.NpcId, Transcript: transcript); // negativo: o teto de gasto por conversa vale aqui também, sem se misturar com as sessões de fala
 
-    /// <summary>A pergunta que faz a LLM pôr o pensamento em palavras: a frase do motor é o conteúdo.</summary>
-    public static string ThoughtPrompt(MindSnapshot mind) => $"O seu corpo acabou de agir. Diga com as suas palavras este pensamento seu: {Thought(mind).Text}";
-
     /// <summary>Uma tentativa na LLM. Fora do prazo, com erro, com ação ou lembrança proposta, ou com fala fora do estado: nulo e o motivo.</summary>
     public static async Task<(MindLine? Line, LlmFallbackReason Reason)> Ask(
         ILlmProvider provider, string providerName, MindSnapshot mind, LlmContext context, IReadOnlyList<string> emotions, TimeSpan budget, TimeProvider? time = null)
