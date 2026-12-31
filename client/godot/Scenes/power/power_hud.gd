@@ -511,7 +511,7 @@ func panel_size() -> Vector2:
 	var wide := mini(shown, PER_ROW)
 	var slots := Vector2(wide * (SLOT + GAP), maxf(0.0, rows * (SLOT + GAP) - GAP))
 	var ring := RING * 2.0 if _has_ring() else 0.0
-	var inner := maxf(slots.x + ring, clampf(get_theme_default_font().get_string_size(_keys(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 4.0, NARROW, WIDEST))
+	var inner := maxf(slots.x + ring, clampf(_keys_width() + 4.0, NARROW, WIDEST))
 	return Vector2(inner + PAD * 2.0, maxf(ring, slots.y) + PAD * 2.0 + 18.0 + (BAR if _has_bar() else 0.0) + _warning_height(inner) + _foot_extra(inner))
 
 
@@ -526,8 +526,28 @@ func _has_bar() -> bool:
 
 ## #1308: as teclas que não cabem numa linha vão para a de baixo, e o painel cresce para cima; nada delas se corta.
 func _foot_extra(width: float) -> float:
-	var font := get_theme_default_font()
-	return font.get_multiline_string_size(_keys(), HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
+	_keys_width()
+	if width != _extra_for:
+		_extra_for = width
+		var font := get_theme_default_font()
+		_extra = font.get_multiline_string_size(_measured, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
+	return _extra
+
+
+## A moldura pergunta o tamanho do painel a cada quadro: o texto só é medido quando muda.
+func _keys_width() -> float:
+	var keys := _keys()
+	if keys != _measured:
+		_measured = keys
+		_measured_width = get_theme_default_font().get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_extra_for = -1.0
+	return _measured_width
+
+
+var _measured := ""
+var _measured_width := 0.0
+var _extra_for := -1.0
+var _extra := 0.0
 
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.

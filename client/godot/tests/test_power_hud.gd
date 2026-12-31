@@ -690,3 +690,21 @@ func test_long_names_fit_inside_the_wheel() -> void:
 			var half: float = view._room(at, TAU / n) / 2.0
 			check(Vector2(absf(at.x) + half, at.y).length() <= view.WHEEL_R, "%d de %d passa da borda" % [i, n])
 	made[0].free()
+
+
+## #1308: as teclas que não cabem numa linha descem para outra, e o painel cresce; ao mudarem, a medida guardada se refaz.
+func test_keys_that_do_not_fit_get_another_line() -> void:
+	var made: Array = await _flyer([{}])
+	var view = made[1].view
+	view.flying = false
+	view.sprints = false
+	view.charges = false
+	var short: float = view.panel_size().y
+	view.sprints = true
+	view.charges = true
+	var long: float = view.panel_size().y
+	check(long > short, "outra linha: %s > %s em \"%s\"" % [long, short, view._keys()])
+	view.sprints = false
+	view.charges = false
+	eq(view.panel_size().y, short, "e volta")
+	made[0].free()
