@@ -162,8 +162,7 @@ func place_pause_band() -> void:
 	if pause_band == null or not is_instance_valid(pause_band):
 		return
 	var band_size := pause_band.get_combined_minimum_size()
-	var view_w := get_viewport_rect().size.x if is_inside_tree() else size.x
-	var left := (view_w - band_size.x) / 2.0
+	var left := global_position.x + (size.x - band_size.x) / 2.0
 	var top := PAUSE_BAND_TOP
 	for _pass in 2: # uma janela empurra a faixa para baixo de outra: duas passadas bastam para as que existem
 		for popup in [guide, person]:
@@ -1695,7 +1694,7 @@ func _render_menu() -> void:
 	var texts: Array = []
 	for entry in list:
 		texts.append(prompt_text(String(entry.text)))
-	var vp := menu_viewport if menu_viewport != Vector2.ZERO else (get_viewport().get_visible_rect().size / maxf(get_window().content_scale_factor, 0.01) if is_inside_tree() else Vector2(1280, 720))
+	var vp := menu_viewport if menu_viewport != Vector2.ZERO else (size if is_inside_tree() else Vector2(1280, 720))
 	var layout := menu_layout(texts, vp)
 	var rects: Array[Rect2] = layout.rects
 	var as_list: bool = layout.list

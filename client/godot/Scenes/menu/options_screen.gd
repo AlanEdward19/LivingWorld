@@ -9,6 +9,7 @@ signal closed()
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const SPACE_IMAGE := "lw_space_image" ## escrita por `cosmos_view.gd`
 const SCALE_NAMES: Array[String] = ["Pequena", "Normal", "Grande", "Maior", "Enorme"]
 const TAB_NAMES: Array[String] = ["Geral", "Gráficos", "Controles"]
 const GENERAL := 0
@@ -51,6 +52,8 @@ var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
 var space_pick: OptionButton
+var image_note: Label
+var space_note: Label
 var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
@@ -191,12 +194,22 @@ func _build_graphics(page: VBoxContainer) -> void:
 	render_scale_pick.select(_nearest(GameSettings.RENDER_SCALES, settings.render_scale))
 	render_scale_pick.item_selected.connect(func(i: int): settings.render_scale = GameSettings.RENDER_SCALES[i]; _changed())
 	_line(page, "Escala da imagem 3D", render_scale_pick)
+	image_note = Kit.text("", page, 14) # #1442: o que está mesmo em uso
+	image_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	space_pick = OptionButton.new()
 	for name in GameSettings.Space.NAMES:
 		space_pick.add_item(name)
 	space_pick.select(clampi(settings.space, 0, GameSettings.Space.HIGH))
 	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
 	_line(page, "Detalhe do espaço", space_pick)
+	space_note = Kit.text("", page, 14)
+	space_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	say_image()
+	var again := Timer.new() # a imagem do espaço muda sozinha
+	again.wait_time = 0.5
+	again.autostart = true
+	again.timeout.connect(func(): if is_visible_in_tree(): say_image())
+	page.add_child(again)
 	Kit.text(GRAPHICS_NOTE, page, 14)
 	Kit.title("Efeitos", 20, page, Kit.GOLD) # #1320
 	for key: String in GameSettings.Levels.EFFECTS:
@@ -430,7 +443,23 @@ func _changed() -> void:
 	_refresh_labels()
 
 
+## #1442: a imagem 3D em uso, do jogo e do espaço (esta desce sozinha se a placa não aguenta), ao lado do que foi escolhido.
+func say_image() -> void:
+	if image_note == null or not is_inside_tree():
+		return
+	var root := get_tree().root
+	image_note.text = image_text(GameSettings.image_in_use(root), root.size)
+	space_note.visible = root.has_meta(SPACE_IMAGE)
+	if space_note.visible:
+		space_note.text = "No espaço, a imagem se ajusta à placa. " + image_text(root.get_meta(SPACE_IMAGE), root.size)
+
+
+static func image_text(used: Vector2i, window: Vector2i) -> String:
+	return "Em uso: %d × %d de %d × %d (%d%%)" % [used.x, used.y, window.x, window.y, roundi(100.0 * used.y / maxf(window.y, 1.0))]
+
+
 func _refresh_labels() -> void:
+	say_image()
 	volume_label.text = "%d%%" % int(round(settings.volume * 100))
 	music_label.text = "%d%%" % int(round(settings.music_volume * 100))
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))

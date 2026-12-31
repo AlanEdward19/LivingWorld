@@ -9,6 +9,45 @@ const OK := Color("9fe0a8")
 const PANEL := Color(0.06, 0.08, 0.12, 0.86)
 const FADE := 0.18 ## segundos das transições entre telas
 const SCREEN_MARGIN := 24 ## margem de cada lado da tela cheia (`screen`)
+const WIDEST := 2.0 ## #1442: a interface ocupa no máximo esta proporção (largura por altura), no meio da tela: no ultrawide, nada nos cantos
+const BASE := Vector2(1600.0, 900.0) ## a tela para a qual a interface foi desenhada (`project.godot`)
+const GROWS_FULL := 1.2 ## #1442: até a tela de 1080 linhas a interface cresce junto com ela; daí em diante, só EASE do que a tela cresce
+const EASE := 0.6
+
+
+## #1442: o que sobra de cada lado de uma tela `view` larga demais.
+static func side_room(view: Vector2) -> float:
+	return maxf(floorf((view.x - view.y * WIDEST) * 0.5), 0.0)
+
+
+## #1442: quanto encolher a interface numa janela de `pixels`, além do que o motor já a amplia: numa tela grande, crescer sempre na mesma
+## proporção a deixava gigante (em 3840x2160, cada letra 2,4 vezes maior).
+static func comfort(pixels: Vector2) -> float:
+	var grown := minf(pixels.x / BASE.x, pixels.y / BASE.y)
+	return 1.0 if grown <= GROWS_FULL else (GROWS_FULL + (grown - GROWS_FULL) * EASE) / grown
+
+
+## #1442: o desenho 3D de `port` dentro de `frame`, com um pixel da imagem para cada pixel da tela. Um SubViewportContainer que estica dá à
+## imagem o tamanho lógico da interface, e a tela grande a ampliava borrada.
+static func sharp_port(frame: TextureRect, port: SubViewport) -> void:
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	frame.add_child(port)
+	frame.texture = port.get_texture()
+	var fit := func() -> void:
+		if not frame.is_inside_tree():
+			return
+		var wanted := Vector2i((frame.size * frame.get_viewport().get_screen_transform().get_scale()).round()).maxi(2)
+		if port.size != wanted:
+			port.size = wanted
+	frame.resized.connect(fit)
+	frame.tree_entered.connect(func() -> void:
+		fit.call_deferred()
+		if not frame.get_viewport().size_changed.is_connected(fit):
+			frame.get_viewport().size_changed.connect(fit))
+	frame.tree_exiting.connect(func() -> void:
+		if frame.get_viewport().size_changed.is_connected(fit):
+			frame.get_viewport().size_changed.disconnect(fit))
 
 
 ## Tela cheia que centraliza uma coluna de largura máxima `width`; devolve a coluna (VBox).

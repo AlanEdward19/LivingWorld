@@ -25,8 +25,6 @@ static func escape(app, menu := false) -> void:
 	if app.mind != null and app.mind.is_open: # #207
 		app.mind.close()
 		return
-	if app.rig != null and app.rig.cursor_captured: # AD-197k: Esc solta o cursor antes de qualquer menu
-		app.rig.set_cursor_captured(false)
 	if app.first_steps != null and app.first_steps.handle_escape():
 		return
 	if app.pause_menu != null and app.pause_menu.is_open():

@@ -33,6 +33,8 @@ var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do t
 var menu_button: Button ## #1308: sai do mundo só no segundo aperto
 var leave_button: Button ## #222: "Sair do personagem" (só com alguém encarnado)
 var _box: VBoxContainer
+var _head: VBoxContainer
+var _scroll: ScrollContainer ## #1442: os botões rolam se a janela não os comporta todos
 var _column_root: Control
 
 
@@ -44,11 +46,25 @@ func _ready() -> void:
 	dim.color = Color(0.02, 0.03, 0.06, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-	_box = Kit.screen(self, 420)
+	var column := Kit.screen(self, 420)
 	_column_root = get_child(get_child_count() - 1)
-	Kit.title("Pausa", 30, _box, Kit.GOLD)
-	world_line = Kit.title("", 18, _box, Color.WHITE)
-	save_line = Kit.title(AUTO_SAVE, 15, _box, Kit.SOFT)
+	_head = VBoxContainer.new()
+	_head.add_theme_constant_override("separation", 10)
+	column.add_child(_head)
+	Kit.title("Pausa", 30, _head, Kit.GOLD)
+	world_line = Kit.title("", 18, _head, Color.WHITE)
+	save_line = Kit.title(AUTO_SAVE, 15, _head, Kit.SOFT)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	column.add_child(_scroll)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 12)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_box)
+	_box.minimum_size_changed.connect(fit)
+	_head.minimum_size_changed.connect(fit)
+	get_viewport().size_changed.connect(fit)
 	continue_button = Kit.big_button("Continuar", _box, close)
 	switch_button = Kit.big_button("Trocar de pessoa", _box, func():
 		await close()
@@ -72,6 +88,16 @@ func _ready() -> void:
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
 	menu_button = Kit.big_button(TO_MENU, _box, _to_menu, 42)
 	Kit.big_button("Sair do jogo", _box, func(): visible = false; _hide_hud_notices(false); quit_pressed.emit(), 42)
+
+
+## #1442: o menu inteiro cabe na janela: o título fica, e os botões rolam (com o foco, no teclado e no controle) só se não couberem.
+func fit() -> void:
+	if not is_inside_tree():
+		return
+	var column := _scroll.get_parent() as VBoxContainer
+	var panel: StyleBox = (column.get_parent() as Control).get_theme_stylebox("panel")
+	var chrome: float = panel.get_margin(SIDE_TOP) + panel.get_margin(SIDE_BOTTOM) + _head.get_combined_minimum_size().y + column.get_theme_constant("separation")
+	_scroll.custom_minimum_size.y = clampf(_box.get_combined_minimum_size().y, 0.0, maxf(get_viewport_rect().size.y - Kit.SCREEN_MARGIN * 2 - chrome, 60.0))
 
 
 ## #695: este mundo tem linhas do tempo.
@@ -110,9 +136,10 @@ func open() -> void:
 	leave_button.visible = app != null and app.player_hud != null and app.player_hud.is_active
 	var next: Dictionary = app.player_hud.next_housemate() if leave_button.visible else {}
 	switch_button.visible = not next.is_empty()
-	mind_button.visible = app != null and app.player_hud != null and app.player_hud.is_active and app.player_hud.full_possession
+	mind_button.visible = app != null and app.player_hud != null and app.player_hud.can_enter_mind()
 	switch_button.text = "Trocar para %s" % String(next.get("name", ""))
 	Kit.fade_in(self)
+	Kit.chain_focus(Kit.focusables(_box))
 	continue_button.grab_focus()
 	var status: Dictionary = app.clock_panel.status if app != null else {}
 	world_line.text = CalendarText.year_text(int(status.year)) if status.has("year") and app.date_known else "" # #1167: quem caiu em outro tempo não lê aqui o ano
@@ -196,8 +223,6 @@ func close() -> void:
 	save_button.text = "Salvar agora"
 	await _restore_clock()
 	resume_pressed.emit()
-	if app != null and app.player_mode and app.rig != null: # #222: de volta ao jogo, o mouse volta a olhar
-		app.rig.set_cursor_captured(true)
 
 
 ## #246: os avisos do topo ("Mundo pausado", toasts) ficam sob o painel da pausa e liam como texto sobreposto ao título; somem enquanto ela está aberta.

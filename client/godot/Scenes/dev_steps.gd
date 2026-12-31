@@ -2148,6 +2148,8 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"screens": # #1442: `screens:<pasta>,<rótulo>[,tela+tela[,LxA+LxA]]` (Scenes/dev/screen_steps.gd)
+				await load("res://Scenes/dev/screen_steps.gd").run(app, arg)
 			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
 			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
