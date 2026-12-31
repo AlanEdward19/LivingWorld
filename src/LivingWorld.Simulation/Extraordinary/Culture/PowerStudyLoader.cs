@@ -11,20 +11,21 @@ namespace LivingWorld.Simulation.Extraordinary.Culture;
 /// <summary>#1371: o bloco opcional <c>Extraordinary.Study</c>. Estrito como o resto: o erro cita o campo.</summary>
 internal static class PowerStudyLoader
 {
-    private const string Root = "Extraordinary.Study";
+    internal const string Root = "Extraordinary.Study";
 
     internal static Result<PowerStudyRules?> Load(JsonObject extraordinary, IReadOnlyList<PowerDescriptor> powers, PowerOriginRules? origins)
     {
         if (extraordinary["Study"] is not { } node) return Result<PowerStudyRules?>.Ok(null);
         try
         {
-            var block = Object(node, Root, "Folk", "Spells", "Kits", "Classes", "Hidden", "Secrecy", "Brews");
+            var block = Object(node, Root, "Folk", "Spells", "Kits", "Classes", "Hidden", "Secrecy", "Brews", "Society");
             var folk = Object(block["Folk"] ?? throw new FieldError($"{Root}.Folk: campo obrigatório ausente"), $"{Root}.Folk", "Power", "Share", "StartPerYear");
             var brews = List(block, Root, "Brews", Brew);
             var spells = List(block, Root, "Spells", Spell);
             var rules = new PowerStudyRules(
                 new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000)),
                 spells, List(block, Root, "Kits", Kit), List(block, Root, "Classes", Class), List(block, Root, "Hidden", Hidden), brews, Secrecy(block["Secrecy"]));
+            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers) };
             Unique(rules.Spells.Select(s => s.Power), "Spells", "Power");
             Unique(rules.Kits.Select(k => k.Artifact), "Kits", "Artifact");
             Unique(rules.Classes.Select(c => c.Id), "Classes", "Id");
@@ -87,9 +88,9 @@ internal static class PowerStudyLoader
 
         StudyKit Kit(JsonNode? entry, string at)
         {
-            var o = Object(entry, at, "Artifact", "FromAgeYears", "PerHome", "Shop", "Price", "Look", "Ride");
+            var o = Object(entry, at, "Artifact", "FromAgeYears", "PerHome", "Shop", "Price", "Look", "Ride", "SharePm");
             return new StudyKit(Artifact(o, at, "Artifact", required: true), Int(o, at, "FromAgeYears", 11, 0, 120), Flag(o, at, "PerHome"), Int(o, at, "Shop", 0, 0, short.MaxValue),
-                Int(o, at, "Price", 0, 0, 10_000_000), Text(o, at, "Look") ?? "", Flag(o, at, "Ride"));
+                Int(o, at, "Price", 0, 0, 10_000_000), Text(o, at, "Look") ?? "", Flag(o, at, "Ride"), Int(o, at, "SharePm", 1000, 0, 1000));
         }
 
         StudyHidden Hidden(JsonNode? entry, string at)
@@ -110,8 +111,8 @@ internal static class PowerStudyLoader
             if (doses.Count == 0) throw new FieldError($"{at}.Substances: ao menos uma substância");
             var effects = Tokens(o, at, "Effects", static token =>
                 ExtraordinaryPrimitiveCatalog.Validate(ExtraordinaryMechanicRegistry.Default, token, ExtraordinaryMechanicKind.Effect) is { IsSuccess: false } bad ? bad.Error
-                : !token.StartsWith("npc.", StringComparison.Ordinal) && !token.StartsWith("energy.restore:", StringComparison.Ordinal) || !ExtraordinaryMechanicSupport.ParseAmount(token, "Effects", allowSigned: true).IsSuccess
-                    ? $"token '{token}' não vale numa poção (use npc.<atributo>:±n ou energy.restore:±n)" : null);
+                : !token.StartsWith("npc.", StringComparison.Ordinal) && !token.StartsWith("energy.restore:", StringComparison.Ordinal) && !token.StartsWith("spell.veil:", StringComparison.Ordinal) || !ExtraordinaryMechanicSupport.ParseAmount(token, "Effects", allowSigned: true).IsSuccess
+                    ? $"token '{token}' não vale numa poção (use npc.<atributo>:±n, energy.restore:±n ou spell.veil:<segundos>)" : null);
             if (effects.Count == 0) throw new FieldError($"{at}.Effects: ao menos um efeito");
             return new StudyBrew(id, Text(o, at, "Name") ?? id, Need(o, at, "Axis"), doses, Int(o, at, "Minutes", 60, 1, 60 * 24 * 60), Int(o, at, "Difficulty", 400, 0, 1000),
                 Int(o, at, "PerBrew", 60, 0, 1000), Int(o, at, "FromAgeYears", 11, 5, 120), effects);
@@ -127,37 +128,37 @@ internal static class PowerStudyLoader
             Int(o, at, "EraseAfterHours", 6, 0, 8760), Int(o, at, "EraseCells", 10, 1, 1000));
     }
 
-    private static List<T> List<T>(JsonObject block, string at, string field, Func<JsonNode?, string, T> read)
+    internal static List<T> List<T>(JsonObject block, string at, string field, Func<JsonNode?, string, T> read)
     {
         if (block[field] is not { } node) return [];
         if (node is not JsonArray array) throw new FieldError($"{at}.{field}: deve ser uma lista");
         return array.Select((entry, i) => read(entry, $"{at}.{field}[{i}]")).ToList();
     }
 
-    private static string Need(JsonObject block, string at, string field) => Text(block, at, field) ?? throw new FieldError($"{at}.{field}: campo obrigatório ausente");
+    internal static string Need(JsonObject block, string at, string field) => Text(block, at, field) ?? throw new FieldError($"{at}.{field}: campo obrigatório ausente");
 
-    private static int Int(JsonObject block, string at, string field, int missing, int min, int max)
+    internal static int Int(JsonObject block, string at, string field, int missing, int min, int max)
     {
         double value = Number(block, at, field, missing, min, max);
         return value == Math.Floor(value) ? (int)value : throw new FieldError($"{at}.{field}: use um número inteiro");
     }
 
-    private static bool Flag(JsonObject block, string at, string field)
+    internal static bool Flag(JsonObject block, string at, string field)
     {
         bool on = false;
         return block[field] is not { } flag ? false : flag is JsonValue value && value.TryGetValue(out on) ? on : throw new FieldError($"{at}.{field}: use true ou false");
     }
 
-    private static List<string> Texts(JsonObject block, string at, string field) => List(block, at, field, static (entry, where) =>
+    internal static List<string> Texts(JsonObject block, string at, string field) => List(block, at, field, static (entry, where) =>
         entry is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : throw new FieldError($"{where}: texto inválido"));
 
-    private static List<int> Days(JsonObject block, string at)
+    internal static List<int> Days(JsonObject block, string at)
     {
         var days = List(block, at, "Days", static (entry, where) => entry is JsonValue value && value.TryGetValue(out int day) && day is >= 0 and <= 6 ? day : throw new FieldError($"{where}: use de 0 a 6"));
         return days.Count == 0 ? throw new FieldError($"{at}.Days: ao menos um dia") : days;
     }
 
-    private static void Unique(IEnumerable<string> ids, string list, string field)
+    internal static void Unique(IEnumerable<string> ids, string list, string field)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (string id in ids) if (!seen.Add(id)) throw new FieldError($"{Root}.{list}[].{field}: repetido '{id}'");

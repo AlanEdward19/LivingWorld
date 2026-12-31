@@ -44,7 +44,9 @@ public static class EventInvolvementReader
             WorldEventKind.RunnerSeen => new(SubjectId: L(1), AuthorId: L(0) is >= 0 and var fast ? fast : null), // #1361
             WorldEventKind.SnareSet => new(AuthorId: L(0)), // #1361
             WorldEventKind.PowerSecretErased => new(AuthorId: L(0), VictimId: L(1)), // #1371
-            WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk => new(AuthorId: L(0)),
+            WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk
+                or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerCircleJoined => new(AuthorId: L(0)),
+            WorldEventKind.PowerCurseCaught => new(AuthorId: L(2), VictimId: L(0)),
             WorldEventKind.BodyTaken => new(SubjectId: L(0), OtherId: L(1), BuildingId: L(5) is >= 0 and var home ? home : null), // #1188
             WorldEventKind.BodyThrown => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var by ? by : null, Amount: L(5), Outcome: S(2), Motive: S(3), BuildingId: L(8) is > 0 and var hit ? hit : null), // #1191
             WorldEventKind.SexualAssault => new(AuthorId: L(0), VictimId: L(1), CaseId: L(4), RecordOnly: true),

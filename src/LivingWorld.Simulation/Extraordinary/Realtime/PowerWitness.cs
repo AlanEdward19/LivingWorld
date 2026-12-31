@@ -61,7 +61,7 @@ public static class PowerWitness
     /// da vista e se há no cenário quem veja através de parede.</summary>
     internal static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
-        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
+        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep || Study.SpellDark.Veiled(world, npc)) return false; // #1371: o manto
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
         if (observer.Harms is not null) sight = sight * observer.Left(BodyHarm.Sight) / 100; // #1158
         var from = PlayerGround.PoseOf(world, observer);

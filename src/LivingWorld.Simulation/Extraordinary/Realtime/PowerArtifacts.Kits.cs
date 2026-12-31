@@ -26,4 +26,12 @@ public static partial class PowerArtifacts
         Put(world, state);
         if (!opening && ItemOf(world, item) is { } piece) Bind(world, ctx, state, rule, piece, opening: false);
     }
+
+    /// <summary>A peça dela se parte e some, com o que dava.</summary>
+    internal static void Break(WorldState world, TickContext ctx, Npc npc, string artifactId)
+    {
+        if (world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.BearerId == npc.Id.Value && a.ArtifactId == artifactId) is not { } state) return;
+        Release(world, ctx, state, "partiu");
+        Remove(world, state.ItemId);
+    }
 }

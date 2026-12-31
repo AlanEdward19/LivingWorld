@@ -113,5 +113,5 @@ internal static class StudySecrets
         }
     }
 
-    private static bool Near(CellCoord a, CellCoord b, int cells) => Math.Abs(a.X - b.X) <= cells && Math.Abs(a.Y - b.Y) <= cells;
+    internal static bool Near(CellCoord a, CellCoord b, int cells) => Math.Abs(a.X - b.X) <= cells && Math.Abs(a.Y - b.Y) <= cells;
 }

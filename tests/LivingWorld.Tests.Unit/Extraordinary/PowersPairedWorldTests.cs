@@ -131,6 +131,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     {
         ["bond.oath:"] = ("", "Health"),
         ["spell.move"] = ("", "Combat,CurrentLocation"), // #1371: empurra, e quem é empurrado sabe por quem
+        ["spell.torment"] = ("", "Combat,CurrentLocation,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
+        ["spell.compel"] = ("Wallet", "Combat,Wallet"),
         ["bond.share:health"] = ("", "Health"),
         ["bond.share:hunger"] = ("", "HungerNeed"),
         ["bond.share:sleep"] = ("", "SleepNeed"),

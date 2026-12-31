@@ -99,6 +99,7 @@ internal static class StudyBrews
         }
         if (Chemistry(world) is { } chemistry && flask.ToxicityPm > chemistry.SafeToxicityPm)
             npc.SetHealth(Math.Max(1, npc.Health - (int)((flask.ToxicityPm - chemistry.SafeToxicityPm) * (long)chemistry.HealthLossMilliPerPm / 1000)));
+        if (StudySocietyLife.Rules(world)?.Curse(page.Curse) is { } curse && curse.Remedy == brewId) page.RemedyUntilMs = ctx.CurrentMs + curse.RemedyHours * 3_600_000L * flask.StrengthPm / 1000;
         ctx.LogEvent(WorldEventKind.PotionDrunk, $"{npc.Id.Value}|{brewId}|{flask.StrengthPm}|{flask.ToxicityPm}", StudySystem.SystemName);
         return null;
     }
@@ -114,9 +115,9 @@ internal static class StudyBrews
             if (npc.ControllerId is not null || StudyPeople.Of(world, npc.Id) is not { } page) continue;
             foreach (var brew in rules.Brews)
             {
-                if (!page.Skill.ContainsKey(brew.Id) || !brew.Effects.Any(e => e.StartsWith("npc.health:+", StringComparison.Ordinal))) continue;
+                if (!page.Skill.ContainsKey(brew.Id) || !brew.Effects.Any(e => e.StartsWith("npc.health:+", StringComparison.Ordinal)) && rules.Society?.Curse(page.Curse)?.Remedy != brew.Id) continue;
                 bool has = page.Flasks?.Exists(f => f.Brew == brew.Id) == true;
-                if (has && npc.Health < IllHealth) Drink(world, ctx, npc, brew.Id);
+                if (has && npc.Health < IllHealth && brew.Effects.Any(e => e.StartsWith("npc.health:+", StringComparison.Ordinal)) && rules.Society?.Curse(page.Curse)?.Remedy != brew.Id) Drink(world, ctx, npc, brew.Id);
                 else if (!has && page.Brewing is null) Start(world, ctx, npc, brew);
             }
         }

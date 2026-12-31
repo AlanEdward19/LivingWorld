@@ -253,7 +253,7 @@ public class EventPeopleTests
     [
         "x", "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId", "bem", "parcelaId", "focoId",
-        "fazendaId", "culturaNovaId", "organizacaoId", "ofícioId", "linhagemId", "ideologiaId",
+        "fazendaId", "escolaId", "culturaNovaId", "organizacaoId", "ofícioId", "linhagemId", "ideologiaId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

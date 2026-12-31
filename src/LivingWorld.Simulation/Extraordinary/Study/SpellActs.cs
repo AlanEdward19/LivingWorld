@@ -102,6 +102,7 @@ internal static class SpellActs
         var page = StudyPeople.Edit(world, target.Id);
         page.DisarmedUntilMs = world.CurrentDate.TotalMilliseconds + lastsMs;
         (page.WardUntilMs, page.WardPercent) = (0, 0);
+        StudyWands.Lost(world, target);
     }
 
     internal static void Ward(WorldState world, Npc npc, long lastsMs, int percent)

@@ -7,7 +7,8 @@ namespace LivingWorld.Domain.Extraordinary;
 /// o que se esconde e o que se prepara no caldeirão. Tudo é dado; nulo = nada disso no mundo.</summary>
 public sealed record PowerStudyRules(
     StudyFolk Folk, IReadOnlyList<StudySpell> Spells, IReadOnlyList<StudyKit> Kits, IReadOnlyList<StudyClass> Classes, IReadOnlyList<StudyHidden> Hidden,
-    IReadOnlyList<StudyBrew> Brews, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySecrecy? Secrecy = null)
+    IReadOnlyList<StudyBrew> Brews, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySecrecy? Secrecy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySociety? Society = null)
 {
     public StudySpell? Spell(string power)
     {
@@ -34,8 +35,8 @@ public sealed record StudySpell(string Power, string Conduit, string Word, strin
 public sealed record StudyBackfire(string Harm, int Chance, double CareDays);
 
 /// <summary>A peça que cada um do povo tem a partir de uma idade. <see cref="Shop"/>: o tipo de lugar que a vende por <see cref="Price"/> a quem ficou sem (sem esse lugar no mundo, vem de encomenda).
-/// <see cref="Look"/>: a forma do bloco <c>Presentation</c> que mostra a peça na mão; <see cref="Ride"/>: só enquanto a pessoa voa com ela.</summary>
-public sealed record StudyKit(string Artifact, int FromAgeYears, bool PerHome, int Shop, long Price, string Look, bool Ride);
+/// <see cref="SharePm"/>: a parte (‰) das pessoas (ou das casas) que chega a ter uma. <see cref="Look"/>: a forma do bloco <c>Presentation</c> que mostra a peça na mão; <see cref="Ride"/>: só enquanto a pessoa voa com ela.</summary>
+public sealed record StudyKit(string Artifact, int FromAgeYears, bool PerHome, int Shop, long Price, string Look, bool Ride, int SharePm = 1000);
 
 /// <summary>Uma turma: a matéria, os dias da semana (0 a 6), a hora e quantas horas, o tipo de lugar, os feitiços e poções que ensina, a faixa de idade, quantos cabem e quanto (‰) cada
 /// hora de aula ensina.</summary>

@@ -26,6 +26,62 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Brewing { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BrewedAtMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyFlask>? Flasks { get; set; }
+
+    // --- a sociedade do povo (Study.Society): tudo ausente sem ela ---
+
+    /// <summary>De que família vem: 1 antiga, 2 um pai só, 3 o primeiro da família.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Kin { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? School { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? House { get; set; }
+
+    /// <summary>O conceito da última prova e quantas já passou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Grade { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Passed { get; set; }
+
+    /// <summary>O dinheiro próprio que leva, na peça menor.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Purse { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StudyWand? Wand { get; set; }
+
+    /// <summary>Quantas vezes já lançou o proibido, se é do círculo e se já respondeu ao conselho.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Taint { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Circle { get; set; }
+
+    /// <summary>O mal que muda o corpo com a lua, e até quando a poção o segura.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Curse { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RemedyUntilMs { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long VeilUntilMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardUntilMs { get; set; }
+}
+
+/// <summary>A peça que escolheu a pessoa: a madeira, o miolo, quanto combina com ela e quanto lhe é fiel (‰).</summary>
+public sealed class StudyWand
+{
+    public string Wood { get; set; } = "";
+    public string Core { get; set; } = "";
+    public int Fit { get; set; }
+    public int Trust { get; set; }
+}
+
+/// <summary>Quem foi visto lançando o proibido e espera o conselho.</summary>
+public sealed class StudyCharge
+{
+    public long Accused { get; set; }
+    public string Power { get; set; } = "";
+    public int Seers { get; set; }
+    public long Tick { get; set; }
+}
+
+public sealed record StudyNews(long Tick, string Text);
+
+/// <summary>#1371: o que é do povo inteiro: os pontos das casas, as provas já feitas, as acusações e as notícias.</summary>
+public sealed class StudyCommons
+{
+    public SortedDictionary<string, int> Points { get; set => field = new(value, StringComparer.Ordinal); } = new(StringComparer.Ordinal);
+    public int Exams { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CupHouse { get; set; }
+    public List<StudyCharge> Charges { get; set; } = [];
+    public List<StudyNews> News { get; set; } = [];
 }
 
 /// <summary>Uma turma de uma cidade: quem ensina, quem estuda o dia do último chamado e o da última aula.</summary>
@@ -38,6 +94,10 @@ public sealed class StudyRoster
     public long HeldDay { get; set; } = -1;
     public long Teacher { get; set; }
     public List<long> Students { get; set; } = [];
+
+    /// <summary>No dia de jogo: quem já entrou em campo (ir embora antes do fim não apaga o que ele jogou).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Came { get; set; }
 }
 
 /// <summary>Alguém de fora que viu (ou ouviu de quem viu) o que não devia: de quem, e desde quando.</summary>
@@ -58,4 +118,6 @@ public sealed class StudyLedger
     public SortedDictionary<long, StudyPerson> People { get; set; } = [];
     public List<StudyRoster> Rosters { get; set; } = [];
     public List<StudySecret> Secrets { get; set; } = [];
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StudyCommons? Commons { get; set; }
 }

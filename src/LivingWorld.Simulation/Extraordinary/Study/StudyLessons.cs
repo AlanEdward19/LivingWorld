@@ -24,6 +24,7 @@ internal static class StudyLessons
         long day = ctx.CurrentTick / hpd;
         int weekday = world.Calendar.WeekdayOf(day);
         var busy = new HashSet<long>();
+        if (rules.Society is { } society) StudyMatches.Call(world, ctx, rules, society, folk, busy);
         foreach (var lesson in rules.Classes)
         {
             if (!lesson.Days.Contains(weekday)) continue;
@@ -32,9 +33,9 @@ internal static class StudyLessons
                 string where = city.ToString();
                 var free = folk.FindAll(n => n.City == city && !busy.Contains(n.Id.Value) && !Customs.Called(world, n, day) && !world.IsHeld(n.Id));
                 var roster = world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id && r.City == where);
-                var teachers = free.FindAll(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears && Mastery(world, n, lesson) > 0);
+                var teachers = free.FindAll(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears && Mastery(world, n, lesson) > 0 && StudySchools.Admits(world, lesson, n));
                 var teacher = teachers.Find(n => n.Id.Value == roster?.Teacher) ?? teachers.OrderByDescending(n => Mastery(world, n, lesson)).ThenBy(n => n.Id.Value).FirstOrDefault();
-                if (teacher is null || PlaceOf(world, lesson, teacher) is not { } place) continue;
+                if (teacher is null || PlaceOf(world, lesson.Place, teacher) is not { } place) continue;
                 var students = free.Where(n => n.Id != teacher.Id && Fits(world, lesson, n))
                     .OrderByDescending(n => roster?.Students.Contains(n.Id.Value) == true).ThenBy(n => n.Id.Value).Take(lesson.Size).ToList();
                 if (students.Count == 0) continue;
@@ -53,13 +54,16 @@ internal static class StudyLessons
         }
     }
 
-    internal static bool Fits(WorldState world, StudyClass lesson, Npc npc) => npc.AgeYears(world.CurrentDate) is var age && age >= lesson.FromAgeYears && age <= lesson.ToAgeYears;
+    internal static bool Fits(WorldState world, StudyClass lesson, Npc npc) => StudySchools.Admits(world, lesson, npc) && npc.AgeYears(world.CurrentDate) is var age && age >= lesson.FromAgeYears && age <= lesson.ToAgeYears;
 
     private static int Mastery(WorldState world, Npc npc, StudyClass lesson) => lesson.Teaches.Sum(what => StudyPeople.Skill(world, npc.Id, what));
 
     /// <summary>Onde a turma se reúne: o lugar do tipo pedido na cidade de quem ensina; sem nenhum, o largo.</summary>
-    internal static CellCoord? PlaceOf(WorldState world, StudyClass lesson, Npc teacher) =>
-        world.Workplaces.Where(w => !w.Closed && w.City == teacher.City && w.LocationType.Id == lesson.Place).OrderBy(w => w.Id.Value).FirstOrDefault()?.Location ?? world.FindActiveCity(teacher.City)?.Location;
+    internal static CellCoord? PlaceOf(WorldState world, int type, Npc npc) => Building(world, type, npc)?.Location ?? world.FindActiveCity(npc.City)?.Location;
+
+    /// <summary>O lugar deste tipo na cidade dela; nulo se não há.</summary>
+    internal static LivingWorld.Domain.Economy.Workplace? Building(WorldState world, int type, Npc npc) =>
+        world.Workplaces.Where(w => !w.Closed && w.City == npc.City && w.LocationType.Id == type).OrderBy(w => w.Id.Value).FirstOrDefault();
 
     /// <summary>A hora que acabou foi de aula? Quem estava lá com quem ensina aprende o que menos sabe da matéria.</summary>
     internal static void Teach(WorldState world, TickContext ctx, PowerStudyRules rules)
@@ -69,8 +73,11 @@ internal static class StudyLessons
         long hour = ctx.CurrentTick - day * hpd;
         foreach (var roster in world.PowerStudy!.Rosters)
         {
+            if (rules.Society?.Passages is not null && ctx.CurrentTick / hpd == roster.Day && rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is { } soon && ctx.CurrentTick % hpd == soon.Hour)
+                foreach (long id in roster.Students.Prepend(roster.Teacher))
+                    if (world.FindNpc(new NpcId(id)) is { IsAlive: true } late && !There(world, late, PlaceOf(world, soon.Place, late) ?? late.CurrentLocation)) StudyChimneys.ToClass(world, ctx, rules, late, soon.Place);
             if (roster.Day != day || rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is not { } lesson || hour <= lesson.Hour || hour > lesson.Hour + lesson.Hours
-                || world.FindNpc(new NpcId(roster.Teacher)) is not { IsAlive: true } teacher || PlaceOf(world, lesson, teacher) is not { } place || !There(world, teacher, place)) continue;
+                || world.FindNpc(new NpcId(roster.Teacher)) is not { IsAlive: true } teacher || PlaceOf(world, lesson.Place, teacher) is not { } place || !There(world, teacher, place)) continue;
             int learned = 0;
             foreach (long id in roster.Students)
             {
@@ -82,6 +89,7 @@ internal static class StudyLessons
                 if (rules.Spell(what) is not null && !StudyPeople.Has(world, student.Id, what)) ExtraordinaryStateSystem.Acquire(world, ctx, student, what, $"lesson:{lesson.Id}", null, seen: false);
                 StudyPeople.Train(page, what, lesson.PerHour * (0.5 + StudyPeople.Skill(world, teacher.Id, what) / 2000.0));
                 page.LessonHours++;
+                StudySchools.Score(world, page, 1);
                 learned++;
             }
             if (learned == 0 || roster.HeldDay == day) continue;

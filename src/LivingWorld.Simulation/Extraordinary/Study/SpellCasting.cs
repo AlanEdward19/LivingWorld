@@ -29,7 +29,7 @@ internal static class SpellCasting
 
     /// <summary>A chance (‰) de errar agora.</summary>
     internal static int MissPm(WorldState world, Npc npc, StudySpell spell) =>
-        Math.Clamp(spell.Difficulty - StudyPeople.Skill(world, npc.Id, spell.Power), Math.Min(spell.Floor, MostMissPm), MostMissPm);
+        Math.Clamp(spell.Difficulty - StudyPeople.Skill(world, npc.Id, spell.Power) - StudyWands.Help(world, npc, spell), Math.Min(spell.Floor, MostMissPm), MostMissPm);
 
     /// <summary>Erra desta vez? O sorteio é da pessoa, do feitiço e do uso.</summary>
     internal static bool Misses(WorldState world, TickContext ctx, Npc npc, string powerId, long invocation) =>
@@ -39,12 +39,14 @@ internal static class SpellCasting
     /// <summary>Lançou (ou errou): treina, e o erro pode ferir. Quem nem chegou a tentar não aprende nada.</summary>
     internal static void After(WorldState world, TickContext ctx, Npc npc, string powerId, bool done, string? error)
     {
-        if (StudyPeople.Rules(world)?.Spell(powerId) is not { } spell) return;
+        if (StudyPeople.Rules(world) is not { } rules || rules.Spell(powerId) is not { } spell) return;
         bool missed = error?.StartsWith("resolution:", StringComparison.Ordinal) == true;
         if (!done && !missed) return;
         var page = StudyPeople.Edit(world, npc.Id);
         page.CastAtMs = ctx.CurrentMs;
         StudyPeople.Train(page, powerId, missed ? spell.PerCast / 2.0 : spell.PerCast);
+        StudyWands.Used(world, ctx, npc, spell, missed);
+        StudyCouncils.Cast(world, ctx, rules, npc, powerId); // tentar já é proibido
         if (!missed) return;
         for (int i = 0; i < spell.Backfire.Count; i++)
         {

@@ -233,6 +233,7 @@ app.MapGet("/world/info", () =>
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
+        veil = LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) ? true : (bool?)null, // #1371: há lugar que nem todos acham: o cliente diz com que corpo olha
         names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
         technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)

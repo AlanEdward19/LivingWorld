@@ -79,6 +79,7 @@ public static class EventPeople
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
             or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
             or WorldEventKind.SonicBoom // #1361: o lugar; de quem foi, só sabe quem viu
+            or WorldEventKind.PowerCupWon or WorldEventKind.PowerMatchPlayed // #1371: a escola e as casas
             or WorldEventKind.WageChanged => None, // #170
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -94,6 +95,7 @@ public static class EventPeople
             or WorldEventKind.CombatResolved or WorldEventKind.NpcInstantiated or WorldEventKind.IdentityChanged or WorldEventKind.PowerInherited
             or WorldEventKind.SnareSet // #1361: quem armou
             or WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk // #1371
+            or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerCircleJoined
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
             or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade
@@ -124,6 +126,7 @@ public static class EventPeople
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
             or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
+        WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         _ => null,
     };

@@ -21,8 +21,8 @@
     "Wardrobe": "modern",
     "Name": "Ladeira das Andorinhas",
     "Era": "Cidade pequena, hoje",
-    "Description": "Metade da ladeira acende a luz com uma palavra, e a outra metade não pode saber. Íris é a primeira da família dela a ter o dom: tem uma varinha, uma vassoura e tudo por aprender. A escola fica na Rua de Dentro, que os vizinhos não acham.",
-    "Technology": "Casas de hoje, e uma rua escondida com oficina de varinhas e escola de magia."
+    "Description": "Metade da ladeira acende a luz com uma palavra, e a outra metade não pode saber. Íris é a primeira da família dela a ter o dom: tem uma varinha, uma vassoura e tudo por aprender. A escola fica na Rua de Dentro, que os vizinhos não acham. Lá também há quem use o que o Conselho proíbe, e quem mude de corpo na lua cheia. À noite, a serpe-do-telhado caça a lebre-de-lume pela ladeira.",
+    "Technology": "Casas de hoje, e duas ruas escondidas com oficina de varinhas, banco, conselho e duas escolas de magia."
   },
   "Descriptors": {
     "Resource": [
@@ -74,7 +74,12 @@
       {"Id": 8, "Name": "Pastelaria do Coreto"},
       {"Id": 9, "Name": "Cantina da Ladeira"},
       {"Id": 10, "Name": "Oficina de varinhas"},
-      {"Id": 11, "Name": "Escola de Dentro"}
+      {"Id": 11, "Name": "Escola de Dentro"},
+      {"Id": 12, "Name": "Cofre de Dentro"},
+      {"Id": 13, "Name": "Conselho de Dentro"},
+      {"Id": 14, "Name": "Vassouras e Vapores"},
+      {"Id": 15, "Name": "Colégio do Vento Alto"},
+      {"Id": 16, "Name": "Casa Calada"}
     ],
     "BuildingType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -82,7 +87,12 @@
       {"Id": 3, "Name": "Escola"},
       {"Id": 4, "Name": "Loja de móveis"},
       {"Id": 10, "Name": "Oficina de varinhas"},
-      {"Id": 11, "Name": "Escola de Dentro"}
+      {"Id": 11, "Name": "Escola de Dentro"},
+      {"Id": 12, "Name": "Cofre de Dentro"},
+      {"Id": 13, "Name": "Conselho de Dentro"},
+      {"Id": 14, "Name": "Vassouras e Vapores"},
+      {"Id": 15, "Name": "Colégio do Vento Alto"},
+      {"Id": 16, "Name": "Casa Calada"}
     ]
   },
   "Climate": {
@@ -1149,7 +1159,7 @@
             "RiskAversion": 53
           },
           "Appearance": {"SkinTone": 65, "HairTone": 48, "HairCurl": 47, "Build": 60, "EyeTone": 0, "FaceShape": 31, "Outfit": 4, "BodyFrame": 48},
-          "Powers": ["dom-de-dentro"]
+          "Powers": ["apego-a-casa", "dom-de-dentro"]
         },
         {
           "Name": "Mirela",
@@ -1306,7 +1316,7 @@
             "RiskAversion": 49
           },
           "Appearance": {"SkinTone": 64, "HairTone": 68, "HairCurl": 38, "Build": 72, "EyeTone": 37, "FaceShape": 48, "Outfit": 2, "BodyFrame": 59},
-          "Powers": ["dom-de-dentro"]
+          "Powers": ["apaga-lume", "dom-de-dentro"]
         },
         {
           "Name": "Cícero",
@@ -1443,7 +1453,7 @@
             "RiskAversion": 71
           },
           "Appearance": {"SkinTone": 44, "HairTone": 43, "HairCurl": 84, "Build": 40, "EyeTone": 68, "FaceShape": 44, "Outfit": 5, "BodyFrame": 58},
-          "Powers": ["dom-de-dentro"]
+          "Powers": ["dom-de-dentro", "mal-da-lua"]
         },
         {
           "Name": "Tainá",
@@ -1735,7 +1745,12 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
     {"LocationTypeId": 10, "X": 51, "Y": 46, "Orientation": 0, "MaxVacancies": 0, "Treasury": 5000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 11, "X": 51, "Y": 55, "Orientation": 180, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 11, "X": 51, "Y": 55, "Orientation": 180, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 12, "X": 58, "Y": 46, "Orientation": 0, "MaxVacancies": 0, "Treasury": 40000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 14, "X": 58, "Y": 55, "Orientation": 180, "MaxVacancies": 0, "Treasury": 5000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 15, "X": 51, "Y": 6, "Orientation": 0, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 13, "X": 58, "Y": 6, "Orientation": 0, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
+    {"LocationTypeId": 16, "X": 7, "Y": 55, "Orientation": 0, "MaxVacancies": 0, "Treasury": 1000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -5969,5 +5984,106 @@
     {"X": 61, "Y": 63, "Terrain": 4, "Biome": 1, "Altitude": 0},
     {"X": 62, "Y": 63, "Terrain": 4, "Biome": 1, "Altitude": 0},
     {"X": 63, "Y": 63, "Terrain": 4, "Biome": 1, "Altitude": 0}
-  ]
+  ],
+  "Wildlife": {
+    "Enabled": true,
+    "InitialPasture": 60,
+    "Hunting": {"Enabled": false},
+    "Species": [
+      {
+        "Species": "lebre-de-lume",
+        "BirthGrams": 60,
+        "AdultGrams": 2400,
+        "GrowthDays": 150,
+        "BreedAgeDays": 120,
+        "LifespanDays": 2600,
+        "WakeHour": 17,
+        "SleepHour": 7,
+        "AlertCells": 6,
+        "Shelter": 8,
+        "InitialCount": 12,
+        "ArrivalsPerYear": 3,
+        "ArrivalGroup": 2
+      },
+      {
+        "Species": "potro-de-neblina",
+        "BirthGrams": 30000,
+        "AdultGrams": 260000,
+        "GrowthDays": 900,
+        "BreedAgeDays": 900,
+        "LifespanDays": 14000,
+        "WakeHour": 4,
+        "SleepHour": 20,
+        "AlertCells": 8,
+        "InitialCount": 4
+      },
+      {
+        "Species": "serpe-do-telhado",
+        "BirthGrams": 400,
+        "AdultGrams": 14000,
+        "GrowthDays": 700,
+        "BreedAgeDays": 700,
+        "LifespanDays": 20000,
+        "WakeHour": 16,
+        "SleepHour": 8,
+        "RoamCells": 6,
+        "InitialCount": 2,
+        "ArrivalsPerYear": 1,
+        "ArrivalGroup": 1
+      }
+    ],
+    "Life": [
+      {
+        "Species": "lebre-de-lume",
+        "HungerDecayPerTick": 0.1,
+        "ReproduceEnergyThreshold": 60,
+        "ReproduceRadius": 4,
+        "ReproduceProbability": 0.05,
+        "PredationProbability": 0,
+        "Diet": "flora",
+        "ForageRadius": 6,
+        "MealEnergy": 45,
+        "GrazeStageCost": 120,
+        "BreedStartMonth": 2,
+        "BreedEndMonth": 8,
+        "GestationDays": 35,
+        "LitterSize": 3,
+        "AnnualMortality": 0.3,
+        "WandersWhenHungry": true
+      },
+      {
+        "Species": "potro-de-neblina",
+        "HungerDecayPerTick": 0.05,
+        "ReproduceEnergyThreshold": 70,
+        "ReproduceRadius": 6,
+        "ReproduceProbability": 0.01,
+        "PredationProbability": 0,
+        "Diet": "flora",
+        "ForageRadius": 8,
+        "MealEnergy": 60,
+        "GrazeStageCost": 160,
+        "BreedStartMonth": 3,
+        "BreedEndMonth": 5,
+        "GestationDays": 330,
+        "LitterSize": 1,
+        "AnnualMortality": 0.03,
+        "WandersWhenHungry": true
+      },
+      {
+        "Species": "serpe-do-telhado",
+        "HungerDecayPerTick": 0.06,
+        "ReproduceEnergyThreshold": 75,
+        "ReproduceRadius": 8,
+        "ReproduceProbability": 0.005,
+        "PredatorOf": "lebre-de-lume",
+        "PredationProbability": 0.15,
+        "MealEnergy": 60,
+        "GestationDays": 200,
+        "LitterSize": 1,
+        "AnnualMortality": 0.03,
+        "HuntsOnlyWhenHungry": true,
+        "WandersWhenHungry": true
+      }
+    ]
+  }
 }

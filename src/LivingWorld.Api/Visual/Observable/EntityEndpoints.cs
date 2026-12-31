@@ -1,4 +1,5 @@
 using LivingWorld.Api.Players;
+using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Hosting;
@@ -20,6 +21,7 @@ public static class EntityEndpoints
             lock (library.Gate)
             {
                 var world = host.Current;
+                if (playerId is { Length: > 0 } && LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) && ScopeVeil.Shuts(world, playerId, kind, id)) return Results.NotFound(); // #1371
                 var result = EntityInspectionQuery.Inspect(world, kind, id, names.For(world), sink, playerId);
                 return result is null ? Results.NotFound() : Results.Ok(result);
             }

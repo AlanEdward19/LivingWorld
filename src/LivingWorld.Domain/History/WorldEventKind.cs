@@ -851,4 +851,25 @@ public enum WorldEventKind
 
     /// <summary>#1371: alguém bebeu — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>
     PotionDrunk,
+
+    /// <summary>#1371: a carta chegou, e a pessoa entrou numa escola do povo — payload: <c>quem|escola|casa</c>.</summary>
+    PowerSchoolEntered,
+
+    /// <summary>#1371: a pessoa fez a prova — payload: <c>quem|escola|nota (‰)|passou (1 ou 0)</c>.</summary>
+    PowerExamHeld,
+
+    /// <summary>#1371: a casa com mais pontos ganhou a taça — payload: <c>escolaId|casa|pontos</c>.</summary>
+    PowerCupWon,
+
+    /// <summary>#1371: duas casas jogaram no ar — payload: <c>escolaId|casa|pontos|outra casa|pontos</c>.</summary>
+    PowerMatchPlayed,
+
+    /// <summary>#1371: o conselho julgou quem lançou o proibido — payload: <c>quem|poder|testemunhas|dias de pena (0 = absolvido)</c>.</summary>
+    PowerTrialHeld,
+
+    /// <summary>#1371: alguém entrou para o círculo que usa o proibido — payload: <c>quem|quem chamou (-1 = ninguém)</c>.</summary>
+    PowerCircleJoined,
+
+    /// <summary>#1371: o mal que muda o corpo passou numa mordida — payload: <c>quem|mal|agressorId</c>.</summary>
+    PowerCurseCaught,
 }

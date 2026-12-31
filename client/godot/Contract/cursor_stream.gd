@@ -176,8 +176,11 @@ func _close_channel() -> void:
 		_channel = null
 
 
+var viewer := -1 ## #1371: o corpo com que se olha, num mundo em que há lugar que nem todos acham (-1 = sem corpo, ou mundo sem isso)
+
+
 func _scope_query() -> String:
-	return _query_of(scope_kind, ref_id)
+	return _query_of(scope_kind, ref_id) + ("&playerNpcId=%d" % viewer if viewer >= 0 and scope_kind != "World" else "")
 
 
 static func _query_of(kind: String, id: String) -> String:

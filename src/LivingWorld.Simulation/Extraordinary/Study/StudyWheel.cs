@@ -10,10 +10,13 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 /// <summary>#1371: o que quem joga pede na roda «Sua vida»: ver o que sabe, comprar a peça, pôr uma poção no fogo, beber, apagar o que alguém viu.</summary>
 internal static class StudyWheel
 {
-    private const string Grades = "study-grades", Buy = "study-buy", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase";
-    private const int ShopCells = 8;
+    private const string Grades = "study-grades", Buy = "study-buy", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
+        Paper = "study-paper", Change = "study-change", Back = "study-back", Travel = "study-go", Join = "study-join";
+    private const int ShopCells = 8, TrustToAsk = 30;
+    private const int NewsShown = 5;
+    private static readonly long[] Changes = [10, 50, 200];
 
-    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase;
+    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join;
 
     internal static void ForSelf(WorldState world, Npc npc, List<OfferUse> uses)
     {
@@ -21,7 +24,19 @@ internal static class StudyWheel
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         Add(Grades, "Ver o que você já sabe de magia");
         foreach (var kit in rules.Kits)
-            if (StudyKits.Lacks(world, npc, kit) && AtShop(world, npc, kit)) Add($"{Buy}:{kit.Artifact}", kit.Price > 0 ? $"Comprar {kit.Artifact} ({kit.Price} moedas)" : $"Pegar {kit.Artifact}");
+            if (StudyKits.Lacks(world, npc, kit) && AtShop(world, npc, kit)) Add($"{Buy}:{kit.Artifact}", kit.Price > 0 ? $"Comprar {kit.Artifact} ({StudyMoney.Price(world, kit.Price)})" : $"Pegar {kit.Artifact}");
+        if (rules.Society is { } society)
+        {
+            if (society.Paper is { } paper && world.PowerStudy.Commons is { News.Count: > 0 }) Add(Paper, $"Ler {paper.Name}");
+            if (society.Coin is { } coin && StudyMoney.AtBank(world, coin, npc))
+            {
+                foreach (long amount in Changes) if (npc.Wallet.Amount >= amount) Add($"{Change}:{amount}", $"Trocar {amount} moedas por {StudyMoney.Text(coin, amount * coin.PerCoin * (1000 - coin.FeePm) / 1000)}");
+                if (StudyPeople.Of(world, npc.Id)?.Purse >= coin.PerCoin) Add(Back, "Trocar o dinheiro do povo por moedas comuns");
+            }
+            if (society.Passages is { } passages)
+                foreach (var (stop, _) in StudyChimneys.From(world, passages, npc))
+                    Add($"{Travel}:{stop}", $"{Capital(passages.Name)}: {(stop == StudyChimneys.Home ? "para casa" : $"até {PlaceName(world, stop)}")}{(passages.Price > 0 ? $" ({(society.Coin is { } money ? StudyMoney.Text(money, passages.Price) : $"{passages.Price} moedas")})" : "")}");
+        }
         if (StudyPeople.Of(world, npc.Id) is not { } page) return;
         foreach (var brew in rules.Brews)
         {
@@ -34,6 +49,9 @@ internal static class StudyWheel
     {
         if (world.PowerStudy is { Secrets.Count: > 0 } && StudyPeople.Rules(world) is { } rules && StudySecrets.CanErase(world, rules, npc) && StudySecrets.Remembers(world, other.Id))
             uses.Add(new OfferUse(Erase, "Apagar o que viu de magia", 0, null, false));
+        if (world.PowerStudy is not null && StudySocietyLife.Rules(world) is { Circle: { } circle, Council: not null } && StudyPeople.Of(world, other.Id) is { Circle: true } && StudyPeople.Of(world, npc.Id) is { Circle: false }
+            && npc.AgeYears(world.CurrentDate) >= circle.FromAgeYears && world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(other.Id, npc.Id), out var bond) && bond.Trust >= TrustToAsk)
+            uses.Add(new OfferUse(Join, $"Aceitar o convite de {circle.Name}", 0, null, false));
     }
 
     /// <summary>Perto da loja que vende a peça; se o mundo não tem nenhuma, a encomenda sai de qualquer lugar.</summary>
@@ -61,6 +79,15 @@ internal static class StudyWheel
                 var brew = rules.Brew(arg)!;
                 return Said(StudyBrews.Start(world, ctx, npc, brew), $"O caldeirão está no fogo: {brew.Name}.");
             case Drink: return Said(StudyBrews.Drink(world, ctx, npc, arg), $"Você bebeu {rules.Brew(arg)!.Name}.");
+            case Paper: return Result<string>.Ok($"done|{string.Join(" ", world.PowerStudy!.Commons!.News.AsEnumerable().Reverse().Take(NewsShown).Select(n => n.Text))}");
+            case Change:
+                var coin = rules.Society!.Coin!;
+                return Said(StudyMoney.Buy(world, coin, npc, long.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Você leva agora {StudyMoney.Text(coin, StudyPeople.Of(world, npc.Id)?.Purse ?? 0)}.");
+            case Back: return Said(StudyMoney.Sell(world, rules.Society!.Coin!, npc), "Você trocou tudo por moedas comuns.");
+            case Travel: return Said(StudyChimneys.Go(world, ctx, rules, npc, int.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Um punhado de {rules.Society!.Passages!.Name}, e você já chegou.");
+            case Join:
+                StudyCircles.Join(world, ctx, rules.Society!.Council!, npc, other);
+                return Said(null, $"Agora você é de {rules.Society.Circle!.Name}, e sabe lançar o que {rules.Society.Council!.Name} proíbe. Se virem, você vai preso.");
             default:
                 StudySecrets.Erase(world, ctx, npc, other!);
                 return Said(null, $"{other!.Name} não se lembra mais do que viu.");
@@ -69,11 +96,30 @@ internal static class StudyWheel
 
     private static Result<string> Said(string? why, string text) => why is null ? Result<string>.Ok($"done|{text}") : Result<string>.Fail($"{PlayerCommands.Conflict} {why}");
 
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    private static string PlaceName(WorldState world, int type) => world.DeclaredNames?.LocationTypes?.GetValueOrDefault(type) ?? $"o lugar {type}";
+
+    /// <summary>De que família, escola e casa é, a última nota, a varinha e o dinheiro; vazio num mundo sem essa sociedade.</summary>
+    private static string Belongs(StudySociety? society, StudyPerson page)
+    {
+        if (society is null) return "";
+        var lines = new List<string>();
+        if (society.Kin is { } kin && page.Kin > 0) lines.Add($"Família: {StudyFamilies.NameOf(kin, page.Kin)}");
+        if (society.School(page.School) is { } school) lines.Add($"{school.Name}{(StudySchools.HouseOf(society, page) is { } house ? $", casa {house.Name}" : "")}");
+        if (page.Grade is { } grade) lines.Add($"Última prova: {grade} ({page.Passed} vencidas)");
+        if (page.Wand is { } wand) lines.Add($"Varinha: {wand.Wood}, miolo de {wand.Core}, {(wand.Fit >= 600 ? "combina com você" : wand.Fit >= 400 ? "aceita você" : "é teimosa com você")}{(wand.Trust < 700 ? ", e anda desconfiada" : "")}");
+        if (society.Coin is { } coin) lines.Add($"Você leva {StudyMoney.Text(coin, page.Purse)}");
+        if (society.Curse(page.Curse) is { } curse) lines.Add($"Você tem {curse.Name}");
+        return lines.Count == 0 ? "" : string.Join(". ", lines) + ". ";
+    }
+
     private static string Report(WorldState world, PowerStudyRules rules, Npc npc)
     {
-        if (StudyPeople.Of(world, npc.Id) is not { Skill.Count: > 0 } page) return $"Você ainda não aprendeu nada.{Next(world, rules, npc)}";
+        string belongs = StudyPeople.Of(world, npc.Id) is { } mine ? Belongs(rules.Society, mine) : "";
+        if (StudyPeople.Of(world, npc.Id) is not { Skill.Count: > 0 } page) return $"{belongs}Você ainda não aprendeu nada.{Next(world, rules, npc)}";
         var lines = page.Skill.Select(s => $"{(rules.Spell(s.Key) is { Word.Length: > 0 } spell ? $"{Realtime.PowerEffects.Find(world, s.Key)?.Name ?? s.Key} («{spell.Word}»{(spell.Gesture.Length > 0 ? $", {spell.Gesture}" : "")})" : rules.Brew(s.Key)?.Name ?? s.Key)}: {s.Value / 10}%");
-        return $"Aulas: {page.LessonHours} h. {string.Join("; ", lines)}.{Next(world, rules, npc)}";
+        return $"{belongs}Aulas: {page.LessonHours} h. {string.Join("; ", lines)}.{Next(world, rules, npc)}";
     }
 
     /// <summary>A próxima aula em que a pessoa cabe: qual, quando e onde fica.</summary>

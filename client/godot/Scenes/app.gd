@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const VeilSync := preload("res://Scenes/veil_sync.gd")
 const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -364,6 +365,7 @@ func _load_world_info(mine: int) -> void:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
 	period_id = identity.period_id
+	VeilSync.watch(self, identity.get("veil", false)) # #1371
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
 	_on_world_named(identity, mine)
 

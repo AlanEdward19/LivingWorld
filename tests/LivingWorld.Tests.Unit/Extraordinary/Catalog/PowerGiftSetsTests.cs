@@ -266,7 +266,8 @@ public class PowerGiftSetsTests
             here = PlayerGround.PoseOf(a.World, a.Hero);
         }
         double before = a.Energy;
-        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal));
+        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)
+            || e.StartsWith(SpellCompelMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellTormentMechanic.Key, StringComparison.Ordinal));
         bool moves = power.Effects.Any(e => e.StartsWith("movement.", StringComparison.Ordinal));
         var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
         if (power.Effects.Any(e => e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal))) // #1371: de mãos vazias não há o que tirar; o desarme de fato é de PowerStudyTests

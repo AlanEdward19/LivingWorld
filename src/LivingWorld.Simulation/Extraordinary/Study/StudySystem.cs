@@ -14,7 +14,8 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 
 /// <summary>#1371: a hora do povo que estuda poder: aula, caldeirão, segredo, compra da peça e os feitiços de casa. Sem o bloco <c>Study</c>, nada.</summary>
 [LivingCapability("POWER_STUDY", Events = [WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased,
-    WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk], Consumers = ["extraordinary.resolution", "behavior.customs", "player.powers", "life.requests"])]
+    WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerCupWon,
+    WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCurseCaught], Consumers = ["extraordinary.resolution", "behavior.customs", "player.powers", "life.requests"])]
 public sealed class StudySystem : ISimulationSystem
 {
     public const string SystemName = "PowerStudy";
@@ -31,6 +32,7 @@ public sealed class StudySystem : ISimulationSystem
         var folk = StudyPeople.All(world, rules);
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
         StudyLessons.Teach(world, ctx, rules);
+        StudySocietyLife.Hourly(world, ctx, rules, folk, hour);
         if (hour == CallHour) StudyLessons.Call(world, ctx, rules, folk); // depois da última hora de aula de ontem
         StudyBrews.Finish(world, ctx, rules);
         foreach (var npc in folk)

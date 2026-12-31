@@ -30,6 +30,10 @@ public abstract class SpellMechanic(string key, string format, int numbers, stri
         return plan.IsSuccess ? Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, _ => plan.Value!())) : Result<PreparedMutation?>.Fail(plan.Error!);
     }
 
+    /// <summary>Em outra pessoa, ao alcance e à vista.</summary>
+    protected static Result<Action> OnOther(ExtraordinaryMechanicContext ctx, double meters, Action act) =>
+        ctx.Target.Id == ctx.Carrier.Id ? No("npcId: diga em quem") : SpellActs.ReachRefusal(ctx.World, ctx.Carrier, ctx.Target, meters) is { } far ? No(far) : Do(act);
+
     protected static Result<Action> Do(Action act) => Result<Action>.Ok(act);
     protected static Result<Action> No(string why) => Result<Action>.Fail(why);
 }
@@ -87,4 +91,32 @@ public sealed class SpellMendMechanic() : SpellMechanic(Key, "spell.mend:<alcanc
     public const string Key = "spell.mend";
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
         SpellActs.Broken(ctx.World, ctx.Carrier, ctx.Invocation.TargetCell, n[0]) is { } building ? Do(() => SpellActs.Mend(ctx.World, building, (int)n[1])) : No("x, y: nada quebrado ao alcance");
+}
+
+/// <summary><c>spell.compel:&lt;alcance m&gt;:&lt;segundos&gt;</c>: dobra a vontade do alvo por esse tempo; ele pode resistir.</summary>
+public sealed class SpellCompelMechanic() : SpellMechanic(Key, "spell.compel:<alcance m>:<segundos>", 2, "target")
+{
+    public const string Key = "spell.compel";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => OnOther(ctx, n[0], () => SpellDark.Compel(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target, (long)(n[1] * 1000)));
+}
+
+/// <summary><c>spell.torment:&lt;alcance m&gt;:&lt;dano&gt;</c>: dor e medo em quem é o alvo.</summary>
+public sealed class SpellTormentMechanic() : SpellMechanic(Key, "spell.torment:<alcance m>:<dano>", 2, "target")
+{
+    public const string Key = "spell.torment";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => OnOther(ctx, n[0], () => SpellDark.Torment(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target, (int)n[1]));
+}
+
+/// <summary><c>spell.guard:&lt;alcance m&gt;:&lt;segundos&gt;</c>: a luz guardiã: solta quem está preso, tira o medo e afasta o que ronda de quem está perto.</summary>
+public sealed class SpellGuardMechanic() : SpellMechanic(Key, "spell.guard:<alcance m>:<segundos>", 2, "carrier")
+{
+    public const string Key = "spell.guard";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Guard(ctx.World, ctx.Tick, ctx.Carrier, n[0], (long)(n[1] * 1000)));
+}
+
+/// <summary><c>spell.veil:&lt;segundos&gt;</c>: por esse tempo, ninguém vê quem usa.</summary>
+public sealed class SpellVeilMechanic() : SpellMechanic(Key, "spell.veil:<segundos>", 1, "carrier")
+{
+    public const string Key = "spell.veil";
+    protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) => Do(() => SpellDark.Veil(ctx.World, ctx.Carrier, (long)(n[0] * 1000)));
 }

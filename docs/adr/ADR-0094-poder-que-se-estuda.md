@@ -14,6 +14,10 @@ Os poderes de hoje nascem com a pessoa ou vêm de um objeto, e a maestria deles 
    entra no save nem no hash.
 4. A ida à aula usa o convite dos costumes (`CustomKind.Lesson`), que já leva gente a um lugar numa hora.
 5. A poção usa a química da invenção: substância, eixo e veneno são os do mundo.
+6. Família, escolas, provas, conselho, círculo, maldições do corpo, dinheiro e lareiras são um bloco dentro deste, `Society`, com cada
+   parte opcional. Sem ele, o povo só estuda.
+7. O lugar escondido é cortado no servidor, por conexão: a cena que sai para um corpo que não pode saber já vem sem ele. Esconder no
+   cliente deixaria o segredo no fio.
 
 ## Consequências
 - Mundos sem o bloco ficam idênticos; o custo neles é uma comparação com nulo.

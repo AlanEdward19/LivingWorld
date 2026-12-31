@@ -35,7 +35,7 @@ internal static class StudyKits
             var page = StudyPeople.Edit(world, npc.Id);
             var known = new List<string>();
             foreach (var spell in rules.Spells)
-                if (Start(spell.FromAgeYears, age, spell.Power, rules.Folk.StartPerYear)) known.Add(spell.Power);
+                if ((!StudyCouncils.Forbidden(rules.Society, spell.Power) || StudyPeople.Has(world, npc.Id, spell.Power)) && Start(spell.FromAgeYears, age, spell.Power, rules.Folk.StartPerYear)) known.Add(spell.Power);
             foreach (var brew in rules.Brews) Start(brew.FromAgeYears, age, brew.Id, rules.Folk.StartPerYear);
             if (known.Count > 0) ExtraordinaryStateSystem.Hold(world, npc, known, ctx.CurrentTick);
 
@@ -51,7 +51,8 @@ internal static class StudyKits
         if (Outfits(world))
             foreach (var npc in folk)
                 foreach (var kit in rules.Kits)
-                    if (Lacks(world, npc, kit)) PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: true);
+                    if (Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: true);
+        StudySocietyLife.Start(world, ctx, rules, folk);
     }
 
     /// <summary>Alguém do povo o criou.</summary>
@@ -69,13 +70,17 @@ internal static class StudyKits
             && !home.Members.Any(m => m.Value < npc.Id.Value && world.FindNpc(m) is { IsAlive: true } other && other.AgeYears(world.CurrentDate) >= kit.FromAgeYears && StudyPeople.Has(world, m, StudyPeople.Rules(world)!.Folk.Power));
     }
 
+    /// <summary>É de quem chega a ter uma (<see cref="StudyKit.SharePm"/>)? O sorteio é da pessoa (ou da casa) e da peça, sempre o mesmo.</summary>
+    private static bool Wants(WorldState world, TickContext ctx, Npc npc, StudyKit kit) =>
+        kit.SharePm >= 1000 || ctx.OneShot($"study-share-{kit.Artifact}-{(kit.PerHome ? npc.Household?.Value ?? 0 : npc.Id.Value)}").NextDouble() * 1000 < kit.SharePm;
+
     /// <summary>Todo dia: quem fez a idade, perdeu ou gastou a peça compra outra, se a família paga. Quem um jogador conduz compra quando quiser (<see cref="StudyWheel"/>).</summary>
     internal static void Daily(WorldState world, TickContext ctx, PowerStudyRules rules)
     {
         if (rules.Kits.Count == 0 || !Outfits(world)) return;
         foreach (var npc in StudyPeople.All(world, rules))
             foreach (var kit in rules.Kits)
-                if (npc.ControllerId is null && Lacks(world, npc, kit)) Buy(world, ctx, npc, kit);
+                if (npc.ControllerId is null && Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) Buy(world, ctx, npc, kit);
     }
 
     /// <summary>Paga e leva; o motivo, se não dá. Menor de idade: paga o adulto da casa que tem mais.</summary>
@@ -88,8 +93,12 @@ internal static class StudyKits
             var payer = npc.AgeYears(world.CurrentDate) >= AdultYears || npc.Household is not { } h || world.FindHousehold(h) is not { } home ? npc
                 : home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null || n?.Id == npc.Id).OrderByDescending(n => n.Wallet.Amount).ThenBy(n => n.Id.Value).FirstOrDefault() ?? npc;
             var price = new Money(kit.Price);
-            if (!payer.TryDebitWallet(price).IsSuccess) return $"custa {kit.Price} moedas, e falta dinheiro";
-            if (shop is not null) shop.CreditTreasury(price);
+            if (StudySocietyLife.Rules(world)?.Coin is { } coin)
+            {
+                if (!StudyMoney.Pay(world, coin, payer, kit.Price * coin.PerCoin, shop)) return $"custa {StudyMoney.Text(coin, kit.Price * coin.PerCoin)}, e falta dinheiro{(payer.ControllerId is null ? "" : " do povo: troque o seu antes")}";
+            }
+            else if (!payer.TryDebitWallet(price).IsSuccess) return $"custa {kit.Price} moedas, e falta dinheiro";
+            else if (shop is not null) shop.CreditTreasury(price);
             else world.FindActiveCity(npc.City)?.CreditTreasury(price); // sem loja no mundo, a encomenda vem de fora
         }
         PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: false);

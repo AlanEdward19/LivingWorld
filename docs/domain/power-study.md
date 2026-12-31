@@ -13,6 +13,7 @@ Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece pe�
 | `Classes[]` | Dias da semana, hora, duração, lugar, o que ensina, idades, tamanho da turma e quanto se aprende por hora |
 | `Hidden[]` | Retângulos do mapa que quem não é do povo não acha |
 | `Secrecy` | Multa por testemunha, em quantas quebras a pessoa fica suspensa, por quanto tempo, e quando e de que distância alguém apaga a lembrança |
+| `Society` | Famílias, escolas, provas, conselho, círculo, dinheiro, lareiras: [power-society.md](power-society.md) |
 | `Brews[]` | Receitas: eixo e substâncias da química do mundo, tempo de fogo, dificuldade e efeitos |
 
 O leitor recusa campo desconhecido, poder, peça ou substância que não existe, turma sem matéria e, com segredo, poder que ninguém vê
@@ -51,6 +52,6 @@ De dentro do bairro escondido ninguém de fora vê nada.
 Fatos na história: `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `PowerSecretErased`, `PotionBrewed`, `PotionDrunk`.
 
 ## Limites
-- O cliente ainda desenha os prédios do bairro escondido para quem não é do povo; só não deixa entrar.
+- O bairro escondido não sai do servidor para quem não pode saber dele: nem prédio, nem gente, nem notícia. Quem só assiste, sem corpo, vê tudo.
 - Quem é de fora e trabalha no bairro escondido entra nele. Não ponha ali o único mercado do mundo: os outros não o acham.
 - Duelo é briga comum com feitiços: sem reverência, juiz nem prêmio.
