@@ -322,7 +322,7 @@ public class MultiverseServiceTests
             var next = again.Service.Jump(DayMs, enter: false, null, "admin");
             Assert.True(next.Ok, next.Error);
             Assert.NotEqual(goneSeed, next.Value!.Universe!.Seed);
-            Assert.EndsWith("linha 3", next.Value.Universe.Name, StringComparison.Ordinal);
+            Assert.EndsWith("3ª mudança", next.Value.Universe.Name, StringComparison.Ordinal);
         }
         finally { Directory.Delete(directory, true); }
     }
