@@ -47,7 +47,7 @@ viaja um por um, e quem junta é a tela.
   dele, que pode ter chegado trocada. Diz como soube («Você viu», «Ana contou para você»). Quem ele não conhece aparece por descrição («uma
   idosa»); a hora é a que ele acredita. Clicar só leva ao lugar se ele sabe onde foi.
 - O que o motor não guarda na cabeça de ninguém (acontecimento sem gente) não aparece para quem joga: a tela não inventa.
-- Crime só de registro (`recordOnly`) diz apenas «Um crime foi registrado», sem nome nem detalhe, e não chega ao personagem por aqui.
+- Crime só de registro (`recordOnly`) diz apenas «Um crime foi registrado», sem nome nem detalhe, e não chega ao personagem por aqui. O que é só registro mas não é crime (sair de casa, a gravidez, a criança) tem frase própria, também sem nomes.
 
 ## Ordem e peso
 O peso vem da significância do fato no motor. Para o personagem soma a proximidade (`nearness`: ele mesmo, a família, conhecido). Na tela,

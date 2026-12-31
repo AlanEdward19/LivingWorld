@@ -51,8 +51,9 @@ public static class EventTeller
     /// <summary>A frase que vale e o grupo dela.</summary>
     private static (EventSentence Sentence, string Group) Pick(WorldState world, WorldEvent evt, EventInvolved involved, EventVoice voice, EventSentences data)
     {
-        if (involved.RecordOnly) return (data.Record, "registro");
         var kind = data.Kinds[evt.Kind];
+        // só registro: o crime diz apenas que houve um; o que não é crime (#164: saiu de casa, a gravidez, a criança) diz a frase dele, que não cita ninguém
+        if (involved.RecordOnly) return kind.Main.Topic == data.Record.Topic ? (data.Record, "registro") : (kind.Main, evt.Kind.ToString());
         if (Shields(world, evt, kind, voice)) return (kind.Young!.Sentence, kind.Young.Sentence.Many == kind.Main.Many ? evt.Kind.ToString() : "reservado");
         for (int i = 0; i < kind.Variants.Count; i++)
             if (Holds(kind.Variants[i].When, evt, voice)) return (kind.Variants[i].Sentence, $"{evt.Kind}:{i}");
