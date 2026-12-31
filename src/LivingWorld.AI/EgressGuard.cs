@@ -11,7 +11,7 @@ public static class EgressGuard
 
     /// <summary>Handler que recusa qualquer requisição; <paramref name="blocked"/> padrão vem do ambiente.</summary>
     public static HttpMessageHandler Handler(bool? blocked = null) =>
-        blocked ?? BlockedByEnvironment ? new BlockingHandler() : new SocketsHttpHandler();
+        blocked ?? BlockedByEnvironment ? new BlockingHandler() : new SocketsHttpHandler { AllowAutoRedirect = false }; // #1458: a chave nunca segue para outro endereço
 
     private sealed class BlockingHandler : HttpMessageHandler
     {

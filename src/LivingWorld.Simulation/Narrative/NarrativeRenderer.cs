@@ -1,52 +1,16 @@
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Narrative;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Llm;
 
 namespace LivingWorld.Simulation.Narrative;
 
-/// <summary>Renderiza um <see cref="NarrativeDraft"/> em <see cref="NarrativeDocument"/>
-/// — template determinístico é o caminho padrão e o fallback; a LLM (opcional,
-/// <c>rules/llm-boundary.md</c>) só reescreve a prosa dos claims já aprovados, nunca decide quais
-/// claims existem. Mesmo espírito de <see cref="LivingWorld.Simulation.Llm.ConversationOrchestrator"/>:
-/// provider indisponível, erro, ou saída que introduz numeral/nome órfão (<see
-/// cref="ClaimAnchorValidator.ValidateProse"/>) sempre caem no mesmo template — a narrativa nunca
-/// trava esperando a LLM nem publica prosa sem ancoragem.</summary>
+/// <summary>Renderiza um <see cref="NarrativeDraft"/> em <see cref="NarrativeDocument"/> com o template determinístico dos claims ancorados em
+/// evento. #1458: nenhuma LLM reescreve a prosa: a IA só entra quando um jogador conversa com um morador.</summary>
 public static class NarrativeRenderer
 {
-    public static async Task<NarrativeDocument> RenderAsync(
-        NarrativeId id, NarrativeType type, NarrativeDraft draft,
-        ILlmProvider? llmProvider = null, CancellationToken cancellationToken = default)
+    public static NarrativeDocument Render(NarrativeId id, NarrativeType type, NarrativeDraft draft)
     {
-        var outcome = ClaimAnchorValidator.ValidateClaims(draft.Claims);
-        string templateProse = RenderTemplate(outcome.Approved);
-
-        if (llmProvider is null)
-            return new NarrativeDocument(id, type, templateProse, outcome.Approved);
-
-        string? llmProse;
-        try
-        {
-            var context = LlmContextAssembler.AssembleForNarrative(
-                outcome.Approved.Select(c => c.Text).ToList());
-            var response = await llmProvider.GetResponseAsync(context, cancellationToken);
-            llmProse = response.Dialogue;
-        }
-        catch (OperationCanceledException)
-        {
-            llmProse = null;
-        }
-        catch (Exception)
-        {
-            llmProse = null;
-        }
-
-        bool anchored = llmProse is not null
-            && ClaimAnchorValidator.ValidateProse(llmProse, outcome.Approved).IsSuccess;
-
-        return anchored
-            ? new NarrativeDocument(id, type, llmProse!, outcome.Approved)
-            : new NarrativeDocument(id, type, templateProse, outcome.Approved);
+        var approved = ClaimAnchorValidator.ValidateClaims(draft.Claims).Approved;
+        return new NarrativeDocument(id, type, RenderTemplate(approved), approved);
     }
 
     /// <summary>Concatena o texto dos claims aprovados, na ordem recebida — mesma entrada, mesma

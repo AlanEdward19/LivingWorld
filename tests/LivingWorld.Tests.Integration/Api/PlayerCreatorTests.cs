@@ -157,8 +157,8 @@ public class PlayerCreatorTests : IClassFixture<LivingWorldApiFactory>
         var swap = await client.PostAsJsonAsync("/players/criadora/switch", new { npcId = other.Id.Value });
         Assert.Equal(HttpStatusCode.Conflict, swap.StatusCode);
         Assert.Contains("seu personagem", await swap.Content.ReadAsStringAsync());
-        Assert.Equal(409, gateway.EnterMind("criadora", null, inside: true).Status);
-        Assert.Equal(409, gateway.EnterMind("criadora", npc.Id.Value, inside: true).Status);
+        Assert.Equal(409, gateway.EnterMind("criadora", null).Status);
+        Assert.Equal(409, gateway.EnterMind("criadora", npc.Id.Value).Status);
         Assert.Equal((mine, records, "criadora"), (WorldSnapshot.CanonicalHash(world), gateway.Log.Records.Count, npc.ControllerId));
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/players/criadora/logout", null)).StatusCode);
     }
