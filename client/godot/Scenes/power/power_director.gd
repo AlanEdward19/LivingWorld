@@ -177,7 +177,7 @@ func _go_on(state: Dictionary, entry: Dictionary, cast: Dictionary, kind: String
 		entry.base = maxf(before.duration, 60.0)
 		entry.again = now_ms + entry.base
 	entry.cast = cast.merged({"guessed": before.guessed, "hit_at": null}, true) # o ponto do primeiro golpe já passou: vale a mira de agora
-	var left := (cast.start + cast.duration - now_ms) / 1000.0
+	var left: float = (cast.start + cast.duration - now_ms) / 1000.0
 	state.body.aim = _target(state, entry.cast, kind)
 	if kind in TWO_HANDS or kind in ONE_HAND:
 		state.fire_left = maxf(state.fire_left, minf(left, FIRE_HOLD_S))
