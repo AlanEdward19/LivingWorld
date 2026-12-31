@@ -1061,15 +1061,18 @@ public class DailyCar296Tests
     {
         var (run, home, trip) = Out();
         var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
         Until(run, () => Now(world) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2); // no meio da ida
         Assert.True(DailyCar.OnRoad(world, marina));
+        Assert.True(world.FineTime);
         var by = world.Npcs.First(n => n.IsAlive && n.Id != marina.Id);
-        if (!world.FineTime) Assert.True(run.Service.SetTickDelta(world, "alan", 250).IsSuccess);
         PlayerCombat.React(world, Ctx(world), marina, by, Now(world));
         Assert.Equal(CombatReaction.Flee, marina.Combat!.Reaction);
         Assert.NotNull(marina.Combat.Shaken);
         Assert.Equal(trip, home.Edit!.Trip); // a ida não mudou
         Assert.True(DailyCar.OnRoad(world, marina));
+        run.Host.SetAccelerated(true);
         Until(run, () => home.Edit?.Trip is null);
         Assert.True(marina.IsAlive);
     }
