@@ -54,7 +54,7 @@ public static class SavedWorldEndpoints
             return library.Rename(worldId, name, host) switch
             {
                 RenameOutcome.NotFound => Results.NotFound(new { error = "Este mundo não existe mais." }),
-                RenameOutcome.Unopenable => Results.Conflict(new { error = SavedWorldLibrary.UnopenableText }),
+                RenameOutcome.Unopenable => Results.Conflict(new { error = library.Summary(worldId, PeriodNames(periods))?.Unopenable ?? SavedWorldLibrary.BusyFileText }),
                 RenameOutcome.Duplicate => Results.Conflict(new { error = $"Já existe um mundo chamado “{name}”." }),
                 _ => Results.Ok(library.Summary(worldId, PeriodNames(periods))),
             };

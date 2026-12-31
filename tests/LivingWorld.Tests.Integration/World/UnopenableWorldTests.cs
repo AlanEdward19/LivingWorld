@@ -89,11 +89,10 @@ public sealed class UnopenableWorldTests : IDisposable
     [Theory]
     [InlineData("hash")]
     [InlineData("truncated")]
-    [InlineData("card")]
     public async Task With_a_single_save_and_it_bad_a_new_world_starts_without_taking_its_file(string how)
     {
         var bad = Assert.Single(await Play()); // a semente dele é a do mundo que a API cria sozinha
-        string file = how == "card" ? Card(bad.WorldId) : Saved(bad.WorldId);
+        string file = Saved(bad.WorldId);
         Damage(file, how);
         byte[] before = File.ReadAllBytes(file);
 
@@ -157,7 +156,16 @@ public sealed class UnopenableWorldTests : IDisposable
         {
             await using var factory = Start();
             var client = factory.CreateClient();
-            var world = Assert.Single(await Worlds(client));
+            var worlds = await Worlds(client);
+            // o motivo na lista: o arquivo estragado sempre; o mundo dele, só quando não há mundo salvo que o tenha trazido
+            var notice = worlds.SingleOrDefault(w => w.Unopenable is not null);
+            Assert.Equal(how == "truncated" ? SavedWorldLibrary.LooseFileText : withSaves ? null : SavedWorldLibrary.LooseWorldText, notice?.Unopenable);
+            if (notice is not null)
+            {
+                Assert.Equal(("mundo.db", SavedWorldLibrary.FileCause), (notice.Name, notice.UnopenableCause));
+                Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/worlds/{notice.WorldId}")).StatusCode);
+            }
+            var world = Assert.Single(worlds, w => w.Unopenable is null);
             Assert.True(world.IsCurrent);
             Assert.Equal(saved.WorldId, world.WorldId);
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/periods")).StatusCode);
@@ -166,6 +174,87 @@ public sealed class UnopenableWorldTests : IDisposable
         // só o mundo não abre: o banco segue guardando os períodos, e o mundo dele fica como estava. Estragado: nem um byte muda
         if (how == "hash") Assert.Equal(hash, HashIn(Loose));
         else Assert.Equal(before, File.ReadAllBytes(Loose));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"WorldId\":")]
+    public async Task A_lost_card_is_remade_from_a_good_database(string left)
+    {
+        var worlds = await Play(71, 72);
+        foreach (var world in worlds) File.WriteAllText(Card(world.WorldId), left);
+
+        for (int start = 0; start < 2; start++)
+        {
+            await using var factory = Start();
+            var again = await Worlds(factory.CreateClient());
+            Assert.Equal(worlds.Select(w => (w.WorldId, w.Name, w.Seed, w.Population, w.IsCurrent, w.Origin)).OrderBy(w => w.Seed),
+                again.Select(w => (w.WorldId, w.Name, w.Seed, w.Population, w.IsCurrent, w.Origin)).OrderBy(w => w.Seed));
+            Assert.All(again, w => Assert.Null(w.Unopenable));
+        }
+    }
+
+    [Theory]
+    [InlineData("card")]
+    [InlineData("database")]
+    public async Task A_world_whose_file_is_busy_at_start_is_not_called_old_and_opens_when_the_file_is_free(string which)
+    {
+        var last = Assert.Single(await Play(71, 72), w => w.IsCurrent);
+        await using (var factory = Start())
+        {
+            HttpClient client;
+            using (Hold(which == "card" ? Card(last.WorldId) : Saved(last.WorldId)))
+            {
+                client = factory.CreateClient();
+                var busy = Assert.Single(await Worlds(client), w => w.WorldId == last.WorldId);
+                Assert.Equal((SavedWorldLibrary.BusyFileText, SavedWorldLibrary.BusyCause, false), (busy.Unopenable, busy.UnopenableCause, busy.IsCurrent));
+                Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/worlds/{last.WorldId}")).StatusCode);
+                (await client.PostAsync("/world/save", null)).EnsureSuccessStatusCode();
+            }
+            Assert.Equal(last.WorldId.ToString("D"), File.ReadAllText(Path.Combine(_root, "worlds", "current"))); // a próxima partida volta a ele
+            (await client.PostAsync($"/worlds/{last.WorldId}/load", null)).EnsureSuccessStatusCode();
+            var open = Assert.Single(await Worlds(client), w => w.IsCurrent);
+            Assert.Equal((last.WorldId, last.Name, null), (open.WorldId, open.Name, open.Unopenable));
+        }
+    }
+
+    /// <summary>Prende o arquivo como um antivírus: sem partilha. No Linux isso só barra o .NET, e o banco perde a permissão de leitura.</summary>
+    private static IDisposable Hold(string file)
+    {
+        if (OperatingSystem.IsWindows() || !file.EndsWith(".db", StringComparison.Ordinal)) return new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var mode = File.GetUnixFileMode(file);
+        File.SetUnixFileMode(file, UnixFileMode.None);
+        return new Release(() => { if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, mode); });
+    }
+
+    private sealed class Release(Action free) : IDisposable { public void Dispose() => free(); }
+
+    [Fact]
+    public async Task A_mark_that_cannot_be_written_does_not_stop_the_api()
+    {
+        var bad = Assert.Single(await Play(71, 72), w => w.IsCurrent);
+        SwapHash(Saved(bad.WorldId));
+        Directory.CreateDirectory(Path.Combine(_root, "worlds", $"{bad.WorldId:D}.unopenable.tmp")); // a escrita da marca falha
+
+        await using var factory = Start();
+        var worlds = await Worlds(factory.CreateClient());
+        Assert.Equal(71ul, Assert.Single(worlds, w => w.IsCurrent).Seed);
+        Assert.Equal(SavedWorldLibrary.VersionCause, Assert.Single(worlds, w => w.WorldId == bad.WorldId).UnopenableCause);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_database_without_a_card_is_set_aside_and_not_written_over(bool damaged)
+    {
+        var first = Assert.Single(await Play());
+        if (damaged) Truncate(Saved(first.WorldId));
+        byte[] before = File.ReadAllBytes(Saved(first.WorldId));
+        File.Delete(Card(first.WorldId));
+
+        await using var factory = Start();
+        Assert.True(Assert.Single(await Worlds(factory.CreateClient())).IsCurrent);
+        Assert.Equal(before, File.ReadAllBytes(Saved(first.WorldId) + ".sem-ficha"));
     }
 
     private static string HashIn(string file)

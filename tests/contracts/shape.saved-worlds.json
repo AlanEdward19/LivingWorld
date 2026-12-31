@@ -12,6 +12,7 @@
     "population": "number",
     "seed": "number",
     "unopenable?": "string",
+    "unopenableCause?": "string",
     "worldId": "string",
     "year": "number"
   }

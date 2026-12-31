@@ -98,12 +98,14 @@ func _card(world: Dictionary, is_current: bool) -> void:
 	if broken:
 		var notice := Kit.text(String(world.unopenable), info, 15, Kit.ERROR)
 		notice.name = "unopenable"
-	var play := Kit.button("Jogar", row, func(): load_world(String(world.worldId)))
+	var cause := unopenable_cause(world)
+	var play := Kit.button("Tentar de novo" if cause == "busy" else "Jogar", row, func(): load_world(String(world.worldId)))
 	play.custom_minimum_size.x = 120
-	play.disabled = broken
+	play.disabled = broken and cause != "busy"
 	var rename := Kit.button("Renomear", row, func(): request_rename(String(world.worldId), display_name(world)))
 	rename.disabled = broken
 	var remove := Kit.button("Apagar", row, func(): request_delete(String(world.worldId), display_name(world)))
+	remove.disabled = broken and cause != "version" # o mundo pode estar bom: não se apaga o que só não se conseguiu ler
 	if is_current:
 		remove.disabled = true
 		remove.tooltip_text = OPEN_CANT_DELETE
@@ -118,6 +120,11 @@ const OPEN_CANT_DELETE := "Apagar: este mundo está aberto agora. Jogue outro mu
 static func is_unopenable(world: Dictionary) -> bool:
 	var why = world.get("unopenable")
 	return why != null and String(why) != ""
+
+
+## #1437: "version" (só se apaga), "busy" (o arquivo está ocupado: tenta-se de novo) ou "file" (arquivo estragado: nem uma coisa nem outra).
+static func unopenable_cause(world: Dictionary) -> String:
+	return String(world.get("unopenableCause", "version")) if is_unopenable(world) else ""
 
 
 ## #539: o mundo inicial que a API cria sozinha ("Isquarast" num jogo novo) não aparece em Meus mundos até o jogador entrar nele;

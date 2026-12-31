@@ -33,10 +33,12 @@ public sealed record SavedUniverse(long Bytes = 0, long EventBytes = 0, long For
 
 /// <summary>Item de <c>GET /worlds</c> (AD-175): os campos de antes mais período, ano, quando foi jogado, se é o mundo aberto
 /// e a origem (<see cref="SavedWorldLibrary.PlayerOrigin"/> ou <see cref="SavedWorldLibrary.AutomaticOrigin"/>). <paramref name="Unopenable"/>
-/// (#1437): por que o mundo não abre nesta versão, em frase para o jogador; ausente = abre.</summary>
+/// (#1437): por que o mundo não abre, em frase para o jogador; ausente = abre. <paramref name="UnopenableCause"/>: "version" (só se apaga), "busy"
+/// (tenta-se de novo) ou "file" (nem uma coisa nem outra).</summary>
 public sealed record SavedWorldSummary(Guid WorldId, string Name, ulong Seed, long CreatedAt, long CurrentDate, long Population,
     DateTimeOffset LastSavedAtUtc, string PeriodId, string PeriodName, long Year, DateTimeOffset LastPlayedAtUtc, bool IsCurrent, string Origin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Unopenable = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Unopenable = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? UnopenableCause = null);
 
 public enum RenameOutcome { Renamed, NotFound, Duplicate, Unopenable }
 
@@ -87,15 +89,19 @@ public sealed partial class SavedWorldLibrary : IDisposable
     {
         lock (Gate)
         {
-            foreach (var active in Candidates())
+            RecoverCards();
+            var marked = Marked();
+            foreach (var active in Candidates(marked))
             {
-                if (TryRestore(active) is not { } restored) continue;
+                if (RestoreAtStart(active, wait: active == marked) is not { } restored) continue;
                 _current = active;
+                _keepMark = _busy.Contains(marked);
                 ApplyStoredName(active, restored);
-                Touch(restored, saved: false);
+                Guarded(active, () => Touch(restored, saved: false));
                 return restored;
             }
-            if (Contains(legacy.Seed)) (legacy, legacyRepository) = (FreshWorld(), null);
+            _keepMark = _busy.Contains(marked);
+            if (Contains(legacy.Seed) || !SetOrphanAside(legacy.Seed)) (legacy, legacyRepository) = (FreshWorld(), null);
             _current = WorldIdentity.WorldIdFor(legacy.Seed);
             var entry = Open(_current);
             // Importa pelo contrato do repositório, sem copiar tabelas nem usar backup exclusivo do provider.
@@ -146,15 +152,19 @@ public sealed partial class SavedWorldLibrary : IDisposable
     public IReadOnlyList<SavedWorldSummary> Summaries(Func<string, string> periodName)
     {
         lock (Gate)
-            return List().Select(w =>
+        {
+            foreach (var id in _lostCards.Where(_busy.Contains).ToArray()) CardIsBack(id, tries: 1);
+            return [.. List().Select(w =>
             {
+                var trouble = Trouble(w.WorldId);
                 string period = w.PeriodId ?? "";
                 return new SavedWorldSummary(w.WorldId, w.Name, w.Seed, w.CreatedAt, w.CurrentDate, w.Population, w.LastSavedAtUtc,
                     period, period == "" ? "" : periodName(period),
                     w.Year ?? w.CurrentDate / LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultCalendar.HoursPerYear,
                     w.LastPlayedAtUtc ?? w.LastSavedAtUtc, w.WorldId == _current,
-                    w.Origin ?? (w.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), _unopenable.Contains(w.WorldId) ? UnopenableText : null);
-            }).ToArray();
+                    w.Origin ?? (w.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), trouble?.Text, trouble?.Cause);
+            }), .. _loose];
+        }
     }
 
     /// <summary>Grava o mundo aberto agora (o mesmo instantâneo do laço a cada 24 ticks) e devolve o metadado gravado.</summary>
@@ -175,7 +185,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             FinishDailySave(wait: true); // o cartão pendente leva o nome de antes
             if (!_info.TryGetValue(id, out var info)) return RenameOutcome.NotFound;
-            if (_unopenable.Contains(id)) return RenameOutcome.Unopenable;
+            if (Trouble(id) is not null) return RenameOutcome.Unopenable;
             if (_info.Values.Any(w => w.WorldId != id && string.Equals(w.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
                 return RenameOutcome.Duplicate;
             if (id == _current) host.Current.Rename(name);
@@ -357,7 +367,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         if (_directory is not null)
         {
             WriteAtomic(Path.Combine(_directory, $"{id:D}.json"), JsonSerializer.Serialize(info));
-            WriteAtomic(Path.Combine(_directory, "current"), id.ToString("D"));
+            if (!_keepMark) WriteAtomic(Path.Combine(_directory, "current"), id.ToString("D"));
         }
         _info[id] = info;
     }
@@ -369,6 +379,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (Contains(world.Seed)) return false;
             RefuseIfMoving();
+            _keepMark = false;
             Save(host.Current);
             var id = WorldIdentity.WorldIdFor(world.Seed);
             var entry = Open(id);
@@ -391,9 +402,10 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (!_info.ContainsKey(id)) return false;
             RefuseIfMoving();
-            if (id == _current) { Save(host.Current); simulation.Resume(); simulation.Pause(); return true; }
+            if (id == _current) { _keepMark = false; Save(host.Current); simulation.Resume(); simulation.Pause(); return true; }
             var restored = Restore(id); // o que não abre sai daqui, antes de qualquer mudança no mundo aberto
             var preparedClock = clockFor(restored);
+            _keepMark = false;
             Save(host.Current);
             ApplyStoredName(id, restored);
             RecordInfo(restored);
@@ -412,6 +424,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (id == _current) return 409;
             if (!_info.ContainsKey(id)) return 404;
+            if (Trouble(id) is { Cause: not VersionCause }) return 409; // #1437: o mundo pode estar bom; não se apaga o que não se conseguiu ler
             if (Moving?.Invoke() is not null || Held?.Invoke(id) is not null) return 409;
             if (_info[id].Line is not null) return DeleteLine(id);
             // as linhas moram no arquivo da raiz: a raiz só sai com todas elas, e nunca com uma aberta
@@ -429,6 +442,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             _info.Remove(id);
             _unopenable.Remove(id);
             _lostCards.Remove(id);
+            _busy.Remove(id);
             Deleted?.Invoke(id);
             return 204;
         }
@@ -466,7 +480,11 @@ public sealed partial class SavedWorldLibrary : IDisposable
     private string DatabasePath(Guid id) => Path.Combine(_directory!, $"{id:D}.db");
     private static void WriteAtomic(string path, string text)
     {
-        File.WriteAllText(path + ".tmp", text);
+        using (var stream = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
+            stream.Flush(flushToDisk: true); // #1437: sem isto, uma queda de energia deixa o cartão vazio com o banco inteiro
+        }
         File.Move(path + ".tmp", path, overwrite: true);
     }
     /// <summary>A parada do host: grava o mundo aberto e fecha todo banco. Um save diário pendente que o banco recuse é avisado em

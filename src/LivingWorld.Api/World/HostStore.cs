@@ -28,8 +28,8 @@ public sealed class HostStore
     /// <summary>O mundo gravado neste banco não abre: o de <see cref="World"/> é outro, e nada dele está aqui.</summary>
     public required bool Refused { get; init; }
 
-    /// <summary>O que não abriu, para o registro.</summary>
-    public required IReadOnlyList<(string File, Exception Error)> Problems { get; init; }
+    /// <summary>O que não abriu, para o registro e para a lista de mundos (<see cref="SavedWorldLibrary.ReportLoose"/>).</summary>
+    public required IReadOnlyList<LooseProblem> Problems { get; init; }
 
     public static bool InMemory(string dataSource) => dataSource is ":memory:" or "";
 
@@ -37,16 +37,16 @@ public sealed class HostStore
     {
         var builder = new SqliteConnectionStringBuilder(configured);
         string first = builder.DataSource;
-        var problems = new List<(string, Exception)>();
+        var problems = new List<LooseProblem>();
         for (int n = 1; ; n++)
         {
             if (n > 1) builder.DataSource = Path.Combine(Path.GetDirectoryName(first) ?? "", $"{Path.GetFileNameWithoutExtension(first)}-{n}{Path.GetExtension(first)}");
             try { return OpenOne(builder, sink, problems); }
-            catch (Exception error) when (!InMemory(first) && n < MaxFiles && IsUnreadable(error)) { problems.Add((builder.DataSource, error)); }
+            catch (Exception error) when (!InMemory(first) && n < MaxFiles && IsUnreadable(error)) { problems.Add(new(builder.DataSource, error, OnlyWorld: false)); }
         }
     }
 
-    private static HostStore OpenOne(SqliteConnectionStringBuilder builder, BufferingWorldEventSink sink, List<(string, Exception)> problems)
+    private static HostStore OpenOne(SqliteConnectionStringBuilder builder, BufferingWorldEventSink sink, List<LooseProblem> problems)
     {
         string source = builder.DataSource;
         if (!InMemory(source) && File.Exists(source)) Check(builder);
@@ -64,7 +64,7 @@ public sealed class HostStore
             try { world = runner.LoadLatest(); }
             catch (Exception error) when (error is not OutOfMemoryException && !SavedWorldLibrary.IsPassing(error) && !IsUnreadable(error))
             {
-                problems.Add((source, error));
+                problems.Add(new(source, error, OnlyWorld: true));
                 refused = true;
             }
             if (world is null)
@@ -110,3 +110,6 @@ public sealed class HostStore
         return world;
     }
 }
+
+/// <summary>#1437: um banco solto que não abre. <paramref name="OnlyWorld"/>: o arquivo está são, e só o mundo dentro dele não abre.</summary>
+public sealed record LooseProblem(string File, Exception Error, bool OnlyWorld);

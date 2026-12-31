@@ -60,6 +60,7 @@ var worldsDirectory = worldDataSource is (":memory:" or "") ? null :
 var packLibrary = new LivingWorld.Api.Packs.PackLibrary(builder.Configuration["PacksDirectory"]
     ?? (worldDataSource is (":memory:" or "") ? null : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(worldDataSource))!, "packs")));
 var savedWorlds = new SavedWorldLibrary(worldsDirectory, worldSink);
+savedWorlds.ReportLoose(worldStore.Problems);
 var world = savedWorlds.Initialize(worldStore.World, worldStore.Refused ? null : worldStore.Repository);
 
 // Snapshot extraordinário ligado precisa reconstruir o mesmo registro seletivo; o relógio
@@ -162,7 +163,7 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 
 var app = builder.Build();
 savedWorlds.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<SavedWorldLibrary>();
-foreach (var (file, error) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
+foreach (var (file, error, _) in worldStore.Problems) app.Logger.LogError(error, "O banco {File} ou o mundo dele não abre; o arquivo fica como está", file);
 packLibrary.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<LivingWorld.Api.Packs.PackLibrary>();
 playerGateway.Names = app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(); // AD-197q
 // #542 (AD-382): processo novo, ninguém conectado: o corpo que o save trouxe conduzido sai pela regra da saída (sem jogador fantasma)

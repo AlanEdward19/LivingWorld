@@ -313,6 +313,7 @@ public sealed partial class SavedWorldLibrary
         _info.Remove(id);
         _unopenable.Remove(id);
         _lostCards.Remove(id);
+        _busy.Remove(id);
         if (_directory is null) return;
         File.Delete(MarkPath(id));
         File.Delete(Path.Combine(_directory, $"{id:D}.json"));

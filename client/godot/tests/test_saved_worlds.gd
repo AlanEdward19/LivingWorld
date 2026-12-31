@@ -204,3 +204,21 @@ func test_a_world_refused_on_opening_shows_the_server_sentence_and_the_notice() 
 	eq(menu.message.text, why, "a frase do servidor")
 	check(why in Kit.all_text(menu.rows), "o cartão ganha o aviso")
 	menu.free()
+
+
+## #1437: o arquivo ocupado não é versão antiga: o cartão deixa tentar de novo e não deixa apagar. O arquivo estragado só conta o motivo.
+func test_a_busy_world_can_be_tried_again_and_a_damaged_file_only_says_why() -> void:
+	var transport := _transport()
+	var busy_world := item("a", "Aldeia", false).merged({"unopenable": "O arquivo deste mundo está ocupado agora.", "unopenableCause": "busy"})
+	var file := item("b", "mundo.db", false, 0, 0).merged({"unopenable": "Arquivo estragado.", "unopenableCause": "file"})
+	transport.on("GET /worlds", {"status": 200, "body": [busy_world, file]})
+	var menu := _menu(transport)
+	await menu.refresh_worlds()
+	var first: Node = menu.rows.get_child(0)
+	check(not Kit.find_button(first, "Tentar de novo").disabled, "ocupado: deixa tentar de novo")
+	check(Kit.find_button(first, "Apagar").disabled, "ocupado: não deixa apagar")
+	var second: Node = menu.rows.get_child(1)
+	check("Arquivo estragado." in Kit.all_text(second) and "mundo.db" in Kit.all_text(second), "estragado: diz qual e por quê")
+	check(Kit.find_button(second, "Jogar").disabled and Kit.find_button(second, "Apagar").disabled, "estragado: nem Jogar nem Apagar")
+	eq(MainMenu.saved_world_of([busy_world.merged({"periodId": "p"}, true)], "p").get("worldId"), "a", "o início rápido tenta o ocupado em vez de criar outro")
+	menu.free()
