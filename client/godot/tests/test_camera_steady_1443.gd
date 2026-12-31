@@ -63,7 +63,7 @@ func test_walking_and_running_along_the_houses_the_camera_does_not_sway() -> voi
 const STEP_M := 0.6
 const FLIPS := 18
 const TURNS := 14
-const NOTICED := 6 ## mais de 10 cm ou de 2 graus, ida e volta dentro de 2 s
+const NOTICED := 3 ## mais de 10 cm ou de 2 graus, ida e volta dentro de 2 s
 
 
 func test_at_super_speed_the_camera_keeps_out_of_the_houses_and_does_not_sway() -> void:
