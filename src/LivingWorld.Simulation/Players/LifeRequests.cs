@@ -48,7 +48,7 @@ internal static class LifeRequests
                     Add(string.Create(CultureInfo.InvariantCulture, $"lend:{amount}"), $"Emprestar {amount} moedas");
         }
         else if (grown && NeedsHome(world, npc, other)) Add("takein", $"Acolher {(other.Sex == Sex.Female ? "a menina" : "o menino")}");
-        if (PowerLessons.Aware(npc, other)) // #1444: um pedido por poder que se pode aprender
+        if (other.ControllerId is null && PowerLessons.Aware(npc, other)) // quem outro jogador conduz não ensina nem aprende sem ele mandar; #1444: um pedido por poder que se pode aprender
         {
             foreach (var power in PowerLessons.Teachable(world, other, npc)) Add($"{PowerLessons.Learn}:{power.Id}", $"Pedir que ensine: {PowerLessons.NameOf(power)}");
             foreach (var power in PowerLessons.Teachable(world, npc, other)) Add($"{PowerLessons.Teach}:{power.Id}", $"Oferecer-se para ensinar: {PowerLessons.NameOf(power)}");

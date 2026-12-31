@@ -53,7 +53,7 @@ public static class PowerToll
     internal static int Raised(PowerTollDescriptor toll, double strain, int amount) =>
         (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Round(amount * (1 + toll.CostPercentPerStrain * strain / 100), 6)));
 
-    private static void Tire(WorldState world, NpcId id, PowerDescriptor power)
+    internal static void Tire(WorldState world, NpcId id, PowerDescriptor power)
     {
         if (!power.Toll!.Tires || world.CarrierOf(id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
