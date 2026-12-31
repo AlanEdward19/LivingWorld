@@ -161,7 +161,7 @@ func _right(body: Control) -> void:
 	try_button.tooltip_text = "O poder fica nas suas mãos, no campo ao lado"
 	preview.left_hands.connect(func():
 		var at := get_viewport().gui_get_focus_owner()
-		if at == null or at == preview:
+		if try_button.is_inside_tree() and (at == null or at == preview):
 			try_button.grab_focus())
 	name_error = Kit.text("", right, 15, Kit.ERROR)
 	name_error.visible = false

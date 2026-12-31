@@ -41,8 +41,8 @@ func _editor(powers: Array = []) -> PowerEditor:
 	transport.on("GET /authoring/extraordinary/primitives", {"status": 200, "body": {"primitives": [], "genetics": []}})
 	transport.on("GET /creator/power-maker", {"status": 200, "body": {"maker": maker(), "ready": [{"id": "velho", "name": "Raio velho", "description": "", "from": "", "type": "ataque", "icon": "beam", "block": OLD}]}})
 	transport.on("POST /creator/check", {"status": 200, "body": {"error": null}})
-	transport.on("POST /creator/power-maker/weigh", func(_m, _p, body, _h = {}):
-		weighed.append(JSON.parse_string(body.block))
+	transport.on("POST /creator/power-maker/weigh", func(path):
+		weighed.append(JSON.parse_string(transport.bodies["POST " + path].back().block))
 		return {"status": 200, "body": {"error": null, "errorAt": null, "summary": "Atira gelo.", "costs": ["7 de energia por uso"], "uses": 14, "price": {"energia": 7, "sono": 5}, "parts": [{"says": {"forca": "mata em 9"}}]}})
 	var api := ApiClient.new(transport)
 	api.validate_shapes = false
@@ -182,8 +182,8 @@ func test_everything_is_reached_without_a_mouse() -> void:
 	event.pressed = true
 	editor._unhandled_input(event)
 	check(editor.tuning.tab != tab, "RB troca de aba")
-	var chip: Button = editor.tuning._page("aparencia").find_children("*", "Button", true, false)[1]
 	editor.tuning.open("aparencia")
+	var chip: Button = editor.tuning._page("aparencia").find_children("*", "Button", true, false)[1] # abrir a aba refaz os botões dela
 	chip.grab_focus()
 	var key: String = chip.get_meta("key")
 	chip.pressed.emit()
