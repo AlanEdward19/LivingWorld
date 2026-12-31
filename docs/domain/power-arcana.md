@@ -1,0 +1,46 @@
+# O mundo mágico sorteado (`Arcana`, #1371)
+
+Quem marca o pacote «Varinha e vassoura» no criador do mundo recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
+pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
+
+## O que nunca falta
+Loja de varinhas, de livros, de vassouras, de roupas, de doces e de lanternas; taverna; banco com cofres; conselho; prisão; duas escolas-castelo; estação;
+plataforma escondida e o trem até a escola. Tudo mobiliado. Só a estação fica à vista de quem não tem magia.
+
+## O que muda com a semente
+Nomes (escolas, casas, ruas, loja, trem, plataforma, moeda), quantas casas a escola tem (2 a 5), a ordem das lojas, de que lado ficam a rua e a escola, e a
+forma de cada prédio. A mesma semente dá o mesmo mundo.
+
+## Como assenta (`Simulation/Packs/Arcana/`)
+- **Mapa plano** (`Annex`): o mapa cresce 80 células para leste. A rua fica do lado da vila e a escola na ponta do trilho, ao lado da água.
+- **Serra** (`Scatter`): cada lugar procura o chão plano mais perto, do maior para o menor, a 18 células ou mais da vila. O trilho some em túnel no morro.
+- O resultado é cenário comum: `Study`, `Society`, lugares, prédios, plantas e móveis. Vale a mesma conferência de tudo que se escreve à mão.
+- O limite da cidade vai até esses prédios (`CityOccupancy.AbsorbAll`): fora dele o prédio não entra em cena nem para quem está na porta. Por isso, neste mundo a vila
+  não se divide em outra.
+
+## Móveis
+26 modelos `arcana-*` no catálogo: mesa comprida, cátedra, atril, lousa, caldeirão, estante de livros e de frascos, globo, cama de cortina, lareira verde,
+caixas de varinha, suporte de vassouras, balança, porta de cofre, barril, gaiola, catre, marco de guarda e outros. Cada um tem uso de verdade (comer, dormir,
+ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até um teto: dali em diante, só na aula.
+
+## Trem
+`Society.Line` diz de onde, aonde, o ciclo e o tempo de viagem. A hora vem só do relógio do mundo (`StudyTrains`): meio ciclo ida, meio volta. Quem está na
+beirada quando ele parte vai junto; quem se afasta perde o trem e fica com o dinheiro. Os alunos vão à plataforma na hora da aula e aprendem na escola.
+
+## Desenho (`client/godot/Scenes/render/`)
+O motor manda planta, porta, janela e colisão; o cliente veste. `GET /extraordinary/presentation` traz `places` (tipo, casca, placa, onde a água cai) e `rails`.
+
+| Arquivo | O que faz |
+|---|---|
+| `arcane_look.gd` | Troca o telhado comum pela casca, de perto e de longe, fora da linha principal; guarda por forma |
+| `arcane_halls.gd` | A casca de cada tipo na medida da planta: castelo, loja, banco, taverna, conselho, prisão, estação |
+| `arcane_furniture.gd` | Os móveis, em metros, uma malha por tamanho e cor |
+| `arcane_water.gd` | A cascata: três folhas de água que correm, espuma e névoa |
+| `arcane_rails.gd` | Trilho, plataformas, máquina e vagões, na hora do motor |
+| `arcane_forms.gd`, `_castle`, `_places`, `_wilds` | As formas e os cenários grandes que serviram para aprovar o estilo |
+
+Fotos: `Scenes/dev/arcane_town_shots.gd` (o que o jogo usa) e `Scenes/dev/arcane_shots.gd` (os cenários de estilo).
+
+## Limites
+- As lojas do jogo têm um tipo de telhado por casca; a floresta e o campo de jogo do estudo de estilo ainda não têm lugar próprio no mapa.
+- O trem não tem interior: quem viaja fica com o corpo no trilho, sem cabine.

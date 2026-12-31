@@ -2,6 +2,7 @@
 
 Um povo que tem um dom, e que aprende o que fazer com ele. O bloco é opcional: sem ele, o mundo é idêntico ao de antes.
 Exemplo pronto: `scenarios/packs/varinha-e-vassoura/pack.json`, usado pelo período `ladeira-das-andorinhas`.
+O mundo mágico inteiro, com rua, escola e trem, sorteado pela semente: [power-arcana.md](power-arcana.md).
 Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece peça, lugar, aula e receita. Decisão: [ADR-0094](../adr/ADR-0094-poder-que-se-estuda.md).
 
 ## O bloco
@@ -49,7 +50,8 @@ De dentro do bairro escondido ninguém de fora vê nada.
 
 ## Onde mora
 `Simulation/Extraordinary/Study/` (regras), `Core/WorldState.PowerStudy.cs` (estado, no save), `Culture/PowerStudyLoader.cs` (leitura).
-Fatos na história: `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `PowerSecretErased`, `PotionBrewed`, `PotionDrunk`.
+Fatos na história (15): `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `PowerSecretErased`, `PotionBrewed`, `PotionDrunk`; e, com `Society`,
+`PowerSchoolEntered`, `PowerExamHeld`, `PowerCupWon`, `PowerMatchPlayed`, `PowerTrialHeld`, `PowerCircleJoined`, `PowerCurseCaught`, `PowerSchoolFounded`, `PowerSchoolFell`.
 
 ## Limites
 - O bairro escondido não sai do servidor na cena (mapa, cidade, interior) nem na ficha de `/entities` para o corpo que não pode saber dele: nem
@@ -64,8 +66,3 @@ Nada é missão escrita: o mundo pronto (`ladeira-das-andorinhas`) só diz quem 
 - As metas (`StudyGoals`, na lista de [player-goals.md](player-goals.md)) dizem o próximo passo: ir à loja e comprar (pelo menor paga quem na casa pode; quem
   paga por si troca o dinheiro antes), chegar à próxima aula, experimentar o primeiro feitiço.
 - `Presentation.Lives` do período traz quatro vidas para o Modo carreira: a caloura, a quase formada, o do mal da lua e o do círculo proibido.
-
-## O desenho dos lugares
-A receita sorteia tudo pela semente: a mesma dá o mesmo desenho, outra dá outro. `arcane_castle.gd` (`castle_school`: monte, muralhas, nave, torre-mestra com um
-de quatro sinais, aqueduto, cascata, cais), `arcane_places.gd` (`street`, `village`, `prison`) e `arcane_wilds.gd` (`council`, `forest`, `pitch`), em
-`client/godot/Scenes/render/`. Fotos: `Scenes/dev/arcane_shots.gd`. O jogo ainda não a usa: espera a aprovação do estilo.

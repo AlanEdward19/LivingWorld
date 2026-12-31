@@ -73,6 +73,29 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.True((await client.GetFromJsonAsync<JsonElement>("/world/info")).GetProperty("veil").GetBoolean());
     }
 
+    /// <summary>O mundo nasce pausado e pode ser aberto assim: a rua já está coberta antes da primeira hora, e quem tem o dom já a acha, com a escola inteira em cena.</summary>
+    [Fact]
+    public async Task The_street_is_covered_before_the_first_hour_of_the_world()
+    {
+        var client = _factory.CreateAdminClient();
+        var started = await client.PostAsJsonAsync("/worlds/create?startRunning=false", new CreateWorldRequest(DefaultPeriodSeeder.DataPayloadFor("ladeira-das-andorinhas")!, "Ladeira nova", "ladeira-das-andorinhas"));
+        Assert.True(started.IsSuccessStatusCode, await started.Content.ReadAsStringAsync());
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var folk = world.Npcs.Single(n => n.GivenName == "Pedro");
+        var outsider = world.Npcs.First(n => ScopeVeil.PlacesFor(world, n.Id.Value).Count > 0);
+        string path = $"/visual/subscribe?scope=City&refId={world.ActiveCities().First().Id.Value}&mode=Spectator&playerNpcId=";
+        var hidden = world.Workplaces.Where(w => ScopeVeil.Covers(ScopeVeil.PlacesFor(world, outsider.Id.Value), w.Location)).Select(w => w.Building!.Value.Value).ToHashSet();
+        Assert.True(hidden.Count >= 10, $"{hidden.Count} lugares escondidos");
+
+        Assert.Subset(await Buildings(folk.Id.Value), hidden);
+        Assert.Empty(hidden.Intersect(await Buildings(outsider.Id.Value)));
+        await client.PostAsync("/simulation/pause", null);
+        await Step(client); // os outros testes da classe partem da primeira hora
+
+        async Task<HashSet<long>> Buildings(long viewer) =>
+            [.. JsonDocument.Parse(await client.GetStringAsync(path + viewer)).RootElement.GetProperty("payload").GetProperty("livingState").GetProperty("buildings").EnumerateArray().Select(b => b.GetProperty("id").GetProperty("value").GetInt64())];
+    }
+
     [Fact]
     public async Task The_replay_and_the_inside_of_a_hidden_building_are_refused()
     {

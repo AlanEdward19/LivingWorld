@@ -86,7 +86,14 @@ func test_the_train_is_where_the_clock_says() -> void:
 	eq(Rails.where(line, 171000.0 + 180000.0 * 5), Vector2(0.5, -1), "a volta")
 	eq(Rails.lines({"presentation": {"rails": [line]}}).size(), 1, "a linha do mundo")
 	var rails := Rails.new()
+	var ground := [NAN]
+	rails.ground_at = func(_at: Vector3) -> float: return ground[0]
 	rails.setup(line)
+	eq([rails.built, rails.get_child_count()], [false, 0], "o terreno ainda não chegou: nada se monta")
+	ground[0] = 0.0
+	rails.school_here = func() -> bool: return true
+	rails._process(1.0)
+	check(rails.built and rails.visible, "o chão chegou: a linha aparece")
 	rails.move(81000.0)
 	check(absf(rails.train.position.x - 38.5) < 0.01, "o trem no meio: %s" % rails.train.position)
 	for piece: Node in rails.get_children():

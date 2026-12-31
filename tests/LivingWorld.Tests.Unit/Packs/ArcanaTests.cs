@@ -33,6 +33,7 @@ public class ArcanaTests
             var place = Assert.Single(world.Workplaces, w => w.LocationType.Id == type);
             var building = world.FindBuilding(place.Building!.Value)!;
             Assert.True(building.Shape is not null, $"{period}: {type} sem planta");
+            Assert.True(LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, world.FindCity(building.City)!, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, building.City)).Bounds.Contains(building.Position!.Value), $"{period}: {type} fora do limite da cidade, ninguém o veria");
             var pieces = HomeFurniture.Of(building, world.ObjectCatalog!).Where(p => p.Id.StartsWith("arcana-", StringComparison.Ordinal)).ToList();
             Assert.True(pieces.Count >= 3 && pieces.Count(p => p.Spot is null) * 10 <= pieces.Count, $"{period}: {type} ({building.Shape!.Value.Width}×{building.Shape.Value.Depth}×{building.Shape.Value.Floors} em {building.Position}) tem {pieces.Count} móveis, sem lugar {string.Join(' ', pieces.Where(p => p.Spot is null).Select(p => p.Id))}");
             Assert.Contains(pieces, p => p.Spot is not null && world.ObjectCatalog!.Find(p.Id)!.Uses!.Any(u => u.Effects.Count > 0 || u.Toggle is not null || u.DurationMin > 1));

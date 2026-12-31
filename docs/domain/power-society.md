@@ -15,6 +15,7 @@ dado: o motor não conhece nome nenhum. Exemplo: `scenarios/packs/varinha-e-vass
 | `Circle` | Quantos cabem, chance de entrar, de agir e de atacar escola (`RaidPm`) | Adulto ambicioso e frio é chamado, aprende o proibido e ataca adulto que odeia. Não caça criança; numa briga, revida como puder |
 | `Curses[]` | Poder com a forma, lua, mordida, remédio | Na lua cheia o corpo muda, foge ao controle e morde; a mordida pode passar o mal; a poção segura |
 | `Coin` | Peças, câmbio, quem troca, taxa | Loja do povo cobra na moeda dele. A moeda comum fica no cofre de quem trocou: nada se cria nem se perde |
+| `Line` | De onde sai o trem, aonde chega, de quantos em quantos minutos, quanto leva | Leva os alunos e quem estiver na plataforma na hora |
 | `Passages` | Preço do pó e onde se sai | De uma lareira a outra, na hora |
 | `Wands` | Madeiras (cada uma com um traço), miolos | A peça escolhe o dono: a que combina erra menos. Perde a confiança num duelo e pode partir |
 | `Paper` | Nome, intervalo, quantas notícias guarda | Provas, jogos, julgamentos e fugas viram notícia na roda «Sua vida» |
@@ -57,4 +58,5 @@ O que cada um vê: `StudyVeil` (regra) e `Api/Visual/Scope/ScopeVeil.cs` (corte 
 ## Limites
 - Só vai a jogo quem não está com fome, sono ou no meio de um cuidado do corpo: há semana sem partida.
 - A transformação da lua usa a forma do dado; não há corpo de lobo modelado.
-- A animação da passagem pela lareira é a chegada comum. O bloco se escreve no arquivo do pacote: ainda não há tela para ele.
+- A animação da passagem pela lareira é a chegada comum. Quem não quer escrever o bloco marca o pacote no criador e recebe um
+  mundo sorteado ([power-arcana.md](power-arcana.md)); mudar nomes e regras ainda é no arquivo do pacote.
