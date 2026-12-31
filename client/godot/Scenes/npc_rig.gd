@@ -342,7 +342,10 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 
 ## O recipiente vai com o tronco e a mão quando o rig está ligado; sem ele, pende do braço.
 func _attach_props(a, to_hands: bool) -> void:
-	if a._held != null and not a.load_shape.is_empty(): # #47: a peça nas costas ou puxada não vai na mão
+	if a._load != null: # #1273: a carga à frente do corpo; o recipiente vai nele
+		if not to_hands:
+			a._load.transform = Transform3D(a._load.get_meta("turn"), a.LOAD_AT)
+	elif a._held != null and not a.load_shape.is_empty(): # #47: a peça nas costas ou puxada não vai na mão
 		_move(a._held, a._body if to_hands else a._arms[0], Vector3.ZERO if to_hands else Vector3(0, -0.4, 0.06) + a._held.get_meta("grip", Vector3.ZERO))
 
 

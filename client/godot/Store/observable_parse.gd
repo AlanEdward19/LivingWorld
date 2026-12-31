@@ -83,6 +83,8 @@ static func observable(raw: Variant) -> Dictionary:
 	for load in raw.get("carried", []) if raw.get("carried") is Array else []:
 		carried.append({"resource_id": _i(load, "resourceId", -1), "quantity": _i(load, "quantity", 0),
 			"name": _s(load, "resourceName", "") if load.get("resourceName") != null else ""})
+		if load.get("inHands") == true: # #1273: o que vai nas mãos; sem o campo (motor antigo), tudo vai nas costas
+			carried[-1]["in_hands"] = true
 	var pregnancy = raw.get("pregnancy")
 	var illness = raw.get("illness")
 	var held = raw.get("held")

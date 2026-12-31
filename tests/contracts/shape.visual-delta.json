@@ -526,6 +526,7 @@
           },
           "carried": [
             {
+              "inHands?": "boolean",
               "quantity": "number",
               "resourceId": "number",
               "resourceName?": "string"
