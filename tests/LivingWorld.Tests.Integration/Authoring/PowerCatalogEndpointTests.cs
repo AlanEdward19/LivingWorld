@@ -108,7 +108,7 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
         Assert.Null((await Body(await client.GetAsync("/players/aprendiz/goals")))["power"]);
         var me = world.Npcs.Last(n => n.IsAlive && n.ControllerId is not null).Id;
         await Body(await Command(client, me, "grant", new { powerId = Flight, origin = "acidente" }));
-        var power = (await Body(await client.GetAsync("/players/aprendiz/goals")))["power"]!;
+        var power = (await Body(await client.GetAsync("/players/aprendiz/goals")))["power"]!["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!;
         Assert.Equal(("Descobriu", "Controla"), ((string)power["name"]!, (string)power["next"]!["name"]!));
     }
 

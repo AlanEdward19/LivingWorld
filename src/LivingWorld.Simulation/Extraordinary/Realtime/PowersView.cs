@@ -78,8 +78,7 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
-    bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerMasteryView? Domain = null)
+    bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -99,7 +98,7 @@ public sealed record PowersView(
             {
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
-                return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
+                return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
                     power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power));
@@ -116,7 +115,6 @@ public sealed record PowersView(
             npc.Harms?.Select(h => new BodyHarmView(h.Kind, Math.Round(h.LostMilli / 1000.0, 1), h.HealMilli > 0)).ToList(),
             PowerSun.View(world, npc, carrier),
             energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
-            PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null,
-            PowerMasteryView.Of(world, npc, carrier));
+            PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null);
     }
 }

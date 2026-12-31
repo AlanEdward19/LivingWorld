@@ -91,7 +91,7 @@ public static class ExtraordinaryInvocationEngine
         bool bled = toll.Body?.Health < health;
         if (plan.Resolution is ResolutionResult.Failure or ResolutionResult.CriticalFailure)
         {
-            ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
+            if (!plan.Slipped) ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId); // #1444: escapar assusta, não fere
             if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
             if (plan.Slipped) PowerMastery.Slipped(world, ctx, invocation.CarrierId, invocation.PowerId, attemptId);
             return Fail(ctx, prefix, plan.Slipped ? PowerMastery.SlipReason : $"resolution:{plan.Resolution}", attemptId);
@@ -110,7 +110,7 @@ public static class ExtraordinaryInvocationEngine
             && PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
                 PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell),
                 paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0), real))
-            PowerMastery.Lived(world, ctx, invocation.CarrierId, real ? PowerMarks.Real : PowerMarks.Train, attemptId);
+            PowerMastery.Lived(world, ctx, invocation.CarrierId, invocation.PowerId, real ? PowerMarks.Real : PowerMarks.Train, attemptId);
         if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
             && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
@@ -181,7 +181,7 @@ public static class ExtraordinaryInvocationEngine
         var resolution = ResolveDeclaredOutcome(
             world, descriptor, invocation, carrier, primaryTarget, ctx);
         if (!resolution.IsSuccess) return Result<InvocationPlan>.Fail(resolution.Error!);
-        bool slipped = invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerMastery.Slips(world, ctx, carrierState, descriptor, invocation.InvocationId); // #1444
+        bool slipped = invocation.Origin == ExtraordinaryInvocationOrigin.Authored && costs.Value.Missing == 0 && PowerMastery.Slips(world, ctx, carrierState, descriptor, invocation.InvocationId); // #1444: nunca quando a saúde já paga o que falta
         return Result<InvocationPlan>.Ok(new InvocationPlan(
             costs.Value.Paid, effects.Value!, failureModes.Value!, slipped ? ResolutionResult.Failure : resolution.Value, costs.Value.Missing, slipped));
     }
@@ -426,7 +426,7 @@ public static class ExtraordinaryInvocationEngine
                 return Result<List<(string, string, int)>>.Fail(scaled.Error!);
             var cost = scaled.Value;
             if (strain > 0 && PowerToll.Raised(power!.Toll!, strain, cost.Amount) is var raised && raised != cost.Amount) cost = ($"{cost.Key}:{raised}", cost.Key, raised);
-            if (cost.Key == EnergyCostMechanic.Key && PowerMastery.Cost(ctx.World, ctx.World.CarrierOf(ctx.Carrier.Id), cost.Amount) is var eased && eased != cost.Amount) cost = ($"{cost.Key}:{eased}", cost.Key, eased); // #1444
+            if (cost.Key == EnergyCostMechanic.Key && PowerMastery.Cost(ctx.World, ctx.World.CarrierOf(ctx.Carrier.Id), ctx.Invocation.PowerId, cost.Amount) is var eased && eased != cost.Amount) cost = ($"{cost.Key}:{eased}", cost.Key, eased); // #1444
             parsedCosts.Add(cost);
         }
         return Result<List<(string, string, int)>>.Ok(parsedCosts);

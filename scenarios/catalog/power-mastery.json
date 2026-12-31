@@ -7,7 +7,7 @@
       { "Id": "mestre", "Name": "Mestre", "Text": "O poder já é parte do corpo, e dá para ensinar quase qualquer um que o tenha.", "From": 80, "Marks": 3, "CostPercent": 70, "CooldownPercent": 70 }
     ],
     "Marks": [
-      { "Id": "train", "Name": "Treinar por vontade", "How": "Use o poder com calma, gastando a reserva, ou carregue a energia parado.", "Times": 10 },
+      { "Id": "train", "Name": "Treinar por vontade", "How": "Use o poder com calma, gastando a reserva.", "Times": 10 },
       { "Id": "real", "Name": "Usar quando valeu", "How": "Use o poder para se defender ou para acudir alguém ferido.", "Times": 3 },
       { "Id": "lesson", "Name": "Aprender com quem sabe", "How": "Peça a quem tem o mesmo tipo de poder, sabe mais e gosta de você.", "Times": 1 },
       { "Id": "scare", "Name": "Perder o controle e seguir", "How": "Acontece sozinho no começo: o poder escapa, assusta e ensina.", "Times": 1 }

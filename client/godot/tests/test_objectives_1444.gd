@@ -11,7 +11,7 @@ const PersonWindow := preload("res://Scenes/person_window.gd")
 const HUNGER := {"kind": "need.hunger", "reason": "Você está com fome", "urgency": 85, "step": null}
 const WORK := {"kind": "work.report", "reason": "O trabalho espera", "urgency": 40,
 	"step": {"command": "go", "kind": "", "targetId": 0, "verb": "", "label": "Oficina", "x": 9, "y": 5, "distance": 6, "here": false, "resourceId": -1}}
-const POWER := {"level": "descobriu", "name": "Descobriu", "text": "O poder é novo no corpo.", "points": 4.0, "fraction": 0.4, "knew": false, "slipPercent": 18.0,
+const POWER := {"id": "faisca", "power": "Faísca", "level": "descobriu", "name": "Descobriu", "text": "O poder é novo no corpo.", "points": 4.0, "fraction": 0.4, "knew": false, "slipPercent": 18.0,
 	"gains": [], "next": {"id": "controla", "name": "Controla", "pointsLeft": 6.0, "marksLeft": 1, "gains": ["A reserva cresce até 120 de energia"]},
 	"marks": [{"id": "train", "name": "Treinar por vontade", "how": "Use o poder com calma.", "count": 4, "times": 10, "done": false},
 		{"id": "scare", "name": "Perder o controle e seguir", "how": "Acontece sozinho.", "count": 1, "times": 1, "done": true}],
@@ -22,7 +22,7 @@ const POWER := {"level": "descobriu", "name": "Descobriu", "text": "O poder é n
 func _body(with_power := true) -> Dictionary:
 	var body := {"npcId": 7, "urgencyLine": 70, "goals": [HUNGER, WORK], "skills": []}
 	if with_power:
-		body["power"] = POWER
+		body["power"] = {"powers": [POWER], "body": ["Reserva cheia: 104 de energia."], "alone": []}
 	return body
 
 
@@ -40,9 +40,42 @@ func test_my_story_says_the_level_what_is_missing_and_how_to_train() -> void:
 	var frame := _frame()
 	frame.set_goals(_body())
 	var text := _text(frame.goals.box)
-	for line in ["Meu poder", "Descobriu", "Agora ele escapa em cerca de 18% das vezes.", "Para chegar a Controla, faltam 6 pontos e 1 marco",
+	for line in ["Faísca Descobriu", "Seu corpo Reserva cheia: 104 de energia.", "Agora ele escapa em cerca de 18% das vezes.", "Para chegar a Controla, faltam 6 pontos e 1 marco",
 			"Treinar por vontade", "Perder o controle e seguir Feito", "Faça isto agora Usar Faísca +0,5 por uso (gasta 20 de energia)", "Marcos: viva mais um destes", "Controla vai trazer"]:
 		check(line in text, "%s em:\n%s" % [line, text])
+	frame.queue_free()
+
+
+func _two() -> Dictionary:
+	var body := _body()
+	var flight := POWER.duplicate(true)
+	flight.merge({"id": "voo", "power": "Voo", "level": "domina", "name": "Domina", "at": 2, "slipPercent": 0.0}, true)
+	body.power = {"powers": [POWER, flight], "body": [], "alone": ["Pele de pedra"]}
+	return body
+
+
+func test_each_power_has_its_own_level_and_the_player_opens_the_one_he_wants() -> void:
+	var frame := _frame()
+	frame.set_goals(_two())
+	var text := _text(frame.goals.box)
+	for line in ["Meus poderes", "Faísca Descobriu", "Voo Domina", "escapa em cerca de 18%", "Age sozinho, sem treino: Pele de pedra"]:
+		check(line in text, "%s em:\n%s" % [line, text])
+	frame.goals.box.find_child("pin_open_power_1", true, false).pressed.emit()
+	check(not "escapa" in _text(frame.goals.box), "aberto o voo, que ele já domina")
+	frame.goals.box.find_child("pin_power_next_voo", true, false).pressed.emit()
+	check(frame.goal_label.text.begins_with("Voo: Domina → "), frame.goal_label.text)
+	frame.queue_free()
+
+
+func test_a_single_power_has_nothing_to_choose_and_only_passive_ones_have_no_level() -> void:
+	var frame := _frame()
+	frame.set_goals(_body())
+	check(frame.goals.box.find_child("pin_open_power_0", true, false) == null and not "Meus poderes" in _text(frame.goals.box), "um só: sem lista")
+	var passive := _body()
+	passive.power = {"powers": [], "body": [], "alone": ["Asa", "Pele de pedra"]}
+	frame.set_goals(passive)
+	var text := _text(frame.goals.box)
+	check("Agem sozinhos, sem treino: Asa, Pele de pedra" in text and not "Faça isto agora" in text, text)
 	frame.queue_free()
 
 
@@ -83,9 +116,9 @@ func test_a_pinned_goal_takes_the_line_and_letting_go_gives_back_the_most_urgent
 	eq(frame.goal_label.text, "Você está com fome", "sem escolha, a mais urgente")
 	frame.goals.life.find_child("pin_work_report", true, false).pressed.emit()
 	eq(frame.goal_label.text, "O trabalho espera → Oficina · a 9 m", "a escolhida")
-	frame.goals.box.find_child("pin_power_next", true, false).pressed.emit()
-	eq(frame.goal_label.text, "Poder: Descobriu → Controla, faltam 6 pontos e 1 marco", "o poder também")
-	frame.goals.box.find_child("pin_power_next", true, false).pressed.emit()
+	frame.goals.box.find_child("pin_power_next_faisca", true, false).pressed.emit()
+	eq(frame.goal_label.text, "Faísca: Descobriu → Controla, faltam 6 pontos e 1 marco", "o poder também")
+	frame.goals.box.find_child("pin_power_next_faisca", true, false).pressed.emit()
 	eq(frame.goal_label.text, "Você está com fome", "largar é de graça")
 	frame.queue_free()
 
@@ -125,8 +158,8 @@ func test_the_buttons_take_the_focus_of_keyboard_and_pad_and_keep_it_when_new_nu
 	eq(button.focus_mode, Control.FOCUS_ALL, "teclado e controle chegam nele")
 	button.grab_focus()
 	var later := _body()
-	later.power = POWER.duplicate(true)
-	later.power.points = 5.0
+	later.power = later.power.duplicate(true)
+	later.power.powers[0].points = 5.0
 	frame.set_goals(later)
 	var now: Control = tree.root.gui_get_focus_owner()
 	eq(String(now.name) if now != null else "", "pin_work_report", "o foco não se perde a cada leitura")

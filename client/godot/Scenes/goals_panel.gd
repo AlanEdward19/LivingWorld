@@ -17,8 +17,9 @@ signal pin_changed ## #1444: o jogador escolheu ou largou o objetivo da linha da
 
 var box: VBoxContainer
 var life: VBoxContainer ## #1444: o que a aba Vida mostra no alto (a janela da pessoa a adota)
-var power: Dictionary = {} ## #1444: o domínio do poder (`power` da resposta de metas)
-var pinned := "" ## #1444: o objetivo escolhido (o `kind` da meta ou `PowerCard.PIN`); vazio = o mais urgente
+var power: Dictionary = {} ## #1444: os poderes, cada um com o seu nível (`power` da resposta de metas)
+var open_power := "" ## #1444: o poder aberto na tela; vazio = o primeiro que ainda sobe
+var pinned := "" ## #1444: o objetivo escolhido (o `kind` da meta ou `PowerCard.PIN` com o id do poder); vazio = o mais urgente
 var diary_open := false
 var _shown := 0 ## o que está desenhado agora: a resposta igual não redesenha, e o botão em foco fica
 var goals: Array = []
@@ -100,11 +101,16 @@ static func shown_goal(body: Dictionary, pin: String) -> Dictionary:
 	for goal in list:
 		if pin != "" and String(goal.get("kind", "")) == pin:
 			return goal
-	return {} if list.is_empty() or pin == PowerCard.PIN and pinned_power(body, pin) != "" else list[0]
+	return {} if list.is_empty() or pinned_power(body, pin) != "" else list[0]
 
 
 static func pinned_power(body: Dictionary, pin: String) -> String:
-	return PowerCard.top_line(body.power) if pin == PowerCard.PIN and body.get("power") is Dictionary else ""
+	if not pin.begins_with(PowerCard.PIN) or not body.get("power") is Dictionary:
+		return ""
+	for one: Dictionary in body.power.get("powers", []):
+		if PowerCard.PIN + String(one.get("id", "")) == pin:
+			return PowerCard.top_line(one)
+	return ""
 
 
 ## A linha da tela com o que o jogador fixou.
@@ -198,7 +204,7 @@ func _pin(kind: String) -> void:
 func _pin_button(parent: Control, kind: String, what: String) -> void:
 	var on := pinned == kind
 	var button := Kit.button("Tirar da tela" if on else "Mostrar na tela", parent, _pin.bind(kind))
-	button.name = "pin_" + kind.replace(".", "_")
+	button.name = "pin_" + kind.replace(".", "_").replace(":", "_")
 	button.tooltip_text = what
 	button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -212,7 +218,7 @@ func _focused() -> String:
 
 
 func _rebuild() -> void:
-	var now := hash([goals, skills, entries, faith, mood, power, pinned, urgent_line, diary_open])
+	var now := hash([goals, skills, entries, faith, mood, power, pinned, urgent_line, diary_open, open_power])
 	if now == _shown:
 		return
 	_shown = now
@@ -233,7 +239,8 @@ func _rebuild() -> void:
 ## Quem sou: o poder, o que aprendi, em que creio e o que vivi.
 func _fill_story() -> void:
 	if not power.is_empty():
-		PowerCard.build(box, power, func(where: Control) -> void: _pin_button(where, PowerCard.PIN, "O próximo nível do seu poder na linha sob o relógio"))
+		var id := String(PowerCard.open_power(power, open_power).get("id", ""))
+		PowerCard.build_story(box, power, open_power, _open_power, func(where: Control) -> void: _pin_button(where, PowerCard.PIN + id, "O próximo nível deste poder na linha sob o relógio"))
 	if not faith.is_empty(): # #305
 		Cards.text(Cards.card(box), FaithText.line(faith), 15, Color("d8c7ff"))
 	if not skills.is_empty():
@@ -264,6 +271,12 @@ func _fill_story() -> void:
 		more.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		more.add_theme_font_size_override("font_size", 13)
 		more.custom_minimum_size.y = 30
+
+
+func _open_power(id: String) -> void:
+	open_power = id
+	_shown = 0 # clicar no que já está aberto também redesenha: o botão não fica solto
+	_rebuild()
 
 
 func _toggle_diary() -> void:

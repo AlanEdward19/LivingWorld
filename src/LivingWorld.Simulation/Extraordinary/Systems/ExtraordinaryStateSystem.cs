@@ -169,7 +169,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var powerIds = (existing?.PowerIds ?? []).Append(powerId)
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var resolved = Endowed(world, npc, powerIds);
-        if (!settled && existing is not { PowerIds.Count: > 0 }) resolved = PowerMastery.Discovered(world, resolved); // #1444: o primeiro poder ainda não obedece
+        if (!settled) resolved = PowerMastery.Discovered(world, resolved, powerId); // #1444: o poder novo ainda não obedece
         if (gift) resolved = resolved with { Gifts = [.. resolved.Gifts ?? [], powerId] };
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);

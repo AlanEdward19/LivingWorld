@@ -38,7 +38,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
             PowerConduct.Rest(world, ctx, npc);
-            if (state.Runtime?.Path is not null) PowerLessons.Hourly(world, ctx, npc); // #1444
+            if (state.Runtime?.Paths is not null) PowerLessons.Hourly(world, ctx, npc); // #1444
         }
     }
 
