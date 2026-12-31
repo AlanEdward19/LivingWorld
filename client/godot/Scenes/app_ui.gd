@@ -111,6 +111,8 @@ static func cover(app) -> void:
 
 
 static func _loading(app, theme: Theme) -> void:
+	if app.loading != null and is_instance_valid(app.loading): # #1446: abrir o mundo de novo troca a tela de entrada; a de antes ficava por cima e levava o clique
+		app.loading.get_parent().get_parent().queue_free()
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingLayer"
 	layer.layer = 6
