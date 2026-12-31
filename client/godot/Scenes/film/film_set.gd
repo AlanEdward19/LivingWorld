@@ -7,6 +7,7 @@ const Poses := preload("res://Scenes/people/person_poses.gd")
 const FromNpc := preload("res://Scenes/people/person_from_npc.gd")
 const MATTER := preload("res://shaders/film/matter.gdshader")
 const HEAVEN := preload("res://shaders/film/heaven.gdshader")
+const Country := preload("res://Scenes/render/country_front.gd")
 const Book := preload("res://Scenes/film/film_book.gd")
 
 var shot: Dictionary
@@ -97,7 +98,7 @@ func _piece(data: Dictionary) -> void:
 	material.set_shader_parameter("skin", Book.SKINS.find(data.skin))
 	for key: Array in [["tone", "color"], ["second", "second"], ["glow", "glow"], ["alpha", "alpha"], ["crack", "crack"], ["grain", "grain"]]:
 		material.set_shader_parameter(key[0], data[key[1]])
-	var mesh := _mesh(data.shape)
+	var mesh: Mesh = Country.mesh_of(data.model) if data.shape == "model" else _mesh(data.shape)
 	var spots: Array = []
 	var node: GeometryInstance3D
 	if data.copies.is_empty():
@@ -125,8 +126,13 @@ func _piece(data: Dictionary) -> void:
 		many.multimesh.instance_count = spots.size()
 		many.custom_aabb = AABB(Vector3.ONE * -2000.0, Vector3.ONE * 4000.0)
 		node = many
-	node.material_override = material
-	if data.glow > 0.0 or data.skin == "cloud" or data.alpha < 1.0:
+	if data.shape != "model": # a peça pronta traz as próprias cores; `glow` acende as janelas
+		node.material_override = material
+	else:
+		for i in mesh.get_surface_count():
+			if mesh.surface_get_material(i) is StandardMaterial3D:
+				(mesh.surface_get_material(i) as StandardMaterial3D).emission_energy_multiplier = data.glow
+	if data.shape != "model" and data.glow > 0.0 or data.skin == "cloud" or data.alpha < 1.0:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 	_pieces.append({"data": data, "node": node, "material": material, "spots": spots})

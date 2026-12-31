@@ -4,6 +4,7 @@ extends Node3D
 ## célula; o mobiliário são poucas `MultiMesh`. Filho do `ground_renderer.gd`, que diz a loja e onde há prédio.
 
 const Grid := preload("res://Scenes/grid.gd")
+const Country := preload("res://Scenes/render/country_front.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const PAINT := preload("res://shaders/world/avenue.gdshader")
@@ -195,7 +196,7 @@ func _furnish(walls: Dictionary) -> void:
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
 	var corners := _corners()
 	for spot in corners:
-		if int(spot.street.wide) >= 4 and int(spot.cross) >= 4 and Scenery.cell_hash(spot.block, 71) < 0.45:
+		if int(spot.street.wide) >= 4 and int(spot.cross) >= 4 and Scenery.cell_hash(spot.block, 71) < (0.12 if Country.small else 0.45):
 			_signal(boxes, plates, spot)
 		else:
 			_stop(boxes, plates, spot)

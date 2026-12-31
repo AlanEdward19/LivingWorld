@@ -10,7 +10,8 @@ public static partial class PresentationLoader
     public const int MaxFilms = 8, MaxShots = 16, MaxPieces = 60, MaxPeople = 14, MaxShotEffects = 12, MaxCopies = 400;
     private const double Far = 2000;
 
-    public static readonly IReadOnlyList<string> FilmShapes = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome"];
+    public static readonly IReadOnlyList<string> FilmShapes = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome", "model"];
+    public static readonly IReadOnlyList<string> FilmModels = ["farmhouse", "barn", "silo", "windmill", "tractor", "pickup", "fence", "church", "water", "store", "cottage", "corn"];
     public static readonly IReadOnlyList<string> FilmSkins = ["plain", "metal", "planet", "rock", "windows", "cloud"];
     public static readonly IReadOnlyList<string> FilmPoses = ["stand", "walk", "run", "hold", "sit", "lie", "point"];
 
@@ -71,8 +72,9 @@ public static partial class PresentationLoader
 
     private static bool Piece(JsonObject o, string at)
     {
-        Only(o, at, "shape", "skin", "at", "to", "size", "grow", "rot", "turn", "color", "second", "glow", "alpha", "fadeTo", "crack", "crackTo", "grain", "from", "until", "copies");
+        Only(o, at, "shape", "model", "skin", "at", "to", "size", "grow", "rot", "turn", "color", "second", "glow", "alpha", "fadeTo", "crack", "crackTo", "grain", "from", "until", "copies");
         OneOf(o, "shape", at, FilmShapes, "box");
+        OneOf(o, "model", at, FilmModels, "farmhouse");
         OneOf(o, "skin", at, FilmSkins, "plain");
         Colors(o, at, "color", "second");
         Numbers(o, at, ("glow", 0, 8), ("alpha", 0, 1), ("fadeTo", 0, 1), ("crack", 0, 1), ("crackTo", 0, 1), ("grain", 0.05, 40), ("from", 0, 30), ("until", 0, 99));

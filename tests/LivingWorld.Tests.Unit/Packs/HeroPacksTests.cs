@@ -598,6 +598,7 @@ public class HeroPacksTests
         var scene = Runner(id, period);
         var (world, hero) = (scene.World, scene.Hero);
         scene.Reset(3, form);
+        foreach (var home in world.Buildings.Where(b => b.Household == hero.Household && b.Edit is not null)) home.Edit!.Car = null; // de carro com a família ele não corre: aqui a ida é com as pernas
         Assert.True(new PlayerService(scene.Sink).SetTickDelta(world, "admin", 2000).IsSuccess); // correndo, uma ida dura segundos
         Assert.True(world.FineTime);
         Sky(scene, -5, 0);

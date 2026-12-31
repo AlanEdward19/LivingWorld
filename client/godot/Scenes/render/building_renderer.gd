@@ -20,6 +20,7 @@ const Forms := preload("res://Scenes/render/house_forms.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Urban := preload("res://Scenes/render/urban_front.gd") ## #1369
+const Country := preload("res://Scenes/render/country_front.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const MATERIAL_WALL_STONE := 0
@@ -61,6 +62,7 @@ func _init() -> void:
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
 	Urban.roads = store.roads if store.kind == "City" else {}
+	Country.learn(store.buildings)
 	_pending.clear()
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
@@ -1002,7 +1004,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var rectangular: bool = cells.size() == span.x * span.y
 	var beside: Dictionary = _beside.get(int(info.id), {}) # #845: as células de vizinho em volta (vazio = casa isolada)
 	var form := Dress.body_of(state) # AD-188: corpo pela função; AD-189: a luz das janelas é o `lit` do motor
-	form.urban = Urban.look(info, String(form.name)) # #1369
+	Country.fit(info, form) # #1369: a cara de cidade grande (`urban`) ou de cidade pequena e campo (`country`)
 	if form.wall == null or not form.urban.is_empty() or form.style == "structure":
 		form.wall = Urban.wall_of(info, form)
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
@@ -1020,9 +1022,11 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		made.flush = PartyWalls.flush(made, min_cell, span, beside, info.get("walls", []).is_empty())
 		if home:
 			roof_color = Forms.toned(made.roof if form.roof == null else Color(form.roof), int(info.id), 1) # #218: a cor da técnica, se há
+	if not form.country.is_empty():
+		roof_color = form.country.tiles
 	for key in WALL_COLORS:
-		wall_materials[key] = _shared_flat(wall_color_of(form, key, "", int(info.id)), wall_kind(key, "", int(form.wall_craft)))
-		if home and not made.is_empty():
+		wall_materials[key] = _shared_flat(form.country.wall, form.country.matter) if not form.country.is_empty() else _shared_flat(wall_color_of(form, key, "", int(info.id)), wall_kind(key, "", int(form.wall_craft)))
+		if home and form.country.is_empty() and not made.is_empty():
 			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)), wall_kind(key, made.finish, int(form.wall_craft)))
 	var windows: Array = []
 	var door_at := Vector3.INF
@@ -1075,7 +1079,9 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 			var rect: Rect2 = panel.rect
 			solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 	else:
-		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, made, min_cell, home and form.urban.is_empty(), float(form.pane), form)
+		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, made, min_cell, home and form.urban.is_empty() and form.country.is_empty(), float(form.pane), form)
+		if not form.country.is_empty():
+			windows.append_array(Country.raise(root, form, min_cell, span, float(made.wall_top), edged.door_at, edged.door_out, window_material))
 		if edged.door_at != Vector3.INF:
 			door_at = edged.door_at
 			door_out = edged.door_out
@@ -1088,7 +1094,9 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	root.set_meta("windows", windows)
 	root.set_meta("lit", lit > 0)
 	var roof := _shared_flat(roof_color, roof_kind(made, Dress.roof_craft(state)))
-	if rectangular:
+	if rectangular and form.country.get("roof", "-") == "":
+		pass # #1369: o silo e a torre d'água trazem a própria tampa
+	elif rectangular:
 		_roof(root, made, min_cell, roof, wall_materials[_main_wall(info, cells)], legacy)
 		var share: float = root.get_meta("tower_top", 1.0) # #1369: a cobertura da torre com recuo é a do último trecho
 		if share < 1.0:
@@ -1246,6 +1254,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, Grid.floor_height() * 0.56, 0) + face.abs() * 0.04,
 				center + Vector3(0, Grid.floor_height() * 0.38, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
 			glass.name = "ShopWindow"
+			continue
+		if not form.get("country", {}).is_empty(): # #1369: as janelas são as de `country_front.gd`
 			continue
 		for level in range(maxi(free_level, 0), floors):
 			var pane := Grid.units(Grid.window_meters * pane_scale) # ADR-0052: janela e peitoril em metros do motor; #218: a técnica a aumenta

@@ -29,7 +29,7 @@ public static partial class PresentationLoader
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
@@ -42,13 +42,24 @@ public static partial class PresentationLoader
                 if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
                     throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
             var films = Films(block["films"], effects);
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) == 0 ? null
-                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films));
+            var fields = block["fields"] is null ? null : List(block["fields"], $"{Block}.fields", MaxFields, Field);
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) == 0 ? null
+                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null));
         }
         catch (Invalid e)
         {
             return Result<WorldPresentation?>.Fail(e.Message);
         }
+    }
+
+    public const int MaxFields = 400;
+    public static readonly IReadOnlyList<string> Crops = ["corn", "wheat", "soy", "sunflower", "hay"];
+
+    private static PresentationField Field(JsonObject o, string at)
+    {
+        Only(o, at, "crop", "x", "y", "width", "depth", "along", "soil");
+        return new PresentationField(OneOf(o, "crop", at, Crops, null), Whole(o, "x", at, 0, 100_000, 0), Whole(o, "y", at, 0, 100_000, 0), Whole(o, "width", at, 1, 400, 20),
+            Whole(o, "depth", at, 1, 400, 20), OneOf(o, "along", at, ["x", "y"], "x"), o["soil"] is null ? null : Whole(o, "soil", at, 0, 1000, 0));
     }
 
     private static PresentationEffect Effect(JsonObject o, string at)

@@ -3,11 +3,11 @@ using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Packs.Presentation;
 
-/// <summary>#106: <c>Presentation</c> num pacote: efeitos, formas, rastros e filmes. O nome e o texto do menu (<c>Name</c>, <c>Era</c>…) são do cenário.</summary>
+/// <summary>#106: <c>Presentation</c> num pacote: efeitos, formas, rastros, filmes e plantações. O nome e o texto do menu (<c>Name</c>, <c>Era</c>…) são do cenário.</summary>
 public sealed class PresentationPackBlock : IPackBlock
 {
-    // os quatro primeiros são do pacote; os outros, do cartão do cenário no menu
-    private static readonly string[] Known = ["effects", "forms", "runs", "films", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
+    // os cinco primeiros são do pacote; os outros, do cartão do cenário no menu
+    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
 
     public string Id => PresentationLoader.Block;
 

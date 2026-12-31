@@ -118,7 +118,7 @@ public class DrawnCityTests
         var streets = world.Map.Settlements.Single(s => s.Cell == big.Location).Streets;
         Assert.True(world.Buildings.Count(b => b.Position is { } at && bounds.Contains(at)) >= 200);
         Assert.True(StreetPavement.IsAsphalt(world, big));
-        Assert.False(StreetPavement.IsAsphalt(world, town));
+        Assert.True(StreetPavement.IsAsphalt(world, town)); // a cidade pequena também tem rua desenhada; a terra fica nas estradas dos sítios
 
         double minutes = (streets.Min(c => c.X) - town.Location.X) * 1.5 / 1.4 / 60;
         Assert.InRange(minutes, 25, 35);

@@ -7,7 +7,8 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -15,6 +16,11 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
+
+/// <summary>#1369: um talhão do campo (<c>Presentation.fields</c>), do canto <see cref="X"/>,<see cref="Y"/>, com as fileiras ao longo de <see cref="Along"/> (<c>x</c> ou <c>y</c>).
+/// <see cref="Soil"/>: só nasce planta na célula desse terreno; nulo = em qualquer chão livre. Só imagem: a comida vem das lavouras do motor.</summary>
+public sealed record PresentationField(string Crop, int X, int Y, int Width, int Depth, string Along,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Soil);
 
 /// <summary>#1361: a passagem de quem corre muito (<c>movement.trail:&lt;id&gt;</c> no poder). <see cref="Form"/> é a forma do rastro; <see cref="Discharge"/>, quanta descarga
 /// salta dele; <see cref="LastsS"/>, os segundos de mundo que ele fica no ar; <see cref="Steps"/>, as quatro velocidades (m/s) em que a corrida muda de degrau.</summary>

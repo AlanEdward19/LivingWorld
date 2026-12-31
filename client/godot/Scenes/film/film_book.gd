@@ -2,7 +2,8 @@ extends RefCounted
 ## #1369: os filmes do cenário (`Presentation.films`): só dado, sem nó. Lê com tolerância, como `presentation.gd`: campo de tipo errado vira o padrão e a linha vai para
 ## `errors`; o motor já recusa o que está fora da faixa (`PresentationLoader.Films.cs`). As faixas daqui são as dele.
 
-const SHAPES: Array[String] = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome"]
+const SHAPES: Array[String] = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome", "model"]
+const MODELS: Array[String] = ["farmhouse", "barn", "silo", "windmill", "tractor", "pickup", "fence", "church", "water", "store", "cottage", "corn"] ## as peças de `country_front.gd`: a fazenda do filme é a do jogo
 const SKINS: Array[String] = ["plain", "metal", "planet", "rock", "windows", "cloud"]
 const POSES: Array[String] = ["stand", "walk", "run", "hold", "sit", "lie", "point"]
 const SHOTS_MAX := 16
@@ -70,7 +71,7 @@ static func _piece(raw: Dictionary) -> Dictionary:
 	var size := vector(raw.get("size"), Vector3.ONE)
 	var rot := vector(raw.get("rot"), Vector3.ZERO)
 	var copies: Dictionary = _map(raw.get("copies"))
-	return {"shape": _one(raw, "shape", SHAPES), "skin": _one(raw, "skin", SKINS), "at": at, "to": vector(raw.get("to"), at), "size": size, "grow": vector(raw.get("grow"), size),
+	return {"shape": _one(raw, "shape", SHAPES), "model": _one(raw, "model", MODELS), "skin": _one(raw, "skin", SKINS), "at": at, "to": vector(raw.get("to"), at), "size": size, "grow": vector(raw.get("grow"), size),
 		"rot": rot, "turn": vector(raw.get("turn"), Vector3.ZERO), "color": color(raw.get("color"), Color("9aa0a6")), "second": color(raw.get("second"), Color("4a4f55")),
 		"glow": number(raw, "glow", 0.0, 0.0, 8.0), "alpha": number(raw, "alpha", 1.0, 0.0, 1.0), "fadeTo": number(raw, "fadeTo", number(raw, "alpha", 1.0, 0.0, 1.0), 0.0, 1.0),
 		"crack": number(raw, "crack", 0.0, 0.0, 1.0), "crackTo": number(raw, "crackTo", number(raw, "crack", 0.0, 0.0, 1.0), 0.0, 1.0),

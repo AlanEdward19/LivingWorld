@@ -45,7 +45,23 @@ public static class AuthoredHouseholdsLoader
             if (!members.Any(p => p.AgeYears >= 18)) return Fail($"{at}.Members: a família precisa de ao menos um adulto");
             var plan = Cities.DrawnPlanRules.Read(family["Plan"], $"{at}.Plan"); // #46
             if (!plan.IsSuccess) return Fail(plan.Error!);
-            families.Add(new AuthoredHousehold(settlement, members, plan.Value));
+            AuthoredHome? home = null;
+            if (family["Home"] is { } homeNode)
+            {
+                if (plan.Value is not null) return Fail($"{at}.Home: a casa desenhada (Plan) já escolhe o lote; use um dos dois");
+                if (homeNode is not JsonObject h || Whole(h, "X") is not { } x || Whole(h, "Y") is not { } y) return Fail($"{at}.Home: precisa de X e Y (células)");
+                int turn = h["Orientation"] is null ? 0 : Whole(h, "Orientation") ?? -1;
+                if (turn is not (0 or 90 or 180 or 270)) return Fail($"{at}.Home.Orientation: 0, 90, 180 ou 270");
+                Domain.Cities.Buildings.BuildingShape? shape = null;
+                if (h["Width"] is not null || h["Depth"] is not null || h["Floors"] is not null)
+                {
+                    shape = new(Whole(h, "Width") ?? 0, Whole(h, "Depth") ?? 0, h["Floors"] is null ? 1 : Whole(h, "Floors") ?? 0);
+                    if (!shape.Value.IsValid || shape.Value.Floors > Domain.Cities.Buildings.BuildingShape.MaxFloors)
+                        return Fail($"{at}.Home: Width e Depth de 3 a {Domain.Cities.Buildings.BuildingShape.MaxSide} e Floors de 1 a {Domain.Cities.Buildings.BuildingShape.MaxFloors}");
+                }
+                home = new AuthoredHome(new Domain.Geography.CellCoord(x, y), turn, shape);
+            }
+            families.Add(new AuthoredHousehold(settlement, members, plan.Value, home));
         }
         return Result<IReadOnlyList<AuthoredHousehold>>.Ok(families);
     }
@@ -165,6 +181,8 @@ public static class AuthoredHouseholdsLoader
         }
         return null;
     }
+
+    private static int? Whole(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue(out int n) ? n : null;
 
     private static Result<IReadOnlyList<AuthoredHousehold>> Fail(string error) => Result<IReadOnlyList<AuthoredHousehold>>.Fail(error);
 }

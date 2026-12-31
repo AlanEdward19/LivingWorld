@@ -7,6 +7,7 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const Country := preload("res://Scenes/render/country_front.gd") ## #1369
 const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Grid := preload("res://Scenes/grid.gd")
 
@@ -14,6 +15,7 @@ const SIDES: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1),
 
 const INSET := 0.002 ## a peça cortada para um fio antes da linha: por trás da face da parede, sem brigar com ela na tela
 const SLACK := 0.001
+const WHOLE := "whole_front" ## #1369: meta da fachada feita numa malha só (`country_kit.gd`): cortar a caixa dela encolheria a frente inteira
 const PANEL := 0.3 ## peça comprida que sobrou com menos que isto de fundo: o friso do painel geminado, todo dentro da parede
 
 var _owner: Dictionary = {} ## célula -> id do prédio
@@ -117,6 +119,11 @@ static func near(id: int, buildings: Dictionary) -> Dictionary:
 
 ## A forma (`house_forms.gd`) do prédio de planta retangular, com `form` = `Dress.body_of` do estado dele.
 static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dictionary:
+	if not form.has("country"):
+		Country.fit(info, form)
+	var country: Dictionary = form.country
+	if not country.is_empty(): # #1369: o telhado é o da peça da cidade pequena
+		return Forms.shape(country.roof if country.roof != "" else "flat", span, info.floors, Grid.floor_height(), float(country.pitch) * minf(span.x, span.y), Grid.units(1.0), int(info.id))
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma; o resto, a altura da função
 	var shape_name := "flat" if Tower.takes(info, form) else Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, info.floors, NpcLook.era)
 	if home and form.roof != null and shape_name == "thatched": # #218: quem refez o telhado com técnica largou a palha
@@ -296,7 +303,7 @@ static func trim(root: Node3D, beside: Dictionary) -> void:
 	var moved := false
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		var name := String(piece.name).trim_prefix("@")
-		if name.begins_with("Roof") and not name.begins_with("RoofBeam"):
+		if piece.has_meta(WHOLE) or name.begins_with("Roof") and not name.begins_with("RoofBeam"):
 			continue
 		moved = _trim_piece(piece, beside) or moved
 	if not moved:
