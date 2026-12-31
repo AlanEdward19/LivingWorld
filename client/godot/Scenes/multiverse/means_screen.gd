@@ -26,11 +26,14 @@ func _ready() -> void:
 	var box := Kit.screen(self, minf(1060.0, get_viewport_rect().size.x - 120.0))
 	Kit.title(String(means.name), 28, box, Kit.GOLD)
 	heading = Kit.title("", 16, box, Kit.SOFT)
-	if means.jump and means.cross:
+	var here: Dictionary = data.current()
+	# #1463: o meio que só volta no tempo também leva de volta para casa, e só para lá: quem diz se pode é o motor
+	places = places.filter(func(line): return not bool(line.isCurrent) and (means.cross or bool(line.isHome)))
+	if means.jump and (means.cross or not places.is_empty()):
 		var top := Kit.row(box)
 		top.alignment = BoxContainer.ALIGNMENT_CENTER
 		for i in 2:
-			tabs.append(Kit.button(["Voltar no tempo", "Ir a uma linha que conhece"][i], top, show_tab.bind(i)))
+			tabs.append(Kit.button(["Voltar no tempo", "Ir a uma linha que conhece" if means.cross else "Voltar para casa"][i], top, show_tab.bind(i)))
 	time_box = VBoxContainer.new()
 	box.add_child(time_box)
 	ruler = Ruler.new()
@@ -49,8 +52,6 @@ func _ready() -> void:
 	go_button = Kit.button("Segure para abrir a passagem (%s)" % ("A" if PlayPrefs.on_pad else "Enter"), buttons, func(): pass)
 	go_button.add_theme_color_override("font_color", Kit.GOLD)
 	go_button.button_down.connect(func(): hold(CrossingStage.pressing()))
-	var here: Dictionary = data.current()
-	places = places.filter(func(line): return not bool(line.isCurrent))
 	for line in places:
 		Kit.button(("Para casa: %s" if bool(line.isHome) else "%s") % String(line.name), place_box, _pick_place.bind(line))
 	heading.text = "Você está em %s. A história já vivida não muda: voltar abre uma linha nova, e esta espera por você." % String(here.get("name", "seu mundo"))
@@ -154,6 +155,8 @@ func _fill_instant() -> void:
 	Kit.text(String(place.name), instant_box, 21, Color.WHITE)
 	if bool(place.isHome):
 		Kit.text("A linha de onde %s saiu." % traveler, instant_box, 15)
+	if preview.get("diedIn") != null:
+		Kit.text(Words.other_self(traveler, String(preview.diedIn)), instant_box, 15, Kit.GOLD)
 	for memory in (place.memories as Array).slice(0, 3):
 		Kit.text("Há %s: %s" % [Words.span(int(memory.agoMs), calendar), String(memory.text)], instant_box, 15)
 

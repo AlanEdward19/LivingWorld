@@ -222,7 +222,7 @@ public sealed partial class MultiverseService
     /// <summary>Em cima da fenda, sem poder andar e sem outro meio de atravessar: a recusa diz por quê. Com um poder ou um objeto, valem as regras dele.</summary>
     private static bool HeldAtRift(MultiverseRegistry registry, WorldState world, Npc npc, Voyager voyager, Guid to) =>
         voyager is { ByOrder: false, Paid: false } && voyager.Request?.Rolled is null && !IncursionSystem.Walks(world, npc) && OnBreach(registry, world, npc, to)
-        && CrossingMeans.Of(world, npc, jump: false, voyager.PowerId) is null;
+        && CrossingMeans.Of(world, npc, jump: false, voyager.PowerId, CrossingMeans.IsHome(world, npc, registry.Find(to)?.Seed)) is null;
 
     public const string HeldAtRiftError = "Pela fenda só passa quem anda até ela. Quem está preso, seguro, caído ou de cama não chega lá.";
 

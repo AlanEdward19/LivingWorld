@@ -48,8 +48,9 @@ public sealed partial class MultiverseService
             if (npc is not null) known = [.. world.Relationships.Keys.Where(k => k.From == npc.Id).Select(k => k.To.Value)];
             Guid? home = npc is not null && world.Multiverse!.LinkOf(npc.Id) is { } link ? registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed)?.Id : null;
             view = new PreviewView(universeId ?? here, at, 0, 0, 0, [], 0, [], home == here ? null : home,
-                npc is null || (toMs is null && universeId is null) ? null : PassageOf(world, voyager!, npc, at),
-                toMs is null ? null : Full(registry, world.Multiverse!.Rules));
+                npc is null || (toMs is null && universeId is null) ? null : PassageOf(world, voyager!, npc, at, universeId is { } goal ? registry.Find(goal)!.Seed : null),
+                toMs is null ? null : Full(registry, world.Multiverse!.Rules),
+                npc is not null && home is { } house && universeId == house ? DiedIn(registry, house, world.Multiverse!.LinkOf(npc.Id)!) : null);
         }
         if (then is null) return view;
         var past = LineComparison.Between(then(), now!, oneLine: true);
@@ -64,6 +65,10 @@ public sealed partial class MultiverseService
         };
     }
 
+    /// <summary>A linha em que morreu quem saiu de <paramref name="home"/>, quando quem pergunta é o outro ele, de uma linha aberta antes dessa morte (#1463); nulo = ninguém morreu.</summary>
+    private static string? DiedIn(MultiverseRegistry registry, Guid home, TravelerLink link) =>
+        registry.Lost.LastOrDefault(l => l.Home == home && l.Person == link.Home && l.SplitAt != link.SplitAt) is { } lost ? registry.Find(lost.In)?.Name ?? LineNames.Modern(lost.InName) : null;
+
     private static List<PreviewPerson> People(IEnumerable<OnlyHere> people, HashSet<long> known) =>
         [.. people.Select(p => new PreviewPerson(p.Id.Value, p.Name, p.AgeYears, known.Contains(p.Id.Value))).OrderByDescending(p => p.Known).ThenBy(p => p.NpcId).Take(PreviewPeople)];
 
@@ -75,10 +80,10 @@ public sealed partial class MultiverseService
     }
 
     /// <summary>O meio que <see cref="CrossingMeans"/> escolheria, com a dificuldade e as chances de <see cref="CrossingRoll"/>.</summary>
-    private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs)
+    private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs, ulong? toSeed)
     {
         var rules = world.Multiverse!.Rules;
-        var means = CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId);
+        var means = CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId, CrossingMeans.IsHome(world, npc, toSeed));
         var power = means?.PowerId is { } id ? world.Extraordinary.Descriptors.FirstOrDefault(d => d.Id == id) : null;
         var passage = means?.PassageIn(world, npc);
         int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
