@@ -387,6 +387,12 @@
       },
       "CreateWorldRequest": {
         "properties": {
+          "lifeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -1825,6 +1831,12 @@
             },
             "type": "array"
           },
+          "masteryMax": {
+            "type": "string"
+          },
+          "mayArrive": {
+            "type": "boolean"
+          },
           "mayGive": {
             "type": "boolean"
           },
@@ -1860,12 +1872,20 @@
           "has",
           "types",
           "skipped",
-          "mastery"
+          "mastery",
+          "mayArrive",
+          "masteryMax"
         ],
         "type": "object"
       },
       "PowerCommandRequest": {
         "properties": {
+          "mastery": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "origin": {
             "type": [
               "null",
