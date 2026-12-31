@@ -38,6 +38,13 @@ func _key(code: int) -> InputEventKey:
 	return key
 
 
+func _tap(rig, code: int) -> void:
+	var key := _key(code)
+	rig._player_input(key)
+	key.pressed = false
+	rig._player_input(key)
+
+
 func test_graphics_options_apply_at_once_reach_the_sun_and_survive_a_restart() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
@@ -105,15 +112,18 @@ func test_remapping_a_key_swaps_on_conflict_refuses_reserved_keys_and_restores_t
 	screen.show_tab(screen.CONTROLS)
 	screen.listen("interact")
 	tree.root.push_input(_key(KEY_Q))
-	eq(screen.settings.bindings, {"interact": KEY_Q, "shoulder": KEY_E}, "Q era do ombro: as duas trocam, nenhuma fica sem tecla")
-	check("«Trocar o ombro» ficou com E" in screen.key_notice.text, "e a frase diz a troca: " + screen.key_notice.text)
+	eq(screen.settings.bindings, {"interact": KEY_Q}, "jogando, o Q estava livre")
+	screen.listen("power")
+	tree.root.push_input(_key(KEY_F))
+	eq(screen.settings.bindings, {"interact": KEY_Q, "power": KEY_F, "charge": KEY_R}, "F era de concentrar: as duas trocam, nenhuma fica sem tecla")
+	check("«Concentrar energia (segurar)» ficou com R" in screen.key_notice.text, "e a frase diz a troca: " + screen.key_notice.text)
 	eq(screen.key_buttons["interact"].text, "Q", "o botão mostra a tecla nova")
 	check(PlayPrefs.is_key(_key(KEY_Q), "interact") and not PlayPrefs.is_key(_key(KEY_E), "interact"), "vale na hora no jogo")
-	check("Q interagir" in PlayerFrame.hint_text() and "E ombro" in PlayerFrame.hint_text(), "a faixa de teclas diz as novas: " + PlayerFrame.hint_text())
+	check("Q interagir" in PlayerFrame.hint_text(), "a faixa de teclas diz as novas: " + PlayerFrame.hint_text())
 
 	screen.listen("jump")
-	tree.root.push_input(_key(KEY_TAB))
-	check("Tab fica com a mochila" in screen.key_notice.text, "tecla reservada é recusada e diz por quê: " + screen.key_notice.text)
+	tree.root.push_input(_key(KEY_UP))
+	check("Up fica com o andar pelas setas" in screen.key_notice.text, "tecla reservada é recusada e diz por quê: " + screen.key_notice.text)
 	check(not screen.settings.bindings.has("jump"), "o pulo segue no Espaço")
 	screen.listen("camera")
 	tree.root.push_input(_key(KEY_ESCAPE))
@@ -124,12 +134,12 @@ func test_remapping_a_key_swaps_on_conflict_refuses_reserved_keys_and_restores_t
 	tree.root.push_input(_key(KEY_K))
 	var rig := CameraRig.new()
 	rig.set_mode(rig.THIRD)
-	rig._player_input(_key(KEY_C))
+	_tap(rig, KEY_C)
 	eq(rig.mode, rig.THIRD, "C não troca mais a câmera")
-	rig._player_input(_key(KEY_K))
+	_tap(rig, KEY_K)
 	eq(rig.mode, rig.FIRST, "K troca (a câmera do jogador lê a tecla das Opções)")
 	rig.free()
-	eq(GameSettings.load_from(PATH).bindings, {"interact": KEY_Q, "shoulder": KEY_E, "camera": KEY_K}, "lembradas ao reabrir")
+	eq(GameSettings.load_from(PATH).bindings, {"interact": KEY_Q, "power": KEY_F, "charge": KEY_R, "camera": KEY_K}, "lembradas ao reabrir")
 
 	screen.restore_keys_button.pressed.emit()
 	eq(screen.settings.bindings, {}, "restaurar padrão")
@@ -139,9 +149,9 @@ func test_remapping_a_key_swaps_on_conflict_refuses_reserved_keys_and_restores_t
 
 
 func test_a_saved_file_with_repeated_or_reserved_keys_falls_back_to_the_defaults() -> void:
-	eq(PlayPrefs.sanitize({"interact": KEY_Q}), {}, "Q repetida (ombro): volta ao padrão")
+	eq(PlayPrefs.sanitize({"interact": KEY_K, "power": KEY_K}), {}, "duas escolhidas na mesma tecla: voltam ao padrão")
 	eq(PlayPrefs.sanitize({"interact": KEY_ESCAPE, "nada": KEY_K}), {}, "reservada e ação desconhecida: ignoradas")
-	eq(PlayPrefs.sanitize({"interact": KEY_Q, "shoulder": KEY_E}), {"interact": KEY_Q, "shoulder": KEY_E}, "a troca consistente fica")
+	eq(PlayPrefs.sanitize({"interact": KEY_R, "power": KEY_E}), {"interact": KEY_R, "power": KEY_E}, "a troca consistente fica")
 
 
 func test_subtitle_size_grows_the_conversation_lines() -> void:
@@ -205,12 +215,11 @@ func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> vo
 			eq(kept.get(id), old[id], "%s: a escolha do jogador fica" % [old])
 		var full := PlayPrefs.defaults()
 		full.merge(kept, true)
-		var seen := {}
 		for id in full:
 			if full[id] == KEY_NONE:
 				continue
-			check(not seen.has(full[id]), "%s: «%s» e «%s» na mesma tecla" % [old, id, seen.get(full[id], "")])
-			seen[full[id]] = id
+			for other in full:
+				check(full[id] != full[other] or not PlayPrefs.clash(id, other), "%s: «%s» e «%s» na mesma tecla" % [old, id, other])
 			check(not PlayPrefs.RESERVED.has(full[id]) and (full[id] in [PlayPrefs.defaults()[id], old.get(id)] or not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P]), "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
 		eq(PlayPrefs.sanitize(kept), kept, "guardada e relida, é a mesma")
 		check(PlayPrefs.assign(old, "career", KEY_COMMA).ok, "e trocar outra tecla depois funciona")
@@ -237,21 +246,18 @@ func test_the_new_keys_respect_who_changed_them_and_are_told_once() -> void:
 	_restore(_screen())
 
 
-## #1361: duas ações nunca disputam a mesma tecla no mesmo contexto: jogando (as ações, as fixas e as reservadas) e observando (o menu ☰).
+## #1361, #1308: duas ações nunca disputam a mesma tecla no mesmo momento do jogo, no teclado e no controle; a mesma tecla jogando e observando pode.
 func test_no_two_actions_share_a_key_in_the_same_context() -> void:
-	var playing := {}
-	for action in PlayPrefs.ACTIONS:
-		if int(action[2]) == KEY_NONE:
-			continue
-		check(not playing.has(action[2]), "jogando, %s: «%s» e «%s»" % [PlayPrefs.key_name(action[2]), action[0], playing.get(action[2], "")])
-		check(not PlayPrefs.RESERVED.has(action[2]) and not (int(action[2]) >= KEY_0 and int(action[2]) <= KEY_9), "«%s» numa tecla fixa" % action[0])
-		playing[action[2]] = action[0]
-	var source := FileAccess.get_file_as_string("res://Scenes/observer_menu.gd")
-	var watching := {}
-	for found in RegEx.create_from_string("\\\"id\\\": \\\"(\\w+)\\\"[^\\n]*?\\\"key\\\": (KEY_\\w+)").search_all(source):
-		check(not watching.has(found.get_string(2)) or watching[found.get_string(2)] == found.get_string(1), "observando, %s: «%s» e «%s»" % [found.get_string(2), found.get_string(1), watching.get(found.get_string(2), "")])
-		watching[found.get_string(2)] = found.get_string(1)
-	check(watching.size() > 8, "leu o menu: %s" % watching)
+	for table: Array in [PlayPrefs.ACTIONS, PlayPrefs.PAD]:
+		for action: Array in table:
+			if int(action[2]) == KEY_NONE:
+				continue
+			check(not PlayPrefs.RESERVED.has(action[2]) and not (int(action[2]) >= KEY_0 and int(action[2]) <= KEY_9), "«%s» numa tecla fixa" % action[0])
+			for other: Array in table:
+				check(action[2] != other[2] or not PlayPrefs.clash(action[0], other[0]), "%s: «%s» e «%s»" % [PlayPrefs.key_name(action[2]), action[0], other[0]])
+	check(PlayPrefs.clash("interact", "power") and PlayPrefs.clash("help", "watch_act") and not PlayPrefs.clash("interact", "watch_act"), "quem disputa com quem")
+	var source := FileAccess.get_file_as_string("res://Scenes/observer_menu.gd") + FileAccess.get_file_as_string("res://Scenes/sheet_actions.gd")
+	check(not source.contains("KEY_"), "nenhuma tecla escrita à mão no menu e na ficha: todas vêm das Opções")
 
 
 ## #1320 e #1376 mexem na mesma função: perder um dos dois ao juntar não dá erro, só volta o zoom a 100% ou os efeitos à fábrica.

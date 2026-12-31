@@ -94,6 +94,19 @@ func toggle() -> bool:
 	return true
 
 
+## #1308: "Fixar na tela", na ficha da janela da pessoa: a escolha do jogador, e não o que a tela mostra agora (o corpo recém-assumido mostra
+## tudo por um tempo). Na luta vale até ela acabar, como a tecla.
+func pinned() -> bool:
+	return showing_all if (fighting or in_form) and wanted.call() else not rest_wanted.call()
+
+
+func pin(open: bool) -> void:
+	keep_open.call(open)
+	greeting = false
+	showing_all = open and (fighting or in_form)
+	refresh()
+
+
 ## O corpo foi largado ou trocado: tudo de volta, sem animação.
 func reset() -> void:
 	fighting = false

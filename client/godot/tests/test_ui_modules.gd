@@ -279,6 +279,7 @@ func test_ambience_levels_follow_daylight_and_mute() -> void:
 
 
 func test_m_key_toggles_ambience_mute() -> void:
+	old_keys()
 	var app = await _app_with(_online_transport())
 	var key := InputEventKey.new()
 	key.pressed = true
