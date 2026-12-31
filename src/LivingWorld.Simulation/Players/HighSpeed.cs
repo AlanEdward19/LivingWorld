@@ -107,7 +107,7 @@ public static partial class HighSpeed
         else
         {
             var (brake, passed) = SeenBrake(world, npc, ux, uy, mps);
-            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed);
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed, eases: world.Players.Fast is { RampS: > 0 } ? Braces(world, npc, mps, null) : null); // quem solta já não se força: volta a ter a folga de sempre
         }
         Unmasked(world, ctx, npc, mps);
     }
@@ -121,7 +121,7 @@ public static partial class HighSpeed
         if (world.Players.Fast is not { RampS: > 0 } || length < 1e-6 || PlayerGround.InsideBuilding(world, npc) is not null) return (brake, null);
         (ux, uy) = (ux / length, uy / length);
         var (x, y) = PlayerCombat.Where(world, npc);
-        double open = OpenM(world, npc, x, y, ux, uy, needs + TouchM);
+        double open = Math.Min(OpenM(world, npc, x, y, ux, uy, needs + TouchM), PowerMobility.SlideM(world, npc, x, y, ux, uy, needs + TouchM));
         bool sees = SeesInTime(world, npc, ((long)(x * FinePose.PerCell), (long)(y * FinePose.PerCell)), (int)Math.Round(ux * 1000), (int)Math.Round(uy * 1000), mps);
         var near = InTheWay(world, npc, PlayerGround.PoseOf(world, npc), open);
         HashSet<long>? passed = null;
@@ -134,7 +134,7 @@ public static partial class HighSpeed
         }
         open -= PowerMobility.TouchM;
         if (open >= needs || LiftedPeople.GentleOf(world, npc) is not null) return (brake, passed); // com alguém nos braços, só o que esse corpo aguenta
-        return (Math.Min(mps * mps / (2 * 9.81 * Math.Max(0.1, open)), brake * Quickness(world, npc, mps)), passed);
+        return (Math.Min(mps * mps / (2 * 9.81 * Math.Max(0.1, open)), brake * Braces(world, npc, mps, null)), passed);
 
         // há chão livre, sem outra pessoa, deste lado dela?
         bool Beside(double ox, double oy, int side)
@@ -474,8 +474,9 @@ public static partial class HighSpeed
         Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) * (world.Players.Fast is { RampS: > 0 } ? 100 / Math.Max(1, ScaleAt(world, npc, mps)) : 1);
 
     /// <summary>#1441: por quanto a freada de última hora divide o choque: no tempo dele, ele vê e segura o corpo. Quem se força além do limite não tem folga para isso.</summary>
-    private static double Braces(WorldState world, Npc npc, double mps, int? pace) =>
-        Beyond(world, pace) ? Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) : Quickness(world, npc, mps);
+    internal static double Braces(WorldState world, Npc npc, double mps, int? pace) =>
+        Beyond(world, pace) ? Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc))
+            : Math.Max(Quickness(world, npc, mps), world.Players.Fast is { RampS: > 0 } && ScaleAt(world, npc, mps) < 100 ? mps / (2 * world.Players.RunMaxMps) : 1); // o que passa do último degrau do poder ele já vê parado: o choque não passa do de duas corridas de uma pessoa
 
     /// <summary>#1441: vindo neste rumo, viu a tempo quem está à frente? Conta o caminho aberto atrás dele (quem sai de trás de uma casa aparece em cima da hora), a luz, o tempo que ele tem e o
     /// chão, que precisa segurar o desvio.</summary>

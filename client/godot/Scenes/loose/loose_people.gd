@@ -53,6 +53,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	if path.is_empty():
 		if state != null:
 			state.told = false
+			_tell_fall(state.actor, {})
 		return
 	if actor == null or path.up <= now_ms:
 		return
@@ -86,7 +87,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 
 
 func _tell_fall(actor, path: Dictionary) -> void:
-	if fell.is_valid() and actor.driven:
+	if fell.is_valid() and (actor.driven or path.is_empty()): # quem trocou de corpo ou morreu já não o conduz, e o anel tem de sair
 		fell.call(actor, path)
 
 

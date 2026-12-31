@@ -59,7 +59,8 @@ static func _ring(app, people: People, actor, path: Dictionary) -> void:
 		over.add_child(people.ring)
 		app.world_view.add_child(over)
 	if path.is_empty():
-		people.ring.clear()
+		if people.ring.actor == actor:
+			people.ring.clear()
 	else:
 		people.ring.follow(actor, path)
 
