@@ -1712,6 +1712,10 @@
             "default": false,
             "type": "boolean"
           },
+          "cancel": {
+            "default": false,
+            "type": "boolean"
+          },
           "held": {
             "type": [
               "null",
