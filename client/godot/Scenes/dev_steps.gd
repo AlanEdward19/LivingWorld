@@ -1108,6 +1108,8 @@ static func run(app: Node, steps: Array) -> void:
 				await _creator_set(app, arg)
 			"creatorstep": # #222: `creatorstep:N` vai à etapa N do criador (1 Origem … 5 Poderes, 6 Revisar), com a prévia do motor
 				await app.creator.designer.go_to(int(arg) - 1)
+			"account": # #1458: `account:linked+cronicas` (Scenes/dev/account_steps.gd)
+				load("res://Scenes/dev/account_steps.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
@@ -1190,8 +1192,13 @@ static func run(app: Node, steps: Array) -> void:
 				await app.conversation.send(arg)
 			"follow":
 				app.follow_selected()
-			"pause":
-				await app.pause_menu.open()
+			"pause": # #1458: `pause:options` já nas Opções; `pause:close` fecha tudo
+				if arg == "options":
+					app.pause_menu.show_options()
+				elif arg == "close":
+					app.pause_menu.close()
+				else:
+					await app.pause_menu.open()
 			"tips":
 				app.first_steps.start(true)
 				for _i in int(arg):
