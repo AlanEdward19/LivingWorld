@@ -724,7 +724,7 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	var loose := smoothstep(0.80, 0.99, -v.y / maxf(v.length(), 0.01))
 	var free: float = rig.free_arm[i] if rig != null else 0.0
 	if rig != null: # #1419: o braço que balança com o passo é solto o arco inteiro: o cotovelo abria para fora, e voltava, cada vez que a mão ia atrás
-		loose = lerpf(loose, 1.0, free)
+		loose = lerpf(loose, 1.0, maxf(free, rig.run * rig.gait))
 	elif a._last_effective == "walk": # de mais longe, sem o rig: o mesmo (o gesto e o colo erguem o braço mais que o passo)
 		loose = lerpf(loose, 1.0, 1.0 - smoothstep(0.95, 1.15, absf(arm.rotation.x) + absf(arm.rotation.z)))
 	var chest := r.turn[Rig.CHEST]
@@ -735,8 +735,8 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		hand = hand.lerp(hand.normalized() * sqrt(r.upper * r.upper + r.fore * r.fore + 2.0 * r.upper * r.fore * cos(bend)), free)
 	hand += base
 	var pole := lean * Vector3(s * lerpf(0.9, 0.45, loose), lerpf(-0.9, -0.1, loose), lerpf(-0.45, -1.0, loose))
-	if free > 0.0: # o cotovelo de quem balança aponta para trás do peito, que gira com o passo
-		pole = pole.lerp(chest * Vector3(s * 0.12, -0.1, -1.0), free)
+	if free > 0.0: # o cotovelo de quem balança vai e volta com a mão, sem abrir para o lado: o eixo da dobra é o do peito
+		pole = pole.lerp((chest.x.cross(hand - base) / reach + chest.x * s * 0.12), free)
 	var grip := 0.14
 	var fixed := 1.0 if a.power != null and a.power.climb != null else (float(rig._ik_w[i]) if rig != null else 0.0) # na parede a mão fica onde agarra
 	if rig != null and fixed > 0.001:
