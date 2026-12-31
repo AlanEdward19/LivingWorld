@@ -100,6 +100,14 @@ public sealed partial class SavedWorldLibrary
         }
     }
 
+    /// <summary>#1194: daqui em diante, quem lê o registro não segura quem grava. O modo fica no arquivo.</summary>
+    private static void ReadWhileWriting(SqliteConnection connection)
+    {
+        using var wal = connection.CreateCommand();
+        wal.CommandText = "PRAGMA journal_mode=WAL;";
+        wal.ExecuteNonQuery();
+    }
+
     /// <summary>Quantas leituras do registro correm agora.</summary>
     public int Reading { get { lock (_reading) return _reading.Values.Sum(); } }
 
