@@ -104,6 +104,9 @@ public enum LifeEventKind : byte
     GainedPower = 51,
     /// <summary>#1368: perdeu um poder que tinha (<c>Other</c> é ele mesmo).</summary>
     LostPower = 52,
+
+    /// <summary>#1436: interrompeu uma gestação ou não deixou viver um recém-nascido (o impacto vem de <c>CrimeRules.RefusedBirth</c>).</summary>
+    RefusedBirth = 53,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

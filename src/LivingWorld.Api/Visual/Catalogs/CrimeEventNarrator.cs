@@ -66,6 +66,9 @@ public static class CrimeEventNarrator
                 "entregue" => $"{Who(1)} entregou {Who(0)} para outra casa criar",
                 _ => $"{Who(0)} ficou com {Who(1)}: nenhuma casa pôde {G(0, "acolhê-lo", "acolhê-la")}",
             },
+            // #1436: o fato e o que o causou; nada sobre como
+            WorldEventKind.PregnancyEnded => $"{Who(0)} {At(3) switch { "seguiu" => "quis interromper a gestação, e ela seguiu", "morte" => "interrompeu a gestação e morreu", _ => "interrompeu a gestação" }} ({Reason(At(2))}){(At(4) is "" or "0" ? "" : "; a saúde dela piorou")}",
+            WorldEventKind.NewbornRefused => $"{Who(1)} tirou a vida de {Who(0)}, {G(0, "recém-nascido", "recém-nascida")} ({Reason(At(2))}); {(At(3) == "0" ? "ninguém soube" : "alguém percebeu")}",
             // limite da fatia (AD-154): só o nome do crime, autor e vítima; nenhum detalhe do ato
             WorldEventKind.SexualAssault => At(2) == "crianca"
                 ? $"{Who(0)} cometeu um crime grave contra a criança {Who(1)}" // só em registro de mundo antigo: o motor não gera mais
@@ -74,7 +77,20 @@ public static class CrimeEventNarrator
         };
     }
 
-    private static string Crime(string kind) => kind == "caca_proibida" ? "caçar no que é do senhor" : kind; // #167
+    private static string Crime(string kind) => kind switch { "caca_proibida" => "caçar no que é do senhor", "infanticidio" => "infanticídio", _ => kind }; // #167
+
+    /// <summary>#1436: por que não quis, ou não pôde, ter o filho.</summary>
+    private static string Reason(string cause) => cause switch
+    {
+        "fome" => "a casa passava fome",
+        "miseria" => "a casa não tinha com que viver",
+        "filhos" => "já havia filhos demais para criar",
+        "violencia" => "a gravidez veio de uma violência",
+        "sozinha" => "estava sozinha",
+        "rejeitada" => "o marido a rejeitou",
+        "tristeza" => "a tristeza depois do parto",
+        _ => "não se sabe por quê",
+    };
 
     private static string Theft(Func<int, string> at, Func<int, string> who, Gender g)
     {

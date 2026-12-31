@@ -64,6 +64,8 @@ public static class EventInvolvementReader
             WorldEventKind.FledHome => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(3), Outcome: S(4), RecordOnly: true),
             WorldEventKind.UnwantedPregnancy => new(SubjectId: L(0), Outcome: S(2), RecordOnly: true),
             WorldEventKind.UnwantedChild => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(3), Outcome: S(2), RecordOnly: true),
+            WorldEventKind.PregnancyEnded => new(SubjectId: L(0), Outcome: S(3), RecordOnly: true), // #1436
+            WorldEventKind.NewbornRefused => new(SubjectId: L(0), OtherId: L(1), RecordOnly: true),
             WorldEventKind.InheritanceDisputed => new(SubjectId: L(0), OtherId: L(1), RelatedIds: Ids(L(2)), Amount: L(3)),
             WorldEventKind.Homicide or WorldEventKind.Executed or WorldEventKind.Death or WorldEventKind.Starvation
                 or WorldEventKind.Dehydration or WorldEventKind.Exhaustion or WorldEventKind.Accident or WorldEventKind.OldAge

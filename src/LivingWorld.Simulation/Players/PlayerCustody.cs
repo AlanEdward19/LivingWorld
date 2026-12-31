@@ -111,6 +111,8 @@ public static class PlayerCustody
         CrimeKind.SexualAssault => "violência sexual",
         CrimeKind.Damage => "dano",
         CrimeKind.Escape => "fuga",
+        CrimeKind.Infanticide => "infanticídio",
+        CrimeKind.EndedPregnancy => "aborto",
         _ => "homicídio",
     };
 

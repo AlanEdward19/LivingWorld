@@ -111,7 +111,7 @@ internal static class CourtSession
     public static bool OnReported(WorldState world, TickContext ctx, CrimeCase crime, Npc accused, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        bool grave = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault
+        bool grave = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault or CrimeKind.Infanticide
             || (Justice.IsProperty(crime.Kind) && crime.Value >= world.CrimeRules.Justice.GraveTheftValue)
             || (world.Crime!.RecordOf(accused.Id.Value)?.Convictions ?? 0) >= 2;
         if (!grave || HungerTheft(crime) || world.Crime!.Holds(accused.Id.Value)
@@ -157,6 +157,7 @@ internal static class CourtSession
             CrimeKind.Theft or CrimeKind.Damage => HungerTheft(crime) ? crime.Value : crime.Value + (long)(rules.FineMultiple * crime.Value),
             CrimeKind.SexualAssault => world.CrimeRules.SexualViolence!.Fine,
             CrimeKind.Assault or CrimeKind.DomesticAssault => rules.AssaultFine,
+            CrimeKind.EndedPregnancy => world.CrimeRules.RefusedBirth?.EndingFine ?? 0, // #1436
             _ => 0,
         };
     }
@@ -175,6 +176,7 @@ internal static class CourtSession
         {
             CrimeKind.Theft or CrimeKind.Damage => crime.Value / (double)Math.Max(1, world.CrimeRules.Justice.GraveTheftValue),
             CrimeKind.Assault or CrimeKind.DomesticAssault => 0.5 + crime.Value / (2.0 * Math.Max(1, world.CrimeRules.Violence.HarmMean)),
+            CrimeKind.EndedPregnancy => 0.5, // #1436: como a agressão sem ferimento
             _ => 2.0,
         };
         return Math.Max(0, Math.Min(2.0, damage) + rules.PriorWeight * priors - (HungerTheft(crime) ? rules.HungerMitigation : 0)) * rigour;
@@ -202,6 +204,8 @@ internal static class CourtSession
                 return rng.NextDouble() < crimes.Justice.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
             case CrimeKind.Kidnapping:
                 return rng.NextDouble() < crimes.Kidnapping!.ExecutionShare ? SentenceDegree.Execution : SentenceDegree.Banishment;
+            case CrimeKind.Infanticide: // #1436
+                return rng.NextDouble() < (crimes.RefusedBirth?.ExecutionShare ?? 0) ? SentenceDegree.Execution : SentenceDegree.Banishment;
             case CrimeKind.SexualAssault:
                 double roll = rng.NextDouble();
                 if (roll < crimes.SexualViolence!.ExecutionShare) return SentenceDegree.Execution;
@@ -300,7 +304,7 @@ internal static class CourtSession
     {
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindActiveCity(npc.City) is not { } city) return;
-        double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? 1
+        double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault or CrimeKind.Infanticide ? 1
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);

@@ -160,7 +160,7 @@ internal static class CourtCustody
     public static bool TryBail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (crime.Kind == CrimeKind.Homicide || world.FindActiveCity(new CityId(crime.City)) is null) return false;
+        if (crime.Kind is CrimeKind.Homicide or CrimeKind.Infanticide || world.FindActiveCity(new CityId(crime.City)) is null) return false;
         long bail = BailOf(world, crime);
         if (rng.NextDouble() >= rules.BailPayChance || PayerOf(world, npc, bail) is not { } payer) return false;
         return PayBail(world, ctx, npc, crime, payer, bail);

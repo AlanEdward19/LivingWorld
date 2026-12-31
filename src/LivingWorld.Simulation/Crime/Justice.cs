@@ -180,6 +180,27 @@ internal static class Justice
         return new CrimeOutcome(crime.Id, seers, accused);
     }
 
+    /// <summary>#1436: um crime que ninguém viu, mas de que alguém soube: o caso abre com quem sabe, e cada um denuncia ou cala como sempre. Devolve o caso (-1 = nenhum).</summary>
+    internal static long OpenKnown(WorldState world, TickContext ctx, CrimeKind kind, Npc offender, long victimId, string good, string motive, IReadOnlyList<Npc> knowers)
+    {
+        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return -1;
+        var crime = new CrimeCase
+        {
+            Id = world.Crime!.NextCaseId++,
+            Kind = kind,
+            Offender = offender.Id.Value,
+            Victim = victimId,
+            Tick = ctx.CurrentTick,
+            City = offender.City.Value,
+            Good = good,
+            Motive = motive,
+            Accused = offender.Id.Value,
+            Knowers = [.. knowers.Select(k => new CaseKnower { Npc = k.Id.Value, Accused = offender.Id.Value })],
+        };
+        world.Crime.Cases.Add(crime);
+        return crime.Id;
+    }
+
     /// <summary>#210: o caso de dano aberto hoje contra <paramref name="offender"/> nesta cidade (o prédio que o poder dele atingiu), ou nulo.</summary>
     internal static long? OpenCaseOf(WorldState world, Npc offender, CityId city, long now)
     {
@@ -452,7 +473,7 @@ internal static class Justice
         var rules = world.CrimeRules!.Justice;
         double infamy = InfamyOf(world, accused.Id.Value, now).All / 100.0;
         return (rules.ConvictBase + rules.ConvictPerWitness * crime.Witnesses + (crime.Caught ? rules.ConvictCaught : 0)
-            + rules.ConvictInfamy * infamy + (IsPersonal(crime.Kind) ? rules.ConvictPerWitness / 2 : 0)) // a palavra da vítima
+            + rules.ConvictInfamy * infamy + (IsPersonal(crime.Kind) && crime.Kind is not (CrimeKind.Infanticide or CrimeKind.EndedPregnancy) ? rules.ConvictPerWitness / 2 : 0)) // a palavra da vítima (#1436: aqui não há quem fale)
             * ConvictFactor(world.CrimeRules, crime.Kind);
     }
 
@@ -485,6 +506,8 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
+        if (crime.Kind == CrimeKind.Infanticide)
+            return (rng.NextDouble() < (world.CrimeRules.RefusedBirth?.ExecutionShare ?? 0) ? "forca" : "banimento", 0); // #1436
         if (crime.Kind == CrimeKind.Arson)
             return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)
@@ -496,7 +519,8 @@ internal static class Justice
         }
 
         long owed = IsProperty(crime.Kind) ? crime.Value + (long)(rules.FineMultiple * crime.Value)
-            : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine : rules.AssaultFine;
+            : crime.Kind == CrimeKind.SexualAssault ? world.CrimeRules.SexualViolence!.Fine
+            : crime.Kind == CrimeKind.EndedPregnancy ? world.CrimeRules.RefusedBirth?.EndingFine ?? 0 : rules.AssaultFine;
         long paid = Math.Min(owed, convict.Wallet.Amount);
         if (paid > 0 && convict.TryDebitWallet(new Money(paid)).IsSuccess)
         {
@@ -579,6 +603,8 @@ internal static class Justice
         CrimeKind.Damage => "dano",
         CrimeKind.Escape => "fuga",
         CrimeKind.Arson => "incendio",
+        CrimeKind.Infanticide => "infanticidio",
+        CrimeKind.EndedPregnancy => "aborto",
         _ => "homicidio",
     };
 
@@ -621,7 +647,8 @@ internal static class Justice
     }
 
     /// <summary>Crime contra a pessoa em que a vítima conhece o autor e decide ela mesma (ou quem fala por ela) se denuncia.</summary>
-    public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault;
+    public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault
+        or CrimeKind.Infanticide or CrimeKind.EndedPregnancy;
 
     private static double ReportFactor(CrimeRules rules, CrimeKind kind) => kind switch
     {

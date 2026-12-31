@@ -35,12 +35,19 @@ public sealed record CrimeRules(bool Enabled, ViolenceRules Violence, JusticeRul
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DrinkRules? Drink { get; init; }
 
+    /// <summary>#1436: a gestação interrompida e o recém-nascido que não foi deixado viver, com o costume do lugar. Nulo = não existe no mundo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RefusedBirthRules? RefusedBirth { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public JourneyRules? JourneyOn => Enabled && Journey is { Enabled: true } j ? j : null;
     [System.Text.Json.Serialization.JsonIgnore]
     public AftermathRules? AftermathOn => Enabled && Aftermath is { Enabled: true } a ? a : null;
     [System.Text.Json.Serialization.JsonIgnore]
     public DrinkRules? DrinkOn => Enabled && Violence.Enabled && Drink is { Enabled: true } d ? d : null;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RefusedBirthRules? RefusedBirthOn => Enabled && RefusedBirth is { Enabled: true } r ? r : null;
 
     /// <summary>As regras da corte quando ligadas (e com a justiça ligada); nulo = a justiça de antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

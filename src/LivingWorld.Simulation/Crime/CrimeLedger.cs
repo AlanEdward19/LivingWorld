@@ -20,6 +20,12 @@ public enum CrimeKind : byte
 
     /// <summary>#210: fogo posto na casa de alguém.</summary>
     Arson = 10,
+
+    /// <summary>#1436: o recém-nascido que não foi deixado viver, onde o costume o trata como crime.</summary>
+    Infanticide = 11,
+
+    /// <summary>#1436: a gestação interrompida, onde o costume a trata como crime.</summary>
+    EndedPregnancy = 12,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador

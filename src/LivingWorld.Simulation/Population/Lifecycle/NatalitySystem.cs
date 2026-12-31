@@ -263,6 +263,7 @@ public sealed class NatalitySystem : ISimulationSystem
         long shows = conceived + world.FamilyRules.Unions.Intimacy.ShowsAfterDays * hoursPerDay;
         if (outOfUnion && shows < endTick)
             ctx.ScheduleEvent(shows, SystemName, $"{ShowsPrefix}{mother.Id.Value}|{father.Id.Value}");
+        LivingWorld.Simulation.Crime.RefusedBirths.Conceived(world, ctx, mother, father, conceived, endTick); // #1436
     }
 
     /// <summary>#690: quem chegou grávida de outro universo dá à luz aqui, na data que a gestação dela já tinha.</summary>
@@ -383,6 +384,7 @@ public sealed class NatalitySystem : ISimulationSystem
             var born = Deliver(world, ctx, evt, mother, father, fatherId, household, sexes[i] == 'M' ? Sex.Male : Sex.Female,
                 gestationDays, conceptionStock, identicalTwin); // gêmeo vê o irmão na casa: nunca o mesmo nome (AD-178)
             if (pregnancy is { Identical: true }) identicalTwin ??= born;
+            if (!birthDespiteDeath) LivingWorld.Simulation.Crime.RefusedBirths.Born(world, ctx, mother, born); // #1436
         }
 
         if (birthDespiteDeath)
