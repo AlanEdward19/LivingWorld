@@ -60,7 +60,7 @@ public static class ObjectCatalogScenarioLoader
             if (root["Furnishings"] is not JsonObject table) return Fail("Furnishings: precisa ser um objeto");
             foreach (var (key, value) in table)
             {
-                if (!IsTypeKey(key.EndsWith(RoomCatalog.UpperSuffix, StringComparison.Ordinal) ? key[..^RoomCatalog.UpperSuffix.Length] : key))
+                if (!IsTypeKey(RoomCatalog.TypeOf(key)))
                     return Fail($"Furnishings.{key}: a chave é 'default' ou o id do tipo de prédio (com '@up' para os andares de cima)");
                 if (value is not JsonArray ids) return Fail($"Furnishings.{key}: precisa ser uma lista de ids");
                 var list = new List<string>();
@@ -107,7 +107,7 @@ public static class ObjectCatalogScenarioLoader
         if (needs.Value?.DayPlan?.Pastimes?.SkillNames is { } pastimeSkills && careers.Value is { } careerCatalog) // #297: o id da habilidade de passatempo não pode ser o de um ofício (a culinária treinava os reparos de #427)
             foreach (var (skillId, skillName) in pastimeSkills)
                 if (careerCatalog.Careers.FirstOrDefault(c => c.SkillId == skillId) is { } taken) return Fail($"DayPlan.pastimes.skills.{skillId}: '{skillName}' usa o id da habilidade do ofício '{taken.SkillName ?? taken.Id}'");
-        var home = HomeLoader.Parse(root["Home"], objects);
+        var home = HomeLoader.Parse(root["Home"], objects, rooms.Value);
         if (!home.IsSuccess) return Fail(home.Error!);
         if (needs.Value?.DayPlan is { } dayPlan && home.Value is not null) // sem o catálogo de compra (Home) as metas ficam inertes: nada a conferir
         {
@@ -252,7 +252,15 @@ public static class ObjectCatalogScenarioLoader
             int minSide = 0;
             if (o["minSide"] is not null && !(o["minSide"] is JsonValue sv && sv.TryGetValue(out minSide) && minSide >= 1))
                 return Result<RoomCatalog?>.Fail($"{at}.minSide: inteiro maior ou igual a 1");
-            kinds.Add(new RoomKind(id, uses, weight, minCells, minSide));
+            RoomFloor? floor = null; // #1369
+            if (o["floor"] is { } laid)
+            {
+                if (laid is not JsonObject f || !TryString(f["kind"], out var made) || !RoomFloor.Kinds.Contains(made)) return Result<RoomCatalog?>.Fail($"{at}.floor.kind: use {string.Join("|", RoomFloor.Kinds)}");
+                if (!TryString(f["color"], out var tone) || !HexColor.IsMatch(tone)) return Result<RoomCatalog?>.Fail($"{at}.floor.color: use 6 dígitos hexadecimais (ex.: 8a6a43)");
+                floor = new RoomFloor(made, tone.ToLowerInvariant());
+            }
+
+            kinds.Add(new RoomKind(id, uses, weight, minCells, minSide, floor));
         }
 
         var plans = new Dictionary<string, IReadOnlyList<string>>();
@@ -261,7 +269,7 @@ public static class ObjectCatalogScenarioLoader
             if (block["plans"] is not JsonObject table) return Result<RoomCatalog?>.Fail("Rooms.plans: precisa ser um objeto");
             foreach (var (key, value) in table)
             {
-                var bare = key.EndsWith(RoomCatalog.UpperSuffix, StringComparison.Ordinal) ? key[..^RoomCatalog.UpperSuffix.Length] : key;
+                var bare = RoomCatalog.TypeOf(key);
                 if (bare != "default" && !(int.TryParse(bare, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typeId)
                         && typeId.ToString(System.Globalization.CultureInfo.InvariantCulture) == bare))
                     return Result<RoomCatalog?>.Fail($"Rooms.plans.{key}: a chave é 'default' ou o id do tipo de prédio (com '@up' para os andares de cima)");
@@ -295,12 +303,20 @@ public static class ObjectCatalogScenarioLoader
                     return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}.floors: inteiro inválido");
                 var shape = new BuildingShape(width, depth, floors);
                 if (!shape.IsValid)
-                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxFloors}]");
+                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
                 shapes[key] = shape;
             }
         }
 
-        return Result<RoomCatalog?>.Ok(new RoomCatalog(kinds, plans, shapes.Count > 0 ? shapes : null));
+        int? elevatorFrom = null;
+        if (block["elevatorFrom"] is { } lift)
+        {
+            if (lift is not JsonValue lv || !lv.TryGetValue(out int from) || from is < 2 or > BuildingShape.MaxDeclaredFloors)
+                return Result<RoomCatalog?>.Fail($"Rooms.elevatorFrom: andares, de 2 a {BuildingShape.MaxDeclaredFloors}");
+            elevatorFrom = from;
+        }
+
+        return Result<RoomCatalog?>.Ok(new RoomCatalog(kinds, plans, shapes.Count > 0 ? shapes : null, elevatorFrom));
     }
 
     private static Result<ObjectCatalog?> Fail(string error) => Result<ObjectCatalog?>.Fail(error);
@@ -390,6 +406,22 @@ public static class ObjectCatalogScenarioLoader
         {
             if (nearNode is not JsonArray list || list.Any(n => !TryString(n, out var id) || id.Length == 0)) return Result<ObjectDescriptor>.Fail($"{at}.near: lista de ids de objetos");
             descriptor = descriptor with { Near = [.. list.Select(n => n!.GetValue<string>())] };
+        }
+
+        if (o["place"] is { } placeNode) // #1369: como a peça se arruma no cômodo
+        {
+            if (!TryString(placeNode, out var place) || !ObjectPlaces.Known.Contains(place)) return Result<ObjectDescriptor>.Fail($"{at}.place: use {string.Join("|", ObjectPlaces.Known)}");
+            descriptor = descriptor with { Place = place };
+        }
+
+        if (o["post"] is { } postNode) // #1369: onde trabalha quem é do lugar
+        {
+            var (across, deep) = ObjectFootprint.SizeOf(descriptor);
+            if (postNode is not JsonObject post || post["cell"] is not JsonArray { Count: 2 } spot || spot[0] is not JsonValue iv || spot[1] is not JsonValue jv
+                || !iv.TryGetValue(out int i) || !jv.TryGetValue(out int j) || i < 0 || i >= across || j < 0 || j >= deep)
+                return Result<ObjectDescriptor>.Fail($"{at}.post.cell: [à direita, à frente], uma célula da pegada");
+            if (!TryString(post["use"], out var use) || descriptor.Uses?.Any(u => u.Id == use) != true) return Result<ObjectDescriptor>.Fail($"{at}.post.use: um uso desta peça (uses)");
+            descriptor = descriptor with { Post = new ObjectPost(i, j, use) };
         }
 
         if (o["model"] is { } m)
@@ -507,7 +539,18 @@ public static class ObjectCatalogScenarioLoader
         var symmetry = "none";
         if (o["symmetry"] is not null && (!TryString(o["symmetry"], out symmetry) || Array.IndexOf(Symmetries, symmetry) < 0))
             return Result<ObjectPart>.Fail($"{at}.symmetry: use {string.Join("|", Symmetries)}");
-        return Result<ObjectPart>.Ok(new ObjectPart(kind, size.Value!, offset, color.ToLowerInvariant(), symmetry));
+        string? material = null; // #1369: a matéria e o giro da parte, para o móvel feito só de dado
+        if (o["material"] is not null && (!TryString(o["material"], out material) || !ObjectPart.Materials.Contains(material)))
+            return Result<ObjectPart>.Fail($"{at}.material: use {string.Join("|", ObjectPart.Materials)}");
+        IReadOnlyList<double>? turn = null;
+        if (o["turn"] is not null)
+        {
+            var parsed = Numbers(o["turn"], 3, $"{at}.turn", requirePositive: false);
+            if (!parsed.IsSuccess) return Result<ObjectPart>.Fail(parsed.Error!);
+            turn = parsed.Value;
+        }
+
+        return Result<ObjectPart>.Ok(new ObjectPart(kind, size.Value!, offset, color.ToLowerInvariant(), symmetry, material, turn));
     }
 
     private static Result<IReadOnlyList<double>> Numbers(JsonNode? node, int count, string at, bool requirePositive)
@@ -521,7 +564,7 @@ public static class ObjectCatalogScenarioLoader
                 return Result<IReadOnlyList<double>>.Fail($"{at}[{i}]: número inválido");
             if (requirePositive && d <= 0)
                 return Result<IReadOnlyList<double>>.Fail($"{at}[{i}]: deve ser maior que 0 (veio {d})");
-            values.Add(d);
+            values.Add(d + 0.0); // -0 e 0 são o mesmo número: o mundo salvo só guarda um
         }
         return Result<IReadOnlyList<double>>.Ok(values);
     }

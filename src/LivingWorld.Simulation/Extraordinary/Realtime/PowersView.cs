@@ -69,7 +69,7 @@ public sealed record BodyHarmView(string Kind, double Lost, bool Heals);
 /// <summary>#1155: algo que o enfraquece agora: a força (0 a 100) e o tipo, omitido enquanto ele não descobriu o que é.</summary>
 public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength);
 
-/// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar (<c>Charges</c>: só se o dado o permite) e trocar de forma, e o fôlego da corrida (<c>Breath</c>, 0 a 1). Só lê.</summary>
+/// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar (<c>Charges</c>: só se o dado o permite) e trocar de forma, e o fôlego da corrida (<c>Breath</c>, 0 a 1). <c>SeesThroughM</c> (#1013): até onde a parede não lhe esconde ninguém agora. Só lê.</summary>
 public sealed record PowersView(
     bool Manifested, double Energy, double EnergyMax, double EnergyPerSecond, bool Charging, double Mastery,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
@@ -79,11 +79,14 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
     bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecretView? Secret = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Emergencies.EmergencyAlert>? Alerts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Emergencies.EmergencyEnd? News = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []);
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []) { Secret = DoubleLife.View(world, npc), Alerts = LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc), News = LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc) };
         long now = world.CurrentDate.TotalMilliseconds;
         var energy = PowerEnergy.DescriptorOf(world, carrier);
         return new PowersView(
@@ -99,7 +102,7 @@ public sealed record PowersView(
             {
                 string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
-                return new PowerView(power.Id, power.Mode, power.Effects, power.Costs, !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
+                return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
                     power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power));
@@ -117,6 +120,9 @@ public sealed record PowersView(
             PowerSun.View(world, npc, carrier),
             energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
             PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null,
-            Mechanics.SeeThroughMechanic.ReachM(world, npc) is > 0 and var through ? through : null);
+            Mechanics.SeeThroughMechanic.RangeM(world, npc),
+            DoubleLife.View(world, npc), // #1369
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc),
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc));
     }
 }

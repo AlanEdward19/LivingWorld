@@ -3,6 +3,7 @@ extends RefCounted
 ## pose faz. Só reage ao que o motor projeta; a escolha é pelo `kind` do dado, nunca pelo nome do poder. Sem ninguém com poder à vista,
 ## `busy()` é falso e nada roda por quadro.
 
+const WeakView := preload("res://Scenes/power/weak_view.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -442,7 +443,11 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 	_hurry(state, next == "dash")
 	if next == "dash" and body._rigged(): # #1361: com as juntas quem corre é a passada de sempre (cotovelo dobrado, punho junto ao corpo); a pose abria os braços como asas
 		next = ""
-	if next == "charge":
+	var weak := WeakView.slumps(power.get("weak", {})) if next == "" and state.speed < WeakView.STILL_MPS else 0.0 # #1369: parado e sem força, o corpo cede
+	if weak > 0.0:
+		next = "weak"
+		body.power = weak
+	elif next == "charge":
 		body.power = maxf(maxf(power.charge, body.heat), state.wind)
 	else:
 		body.power = clampf(state.speed / 9.0, 0.0, 1.0)

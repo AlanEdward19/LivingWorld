@@ -40,7 +40,8 @@ public sealed class LivingDeltaContractTests
         Assert.Equal(6, state.Indicators.Count);
         Assert.Equal(
             new NotableVisualEvent(4, WorldEventKind.Hired, "Um habitante começou um novo trabalho", npc.CurrentLocation),
-            Assert.Single(state.Events) with { Involved = null });
+            Assert.Single(state.Events) with { Involved = null, Told = null }); // #1465: a frase é campo acrescentado, conferida abaixo
+        Assert.StartsWith($"{npc.Name} conseguiu trabalho", state.Events[0].Told!.Text);
     }
 
     [Fact]

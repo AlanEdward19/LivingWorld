@@ -1,13 +1,13 @@
 extends PanelContainer
-## #1308: "quem eu sou", numa janela só (Tab): Mochila, Metas, Carreira, Vida e Ficha. Abre na última aba usada. No alto ficam as ações da
+## #1308: "quem eu sou", numa janela só (Tab): Mochila, Minha história, Carreira, Vida e Ficha. Abre na última aba usada. No alto ficam as ações da
 ## pessoa que existem agora (trocar de corpo, cuidar de si, entrar na mente, poderes, viajar no tempo) e a fila, cada item com o seu ✕.
 ## Só desenha: o conteúdo é o que o motor disse a `player_hud.gd` e `player_frame.gd`, e cada botão é um pedido a ele.
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const LifeMenu := preload("res://Scenes/life_menu.gd")
-const TABS: Array[Array] = [["backpack", "Mochila"], ["goals", "Metas"], ["career", "Carreira"], ["life", "Vida"], ["card", "Ficha"]]
-const WIDTH := 600.0
+const TABS: Array[Array] = [["backpack", "Mochila"], ["goals", "Minha história"], ["career", "Carreira"], ["life", "Vida"], ["card", "Ficha"]]
+const WIDTH := 720.0
 const MARGIN := 28.0 ## px livres até a borda da tela
 const BAD := Color("ff9a8a")
 
@@ -21,6 +21,7 @@ var actions: HFlowContainer
 var queue_row: HFlowContainer
 var pin: CheckButton
 var scroll: ScrollContainer
+var life_page: VBoxContainer
 var life_box: VBoxContainer
 var card_box: VBoxContainer
 var foot: Label
@@ -65,9 +66,13 @@ func _init(p_frame) -> void:
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(holder)
+	life_page = _page_box() # #1444: o que a vida pede e quer, as contas, a casa, a saúde e, embaixo, o que dá para pedir ou decidir
+	life_page.add_child(frame.goals.life)
+	life_page.add_child(frame.career_panel.home)
 	life_box = _page_box()
+	life_page.add_child(life_box)
 	card_box = _page_box()
-	pages = {"backpack": frame.inventory, "goals": frame.goals, "career": frame.career_panel, "life": life_box, "card": card_box}
+	pages = {"backpack": frame.inventory, "goals": frame.goals, "career": frame.career_panel, "life": life_page, "card": card_box}
 	for id in pages:
 		var page: Control = pages[id]
 		if page is PanelContainer:
@@ -90,7 +95,7 @@ func _flow() -> HFlowContainer:
 
 static func _page_box() -> VBoxContainer:
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 10)
 	return box
 
 
@@ -191,7 +196,7 @@ func fit() -> void:
 	var room := get_viewport_rect().size.y - MARGIN * 2.0 - 32.0 - chrome
 	scroll.custom_minimum_size.y = clampf(pages[tab].get_combined_minimum_size().y, 60.0, maxf(room, 60.0))
 	reset_size()
-	position = ((get_viewport_rect().size - size) / 2.0).round() # `reset_size` cresce só para baixo: a janela fica no meio
+	global_position = ((get_viewport_rect().size - size) / 2.0).round() # `reset_size` cresce só para baixo: a janela fica no meio
 
 
 # --- o alto: quem é, o que pode e a fila --------------------------------------------------------------------------------------------------------

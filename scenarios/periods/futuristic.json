@@ -4,6 +4,7 @@
   "Width": 10,
   "Height": 10,
   "Seed": 303,
+  "Emergencies": {"Enabled": true},
   "Fire": {
     "Causes": [
       { "Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80 },

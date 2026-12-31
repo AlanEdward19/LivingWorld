@@ -71,7 +71,7 @@ public static class PopulationSeeder
         IReadOnlyList<IReadOnlyList<Npc>>? composition = null;
         var generated = PopulationGenerator.GenerateAuthored(
             rng, world.CurrentDate, [household], culture, villageLocation, world.NextNpcId, world.NextHouseholdId, city.Id,
-            householdLocationsFactory: householdCount => household.Plan is { } drawn && drawnLot is { } lot
+            householdLocationsFactory: householdCount => drawnLot is { } lot && (household.Plan?.Shape ?? (household.Home is { } home ? Cities.DrawnPlanRules.HomeShape(world, home) : null)) is { } drawn
                 ? [PlaceDrawnHome(world, city, drawn, lot, houseIds)] // #46: a casa que o autor desenhou, no lote já escolhido
                 : PlaceHouseholdBuildings(world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
@@ -261,10 +261,10 @@ public static class PopulationSeeder
     }
 
     private static CellCoord PlaceDrawnHome(
-        WorldState world, City city, DrawnPlan plan, (CellCoord Position, int Orientation, int Croft) lot, List<BuildingId> houseIds)
+        WorldState world, City city, BuildingShape shape, (CellCoord Position, int Orientation, int Croft) lot, List<BuildingId> houseIds)
     {
         var house = new Building(world.NextBuildingIdAndAdvance(), city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours,
-            lot.Position, lot.Orientation, croftCells: lot.Croft, shape: plan.Shape);
+            lot.Position, lot.Orientation, croftCells: lot.Croft, shape: shape);
         world.AddBuilding(house);
         houseIds.Add(house.Id);
         return DwellingCapacity.InteriorCellOf(house, lot.Position);

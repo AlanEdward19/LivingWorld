@@ -30,7 +30,7 @@ public static class PowerCombat
     /// <summary>A guarda que o sentido levanta dura até um pouco depois do impacto.</summary>
     private const long SenseMarginMs = 200;
 
-    /// <summary>A parte do dano daquele tipo que passa pela resistência (1 = todo; 0 = imune): cada fonte segura a sua parte do que chega.</summary>
+    /// <summary>A parte do dano daquele tipo que passa pela resistência (1 = todo; 0 = imune): cada fonte segura a sua parte do que chega. Passa de 1 em quem é fraco a ele.</summary>
     public static double Passes(WorldState world, Npc npc, string type)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 1;
@@ -38,6 +38,8 @@ public static class PowerCombat
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (ResistMechanic.Resist.TryParse(effect, out var resist) && (resist.Type == ResistMechanic.All || resist.Type == type))
                 passes *= 1 - resist.Percent / 100;
+            else if (CombatWeakMechanic.Weak.TryParse(effect, out var weak) && (weak.Type == ResistMechanic.All || weak.Type == type))
+                passes *= 1 + weak.Percent / 100; // #1370
         return passes;
     }
 

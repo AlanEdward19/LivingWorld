@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>Lê <c>Presentation.effects</c> e <c>Presentation.forms</c> do cenário (com ou sem pacote). Os outros campos do bloco são do menu
 /// (<c>Name</c>, <c>Era</c>, <c>Wardrobe</c>…) e não passam por aqui. Sem os dois, nulo: o mundo fica idêntico ao de antes.
 /// Campo desconhecido ou fora da faixa é recusado com o caminho dele. Faixas e padrões são os do interpretador do cliente (#692): o que passa aqui é desenhado como escrito.</summary>
-public static class PresentationLoader
+public static partial class PresentationLoader
 {
     public const string Block = "Presentation";
     public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3, MaxRuns = 100;
@@ -29,7 +29,7 @@ public static class PresentationLoader
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
@@ -41,12 +41,38 @@ public static class PresentationLoader
             for (int i = 0; i < forms.Count; i++)
                 if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
                     throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) == 0 ? null : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null));
+            var films = Films(block["films"], effects);
+            var fields = block["fields"] is null ? null : List(block["fields"], $"{Block}.fields", MaxFields, Field);
+            var highways = block["highways"] is null ? null : List(block["highways"], $"{Block}.highways", MaxHighways, Highway);
+            var stones = block["stones"] is null ? null : List(block["stones"], $"{Block}.stones", MaxStones, Stone);
+            Unique((stones ?? []).Select(s => s.Type), $"{Block}.stones");
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) == 0 ? null
+                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null));
         }
         catch (Invalid e)
         {
             return Result<WorldPresentation?>.Fail(e.Message);
         }
+    }
+
+    public const int MaxStones = 32;
+    public static readonly IReadOnlyList<string> StoneFeels = ["pain", "euphoria", "numb", "hollow", "dread", "other"];
+
+    private static PresentationStone Stone(JsonObject o, string at)
+    {
+        Only(o, at, "type", "colors", "sizeM", "light", "feel");
+        if (o["colors"] is not JsonArray { Count: 3 } list) throw new Invalid($"{at}.colors: três cores (miolo, corpo, luz)");
+        return new PresentationStone(Id(o, at, "type"), list.Select((c, i) => ColorOf(c, $"{at}.colors[{i}]")).ToList(), Number(o, "sizeM", at, 0.1, 6, 1), Number(o, "light", at, 0, 6, 1.5), OneOf(o, "feel", at, StoneFeels, "pain"));
+    }
+
+    public const int MaxFields = 400;
+    public static readonly IReadOnlyList<string> Crops = ["corn", "wheat", "soy", "sunflower", "hay"];
+
+    private static PresentationField Field(JsonObject o, string at)
+    {
+        Only(o, at, "crop", "x", "y", "width", "depth", "along", "soil");
+        return new PresentationField(OneOf(o, "crop", at, Crops, null), Whole(o, "x", at, 0, 100_000, 0), Whole(o, "y", at, 0, 100_000, 0), Whole(o, "width", at, 1, 400, 20),
+            Whole(o, "depth", at, 1, 400, 20), OneOf(o, "along", at, ["x", "y"], "x"), o["soil"] is null ? null : Whole(o, "soil", at, 0, 1000, 0));
     }
 
     private static PresentationEffect Effect(JsonObject o, string at)
@@ -95,12 +121,12 @@ public static class PresentationLoader
 
     private static PresentationForm Form(JsonObject o, string at)
     {
-        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId");
+        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId", "creature");
         string id = Id(o, at);
         string name = o["name"] is null ? id : Text(o["name"]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.name: texto de 1 a 80 letras");
         return new PresentationForm(id, name, Number(o, "scale", at, 0.2, 4, 1), OptionalColor(o, "tint", at), Hair(o["hair"], $"{at}.hair"),
             OptionalColor(o, "eyes", at), Glow(o["glow"], $"{at}.glow"), Outfit(o["outfit"], $"{at}.outfit"),
-            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"));
+            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"), Child(o, "creature", at, Creature));
     }
 
     /// <summary>Só a cor, ou <c>{color, style, lift, glow}</c>.</summary>
@@ -135,11 +161,16 @@ public static class PresentationLoader
     private static FormPart Part(JsonObject o, string at)
     {
         Only(o, at, "shape", "anchor", "size", "at", "rot", "color", "glow", "mirror");
-        bool mirror = false;
-        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
         return new FormPart(OneOf(o, "shape", at, Shapes, "box"), OneOf(o, "anchor", at, Anchors, "torso"),
             Vector(o, "size", at, 0.005, 2, 0.1), Vector(o, "at", at, -2, 2, 0), Vector(o, "rot", at, -360, 360, 0),
-            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), mirror);
+            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), Mirror(o, at));
+    }
+
+    private static bool Mirror(JsonObject o, string at)
+    {
+        bool mirror = false;
+        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
+        return mirror;
     }
 
     private static IReadOnlyList<double> Vector(JsonObject o, string key, string at, double min, double max, double fallback)

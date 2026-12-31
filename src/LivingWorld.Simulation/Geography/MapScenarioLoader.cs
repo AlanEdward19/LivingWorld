@@ -73,19 +73,41 @@ public static class MapScenarioLoader
                 {
                     foreach (var streetNode in streetsNode)
                     {
+                        if (streetNode is JsonObject { } bent && bent["Path"] is { } line)
+                        {
+                            if (RoadPath.CellsOf(line, bent["Width"]?.GetValue<int>() ?? 1, width, height) is not { } along)
+                                return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Path é uma lista de 2 a {RoadPath.MaxPoints} pontos [x, y] dentro do mapa, e Width vai de 1 a {RoadPath.MaxWidth}");
+                            streets.AddRange(along);
+                            continue;
+                        }
                         if (streetNode is not JsonObject street
                             || street["X"]?.GetValue<int>() is not { } sx || street["Y"]?.GetValue<int>() is not { } sy)
                             return Result<WorldMap>.Fail($"Settlements[{name}].Streets: item precisa de X e Y");
-                        streets.Add(new CellCoord(sx, sy));
+                        int across = street["Width"]?.GetValue<int>() ?? 1, down = street["Depth"]?.GetValue<int>() ?? 1; // #1369: a avenida inteira num item
+                        if (across < 1 || down < 1 || across > width || down > height)
+                            return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Width e Depth de 1 ao tamanho do mapa");
+                        for (int dy = 0; dy < down; dy++)
+                            for (int dx = 0; dx < across; dx++) streets.Add(new CellCoord(sx + dx, sy + dy));
                     }
                 }
 
-                settlements.Add(new SettlementAnchor(name, new CellCoord(x, y), id, orientation, streets));
+                LivingWorld.Domain.Cities.PavementSeed? pavement = null;
+                if (s["Pavement"] is { } paved)
+                {
+                    try { pavement = paved.Deserialize<LivingWorld.Domain.Cities.PavementSeed>(ReliefJson); }
+                    catch (JsonException e) { return Result<WorldMap>.Fail($"Settlements[{name}].Pavement: {e.Message}"); }
+                }
+                settlements.Add(new SettlementAnchor(name, new CellCoord(x, y), id, orientation, streets) { Pavement = pavement });
             }
         }
 
         if (root["Cells"] is JsonArray cellsNode)
             return LoadAuthored(cellsNode, width, height, regionSize, seed, catalog, cost, settlements);
+        if (root["Cells"] is JsonObject drawn)
+        {
+            var cells = Drawn(drawn, width, height);
+            return cells.IsSuccess ? CreateAuthored(cells.Value!, width, height, regionSize, seed, catalog, cost, settlements) : Result<WorldMap>.Fail(cells.Error!);
+        }
 
         var site = TectonicSiteOf(root, seed);
         if (!site.IsSuccess) return Result<WorldMap>.Fail(site.Error!);
@@ -170,8 +192,65 @@ public static class MapScenarioLoader
                 new CellCoord(x, y), new TerrainType(terrain), new BiomeType(biome), altitude, water, resources));
         }
 
-        var regions = RegionGrid.Partition(width, height, regionSize);
-        return WorldMap.Create(width, height, seed, catalog, cost, cells, regions, settlements);
+        return CreateAuthored(cells, width, height, regionSize, seed, catalog, cost, settlements);
+    }
+
+    private static Result<WorldMap> CreateAuthored(
+        List<MapCell> cells, int width, int height, int regionSize, ulong seed, GeographyCatalog catalog, CostWeights cost, IReadOnlyList<SettlementAnchor> settlements) =>
+        WorldMap.Create(width, height, seed, catalog, cost, cells, RegionGrid.Partition(width, height, regionSize), settlements);
+
+    /// <summary>#1369: o mapa desenhado com letras: <c>Cells: {Legend: {".": {Terrain, Biome, Altitude, Water, Resources}}, Rows: ["..~", …]}</c>, uma letra por célula e uma linha por linha
+    /// do mapa. É o mesmo mapa da lista de células, cinquenta vezes menor e legível a olho.</summary>
+    private static Result<List<MapCell>> Drawn(JsonObject drawn, int width, int height)
+    {
+        static Result<List<MapCell>> Fail(string error) => Result<List<MapCell>>.Fail($"Cells.{error}");
+        if (drawn.FirstOrDefault(p => p.Key is not ("Legend" or "Rows")) is { Key: { } odd }) return Fail($"{odd}: campo desconhecido");
+        if (drawn["Legend"] is not JsonObject legend || legend.Count == 0) return Fail("Legend: precisa de ao menos uma letra");
+        if (drawn["Rows"] is not JsonArray rows || rows.Count != height) return Fail($"Rows: precisa de {height} linhas, uma por linha do mapa");
+        var kinds = new Dictionary<char, (TerrainType Terrain, BiomeType Biome, int Altitude, bool Water, ResourceType[] Resources)>();
+        foreach (var (key, node) in legend)
+        {
+            if (key.Length != 1 || char.IsAsciiDigit(key[0])) return Fail($"Legend.{key}: a chave é uma letra só, e não um algarismo");
+            if (node is not JsonObject o || !Whole(o["Terrain"], null, out int terrain) || !Whole(o["Biome"], 0, out int biome) || !Whole(o["Altitude"], 0, out int altitude))
+                return Fail($"Legend.{key}: precisa de Terrain; Biome e Altitude são números inteiros");
+            bool water = false;
+            if (o["Water"] is { } wet && !(wet is JsonValue v && v.TryGetValue(out water))) return Fail($"Legend.{key}.Water: use true ou false");
+            var resources = new List<ResourceType>();
+            foreach (var item in o["Resources"] as JsonArray ?? [])
+            {
+                if (!Whole(item, null, out int resource)) return Fail($"Legend.{key}.Resources: lista de ids");
+                resources.Add(new ResourceType(resource));
+            }
+            kinds[key[0]] = (new TerrainType(terrain), new BiomeType(biome), altitude, water, [.. resources]);
+        }
+
+        var cells = new List<MapCell>(width * height);
+        for (int y = 0; y < height; y++)
+        {
+            if (rows[y] is not JsonValue line || !line.TryGetValue(out string? row)) return Fail($"Rows[{y}]: precisa de um texto");
+            int x = 0, times = 0; // "40.3#" é a letra repetida: quarenta pontos e três cerquilhas
+            foreach (char letter in row!)
+            {
+                if (char.IsAsciiDigit(letter))
+                {
+                    times = Math.Min(times * 10 + (letter - '0'), width + 1);
+                    continue;
+                }
+                if (!kinds.TryGetValue(letter, out var kind)) return Fail($"Rows[{y}]: a letra '{letter}' (coluna {x}) não está em Legend");
+                for (int end = x + Math.Max(times, 1); x < end && x <= width; x++)
+                    if (x < width) cells.Add(MapCell.WithDerivedTemperature(new CellCoord(x, y), kind.Terrain, kind.Biome, kind.Altitude, kind.Water, kind.Resources));
+                times = 0;
+            }
+            if (x != width || times != 0) return Fail($"Rows[{y}]: precisa de {width} letras");
+        }
+
+        return Result<List<MapCell>>.Ok(cells);
+
+        static bool Whole(JsonNode? node, int? fallback, out int value)
+        {
+            value = fallback ?? 0;
+            return node is null ? fallback is not null : node is JsonValue v && v.TryGetValue(out value);
+        }
     }
 
     private static HashSet<int> ReadIntSet(JsonObject root, string field) =>

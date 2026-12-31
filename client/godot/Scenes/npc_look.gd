@@ -184,7 +184,7 @@ static func spec_of(obs: Dictionary, catalog = null) -> Dictionary:
 		"sick_pose": "bed" if bedridden else ("slump" if bool(obs.get("symptomatic", false)) else ""),
 		"belly": clampf(float(obs.get("pregnancy", 0.0)), 0.0, 1.0), "expression": expression,
 		"posture": posture_of(expression, bool(obs.get("symptomatic", false))), "era": era,
-		"sack": sack_of(obs.get("carried", [])), "held": obs.get("held", {}),
+		"sack": sack_of(loads(obs, false)), "load": sack_of(loads(obs, true)), "held": obs.get("held", {}),
 	}
 
 
@@ -193,6 +193,12 @@ static func posture_of(expression: String, symptomatic: bool) -> String:
 	if symptomatic:
 		return "slump"
 	return {"grief": "down", "shame": "down", "loneliness": "down", "fear": "hunch", "anger": "stiff", "joy": "light"}.get(expression, "")
+
+
+## #1273: do que a pessoa leva, o que vai nas mãos (`in_hands`) ou o que vai no recipiente.
+static func loads(obs: Dictionary, in_hands: bool) -> Array:
+	var all: Variant = obs.get("carried", [])
+	return all.filter(func(load): return bool(load.get("in_hands", false)) == in_hands) if all is Array else []
 
 
 ## Carga pessoal visível: tamanho pela quantidade, cor pelo recurso (água = jarro azul).

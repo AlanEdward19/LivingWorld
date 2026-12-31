@@ -33,6 +33,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
 | `combat.resist:<tipo ou all>:<%>` | segura parte do dano (o soco é `impact`) |
+| `combat.weak:<tipo ou all>:<%>` | aquele dano fere tanto por cento a mais; numa forma, vem e vai com ela |
 | `combat.danger-sense:<m>` | acordado, sente o ataque e já se esquiva |
 | `perception.see-through:<m>` | vê através de parede até essa distância: reage ao poder, é olhar de que o portador se esconde e testemunha o crime |
 
@@ -71,9 +72,9 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 - `Environment {GravityG, Star}` (omitido = o planeta do cosmo) e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
 - `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `near:town:<n>`, `animal:<espécie>`
-  ou `artifact:<id>`. `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
+  `artifact:<id>` ou `sky:<eclipse, storm, comet, shower ou supernova>` (#1012: sem `RadiusM`; só enquanto o evento dura, em quem está ao ar livre). `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
   Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai; o efeito próprio de cada tipo: [power-weakness.md](power-weakness.md). O que usar um poder cobra do corpo (`Toll`): [power-toll.md](power-toll.md).
-- `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
+- `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela; com `Sickness`, adoece: [power-sickness.md](power-sickness.md).
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. `At` é `{X, Y}` ou `near:town:<n>` (chão aberto);
   sem ele, começa na casa mais antiga. Vai com quem o porta quando muda de casa; dois que dão o mesmo poder o mantêm até o último sair.
@@ -91,7 +92,6 @@ está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou 
 
 `aloft` em `use` só vale para quem já voa pelo poder; sem `z`, fica na altura de agora. `GET /players/{id}/powers` (`charges`: sabe concentrar energia; `breath`: o fôlego, de 0 a 1; `sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
-
 `air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da
 parede); o arco que pousa num telhado traz `toHeight`.
 

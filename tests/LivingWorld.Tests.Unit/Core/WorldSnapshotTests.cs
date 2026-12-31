@@ -254,6 +254,8 @@ public class WorldSnapshotTests
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
         world.SetCampaignDeed(new(0, "did:talk", 1)); // #1435: sem nada feito some do snapshot
+        world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules(), new LivingWorld.Simulation.Emergencies.EmergencyLedger { NextId = 3 }); // #1369: sem o bloco some do snapshot
+        world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
         world.OweOpeningPass(); // #290: o mundo que ainda não andou deve a passada da hora em que começa; depois do primeiro tick some do snapshot

@@ -63,6 +63,10 @@ public sealed record ScopeTickDelta(
     // #788: a feira de rua que abriu ou mudou (estoque); a que fechou sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> FairUpserts { get; init; } = [];
     public IReadOnlyList<long> FairRemoved { get; init; } = [];
+
+    /// <summary>#1369: emergências que começaram ou mudaram, e as que acabaram.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.EmergencyVisual> EmergencyUpserts { get; init; } = [];
+    public IReadOnlyList<long> EmergencyRemoved { get; init; } = [];
     // #296: o carro da casa que saiu, voltou ou mudou de vaga
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> CarUpserts { get; init; } = [];
     public IReadOnlyList<long> CarRemoved { get; init; } = [];

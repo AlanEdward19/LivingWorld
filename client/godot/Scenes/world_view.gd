@@ -115,8 +115,10 @@ func build_next() -> bool:
 			ground = GroundRenderer.new()
 			ground.name = "GroundRenderer"
 			ground.under_water = terrain.under_water
+			add_child(preload("res://Scenes/render/bridges.gd").new()) # #1369
 			terrain.attached.connect(_on_terrain)
 			add_child(ground)
+			ground.add_child(preload("res://Scenes/render/avenue_layer.gd").new()) # #1369: asfalto, faixa, calçada, placa e semáforo
 		1:
 			building_labels = BuildingLabels.new()
 			building_labels.name = "BuildingLabels"
@@ -506,6 +508,15 @@ func _apply_climate() -> void:
 	_set_weather(store.weather_at(Vector2i(int(view_center.x), int(view_center.z))))
 
 
+## #1466: o tempo corrido: janelas e chaminés paradas e a rua na cor da estação, como o resto do chão (`Store/time_lapse.gd`).
+func set_steady(on: bool) -> void:
+	if ground.steady == on:
+		return
+	ground.steady = on
+	buildings.set_steady(on, store.building_states)
+	_mark_ground()
+
+
 ## #1320: o molhado e a neve são deste mundo: o título e o mundo seguinte começam secos.
 func _exit_tree() -> void:
 	MaterialDetail.weather(0.0, 0.0)
@@ -626,6 +637,8 @@ func _process(delta: float) -> void:
 	if store != null:
 		cars.step(store.cars, npcs.clock.tick, delta) # antes das pessoas: quem dirige já está no banco ao posar
 	npcs.advance(delta, view_center, view_radius, far_zoom, bubble_zoom)
+	if store != null:
+		cars.carry(delta) # #1369: o carro erguido vai no corpo de agora
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)
 	started = Time.get_ticks_usec()

@@ -22,7 +22,7 @@ const ACTIONS: Array[Array] = [
 	["dodge", "Esquivar", KEY_CTRL, PLAY],
 	["power", "Usar poder (segure: roda)", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
-	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Metas e diário", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
+	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
 	["buy", "Comprar (em casa)", KEY_NONE, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
 	["shoulder", "Trocar o ombro", KEY_NONE, PLAY], ["switch_body", "Conduzir outra pessoa da casa", KEY_NONE, PLAY],
@@ -63,7 +63,7 @@ const RESERVED := {
 }
 ## #1308: o controle: [id, nome só para quem não está em ACTIONS, botão, situação]. Os analógicos andam e olham; observando, os gatilhos são o zoom.
 const PAD: Array[Array] = [
-	["jump", "", PAD_CODE + JOY_BUTTON_A, PLAY], ["interact", "", PAD_CODE + JOY_BUTTON_X, PLAY], ["go", "Ir até, ou interagir com o que está na mira", PAD_CODE + JOY_BUTTON_Y, PLAY],
+	["jump", "", PAD_CODE + JOY_BUTTON_A, PLAY], ["interact", "", PAD_CODE + JOY_BUTTON_X, PLAY],
 	["run", "", PAD_CODE + JOY_BUTTON_LEFT_STICK, PLAY], ["person_menu", "", PAD_CODE + JOY_BUTTON_BACK, PLAY], ["camera", "", PAD_CODE + JOY_BUTTON_RIGHT_STICK, PLAY],
 	["block", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_LEFT, PLAY], ["strike", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT, PLAY],
 	["dodge", "", PAD_CODE + JOY_BUTTON_B, PLAY], ["descend", "", PAD_CODE + JOY_BUTTON_B, PLAY],
@@ -77,7 +77,7 @@ const PAD: Array[Array] = [
 ]
 ## #1308: como as Opções juntam as ações. As que ficam de fora (sem tecla de fábrica) são os atalhos diretos, à parte.
 const GROUPS: Array[Array] = [
-	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "go", "person_menu", "camera", "cursor", "time_up", "time_down"]],
+	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "person_menu", "camera", "cursor", "time_up", "time_down"]],
 	["Briga", ["block", "strike", "dodge"]],
 	["Poderes (para quem os tem)", ["power", "charge", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
@@ -268,7 +268,7 @@ static func move_label() -> String:
 static func fill(text: String) -> String:
 	if not text.contains("{"):
 		return text
-	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("go") if on_pad else "clique")
+	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("strike") if on_pad else "clique")
 	for action in ACTIONS:
 		if text.contains("{%s}" % action[0]):
 			text = text.replace("{%s}" % action[0], label(action[0]))
@@ -429,7 +429,7 @@ const MOVED := {
 	"person_menu_too": ["O menu do personagem", "%s", "person_menu"], "dodge_too": ["Esquivar", "%s", "dodge"],
 	"zoom_in_too": ["O zoom", "a roda do mouse"], "zoom_out_too": ["O zoom", "a roda do mouse"], "leave": ["Sair do mundo", "Esc e «Voltar ao menu»"],
 	"watch_act": ["A ação da ficha", "%s", "watch_act"],
-	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Metas", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
+	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Minha história", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
 	"show_all": ["A ficha", "%s", "person_menu"], "switch_body": ["Trocar de pessoa", "%s", "person_menu"], "free_will": ["Cuidar de si sem ordem", "%s", "person_menu"],
 	"mind": ["Entrar na mente", "%s", "person_menu"], "timeline": ["Linhas do tempo", "%s", "person_menu"],
 	"buy": ["Comprar", "segurar %s, em casa", "interact"], "walls": ["Paredes", "segurar %s, em casa", "interact"], "chat": ["Conversar", "%s", "interact"],

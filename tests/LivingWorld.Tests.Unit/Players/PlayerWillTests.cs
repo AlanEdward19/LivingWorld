@@ -180,4 +180,27 @@ public class PlayerWillTests
             new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()), new BufferingWorldEventSink(), end);
         Assert.Equal(WorldSnapshot.CanonicalHash(w), WorldSnapshot.CanonicalHash(replayed));
     }
+
+    /// <summary>#1466: largar o corpo para o tempo avançar: ele segue no mundo e envelhece, até o personagem próprio, que ao sair do jogo sumiria.</summary>
+    [Fact]
+    public void Letting_the_body_live_keeps_it_in_the_world_and_replays_to_the_same_hash()
+    {
+        var (arm, npc, _) = Scene(5, 70, 70, 30, 95);
+        var w = arm.World;
+        string snapshot = WorldSnapshot.Serialize(w);
+        var service = new PlayerService(arm.Sink);
+        Assert.False(service.LetLive(w, "alan").IsSuccess); // sem corpo não há o que largar
+        Assert.True(service.Incarnate(w, npc.Id, "alan").IsSuccess);
+        arm.Clock.Run(w, 3);
+        Assert.True(service.LetLive(w, "alan").IsSuccess);
+        Assert.True(npc is { ControllerId: null, IsAway: false, IsAlive: true });
+        long birth = npc.BirthDate.TotalMilliseconds;
+        arm.Clock.Run(w, 30);
+        Assert.Equal(birth, npc.BirthDate.TotalMilliseconds);
+        long end = w.CurrentDate.TotalMilliseconds;
+
+        var replayed = PlayerReplay.Run(snapshot, service.Log.Records,
+            new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()), new BufferingWorldEventSink(), end);
+        Assert.Equal(WorldSnapshot.CanonicalHash(w), WorldSnapshot.CanonicalHash(replayed));
+    }
 }

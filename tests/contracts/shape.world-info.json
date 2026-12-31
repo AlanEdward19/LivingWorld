@@ -34,5 +34,6 @@
     "windowMeters": "number",
     "windowSillMeters": "number"
   },
-  "technologyAxes": "[]"
+  "technologyAxes": "[]",
+  "worldId": "string"
 }

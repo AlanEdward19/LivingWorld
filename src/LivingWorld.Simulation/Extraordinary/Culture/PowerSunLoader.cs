@@ -69,8 +69,9 @@ internal static class PowerSunLoader
     private static PowerSkyCover? Weather(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "Rain", "Snow", "Storm");
-        return new PowerSkyCover(Number(block, at, "Rain", 100, 0, 100), Number(block, at, "Snow", 100, 0, 100), Number(block, at, "Storm", 100, 0, 100));
+        var block = Object(node, at, "Rain", "Snow", "Storm", "Cloud");
+        return new PowerSkyCover(Number(block, at, "Rain", 100, 0, 100), Number(block, at, "Snow", 100, 0, 100), Number(block, at, "Storm", 100, 0, 100),
+            block["Cloud"] is null ? null : Number(block, at, "Cloud", 100, 0, 100));
     }
 
     private static PowerSunStore? Store(JsonNode? node, string at)

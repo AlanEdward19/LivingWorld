@@ -123,7 +123,8 @@ public static class ObservableProjector
         var notice = world.NoticeOf(npc) is not { } n ? null : previous?.Notice is { } was && was.AtMs == n.AtMs ? was
             : new NoticeVisual(n.Kind.ToString().ToLowerInvariant(), n.At.X + 0.5, n.At.Y + 0.5, n.AtMs, n.Gust, n.Talks); // #1361
         long? heldBy = LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, npc)?.Id.Value; // #1361
-        if (previous is not null && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var persona = PersonaVisual.Of(world, npc); // #1369
+        if (previous is not null && previous.Persona == persona && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -131,13 +132,13 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy, persona);
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
     /// (a leitura sai na hora para quem não tem a tarefa do corpo). Reaproveita o registro anterior quando igual (o delta compara por referência).</summary>
     private static LivingWorld.Simulation.Objects.BodyView? BodyOf(WorldState world, Npc npc, LivingWorld.Simulation.Objects.BodyView? previous) =>
-        (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc)) is { } view ? (view == previous ? previous : view) : null;
+        (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc)) is { } view ? (view == previous ? previous : view) : null;
 
     /// <summary>#316: a roupa vestida de quem está na rua ou fora da casa em foco (a mesma do ocupante do interior), com a sujeira e a conservação em degraus de
     /// <see cref="OutfitStep"/>: a figura muda de tom aos poucos e o delta não manda o NPC a cada minuto de uso. Reaproveita o registro anterior quando nada mudou (sem alocar).</summary>
@@ -184,9 +185,9 @@ public static class ObservableProjector
         // AD-195: o que leva nas mãos (o material da obra a caminho do lote) também é carga visível
         if (npc.IsCarrying)
         {
-            var hands = new CarriedVisual(npc.CarriedResourceId, (int)Math.Min(int.MaxValue, npc.CarriedQuantity), ctx.Names.Resource(npc.CarriedResourceId));
+            var hands = new CarriedVisual(npc.CarriedResourceId, (int)Math.Min(int.MaxValue, npc.CarriedQuantity), ctx.Names.Resource(npc.CarriedResourceId), InHands: true);
             var all = new CarriedVisual[loads.Count + 1];
-            for (int i = 0; i < loads.Count; i++) all[i] = new CarriedVisual(loads[i].ResourceId, loads[i].Quantity, ctx.Names.Resource(loads[i].ResourceId));
+            for (int i = 0; i < loads.Count; i++) all[i] = VisualOf(ctx, loads[i]);
             all[^1] = hands;
             var fresh = new ValueList<CarriedVisual>(all);
             return previous is ValueList<CarriedVisual> before && before.Equals(fresh) ? previous : fresh;
@@ -197,15 +198,21 @@ public static class ObservableProjector
             bool same = true;
             for (int i = 0; i < loads.Count && same; i++)
                 same = old[i].ResourceId == loads[i].ResourceId && old[i].Quantity == loads[i].Quantity
-                    && old[i].ResourceName == ctx.Names.Resource(loads[i].ResourceId);
+                    && old[i].InHands == InHands(loads[i]) && old[i].ResourceName == ctx.Names.Resource(loads[i].ResourceId);
             if (same) return old;
         }
 
         var items = new CarriedVisual[loads.Count];
         for (int i = 0; i < items.Length; i++)
-            items[i] = new CarriedVisual(loads[i].ResourceId, loads[i].Quantity, ctx.Names.Resource(loads[i].ResourceId));
+            items[i] = VisualOf(ctx, loads[i]);
         return new ValueList<CarriedVisual>(items);
     }
+
+    private static CarriedVisual VisualOf(ObservableContext ctx, CarriedLoad load) =>
+        new(load.ResourceId, load.Quantity, ctx.Names.Resource(load.ResourceId), InHands(load));
+
+    /// <summary>#1273: o mesmo critério da ficha (<c>NpcPackView</c>): só o lanche e a água da pessoa vão no recipiente.</summary>
+    private static bool? InHands(CarriedLoad load) => load.Owner != LivingWorld.Simulation.Invention.Hands.Pack ? true : null;
 
     private static PregnancyVisual? PregnancyOf(WorldState world, Npc npc, long tick, PregnancyVisual? previous)
     {
@@ -265,6 +272,7 @@ public static class ObservableProjector
 
     public static BuildingPlan Plan(Building building, int orientation)
     {
+        if (building.Edit is { } edit && (edit.Cells.Count > 0 || edit.Storeys > 0)) return HomeLooks.Plan(building, orientation, edit); // #1365: a casa ampliada aparece ampliada na rua
         if (Plans.Count > 50_000) Plans.Clear();
         return Plans.GetOrAdd((building.Id.Value, building.BuildingTypeId, orientation, building.Shape), key =>
         {
@@ -361,6 +369,7 @@ public static class ObservableProjector
             // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
             long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
             var fabric = FabricOf(world, building, previous?.Fabric);
+            var look = HomeLooks.Of(world, building, previous?.Look); // #1365
             var use = UseOf(world, building, trades?.GetValueOrDefault(building.Id) ?? 0, previous?.Use);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building)
                 && (homeCount == 0 || workplace is not null || HearthNow.AnyLight(world, homes))); // #189: sem candeia nem fogo, escuro
@@ -374,13 +383,13 @@ public static class ObservableProjector
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 && previous.Heated == heated && previous.FirewoodUnits == firewood && previous.LampUnits == lampUnits
                 && previous.BurntPm == burnt
-                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric)
+                && ReferenceEquals(previous.Use, use) && ReferenceEquals(previous.Fabric, fabric) && ReferenceEquals(previous.Look, look)
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits)
-                { BurntPm = burnt, Use = use, Fabric = fabric };
+                { BurntPm = burnt, Use = use, Fabric = fabric, Look = look };
         }
 
         return result;
@@ -648,7 +657,8 @@ public static class ObservableProjector
             Tenth(row.WindDecims / 10.0), Half(now), hour < hourlyFeels.Count ? hourlyFeels[hour] : Half(LivingWorld.Simulation.Climate.WeatherNow.ApparentC(now, row)),
             Half(row.MinCenti / 100.0 + cellShift), Half(row.MaxCenti / 100.0 + cellShift),
             Tenth(daylight), Tenth(12 - daylight / 2), Tenth(12 + daylight / 2), ground, row.SnowMm, row.SoilPm, row.OutdoorLostDays,
-            row.WindFromDeg, rules.FoliageEnabled ? FoliageOf(rules, row) : null, hourly, hourlyFeels);
+            row.WindFromDeg, rules.FoliageEnabled ? FoliageOf(rules, row) : null, hourly, hourlyFeels,
+            LivingWorld.Simulation.Climate.WeatherNow.CloudPm(world, row));
     }
 
     /// <summary>AD-189: a folhagem da região (fração, fase e a cor do outono: o frio acumulado sobre o limiar da queda).</summary>

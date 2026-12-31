@@ -87,6 +87,12 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             if (npc.Interior is null && DailyCar.Drives(world, npc)) continue; // #296: num chamado longe com o carro da casa: a hora cheia não o põe no posto antes de ele voltar
             if (target.Value.Workplace is { } workplace && target.Value.Building.Position is not null)
             {
+                if (npc.CurrentAction == ActionType.Work && WorkPosts.For(world, npc, target.Value.Building, workplace) is not null) // #1369: a mesa, o balcão ou a máquina dele
+                {
+                    Release(world, npc, crowd);
+                    if (WorkPosts.Seat(world, npc, target.Value.Building, workplace)) continue;
+                }
+
                 // #223: o posto vem do ofício e do lugar, com lotação por célula
                 crowd ??= CrowdOnGround(world);
                 Release(world, npc, crowd);

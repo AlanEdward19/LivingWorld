@@ -52,6 +52,29 @@ func observer_speed(speed: int) -> Dictionary:
 	return await transport.request("POST", "/simulation/observer-speed", {"speed": speed})
 
 
+## #1466: «Avançar até»: o que este mundo oferece, o avanço agora, o pedido, a resposta de quem joga junto e as ordens (pause, resume, stop, close).
+func advance_options() -> Dictionary:
+	return await _fetch("/simulation/advance/options", "advance-options")
+
+
+func advance() -> Dictionary:
+	return await _fetch("/simulation/advance", "advance")
+
+
+func advance_ask(body: Dictionary) -> Dictionary:
+	return _checked("/simulation/advance", await transport.request("POST", "/simulation/advance", body, _player_headers()), "advance")
+
+
+func advance_answer(player_id: String, agree: bool, body: String) -> Dictionary:
+	return _checked("/simulation/advance/answer", await transport.request("POST", "/simulation/advance/answer",
+		{"playerId": player_id, "agree": agree, "body": body if body != "" else null}, _player_headers()), "advance")
+
+
+func advance_order(order: String, player_id: String = "") -> Dictionary:
+	return _checked("/simulation/advance/" + order, await transport.request("POST", "/simulation/advance/" + order,
+		{"playerId": player_id if player_id != "" else null}, _player_headers()), "advance")
+
+
 ## Identidade do mundo em andamento (ADR-0027): nome, período de origem ("" se desconhecido) e rótulos dos eixos de tecnologia.
 func world_info() -> Dictionary:
 	return await _fetch("/world/info", "world-info")
@@ -440,6 +463,12 @@ func player_diary(player_id: String) -> Dictionary:
 	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
 
 
+## #1465: o diário com `news`, as notícias do personagem: o que ele viu ou lhe contaram, na versão dele.
+func player_news(player_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/diary?news=true" % player_id.uri_encode(), null, _player_headers())
+	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
+
+
 ## AD-197d: interagir com uma oferta (porta, estoque, banca, cama, pessoa, casa); a recusa da vontade vem 409 com o motivo.
 func player_interact(player_id: String, kind: String, id: int, verb: String, resource_id: int = -1, quantity: int = -1) -> Dictionary:
 	var body := {"kind": kind, "id": id, "verb": verb}
@@ -622,7 +651,7 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
 func world_snapshot() -> Dictionary:
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator", "world-subscribe")
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator&map=rows", "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:

@@ -8,7 +8,8 @@ const WorldTime := preload("res://Contract/world_time.gd")
 ## CarVisual do servidor no formato do cliente (tempos em horas de mundo, como o relógio das rotas).
 static func parse(raw: Dictionary) -> Dictionary:
 	var car := {"id": int(raw.get("id", -1)), "cell": _cell(raw.get("location")), "head": Vector2i(int(raw.get("headX", 0)), int(raw.get("headY", 0))),
-		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {}}, "trip": {}}
+		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {}}, "trip": {},
+		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1} # #1369: quem o tem erguido nas mãos
 	var trip: Variant = raw.get("trip")
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
 		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),

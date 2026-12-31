@@ -40,6 +40,23 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         var diaryBody = JsonNode.Parse(await diary.Content.ReadAsStringAsync())!;
         Assert.Contains(diaryBody["entries"]!.AsArray(), e => e!["source"]!.GetValue<string>() == "own");
         ApiContractTests.AssertMatchesContract("shape.player-diary.json", ApiContractTests.ShapeOf(diaryBody));
+        Assert.Null(diaryBody["news"]); // #1465: só sob pedido
+
+        // #1465: as notícias do personagem seguem a mesma forma do acontecimento do canal
+        var seen = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id);
+        var fact = new LivingWorld.Domain.History.Fact(world.NextFactIdAndAdvance(), world.CurrentDate.TotalHours, LivingWorld.Domain.History.WorldEventKind.OldAge, [seen.Id], null, 0.8, $"{seen.Id.Value}");
+        world.AddFact(fact);
+        npc.SetPsyche((npc.Psyche ?? LivingWorld.Domain.Cognition.PsycheState.Empty) with
+        {
+            Heard = [new(fact.Id.Value, fact.Kind, LivingWorld.Domain.Cognition.KnowledgeKind.None, seen.Id.Value, -1, fact.Tick, 80, 0, -1, fact.Tick)],
+        });
+        var withNews = JsonNode.Parse(await (await client.GetAsync("/players/metas/diary?news=true")).Content.ReadAsStringAsync())!;
+        var line = Assert.Single(withNews["news"]!.AsArray())!;
+        Assert.Equal(fact.Id.Value, line["eventId"]!.GetValue<long>());
+        Assert.Equal(fact.Tick * 3_600_000L, line["atMs"]!.GetValue<long>());
+        Assert.Equal("Você viu", line["told"]!["source"]!.GetValue<string>());
+        Assert.EndsWith("velhice", line["told"]!["text"]!.GetValue<string>().Split(" em ")[0]);
+        Assert.NotNull(withNews["entries"]); // o resto da resposta segue igual
 
         await client.PostAsync("/players/metas/logout", null);
     }

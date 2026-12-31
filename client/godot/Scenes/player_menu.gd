@@ -50,15 +50,10 @@ func _show(from: Control, list: Array) -> void:
 		return
 	if not app.player_hud.is_active or app.modal.active:
 		return
-	var had_cursor: bool = app.rig.cursor_captured
-	app.rig.set_cursor_captured(false)
 	var opened := ActionMenu.open(from, list)
 	popup = opened
 	app.modal.open(self)
-	opened.popup_hide.connect(func():
-		app.modal.close(self)
-		if had_cursor and app.player_mode and not app.modal.active:
-			app.rig.set_cursor_captured(true))
+	opened.popup_hide.connect(func(): app.modal.close(self))
 
 
 ## Escolhe pelo id, no menu da pessoa ou no do relógio.
@@ -77,7 +72,7 @@ func entries() -> Array:
 	var out: Array = [
 		_item("backpack", "Mochila", "backpack", func(): hud.toggle_inventory()),
 		{"id": "life", "text": "Sua vida e propostas%s" % LifeMenu.count_text(hud.proposal_count), "run": func(): hud.open_life()},
-		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
+		_item("goals", "Minha história", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
@@ -94,7 +89,7 @@ func entries() -> Array:
 	var next: Dictionary = hud.next_housemate()
 	if not next.is_empty():
 		out.append(_item("switch", "Passar a ser %s" % String(next.get("name", "")), "switch_body", func(): hud.switch_body()))
-	if hud.full_possession:
+	if hud.can_enter_mind():
 		out.append(_item("mind", "Entrar na mente", "mind", func(): hud.mind_requested.emit()))
 	if app.multiverse != null and app.multiverse.offered:
 		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": PlayPrefs.code("timeline"), "run": func(): app.multiverse.open()})
@@ -126,6 +121,8 @@ func time_entries() -> Array:
 		if growth is Dictionary and bool(growth.get("canGrow", false)):
 			for pair in [["birthday", hud.growth_row.birthday_button.text], ["playable", hud.growth_row.playable_button.text]]:
 				out.append({"id": "grow_%s" % pair[0], "text": pair[1], "run": func(): hud.grow(pair[0])})
+	out.append(LINE)
+	out.append({"id": "advance", "text": "Avançar anos, até…", "tip": "Você larga o corpo, que envelhece e vive sozinho", "run": func(): app.advance_window.open()}) # #1466
 	return out
 
 

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Objects;
 
 /// <summary>#264: comprar, posicionar e construir como dado do cenário (<c>scenarios/catalog/home-build.json</c>, bloco <c>Home</c>): quais objetos do catálogo se vendem, a que preço,
@@ -66,8 +68,34 @@ public sealed record HomeItem(
 public sealed record HomePaint(string Id, string Name, string Kind, string Color, double Beauty = 0, long Price = 0, bool Default = false);
 
 /// <summary>A obra: <c>Contractor</c> é o tipo de local (<c>LocationType</c>) cujo caixa recebe o que se paga; <c>Wall</c>, <c>Door</c>, <c>Demolish</c> e <c>Cell</c> são o preço
-/// de levantar um trecho de parede, abrir uma porta, derrubar e acrescentar uma célula de piso; <c>MaxExtraCells</c> limita a ampliação.</summary>
-public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, long Demolish = 0, long Cell = 0, int MaxExtraCells = 12);
+/// de levantar um trecho de parede, abrir uma porta, derrubar e acrescentar uma célula de piso; <c>MaxExtraCells</c> limita a ampliação.
+/// #1365: <c>Window</c>, a janela; <c>Storey</c>, o andar novo, por célula de piso, com até <c>MaxStoreys</c> andares na casa toda e cômodos do tipo <c>StoreyKind</c>; <c>Roofs</c>, os telhados;
+/// <c>Rooms</c>, os cômodos prontos; <c>Essentials</c>, o que uma casa precisa ter para se morar nela; <c>UndoMin</c>, por quantos minutos de mundo dá para desfazer (0 = não dá).</summary>
+public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, long Demolish = 0, long Cell = 0, int MaxExtraCells = 12,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] HomeWindow? Window = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Storey = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int MaxStoreys = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StoreyKind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HomeRoof>? Roofs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HomeRoomPlan>? Rooms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<HomeEssential>? Essentials = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int UndoMin = 0)
+{
+    public HomeRoof? Roof(string? id) => id is null ? null : Roofs?.FirstOrDefault(r => r.Id == id);
+}
+
+/// <summary>#1365: abrir (<c>Price</c>) ou fechar (<c>Close</c>) uma janela, e a beleza da vista que ela dá ao cômodo.</summary>
+public sealed record HomeWindow(long Price, long Close = 0, double Beauty = 0);
+
+/// <summary>#1365: um telhado: a forma e a cor com que o cliente o desenha, o preço por célula de piso do térreo e a beleza que dá aos cômodos do último andar.</summary>
+public sealed record HomeRoof(string Id, string Name, string Form, string Color, long Price, double Beauty = 0);
+
+/// <summary>#1365: um cômodo pronto: o tipo (<c>Rooms.kinds</c>), o tamanho de partida em células e, se quiser, a tinta do piso e da parede (<c>Home.paints</c>).</summary>
+public sealed record HomeRoomPlan(string Id, string Name, string Kind, int Width, int Depth, string? Floor = null, string? Wall = null);
+
+/// <summary>#1365: algo sem o que não se mora bem: qualquer um destes objetos serve (<c>Objects</c>, também embutido em peça inventada). Com <c>Sleeps</c>, contam-se os lugares de dormir e é preciso um
+/// por morador; senão basta um, ou um a cada <c>PerResidents</c> moradores.</summary>
+public sealed record HomeEssential(string Id, string Name, IReadOnlyList<string> Objects, int PerResidents = 0, bool Sleeps = false);
 
 /// <summary>#265: como o móvel comprado chega em casa, tudo em dado (<c>Home.haul</c>). <c>Heft</c> diz o peso e o volume de cada móvel (por objeto); <c>Hands</c> o que o corpo leva andando e
 /// quanto isso o atrasa; <c>ParkSearchCells</c> e <c>ParkMinOverlap</c> (#279): o carro só para onde a pegada dele (<c>sizeM</c>, paralelo à calçada) cabe em células livres da rua, procurando até tantas células da porta; uma célula só conta se o carro cobre ao menos essa fração dela; <c>Vehicles</c> e <c>Fleet</c> os veículos (capacidade do porta-malas, velocidade) e quais a casa própria tem estacionados; <c>Delivery</c> o preço e o prazo de quem entrega;
@@ -99,8 +127,9 @@ public sealed record HomeHeft(double Kg, double Liters);
 public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, double HelperFactor = 2.0, double LiftKg = 0);
 
 /// <summary>Veículo em dado: o porta-malas (<c>TrunkKg</c>, <c>TrunkLiters</c>), a velocidade (m/s) e a cor com que o cliente o desenha. #276: <c>SizeM</c> [comprimento, largura, altura] em metros e
-/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê.</summary>
-public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
+/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê. #1369: <c>MassKg</c>, quanto pesa para quem o ergue; nulo = pela pegada.</summary>
+public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? MassKg = null);
 
 /// <summary>A entrega pela loja: <c>Fee</c> fixa mais <c>PerKg</c> por quilo; sai no horário da própria loja (#281: <c>Careers.places</c> do tipo de local dela, não mais um horário único), <c>PrepMin</c> depois do pedido; o entregador anda a <c>Mps</c> (m/s) carregando.</summary>
 public sealed record HomeDelivery(long Fee, long PerKg, int PrepMin, double Mps);
