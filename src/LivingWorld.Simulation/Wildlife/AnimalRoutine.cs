@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Fauna;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 
@@ -37,8 +36,8 @@ public static class AnimalRoutine
         {
             if (people.Nearest(last, body.AlertCells) is { } chaser)
                 return Escape(world, body, animal, last, chaser) is { } on ? (on, AnimalActivity.Flee) : (last, medium == AnimalMedium.Land ? AnimalActivity.Hide : activity);
-            // a volta ao pasto não passa por quem o espantou: espera onde está
-            if (!ClearWay(people, last, cell, body.AlertCells)) return (last, activity == AnimalActivity.Sleep ? AnimalActivity.Rest : activity);
+            // a volta ao pasto não passa por quem o espantou: segue arisco onde parou (a mesma resposta para quem pergunta duas vezes)
+            if (!ClearWay(people, last, cell, body.AlertCells)) return (last, AnimalActivity.Flee);
         }
         if (people.Nearest(cell, body.AlertCells) is not { } person) return (cell, activity);
         // quem tem toca ou moita à mão às vezes se agacha e espera passar; os outros correm, e o encurralado se encolhe
@@ -111,7 +110,7 @@ public static class AnimalRoutine
         for (int k = 0; k < Tries; k++)
         {
             var own = new CellCoord(meet.X + (int)(Roll(animal.Id.Value, slot, 2 * k) * 5) - 2, meet.Y + (int)(Roll(animal.Id.Value, slot, 2 * k + 1) * 5) - 2);
-            if (Fits(world, body, own) && Reaches(world, body, meet, own)) return own;
+            if (Fits(world, body, own) && Reaches(world, body, animal.Position, own)) return own;
         }
         return meet;
     }

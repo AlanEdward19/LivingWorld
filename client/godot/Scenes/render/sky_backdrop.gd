@@ -38,6 +38,7 @@ uniform float flash = 0.0;
 uniform float sea_level = 0.0; // #1427: no mundo com mar, o que está além da borda é ele, neste nível
 varying vec2 ndc;
 SEA_CHUNK
+const bool AT_SEA = IS_SEA;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -124,7 +125,7 @@ void fragment() {
 		col = mix(col, shade, body * smoothstep(0.015, 0.16, up) * 0.92);
 		float ridge = 0.022 + 0.05 * vnoise(around * 3.1 + 9.0) + 0.016 * vnoise(around * 13.0);
 		float near_ridge = 0.008 + 0.028 * vnoise(around * 5.3 + 40.0) + 0.007 * vnoise(around * 31.0);
-		if (!at_sea) { // serras ao longe: no mar aberto não há
+		if (!AT_SEA) { // serras ao longe: no mar aberto não há
 		vec3 rock = average * ground_light * vec3(0.75, 0.85, 0.95);
 		col = mix(col, mix(horizon.rgb, rock, 0.22), smoothstep(ridge + 0.0015, ridge - 0.0015, up));
 		col = mix(col, mix(horizon.rgb, rock, 0.42), smoothstep(near_ridge + 0.0015, near_ridge - 0.0015, up) * smoothstep(-0.004, 0.006, up));
@@ -162,7 +163,7 @@ func _init() -> void:
 static func _shader(at_sea: bool) -> Shader:
 	if not _shaders.has(at_sea):
 		_shaders[at_sea] = Shader.new()
-		_shaders[at_sea].code = SHADER.replace("SEA_CHUNK", "#define HAS_SEA\n" + Sea.CHUNK if at_sea else "")
+		_shaders[at_sea].code = SHADER.replace("SEA_CHUNK", "#define HAS_SEA\n" + Sea.CHUNK if at_sea else "").replace("IS_SEA", str(at_sea))
 	return _shaders[at_sea]
 
 

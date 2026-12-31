@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
@@ -7,7 +8,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Wildlife;
-using LivingWorld.Api.Visual.Observable;
 
 namespace LivingWorld.Tests.Unit.Geography.Relief;
 

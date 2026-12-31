@@ -312,8 +312,8 @@ func _circle_at(id: int, kind: Dictionary) -> Array:
 		return [wide if wide > 0.25 else 0.0, 0.0]
 	var wide := AnimalMesh.circle_of(look) * (0.7 + 0.7 * _roll(id, 2))
 	var spots: Array = [at]
-	for k in 8:
-		spots.append(at + Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0)) * wide * (1.25 if k % 2 == 0 else 0.7))
+	for k in 24: # a volta vai de 0,75 a 1,25 do raio
+		spots.append(at + Vector3(cos(TAU * k / 24.0), 0, sin(TAU * k / 24.0)) * wide * (1.25 if k % 2 == 0 else 0.8))
 	var over := -INF
 	for p: Vector3 in spots:
 		over = maxf(over, _top(p) - at.y)

@@ -40,7 +40,7 @@ static func run(app: Node, arg: String) -> void:
 				var kind := String(app.store.animals[id].species)
 				kinds[kind] = int(kinds.get(kind, 0)) + 1
 			print("nature: bichos=", kinds, " desenhados=", app.world_view.fauna.instance_count(), " plantas=", app.world_view.ground_life.flora.instance_count(), " (", app.world_view.ground_life.flora.triangle_count(), " triangulos)",
-				" triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+				" video_mb=%.1f" % (RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0), " triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 				" chamadas=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 

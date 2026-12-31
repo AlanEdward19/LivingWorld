@@ -146,7 +146,7 @@ static func build(given: Dictionary, far := false) -> ArrayMesh:
 ## (para baixo) ao dorso.
 static func _tube(tool: SurfaceTool, rings: Array, back: Color, belly: Color, part: float, pivot: Vector2, x := 0.0, sides := RING, wave := 0.0) -> void:
 	if _far:
-		sides = 4
+		sides = 4 if sides > 5 else 3
 	var at: Array = []
 	var tones: Array = []
 	for r in rings.size():
