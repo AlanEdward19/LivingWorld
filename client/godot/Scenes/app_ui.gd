@@ -9,6 +9,7 @@ const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
+const PlayMinimap := preload("res://Scenes/minimap_play.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const Modal := preload("res://Scenes/modal.gd")
@@ -708,6 +709,9 @@ static func _bottom(app, ui: Control) -> void:
 	app.minimap.pan_requested.connect(func(point: Vector3): app.rig.focus(point))
 	app.minimap.visible = false # #222: escondido até pedir (K): menos coisa sobre a cena
 	ui.add_child(app.minimap)
+	app.play_map = PlayMinimap.new() # #1447
+	ui.add_child(app.play_map)
+	app.play_map.setup(app)
 	app.timeline = EventTimeline.new()
 	app.timeline.registry = app.registry
 	app.timeline.date_of = app._date_text

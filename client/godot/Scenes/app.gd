@@ -70,6 +70,7 @@ var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var play_map ## #1447: o minimapa de quem joga
 var toasts
 var sky_life
 var incursion_sky ## #912
@@ -778,6 +779,8 @@ func _process(delta: float) -> void:
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
+	if play_map != null:
+		play_map.follow(delta)
 	if minimap != null:
 		minimap.set_camera_target(rig.target)
 		if minimap.visible:
