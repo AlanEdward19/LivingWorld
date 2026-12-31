@@ -82,8 +82,11 @@ public static class ExtraordinaryScenarioLoader
         var study = PowerStudyLoader.Load(block, descriptors, origins.Value); // #1371: opcional
         if (!study.IsSuccess) return Fail(study.Error!);
 
+        var mastery = PowerMasteryLoader.Load(block); // #1444: opcional
+        if (!mastery.IsSuccess) return Fail(mastery.Error!);
+
         return Result<ExtraordinaryScenarioData>.Ok(
-            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife, Conduct = conduct.Value, Study = study.Value });
+            new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife, Conduct = conduct.Value, Mastery = mastery.Value, Study = study.Value });
     }
 
     /// <summary>#305: o bloco <c>Extraordinary</c> dos catálogos embutidos que o cenário estende (<c>CatalogExtends</c>): sem bloco próprio, vale o do catálogo; com ele, entram os poderes que ele ainda não tem, pelo id

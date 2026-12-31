@@ -22,7 +22,7 @@ const ACTIONS: Array[Array] = [
 	["dodge", "Esquivar", KEY_CTRL, PLAY],
 	["power", "Usar poder (segure: roda)", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
-	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Metas e diário", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
+	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
 	["buy", "Comprar (em casa)", KEY_NONE, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
 	["shoulder", "Trocar o ombro", KEY_NONE, PLAY], ["switch_body", "Conduzir outra pessoa da casa", KEY_NONE, PLAY],
@@ -429,7 +429,7 @@ const MOVED := {
 	"person_menu_too": ["O menu do personagem", "%s", "person_menu"], "dodge_too": ["Esquivar", "%s", "dodge"],
 	"zoom_in_too": ["O zoom", "a roda do mouse"], "zoom_out_too": ["O zoom", "a roda do mouse"], "leave": ["Sair do mundo", "Esc e «Voltar ao menu»"],
 	"watch_act": ["A ação da ficha", "%s", "watch_act"],
-	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Metas", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
+	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Minha história", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
 	"show_all": ["A ficha", "%s", "person_menu"], "switch_body": ["Trocar de pessoa", "%s", "person_menu"], "free_will": ["Cuidar de si sem ordem", "%s", "person_menu"],
 	"mind": ["Entrar na mente", "%s", "person_menu"], "timeline": ["Linhas do tempo", "%s", "person_menu"],
 	"buy": ["Comprar", "segurar %s, em casa", "interact"], "walls": ["Paredes", "segurar %s, em casa", "interact"], "chat": ["Conversar", "%s", "interact"],

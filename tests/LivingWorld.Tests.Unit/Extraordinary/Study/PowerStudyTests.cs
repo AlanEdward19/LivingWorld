@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -166,6 +167,24 @@ public partial class PowerStudyTests
         int before = StudyPeople.Skill(s.World, s.Folk.Id, "acendalha");
         s.Cast(s.Folk, "acendalha");
         Assert.True(StudyPeople.Skill(s.World, s.Folk.Id, "acendalha") > before);
+    }
+
+    [Fact]
+    public void A_spell_just_learned_has_one_draw_only_and_what_is_not_a_spell_still_slips()
+    {
+        var s = new Scene();
+        var w = s.World;
+        Assert.NotNull(w.Extraordinary.Mastery); // #1444: todo mundo novo com poderes tem níveis de domínio
+        s.Face(s.Folk, s.Outsider, 6);
+        double Slip(string power)
+        {
+            var carrier = w.CarrierOf(s.Folk.Id)!;
+            var paths = carrier.Runtime!.Paths?.Where(p => p.PowerId != power).ToList() ?? [];
+            return PowerMastery.SlipChance(w, carrier with { Runtime = carrier.Runtime with { Paths = [.. paths, new PowerPath { PowerId = power, New = true }] } }, PowerEffects.Find(w, power)!);
+        }
+        Assert.Equal(0, Slip("acendalha")); // o erro do feitiço é o do estudo
+        var other = w.Extraordinary.Descriptors.First(d => w.Extraordinary.Study!.Spell(d.Id) is null && PowerMastery.Teaches(d));
+        Assert.True(Slip(other.Id) > 0, other.Id);
     }
 
     [Fact]

@@ -27,6 +27,7 @@ public static class EventPeople
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
+            or WorldEventKind.PowerTaught // #1444: quem aprendeu e quem ensinou
             or WorldEventKind.ServiceBegan or WorldEventKind.PowerSecretErased => FirstTwo, // #192: quem foi servir e o chefe da casa
         WorldEventKind.DowryPaid => [0, 1, 2], // #192: quem deu, o filho e com quem ele casou
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
@@ -98,7 +99,7 @@ public static class EventPeople
             or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerCircleJoined or WorldEventKind.PowerSchoolFounded
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
-            or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade
+            or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.PowerMastered or WorldEventKind.AidGiven or WorldEventKind.Trade
             or WorldEventKind.EstateSettled or WorldEventKind.TheftDiscovered or WorldEventKind.TheftCommitted or WorldEventKind.Assault
             or WorldEventKind.CrimeReported or WorldEventKind.Verdict or WorldEventKind.Banished or WorldEventKind.InheritanceDisputed
             or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.KidnappingEnded or WorldEventKind.SexualAssault

@@ -133,6 +133,6 @@ public static partial class PlayerGoals
             goals.Add(new PlayerGoal("work.report", "Seu posto de trabalho espera por você", 40, WorkStep(c)));
         if (npc.Employer is not null && c.Workplace is not null && PlayerSkills.Practiced(world, npc) is { } skill && skill.Level < skill.MaxLevel)
             goals.Add(new PlayerGoal("skill.grow",
-                $"Praticar o ofício: nível {skill.Level}, faltam {skill.ToNext:0.#} pontos para o {skill.Level + 1}", 20, WorkStep(c)));
+                $"Praticar o ofício: nível {skill.Level}, {((long)Math.Ceiling(skill.ToNext - 0.0001) is var left && left == 1 ? "falta 1 ponto" : $"faltam {left} pontos")} para o {skill.Level + 1}", 20, WorkStep(c)));
     }
 }

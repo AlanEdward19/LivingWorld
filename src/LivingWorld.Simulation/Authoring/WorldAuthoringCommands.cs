@@ -112,7 +112,7 @@ public static class WorldAuthoringCommands
             sourceSystem: "WorldAuthoringCommands");
         for (int i = 0; i < family.Members.Count; i++) // #825: os ids seguem a ordem da lista
             foreach (string power in family.Members[i].Powers ?? [])
-                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived);
+                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived, settled: true); // quem se muda para cá já vivia com ele
         return Result<AuthoredHouseholdCreated>.Ok(new AuthoredHouseholdCreated(firstHousehold, city.Id.Value.ToString(), ids));
     }
 

@@ -221,7 +221,7 @@ func test_the_career_panel_keeps_the_health_and_food_notices_newest_first() -> v
 	check(not "+72 salário" in lines, "só saúde e comida")
 	var panel := CareerPanel.new()
 	panel.set_career(view)
-	var shown: Array = panel.box.get_children().map(func(c): return c.text)
+	var shown: Array = panel.home.find_children("*", "Label", true, false).map(func(c): return c.text)
 	check("Saúde e comida da casa" in shown and "Rafael ficou doente: gripe." in shown, "o painel O mostra o bloco")
 	panel.free()
 
