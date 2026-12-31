@@ -95,6 +95,23 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
         Assert.Contains(Flight, Assert.Single(world.ExtraordinaryCarriers).PowerIds);
     }
 
+    /// <summary>#1444: os quatro níveis saem de um lugar só, e quem conduz alguém com poder lê o seu nas metas; antes de ter poder, nada aparece.</summary>
+    [Fact]
+    public async Task The_levels_of_mastery_are_in_the_catalog_and_in_the_goals_of_who_has_a_power()
+    {
+        var client = _factory.CreateClient();
+        var world = Open(_factory);
+        var levels = (await Body(await client.GetAsync("/powers/catalog")))["mastery"]!.AsArray().Select(l => (string)l!["name"]!).ToList();
+        Assert.Equal(["Descobriu", "Controla", "Domina", "Mestre"], levels);
+
+        await Body(await client.PostAsJsonAsync("/players/aprendiz/character", new { cityId = world.ActiveCities().First().Id.Value, seed = 3 }));
+        Assert.Null((await Body(await client.GetAsync("/players/aprendiz/goals")))["power"]);
+        var me = world.Npcs.Last(n => n.IsAlive && n.ControllerId is not null).Id;
+        await Body(await Command(client, me, "grant", new { powerId = Flight, origin = "acidente" }));
+        var power = (await Body(await client.GetAsync("/players/aprendiz/goals")))["power"]!["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!;
+        Assert.Equal(("Descobriu", "Controla"), ((string)power["name"]!, (string)power["next"]!["name"]!));
+    }
+
     /// <summary>Num servidor que outra máquina alcança, quem visita lê o catálogo e não dá, não tira e não chega com poder nenhum.</summary>
     [Fact]
     public async Task On_an_exposed_server_a_visitor_never_gives_a_power()

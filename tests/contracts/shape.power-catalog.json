@@ -2,6 +2,18 @@
   "has": [
     "string"
   ],
+  "mastery": [
+    {
+      "cooldownPercent": "number",
+      "costPercent": "number",
+      "from": "number",
+      "id": "string",
+      "marks": "number",
+      "name": "string",
+      "slipPercent": "number",
+      "text": "string"
+    }
+  ],
   "mayGive": "boolean",
   "origins": [
     {
