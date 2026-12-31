@@ -269,7 +269,7 @@ internal static class WorkHaul
             work.WoodsX = -1; // #243: a árvore da mata da obra virou toco: a próxima viagem acha outra
         if (work.WoodsX < 0) // a mata da obra é uma só: quem vai depois encontra a pilha de quem cortou antes
         {
-            var found = WoodsFor(world, city, new CellCoord(work.X, work.Y), resource);
+            var found = WoodsFor(world, city, new CellCoord(work.X, work.Y), resource, felling: true);
             work.WoodsX = found.X;
             work.WoodsY = found.Y;
         }
@@ -377,11 +377,12 @@ internal static class WorkHaul
     }
 
     /// <summary>A mata mais perto do lote: a célula logo fora dos limites da cidade, do lado mais perto, que se alcança a pé do lote
-    /// (água e terreno sem passagem ficam de fora); sem nenhuma, a borda mais perto.</summary>
-    internal static CellCoord WoodsFor(WorldState world, LivingWorld.Domain.Cities.City city, CellCoord site, ResourceType resource)
+    /// (água e terreno sem passagem ficam de fora); sem nenhuma, a borda mais perto. Só quem derruba para uma obra (<paramref name="felling"/>)
+    /// escolhe a árvore; quem colhe um galho para a bancada vai à mais perto.</summary>
+    internal static CellCoord WoodsFor(WorldState world, LivingWorld.Domain.Cities.City city, CellCoord site, ResourceType resource, bool felling = false)
     {
         // #243: a árvore viva mais perto do lote (a mesma que o jogador vê e corta, com madeira que se esgota), alcançável a pé
-        if (LiveTree(world, site) is { } live) return live;
+        if (LiveTree(world, site, felling) is { } live) return live;
         var map = world.Map;
         int tried = 0;
         // a célula mais perto do lote onde o mapa tem o material (a mata de verdade), alcançável a pé
@@ -401,9 +402,9 @@ internal static class WorkHaul
 
     /// <summary>A árvore viva mais perto do lote que se alcança a pé. #205: com ferramenta no mundo, das seis mais perto, a que custa menos horas
     /// por unidade posta na obra: árvore nova é trabalho para pouca madeira, e vale andar até uma mata melhor.</summary>
-    private static CellCoord? LiveTree(WorldState world, CellCoord site)
+    private static CellCoord? LiveTree(WorldState world, CellCoord site, bool felling = true)
     {
-        if (Felling.ToolOf(world) is null) return LiveTrees(world, site, TreeSearchRadius, first: true) is [var nearest, ..] ? nearest : null;
+        if (!felling || Felling.ToolOf(world) is null) return LiveTrees(world, site, TreeSearchRadius, first: true) is [var nearest, ..] ? nearest : null;
         (CellCoord Tree, double Hours)? best = null;
         foreach (var tree in LiveTrees(world, site, ChoiceRadius))
         {

@@ -174,17 +174,24 @@ public class WorksLabourTests
         var (world, clock, _) = Village();
         clock.Run(world, 24);
         var ground = world.StreetRules.Felling!;
-        int better = 0;
+        int better = 0, branches = 0;
         foreach (var home in Homes(world))
         {
             var site = home.Location;
             var near = WorkHaul.LiveTrees(world, site, 32);
             if (near.Count == 0) continue;
-            var chosen = WorkHaul.WoodsFor(world, world.FindActiveCity(home.City)!, site, new ResourceType(1));
+            var chosen = WorkHaul.WoodsFor(world, world.FindActiveCity(home.City)!, site, new ResourceType(1), felling: true);
             Assert.Equal(near.Min(t => Felling.LoadHours(world, site, t)), Felling.LoadHours(world, site, chosen));
             if (Felling.WoodFactor(world, ground, chosen) < Felling.WoodFactor(world, ground, near[0])) better++;
+            // quem só colhe um galho para a bancada (#196) não anda até a mata grande
+            if (WorkHaul.LiveTrees(world, site, 12, first: true) is [var nearest])
+            {
+                Assert.Equal(nearest, WorkHaul.WoodsFor(world, world.FindActiveCity(home.City)!, site, new ResourceType(1)));
+                if (nearest != chosen) branches++;
+            }
         }
         Assert.True(better > 0, "a primeira árvore era sempre a melhor");
+        Assert.True(branches > 0, "o galho e a obra vinham sempre da mesma árvore");
     }
 
     /// <summary>A prática de obra (#169) e o ofício que nasce dela (#96) são a mesma coisa: contam uma vez, no rendimento e no jornal.</summary>
