@@ -103,6 +103,11 @@ public sealed class MigrationSystem : ISimulationSystem
             return false;
         }
 
+        // #764: o medo da doença, uma vez por cidade no tick; sem doente no mundo, nada
+        var flight = world.DiseaseRules.Evolution is { HouseholdFlightFear: not null } evolution && world.Infections.Count > 0 ? evolution : null;
+        var fears = flight is null ? null : activeCities.ToDictionary(c => c.Id, c => Health.DiseaseEvolution.CityFear(world, c.Id));
+        double Calm(CityId id) => fears is null ? 1 : 1 / (1 + flight!.FlightPerFear * fears.GetValueOrDefault(id));
+
         SafetyCache? safetyCache = null;
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
@@ -116,7 +121,9 @@ public sealed class MigrationSystem : ISimulationSystem
             // #141: a falta de chão é do mapa inteiro, igual em toda cidade: quem já tem casa não ganha nada em sair dela. Antes, com o
             // mapa cheio, todas as casas mudavam de cidade todo dia (1 260 mudanças por mês em 42 casas) e a vila morria na estrada.
             bool landScarce = household.Dwelling is null && IsLandScarce(currentCity);
-            if (!NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds, outlook)) continue;
+            // a casa que fechou a porta espera nela; a outra foge da cidade temida
+            bool flees = fears is not null && fears.GetValueOrDefault(currentCity) >= flight!.HouseholdFlightFear && !world.IsHouseClosed(household.Id);
+            if (!flees && !NeedsMigration(world, rules, household, head, landScarce, activeCities, grownBounds, outlook)) continue;
 
             // Sem casa e sem chão para fazer uma em lugar nenhum, só uma casa vazia muda a vida dela: se a cidade não tem nenhuma e outra tem
             // (além das que esperam quem já está a caminho), ela vai para lá. Sem casa vazia no mapa, compara as cidades como as outras.
@@ -124,7 +131,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             City? bestCity = null;
             var safety = safetyCache ??= new SafetyCache();
-            double bestScore = roofElsewhere ? double.NegativeInfinity : ScoreOf(world, rules, household, currentCity, safety, outlook);
+            double bestScore = roofElsewhere ? double.NegativeInfinity : Calm(currentCity) * ScoreOf(world, rules, household, currentCity, safety, outlook);
 
             // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
             // #141: e quem tem trabalho não o larga por uma cidade que também passa falta. Antes ia por uma fração de ração a mais, que era a despensa
@@ -136,7 +143,7 @@ public sealed class MigrationSystem : ISimulationSystem
             {
                 if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id, household))) continue;
                 if (leastFood > 0 && outlook.FoodLevel(candidate.Id, household) < leastFood) continue;
-                double score = ScoreOf(world, rules, household, candidate.Id, safety, outlook);
+                double score = Calm(candidate.Id) * ScoreOf(world, rules, household, candidate.Id, safety, outlook);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
                 // bestScore is double.NegativeInfinity (roof-elsewhere case above), the margin stays
