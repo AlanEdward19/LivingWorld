@@ -67,7 +67,8 @@ internal static class StudyTrains
         var (from, to) = toSchool ? (line.From, line.To) : (line.To, line.From);
         double done = (now - left) / (double)ride;
         // no vagão: sobre o trilho, à altura de onde embarcou
-        double x = from.X + (to.X - from.X) * done, y = line.Start.Y + (line.End.Y - line.Start.Y) * done;
+        var (start, end) = toSchool ? (line.Start, line.End) : (line.End, line.Start);
+        double x = from.X + (to.X - from.X) * done, y = start.Y + (end.Y - start.Y) * done;
         Carry(world, ctx, npc, (long)(x * FinePose.PerCell) + 500, (long)(y * FinePose.PerCell) + 500);
         ctx.ScheduleEventAtMs(Math.Min(now + StepMs, left + ride), StudySystem.SystemName, payload);
     }

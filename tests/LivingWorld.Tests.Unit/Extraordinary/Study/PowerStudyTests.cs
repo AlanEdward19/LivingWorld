@@ -287,7 +287,7 @@ public partial class PowerStudyTests
         var lesson = w.Extraordinary.Study!.Classes.First(c => c.Id == roster.Class);
         var teacher = w.FindNpc(new(roster.Teacher))!;
         var place = StudyLessons.PlaceOf(w, lesson.Place, teacher)!.Value;
-        Assert.True(w.Extraordinary.Study.Hidden[0].Has(place));
+        Assert.Contains(w.Extraordinary.Study.Hidden, h => h.Has(place));
         Place(w, s.Hero, new CellCoord(1, 1));
         Assert.False(StudyLessons.There(w, s.Hero, place));
         Place(w, s.Hero, place);

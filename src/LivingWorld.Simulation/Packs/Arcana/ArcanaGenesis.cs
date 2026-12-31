@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Packs.Arcana;
 
 /// <summary>#1371 (ADR-0094): com <c>Arcana</c> ligado, o cenário ganha o mundo mágico inteiro antes de o mundo existir: terreno novo ao lado da cidade, a rua escondida, as escolas, o banco, o
 /// conselho, a prisão, a estação com a plataforma e o trem, cada lugar com planta e móveis de uso. Função pura do texto e da semente do cenário; o que sai é um cenário comum. O que
-/// existe e como se chama é dado (<c>scenarios/catalog/arcana.json</c>): aqui só se escolhe, se espelha e se encaixa.</summary>
+/// existe e como se chama é dado (<c>scenarios/catalog/arcana.json</c>): aqui só se escolhe, se vira e se encaixa.</summary>
 public static partial class ArcanaGenesis
 {
     private const string Catalog = "arcana";
@@ -25,7 +25,7 @@ public static partial class ArcanaGenesis
         if (root["Extraordinary"]?["Study"] is not JsonObject study) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: o mundo mágico precisa do bloco Extraordinary.Study (os feitiços, as turmas e as escolas)");
         var extended = HomeLifeLoader.Extend(root);
         if (!extended.IsSuccess) return Result<string>.Fail(extended.Error!);
-        var recipe = HomeLifeLoader.Embedded(Catalog) ?? throw new InvalidOperationException($"catálogo {Catalog} ausente");
+        var recipe = HomeLifeLoader.Embedded(Catalog)?[ArcanaPackBlock.Key]?.AsObject() ?? throw new InvalidOperationException($"catálogo {Catalog} ausente");
         var map = MapScenarioLoader.Load(root.ToJsonString());
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
@@ -98,19 +98,19 @@ public static partial class ArcanaGenesis
     }
 
     /// <summary>O mundo mágico já no mapa, em células dele: os lugares, o que cada nome de área esconde, as duas paradas e as pontas do trilho.</summary>
-    private sealed record Layout(IReadOnlyList<Place> Places, IReadOnlyList<(string Key, Rect At)> Hidden, (int X, int Y) From, (int X, int Y) To, (int X, int Y) Start, (int X, int Y) End);
+    private sealed record Layout(IReadOnlyList<Place> Places, IReadOnlyList<(string Key, Rect At)> Hidden, (int X, int Y) From, (int X, int Y) To, (int X, int Y) Start, (int X, int Y) End, IReadOnlyList<Rect> Water);
 
     private static Rect Area(JsonNode node) => new(Int(node, "X"), Int(node, "Y"), Int(node, "Width"), Int(node, "Height"));
 
     private const int Grass = 4;
 
-    /// <summary>Abre o terreno: o mapa cresce para o leste, espelhado ou não, sem mudar uma célula do que já havia.</summary>
-    private static Layout Annex(JsonObject root, WorldMap map, JsonObject recipe, IReadOnlyList<Place> places, bool mirrored)
+    /// <summary>Abre o terreno: o mapa cresce para o leste, de pé ou de cabeça para baixo, sem mudar uma célula do que já havia. A plataforma fica do lado da cidade e a escola no fundo.</summary>
+    private static Layout Annex(JsonObject root, WorldMap map, JsonObject recipe, IReadOnlyList<Place> places, bool flipped)
     {
         int width = Int(recipe, "Width"), tall = Math.Max(map.Height, Int(recipe, "Height"));
-        int Left(int x, int wide) => map.Width + (mirrored ? width - x - wide : x);
-        Rect At(Rect r) => new(Left(r.X, r.Width), r.Y, r.Width, r.Height);
-        (int, int) Point(string field, int index = 0) => (Left(Int(recipe["Line"]![field]!, index), 1), Int(recipe["Line"]![field]!, index + 1));
+        int Top(int y, int high) => flipped ? Int(recipe, "Height") - y - high : y;
+        Rect At(Rect r) => new(map.Width + r.X, Top(r.Y, r.Height), r.Width, r.Height);
+        (int, int) Point(string field, int index = 0) => (map.Width + Int(recipe["Line"]![field]!, index), Top(Int(recipe["Line"]![field]!, index + 1), 1));
         int land = (root["TerrainIds"] as JsonArray)?.Any(i => Number(i) == Grass) == true ? Grass : Commonest(map.Cells.Select(c => c.Terrain.Id)), biome = Commonest(map.Cells.Select(c => c.Biome.Id));
         var water = recipe["Water"]!.AsArray().Select(w => At(new Rect(Int(w!, 0), Int(w!, 1), Int(w!, 2), Int(w!, 3)))).ToList();
         var cells = new JsonArray();
@@ -125,8 +125,8 @@ public static partial class ArcanaGenesis
             }
 
         (root["Cells"], root["Width"], root["Height"]) = (cells, map.Width + width, tall);
-        return new Layout([.. places.Select(p => p with { X = Left(p.X, p.Width) })], [.. recipe["Hidden"]!.AsArray().Select(h => (Text(h!["Key"]), At(Area(h))))],
-            Point("From"), Point("To"), Point("Track"), Point("Track", 2));
+        return new Layout([.. places.Select(p => p with { X = map.Width + p.X, Y = Top(p.Y, p.Depth), Turn = flipped ? 180 - p.Turn : p.Turn })], [.. recipe["Hidden"]!.AsArray().Select(h => (Text(h!["Key"]), At(Area(h))))],
+            Point("From"), Point("To"), Point("Track"), Point("Track", 2), water);
 
         static int Commonest(IEnumerable<int> ids) => ids.GroupBy(id => id).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
     }
@@ -156,7 +156,7 @@ public static partial class ArcanaGenesis
         Place station = Of(places.First(p => p.Role == "station").Type), school = Of(places.First(p => p.Role == "school").Type);
         (int X, int Y) from = Door(station), to = Door(school);
         hidden.Add(("platform", new Rect(from.X - 1, from.Y - 1, 3, 3)));
-        return new Layout([.. places.Select(p => Of(p.Type))], hidden, from, to, from, to);
+        return new Layout([.. places.Select(p => Of(p.Type))], hidden, from, to, from, to, []);
 
         Place Of(int type) => done.Find(d => d.Type == type)!;
         static Rect Around(Place p) => new(Math.Max(0, p.X - Yard), Math.Max(0, p.Y - Yard), p.Width + 2 * Yard, p.Depth + 2 * Yard);

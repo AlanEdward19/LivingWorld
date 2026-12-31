@@ -27,5 +27,6 @@ func test_the_same_seed_builds_the_same_place_and_no_two_seeds_match() -> void:
 		var body := _corners(first.body)
 		check(body.size() / 3 < int(MOST[what]), "%s: %d triângulos" % [what, body.size() / 3])
 		check(_corners(first.glow).size() > 0, "%s tem luz acesa" % what)
-		eq(_corners(_make(what, 1).body), body, "%s: a mesma semente, o mesmo desenho" % what)
+		if int(MOST[what]) < 150000: # a receita é a mesma nos grandes; o castelo e as lojas do jogo repetem em test_arcane_look_1371
+			eq(_corners(_make(what, 1).body), body, "%s: a mesma semente, o mesmo desenho" % what)
 		check(_corners(_make(what, 2).body) != body, "%s: outra semente, outro desenho" % what)

@@ -41,7 +41,7 @@ public static partial class ArcanaGenesis
         Hide(study, layout, bank, draw, own);
         if (society is not null) Rails(society, recipe, layout, bank, draw);
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
-        Look(root, places, society);
+        Look(root, layout, society);
     }
 
     /// <summary>O nome de cada lugar: o que o cenário já lhe dá, com <c>Names: own</c>; senão um do banco, sem repetir.</summary>
@@ -180,16 +180,34 @@ public static partial class ArcanaGenesis
     }
 
     /// <summary>A aparência, para o cliente: que feitio cada tipo de prédio tem e a linha do trem.</summary>
-    private static void Look(JsonObject root, IReadOnlyList<Place> places, JsonObject? society)
+    private static void Look(JsonObject root, Layout layout, JsonObject? society)
     {
         var show = Child(root, "Presentation", () => new JsonObject()).AsObject();
         var looks = Child(show, "places", () => new JsonArray()).AsArray();
-        foreach (var place in places)
-            if (looks.All(l => Int(l!, "type") != place.Type)) looks.Add(new JsonObject { ["type"] = place.Type, ["kind"] = Text(place.Rule["look"]) });
+        foreach (var place in layout.Places)
+        {
+            if (looks.Any(l => Int(l!, "type") == place.Type)) continue;
+            var look = new JsonObject { ["type"] = place.Type, ["kind"] = Text(place.Rule["look"]) };
+            if (place.Rule["sign"] is { } sign) look["sign"] = sign.DeepClone();
+            if (Text(place.Rule["look"]) == "castle" && Falls(layout, place) is { } fall) look["fall"] = new JsonArray(fall.X, fall.Y);
+            looks.Add(look);
+        }
+
         if (society?["Line"] is not JsonObject line || show["rails"] is not null) return;
         var rail = new JsonObject();
         foreach (string field in new[] { "Name", "Platform", "From", "To", "Start", "End", "EveryMinutes", "RideSeconds" }) rail[char.ToLowerInvariant(field[0]) + field[1..]] = line[field]!.DeepClone();
         show["rails"] = new JsonArray(rail);
+    }
+
+    /// <summary>A água encostada no castelo, ao lado dele e à meia-parede: é nela que cai a cascata.</summary>
+    private static (int X, int Y)? Falls(Layout layout, Place at)
+    {
+        const int Reach = 3;
+        int middle = at.Y + at.Depth / 2;
+        for (int off = 1; off <= Reach; off++)
+            foreach (int x in new[] { at.X + at.Width - 1 + off, at.X - off })
+                if (layout.Water.Any(w => w.Contains(x, middle))) return (x, middle);
+        return null;
     }
 
     private static JsonNode Child(JsonObject parent, string field, Func<JsonNode> make)

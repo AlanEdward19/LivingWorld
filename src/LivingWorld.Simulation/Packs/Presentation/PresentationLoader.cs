@@ -73,17 +73,23 @@ public static class PresentationLoader
 
     private static PresentationPlace Place(JsonObject o, string at)
     {
-        Only(o, at, "type", "kind");
-        return new PresentationPlace(Whole(o, "type", at, 1, short.MaxValue, 0), OneOf(o, "kind", at, PlaceKinds, null));
+        Only(o, at, "type", "kind", "sign", "fall");
+        return new PresentationPlace(Whole(o, "type", at, 1, short.MaxValue, 0), OneOf(o, "kind", at, PlaceKinds, null),
+            o["sign"] is null ? null : OneOf(o, "sign", at, Signs, null), o["fall"] is null ? null : Cell(o, "fall", at));
     }
+
+    /// <summary>#1371: o que a loja vende, para a vitrine e a placa.</summary>
+    private static readonly string[] Signs = ["wands", "brooms", "potions", "books", "coins", "lanterns", "cages", "sweets", "robes", "mugs"];
+
+    private static IReadOnlyList<int> Cell(JsonObject o, string field, string at) =>
+        (o[field] as JsonArray)?.Select(n => n is JsonValue v && v.TryGetValue(out int cell) ? cell : -1).ToList() is { Count: 2 } xy && xy.All(n => n >= 0)
+            ? xy : throw new Invalid($"{at}.{field}: use [x, y]");
 
     private static PresentationRail Rail(JsonObject o, string at)
     {
         Only(o, at, "name", "platform", "from", "to", "start", "end", "everyMinutes", "rideSeconds");
-        IReadOnlyList<int> Cell(string field) => (o[field] as JsonArray)?.Select(n => n is JsonValue v && v.TryGetValue(out int cell) ? cell : -1).ToList() is { Count: 2 } xy && xy.All(n => n >= 0)
-            ? xy : throw new Invalid($"{at}.{field}: use [x, y]");
         string Name(string field) => Text(o[field]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.{field}: texto de 1 a 80 letras");
-        return new PresentationRail(Name("name"), Name("platform"), Cell("from"), Cell("to"), Cell("start"), Cell("end"), Whole(o, "everyMinutes", at, 1, 1440, 3), Whole(o, "rideSeconds", at, 1, 86_400, 18));
+        return new PresentationRail(Name("name"), Name("platform"), Cell(o, "from", at), Cell(o, "to", at), Cell(o, "start", at), Cell(o, "end", at), Whole(o, "everyMinutes", at, 1, 1440, 3), Whole(o, "rideSeconds", at, 1, 86_400, 18));
     }
 
     private static PresentationRun Run(JsonObject o, string at)

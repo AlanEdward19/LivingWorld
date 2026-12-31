@@ -17,7 +17,10 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 }
 
 /// <summary>#1371: o feitio de um tipo de prédio (castelo, loja torta, cofre...): por fora, no cliente. A planta e as paredes são as do motor.</summary>
-public sealed record PresentationPlace(int Type, string Kind);
+public sealed record PresentationPlace(
+    int Type, string Kind,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Sign = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? Fall = null);
 
 /// <summary>#1371: uma linha de trem para desenhar: as pontas do trilho, as duas paradas e o horário. Onde o trem está sai do relógio do mundo, como no motor.</summary>
 public sealed record PresentationRail(
