@@ -79,7 +79,7 @@ internal static class PowerSun
     }
 
     /// <summary>De dia ou de noite para quem não declara a altura: o mesmo relógio de <c>world:is-night</c>.</summary>
-    private static bool IsNight(WorldState world, long ms) => WorldMillis.ToHourFloor(ms) % world.Calendar.HoursPerDay is >= 18 or < 6;
+    internal static bool IsNight(WorldState world, long ms) => WorldMillis.ToHourFloor(ms) % world.Calendar.HoursPerDay is >= 18 or < 6;
 
     /// <summary>A hora inteira rende pela altura do meio dela: o saldo vale de hora em hora, e acertá-lo no meio não o muda.</summary>
     private static double Height(WorldState world, PowerSunDescriptor sun, long ms)

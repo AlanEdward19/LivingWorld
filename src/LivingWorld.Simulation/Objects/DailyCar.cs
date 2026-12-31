@@ -79,7 +79,7 @@ public static class DailyCar
         long longest = (long)(rule.MinWalkMin * MinuteMs);
         for (int i = 0; i < house.Members.Count; i++) // sem ordenar nem alocar: o empate é pelo id
             if (house.Members[i] is var id && ledger.JobOf(id.Value) is { } job && careers.Find(job.Career) is { OnSite: false } def && world.FindNpc(id) is { } who && CanDrive(world, rule, who)
-                && CareerWork.CommuteMsOf(world, who, def, job.Employer) is var walk && (walk > longest || walk == longest && best is not null && id.Value < best.Id.Value)) (best, longest) = (who, walk);
+                && HighSpeed.OnFootMs(world, who, CareerWork.CommuteMsOf(world, who, def, job.Employer)) is var walk && (walk > longest || walk == longest && best is not null && id.Value < best.Id.Value)) (best, longest) = (who, walk);
         return best;
     }
 

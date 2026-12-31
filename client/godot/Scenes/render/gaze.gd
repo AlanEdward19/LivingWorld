@@ -52,6 +52,9 @@ func step(delta: float, people: Array, own: Node3D) -> void:
 			_forget(people)
 		var actor: Node3D = people[_next]
 		_next += 1
+		if actor.glancing(): # #1361: viu passar quem corre
+			_looking[actor.get_instance_id()] = actor
+			continue
 		if actor == own or fposmod(_clock / TURN_S + float(actor.npc_id % 13) / 13.0, 1.0) > SHARE:
 			if _looking.erase(actor.get_instance_id()):
 				_free(actor)

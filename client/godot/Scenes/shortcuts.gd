@@ -64,12 +64,22 @@ static func _guide(app) -> Control:
 	return app.player_frame.guide if app.player_frame != null else null
 
 
+static func click(app, at: Vector2) -> void:
+	var hit: Dictionary = app.selection.hit_at(at)
+	if String(hit.get("kind", "")) == app.Registry.PERSON and app.player_hud.click_strikes(int(hit.id)):
+		if app.player_frame != null and app.player_frame.lessons != null:
+			app.player_frame.learn(app.player_frame.lessons.used("strike"))
+		app.player_hud.strike(int(hit.id))
+	else:
+		app.click_at(at)
+
+
 static func handle(app, event: InputEvent) -> void:
 	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and PlayPrefs.is_key(event, "strike"):
 		if app.player_hud.is_active and not app.player_hud.body_keys_off():
-			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (Shift+clique também)
+			app.strike_at(app.aim_point()) # #267: o golpe na pessoa sob a mira (#1361: sem tecla de fábrica)
 		return
 	if app.player_mode and event is InputEventKey and event.pressed and not event.echo and PlayPrefs.is_key(event, "person_menu"):
 		if not app.player_hud.typing():
@@ -168,11 +178,8 @@ static func handle(app, event: InputEvent) -> void:
 			if app.modal.active:
 				return # #240: com popup aberto o clique é do popup, nunca golpe
 			# #267: como o Sims, o clique vai até / interage com o que está sob a mira (o centro da tela com o cursor preso) ou sob o cursor livre: a pessoa, o móvel, o prédio;
-			# o golpe é Shift+clique (ou a tecla R): AD-197j, o motor valida o alcance
+			# #1361: o golpe é guarda (botão direito) + clique, ou o clique em quem já está na briga; correr nunca vira golpe. O motor valida o alcance (AD-197j)
 			var at: Vector2 = app.aim_point() if app.rig.cursor_captured else event.position
-			if event.shift_pressed and app.player_hud._held_keys() == Vector2i.ZERO: # Shift segurado correndo não vira golpe: só parado
-				app.strike_at(at)
-			else:
-				app.click_at(at)
+			click(app, at)
 		else:
 			app._pick(event.position, event.double_click)

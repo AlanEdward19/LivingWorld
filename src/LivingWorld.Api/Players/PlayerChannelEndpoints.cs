@@ -120,7 +120,7 @@ public static class PlayerChannelEndpoints
                 // AD-197k: o rumo do passo solto, em milésimos (0, 0 para)
                 // AD-197u: "run": true corre (só com fôlego e saúde); "jump" pula
                 "walk" => new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: node?["dx"]?.GetValue<int>() ?? 0, Dy: node?["dy"]?.GetValue<int>() ?? 0,
-                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0),
+                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0, Pace: node?["pace"]?.GetValue<int>()),
                 "jump" => new PlayerCommandRequest(PlayerCommandKind.Jump),
                 // ADR-0073: usar um poder, carregar energia e trocar de forma ("formId" ausente volta ao corpo de sempre)
                 "power" when node?["powerId"] is { } powerId => new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: node?["npcId"]?.GetValue<long>(),
@@ -154,7 +154,7 @@ public static class PlayerChannelEndpoints
                     new PlayerCommandRequest(PlayerCommandKind.Create, id.GetValue<long>(), CityId: Guid.Parse(city.GetValue<string>()),
                         SampleNumber: sample.GetValue<long>()),
                 // AD-197t: criador de personagem de verdade — a escolha inteira em "spec" (a mesma forma da rota)
-                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) =>
+                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) && (spec.Powers is not { Count: > 0 } || gateway.Catalog is { Local: true }) => // #1368: visitante não chega com poder
                     new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec),
                 _ => null,
             };

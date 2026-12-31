@@ -21,9 +21,9 @@ namespace LivingWorld.Simulation.Players;
 
 /// <summary>#1163: quem corre muito acima de uma pessoa. A escala do mundo que o poder pede (só leitura: quem a aplica é o hospedeiro, no relógio de todos), a freada, o
 /// choque, a fome e quem consegue enxergá-lo. O jogador e o NPC passam pela mesma regra.</summary>
-public static class HighSpeed
+public static partial class HighSpeed
 {
-    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem";
+    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua";
     private const double Slanted = 0.5; // de lado assim, o corpo raspa na parede e segue; mais de frente, bate
     private const double TouchM = 0.45;
 
@@ -76,6 +76,7 @@ public static class HighSpeed
         if (npc.Combat?.Thrown is { Landed: false, How: not ThrownHow.Stagger } moved && now < moved.LandMs)
             return moved.Cmps / 100.0 * (moved.LandMs - now) / Math.Max(1.0, moved.LandMs - moved.StartMs);
         if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return world.Players.Fast is not null && Drives(world, npc) ? 0 : Going(world, npc, pose);
+        if (npc.BodyTask is { Cmps: { } made }) return made / 100.0; // #1397
         if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to || (world.Players.Fast is null ? PowerMobility.SprintOf(world, npc) is null : CeilingOf(world, npc) is null || Drives(world, npc))) return 0; // #1361: quem perdeu a corrida no caminho ainda vem no embalo
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
         return span <= 0 ? 0 : (PowerMobility.TripCells(world, npc, npc.TravelOrigin, to).Count - 1) * world.Players.CellM * 1000 / span;
@@ -98,8 +99,16 @@ public static class HighSpeed
     internal static bool Fast(WorldState world, double mps) => world.Players.Fast is not null && world.Players.Impact is not null && world.FineTime && mps > world.Players.RunMaxMps;
 
     /// <summary>Soltou a corrida: o corpo desliza até parar, pelo mesmo trajeto de quem é empurrado (parede, gente, água).</summary>
-    internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+    internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
+    {
+        if (Sinks(world, npc)) // #1361: na água não há onde frear: ele afunda, e ela bate
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Sunk, null, defended: false, brake: world.Players.Fast!.BrakeG,
+                shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * (world.Players.Fast.ScrapeShare ?? 0.25) * world.Players.Impact.WaterShare);
+        else Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+        Unmasked(world, ctx, npc, mps);
+    }
+
+    private static bool Sinks(WorldState world, Npc npc) => world.Players.Fast is { RampS: > 0 } && PlayerGround.InsideBuilding(world, npc) is null && PowerMobility.Wet(world, PlayerGround.PoseOf(world, npc));
 
     /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos. No ar é a mesma curva, a partir do voo
     /// que ele faz sem correr, e vale também para quem solta a corrida: ali não há chão que o freie.</summary>
@@ -109,7 +118,18 @@ public static class HighSpeed
         if (world.Players.Fast is not { RampS: > 0 }) return mps;
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
-        double has = Math.Max(run, (pose.Cmps ?? 0) / 100.0), x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
+        return Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
+    }
+
+    /// <summary>A velocidade depois de <paramref name="elapsedMs"/>, indo da que ele tem para a que quer, pela arrancada de cada um.</summary>
+    private static double Eased(WorldState world, Npc npc, double has, double mps, long elapsedMs)
+    {
+        double x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
+        if (LiftedPeople.GentleOf(world, npc) is { } stands) // #1361: com alguém nos braços, no que esse corpo aguenta
+        {
+            double gentle = Math.Max(least, stands * 9.81 * elapsedMs / 1000);
+            return has < mps ? Math.Min(mps, Math.Min(has * grows, has + gentle)) : Math.Max(mps, Math.Max(has / grows, has - gentle));
+        }
         return has < mps ? Math.Min(mps, Math.Max(has * grows, has + least)) : Math.Max(mps, Math.Min(has / grows, has - least));
     }
 
@@ -132,6 +152,7 @@ public static class HighSpeed
     {
         var fast = world.Players.Fast!;
         double brake = fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
+        if (LiftedPeople.GentleOf(world, npc) is { } stands) brake = Math.Min(brake, stands); // #1361
         return brake * Grip(world, npc);
     }
 
@@ -142,7 +163,9 @@ public static class HighSpeed
         if (world.Players.Fast is not { TurnM: > 0 } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
         var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
+        if (fast.RampS > 0 && ground.HasWater) return WaterGrip;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
+        if (world.Snares is not null && leaves is null) grip = Math.Min(grip, SnareGrip(world, cell)); // quem sai de casa não sabe do que lhe armaram
         if (WeatherNow.RowAt(world, cell) is not { } row) return grip;
         var rules = world.ClimateRules.Weather!;
         var held = fast.DayGrip ?? Usual;
@@ -158,6 +181,7 @@ public static class HighSpeed
         return Math.Min(grip, day);
     }
 
+    private const double WaterGrip = 0.4; // #1361: por cima da água o pé escorrega para o lado
     private static readonly DayGripRules Usual = new();
 
     private static bool Paved(WorldState world, CellCoord cell) =>
@@ -226,9 +250,13 @@ public static class HighSpeed
             : pose with { Lean = Math.Sign(pose.Lean) * Math.Max(0, Math.Abs(pose.Lean) - (int)Math.Ceiling(meters / fast.TurnM * 573 * Grip(world, npc))) };
 
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
-    internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, null, defended: false,
+    internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
+    {
+        var (setter, unseen, news) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
+        Unmasked(world, ctx, npc, mps);
+    }
 
     /// <summary>#1361: apagou correndo: o corpo leva o embalo, cai e se fere conforme a velocidade. Quem apaga ao volante não cai do carro.</summary>
     internal static void Collapse(WorldState world, TickContext ctx, Npc npc)
@@ -240,10 +268,10 @@ public static class HighSpeed
     /// <summary>#1361: as pernas de agora já não dão a velocidade em que ele vem (a forma acabou, a energia zerou, algo o enfraqueceu): sem força ele cai; com ela, freia
     /// deslizando.</summary>
     /// <returns>Se perdeu a corrida.</returns>
-    internal static bool Loses(WorldState world, TickContext ctx, Npc npc)
+    internal static bool Loses(WorldState world, TickContext ctx, Npc npc, double? came = null)
     {
         if (world.Players.Fast is null || Impacts.Down(world, npc) || PowerMobility.AirOf(world, npc) is not null) return false;
-        double mps = MpsOf(world, npc);
+        double mps = came ?? MpsOf(world, npc);
         if (!Fast(world, mps)) return false;
         double able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
         able = Math.Max(able, npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? PlayerWalk.LegsNow(world, npc, pose) // qualquer poder que apresse o passo, não só o de correr
@@ -259,17 +287,18 @@ public static class HighSpeed
     internal static bool TooFast(WorldState world, double mps, double able) => mps - able > Math.Max(world.Players.RunMaxMps, mps / 3);
 
     /// <summary>#1361: algo mudou no poder de quem viaja: confere a corrida já (fora da conta de quem chamou, que pode estar no meio do passo dele). O corpo conduzido confere
-    /// no passo dele.</summary>
-    internal static void Falter(WorldState world, TickContext ctx, Npc npc)
+    /// no passo dele. <paramref name="came"/>: a que velocidade vinha, para quem já não tem o poder de que ela sairia (#1368).</summary>
+    internal static void Falter(WorldState world, TickContext ctx, Npc npc, double? came = null)
     {
-        if (world.Players.Fast is null || !world.FineTime || npc.CurrentAction != ActionType.Travel || !Fast(world, MpsOf(world, npc))) return;
-        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + 1, ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|perde");
+        if (world.Players.Fast is null || !world.FineTime || npc.CurrentAction != ActionType.Travel || !Fast(world, came ?? MpsOf(world, npc))) return;
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + 1, ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|{Loss}{(came is { } mps ? string.Create(CultureInfo.InvariantCulture, $":{mps * 100:0}") : "")}");
     }
 
     /// <summary>Para onde o corpo vai agora: o rumo do passo solto ou o do caminho.</summary>
     private static (double X, double Y)? Way(WorldState world, Npc npc)
     {
         if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return (pose.HeadingX, pose.HeadingY);
+        if (npc.BodyTask is { Cmps: not null } errand) return (errand.CellX - npc.CurrentLocation.X, errand.CellY - npc.CurrentLocation.Y); // #1397
         if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to) return null;
         var cells = PowerMobility.TripCells(world, npc, npc.TravelOrigin, to);
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
@@ -281,15 +310,18 @@ public static class HighSpeed
     // --- quem viaja sozinho ---
 
     internal const string TripEvent = "trip";
+    private const string Loss = "perde";
     private static readonly double[] Paces = [1, 0.75, 0.5, 0.3, 0.15];
 
     /// <summary>#1361: a que velocidade (m/s) o NPC faz uma ida destes metros: a maior que o chão deixa e que a fome paga, sobrando o que a prudência dele guarda. 0 = vai como
     /// qualquer pessoa. Quem não teme nada não guarda nada, e pode errar a conta.</summary>
-    internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null)
+    internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null, IReadOnlyList<CellCoord>? way = null, bool errand = false)
     {
         double most = Careful(world, npc, top, leaves);
+        if (LiftedPeople.WindOf(world, npc) is { } stands) most = Math.Min(most, stands); // #1361: não mais do que aguenta quem ele leva
+        if (leaves is { } from) most = Considerate(world, npc, most, from, way);
         if (world.Players.Fast is not { WeakHunger: > 0, HungerShare: > 0 } fast || most <= world.Players.RunMaxMps) return most;
-        double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0);
+        double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = errand ? fast.WeakHunger : fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0); // #1397: por uma visita ou uma compra ninguém passa fome
         foreach (double share in Paces)
         {
             double mps = world.Players.RunMaxMps + (most - world.Players.RunMaxMps) * share;
@@ -297,6 +329,18 @@ public static class HighSpeed
         }
         return 0;
     }
+
+    /// <summary>#1361: destes metros, a que velocidade o fôlego chega ao fim sem faltar; 0 = vai como qualquer pessoa.</summary>
+    internal static double BreathMps(WorldState world, Npc npc, double most, double meters, CellCoord? leaves)
+    {
+        double run = world.Players.RunMaxMps;
+        if (most <= run) return most;
+        foreach (double share in BreathPaces)
+            if (run + (most - run) * share is var mps && PowerBreath.Pays(world, npc, mps, RampedMs(world, npc, mps, meters), leaves)) return mps;
+        return 0;
+    }
+
+    private static readonly double[] BreathPaces = [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1, 0.05];
 
     /// <summary>#1361: saiu correndo: se a fome não chega até lá, ou se ele corre mais do que o chão segura, o tombo tem hora no caminho, pela regra de quem é conduzido.</summary>
     internal static void Departed(WorldState world, TickContext ctx, Npc npc)
@@ -314,7 +358,9 @@ public static class HighSpeed
             var rng = ctx.OneShot($"run-slip-{npc.Id.Value}-{npc.ActionStartedAtMs}");
             if (rng.NextDouble() < 1 - firm / mps) at = Math.Min(at, rng.NextDouble());
         }
-        if (at < 1) ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * at)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|cai");
+        if (RopeShare(world, npc, npc.TravelOrigin, to, mps) is var rope && rope < at)
+            ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * rope)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|corda");
+        else if (at < 1) ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * at)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|cai");
     }
 
     /// <summary>#1361: a hora marcada no caminho chegou: se ele ainda faz essa ida, cai (ou confere se perdeu a corrida). O trecho andado ele paga ao cair.</summary>
@@ -322,7 +368,8 @@ public static class HighSpeed
     {
         if (npc.CurrentAction != ActionType.Travel || npc.ActionStartedAtMs != started) return;
         if (kind == "cai") Collapse(world, ctx, npc);
-        else Loses(world, ctx, npc);
+        else if (kind == "corda") SpringTrip(world, ctx, npc);
+        else Loses(world, ctx, npc, kind.Length > Loss.Length && long.TryParse(kind.AsSpan(Loss.Length + 1), CultureInfo.InvariantCulture, out long cmps) ? cmps / 100.0 : null);
     }
 
     /// <summary>#1361: quem viaja sozinho conhece o chão: corre o que a aderência deixa; quem gosta de risco abusa um pouco.</summary>
@@ -338,6 +385,7 @@ public static class HighSpeed
     {
         double left = mps / Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc));
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * left, Crash, null, defended: false);
+        Unmasked(world, ctx, npc, mps);
     }
 
     /// <summary>Alguém estava no caminho: os dois saem na velocidade comum, e o choque é a diferença de cada um.</summary>
@@ -345,6 +393,7 @@ public static class HighSpeed
     {
         double mass = Impacts.MassKg(world, npc), lost = Impacts.Rammed(world, ctx, other, ux, uy, mass, mps, Impacts.Body, npc);
         if (lost > 0 && npc.IsAlive) Impacts.Push(world, ctx, npc, ux, uy, mass * (mps - lost), Crash, null, defended: false, shockMps: lost, beside: other.Id.Value);
+        Unmasked(world, ctx, npc, mps);
     }
 
     /// <summary>Quem está perto o bastante para ser atropelado neste trecho.</summary>
@@ -411,7 +460,7 @@ public static class HighSpeed
             double then = run + (mps - run) * (whole - (i + 0.5) * slice) / whole;
             if (HungerPerMeter(world, npc, then) * then is > 0 and var slower) seconds += slice / slower / Clock(then);
         }
-        return seconds;
+        return Math.Min(seconds, PowerBreath.LeftSeconds(world, npc, mps) / Clock(mps) ?? double.MaxValue);
     }
 
     /// <summary>A fome (pontos) de cada metro: 1 kcal por quilo por quilômetro, mais o ar que o corpo empurra (com o quadrado da velocidade).</summary>
@@ -438,7 +487,10 @@ public static class HighSpeed
     /// <summary>#1361: a velocidade que a corrida por poder alcança com a fome de agora: abaixo de <see cref="FastBodyRules.WeakHunger"/> o corpo perde força, até a
     /// corrida de qualquer pessoa. O mundo volta a andar junto, porque a escala sai da velocidade.</summary>
     internal static double Fed(WorldState world, Npc npc, double mps, CellCoord? leaves = null) =>
-        mps > world.Players.RunMaxMps && (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+        mps > world.Players.RunMaxMps && Vigor(world, npc, leaves) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+
+    /// <summary>#1361: quanto do corpo a fome, o frio e o cansaço deixam (0 a 1).</summary>
+    internal static double Vigor(WorldState world, Npc npc, CellCoord? leaves = null) => (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc);
 
     /// <summary>#1361: quanto da corrida o frio deixa (0 a 1): fora de casa, pela sensação de agora e pelo quanto o corpo resiste ao frio. Medindo uma ida, é o
     /// frio de onde ela sai (<paramref name="leaves"/>).</summary>
@@ -472,7 +524,7 @@ public static class HighSpeed
         if (share > 0.995) return null;
         double body = fed * warm * rested, power = body > 0 ? share / body : 1; // o que falta e não é do corpo é do poder
         string why = warm < Math.Min(fed, rested) ? "cold" : rested < fed ? "tired" : "hunger";
-        return new Hold(Math.Round(share, 2), power < Math.Min(fed, Math.Min(warm, rested)) - 1e-6 ? PowerMobility.Weakened(world, npc) ? "weakness" : "energy" : why);
+        return new Hold(Math.Round(share, 2), power < Math.Min(fed, Math.Min(warm, rested)) - 1e-6 ? PowerMobility.Weakened(world, npc) ? "weakness" : PowerBreath.Share(world, npc) < PowerBreath.Winded ? "breath" : "energy" : why);
     }
 
     /// <summary>#1361: quantas vezes mais rápido que uma pessoa este corpo se mexe na briga: o que ele corre por poder sobre a corrida comum (com fome, menos). Só com o poder em
@@ -507,7 +559,13 @@ public static class HighSpeed
     /// <summary>Passou correndo: quem está à vista do caminho e nunca viu coisa assim guarda o que viu, um rastro ou a pessoa.</summary>
     internal static void Passed(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> cells, double mps)
     {
+        if (mps >= SurelyBelowMps && cells.Count > 1) // #1361: a ida inteira de uma vez, ou um trecho dela
+        {
+            var boom = Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, npc.BodyTask is { Cmps: { } had } going && had / 100.0 > SoundMps(world, cells[0]) ? going.Boom : null);
+            if (npc.BodyTask is { } task && task.Boom != boom) npc.SetBodyTask(task with { Boom = boom });
+        }
         if (world.Players.Fast is not { } fast || mps < fast.BlurMps || !world.NeedsRules.Psyche.Enabled || cells.Count == 0) return;
+        if (fast.RampS > 0) { Astonish(world, ctx, npc, cells, mps, shown: false); return; } // #1361
         const int every = 8, sight = 20;
         var seen = new SortedDictionary<long, (Npc Who, CellCoord At)>();
         for (int i = 0; i < cells.Count; i += every)
@@ -517,7 +575,7 @@ public static class HighSpeed
         foreach (var (other, at) in seen.Values)
         {
             bool knows = Follows(world, other, mps);
-            PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : 0, ctx.CurrentTick, 0.5, new LifeEventImpact(60, Fear: 0.2, Joy: 0.2));
+            PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : Knowledge.Nobody, ctx.CurrentTick, 0.5, new LifeEventImpact(60, Fear: 0.2, Joy: 0.2));
             world.AddNpcMemory(other.Id, MemoryCategory.Episodic, knows ? $"{other.Name} viu {npc.Name} correr como ninguém corre" : $"{other.Name} viu um rastro passar e sentiu o vento, sem ver quem era",
                 55, ctx.CurrentTick, knows ? [npc.Id] : [], at, LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, knows ? npc.Id : null);
             ctx.LogEvent(WorldEventKind.StreakSeen, string.Create(CultureInfo.InvariantCulture, $"{other.Id.Value}|{(knows ? npc.Id.Value : -1)}|{at.X}|{at.Y}|{(int)Math.Round(mps)}"), ImpactSystem.SystemName);

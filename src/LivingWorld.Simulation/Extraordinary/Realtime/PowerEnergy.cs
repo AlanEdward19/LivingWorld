@@ -145,7 +145,7 @@ public static class PowerEnergy
     private static long? SunMilli(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy) =>
         energy.Sun?.Store is { } store ? PowerSun.StoredMilli(world, carrier, store) : carrier.Runtime?.SunMilli;
 
-    private static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled)
+    internal static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled)
     {
         if (settled.Runtime is null || DescriptorOf(world, settled) is not { } energy) return settled;
         var runtime = settled.Runtime with { };
@@ -158,6 +158,12 @@ public static class PowerEnergy
     {
         if (before.Runtime?.EnergyMilli is null || before.PowerIds.SequenceEqual(after.PowerIds, StringComparer.Ordinal)) return after;
         var runtime = Settled(world, before);
+        if (after.Gifts is not null) // #1368: o que vem junto chega e sai um de cada vez, e no meio pode não haver reserva, ou só uma menor: a energia que havia espera a próxima
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            if (before.Runtime.EnergyAtMs == now || DescriptorOf(world, before) is null) runtime = runtime with { EnergyMilli = before.Runtime.EnergyMilli, EnergyAtMs = now };
+            return Rated(world, npc, after with { Runtime = runtime }); // quem lê nunca passa da reserva
+        }
         return Rated(world, npc, after with { Runtime = runtime with { EnergyMilli = Math.Min(runtime.EnergyMilli ?? 0, MaxMilli(world, after)) } });
     }
 
@@ -214,6 +220,10 @@ public static class PowerEnergy
 
     internal static int Practice(int masteryMilli, double points) =>
         (int)Math.Clamp(masteryMilli + Math.Round(points * 1000), 0, FullMastery);
+
+    /// <summary>#1361: quantas unidades inteiras cabem neste passo de um gasto contínuo (<paramref name="perMs"/> por ms): a conta sai do relógio, então vinte passos curtos cobram o
+    /// mesmo que um longo. Arredondar cada passo dava de graça a corrida leve e cobrava o mesmo de velocidades diferentes.</summary>
+    internal static long Whole(double perMs, long nowMs, long elapsedMs) => (long)(Math.Floor(perMs * nowMs) - Math.Floor(perMs * (nowMs - elapsedMs)));
 
     /// <summary>Soma (ou tira) energia depois de acertar, entre zero e a reserva cheia, e remarca o fim da forma que gasta.</summary>
     internal static void Add(WorldState world, TickContext? ctx, Npc npc, double amount)

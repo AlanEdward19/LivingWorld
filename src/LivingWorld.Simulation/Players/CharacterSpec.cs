@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Population;
 
 namespace LivingWorld.Simulation.Players;
@@ -53,4 +55,23 @@ public sealed record CharacterRole(string Kind = CharacterRole.Newcomer, long? R
 /// para o <c>players.log</c>.</summary>
 public sealed record CharacterSpec(
     Guid CityId, string? Name = null, Sex? Sex = null, int? AgeYears = null, long Seed = 0, int? ProfessionId = null,
-    CharacterTraits? Traits = null, int? Health = null, long? Money = null, CharacterLook? Look = null, CharacterRole? Role = null);
+    CharacterTraits? Traits = null, int? Health = null, long? Money = null, CharacterLook? Look = null, CharacterRole? Role = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CharacterPower>? Powers = null)
+{
+    /// <summary>#1368: com quantos poderes alguém pode chegar.</summary>
+    public const int MaxPowers = 12;
+
+    /// <summary>Por que a lista de poderes não serve, sem olhar o catálogo nem o mundo; ou nulo.</summary>
+    public string? PowersProblem()
+    {
+        if (Powers is not { Count: > 0 } chosen) return null;
+        if (chosen.Count > MaxPowers) return $"powers: no máximo {MaxPowers} por pessoa";
+        if (chosen.Any(p => p is null || string.IsNullOrEmpty(p.Id) || string.IsNullOrEmpty(p.Origin))) return "powers: cada um com id e origin";
+        return chosen.DistinctBy(p => p.Id, StringComparer.Ordinal).Count() < chosen.Count ? "powers: o mesmo poder foi escolhido duas vezes" : null;
+    }
+}
+
+/// <summary>#1368: um poder com que a pessoa já chega, e a origem dele. <see cref="Parcel"/> é o que o mundo precisa receber para o ter: quem o preenche é o
+/// servidor, do catálogo, e vai com a escolha para o registro.</summary>
+public sealed record CharacterPower(string Id, string Origin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonObject? Parcel = null);

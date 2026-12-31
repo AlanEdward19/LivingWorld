@@ -2,6 +2,9 @@ extends Node3D
 ## #1320: a vida do chão: junta o que cresce (`ground_cover.gd`), o que fica do passo (`footprints.gd`) e o que o vento leva
 ## (`drifting.gd`) e os liga ao que o motor já disse do terreno, das ruas, do tempo e de quem anda perto.
 
+const SpeedSound := preload("res://Scenes/speed/speed_sound.gd")
+const GLASS_PM := 20 ## #1361: até aqui o dano é só das vidraças (`HighSpeed.GlassPm` do motor)
+const GLASS := Color(0.62, 0.78, 0.84)
 const Cover := preload("res://Scenes/render/ground_cover.gd")
 const Footprints := preload("res://Scenes/render/footprints.gd")
 const Drifting := preload("res://Scenes/render/drifting.gd")
@@ -22,7 +25,12 @@ var drift := Drifting.new()
 var shards := Shards.new()
 var gaze := Gaze.new()
 var world ## `world_view.gd`
-var own: Node3D ## o corpo de quem joga (nulo sem ele)
+## O corpo de quem joga (nulo sem ele). #1413: guardado pelo id, não pela referência: quem lê (`scene_looks`) o faz a cada 0,1 s e o passo roda
+## por quadro; liberado no meio (troca de escopo, morte, saída da casa), volta nulo em vez de um objeto morto.
+var own: Node3D:
+	get: return instance_from_id(_own_id) as Node3D if _own_id != 0 else null
+	set(body): _own_id = body.get_instance_id() if body != null else 0
+var _own_id := 0
 var _taken_revision := 0
 var _search := false ## a cidade já foi olhada; falta quem está perto
 var _wait := 0.0
@@ -83,10 +91,16 @@ func broke(node: Node3D, info: Dictionary, steps_down: int) -> void:
 	var edges: Array = Damage._edges(roof.cells, node.get_meta("door_at", Vector3.INF))
 	var low := float(node.get_meta("level", 0.0))
 	var id := int(info.get("id", 0))
+	var panes := int(info.get("damage_pm", 0)) <= GLASS_PM ## #1361: só os vidros
+	if panes:
+		SpeedSound.glass(node, Vector3(edges[0][0].x + 0.5, low + float(roof.base) * 0.5, edges[0][0].y + 0.5) if not edges.is_empty() else Vector3.ZERO)
 	for k in mini(steps_down * 3, 9) if not edges.is_empty() else 0:
 		var edge: Array = edges[hash(Vector3i(id, Damage.level(info), k)) % edges.size()]
 		var out := Vector3(edge[1].x, 0, edge[1].y)
 		var at := Vector3(edge[0].x + 0.5, low + float(roof.base) * (0.35 + 0.2 * (k % 3)), edge[0].y + 0.5) + out * 0.56
+		if panes:
+			shards.burst(at, out * Grid.units(1.6), GLASS, 0.035, 16, Vector3(0.5, float(roof.base) * 0.3, 0.5) - out.abs() * 0.4, Grid.lift_at(at.x + out.x * 0.4, at.z + out.z * 0.4))
+			continue
 		var color: Color = world.buildings.WALL_COLORS.get(roof.cells[edge[0]], Damage.PLAIN)
 		shards.burst(at, out * Grid.units(2.2), color.srgb_to_linear(), 0.11, 12, Vector3(0.8, float(roof.base) * 0.5, 0.8) - out.abs() * 0.7, Grid.lift_at(at.x + out.x * 0.4, at.z + out.z * 0.4))
 		steps.puff(Vector3(at.x, low, at.z), 1, 0.9)

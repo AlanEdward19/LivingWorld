@@ -47,6 +47,11 @@ func test_steps_follow_the_stride_phase() -> void:
 	fb.step_tick(0.0, 1.0, 0.0, Vector3.ZERO)
 	fb.step_tick(PI + 0.01, 1.0, 0.0, Vector3.ZERO)
 	eq(fb.played[fb.played.size() - 1], "step_stone", "o som segue o tipo de chão")
+	fb.step_tick(2.0 * PI + 0.01, 1.0, 1.0, Vector3.ZERO)
+	var raised := fb.puff_log
+	check(raised > 0, "correndo, o pé levanta poeira")
+	fb.step_tick(3.0 * PI + 0.01, 1.0, 1.0, Vector3.ZERO, true)
+	eq(fb.puff_log, raised, "#1361: sobre a água, não")
 	fb.queue_free()
 
 

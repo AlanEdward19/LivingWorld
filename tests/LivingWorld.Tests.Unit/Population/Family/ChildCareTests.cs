@@ -650,7 +650,7 @@ public class ChildCareTests
         Assert.Null(ChildCare.CarrierOf(world, child)); // a criança acorda primeiro
         Assert.Null(mother.Arms);
         Leave(world, mother, far, stay: 9);
-        ChildCare.OnDecided(world, mother); // ou ela decide primeiro
+        ChildCare.OnDecided(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler), mother); // ou ela decide primeiro
         Assert.Null(child.CarriedBy);
         Assert.Null(mother.Arms);
         Assert.Equal(room, PersonalCarry.RoomOf(world, mother).WeightG);

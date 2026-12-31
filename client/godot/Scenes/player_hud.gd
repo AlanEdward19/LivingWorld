@@ -48,6 +48,8 @@ signal struck_hit(target: int) ## #232: o motor aceitou o golpe
 signal struck_result(target: int, body: Dictionary) ## #234: o que o motor devolveu ao golpe (outcome, damage, lethal, reaction)
 signal defended(kind: String) ## #234: o motor aceitou a defesa ("Dodge" ou "Block")
 signal guard_changed(kind: String) ## #234: a guarda do corpo mudou ("" = baixou)
+signal strike_wanted() ## #1361: o gatilho direito: golpear quem está na mira
+signal turned(relative: Vector2) ## #1361: o analógico direito gira a vista
 signal incoming(outcome: String, damage: int, by: int) ## #234: golpe recebido pelo corpo (Hit, Dodged, Blocked, Missed)
 signal carried(text: String) ## #956: o motor já tinha levado o corpo, sem ordem do jogador, para longe demais de andar na tela
 signal placed(building_id: int, floor: int) ## #227: onde o motor diz que o corpo está: prédio (-1 = fora) e andar; o app entra e sai da casa em foco
@@ -134,7 +136,13 @@ var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende ago
 var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
 var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
 var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
+var snares_heard := Callable() ## #1361: `(armadilhas à vista)`: o que alguém armou no chão contra quem corre
 var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder)
+var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o corpo não tem um
+const RunIntent := preload("res://Scenes/speed/run_intent.gd")
+const PadPlay := preload("res://Scenes/pad_play.gd")
+var run := RunIntent.new() ## #1361: corrida comum ou por poder, do que a pessoa segura
+var pad := PadPlay.new() ## #1361: o controle conduzindo o corpo
 var run_left_s := INF ## #1361: segundos de quem joga até a fome derrubar
 var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
 var scale_heard := Callable() ## (escala, instante do motor em ms)
@@ -817,14 +825,16 @@ func _refresh_reach_hint(delta: float) -> void:
 		_reach_at = Vector2.INF
 		reach_clock = REACH_HINT_EVERY
 	var every := REACH_HINT_NEAR_EVERY if _hint_offer.has("reachCells") else REACH_HINT_EVERY
-	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or fine.distance_to(_reach_at) < REACH_MOVE:
+	var rising := _aloft and reach_hint.text != "" # #1368: subindo, a mesma célula deixa de alcançar
+	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or (fine.distance_to(_reach_at) < REACH_MOVE and not rising):
 		return
 	reach_clock = 0.0
 	_reach_at = fine
 	_reach_pending = true
+	var asked_aloft := _aloft
 	var response: Dictionary = await api.player_reach(player_id)
 	_reach_pending = false
-	if not rpg:
+	if not rpg or _aloft != asked_aloft: # #1368: saiu do chão ou pousou no meio da pergunta: a resposta é de outra altura
 		return
 	if response.ok and response.body is Dictionary:
 		set_reach_hint(response.body.get("offers", []))
@@ -889,6 +899,9 @@ func _became(id: int, name: String) -> void:
 	_career_away = false
 	_reset_combat()
 	is_active = true
+	var keys_note: String = settings.tell_keys() if settings != null and settings.has_method("tell_keys") else "" # #1361
+	if keys_note != "":
+		held_warning.emit(keys_note)
 	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
@@ -1187,9 +1200,18 @@ func _process(delta: float) -> void:
 	if not is_active:
 		return
 	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
-	_refresh_busy(keys != Vector2i.ZERO, delta)
+	run.poll((PlayPrefs.held("run") or pad.runs) and not body_keys_off(), PlayPrefs.run_toggles)
+	var way := walk_direction(keys)
+	if keys == Vector2i.ZERO and pad.walk != Vector2.ZERO and not body_keys_off():
+		way = _toward(pad.walk)
+	if pad.turn != Vector2.ZERO and not body_keys_off():
+		if power_play == null or not power_play.aims(pad.look(delta)):
+			turned.emit(pad.look(delta))
+	if way == Vector2.ZERO:
+		run.drop(PlayPrefs.run_toggles)
+	_refresh_busy(way != Vector2.ZERO, delta)
 	_follow_engine(delta)
-	glide(walk_direction(keys), delta)
+	glide(way, delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
 	_refresh_goals(delta)
@@ -1756,9 +1778,18 @@ var _back_run := 0.0
 func walk_direction(keys: Vector2i) -> Vector2:
 	if keys == Vector2i.ZERO:
 		return Vector2.ZERO
+	return _toward(Vector2(keys))
+
+
+func _toward(keys: Vector2) -> Vector2:
 	var forward: Vector2 = heading.call()
 	var right := Vector2(-forward.y, forward.x)
-	return (forward * float(-keys.y) + right * float(keys.x)).normalized()
+	return (forward * -keys.y + right * keys.x).normalized()
+
+
+## #1361: a roda do mouse (ou o direcional) segura um ritmo menor, só em supervelocidade; senão ela é da câmera.
+func hold_pace(clicks: int) -> bool:
+	return is_active and run_ceiling > 0.0 and not body_keys_off() and run.hold(clicks)
 
 
 const MOVING_SPEED := 0.05 ## células/s: acima disto o corpo "anda" para o cartão
@@ -1780,7 +1811,7 @@ func glide(direction: Vector2, delta: float) -> void:
 			warning.emit("Tempo pausado: aperte 1 para continuar.")
 	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
-	var run_now := PlayPrefs.held("run") and running
+	var run_now := run.on and running
 	if direction != _walk_dir:
 		_blocked = false # #222: outro rumo: volta a prever
 	if fine != Vector2.INF:
@@ -1791,7 +1822,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		_refresh_neighborhood(delta)
 		var before := body.pos
 		var on_ground: bool = body.ground != null and body.ground.is_valid()
-		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO
+		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO and speed_cells > 0.0 # parado contra a parede é já
 		_pace_cells = lerpf(_pace_cells, speed_cells, 1.0 - exp(-PACE_EASE * delta)) if eases else speed_cells
 		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, _pace_cells, delta)
 		_note_frame(before, body.pos, delta, direction)
@@ -1801,14 +1832,16 @@ func glide(direction: Vector2, delta: float) -> void:
 	if frame != null: # #228: o cartão diz como o corpo se move agora (previsão local); parado, volta à ação do motor
 		frame.set_motion(("Correndo" if run_now else "Andando") if body.velocity.length() > MOVING_SPEED else "")
 	_walk_clock += delta
-	var run := direction != Vector2.ZERO and PlayPrefs.held("run")
-	var changed := _turned(direction) or run != _walk_run
+	var runs := direction != Vector2.ZERO and run.on
+	var pace := run.asked()
+	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
 	if (changed or stop_again or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
-		_walk_run = run
-		send_walk(direction, run)
+		_walk_run = runs
+		_walk_pace = pace
+		send_walk(direction, runs, pace)
 
 
 ## #248: o relógio (ms) das respostas e dos comandos; os testes põem um relógio simulado.
@@ -1902,6 +1935,7 @@ var _on_top := false
 
 
 var _walk_run := false
+var _walk_pace := 0
 var _walk_refused := false ## #942: o motor recusou o último passo (mundo pausado pelo admin) ou o relógio diz pausa: a tela não anda sozinha até ele aceitar um
 var _stop_refused := false ## #924: o motor recusou o "parei" (o menu de Pausa pausa o mundo e ele recusa tudo): sem repetir ao fechar, ele andaria até 1 s no rumo antigo
 var floor_level := 0 ## #227: o andar em que o motor diz que o corpo está
@@ -1912,7 +1946,7 @@ var running := false ## #222: o motor disse que o corpo está correndo (Shift); 
 ## #227: pergunta ao motor a pose agora (parado): é ela que diz se o corpo está num prédio (o app pede quando o desenho sugere que sim).
 func sync_pose() -> void:
 	if is_active and not _walk_busy:
-		await send_walk(_walk_dir, _walk_run) # #248: pergunta a pose sem mudar o rumo que o corpo segue
+		await send_walk(_walk_dir, _walk_run, _walk_pace) # #248: pergunta a pose sem mudar o rumo que o corpo segue
 
 
 ## #956: o motor tem o corpo em `cell` e o jogador não mandou andar (o livre-arbítrio o levou para casa, à compra, à cama). Sem reler a pose a
@@ -1992,7 +2026,11 @@ func note_power(power: Dictionary) -> void:
 	var up: bool = not (power.get("air", {}) as Dictionary).is_empty()
 	if up or _aloft or not (power.get("casts", []) as Array).is_empty():
 		note_power_use()
-	_aloft = up
+	if up != _aloft: # #1368: as mãos do chão não alcançam do ar, e quem pousa volta a alcançar: a dica velha sai e outra leitura vem já
+		_aloft = up
+		if rpg:
+			set_reach_hint([])
+		_refresh_relation_soon()
 
 
 func note_power_use() -> void:
@@ -2003,7 +2041,7 @@ func _moved_by_power() -> bool:
 	return _aloft or Time.get_ticks_msec() - _power_moved_ms < POWER_MOVE_MS
 
 
-func send_walk(direction: Vector2, run: bool = false) -> void:
+func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	_walk_busy = true
 	if direction != Vector2.ZERO:
 		_engine_cell = NO_CELL # #956: o jogador voltou a conduzir: a próxima ida sem ordem é lida de novo
@@ -2014,7 +2052,7 @@ func send_walk(direction: Vector2, run: bool = false) -> void:
 	_inputs.append({"seq": seq, "dir": direction, "at": _now()})
 	while _inputs.size() > 32:
 		_inputs.pop_front()
-	var response: Dictionary = await api.player_walk(player_id, roundi(direction.x * 1000.0), roundi(direction.y * 1000.0), run, seq)
+	var response: Dictionary = await api.player_walk(player_id, roundi(direction.x * 1000.0), roundi(direction.y * 1000.0), runs, seq, pace)
 	_note_latency(started)
 	_walk_busy = false
 	if not is_active:
@@ -2027,9 +2065,19 @@ func send_walk(direction: Vector2, run: bool = false) -> void:
 		_lost_control()
 	elif direction != Vector2.ZERO:
 		_walk_refused = true
+		_halted(response)
 		_refused_step(response)
 	else:
+		_halted(response)
 		_stop_refused = true
+
+
+## #1361: caído, segurado ou preso, ele não corre mais, e a recusa não traz pose que o diga: sem isto a velocidade de antes do tombo ficava na tela.
+func _halted(response: Dictionary) -> void:
+	if response.status == 409 and not paused and not "pausa" in String(response.body.get("error", "") if response.body is Dictionary else ""):
+		run_mps = 0.0
+		run_ceiling = 0.0 # e o mostrador sai
+		running = false
 
 
 ## #222: o passo recusado não fica calado: mundo pausado diz como voltar; outra recusa diz o motivo do motor (no máximo a cada 3 s).
@@ -2316,6 +2364,19 @@ var _tap_at := -1_000_000
 const DOUBLE_TAP_MS := 260
 
 
+var in_arms := {} ## #1361: quem leva este corpo nos braços (`by`, `name`, `asked`), como o motor disse na pose; vazio = ninguém
+
+
+## Nos braços de alguém, andar é pedir para descer: o motor diz se já pediu, e quem joga lê por que ainda não anda.
+func _note_arms(told: Variant) -> void:
+	var now: Dictionary = told if told is Dictionary else {}
+	if now.get("asked") == true and in_arms.get("asked") != true:
+		warning.emit("Você pediu para descer. %s ainda não soltou você." % now.name)
+	elif now.is_empty() and in_arms.get("asked") == true:
+		warning.emit("Você desceu dos braços de %s." % in_arms.name)
+	in_arms = now
+
+
 ## A posição fina do motor manda: a previsão volta para ela (o motor sabe da parede, da porta e de quem está no caminho).
 func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	if pose.get("atMs") != null:
@@ -2324,6 +2385,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	_note_busy(pose)
 	if frame != null:
 		frame.set_queue(pose.get("queue", [])) # #255: a fila de ações do corpo, como o motor guarda
+	_note_arms(pose.get("inArms"))
 	building_id = int(pose.buildingId) if pose.get("buildingId") != null else -1
 	floor_level = int(pose.get("floor", 0))
 	placed.emit(building_id, int(pose.get("floor", 0)))
@@ -2342,6 +2404,11 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
 		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
 		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
+		run_breath = float(pose.breath) if pose.get("breath") != null else -1.0
+		if power_play != null:
+			power_play.view.set_breath(run_breath)
+		if snares_heard.is_valid(): # #1361
+			snares_heard.call(pose.get("snares") if pose.get("snares") is Array else [])
 		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))
@@ -2405,6 +2472,14 @@ func _engine_now(server: Vector2, acked: int, now: int) -> Vector2:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_active:
+		return
+	if PlayPrefs.is_key(event, "run") and not event.echo and not body_keys_off(): # #1361: o toque conta aqui; segurar é lido a cada quadro
+		if event.pressed:
+			run.press(Time.get_ticks_msec(), PlayPrefs.tap_ms, PlayPrefs.run_toggles)
+		else:
+			run.release(PlayPrefs.run_toggles)
+	if pad.input(event, self):
+		get_viewport().set_input_as_handled()
 		return
 	if frame != null and frame.menu_open() and event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE or PlayPrefs.is_key(event, "interact"):
@@ -2543,7 +2618,7 @@ const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", 
 	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
-	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
+	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "lift": "Levar nos braços", "putdown": "Pôr no chão", "letlift": "Deixar que leve você", "getdown": "Pedir para descer", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
@@ -2616,7 +2691,7 @@ func _e_step() -> void:
 
 ## O clique do jogador (o cursor livre, ou a mira no centro com o cursor preso) numa pessoa, num móvel ou num prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
 ## conversa; o móvel: os usos dele, e o motor leva o corpo até a peça); longe ou atrás de parede, o corpo anda até lá pela rota do motor (`POST /players/{id}/go`) e a roda abre ao chegar.
-## WASD, Espaço ou outra ordem interrompem. O golpe saiu do clique: Shift+clique ou R (`strike`).
+## WASD, Espaço ou outra ordem interrompem. O golpe é guarda + clique, e o clique em quem já está na briga (`click_strikes`).
 func click_target(hit: Dictionary, label: String = "", arrived: bool = false) -> void:
 	if not is_active or _busy or popup_open() or hit.is_empty() or (frame != null and frame.menu_open()):
 		return
@@ -3159,6 +3234,8 @@ func strike(target: int) -> void:
 	_busy = false
 	if not is_active:
 		return
+	if response.ok:
+		_foes[target] = Time.get_ticks_msec()
 	if response.ok and response.body is Dictionary:
 		var body: Dictionary = response.body
 		if not swung:
@@ -3183,6 +3260,7 @@ func strike(target: int) -> void:
 func note_combat(pose: Dictionary) -> void:
 	for event in combat.note_pose(pose, Time.get_ticks_msec()):
 		incoming.emit(String(event.outcome), int(event.damage), int(event.by))
+		_foes[int(event.by)] = Time.get_ticks_msec()
 		note_fight()
 		if event.outcome == "Hit":
 			_body_clock = BODY_EVERY # a saúde mudou: a barra lê já
@@ -3205,7 +3283,39 @@ func _sync_guard() -> void:
 		frame.set_combat(combat.strike_wait_ms(Time.get_ticks_msec()), now, combat.guard_wait_ms(Time.get_ticks_msec()))
 
 
-## #234: bloquear (botão direito ou F, segure): o motor decide a janela e a recarga; recusa mostra o motivo dele.
+## #1361: quem está nesta briga: os que o corpo golpeou e os que o golpearam. Aliado, criança e quem só passa ficam de fora.
+var _foes := {} ## id -> ms do último golpe entre os dois
+var guard_told := false ## a dica de guarda + clique já apareceu
+
+
+func fights_with(id: int) -> bool:
+	return Time.get_ticks_msec() - int(_foes.get(id, -CombatView.FIGHT_MS)) < CombatView.FIGHT_MS
+
+
+## #1361: clicar numa pessoa golpeia? Com a guarda erguida, sempre; sem ela, só quem está na briga. Correr nunca vira golpe.
+func click_strikes(id: int) -> bool:
+	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
+
+
+## #1361: o gatilho esquerdo do controle: segurar ergue a guarda.
+func hold_guard(up: bool) -> void:
+	if not is_active or not rpg:
+		return
+	if up:
+		_raise_guard()
+	else:
+		_block_held = false
+
+
+func _raise_guard() -> void:
+	_block_held = true
+	block()
+	if not guard_told and (settings == null or int(settings.lessons.get("strike", 0)) == 0):
+		guard_told = true
+		warning.emit("Guarda erguida: clique numa pessoa para golpear. Solte para voltar a interagir com o clique.")
+
+
+## #234: bloquear (botão direito, segure: o motor decide a janela e a recarga; recusa mostra o motivo dele.
 func block() -> void:
 	await _defend("block")
 
@@ -3239,20 +3349,22 @@ func _defend(kind: String) -> void:
 		warning.emit(CombatView.refusal_text(response.status, response.body, "A defesa não saiu"))
 
 
-## #234: teclas e botões de combate; devolve se tratou o evento. F e botão direito seguram a guarda; Ctrl/Alt esquivam.
+## #234: teclas e botões de combate; devolve se tratou o evento. Botão direito (ou a tecla das Opções) segura a guarda; Ctrl/Alt esquivam.
 func combat_input(event: InputEvent) -> bool:
 	if not is_active or not rpg or body_keys_off():
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
-		_block_held = event.pressed
 		if event.pressed:
-			block()
+			_raise_guard()
+		else:
+			_block_held = false
 		return true
 	if event is InputEventKey and not event.echo:
 		if PlayPrefs.is_key(event, "block"):
-			_block_held = event.pressed
 			if event.pressed:
-				block()
+				_raise_guard()
+			else:
+				_block_held = false
 			return true
 		if event.pressed and event.keycode in [KEY_CTRL, KEY_ALT]:
 			dodge()
@@ -3271,6 +3383,9 @@ func combat_input(event: InputEvent) -> bool:
 
 func _reset_combat() -> void:
 	combat.reset()
+	_foes.clear()
+	run = RunIntent.new()
+	pad = PadPlay.new()
 	_block_held = false
 	_tap_key = -1
 	if _guard_shown != "":
@@ -3285,7 +3400,7 @@ func _reset_combat() -> void:
 func _hold_guard() -> void:
 	_sync_guard()
 	if body_keys_off(): # #924: a guarda não se renova; solta com a janela aberta (que come o aviso da tecla), não volta ao fechar
-		_block_held = _block_held and (PlayPrefs.held("block") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+		_block_held = _block_held and (PlayPrefs.held("block") or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or pad.guards)
 		return
 	if _block_held and not _guard_busy and not combat.guarding(Time.get_ticks_msec()) and combat.guard_ready(Time.get_ticks_msec()):
 		block()

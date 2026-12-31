@@ -8,7 +8,7 @@ var _skel := RID()
 static func of(fig) -> MeshInstance3D:
 	var out: MeshInstance3D = load("res://Scenes/people/person_echo.gd").new()
 	out.mesh = fig.mesh_node.mesh
-	out.custom_aabb = fig.mesh_node.custom_aabb
+	out.custom_aabb = fig.mesh_node.custom_aabb.merge(fig.ground_box) # quem guarda a caixa para outros instantes também a usa no chão
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for key in fig.form.paint:
 		out.set_instance_shader_parameter(key, fig.form.paint[key])

@@ -104,6 +104,7 @@ internal static class CourtCustody
             X = cell.X,
             Y = cell.Y,
         });
+        Players.LiftedPeople.Freed(world, npc); // #1361: quem é preso sai dos braços de quem o levava
         Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
         CellNursling.Follow(world, npc, now);
     }

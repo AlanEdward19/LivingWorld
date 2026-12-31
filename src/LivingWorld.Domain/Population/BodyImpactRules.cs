@@ -105,6 +105,12 @@ public sealed record ThrownBody(ThrownHow How, string Cause, long StartMs, long 
     /// <summary>Quem o empurrou; nulo = ninguém (o vento, o desabamento).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? By { get; init; }
 
+    /// <summary>#1361: o mundo sabe quem foi (<see cref="By"/>), e ele não: não viu, não achou pista e ninguém lhe contou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Unseen { get; init; }
+
+    /// <summary>#1361: o fato que alguém viu e pode contar (a armadilha armada); nulo = ninguém viu.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? News { get; init; }
+
     /// <summary>A velocidade que o impulso deu e a soma do que os choques do caminho ferem.</summary>
     public int Cmps { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Harm { get; init; }

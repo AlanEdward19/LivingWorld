@@ -155,7 +155,7 @@ func _process(delta: float) -> void:
 	if body != null and is_instance_valid(body) and body.has_method("step_state"):
 		var state: Array = body.step_state()
 		if not state.is_empty():
-			step_tick(float(state[0]), float(state[1]), float(state[2]), body.position)
+			step_tick(float(state[0]), float(state[1]), float(state[2]), body.position, body.has_method("skims") and body.skims())
 	for i in range(_lands.size() - 1, -1, -1):
 		_lands[i] -= delta
 		if _lands[i] <= 0.0:
@@ -211,7 +211,7 @@ static func step_of(phase: float) -> int:
 
 ## Tempo dos passos: chamada a cada quadro com a fase do rig do corpo. Soa quando o índice avança com a passada de pé;
 ## a fase que volta (a volta do ciclo do rig) só reajusta o contador. Devolve se houve passo.
-func step_tick(phase: float, gait: float, run: float, pos: Vector3) -> bool:
+func step_tick(phase: float, gait: float, run: float, pos: Vector3, wet := false) -> bool:
 	var index := step_of(phase)
 	var advanced := _step_index >= 0 and index == _step_index + 1
 	_step_index = index
@@ -219,7 +219,7 @@ func step_tick(phase: float, gait: float, run: float, pos: Vector3) -> bool:
 		return false
 	var kind := Synth.step_kind(String(surface_at.call(pos)))
 	play(kind, pos, STEP_DB + (0.0 if run < 0.5 else 2.5), near_bus)
-	if run >= 0.6:
+	if run >= 0.6 and not wet: # sobre a água não há poeira (#1361)
 		puff(pos, 0.5)
 	return true
 

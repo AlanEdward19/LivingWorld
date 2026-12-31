@@ -150,3 +150,68 @@ func _share(mps: float, steps: Array) -> float:
 	engine.steps = steps
 	engine.mps = mps
 	return engine.scale()
+
+
+## A parede da casa: da rua não se entra nela; no telhado só se anda sobre ela.
+class Walled:
+	extends RefCounted
+	var floor_level := 0
+	var building_id := -1
+	var on_top := false
+	func is_valid() -> bool:
+		return true
+	func covers(_cell, _slack) -> bool:
+		return true
+	func can_step(_from, to) -> bool:
+		return Rect2i(4, 21, 7, 6).has_point(to) == on_top
+
+
+## Leituras gravadas no jogo, a cada tique de 50 ms: [x, y, m/s, no telhado]. Com `wrong`, a velocidade que o motor informava enquanto o corpo subia.
+func _climb(wrong: bool) -> Array:
+	var told := [[9.30, 20.42, 15.0, false], [9.21, 20.98, 15.0, false]]
+	for i in 6:
+		told.append([9.14, 20.65, 274.0 if wrong else 0.0, false])
+	for i in 6:
+		told.append([9.10, 21.30 + 0.17 * i, 5.0, true])
+	var hud := PlayerHud.new()
+	hud.set_process(false)
+	hud.player_id = "p"
+	hud.is_active = true
+	hud.api = Sync.FakeApi.new()
+	hud.time_view = {"speed": 1, "walkMaxSpeed": 10}
+	var now := [0]
+	hud.clock = func(): return now[0]
+	hud.body.ground = Walled.new()
+	hud.ground = hud.body.ground
+	hud.fine = Vector2(9.35, 20.05)
+	hud.body.place(hud.fine)
+	hud.speed_cells = 10.0
+	var way := Vector2(-0.15, 1.0).normalized()
+	var out: Array = []
+	for frame in told.size() * 3:
+		now[0] += 17
+		if frame % 3 == 0:
+			var pose: Array = told[frame / 3]
+			hud.body.ground.on_top = pose[3]
+			hud.apply_pose({"fx": pose[0], "fy": pose[1], "speedMps": pose[2], "cellMeters": 1.5, "floor": 0, "running": true, "runCeiling": 0.5}, true)
+		hud.glide(way, DT)
+		out.append([hud.fine, bool(told[frame / 3][3])])
+	hud.free()
+	return out
+
+
+func test_the_body_on_the_screen_stays_at_the_wall_while_it_climbs() -> void:
+	for wrong in [true, false]:
+		var aside := 0.0
+		var back := 0.0
+		var was := 0.0
+		for step in _climb(wrong):
+			aside = maxf(aside, absf(step[0].x - 9.14))
+			back = maxf(back, was - step[0].y)
+			was = step[0].y
+			check(wrong or step[1] or step[0].y < 20.67, "da rua o corpo não entra na parede: %s" % step[0])
+		print("subindo a parede", " com a leitura de antes" if wrong else "", ": %.3f quadrados para o lado, %.4f para trás" % [aside, back])
+		if wrong:
+			check(aside > 1.0, "a leitura de antes levava o corpo parede afora: o teste a vê")
+		else:
+			check(aside < 0.35 and back < 0.05, "o corpo fica onde o motor o tem (%.2f de lado, %.2f para trás)" % [aside, back])

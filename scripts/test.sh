@@ -105,6 +105,8 @@ if [ "${#COMBINED}" -gt 8000 ]; then # o Windows corta a linha de comando em 32 
 elif [ -n "$COMBINED" ]; then ARGS+=(--filter "$COMBINED"); fi
 # LW_TEST_TRX_DIR: grava um .trx por suíte (duração de cada teste), para cronometrar o gate.
 [ -n "${LW_TEST_TRX_DIR:-}" ] && ARGS+=(--logger "trx;LogFileName=$PROJECT-$MODE-$$.trx" --results-directory "$LW_TEST_TRX_DIR")
+# #1361: na CI, um teste parado por 10 min cai com o nome no log; sem isto a parte inteira morria aos 30 min sem dizer em qual.
+[ -n "$PART" ] && ARGS+=(--blame-hang --blame-hang-timeout "${LW_TEST_HANG:-10min}" --blame-hang-dump-type none)
 if [ "$WATCH" = 1 ]; then
   exec dotnet watch --project "$PROJ" test "${ARGS[@]}"
 fi

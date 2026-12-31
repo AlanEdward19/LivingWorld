@@ -314,9 +314,11 @@ public static class ChildCare
     {
         if (child.CarriedBy is not { } id) return null;
         if (world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier && arms.Children.Contains(child.Id.Value)
-            && carrier.CurrentLocation == child.CurrentLocation && (StrandedChildren.RescuedBy(world, carrier, child) || carrier.Household == child.Household
+            && carrier.CurrentLocation == child.CurrentLocation && (arms.Lifted || StrandedChildren.RescuedBy(world, carrier, child) || carrier.Household == child.Household
             && !(HomeOf(world, child) is { IsHomeless: false } home && AtHome(world, child, home) && carrier.CurrentAction != ActionType.Travel))) return carrier;
+        bool grown = world.FindNpc(new NpcId(id))?.Arms is { Lifted: true } last && last.Children.Contains(child.Id.Value);
         Release(world, child);
+        if (grown) return null; // #1361
         StrandedChildren.Open(world, child, id, world.CurrentDate.TotalHours); // fora de casa e sem andar, fica onde está
         return null;
     }
@@ -332,12 +334,12 @@ public static class ChildCare
         child.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier
             && arms.Children.Contains(child.Id.Value) && carrier.CurrentLocation == child.CurrentLocation ? carrier : null;
 
-    /// <summary>#869: para o cliente, a caminho: quem leva a pequena nos braços e a pequena no colo (a segunda vai às costas). Nulo para os outros.</summary>
+    /// <summary>#869: para o cliente, a caminho: quem leva a pequena nos braços e a pequena no colo (a segunda vai às costas). Nulo para os outros, e para a pessoa crescida (#1361: <see cref="LivingWorld.Simulation.Players.LiftedPeople.BearerOf"/>).</summary>
     public static BodyView? ViewOf(WorldState world, Npc npc)
     {
         if (npc.CarriedBy is null)
-            return npc is { Arms.Children: [var first, ..], CurrentAction: ActionType.Travel } ? new BodyView("carrying", "Com criança no colo", "carry", first) : null;
-        return OnTheWayWith(world, npc) is not { } carrier ? null
+            return npc is { Arms: { Lifted: false, Children: [var first, ..] }, CurrentAction: ActionType.Travel } ? new BodyView("carrying", "Com criança no colo", "carry", first) : null;
+        return OnTheWayWith(world, npc) is not { Arms.Lifted: false } carrier ? null
             : carrier.Arms!.Children[0] == npc.Id.Value ? new BodyView("carried", "No colo", "carried", carrier.Id.Value) : new BodyView("carried", "Às costas", "riding", carrier.Id.Value);
     }
 
@@ -359,6 +361,11 @@ public static class ChildCare
     private static void Settle(WorldState world, Npc carrier)
     {
         if (carrier.Arms is not { } arms) return;
+        if (arms.Lifted)
+        {
+            if (LivingWorld.Simulation.Players.LiftedPeople.Held(world, carrier) is null) carrier.SetArms(null); // #1361
+            return;
+        }
         List<long>? kept = null;
         int grams = 0;
         foreach (long id in arms.Children)
@@ -372,8 +379,13 @@ public static class ChildCare
 
     /// <summary>Quem decidiu outra coisa com pequenas nos braços: em casa (a saída que não aconteceu, ou outra que começa) elas descem; fora, o
     /// peso é o das que ainda estão com ele.</summary>
-    internal static void OnDecided(WorldState world, Npc carrier)
+    internal static void OnDecided(WorldState world, TickContext ctx, Npc carrier)
     {
+        if (carrier.Arms is { Lifted: true })
+        {
+            if (carrier.CurrentAction is not (null or ActionType.Idle or ActionType.Travel or ActionType.Socialize)) LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, carrier, ctx); // #1361
+            return;
+        }
         if (carrier.Arms is { } arms && HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home))
             foreach (long id in arms.Children)
                 if (world.FindNpc(new NpcId(id)) is { } child && child.CarriedBy == carrier.Id.Value && !StrandedChildren.RescuedBy(world, carrier, child)) child.SetCarriedBy(null);
@@ -404,6 +416,11 @@ public static class ChildCare
     internal static void HandOver(WorldState world, TickContext ctx, Npc npc)
     {
         if (npc.Arms is not { } arms) return;
+        if (arms.Lifted)
+        {
+            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, npc, ctx); // #1361
+            return;
+        }
         var small = new List<Npc>(arms.Children.Count);
         foreach (long id in arms.Children)
             if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && child.CarriedBy == npc.Id.Value && child.Household == npc.Household) small.Add(child);
@@ -443,6 +460,11 @@ public static class ChildCare
     internal static void OnMoved(WorldState world, Npc npc, CellCoord from, CellCoord cell, long tick, LivingWorld.Simulation.Core.GroundOccupancy? occupancy)
     {
         if (npc.Arms is not { } arms) return;
+        if (arms.Lifted)
+        {
+            LivingWorld.Simulation.Players.LiftedPeople.Moved(world, npc, from, tick); // #1361
+            return;
+        }
         bool home = HomeOf(world, npc) is { } h && AtHome(world, npc, h), parted = false;
         foreach (long id in arms.Children)
         {
@@ -503,6 +525,8 @@ public static class ChildCare
     /// <summary>O despertar da pequena no colo: bebe e come com quem a leva e volta a dormir ou fica quieta. Devolve a ação.</summary>
     internal static ActionType Held(WorldState world, Npc child, Npc carrier, long now)
     {
+        if (carrier.Arms is { Lifted: true } && world.Invention is not null && !LivingWorld.Simulation.Players.LiftedPeople.Unconscious(world, child)) Feed(world, child, carrier, now, 0); // #1361: come e bebe do que ele tiver
+        if (carrier.Arms is { Lifted: true }) return child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90 ? ActionType.Sleep : ActionType.Idle; // #1361
         bool tired = 100 - child.SleepAt(now) > world.NeedsRules.MealTimeDeficit;
         var next = tired || (child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90) ? ActionType.Sleep : ActionType.Idle;
         Feed(world, child, carrier, now, next == ActionType.Sleep ? ObjectUse.DurationHours(world, child, ActionType.Sleep, world.ActionCatalog) : 0);

@@ -221,3 +221,27 @@ func test_slow_things_are_read_a_few_times_a_second_and_a_door_at_once() -> void
 	looks.step(app, 0.001, 0.0, {})
 	check(street._around != Vector3.INF or not street.visible, "o poste que mudou, avisado num quadro só, não se perde entre duas leituras")
 	app.queue_free()
+
+
+## #1361: o estrondo só quebra as vidraças: cai vidro, não parede.
+func test_a_house_that_lost_only_its_panes_throws_glass() -> void:
+	Levels.restore({})
+	var renderer := Buildings.new()
+	tree.root.add_child(renderer)
+	var info := {"id": 8, "cell": Vector2i(2, 2), "floors": 1, "type": -1, "footprint": [], "walls": [], "doors": [], "damage_pm": 0}
+	for x in 3:
+		for y in 3:
+			info.footprint.append({"cell": Vector2i(x, y), "material": 1})
+	var node: Node3D = renderer.make_building(info, {})
+	renderer.nodes[8] = node
+	var life := Life.new()
+	life.world = {"buildings": renderer}
+	renderer.broke.connect(life.broke)
+	info.damage_pm = Life.GLASS_PM
+	renderer._hurt(8, info)
+	check(life.shards._next > 20, "cacos caem (%d)" % life.shards._next)
+	eq(node.get_node("Damage/Rubble").mesh, null, "e a parede segue de pé")
+	life.free()
+	node.free()
+	renderer.nodes.clear()
+	renderer.free()

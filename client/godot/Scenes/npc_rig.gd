@@ -516,6 +516,11 @@ func gesture(a) -> void:
 				_aim(i, Vector3((-1 if i == 0 else 1) * 0.15, 0.95 + 0.09 * s * (1.0 if i == 0 else 1.0), 0.3), w * 0.9)
 		"rest":
 			_drop += 0.12 * w
+		"lift", "putdown": # #1361: de joelhos dobrados as mãos vão por baixo da pessoa no chão; de pé, ela fica no colo
+			var low := (1.0 - smoothstep(0.35, 0.85, t) if kind == "lift" else smoothstep(0.1, 0.6, t)) * w
+			_drop += 0.2 * low
+			for i in 2:
+				_aim(i, LAP[i].lerp(Vector3(LAP[i].x, 0.14, 0.38), low), w)
 		"chop": # #241: machado em laço: as mãos juntas sobem atrás da cabeça e descem num golpe à frente, o quadril acompanha
 			var swing := Pose.chop_swing(a._clock / Pose.CHOP_PERIOD)
 			var p := Vector3(0, lerpf(0.5, 1.28, swing), lerpf(0.46, -0.06, swing))
@@ -523,6 +528,14 @@ func gesture(a) -> void:
 			a._body.rotation.x += lerpf(0.3, -0.12, swing) * w
 			_aim(0, p + Vector3(-0.05, 0, 0), w)
 			_aim(1, p + Vector3(0.05, 0, 0), w)
+
+
+const LAP: Array[Vector3] = [Vector3(-0.17, 0.74, 0.31), Vector3(0.17, 0.80, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
+
+
+func cradle() -> void:
+	for i in 2:
+		_aim(i, LAP[i], 1.0)
 
 
 ## Andando, o agachar é raso (ninguém anda de cócoras): o joelho dobrado com o pé atrás levava a canela ao chão. Vale para o gesto e,

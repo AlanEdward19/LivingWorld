@@ -18,7 +18,7 @@ footer{padding:36px var(--edge) 48px;border-top:1px solid var(--line);color:var(
 footer p{margin:0 0 6px;max-width:80ch}footer a{margin-right:20px;color:var(--ink)}
 
 .home section{padding:clamp(44px,6.5vw,92px) var(--edge) 0}.home main{padding-bottom:clamp(56px,8vw,110px)}
-.hero{width:100%;height:clamp(240px,62vh,760px);object-fit:cover;object-position:50% 60%}
+.hero{width:100%;height:clamp(240px,62vh,760px);object-fit:cover;object-position:50% 8%}
 .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px clamp(28px,5vw,80px);align-items:start}
 .home .intro{padding-top:clamp(28px,3.4vw,52px)}
 .home h1{font-size:clamp(2.1rem,4vw,3.4rem);line-height:1.05;letter-spacing:-.04em;max-width:13ch}
@@ -33,7 +33,7 @@ footer p{margin:0 0 6px;max-width:80ch}footer a{margin-right:20px;color:var(--in
 .index li{border-top:1px solid var(--line)}.index li:last-child{border-bottom:1px solid var(--line)}
 .index a{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:2px 24px;padding:14px 0;text-decoration:none}
 .index strong{font-weight:500}.index span{color:var(--soft)}.index a:hover strong{text-decoration:underline;text-underline-offset:.22em}
-.worlds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px;margin-top:20px}
+.worlds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 20px;margin-top:20px}
 .worlds h3{font-size:1rem;letter-spacing:0;margin:12px 0 2px}.worlds p{color:var(--soft);font-size:.94rem;margin:0}
 
 .doc{display:grid;grid-template-columns:180px minmax(0,680px) 180px;justify-content:space-between;gap:48px;padding:clamp(24px,4vw,56px) var(--edge) 96px}
@@ -58,6 +58,6 @@ td:first-child{min-width:8.5em}
 .near [rel=next]{margin-left:auto;text-align:right}
 @media(max-width:1120px){.doc{grid-template-columns:170px minmax(0,680px);justify-content:start}.jump{display:none}}
 @media(max-width:800px){.split,.doc{grid-template-columns:minmax(0,1fr)}.worlds{grid-template-columns:repeat(2,minmax(0,1fr))}
-.hero{height:44vh}.side{order:2;border-top:1px solid var(--line);padding-top:28px}.side a{padding:9px 0}
+.hero{height:44vh;object-position:38% 8%}.side{order:2;border-top:1px solid var(--line);padding-top:28px}.side a{padding:9px 0}
 .top nav{order:3;margin:0;width:100%;gap:0 18px}.langs{margin-left:auto}}
 @media(max-width:480px){.index a{grid-template-columns:minmax(0,1fr)}}

@@ -42,6 +42,7 @@ public sealed partial class PlayerService
         {
             if (result.IsSuccess)
             {
+                LiftedPeople.Escaped(world, npc); // #1361
                 EndSkipOnCommand(world, playerId);
                 PossessorLore.RememberHome(world, npc, home);
             }

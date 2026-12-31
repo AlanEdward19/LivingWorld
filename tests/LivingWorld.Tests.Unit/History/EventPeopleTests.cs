@@ -251,7 +251,7 @@ public class EventPeopleTests
 
     private static readonly HashSet<string> Things =
     [
-        "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
+        "x", "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId", "bem", "parcelaId", "focoId",
         "fazendaId", "culturaNovaId", "organizacaoId", "ofícioId", "linhagemId", "ideologiaId",
     ];

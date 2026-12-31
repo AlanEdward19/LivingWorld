@@ -207,11 +207,51 @@ func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> vo
 		full.merge(kept, true)
 		var seen := {}
 		for id in full:
+			if full[id] == KEY_NONE:
+				continue
 			check(not seen.has(full[id]), "%s: «%s» e «%s» na mesma tecla" % [old, id, seen.get(full[id], "")])
 			seen[full[id]] = id
 			check(not PlayPrefs.RESERVED.has(full[id]) and (full[id] in [PlayPrefs.defaults()[id], old.get(id)] or not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P]), "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
 		eq(PlayPrefs.sanitize(kept), kept, "guardada e relida, é a mesma")
 		check(PlayPrefs.assign(old, "career", KEY_COMMA).ok, "e trocar outra tecla depois funciona")
+
+
+## #1361: R e F mudaram de dono. Quem pôs outra coisa nelas fica com ela, golpe e guarda continuam na tecla de quem trocou, e o aviso sai uma vez.
+func test_the_new_keys_respect_who_changed_them_and_are_told_once() -> void:
+	eq([PlayPrefs.defaults().power, PlayPrefs.defaults().charge, PlayPrefs.defaults().strike, PlayPrefs.defaults().block], [KEY_R, KEY_F, KEY_NONE, KEY_NONE])
+	eq(PlayPrefs.sanitize({"strike": KEY_K, "block": KEY_L}), {"strike": KEY_K, "block": KEY_L}, "golpe e guarda na tecla dele")
+	var kept := PlayPrefs.sanitize({"interact": KEY_R})
+	check(kept.interact == KEY_R and int(kept.power) != KEY_R, "o R de quem o usava continua dele: %s" % kept)
+	var swap := PlayPrefs.assign({}, "strike", KEY_E)
+	check(int(swap.bindings.interact) != KEY_NONE and int(swap.bindings.strike) == KEY_E, "tomar a tecla de outra ação nunca a deixa sem nenhuma: %s" % swap)
+	var file := ConfigFile.new()
+	file.set_value("progress", "has_played", true)
+	file.save(PATH)
+	var old = GameSettings.load_from(PATH)
+	check(old.tell_keys().contains("R usa o poder escolhido"), "quem já jogava é avisado")
+	eq(old.tell_keys(), "", "uma vez")
+	eq(GameSettings.load_from(PATH).tell_keys(), "", "e não de novo ao reabrir")
+	file.set_value("progress", "has_played", false)
+	file.save(PATH)
+	eq(GameSettings.load_from(PATH).tell_keys(), "", "quem nunca jogou não tem o que esquecer")
+	_restore(_screen())
+
+
+## #1361: duas ações nunca disputam a mesma tecla no mesmo contexto: jogando (as ações, as fixas e as reservadas) e observando (o menu ☰).
+func test_no_two_actions_share_a_key_in_the_same_context() -> void:
+	var playing := {}
+	for action in PlayPrefs.ACTIONS:
+		if int(action[2]) == KEY_NONE:
+			continue
+		check(not playing.has(action[2]), "jogando, %s: «%s» e «%s»" % [PlayPrefs.key_name(action[2]), action[0], playing.get(action[2], "")])
+		check(not PlayPrefs.RESERVED.has(action[2]) and not (int(action[2]) >= KEY_0 and int(action[2]) <= KEY_9), "«%s» numa tecla fixa" % action[0])
+		playing[action[2]] = action[0]
+	var source := FileAccess.get_file_as_string("res://Scenes/observer_menu.gd")
+	var watching := {}
+	for found in RegEx.create_from_string("\\\"id\\\": \\\"(\\w+)\\\"[^\\n]*?\\\"key\\\": (KEY_\\w+)").search_all(source):
+		check(not watching.has(found.get_string(2)) or watching[found.get_string(2)] == found.get_string(1), "observando, %s: «%s» e «%s»" % [found.get_string(2), found.get_string(1), watching.get(found.get_string(2), "")])
+		watching[found.get_string(2)] = found.get_string(1)
+	check(watching.size() > 8, "leu o menu: %s" % watching)
 
 
 ## #1320 e #1376 mexem na mesma função: perder um dos dois ao juntar não dá erro, só volta o zoom a 100% ou os efeitos à fábrica.

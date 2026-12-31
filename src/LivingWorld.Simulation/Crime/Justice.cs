@@ -223,6 +223,35 @@ internal static class Justice
         return known.Id;
     }
 
+    /// <summary>#1361: soube depois, pela boca de outro, quem lhe fez mal (ou a alguém da família): o caso abre com quem ouviu, e ele denuncia ou cala como sempre.
+    /// O nome pode ter chegado trocado. Se a justiça já tem o caso, quem ouviu passa a saber dele.</summary>
+    internal static void OnNews(WorldState world, TickContext ctx, CrimeKind kind, LivingWorld.Simulation.Players.SprungSnare fall, Npc accused, Npc knower, string motive)
+    {
+        if (!world.CrimeRules!.Justice.Enabled) return;
+        var ledger = world.Crime!;
+        var knows = new CaseKnower { Npc = knower.Id.Value, Accused = accused.Id.Value, Value = fall.Harm };
+        if (ledger.Cases.Find(c => c.Kind == kind && c.Victim == fall.Victim && c.Offender == fall.By && c.Tick == fall.Tick) is { } open)
+        {
+            if (!open.Knowers.Exists(k => k.Npc == knows.Npc)) open.Knowers.Add(knows);
+            return;
+        }
+        ledger.Cases.Add(new CrimeCase
+        {
+            Id = ledger.NextCaseId++,
+            Kind = kind,
+            Offender = fall.By,
+            Victim = fall.Victim,
+            Tick = fall.Tick,
+            City = (world.FindNpc(new NpcId(fall.By)) ?? accused).City.Value,
+            Value = fall.Harm,
+            Good = "corpo",
+            Motive = motive,
+            Accused = accused.Id.Value,
+            Knowers = [knows],
+        });
+        AddInfamy(world, accused.Id.Value, Math.Max(1, world.CrimeRules.Justice.InfamyPerCrime / 10), !IsProperty(kind), ctx.CurrentTick); // ouvi dizer, como em todo boato
+    }
+
     private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
     {
         long? best = null;

@@ -120,7 +120,10 @@ public static class ObservableProjector
         var thrown = LivingWorld.Api.Visual.Catalogs.ThrownVisual.Of(world, npc, previous?.Thrown); // #1191
         bool? blur = LivingWorld.Simulation.Players.HighSpeed.Blurred(world, npc) ? true : null; // #1163
         string? run = LivingWorld.Simulation.Players.HighSpeed.Trail(world, npc); // #1361: só de quem corre agora
-        if (previous is not null && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var notice = world.NoticeOf(npc) is not { } n ? null : previous?.Notice is { } was && was.AtMs == n.AtMs ? was
+            : new NoticeVisual(n.Kind.ToString().ToLowerInvariant(), n.At.X + 0.5, n.At.Y + 0.5, n.AtMs, n.Gust, n.Talks); // #1361
+        long? heldBy = LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, npc)?.Id.Value; // #1361
+        if (previous is not null && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -128,7 +131,7 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy);
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso

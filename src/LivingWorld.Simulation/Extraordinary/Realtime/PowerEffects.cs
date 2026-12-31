@@ -27,6 +27,9 @@ public static class PowerEffects
         /// <summary>A reserva do corpo: a do poder de maior <see cref="PowerEnergyDescriptor.Max"/>; no empate, o primeiro.</summary>
         public PowerEnergyDescriptor? Energy { get; } = Powers.Select(power => power.Energy).Where(energy => energy is not null).MaxBy(energy => energy!.Max);
 
+        /// <summary>#1361: o fôlego da corrida: o maior dos poderes.</summary>
+        public PowerBreathDescriptor? Breath { get; } = Powers.Select(power => power.Breath).Where(breath => breath is not null).MaxBy(breath => breath!.Max);
+
         /// <summary>#1156: algum destes poderes muda com a estrela daqui ou com a reserva abaixo de <see cref="WeakBelow"/>; e a luz de alguma estrela adoece.</summary>
         public bool Varies { get; } = Powers.Any(PowerSun.Varies);
         public bool Starred { get; } = Powers.Any(PowerSun.VariesByStar);
@@ -74,10 +77,25 @@ public static class PowerEffects
         return Build(catalog, carrier.PowerIds, form); // à parte: a captura dos lambdas alocaria também na leitura
     }
 
+    /// <summary>#1361: num corpo, a corrida mais rápida nunca custa menos que uma mais lenta ou igual: vale o maior gasto. É assim também no mundo salvo cujo dado ainda traz a forma
+    /// que corria o mesmo por menos.</summary>
+    private static string[] Rising(string[] effects)
+    {
+        for (int i = 0; i < effects.Length; i++)
+        {
+            if (!Mechanics.SprintMechanic.Sprint.TryParse(effects[i], out var sprint)) continue;
+            double most = sprint.EnergyPerSecond;
+            foreach (string other in effects)
+                if (Mechanics.SprintMechanic.Sprint.TryParse(other, out var slower) && slower.Mps <= sprint.Mps) most = Math.Max(most, slower.EnergyPerSecond);
+            if (most > sprint.EnergyPerSecond) effects[i] = FormattableString.Invariant($"{Mechanics.SprintMechanic.Key}:{sprint.Mps}:{most}");
+        }
+        return effects;
+    }
+
     private static Sheet Build(IReadOnlyList<PowerDescriptor> catalog, IReadOnlyList<string> ids, PowerFormDescriptor? form)
     {
         var powers = catalog.Where(d => Lists(ids, d.Id) || Lists(form?.Powers, d.Id)).OrderBy(d => d.Id, StringComparer.Ordinal).ToArray();
-        var sheet = new Sheet(catalog, form, powers, [.. powers.SelectMany(p => p.Effects), .. form?.Effects ?? []],
+        var sheet = new Sheet(catalog, form, powers, Rising([.. powers.SelectMany(p => p.Effects), .. form?.Effects ?? []]),
             powers.SelectMany(p => p.IntrinsicVulnerabilities)
                 .Select(v => ExtraordinaryMechanicSupport.TryParseVulnerability(v, out string type, out _) ? type : v)
                 .Distinct(StringComparer.Ordinal).ToArray());
@@ -91,6 +109,8 @@ public static class PowerEffects
     /// <summary>A reserva do corpo e a forma ativa, que a estica.</summary>
     internal static (PowerEnergyDescriptor? Energy, PowerFormDescriptor? Form) Held(WorldState world, ExtraordinaryCarrierState carrier) =>
         SheetOf(world, carrier) is var sheet ? (sheet.Energy, sheet.Form) : default;
+
+    internal static PowerBreathDescriptor? BreathOf(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Breath;
 
     /// <summary>Os tokens de efeito que valem agora: os dos poderes, em ordem de id, e por último os da forma ativa. O que enfraquece o portador
     /// cala tudo que age sozinho.</summary>

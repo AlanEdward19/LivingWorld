@@ -69,7 +69,7 @@ public sealed record BodyHarmView(string Kind, double Lost, bool Heals);
 /// <summary>#1155: algo que o enfraquece agora: a força (0 a 100) e o tipo, omitido enquanto ele não descobriu o que é.</summary>
 public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength);
 
-/// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar e trocar de forma. Só lê.</summary>
+/// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar (<c>Charges</c>: só se o dado o permite) e trocar de forma, e o fôlego da corrida (<c>Breath</c>, 0 a 1). Só lê.</summary>
 public sealed record PowersView(
     bool Manifested, double Energy, double EnergyMax, double EnergyPerSecond, bool Charging, double Mastery,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
@@ -77,7 +77,8 @@ public sealed record PowersView(
     IReadOnlyList<PowerView> Powers, IReadOnlyList<PowerFormView> Forms,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
+    bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -112,6 +113,8 @@ public sealed record PowersView(
             }).ToList(),
             PowerWeakness.Felt(npc, carrier),
             npc.Harms?.Select(h => new BodyHarmView(h.Kind, Math.Round(h.LostMilli / 1000.0, 1), h.HealMilli > 0)).ToList(),
-            PowerSun.View(world, npc, carrier));
+            PowerSun.View(world, npc, carrier),
+            energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
+            PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null);
     }
 }

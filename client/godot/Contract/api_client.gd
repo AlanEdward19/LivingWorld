@@ -359,12 +359,13 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:
 		body["run"] = true # #222: Shift corre; o motor decide se o corpo aguenta (cansado, anda)
+		body["pace"] = pace # #1361: 0 = a corrida de qualquer pessoa; até 100 = quanto da corrida por poder
 	var command := body.duplicate()
 	command["command"] = "walk"
 	var response: Dictionary = await _player_command(command, "POST", "/players/%s/walk" % player_id.uri_encode(), body)
@@ -783,8 +784,22 @@ func _power_command(command: String, route: String, player_id: String, body: Dic
 	return _checked("/players/powers/" + route, await _player_command(sent, "POST", "/players/%s/powers/%s" % [player_id.uri_encode(), route], body), "")
 
 
-func grant_power(npc_id: int, power_id: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, {"powerId": power_id})
+## #1368: todo poder que se pode dar neste mundo (dele, dos pacotes e os do jogador), as origens e, com `npc_id`, o que essa pessoa já tem (`has`).
+func powers_to_give(npc_id: int = -1) -> Dictionary:
+	return await _fetch("/powers/catalog" + ("?npc=%d" % npc_id if npc_id >= 0 else ""), "power-catalog")
+
+
+## `origin` = um id das origens do catálogo; sem ela é o comando antigo, só com poder que o mundo já tem.
+func grant_power(npc_id: int, power_id: String, origin: String = "") -> Dictionary:
+	var body := {"powerId": power_id}
+	if origin != "":
+		body["origin"] = origin
+	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, body)
+	return {"ok": response.status == 200, "status": response.status, "body": response.body}
+
+
+func revoke_power(npc_id: int, power_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/revoke" % npc_id, {"powerId": power_id})
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 

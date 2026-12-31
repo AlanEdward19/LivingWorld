@@ -14,7 +14,7 @@ public sealed class AliveNpcIndex
     /// <summary>ADR-0073: avisa, no instante em que muda, quem mudou de ação ou de lugar (rua ou prédio): a energia dos poderes rende por isso. Nulo com
     /// os poderes desligados.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    internal Action<Npc>? ConditionObserver { get; }
+    internal Action<Npc>? ConditionObserver { get; private set; }
     private readonly Dictionary<CellCoord, OccupiedCell> _byCell = new(); // #496: a célula guarda o balde e quem ali está fora do turno
 
     // AD-197h: no passo fino, quem viaja está na célula da rota em que a pose de agora o põe (TravelPose), não na origem: percepção,
@@ -571,6 +571,13 @@ public sealed class AliveNpcIndex
         return new AliveNpcIndex(alive, world.Extraordinary.Enabled
             ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null,
             (npc, before) => LivingWorld.Simulation.Invention.Hands.LeftHouse(world, npc, before));
+    }
+
+    /// <summary>#1368: os poderes chegaram ao mundo depois do índice: o corpo de cada um passa a avisar do que muda nele.</summary>
+    internal void WatchCondition(Action<Npc> observer)
+    {
+        ConditionObserver = observer;
+        foreach (var npc in _alive) npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
     }
 
     public void OnBorn(Npc npc)

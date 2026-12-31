@@ -160,9 +160,9 @@ internal static class FireCrew
                 Hurt(world, ctx, fire, npc, npc.Health - Harm(rules, rng));
     }
 
-    /// <summary>Quem leva esta criança já está saindo dali, ou pode sair com as próprias pernas.</summary>
+    /// <summary>Quem leva esta criança, ou esta pessoa crescida (#1361), já está saindo dali, ou pode sair com as próprias pernas.</summary>
     private static bool Bears(WorldState world, Npc bearer, long building) =>
-        bearer.CurrentAction == ActionType.Travel || bearer.ControllerId is null && PlayerGround.InsideBuilding(world, bearer) == building
+        bearer.CurrentAction == ActionType.Travel || bearer is { Arms.Lifted: true, Fine: { HeadingX: not 0 } or { HeadingY: not 0 } } || bearer.ControllerId is null && PlayerGround.InsideBuilding(world, bearer) == building
             && bearer.CurrentAction != ActionType.Sleep && Able(world, bearer) && !Locked(world, bearer);
 
     internal static int Harm(FireRules rules, WorldRng rng) => rules.HarmMin + (int)(rng.NextDouble() * (rules.HarmMax - rules.HarmMin + 1));
@@ -300,7 +300,7 @@ internal static class FireCrew
     // ---------------------------------------------------------------- quem acode
 
     internal static bool CanFight(WorldState world, FireRules rules, Npc npc) =>
-        npc.AgeYears(world.CurrentDate) is var age && age >= rules.HelperMinAge && age <= rules.HelperMaxAge && npc.Health > 30 && npc.Arms is null && !world.IsHeld(npc.Id) && Able(world, npc);
+        npc.AgeYears(world.CurrentDate) is var age && age >= rules.HelperMinAge && age <= rules.HelperMaxAge && npc.Health > 30 && npc.Arms is null && npc.CarriedBy is null && !world.IsHeld(npc.Id) && Able(world, npc);
 
     private static void Muster(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building? building, FireCrowd crowd, WorldRng rng, Func<List<CellCoord>> spots, long now)
     {

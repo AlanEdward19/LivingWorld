@@ -99,4 +99,6 @@ public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifact
 
 /// <summary>#825: o domínio (milésimos) e as formas que a pessoa aprendeu e guarda sem ter poder: o corpo não desaprende. Voltam com o próximo.</summary>
 public sealed record PowerPractice(
-    long NpcId, int MasteryMilli, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Forms = null);
+    long NpcId, int MasteryMilli, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Forms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? EnergyMilli = null, // #1368: a energia que restava a quem deixou de ter poder dado
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? BreathMilli = null); // #1361: e o fôlego

@@ -10,6 +10,7 @@ extends RefCounted
 ##   dolly:<fator>,<s>   aproxima (< 1) ou afasta (> 1) a câmera em s segundos (isométrica: zoom; 3ª pessoa: braço)
 ##   tilt:<graus>,<s>    inclina o olhar (1ª/3ª pessoa) em s segundos
 ##   walk:<tecla[+tecla]>,<s>[,<graus>]  segura a tecla (ou `Shift+W`) s segundos virando o olhar <graus> no total (curva suave)
+##                       com um 4º campo, `walk:<teclas>,<s>,<graus>,<foto>` tira a foto a três quartos do tempo, com a tecla ainda apertada
 ##   pace:<velocidade>|off  o mundo anda no tempo do VÍDEO: mede o tempo real de um quadro gravado, fixa o quadro em k× o tempo real e
 ##                       pede ao motor o mesmo k (Δ do degrau, k× os ticks); o relógio do cliente divide o ritmo por k (`pace`)
 ##   creatorlook:<semente>  o "Tudo aleatório" do criador com sorteio semeado · audit  a aba Auditoria do admin · closeall  fecha janelas
@@ -101,7 +102,18 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 		"walk":
 			var parts := arg.split(",")
 			var held: Array = []
-			for one in parts[0].split("+"): # #1361: `walk:Shift+W,3` corre
+			for one in parts[0].split("+"): # #1361: `walk:Shift+W,3` corre; `walk:Shift+Shift+W,3` dá os dois toques e pede o poder
+				for old: InputEventKey in held:
+					if old.keycode == OS.find_keycode_from_string(one):
+						for down in [false, true]:
+							var again: InputEventKey = old.duplicate()
+							again.pressed = down
+							Input.parse_input_event(again)
+							await app.get_tree().process_frame
+						one = ""
+						break
+				if one == "":
+					continue
 				var key := InputEventKey.new()
 				key.keycode = OS.find_keycode_from_string(one)
 				key.physical_keycode = key.keycode
@@ -109,6 +121,8 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				Input.parse_input_event(key)
 				held.push_front(key)
 			var turn := deg_to_rad(float(parts[2])) if parts.size() > 2 else 0.0
+			if parts.size() > 3:
+				app.get_tree().create_timer(float(parts[1]) * 0.75).timeout.connect(func() -> void: _snap(app, "%s|%s" % [parts[3], parts[0]]))
 			await _ease(app, float(parts[1]) if parts.size() > 1 else 1.0, func(step: float): app.rig.orbit(turn * step))
 			for key: InputEventKey in held:
 				var release: InputEventKey = key.duplicate()

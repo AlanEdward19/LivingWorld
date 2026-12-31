@@ -78,6 +78,14 @@ public static class PowerWitness
         return PlayerGround.InsideBuilding(world, observer) == inside;
     }
 
+    /// <summary>#1397: alguém de fora da casa dele enxerga este chão agora? Quem viaja por poder fica de fora: onde ele está sai da corrida dele, que pode estar perguntando por este.</summary>
+    internal static bool AnyoneAt(WorldState world, Npc npc, CellCoord cell)
+    {
+        foreach (var other in Around(world, cell, Sight(world)))
+            if (other.Id != npc.Id && !SameHome(other, npc) && !(other.CurrentAction == ActionType.Travel && world.CarrierOf(other.Id) is not null) && SeesGround(world, other, cell)) return true;
+        return false;
+    }
+
     internal static bool AnyoneSees(WorldState world, Npc npc, NpcId? besides = null)
     {
         var here = PlayerGround.PoseOf(world, npc);

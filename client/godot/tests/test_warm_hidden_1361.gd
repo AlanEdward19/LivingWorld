@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #1361: o aquecimento dos desenhos nunca aparece para quem joga: nada dele vive no mundo da tela, e ao acabar não sobra nada.
 
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
+const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 
 
@@ -47,6 +48,9 @@ func test_the_warm_up_draws_the_new_body_the_ways_the_game_does() -> void:
 	var paint: Material = preload("res://Scenes/people/person_figure.gd").body_material()
 	var bodies := holder.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n.mesh != null and n.mesh.get_surface_count() > 0 and n.mesh.surface_get_material(0) == paint)
 	check(bodies.size() >= 2 and bodies.all(func(n): return n.transparency > 0.0), "meio transparente")
+	check(holder.find_children("*", "MeshInstance3D", true, false).any(func(n): # #1396: era o desenho que travava a primeira vez que alguém sumia
+		var cloth := n.material_override as StandardMaterial3D
+		return cloth != null and cloth.rim_enabled and cloth.emission_enabled and n.transparency > 0.0 and n.is_visible_in_tree() and n.mesh == NpcMesh.torso("male")), "a camisa meio transparente")
 	holder.get_meta(Prewarm.WHOLE).call() # como `_drive` faz no outro ambiente
 	check(bodies.any(func(n): return n.transparency == 0.0) and bodies.any(func(n): return n.transparency > 0.0), "o corpo inteiro e o meio transparente")
 	check(holder.find_children("*", "OmniLight3D", true, false).any(func(n): return n.shadow_enabled and n.omni_shadow_mode == OmniLight3D.SHADOW_DUAL_PARABOLOID), "com a sombra do abajur")

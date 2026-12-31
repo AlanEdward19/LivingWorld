@@ -29,6 +29,6 @@ public sealed record ThrownVisual(string How, string Cause, long StartMs, long L
         return new ThrownVisual(t.How.ToString().ToLowerInvariant(), t.Cause, t.StartMs, t.LandMs, t.UpMs, t.WayX / 1000.0, t.WayY / 1000.0, t.Cmps / 100.0,
             t.FromX / cell, t.FromY / cell, t.FromCm / 100.0,
             ValueList<ThrownLegVisual>.Of(t.Legs.Select(l => new ThrownLegVisual(l.Kind.ToString().ToLowerInvariant(), l.EndMs, l.X / cell, l.Y / cell, l.Cm / 100.0, l.ApexCm / 100.0, l.Wall)).ToList()),
-            t.By, t.Out);
+            t.Unseen ? null : t.By, t.Out);
     }
 }

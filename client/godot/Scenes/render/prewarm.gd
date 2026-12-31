@@ -12,6 +12,7 @@ extends RefCounted
 
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
@@ -253,7 +254,13 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		loose.mesh = SpeedWarm._loose()
 		loose.material_override = NpcActor._rim_material(Color("c08a6a"))
 		loose.position = Vector3(1.6, 0.8, 0)
-		for piece: GeometryInstance3D in [loose, _label(false), _label(true)]:
+		var shirt := MeshInstance3D.new() # #1396: a camisa de quem é visto sem o corpo novo (contorno e brilho próprio); a do aquecimento está sob o casaco
+		shirt.mesh = NpcMesh.torso("male")
+		var cloth := NpcActor._rim_material(Color("7a5a3a"))
+		cloth.emission_enabled = true
+		shirt.material_override = cloth
+		shirt.position = Vector3(-1.6, 0.8, 0)
+		for piece: GeometryInstance3D in [loose, shirt, _label(false), _label(true)]:
 			piece.transparency = 0.5
 			holder.add_child(piece))
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila

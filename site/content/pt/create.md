@@ -16,7 +16,7 @@ Este conta a história de uma concha que escolhe alguém. A água obedece a essa
 2. Cole o arquivo completo que está no [guia dos mundos de poder](repo:docs/domain/hero-packs.md).
 3. Abra o jogo, escolha **Novo mundo** e marque o pacote no primeiro passo.
 4. Crie o mundo e entre em alguém da família mais antiga. A concha chega na primeira hora cheia, então acelere o tempo.
-5. Segure **X** e aperte um número para usar um poder.
+5. Segure **R** e aperte um número para escolher um poder; **R** sozinho usa o escolhido.
 
 ## Anatomia de um poder
 
@@ -51,6 +51,16 @@ Esta é a lança de água daquele arquivo:
 | Um ponto fraco | `IntrinsicVulnerabilities` |
 | Uma forma que se conquista | `Forms` com `Learn`: treino, emoção ou contato |
 | Uma cidade que reage | `CulturalResponses` |
+
+## Dê um poder a qualquer pessoa
+
+Não precisa de arquivo para isto, e vale em qualquer mundo, mesmo num que nasceu sem poderes.
+
+1. Abra a ficha de alguém e escolha **Mais ▾**, **Dar poder…**. Quem joga acha o mesmo no menu da pessoa, em **Ganhar ou perder um poder…**.
+2. Escolha na lista, agrupada por tipo, ou procure por palavras comuns, como "voar" e "correr". Ela junta os poderes de todos os pacotes e os que você criou, e diz o que cada um faz, custa e o que o enfraquece.
+3. Diga de onde ele veio: nascença, acidente, objeto, treino ou outro mundo. A pessoa se lembra disso, e quem estava perto pode ter visto.
+
+**Criar um poder novo…** abre o editor ali mesmo. Quem cria uma pessoa do zero também pode escolher poderes, numa etapa opcional.
 
 ## Confira sem abrir o jogo
 

@@ -158,6 +158,14 @@ func select(at: int) -> void:
 
 ## Refaz o formulário do poder escolhido.
 func rebuild() -> void:
+	var held := Kit.focusables(form).find(get_viewport().gui_get_focus_owner()) if is_inside_tree() else -1
+	_rebuild()
+	var now := Kit.focusables(form) if held >= 0 else []
+	if not now.is_empty(): # quem mudou uma escolha pelo teclado continua nela
+		now[mini(held, now.size() - 1)].grab_focus()
+
+
+func _rebuild() -> void:
 	for child in form.get_children():
 		form.remove_child(child)
 		child.queue_free()

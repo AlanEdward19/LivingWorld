@@ -68,6 +68,7 @@ func entries() -> Array:
 		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
+		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
 		LINE]
 	if frame.is_inside():
 		out.append(_item("buy", "Comprar para a casa", "buy", func(): hud.buy_requested.emit()))

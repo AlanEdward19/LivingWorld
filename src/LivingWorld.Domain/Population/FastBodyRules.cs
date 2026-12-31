@@ -12,6 +12,7 @@ public sealed record FastBodyRules
     {
         WeakHunger = 40,
         FaintHunger = 4,
+        HungerShare = 0.1,
         QuickHands = true,
         TurnM = 2,
         SkidDeg = 60,

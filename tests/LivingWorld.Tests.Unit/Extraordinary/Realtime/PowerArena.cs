@@ -49,10 +49,10 @@ internal sealed class PowerArena
     /// o poder <paramref name="power"/> na primeira.</summary>
     public static PowerArena Of(ulong seed, string descriptors, string power, int apart = 2, bool player = true, Func<PlayerRules, PlayerRules>? rules = null,
         LivingWorld.Domain.Cities.CityLayoutRules? layout = null, string block = "", LivingWorld.Domain.Objects.ObjectCatalog? objects = null, LivingWorld.Domain.History.HistoryRules? history = null,
-        LivingWorld.Domain.Climate.ClimateRules? climate = null, LivingWorld.Domain.Cosmos.CosmosRules? cosmos = null)
+        LivingWorld.Domain.Climate.ClimateRules? climate = null, LivingWorld.Domain.Cosmos.CosmosRules? cosmos = null, LivingWorld.Domain.Population.Family.FamilyRules? family = null)
     {
         var data = Load(descriptors, block);
-        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, objectCatalog: objects, historyRules: history, climateRules: climate);
+        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, objectCatalog: objects, historyRules: history, climateRules: climate, familyRules: family);
         if (cosmos is not null) world.UseCosmos(cosmos);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();

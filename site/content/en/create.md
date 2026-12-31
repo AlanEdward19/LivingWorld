@@ -16,7 +16,7 @@ This one is about a shell that chooses someone. Water obeys that person, and a h
 2. Paste the complete file from the [hero packs guide](repo:docs/domain/hero-packs.md). It is written in Portuguese, but the JSON works as it is.
 3. Open the game, choose **Novo mundo** and mark the pack in the first step.
 4. Create the world and enter someone from the oldest family. The shell reaches them at the first full hour, so speed up time.
-5. Hold **X** and press a number to use a power.
+5. Hold **R** and press a number to pick a power; **R** alone uses it.
 
 ## Anatomy of a power
 
@@ -51,6 +51,16 @@ This is the water spear from that file:
 | A weak point | `IntrinsicVulnerabilities` |
 | A form that must be earned | `Forms` with `Learn`: training, emotion or contact |
 | A town that reacts | `CulturalResponses` |
+
+## Give a power to anyone
+
+This needs no file, and it works in any world, even one that was born without powers.
+
+1. Open someone's sheet and choose **Mais ▾** (more), then **Dar poder…** (give a power). When you are playing a person, the same thing is in the person menu, under **Ganhar ou perder um poder…**.
+2. Pick one from the list, grouped by type, or search with everyday words in Portuguese, such as "voar" (fly) and "correr" (run). It brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
+3. Say where it came from: birth, an accident, an object, training or another world. The person remembers it, and whoever was close may have seen it.
+
+**Criar um poder novo…** (make a new power) opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.
 
 ## Check it without opening the game
 

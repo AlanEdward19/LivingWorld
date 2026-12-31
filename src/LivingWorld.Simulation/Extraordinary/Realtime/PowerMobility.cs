@@ -31,7 +31,9 @@ public static partial class PowerMobility
     public static double HeightM(WorldState world, Npc npc)
     {
         if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return moving.H; // #1191
-        if (!world.Extraordinary.Enabled || !npc.IsAlive || world.CarrierOf(npc.Id) is not { } carrier) return 0;
+        if (!world.Extraordinary.Enabled || !npc.IsAlive) return 0;
+        if (Impacts.BearerOf(world, npc) is { } bearer) return HeightM(world, bearer); // #1368: nos braços de quem voa, no alto com ele
+        if (world.CarrierOf(npc.Id) is not { } carrier) return 0;
         return carrier.Runtime?.Air is { } air ? HeightM(air, world.CurrentDate.TotalMilliseconds) : CruiseM(world, npc);
     }
 

@@ -2000,10 +2000,13 @@ func _apply_occupant_visibility() -> void:
 		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
 	tell_powers()
 	for occupant in _occupants:
+		if arms_told.is_valid() and (occupant.get("heldBy") != null or occupant_nodes.get(_id_of(occupant)) != null and occupant_nodes[_id_of(occupant)].seated):
+			arms_told.call(_id_of(occupant), int(occupant.heldBy) if occupant.get("heldBy") != null else -1)
 		if thrown_told.is_valid() and (occupant.get("thrown") != null or _thrown_ids.has(_id_of(occupant))):
 			_tell_thrown(_id_of(occupant), occupant.get("thrown"))
 
 
+var arms_told := Callable() ## #1361: (id, quem o leva nos braços; -1 = ninguém)
 var _thrown_ids: Dictionary = {}
 static func _id_of(occupant: Dictionary) -> int:
 	return int(occupant.npc.value) if occupant.npc is Dictionary else int(occupant.npc)

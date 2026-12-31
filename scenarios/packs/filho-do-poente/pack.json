@@ -3,11 +3,11 @@
   "id": "filho-do-poente",
   "version": 1,
   "name": "Filho do Poente",
-  "description": "Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. Para correr, basta segurar a corrida; a forma Mundo parado gasta menos energia e aguenta mais o tombo. Os cacos que caíram junto o enfraquecem.",
+  "description": "Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. A supervelocidade gasta o fôlego, que volta com o descanso; quanto mais depressa, mais cansa. Os cacos que caíram junto o enfraquecem.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -22,22 +22,11 @@
           "Energy": {
             "Max": 120,
             "Start": 0.8,
-            "Regen": ["sun:400", "base:20", "food:20"],
-            "ChargePerSecond": 2,
-            "MasteryPerChargeSecond": 0.1,
+            "Regen": ["sun:3600", "base:20", "food:20"],
             "MasteryScale": 2
           },
           "Forms": [
             {"Id": "manto-do-poente", "EffectId": "poente-veste", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
-            {
-              "Id": "mundo-parado",
-              "EffectId": "mundo-para",
-              "Effects": ["movement.sprint:260:18", "combat.resist:all:35"],
-              "Costs": ["energy.spend:15"],
-              "Loss": ["weakness", "asleep", "health:12"],
-              "DurationMs": 20000,
-              "CooldownMs": 15000
-            },
             {
               "Id": "sol-inteiro",
               "EffectId": "sol-inteiro-sobe",
@@ -76,11 +65,12 @@
         {
           "Id": "passo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.sprint:28", "movement.sprint:260:50", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
+          "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
-          "Manifestations": ["força que não é daqui"]
+          "Manifestations": ["força que não é daqui"],
+          "Breath": {"Max": 100, "SpendPerSecond": 95, "StillPerSecond": 9, "WalkPerSecond": 3}
         },
         {
           "Id": "sopro-de-inverno",
@@ -127,7 +117,7 @@
           "Reliability": "Guaranteed",
           "Manifestations": ["veias de caco"],
           "Cast": {"EffectId": "caco-lanca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1400},
-          "Energy": {"Max": 70, "Regen": ["base:40", "rest:60"], "ChargePerSecond": 2, "MasteryPerUse": 1},
+          "Energy": {"Max": 70, "Regen": ["base:900", "rest:300"], "MasteryPerUse": 1},
           "Forms": [
             {
               "Id": "casca-de-caco",
@@ -252,18 +242,6 @@
           "camera": {"shake": 0.12, "fov": 4, "hitStopMs": 10}
         },
         {
-          "id": "mundo-para",
-          "kind": "transform",
-          "colors": ["fff3cf", "ffb03a", "e0361c"],
-          "scale": 1.2,
-          "intensity": 2.4,
-          "noise": 0.2,
-          "light": 6,
-          "durationMs": 500,
-          "sound": {"wave": "sine", "baseHz": 210, "sweep": -0.7, "noise": 0.2, "gain": 0.8},
-          "camera": {"shake": 0.2, "fov": 10, "hitStopMs": 60}
-        },
-        {
           "id": "sol-inteiro-sobe",
           "kind": "transform",
           "colors": ["fff0d0", "ff8a3a", "ffffff"],
@@ -349,17 +327,6 @@
             {"shape": "cape", "anchor": "back", "size": [0.38, 0.6, 0.03], "at": [0, -0.06, -0.1], "color": "e08a2a"},
             {"shape": "ring", "anchor": "torso", "size": [0.12, 0.03, 0.12], "at": [0, 0.09, 0.11], "rot": [90, 0, 0], "color": "fff0d0", "glow": 1.2},
             {"shape": "box", "anchor": "waist", "size": [0.28, 0.05, 0.2], "at": [0, 0, 0], "color": "e08a2a"}
-          ]
-        },
-        {
-          "id": "mundo-parado",
-          "name": "Mundo parado",
-          "scale": 1,
-          "eyes": "fff3cf",
-          "outfit": {"color": "8a2f1a", "glow": 0.5},
-          "auraId": "poente-aura",
-          "parts": [
-            {"shape": "ring", "anchor": "torso", "size": [0.12, 0.03, 0.12], "at": [0, 0.09, 0.11], "rot": [90, 0, 0], "color": "fff3cf", "glow": 3}
           ]
         },
         {

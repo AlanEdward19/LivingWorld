@@ -66,9 +66,18 @@ public static class Fainting
     internal static void Starve(TickContext ctx, Npc npc, long at) =>
         ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fs");
 
+    /// <summary>#1361: vai apagar neste instante (fora da conta de quem chamou, que pode estar no meio do passo dele).</summary>
+    internal static void Faints(TickContext ctx, Npc npc, long at) => ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fb");
+
     public static void Starved(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!CanFall(world, npc) || !Players.HighSpeed.Spent(world, npc)) return;
+        if (Players.HighSpeed.Spent(world, npc)) Overcome(world, ctx, npc);
+    }
+
+    /// <summary>#1361: o corpo não aguentou: apaga agora, com ou sem o catálogo de sintomas.</summary>
+    internal static void Overcome(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!CanFall(world, npc)) return;
         long now = world.CurrentDate.TotalMilliseconds;
         if (BodySymptoms.RulesOf(world) is { Faint: { } faint } rules)
         {

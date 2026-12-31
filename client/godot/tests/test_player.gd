@@ -472,6 +472,31 @@ func test_a_positional_hint_leaves_the_screen_as_soon_as_the_body_is_out_of_the_
 	hud.free()
 
 
+## #1368: por cima do telhado a tela não oferece a porta nem a despensa lá de baixo; quem pousa lê de novo o alcance, no mesmo lugar.
+func test_leaving_the_ground_takes_the_hint_of_the_door_below_and_landing_asks_again() -> void:
+	var transport := _transport()
+	var door := {"kind": "door", "id": 3, "verbs": ["enter", "ring"], "x": 10, "y": 20, "resources": []}
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": [door]}})
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	hud.fine = Vector2(10.5, 21.5)
+	await hud._refresh_reach_hint(PlayerHud.REACH_HINT_EVERY)
+	check(hud.reach_hint.text != "", "no chão: a porta é oferecida")
+
+	hud.note_power({"air": {"kind": "flight"}, "casts": []})
+	eq([hud.reach_hint.text, hud.reach_hint.visible], ["", false], "saiu do chão: a dica some já, sem esperar o motor")
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": []}})
+	await hud._refresh_reach_hint(0.0)
+	eq(hud.reach_hint.text, "", "no ar vale o que o motor diz de lá")
+
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": [door]}})
+	hud.note_power({"air": {}, "casts": []})
+	await hud._refresh_reach_hint(0.0)
+	check(hud.reach_hint.text != "", "pousou na mesma célula: a porta volta")
+	hud.free()
+
+
 func test_tab_opens_the_orders_and_releases_the_cursor_and_the_reach_hint_comes_from_the_offer() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)

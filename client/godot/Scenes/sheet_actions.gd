@@ -68,6 +68,8 @@ static func _person(sheet, panel) -> Array:
 		{"id": "talk", "text": "Conversar", "key": KEY_T, "run": func(): panel.conversation_requested.emit(id)},
 		{"id": "brain", "text": "O que pensa", "key": KEY_B, "run": func(): panel.brain_requested.emit(id)},
 		{"id": "biography", "text": "Biografia", "run": func(): panel.biography_requested.emit(id)}]
+	for pair in [["give_power", "Dar poder…", false], ["take_power", "Tirar poder…", true]]: # #1368
+		out.append({"id": pair[0], "text": pair[1], "run": func(): sheet.powers_requested.emit(id, sheet.registry.title_of(sheet.current), pair[2])})
 	if panel.employer_id >= 0:
 		out.append({"id": "trades", "text": "Vendas do local de trabalho", "run": func(): panel.trades_requested.emit(panel.employer_id)})
 	if panel.has_technologies:
