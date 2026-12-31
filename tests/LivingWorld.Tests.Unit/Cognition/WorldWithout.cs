@@ -63,6 +63,17 @@ internal static class WorldWithout
         });
     }
 
+    /// <summary>O crime de antes da #164: nem o caminho do ladrão, nem o que a violência deixa, nem o resgate negociado, nem de quem se foge; e as idades que
+    /// o bloco gravava antes de virarem 18 (só entram na conta do hash: o motor já não as aceita).</summary>
+    public static CrimeRules CrimeBeforeConduct => CrimeRules.Default with
+    {
+        Journey = null,
+        Aftermath = null,
+        RansomTalks = null,
+        Danger = null,
+        SexualViolence = new SexualViolenceRules { MinAgeYears = 15, MinVictimAgeYears = 4 },
+    };
+
     /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191), a
     /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
@@ -70,8 +81,7 @@ internal static class WorldWithout
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
         // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro nem o inverno que adoece (#167)
         var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
-        // #164: nem o caminho do ladrão, nem o que a violência deixa, nem o resgate negociado, nem de quem se foge; e as idades que o bloco gravava antes de virarem 18 (o motor já não as aceita)
-        var crime = CrimeRules.Default with { Journey = null, Aftermath = null, RansomTalks = null, Danger = null, SexualViolence = new SexualViolenceRules { MinAgeYears = 15, MinVictimAgeYears = 4 } };
+        var crime = CrimeBeforeConduct;
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
             return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, crimeRules: crime, needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
