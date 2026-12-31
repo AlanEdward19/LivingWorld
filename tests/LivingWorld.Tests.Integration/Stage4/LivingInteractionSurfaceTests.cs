@@ -44,7 +44,7 @@ public class LivingInteractionSurfaceTests
     // --- Biography (LWV-05.2): a linha do tempo do NPC selecionado nunca mistura fatos de outro ---
 
     [Fact]
-    public async Task Biography_of_the_selected_npc_never_includes_another_npcs_fact()
+    public void Biography_of_the_selected_npc_never_includes_another_npcs_fact()
     {
         var (world, a, b) = TwoNpcs();
         var factA = new Fact(world.NextFactIdAndAdvance(), 5, WorldEventKind.Marriage, [a.Id], null, 0.6, "a casou");
@@ -58,7 +58,7 @@ public class LivingInteractionSurfaceTests
             .Select(f => new NarrativeClaim($"{f.Kind} (evento {f.Id.Value}): {f.Payload}", (IReadOnlyList<long>)[f.Id.Value]))
             .ToList();
         var draft = new NarrativeDraft(null, 0, 10, claims);
-        var document = await NarrativeRenderer.RenderAsync(new NarrativeId(a.Id.Value), NarrativeType.Biography, draft);
+        var document = NarrativeRenderer.Render(new NarrativeId(a.Id.Value), NarrativeType.Biography, draft);
 
         Assert.Contains(factA.Id.Value, document.Claims.SelectMany(c => c.EventIds));
         Assert.DoesNotContain(factB.Id.Value, document.Claims.SelectMany(c => c.EventIds));
