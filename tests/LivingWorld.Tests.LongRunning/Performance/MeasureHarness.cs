@@ -91,7 +91,7 @@ public class MeasureHarness
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COURT") is "1" or "rondas" && world.CrimeRules is { } crime)
         {
             var court = crime.Court ?? new LivingWorld.Domain.Crime.CourtRules();
-            world.UseCrime(crime with { Court = Environment.GetEnvironmentVariable("LW_MEASURE_COURT") == "1" ? court : court with { Visits = new(), Patrol = new() } });
+            world.UseCrime(crime with { Court = Environment.GetEnvironmentVariable("LW_MEASURE_COURT") == "1" ? court : court with { JailVisits = new(), Patrol = new() } });
         }
         // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
         if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());

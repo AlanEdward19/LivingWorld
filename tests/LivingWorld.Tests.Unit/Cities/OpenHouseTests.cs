@@ -65,9 +65,10 @@ public class OpenHouseTests
     [Trait("Speed", "Slow")]
     public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain()
     {
-        // cinco vilas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos)
+        // vinte vilas seguidas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos).
+        // Eram cinco, com quatro abertas; a proporção é a mesma, e com cinco bastava uma casa abrir no dia 580 em vez do 484 para reprovar (#1020)
         int houses = 0;
-        for (ulong seed = 2; seed <= 6; seed++)
+        for (ulong seed = 2; seed <= 21; seed++)
         {
             var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
             for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
@@ -86,7 +87,7 @@ public class OpenHouseTests
             Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
             Assert.True(open.Seats >= 2 && open.Name.Length > 0);
         }
-        Assert.True(houses >= 4, $"casas abertas em {houses} de 5 vilas");
+        Assert.True(houses >= 16, $"casas abertas em {houses} de 20 vilas");
     }
 
     /// <summary>#165: quem está preso não atende uma casa nem procura mesa ou cama; solto, volta a contar.</summary>

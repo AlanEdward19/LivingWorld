@@ -1,5 +1,5 @@
 {
-  "Crime": { "Court": { "Visits": {}, "Patrol": {} } },
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {} } },
   "Fire": { "Enabled": true },
   "Presentation": {
     "Name": "Vale da serra",

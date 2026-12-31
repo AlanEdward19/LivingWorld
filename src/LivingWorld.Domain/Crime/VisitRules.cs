@@ -1,6 +1,6 @@
 namespace LivingWorld.Domain.Crime;
 
-/// <summary>#1022: a visita a quem está preso (<see cref="CourtRules.Visits"/>): parente ou amigo decide ir pela vontade dele, anda até a cela, conversa e
+/// <summary>#1022: a visita a quem está preso (<see cref="CourtRules.JailVisits"/>): parente ou amigo decide ir pela vontade dele, anda até a cela, conversa e
 /// leva comida da própria casa. Com o bloco, quem está preso deixa de conviver com a casa à distância. Nulo = o mundo de antes, com o mesmo hash.
 /// Os números são escolha de modelo (<c>docs/domain/watch-rounds-and-prison-visits.md</c>).</summary>
 public sealed record VisitRules

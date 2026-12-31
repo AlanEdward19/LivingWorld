@@ -36,8 +36,8 @@ public class PairedMeasureHarness
             for (int i = 3; i < adults.Count; i += 3) ideology.Add(new IdeologyFollower(adults[i].Id.Value, 0, ideology.Founder));
         },
         ["ronda"] = world => Guarded(world, new CourtRules { Patrol = new PatrolRules() }), // #1020
-        ["visita"] = world => Guarded(world, new CourtRules { Visits = new VisitRules() }), // #1022
-        ["rondas"] = world => Guarded(world, new CourtRules { Visits = new VisitRules(), Patrol = new PatrolRules() }), // #1022, #1020
+        ["visita"] = world => Guarded(world, new CourtRules { JailVisits = new VisitRules() }), // #1022
+        ["rondas"] = world => Guarded(world, new CourtRules { JailVisits = new VisitRules(), Patrol = new PatrolRules() }), // #1022, #1020
     };
 
     /// <summary>O que os dois mundos do par têm, para a razão ser só do bloco medido.</summary>

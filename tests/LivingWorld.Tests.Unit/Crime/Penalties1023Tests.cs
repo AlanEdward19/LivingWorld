@@ -135,7 +135,7 @@ public class Penalties1023Tests
     {
         var (world, city) = Town();
         var rules = RulesOf("modern");
-        world.UseCrime(rules with { Court = rules.Court! with { OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0, Visits = new VisitRules() } });
+        world.UseCrime(rules with { Court = rules.Court! with { OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0, JailVisits = new VisitRules() } });
         var npc = Resident(world, city);
         var (hurt, told) = (Resident(world, city, Honest), Resident(world, city, Honest));
         var court = world.Crime!.Court ??= new CourtLedger();

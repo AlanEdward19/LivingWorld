@@ -28,7 +28,7 @@ public class JailBreakVisits1022Tests
     [InlineData(false)]
     public void Who_breaks_out_after_the_case_left_the_book_still_owes_a_name_to_the_right_people(bool known)
     {
-        var (a, held) = Cell(new CourtRules { Visits = new VisitRules(), Breakout = Sure });
+        var (a, held) = Cell(new CourtRules { JailVisits = new VisitRules(), Breakout = Sure });
         long? other = known ? a.Other.Id.Value : null;
         (held.Victim, held.Accuser) = (other, other);
         a.World.Crime!.Cases.Clear();
@@ -42,7 +42,7 @@ public class JailBreakVisits1022Tests
     [InlineData("trabalho", false)]
     public void The_attempt_before_the_trial_costs_days_in_jail_only_where_there_is_jail(string penalty, bool jailed)
     {
-        var (a, held) = Cell(new CourtRules { Visits = new VisitRules(), Breakout = Sure, Penalties = new PenaltyRules { Exists = [penalty] } });
+        var (a, held) = Cell(new CourtRules { JailVisits = new VisitRules(), Breakout = Sure, Penalties = new PenaltyRules { Exists = [penalty] } });
         (held.Attempts, held.LastVisitTick) = (1, 7);
         CourtCustody.Release(a.World, a.Ctx, held, "sentenca", silent: true);
         JailBreak.Owed(a.World, a.Ctx, a.Hero, a.World.Crime!.Cases[0], held);
@@ -53,7 +53,7 @@ public class JailBreakVisits1022Tests
     [Fact]
     public void The_time_out_of_the_game_does_not_count_as_time_without_visits_and_the_basket_waits()
     {
-        var (a, held) = Cell(new CourtRules { Visits = new VisitRules() }, player: true);
+        var (a, held) = Cell(new CourtRules { JailVisits = new VisitRules() }, player: true);
         (held.Basket, held.LastVisitTick) = (2, a.World.CurrentDate.TotalHours);
         PlayerAway.Leave(a.World, a.Ctx, a.Hero);
         for (int day = 1; day <= 10; day++)

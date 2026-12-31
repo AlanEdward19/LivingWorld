@@ -20,7 +20,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
 {
     private const int Seeds = 20, Enough = 18, JailDays = 90;
 
-    private static CrimeRules With(VisitRules? visits) => CrimeRules.Default with { Court = new CourtRules { Visits = visits } };
+    private static CrimeRules With(VisitRules? visits) => CrimeRules.Default with { Court = new CourtRules { JailVisits = visits } };
 
     /// <summary>A vila inteira com alguém que mora com a família preso por três meses, longe de casa.</summary>
     private static (WorldState World, WorldClock Clock, Npc Prisoner, Custody Held, Sink Sink) Jail(ulong seed, VisitRules? visits, long settle = 48)
@@ -134,7 +134,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
     {
         var (world, prisoner, visitor, _, held, visit) = Promised();
         world.EncounterBook.Remove(visit);
-        var rules = world.CrimeRules!.Court!.Visits!;
+        var rules = world.CrimeRules!.Court!.JailVisits!;
         double Will(Npc who) => PrisonVisits.Will(world, rules, held, who, prisoner);
         double willing = Will(visitor);
         Assert.InRange(willing, 0.01, 1);
@@ -186,7 +186,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
             var (world, clock) = ScenarioRunner.Create(5, crimeRules: rules);
             clock.Run(world, 240);
             string saved = WorldSnapshot.Serialize(world);
-            Assert.DoesNotContain("\"Visits\"", saved);
+            Assert.DoesNotContain("\"JailVisits\"", saved);
             Assert.DoesNotContain("LastVisitTick", saved);
             return WorldSnapshot.CanonicalHash(world);
         }
@@ -202,8 +202,8 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("""{"Court":{"Visits":{"WillPerDay":2}}}""", "Crime.Court.Visits.WillPerDay")]
-    [InlineData("""{"Court":{"Visits":{"UntilHour":8}}}""", "Crime.Court.Visits.UntilHour")]
+    [InlineData("""{"Court":{"JailVisits":{"WillPerDay":2}}}""", "Crime.Court.JailVisits.WillPerDay")]
+    [InlineData("""{"Court":{"JailVisits":{"UntilHour":8}}}""", "Crime.Court.JailVisits.UntilHour")]
     [InlineData("""{"Court":{"Patrol":{"ShiftHours":0}}}""", "Crime.Court.Patrol.ShiftHours")]
     [InlineData("""{"Court":{"Patrol":{"NearEffect":-1}}}""", "Crime.Court.Patrol.NearEffect")]
     public void A_wrong_field_in_the_scenario_fails_naming_it(string crime, string field)
@@ -211,8 +211,8 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
         var result = WorldRulesScenarioLoader.LoadCrime($$"""{"Crime":{{crime}}}""");
         Assert.False(result.IsSuccess);
         Assert.StartsWith(field, result.Error);
-        var empty = WorldRulesScenarioLoader.LoadCrime("""{"Crime":{"Court":{"Visits":{},"Patrol":{}}}}""").Value!.Court!;
-        Assert.Equal((new VisitRules(), new PatrolRules()), (empty.Visits, empty.Patrol));
+        var empty = WorldRulesScenarioLoader.LoadCrime("""{"Crime":{"Court":{"JailVisits":{},"Patrol":{}}}}""").Value!.Court!;
+        Assert.Equal((new VisitRules(), new PatrolRules()), (empty.JailVisits, empty.Patrol));
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
     {
         var (world, prisoner, visitor, _, held, visit) = Promised();
         world.EncounterBook.Remove(visit);
-        var rules = world.CrimeRules!.Court!.Visits!;
+        var rules = world.CrimeRules!.Court!.JailVisits!;
         CourtCustody.Release(world, Ctx(world), held, "teste");
         foreach (bool victim in new[] { true, false })
         {

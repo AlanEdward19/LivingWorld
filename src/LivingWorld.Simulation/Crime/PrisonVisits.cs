@@ -22,7 +22,7 @@ internal static class PrisonVisits
 {
     private const int PatienceHours = 4;
 
-    internal static VisitRules? Rules(WorldState world) => world.CrimeRules?.CourtOn?.Visits;
+    internal static VisitRules? Rules(WorldState world) => world.CrimeRules?.CourtOn?.JailVisits;
 
     /// <summary>Dois da mesma casa que não se veem: um deles está preso, e o outro não está ali com ele.</summary>
     internal static bool Apart(WorldState world, Npc a, Npc b) =>

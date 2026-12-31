@@ -1,6 +1,6 @@
 # A ronda da guarda, a hora da corte e a visita ao preso (#1020, #1022)
 
-Dois blocos opcionais dentro de `Crime.Court` ([a corte e a prisão](court-and-prison.md)): `Patrol` e `Visits`. Sem o bloco, o mundo é o de antes, com o
+Dois blocos opcionais dentro de `Crime.Court` ([a corte e a prisão](court-and-prison.md)): `Patrol` e `JailVisits`. Sem o bloco, o mundo é o de antes, com o
 mesmo hash. Os mundos do menu e os cenários de `scenarios/periods/` trazem os dois ligados, com os números padrão. Os números são **escolha de modelo**.
 
 ## A ronda (`Patrol`)
@@ -19,7 +19,7 @@ mesmo hash. Os mundos do menu e os cenários de `scenarios/periods/` trazem os d
 No dia da corte, quem julga, o acusado solto e quem denunciou vão ao lugar dela nas duas horas antes das 10 h, e o julgamento é ali. Se quem julga não
 apareceu, o caso fica para a corte seguinte, uma vez só (`CrimeCase.Postponed`). O corpo que o jogador conduz nunca é puxado.
 
-## A visita (`Visits`)
+## A visita (`JailVisits`)
 
 - **Quem:** parentes próximos, quem mora com o preso e os amigos dele (afeto ≥ `FriendAffection`), adultos e livres. A vítima do caso e quem o denunciou não vão, até o fim
   da pena (`Custody.Victim`, `Custody.Accuser`).

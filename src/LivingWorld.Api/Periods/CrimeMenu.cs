@@ -12,7 +12,7 @@ internal static class CrimeMenu
         if (world["Crime"] is not JsonObject crime) return;
         if (!crime.ContainsKey("Court")) crime["Court"] = new JsonObject();
         if (crime["Court"] is not JsonObject court) return;
-        foreach (string rule in new[] { "Visits", "Patrol" })
+        foreach (string rule in new[] { "JailVisits", "Patrol" })
             if (!court.ContainsKey(rule)) court[rule] = new JsonObject();
     }
 }

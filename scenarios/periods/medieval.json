@@ -13,7 +13,7 @@
   "Height": 120,
   "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
   "Seed": 1,
-  "Crime": { "Court": { "Visits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia", "acoite", "banimento", "forca"] } } },
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia", "acoite", "banimento", "forca"] } } },
   "Fire": { "Enabled": true },
   "RegionSize": 20,
   "TerrainIds": [
