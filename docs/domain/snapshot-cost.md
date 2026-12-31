@@ -32,6 +32,7 @@ Gravação diária em avanço rápido (1 ano): 75,8% → 66,7%. Um dia de vila s
 | Baseline | O que prende | Folga |
 |---|---|---|
 | `snapshot-cost.json` | por gravação, a 1.000 e 5.000: bytes do bloco e bytes trabalhados por seção (determinístico), tempo contra um padrão da própria máquina e alocação | no `SnapshotCostRatchet` |
+| os campos `Freeze*` e `PendingPeakBytes` dele (#947) | só a espera do mundo: bytes e tempo com ele parado, e o pico de memória do congelamento ao bloco pronto (a cópia e a codificação do arquivo frio ficam de fora) | no `SnapshotCostRatchet` |
 | `snapshot-plateau.json` | anos 50–100 de 20 séculos: nível por pessoa viva e inclinação de cada seção, e relações por pessoa | 0,1% do nível por ano ou 3 erros padrão entre seeds |
 | `bytes-per-npc-year.json` | disco por pessoa viva por ano, anos 4–10, 20 seeds e a 42 | 10% por seed |
 
@@ -39,7 +40,7 @@ O teto do cenário (`MaxBytesPerNpcPerYear`, 17.000) é a pior das 20 seeds mais
 relações da vila ainda se formam. `PerfRules.MaxBytesPerAliveNpcPerYear` segue em 80.000 porque entra no hash do mundo.
 Cada régua tem par de mutação: dobrar o trabalho de uma seção, desligar o arquivo frio e dobrar as relações reprovam.
 
-Regravar é ato de propósito: `LW_RECORD_SNAPSHOT_COST`, `LW_RECORD_SNAPSHOT_PLATEAU`, `LW_RECORD_BYTES_PER_NPC_YEAR` (`=1`, com o teste
+Regravar é ato de propósito: `LW_RECORD_SNAPSHOT_COST` (`=wait` grava só os campos da espera), `LW_RECORD_SNAPSHOT_PLATEAU`, `LW_RECORD_BYTES_PER_NPC_YEAR` (`=1`, com o teste
 `Record_*` ou o do platô).
 
 ## O que crescia com a idade do mundo
