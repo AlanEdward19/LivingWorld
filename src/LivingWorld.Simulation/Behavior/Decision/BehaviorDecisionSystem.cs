@@ -251,6 +251,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
+            // #1450: quem aceitou conversar para onde está; o trabalho ou a refeição em curso segue, a ida não
+            if (npc.Talk is not null && LivingWorld.Simulation.Players.Talks.StaysUntil(world, npc, nowMs) is { } stays)
+            {
+                if (justCompleted || npc.CurrentAction is null or ActionType.Travel) StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
+                world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Min(stays, nowMs + 60_000));
+                continue;
+            }
             // #246 (6º teste): o sono que a cama delegou (uso do catálogo ou livre-arbítrio) acabou: a ordem volta a "à toa". Sem isto o corpo ficava com a ordem Sono para sempre,
             // a ação Sono sem descanso e o livre-arbítrio (que só age sem ordem) nunca mais se cuidava: bexiga 0, higiene 0 e saúde caindo
             if (justCompleted && actionBefore == ActionType.Sleep && npc.ControllerId is not null && npc.ControlledAction == ActionType.Sleep) npc.SetControlledAction(ActionType.Idle);

@@ -128,6 +128,32 @@ public class HomeStorage1451Tests
         Assert.True(homes > 0);
     }
 
+    /// <summary>Do lado de fora, encostado na parede, a comida de dentro não se pega: nem oferta, nem saco na calçada.</summary>
+    [Fact]
+    public void Nothing_is_taken_through_the_wall()
+    {
+        var world = World("vila-pequena");
+        int tried = 0;
+        foreach (var household in world.Households.Where(h => !h.IsEmpty && h.Dwelling is { } d && HomeStorage.Planned(world, d)))
+        {
+            if (household.Members.Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true }) is not { } npc) continue;
+            household.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 3);
+            household.CampAt(world.FindBuilding(household.Dwelling!.Value)!.Position!.Value); // dorme no canto da casa, junto da parede de fora
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    var at = new CellCoord(household.Location.X + dx, household.Location.Y + dy);
+                    if (PlayerGround.BuildingIdAt(world, at) is not null) continue;
+                    tried++;
+                    npc.ExitBuilding();
+                    npc.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+                    npc.MoveTo(at, world.CurrentDate.TotalHours);
+                    Assert.DoesNotContain(PlayerInteractions.Offers(world, npc), o => o.Kind == "stock" && o.Id == household.Id.Value);
+                }
+        }
+        Assert.True(tried > 0, "nenhuma casa com o canto na rua");
+    }
+
     /// <summary>Pegar da casa de outra família é furto, e a oferta diz de quem é.</summary>
     [Fact]
     public void Food_of_another_family_is_offered_as_theft_from_their_storage()

@@ -17,7 +17,7 @@ public class WalkAwayEndsTalk1450Tests
 {
     private const string Player = "p1";
 
-    private sealed record Scene(WorldState World, WorldClock Clock, PlayerService Players, Npc Marina, Npc Rafael)
+    internal sealed record Scene(WorldState World, WorldClock Clock, PlayerService Players, Npc Marina, Npc Rafael)
     {
         public void Run(int seconds) => Clock.Run(World, seconds, 1000);
 
@@ -32,7 +32,7 @@ public class WalkAwayEndsTalk1450Tests
         }
     }
 
-    private static Scene Street()
+    internal static Scene Street()
     {
         var root = SandboxFixtures.CoupleOnly(SandboxFixtures.Parse());
         root["StartHour"] = 10;
@@ -46,6 +46,7 @@ public class WalkAwayEndsTalk1450Tests
         var marina = world.Npcs.Single(n => n.Name == "Marina");
         var rafael = world.Npcs.Single(n => n.Name == "Rafael");
         var scene = new Scene(world, clock, players, marina, rafael);
+        marina.MarkPlayerCharacter(Player); // o personagem próprio espera o jogador onde está
         Assert.True(players.Incarnate(world, marina.Id, Player).IsSuccess);
         var start = OpenRow(world);
         scene.Put(marina, start);
@@ -55,12 +56,12 @@ public class WalkAwayEndsTalk1450Tests
         return scene;
     }
 
-    /// <summary>A primeira célula de rua com doze livres de prédio à direita.</summary>
+    /// <summary>Uma célula de rua com duas livres de prédio à esquerda e doze à direita.</summary>
     private static CellCoord OpenRow(WorldState world)
     {
         for (int y = 2; y < world.Map.Height - 2; y++)
-            for (int x = 2; x < world.Map.Width - 16; x++)
-                if (Enumerable.Range(0, 14).All(i => PlayerGround.BuildingIdAt(world, new CellCoord(x + i, y)) is null)) return new CellCoord(x, y);
+            for (int x = 2; x < world.Map.Width - 17; x++)
+                if (Enumerable.Range(0, 15).All(i => PlayerGround.BuildingIdAt(world, new CellCoord(x + i, y)) is null)) return new CellCoord(x + 2, y);
         throw new InvalidOperationException("sem rua livre");
     }
 
@@ -97,6 +98,22 @@ public class WalkAwayEndsTalk1450Tests
         var view = Talks.ViewOf(s.World, s.Marina);
         Assert.True(view is { Ended: true, Words: not null });
         Assert.Contains("Rafael", view!.Words);
+    }
+
+    /// <summary>Quem ia a algum lugar e aceita conversar para ali, em vez de sair andando no meio da fala; passada a paciência, segue o dia dele.</summary>
+    [Fact]
+    public void Who_accepts_to_talk_stops_to_talk()
+    {
+        var s = Street();
+        Assert.False(s.Rafael.HasUrgentNeed(s.World.NeedsRules, s.World.CurrentDate.TotalHours));
+        Talk(s);
+        var there = s.At(s.Rafael);
+        s.Run(120);
+        Assert.Equal(there, s.At(s.Rafael));
+        Assert.Equal(s.Rafael, Talks.PartnerOf(s.World, s.Marina));
+        long start = s.Marina.Talk!.SinceMs;
+        Assert.NotNull(Talks.StaysUntil(s.World, s.Rafael, start + 29 * 60_000));
+        Assert.Null(Talks.StaysUntil(s.World, s.Rafael, start + 30 * 60_000));
     }
 
     [Fact]
@@ -186,6 +203,7 @@ public class WalkAwayEndsTalk1450Tests
         Assert.True(SocialInteractions.Active(s.Marina), "a conversa foi aceita");
         Assert.True(s.Players.Walk(s.World, Player, 0, 0).IsSuccess);
         Assert.True(SocialInteractions.Active(s.Marina), "soltar a tecla não é ordem");
+        Assert.True(s.Players.SetTickDelta(s.World, Player, 50).IsSuccess); // andar por rumo é no passo de 1×
         var walked = s.Players.Walk(s.World, Player, -1000, 0);
         Assert.True(walked.IsSuccess, walked.Error);
         Assert.False(SocialInteractions.Active(s.Marina));

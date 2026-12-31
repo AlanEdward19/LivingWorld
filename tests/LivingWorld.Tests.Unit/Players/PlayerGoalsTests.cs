@@ -71,6 +71,7 @@ public class PlayerGoalsTests
         var (arm, npc, _) = Body(3);
         var w = arm.World;
         Satisfy(w, npc);
+        npc.MarkPlayerCharacter("alan"); // #1462: o personagem próprio sabe onde mora; quem possui outra pessoa pode ainda não alcançar isso
         var home = w.FindHousehold(npc.Household!.Value)!;
         home.Deposit(new ResourceType(w.EconomyRules.FoodResourceId), 5);
         int dx = 4;

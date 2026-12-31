@@ -69,7 +69,7 @@ public sealed partial class PlayerCommandGateway
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
             if (PossessorLore.ViewOf(world, npc) is { } access) result["mindAccess"] = access; // #1462: até onde quem possui alcança a mente da pessoa
             if (PossessionManner.ViewOf(world, npc) is { } suspicion) result["suspicion"] = suspicion; // #1462: quem estranhou, por quê e o que vem depois
-            result["strangers"] = PossessorLore.StrangersAround(world, npc).Select(p => new { id = p.Id, label = p.Label }).ToList(); // #1462: quem o corpo vê e de quem não tem o nome
+            if (PossessorLore.StrangersAround(world, npc) is { Count: > 0 } strangers) result["strangers"] = strangers.Select(p => new { id = p.Id, label = p.Label }).ToList(); // #1462: quem o corpo vê e de quem não tem o nome
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
@@ -87,7 +87,8 @@ public sealed partial class PlayerCommandGateway
             if (world.FindNpc(new NpcId(npcId)) is not { } other) return new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} pessoa desconhecida");
             var reply = new Dictionary<string, object?>
             {
-                ["playerId"] = playerId, ["npcId"] = npcId,
+                ["playerId"] = playerId,
+                ["npcId"] = npcId,
                 ["name"] = PossessorLore.LabelFor(world, npc, other), // #1462: o nome aparece quando os dois se conhecem; até lá, como se vê a pessoa
                 ["choices"] = DialogueOffers.For(world, npc, other),
             };

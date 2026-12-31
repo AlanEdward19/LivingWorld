@@ -18,6 +18,16 @@
       "urgency": "number"
     }
   ],
+  "mindAccess?": {
+    "access": "number",
+    "how?": "string",
+    "level": "string",
+    "mode": "string",
+    "name": "string",
+    "next?": "string",
+    "nextAt?": "number",
+    "reach": "string"
+  },
   "npcId": "number",
   "playerId": "string",
   "skills": [
@@ -34,5 +44,28 @@
       "toNext": "number"
     }
   ],
+  "strangers": [
+    {
+      "id": "number",
+      "label": "string"
+    }
+  ],
+  "suspicion?": {
+    "explain": "string",
+    "level": "string",
+    "name": "string",
+    "next?": "string",
+    "usual?": "string",
+    "who": [
+      {
+        "id": "number",
+        "label": "string",
+        "level": "string",
+        "say?": "string",
+        "value": "number",
+        "why?": "string"
+      }
+    ]
+  },
   "urgencyLine": "number"
 }

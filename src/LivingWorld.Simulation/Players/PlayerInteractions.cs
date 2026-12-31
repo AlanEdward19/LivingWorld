@@ -197,8 +197,8 @@ public static partial class PlayerInteractions
     private static InteractionOffer? StockOffer(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household home, IReadOnlyList<string> verbs,
         IReadOnlyList<InteractionResource> stock, string suffix = "")
     {
-        if (inside is not null && home.Dwelling == inside && Objects.HomeStorage.Planned(world, inside.Value)) // planta cheia, sem móvel nem canto para o saco: nada à vista, nada a pegar
-            return Objects.HomeStorage.Of(world, home) is { } place && place.Within(at, PlayerGround.FloorOf(npc)) ? Offer("stock", home.Id.Value, place.Name + suffix, verbs, place.Cell, stock) : null;
+        if (home.Dwelling is { } dwelling && Objects.HomeStorage.Planned(world, dwelling)) // de fora, através da parede, não; e planta cheia, sem móvel nem canto para o saco: nada à vista, nada a pegar
+            return inside == dwelling && Objects.HomeStorage.Of(world, home) is { } place && place.Within(at, PlayerGround.FloorOf(npc)) ? Offer("stock", home.Id.Value, place.Name + suffix, verbs, place.Cell, stock) : null;
         return Offer("stock", home.Id.Value, Objects.HomeStorage.Sack.Name + suffix, verbs, home.Location, stock) with { Sack = true };
     }
 

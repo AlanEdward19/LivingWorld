@@ -385,6 +385,11 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.offset_right = -316
 	app.player_hud.offset_top = 60
 	ui.add_child(app.player_hud)
+	var sacks := GroundSacks.new() # #1451
+	app.world_view.add_child(sacks)
+	app.player_hud.offered.connect(func(offers: Array):
+		var own: Node3D = app.player_actor()
+		sacks.sync(offers, own.position.y if own != null else 0.0))
 	# AD-197d/197j: WASD relativo ao olhar da câmera; o passo previsto e corrigido pelo motor; golpe, nomes e mira
 	app.player_hud.heading = app.rig.heading
 	# #633: o aviso de "Sem personagem" (aberto sem o jogador pedir) recolhe quando a cena muda ou uma janela de informação toma a área
@@ -836,11 +841,6 @@ static func build_scene(app) -> void:
 	started = Time.get_ticks_usec()
 	app.aim_highlight = AimHighlight.new() # #233: o anel do alvo do E
 	app.world_view.add_child(app.aim_highlight)
-	var sacks := GroundSacks.new() # #1451
-	app.world_view.add_child(sacks)
-	app.player_hud.offered.connect(func(offers: Array):
-		var own: Node3D = app.player_actor()
-		sacks.sync(offers, own.position.y if own != null else 0.0))
 	app.reach_ring = ReachRing.new() # #234: o alcance do golpe em volta do corpo quando mira alguém
 	app.world_view.add_child(app.reach_ring)
 	app.home_freight = HomeFreightLayer.new() # #265: o móvel nas mãos, o carro da casa e o entregador, só do que o motor diz

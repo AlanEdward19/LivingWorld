@@ -151,6 +151,26 @@ func test_the_guide_opens_on_the_first_possession_in_a_world_and_not_again_until
 	DirAccess.remove_absolute(PATH)
 
 
+func test_the_guide_of_one_body_does_not_stay_over_the_next() -> void:
+	DirAccess.remove_absolute(PATH)
+	var made: Array = await _hud(GameSettings.load_from(PATH), "Vila 1")
+	var hud = made[0]
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	for i in 10:
+		await tree.process_frame
+	check(hud.frame.guide.visible, "o guia da Ana está aberto")
+	await hud.logout()
+	check(not hud.frame.guide.visible, "saiu do corpo: o guia dele fecha (e solta o tempo)")
+	await hud.show_guide()
+	await hud.incarnate(8, "Rui")
+	for i in 10:
+		await tree.process_frame
+	check(not hud.frame.guide.visible, "o corpo novo não herda o guia do outro")
+	_free(made)
+	DirAccess.remove_absolute(PATH)
+
+
 func test_the_help_lists_what_can_be_done_with_the_engine_offer_kinds_and_the_key() -> void:
 	var steps := FirstSteps.new()
 	var text := ""

@@ -43,8 +43,8 @@ public sealed record SocialRules(
 
 /// <summary>#1450: quando afastar-se encerra a conversa (<c>Social.rules.leave</c>), num lugar só para morador e jogador: mais de <c>DistanceM</c> metros (ou outro prédio,
 /// andar ou altura) por <c>Seconds</c> segundos. <c>Minds</c> dá de 0 a 100 o quanto quem ficou se importa (os termos de sempre: <c>actor</c> é quem saiu, <c>target</c> quem
-/// ficou), <c>Reactions</c> a frase por faixa e se ela pesa (<c>Hurts</c>), e <c>Effects</c> o que quem ficou passa a sentir, na fração do que se importa.</summary>
-public sealed record LeaveRules(double DistanceM, int Seconds, SocialAccept? Minds, SocialSide? Effects, IReadOnlyList<LeaveReaction> Reactions)
+/// ficou), <c>Reactions</c> a frase por faixa e se ela pesa (<c>Hurts</c>), e <c>Effects</c> o que quem ficou passa a sentir, na fração do que se importa. <c>StayMin</c>: quem aceita conversar para onde está por até esses minutos, ou até uma necessidade urgente; aí segue o dia dele.</summary>
+public sealed record LeaveRules(double DistanceM, int Seconds, SocialAccept? Minds, SocialSide? Effects, IReadOnlyList<LeaveReaction> Reactions, int StayMin = 30)
 {
     public static readonly LeaveRules Default = new(6, 3, null, null, []);
 }

@@ -890,6 +890,7 @@ func incarnate(id: int, name: String) -> bool:
 
 
 func _became(id: int, name: String) -> void:
+	_close_guide()
 	_offer_guide.call_deferred(false)
 	stale_session = false
 	_set_actions_enabled(true)
@@ -3642,8 +3643,15 @@ func action_text(action: String) -> String:
 var fell := false ## #1361: a última perda foi do corpo (a morte, ou o motor o tirou do jogador), e não a saída por vontade
 
 
+## #1450: o guia é de um corpo; aberto depois da troca, dizia o nome do outro e segurava o tempo do novo.
+func _close_guide() -> void:
+	if frame != null and frame.guide != null:
+		frame.guide.close()
+
+
 func _lost(text: String, by_body := false) -> void:
 	is_active = false
+	_close_guide()
 	fell = by_body
 	Registry.unnamed.clear() # #209: sem corpo, os nomes voltam a ser os do mundo
 	_drop_stale_balloons([])

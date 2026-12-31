@@ -462,6 +462,7 @@ func _add_line(who: String, text: String, emotion: String) -> void:
 		_said = node
 		_size_line(_said, true)
 	_history.add_child(node)
+	fit.call_deferred() # #1462: escondido, o histórico não avisa que cresceu
 	_scroll_down.call_deferred()
 
 

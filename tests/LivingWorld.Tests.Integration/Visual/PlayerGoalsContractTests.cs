@@ -32,7 +32,7 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, goals.StatusCode);
         var goalsBody = JsonNode.Parse(await goals.Content.ReadAsStringAsync())!;
         Assert.Equal("need.hunger", goalsBody["goals"]![0]!["kind"]!.GetValue<string>());
-        ApiContractTests.AssertMatchesContract("shape.player-goals.json", ApiContractTests.ShapeOf(goalsBody));
+        ApiContractTests.AssertMatchesContract("shape.player-goals.json", GoalsShape(goalsBody));
 
         var diary = await client.GetAsync("/players/metas/diary");
         Assert.Equal(HttpStatusCode.OK, diary.StatusCode);
@@ -60,6 +60,31 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         await client.PostAsync("/players/metas/logout", null);
     }
 
+    /// <summary>#1462: o alcance da mente e a suspeita só existem numa pessoa possuída, e o que cada um traz depende do nível: vão como opcionais com a forma deles.</summary>
+    private static JsonNode GoalsShape(JsonNode body)
+    {
+        Assert.NotNull(body["mindAccess"]); // o corpo do teste é possuído
+        Assert.NotNull(body["suspicion"]);
+        var shape = ApiContractTests.ShapeOf(body)!;
+        var mind = shape["mindAccess"]!;
+        ApiContractTests.Optional(mind, "next", "string");
+        ApiContractTests.Optional(mind, "nextAt", "number");
+        ApiContractTests.Optional(mind, "how", "string");
+        var suspicion = shape["suspicion"]!;
+        ApiContractTests.Optional(suspicion, "next", "string");
+        ApiContractTests.Optional(suspicion, "usual", "string");
+        if (suspicion["who"] is JsonArray who)
+        {
+            ApiContractTests.Optional(who[0]!, "say", "string");
+            ApiContractTests.Optional(who[0]!, "why", "string");
+        }
+        else suspicion["who"] = JsonNode.Parse("""[{"id":"number","label":"string","level":"string","say?":"string","value":"number","why?":"string"}]""");
+        ApiContractTests.Optional(shape, "strangers", JsonNode.Parse("""[{"id":"number","label":"string"}]""")!); // só com alguém sem nome à vista
+        ApiContractTests.Optional(shape, "mindAccess", mind.DeepClone());
+        ApiContractTests.Optional(shape, "suspicion", suspicion.DeepClone());
+        return shape;
+    }
+
     /// <summary>#455: <c>GET /players/{id}/dialogue/{npcId}</c> segue a forma congelada, só existe para quem controla um corpo, e escolher a fala é o <c>interact</c> de sempre
     /// (kind <c>dialogue</c>): a que só conversa responde <c>said</c> sem mudar o mundo; fora da oferta, 409.</summary>
     [Fact]
@@ -78,9 +103,15 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         var choices = body["choices"]!.AsArray();
         Assert.NotEmpty(choices);
         Assert.True(choices[^1]!["end"]!.GetValue<bool>()); // a despedida por último
-        ApiContractTests.AssertMatchesContract("shape.player-dialogue.json", ApiContractTests.ShapeOf(body));
+        var shape = ApiContractTests.ShapeOf(body)!;
+        ApiContractTests.Optional(shape, "name", "string"); // o cliente aceita servidor sem ele
+        ApiContractTests.Optional(shape["choices"]![0]!, "more", "boolean"); // só na que fica em "Mais"
+        ApiContractTests.Optional(shape, "unreached", "string"); // #1462: quem possui ainda não alcança o nome
+        foreach (string key in new[] { "effect", "interaction", "reason", "odd" })
+            if (shape["choices"]![0]!.AsObject().ContainsKey(key) || key == "odd") ApiContractTests.Optional(shape["choices"]![0]!, key, "string"); // #1462: `odd`, só no que foge do jeito dela
+        ApiContractTests.AssertMatchesContract("shape.player-dialogue.json", shape);
 
-        string id = choices[0]!["id"]!.GetValue<string>();
+        string id = choices[^1]!["id"]!.GetValue<string>(); // a despedida só se diz; a primeira fala entre estranhos já muda o mundo (#1462: passam a se conhecer)
         var said = await client.PostAsJsonAsync("/players/falas/interact", new { kind = "dialogue", id = adults[1].Id.Value, verb = id });
         Assert.Equal(HttpStatusCode.OK, said.StatusCode);
         Assert.Equal("said", JsonNode.Parse(await said.Content.ReadAsStringAsync())!["outcome"]!.GetValue<string>());

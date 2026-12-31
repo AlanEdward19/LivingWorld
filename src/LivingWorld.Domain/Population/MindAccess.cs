@@ -44,7 +44,11 @@ public sealed record MindAccessRules
     /// ali para lembrar: ficam os hábitos do corpo.</summary>
     private static readonly SortedDictionary<string, MindModeLimits> ModelModes = new(StringComparer.Ordinal)
     {
-        [Common] = new(0, 89), [Power] = new(10, 89), [Yielded] = new(90, 100), [Swap] = new(0, 55), [Full] = new(100, 100),
+        [Common] = new(0, 89),
+        [Power] = new(10, 89),
+        [Yielded] = new(90, 100),
+        [Swap] = new(0, 55),
+        [Full] = new(100, 100),
     };
 
     public MindModeLimits LimitsOf(string mode) => Modes?.GetValueOrDefault(mode) ?? ModelModes[mode];

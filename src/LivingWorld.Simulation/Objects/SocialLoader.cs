@@ -120,6 +120,8 @@ public static partial class SocialLoader
         if (node is not JsonObject o) return Result<LeaveRules>.Fail($"{at}: {{distanceM, seconds, minds, effects, reactions}}");
         if (!Number(o["distanceM"], out var distance) || distance is < 2 or > 30) return Result<LeaveRules>.Fail($"{at}.distanceM: de 2 a 30 (metros entre os dois a partir dos quais já não conversam)");
         if (!Number(o["seconds"], out var seconds) || seconds is < 0 or > 60) return Result<LeaveRules>.Fail($"{at}.seconds: de 0 a 60 (segundos longe até a conversa acabar)");
+        double stay = LeaveRules.Default.StayMin;
+        if (o["stayMin"] is { } stayNode && (!Number(stayNode, out stay) || stay is < 0 or > 240)) return Result<LeaveRules>.Fail($"{at}.stayMin: de 0 a 240 (minutos que quem aceitou conversar fica parado ali)");
         var minds = ParseAccept(o["minds"], $"{at}.minds", categories, knownNeed);
         if (!minds.IsSuccess) return Result<LeaveRules>.Fail(minds.Error!);
         var effects = ParseSide(o["effects"], $"{at}.effects", knownNeed);
@@ -133,7 +135,7 @@ public static partial class SocialLoader
             reactions.Add(new LeaveReaction(below, text, Flag(r["hurts"])));
         }
 
-        return Result<LeaveRules>.Ok(new LeaveRules(distance, (int)seconds, minds.Value, effects.Value, reactions));
+        return Result<LeaveRules>.Ok(new LeaveRules(distance, (int)seconds, minds.Value, effects.Value, reactions, (int)stay));
     }
 
     private static Result<OutingRules> ParseOuting(JsonNode node)

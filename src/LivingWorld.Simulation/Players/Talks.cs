@@ -38,6 +38,16 @@ public static class Talks
         && PlayerCombat.MetersBetween(world, a, b) <= RulesOf(world).DistanceM
         && PlayerGround.InsideBuilding(world, a) == PlayerGround.InsideBuilding(world, b);
 
+    /// <summary>Até quando quem conversa fica ali (ms); nulo se a conversa não o segura: já não conversa, a paciência acabou, uma necessidade é urgente, vai no colo, ou
+    /// o jogador deu outra ordem ao corpo.</summary>
+    internal static long? StaysUntil(WorldState world, Npc npc, long nowMs)
+    {
+        if (npc.Talk is not { EndedMs: null } talk || !world.FineTime || npc.CarriedBy is not null || PartnerOf(world, npc) is null || npc.CurrentAction == ActionType.Sleep) return null;
+        if (npc.ControllerId is not null && npc.ControlledAction is not (null or ActionType.Idle)) return null;
+        long until = talk.SinceMs + RulesOf(world).StayMin * 60_000L;
+        return until <= nowMs || npc.HasUrgentNeed(world.NeedsRules, world.CurrentDate.TotalHours) ? null : until;
+    }
+
     /// <summary>A ação que se vê de fora: «Conversando» só com alguém ali. A decisão de conversar dura a hora; o outro pode ter ido embora antes.</summary>
     public static ActionType? ShownAction(WorldState world, Npc npc)
     {
@@ -89,6 +99,7 @@ public static class Talks
         if (npc.Talk is not { EndedMs: null } talk || talk.SinceMs != sinceMs) return;
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.ControllerId is null || PartnerOf(world, npc) is not { } other || Unable(world, npc)) { End(world, npc, null); return; }
+        if (CareerWork.IsAway(world, other)) { End(world, npc, $"{PossessorLore.NameFor(world, npc, other)} teve de ir"); return; } // o turno, a loja, o médico
         if (Unable(world, other)) { End(world, npc, $"{PossessorLore.NameFor(world, npc, other)} não pode mais conversar"); return; }
         if (Together(world, npc, other))
         {

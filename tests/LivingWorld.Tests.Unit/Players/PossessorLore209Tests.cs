@@ -164,6 +164,7 @@ public class PossessorLore209Tests
         var (arm, service, body) = Possessed(3, With(Reaching(100)));
         var world = arm.World;
         var other = Kin(world, body)[0];
+        body.ImprintPersonality(body.Personality with { Loyalty = 100 }); // ela quer bem a este parente: tratá-lo mal foge do jeito dela
         Near(other, body, world.CurrentDate.TotalHours);
         var before = PossessionManner.ViewOf(world, body)!;
         Assert.Equal("none", before.Level);
