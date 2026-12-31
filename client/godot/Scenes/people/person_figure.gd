@@ -6,10 +6,12 @@ const Form := preload("res://Scenes/people/person_form.gd")
 const Mold := preload("res://Scenes/people/person_mold.gd")
 const PersonMesh := preload("res://Scenes/people/person_mesh.gd")
 const Rig := preload("res://Scenes/people/person_rig.gd")
+const Style := preload("res://Scenes/people/person_style.gd")
 const Aids := preload("res://Scenes/people/person_aids.gd")
 
 static var _body_mat: ShaderMaterial
 static var _glow := false
+static var _style := ""
 
 var form: Dictionary = {}
 var rig := Rig.new()
@@ -23,12 +25,14 @@ const PAINTS := ["face_paint", "face_age", "face_bump", "cloth_folds", "cloth_we
 
 ## O material de todas as pessoas, com as pinturas. Montado quando o jogo abre (`app.gd`): a primeira pessoa não engasga o quadro.
 static func body_material(glow := false) -> ShaderMaterial:
-	if _body_mat == null or _glow != glow:
+	if _body_mat == null or _glow != glow or _style != Style.id:
 		_glow = glow
+		_style = Style.id
 		_body_mat = ShaderMaterial.new()
 		_body_mat.shader = load("res://shaders/people/person_glow.gdshader" if glow else "res://shaders/people/person.gdshader")
 		for t in PAINTS:
 			_body_mat.set_shader_parameter(t, _texture(t))
+		Style.paint(_body_mat)
 	return _body_mat
 
 

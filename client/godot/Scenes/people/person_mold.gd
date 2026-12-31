@@ -5,6 +5,8 @@ extends RefCounted
 const IDLE_MS := 3000
 const PATH := "res://people/people.mold"
 
+static var path := PATH ## #1420: o molde do estilo escolhido (`person_style.gd`)
+
 static var bones: Array = []
 static var rest: PackedVector3Array = []
 static var move: Dictionary = {} ## traço -> quanto cada osso muda de lugar
@@ -44,8 +46,17 @@ static func rest_if_idle() -> void:
 	_gate.unlock()
 
 
+## Outro molde a partir de agora: o de antes sai da memória.
+static func change(to: String) -> void:
+	_gate.lock()
+	if to != path:
+		path = to
+		pieces = {}
+	_gate.unlock()
+
+
 static func _load() -> void:
-	var file := FileAccess.open_compressed(PATH, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var file := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	var info: Dictionary = JSON.parse_string(file.get_buffer(file.get_32()).get_string_from_utf8())
 	var data := file.get_buffer(file.get_length() - file.get_position())
 	bones = info.bones

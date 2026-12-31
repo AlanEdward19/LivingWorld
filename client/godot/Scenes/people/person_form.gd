@@ -13,6 +13,7 @@ extends RefCounted
 ##   wounds [{part: "arm"/"fore"/"leg"/"shin"/"head"/"face"/"eye", side: "L"/"R", state: "bandage"/"scar", size 0..1}]
 ##   missing [{limb: "arm"/"leg", side, level, aid: ""/"crutch"/"peg"/"hook"}]  level: braço 0 ombro, 1 cotovelo, 2 punho; perna 0 quadril, 1 joelho, 2 tornozelo
 
+const Style := preload("res://Scenes/people/person_style.gd")
 const HEADS := [[0.0, 3.55], [1.0, 3.85], [3.0, 4.6], [6.0, 5.4], [9.0, 6.0], [12.0, 6.5], [15.0, 6.9], [18.0, 7.12]]
 const LEG := [[0.0, 0.33], [1.0, 0.36], [3.0, 0.43], [6.0, 0.482], [9.0, 0.505], [12.0, 0.525], [15.0, 0.534], [18.0, 0.532]]
 const TALL_M := [[0.0, 0.50], [1.0, 0.76], [3.0, 0.96], [6.0, 1.16], [9.0, 1.34], [12.0, 1.51], [15.0, 1.69], [18.0, 1.755]]
@@ -119,7 +120,7 @@ static func of(data: Dictionary) -> Dictionary:
 	if grey > 0.0 and hair.s > 0.2: # o ruivo e o castanho clareiam para areia antes do branco, nunca para rosa
 		hair.h = lerpf(hair.h, maxf(hair.h, 0.095), smoothstep(0.0, 0.45, grey))
 		hair.s *= 1.0 - 0.35 * grey
-	return {"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") * soft_face + 0.12 * child, "brow": 0.45 * off(f, "rest_brow") * soft_face + 0.25 * baby, "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
+	return Style.shape({"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") * soft_face + 0.12 * child, "brow": 0.45 * off(f, "rest_brow") * soft_face + 0.25 * baby, "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
 		"stoop": 0.05 + 0.14 * aged + 0.38 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),
 		"top": top, "hem": float(wear.get("hem", 0.0)), "sleeve": float(wear.get("sleeve", 2.0)), "boots": boots, "apron": bool(wear.get("apron", false)),
 		"belt": bool(wear.get("belt", true)), "hat": String(wear.get("hat", "")), "cut": String(data.get("cut", "short")), "beard": "" if kid else ("long" if float(data.get("beard", 0.0)) > 0.85 else ("full" if float(data.get("beard", 0.0)) > 0.6 else "")), "baby": baby, "infant": age < 1.0, "child": child, "old": old,
@@ -130,7 +131,7 @@ static func of(data: Dictionary) -> Dictionary:
 			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), 0.0), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), 0.0),
 			"marks": Vector4(lines, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young + 0.25 * teen - 0.2 * aged)), 0.0 if kid else float(data.get("beard", 0.0))),
 			"marks2": Vector4(lerpf(0.35, 0.95, clampf(0.5 + 0.5 * off(f, "brow") + (0.14 if female else 0.18) - 0.35 * young, 0.0, 1.0)), 0.75 if female else 0.45, float(data.get("bald", 0.0)), float(data.get("ill", 0.0))),
-			"scar": _scar(data.get("wounds", []))}}
+			"scar": _scar(data.get("wounds", []))}})
 
 
 ## A pele clara ao sol virava giz: nenhuma pele devolve tanta luz quanto as cores mais claras do catálogo. Só nelas, menos claro e mais vermelho e

@@ -66,6 +66,7 @@ godot --path . -s res://tools/people/studio.gd -- <pasta>/folhas.json <pasta>
 
 ## Ao mexer
 
+- Outro estilo de corpo (desligado de fábrica): [pessoas-estilo.md](pessoas-estilo.md).
 - Testes: `bash scripts/client-test.sh --filter people`.
 - Traço novo entra em `head.py` ou `body.py`, no molde e em `person_form.gd`.
 - Aparência nova não pode custar quadro nem memória de vídeo: meça como em [desempenho.md](desempenho.md).
