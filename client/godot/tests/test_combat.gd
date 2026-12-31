@@ -352,7 +352,8 @@ func test_a_shaken_body_holds_each_posture_faces_the_other_and_lets_go() -> void
 		for i in 60:
 			actor.animate(1.0 / 30.0)
 		check(actor.combat_w > 0.95, "%s: a postura entrou" % kind)
-		check(absf(angle_difference(actor.rotation.y, PI / 2.0)) < 0.1, "%s: virou para o outro (%.2f)" % [kind, actor.rotation.y])
+		var to: Vector3 = other.global_position - actor.global_position
+		check(absf(angle_difference(actor.rotation.y, atan2(to.x, to.z))) < 0.1, "%s: virou para o outro (%.2f)" % [kind, actor.rotation.y])
 		shapes[kind] = [snappedf(actor._body.rotation.x, 0.02), snappedf(actor._head.rotation.x, 0.02)]
 		CombatPose.tell(actor, {"combat": ""}, {})
 		for i in 90:

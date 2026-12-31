@@ -4,6 +4,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
@@ -109,7 +110,7 @@ public static class Aftershock
                 CombatReaction.Aid => 2 * (int)Math.Ceiling(meters / world.Players.CellM),
                 _ => 0,
             },
-            NextMs = now + 250 + rng.NextInt(500), // ninguém vira a cabeça no mesmo instante
+            NextMs = now + 250 + (long)(rng.NextDouble() * 500), // ninguém vira a cabeça no mesmo instante
             OffWorkUntilMs = who.Combat?.Shaken?.OffWorkUntilMs ?? 0,
         });
         PlayerCommands.WakeNow(world, who);
