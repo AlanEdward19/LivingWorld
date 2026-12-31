@@ -114,7 +114,14 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
     Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignatureView? Signature = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null);
+
+/// <summary>#1173: o que sente da história alterada quem tem o poder de sentir. <c>Size</c>: 1 a 3. <c>X</c>, <c>Y</c> e <c>Who</c> só vêm depois, quando o rastro se define.</summary>
+public sealed record AlteredView(int Year, string? City, int Size,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Y = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Who = null);
 
 /// <summary>#1172: o que o corpo de quem joga sente por estar longe do próprio universo. <c>Level</c>: 1 (leve) a 3 (forte), sem o número do motor; <c>Feeling</c>: a frase para a ficha;
 /// <c>Why</c>: só quando a pessoa já sabe.</summary>

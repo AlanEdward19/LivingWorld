@@ -46,6 +46,7 @@ public static partial class Crossing
     {
         if (!Ready(world, ctx, npc)) throw new InvalidOperationException("Multiverse: só quem está vivo e presente atravessa");
         CourtCustody.Vanished(world, ctx, npc); // #165: a cela fica vazia, e a corte sabe
+        Alterations.Leaving(world, ctx, npc.Id); // #1173: o que trouxe e deixa aqui
         PowerMobility.StepDown(world, ctx, npc); // #984: a volta é para a célula de onde saiu: que ela não seja um telhado
         bool inAddedRoom = PowerMobility.InAddedRoom(world, npc); // antes de ir: sair larga a planta em que o motor o pôs
         var state = world.TouchMultiverse();
@@ -205,6 +206,7 @@ public static partial class Crossing
         TravelPack.Give(world, body, capsule, lost); // #1031
         Signatures.Arrive(world, ctx, body, capsule); // #1172
         Powers(world, ctx, capsule, body, own, lost);
+        if (capsule.HomeSeed != world.Seed) Alterations.Arrived(world, body.Id); // #1173
         body.ConfigureNeedDecay(world.NeedsRules, ctx.CurrentTick);
         HomeLife.Seed(world, body);
         FaithMechanic.Unpack(world, body.Id, capsule.Faith);

@@ -7,6 +7,7 @@
   "blocks": {
     "Multiverse": {
       "Signature": { "Suppressors": [{ "Power": "fio-das-horas", "Effect": 0.5, "Trace": 0.5, "Costs": ["carrier.sleep:3"] }] },
+      "Alteration": { "Perceivers": [{ "Power": "fio-das-horas", "Strength": 1.5 }] },
       "Passages": [
         {
           "Id": "fio",

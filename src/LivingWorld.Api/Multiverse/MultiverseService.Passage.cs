@@ -50,9 +50,13 @@ public sealed partial class MultiverseService
                 [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))],
                 _library.CurrentId, npc.Id.Value, _leaving == playerId || state.Requests.Any(r => r.Npc == npc.Id), !LostInTime.Is(world, npc.Id),
                 end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid),
-                FeltBy(world, npc.Id), ReadBy(world, npc));
+                FeltBy(world, npc.Id), ReadBy(world, npc), AlteredBy(world, npc.Id));
         }
     }
+
+    private static AlteredView? AlteredBy(WorldState world, NpcId id) =>
+        Alterations.SenseOf(world, id) is > 0 and var strength && Alterations.ReadingOf(world, strength) is { } reading
+            ? new AlteredView(reading.Year, reading.City is { } city ? world.FindCity(city)?.Name : null, reading.Size, reading.Place?.X, reading.Place?.Y, reading.Who is { } who ? world.FindNpc(who)?.Name : null) : null;
 
     private static int Third(double share) => share < 1.0 / 3 ? 1 : share < 2.0 / 3 ? 2 : 3;
 

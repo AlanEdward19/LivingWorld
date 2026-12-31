@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Bloco opcional <c>Multiverse</c> do cenário (épico #687). Ausente = desligado: o mundo, o snapshot e o hash ficam byte a
 /// byte os de antes. <c>{"Multiverse": {}}</c> liga com o padrão; <c>"Enabled": false</c> desliga. Campo desconhecido ou fora da
-/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão. <c>Signature</c> (#1172) também.</summary>
+/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão. <c>Signature</c> (#1172) e <c>Alteration</c> (#1173) também.</summary>
 public static class MultiverseScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -19,6 +19,9 @@ public static class MultiverseScenarioBlock
         PropertyNameCaseInsensitive = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
+
+    /// <summary>As partes que num mundo novo valem por padrão, e se desligam com <c>"Enabled": false</c>.</summary>
+    private static readonly string[] Parts = ["Incursions", "Signature", "Alteration"];
 
     public static Result<MultiverseRules?> Read(string json)
     {
@@ -31,22 +34,23 @@ public static class MultiverseScenarioBlock
             if (!on) return Result<MultiverseRules?>.Ok(null);
             copy.Remove("Enabled");
         }
-        bool collides = true;
-        if (copy["Incursions"] is JsonObject incursions && incursions["Enabled"] is { } wanted)
+        var off = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string part in Parts)
         {
-            if (wanted is not JsonValue flag || !flag.TryGetValue(out collides)) return Result<MultiverseRules?>.Fail("Multiverse.Incursions.Enabled: true ou false");
-            incursions.Remove("Enabled");
-        }
-        bool signed = true;
-        if (copy["Signature"] is JsonObject signature && signature["Enabled"] is { } asked)
-        {
-            if (asked is not JsonValue flag || !flag.TryGetValue(out signed)) return Result<MultiverseRules?>.Fail("Multiverse.Signature.Enabled: true ou false");
-            signature.Remove("Enabled");
+            if (copy[part] is not JsonObject inner || inner["Enabled"] is not { } wanted) continue;
+            if (wanted is not JsonValue flag || !flag.TryGetValue(out bool on)) return Result<MultiverseRules?>.Fail($"Multiverse.{part}.Enabled: true ou false");
+            if (!on) off.Add(part);
+            inner.Remove("Enabled");
         }
         try
         {
             var rules = copy.Deserialize<MultiverseRules>(Options)!;
-            rules = rules with { Incursions = collides ? rules.Incursions ?? IncursionRules.Default : null, Signature = signed ? rules.Signature ?? SignatureRules.Default : null };
+            rules = rules with
+            {
+                Incursions = off.Contains("Incursions") ? null : rules.Incursions ?? IncursionRules.Default,
+                Signature = off.Contains("Signature") ? null : rules.Signature ?? SignatureRules.Default,
+                Alteration = off.Contains("Alteration") ? null : rules.Alteration ?? AlterationRules.Default,
+            };
             return (rules.Validate() ?? CostError(rules)) is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
         }
         catch (JsonException e)

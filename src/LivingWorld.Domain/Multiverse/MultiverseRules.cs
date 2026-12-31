@@ -43,6 +43,10 @@ public sealed record MultiverseRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignatureRules? Signature { get; init; }
 
+    /// <summary>#1173: o rastro de quem altera a história. Nulo = ninguém repara; é o que diz todo mundo salvo antes dele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AlterationRules? Alteration { get; init; }
+
     /// <summary>A passagem deste meio: a que o nomeia, senão a que vale para qualquer um; nulo = atravessa na hora.</summary>
     public PassageRules? PassageOf(string? power, int? resource)
     {
@@ -62,7 +66,7 @@ public sealed record MultiverseRules
         for (int i = 0; i < (Passages?.Count ?? 0); i++)
             for (int j = 0; j < Passages![i].Powers.Count; j++)
                 if (!known.Contains(Passages[i].Powers[j])) return $"Multiverse.Passages[{i}].Powers[{j}]: poder desconhecido '{Passages[i].Powers[j]}'";
-        return Signature?.UnknownPower(known);
+        return Signature?.UnknownPower(known) ?? Alteration?.UnknownPower(known);
     }
 
     public string? Validate()
@@ -84,7 +88,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate() ?? Signature?.Validate();
+        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate() ?? Signature?.Validate() ?? Alteration?.Validate();
     }
 
     private string? ValidatePassages()

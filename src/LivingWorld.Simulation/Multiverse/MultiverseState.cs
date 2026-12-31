@@ -30,7 +30,7 @@ public sealed class MultiverseState
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
         IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0,
-        IReadOnlyList<PersonSignature>? signatures = null)
+        IReadOnlyList<PersonSignature>? signatures = null, AlterationLedger? alteration = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -46,6 +46,7 @@ public sealed class MultiverseState
         NextCrossing = nextCrossing;
         Acts = acts;
         _signatures = [.. signatures ?? []];
+        Alteration = alteration;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
@@ -93,6 +94,12 @@ public sealed class MultiverseState
     public IReadOnlyList<PersonSignature>? Signatures => _signatures.Count == 0 ? null : _signatures;
 
     public PersonSignature? SignatureOf(NpcId npc) => _signatures.Find(s => s.Npc == npc);
+
+    /// <summary>O rastro de quem é de fora e mexeu na história daqui (#1173, <see cref="Alterations"/>); nulo = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AlterationLedger? Alteration { get; private set; }
+
+    internal void Altered(AlterationLedger ledger) => Alteration = ledger;
 
     /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
     public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);

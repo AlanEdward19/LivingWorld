@@ -161,6 +161,7 @@ public static class Signatures
         if (distance <= 0 && level <= 0 && mine.Parts.All(p => p.Seed == world.Seed)) world.TouchMultiverse().Unsigned(id); // curado e em casa: não há o que guardar
         else Put(world, ctx, mine with { Level = level, Known = known, Hidden = shield?.Trace ?? 0 });
 
+        Alterations.Lived(world, ctx, distance * (1 - (shield?.Trace ?? 0))); // #1173
         if (rules.FirstSign is { } first && before < first && level >= first)
             world.AddNpcMemory(id, MemoryCategory.Episodic, $"{npc.Name} começou a sentir que o corpo não se acerta com este lugar", 55, world.CurrentDate.TotalHours, [],
                 PlayerGround.PoseOf(world, npc), LlmRules.Default.CanonicalMemoryImportanceThreshold);
