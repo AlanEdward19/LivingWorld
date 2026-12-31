@@ -80,7 +80,7 @@ public static class CausalPolicy
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
-        WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.HouseDestroyed, WorldEventKind.BuildingWrecked, // #688, #739: vem do impacto
         WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
         WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
@@ -136,7 +136,7 @@ public static class CausalPolicy
         WorldEventKind.PlayerIncarnated, WorldEventKind.PlayerDisappeared,
         WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily, // AD-197t: o criador de personagem é comando externo
         WorldEventKind.Returned, // AD-196: a volta é decisão de quem conduz (o jogador ou o motor que o reassume)
-        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, // #1166; #690: a causa está em outro universo (ou em quem conduz)
+        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, WorldEventKind.GuardianActed, WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, // #1166; #690: a causa está em outro universo (ou em quem conduz)
         WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded, WorldEventKind.RefugeesArrived, // #691: a causa está no registro do multiverso
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,

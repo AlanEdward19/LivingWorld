@@ -73,7 +73,7 @@ public sealed class IncursionSystem : ISimulationSystem
                     break;
                 case IncursionCauseKind.Anchor when state.Travelers.Count > 0:
                     foreach (var link in state.Travelers)
-                        if (world.FindNpc(link.Body)?.DeathDate is { } died && died.TotalHours > ctx.CurrentTick - hoursPerDay && died.TotalHours <= ctx.CurrentTick)
+                        if (link.HomeSeed != Guardians.HomeSeed && world.FindNpc(link.Body)?.DeathDate is { } died && died.TotalHours > ctx.CurrentTick - hoursPerDay && died.TotalHours <= ctx.CurrentTick)
                             IncursionActs.Record(world, cause.Force > 0 ? IncursionDeedKind.Tear : IncursionDeedKind.Wear, cause.Force > 0 ? cause.Force : cause.Wear, cause.Id, npc: link.Body, also: link.HomeSeed);
                     break;
                 case IncursionCauseKind.Machine:
