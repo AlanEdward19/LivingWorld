@@ -1,7 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Economy;
-using LivingWorld.Domain.Geography.Spatial;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
@@ -13,7 +12,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Population;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
@@ -120,7 +119,7 @@ internal static class CarCrash
         Weigh(driver.SleepNeed.ValueAtMs(nowMs) < rules.SleepBelow, rules.Tired, "sono");
         Weigh(driver.AgeYears(world.CurrentDate) < minAge + rules.NoviceYears, rules.Novice, "impericia");
         Weigh(PowerSun.IsNight(world, nowMs), rules.Night, "noite");
-        Weigh(WeatherNow.RowAt(world, driver.CurrentLocation) is { Kind: not Domain.Geography.Precipitation.None }, rules.Rain, "chuva");
+        Weigh(WeatherNow.RowAt(world, driver.CurrentLocation) is { Kind: not Precipitation.None }, rules.Rain, "chuva");
         Weigh(driver.Personality.Impulsivity >= rules.HastyFrom, rules.Hasty, "pressa");
         return (Math.Min(1, chance), cause);
     }
