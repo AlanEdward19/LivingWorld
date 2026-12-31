@@ -11,7 +11,7 @@ em Opções > Controles; a tela, a ajuda F1 e as dicas leem a tecla de verdade (
 | --- | --- | --- | --- |
 | Andando | andar · olhar | WASD · mouse | analógicos |
 | | correr · supervelocidade | Shift · 2 toques, segurando o 2º | L3 · 2 toques |
-| | pular; ocupado: parar a ação | Espaço | A |
+| | pular; ocupado: parar a ação; dois toques: voar, quem voa | Espaço | A |
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
 | | ir até, interagir de longe | clique | Y |
 | | janela da pessoa (Mochila, Metas, Carreira, Vida, Ficha) | Tab | Select |

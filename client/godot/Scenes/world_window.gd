@@ -79,6 +79,8 @@ func show_tab(id: String) -> void:
 		tab_buttons[other].set_pressed_no_signal(other == id) # sem sinal, o grupo não solta a aba de antes
 	foot.text = "%s troca a aba · %s fecha" % ["LB/RB" if PlayPrefs.on_pad else "Q/E", PlayPrefs.label("watch_window")]
 	list.visible = id != "people"
+	anchor_bottom = 1.0 if id == "people" else 0.0 # a lista ocupa a coluna; as outras abas só o que têm
+	offset_bottom = -272.0 if id == "people" else offset_top
 	app.list_panel.visible = id == "people"
 	if id == "people" and app.list_panel.rows.is_empty():
 		app.list_panel.load_page()
