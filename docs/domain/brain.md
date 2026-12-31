@@ -38,6 +38,8 @@ A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e 
 - **Trabalhar fora do turno** cede ao sono e à falta de gente; com fome ou sede fica (é de onde sai o pão).
 - **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
   (`OpenHouseDecision`) lê essa mesma falta.
+- **Quem tem um poder** ainda pesa usá-lo a qualquer hora; se não usa, segue o plano.
+- O bairro com a própria conversa (`ObjectCatalog.Social`) fica com as saídas dele: ali a pessoa não sai antes da solidão.
 - **Em casa, sem ninguém ao alcance, não "conversa"**: fica à toa, e volta à conversa quando alguém chega.
 
 ## Mais neurônios? (medido no #1428)

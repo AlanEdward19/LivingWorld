@@ -390,6 +390,10 @@ public sealed partial class BehaviorDecisionSystem
         return false;
     }
 
+    /// <summary>#151: já está na cidade para onde a casa se muda. #1428: também quem espera ali que outro traga a pequena da casa (aí <see cref="RelocationDestinationOf"/> é nulo).</summary>
+    private static bool AwaitsTheMove(WorldState world, Npc npc) =>
+        npc.Household is { } h && world.FindHousehold(h)?.PendingRelocationCity is { } moving && world.FindCity(moving)?.Location == npc.CurrentLocation;
+
     private static CellCoord? RelocationDestinationOf(WorldState world, Npc npc) =>
         npc.Household is { } householdId
         && world.FindHousehold(householdId) is { PendingRelocationCity: { } cityId } home

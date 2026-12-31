@@ -21,6 +21,9 @@ public sealed partial class BehaviorDecisionSystem
         KeepsDayPlan(world, npc) && !BodyPresses(npc, rules, now)
         && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) is ActionType.Work or ActionType.Sleep;
 
+    /// <summary>Quem tem um poder pesa usá-lo a qualquer hora, mesmo quando a falta de gente espera: só a utilidade conhece essa escolha.</summary>
+    private static bool MayUsePower(WorldState world, Npc npc) => world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is not null;
+
     /// <summary>A utilidade escolheu trabalhar numa hora que não é do turno: com sono, a pessoa se deita; só com falta de gente, vai atrás dela.
     /// Com fome ou sede o trabalho fica (é de onde sai o pão).</summary>
     internal static ActionType WorkOutsideTheShift(WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, LifeStage stage, long now, ref ActionType? routineNow)
@@ -34,8 +37,8 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>A falta de gente aperta agora ou vai apertar antes da próxima hora livre (a noite e o turno vêm no meio): quem segue o plano do dia
-    /// sai atrás de alguém enquanto pode, em vez de esperar a solidão chegar.</summary>
-    internal static bool LacksCompany(WorldState world, Npc npc, long now) => KeepsDayPlan(world, npc)
+    /// sai atrás de alguém enquanto pode, em vez de esperar a solidão chegar. O bairro com a própria conversa (<c>ObjectCatalog.Social</c>, #259) tem as próprias saídas.</summary>
+    internal static bool LacksCompany(WorldState world, Npc npc, long now) => world.ObjectCatalog?.Social is null && KeepsDayPlan(world, npc)
         && 100 - (npc.SocialAt(now) - HoursToNextFreeTime * npc.SocialNeed.DecayRatePerHour) > world.NeedsRules.UrgencyThreshold;
 
     /// <summary>Uma noite e um turno, em horas, com que a pessoa conta ao pensar em companhia. Número do modelo.</summary>

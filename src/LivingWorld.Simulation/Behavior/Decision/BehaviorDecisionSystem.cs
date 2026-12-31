@@ -278,7 +278,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 ActionType candidate;
                 int buySource = 0; // AD-148, só contagem: 1 utilidade, 2 rotina (despensa baixa ou choro)
                 ActionType? routineNow = null; // #353: a rotina com a antecipação da ida, contada uma vez por decisão (a escolha e o _onDuty)
-                bool urgent = HasUrgentNeedForDecision(npc, rules, now) && !CompanyWaits(world, npc, rules, catalog, stage, now, ref routineNow) // #1428
+                bool pressed = HasUrgentNeedForDecision(npc, rules, now), waits = pressed && CompanyWaits(world, npc, rules, catalog, stage, now, ref routineNow); // #1428
+                bool urgent = pressed && (!waits || MayUsePower(world, npc))
                     || LivingWorld.Simulation.Extraordinary.Opportunity.AfterlifeOpportunity.Presses(world, npc, now); // #217: o morto que ela quer de volta tira da rotina
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
@@ -323,6 +324,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
                         && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work)
                         candidate = ActionType.Sleep;
+                    if (waits && candidate != ActionType.UsePower) candidate = routineNow!.Value; // #1428: quem tem um poder pesa usá-lo; se não usa, segue o plano
                     if (candidate == ActionType.Work) candidate = WorkOutsideTheShift(world, npc, rules, catalog, stage, now, ref routineNow); // #1428
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
                     // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
@@ -662,7 +664,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #151: quem conduz a mudança de cidade já chegou, mas a casa só muda na hora cheia: até lá todo destino é o da mudança, onde a pessoa já está. Espera ali à toa; antes quem queria ir
             // trabalhar ou comprar ficava "em viagem" sem perna até o próximo despertar (78 min, semente 11 da Vila)
-            else if (departing && fine && leg is null && RelocationDestinationOf(world, npc) == npc.CurrentLocation)
+            else if (departing && fine && leg is null && AwaitsTheMove(world, npc))
             {
                 departing = false;
                 StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
