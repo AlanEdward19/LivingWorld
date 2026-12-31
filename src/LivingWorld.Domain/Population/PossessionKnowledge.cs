@@ -16,6 +16,12 @@ public sealed record PossessionKnowledge
     public double CraftDeviation { get; init; } = 20;
     public int NameChoices { get; init; } = 3;
 
+    /// <summary>#1462: desvio de tratar mal, por palavra ou gesto, alguém de quem a pessoa gosta. Quinze, como fugir da rotina: escolha do modelo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? HarshDeviation { get; init; }
+
+    [JsonIgnore] public double HarshAmount => HarshDeviation ?? 15;
+
     /// <summary>#1462: as contas do acesso; ausente, as do modelo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MindAccessRules? Access { get; init; }
@@ -62,6 +68,37 @@ public sealed record PossessionKnowledge
         ["unreached"] = "Você ainda não alcança esta lembrança",
         ["how"] = "Precisa de {level}: fique mais tempo no corpo ou vasculhe a memória de {actor}",
         ["how.open"] = "Os segredos só vêm se {actor} ceder de vez",
+        ["explain"] = "Quem convive com {actor} pode estranhar se você fugir do jeito de sempre",
+        ["odd"] = "Não é do jeito de {actor}",
+        ["odd.strike"] = "quem convive vai estranhar um golpe",
+        ["odd.harsh"] = "há carinho entre {actor} e {target}",
+        ["odd.ask"] = "{actor} já sabe este nome",
+        ["why.routine"] = "a esta hora {actor} costuma fazer outra coisa",
+        ["why.strike"] = "{actor} não sai batendo nos outros",
+        ["why.order"] = "{actor} nunca faria uma coisa dessas",
+        ["why.name"] = "errou um nome que {actor} sabe",
+        ["why.ask"] = "perguntou um nome que {actor} já sabe",
+        ["why.harsh"] = "tratou mal alguém de quem {actor} gosta",
+        ["why.told"] = "ouviu em casa que {actor} anda diferente",
+        ["say.routine"] = "{actor}? A esta hora, aqui?",
+        ["say.strike"] = "O que deu em você, {actor}?",
+        ["say.order"] = "Você nunca faria isso, {actor}.",
+        ["say.name"] = "Errou meu nome. Está tudo bem, {actor}?",
+        ["say.ask"] = "Você sabe o meu nome, {actor}.",
+        ["say.harsh"] = "Por que falou assim, {actor}?",
+        ["say.told"] = "Dizem que você anda diferente, {actor}.",
+        ["suspicion.none"] = "Ninguém desconfia",
+        ["suspicion.wary"] = "Desconfiado",
+        ["suspicion.almost"] = "Quase certo",
+        ["suspicion.sure"] = "Certo da possessão",
+        ["after.none"] = "Se estranharem muito, vão comentar em casa",
+        ["after.wary"] = "{target} já comenta em casa; mais um pouco e começa a crer em possessão",
+        ["after.almost"] = "Se tiver certeza, {target} pode ajudar {actor} a resistir, vigiar você ou atacar",
+        ["after.sure"] = "{target} já reage: ajuda {actor} a resistir, vigia ou ataca",
+        ["usual.work"] = "A esta hora {actor} costuma trabalhar",
+        ["usual.sleep"] = "A esta hora {actor} costuma dormir",
+        ["usual.eat"] = "A esta hora {actor} costuma comer",
+        ["usual.socialize"] = "A esta hora {actor} costuma ver gente",
         ["how.swap"] = "{actor} não está aqui para lembrar: o corpo só guarda os hábitos",
     };
 
@@ -75,7 +112,7 @@ public sealed record PossessionKnowledge
     public Result<Unit> Validate()
     {
         const string at = "Players.Possession.Knowledge.";
-        foreach (var (name, value) in new[] { (nameof(NameDeviation), NameDeviation), (nameof(HomeDeviation), HomeDeviation), (nameof(CraftDeviation), CraftDeviation) })
+        foreach (var (name, value) in new[] { (nameof(NameDeviation), NameDeviation), (nameof(HomeDeviation), HomeDeviation), (nameof(CraftDeviation), CraftDeviation), (nameof(HarshDeviation), HarshAmount) })
             if (!(value is >= 0 and <= 1000)) return Result<Unit>.Fail($"{at}{name}: deve estar entre 0 e 1000");
         if (NameChoices is < 2 or > 6) return Result<Unit>.Fail($"{at}{nameof(NameChoices)}: deve estar entre 2 e 6");
         if (Greetings?.Any(string.IsNullOrWhiteSpace) == true) return Result<Unit>.Fail($"{at}{nameof(Greetings)}: palavra vazia");

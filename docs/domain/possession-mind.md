@@ -45,6 +45,16 @@ marcado (`[admin: …]`), e desliga na janela da pessoa.
 Vêm do dado: `Social.dialogue` do mundo ou `scenarios/catalog/dialogue.json`. Uma saudação, até `front` (5) falas na frente e o resto em
 "Mais". `regard` é o apreço que a fala muda em quem ouve, uma vez por hora do par; a provocação sempre pesa.
 
+## A suspeita à vista
+Só de morador possuído, nunca do personagem próprio. As contas são as de `PossessionWitness`; `PossessionManner` as mostra:
+- **Antes de escolher**: `odd` na fala e na interação social, `oddStrike` na pessoa ("Não é do jeito de Ana: há carinho entre Ana e Rui").
+- **Quando alguém estranha**: um aviso com quem e por quê, e a fala de quem estranhou sobre a cabeça. A causa fica em `Suspicion.Why`.
+- **Na ficha**: `suspicion` das metas: ninguém, desconfiado (`RumorAt`: já comenta em casa), quase certo (a meio caminho de `ConcludeAt`),
+  certo; o que acontece no próximo e o que a pessoa costuma fazer agora. Quem não crê em possessão não passa de desconfiado.
+
+Tratar mal quem a pessoa ama desvia `HarshDeviation` (15). Usar um poder só levanta suspeita se fere alguém: o motor não guarda desde
+quando a pessoa tem cada poder.
+
 ## Mundo antigo
 `HomeDeviation`, `CraftDeviation`, `NameChoices` e as frases da adivinhação seguem lidos, sem efeito. Mundo sem o bloco tem os níveis.
 Testes: `PossessorLore209Tests`, `DialogueOffers455Tests`, `test_conversation.gd`.

@@ -3,6 +3,7 @@ extends PanelContainer
 ## pessoa que existem agora (trocar de corpo, cuidar de si, entrar na mente, poderes, viajar no tempo) e a fila, cada item com o seu ✕.
 ## Só desenha: o conteúdo é o que o motor disse a `player_hud.gd` e `player_frame.gd`, e cada botão é um pedido a ele.
 
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const LifeMenu := preload("res://Scenes/life_menu.gd")
@@ -24,6 +25,7 @@ var scroll: ScrollContainer
 var life_box: VBoxContainer
 var card_box: VBoxContainer
 var foot: Label
+var doubt: Label ## #1462: quem suspeita, por quê e o que vem depois
 var access: Label ## #1462: até onde quem possui alcança a mente da pessoa
 var _title: Label
 var _box: VBoxContainer
@@ -49,6 +51,8 @@ func _init(p_frame) -> void:
 	_title = _line(_box, "", 20, Color("ffe9a6"))
 	access = _line(_box, "", 14, Color("c9b6f2"))
 	access.visible = false
+	doubt = _line(_box, "", 14, SuspicionView.AMBER)
+	doubt.visible = false
 	actions = _flow()
 	queue_row = _flow()
 	var row := HBoxContainer.new()
@@ -204,6 +208,8 @@ func refresh_top() -> void:
 	_title.text = frame.name_label.text
 	access.text = access_text(hud.mind_access) if hud != null else ""
 	access.visible = access.text != ""
+	doubt.text = SuspicionView.sheet_text(hud.suspicion.view) if hud != null else ""
+	doubt.visible = doubt.text != ""
 	foot.text = "%s   troca a aba      %s   fecha" % ["LB / RB" if PlayPrefs.on_pad else "Q / E", PlayPrefs.label("person_menu")]
 	_clear(actions)
 	for entry: Dictionary in actions_of.call():

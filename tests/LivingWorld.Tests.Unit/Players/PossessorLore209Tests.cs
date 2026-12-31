@@ -157,6 +157,62 @@ public class PossessorLore209Tests
         Assert.Contains(Kin(world, body), k => !PossessorLore.NameUnknown(world, body, k)); // e depois o nome de quem lhe é mais próximo
     }
 
+    /// <summary>A suspeita à vista: o aviso vem antes de escolher, quem estranhou aparece com o porquê, e o nível sobe com o que acontece no próximo.</summary>
+    [Fact]
+    public void What_is_not_her_way_is_said_before_choosing_and_who_noticed_is_shown_with_the_reason()
+    {
+        var (arm, service, body) = Possessed(3, With(Reaching(100)));
+        var world = arm.World;
+        var other = Kin(world, body)[0];
+        Near(other, body, world.CurrentDate.TotalHours);
+        var before = PossessionManner.ViewOf(world, body)!;
+        Assert.Equal("none", before.Level);
+        Assert.Empty(before.Who);
+
+        var choices = DialogueOffers.For(world, body, other);
+        var tease = choices.Single(c => c.Id == "tease");
+        Assert.StartsWith($"Não é do jeito de {body.GivenName}: ", tease.Odd);
+        Assert.Null(choices.Single(c => c.Id == "greet").Odd);
+        var said = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, "tease");
+        Assert.True(said.IsSuccess, said.Error);
+
+        var after = PossessionManner.ViewOf(world, body)!;
+        var noticed = after.Who.Single(w => w.Id == other.Id.Value);
+        Assert.Contains("tratou mal", noticed.Why);
+        Assert.Contains(body.GivenName, noticed.Say);
+        Assert.Equal("noticed", noticed.Level);
+        Assert.Equal("none", after.Level);
+
+        var rules = world.Players.Possession;
+        world.PossessionBook().Of(other.Id.Value, body.Id.Value).Value = rules.RumorAt;
+        Assert.Equal("wary", PossessionManner.ViewOf(world, body)!.Level);
+        Assert.Contains(other.Name, PossessionManner.ViewOf(world, body)!.Next);
+        double belief = PossessionWitness.Belief(world, other);
+        if (belief > 0)
+        {
+            world.PossessionBook().Of(other.Id.Value, body.Id.Value).Value = rules.ConcludeAt / belief - 1;
+            Assert.Equal("almost", PossessionManner.ViewOf(world, body)!.Level);
+        }
+        world.PossessionBook().Of(other.Id.Value, body.Id.Value).Concluded = true;
+        Assert.Equal("sure", PossessionManner.ViewOf(world, body)!.Level);
+    }
+
+    /// <summary>Do personagem próprio ninguém suspeita, nem há o que avisar.</summary>
+    [Fact]
+    public void Nobody_suspects_the_own_character()
+    {
+        var arm = Village(6, Lore);
+        var own = Pick(arm.World);
+        own.MarkPlayerCharacter("alan");
+        Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, own.Id, "alan").IsSuccess);
+        var other = Kin(arm.World, own)[0];
+        Near(other, own, arm.World.CurrentDate.TotalHours);
+        Assert.Null(PossessionManner.ViewOf(arm.World, own));
+        Assert.All(DialogueOffers.For(arm.World, own, other), c => Assert.Null(c.Odd));
+        new PlayerService(arm.Sink).Interact(arm.World, "alan", DialogueOffers.Kind, other.Id.Value, "tease");
+        Assert.Equal(0, Strangeness(arm.World, own));
+    }
+
     [Fact]
     public void The_own_character_knows_what_it_knows_and_sees_a_stranger_as_he_looks()
     {

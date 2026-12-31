@@ -160,7 +160,7 @@ public static class PossessorLore
         bool right = named.Name == other.Name;
         string note = Format(rules.Text(right ? "nameRight" : "nameWrong"), body, other, named.Name);
         Learn(world, body).Names.AddSorted(other.Id.Value);
-        if (!right) PossessionWitness.OnGap(world, ctx, body, rules.NameDeviation, other);
+        if (!right) PossessionWitness.OnGap(world, ctx, body, rules.NameDeviation, other, PossessionManner.WrongName);
         return (right, note);
     }
 
@@ -168,7 +168,7 @@ public static class PossessorLore
     internal static string AskName(WorldState world, TickContext ctx, Npc body, Npc other, string note)
     {
         Learn(world, body).Names.AddSorted(other.Id.Value);
-        PossessionWitness.OnGap(world, ctx, body, Texts(world).AccessRules.AskDeviation, other);
+        PossessionWitness.OnGap(world, ctx, body, Texts(world).AccessRules.AskDeviation, other, PossessionManner.AskedName);
         return note;
     }
 

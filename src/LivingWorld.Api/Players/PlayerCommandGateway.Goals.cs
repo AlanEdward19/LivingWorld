@@ -68,6 +68,7 @@ public sealed partial class PlayerCommandGateway
             var result = new Dictionary<string, object?>();
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
             if (PossessorLore.ViewOf(world, npc) is { } access) result["mindAccess"] = access; // #1462: até onde quem possui alcança a mente da pessoa
+            if (PossessionManner.ViewOf(world, npc) is { } suspicion) result["suspicion"] = suspicion; // #1462: quem estranhou, por quê e o que vem depois
             result["strangers"] = PossessorLore.StrangersAround(world, npc).Select(p => new { id = p.Id, label = p.Label }).ToList(); // #1462: quem o corpo vê e de quem não tem o nome
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir

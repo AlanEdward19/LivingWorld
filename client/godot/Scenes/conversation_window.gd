@@ -8,6 +8,7 @@ extends PanelContainer
 signal closed()
 signal warning(text: String)
 
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
@@ -268,6 +269,9 @@ func _show_choices() -> void:
 		var button := Button.new()
 		var reason := String(choice.get("reason", "")) if choice.get("reason") != null else ""
 		button.text = "%d  %s" % [i + 1, String(choice.get("text", ""))] + ("  (%s)" % reason if not ok and reason != "" else "")
+		if choice.get("odd") != null: # #1462: foge do jeito da pessoa possuída: dito antes de escolher
+			button.text = SuspicionView.marked(button.text, choice.odd)
+			button.add_theme_color_override("font_color", SuspicionView.AMBER)
 		button.tooltip_text = reason
 		button.modulate = Color.WHITE if ok else DIM # a que não vale agora fica esmaecida, com o motivo do motor
 		button.focus_mode = Control.FOCUS_NONE

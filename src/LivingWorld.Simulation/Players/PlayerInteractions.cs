@@ -51,6 +51,10 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Unreached { get; init; }
 
+    /// <summary>#1462 (pessoa): golpear não é do jeito da pessoa possuída, e por quê.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OddStrike { get; init; }
+
     /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LifeOfferView? Proposal { get; init; }
@@ -157,7 +161,8 @@ public static partial class PlayerInteractions
             {
                 Unnamed = unnamed ? true : null,
                 Unreached = unnamed ? PossessorLore.UnreachedText(world, npc, other) : null,
-                Social = unnamed ? PossessorLore.Mask(world, npc, other, SocialInteractions.OptionsFor(world, npc, other)) : SocialInteractions.OptionsFor(world, npc, other),
+                Social = PossessionManner.Mark(world, npc, other, unnamed ? PossessorLore.Mask(world, npc, other, SocialInteractions.OptionsFor(world, npc, other)) : SocialInteractions.OptionsFor(world, npc, other)),
+                OddStrike = verbs.Contains("strike") ? PossessionManner.Odd(world, npc, other, PossessionManner.Strike) : null,
                 Relation = SocialInteractions.RelationOf(world, npc, other) is { } tie && unnamed ? tie with { Last = PossessorLore.Mask(world, npc, other, tie.Last) } : SocialInteractions.RelationOf(world, npc, other),
             });
         }
@@ -293,6 +298,8 @@ public static partial class PlayerInteractions
         var started = SocialInteractions.Start(world, ctx, npc, other, interaction);
         if (!started.IsSuccess) return Fail(started.Error!);
         var begun = started.Value!;
+        if (SocialInteractions.CatalogOf(world)?.Find(interaction) is { } def && PossessionManner.Hurts(def))
+            PossessionWitness.OnHarsh(world, ctx, npc, other); // #1462
         return Result<InteractionResult>.Ok(new InteractionResult("person", id, "social:" + interaction, 0, 0, begun.Accepted ? "done" : "refused", PossessorLore.Mask(world, npc, other, begun.Note)));
     }
 

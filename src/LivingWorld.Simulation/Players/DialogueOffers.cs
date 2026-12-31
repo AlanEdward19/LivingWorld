@@ -14,7 +14,8 @@ namespace LivingWorld.Simulation.Players;
 /// conversa). <c>Effect</c>: o que o motor faz ao escolhê-la (<c>social</c>, <c>apply</c>, <c>repay</c>, <c>collect</c>; nulo: nada além da fala). <c>Available</c>/<c>Reason</c>: se vale agora
 /// e, se não, o motivo do motor. <c>End</c>: a despedida (encerra a conversa depois de dita). #1462: <c>More</c>: não cabe entre as da frente, fica em "mais".</summary>
 public sealed record DialogueChoice(string Id, string Text, string? Interaction, bool Available, string? Reason, string? Effect, bool End,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool More = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool More = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Odd = null); // #1462: não é do jeito da pessoa possuída, e por quê
 
 /// <summary>#455 (AD-342): as falas da conversa do jogador vêm do motor, derivadas do estado (a relação, as metas do jogador, o que a outra pessoa sabe e a hora), com o texto
 /// do catálogo (<c>Social.dialogue</c>). Só lê, sem sorteio, e só sob pedido (nunca por tick): a mesma situação dá a mesma lista. Escolher uma fala (<see cref="Choose"/>) faz a
@@ -98,7 +99,9 @@ public static class DialogueOffers
                 return Done(otherId, choiceId, 0, "done", PossessorLore.AskName(world, ctx, actor, other, Say(rules, "remembered", "{target} achou graça e disse o nome", actor, other, 0)));
             case Talk:
                 bool first = !PossessorLore.Acquainted(world, actor, other);
-                Regard(world, actor, other, rules.Lines.First(l => l.Id == choiceId).Regard);
+                double regard = rules.Lines.First(l => l.Id == choiceId).Regard;
+                Regard(world, actor, other, regard);
+                if (regard < 0) PossessionWitness.OnHarsh(world, ctx, actor, other);
                 return Done(otherId, choiceId, 0, first ? "done" : "said", first ? Say(rules, "introduced", "{target} se apresentou", actor, other, 0) : null);
             default:
                 return Done(otherId, choiceId, 0, "said", null);
@@ -180,7 +183,10 @@ public static class DialogueOffers
         else if (line.Topic == DialogueTopics.Forgot) effect = AskName;
         else if (line.Regard != 0) effect = Talk;
 
-        return new DialogueChoice(line.Id, text, line.Interaction, reason is null, reason, effect, line.End);
+        bool harsh = line.Regard < 0 || line.Interaction is { } act && s.Catalog?.Find(act) is { } deed && PossessionManner.Hurts(deed);
+        string? odd = effect == AskName ? PossessionManner.Odd(s.World, s.Actor, s.Other, PossessionManner.AskedName)
+            : harsh ? PossessionManner.Odd(s.World, s.Actor, s.Other, PossessionManner.Harsh) : null;
+        return new DialogueChoice(line.Id, text, line.Interaction, reason is null, reason, effect, line.End, Odd: odd);
     }
 
     /// <summary>A partir de quanto uma emoção (0 a 1) ou a fraqueza (saúde) da outra pessoa se vê de fora: as mesmas linhas da mente possuída (<see cref="PossessionMind"/>).</summary>
