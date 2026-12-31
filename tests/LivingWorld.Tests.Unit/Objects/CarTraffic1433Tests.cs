@@ -151,6 +151,57 @@ public class CarTraffic1433Tests
         Assert.True(waited, $"{id}: não freou");
     }
 
+    private sealed class Told : IWorldEventSink
+    {
+        public List<WorldEvent> Events { get; } = [];
+        public void Record(WorldEvent evt) => Events.Add(evt);
+        public string[] Crash => Events.Single(e => e.Kind == WorldEventKind.VehicleCrashed).Payload.Split('|');
+    }
+
+    /// <summary>A batida marca os dois lados: os dois carros se amassam e quem dirigia cada um se fere.</summary>
+    [Fact]
+    public void Two_cars_that_meet_are_both_dented_and_both_drivers_hurt()
+    {
+        var world = World("campina-do-poente");
+        var trips = Rush(world, 0);
+        var ((one, first), (two, second)) = (trips[0], trips[1]);
+        var (driver, hit) = (world.FindNpc(new(first.Driver))!, world.FindNpc(new(second.Driver))!);
+        var (mine, theirs) = (driver.Health, hit.Health);
+        var told = new Told();
+        CarCrash.Into(world, new TickContext(world, world.Rng, world.Scheduler, told), one, driver, two, first.Route[0], first.Route[1], 14);
+        Assert.Equal("vehicle", told.Crash[4]);
+        Assert.True(one.Vehicle!.DamagePm > 0 && two.Vehicle!.DamagePm > 0, "os dois amassados");
+        Assert.True(driver.Health < mine && hit.Health < theirs, $"quem bateu {mine}→{driver.Health}, o outro {theirs}→{hit.Health}");
+    }
+
+    /// <summary>A árvore perde madeira e a cerca vira dano, e conta, da casa dona do quintal; o carro também se amassa.</summary>
+    [Theory]
+    [InlineData("tree")]
+    [InlineData("fence")]
+    public void What_stands_beside_the_road_is_damaged_too(string what)
+    {
+        var world = World("campina-do-poente");
+        var (home, driver) = Cars(world)[0];
+        CellCoord? at = null;
+        for (int i = 0; at is null && i < world.Map.Width * world.Map.Height; i++)
+        {
+            var cell = new CellCoord(i % world.Map.Width, i / world.Map.Width);
+            if (DailyCar.InCity(world, home.City).Any(c => Math.Max(Math.Abs(c.Cell.X - cell.X), Math.Abs(c.Cell.Y - cell.Y)) <= 3)) continue;
+            if (what == "tree" ? PlayerNature.TreeAt(world, cell) is not null : LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardOwnerAt(world, cell) is { } id && id != home.Id.Value) at = cell;
+        }
+
+        Assert.NotNull(at);
+        long wood = PlayerNature.Left(world, at.Value, Now(world));
+        var owner = what == "fence" ? world.FindBuilding(new(LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardOwnerAt(world, at.Value)!.Value)) : null;
+        int before = owner?.DamagePm ?? 0;
+        var told = new Told();
+        CarCrash.Hit(world, new TickContext(world, world.Rng, world.Scheduler, told), home, driver, new CellCoord(at.Value.X - 1, at.Value.Y), at.Value, 14, byPlayer: false);
+        Assert.Equal(what, told.Crash[4]);
+        Assert.True(home.Vehicle!.DamagePm > 0, "o carro amassa");
+        if (owner is null) Assert.True(PlayerNature.Left(world, at.Value, Now(world)) < wood, "a árvore perde madeira");
+        else Assert.True(owner.DamagePm > before, "a casa da cerca fica com o dano");
+    }
+
     [Fact]
     public void The_waits_stop_the_car_at_the_point_and_nowhere_else()
     {

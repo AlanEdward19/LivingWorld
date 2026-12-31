@@ -6,6 +6,7 @@ using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
@@ -26,6 +27,8 @@ internal static class CarCrash
 
     /// <summary>A que distância da rota (células) uma coisa ainda é atingida por quem sai da pista.</summary>
     private const int SwerveCells = 2;
+
+    private const double FenceShare = 4; // a cerca quebra quatro vezes mais fácil que a parede, e pesa isso a menos na casa
 
     private const string Death = "batida";
 
@@ -162,7 +165,7 @@ internal static class CarCrash
 
     // ---------------- o choque ----------------
 
-    private static void Hit(WorldState world, TickContext ctx, Building home, Npc driver, CellCoord from, CellCoord at, double mps, bool byPlayer, Building? into = null)
+    internal static void Hit(WorldState world, TickContext ctx, Building home, Npc driver, CellCoord from, CellCoord at, double mps, bool byPlayer, Building? into = null)
     {
         if (RulesOf(world) is not { } rules || HomeFreight.HaulOf(world) is not { } haul || Vehicles.Of(haul, home) is not { } model) return;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -170,7 +173,8 @@ internal static class CarCrash
         double joules = 0.5 * mass * mps * mps * share;
         string cause = Odds(world, rules, driver, haul.Daily?.MinAgeYears ?? 18, now).Cause, what = "none", outcome = "nada";
         long target = -1, due = 0;
-        Npc? wronged = null;
+        Npc? wronged = null, struck = null; // struck: quem dirigia o outro carro
+        double theirMps = 0; // o tranco que o outro carro leva
         if (into is null && Walker(world, driver, at) is { } walker)
         {
             (what, target, wronged) = ("person", walker.Id.Value, walker);
@@ -184,6 +188,8 @@ internal static class CarCrash
             var theirs = Vehicles.Of(haul, other)!;
             int pm = Dent(world, haul, rules, other, joules, now);
             due = CostOf(rules, theirs, pm);
+            struck = HomeFreight.DriverOf(world, other) ?? (other.Edit?.Trip is { Lost: false } ride && DailyCar.Spot(ride, now) is not null ? world.FindNpc(new NpcId(ride.Driver)) : null);
+            theirMps = mps * mass / (mass + (theirs.MassKg ?? 1200));
             if (Stuck(world, other) is not null) // o outro também não segue
             {
                 if (HomeFreight.DriverOf(world, other) is { ControllerId: not null } held) HomeFreight.StopAt(world, ctx, held, other, PlayerGround.PoseOf(world, held));
@@ -196,13 +202,14 @@ internal static class CarCrash
         {
             what = "tree";
             target = tree.Cell.X * 100_000L + tree.Cell.Y;
+            PlayerNature.Take(world, tree.Cell, now, (long)(joules / rules.TreeJ)); // lascada ou, com força bastante, derrubada: volta a crescer como a cortada
         }
-        else if (Wall(world, at) is { } wall)
+        else if (Wall(world, at) is var (wall, fence))
         {
-            (what, target) = ("building", wall.Id.Value);
+            (what, target) = (fence ? "fence" : "building", wall.Id.Value);
             int before = wall.DamagePm;
             bool flees = Flees(driver);
-            StructureDamage.Strike(world, ctx, flees ? driver : null, wall, joules / rules.WallJ); // quem foge responde se foi visto
+            StructureDamage.Strike(world, ctx, flees ? driver : null, wall, joules / rules.WallJ / (fence ? FenceShare : 1)); // quem foge responde se foi visto
             due = wall.DamagePm > before ? RepairWorks.CostOf(world, wall.DamagePm - before) : 0;
             wronged = world.FindNpc(new NpcId(RepairWorks.OwnerOf(world, wall).Owner));
         }
@@ -215,6 +222,8 @@ internal static class CarCrash
         ctx.LogEvent(WorldEventKind.VehicleCrashed, string.Create(CultureInfo.InvariantCulture, $"{driver.Id.Value}|{wronged?.Id.Value ?? -1}|{at.X}|{at.Y}|{what}|{target}|{cause}|{damage}|{harm}|{outcome}"), BodyTaskSystem.SystemName);
         Noise.Outside(world, ctx, home, at, driver.Id.Value, Noise.EventCar, now);
         if (harm > 0) Hurt(world, ctx, driver, harm);
+        int theirHarm = (int)Math.Round(Math.Max(0, theirMps - rules.SafeMps) * rules.HarmPerMps * share);
+        if (struck is { IsAlive: true } hurt && theirHarm > 0) Hurt(world, ctx, hurt, theirHarm);
         if (!driver.IsAlive || Fainting.Down(driver) || Stuck(world, home) is not null) // ali ele fica
         {
             if (byPlayer) HomeFreight.StopAt(world, ctx, driver, home, at);
@@ -285,10 +294,19 @@ internal static class CarCrash
     }
 
     private static PlayerNature.Tree? Tree(WorldState world, CellCoord at) =>
-        Around(at).Select(c => PlayerNature.TreeAt(world, c)).FirstOrDefault(t => t is not null);
+        Around(at).Select(c => PlayerNature.TreeAt(world, c)).FirstOrDefault(t => t is not null && PlayerNature.Left(world, t.Cell, world.CurrentDate.TotalMilliseconds) > 0);
 
-    private static Building? Wall(WorldState world, CellCoord at) =>
-        Around(at).Select(c => PlayerGround.At(world, c)?.Building).FirstOrDefault(b => b is { Position: not null, DamagePm: < 1000 });
+    /// <summary>A parede, ou a cerca do quintal, mais perto: a cerca é da casa, e o dano e o conserto vão na conta dela.</summary>
+    private static (Building Of, bool Fence)? Wall(WorldState world, CellCoord at)
+    {
+        foreach (var cell in Around(at))
+        {
+            if (PlayerGround.At(world, cell)?.Building is { Position: not null, DamagePm: < 1000 } wall) return (wall, false);
+            if (StreetRoutes.YardOwnerAt(world, cell) is { } id && world.FindBuilding(new BuildingId(id)) is { DamagePm: < 1000 } home) return (home, true);
+        }
+
+        return null;
+    }
 
     /// <summary>As células em volta, da mais perto para a mais longe, sempre na mesma ordem.</summary>
     private static IEnumerable<CellCoord> Around(CellCoord at)

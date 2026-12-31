@@ -17,7 +17,10 @@ ali, o veículo sai da pista sozinho.
 
 - **Veículo**: a energia (massa e velocidade) contra a soma do `strengthJ` das peças dele. Amassado, anda mais devagar
   (`slowShare`); com `brokenPm` milésimos ou mais, para onde bateu.
-- **Prédio**: um ponto de dano a cada `wallJ`, na conta de dano que já existe, com o conserto de sempre.
+- **Prédio**: um ponto de dano a cada `wallJ`, na conta de dano que já existe, com o conserto de sempre. O poste da porta
+  e a **cerca** do quintal são da casa: a cerca pesa um quarto disso nela.
+- **Árvore**: perde uma unidade de madeira a cada `treeJ`; sem nenhuma, vira toco. Volta a crescer como a cortada.
+- **Quem dirigia o outro veículo** também se fere, pelo tranco que o dele leva.
 - **Gente**: a regra do impacto (`Impacts.Rammed`): cai, se fere e pode morrer.
 - **Quem dirige**: perde `harmPerMps` de saúde por m/s acima de `safeMps`, mais em veículo aberto (`openFactor`), e não
   quer dirigir por `shyDays`.
@@ -33,5 +36,5 @@ ali, o veículo sai da pista sozinho.
 
 ## O que ainda não faz
 
-Bicho, cerca e objeto na rua não são atingidos; a árvore não perde madeira; bebida não existe no motor; o poder que
+Bicho e objeto solto na rua não são atingidos; bebida não existe no motor; o poder que
 arremessa um veículo não passa por aqui; quem bate segue a ida a pé na mesma hora marcada.
