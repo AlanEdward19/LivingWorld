@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Cities.CarBays1418Tests;
 
 namespace LivingWorld.Tests.Unit.Objects;
