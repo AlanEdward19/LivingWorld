@@ -124,6 +124,10 @@ internal sealed class CarGround
         return hit;
     }
 
+    /// <summary>Um carro parado em <paramref name="a"/> e outro em <paramref name="b"/> se encostam?</summary>
+    public bool Meet((CellCoord At, (int X, int Y) Axis) a, (CellCoord At, (int X, int Y) Axis) b) =>
+        Cross(a.At.X, a.At.Y, a.Axis.X, a.Axis.Y, Car.Half + Gap, Car.Side + Gap, b.At.X, b.At.Y, b.Axis.X, b.Axis.Y, Car.Half, Car.Side);
+
     private int Solid(CellCoord cell)
     {
         ref byte known = ref _solid[cell.Y * _width + cell.X];

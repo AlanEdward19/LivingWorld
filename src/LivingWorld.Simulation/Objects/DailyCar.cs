@@ -355,7 +355,7 @@ public static class DailyCar
         bool bays = CarBays.Of(world) is not null;
         if (to is not null && (to.Building is not null || !bays))
         {
-            var goal = to.Building is null ? to.Location : BayAt(world, home, to);
+            if ((to.Building is null ? to.Location : BayAt(world, home, to)) is not { } goal) return null; // sem vaga livre lá: vai a pé
             int far = Far(goal, park);
             if (far is > 0 and <= RouteCells && Road(world, npc, park, goal, parked) is { } path && (to.Building is not null || path.Cells.Count <= 2 * far + 1)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
                 return to.Building is null ? (new Way(InSight(path.Cells), null), true) : (path, false);
@@ -434,24 +434,28 @@ public static class DailyCar
         return null;
     }
 
-    /// <summary>#1418: onde quem vai a <paramref name="to"/> para: a vaga dele ou, com outro carro nela (ou a caminho), a livre mais perto da porta entre as dos prédios sem carro. A mesma vaga de antes se nenhuma serve.</summary>
-    private static CellCoord BayAt(WorldState world, Building home, Workplace to)
+    /// <summary>#1418: onde quem vai a <paramref name="to"/> para: a vaga dele ou, se o carro ali encostaria em outro (parado, a caminho, ou que volta para a vaga dele), a mais perto da porta em que não encosta em nenhum.
+    /// Nula se não há: vai a pé.</summary>
+    internal static CellCoord? BayAt(WorldState world, Building home, Workplace to)
     {
         var (door, own) = HomeFreight.ShopFront(world, to);
         if (CarBays.Of(world) is not { } lot) return own;
-        var taken = new HashSet<CellCoord>();
+        var taken = new List<(CellCoord At, (int X, int Y) Axis)>();
         foreach (var car in InCity(world, home.City))
         {
             if (car.Home == home.Id.Value) continue;
-            taken.Add(car.Trip?.Route[0] ?? car.Cell);
-            if (car.Trip is { Off: false } trip) taken.Add(trip.Route[^1]);
+            if (car.Trip is null || !car.Trip.Off) taken.Add((car.Cell, Along(car.HeadX)));
+            if (car.Trip is { } trip) taken.Add((trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? Along(HomeFreight.HeadingAt(world, other).X) : (1, 0)));
         }
-        if (!taken.Contains(own)) return own;
+        if (Free(own, AxisOf(lot, own) ?? (1, 0))) return own;
         CellCoord? best = null;
         int least = NextBayCells + 1;
         foreach (var (id, bay) in lot.Of.OrderBy(b => b.Key))
-            if (id != home.Id.Value && !taken.Contains(bay.At) && Math.Max(Math.Abs(bay.At.X - door.X), Math.Abs(bay.At.Y - door.Y)) is var far && far < least) (best, least) = (bay.At, far);
-        return best ?? own;
+            if (id != home.Id.Value && Math.Max(Math.Abs(bay.At.X - door.X), Math.Abs(bay.At.Y - door.Y)) is var far && far < least && Free(bay.At, bay.Axis)) (best, least) = (bay.At, far);
+        return best;
+
+        bool Free(CellCoord at, (int X, int Y) axis) => !taken.Exists(t => lot.Ground.Meet((at, axis), t));
+        static (int X, int Y) Along(int headX) => headX != 0 ? (1, 0) : (0, 1);
     }
 
     private const int NextBayCells = 24; // até onde se anda da vaga de outro prédio à porta

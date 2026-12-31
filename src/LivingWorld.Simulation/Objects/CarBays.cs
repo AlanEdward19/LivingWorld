@@ -165,7 +165,7 @@ internal static class CarBays
                     {
                         var across = new CellCoord(cell.X + bay.Axis.X * k + side.X * j, cell.Y + bay.Axis.Y * k + side.Y * j);
                         bool close = Math.Abs(k) <= (Math.Abs(j) == 2 ? 0 : CornerCells); // com uma célula livre no meio, em diagonal se passa a pé
-                        if (close && j == 0) near.Add(across);
+                        if (close && Math.Abs(j) <= 1) near.Add(across); // na rua ou na beira de terra: um na grama e outro no calçamento, na diagonal, ficavam de para-choque colado
                         else if (net.Contains(across)) (close ? near : facing).Add(across); // o carro da frente, ou em diagonal, fecharia a rua
                     }
         }
