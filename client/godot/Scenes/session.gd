@@ -251,6 +251,15 @@ func _subscribe_interior(building_id: int) -> void:
 	await app.interior_stream.subscribe("Interior", str(building_id))
 
 
+## #1467: assina a casa antes de abri-la, para quem segue alguém até a porta.
+func warm(building_id: int) -> void:
+	await _subscribe_interior(building_id)
+
+
+func warm_building() -> int:
+	return _warm_building
+
+
 ## Larga a assinatura da casa (o corpo se afastou, trocou de escopo ou o foco acabou sem corpo para perto dela).
 func drop_interior() -> void:
 	_warm_building = -1
