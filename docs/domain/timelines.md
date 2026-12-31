@@ -32,12 +32,11 @@ linha A  ──●───────●───────●────�
 ## Nada garantido
 
 O salto não é um botão. É uma rolagem, e a **inércia histórica** do destino é a
-dificuldade. Todos os números já são calculados pelo modelo de história degradável:
+dificuldade (`Multiverse.Travel`, #1070; o grau causal ainda não entra, porque o fato não guarda a causa):
 
 ```
-resistência(alvo) = f(significância, nº de testemunhas,
-                      densidade de registro escrito,
-                      grau causal no grafo de eventos posteriores)
+dificuldade = BaseDifficulty + PerDecade × décadas + FactWeight × √( Σ significância × (1 + escrito + viu) )
+escrito = WrittenBonus se há livro; viu = WitnessBonus × √(testemunhas vivas que não são do próprio fato)
 ```
 
 Matar um camponês anônimo do ano 12 é barato. Impedir a fundação de Valen — 400 anos de

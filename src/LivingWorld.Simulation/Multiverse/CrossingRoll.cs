@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Multiverse;
 using System.Globalization;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -34,11 +35,29 @@ public static class CrossingRoll
         var written = world.Books.Where(b => !b.Lost).Select(b => b.CarriesReportId).ToHashSet();
         var recorded = world.Reports.Where(r => written.Contains(r.Id)).Select(r => r.OriginFactId).ToHashSet();
         long fromTick = WorldMillis.ToHourFloor(to);
-        double weight = 0;
+        double weight = 0, seen = rules.WitnessBonus ?? TravelRules.DefaultWitnessBonus;
+        var witnesses = seen > 0 && rules.FactWeight > 0 ? WitnessesSince(world, fromTick) : null;
         foreach (var fact in world.Facts)
-            if (fact.Tick > fromTick && world.HistoryIndex.Reads(fact.Id)) weight += fact.Significance * (recorded.Contains(fact.Id) ? 1 + rules.WrittenBonus : 1);
+            if (fact.Tick > fromTick && world.HistoryIndex.Reads(fact.Id))
+                weight += fact.Significance * (1 + (recorded.Contains(fact.Id) ? rules.WrittenBonus : 0) + (witnesses?.TryGetValue(fact.Id.Value, out var who) == true ? seen * Math.Sqrt(who.Count) : 0));
         double difficulty = rules.BaseDifficulty + rules.PerDecade * decades + rules.FactWeight * Math.Sqrt(weight);
         return (int)Math.Min(rules.MaxDifficulty, Math.Round(difficulty));
+    }
+
+    /// <summary>#1070: quem, ainda vivo, viu cada fato (<see cref="Domain.Cognition.HeardFact.Hops"/> 0). Quem é do próprio fato já pesa na significância dele, e não conta outra vez; de quem só ouviu
+    /// contar, o fato não depende.</summary>
+    private static Dictionary<long, HashSet<long>> WitnessesSince(WorldState world, long fromTick)
+    {
+        var known = new Dictionary<long, HashSet<long>>();
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            foreach (var heard in npc.Psyche?.Heard ?? [])
+                if (heard is { Hops: 0, Fact: > 0 } && heard.When > fromTick)
+                    (known.TryGetValue(heard.Fact, out var who) ? who : known[heard.Fact] = []).Add(npc.Id.Value);
+        if (known.Count > 0)
+            foreach (var fact in world.Facts)
+                if (known.TryGetValue(fact.Id.Value, out var who))
+                    foreach (var own in fact.Participants) who.Remove(own.Value);
+        return known;
     }
 
     /// <summary>A dificuldade para <paramref name="npc"/>, de onde está: perto da marca de outra passagem (#1166) o caminho cede mais fácil.</summary>

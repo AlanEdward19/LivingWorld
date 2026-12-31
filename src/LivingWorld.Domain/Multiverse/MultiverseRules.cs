@@ -122,6 +122,9 @@ public sealed record TravelRules
     public double FactWeight { get; init; } = 0.5;
     /// <summary>Fato registrado em livro (o escrito sobrevive às testemunhas) pesa isto a mais.</summary>
     public double WrittenBonus { get; init; } = 1;
+    /// <summary>#1070: o que cada testemunha viva pesa a mais no fato que viu, em raiz: a primeira conta mais que a vigésima. Nulo = <see cref="DefaultWitnessBonus"/>, e fora do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? WitnessBonus { get; init; }
+    public const double DefaultWitnessBonus = 0.25;
     public int MaxDifficulty { get; init; } = 18;
     /// <summary>Saúde perdida numa travessia que falha (a crítica custa o dobro). Nunca mata sozinha.</summary>
     public int Injury { get; init; } = 20;
@@ -134,6 +137,7 @@ public sealed record TravelRules
         if (!(PerDecade is >= 0 and <= 20)) return "Multiverse.Travel.PerDecade: de 0 a 20";
         if (!(FactWeight is >= 0 and <= 20)) return "Multiverse.Travel.FactWeight: de 0 a 20";
         if (!(WrittenBonus is >= 0 and <= 10)) return "Multiverse.Travel.WrittenBonus: de 0 a 10";
+        if (WitnessBonus is { } seen && !(seen is >= 0 and <= 10)) return "Multiverse.Travel.WitnessBonus: de 0 a 10";
         if (MaxDifficulty is < 0 or > 40) return "Multiverse.Travel.MaxDifficulty: de 0 a 40";
         if (Injury is < 0 or > 100) return "Multiverse.Travel.Injury: de 0 a 100";
         if (DriftDays is < 0 or > 3600) return "Multiverse.Travel.DriftDays: de 0 a 3600";

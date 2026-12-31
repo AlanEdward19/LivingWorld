@@ -59,7 +59,7 @@ public static partial class Crossing
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Leaving(world, npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
             link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id),
             PassageGround.Depart(world, ctx, npc, request), LostInTime.Is(world, npc.Id) ? true : null, FaithMechanic.Pack(world, npc.Id),
-            Strangers.Of(world, npc) ?? link?.Stranger);
+            Strangers.Of(world, npc) ?? link?.Stranger, TravelPack.Take(world, npc));
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -202,6 +202,7 @@ public static partial class Crossing
             world.RecordResourceProduced(resource, load.Quantity);
             if (!Hands.PickUp(world, body, resource, load.Quantity, load.Quantity).IsSuccess) body.PickUp(resource, load.Quantity, load.Quantity);
         }
+        TravelPack.Give(world, body, capsule, lost); // #1031
         Powers(world, ctx, capsule, body, own, lost);
         body.ConfigureNeedDecay(world.NeedsRules, ctx.CurrentTick);
         HomeLife.Seed(world, body);

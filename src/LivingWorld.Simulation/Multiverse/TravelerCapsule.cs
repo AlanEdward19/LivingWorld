@@ -31,7 +31,8 @@ public sealed record TravelerCapsule(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CapsulePassage? Passage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Undated = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Faith = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Stranger? Stranger = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Stranger? Stranger = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DimensionalPocketEntry>? Pack = null);
 
 /// <summary>O que o poder leva além do portador: os objetos que o dão, as doses no corpo (nulo = de lá não se mede dose) e o que as leis de lá
 /// conhecem (<paramref name="KnownPowers"/>, <paramref name="KnownObjects"/>). O que lá não existe não se perdeu na viagem: esperou em casa.
