@@ -230,7 +230,7 @@ func _flight_key(event: InputEvent) -> bool:
 		return false
 	var now := Time.get_ticks_msec()
 	if now - _jump_at > PlayPrefs.tap_ms:
-		_jump_at = NEVER if hud.get("busy") != null and hud.busy.active() else now # ocupado, o toque só para a ação
+		_jump_at = now # ocupado, este toque para a ação (é o que ele já fazia) e o segundo decola
 		return false
 	_jump_at = NEVER
 	_take_off(flight)
@@ -242,6 +242,8 @@ func _take_off(id: String) -> void:
 	if not view.confirm(id, view.find(id)): # #1158: o voo que cobra caro mostra o preço antes, como na tecla do poder
 		return
 	_rising = true
+	while hud.get("_interrupting") == true and is_inside_tree():
+		await get_tree().process_frame # a ação que o primeiro toque parou ainda responde
 	await _turn()
 	if await use(id, minf(HOVER_M, float(view.find(id).max_height_m))) == "" and _rising:
 		_rising = false

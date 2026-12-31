@@ -951,8 +951,8 @@ func refresh_housemates() -> void:
 	if home_ref is Dictionary:
 		var home: Dictionary = await api.entity("household", int(home_ref.get("value", -1)))
 		var members = home.body.get("state", {}).get("memberIds", []) if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else []
-		var dwelling = home.body.get("state", {}).get("dwelling") if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else null
-		home_building = int(dwelling.get("value", -1)) if dwelling is Dictionary else (int(dwelling) if dwelling != null else -1)
+		var dwelling = home.body.get("state", {}).get("dwellingId") if home.ok and home.body is Dictionary and home.body.get("state") is Dictionary else null
+		home_building = int(dwelling) if dwelling != null else -1
 		for member in members:
 			if int(member) == mine:
 				continue

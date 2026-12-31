@@ -1880,6 +1880,8 @@ func _on_player_menu(open: bool) -> void:
 
 ## #1361: com a roda dos poderes aberta, a mira, os nomes e os números do mundo saem de baixo dela.
 func on_power_wheel(open: bool) -> void:
+	if player_frame != null:
+		player_frame.sync_prompt()
 	var popup: bool = modal != null and modal.active
 	if crosshair != null:
 		crosshair.visible = rig.mode != rig.ISO and not popup and not open

@@ -355,6 +355,7 @@ func test_watching_the_same_keys_act_on_the_world() -> void:
 	for id in ["stories", "city", "time"]:
 		app.world_window.show_tab(id)
 		eq(app.list_panel.visible, false, "cada aba no seu lugar")
+		eq(app.world_window.tab_buttons.values().filter(func(b): return b.button_pressed).size(), 1, "uma aba acesa por vez")
 	await _tap(app, KEY_TAB)
 	eq(app.world_window.visible, false, "Tab fecha")
 	await _tap(app, KEY_C)

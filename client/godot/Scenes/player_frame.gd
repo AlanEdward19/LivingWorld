@@ -190,7 +190,7 @@ var blocked := false: ## #240: popup aberto: a dica do E some (volta ao fechar, 
 			blocked_changed.emit()
 		if focus != null:
 			focus.refresh() # #929: a opção pode ter mudado no menu
-		prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked
+		sync_prompt()
 		if blocked: # #543: com um popup aberto o mundo espera: a recarga e a guarda saem do meio da tela junto com a dica do E
 			cooldown.visible = false
 			guard_label.visible = false
@@ -1358,10 +1358,15 @@ func _clock_button(parent: Control, text: String, action: Callable) -> Button:
 var _prompt_line := ""
 
 
+## A dica do E só com a tela livre: sem janela, sem a roda do E e sem a roda de poderes, que abre no mesmo lugar.
+func sync_prompt() -> void:
+	prompt.visible = prompt.text != "" and not menu_panel.visible and not blocked and not (power_panel != null and power_panel.wheel_open)
+
+
 func set_prompt(text: String) -> void:
 	_prompt_line = text
 	prompt.text = (PlayPrefs.label("interact") + "   " + prompt_text(text)) if text != "" else "" # #574: a tecla das Opções
-	prompt.visible = text != "" and not menu_panel.visible and not blocked
+	sync_prompt()
 
 
 ## #233: "Caio: Conversar" -> "Conversar · Caio" (verbo primeiro, o alvo depois).
@@ -1771,7 +1776,7 @@ func choose(entry: Dictionary) -> void:
 
 func close_menu() -> void:
 	menu_panel.visible = false
-	prompt.visible = prompt.text != "" and not blocked
+	sync_prompt()
 
 
 func menu_open() -> bool:

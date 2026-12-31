@@ -25,6 +25,7 @@ func _init(p_app, people: Control) -> void:
 	offset_right = 296
 	offset_top = 64
 	offset_bottom = -272
+	custom_minimum_size.x = 316 # a lista de pessoas pede isto; as outras abas ficam na mesma largura
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	add_child(box)
@@ -74,7 +75,8 @@ func close() -> void:
 
 func show_tab(id: String) -> void:
 	tab = id
-	tab_buttons[id].set_pressed_no_signal(true)
+	for other: String in tab_buttons:
+		tab_buttons[other].set_pressed_no_signal(other == id) # sem sinal, o grupo não solta a aba de antes
 	foot.text = "%s troca a aba · %s fecha" % ["LB/RB" if PlayPrefs.on_pad else "Q/E", PlayPrefs.label("watch_window")]
 	list.visible = id != "people"
 	app.list_panel.visible = id == "people"

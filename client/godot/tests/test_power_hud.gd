@@ -42,7 +42,13 @@ class FakeApi extends RefCounted:
 		return answer
 
 
+class Acting extends RefCounted:
+	func active() -> bool:
+		return true
+
+
 class FakeHud extends Node:
+	var busy = null
 	var api = FakeApi.new()
 	var player_id := "p1"
 	var is_active := true
@@ -450,6 +456,11 @@ func test_two_taps_on_jump_take_off_and_holding_climbs() -> void:
 	for _i in 3:
 		await tree.process_frame
 	eq(_heights(hud), [play.HOVER_M, 30.0], "decola baixo e, com a tecla segurada, segue subindo")
+	play.input(_key(KEY_SPACE, false))
+	hud.busy = Acting.new()
+	play.input(_key(KEY_SPACE))
+	play.input(_key(KEY_SPACE, false))
+	check(play.input(_key(KEY_SPACE)), "ocupado também: o primeiro toque para a ação, o segundo decola")
 	hud.api.sent.clear()
 	play._steering = 0
 	play.input(_key(KEY_SPACE, false))
