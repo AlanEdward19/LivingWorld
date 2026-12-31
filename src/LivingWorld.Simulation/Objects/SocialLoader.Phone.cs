@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Shared;
 

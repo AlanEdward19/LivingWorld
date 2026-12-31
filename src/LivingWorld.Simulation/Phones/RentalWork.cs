@@ -8,8 +8,6 @@ using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Fire;
-using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Phones;
 

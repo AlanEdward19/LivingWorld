@@ -441,19 +441,28 @@ public static class CareerLoader
             workshop, outside));
     }
 
-    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira, que não copie de ninguém (só dela: um pacote que troque outra carreira não quebra esta). O dado não muda.</summary>
+    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira (só dela: um pacote que troque outra carreira não quebra esta). <c>"like": "plainShift"</c>
+    /// traz as pausas e o que o turno comum do catálogo dá ao corpo. O cargo copiado pode, ele mesmo, partir do turno comum, e só dele. O dado não muda.</summary>
     private static string? LikeAnother(JsonObject career, JsonNode? level, string path, out JsonNode? copied)
     {
+        const string Plain = "plainShift";
         copied = level;
         if (level is not JsonObject o || o["like"] is not { } like) return null;
-        var model = (career["levels"] as JsonArray ?? []).OfType<JsonObject>()
-            .FirstOrDefault(l => l["like"] is null && l["id"]?.ToString() == like.ToString());
-        if (model is null) return $"{path}.like: '{like}' não é um cargo completo desta carreira";
+        var plain = career.Parent?.Parent?[Plain] as JsonObject;
         var full = (JsonObject)o.DeepClone();
-        foreach (var (key, value) in model)
-            if (key is not ("id" or "title" or "titleFemale" or "minSkill") && !full.ContainsKey(key)) full[key] = value?.DeepClone();
         copied = full;
-        return null;
+        if (like.ToString() == Plain) return plain is null ? $"{path}.like: o catálogo não tem Careers.plainShift" : Fill(plain);
+        var model = (career["levels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(l => l["id"]?.ToString() == like.ToString() && (l["like"] is null || l["like"]!.ToString() == Plain));
+        if (model is null) return $"{path}.like: '{like}' não é um cargo completo desta carreira";
+        Fill(model);
+        return model["like"] is null ? null : plain is null ? $"{path}.like: o catálogo não tem Careers.plainShift" : Fill(plain);
+
+        string? Fill(JsonObject from)
+        {
+            foreach (var (key, value) in from)
+                if (key is not ("id" or "title" or "titleFemale" or "minSkill" or "like") && !full.ContainsKey(key)) full[key] = value?.DeepClone();
+            return null;
+        }
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)

@@ -8,7 +8,7 @@ o que pesa no desempenho e o valor de cada conta são o catálogo `scenarios/cat
 - `rules`: `weekDays`, `dayNames` (só rótulo), `noticeLeadHours` (aviso antes de sair), `graceHours` (tolerância depois do começo), `absencesToFire`, `billHour`,
   `searchValidHours` (validade da busca), `idleSearchPerDay` (chance de quem ninguém conduz procurar vaga), `noticeKeep`.
 - `careers[]`: `employerType` (o `LocationType` do empregador), `commuteMin` (ida e volta, fora do mapa), `skillId` (habilidade que pesa e cresce com o trabalho),
-  `performance {needs:{id:peso}, skill, practice}`, `search {baseChance, perSkill}` e `levels[]` com cargo (`like: "<id>"` copia de outro cargo da mesma carreira o que faltar), `wagePerHour`, `startHour`, `hours`, `days`, `minSkill`,
+  `performance {needs:{id:peso}, skill, practice}`, `search {baseChance, perSkill}` e `levels[]` com cargo (`like: "<id>"` copia de outro cargo da mesma carreira, ou de `plainShift`, o que faltar), `wagePerHour`, `startHour`, `hours`, `days`, `minSkill`,
   `promoteAt`/`promoteAfter`, `demoteBelow`/`demoteAfter` e `awayEffects` (o que o turno dá ao corpo por hora: refeição, café, cansaço).
 - `bills[]`: `fixed`, `everyDays`, `dueDays`, uso medido (`meterUses`: ids de uso ou toggle do catálogo de objetos, `perHour`), `lateFeeRate`, `cutAfterDays` e `blocks`
   (os usos que o corte desliga). A luz mede as lâmpadas ligadas (`light:on`, amostra horária); a água, as horas de chuveiro, pia e vaso.

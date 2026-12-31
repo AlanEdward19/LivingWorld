@@ -33,12 +33,20 @@ public class LodgingRequestTests
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "default.json")))!;
         root["BuildingRecipes"]![InnTypeId.ToString()] = new JsonObject
         {
-            ["Inputs"] = new JsonObject { ["3"] = 1 }, ["TicksToBuild"] = 1, ["HousingCapacityProvided"] = beds,
+            ["Inputs"] = new JsonObject { ["3"] = 1 },
+            ["TicksToBuild"] = 1,
+            ["HousingCapacityProvided"] = beds,
             ["Lodging"] = new JsonObject { ["RentPerMonth"] = Rent, ["GraceMonths"] = 1 },
         };
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
-            ["LocationTypeId"] = InnTypeId, ["X"] = 69, ["Y"] = 72, ["MaxVacancies"] = 2, ["Treasury"] = 0, ["Stock"] = new JsonObject(), ["Prices"] = new JsonObject(),
+            ["LocationTypeId"] = InnTypeId,
+            ["X"] = 69,
+            ["Y"] = 72,
+            ["MaxVacancies"] = 2,
+            ["Treasury"] = 0,
+            ["Stock"] = new JsonObject(),
+            ["Prices"] = new JsonObject(),
         });
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);

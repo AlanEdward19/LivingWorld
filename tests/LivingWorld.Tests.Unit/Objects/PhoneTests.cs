@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -242,6 +241,19 @@ public class PhoneTests
             var deal = ledger.TenancyOf(household)!;
             (deal.Rent, deal.Building) = (100, building);
         }
+    }
+
+    [Fact]
+    public void A_pack_that_replaces_one_career_does_not_break_the_others()
+    {
+        var (world, _) = World(root => root["Careers"] = JsonNode.Parse("""
+            {"careers":[{"id":"escritorio","name":"Escritório","employerType":2,"commuteMin":40,"performance":{"needs":{"sleep":1}},
+                "levels":[{"id":"outro","title":"Outro cargo","wagePerHour":9,"startHour":9,"hours":8,"days":[1]}]}]}
+            """));
+        var kitchen = world.ObjectCatalog!.Careers!.Careers.First(c => c.Id == "cozinha");
+        Assert.Equal("outro", world.ObjectCatalog.Careers.Careers.First(c => c.Id == "escritorio").Levels[0].Id);
+        Assert.All(kitchen.Levels, l => Assert.NotEmpty(l.AwayEffects!)); // o turno comum chega ao primeiro cargo e, por ele, aos outros
+        Assert.Equal(10, kitchen.Levels[2].StartHour);
     }
 
     [Fact]
