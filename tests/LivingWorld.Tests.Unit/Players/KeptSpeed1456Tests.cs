@@ -105,6 +105,19 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.True(a.Hero.Combat?.Thrown is null && a.Hero.Health == 100, $"encostou e parou: {a.Hero.Combat?.Thrown}");
     }
 
+    [Fact]
+    public void Who_forces_the_body_and_lives_gets_a_little_faster()
+    {
+        var (a, _) = SeenInTime1441Tests.Arena();
+        int before = a.World.CarrierOf(a.Hero.Id)?.Runtime?.MasteryMilli ?? 0;
+        double top = PowerMobility.SprintOf(a.World, a.Hero)!.Value.Mps;
+        HighSpeed.Overexert(a.World, a.Ctx, a.Hero, top * 1.3, 5000);
+        Assert.True(a.Hero.IsAlive && a.Hero.Health < 100);
+        int after = a.World.CarrierOf(a.Hero.Id)!.Runtime!.MasteryMilli;
+        output.WriteLine($"perdeu {100 - a.Hero.Health} de saúde, domínio {before} -> {after}");
+        Assert.InRange(after - before, 1, 5000);
+    }
+
     /// <summary>Correndo pelas ruas com curvas de quem joga: quantas quedas por minuto de tela, com a corrida de antes e com a segurada.</summary>
     [Theory]
     [InlineData("grande-metropole", 1)]
@@ -142,9 +155,11 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
                 meters += Math.Sqrt((after.X - before.X) * (after.X - before.X) + (after.Y - before.Y) * (after.Y - before.Y)) * world.Players.CellM;
                 if (who.Combat?.Thrown is not { How: >= ThrownHow.Fall }) continue;
                 falls++;
+                if (pace is not null) output.WriteLine($"  caiu: {who.Combat!.Thrown}, saúde {who.Health}, aderência {HighSpeed.Grip(world, who):0.00}");
                 Impacts.CutShort(world, ctx, who);
                 who.SetHealth(100);
             }
+            if (!who.IsAlive) output.WriteLine($"  morreu: {string.Join(", ", sink.Events.TakeLast(6))} {who.Fine}");
             return (falls, meters, who.IsAlive);
         }
         var (old, kept) = (Run(null), Run(100));

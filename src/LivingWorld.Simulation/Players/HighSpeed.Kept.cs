@@ -13,6 +13,8 @@ public static partial class HighSpeed
     private const double KeptStopM = 4; // para em tão pouco porque, no tempo dele, é a parada de quem corre
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
     private const double TownM = 12, FarM = 60; // de uma casa, a cidade acaba ali; e o mais longe que se olha
+    private const double StopsSoftly = 1000; // no ritmo de uma pessoa, a parede em que ele para não o fere
+    private const double Slick = 0.4; // gelo, neve funda, lama grossa: aí nem quem sente o pé fugir se segura
     private const double Firm = 0.7; // abaixo desta aderência é o chão que manda, por mais devagar que ele veja o mundo
 
     /// <summary>Segura a supervelocidade agora, e o corpo a dá?</summary>
@@ -64,11 +66,14 @@ public static partial class HighSpeed
     /// <summary>Quantos por cento do tempo de todos o mundo anda para quem segura a supervelocidade.</summary>
     private static double KeptScale(WorldState world, Npc npc) => KeptMps(world, npc) is var mps && mps > 0 ? Math.Clamp(100 * SeemsMps(world, npc, mps) / mps, 0.5, 100) : 100;
 
+    /// <summary>Segura a velocidade dentro do que o corpo aguenta: tem tempo de sentir o pé fugir, e na neve rasa ou na lama freia escorregando em vez de cair.</summary>
+    private static bool Minds(WorldState world, Npc npc) => Keeps(world, npc) && !Beyond(world, npc.Fine!.Hold);
+
     /// <summary>A velocidade que conta para a curva e o tropeço: a que ele vê, se o chão é firme; no gelo e na lama, a de verdade.</summary>
-    private static double Felt(WorldState world, Npc npc, double mps) => Keeps(world, npc) && !Beyond(world, npc.Fine!.Hold) && Grip(world, npc) >= Firm ? Math.Min(mps, SeemsMps(world, npc, mps)) : mps;
+    private static double Felt(WorldState world, Npc npc, double mps) => Minds(world, npc) && Grip(world, npc) >= Firm ? Math.Min(mps, SeemsMps(world, npc, mps)) : mps;
 
     /// <summary>Encostou numa parede no ritmo de uma pessoa: para nela, não bate.</summary>
-    internal static bool Rests(WorldState world, Npc npc, double mps) => Keeps(world, npc) && !Beyond(world, npc.Fine!.Hold) && SeemsMps(world, npc, mps) <= world.Players.RunMaxMps;
+    internal static bool Rests(WorldState world, Npc npc, double mps) => Minds(world, npc) && SeemsMps(world, npc, mps) <= world.Players.RunMaxMps;
 
     /// <summary>Parado, segurar o mundo devagar cansa como correr: o fôlego (ou a energia) é o da velocidade que ele segura.</summary>
     internal static void PayKept(WorldState world, TickContext ctx, Npc npc, long elapsedMs)

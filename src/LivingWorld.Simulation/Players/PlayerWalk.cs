@@ -114,7 +114,8 @@ public static partial class PlayerWalk
         if (elapsed > 0 && (pose.HeadingX != 0 || pose.HeadingY != 0))
             pose = Advance(world, ctx, npc, pose, elapsed);
         var (hx, hy) = Normalized(dx, dy);
-        pose = pose with { Hold = HighSpeed.HoldFor(world, npc, run, pace) }; // #1456: só soltar a tecla a desliga
+        var (held, holds) = (pose.Hold ?? HighSpeed.HoldFor(world, npc, pose.Run, pose.Pace ?? 100), HighSpeed.HoldFor(world, npc, run, pace)); // #1456: só soltar a tecla a desliga
+        pose = pose with { Hold = holds };
         if (Tumbled(world, npc, pose, now)) return Result<Unit>.Ok(Unit.Value);
         if (pose.Run && world.Players.Fast is { } fast && !HighSpeed.Drives(world, npc) && (pose.HeadingX != 0 || pose.HeadingY != 0) && PowerMobility.AirOf(world, npc) is null
             && HighSpeed.Going(world, npc, pose) is var mps && HighSpeed.Fast(world, mps))
@@ -125,9 +126,10 @@ public static partial class PlayerWalk
             else if ((long)hx * pose.HeadingX + (long)hy * pose.HeadingY <= 0) end = HighSpeed.TurnEnd.Stops;
             if (end != HighSpeed.TurnEnd.Holds)
             {
-                npc.SetFine(pose with { AtMs = now, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now });
+                npc.SetFine(pose with { AtMs = now, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now, Hold = held }); // a freada ainda é no tempo de quem a segurava
                 if (end == HighSpeed.TurnEnd.Falls) HighSpeed.Slip(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps);
                 else HighSpeed.Stop(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps);
+                if (npc.Fine is { } braked && braked.Hold != holds) npc.SetFine(braked with { Hold = holds });
                 if (Tumbled(world, npc, npc.Fine!, now)) return Result<Unit>.Ok(Unit.Value);
             }
         }

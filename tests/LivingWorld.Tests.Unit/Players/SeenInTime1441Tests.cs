@@ -66,33 +66,40 @@ public class SeenInTime1441Tests
         Assert.Equal((100, health), (a.Hero.Health, a.Other.Health));
     }
 
-    [Fact]
-    public void Someone_who_was_hidden_by_a_house_until_the_last_moment_is_still_run_over()
+    /// <summary>#1456: a 3 m, quem se segura no próprio ritmo ainda teve mais de meio segundo dele; quem se força além do limite, não.</summary>
+    [Theory]
+    [InlineData(100, null)]
+    [InlineData(HighSpeed.MostPace, HighSpeed.Crash)]
+    public void Someone_who_was_hidden_by_a_house_until_the_last_moment_is_still_run_over_beyond_the_limit(int pace, string? ends)
     {
         var (a, start) = Arena();
         Raise(a, new CellCoord(start.X + 2, start.Y - 3), 4, 7, 1);
         var out_ = new CellCoord(start.X + 7, start.Y);
         Place(a.World, a.Hero, out_);
         Place(a.World, a.Other, new CellCoord(out_.X + 2, out_.Y));
-        Come(a, 250, 6);
-        Assert.Equal(HighSpeed.Crash, a.Hero.Combat?.Thrown?.Cause);
+        double health = a.Other.Health;
+        Come(a, 250, 6, pace);
+        Assert.True(PlayerCombat.Where(a.World, a.Hero).X > out_.X + 1, "chegou a quem saiu de trás da casa");
+        Assert.Equal(ends, a.Hero.Combat?.Thrown?.Cause);
+        Assert.Equal(ends is not null, a.Other.Health < health || a.Other.Combat?.Thrown is not null);
     }
 
     [Fact]
     public void In_his_own_time_he_holds_back_before_a_wall_and_beyond_the_limit_he_cannot()
     {
-        (int Harm, bool Alive) Wall(int pace)
+        (int Harm, bool Alive, bool Fell) Wall(int pace)
         {
             var (a, start) = Arena();
             Raise(a, new CellCoord(start.X + 12, start.Y - 3), 4, 7, 1);
             Come(a, 181, 60, pace);
-            var thrown = a.Hero.Combat!.Thrown!;
-            Assert.Equal(HighSpeed.Crash, thrown.Cause);
+            Assert.True(PlayerCombat.Where(a.World, a.Hero).X > start.X + 11, "chegou à parede");
+            var thrown = a.Hero.Combat?.Thrown;
+            if (thrown is not null) Assert.Equal(HighSpeed.Crash, thrown.Cause);
             a.Fast(3000);
-            return (thrown.Harm, a.Hero.IsAlive);
+            return (thrown?.Harm ?? 0, a.Hero.IsAlive, thrown is not null);
         }
         var (held, forced) = (Wall(100), Wall(HighSpeed.MostPace));
-        Assert.True(held.Alive && held.Harm is > 0 and < 60, $"{held}");
+        Assert.Equal((0, true, false), held); // #1456: no ritmo em que ele se vê, encosta e para
         Assert.True(!forced.Alive && forced.Harm >= 100, $"{forced}");
     }
 

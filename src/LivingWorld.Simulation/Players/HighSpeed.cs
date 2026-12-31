@@ -107,7 +107,7 @@ public static partial class HighSpeed
         else
         {
             var (brake, passed) = SeenBrake(world, npc, ux, uy, mps);
-            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed, eases: world.Players.Fast is { RampS: > 0 } ? Braces(world, npc, mps, null) : null); // quem solta já não se força: volta a ter a folga de sempre
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed, eases: Rests(world, npc, mps) ? StopsSoftly : world.Players.Fast is { RampS: > 0 } ? Braces(world, npc, mps, null) : null); // quem solta já não se força: volta a ter a folga de sempre
         }
         Unmasked(world, ctx, npc, mps);
     }
@@ -255,7 +255,7 @@ public static partial class HighSpeed
         if ((long)pose.HeadingX * hy < (long)pose.HeadingY * hx) turned = -turned; // para o outro lado: desfaz a curva que o embalo ainda não fez
         double before = pose.Lean / 10.0, after = before + turned, most = LeanFor(world, npc, mps, 1);
         if (Skid(world, npc, mps, after) < 1) return (pose with { Lean = Tenths(after) }, TurnEnd.Holds);
-        return Skid(world, npc, mps, before) > 0 && Math.Abs(after) > Math.Abs(before) ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
+        return Skid(world, npc, mps, before) > 0 && Math.Abs(after) > Math.Abs(before) ? (pose, Minds(world, npc) && Grip(world, npc) >= Slick ? TurnEnd.Stops : TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
     }
 
     private static int Tenths(double degrees) => (int)Math.Round(degrees * 10);
@@ -308,7 +308,7 @@ public static partial class HighSpeed
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
     {
         var (setter, unseen, news) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news,
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news, eases: Rests(world, npc, mps) ? StopsSoftly : null,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
         Unmasked(world, ctx, npc, mps);
     }

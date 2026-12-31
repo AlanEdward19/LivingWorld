@@ -42,12 +42,20 @@ pior do que continuar.
 O que o enfraquece no rumo dele (um emissor de `Origins.Emitters` que corta o poder de uma vez) ele sente a uma parada (`StopM`) da borda: freia, e entra com a velocidade que lhe sobra lá
 dentro. O que está ao lado do caminho ou atrás não o segura. A pose diz `weakness`, e a tela avisa. Quem é apanhado de repente (um golpe, algo que veio até ele) cai, como antes.
 
+## A supervelocidade segurada (`HighSpeed.Kept.cs`, #1456)
+
+- O comando de andar com `run` e `pace` acima de 0 a segura, também parado (`FinePose.Hold`). Só soltar a tecla a desliga; soltar o passo freia em 4 m.
+- Quem a segura se vê no ritmo da corrida comum do corpo dele, e o mundo anda essa velocidade dividida pela real. A roda muda a real: o mundo fica mais ou menos lento.
+- A mais de 12 m das casas, a velocidade aparece aos poucos: o corpo chega ao que está livre à frente e em volta em não menos de 1,5 s. Perto de casa, gente ou parede, volta.
+- Dentro do limite, a curva e o tropeço contam a velocidade que ele vê, e encostar numa parede só o para. Na neve rasa e na lama ele freia escorregando; no gelo, na neve funda e na lama grossa conta a de verdade, e ele cai.
+- Parado também custa: fôlego, fome e energia da velocidade que ele segura. Com outro jogador no mundo, o relógio de todos não muda.
+
 ## Além do limite (`HighSpeed.Beyond.cs`)
 
 - `pace` vai até 130. De 101 em diante a corrida passa do teto e ignora a falta de fôlego, e o corpo paga: até 8 de saúde por segundo, na medida do que passa do que ele aguenta agora.
-- A chance de apagar cresce com a saúde perdida; quem apaga correndo leva o embalo. Sem saúde, morre, com a causa `uso-de-poder`.
+- A chance de apagar cresce com a saúde perdida; quem apaga correndo leva o embalo. Quem se força e sobrevive ganha domínio, que soma ao teto. Sem saúde, morre, com a causa `uso-de-poder`.
 - O NPC que corre por poder acode correndo quem caiu. Por quem ama mais do que teme (`CareFor` ≥ 60), e inteiro (saúde ≥ 50), passa do limite.
-- No cliente: dois toques em Shift e a roda do mouse para cima; o medidor fica vermelho.
+- No cliente: dois toques em Shift e a roda do mouse para cima, ou segurar a tecla de concentrar com a roda no limite; o medidor fica vermelho e diz que bater mata.
 
 ## Armadilhas (`HighSpeed.Snares.cs`)
 
