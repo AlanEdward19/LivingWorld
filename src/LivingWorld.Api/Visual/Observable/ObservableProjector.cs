@@ -189,7 +189,7 @@ public static class ObservableProjector
 
     /// <summary>#1460: para quem o abalado olha: quem lhe bateu ou, de quem acode, quem apanhou; nulo fora disso.</summary>
     private static long? FacingOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Players.Aftershock.Of(world, npc) is { Moves: 0 } shaken ? shaken is { How: CombatReaction.Aid, Victim: > 0 } ? shaken.Victim : shaken.By : null;
+        LivingWorld.Simulation.Players.Aftershock.Of(world, npc) is { Moves: 0 } shaken ? shaken is { How: CombatReaction.Aid, Victim: { } hurt } ? hurt : shaken.By : null;
 
     private static IReadOnlyList<CarriedVisual> CarriedOf(ObservableContext ctx, Npc npc, IReadOnlyList<CarriedVisual>? previous)
     {

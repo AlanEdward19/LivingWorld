@@ -211,6 +211,10 @@ public class Aftershock1460Tests
         bond.Shift(RelationshipAxis.Trust, 95 - bond.Trust);
         bond.Shift(RelationshipAxis.Affection, 95 - bond.Affection);
         friend.ImprintPersonality(friend.Personality with { Loyalty = 100, Altruism = 90 });
+        w.FamilyRules = w.FamilyRules with // o que uma traição tira, como no mundo do menu
+        {
+            RelationshipDeltas = new Dictionary<(RelationshipEventType, RelationshipAxis), double>(w.FamilyRules.RelationshipDeltas) { [(RelationshipEventType.Betrayal, RelationshipAxis.Trust)] = -8 },
+        };
         Hit(service, w, target);
 
         Assert.Equal(CombatReaction.Aid, friend.Combat!.Shaken!.How);

@@ -66,8 +66,12 @@ public class LyingBodyTests
         return near;
     }
 
-    /// <summary>Não decide sozinho até o corpo ser buscado: quem o move é só a busca.</summary>
-    private static void Still(PowerArena a, Npc npc) => a.World.ReplaceNpcWakeAtMs(npc.Id.Value, a.World.CurrentDate.TotalMilliseconds + 20 * 60_000);
+    /// <summary>Não decide sozinho até o corpo ser buscado: quem o move é só a busca. Já o tinha visto (#1461): não corre nem chama ninguém no meio da medida.</summary>
+    private static void Still(PowerArena a, Npc npc)
+    {
+        a.World.ReplaceNpcWakeAtMs(npc.Id.Value, a.World.CurrentDate.TotalMilliseconds + 20 * 60_000);
+        if (a.World.LyingDead is { } dead) a.World.SetLyingDead(dead.Select(b => b with { Seen = [.. (b.Seen ?? []).Append(npc.Id.Value).Distinct().Order()] }).ToList());
+    }
 
     /// <summary>Avança em passos de um quarto de segundo (menos que uma passada) até o corpo sair do chão, ou <paramref name="minutes"/>. Devolve por onde quem foi buscá-lo passou.</summary>
     private static List<CellCoord> Fetch(PowerArena a, Npc? who = null, int minutes = 3)
@@ -360,9 +364,10 @@ public class LyingBodyTests
         long took = a.World.CurrentDate.TotalMilliseconds - died;
         if (delta == 2_000) Assert.InRange(took, 64_000, 74_000); // 60 s de velório e 22 células a correr
         else Assert.InRange(took, 1, delta);
-        if (delta != 2_000) return; // no pulo de 5 min já seguiu com ele (#1461)
+        Assert.Equal([cell.X.ToString(), cell.Y.ToString()], Taken(a)![3..5]); // levantou-o de onde ele estava
+        var body = Assert.Single(a.World.Burials!); // #1461: quem o levou segue com ele: está onde o corpo está agora, nos dois passos de tempo
         var at = PlayerGround.PoseOf(a.World, near);
-        Assert.InRange(Math.Max(Math.Abs(at.X - cell.X), Math.Abs(at.Y - cell.Y)), 0, 2);
+        Assert.InRange(Math.Max(Math.Abs(at.X - Math.Floor(body.X / 1000.0)), Math.Abs(at.Y - Math.Floor(body.Y / 1000.0))), 0, 1);
     }
 
     /// <summary>De cama, ou correndo por causa de uma passagem aberta, ninguém é chamado; quem já ia larga o corpo para outro ir depois.</summary>

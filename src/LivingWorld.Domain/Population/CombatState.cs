@@ -21,8 +21,8 @@ public sealed record ShakenState(long SinceMs, long UntilMs, long By, CombatReac
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long NextMs { get; init; }
 
-    /// <summary>De quem só viu: a pessoa que apanhou; 0 = foi ele mesmo.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Victim { get; init; }
+    /// <summary>De quem só viu: a pessoa que apanhou (ou o morto que achou); nulo = foi ele mesmo. A pessoa 0 existe: o zero não serve de "ninguém".</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Victim { get; init; }
 
     /// <summary>Até quando não volta ao trabalho; 0 = volta quando o abalo passar.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long OffWorkUntilMs { get; init; }

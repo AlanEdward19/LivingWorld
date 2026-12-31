@@ -87,7 +87,7 @@ public static class Aftershock
     private static void Witness(WorldState world, TickContext ctx, Npc who, Npc aggressor, Npc victim, int harm, bool lethal, double meters, long now)
     {
         var before = Of(world, who);
-        if (before is { Victim: 0 }) return; // ele mesmo acabou de apanhar
+        if (before is { Victim: null }) return; // ele mesmo acabou de apanhar
         bool again = before is not null && before.By == aggressor.Id.Value && before.Victim == victim.Id.Value;
         var p = who.Personality;
         double fear = world.NeedsRules.Psyche.Enabled ? PsycheMechanic.AffectOf(world, who, ctx.CurrentTick).Fear : 0;
@@ -229,7 +229,7 @@ public static class Aftershock
             {
                 var from = PlayerGround.PoseOf(world, npc);
                 var at = LyingBodies.CellOf(body);
-                if (s.How == CombatReaction.Flee) { if (world.FindNpc(new NpcId(s.Victim)) is { } dead) PlayerCombat.StepAway(world, ctx, npc, dead, 1); }
+                if (s.How == CombatReaction.Flee) { if (world.FindNpc(new NpcId(s.By)) is { } dead) PlayerCombat.StepAway(world, ctx, npc, dead, 1); }
                 else if (Math.Abs(from.X - at.X) > 1 || Math.Abs(from.Y - at.Y) > 1)
                 {
                     if (PlayerGround.InsideBuilding(world, npc) is not null) PassageWitnesses.StepIndoors(world, ctx, npc, at);
@@ -250,7 +250,7 @@ public static class Aftershock
         var from = PlayerGround.PoseOf(world, npc);
         if (s.How == CombatReaction.Aid)
         {
-            if (world.FindNpc(new NpcId(s.Victim)) is not { } victim || !victim.IsAlive || !PassageWitnesses.Reaches(world, victim, npc)) return s with { How = CombatReaction.Watch, Moves = 0 };
+            if (s.Victim is not { } hurt || world.FindNpc(new NpcId(hurt)) is not { } victim || !victim.IsAlive || !PassageWitnesses.Reaches(world, victim, npc)) return s with { How = CombatReaction.Watch, Moves = 0 };
             if (PassageWitnesses.IsBeside(world, victim, npc)) return Comforted(world, ctx, npc, victim, s);
             bool walked = PlayerGround.InsideBuilding(world, npc) is not null ? PassageWitnesses.StepIndoors(world, ctx, npc, PlayerGround.PoseOf(world, victim))
                 : PassageWitnesses.StepToward(world, ctx, npc, PlayerGround.PoseOf(world, victim));
