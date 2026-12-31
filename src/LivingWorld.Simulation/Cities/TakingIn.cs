@@ -48,9 +48,10 @@ internal static class TakingIn
     }
 
     /// <summary>Alguém a recebe agora? Onde quem decide é o jogador, ele é perguntado e nada muda ainda.</summary>
-    internal static bool TryHost(WorldState world, TickContext ctx, Household guest)
+    /// <remarks>#1068: com <paramref name="elder"/>, o idoso que ficou sem teto por qualquer motivo pede do mesmo jeito.</remarks>
+    internal static bool TryHost(WorldState world, TickContext ctx, Household guest, bool elder = false)
     {
-        if (!world.StreetRules.ShelterOf.Enabled || guest is not { LostHome: true, OnItsOwn: null, IsEmpty: false, PendingRelocationCity: null }) return false;
+        if (!world.StreetRules.ShelterOf.Enabled || !(guest.LostHome || elder && guest is { Dwelling: null, HostedSinceTick: null }) || guest is not { OnItsOwn: null, IsEmpty: false, PendingRelocationCity: null }) return false;
         var plea = new Plea(world, guest);
         if (plea.Members.Count == 0) return false;
         var busy = Taken(world);

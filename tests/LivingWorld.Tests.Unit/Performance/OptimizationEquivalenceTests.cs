@@ -100,7 +100,7 @@ public class OptimizationEquivalenceTests
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
-            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
+            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases"), SelfCare = null }); // #163, #146 e #150 também; e o cuidado de si (#1358)
         clock.Run(world, 90 * 24);
         LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);
 

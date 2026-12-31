@@ -78,7 +78,7 @@ internal static class WorldWithout
     /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
-        var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
+        var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche, SelfCare = null };
         // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro, o inverno que adoece (#167) nem o trabalho de obra (#205)
         var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
         var crime = CrimeBeforeConduct;
