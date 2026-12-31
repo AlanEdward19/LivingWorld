@@ -12,7 +12,7 @@ pelas causas reais de quem dirige: sono (`tired`, abaixo de `sleepBelow`), imper
 
 ## No que bate
 
-No ponto sorteado da rota, o que estiver ao lado da rua, nesta ordem: gente, veículo parado, árvore, prédio. Sem nada
+O trânsito que evita a maior parte das batidas está em [car-traffic.md](car-traffic.md). No ponto sorteado da rota, o que estiver ao lado da rua, nesta ordem: gente, veículo parado, árvore, prédio. Sem nada
 ali, o veículo sai da pista sozinho.
 
 - **Veículo**: a energia (massa e velocidade) contra a soma do `strengthJ` das peças dele. Amassado, anda mais devagar

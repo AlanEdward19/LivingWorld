@@ -17,17 +17,19 @@ internal static class CarWalk
     private const int Margin = 5, Lead = 2; // células em volta do trecho em que se procura a volta, e quantas antes e depois do carro ela começa e acaba
 
     /// <summary>Os carros largados fora de vaga (<see cref="WorldState.CarsStray"/>), refeitos quando algum muda de lugar.</summary>
-    internal sealed class Strays(CarBays.Lot lot, HashSet<CellCoord> cells)
+    internal sealed class Strays(CarBays.Lot lot, HashSet<CellCoord> cells, List<(Building Home, CellCoord At, (int X, int Y) Axis)> cars)
     {
         public readonly CarBays.Lot Lot = lot;
         public readonly HashSet<CellCoord> Cells = cells;
+        public readonly List<(Building Home, CellCoord At, (int X, int Y) Axis)> Cars = cars;
         public readonly ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> Walks = new();
     }
 
-    private static Strays StraysOf(WorldState world, CarBays.Lot lot)
+    internal static Strays StraysOf(WorldState world, CarBays.Lot lot)
     {
         if (world.CarsStray is Strays known && ReferenceEquals(known.Lot, lot)) return known;
         var cells = new HashSet<CellCoord>();
+        var cars = new List<(Building Home, CellCoord At, (int X, int Y) Axis)>();
         foreach (var home in world.Buildings)
         {
             if (home.Edit is not { } edit) continue;
@@ -37,12 +39,13 @@ internal static class CarWalk
             }
             else if (edit is { Trip: null, Car: { } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home), home);
         }
-        var fresh = new Strays(lot, cells);
+        var fresh = new Strays(lot, cells, cars);
         world.CarsStray = fresh;
         return fresh;
 
         void Cover(CellCoord at, (int X, int Y) axis, Building home)
         {
+            cars.Add((home, at, axis));
             foreach (var cell in HomeFreight.Covered(world, at, axis, (axis.Y, axis.X), home))
                 if (!lot.Steps.Contains(cell) && !BuildingGroundIndex.Covered(world, cell)) cells.Add(cell);
         }

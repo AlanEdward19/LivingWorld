@@ -98,10 +98,9 @@ public static class DailyCar
     {
         if (RulesOf(world) is not { } rule || HomeLife.HomeOf(world, npc) is not { } home || HomeFreight.FrontOf(world, home) is not { } front) return;
         if (RouteTo(world, npc, home, front.Park, to) is not var (way, off)) return; // #1432: sem passagem em que o carro caiba
-        var route = way.Cells;
         double mps = HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, home) is { } car ? car.Mps * CarCrash.Pace(world, home) : rule.StreetMps;
         long cellMs = Math.Max(1, (long)(Math.Max(0.1, world.Players.CellM) * (way.Line is null ? 1 : 0.5) / Math.Min(rule.StreetMps, mps) * 1000)), stepMs = FootCellMs(world);
-        if (npc.Household is { } burns) Vehicles.Burn(world, home, burns.Value, 2 * Math.Max(0, goMs - rule.ParkMin * MinuteMs) / 1000.0 * mps); // #1426: ida e volta
+        double metres = 2 * Math.Max(0, goMs - rule.ParkMin * MinuteMs) / 1000.0 * mps; // ida e volta
         if (foot is null)
         {
             foot = ToCar(world, npc, npc.CurrentLocation, home, front) is { } path ? npc.CurrentLocation == front.Front && PlayerGround.DoorOf(home) is { } door ? [door.Door, .. path] : path : null;
@@ -109,16 +108,27 @@ public static class DailyCar
             goMs -= (foot?.Count ?? 0) * stepMs;
         }
 
-        if (route.Count > 1) cellMs = Math.Max(1, Math.Min(cellMs, goMs / (route.Count - 1))); // na chegada marcada o carro já está lá
         var rest = npc.CurrentLocation;
+        long walked = (foot?.Count ?? 0) * stepMs;
+        if (CarTraffic.Fit(world, home, Made(way, off), patient: false) is not { } trip) // #1433: a espera por outro carro passa do máximo: outra rua, ou sair mais tarde
+        {
+            trip = RouteTo(world, npc, home, front.Park, to, CarTraffic.Contested(world, home, Made(way, off))) is var (around, gone) ? CarTraffic.Fit(world, home, Made(around, gone), patient: false) : null;
+            if ((trip ??= CarTraffic.Fit(world, home, Made(way, off), patient: true)) is null) return;
+        }
+
+        var route = trip.Route;
+        if (npc.Household is { } burns) Vehicles.Burn(world, home, burns.Value, metres); // #1426
         npc.ExitBuilding(); // quem parte do posto (o chamado) deixa o prédio; de casa, a porta já o tirou
         npc.SetFine(null);
-        long walked = (foot?.Count ?? 0) * stepMs;
-        Set(world, home, new CarTrip(npc.Id.Value, nowMs + walked, backMs - walked, cellMs, rest.X, rest.Y, route, off, foot, foot is null ? 0 : stepMs) { Line = way.Line });
+        Set(world, home, trip);
         if (foot is null) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // de longe, o motor só liga quando ela chega ao carro
-        CarCrash.Plan(world, ctx, home, npc, nowMs + walked, route.Count, (route.Count - 1) * cellMs);
+        CarCrash.Plan(world, ctx, home, npc, nowMs + walked, route.Count, trip.LegMs(false), trip);
         Step(world, ctx, home, nowMs + walked);
         world.TouchBuildings();
+
+        CarTrip Made(Way by, bool leaves) =>
+            new(npc.Id.Value, nowMs + walked, backMs - walked, by.Cells.Count > 1 ? Math.Max(1, Math.Min(cellMs, goMs / (by.Cells.Count - 1))) : cellMs, // na chegada marcada o carro já está lá
+                rest.X, rest.Y, by.Cells, leaves, foot, foot is null ? 0 : stepMs) { Line = by.Line };
     }
 
     private static long FootCellMs(WorldState world) => Math.Max(1, (long)(world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
@@ -162,19 +172,24 @@ public static class DailyCar
     internal static void Reschedule(WorldState world, TickContext ctx, Npc npc, long backMs)
     {
         if (TripOf(world, npc) is not var (home, trip)) return;
-        long now = world.CurrentDate.TotalMilliseconds, leg = LegMs(trip);
+        long now = world.CurrentDate.TotalMilliseconds, leg = trip.LegMs(true);
         if (now < trip.OutMs && trip.Foot is { Count: > 0 } foot) // a pé, sem chegar ao carro
         {
             int walked = (int)Math.Clamp((now - trip.OutMs + FootMs(trip)) / trip.FootCellMs, 0, foot.Count - 1);
-            trip = trip with { OutMs = now, HomeMs = now, Route = [trip.Route[0]], Line = null, Foot = [.. foot.Take(walked + 1)] };
+            trip = trip with { OutMs = now, HomeMs = now, Route = [trip.Route[0]], Line = null, Waits = null, WaitsBack = null, Foot = [.. foot.Take(walked + 1)] };
         }
         else if (Going(trip, now))
         {
-            int ahead = Math.Min((int)((now - trip.OutMs) / trip.CellMs) + 1, trip.Route.Count - 1); // a célula para a qual ia
-            trip = trip with { OutMs = now - ahead * trip.CellMs, HomeMs = now + (now - trip.OutMs), Route = [.. trip.Route.Take(ahead + 1)], Line = trip.Line is { } line ? [.. line.Take(ahead + 1)] : null };
+            double passed = trip.Along(now - trip.OutMs, false);
+            int ahead = Math.Min((int)passed + 1, trip.Route.Count - 1); // a célula para a qual ia
+            trip = trip with { OutMs = now - ahead * trip.CellMs, HomeMs = now + (long)(passed * trip.CellMs), Waits = null, WaitsBack = null, Route = [.. trip.Route.Take(ahead + 1)], Line = trip.Line is { } line ? [.. line.Take(ahead + 1)] : null };
         }
         else if (now >= trip.HomeMs - leg) return; // já vem vindo
-        else trip = trip with { HomeMs = Math.Max(now + leg, backMs - FootMs(trip)) }; // e a caminhada do carro à porta dentro da hora
+        else
+        {
+            trip = trip with { HomeMs = Math.Max(now + leg, backMs - FootMs(trip)) }; // e a caminhada do carro à porta dentro da hora
+            if (CarTraffic.Fit(world, home, trip, patient: true) is { } calm) trip = trip with { WaitsBack = calm.WaitsBack };
+        }
         Set(world, home, trip);
         Step(world, ctx, home, trip.OutMs);
     }
@@ -195,7 +210,7 @@ public static class DailyCar
         else
         {
             long due = Math.Max(now + 1, trip.Fetch ? now + WorldMillis.PerHour : trip.HomeMs);
-            Set(world, home, trip with { OutMs = now, HomeMs = due, Route = at == last ? trip.Route : [.. trip.Route.Take(at + 1)], Line = at == last || trip.Line is null ? trip.Line : [.. trip.Line.Take(at + 1)], Off = trip.Off && at == last, Foot = null, FootCellMs = 0, Lost = true, Fetch = false });
+            Set(world, home, trip with { OutMs = now, HomeMs = due, Route = at == last ? trip.Route : [.. trip.Route.Take(at + 1)], Line = at == last || trip.Line is null ? trip.Line : [.. trip.Line.Take(at + 1)], Off = trip.Off && at == last, Foot = null, FootCellMs = 0, Lost = true, Fetch = false, Waits = null, WaitsBack = null });
             Schedule(ctx, home, due, now);
         }
 
@@ -221,7 +236,7 @@ public static class DailyCar
     /// não sai sem ordem, o carro que estava fora do mapa fica parado na entrada do bairro, ao alcance dele (<c>drive</c>).</summary>
     private static void Fetch(WorldState world, TickContext ctx, Building home, CarTrip trip, HomeDaily rule)
     {
-        long now = world.CurrentDate.TotalMilliseconds, step = FootCellMs(world), leg = LegMs(trip);
+        long now = world.CurrentDate.TotalMilliseconds, step = FootCellMs(world), leg = trip.LegMs(true);
         long back = now + trip.Route.Count * step + (long)(rule.ParkMin * MinuteMs / 2) + leg;
         if (CarCrash.Stuck(world, home) is not null) // #1433: batido, espera o conserto onde parou
         {
@@ -240,7 +255,8 @@ public static class DailyCar
             CareerWork.LeaveHome(world, ctx, who, now);
             var rest = who.CurrentLocation;
             who.SetBodyTask(new BodyTask(HomeHaulTrip.WalkAction, now, back) { Use = HomeHaulTrip.FetchCar, Building = home.Id.Value, Units = -1, CellX = trip.Route[^1].X, CellY = trip.Route[^1].Y });
-            Set(world, home, trip with { Driver = who.Id.Value, OutMs = now, HomeMs = back, RestX = rest.X, RestY = rest.Y, FootCellMs = step, Lost = false, Fetch = true });
+            var brings = trip with { Driver = who.Id.Value, OutMs = now, HomeMs = back, RestX = rest.X, RestY = rest.Y, FootCellMs = step, Lost = false, Fetch = true };
+            Set(world, home, CarTraffic.Fit(world, home, brings, patient: true) ?? brings);
             world.TouchBuildings();
             Step(world, ctx, home, now);
             return;
@@ -286,7 +302,7 @@ public static class DailyCar
     internal static void Step(WorldState world, TickContext ctx, Building home, long outMs)
     {
         if (home.Edit?.Trip is not { } trip || trip.OutMs != outMs) return;
-        long now = world.CurrentDate.TotalMilliseconds, leg = LegMs(trip), foot = FootMs(trip), end = trip.HomeMs + foot;
+        long now = world.CurrentDate.TotalMilliseconds, leg = trip.LegMs(true), foot = FootMs(trip), end = trip.HomeMs + foot;
         if (trip.Lost)
         {
             if (now >= trip.HomeMs && RulesOf(world) is { } rule) Fetch(world, ctx, home, trip, rule);
@@ -327,12 +343,25 @@ public static class DailyCar
             return;
         }
 
+        if (walk is null && CellIndex(trip, now) is { } at0 && driver is not null && trip.Route.Count > 1 && (now >= trip.OutMs || trip.Fetch) && now < trip.HomeMs)
+        {
+            bool back = !Going(trip, now);
+            if (CarTraffic.Look(world, ctx, home, trip, driver, at0, back, now, out bool stuck) is { } changed) // #1433: freou, ou deu a volta
+            {
+                Set(world, home, trip = changed);
+                world.TouchBuildings();
+                (leg, end) = (trip.LegMs(true), trip.HomeMs + foot);
+            }
+            else if (stuck) Strand(world, ctx, home, trip);
+            if (home.Edit?.Trip != trip) return; // bateu e ficou ali, ou esperou o máximo sem ter por onde ir: larga o carro
+        }
+
         if (foot > 0 && (now == trip.OutMs || now == trip.HomeMs) || trip.Fetch && now == trip.HomeMs - leg) Noise.Outside(world, ctx, home, trip.Fetch ? trip.Route[^1] : trip.Route[0], trip.Driver, Noise.EventCar, now);
         long next = trip.Fetch && now < trip.HomeMs - leg ? Math.Min(trip.HomeMs - leg, now + trip.FootCellMs - (now - trip.OutMs) % trip.FootCellMs)
             : now >= end ? end + MinuteMs
             : walk is not null ? now + (now < trip.OutMs ? trip.FootCellMs - (now - trip.OutMs + foot) % trip.FootCellMs : (end - now - 1) % trip.FootCellMs + 1)
             : now >= trip.HomeMs ? trip.HomeMs + MinuteMs
-            : spot is not null ? now + (Going(trip, now) ? trip.CellMs - (now - trip.OutMs) % trip.CellMs : (trip.HomeMs - now - 1) % trip.CellMs + 1) // a virada da célula
+            : spot is not null ? NextTurn(trip, now) // a virada da célula
             : Math.Max(now + 1, trip.HomeMs - leg);
         Schedule(ctx, home, next, trip.OutMs);
     }
@@ -373,9 +402,10 @@ public static class DailyCar
 
     /// <summary>A rota do carro da vaga ao lugar (a vaga em frente a ele, ou o ponto por onde se deixa o mapa), desviando dos carros parados, e se ele some no fim. Sem lugar ou sem caminho, a reta mais comprida
     /// de chão livre a partir da vaga.</summary>
-    private static (Way Way, bool Off)? RouteTo(WorldState world, Npc npc, Building home, CellCoord park, Workplace? to)
+    private static (Way Way, bool Off)? RouteTo(WorldState world, Npc npc, Building home, CellCoord park, Workplace? to, HashSet<CellCoord>? avoid = null)
     {
         var parked = Parked(world, home);
+        if (avoid is not null) parked.UnionWith(avoid);
         bool bays = CarBays.Of(world) is not null;
         if (to is not null && (to.Building is not null || !bays))
         {
@@ -492,7 +522,7 @@ public static class DailyCar
 
     /// <summary>As células em que o meio do carro de <paramref name="home"/> não passa sem encostar num carro parado de outra casa, em qualquer rumo (a pegada de <c>sizeM</c> dos dois). Com vaga na rua
     /// (<see cref="CarBays"/>), só os largados fora dela: os das vagas a busca já conta (#1432).</summary>
-    private static HashSet<CellCoord> Parked(WorldState world, Building home)
+    internal static HashSet<CellCoord> Parked(WorldState world, Building home)
     {
         var blocked = new HashSet<CellCoord>();
         if (CarGround.BodyOf(world, home) is not { } body) return blocked;
@@ -521,14 +551,34 @@ public static class DailyCar
 
     // ---------------- onde o carro está ----------------
 
-    private static long LegMs(CarTrip trip) => (trip.Route.Count - 1) * trip.CellMs;
+    /// <summary>#1433: as idas com alguém ao volante, cada uma com a casa dona do carro; em ordem qualquer.</summary>
+    internal static IEnumerable<(Building Home, CarTrip Trip)> Going(WorldState world)
+    {
+        foreach (var id in Index(world).Values)
+            if (world.FindBuilding(id) is { Edit.Trip: { Lost: false } trip } home) yield return (home, trip);
+    }
+
+    /// <summary>#1433: quem já está na rua, do ponto e rumo em que parou até <paramref name="goal"/>, sem passar por <paramref name="blocked"/>.</summary>
+    internal static List<CellCoord>? Resume(WorldState world, Npc npc, Building home, (CellCoord Point, int X, int Y) facing, CellCoord from, CellCoord goal, bool off, HashSet<CellCoord> blocked)
+    {
+        if (CarBays.Of(world) is not { } lot || world.FindCity(npc.City) is not { } city || CarGround.BodyOf(world, home) is not { } body) return null;
+        lock (lot) return CarRoad.Find(world, CityStreets.Of(world, city), lot, body, from, null, [goal], off ? null : AxisOf(lot, goal), blocked, resume: facing);
+    }
+
+    /// <summary>Quando o carro que anda chega ao ponto seguinte, ou acaba de esperar neste.</summary>
+    private static long NextTurn(CarTrip trip, long nowMs)
+    {
+        int at = CellIndex(trip, nowMs)!.Value;
+        if (Going(trip, nowMs)) return trip.OutMs + trip.LeaveMs(at, false) is var goes && goes > nowMs ? goes : trip.OutMs + trip.ArriveMs(at + 1, false);
+        return Math.Max(nowMs + 1, trip.HomeMs - trip.ArriveMs(at, true) is var comes && comes > nowMs ? comes : trip.HomeMs - trip.LeaveMs(Math.Max(0, at - 1), true));
+    }
 
     private static long FootMs(CarTrip trip) => (trip.Foot?.Count ?? 0) * trip.FootCellMs;
 
     /// <summary>A célula de quem ainda anda até o carro, ou já voltou com ele e anda até a porta (de casa ou do posto); nula no resto da ida.</summary>
     private static CellCoord? WalkSpot(CarTrip trip, long nowMs)
     {
-        if (trip.Fetch) return nowMs < trip.HomeMs - LegMs(trip) ? trip.Route[(int)Math.Clamp((nowMs - trip.OutMs) / trip.FootCellMs, 0, trip.Route.Count - 1)] : null; // vai buscar o carro pela rota dele
+        if (trip.Fetch) return nowMs < trip.HomeMs - trip.LegMs(true) ? trip.Route[(int)Math.Clamp((nowMs - trip.OutMs) / trip.FootCellMs, 0, trip.Route.Count - 1)] : null; // vai buscar o carro pela rota dele
         if (trip.Foot is not { Count: > 0 } foot) return null;
         if (nowMs < trip.OutMs) return foot[(int)Math.Clamp((nowMs - trip.OutMs + FootMs(trip)) / trip.FootCellMs, 0, foot.Count - 1)];
         long left = trip.HomeMs + FootMs(trip) - nowMs;
@@ -546,13 +596,13 @@ public static class DailyCar
         Index(world) is { Count: > 0 } index && index.TryGetValue(npc.Id.Value, out var id) && world.FindBuilding(id) is { Edit.Trip: { Lost: false } trip } home && trip.Driver == npc.Id.Value ? (home, trip) : null;
 
     /// <summary>O carro ainda vai (e não volta): na busca de um que ficou na rua, só há volta.</summary>
-    private static bool Going(CarTrip trip, long nowMs) => !trip.Fetch && nowMs < trip.OutMs + LegMs(trip);
+    private static bool Going(CarTrip trip, long nowMs) => !trip.Fetch && nowMs < trip.OutMs + trip.LegMs(false);
 
     /// <summary>Em que célula da rota está o carro que anda no mapa agora; nulo com ele parado, no destino ou na rua, ou fora do mapa.</summary>
     private static int? CellIndex(CarTrip trip, long nowMs) =>
         trip.Lost ? null
-        : Going(trip, nowMs) ? (int)(Math.Max(0, nowMs - trip.OutMs) / trip.CellMs)
-        : nowMs >= trip.HomeMs - LegMs(trip) ? (int)(Math.Max(0, trip.HomeMs - nowMs + trip.CellMs - 1) / trip.CellMs) : null;
+        : Going(trip, nowMs) ? (int)trip.Along(nowMs - trip.OutMs, false)
+        : nowMs >= trip.HomeMs - trip.LegMs(true) ? (int)Math.Ceiling(trip.Along(trip.HomeMs - nowMs, true)) : null;
 
     /// <summary>A célula do carro que anda no mapa agora; nula com ele parado (no destino, ou sem ninguém na rua) ou fora do mapa.</summary>
     internal static CellCoord? Spot(CarTrip trip, long nowMs) => CellIndex(trip, nowMs) is { } i ? trip.Route[i] : null;
@@ -562,7 +612,7 @@ public static class DailyCar
     {
         if (Spot(trip, nowMs) is null || trip.Route.Count < 2) return null;
         bool going = Going(trip, nowMs);
-        double at = Math.Clamp((going ? nowMs - trip.OutMs : trip.HomeMs - nowMs) / (double)trip.CellMs, 0, trip.Route.Count - 1);
+        double at = going ? trip.Along(nowMs - trip.OutMs, false) : trip.Along(trip.HomeMs - nowMs, true);
         int i = Math.Min((int)at, trip.Route.Count - 2);
         var ((ax, ay), (bx, by)) = (trip.PointAt(i), trip.PointAt(i + 1));
         int way = going ? 1 : -1;

@@ -291,6 +291,12 @@ public static class HomeHaulTrip
         if (npc.ControllerId is not null) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // o jogador assumiu o corpo: a carga fica com ele, o resto é dele
         var goal = new CellCoord(task.CellX, task.CellY);
         var from = npc.CurrentLocation;
+        if (InCar(task) && task.Action == HomeFreight.DriveAction && CarTraffic.Yields(world, npc, home, now)) // #1433: um carro passa ali na frente
+        {
+            Hold(world, ctx, npc, task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) });
+            return;
+        }
+
         var hopped = HighSpeed.Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task));
         if (!npc.IsAlive) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // #1397: caiu correndo
         if (hopped.Lost) { Cut(world, ctx, npc); npc.Step(now, 0, now); return; } // #1361: não há caminho: a ida acaba onde ele está

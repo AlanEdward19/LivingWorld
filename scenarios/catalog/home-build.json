@@ -1060,7 +1060,7 @@
    "pick": {"incomeMonths": 6, "seat": 3, "spare": 0.25, "trade": 2.5, "price": 1.5, "taste": 2.5, "usedYears": 12},
    "choice": {"walkMaxMin": 20, "idleCoinsPerHour": 4, "stayMin": 5, "waitHours": 30},
    "daily": {"minWalkMin": 12, "shortWalkMin": 5, "loadUnits": 10, "parkMin": 2, "streetMps": 4, "callWalkMin": 25, "slackMin": 10, "minAgeYears": 18},
-   "crash": {"perMillion": 300, "night": 1.8, "rain": 1.7, "tired": 2.5, "sleepBelow": 30, "hasty": 1.6, "hastyFrom": 70, "novice": 2, "noviceYears": 3, "bodyJPerKg": 30, "wallJ": 400, "safeMps": 3, "harmPerMps": 2.5, "openFactor": 2, "brokenPm": 600, "slowShare": 0.5, "costShare": 0.6, "fullHours": 48, "patchHours": 72, "shyDays": 20},
+   "crash": {"perMillion": 300, "night": 1.8, "rain": 1.7, "tired": 2.5, "sleepBelow": 30, "hasty": 1.6, "hastyFrom": 70, "novice": 2, "noviceYears": 3, "bodyJPerKg": 30, "wallJ": 400, "safeMps": 3, "harmPerMps": 2.5, "openFactor": 2, "brokenPm": 600, "slowShare": 0.5, "costShare": 0.6, "fullHours": 48, "patchHours": 72, "shyDays": 20, "waitS": 20},
    "heft": {
     "freezer": {"kg": 40, "liters": 450},
     "sofa": {

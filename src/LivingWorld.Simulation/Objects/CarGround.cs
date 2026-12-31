@@ -142,6 +142,10 @@ internal sealed class CarGround
         return known = shut ? (byte)2 : PlayerNature.TreeAt(_world, cell) is not null ? (byte)4 : _posts.ContainsKey(cell) ? (byte)3 : (byte)1;
     }
 
+    /// <summary>#1433: dois carros se encostam, cada um com o meio e o rumo dele e a folga <paramref name="pad"/>?</summary>
+    public static bool Touch((double X, double Y, double Cos, double Sin) a, Body one, (double X, double Y, double Cos, double Sin) b, Body two, double pad = 0) =>
+        Cross(a.X, a.Y, a.Cos, a.Sin, one.Half + pad, one.Side + pad, b.X, b.Y, b.Cos, b.Sin, two.Half, two.Side);
+
     /// <summary>Dois retângulos se cruzam (nenhum dos eixos dos dois os separa)?</summary>
     private static bool Cross(double ax, double ay, double ac, double an, double ah, double aw, double bx, double by, double bc, double bn, double bh, double bw)
     {

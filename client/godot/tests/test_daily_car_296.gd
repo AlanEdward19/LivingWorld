@@ -45,6 +45,21 @@ func test_the_position_is_the_engines_clock_over_the_route() -> void:
 	eq([parked.away, parked.moving, parked.at], [false, false, Vector2(6.5, 2.5)], "destino no mapa: fica parado lá, vazio")
 
 
+## #1433: as esperas da rota: a posição para no ponto e a perna dura mais, na ida e na volta.
+func test_the_car_stops_where_the_engine_says_it_waits() -> void:
+	var raw := car(true)
+	raw.trip.waits = [{"at": 2, "ms": HOUR / 5}]
+	raw.trip.waitsBack = [{"at": 1, "ms": HOUR / 5}]
+	eq(Validator.validate([raw], Validator.load_shape("visual-delta").payload["carUpserts?"]), [], "no contrato")
+	var trip := CarBook.parse(raw)
+	var at := func(hour: float) -> Vector2: return CarBook.at(trip, hour).at
+	check(at.call(10.1).is_equal_approx(Vector2(3.5, 2.5)), "antes da espera, como sempre")
+	check(at.call(10.25).is_equal_approx(Vector2(4.5, 2.5)) and at.call(10.35).is_equal_approx(Vector2(4.5, 2.5)), "parado no ponto da espera")
+	check(at.call(10.5).is_equal_approx(Vector2(5.5, 2.5)), "e segue depois dela")
+	check(CarBook.at(trip, 10.55).moving and CarBook.at(trip, 10.65).away, "a ida dura mais o tempo da espera")
+	check(at.call(12.8).is_equal_approx(Vector2(3.5, 2.5)) and at.call(12.6).is_equal_approx(Vector2(4.5, 2.5)), "a volta também")
+
+
 func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_the_map() -> void:
 	var app = await Sites.city_app(tree)
 	var layer = app.world_view.cars

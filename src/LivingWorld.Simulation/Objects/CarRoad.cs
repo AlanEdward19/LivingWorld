@@ -71,8 +71,9 @@ internal static class CarRoad
 
     /// <summary>Os pontos de <paramref name="from"/> até <paramref name="to"/> (as pontas inclusive); nulos sem passagem em que o carro caiba. <paramref name="leaves"/> e <paramref name="enters"/> são os eixos das vagas das pontas (nulo:
     /// qualquer rumo e, na chegada, também a célula ao lado: é a saída do mapa). <paramref name="parked"/>: onde o meio do carro não passa, por um carro largado fora de vaga. Os das vagas o <see cref="CarBays.Lot"/> já conta.
+    /// <paramref name="resume"/>: o ponto da linha e o rumo de quem já está na rua (#1433).
     /// <paramref name="since"/> (<see cref="Series"/>): a busca faz parte de uma série com os mesmos carros e a mesma chegada, em que as de antes falharam: por onde elas passaram não há saída.</summary>
-    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue)
+    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue, (CellCoord Point, int X, int Y)? resume = null)
     {
         var fit = lot.FitOf(body);
         var ground = fit.Ground;
@@ -85,10 +86,11 @@ internal static class CarRoad
         int turn = book.Next();
         var open = book.Open;
         open.Clear();
-        int entered = 0, settle = Settle(axle), start = (from.Y * 2 + 1) * w + from.X * 2 + 1;
+        int entered = 0, settle = Settle(axle), start = resume is { } on ? on.Point.Y * w + on.Point.X : (from.Y * 2 + 1) * w + from.X * 2 + 1;
         for (int d = 0; d < 8; d++)
         {
             if (leaves is { } axis && (Ways[d].X * axis.Y != 0 || Ways[d].Y * axis.X != 0)) continue;
+            if (resume is { } facing && Ways[d] != (facing.X, facing.Y)) continue; // já na rua: segue no rumo em que está
             int x = start % w + Ways[d].X * settle, y = start / w + Ways[d].Y * settle;
             bool free = true;
             for (double s = 0; free && s <= settle - axle + Fine; s += Fine) free = Fits(start % w + Ways[d].X * s, start / w + Ways[d].Y * s, d);
@@ -235,7 +237,7 @@ internal static class CarRoad
                 steps.AddRange(moves[by % 8][move].Steps.Reverse());
             }
             steps.Reverse();
-            var line = new List<CellCoord>(steps.Count + 1) { new(from.X * 2 + 1, from.Y * 2 + 1) };
+            var line = new List<CellCoord>(steps.Count + 1) { new(start % w, start / w) };
             foreach (var (x, y) in steps) line.Add(new CellCoord(line[^1].X + x, line[^1].Y + y));
             return line;
         }

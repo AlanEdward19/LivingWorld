@@ -126,14 +126,15 @@ internal static class CarCrash
 
     /// <summary>Saiu de carro: sorteia se bate e onde. Só marca o evento; o mundo não muda até lá.</summary>
     /// <param name="cells">Quantas células a rota tem; 0 = o jogador ao volante, e o ponto é um instante até <paramref name="spanMs"/>.</param>
-    internal static void Plan(WorldState world, TickContext ctx, Building home, Npc driver, long outMs, int cells, long spanMs)
+    internal static void Plan(WorldState world, TickContext ctx, Building home, Npc driver, long outMs, int cells, long spanMs, CarTrip? trip = null)
     {
         if (RulesOf(world) is not { } rules || cells == 1) return;
         var rng = ctx.OneShot($"crash-{home.Id.Value}-{outMs}");
         double luck = rng.NextDouble(), where = rng.NextDouble();
         if (luck >= Odds(world, rules, driver, HomeFreight.HaulOf(world)?.Daily?.MinAgeYears ?? 18, outMs).Chance) return;
         int cell = cells == 0 ? -1 : 1 + (int)(where * (cells - 1));
-        long at = outMs + (cells == 0 ? (long)((0.2 + 0.6 * where) * spanMs) : cell * spanMs / (cells - 1));
+        if (trip?.Waits is [var brakes, ..] && brakes.At > 0) cell = brakes.At; // quem não freou a tempo bate onde devia ter parado
+        long at = outMs + (cells == 0 ? (long)((0.2 + 0.6 * where) * spanMs) : trip!.ArriveMs(cell, false));
         ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{home.Id.Value}|{outMs}|{cell}|{EventKind}");
     }
 
@@ -147,6 +148,9 @@ internal static class CarCrash
         else if (HomeFreight.DriverOf(world, home) is { } who && who.BodyTask!.StartedAtMs == outMs) Bump(world, ctx, home, who);
     }
 
+    /// <summary>Freou tarde: bateu no carro de <paramref name="other"/>, que alguém dirigia.</summary>
+    internal static void Into(WorldState world, TickContext ctx, Building home, Npc driver, Building other, CellCoord from, CellCoord at, double mps) => Hit(world, ctx, home, driver, from, at, mps, byPlayer: false, other);
+
     /// <summary>O jogador ao volante bateu onde está.</summary>
     internal static void Bump(WorldState world, TickContext ctx, Building home, Npc driver)
     {
@@ -158,7 +162,7 @@ internal static class CarCrash
 
     // ---------------- o choque ----------------
 
-    private static void Hit(WorldState world, TickContext ctx, Building home, Npc driver, CellCoord from, CellCoord at, double mps, bool byPlayer)
+    private static void Hit(WorldState world, TickContext ctx, Building home, Npc driver, CellCoord from, CellCoord at, double mps, bool byPlayer, Building? into = null)
     {
         if (RulesOf(world) is not { } rules || HomeFreight.HaulOf(world) is not { } haul || Vehicles.Of(haul, home) is not { } model) return;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -167,19 +171,25 @@ internal static class CarCrash
         string cause = Odds(world, rules, driver, haul.Daily?.MinAgeYears ?? 18, now).Cause, what = "none", outcome = "nada";
         long target = -1, due = 0;
         Npc? wronged = null;
-        if (Walker(world, driver, at) is { } walker)
+        if (into is null && Walker(world, driver, at) is { } walker)
         {
             (what, target, wronged) = ("person", walker.Id.Value, walker);
             Impacts.Rammed(world, ctx, walker, at.X - from.X, at.Y - from.Y, mass, mps, Impacts.Vehicle, driver);
             joules *= Impacts.MassKg(world, walker) / mass; // um corpo pouco amassa o veículo
             due = CostOf(rules, model, 100);
         }
-        else if (Parked(world, haul, home, at) is { } other)
+        else if ((into ?? Parked(world, haul, home, at)) is { } other)
         {
             (what, target, joules) = ("vehicle", other.Id.Value, joules / 2);
             var theirs = Vehicles.Of(haul, other)!;
             int pm = Dent(world, haul, rules, other, joules, now);
             due = CostOf(rules, theirs, pm);
+            if (Stuck(world, other) is not null) // o outro também não segue
+            {
+                if (HomeFreight.DriverOf(world, other) is { ControllerId: not null } held) HomeFreight.StopAt(world, ctx, held, other, PlayerGround.PoseOf(world, held));
+                else DailyCar.Halt(world, ctx, other, now);
+            }
+
             wronged = HouseOf(world, other) is { } owners ? world.FindNpc(owners.Head) : null;
         }
         else if (Tree(world, at) is { } tree)
@@ -267,7 +277,9 @@ internal static class CarCrash
 
     private static Building? Parked(WorldState world, HomeHaul haul, Building own, CellCoord at)
     {
-        foreach (var car in DailyCar.InCity(world, own.City).OrderBy(c => Far(c.Cell, at)).ThenBy(c => c.Home))
+        long now = world.CurrentDate.TotalMilliseconds;
+        foreach (var car in DailyCar.InCity(world, own.City).Where(c => c.Trip is not { Off: true } trip || DailyCar.Spot(trip, now) is not null)
+            .Select(c => (c.Home, Cell: c.Trip is { } trip && DailyCar.Spot(trip, now) is { } moving ? moving : c.Cell)).OrderBy(c => Far(c.Cell, at)).ThenBy(c => c.Home))
             if (car.Home != own.Id.Value && Far(car.Cell, at) <= SwerveCells && world.FindBuilding(new BuildingId(car.Home)) is { } home && Vehicles.Of(haul, home) is not null) return home;
         return null;
     }

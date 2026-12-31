@@ -60,7 +60,7 @@ internal static class VehicleLoader
     internal static string? Error(HomeCrash c) =>
         Out(c.PerMillion, 0, 1_000_000) || new[] { c.Night, c.Rain, c.Tired, c.Hasty, c.Novice, c.OpenFactor }.Any(x => Out(x, 1, 100)) || Out(c.SleepBelow, 0, 100) || c.HastyFrom is < 0 or > 100 || c.NoviceYears is < 0 or > 60
         || Out(c.BodyJPerKg, 0.1, 10_000) || Out(c.WallJ, 1, 1_000_000) || Out(c.SafeMps, 0, 100) || Out(c.HarmPerMps, 0, 100) || c.BrokenPm is < 2 or > 1000 || Out(c.SlowShare, 0, 0.9) || Out(c.CostShare, 0, 10)
-        || Out(c.FullHours, 0, 10_000) || Out(c.PatchHours, 0, 10_000) || Out(c.ShyDays, 0, 3650)
+        || Out(c.FullHours, 0, 10_000) || Out(c.PatchHours, 0, 10_000) || Out(c.ShyDays, 0, 3650) || Out(c.WaitS, 0, 600)
             ? "Home.haul.crash: perMillion de 0 a 1000000, fatores de 1 a 100, brokenPm de 2 a 1000 e o resto como em docs/domain/vehicle-crash.md" : null;
 
     private static bool Out(double? value, double min, double max) => value is { } x && (!double.IsFinite(x) || x < min || x > max);

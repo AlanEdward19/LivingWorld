@@ -23,9 +23,9 @@ public class CarBays1418Tests
 {
     private const long Minute = 60_000;
 
-    [ThreadStatic] private static WorldClock? _clock; // o do último mundo aberto
+    [ThreadStatic] internal static WorldClock? _clock; // o do último mundo aberto
 
-    private static WorldState World(string id, ulong? seed = null)
+    internal static WorldState World(string id, ulong? seed = null)
     {
         string root = SandboxFixtures.RepoRoot();
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "periods", id + ".json")))!.AsObject();

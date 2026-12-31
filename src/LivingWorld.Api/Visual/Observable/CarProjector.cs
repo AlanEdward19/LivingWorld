@@ -13,6 +13,10 @@ public sealed record CarTripVisual(long Driver, long OutMs, long HomeMs, long Ce
 
     /// <summary>#1432: os pontos exatos de <c>Route</c>, em meias células (o meio da célula 3 é 7). Nulo numa ida guardada antes: o meio de cada célula.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CellCoord>? Line { get; init; }
+
+    /// <summary>#1433: em que pontos de <c>Route</c> ele espera outro carro passar, e quanto, na ida e na volta (<see cref="LivingWorld.Domain.Cities.Buildings.CarTrip.Along"/>). Nulo: não espera.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<LivingWorld.Domain.Cities.Buildings.CarWait>? Waits { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<LivingWorld.Domain.Cities.Buildings.CarWait>? WaitsBack { get; init; }
 }
 
 /// <summary>#296: o carro de uma casa: parado em <c>Location</c>, com o comprimento no eixo (<c>HeadX</c>, <c>HeadY</c>), ou numa ida (<c>Trip</c>). O desenho (<c>Color</c>, <c>SizeM</c>, <c>Style</c>) é o do dado, como em
@@ -49,7 +53,7 @@ public static class CarProjector
             return new CarVisual(c.Home, c.Cell, c.HeadX, c.HeadY, color,
             c.Trip is { } t ? new CarTripVisual(t.Lost ? NoDriver : t.Driver, t.Fetch ? t.OutMs - (t.Route.Count - 1) * t.CellMs : t.OutMs, // quem vai buscá-lo só o traz: a ida já passou
                  t.HomeMs, t.CellMs, t.Off)
-            { Route = ValueList<CellCoord>.Of(t.Route), Line = t.Line is { } line ? ValueList<CellCoord>.Of(line) : null } : null)
+            { Route = ValueList<CellCoord>.Of(t.Route), Line = t.Line is { } line ? ValueList<CellCoord>.Of(line) : null, Waits = t.Waits is { } waits ? ValueList<LivingWorld.Domain.Cities.Buildings.CarWait>.Of(waits) : null, WaitsBack = t.WaitsBack is { } rests ? ValueList<LivingWorld.Domain.Cities.Buildings.CarWait>.Of(rests) : null } : null)
             { SizeM = ValueList<double>.Of(look.SizeM ?? []), Style = look.Style, Model = look.Shape is null ? null : look.Id, Wear = wear, Dent = home?.Vehicle?.DamagePm is > 0 and var pm ? Math.Max(1, pm / 10) : null };
         }).ToList();
     }

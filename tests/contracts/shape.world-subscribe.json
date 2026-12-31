@@ -298,6 +298,7 @@
       "cars?": [
         {
           "color": "string",
+          "dent?": "number",
           "headX": "number",
           "headY": "number",
           "id": "number",
@@ -328,6 +329,18 @@
               {
                 "x": "number",
                 "y": "number"
+              }
+            ],
+            "waits?": [
+              {
+                "at": "number",
+                "ms": "number"
+              }
+            ],
+            "waitsBack?": [
+              {
+                "at": "number",
+                "ms": "number"
               }
             ]
           },
