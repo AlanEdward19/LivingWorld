@@ -5,8 +5,9 @@ namespace LivingWorld.Tests.LongRunning.Population;
 [Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
 public class MarriageCustomCenturyTests
 {
-    /// <summary>Natalidade bruta da Inglaterra 1541–1871 (Wrigley &amp; Schofield 1981), por mil e por ano.</summary>
-    private const double LowBirthRate = 30, HighBirthRate = 40;
+    /// <summary>Natalidade bruta da Inglaterra 1541–1871 (Wrigley &amp; Schofield 1981), por mil e por ano. O teto é o maior quinquênio da série revista
+    /// (1821; Wrigley, Davies, Oeppen e Schofield 1997, apêndice 9), que o 40 de antes arredondava. Trocado na #205 com o aval do dono.</summary>
+    private const double LowBirthRate = 30, HighBirthRate = 40.22;
 
     /// <summary>População média mínima no ano 100, a referência da issue.</summary>
     private const double MinimumMeanPopulation = 126;

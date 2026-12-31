@@ -45,6 +45,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
         if (ground.Months % Math.Max(1, rules.ReviewMonths) == 0) Review(ground, rules, rules.Crossing is null ? null : state.Water);
         if (detours is not null) BridgeDecision.Monthly(world, ctx, detours); // #184: antes da rua: a ponte serve a cidade toda
 
+        Works.WorkFavors.Monthly(world, ctx.CurrentTick); // #206
+        PavingDecision.MeasureMud(world); // #244
         PavingDecision.Monthly(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }

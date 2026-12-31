@@ -88,6 +88,8 @@ public class PlayerNatureTests
         var cell = w.Map.Cells.Select(c => c.Coord).Where(c => PlayerNature.TreeAt(w, c) is not null)
             .OrderBy(c => c.Y).ThenBy(c => c.X).First();
         Place(w, npc, cell);
+        // #205: a casa tem o machado; sem ele o corte é 5 vezes mais lento e o corpo larga antes (WorksLabourTests cobre os dois ritmos)
+        w.FindHousehold(npc.Household!.Value)!.Deposit(new ResourceType(LivingWorld.Simulation.Cities.Works.Felling.ToolOf(w)!.Value), 1);
         return (arm, npc, service, cell);
     }
 
@@ -106,7 +108,8 @@ public class PlayerNatureTests
         long now = w.CurrentDate.TotalMilliseconds;
         var home = w.FindHousehold(npc.Household!.Value)!;
         long cap = WorkHaul.CapacityUnits(w, npc, wood);
-        double perUnitMs = (double)WorkHaul.CutHours(w, home.Location, new CellCoord(offer.X, offer.Y), cap) * WorldMillis.PerHour / cap;
+        double perUnitMs = (double)WorkHaul.CutHours(w, home.Location, new CellCoord(offer.X, offer.Y), cap)
+            * LivingWorld.Simulation.Cities.Works.Felling.Factor(w, npc, at, tooled: true) * WorldMillis.PerHour / cap; // #205: a árvore e o corpo contam
         var done = service.Interact(w, "alan", "nature", offer.Id, "gather");
         Assert.True(done.IsSuccess, done.Error);
         long units = done.Value!.Quantity;

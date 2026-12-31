@@ -258,6 +258,14 @@ public sealed partial record StreetRules(
         OpenHouses = new(),
         Crafts = new(),
         CityVisits = CityVisitRules.Default,
+        Felling = new(),
+        Queue = new(),
+        Favors = new(),
+        PavingNeed = new(),
+        WorkSkillId = 12,
+        WorkSkillName = "Construção",
+        WorkSkillPerHour = 0.01,
+        WorkSkillGain = 0.5,
     };
 
     /// <summary>AD-184 desligada (<c>LW_AD184=off</c>), para medir pareado: a obra da AD-179 como era.</summary>

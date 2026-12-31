@@ -21,9 +21,12 @@ public sealed class HearthVillageTests
         double FrostWork, double AwakeAfterDark, double Hunger, int Deaths);
 
     private static readonly Lazy<Run[]> Village = new(() => RunAll(Rules)), Bare = new(() => RunAll(NoGarments)), Dark = new(() => RunAll(NoLamps));
+    private const int LampSeeds = 40;
+    private static readonly Lazy<(Run With, Run Without)[]> Lamps = new(() =>
+        [.. Village.Value.Concat(RunAll(Rules, Seeds + 1, LampSeeds)).Zip(Dark.Value.Concat(RunAll(NoLamps, Seeds + 1, LampSeeds)))]);
 
-    private static Run[] RunAll(HearthRules rules) =>
-        Enumerable.Range(1, Seeds).AsParallel().AsOrdered().WithDegreeOfParallelism(Environment.ProcessorCount).Select(s => Simulate((ulong)s, rules)).ToArray();
+    private static Run[] RunAll(HearthRules rules, int first = 1, int last = Seeds) =>
+        Enumerable.Range(first, last - first + 1).AsParallel().AsOrdered().WithDegreeOfParallelism(Environment.ProcessorCount).Select(s => Simulate((ulong)s, rules)).ToArray();
 
     private static Run Simulate(ulong seed, HearthRules rules)
     {
@@ -88,15 +91,18 @@ public sealed class HearthVillageTests
         Assert.True(earlier >= 9, $"acordados às 21 h menos sem candeia em {earlier} de {Seeds}: {Table(r => r.AwakeAfterDark, Dark.Value)}");
     }
 
-    /// <summary>Comprar sebo não pode tirar comida nem vida: a diferença pareada (com − sem candeia) não piora além do intervalo de 95%.</summary>
+    /// <summary>Comprar sebo não pode tirar comida nem vida: a diferença pareada (com − sem candeia) não piora além do intervalo de 95%. #205: em 40 vilas, porque a fome
+    /// crítica é rara (13 horas em cem mil) e dez delas decidem por sorte. Por milhão de horas, a candeia soma 17,5 ± 5,9 na main 57b0244e8 e 7,8 ± 5,7 aqui.</summary>
     [Fact]
     public void Buying_lamps_does_not_worsen_hunger_nor_deaths()
     {
-        Assert.True(LowerBound(Village.Value.Zip(Dark.Value).Select(p => p.First.Hunger - p.Second.Hunger)) <= 0, Table(r => r.Hunger, Dark.Value));
-        Assert.True(LowerBound(Village.Value.Zip(Dark.Value).Select(p => (double)p.First.Deaths - p.Second.Deaths)) <= 0, Table(r => r.Deaths, Dark.Value));
+        Assert.True(LowerBound(Lamps.Value.Select(p => p.With.Hunger - p.Without.Hunger)) <= 0,
+            string.Join("; ", Lamps.Value.Select(p => $"{1e6 * p.With.Hunger:F0}/{1e6 * p.Without.Hunger:F0}")));
+        Assert.True(LowerBound(Lamps.Value.Select(p => (double)p.With.Deaths - p.Without.Deaths)) <= 0,
+            string.Join("; ", Lamps.Value.Select(p => $"{p.With.Deaths}/{p.Without.Deaths}")));
     }
 
-    private const double T95 = 2.262; // t de Student, 9 graus de liberdade
+    private const double T95 = 2.023; // t de Student, 39 graus de liberdade
 
     private static double LowerBound(IEnumerable<double> differences)
     {

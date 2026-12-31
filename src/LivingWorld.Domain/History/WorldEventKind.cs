@@ -146,7 +146,8 @@ public enum WorldEventKind
 
     /// <summary>Ajuda mútua: alguém deu dinheiro a uma casa em necessidade — payload
     /// <c>ajudanteId|receptorId|valor[|food][|motivo]</c> (<c>food</c>: comida da despensa em vez de moeda; motivo, AD-183:
-    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
+    /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).
+    /// #206: <c>ajudanteId|receptorId|horas|work</c> é a ajuda na obra da casa, lembrada quando ela fica pronta.</summary>
     AidGiven,
 
     /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
@@ -347,7 +348,7 @@ public enum WorldEventKind
     /// (oferta = o termo SiteWork, ×100).</summary>
     SiteWorkJoined,
 
-    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, sem-pagamento).</summary>
+    /// <summary>Diarista saiu da obra (AD-179) — payload: <c>npcId|obraId|motivo</c> (motivo: emprego, saiu, morto, vez, sem-pagamento).</summary>
     SiteWorkLeft,
 
     /// <summary>Obra de prédio aberta (AD-184): casa de família, oficina de quem empreende ou prédio da fila da cidade — payload:
