@@ -5632,6 +5632,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "news",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
