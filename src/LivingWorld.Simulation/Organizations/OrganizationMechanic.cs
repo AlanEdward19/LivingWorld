@@ -53,6 +53,16 @@ public static class OrganizationMechanic
         return Result<Organization>.Ok(organization);
     }
 
+    /// <summary>Por que os membros não aceitam quem bate à porta, ou nulo se aceitam. A mesma decisão para o morador e para o personagem de um jogador (#813).</summary>
+    internal static string? Refusal(WorldState world, TickContext ctx, OrganizationType type, Organization organization, Npc npc)
+    {
+        if (TrustOfAcquaintances(world, organization, npc.Id) is not { } trust) return "ninguém de lá conhece você";
+        if (trust < type.AdmissionTrust) return "quem conhece você lá ainda não confia o bastante";
+        return type.Guarantee is not null && world.Credit?.DefaultedSince(npc.Id.Value, ctx.CurrentTick
+                - (long)world.EconomyRules.Credit!.DefaultMemoryYears * world.Calendar.HoursPerYear) == true
+            ? "lá não se aceita quem deixou de pagar uma dívida" : null; // quem avaliza não aceita mau pagador
+    }
+
     /// <summary>Admite um membro. Recusa, sem tocar no mundo, quem não pode ser membro ou já é.</summary>
     public static Result<Organization> Admit(WorldState world, TickContext ctx, long organizationId, Npc npc)
     {
