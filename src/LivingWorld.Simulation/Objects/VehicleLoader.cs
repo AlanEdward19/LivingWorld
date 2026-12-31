@@ -23,7 +23,7 @@ internal static class VehicleLoader
     internal static string? Error(HomeVehicle v, string at)
     {
         if (v.Wheels is < 0 or > 16 || v.Seats is < 1 or > 80) return $"{at}: wheels de 0 a 16 e seats de 1 a 80";
-        if (Out(v.MassKg, 1, 60_000) || Out(v.TurnRadiusM, 0, 30) || Out(v.LitersPer100, 0, 200) || Out(v.LifeYears, 1, 200) || Out(v.Weight, -100, 100)) return $"{at}: massKg (1 a 60000), turnRadiusM (0 a 30), litersPer100 (0 a 200), lifeYears (1 a 200) e weight (0 a 100)";
+        if (Out(v.MassKg, 1, 60_000) || Out(v.TurnRadiusM, 0, 30) || Out(v.LitersPer100, 0, 200) || Out(v.LifeYears, 1, 200) || Out(v.Weight, -100, 100)) return $"{at}: massKg (1 a 60000), turnRadiusM (0 a 30), litersPer100 (0 a 200), lifeYears (1 a 200) e weight (-100 a 100)";
         if (v.Price is < 0 or > 10_000_000 || v.MinAge is < 0 or > 120) return $"{at}: price de 0 a 10000000 e minAge de 0 a 120";
         if (v.Colors is { } colors && (colors.Count == 0 || !colors.All(Hex))) return $"{at}.colors: ao menos uma cor de 6 dígitos hexadecimais";
         if (v.TradeOnly == true && v.Trades is not { Count: > 0 }) return $"{at}.tradeOnly: diga os ofícios em trades";
