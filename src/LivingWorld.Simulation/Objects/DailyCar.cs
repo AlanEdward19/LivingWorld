@@ -142,16 +142,18 @@ public static class DailyCar
     private static List<CellCoord>? ShortPath(WorldState world, Npc npc, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked) =>
         HomeFreight.Path(world, npc, from, to, blocked, Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) + NearSteps) ?? HomeFreight.Path(world, npc, from, to, blocked);
 
-    /// <summary>A célula de quem entra no carro parado na vaga ou sai dele: ao lado da porta do carro (que fica paralelo à fachada), a mais perto da soleira; sem chão livre ali, a própria soleira.</summary>
+    /// <summary>A célula de quem entra no carro parado na vaga ou sai dele: ao lado da porta do carro (que fica paralelo à fachada), a mais perto da soleira e fora do carro dos outros; sem chão livre ali, a própria soleira.</summary>
     internal static CellCoord Beside(WorldState world, Building home, (CellCoord Front, CellCoord Park) front)
     {
         var (along, _) = HomeFreight.HeadingAt(world, home);
         int side = along != 0 ? Math.Sign(front.Front.Y - front.Park.Y) : Math.Sign(front.Front.X - front.Park.X);
         if (side == 0) side = 1;
-        for (int k = 0; k < 2; k++, side = -side)
+        var cars = CarWalk.Taken(world);
+        for (int k = 0; k < 6; k++, side = -side)
         {
-            var c = along != 0 ? new CellCoord(front.Park.X, front.Park.Y + side) : new CellCoord(front.Park.X + side, front.Park.Y);
-            if (c == front.Front || PlayerGround.Walkable(world, c) && PlayerGround.At(world, c) is null) return c;
+            int shift = k < 2 ? 0 : k < 4 ? 1 : -1; // #1426: ao lado da porta e, com outro carro encostado ali, um passo para a frente ou para trás
+            var c = along != 0 ? new CellCoord(front.Park.X + shift, front.Park.Y + side) : new CellCoord(front.Park.X + side, front.Park.Y + shift);
+            if (c == front.Front || PlayerGround.Walkable(world, c) && PlayerGround.At(world, c) is null && !cars.Contains(c)) return c;
         }
 
         return front.Front;
