@@ -44,6 +44,12 @@ func _play() -> Array:
 	return [app, transport, settings]
 
 
+## O mesmo jogo, para o teste de outra tela.
+func play_on(p_tree: SceneTree) -> Array:
+	tree = p_tree
+	return await _play()
+
+
 func _press(app: Node, code: int) -> void:
 	var key := InputEventKey.new()
 	key.keycode = code

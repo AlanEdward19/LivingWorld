@@ -1,6 +1,7 @@
 {
   "accelerated?": "boolean",
   "achievedHoursPerSecond?": "number",
+  "advance?": "string",
   "atMs": "number",
   "incursion?": "boolean",
   "isPaused": "boolean",

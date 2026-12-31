@@ -1,0 +1,40 @@
+{
+  "bodies": [
+    {
+      "id": "string",
+      "label": "string",
+      "needsPerson": "null",
+      "on": "null",
+      "tip": "string",
+      "why": "null"
+    }
+  ],
+  "canReturn": "boolean",
+  "happenings": [
+    {
+      "id": "string",
+      "label": "string",
+      "needsPerson": "boolean",
+      "on": "null",
+      "tip": "null",
+      "why": "null"
+    }
+  ],
+  "hoursPerYear": "number",
+  "maxYears": "number",
+  "nowMs": "number",
+  "playersPresent": "number",
+  "stops": [
+    {
+      "id": "string",
+      "label": "string",
+      "needsPerson": "null",
+      "on": "boolean",
+      "tip": "null",
+      "why": "null"
+    }
+  ],
+  "years": [
+    "number"
+  ]
+}
