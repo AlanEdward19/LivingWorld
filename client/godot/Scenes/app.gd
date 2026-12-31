@@ -70,6 +70,7 @@ var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
 var incursion_sky ## #912
@@ -158,6 +159,7 @@ var resource_names: Dictionary:
 var _local_event_id := 0 ## evento sem id do servidor (servidor antigo): ids negativos locais
 var contract_errors: Array = [] ## última divergência de contrato do stream (faixa do topo)
 var _ui: Control
+var wide_ui: Control ## #1442: as janelas de tela cheia, por cima do que mora na área central (`app_ui.gd`)
 var _hover_clock := 0.0
 var _sun: DirectionalLight3D
 var _environment: Environment
@@ -1500,7 +1502,7 @@ func open_powers(id: int, who: String, take: bool = false) -> void:
 		power_gift = load("res://Scenes/creator/power_gift.gd").new()
 		power_gift.api = api
 		power_gift.before = resume_for_play
-		router.host.add_child(power_gift)
+		wide_ui.add_child(power_gift)
 		router.floating[power_gift] = true
 		power_gift.closed.connect(func(): router.closed(power_gift))
 		power_gift.changed.connect(_on_powers_given)
@@ -1935,10 +1937,30 @@ func _on_player_fine(at: Vector2) -> void:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
 
-## AD-197k: menu de interações ou conversa abertos soltam o cursor; fechados (ainda no modo jogador), prendem de novo.
+var _mouse_loose := false ## há janela com o mouse solto
+var _mouse_back := false ## e, fechada a última, ele volta a olhar
+
+
+## #1449: a regra única do mouse: com qualquer janela aberta ele fica solto; quando a última fecha, volta a como estava. Janela nova só
+## precisa entrar no `modal`: nenhuma mexe no cursor por conta própria.
+func sync_cursor() -> void:
+	if rig == null or modal == null:
+		return
+	var open: bool = modal.active or (player_hud != null and (player_hud.orders_open() or player_hud.menu != null and player_hud.menu.visible)) or (mind != null and mind.is_open)
+	if open:
+		if rig.cursor_captured or not _mouse_loose: # a câmera entrou no corpo com a janela já aberta: o mouse é dela quando fechar
+			_mouse_back = rig.cursor_captured
+		_mouse_loose = true
+		rig.set_cursor_captured(false)
+	elif _mouse_loose:
+		_mouse_loose = false
+		if _mouse_back:
+			rig.set_cursor_captured(true)
+
+
+## AD-197k: com a roda ou outra janela da pessoa aberta, a etiqueta dos nomes sai de cena.
 func _on_player_menu(open: bool) -> void:
-	if rig.mode != rig.ISO:
-		rig.set_cursor_captured(not open)
+	sync_cursor()
 	NpcActor.labels_muted = open # #260: a roda aberta esconde o nome sobre a pessoa
 	for node in world_view.npc_nodes.values():
 		if is_instance_valid(node):
@@ -2165,6 +2187,7 @@ func _show_crosshair() -> void:
 
 
 func _on_modal(active: bool) -> void:
+	sync_cursor()
 	_show_crosshair()
 	if active: # #1308: a tecla que estava segurada antes da janela já não abre outra por cima
 		watch_keys.drop()
@@ -2647,26 +2670,6 @@ var side_panel: Control ## AD-197p: inspetor e ficha (lado direito do espectador
 var help_label: Label ## AD-197p: rodapé de atalhos (espectador ou jogador)
 
 
-## #267: o clique encarnado é "ir até / interagir" com o que está sob a mira (pessoa, móvel ou prédio), como o Sims: a roda daquele alvo abre se ele está ao alcance, senão o corpo
-## anda até lá pela rota do motor. O golpe é guarda + clique (`Shortcuts.click`).
-func click_at(screen_position: Vector2) -> void:
-	var hit: Dictionary = selection.hit_at(screen_position)
-	if hit.is_empty():
-		return
-	var kind := String(hit.get("kind", ""))
-	var label := ""
-	match kind:
-		Registry.PERSON:
-			label = registry.person_name(int(hit.id))
-		Registry.BUILDING:
-			label = String(registry.entity_names.get("building:%d" % int(hit.id), ""))
-			if label == "":
-				label = world_view.building_labels.text_for(store.buildings.get(int(hit.id), {"id": int(hit.id)}), store.building_states.get(int(hit.id), {}), registry) if store != null else "o prédio"
-		Registry.OBJECT:
-			label = String(hit.get("name", ""))
-	await player_hud.click_target(hit, label)
-
-
 ## AD-197d: golpe no NPC sob a mira (a tecla de golpe das Opções); o motor valida o alcance.
 func strike_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
@@ -2781,6 +2784,10 @@ func _date_text(tick: int) -> String:
 
 
 # --- teclado e mouse (Shortcuts) ---------------------------------------------
+
+func _notification(what: int) -> void:
+	window_return.note(what)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	Shortcuts.handle(self, event)

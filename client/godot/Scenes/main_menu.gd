@@ -477,6 +477,7 @@ func show_new_world() -> void:
 
 
 func show_options() -> void:
+	options.api = api
 	_switch(options)
 
 
