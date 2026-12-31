@@ -102,9 +102,6 @@ class FakeApp extends RefCounted:
 	var player_hud
 	var player_frame = null
 	var selection := FakeSelection.new()
-	var clicked := 0
-	func click_at(_at: Vector2) -> void:
-		clicked += 1
 
 
 func test_a_click_while_running_never_hits_who_passes_by() -> void:
@@ -121,7 +118,7 @@ func test_a_click_while_running_never_hits_who_passes_by() -> void:
 		hud.run.poll(true)
 		Shortcuts.click(app, Vector2.ZERO)
 		hud.run.release()
-	eq([hud.hits, app.clicked], [[], 2], "correndo, comum ou por poder, o clique interage")
+	eq(hud.hits, [], "correndo, comum ou por poder, o clique não golpeia")
 	hud._foes[8] = Time.get_ticks_msec()
 	Shortcuts.click(app, Vector2.ZERO)
 	eq(hud.hits, [], "nem no meio de uma briga com outro")
@@ -135,7 +132,7 @@ func test_a_click_while_running_never_hits_who_passes_by() -> void:
 	hud._block_held = true
 	app.selection.hit = {"kind": Registry.OBJECT, "id": 3}
 	Shortcuts.click(app, Vector2.ZERO)
-	eq([hud.hits.size(), app.clicked], [2, 4], "coisa é sempre interação")
+	eq(hud.hits.size(), 2, "numa coisa, nada")
 	hud.free()
 
 

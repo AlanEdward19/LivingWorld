@@ -57,6 +57,11 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - **Fora da lei**: o banido com família na cidade pode voltar escondido (15% ao ano, uma vez), vive da comida da casa, pode ser
   reconhecido, e a corte o perdoa ou bane de novo. Também quem fugiu da cela por uma passagem ([timelines-passages.md](timelines-passages.md)).
 
+- **Fuga por poder** (`JailBreak`, #1247): quem tem um poder ativo que atravessa, voa ou salta, e com que pagar o uso, pensa nisso uma vez por dia (o uso cobra o de sempre). Pesam a coragem, a
+  pena que falta, quem deixa em casa e o preço no corpo; a guarda pode apanhá-lo (mais 10 dias; antes do julgamento, a corte os soma se condenar). Desmaiado, não tenta. Fugindo, vira fora da lei. Dado: `Court.Breakout`.
+- Quem sai do jogo preso acha na volta a mesma cela, o mesmo caso e o mesmo tempo por cumprir. Quem parte para outro mundo sob fiança a perde.
+- **Ritual na cela** (`RiteVisits`, #1279): das 7 às 21 h a guarda deixa entrar quem trata um possuído; o preso não sai.
+
 ## O jogador diante da corte (`PlayerCustody`)
 Preso, a ordem que o tiraria dali é recusada com o motivo e o prazo, sem mudar o mundo; ele anda pela cela (3 × 3 células; no asilo e no
 esconderijo, pelo prédio). A pose e a ficha levam `custody` (texto, quanto falta, quanto já cumpriu). Pela roda do E ele paga a fiança

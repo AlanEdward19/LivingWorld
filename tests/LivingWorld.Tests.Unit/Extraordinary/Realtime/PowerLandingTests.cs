@@ -278,4 +278,39 @@ public class PowerLandingTests
         Assert.Null(Why(a, "garra", z: 0));
         OnSafeGround(a);
     }
+
+    // --- #1063: ninguém fica preso num vão entre casas ---
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Nobody_teleports_into_a_closed_gap(bool player)
+    {
+        var a = World(player);
+        var middle = Pocket(a).Middle;
+        Assert.Contains("vão fechado", LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.DestinationError(a.World, middle)!);
+        var open = new CellCoord(middle.X, middle.Y - 7);
+        Assert.Null(LivingWorld.Simulation.Extraordinary.Mechanics.TeleportMechanic.DestinationError(a.World, open));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_stands_in_a_closed_gap_and_loses_what_took_them_there_gets_out(bool player)
+    {
+        var a = World(player, "dom");
+        Place(a.World, a.Hero, Pocket(a).Middle);
+        ExtraordinaryStateSystem.Lose(a.World, a.Ctx, a.Hero, "asas", "teste");
+        OnSafeGround(a);
+    }
+
+    [Fact]
+    public void Who_can_still_fly_out_of_the_gap_stays_where_they_are()
+    {
+        var a = World(player: true, "dom");
+        var middle = Pocket(a).Middle;
+        Place(a.World, a.Hero, middle);
+        ExtraordinaryStateSystem.Lose(a.World, a.Ctx, a.Hero, "dom", "teste");
+        Assert.Equal(middle, a.Hero.CurrentLocation);
+    }
 }

@@ -57,6 +57,7 @@ internal static class LifeRequests
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
         Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
@@ -181,6 +182,9 @@ internal static class LifeRequests
             case "quit-service":
                 ServiceSystem.End(world, ctx, npc, "saiu");
                 return Said("done", "Você deixou o serviço, recebeu o que lhe deviam e voltou para casa.");
+            case LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb: // #1323
+                var (unwell, cared) = LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.AskCare(world, ctx, npc);
+                return Done(unwell, cared);
             case "venture":
                 return OpenVenture(world, ctx, npc);
             default:
