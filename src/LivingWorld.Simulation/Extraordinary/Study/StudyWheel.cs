@@ -72,7 +72,7 @@ internal static class StudyWheel
     private static string Report(WorldState world, PowerStudyRules rules, Npc npc)
     {
         if (StudyPeople.Of(world, npc.Id) is not { Skill.Count: > 0 } page) return $"Você ainda não aprendeu nada.{Next(world, rules, npc)}";
-        var lines = page.Skill.Select(s => $"{(rules.Spell(s.Key) is { Word.Length: > 0 } spell ? $"{Realtime.PowerEffects.Find(world, s.Key)?.Name ?? s.Key} («{spell.Word}»)" : rules.Brew(s.Key)?.Name ?? s.Key)}: {s.Value / 10}%");
+        var lines = page.Skill.Select(s => $"{(rules.Spell(s.Key) is { Word.Length: > 0 } spell ? $"{Realtime.PowerEffects.Find(world, s.Key)?.Name ?? s.Key} («{spell.Word}»{(spell.Gesture.Length > 0 ? $", {spell.Gesture}" : "")})" : rules.Brew(s.Key)?.Name ?? s.Key)}: {s.Value / 10}%");
         return $"Aulas: {page.LessonHours} h. {string.Join("; ", lines)}.{Next(world, rules, npc)}";
     }
 

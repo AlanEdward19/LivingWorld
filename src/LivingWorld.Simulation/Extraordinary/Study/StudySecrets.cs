@@ -18,11 +18,11 @@ internal static class StudySecrets
 {
     internal const string TurnedBack = "move: você se lembra de outro compromisso e dá meia-volta";
 
-    /// <summary>Quem não acha este chão: é de fora e não mora nem está ali dentro.</summary>
+    /// <summary>Quem não acha este chão: é de fora e não mora, não trabalha nem está ali dentro.</summary>
     internal static bool Hidden(WorldState world, Npc npc, CellCoord cell)
     {
         if (world.PowerStudy is null || StudyPeople.Rules(world) is not { Hidden.Count: > 0 } rules || PlaceOf(rules, cell) is not { } place || StudyPeople.Knows(world, rules, npc)) return false;
-        return !place.Has(npc.CurrentLocation) && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && place.Has(home.Location));
+        return !place.Has(npc.CurrentLocation) && !(npc.Employer is { } job && world.FindWorkplace(job) is { } post && place.Has(post.Location)) && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && place.Has(home.Location));
     }
 
     private static StudyHidden? PlaceOf(PowerStudyRules rules, CellCoord cell)
@@ -51,7 +51,7 @@ internal static class StudySecrets
 
     private static bool Learn(WorldState world, long tick, long witness, long about, bool told)
     {
-        var secrets = world.PowerStudy!.Secrets;
+        var secrets = StudyPeople.Book(world).Secrets;
         foreach (var secret in secrets) if (secret.Witness == witness && secret.About == about) return false;
         secrets.Add(new StudySecret { Witness = witness, About = about, SinceTick = tick, Told = told });
         world.TouchPowerStudy();
@@ -81,7 +81,8 @@ internal static class StudySecrets
     /// <summary>A testemunha esquece o que viu desse povo.</summary>
     internal static void Erase(WorldState world, TickContext ctx, Npc eraser, Npc witness)
     {
-        var about = world.PowerStudy!.Secrets.Where(s => s.Witness == witness.Id.Value).Select(s => s.About).ToHashSet();
+        if (world.PowerStudy is null) return;
+        var about = world.PowerStudy.Secrets.Where(s => s.Witness == witness.Id.Value).Select(s => s.About).ToHashSet();
         world.PowerStudy.Secrets.RemoveAll(s => s.Witness == witness.Id.Value);
         world.TouchPowerStudy();
         if (witness.Psyche is { } mind) witness.SetPsyche(mind with { Memories = mind.Memories.Where(m => m.Kind != LifeEventKind.SawPower || !about.Contains(m.Other)).ToList() });

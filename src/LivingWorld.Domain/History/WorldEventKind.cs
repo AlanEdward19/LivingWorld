@@ -843,7 +843,7 @@ public enum WorldEventKind
     /// <summary>#1371: gente de fora viu — payload: <c>quem mostrou|poder|quantas testemunhas|multa paga</c>.</summary>
     PowerSecretBroken,
 
-    /// <summary>#1371: a testemunha esqueceu — payload: <c>quem apagou|testemunha</c>.</summary>
+    /// <summary>#1371: a testemunha esqueceu — payload: <c>quem apagou|testemunhaId</c>.</summary>
     PowerSecretErased,
 
     /// <summary>#1371: uma poção saiu do fogo — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>

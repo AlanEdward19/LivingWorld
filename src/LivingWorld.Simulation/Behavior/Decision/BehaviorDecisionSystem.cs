@@ -457,7 +457,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 if (world.Careers is { Outings.Count: > 0 }) LivingWorld.Simulation.Objects.PastimeOuting.Look(world, npc, nowMs); // #297: a chegada ao largo, a estada, a volta
-                bool lesson = npc.Invitation is not null && LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Calls(world, npc, candidate); // #1371: a hora da aula vem antes do lazer, dos cuidados da casa e do fim do turno
+                bool lesson = npc.Invitation is not null && !(urgent && candidate == ActionType.Idle) && LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Calls(world, npc, candidate, nowMs); // #1371: a hora da aula vem antes do lazer, dos cuidados da casa e do fim do turno; urgência com "à toa" é fome ou sede de quem espera o mercado
                 if (lesson) candidate = ActionType.Socialize;
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
                 _onDuty = !lesson && candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings

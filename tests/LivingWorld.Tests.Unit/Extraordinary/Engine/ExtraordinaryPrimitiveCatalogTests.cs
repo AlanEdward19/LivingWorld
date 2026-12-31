@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death", "illness.ease:35", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25",
+        "foresight.preview:death", "illness.ease:35", "spell.light:30", "spell.move:12:400", "spell.open:8", "spell.disarm:15:12", "spell.ward:20:60", "spell.mend:10:120", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -274,6 +274,12 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["multiverse.mend:"] = ("multiverse.mend:25", "multiverse.mend:501"),
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
         ["illness.ease:"] = ("illness.ease:35", "illness.ease:0"), // #305
+        ["spell.light"] = ("spell.light:30", "spell.light"), // #1371
+        ["spell.move"] = ("spell.move:12:400", "spell.move:12"),
+        ["spell.open"] = ("spell.open:8", "spell.open:perto"),
+        ["spell.disarm"] = ("spell.disarm:15:12", "spell.disarm:15"),
+        ["spell.ward"] = ("spell.ward:20:60", "spell.ward:20"),
+        ["spell.mend"] = ("spell.mend:10:120", "spell.mend:10"),
     };
 
     internal static (string Valid, string Invalid) CaseFor(string head)

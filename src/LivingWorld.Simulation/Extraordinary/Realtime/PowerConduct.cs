@@ -94,11 +94,17 @@ public static class PowerConduct
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !Armed(world, carrier)) return false;
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
         long now = world.CurrentDate.TotalMilliseconds;
-        bool started = PowerCombat.Started(npc, target, now); // quem começou não se defende de quem devolveu
-        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs(world) });
+        Defends(world, npc, target, now);
         var loved = defends > 0 ? world.FindNpc(new NpcId(defends)) : null; // #1158: por quem ele vai
         Transform(world, ctx, npc, loved);
         return npc.IsAlive && Choose(world, ctx, npc, target, loved) is { } power && PowerCommands.Use(world, ctx, npc, power, target.Id, null) is { IsSuccess: true, Value.Applied: true };
+    }
+
+    /// <summary>O que fizer a <paramref name="target"/> agora é defesa, e não agressão; quem começou não se defende de quem devolveu.</summary>
+    internal static void Defends(WorldState world, Npc npc, Npc target, long now)
+    {
+        bool started = PowerCombat.Started(npc, target, now);
+        npc.SetCombat((npc.Combat ?? new CombatState()) with { AnswersTo = started ? 0 : target.Id.Value, AnswersUntilMs = started ? 0 : now + PowerCombat.DefenseMs(world) });
     }
 
     /// <summary>A melhor forma que sabe e pode assumir agora: a de mais reserva e tamanho; sem ganho, fica como está.</summary>

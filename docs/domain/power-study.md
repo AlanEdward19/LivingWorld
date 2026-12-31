@@ -2,7 +2,7 @@
 
 Um povo que tem um dom, e que aprende o que fazer com ele. O bloco é opcional: sem ele, o mundo é idêntico ao de antes.
 Exemplo pronto: `scenarios/packs/varinha-e-vassoura/pack.json`, usado pelo período `ladeira-das-andorinhas`.
-Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece peça, lugar, aula e receita. Decisão: [ADR-0093](../adr/ADR-0093-poder-que-se-estuda.md).
+Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece peça, lugar, aula e receita. Decisão: [ADR-0094](../adr/ADR-0094-poder-que-se-estuda.md).
 
 ## O bloco
 | Campo | O que diz |
@@ -15,13 +15,14 @@ Tudo aqui é dado. O motor não conhece varinha, escola nem poção: conhece pe�
 | `Secrecy` | Multa por testemunha, em quantas quebras a pessoa fica suspensa, por quanto tempo, e quando e de que distância alguém apaga a lembrança |
 | `Brews[]` | Receitas: eixo e substâncias da química do mundo, tempo de fogo, dificuldade e efeitos |
 
-O leitor recusa campo desconhecido, poder, peça, lugar ou substância que não existe, e diz o caminho do campo.
+O leitor recusa campo desconhecido, poder, peça ou substância que não existe, turma sem matéria e, com segredo, poder que ninguém vê
+(sem `Manifestations`); diz o caminho do campo. Lugar que o mundo não tem não é erro: a peça vem de encomenda e a turma se reúne no largo.
 
 ## Feitiços (tokens de efeito, em `Descriptors[].Effects`)
 | Token | Efeito |
 |---|---|
-| `spell.light:<min>` | Luz que anda com a pessoa e acende as lâmpadas do cômodo |
-| `spell.move:<m>:<N·s>` | Empurra o alvo, ou traz a coisa solta mais perto da mira |
+| `spell.light:<min>` | Luz que anda com a pessoa (o escuro não a segura em casa, e ela vê a corda esticada) e acende as lâmpadas do cômodo |
+| `spell.move:<m>:<N·s>` | Empurra o alvo, ou traz a coisa caída mais perto da mira, se não for de outra casa |
 | `spell.open:<m>` | Destranca e abre a porta da rua mais perto da mira |
 | `spell.disarm:<m>:<s>` | Tira a peça da mão do alvo por um tempo |
 | `spell.ward:<s>:<%>` | Segura parte de todo dano por um tempo |
@@ -37,7 +38,7 @@ metade e pode machucar quem lançou, sem matar. O sorteio vem do RNG do mundo. Q
   Numa briga, protegem-se, desarmam ou empurram pelas mesmas regras. Fazem e bebem poção quando precisam.
 
 ## Aula
-À meia-noite o motor chama quem cabe: um professor adulto que saiba a matéria e a turma, até o tamanho dela. Cada hora só conta para
+À meia-noite o motor chama quem cabe, cidade por cidade: um professor adulto que saiba a matéria e a turma, até o tamanho dela. Cada hora só conta para
 quem está no lugar, com o professor presente. Quem nunca viu o feitiço o ganha ali.
 
 ## Segredo
@@ -51,4 +52,5 @@ Fatos na história: `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `P
 
 ## Limites
 - O cliente ainda desenha os prédios do bairro escondido para quem não é do povo; só não deixa entrar.
+- Quem é de fora e trabalha no bairro escondido entra nele. Não ponha ali o único mercado do mundo: os outros não o acham.
 - Duelo é briga comum com feitiços: sem reverência, juiz nem prêmio.

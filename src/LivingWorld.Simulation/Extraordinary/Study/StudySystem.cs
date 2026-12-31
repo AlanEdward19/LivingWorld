@@ -26,12 +26,12 @@ public sealed class StudySystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (StudyPeople.Rules(world) is not { } rules) return;
-        if (world.PowerStudy is null) StudyKits.Start(world, ctx);
+        if (world.PowerStudy is not { Started: true }) StudyKits.Start(world, ctx);
         if (world.PowerStudy is null) return;
         var folk = StudyPeople.All(world, rules);
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
-        if (hour == CallHour) StudyLessons.Call(world, ctx, rules, folk);
-        else StudyLessons.Teach(world, ctx, rules);
+        StudyLessons.Teach(world, ctx, rules);
+        if (hour == CallHour) StudyLessons.Call(world, ctx, rules, folk); // depois da última hora de aula de ontem
         StudyBrews.Finish(world, ctx, rules);
         foreach (var npc in folk)
             if (PowerMobility.AirOf(world, npc) is { } air) StudySecrets.Seen(world, ctx, npc, air.PowerId); // segue no ar, à vista

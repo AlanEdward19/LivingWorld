@@ -130,6 +130,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
         ["bond.oath:"] = ("", "Health"),
+        ["spell.move"] = ("", "Combat,CurrentLocation"), // #1371: empurra, e quem é empurrado sabe por quem
         ["bond.share:health"] = ("", "Health"),
         ["bond.share:hunger"] = ("", "HungerNeed"),
         ["bond.share:sleep"] = ("", "SleepNeed"),
@@ -257,6 +258,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             carrier.ExitBuilding();
             TeleportMechanic.Move(world, ctx, carrier, field);
             TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
+            if (Catalog[i].Prefix is "spell.open" or "spell.mend") AtABrokenHome(world, ctx, carrier, target); // #1371: abrir pede porta fechada, e consertar pede obra machucada
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {
@@ -301,6 +303,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 continue;
             }
 
+            if (Catalog[i].Prefix == "spell.disarm") // #1371: nesta vila ninguém lança com uma peça na mão; o desarme de fato é de PowerStudyTests
+            {
+                if (used || error?.Contains("não tem na mão", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem está de mãos vazias: {(used ? "foi usado" : error)}");
+                continue;
+            }
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
             if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");
@@ -341,6 +348,18 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             Assert.NotEmpty(WorldSnapshot.CanonicalHash(world));
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+    }
+
+    /// <summary>Os dois à porta trancada de uma casa machucada.</summary>
+    private static void AtABrokenHome(WorldState world, TickContext ctx, Npc carrier, Npc target)
+    {
+        var home = world.Buildings.First(b => LivingWorld.Simulation.Objects.Doors.FrontOf(b) is not null && b.UnderWork is null);
+        var front = LivingWorld.Simulation.Objects.Doors.FrontOf(home)!.Value;
+        home.TakeDamage(300);
+        world.SetDoor(new LivingWorld.Simulation.Objects.DoorMark { Building = home.Id.Value, Ax = front.A.X, Ay = front.A.Y, Bx = front.B.X, By = front.B.Y, State = LivingWorld.Simulation.Objects.Doors.Locked, Who = -1, Why = LivingWorld.Simulation.Objects.Doors.WhyNight }, LivingWorld.Simulation.Objects.Doors.Open);
+        var step = LivingWorld.Simulation.Players.PlayerGround.DoorOf(home)!.Value.Doorstep;
+        TeleportMechanic.Move(world, ctx, carrier, step);
+        TeleportMechanic.Move(world, ctx, target, step);
     }
 
     /// <summary>A quem a volta de <paramref name="dead"/> diz respeito: a família, a casa, quem lhe queria bem e quem ele conhecia (os que <c>ReturnNews</c> avisa).</summary>

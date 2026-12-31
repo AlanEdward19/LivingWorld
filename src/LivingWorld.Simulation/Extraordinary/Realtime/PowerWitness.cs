@@ -168,7 +168,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

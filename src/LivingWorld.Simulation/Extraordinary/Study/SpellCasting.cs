@@ -21,8 +21,8 @@ internal static class SpellCasting
         if (!PowerArtifacts.Bears(world, npc.Id, spell.Conduit)) return $"{PlayerCommands.Conflict} powerId: sem {spell.Conduit}, o feitiço não sai";
         long now = world.CurrentDate.TotalMilliseconds;
         var page = StudyPeople.Of(world, npc.Id);
-        if (page?.DisarmedUntilMs > now) return $"{PlayerCommands.Conflict} powerId: a {spell.Conduit} caiu da mão (faltam {Seconds(page.DisarmedUntilMs - now)} s)";
-        return page?.SuspendedUntilMs > now ? $"{PlayerCommands.Conflict} powerId: a {spell.Conduit} está suspensa por quebra de segredo (faltam {(page.SuspendedUntilMs - now + 3_599_999) / 3_600_000} h)" : null;
+        if (page?.DisarmedUntilMs > now) return $"{PlayerCommands.Conflict} powerId: {spell.Conduit} caiu da mão (faltam {Seconds(page.DisarmedUntilMs - now)} s)";
+        return page?.SuspendedUntilMs > now ? $"{PlayerCommands.Conflict} powerId: você quebrou o segredo, e o uso de {spell.Conduit} está suspenso (faltam {(page.SuspendedUntilMs - now + 3_599_999) / 3_600_000} h)" : null;
     }
 
     private static long Seconds(long ms) => (ms + 999) / 1000;
@@ -91,8 +91,12 @@ internal static class SpellCasting
         if ((rival || npc.Health < 60) && !(StudyPeople.Of(world, npc.Id)?.WardUntilMs > now) && Cast(SpellWardMechanic.Key, null)) return true;
         return rival && Cast(SpellDisarmMechanic.Key, target) || Cast(SpellMoveMechanic.Key, target);
 
-        bool Cast(string effect, Npc? at) =>
-            Ready(world, ctx, npc, effect) is { } power && PowerCommands.Use(world, ctx, npc, power, at?.Id, null) is { IsSuccess: true, Value: { } done }
-            && (done.Applied || done.Reason?.StartsWith("resolution:", StringComparison.Ordinal) == true); // errar também gasta a vez
+        bool Cast(string effect, Npc? at)
+        {
+            if (Ready(world, ctx, npc, effect) is not { } power) return false;
+            PowerConduct.Defends(world, npc, target, now);
+            return PowerCommands.Use(world, ctx, npc, power, at?.Id, null) is { IsSuccess: true, Value: { } done }
+                && (done.Applied || done.Reason?.StartsWith("resolution:", StringComparison.Ordinal) == true); // errar também gasta a vez
+        }
     }
 }

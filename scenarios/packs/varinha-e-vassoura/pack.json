@@ -101,6 +101,7 @@
           "Reliability": "Guaranteed",
           "Effects": ["spell.light:1"],
           "Costs": ["energy.spend:1"],
+          "Manifestations": ["luz na ponta da varinha"],
           "Cast": {"EffectId": "faisca-azul", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800}
         },
         {

@@ -27,24 +27,28 @@ internal static class StudyLessons
         foreach (var lesson in rules.Classes)
         {
             if (!lesson.Days.Contains(weekday)) continue;
-            var free = folk.FindAll(n => !busy.Contains(n.Id.Value) && !Customs.Called(world, n, day) && !world.IsHeld(n.Id));
-            var roster = world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id);
-            var teacher = free.Find(n => n.Id.Value == roster?.Teacher)
-                ?? free.Where(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears).OrderByDescending(n => Mastery(world, n, lesson)).ThenBy(n => n.Id.Value).FirstOrDefault();
-            if (teacher is null || Mastery(world, teacher, lesson) == 0 || PlaceOf(world, lesson, teacher) is not { } place) continue;
-            var students = free.Where(n => n.Id != teacher.Id && n.City == teacher.City && Fits(world, lesson, n))
-                .OrderByDescending(n => roster?.Students.Contains(n.Id.Value) == true).ThenBy(n => n.Id.Value).Take(lesson.Size).ToList();
-            if (students.Count == 0) continue;
-            if (roster is null) world.PowerStudy.Rosters.Add(roster = new StudyRoster { Class = lesson.Id });
-            (roster.Teacher, roster.Students) = (teacher.Id.Value, students.ConvertAll(n => n.Id.Value));
-            world.TouchPowerStudy();
-            long from = day * hpd + lesson.Hour;
-            // sai de casa uma hora antes: quem está no meio de outra coisa ainda chega
-            var call = new Invitation(CustomKind.Lesson, place.X, place.Y, Math.Max(ctx.CurrentTick, from - 1), from + lesson.Hours, 0, teacher.Id.Value);
-            foreach (var npc in students.Prepend(teacher))
+            foreach (var city in folk.Select(n => n.City).Distinct().OrderBy(c => c.Value).ToList()) // cada cidade tem a turma dela
             {
-                busy.Add(npc.Id.Value);
-                if (npc.ControllerId is null) Customs.Accept(world, npc, call);
+                string where = city.ToString();
+                var free = folk.FindAll(n => n.City == city && !busy.Contains(n.Id.Value) && !Customs.Called(world, n, day) && !world.IsHeld(n.Id));
+                var roster = world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id && r.City == where);
+                var teachers = free.FindAll(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears && Mastery(world, n, lesson) > 0);
+                var teacher = teachers.Find(n => n.Id.Value == roster?.Teacher) ?? teachers.OrderByDescending(n => Mastery(world, n, lesson)).ThenBy(n => n.Id.Value).FirstOrDefault();
+                if (teacher is null || PlaceOf(world, lesson, teacher) is not { } place) continue;
+                var students = free.Where(n => n.Id != teacher.Id && Fits(world, lesson, n))
+                    .OrderByDescending(n => roster?.Students.Contains(n.Id.Value) == true).ThenBy(n => n.Id.Value).Take(lesson.Size).ToList();
+                if (students.Count == 0) continue;
+                if (roster is null) world.PowerStudy.Rosters.Add(roster = new StudyRoster { Class = lesson.Id, City = where });
+                (roster.Teacher, roster.Students, roster.Day) = (teacher.Id.Value, students.ConvertAll(n => n.Id.Value), day);
+                world.TouchPowerStudy();
+                long from = day * hpd + lesson.Hour;
+                // sai de casa uma hora antes: quem está no meio de outra coisa ainda chega
+                var call = new Invitation(CustomKind.Lesson, place.X, place.Y, Math.Max(ctx.CurrentTick, from - 1), from + lesson.Hours, 0, teacher.Id.Value);
+                foreach (var npc in students.Prepend(teacher))
+                {
+                    busy.Add(npc.Id.Value);
+                    if (npc.ControllerId is null) Customs.Accept(world, npc, call);
+                }
             }
         }
     }
@@ -60,11 +64,12 @@ internal static class StudyLessons
     /// <summary>A hora que acabou foi de aula? Quem estava lá com quem ensina aprende o que menos sabe da matéria.</summary>
     internal static void Teach(WorldState world, TickContext ctx, PowerStudyRules rules)
     {
-        int hpd = world.Calendar.HoursPerDay, hour = (int)(ctx.CurrentTick % hpd);
-        int weekday = world.Calendar.WeekdayOf(ctx.CurrentTick / hpd);
-        foreach (var lesson in rules.Classes)
+        int hpd = world.Calendar.HoursPerDay;
+        long day = (ctx.CurrentTick - 1) / hpd; // o dia da hora que acabou: à meia-noite, ainda é o de ontem
+        long hour = ctx.CurrentTick - day * hpd;
+        foreach (var roster in world.PowerStudy!.Rosters)
         {
-            if (hour <= lesson.Hour || hour > lesson.Hour + lesson.Hours || !lesson.Days.Contains(weekday) || world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id) is not { } roster
+            if (roster.Day != day || rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is not { } lesson || hour <= lesson.Hour || hour > lesson.Hour + lesson.Hours
                 || world.FindNpc(new NpcId(roster.Teacher)) is not { IsAlive: true } teacher || PlaceOf(world, lesson, teacher) is not { } place || !There(world, teacher, place)) continue;
             int learned = 0;
             foreach (long id in roster.Students)
@@ -79,15 +84,17 @@ internal static class StudyLessons
                 page.LessonHours++;
                 learned++;
             }
-            if (learned > 0 && hour == lesson.Hour + 1) ctx.LogEvent(WorldEventKind.PowerLessonHeld, $"{teacher.Id.Value}|{lesson.Id}|{learned}", StudySystem.SystemName);
+            if (learned == 0 || roster.HeldDay == day) continue;
+            roster.HeldDay = day;
+            ctx.LogEvent(WorldEventKind.PowerLessonHeld, $"{teacher.Id.Value}|{lesson.Id}|{learned}", StudySystem.SystemName);
         }
     }
 
-    /// <summary>É hora de ir (ou de ficar) na aula a que foi chamada? Fome, sede e doença vêm antes; quem dorme segue dormindo.</summary>
-    internal static bool Calls(WorldState world, Npc npc, ActionType candidate) =>
-        npc.Invitation is { Kind: CustomKind.Lesson } && npc.ControllerId is null && npc.ControlledAction is null
-        && (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Work or ActionType.UsePower || candidate == ActionType.Sleep && npc.CurrentAction != ActionType.Sleep)
-        && Customs.PlaceNow(world, npc) is not null;
+    /// <summary>É hora de ir (ou de ficar) na aula a que foi chamada? Sono, fome, sede, doença e o aperto da casa vêm antes.</summary>
+    internal static bool Calls(WorldState world, Npc npc, ActionType candidate, long nowMs) =>
+        npc.Invitation is { Kind: CustomKind.Lesson } && npc.ControllerId is null && npc.ControlledAction is null && npc.CurrentAction != ActionType.Sleep
+        && candidate is ActionType.Idle or ActionType.Socialize or ActionType.Work or ActionType.UsePower
+        && Customs.PlaceNow(world, npc) is not null && !LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs);
 
     private const int NearCells = 6;
 

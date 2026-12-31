@@ -32,7 +32,7 @@ internal static class SpellActs
         }
     }
 
-    /// <summary>Leva luz consigo agora: o escuro da rua não a segura em casa.</summary>
+    /// <summary>Leva luz consigo agora: o escuro da rua não a segura em casa, e ela vê a corda esticada como de dia.</summary>
     internal static bool Lit(WorldState world, Npc npc) => world.PowerStudy is not null && StudyPeople.Of(world, npc.Id)?.LitUntilMs > world.CurrentDate.TotalMilliseconds;
 
     // --- mover ---
@@ -49,7 +49,7 @@ internal static class SpellActs
         Impacts.Push(world, ctx, target, b.X - a.X, b.Y - a.Y, newtonSeconds, PowerCombat.Motive, npc, defended: false);
     }
 
-    /// <summary>A coisa solta (caída, sem dono por perto que a segure) mais perto da mira, ao alcance; nula se nenhuma. No empate, a mais antiga.</summary>
+    /// <summary>A coisa solta (caída, sem dono ou da casa dela: a dos outros seria furto) mais perto da mira, ao alcance; nula se nenhuma. No empate, a mais antiga.</summary>
     internal static long? ThingNear(WorldState world, Npc npc, CellCoord? aim, double meters)
     {
         if (world.Invention?.Leavings is not { Count: > 0 } leavings) return null;
@@ -61,13 +61,17 @@ internal static class SpellActs
         {
             var cell = new CellCoord(thing.X, thing.Y);
             long gap = Squared(cell, at);
-            if (thing.CarrierId >= 0 || gap >= nearest || Meters(world, here, cell) > meters) continue;
+            if (thing.CarrierId >= 0 || gap >= nearest || Leavings.ClaimKind(world, thing, npc) is null || Meters(world, here, cell) > meters) continue;
             (best, nearest) = (thing.Id, gap);
         }
         return best;
     }
 
-    internal static void Fetch(WorldState world, TickContext ctx, Npc npc, long thing) => Leavings.Collect(world, ctx, npc, thing, "achado");
+    internal static void Fetch(WorldState world, TickContext ctx, Npc npc, long thing)
+    {
+        foreach (var leaving in world.Invention?.Leavings ?? [])
+            if (leaving.Id == thing && Leavings.ClaimKind(world, leaving, npc) is { } how) { Leavings.Collect(world, ctx, npc, thing, how); return; }
+    }
 
     // --- abrir ---
 

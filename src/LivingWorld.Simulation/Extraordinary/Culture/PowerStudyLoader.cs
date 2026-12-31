@@ -29,6 +29,10 @@ internal static class PowerStudyLoader
             Unique(rules.Kits.Select(k => k.Artifact), "Kits", "Artifact");
             Unique(rules.Classes.Select(c => c.Id), "Classes", "Id");
             Unique(rules.Brews.Select(b => b.Id), "Brews", "Id");
+            // sem manifestação ninguém vê o poder ser usado: com segredo no mundo, isso seria um furo calado
+            if (rules.Secrecy is not null && rules.Spells.Select(s => s.Power).Concat(rules.Kits.SelectMany(k => origins!.Artifacts.First(a => a.Id == k.Artifact).Powers))
+                .FirstOrDefault(id => powers.First(p => p.Id == id) is { Mode: "Active", Manifestations.Count: 0 }) is { } silent)
+                throw new FieldError($"{Root}.Secrecy: o poder '{silent}' precisa de Manifestations, ou ninguém o vê ser usado");
             return Result<PowerStudyRules?>.Ok(rules);
 
             StudyClass Class(JsonNode? entry, string at)
@@ -36,6 +40,7 @@ internal static class PowerStudyLoader
                 var o = Object(entry, at, "Id", "Name", "Days", "Hour", "Hours", "Place", "Teaches", "FromAgeYears", "ToAgeYears", "Size", "PerHour");
                 string id = Need(o, at, "Id");
                 var teaches = Texts(o, at, "Teaches");
+                if (teaches.Count == 0) throw new FieldError($"{at}.Teaches: diga o que a turma ensina");
                 if (teaches.FirstOrDefault(t => spells.All(s => s.Power != t) && brews.All(b => b.Id != t)) is { } unknown)
                     throw new FieldError($"{at}.Teaches: '{unknown}' não é feitiço nem poção deste bloco");
                 int from = Int(o, at, "FromAgeYears", 11, 5, 120), to = Int(o, at, "ToAgeYears", 17, 5, 120);

@@ -14,12 +14,19 @@ internal static class StudyPeople
 
     internal static StudyPerson? Of(WorldState world, NpcId id) => world.PowerStudy?.People.GetValueOrDefault(id.Value);
 
+    /// <summary>O livro deste mundo; nasce na primeira vez que alguém escreve nele.</summary>
+    internal static StudyLedger Book(WorldState world)
+    {
+        if (world.PowerStudy is null) world.SetPowerStudy(new StudyLedger());
+        return world.PowerStudy!;
+    }
+
     /// <summary>A página dela no livro, para mudar.</summary>
     internal static StudyPerson Edit(WorldState world, NpcId id)
     {
-        if (world.PowerStudy is null) world.SetPowerStudy(new StudyLedger());
+        var book = Book(world);
         world.TouchPowerStudy();
-        if (!world.PowerStudy!.People.TryGetValue(id.Value, out var person)) world.PowerStudy.People[id.Value] = person = new StudyPerson { Id = id.Value };
+        if (!book.People.TryGetValue(id.Value, out var person)) book.People[id.Value] = person = new StudyPerson { Id = id.Value };
         return person;
     }
 

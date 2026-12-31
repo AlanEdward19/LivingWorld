@@ -257,6 +257,7 @@ public class PowerStudyTests
         }
         Assert.True(StudyPeople.Of(s.World, s.Folk.Id)!.WardPercent > 0);
         Assert.True(StudyPeople.Of(s.World, other.Id)!.DisarmedUntilMs > 0);
+        Assert.Equal(other.Id.Value, s.Folk.Combat!.AnswersTo); // quem responde com feitiço se defende: não é agressor
         Assert.False(SpellCasting.Duel(s.World, s.Ctx, s.Outsider, other)); // quem não é do povo luta como sempre
     }
 
@@ -282,6 +283,69 @@ public class PowerStudyTests
         Assert.False(StudyLessons.There(w, s.Hero, place));
         Place(w, s.Hero, place);
         Assert.True(StudyLessons.There(w, s.Hero, place));
+    }
+
+    /// <summary>Uma turma marcada agora: quem ensina no lugar, um aluno lá e outro longe.</summary>
+    private static (Npc Teacher, Npc There, Npc Away, CellCoord Place, string Spell) Lesson(Scene s, int hour = 16)
+    {
+        var w = s.World;
+        var lesson = w.Extraordinary.Study!.Classes[0];
+        while (w.CurrentDate.TotalHours % 24 != hour % 24 || !lesson.Days.Contains(w.Calendar.WeekdayOf((w.CurrentDate.TotalHours - 1) / 24))) s.Clock.Run(w, 1);
+        var pupils = StudyPeople.All(w, w.Extraordinary.Study).Where(n => n.Id != s.Folk.Id && n.AgeYears(w.CurrentDate) is > 11 and < 60).Take(2).ToList();
+        var place = StudyLessons.PlaceOf(w, lesson, s.Folk)!.Value;
+        foreach (var npc in new[] { s.Folk, pupils[0] }) Place(w, npc, place);
+        Place(w, pupils[1], new CellCoord(1, 1));
+        foreach (var npc in pupils.Append(s.Folk)) npc.SetCurrentActionAtMs(ActionType.Idle, w.CurrentDate.TotalMilliseconds);
+        w.PowerStudy!.Rosters.Clear();
+        w.PowerStudy.Rosters.Add(new() { Class = lesson.Id, City = s.Folk.City.ToString(), Day = (w.CurrentDate.TotalHours - 1) / 24, Teacher = s.Folk.Id.Value, Students = pupils.ConvertAll(n => n.Id.Value) });
+        return (s.Folk, pupils[0], pupils[1], place, lesson.Id);
+    }
+
+    private static int Knows(Scene s, Npc npc) => StudyPeople.Of(s.World, npc.Id)?.Skill.Values.Sum() ?? 0;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a última hora de uma aula que acaba à meia-noite também conta
+    public void An_hour_of_class_teaches_who_is_there_and_nothing_to_who_is_away(bool midnight)
+    {
+        var s = new Scene(study: study => { if (midnight) study["Classes"]![0]!["Hour"] = 22; });
+        var (_, there, away, _, _) = Lesson(s, midnight ? 24 : 17);
+        int had = Knows(s, there), missed = Knows(s, away);
+        StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);
+        Assert.True(Knows(s, there) > had);
+        Assert.Equal(missed, Knows(s, away));
+
+        s.World.PowerStudy!.Rosters[0].Day--; // a turma de ontem não dá aula hoje
+        had = Knows(s, there);
+        StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);
+        Assert.Equal(had, Knows(s, there));
+    }
+
+    [Fact]
+    public void The_call_waits_for_sleep_and_never_makes_a_teacher_of_who_is_played()
+    {
+        var s = new Scene();
+        var w = s.World;
+        var (teacher, there, _, place, _) = Lesson(s);
+        long now = w.CurrentDate.TotalHours;
+        there.Invite(new(CustomKind.Lesson, place.X, place.Y, now, now + 2, 0, teacher.Id.Value));
+        Assert.True(StudyLessons.Calls(w, there, ActionType.Idle, w.CurrentDate.TotalMilliseconds));
+        foreach (var need in new[] { ActionType.Sleep, ActionType.Eat, ActionType.Buy }) Assert.False(StudyLessons.Calls(w, there, need, w.CurrentDate.TotalMilliseconds));
+
+        teacher.Incarnate("alguem");
+        foreach (var npc in w.Npcs) npc.Invite(null);
+        StudyLessons.Call(w, s.Ctx, w.Extraordinary.Study!, StudyPeople.All(w, w.Extraordinary.Study!));
+        Assert.All(w.PowerStudy!.Rosters, r => Assert.NotEqual(teacher.Id.Value, r.Teacher));
+    }
+
+    [Fact]
+    public void What_is_written_before_the_first_hour_does_not_take_the_beginning_from_the_folk()
+    {
+        var (w, clock) = PackFixtures.World(Period(), Pack());
+        StudyPeople.Edit(w, new(0));
+        clock.Run(w, 1);
+        Assert.True(w.PowerStudy!.People.Count > 5);
+        Assert.True(PowerArtifacts.Bears(w, new(0), Wand));
     }
 
     [Fact]
@@ -311,7 +375,7 @@ public class PowerStudyTests
             StudySecrets.Seen(w, s.Ctx, s.Folk, "acendalha");
             w.PowerStudy!.Secrets.Clear();
         }
-        Assert.Contains("suspensa", s.Cast(s.Folk, "acendalha"));
+        Assert.Contains("suspenso", s.Cast(s.Folk, "acendalha"));
     }
 
     [Fact]
@@ -381,6 +445,11 @@ public class PowerStudyTests
         Assert.Null(StudyKits.Buy(w, s.Ctx, s.Folk, kit));
         Assert.Equal(had - kit.Price, s.Folk.Wallet.Amount);
         Assert.True(PowerArtifacts.Bears(w, s.Folk.Id, Wand));
+
+        long left = s.Folk.Wallet.Amount;
+        s.Folk.LeaveHousehold(w.CurrentDate);
+        Assert.NotNull(StudyKits.Buy(w, s.Ctx, s.Folk, kit)); // sem casa não leva, e não paga
+        Assert.Equal(left, s.Folk.Wallet.Amount);
     }
 
     [Fact]
@@ -393,6 +462,9 @@ public class PowerStudyTests
         Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(back));
         Assert.Equal(a.World.PowerStudy!.People.Count, back.PowerStudy!.People.Count);
         Assert.Equal(6, back.Extraordinary.Study!.Spells.Count);
+        Assert.All(back.PowerStudy.People.Values, p => Assert.Same(StringComparer.Ordinal, p.Skill.Comparer));
+        foreach (var world in new[] { a.World, back }) a.Clock.Run(world, 24);
+        Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(back));
     }
 
     [Fact]
@@ -417,6 +489,7 @@ public class PowerStudyTests
         { "Spells[0].Backfire", "[{\"Harm\":\"age:3\"}]", "Backfire[0].Harm" },
         { "Spells[0].Novo", "1", "Novo" },
         { "Classes[0].Teaches", "[\"nada\"]", "Classes[0].Teaches: 'nada'" },
+        { "Classes[0].Teaches", "[]", "Classes[0].Teaches: diga" },
         { "Classes[0].Days", "[7]", "Classes[0].Days[0]" },
         { "Brews[0].Effects", "[\"spell.open:3\"]", "Brews[0].Effects" },
         { "Folk", "null", "Folk" },

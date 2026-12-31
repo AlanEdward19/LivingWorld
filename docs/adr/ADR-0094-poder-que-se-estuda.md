@@ -1,4 +1,4 @@
-# ADR-0093 — Um poder que se estuda é um bloco à parte, sobre os poderes que já existem
+# ADR-0094 — Um poder que se estuda é um bloco à parte, sobre os poderes que já existem
 
 - **Status**: aceito · 2026-12-31 · #1371
 

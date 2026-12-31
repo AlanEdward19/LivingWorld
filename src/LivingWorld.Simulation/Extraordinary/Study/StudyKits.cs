@@ -19,8 +19,9 @@ internal static class StudyKits
     /// <summary>Uma vez, com a gente já no mundo: marca as casas do povo (se ninguém nasceu marcado), dá o que cada um já estudou e a peça de cada um.</summary>
     internal static void Start(WorldState world, TickContext ctx)
     {
-        if (StudyPeople.Rules(world) is not { } rules || world.PowerStudy is not null || world.Households.All(h => h.IsEmpty)) return;
-        world.SetPowerStudy(new StudyLedger());
+        if (StudyPeople.Rules(world) is not { } rules || world.PowerStudy is { Started: true } || world.Households.All(h => h.IsEmpty)) return;
+        StudyPeople.Book(world).Started = true;
+        world.TouchPowerStudy();
         if (rules.Folk.Share > 0 && StudyPeople.All(world, rules).Count == 0)
             foreach (var home in world.Households.Where(h => !h.IsEmpty).OrderBy(h => h.Id.Value).ToList())
                 if (ctx.OneShot($"study-folk-{home.Id.Value}").NextDouble() * 1000 < rules.Folk.Share)
@@ -43,7 +44,7 @@ internal static class StudyKits
                 if (years < from) return false;
                 double talent = 0.7 + 0.6 * ctx.OneShot($"study-start-{npc.Id.Value}-{what}").NextDouble();
                 double studied = perYear * (years - from + 0.5);
-                page.Skill[what] = Math.Clamp((int)(950 * studied / (studied + 400) * talent), 0, 950); // os primeiros anos ensinam mais
+                page.Skill[what] = Math.Max(page.Skill.GetValueOrDefault(what), Math.Clamp((int)(950 * studied / (studied + 400) * talent), 0, 950)); // os primeiros anos ensinam mais
                 return true;
             }
         }
@@ -80,6 +81,7 @@ internal static class StudyKits
     /// <summary>Paga e leva; o motivo, se não dá. Menor de idade: paga o adulto da casa que tem mais.</summary>
     internal static string? Buy(WorldState world, TickContext ctx, Npc npc, StudyKit kit)
     {
+        if (npc.Household is null) return "sem casa, não há onde guardar"; // a peça é da casa (como todo objeto), e quem a leva é a pessoa
         if (kit.Price > 0)
         {
             var shop = world.Workplaces.Where(w => !w.Closed && w.LocationType.Id == kit.Shop).OrderBy(w => w.Id.Value).FirstOrDefault();
