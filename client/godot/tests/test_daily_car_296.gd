@@ -237,3 +237,35 @@ func test_the_car_waits_for_whoever_is_in_front_and_still_drives_home() -> void:
 
 class Walker extends Node3D:
 	var seated := false
+
+
+func test_on_a_curve_the_two_axles_ride_the_line_as_in_the_engine() -> void: # #1432: a lataria desenhada é a que o motor mediu
+	var raw := car(true)
+	raw.trip.line = [{"x": 5, "y": 5}, {"x": 6, "y": 5}, {"x": 7, "y": 5}, {"x": 8, "y": 6}, {"x": 8, "y": 7}]
+	var bent := CarBook.parse(raw)
+	var axle := 4.2 / Grid.cell_meters * CarBook.AXLE_SHARE * 2.0
+	for step in 4:
+		var spot := CarBook.at(bent, 10.0 + step * 0.1)
+		var front: Vector2 = CarBook._on(bent.trip.points, step + axle)
+		var rear: Vector2 = CarBook._on(bent.trip.points, step - axle)
+		check(spot.at.is_equal_approx((front + rear) * 0.5), "passo %d: o meio fica entre os eixos" % step)
+		check(spot.head.is_equal_approx((front - rear).normalized()), "passo %d: o rumo é o dos eixos" % step)
+	check(CarBook.at(bent, 10.3).head.y > 0.3, "no meio da curva já virou")
+	eq(CarBook.at(bent, 10.0).at, Vector2(2.5, 2.5), "e sai do meio da vaga")
+
+
+func test_whoever_is_indoors_does_not_stop_the_car() -> void: # #1418: gente em casa, junto da parede, prendia o carro na rua
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	layer.step(app.store.cars, 10.1, 0.1)
+	var node := layer.get_child(0) as MeshInstance3D
+	var someone := Walker.new()
+	app.add_child(someone)
+	someone.position = node.position + Vector3(Grid.units(2.5), 0, 0)
+	layer.people = {DRIVER: app.world_view.npc_nodes[DRIVER], 99: someone}
+	layer.indoors = func(_at: Vector3) -> bool: return false
+	check(layer._someone_ahead(node, DRIVER), "na rua: para")
+	layer.indoors = func(_at: Vector3) -> bool: return true
+	check(not layer._someone_ahead(node, DRIVER), "em casa: segue")
+	app.queue_free()

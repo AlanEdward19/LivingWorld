@@ -5,8 +5,10 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Layout;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
@@ -21,6 +23,8 @@ public class CarBays1418Tests
 {
     private const long Minute = 60_000;
 
+    [ThreadStatic] private static WorldClock? _clock; // o do último mundo aberto
+
     private static WorldState World(string id, ulong? seed = null)
     {
         string root = SandboxFixtures.RepoRoot();
@@ -34,6 +38,7 @@ public class CarBays1418Tests
         var loaded = ScenarioLoaderV2.LoadWorld(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;
+        _clock = loaded.Value.Clock;
         world.UsePlayers(null);
         return world;
     }
@@ -89,6 +94,196 @@ public class CarBays1418Tests
         Assert.True(walks > cars.Count * 3, $"{walks} caminhadas");
     }
 
+    // #1432: a lataria do carro (4,2 × 1,8 m em células de 1,5 m), medida aqui sem perguntar ao motor
+    private const double Half = 1.4, Side = 0.6, Axle = 2 * 1.302 / 1.5;
+
+    internal readonly record struct Box(double X, double Y, double Cos, double Sin, double Half, double Side);
+
+    internal static List<(double X, double Y)> LineOf(CarTrip trip) => [.. Enumerable.Range(0, trip.Route.Count).Select(trip.PointAt)];
+
+    internal static Box CarAt(CellCoord cell, int headX) => new(cell.X + 0.5, cell.Y + 0.5, headX != 0 ? 1 : 0, headX != 0 ? 0 : 1, Half, Side);
+
+    /// <summary>O carro no ponto <paramref name="at"/> da linha: os dois eixos em cima dela.</summary>
+    internal static Box CarOn(List<(double X, double Y)> line, double at)
+    {
+        var (a, b) = (On(at + Axle), On(at - Axle));
+        double dx = a.X - b.X, dy = a.Y - b.Y, far = Math.Sqrt(dx * dx + dy * dy);
+        return new((a.X + b.X) / 2, (a.Y + b.Y) / 2, dx / far, dy / far, Half, Side);
+        (double X, double Y) On(double s)
+        {
+            int i = Math.Clamp((int)Math.Floor(s), 0, line.Count - 2);
+            return (line[i].X + (line[i + 1].X - line[i].X) * (s - i), line[i].Y + (line[i + 1].Y - line[i].Y) * (s - i));
+        }
+    }
+
+    internal static bool Cross(Box a, Box b)
+    {
+        foreach (var (c, s) in new[] { (a.Cos, a.Sin), (-a.Sin, a.Cos), (b.Cos, b.Sin), (-b.Sin, b.Cos) })
+            if (Math.Abs((b.X - a.X) * c + (b.Y - a.Y) * s) >= Reach(a, c, s) + Reach(b, c, s) - 1e-9) return false;
+        return true;
+        static double Reach(Box o, double c, double s) => o.Half * Math.Abs(o.Cos * c + o.Sin * s) + o.Side * Math.Abs(-o.Sin * c + o.Cos * s);
+    }
+
+    /// <summary>Em que a lataria encosta no chão desta cidade; nulo se em nada.</summary>
+    private static string? Touches(WorldState world, StreetNetwork streets, Box car)
+    {
+        for (int y = (int)car.Y - 2; y <= car.Y + 2; y++)
+            for (int x = (int)car.X - 2; x <= car.X + 2; x++)
+            {
+                var cell = new CellCoord(x, y);
+                if (!world.Map.TryGetCell(cell, out var ground) || !Cross(car, new(x + 0.5, y + 0.5, 1, 0, 0.5, 0.5))) continue;
+                if (BuildingGroundIndex.Covering(world, cell) is { } house) return $"no prédio {house.Id.Value} em {cell}";
+                if (StreetRoutes.YardOwnerAt(world, cell) is { } yard) return $"na cerca da casa {yard} em {cell}";
+                if (ground.HasWater && !streets.Contains(cell)) return $"na água em {cell}";
+                if (PlayerNature.TreeAt(world, cell) is { } tree && Cross(car, new(tree.FineX / 1000.0, tree.FineY / 1000.0, 1, 0, 0.1, 0.1))) return $"na árvore em {cell}";
+                if (world.Ground?.Wells?.Any(w => w.X == x && w.Y == y) == true) return $"no poço em {cell}";
+            }
+        return null;
+    }
+
+    /// <summary>#1432: da vaga de cada casa a cada saída do mapa e a cada lugar de trabalho, a lataria inteira cabe a cada palmo do caminho, na curva também; e quase toda casa tem por onde sair.</summary>
+    [Theory]
+    [InlineData("sandbox-casal", 0)]
+    [InlineData("campina-do-poente", 1)]
+    [InlineData("altos-do-varal", 1)]
+    [InlineData("bairro-das-horas", 2)]
+    [InlineData("vale-da-brasa", 2)]
+    public void The_whole_car_fits_along_every_road_it_takes(string id, int shut)
+    {
+        var world = World(id);
+        var city = world.ActiveCities().First();
+        var streets = CityStreets.Of(world, city);
+        var npc = world.AliveNpcIndex.LivingIn(city.Id).First();
+        var cars = DailyCar.InCity(world, city.Id);
+        var ends = CarRoad.Exits(streets, world.Map.Width, world.Map.Height).Concat(world.Workplaces.Where(w => w.Building is not null).Select(w => HomeFreight.ShopFront(world, w).Park)).Distinct().ToList();
+        int roads = 0;
+        foreach (var car in cars)
+        {
+            var under = Touches(world, streets, CarAt(car.Cell, car.HeadX));
+            Assert.True(under is null, $"{id}: o carro da casa {car.Home}, na vaga, encosta {under}");
+            foreach (var end in ends)
+            {
+                if (end == car.Cell || DailyCar.Road(world, npc, car.Cell, end, []) is not { } way) continue;
+                roads++;
+                Assert.Equal(way.Line!.Count, way.Cells.Count);
+                List<(double X, double Y)> line = [.. way.Line.Select(p => (p.X / 2.0, p.Y / 2.0))];
+                for (double at = 0; at <= line.Count - 1; at += 0.1)
+                {
+                    var body = CarOn(line, at);
+                    var what = Touches(world, streets, body);
+                    Assert.True(what is null, $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate {what}");
+                    foreach (var other in cars)
+                        if (other.Home != car.Home && other.Cell != end) Assert.False(Cross(body, CarAt(other.Cell, other.HeadX)), $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate no da casa {other.Home}");
+                }
+            }
+        }
+        Assert.True(roads > cars.Count, $"{id}: {roads} caminhos");
+        Assert.InRange(cars.Count(c => !CarBays.Leaves(world, world.FindBuilding(new(c.Home))!)), 0, shut);
+    }
+
+    /// <summary>#1417 e #1432 nas idas de verdade: em três dias, a caminhada até o carro (<c>CarTrip.Foot</c>) não pisa no carro de ninguém, e o carro não encosta em nada.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData("campina-do-poente")]
+    [InlineData("bairro-das-horas")]
+    public void The_real_trips_of_three_days_touch_nothing(string id)
+    {
+        var world = World(id);
+        var host = new LivingWorld.Simulation.Hosting.SimulationHost(new WorldHost(world, _clock!));
+        host.SetAccelerated(true);
+        var service = new PlayerService(new NoSink());
+        var city = world.ActiveCities().First();
+        var seen = new HashSet<(long, long)>();
+        int walked = 0;
+        long stop = world.CurrentDate.TotalMilliseconds + 3 * 24 * 60 * Minute;
+        while (world.CurrentDate.TotalMilliseconds < stop)
+        {
+            host.Cycle(service);
+            foreach (var home in world.Buildings)
+            {
+                if (home.Edit?.Trip is not { } trip || !seen.Add((home.Id.Value, trip.OutMs))) continue;
+                var streets = CityStreets.Of(world, city);
+                var others = DailyCar.InCity(world, city.Id).Where(c => c.Home != home.Id.Value && (c.Trip is not { } t || !t.Off && DailyCar.Spot(t, world.CurrentDate.TotalMilliseconds) is null)).ToList();
+                var under = others.SelectMany(c => Under(world, c)).ToHashSet();
+                if (trip.Foot is { } foot)
+                {
+                    walked++;
+                    Assert.DoesNotContain(foot.Skip(1), under.Contains);
+                }
+                var line = LineOf(trip);
+                for (double at = 0; at <= line.Count - 1; at += 0.2)
+                {
+                    var body = CarOn(line, at);
+                    var what = Touches(world, streets, body);
+                    Assert.True(what is null, $"{id}: o carro da casa {home.Id.Value} bate {what}");
+                    Assert.DoesNotContain(others, o => Cross(body, CarAt(o.Cell, o.HeadX)));
+                }
+            }
+        }
+        Assert.True(seen.Count >= 12 && walked >= 6, $"{id}: {seen.Count} idas, {walked} com caminhada");
+    }
+
+    private sealed class NoSink : IWorldEventSink { public void Record(WorldEvent evt) { } }
+
+    /// <summary>#1417: quem foge do fogo também dá a volta nos carros, e nunca fica preso por causa deles: sem volta possível, passa.</summary>
+    [Fact]
+    public void Who_flees_a_fire_goes_around_the_cars_and_is_never_held_by_them()
+    {
+        var world = World("campina-do-poente");
+        var city = world.ActiveCities().First();
+        var parked = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
+        var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.TravelLegTo is null);
+        long now = world.CurrentDate.TotalMilliseconds;
+        npc.ExitBuilding();
+        npc.SetBodyTask(new LivingWorld.Domain.Population.BodyTask(LivingWorld.Simulation.Fire.FireCrew.Action, now, now + 10 * Minute));
+        var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
+        int crossed = 0;
+        foreach (var from in doors)
+        {
+            npc.MoveTo(from, world.CurrentDate.TotalHours);
+            foreach (var to in doors)
+            {
+                if (from == to) continue;
+                var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)!;
+                Assert.Equal((from, to), (path[0], path[^1]));
+                if (LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to).Skip(1).SkipLast(1).Any(parked.Contains)) crossed++;
+                Assert.DoesNotContain(path.Skip(1).SkipLast(1), parked.Contains);
+            }
+        }
+        Assert.True(crossed > 0, "nenhuma fuga passaria por cima de um carro: nada foi medido");
+
+        // seis carros largados em volta de quem foge: não há por onde sair sem passar por um deles
+        var streets = CityStreets.Of(world, city);
+        var middle = streets.Cells.First(c => Enumerable.Range(-3, 7).All(y => Enumerable.Range(-3, 7).All(x => HomeFreight.Free(world, new(c.X + x, c.Y + y)) && !doors.Contains(new(c.X + x, c.Y + y)))));
+        var homes = DailyCar.InCity(world, city.Id).Select(c => world.FindBuilding(new(c.Home))!).Take(6).ToList();
+        foreach (var (home, (x, y, across)) in homes.Zip([(-1, -2, false), (1, -2, false), (-1, 2, false), (1, 2, false), (-2, 0, true), (2, 0, true)]))
+            (home.Edit ??= new HomeEdit()).Car = new CarSpot(middle.X + x, middle.Y + y, across);
+        world.CarsStray = null;
+        npc.MoveTo(middle, world.CurrentDate.TotalHours);
+        var escape = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, doors[0])!;
+        Assert.Equal((middle, doors[0]), (escape[0], escape[^1]));
+    }
+
+    /// <summary>#1417: a volta comprida nos carros leva o tempo dela: ninguém chega na hora de antes andando o dobro. A curta não muda a hora.</summary>
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    [InlineData("vale-da-brasa")]
+    public void A_long_way_round_the_cars_takes_its_time(string id)
+    {
+        var world = World(id);
+        var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
+        foreach (var from in doors)
+            foreach (var to in doors)
+            {
+                var straight = TravelPose.PathOf(world, from, to);
+                if (straight.Count < 3) continue;
+                var round = CarWalk.Round(world, straight);
+                double longer = StreetRoutes.Length(round) / StreetRoutes.Length(straight), time = CarWalk.Longer(world, straight);
+                Assert.True(longer <= 4.0 / 3 ? time == 1 : Math.Abs(time - longer) < 1e-9, $"{id}: de {from} a {to}, {longer:F2} vezes o caminho em {time:F2} vezes o tempo");
+            }
+    }
+
     private static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
         HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0));
 
@@ -110,10 +305,12 @@ public class CarBays1418Tests
             foreach (var car in DailyCar.InCity(world, city.Id))
             {
                 var cells = Under(world, car);
-                Assert.All(cells, c => Assert.True(streets.Contains(c) && PlayerGround.At(world, c) is null && !doors.Contains(c), $"{id}: o carro da casa {car.Home}, em {car.Cell}, cobre {c}"));
+                bool street = streets.Contains(car.Cell); // na rua ou, com a rua estreita, na beira de terra rente a ela (#1432)
+                Assert.All(cells, c => Assert.True(streets.Contains(c) == street && StreetRoutes.YardOwnerAt(world, c) is null && PlayerGround.At(world, c) is null && !doors.Contains(c), $"{id}: o carro da casa {car.Home}, em {car.Cell}, cobre {c}"));
                 Assert.All(cells, c => Assert.True(used.Add(c), $"{id}: dois carros em {c}"));
                 var (ax, ay) = (car.HeadX != 0 ? 1 : 0, car.HeadX != 0 ? 0 : 1);
-                Assert.True(streets.Contains(new(car.Cell.X + 2 * ax, car.Cell.Y + 2 * ay)) && streets.Contains(new(car.Cell.X - 2 * ax, car.Cell.Y - 2 * ay)), $"{id}: a rua segue adiante e atrás do carro da casa {car.Home}");
+                if (!street) Assert.True(cells.All(c => streets.Contains(new(c.X + ay, c.Y + ax))) || cells.All(c => streets.Contains(new(c.X - ay, c.Y - ax))), $"{id}: o carro da casa {car.Home} fica rente à rua");
+                else Assert.True(streets.Contains(new(car.Cell.X + 2 * ax, car.Cell.Y + 2 * ay)) && streets.Contains(new(car.Cell.X - 2 * ax, car.Cell.Y - 2 * ay)), $"{id}: a rua segue adiante e atrás do carro da casa {car.Home}");
                 Assert.True(streets.Contains(new(car.Cell.X + ay, car.Cell.Y + ax)) != streets.Contains(new(car.Cell.X - ay, car.Cell.Y - ax)), $"{id}: o carro da casa {car.Home} encosta numa beira só");
                 cars++;
             }
@@ -251,13 +448,18 @@ public class CarBays1418Tests
             {
                 var goal = HomeFreight.ShopFront(world, shop).Park;
                 var bay = CarBays.For(world, world.FindBuilding(shop.Building!.Value)!);
-                if (goal == car.Cell || bay is not { Curb: true } end || DailyCar.Road(world, world.AliveNpcIndex.LivingIn(city.Id).First(), car.Cell, goal, []) is not { } road) continue;
-                Assert.All(road, c => Assert.True(streets.Contains(c), $"{id}: fora da rua em {c}"));
+                if (goal == car.Cell || bay is not { Curb: true } end || DailyCar.Road(world, world.AliveNpcIndex.LivingIn(city.Id).First(), car.Cell, goal, []) is not { } way) continue;
+                int off = way.Cells.Count(c => !Beside(c) && Far(c, car.Cell) > 5 && Far(c, goal) > 5); // #1432: a vaga pode ser rente a ela, e a curva aberta pisa a beira
+                Assert.True(off * 5 <= way.Cells.Count, $"{id}: {off} de {way.Cells.Count} pontos fora da rua de {car.Cell} a {goal}"); // e a terra livre só onde o carro não cabe na rua
+                var road = way.Line!;
                 var last = (road[^1].X - road[^2].X, road[^1].Y - road[^2].Y);
                 Assert.True(last == end.Axis || last == (-end.Axis.X, -end.Axis.Y), $"{id}: entrou de lado na vaga {goal}");
                 roads++;
             }
         Assert.True(roads >= 6, $"{id}: {roads} caminhos");
+
+        bool Beside(CellCoord c) => Enumerable.Range(0, 9).Any(k => streets.Contains(new(c.X + k % 3 - 1, c.Y + k / 3 - 1)));
+        static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
     }
 
     /// <summary>Quem vai para fora do mapa anda pela rua até a borda dele: antes o carro sumia no limite do bairro, às vezes na própria vaga.</summary>
@@ -318,7 +520,7 @@ public class CarBays1418Tests
 
     /// <summary>#1233: casa sem frente não tem vaga: a ida longe leva o tempo da caminhada, também a do turno.</summary>
     [Fact]
-    public void A_home_without_a_front_never_gets_the_time_of_the_car()
+    public void A_home_withescapea_front_never_gets_the_time_of_the_car()
     {
         var run = Couple(body: false, 10, 275);
         run.Host.Cycle(run.Service);
