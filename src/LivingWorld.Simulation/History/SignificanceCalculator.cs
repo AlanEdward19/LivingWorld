@@ -35,6 +35,11 @@ public static class SignificanceCalculator
             [WorldEventKind.OrganizationLeaderChanged] = 0.45,
             [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.HouseWentCold] = 0.2, // #189
+            [WorldEventKind.WinterGarmentMade] = 0.05,
+            [WorldEventKind.AnimalHunted] = 0.05, // #167
+            [WorldEventKind.HuntingAccident] = 0.3,
+            [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,
@@ -44,6 +49,10 @@ public static class SignificanceCalculator
             [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
             [WorldEventKind.IncursionEnded] = 1.0,
             [WorldEventKind.RefugeesArrived] = 0.85,
+            [WorldEventKind.FireStarted] = 0.55, // #210
+            [WorldEventKind.FireSpread] = 0.5,
+            [WorldEventKind.FireOut] = 0.4,
+            [WorldEventKind.BuildingBurned] = 0.8,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,

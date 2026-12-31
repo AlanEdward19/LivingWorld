@@ -74,7 +74,9 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
-    // 42: reservado no épico #687
+    /// <summary>#210: escapou de um incêndio ou perdeu a casa para ele (o impacto vem do bloco <c>Fire</c> do cenário).</summary>
+    HouseFire = 42,
+
     /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
     SawDesign = 43,
 

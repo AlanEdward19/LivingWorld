@@ -30,13 +30,15 @@ public static class MenuWorlds
         }
         // `streets` = o par de mesma semente num teste só; #195: LW_195=off = oficina no lote mais perto do largo; #194: LW_194=off = sem poço
         // nem chafariz. As duas partem do traçado que o próprio mundo declara, e só a regra pedida muda
-        bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off", wellsOff = Environment.GetEnvironmentVariable("LW_194") == "off";
+        bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off", wellsOff = Environment.GetEnvironmentVariable("LW_194") == "off",
+            openYards = Environment.GetEnvironmentVariable("LW_AD428") == "off"; // #674: o quintal cercado volta a ser chão de todos
         LivingWorld.Domain.Cities.CityLayoutRules? Patched(LivingWorld.Domain.Cities.CityLayoutRules? own)
         {
-            if (!placesOff && !wellsOff && streets is null) return off;
+            if (!placesOff && !wellsOff && !openYards && streets is null) return off;
             var rules = off ?? own ?? ScenarioRunner.DefaultCityLayout;
             var patched = placesOff ? rules.Streets with { Places = null } : rules.Streets;
             if (wellsOff) patched = patched with { Wells = null };
+            if (openYards) patched = patched with { OpenYards = true };
             return rules with { Streets = streets?.Invoke(patched) ?? patched };
         }
         // #68/#202: LW_PRESENCE=on liga todas as mecânicas que já têm encontro e off desliga (pareado no mesmo binário); vazio = o cenário

@@ -36,6 +36,9 @@ public sealed partial class BehaviorDecisionSystem
             _leisure = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, custom);
             return custom;
         }
+        if (LivingWorld.Simulation.Hearth.HearthNow.Afield(world, npc)) return null; // na mata, atrás de lenha ou de caça
+        if (LivingWorld.Simulation.Hearth.HearthNow.TooColdToGoOut(world, npc)) // frio demais para a roupa: em casa, junto do fogo
+            return npc.Household is { } warm && world.FindHousehold(warm) is { IsHomeless: false } fireside && fireside.Location != npc.CurrentLocation ? fireside.Location : null;
         if (LivingWorld.Simulation.Objects.SocialOuting.CalledBackSoon(world, npc, world.CurrentDate.TotalMilliseconds)) return null; // #508: a casa o chamaria de volta antes de a saída valer a pena: fica
         if (candidate == ActionType.Socialize && CompanyDestinationOf(world, npc) is { } company) return company;
         // quem quer conversar e já tem gente por perto (os colegas do posto, a família em casa) fica na conversa, na maior parte das vezes: a
@@ -298,6 +301,7 @@ public sealed partial class BehaviorDecisionSystem
             // #496 (custo): na rua, a célula de prédio sai antes do resto (a casa dos outros, OthersDwelling, é célula de prédio: não precisa da segunda pergunta)
             if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
+            if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
             if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }

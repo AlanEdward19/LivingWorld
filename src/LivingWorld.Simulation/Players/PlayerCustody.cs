@@ -29,7 +29,7 @@ public static class PlayerCustody
 
     private static Hold? HoldOf(WorldState world, Npc npc)
     {
-        if (world.Crime is not { AnyHeld: true } crime) return null;
+        if (world.Crime is not { AnyHeld: true } crime || LivingWorld.Simulation.Fire.FireRescue.Opened(world, npc.Id)) return null; // #1338: a cela aberta por causa do fogo
         if (crime.CaptivityOf(npc.Id.Value) is { } captive) return new Hold(new CellCoord(captive.HoldX, captive.HoldY), false, null);
         return crime.Court?.CustodyOf(npc.Id.Value) is { } held
             ? new Hold(new CellCoord(held.X, held.Y), held.Kind is CustodyKind.Hidden or CustodyKind.Asylum, held) : null;

@@ -135,6 +135,14 @@ public class MarriageCustomTests
         world.RemoveHousehold(neighbour.Id);
 
         Assert.True(MarriageMeans.Need(world, him, her, settled: false, null) < building);
+
+        // #1338: a casa vazia que queima ou virou ruína não serve a ninguém
+        world.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [] });
+        world.Fire!.SetDamage(neighbour.Dwelling!.Value.Value, 1000);
+        Assert.Equal(building, MarriageMeans.Need(world, him, her, settled: false, null));
+        world.Fire.SetDamage(neighbour.Dwelling.Value.Value, 0);
+        Assert.NotNull(LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, Ctx(world), "cozinha", world.FindBuilding(neighbour.Dwelling.Value)!, 300));
+        Assert.Equal(building, MarriageMeans.Need(world, him, her, settled: false, null));
     }
 
     [Fact]

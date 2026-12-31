@@ -60,7 +60,7 @@ public class LyingBodyTests
     /// <summary>Um adulto posto UMA vez a <paramref name="cells"/> do corpo; daí em diante só o motor o move.</summary>
     private static Npc Near(PowerArena a, CellCoord cell, int cells = 6)
     {
-        var near = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) >= 18);
+        var near = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18);
         Place(a.World, near, new CellCoord(cell.X + cells, cell.Y));
         Still(a, near);
         return near;

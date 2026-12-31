@@ -5,3 +5,4 @@ docs/decisions-log.md merge=union
 *.icns binary
 # #659: mundo salvo de exemplo (bloco binário do snapshot)
 *.lwsnap binary
+*.gz binary

@@ -98,7 +98,7 @@ public class TradeEmergenceTests
         var (world, _, _) = Village(smiths, smithing, farming);
         Months(world, 24);
         Assert.Empty(world.TradeBook?.Trades ?? []);
-        Assert.Equal([1, 2], world.PopulationCatalog.ProfessionIds.Order());
+        Assert.Equal([1, 2, 3], world.PopulationCatalog.ProfessionIds.Order());
     }
 
     [Fact]

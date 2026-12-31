@@ -393,6 +393,19 @@ public static partial class ScenarioRunner
         new("rabbit", HungerDecayPerTick: 0.35, ReproduceEnergyThreshold: 50, ReproduceRadius: 2, ReproduceProbability: 0.1, PredatorOf: null, PredationProbability: 0, Diet: AnimalSpeciesRules.FloraDiet, ForageRadius: 2, MealEnergy: 25, GrazeStageCost: 500, BreedStartMonth: 2, BreedEndMonth: 8, GestationDays: 30, LitterSize: 3, AnnualMortality: 0.6, WandersWhenHungry: true),
     ];
 
+    /// <summary>#167: o clima padrão com o relento de geada pesando no contágio e a estação na morte.</summary>
+    private static readonly LivingWorld.Domain.Climate.ClimateRules RoughWinters = LivingWorld.Domain.Climate.ClimateRules.Default with
+    { Weather = LivingWorld.Domain.Climate.ClimateRules.Default.Weather! with { RoughSleepContagion = 3, SeasonDeathPerC = 0.0215, IndoorContagionPerC = 0.043 } };
+
+    /// <summary>#167: as mesmas espécies quando o mundo tem <see cref="LivingWorld.Domain.Ecology.WildlifeRules"/>: a colônia de coelho cruza e pasta em volta
+    /// das tocas, ninhadas do tamanho das de verdade, e o lobo caça no território, come menos vezes e não vive só de coelho.
+    /// Sem a regra valem as de cima, byte a byte.</summary>
+    public static readonly IReadOnlyList<AnimalSpeciesRules> WildAnimalSpeciesRules =
+    [
+        DefaultAnimalSpeciesRules[0] with { HungerDecayPerTick = 0.15, ReproduceRadius = 9, PredationProbability = 0.1, LitterSize = 4 },
+        DefaultAnimalSpeciesRules[1] with { ReproduceRadius = 4, LitterSize = 5, ForageRadius = 4 },
+    ];
+
     /// <summary>Espécies vegetais do cenário medieval default — trigo alinhado ao
     /// recurso alimentício <see cref="DefaultEconomyRules.FoodResourceId"/>.</summary>
     public static readonly IReadOnlyList<PlantSpeciesRules> DefaultPlantSpeciesRules =
@@ -450,8 +463,10 @@ public static partial class ScenarioRunner
         AgricultureRules? agricultureRules = null, NaturalWaterRules? naturalWaterRules = null,
         LivingWorld.Domain.Invention.InventionRules? inventionRules = null, NeedsRules? needsRules = null,
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
+        LivingWorld.Domain.Ecology.WildlifeRules? wildlifeRules = null, // #167: nulo = ligada; WildlifeRules.Disabled = a fauna de antes
         LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
+        LivingWorld.Domain.Hearth.HearthRules? hearthRules = null, // #189: nulo = a casa aquecida ligada; HearthRules.Disabled = o mundo de antes
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
         LivingWorld.Domain.Economy.DearthRules? dearthRules = null, // #191: nulo = DearthRules.Default; DearthRules sem parte nenhuma = sem o socorro
         LivingWorld.Domain.Cultures.CultureRules? cultureRules = null, // #115: nulo = sem o bloco de cultura (o mundo de antes)
@@ -464,18 +479,30 @@ public static partial class ScenarioRunner
         var population = populationRules ?? DefaultPopulationRules;
         var catalog = economyCatalog ?? DefaultEconomyCatalog;
         var history = historyRules ?? HistoryRules.Disabled;
+        var people = DefaultPopulationCatalog;
+        var actions = actionCatalog ?? DefaultActionCatalog;
+        var hearth = hearthRules ?? LivingWorld.Domain.Hearth.HearthRules.Default;
+        if (LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules)) // #189: o lenheiro, a lenha e o turno dele
+        {
+            rules = LivingWorld.Simulation.Hearth.HearthSetup.Extend(rules, hearth);
+            catalog = LivingWorld.Simulation.Hearth.HearthSetup.Extend(catalog, hearth);
+            people = LivingWorld.Simulation.Hearth.HearthSetup.Extend(people, hearth);
+            actions = LivingWorld.Simulation.Hearth.HearthSetup.Extend(actions, hearth);
+        }
         var world = new WorldState(
-            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), DefaultPopulationCatalog, population,
-            needsRules ?? DefaultNeedsRules, actionCatalog ?? DefaultActionCatalog, DefaultLifeStageRules,
+            DefaultCalendar, seed, InitialMap(seed, initialPopulation, costWeights), people, population,
+            needsRules ?? DefaultNeedsRules, actions, DefaultLifeStageRules,
             economyRules: rules, economyCatalog: catalog, familyRules: family, perfRules: perf,
             historyRules: history, processRecipes: DefaultProcessRecipes,
-            animalSpeciesRules: animalSpeciesRules ?? DefaultAnimalSpeciesRules,
+            animalSpeciesRules: animalSpeciesRules ?? (wildlifeRules is { Enabled: false } ? DefaultAnimalSpeciesRules : WildAnimalSpeciesRules),
             plantSpeciesRules: plantSpeciesRules ?? DefaultPlantSpeciesRules,
-            biomeSeasonTemperatureRules: DefaultBiomeSeasonTemperatureRules, diseaseRules: diseaseRules ?? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial, climateRules: climateRules ?? LivingWorld.Domain.Climate.ClimateRules.Default, theftRules: theftRules ?? LivingWorld.Domain.Crime.TheftRules.Default, pavingRules: pavingRules,
+            biomeSeasonTemperatureRules: DefaultBiomeSeasonTemperatureRules, diseaseRules: diseaseRules ?? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial, climateRules: climateRules ?? RoughWinters, theftRules: theftRules ?? LivingWorld.Domain.Crime.TheftRules.Default, pavingRules: pavingRules,
             ontogenyRules: ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyDefaults.Human,
-            appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
+            appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default with { Granary = new() },
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
             cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
+        world.UseHearth(LivingWorld.Simulation.Hearth.HearthSetup.Applies(hearth, rules) ? hearth : null); // #189
+        world.UseWildlife(wildlifeRules ?? LivingWorld.Domain.Ecology.WildlifeRules.Default); // #167
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
         world.UseDearth(dearthRules ?? LivingWorld.Domain.Economy.DearthRules.Default); // #191: os cenários JSON escolhem no bloco Dearth
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
@@ -497,6 +524,7 @@ public static partial class ScenarioRunner
                 world, initialPopulation, DefaultCulture, DefaultVillageLocation, initialCity.Id);
             SeedInitialEconomyBuffer(world);
             LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, DefaultCraftLocationTypeIds);
+            LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
             if (initialPopulation == DefaultInitialPopulation)
                 EcologyScenarioSeeder.SeedDefault(world);
         }
@@ -535,12 +563,26 @@ public static partial class ScenarioRunner
     public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
     {
         bool before192 = scenario is DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff; // o mundo de antes do casamento tardio
+        bool today = scenario is "default" or LateMarriage;
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
             diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
-            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }); // recusa a cena desconhecida
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
+            hearthRules: today ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189
+            climateRules: today ? null : LivingWorld.Domain.Climate.ClimateRules.Default, // #167, com as duas de baixo
+            wildlifeRules: today ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: today ? null : LivingWorld.Domain.Economy.AgricultureRules.Default,
+            cityLayout: today ? null : DefaultCityLayout with { Streets = DefaultCityLayout.Streets with { OpenYards = true } }); // #674
         clock.Run(world, ticks);
-        return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
+        return (WorldSnapshot.CanonicalHash(today ? world : WithoutOpenYards(world)), WorldSnapshot.VolatileHash(world));
+    }
+
+    /// <summary>#674: o mesmo mundo sem a marca do quintal aberto, que só existe para o controle e entraria no hash do mundo de antes dela.</summary>
+    internal static WorldState WithoutOpenYards(WorldState world)
+    {
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        saved["CityRules"]!["Layout"]!["Streets"]!.AsObject().Remove("OpenYards");
+        return WorldSnapshot.Deserialize(saved.ToJsonString());
     }
 }

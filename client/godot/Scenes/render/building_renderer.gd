@@ -88,6 +88,7 @@ func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 			_unplotted.append(id)
 		else:
 			set_lit(int(id), bool(store.building_states.get(id, {}).get("lit", false)))
+			set_heated(int(id), bool(store.building_states.get(id, {}).get("heated", true)))
 			_hurt(int(id), store.buildings[id])
 	if center != Vector3.INF:
 		_pending = Grid.nearest_first(_pending, store.buildings, Vector2(center.x, center.z))
@@ -113,6 +114,7 @@ func _needs_drawing(store, id: Variant) -> bool:
 		and String(dressed.get(id, "")) == signature(state, work_of.call(int(id))))
 
 
+signal veiled(id: int) ## #1338: a translucidez ou o recorte deste prédio mudou (o fogo e a fuligem dele acompanham)
 signal all_drawn() ## #695: a fila esvaziou: a placa de quem nasceu por fatia já pode entrar
 
 
@@ -226,6 +228,7 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 		redraw(info, state)
 	else:
 		set_lit(int(info.id), bool(state.get("lit", false)))
+		set_heated(int(info.id), bool(state.get("heated", true)))
 
 
 ## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
@@ -246,6 +249,12 @@ func set_lit(id: int, lit: bool) -> void:
 	node.set_meta("lit", lit)
 	_light_windows(node, lit)
 	batches.set_lit(id, lit)
+
+
+## #189: a chaminé só fuma na casa com o fogo aceso (`heated` do motor); troca a fumaça do quadrado, sem redesenhar o prédio.
+func set_heated(id: int, heated: bool) -> void:
+	if nodes.has(id):
+		batches.set_smoking(id, heated)
 
 
 func _light_windows(node: Node3D, lit: bool) -> void:
@@ -279,6 +288,7 @@ func upsert(info: Dictionary, state: Dictionary = {}) -> Node3D:
 	var node := _draw(info, state)
 	if xray or was_faded or opened.has(int(info.id)):
 		_fade(int(info.id), FADE if was_faded else 0.0)
+		veiled.emit(int(info.id))
 	_sync_floor(int(info.id))
 	return node
 
@@ -317,6 +327,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	posts.put(int(info.id), node.get_meta("lamp_posts", PackedVector2Array()), node.get_meta("props", []), node.get_meta("door_out", Vector3(0, 0, 1)))
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
+		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
 	return node
 
 
@@ -481,12 +492,12 @@ func occluders(points: Array, view_dir: Vector3) -> Dictionary:
 func set_faded(ids: Dictionary) -> void:
 	for id in faded.keys():
 		if not ids.has(id):
-			_fade(id, 0.0)
 			faded.erase(id)
+			_fade(id, 0.0)
 	for id in ids:
 		if not faded.has(id) and nodes.has(id):
-			_fade(id, FADE)
 			faded[id] = true
+			_fade(id, FADE)
 
 
 ## #227: com a câmera da 3ª pessoa e o corpo conhecidos, só as peças que cortam a linha entre eles ficam translúcidas (e mais, para
@@ -552,6 +563,7 @@ func _fade(id: int, amount: float) -> void:
 	if not cutting:
 		known.held = PackedByteArray()
 		known.until = PackedFloat32Array()
+	var changed := false
 	for i in pieces.size():
 		var child: GeometryInstance3D = pieces[i]
 		var value := amount
@@ -566,8 +578,35 @@ func _fade(id: int, amount: float) -> void:
 		if is_equal_approx(child.transparency, value):
 			continue
 		child.transparency = value
+		changed = true
 		child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value > 0.0 or not child.get_meta("casts", true) \
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON # aberto não faz sombra sobre a rua; #527: janela e lâmpada nunca fazem
+	if changed:
+		veiled.emit(id)
+
+
+## #1338: quanto se vê (1 = opaco) da parede ou do telhado mais perto de `at`: o que se desenha por fora do prédio (chama, vidro aceso, fuligem) some com
+## o pedaço em que está. `lit` = vidro aceso, que some mais, como a janela de noite.
+func opacity_at(id: int, at: Vector3, lit := false) -> float:
+	if not nodes.has(id) or not (xray or faded.has(id) or opened.has(id)):
+		return 1.0
+	var known := _pieces_of(id, nodes[id])
+	if (known.roles as PackedByteArray).is_empty():
+		_plan_cut(nodes[id], known)
+	var near: Dictionary = known.near
+	if not near.has(at):
+		var best := INF
+		near[at] = -1
+		for i in known.roles.size():
+			if known.roles[i] == PART_WALL:
+				var box: AABB = known.boxes[i]
+				var away := at.distance_squared_to(at.clamp(box.position, box.end))
+				if away < best:
+					best = away
+					near[at] = i
+	var piece: int = near[at]
+	var seen := 1.0 - (known.pieces[piece] as GeometryInstance3D).transparency if piece >= 0 else 1.0
+	return seen * LIT_VEIL if lit and seen < 1.0 else seen
 
 
 ## A peça que acende à noite: janela (acesa ou não: o vidro não muda de peso quando a luz muda) e globo do lampião, peça a peça ou no grupo mesclado.
@@ -583,7 +622,7 @@ func _pieces_of(id: int, node: Node3D) -> Dictionary:
 	var sign := _sign_of(node)
 	var known: Dictionary = _piece_cache.get(id, {})
 	if known.is_empty() or known.sign != sign:
-		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "until": PackedFloat32Array(), "cut": PackedByteArray(), "open": false}
+		known = {"sign": sign, "pieces": node.find_children("*", "GeometryInstance3D", true, false), "roles": PackedByteArray(), "held": PackedByteArray(), "until": PackedFloat32Array(), "cut": PackedByteArray(), "near": {}, "open": false}
 		_piece_cache[id] = known
 	return known
 
@@ -937,6 +976,8 @@ static func raise(root: Node3D, info: Dictionary) -> Node3D:
 		root.set_meta("chimneys", tops)
 	if root.has_meta("door_at"):
 		root.set_meta("door_at", Vector3(root.get_meta("door_at")) + up)
+	if root.has_meta("panes"): # #869: o clarão do fogo nos vidros
+		root.set_meta("panes", (root.get_meta("panes") as Array).map(func(pane: Array) -> Array: return [Vector3(pane[0]) + up, pane[1], pane[2], pane[3]]))
 	return root
 
 
@@ -965,7 +1006,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var door := _shared_flat(Color("3b2a20"), Detail.BOARDS)
 	var step := _shared_flat(Color("8d8579"), Detail.STONE)
 	var wall_materials := {}
-	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
+	var home := _is_home(info, form) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
 	if rectangular:
 		var known: Dictionary = _stands.get(int(info.id), {})
@@ -1064,7 +1105,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		_box(root, Vector3(flue, Dress.u(0.7), flue), Grid.flat(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c") if int(form.hearth) == 0 else Color("9a5a44"), Detail.STONE), 0, "Chimney")
 		var chimney_top := Grid.flat(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
-		if not merged:
+		if not merged and bool(state.get("heated", true)):
 			root.add_child(_smoke(chimney_top))
 	if not state.is_empty():
 		var center := Vector3(min_cell.x + span.x / 2.0, height, min_cell.y + span.y / 2.0)
@@ -1206,6 +1247,9 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (PANE_FLUSH - 0.02 if shared else 0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
 				windows.append(window)
+				if not root.has_meta("panes"): # #869: onde estão os vidros, para o clarão do fogo (sobrevive à junção das peças)
+					root.set_meta("panes", [])
+				root.get_meta("panes").append([window.position, face, pane, level])
 	for opening in WallPanels.openings(info.doors, cells, info.cell):
 		var span: Rect2 = opening.rect
 		var cell: Vector2i = opening.cell
@@ -1254,6 +1298,10 @@ static func _main_wall(info: Dictionary, cells: Dictionary) -> int:
 		for cell in cells:
 			count[cells[cell]] = int(count.get(cells[cell], 0)) + 1
 	return MATERIAL_WALL_WOOD if int(count.get(MATERIAL_WALL_WOOD, 0)) > int(count.get(MATERIAL_WALL_STONE, 0)) else MATERIAL_WALL_STONE
+
+
+static func _is_home(info: Dictionary, form: Dictionary) -> bool:
+	return form.style == "dwelling" or (form.style == "" and info.type == -1)
 
 
 ## #540: o telhado (nó `Roof`) e a empena (`RoofGable`: cor da parede, mas abre e fica translúcida junto com o telhado).

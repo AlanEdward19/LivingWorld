@@ -8,7 +8,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Simulation.Population.Trades;
 
-/// <summary>O trabalho sem lugar próprio (obra, água) visto pelos ofícios (#96): conta as horas de quem o faz e, depois que virou ofício,
+/// <summary>O trabalho sem lugar próprio (obra, água, mata) visto pelos ofícios (#96): conta as horas de quem o faz e, depois que virou ofício,
 /// ensina a habilidade dele e a faz render. Mundo sem o bloco <c>EmergentTrades</c>: nada, fator 1.</summary>
 internal static class TradeWork
 {
@@ -69,7 +69,7 @@ internal static class TradeWork
         return false;
     }
 
-    private static readonly string[] ActivityKeys = [EmergentTrade.ActivityKey(TradeActivity.SiteWork), EmergentTrade.ActivityKey(TradeActivity.Fishing)];
+    private static readonly string[] ActivityKeys = [EmergentTrade.ActivityKey(TradeActivity.SiteWork), EmergentTrade.ActivityKey(TradeActivity.Fishing), EmergentTrade.ActivityKey(TradeActivity.Hunting)];
 
     private static EmergentTrade? TradeOf(WorldState world, string activity)
     {

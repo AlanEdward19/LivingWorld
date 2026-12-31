@@ -21,6 +21,8 @@
           {"State": "Harm", "PerHour": -3},
           {"State": "Famine", "PerHour": -1.5},
           {"State": "Homeless", "PerHour": -1},
+          {"State": "Cold", "PerHour": -2},
+          {"State": "Shelter", "PerHour": -0.7},
           {"Place": "Held", "PerHour": -3}
         ],
         "Places": {"Home": 100, "Square": -40, "Market": -20, "Stroll": -20},

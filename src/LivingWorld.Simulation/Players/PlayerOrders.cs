@@ -57,7 +57,7 @@ public static class PlayerOrders
         seller.CreditWallet(new Money(price));
         world.MoveHousehold(buyer, house.Id, home.Location);
         if (title is not null) LivingWorld.Simulation.Economy.Tenure.Deeds.Transfer(world, ctx, title, buyer.Head.Value, "venda", price);
-        home.Evict(ctx.CurrentTick); // sem teto, como no despejo: dorme onde estiver até achar vaga
+        home.Evict(ctx.CurrentTick, onItsOwn: true); // sem teto, como no despejo: dorme onde estiver até achar vaga
         Objection(world, ctx, seller, harm);
         ctx.LogEvent(WorldEventKind.HouseSold, string.Create(CultureInfo.InvariantCulture,
             $"{seller.Id.Value}|{home.Id.Value}|{buyer.Id.Value}|{house.Id.Value}|{price}"), sourceSystem: PossessionSystem.SystemName);

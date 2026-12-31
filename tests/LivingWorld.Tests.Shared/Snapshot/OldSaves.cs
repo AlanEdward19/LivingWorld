@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Shared.Snapshot;
 
@@ -37,7 +36,7 @@ public static class OldSaves
 
     private static JsonObject Restored(WorldState opened)
     {
-        var tree = SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(opened))!.AsObject());
+        var tree = TreeOf(opened);
         var legacy = JsonNode.Parse(opened.LegacyCityTechnology!)!.AsObject();
         tree.Remove(nameof(WorldState.LegacyCityTechnology));
         tree.Remove("PavingRules");
@@ -64,10 +63,14 @@ public static class OldSaves
         }
     }
 
+    /// <summary>O que o hash lê, com todo campo escrito: o texto do save deixa fora o que a leitura já sabe (<c>SnapshotLean</c>).</summary>
+    public static JsonObject TreeOf(WorldState world) =>
+        JsonNode.Parse(WorldSnapshot.BuildPersistentTree(world).ToJsonString(WorldSnapshot.SnapshotJsonOptions))!.AsObject();
+
     /// <summary>O mesmo para um mundo de hoje, dadas as regras antigas que ele teria (<paramref name="emergence"/>).</summary>
     public static string HashWithOldTechnology(WorldState world, JsonNode emergence)
     {
-        var tree = SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject());
+        var tree = TreeOf(world);
         tree.Remove("PavingRules");
         tree["EmergenceRules"] = emergence.DeepClone();
         return LegacyTechnology.SavedHashOf(tree)!;

@@ -20,10 +20,10 @@ O motor usa a regra em prática, ensino, produção, lavoura, contratação, neg
 Uma vez por mês, só com o bloco no cenário:
 
 1. **Prática.** Conta um mês para quem trabalha num lugar que paga e domina, além da habilidade do ofício, outra (as duas acima de
-   `MinSkillPercent`); e para quem viveu de um trabalho sem ofício (obra, pesca) por `MinActivityHours` no mês. Mês parado desconta.
+   `MinSkillPercent`); e para quem viveu de um trabalho sem ofício (obra, pesca, caça) por `MinActivityHours` no mês. Mês parado desconta.
 2. **Reconhecimento.** `MinPractitioners` pessoas da mesma cidade com `MinMonths` de prática: a cada mês, `RecognitionChancePm` de chance de a
    cidade passar a tratá-la por ofício. Id do ofício e da habilidade saem do RNG do mundo.
-3. **Consequência.** O salário sobe tanto quanto a junção rende (`SynergyPm` da segunda habilidade, sem passar do teto); a obra e a pesca
+3. **Consequência.** O salário sobe tanto quanto a junção rende (`SynergyPm` da segunda habilidade, sem passar do teto); a obra, a pesca e a caça
    de quem tem a habilidade nova rendem até `ActivityOutputPm` a mais; quem ainda o pratica, e não se aposentou, passa a exercê-lo; os outros aprendem deles; o jovem só o
    escolhe onde alguém o exerce; gente de fora não chega com ele.
 4. **Esquecimento.** `ForgetAfterMonths` sem ninguém vivo que o exerça ou saiba: sai do que se pode escolher, do lugar e da tabela de salários, e
@@ -38,8 +38,8 @@ que valha a pena (a conta com que se escolhe um emprego). Preso não troca de of
 sucessão, guarda, oficina própria, objeto reservado, ofício leve do idoso, jornada, conhecidos, ensino e as buscas por ofício. Quem o vê trabalhar aprende o mesmo que aprenderia com ele como mestre. A pergunta é uma só (`TradeWork.Practises`). Se a época
 funde ou divide o ofício de origem, o nascido passa a ser do que ficou. Quem o exerce em cada cidade é contado uma vez por mês (`TradeBook.Holders`).
 
-Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, e a pesca se
-paga em peixe. Quem vive delas não emigra nem conta como parado (#172) por falta de emprego, e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta. Quem se muda por uma vaga no lugar do
+Obra, pesca e caça não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, a pesca se
+paga em peixe e a caça, em carne. Quem vive delas não emigra nem conta como parado (#172) por falta de emprego, e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta. Quem se muda por uma vaga no lugar do
 seu ofício nascido o leva consigo, pelo que a oficina paga hoje (#170); na folha, a habilidade nascida conta como as outras.
 Quem junta um ofício a outro continua praticando a habilidade do lugar, então a peça que ele faz segue melhorando.
 Com a vontade de vida (#148), quem quer dominar um ofício continua querendo quando ele se junta a outro, e o nascido também pode ser dominado. Quem quer

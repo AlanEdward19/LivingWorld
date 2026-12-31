@@ -167,7 +167,7 @@ public sealed partial class PlayerService
         LastWakeReason = null;
     }
 
-    /// <summary>#241: com o corpo ocupado numa ação longa (cortar lenha leva uma jornada) e o jogador podendo pular o tempo (sozinho no
+    /// <summary>#241: com o corpo ocupado numa ação longa (cortar madeira leva uma jornada) e o jogador podendo pular o tempo (sozinho no
     /// mundo), o mundo acelera até ela acabar: a mesma sequência de ticks do salto do sono, só mais rápida, com as mesmas interrupções
     /// (<see cref="SkipEnding"/>). Ação curta (menos de uma hora de mundo, o Δ do salto) corre em tempo normal. Com mais de um jogador
     /// não há salto e a ação corre no ritmo normal.</summary>
@@ -187,8 +187,8 @@ public sealed partial class PlayerService
 }
 
 /// <summary>O que acorda quem pula o tempo (AD-197c), lido do estado real do motor, sem regra no cliente: golpe (o corpo ferido e a
-/// mágoa de agressão desde o começo do pulo, o rastro de <c>Violence.Fight</c>), fogo (o calor do lugar: o motor ainda não tem
-/// incêndio, só clima e poder de temperatura), fome ou sede críticas e alguém da casa ou próximo conversando ao lado (chamando).</summary>
+/// mágoa de agressão desde o começo do pulo, o rastro de <c>Violence.Fight</c>), fogo (#210: o incêndio que
+/// ameaça o corpo, ou o calor do lugar por clima e poder), fome ou sede críticas e alguém da casa ou próximo conversando ao lado (chamando).</summary>
 public static class SkipWatch
 {
     /// <summary>Sono a partir do qual quem dorme acelerado acorda sozinho (descansado).</summary>
@@ -199,6 +199,7 @@ public static class SkipWatch
         var rules = world.Players.Time;
         long now = world.CurrentDate.TotalHours;
         if (npc.Health < skip.HealthAtStart && Struck(world, npc, skip.StartedTick)) return "golpe";
+        if (LivingWorld.Simulation.Fire.Fires.Threatens(world, npc)) return "fogo"; // #210
         if (LivingWorld.Simulation.Extraordinary.Mechanics.EnvironmentTemperatureMechanic.EffectiveTemperature(world, npc.CurrentLocation, now)
             >= rules.BurnTemperatureC) return "fogo";
         if (100 - npc.HungerAt(now) >= rules.CriticalNeedDeficit) return "fome";

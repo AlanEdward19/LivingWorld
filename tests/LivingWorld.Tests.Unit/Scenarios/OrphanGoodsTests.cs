@@ -38,7 +38,7 @@ public sealed class OrphanGoodsTests
         return loaded.Value!.World;
     }
 
-    /// <summary>O que o mundo faz (receita de local e processo) e nada gasta: nem boca, receita, ferramenta, obra, oficina nova ou móvel.</summary>
+    /// <summary>O que o mundo faz (receita de local e processo) e nada gasta: nem boca, receita, ferramenta, obra, lareira, oficina nova ou móvel.</summary>
     private static List<string> Orphans(WorldState world)
     {
         var economy = world.EconomyRules;
@@ -56,6 +56,7 @@ public sealed class OrphanGoodsTests
         }
         foreach (var process in world.ProcessRecipes) used.UnionWith(process.Inputs.Keys);
         foreach (var building in world.CityCatalog.BuildingRecipes.Values) used.UnionWith(building.Inputs.Keys.Select(r => r.Id));
+        if (world.HearthRules is { } hearth) used.UnionWith([hearth.FuelResourceId, hearth.FibreResourceId, hearth.LampResourceId]); // #189: a casa queima, costura e acende
         if (economy.Venture is { } venture) used.Add(venture.EquipmentResourceId);
         foreach (var item in world.ObjectCatalog?.Home?.Items ?? [])
             foreach (string material in item.Craft?.Materials.Keys ?? []) used.Add(int.Parse(material, System.Globalization.CultureInfo.InvariantCulture));

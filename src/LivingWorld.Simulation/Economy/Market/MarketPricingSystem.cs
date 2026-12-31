@@ -41,10 +41,13 @@ public sealed class MarketPricingSystem : ISimulationSystem
             foreach (var (resource, currentPrice) in _prices)
             {
                 if (CraftPricing.PriceOf(world, workplace, resource, currentPrice) is { } craft) { workplace.SetPrice(resource, craft); continue; } // #170
-                if (!rules.DemandBaselinePerNpc.TryGetValue(resource.Id, out var demandBaseline)) continue;
+                // #189: a procura de lenha é a das casas da cidade nesta estação, não uma por pessoa e fixa
+                bool fuel = LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resource.Id);
+                double demandBaseline = 0;
+                if (!fuel && !rules.DemandBaselinePerNpc.TryGetValue(resource.Id, out demandBaseline)) continue;
 
                 long supplyOffered = workplace.Stock.GetValueOrDefault(resource);
-                double demand = Math.Max(demandBaseline * populationInRegion, 0.0001);
+                double demand = Math.Max(fuel ? LivingWorld.Simulation.Hearth.HearthWorkshop.DemandAt(world, workplace) : demandBaseline * populationInRegion, 0.0001);
                 double ratio = supplyOffered / demand;
                 double factor = 1 + rules.PriceSensitivity * (1 - ratio);
 
@@ -76,7 +79,9 @@ public sealed class MarketPricingSystem : ISimulationSystem
     {
         if (BarnCover(world, farm) is not { } cover || cover >= 1) return null;
         double factor = DeterministicMath.Exp(world.AgricultureRules.BarnPriceExponent * DeterministicMath.Log(1.0 / Math.Max(0.05, cover)));
-        return (long)Math.Ceiling(Math.Max(1, floor) * factor);
+        double price = Math.Max(1, floor) * factor;
+        // #167: o dono conta com um grão um pouco mais caro no fim do ano; em moeda inteira, o teto fazia desse pouco o dobro do preço
+        return (long)(world.AgricultureRules.Granary is null ? Math.Ceiling(price) : Math.Round(price, MidpointRounding.AwayFromZero));
     }
 
     /// <summary>Quanto o celeiro e a banca das fazendas da cidade cobrem do que os moradores comem até a próxima colheita mais a reserva
@@ -98,8 +103,10 @@ public sealed class MarketPricingSystem : ISimulationSystem
         if (residents <= 0) return null;
         var cal = world.CurrentDate.Calendar;
         double perDay = ag.HandKeepPerYear / (double)(cal.DaysPerMonth * cal.MonthsPerYear);
-        double need = residents * perDay * (CropSystem.DaysToNextHarvest(world, ag, field) * (1 + ag.BarnPriceMargin)
-            + ag.BarnReserveYears * cal.DaysPerMonth * cal.MonthsPerYear);
+        double days = CropSystem.DaysToNextHarvest(world, ag, field);
+        // #167: a reserva segura contra a safra que ainda não veio; com quem guarda decidindo, ela encolhe conforme a ceifa chega
+        double reserve = ag.BarnReserveYears * (ag.Granary is null ? cal.DaysPerMonth * cal.MonthsPerYear : days);
+        double need = residents * perDay * (days * (1 + ag.BarnPriceMargin) + reserve);
         return stores / need;
     }
 }

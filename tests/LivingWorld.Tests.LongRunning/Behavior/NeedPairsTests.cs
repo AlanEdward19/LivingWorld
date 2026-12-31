@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Shared.Statistics;
 
 namespace LivingWorld.Tests.LongRunning.Behavior;
 
@@ -60,10 +61,16 @@ public class NeedPairsTests
     public void Who_lacks_esteem_shows_up_at_the_square() => Pair(Without("esteem"), Whole, p => p.PerDay(p.SquareHours), rises: true);
 
     /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede. Quem parou porque o corpo não dá mais
-    /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.</summary>
+    /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.
+    /// <para>#1338: o par se mede pelo tamanho da queda, e não pela conta de vilas. Ela caiu de 0,28 para 0,21 hora por dia (60 vilas) por causa da casa aquecida (#189): a janela é de
+    /// janeiro a maio, e quem está parado fica perto do fogo mesmo com falta de propósito. Sem a casa aquecida, nestas 20 vilas, a queda é de 0,35 hora, e em todas.</para></summary>
     [Fact]
-    public void Who_has_no_job_lacks_purpose_and_leaves_the_house() =>
-        Pair(new("poucos postos, sem propósito", FewJobs(NeedsProbe.Without("purpose")), Jobless), new("poucos postos", FewJobs(null), Jobless), p => p.PerDay(p.HomeFreeHours), rises: false);
+    public void Who_has_no_job_lacks_purpose_and_leaves_the_house()
+    {
+        var without = Lives(new("poucos postos, sem propósito", FewJobs(NeedsProbe.Without("purpose")), Jobless));
+        var with = Lives(new("poucos postos", FewJobs(null), Jobless));
+        PairedRise.Holds([.. with.Zip(without, (on, off) => (on.PerDay(on.HomeFreeHours), off.PerDay(off.HomeFreeHours)))]); // com a falta de propósito, menos horas em casa
+    }
 
     private static bool Jobless(WorldState world, Npc npc) => npc.Employer is null && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id);
 
@@ -126,7 +133,8 @@ public class NeedPairsTests
     }
 
     /// <summary>O mundo segue de pé: trabalho, refeição e despensa por pessoa-dia, na média de 20 seeds, dentro da faixa gravada (<c>needs-day.json</c>: a média ± três erros-padrão entre seeds).
-    /// Regravar: <c>LW_RECORD_NEEDS_DAY=1 bash scripts/test.sh --project longrunning --filter Work_and_food_stay</c>.</summary>
+    /// Regravar move só o centro da que não cabe, com a largura que já tinha, e pede a causa (#1338):
+    /// <c>LW_RECORD_NEEDS_DAY=1 LW_RECORD_WHY_NEEDS_DAY="…" bash scripts/test.sh --project longrunning --filter Work_and_food_stay</c>.</summary>
     [Fact]
     public void Work_and_food_stay_inside_the_recorded_range()
     {
@@ -140,13 +148,16 @@ public class NeedPairsTests
         string path = Path.Combine(RepoRoot(), "tests", "baselines", "needs-day.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_NEEDS_DAY") == "1")
         {
-            var record = new JsonObject();
+            string? why = Environment.GetEnvironmentVariable("LW_RECORD_WHY_NEEDS_DAY");
+            if (string.IsNullOrWhiteSpace(why)) throw new InvalidOperationException("faixa movida sem a causa: preencha LW_RECORD_WHY_NEEDS_DAY");
+            var before = JsonNode.Parse(File.ReadAllText(path))!;
+            var record = new JsonObject { ["Why"] = why };
             foreach (var (name, values) in measured)
             {
-                double mean = values.Average(), error = Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (Seeds - 1) / Seeds);
-                record[name] = new JsonObject { ["Min"] = Math.Round(mean - 3 * error, 3), ["Max"] = Math.Round(mean + 3 * error, 3) };
+                double mean = values.Average(), min = (double)before[name]!["Min"]!, max = (double)before[name]!["Max"]!, half = (max - min) / 2;
+                record[name] = mean >= min && mean <= max ? before[name]!.DeepClone() : new JsonObject { ["Min"] = Math.Round(mean - half, 3), ["Max"] = Math.Round(mean + half, 3) };
             }
-            File.WriteAllText(path, record.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+            File.WriteAllText(path, record.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
         }
         var range = JsonNode.Parse(File.ReadAllText(path))!;
         foreach (var (name, values) in measured)

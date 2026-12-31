@@ -22,7 +22,7 @@ public class InventionEmergenceRateTests(ITestOutputHelper output)
         output.WriteLine(seen);
 
         // #637 (AD-411): com a água de verdade (o riacho na beira da vila e nascentes raras, não 10% das células em poças) a pressão
-        // depende de onde a vila nasceu e de por onde se anda. #1255: a pressão é a de quem perde no vau os minutos do limiar, e não quantas
+        // depende de onde a vila nasceu e de por onde se anda. #1255: a pressão é a de quem pode inventar e perde no vau os minutos do limiar, e não quantas
         // idas a vila soma: a semente 6 inventa com menos de 100 idas, porque há gente que chega ao limiar com elas. A pressão tem de existir
         // na maioria das sementes (senão a medida não mede nada). Que toda vila com pressão invente vale nestas seis sementes e não é lei: nas
         // sementes 7 a 30, medidas pela revisão da #1341, duas das vilas com pressão não inventaram em seis anos (a 11, com uma tentativa que

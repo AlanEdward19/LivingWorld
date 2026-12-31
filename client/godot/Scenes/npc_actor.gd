@@ -1764,6 +1764,8 @@ func held() -> bool:
 
 
 func is_moving() -> bool:
+	if is_instance_valid(carrier): # #869: no colo, quem anda é quem o leva
+		return false
 	if routed:
 		return stepping
 	if seated:
@@ -1885,11 +1887,26 @@ func _on_slope(at: Vector3) -> Vector3:
 	return Grid.on_ground(at, above)
 
 
+## #869: no colo de `carrier`, de frente para ele; ou às costas, virado para onde ele vai. O chão e o passo são os dele.
+func _in_arms() -> void:
+	var ahead := Vector3(sin(carrier.rotation.y), 0.0, cos(carrier.rotation.y)) * (-1.0 if on_back else 1.0)
+	var at: Vector3 = carrier.position + (ahead * LAP_AHEAD + Vector3.UP * LAP_UP) * carrier.scale.y
+	var yaw: float = carrier.rotation.y + (0.0 if on_back else PI)
+	_calm = false
+	if position != at or rotation.y != yaw:
+		transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * snappedf(scale.x, SCALE_STEP)), at)
+
+
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
 	if routed or seated: # #1192: um impacto o move, quem o põe no lugar é `loose_people.gd`, pelo trajeto do motor; #296: ao volante, é o carro
 		return
+	if carrier != null:
+		if is_instance_valid(carrier) and carrier.visible:
+			_in_arms()
+			return
+		carrier = null
 	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
 	if _calm and (plain or veil == null) and avoid == avoid_goal and _halted() \
 			and transform == _calm_at and _frozen_at == _calm_at.origin and aloft == _calm_aloft:
@@ -2453,6 +2470,11 @@ func striking() -> bool:
 const DEFENSE_TIME := {"dodge": 0.38, "block": 0.32, "hurt": 0.4, "recoil": 0.3} ## s de cada reação no corpo
 var _defense := ""
 var _defense_from := -1.0
+var carrier: Node3D = null ## #869: quem leva este corpo no colo agora (o motor diz): a posição e o rumo são os dele
+var carrying := false ## #869: leva alguém no colo: os braços à frente, também andando
+const LAP_UP := 0.42 ## unidades do boneco adulto: o quanto os pés de quem vai no colo ficam acima do chão
+var on_back := false ## #869: a segunda criança vai às costas, não no mesmo lugar da primeira
+const LAP_AHEAD := 0.31 ## e à frente do peito de quem leva (as duas malhas não se cruzam)
 var guarding := false ## #234: a guarda do motor vale agora (braços cruzados à frente)
 var combat_reaction := "" ## #234: a reação de briga em curso que o motor projetou (retaliate, flee, callHelp, recoil)
 
@@ -2519,7 +2541,7 @@ func play_gesture(kind: String, seconds: float = 0.9, target: Vector3 = Vector3.
 	_gesture_loop = false
 
 
-var _gesture_loop := false ## #241: gesto em laço enquanto a ação do motor dura (cortar lenha...): peso constante, ciclo pelo relógio
+var _gesture_loop := false ## #241: gesto em laço enquanto a ação do motor dura (cortar madeira...): peso constante, ciclo pelo relógio
 
 
 ## #241: o gesto da ação que ocupa o corpo, em laço por `seconds` reais (o fim vem do motor; `stop_gesture` corta antes).
@@ -2922,6 +2944,10 @@ func _animate(dt: float) -> void:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
+	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
+		for i in 2:
+			_arms[i].rotation.x = -1.15
+			_arms[i].rotation.z = 0.2 if i == 0 else -0.2
 	if guarding: # #234: a guarda do motor: braços cruzados à frente, corpo firme
 		_arms[0].rotation.x = -1.7
 		_arms[1].rotation.x = -1.7

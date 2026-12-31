@@ -24,6 +24,7 @@ const ROAD_Y := 0.014
 const PATH_Y := 0.018
 const CROFT_Y := 0.008
 const FENCE_COLOR := Color("6b5236")
+const GATE_COLOR := Color(0.62, 0.46, 0.28) ## #684: a folha do portão, mais clara que a cerca: a entrada se acha de longe
 const TRANSITION := 0.8 ## segundos de uma rua nascendo, mudando ou sumindo
 
 var store
@@ -372,20 +373,21 @@ func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: C
 	_piece(Vector3(mid.x, y, mid.z), size, color)
 
 
-## Lotes do escopo cidade: quintal (chão + cerca em volta, com a porteira para o caminho), caminho da porta à rua e o acesso.
+## Lotes do escopo cidade: quintal (chão + cerca em volta, com o portão onde o motor deixa passar, #684), caminho da porta à rua e o acesso.
 ## #536: os quintais (canteiro, cerca, caminho e acesso de cada lote: 600 prédios na metrópole, 20–30 ms) montam em fatias de
 ## ROAD_SLICE_MS, com os de antes à vista até os novos estarem completos. Nos testes (fatias sem limite), na hora.
-var _lots_pass: Dictionary = {} ## {ids, i, pieces, fences, walls}
+var _lots_pass: Dictionary = {} ## {ids, i, pieces, fences, gates, walls}
 ## #673: o que a ferramenta de quem trabalha não atravessa: os lados cercados de cada célula de quintal (bits de DIRS) e as células
 ## cobertas por prédio. Montados com os quintais e trocados juntos no fim; `edges_changed` só quando mudaram.
 signal edges_changed
 var fences: Dictionary = {}
+var gates: Dictionary = {} ## #684: célula do quintal -> [Rect2] dos postes e da folha aberta do portão, no chão
 var walls: Dictionary = {}
 
 
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}, "fords": false}
+	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "gates": {}, "walls": {}, "fords": false}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
 		_lots_pass.ids = store.buildings.keys()
@@ -409,8 +411,9 @@ func _continue_lots() -> void:
 			_lots_pass.pieces = _pieces
 			_pieces = saved
 			return
-	var changed: bool = fences != _lots_pass.fences or walls != _lots_pass.walls
+	var changed: bool = fences != _lots_pass.fences or gates != _lots_pass.gates or walls != _lots_pass.walls
 	fences = _lots_pass.fences
+	gates = _lots_pass.gates
 	walls = _lots_pass.walls
 	_yard_fords = _lots_pass.fords
 	_lots_pass = {}
@@ -434,6 +437,7 @@ func _lot(building: Dictionary) -> void:
 	var path := {}
 	for cell in parcel.front_path:
 		path[cell] = true
+	var openings: Array = parcel.get("gates", [])
 	for cell in croft:
 		if _in_water(cell):
 			_lots_pass.fords = true
@@ -441,7 +445,11 @@ func _lot(building: Dictionary) -> void:
 			_piece(Grid.flat(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
-			if not croft.has(next) and not footprint.has(next) and not path.has(next):
+			if croft.has(next) or footprint.has(next):
+				continue
+			if openings.has([cell, dir]):
+				_gate(cell, dir, croft)
+			elif not openings.is_empty() or not path.has(next): # sem portão do motor (servidor antigo), a porteira é o caminho
 				_fence(cell, dir)
 	var street = parcel.street
 	for cell in path:
@@ -466,6 +474,40 @@ func _fence(cell: Vector2i, dir: Vector2i) -> void:
 		_piece(edge + Vector3(0, rail, 0), along * 0.94 + Vector3(0.035, 0.035, 0.035) * (Vector3.ONE - along), FENCE_COLOR)
 	for side in [-0.45, 0.45]:
 		_add_in_yard(edge + along * side + Vector3(0, 0.2, 0), Vector3(0.06, 0.4, 0.06), FENCE_COLOR * 0.85)
+
+
+## #684: o portão, no lado `dir` da célula: dois mourões altos e a folha aberta para dentro do quintal, encostada na cerca ou na parede do lado.
+func _gate(cell: Vector2i, dir: Vector2i, croft: Dictionary) -> void:
+	var out := Vector3(dir.x, 0, dir.y)
+	var along := Vector3(absi(dir.y), 0, absi(dir.x))
+	if croft.has(cell - Vector2i(int(along.x), int(along.z))) == false and croft.has(cell + Vector2i(int(along.x), int(along.z))):
+		along = -along # a dobradiça fica do lado em que o quintal acaba
+	var edge := Grid.flat(cell) + out * SwingRoom.FENCE_AT
+	var rects: Array[Rect2] = []
+	for side in [-0.45, 0.45]:
+		_solid(rects, edge + along * side + Vector3(0, 0.29, 0), Vector3(0.08, 0.58, 0.08), FENCE_COLOR * 0.75)
+	var leaf := edge + along * 0.45 - out * 0.42
+	_solid(rects, leaf + Vector3(0, 0.38, 0), out.abs() * 0.74 + Vector3(0.03, 0.05, 0.03), GATE_COLOR)
+	_piece(leaf + Vector3(0, 0.14, 0), out.abs() * 0.74 + Vector3(0.03, 0.05, 0.03), GATE_COLOR)
+	for at in [-0.34, -0.17, 0.0, 0.17, 0.34]:
+		_piece(leaf + out * at + Vector3(0, 0.27, 0), Vector3(0.04, 0.42, 0.04), GATE_COLOR * 0.92)
+	_lots_pass.gates[cell] = _lots_pass.gates.get(cell, []) + rects
+
+
+func _solid(rects: Array[Rect2], at: Vector3, size: Vector3, color: Color) -> void:
+	_add_in_yard(at, size, color)
+	rects.append(Rect2(at.x - size.x / 2.0, at.z - size.z / 2.0, size.x, size.z))
+
+
+## #684: a cerca e o portão em volta de `cell` (ela e as vizinhas), na planta: o corpo do jogador desvia deles como do móvel.
+func fence_rects(cell: Vector2i) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if fences.is_empty():
+		return out
+	for dy: int in [-1, 0, 1]:
+		for dx: int in [-1, 0, 1]:
+			SwingRoom.add_fences(out, cell + Vector2i(dx, dy), fences, gates)
+	return out
 
 
 ## Estação no chão da cidade (09b item 12): neve cobre rua e caminho; o quintal muda como o terreno (verde, seco, outono).

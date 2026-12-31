@@ -88,9 +88,16 @@ public static partial class InnerNeeds
             case NeedState.Grandparent: return HasYoungAtHome(world, npc, grandchild: true) ? 1 : 0;
             case NeedState.Teaching: return HouseholdCare.IsRetired(world, npc.Id) && HasYoungAtHome(world, npc, grandchild: false) ? 1 : 0;
             case NeedState.Caregiver: return world.HouseholdCare is { } care && (care.IsCaregiver(npc.Id.Value) || care.IsHelper(npc.Id.Value)) ? 1 : 0;
+            case NeedState.Cold: return ColdAtHome(world, npc);
+            case NeedState.Shelter: return npc.Household is { } sheltered && world.FindHousehold(sheltered) is { LostHome: true, ShelterSinceTick: not null } ? 1 : 0;
             default: return 0;
         }
     }
+
+    private static double ColdAtHome(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Hearth.HearthNow.FeltHouse(world, npc) is { ChillCenti: > 0 } house
+            ? Math.Clamp(LivingWorld.Simulation.Hearth.HearthNow.FeltTodayC(world, npc, house) / (world.NeedsRules.Catalog!.ColdDegreesFull ?? NeedCatalog.DefaultColdDegrees), 0, 1)
+            : 0;
 
     private static Household? HomeOf(WorldState world, Npc npc) =>
         npc.Household is { } id && world.FindHousehold(id) is { IsHomeless: false } home ? home : null;

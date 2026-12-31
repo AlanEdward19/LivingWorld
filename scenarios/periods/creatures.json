@@ -3,6 +3,7 @@
   "Width": 10,
   "Height": 10,
   "Seed": 404,
+  "Fire": { "Enabled": true },
   "RegionSize": 5,
   "TerrainIds": [
     1,

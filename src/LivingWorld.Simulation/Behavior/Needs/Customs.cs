@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -85,6 +86,28 @@ internal static class Customs
 
         static Invitation? Without(Invitation? at, long gone) => at is null ? null : at.Needs(gone) ? Without(at.Next, gone) : at with { Next = Without(at.Next, gone) };
     }
+
+    /// <summary>#1338: a casa do costume queimou: a festa cai; o velório vai para o largo.</summary>
+    internal static void LostPlace(WorldState world, CellCoord place, CityId cityId)
+    {
+        if (world.ActionCatalog.Rhythm?.Calendar is not { Customs.Count: > 0 } || world.FindCity(cityId) is not { } city || city.Location == place) return;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            bool there = false;
+            for (var at = npc.Invitation; at is not null; at = at.Next) there |= at.X == place.X && at.Y == place.Y;
+            if (there) npc.Invite(Moved(npc.Invitation));
+        }
+        LivingWorld.Simulation.Players.LifeOfferActs.WithdrawCustom(world, at => at.Kind != CustomKind.Funeral && at.X == place.X && at.Y == place.Y);
+
+        Invitation? Moved(Invitation? at) =>
+            at is null ? null
+            : at.X != place.X || at.Y != place.Y ? at with { Next = Moved(at.Next) }
+            : at.Kind == CustomKind.Funeral ? at with { X = city.Location.X, Y = city.Location.Y, Next = Moved(at.Next) }
+            : Moved(at.Next);
+    }
+
+    /// <summary>A pessoa foi chamada a um costume neste dia.</summary>
+    internal static bool Called(WorldState world, Npc npc, long day) => npc.Invitation is not null && OnDay(npc, day, world.Calendar.HoursPerDay) is not null;
 
     /// <summary>No dia seguinte ao costume o convite some: não segue guardado com a pessoa.</summary>
     public static void Expire(WorldState world, Npc npc, long now)

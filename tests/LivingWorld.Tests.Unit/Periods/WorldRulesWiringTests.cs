@@ -25,7 +25,7 @@ public class WorldRulesWiringTests
         "PopulationRules", "NeedsRules", "ActionCatalog", "LifeStageRules", "EconomyRules", "EconomyCatalog", "CityRules",
         "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "PavingRules", "OntogenyRules", "AppearanceRules",
         "ObjectCatalog", "PopulationCatalog", "Map", "Calendar", "ResourceCatalog", "ProcessRecipes", "DiseaseRules",
-        "ClimateRules", "TheftRules",
+        "ClimateRules", "TheftRules", "HearthRules", // #189: o bloco Hearth é opcional; ausente = mundo sem ela
     ];
 
     [Fact]
@@ -34,7 +34,8 @@ public class WorldRulesWiringTests
         var root = Default();
         Assert.True(root.Remove("Invention")); // o cenário padrão declara Invention.Cargo (#176); sem o bloco, a regra é a do código
         var json = Load(root);
-        var created = ScenarioRunner.Create(1).World;
+        var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default).World; // #167: o JSON não traz os blocos Wildlife e Granary
         Assert.Null(created.PlayerRules); // #1383: a vila de código é o sensor dos hashes e fica sem a regra do corpo; o mundo de cenário nasce com ela, e só com ela a mais
         created.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(created.PlayerRules));
 

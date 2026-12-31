@@ -806,4 +806,31 @@ public enum WorldEventKind
 
     /// <summary>#1361: alguém foi visto armando o chão contra quem corre por poder — payload: <c>quem armou|x|y|o quê (rope, grease, ice, sand)</c>. Contra quem, só ele e quem ouvir dele.</summary>
     SnareSet,
+
+    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
+    HouseWentCold,
+
+    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
+    WinterGarmentMade,
+    /// <summary>#167: um animal foi caçado por gente — payload: <c>animalId|caçadorId|espécie|unidadesDeCarne</c>.</summary>
+    AnimalHunted,
+
+    /// <summary>#167: quem caçava voltou ferido — payload: <c>caçadorId|saúdePerdida</c>.</summary>
+    HuntingAccident,
+
+    /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
+    GranarySale,
+
+    /// <summary>#210: começou um incêndio — payload: <c>focoId|x|y|o quê (building, crop, woods)|alvoId|causa|0</c>.</summary>
+    FireStarted,
+
+    /// <summary>#210: o fogo pulou para outro lugar — payload: <c>focoId|x|y|o quê|alvoId|causa|foco de onde veio</c>.</summary>
+    FireSpread,
+
+    /// <summary>#210: um foco acabou — payload: <c>focoId|x|y|o quê|alvoId|causa|queimado (milésimos)|minutos|quantos apagaram|mortos|como
+    /// (agua, chuva, fim)</c>.</summary>
+    FireOut,
+
+    /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
+    BuildingBurned,
 }

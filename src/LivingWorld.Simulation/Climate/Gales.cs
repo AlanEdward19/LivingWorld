@@ -48,6 +48,19 @@ internal static class Gales
     public static bool HoldsDepartures(WorldState world) =>
         WindNow(world) > 0 || RulesOf(world)?.WarningHours is { } hours && BlowsWithin(world, hours);
 
+    /// <summary>O vento da hora <paramref name="hour"/> do mundo (de hoje ou de ontem) fere quem está na rua? A resposta é da hora, não de quando se pergunta.</summary>
+    internal static bool Hurts(WorldState world, long hour)
+    {
+        if (RulesOf(world) is not { } rules || world.Weather is null) return false;
+        long day = hour / world.Calendar.HoursPerDay;
+        int at = (int)(hour % world.Calendar.HoursPerDay) + 1;
+        var winds = world.GaleDay is not { } known ? OfDay(world, rules, day)
+            : known.Day == day ? known.Winds
+            : known.Day == day + 1 && at == world.Calendar.HoursPerDay ? known.Winds is { } next ? [.. new double[at], next[0]] : null
+            : OfDay(world, rules, day);
+        return winds is not null && winds[at] >= Math.Max(rules.WindMs, rules.HurtMs);
+    }
+
     private static double WindAt(WorldState world, int offset) =>
         Today(world) is { } winds ? WindAt(world, winds, offset) : 0;
 

@@ -134,8 +134,8 @@ public static partial class StreetRoutes
                         owner &= ~Mine;
                     }
                     if (owner == Closed) continue;
-                    if (dx != 0 && dy != 0 && (owner != here || Ground(x, ay) != here || Ground(ax, y) != here)) continue; // a diagonal só com as quatro células da quina do mesmo dono, e nenhuma dos lados na mina
-                    int total = spent + step + (state.Net[next] ? 0 : step / 5) + (owner != Open ? 20 * step : 0) + (state.Water[next] ? 10 * step : 0);
+                    if (dx != 0 && dy != 0 && (owner != here || Ground(x, ay) != here || Ground(ax, y) != here || state.Kind[ay * w + x] == Fenced || state.Kind[y * w + ax] == Fenced)) continue; // a diagonal só com as quatro células da quina do mesmo dono, e nenhuma dos lados na mina; #674: nem a quina da cerca, e o quintal dos outros só sem outro jeito
+                    int total = spent + step + (state.Net[next] ? 0 : step / 5) + (owner != Open || state.Kind[next] == Fenced ? 20 * step : 0) + (state.Water[next] ? 10 * step : 0);
                     if (total >= cost[local]) continue;
                     cost[local] = total;
                     back[local] = at;

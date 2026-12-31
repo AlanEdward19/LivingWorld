@@ -1459,7 +1459,7 @@ public sealed class Npc
         TouchCanonical();
     }
 
-    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar lenha...). Nula enquanto nunca houve; vencida (agora ≥
+    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar madeira...). Nula enquanto nunca houve; vencida (agora ≥
     /// <c>UntilMs</c>) vale como livre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BodyTask? BodyTask { get; private set; }
@@ -1884,10 +1884,13 @@ public sealed class Npc
     /// cref="City"/> (localização global preservada). Chamável de fora ou de dentro de outro
     /// prédio (troca direta, sem passar por <see cref="ExitBuilding"/> — mesmo espírito de <see
     /// cref="JoinCity"/>, nunca um tick intermediário "sem escopo").</summary>
-    public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell)
+    public void EnterBuilding(BuildingId building, FloorLevel floor, CellCoord localCell) => EnterBuilding(Inside(building, floor, localCell));
+
+    /// <summary>#1338 (custo): o lugar já pronto, que quem trabalha em turma divide (o posto muda de pessoa a cada dia).</summary>
+    public void EnterBuilding(InteriorOccupancy place)
     {
         var before = Interior?.Building;
-        Interior = Inside(building, floor, localCell);
+        Interior = place;
         InteriorObserver?.Invoke(this, before); // #496: no mesmo prédio, o anterior é ele (mudou de célula)
         TouchCanonical();
     }

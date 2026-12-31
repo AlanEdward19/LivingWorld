@@ -185,7 +185,7 @@ public static class EntityInspectionQuery
         {
             var involved = EventInvolvementReader.Read(world, evt);
             return new EntityEventView(evt.Tick, evt.EventId, evt.Kind,
-                CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
+                CrimeEventNarrator.Describe(world, evt) ?? WildlifeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
                 EventInvolvementReader.LocationOf(world, evt, involved), involved);
         }
 
@@ -341,7 +341,7 @@ public static class EntityInspectionQuery
             string? predatorOf = world.AnimalSpeciesRules.FirstOrDefault(r => r.Species == animal.Species)?.PredatorOf;
             int? region = world.Map.TryGetCell(animal.Position, out _) ? world.Map.RegionOf(animal.Position).Value : null;
             return new EntityInspection("animal", id.ToString(), animal.Species,
-                new AnimalEntityState(ObservableProjector.Animal(animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
+                new AnimalEntityState(ObservableProjector.Animal(world, animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
                 [], []);
         }
 
@@ -380,7 +380,7 @@ public static class EntityInspectionQuery
             foreach (var member in home.Members) links.Add(Person("member", member.Value));
             return new EntityInspection("household", id.ToString(), HouseName(home.Head.Value) ?? "Casa",
                 new HouseholdEntityState(id, home.City.ToString(), home.Location, home.Head.Value,
-                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.IsHomeless, Stock(home.Stock)),
+                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.LostHome, Stock(home.Stock)),
                 links, Events(e => e.HouseholdId == id));
         }
 

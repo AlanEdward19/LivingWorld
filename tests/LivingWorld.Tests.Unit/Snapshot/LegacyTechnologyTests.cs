@@ -40,8 +40,7 @@ public class LegacyTechnologyTests
         return tree;
     }
 
-    private static JsonObject SnapshotTree(WorldState world) =>
-        LivingWorld.Simulation.Snapshot.SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject());
+    private static JsonObject SnapshotTree(WorldState world) => OldSaves.TreeOf(world);
 
     /// <param name="benches">Quem estava montando o quê: "M" é a mobilidade antiga, "D" um design.</param>
     /// <param name="left">Quantas bancadas ficam.</param>

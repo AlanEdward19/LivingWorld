@@ -26,6 +26,7 @@ public static class NeedCatalogValidation
         if (catalog.ReviewDays is < 1 or > 60) return "NeedCatalog.ReviewDays: fora de [1,60]";
         if (catalog.MoodDays is < 1 or > 60) return "NeedCatalog.MoodDays: fora de [1,60]";
         if (Out(catalog.PantryDaysFull, 0.1, 365)) return "NeedCatalog.PantryDaysFull: fora de [0.1,365]";
+        if (catalog.ColdDegreesFull is { } cold && Out(cold, 0.1, 60)) return "NeedCatalog.ColdDegreesFull: fora de [0.1,60]";
         if (catalog.FriendsFull is < 1 or > 100) return "NeedCatalog.FriendsFull: fora de [1,100]";
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int inner = 0;

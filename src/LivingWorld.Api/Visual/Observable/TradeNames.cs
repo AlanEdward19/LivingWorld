@@ -63,6 +63,7 @@ public static class TradeNames
     {
         if (trade.Activity == TradeActivity.SiteWork) return ("Construtor", "Construtora", "Construção");
         if (trade.Activity == TradeActivity.Fishing) return ("Pescador", "Pescadora", "Pesca");
+        if (trade.Activity == TradeActivity.Hunting) return ("Caçador", "Caçadora", "Caça");
         if (trade.FromProfessionId is not { } from || names.Profession(from) is not { } name) return null;
         var skillOf = world.TradesOf(ScenarioRunner.DefaultSkillsRules).SkillByProfession; // #208: quem trata possessão também dá nome
         int own = skillOf.TryGetValue(from, out var ownSkill) ? ownSkill.Id : -1;

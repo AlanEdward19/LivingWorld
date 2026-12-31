@@ -122,11 +122,16 @@ internal static class BiasMechanic
 
     /// <summary>Fração (0–1) dos vínculos próximos (a casa e quem ela quer bem) que <paramref name="did"/>; −1 sem vínculo próximo. No que é da casa
     /// inteira (<paramref name="outside"/>), só conta quem mora em outra: a própria casa nunca seria exemplo do que lhe falta.</summary>
-    public static double ShareOfPeers(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
+    public static double ShareOfPeers(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false) =>
+        ShareOfPeers(world, npc, did, static (_, other, did) => did(other), outside);
+
+    private static double ShareOfPeers<T>(WorldState world, Npc npc, T what, Func<WorldState, Npc, T, bool> did, bool outside = false)
     {
         var rules = RulesOf(world, npc);
         int known = 0, doing = 0;
-        var seen = new HashSet<NpcId> { npc.Id };
+        var seen = _seen ??= [];
+        seen.Clear();
+        seen.Add(npc.Id);
         if (npc.Household is { } home && world.FindHousehold(home) is { } household)
             foreach (var member in household.Members)
                 if (outside) seen.Add(member);
@@ -144,16 +149,22 @@ internal static class BiasMechanic
             if (known >= rules.PeerLimit || !seen.Add(id) || world.FindNpc(id) is not { } other
                 || (!other.IsAlive && !other.Emigrated) || other.AgeYears(world.CurrentDate) < 14) return;
             known++;
-            if (did(other)) doing++;
+            if (did(world, other, what)) doing++;
         }
     }
 
+    [ThreadStatic] private static HashSet<NpcId>? _seen; // só rascunho de quem já se contou: nada passa de uma pergunta à outra
+
     /// <summary>Fator da vontade pela imitação: ninguém dos seus fez = 1 − peso/2; todos fizeram = 1 + peso. Sem vínculo, 1.</summary>
-    public static double PeerPull(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false)
+    public static double PeerPull(WorldState world, Npc npc, Func<Npc, bool> did, bool outside = false) =>
+        PeerPull(world, npc, did, static (_, other, did) => did(other), outside);
+
+    /// <summary>A mesma conta com o que se procura à parte: a escolha de emprego a faz a cada despertar, e a função que o captura custava um objeto por vez.</summary>
+    public static double PeerPull<T>(WorldState world, Npc npc, T what, Func<WorldState, Npc, T, bool> did, bool outside = false)
     {
         double weight = RulesOf(world, npc).PeerWeight;
         if (weight == 0) return 1;
-        double share = ShareOfPeers(world, npc, did, outside);
+        double share = ShareOfPeers(world, npc, what, did, outside);
         return share < 0 ? 1 : 1 + weight * (1.5 * share - 0.5);
     }
 

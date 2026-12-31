@@ -15,8 +15,9 @@ public static partial class StreetRoutes
     {
         var state = StateOf(world);
         int o = Index(state, origin), d = Index(state, destination);
-        if (o < 0 || d < 0 || (state.Owner[o] != 0 && state.Owner[o] == state.Owner[d])) return 0;
-        return Movement(state, o, Snap(state, o, out _)) + Movement(state, Snap(state, d, out _), d); // as soleiras da rota (Compute)
+        if (o < 0 || d < 0 || (PropertyOf(state, o) is var owner && owner != 0 && owner == PropertyOf(state, d))) return 0;
+        // as soleiras da rota (Compute); #674: do quintal até a porta a rota já cobra (Snap)
+        return (state.Kind[o] == Fenced ? 0 : Movement(state, o, Snap(state, o, out _))) + (state.Kind[d] == Fenced ? 0 : Movement(state, Snap(state, d, out _), d));
     }
 
     /// <summary>#660 (AD-418): as células por onde a pessoa ANDA a reta de <paramref name="a"/> a <paramref name="b"/>, com o passo em

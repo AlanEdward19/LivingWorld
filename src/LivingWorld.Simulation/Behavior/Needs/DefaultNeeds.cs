@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Behavior.Needs;
 using LivingWorld.Simulation.Objects;
 
 namespace LivingWorld.Simulation.Behavior.Needs;
@@ -19,6 +20,16 @@ public static class DefaultNeeds
         foreach (var need in block["Needs"]!.AsArray())
             if (LooseFieldOf(need!["Id"]!.ToString()) is { } field && root[field] is { } declared) need["DecayPerHour"] = declared.DeepClone();
         root[Block] = block;
+    }
+
+    /// <summary>#1338: o catálogo gravado antes da casa aquecida (#189) e do abrigo (#831) passa a sentir os dois na segurança, com as taxas do padrão. O resto dele não muda.</summary>
+    public static void FeelTheCold(JsonObject root)
+    {
+        static JsonArray? Safety(JsonNode? block) => (block?["Needs"] as JsonArray)?.FirstOrDefault(n => n?["Id"]?.ToString() == "safety")?["SatisfiedBy"] as JsonArray;
+        if (Safety(root[Block]) is not { } mine || Safety(Embedded()) is not { } code) return;
+        foreach (var source in code)
+            if (source!["State"]?.ToString() is nameof(NeedState.Cold) or nameof(NeedState.Shelter) && !mine.Any(s => s?["State"]?.ToString() == source["State"]!.ToString()))
+                mine.Add(source.DeepClone());
     }
 
     private static string? LooseFieldOf(string id) => id switch

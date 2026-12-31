@@ -212,7 +212,8 @@ public class CaptiveMind207Tests
         var arm = Village(3, PlayerRules.Default);
         var world = arm.World;
         var body = world.Npcs.Where(n => n.IsAlive && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult).MaxBy(n => n.Personality.Loyalty)!;
-        var loved = world.Npcs.First(n => n.IsAlive && n.Id != body.Id);
+        // #189: alguém sem laço anterior com ela: um laço fraco já vivido na vila puxava o cuidado do casal para baixo
+        var loved = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && !world.Relationships.ContainsKey(new LivingWorld.Domain.Population.Family.RelationshipKey(body.Id, n.Id)));
         body.Marry(loved.Id); // um casal: quem ela ama por ofício do vínculo, não por sorte da vila
         loved.Marry(body.Id);
         Assert.True(PossessionWill.CareFor(world, body, loved) >= world.Players.RefuseHarmCare);

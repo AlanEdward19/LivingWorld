@@ -162,7 +162,7 @@ public class MindEncountersTests
         }
         (int Couples, int Married, int Apart) After(bool wish)
         {
-            var runs = LivingWorld.Tests.Shared.ParallelSeeds.Map(1, 8, seed =>
+            var runs = LivingWorld.Tests.Shared.ParallelSeeds.Map(1, 12, seed => // #189: com o inverno o namoro rende menos casais (14 em 8 sementes), e a cena pede 15
             {
                 var (world, clock, _) = Load(seed, Leaving, "cidade-media");
                 var couples = new Dictionary<long, long>();
@@ -320,6 +320,7 @@ public class MindEncountersTests
         var square = world.FindCity(Living(world).First().City)!.Location;
         var held = Living(world).Where(n => n.Aspiration?.Id is not null && n.CourtingWith is null && n.Household is not null && n.ExtraNeeds is null).Take(8).ToList();
         Assert.True(held.Count >= 5, $"{held.Count}");
+        long heldAt = world.CurrentDate.TotalHours;
         foreach (var n in held)
         {
             if (how is "acamado" or "dependente") n.MoveTo(HomeOf(world, n).Location, world.CurrentDate.TotalHours);
@@ -352,7 +353,8 @@ public class MindEncountersTests
         var ids = bound.Select(n => n.Id.Value.ToString()).ToHashSet();
         Assert.True(hours >= 200, $"{hours} horas de gente presa: a cena não prova nada"); // o cativo foge em dias
         Assert.DoesNotContain(log.All.Skip(from), e => (e.Kind is WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted or WorldEventKind.DayJobTaken) && ids.Contains(e.Payload.Split('|')[0]));
-        AssertNoNewVenture(log.All.Skip(from), ids, paid);
+        AssertNoNewVenture(log.All.Skip(from), ids, paid, takesOver: how == "acamado"); // a doença passa: quem está de cama fica com a oficina que já tinha pago
+        Assert.DoesNotContain(world.Ground!.Builds, w => w.Kind == LivingWorld.Simulation.Cities.Works.BuildKind.Refit && w.StartTick >= heldAt && ids.Contains(w.Owner.ToString()));
         Assert.All(bound, n => Assert.NotNull(n.Aspiration));
         if (bound.Count > 0) Assert.Contains(bound, n => wants[n.Id.Value] == n.Aspiration!.Id);
 
@@ -365,15 +367,18 @@ public class MindEncountersTests
 
     /// <summary>Nenhum deles começa obra, toma empréstimo, é posto na oficina nova nem abre negócio. A oficina paga antes abre no nome do dono quando a obra acaba, e ele segue como está.
     /// O dono é o segundo campo do <c>VentureFounded</c>, quem toma o empréstimo é o quarto do <c>LoanGranted</c> e quem encomenda é o sexto do <c>BuildWorkStarted</c>.</summary>
-    private static void AssertNoNewVenture(IEnumerable<WorldEvent> events, HashSet<string> ids, HashSet<string> paid)
+    private static void AssertNoNewVenture(IEnumerable<WorldEvent> events, HashSet<string> ids, HashSet<string> paid, bool takesOver = false)
     {
         foreach (var e in events)
         {
-            int who = e.Kind switch { WorldEventKind.VentureFounded => 1, WorldEventKind.LoanGranted => 3, WorldEventKind.BuildWorkStarted => 5, WorldEventKind.Hired when e.SourceSystem == LivingWorld.Simulation.Economy.Venture.VentureSystem.SystemName => 0, _ => -1 };
+            int who = e.Kind switch { WorldEventKind.VentureFounded => 1, WorldEventKind.LoanGranted => 3, WorldEventKind.BuildWorkStarted when !OfHouse(e) => 5, WorldEventKind.Hired when e.SourceSystem == LivingWorld.Simulation.Economy.Venture.VentureSystem.SystemName => 0, _ => -1 };
             if (who < 0 || !ids.Contains(e.Payload.Split('|')[who])) continue;
-            Assert.True(e.Kind == WorldEventKind.VentureFounded && paid.Contains(e.Payload.Split('|')[who]), $"{e.Tick}: {e.Kind} {e.Payload}");
+            Assert.True((e.Kind == WorldEventKind.VentureFounded || takesOver && e.Kind == WorldEventKind.Hired) && paid.Contains(e.Payload.Split('|')[who]), $"{e.Tick}: {e.Kind} {e.Payload}");
         }
     }
+
+    /// <summary>Na reforma (#186, #218) o sexto campo é o prédio, e não quem encomenda: dela responde a própria obra.</summary>
+    private static bool OfHouse(WorldEvent e) => e.Payload.Split('|')[2] == "reforma";
 
     private static bool StillHeld(WorldState world, Npc npc, string how) => how switch
     {

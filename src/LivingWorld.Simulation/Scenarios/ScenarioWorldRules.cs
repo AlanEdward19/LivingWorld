@@ -25,19 +25,20 @@ namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>As regras do mundo que não têm bloco próprio no cenário, ou cujo bloco só liga e desliga (#162): o padrão de sempre, os interruptores
 /// (<c>CropYear</c>, <c>NaturalWater</c>, <c>Invention</c>, <c>Brain</c>, <c>Players</c>, <c>Naming</c>, <c>HouseholdCare</c>, <c>Cosmos</c>, <c>Presence</c>, <c>Dearth</c>,
-/// <c>CultureValues</c>, <c>Organizations</c>, <c>TownHistory</c>) e, por cima, o bloco <c>Rules</c>.</summary>
+/// <c>CultureValues</c>, <c>Organizations</c>, <c>Granary</c>, <c>Fire</c>, <c>TownHistory</c>) e, por cima, o bloco <c>Rules</c>.</summary>
 public sealed record ScenarioWorldRules(
     FamilyRules Family, LifeStageRules LifeStage, BodyRules Body, PerfRules Perf, HistoryRules History,
     IReadOnlyList<AnimalSpeciesRules> AnimalSpecies, IReadOnlyList<PlantSpeciesRules> PlantSpecies,
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
     InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
-    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization)
+    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
     public static Result<ScenarioWorldRules> Load(
-        string json, ScenarioRules rules, DiseaseRules? diseases, PopulationCatalog people, GeographyCatalog ground)
+        string json, ScenarioRules rules, DiseaseRules? diseases, PopulationCatalog people, GeographyCatalog ground,
+        LivingWorld.Simulation.Wildlife.WildlifeScenario? wildlife = null, GranaryRules? granary = null)
     {
         var root = JsonNode.Parse(json)!.AsObject();
         foreach (var block in Switches)
@@ -90,6 +91,9 @@ public sealed record ScenarioWorldRules(
         var towns = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json); // #827
         if (!towns.IsSuccess) return Result<ScenarioWorldRules>.Fail(towns.Error!);
 
+        var fire = WorldRulesScenarioLoader.LoadFire(json); // #210: ausente = o mundo não pega fogo
+        if (!fire.IsSuccess) return Result<ScenarioWorldRules>.Fail(fire.Error!);
+
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), customs.Value!.Family),
             rules.Over(nameof(WorldState.LifeStageRules), ScenarioRunner.DefaultLifeStageRules),
@@ -98,14 +102,14 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.PerfRules), ScenarioRunner.DefaultPerfRules),
             // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
             rules.Over(nameof(WorldState.HistoryRules), HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4, Towns = towns.Value }),
-            rules.Over(nameof(WorldState.AnimalSpeciesRules), ScenarioRunner.DefaultAnimalSpeciesRules),
+            rules.Over(nameof(WorldState.AnimalSpeciesRules), wildlife is null ? ScenarioRunner.DefaultAnimalSpeciesRules : wildlife.Life ?? ScenarioRunner.WildAnimalSpeciesRules),
             rules.Over(nameof(WorldState.PlantSpeciesRules), ScenarioRunner.DefaultPlantSpeciesRules),
             rules.Over(nameof(WorldState.BiomeSeasonTemperatureRules), ScenarioRunner.DefaultBiomeSeasonTemperatureRules),
             rules.Over(nameof(WorldState.CombatRules), CombatRules.Default),
             // #258: lavoura de ano agrícola ligada por padrão; {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
             // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
-            rules.Over(nameof(WorldState.AgricultureRules), customs.Value.Agriculture),
-            // AD-135: água de rio e fonte ligada por padrão
+            rules.Over(nameof(WorldState.AgricultureRules), Off(root, "CropYear") ? AgricultureRules.Disabled : customs.Value.Agriculture with { Granary = granary }), // #167: o bloco opcional Granary liga a decisão de guardar ou vender
+                                                                                                                                                                       // AD-135: água de rio e fonte ligada por padrão
             rules.Over(nameof(WorldState.NaturalWaterRules), Off(root, "NaturalWater") ? NaturalWaterRules.Disabled : NaturalWaterRules.Default),
             // AD-141 e AD-149: invenção ligada por padrão, a mesma do cenário de código
             rules.Over<InventionRules?>(nameof(WorldState.InventionRules), customs.Value.Invention, offBy: "Invention"),
@@ -116,7 +120,8 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.PresenceRules), presence.Value),
             rules.Over(nameof(WorldState.DearthRules), dearth.Value),
             rules.Over(nameof(WorldState.CultureRules), cultures.Value!.Rules, offBy: Given(root, "CultureValues")),
-            rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")));
+            rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")),
+            rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null);
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827

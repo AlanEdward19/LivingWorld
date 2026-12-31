@@ -17,6 +17,9 @@ internal sealed class CityGround
     /// cai ali (rua de verdade e quintal entre as fileiras, não beco).</summary>
     public HashSet<CellCoord> Clearance { get; } = [];
 
+    /// <summary>Falso: não junta as faixas de <see cref="Clearance"/>. Só o lote novo as respeita, e a conta das cercas (<see cref="YardMap"/>) não põe lote.</summary>
+    public bool KeepsClearance { get; init; } = true;
+
     /// <summary>#194: as células de poço, que o caminho da porta até a rua contorna.</summary>
     public IReadOnlyList<CellCoord> Wells { get; init; } = [];
 
@@ -67,10 +70,11 @@ internal sealed class CityGround
         return _grid;
     }
 
-    private void Take(HashSet<CellCoord> set, IEnumerable<CellCoord> cells, byte flag)
+    private void Take(HashSet<CellCoord> set, IReadOnlyList<CellCoord> cells, byte flag, CellCoord origin = default)
     {
-        foreach (var cell in cells)
+        for (int i = 0; i < cells.Count; i++)
         {
+            var cell = new CellCoord(cells[i].X + origin.X, cells[i].Y + origin.Y);
             set.Add(cell);
             _grid?.Mark(cell, flag);
         }
@@ -82,17 +86,19 @@ internal sealed class CityGround
     public void Add(IReadOnlyList<FootprintCell> footprint, CellCoord origin, int croftCells, StreetNetwork network, WorldMap map, CityLayoutRules rules)
     {
         if (_source is not null) throw new InvalidOperationException("o chão que barra só lê: acrescente no de origem");
-        Take(Occupied, footprint.Select(c => new CellCoord(c.Cell.X + origin.X, c.Cell.Y + origin.Y)), LotGrid.Occupied);
+        var cut = LotCut.Of(footprint);
+        Take(Occupied, cut.Cells, LotGrid.Occupied, origin);
         if (network.Count == 0) return;
 
-        var (door, facing) = LotGeometry.DoorOf(footprint);
-        var cells = footprint.Select(c => c.Cell).ToArray();
-        Take(Clearance, LotGeometry.RowStrips(cells, cells.ToHashSet(), facing, rules.EffectiveRowGap())
-            .Select(c => new CellCoord(c.X + origin.X, c.Y + origin.Y)), LotGrid.Clearance);
-        var croft = croftCells <= 0 ? [] : LotGeometry.CroftOf(cells, cells.ToHashSet(), facing, croftCells)
-            .Select(b => new CellCoord(b.X + origin.X, b.Y + origin.Y))
-            .Where(abs => !network.Contains(abs) && abs.X >= 0 && abs.Y >= 0 && abs.X < map.Width && abs.Y < map.Height)
-            .ToArray();
+        var (door, facing) = (cut.Door, cut.Facing);
+        if (KeepsClearance) Take(Clearance, cut.Rows(rules.EffectiveRowGap()), LotGrid.Clearance, origin);
+        var back = cut.Croft(croftCells);
+        var croft = back.Length == 0 ? [] : new List<CellCoord>(back.Length);
+        foreach (var b in back)
+        {
+            var abs = new CellCoord(b.X + origin.X, b.Y + origin.Y);
+            if (!network.Contains(abs) && abs.X >= 0 && abs.Y >= 0 && abs.X < map.Width && abs.Y < map.Height) croft.Add(abs);
+        }
 
         var run = new List<CellCoord>();
         bool reached = false;

@@ -106,8 +106,8 @@ internal static class SkyDamage
     }
 
     /// <summary>Derruba e queima pela chance de cada lugar: casa, estoque e lavoura. <paramref name="inside"/> diz o que houve com quem estava numa casa que caiu
-    /// (nulo: só sai dela).</summary>
-    internal static void Ruin(WorldState world, TickContext ctx, string id, long cause, Func<CellCoord, (double Fall, double Burn)> chance, Action<Npc>? inside = null, string source = Source)
+    /// (nulo: só sai dela); <paramref name="fireCause"/> é o nome da causa no incêndio (#210).</summary>
+    internal static void Ruin(WorldState world, TickContext ctx, string id, long cause, Func<CellCoord, (double Fall, double Burn)> chance, Action<Npc>? inside = null, string source = Source, string fireCause = "impacto")
     {
         // oficina, celeiro e prédio público ficam de pé (perdem o que guardam): só a casa some do mapa
         var working = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
@@ -120,6 +120,9 @@ internal static class SkyDamage
             var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
             bool blast = rng.NextDouble() < fall, fire = rng.NextDouble() < burn;
             if (!blast && !fire) continue;
+            // #210: com o incêndio ligado a casa queima de verdade, e quem está dentro é do fogo: acorda, corre ou se fere (o inside é só de quem estava na que caiu)
+            if (!blast && (world.Fire?.OfBuilding(building.Id.Value) is not null
+                || LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, fireCause, building, world.FireRules?.ImpactHeatPm, cause) is not null)) continue;
             // de hora em hora ninguém tem o interior marcado: em casa é estar na célula dela
             var resting = inside is null ? [] : homes[building.Id].SelectMany(h => h.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.Interior is null && n.CurrentLocation == h.Location)).ToList();
             foreach (var household in homes[building.Id])

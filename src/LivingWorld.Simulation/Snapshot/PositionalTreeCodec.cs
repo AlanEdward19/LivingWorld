@@ -8,17 +8,21 @@ using System.Text.Json.Nodes;
 namespace LivingWorld.Simulation.Snapshot;
 
 /// <summary>Codec binário posicional da árvore canônica do snapshot (formato v2): tabela de strings única (chaves e
-/// valores aparecem uma vez), inteiros em varint com sinal zigzag, doubles em 8 bytes, e array de objetos de mesmas chaves
-/// vira tabela (as chaves uma vez, depois os valores coluna a coluna, #522). Determinístico: mesma árvore, mesmos bytes;
-/// decodificar e recodificar devolve os mesmos bytes.</summary>
+/// valores aparecem uma vez), inteiros em varint com sinal zigzag, doubles em 8 bytes, array de objetos de mesmas chaves
+/// vira tabela (as chaves uma vez, depois os valores coluna a coluna, #522) e array de listas de inteiros também vai por
+/// coluna (#1338). Determinístico: mesma árvore, mesmos bytes; decodificar e recodificar devolve os mesmos bytes.</summary>
 internal static class PositionalTreeCodec
 {
     private const byte TagNull = 0, TagFalse = 1, TagTrue = 2, TagInt = 3, TagUInt = 4, TagDouble = 5, TagString = 6,
-        TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10;
+        TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10, TagRows = 11;
 
     // #522: a tabela era gravada linha a linha (TagTable, que segue legível): a célula do mapa repetia a coordenada, o terreno e a altitude misturados, e o mapa da escala real
     // (265², contra 175²) levava 43% do bloco comprimido. Por coluna, o que se parece fica junto; o inteiro vai como a diferença para o de cima
     private const byte ColumnNodes = 0, ColumnInts = 1, ColumnObjects = 2;
+
+    // #1338: a linha que é só uma lista de inteiros (o fogo de cada casa, a roupa de cada pessoa) também vai por coluna: um byte de tipo por número era metade dela.
+    // Linha mais curta não tem as últimas colunas; acima desta largura a lista é gravada como as outras
+    private const int MaxRowWidth = 64;
 
     /// <summary>Codifica uma árvore em memória: vai a texto compacto e é lida como documento (o mesmo caminho de
     /// <see cref="EncodeTo"/>, então os bytes são os mesmos).</summary>
@@ -58,7 +62,7 @@ internal static class PositionalTreeCodec
         PooledBufferWriter body, JsonElement root, IReadOnlyList<KeyValuePair<string, JsonElement>>? rootObject,
         IReadOnlyList<CachedProperty?>? cached, SnapshotWorkMeter? meter = null)
     {
-        var encoder = new Encoder();
+        var encoder = new Encoder(rootObject is null ? KeysOf(root, 2) : rootObject.Sum(p => 1 + KeysOf(p.Value, 0)));
         try
         {
             if (rootObject is null) encoder.WriteNode(root);
@@ -69,6 +73,17 @@ internal static class PositionalTreeCodec
         {
             encoder.Dispose();
         }
+    }
+
+    /// <summary>Quantas chaves os objetos de fora da árvore têm (até <paramref name="depth"/> níveis abaixo da raiz): os objetos-dicionário,
+    /// como Relationships, trazem quase toda string da tabela, e ela nasce desse tamanho em vez de dobrar pelo caminho.</summary>
+    private static int KeysOf(JsonElement node, int depth)
+    {
+        if (node.ValueKind != JsonValueKind.Object) return 0;
+        int keys = node.GetPropertyCount();
+        if (depth > 0)
+            foreach (var property in node.EnumerateObject()) keys += KeysOf(property.Value, depth - 1);
+        return keys;
     }
 
     public static JsonNode? Decode(ReadOnlySpan<byte> data)
@@ -111,12 +126,18 @@ internal static class PositionalTreeCodec
     /// é consultada pelo texto UTF-8 cru (sem escape) convertido na pilha; só string nova vira <see cref="string"/> (#156).</summary>
     private sealed class Encoder : IDisposable
     {
-        private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _index;
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _lookup;
-        private readonly List<string> _table = [];
+        private readonly List<string> _table;
         private readonly PooledBufferWriter _tree = new(1 << 20);
 
-        public Encoder() => _lookup = _index.GetAlternateLookup<ReadOnlySpan<char>>();
+        public Encoder(int expectedKeys = 0)
+        {
+            int capacity = expectedKeys + expectedKeys / 8; // folga para os valores em texto
+            _index = new(capacity, StringComparer.Ordinal);
+            _table = new(capacity);
+            _lookup = _index.GetAlternateLookup<ReadOnlySpan<char>>();
+        }
 
         public void Dispose() => _tree.Dispose();
 
@@ -268,6 +289,20 @@ internal static class PositionalTreeCodec
                         CopyColumns(src, ref pos, map, rows);
                         return;
                     }
+                case TagRows:
+                    {
+                        long rows = ReadVar(src, ref pos), numbers = 0;
+                        WriteVar(_tree, (ulong)rows);
+                        for (long i = 0; i < rows; i++)
+                        {
+                            long length = ReadVar(src, ref pos);
+                            WriteVar(_tree, (ulong)length);
+                            numbers += length;
+                        }
+
+                        for (; numbers > 0; numbers--) CopyVar(src, ref pos);
+                        return;
+                    }
                 default:
                     throw UnknownFormat("tag", tag);
             }
@@ -337,7 +372,7 @@ internal static class PositionalTreeCodec
                     return;
                 case JsonValueKind.Array:
                     if (IsTable(node)) WriteTable(node);
-                    else
+                    else if (!TryWriteRows(node))
                     {
                         _tree.WriteByte(TagArray);
                         WriteVar(_tree, (ulong)node.GetArrayLength());
@@ -487,6 +522,55 @@ internal static class PositionalTreeCodec
             }
         }
 
+        /// <summary>Duas ou mais listas só de inteiros: quantas, o tamanho de cada uma e os números coluna a coluna, cada um como a diferença para o de cima.</summary>
+        private bool TryWriteRows(JsonElement arr)
+        {
+            int rows = arr.GetArrayLength(), width = 0;
+            if (rows < 2) return false;
+            foreach (var row in arr.EnumerateArray())
+            {
+                if (row.ValueKind != JsonValueKind.Array) return false; // quase toda lista sai aqui, na primeira
+                width = Math.Max(width, row.GetArrayLength());
+            }
+
+            if (width is 0 or > MaxRowWidth) return false;
+            var values = ArrayPool<long>.Shared.Rent(rows * width);
+            var lengths = ArrayPool<int>.Shared.Rent(rows);
+            try
+            {
+                int r = 0;
+                foreach (var row in arr.EnumerateArray())
+                {
+                    int c = 0;
+                    foreach (var cell in row.EnumerateArray())
+                        if (!TryInteger(cell, out values[c++ * rows + r])) return false;
+                    lengths[r++] = c;
+                }
+
+                _tree.WriteByte(TagRows);
+                WriteVar(_tree, (ulong)rows);
+                for (r = 0; r < rows; r++) WriteVar(_tree, (ulong)lengths[r]);
+                for (int c = 0; c < width; c++)
+                {
+                    long previous = 0;
+                    for (r = 0; r < rows; r++)
+                    {
+                        if (lengths[r] <= c) continue;
+                        long value = values[c * rows + r];
+                        WriteZigzag(unchecked(value - previous));
+                        previous = value;
+                    }
+                }
+
+                return true;
+            }
+            finally
+            {
+                ArrayPool<long>.Shared.Return(values);
+                ArrayPool<int>.Shared.Return(lengths);
+            }
+        }
+
         /// <summary>O número que <see cref="WriteNumber"/> grava como inteiro com sinal.</summary>
         private static bool TryInteger(JsonElement value, out long integer)
         {
@@ -599,6 +683,8 @@ internal static class PositionalTreeCodec
                 return table;
             case TagColumns:
                 return new JsonArray(ReadColumns(data, ref pos, strings, (int)ReadVar(data, ref pos)));
+            case TagRows:
+                return ReadRows(data, ref pos);
             default:
                 throw UnknownFormat("tag", tag);
         }
@@ -612,6 +698,28 @@ internal static class PositionalTreeCodec
     {
         ulong z = (ulong)ReadVar(data, ref pos);
         return (long)(z >> 1) ^ -(long)(z & 1);
+    }
+
+    /// <summary>As listas de inteiros gravadas por coluna, cada uma do seu tamanho.</summary>
+    private static JsonArray ReadRows(ReadOnlySpan<byte> data, ref int pos)
+    {
+        var lengths = new int[(int)ReadVar(data, ref pos)];
+        for (int r = 0; r < lengths.Length; r++) lengths[r] = (int)ReadVar(data, ref pos);
+        var rows = new JsonArray[lengths.Length];
+        for (int r = 0; r < rows.Length; r++) rows[r] = [];
+        int width = lengths.Length == 0 ? 0 : lengths.Max();
+        for (int c = 0; c < width; c++)
+        {
+            long value = 0;
+            for (int r = 0; r < rows.Length; r++)
+            {
+                if (lengths[r] <= c) continue;
+                value = unchecked(value + ReadZigzag(data, ref pos));
+                rows[r].Add(JsonValue.Create(value));
+            }
+        }
+
+        return new JsonArray(rows);
     }
 
     /// <summary>Os objetos de uma tabela por coluna, na ordem das linhas e com as chaves na ordem das colunas.</summary>

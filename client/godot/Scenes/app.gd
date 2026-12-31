@@ -74,6 +74,7 @@ var toasts
 var sky_life
 var incursion_sky ## #912
 var ambience
+var fire_sound ## #869: o som do incêndio (`fire_sound.gd`)
 var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
 var clock_panel
@@ -776,6 +777,9 @@ func _process(delta: float) -> void:
 		if minimap.visible:
 			_update_minimap_focus()
 		ambience.set_daylight(day_cycle.daylight())
+		world_view.fires.set_daylight(day_cycle.daylight()) # #869: o clarão nas janelas
+		if stage != null:
+			stage.set_daylight(day_cycle.daylight())
 	if director != null:
 		director.watch_step(delta)
 		director.step(delta)
@@ -960,6 +964,7 @@ func _on_snapshot(envelope: Dictionary) -> void:
 func release_observation() -> void:
 	if ambience != null:
 		ambience.hush()
+		fire_sound.hush()
 	if player_hud != null and player_hud.is_active: # #222: fechar o jogo ou voltar ao menu sai do personagem (senão o motor segue com
 		await player_hud.logout()                    # o jogador presente e o mundo fica preso no tempo real)
 	if conversation != null:
@@ -1832,7 +1837,9 @@ func player_neighborhood(center: Vector2) -> Array:
 				if other != null and id != player_hud.npc_id:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
-	return [obstacles, people, LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)]
+	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
+	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	return [obstacles, people, plan]
 
 
 ## AD-197k: a posição fina do corpo (prevista ou a do motor) move o boneco do jogador.
@@ -1931,7 +1938,7 @@ func aim_point() -> Vector2:
 
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
-const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
+const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
 	"lift": "lift", "putdown": "putdown", "letlift": "talk", "getdown": "talk", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
@@ -1956,7 +1963,7 @@ func _frame_scene(action: String) -> void:
 	rig.set_scene_framing(social or action.begins_with("use:"), _actor_by_id(player_hud.busy.partner) if social else null)
 
 
-## #241: a ação que ocupa o corpo (cortar lenha...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
+## #241: a ação que ocupa o corpo (cortar madeira...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
 func _on_player_busy(action: String, seconds: float) -> void:
 	var node = player_actor()
 	if node == null:

@@ -14,6 +14,12 @@ public enum CrimeKind : byte
 
     /// <summary>#1166: a fuga da cadeia ou do asilo, quando o caso que o prendeu já não está nos autos. Só na ficha do fora da lei.</summary>
     Escape = 8,
+
+    /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
+    Poaching = 9,
+
+    /// <summary>#210: fogo posto na casa de alguém.</summary>
+    Arson = 10,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador
@@ -73,6 +79,10 @@ public sealed class CrimeCase
     /// suspeita). Nulo = testemunha ou a própria fama; fora do snapshot quando nulo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Why { get; set; }
+
+    /// <summary>#210: os mortos do incêndio criminoso (o caso passa a ser de homicídio); nulo e fora do snapshot nos outros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Dead { get; set; }
 
     public long Accused { get; set; } = -1;
     public int Witnesses { get; set; }

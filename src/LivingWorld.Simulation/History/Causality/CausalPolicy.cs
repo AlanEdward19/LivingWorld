@@ -76,6 +76,7 @@ public static class CausalPolicy
         WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.DeathNewsHeard, // #144: vem da morte (ver, ouvir ou procurar)
+        WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
@@ -90,6 +91,7 @@ public static class CausalPolicy
 
     private static readonly WorldEventKind[] Roots =
     [
+        WorldEventKind.FireStarted, // #210: acidente, raio ou mão de alguém (outra causa o motor liga por causeEventId)
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
         WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.WindStorm, WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed, // #317: vem do tempo
@@ -104,8 +106,10 @@ public static class CausalPolicy
         WorldEventKind.EngagementStrained, // #1186: a paciência de quem espera
         WorldEventKind.ChildStranded, // #201: da morte de quem a levava, ou de se separarem
         WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
+        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, WorldEventKind.GranarySale, // #167: vêm do estado da casa e da mata
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
+        WorldEventKind.HouseWentCold, WorldEventKind.WinterGarmentMade, // #189: vêm do estado da casa, não de um evento
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
         WorldEventKind.HomeWaresBought, WorldEventKind.CommonsShared, // #168: compra da casa e partilha do cofre (rotina de moeda)
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda

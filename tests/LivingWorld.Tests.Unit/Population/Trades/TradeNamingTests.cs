@@ -172,7 +172,7 @@ public class TradeNamingTests
         var trade = world.TradeBook!.Trades.Single();
         var catalog = WorldCatalogEndpoints.Of(world, Names().For(world));
         Assert.True(catalog.TradesCanEmerge);
-        Assert.Equal(["period", "period", "emergent"], catalog.Professions.Select(p => p.Origin));
+        Assert.Equal(["period", "period", "period", "emergent"], catalog.Professions.Select(p => p.Origin));
         var born = catalog.Professions[^1];
         Assert.Equal((trade.ProfessionId, "Artesão-lavrador", trade.SkillId, 2, 4), (born.Id, born.Name, born.SkillId!.Value, born.LocationTypeId!.Value, born.Practitioners));
         Assert.Equal((trade.Founder, 2, 1), (born.Emergence!.FounderNpcId, born.Emergence.FromProfessionId!.Value, born.Emergence.Names.Count));

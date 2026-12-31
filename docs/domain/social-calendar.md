@@ -22,6 +22,9 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
 - **A ceifa não espera a folga**: com a roça dela madura, quem lavra trabalha no dia de descanso da semana (a festa do ano fica). Num verão de chuva são poucos os
   dias em que se ceifa; sem isto o grão caía no campo e uma vila acabou de fome (semente 437). A Igreja medieval já dispensava o domingo na colheita.
+- **A folga é o dia da casa** (#1338): quem trabalha a semana toda cata a lenha ou caça na folga, sem esperar a despensa acabar (a lei inglesa de 1390 queixa-se dos
+  lavradores que caçam nos dias santos). Até anoitecer a festa não o chama; o casamento e o velório, sim, e quem tem um deles hoje só vai à mata se não há mais ninguém.
+- **A casa em chamas chama a família da festa**, no tempo de alguém correr até lá; a festa marcada numa casa que queimou cai, e o velório vai para o largo ([fire.md](fire.md)).
 - **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre perto de `FromHour`, cada um na hora do seu cronotipo, também para o idoso; o largo entra na escolha até
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles

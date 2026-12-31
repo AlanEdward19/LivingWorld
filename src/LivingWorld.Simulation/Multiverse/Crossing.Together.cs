@@ -128,11 +128,12 @@ public static partial class Crossing
         home.Evict(ctx.CurrentTick);
     }
 
-    /// <summary>Uma casa pronta da cidade em que ninguém mora, e que ninguém evita (#217: a assombrada).</summary>
+    /// <summary>Uma casa pronta da cidade em que ninguém mora, que ninguém evita (#217: a assombrada) e que o fogo não tornou inabitável (#210).</summary>
     private static Building? Vacant(WorldState world, Household home)
     {
         var lived = DwellingCapacity.TenantsByBuilding(world);
-        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id) && !Haunting.Shunned(world, b.Id))
+        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id) && !Haunting.Shunned(world, b.Id)
+                && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value))
             .MinBy(b => b.Id.Value);
     }
 }

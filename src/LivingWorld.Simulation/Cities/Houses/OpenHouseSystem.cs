@@ -128,6 +128,15 @@ public sealed class OpenHouseSystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.BedLeft, $"{household}|{building.Id.Value}|{why}", sourceSystem: SystemName, causeEventId: house.Cause > 0 ? house.Cause : null);
     }
 
+    /// <summary>#1338: o fogo levou a casa: ela fecha na hora, e quem alugava cama nela sai (a família dona a ergue de novo e decide outra vez se a abre).</summary>
+    internal static void Burned(WorldState world, TickContext ctx, Building building)
+    {
+        if (building.Open is not { } house) return;
+        foreach (long guest in house.Guests.ToList()) Leave(world, ctx, building, house, guest, "fogo");
+        Close(world, ctx, building, "fogo");
+        world.TouchBuildings();
+    }
+
     private static void Close(WorldState world, TickContext ctx, Building building, string why)
     {
         var house = building.Open!;

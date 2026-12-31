@@ -68,6 +68,7 @@ public static class WorldSnapshot
     {
         var json = BuildJson(world, static p =>
             p.GetCustomAttribute<EphemeralAttribute>() is null);
+        SnapshotLean.Apply(json);
         SnapshotStringInterning.Apply(json);
         return json.ToJsonString(JsonOptions);
     }
@@ -104,6 +105,7 @@ public static class WorldSnapshot
     internal static WorldState FromNode(JsonObject node)
     {
         SnapshotStringInterning.Resolve(node);
+        SnapshotLean.Resolve(node);
         LegacyTechnology.Convert(node); // #175
 
         var calendar = node["Calendar"].Deserialize<WorldCalendar>(JsonOptions)!;
@@ -404,6 +406,11 @@ public static class WorldSnapshot
         rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
             node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
                 ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
+        rehydrated.UseFire( // #210: ausente = mundo que não pega fogo
+            node.TryGetPropertyValue("FireRules", out var fireRulesNode) && fireRulesNode is not null
+                ? fireRulesNode.Deserialize<LivingWorld.Domain.Fire.FireRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Fire", out var fireNode) && fireNode is not null
+                ? fireNode.Deserialize<LivingWorld.Simulation.Fire.FireLedger>(JsonOptions) : null);
         rehydrated.RestoreHonor( // AD-183: ausente = ninguém fez nada de que se fale
             node.TryGetPropertyValue("Honor", out var honorNode) && honorNode is not null
                 ? honorNode.Deserialize<LivingWorld.Simulation.Population.Naming.HonorLedger>(JsonOptions) : null);
@@ -490,6 +497,16 @@ public static class WorldSnapshot
         rehydrated.UseWeather( // AD-180: ausente = mundo antigo ou tempo desligado (o tempo nasce no próximo dia)
             node.TryGetPropertyValue("Weather", out var weatherNode) && weatherNode is not null
                 ? weatherNode.Deserialize<LivingWorld.Simulation.Climate.WeatherLedger>(JsonOptions) : null);
+        rehydrated.UseHearth( // #189: ausente = mundo sem lenha, roupa de inverno nem candeia
+            node.TryGetPropertyValue("HearthRules", out var hearthRulesNode) && hearthRulesNode is not null
+                ? hearthRulesNode.Deserialize<LivingWorld.Domain.Hearth.HearthRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Hearth", out var hearthNode) && hearthNode is not null
+                ? hearthNode.Deserialize<LivingWorld.Simulation.Hearth.HearthLedger>(JsonOptions) : null);
+        rehydrated.UseWildlife( // #167: ausente = mundo sem idade nem porte de animal, sem caça
+            node.TryGetPropertyValue("WildlifeRules", out var wildRulesNode) && wildRulesNode is not null
+                ? wildRulesNode.Deserialize<LivingWorld.Domain.Ecology.WildlifeRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Wildlife", out var wildNode) && wildNode is not null
+                ? wildNode.Deserialize<LivingWorld.Simulation.Wildlife.WildLedger>(JsonOptions) : null);
         rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
             node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
                 ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);

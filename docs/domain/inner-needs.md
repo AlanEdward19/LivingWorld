@@ -10,6 +10,7 @@ delas é do motor; as outras são **de dentro** e o motor não conhece nenhuma p
 | `MinAgeYears` | idade a partir da qual as de dentro existem |
 | `ReviewDays`, `MoodDays` | de quantos em quantos dias a pessoa relê os estados (4) e a falta pesa no humor (8) |
 | `PantryDaysFull`, `FriendsFull` | dias de comida por pessoa que valem despensa cheia (4) e amigos que valem o máximo (3) |
+| `ColdDegreesFull` | graus de frio sentidos em casa, já com a roupa, que valem `Cold` = 1 (ausente: 10) |
 | `VenueLocationTypeIds` | tipos de local de trabalho que são lugar de lazer (a taverna, o salão) |
 | `Needs[].Id`, `DecayPerHour`, `Weight` | nome, queda por hora (0 a 100 pontos) e peso na decisão |
 | `SatisfiedBy[]` | o que enche (ou gasta, negativo): `Action`, `Place` ou os dois juntos; `Object` da casa; `State`; `Company` |
@@ -22,7 +23,7 @@ delas é do motor; as outras são **de dentro** e o motor não conhece nenhuma p
 | `Mood` | a emoção (AD-138) que cresce por dia enquanto falta |
 
 Estados (`State`, de 0 a 1): `Fear`, `Shame`, `Grief`, `Harm`, `Famine`, `Pantry`, `Homeless`, `Family`, `Friends`, `Skill`, `Owner`, `Respect`, `Employed`,
-`Parent`, `Retired`, `Grandparent`, `Teaching`, `Caregiver`. Companhia (`Company`): `Anyone`, `Own` (os seus) e `Visit` (quem veio à casa dela). O lugar `Held` é a
+`Parent`, `Retired`, `Grandparent`, `Teaching`, `Caregiver`, `Cold`, `Shelter`. Companhia (`Company`): `Anyone`, `Own` (os seus) e `Visit` (quem veio à casa dela). O lugar `Held` é a
 cela, o cativeiro, o asilo e o esconderijo, onde quer que fiquem. As do corpo só aceitam queda, peso e a ação que o motor já usa. Todo erro é na borda e nomeia o campo.
 
 **Formato antigo:** `HungerDecayPerHour` e os outros três campos soltos seguem valendo. Declarar só as quatro no catálogo dá o mesmo mundo, hash a hash; sem
@@ -32,7 +33,7 @@ o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disse
 
 | Necessidade | Enche | Gasta | O que muda quando falta |
 |---|---|---|---|
-| `safety` | casa, despensa cheia | medo, mal sofrido, fome lembrada, sem-teto | fica em casa, longe de quem lhe fez mal, guarda mais comida |
+| `safety` | casa, despensa cheia | medo, mal sofrido, fome lembrada, sem-teto, casa fria, abrigo | fica em casa, longe de quem lhe fez mal, guarda mais comida |
 | `belonging` | conversar (mais com os seus), família, amigos, estar no largo | tempo | conversa mais, com os seus |
 | `esteem` | trabalho, ofício, ser dono, respeito | vergonha | aparece no largo e na casa de conhecidos |
 | `purpose` | trabalho (um dia de turno cobre o dia), filhos em casa | tempo | sai de casa: falta sobretudo a quem não tem emprego (o cargo de carreira conta) |

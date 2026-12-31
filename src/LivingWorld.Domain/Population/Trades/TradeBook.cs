@@ -11,6 +11,9 @@ public static class TradeActivity
 
     /// <summary>Tirar peixe da água com a peça que a casa fez.</summary>
     public const string Fishing = "Fishing";
+
+    /// <summary>#167: caçar na mata para comer.</summary>
+    public const string Hunting = "GameHunting";
 }
 
 /// <summary>A prática de uma pessoa que ainda não é (ou já é) um ofício: a chave diz qual (<see cref="EmergentTrade.PlaceKey"/>,

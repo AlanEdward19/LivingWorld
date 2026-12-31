@@ -19,6 +19,7 @@ internal static class CourtCustody
     /// <summary>A hora de quem está preso, em asilo ou escondido (no lugar da rotina): fica na célula e, com fome ou sede, come de quem paga.</summary>
     public static bool Hold(WorldState world, Npc npc, long now)
     {
+        if (LivingWorld.Simulation.Fire.FireRescue.Opened(world, npc.Id)) return false; // #1338: solto por causa do fogo, até ele acabar
         if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is not { } held) return CellNursling.Hold(world, npc, now);
         StayPut(world, npc, new CellCoord(held.X, held.Y), now, indoors: held.Kind is CustodyKind.Hidden or CustodyKind.Asylum);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;

@@ -93,7 +93,7 @@ internal static class VisitSpending
         {
             if (family.City != city.Id || family.IsHomeless || family.IsEmpty || family.Dwelling is not { } dwelling) continue;
             if (Players.LifeOfferActs.DeciderOf(world, family) is not null) continue; // hospedar na casa de quem um jogador conduz é ordem dele
-            if (world.FindNpc(family.Head) is not { IsAlive: true } || world.FindBuilding(dwelling) is not { } house) continue;
+            if (world.FindNpc(family.Head) is not { IsAlive: true } || world.FindBuilding(dwelling) is not { } house || Fire.Fires.Uninhabitable(world, dwelling.Value)) continue;
             double crowd = Math.Max(1, (family.Members.Count + 1) / (world.StreetRules.CrowdPersonsPerFloor * Math.Max(1, DwellingCapacity.CrowdUnits(world, house))));
             if (crowd > least || crowd == least && Distance(family.Location, npc.CurrentLocation) >= Distance(best!.Location, npc.CurrentLocation)) continue;
             if (guests.Exists(g => g.Npc != npc.Id.Value && g.Phase == VisitPhase.There && g.X == family.Location.X && g.Y == family.Location.Y)) continue;

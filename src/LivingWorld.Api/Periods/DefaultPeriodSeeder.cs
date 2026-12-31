@@ -206,9 +206,24 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = HasHealer(stored) ? codeTrades!.DeepClone() : Without(codeTrades!, "ProfessionId", Healer); // o curandeiro que falta entra abaixo, com o ritual
+            // #189: o preset gravado sem a casa aquecida ganha o bloco, o ofício e os nomes (versão nova); o que já estava gravado não muda
+            bool coldHouses = !stored.ContainsKey("Hearth");
+            if (coldHouses) WarmTheHouses(stored, BuildPayloadNode(preset));
+            // #167: o preset gravado sem a mata, sem a decisão do celeiro ou sem o relento no contágio ganha os blocos e o nome da carne (versão nova)
+            bool tame = !stored.ContainsKey("Wildlife");
+            if (tame)
+            {
+                stored["Wildlife"] = On();
+                stored["Granary"] = On();
+                if (stored["Climate"] is JsonObject sky && sky["Weather"] is JsonObject weather)
+                    foreach (var (key, value) in BodyInWinter) if (!weather.ContainsKey(key)) weather[key] = value;
+                if (stored["Descriptors"] is JsonObject names && names["Resource"] is JsonArray goods && !goods.OfType<JsonObject>().Any(g => (int?)g["Id"] == Meat))
+                    goods.Add(MeatName());
+            }
             // #147: o preset gravado só com as quatro necessidades ganha o catálogo; #148: o gravado sem as aspirações ganha as do dado (versão nova)
             bool bodyOnly = !stored.ContainsKey(LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.Block);
             LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(stored);
+            if (coldHouses) LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.FeelTheCold(stored);
             bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
             LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
@@ -220,6 +235,8 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf(rite: HasHealer(stored));
+            bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
+            if (fireless) stored["Fire"] = FireOf();
             // #208: o preset gravado sem o curandeiro ganha o ofício, a crença e o ritual (versão nova), só se os ofícios e o bloco do jogador forem os do código
             bool riteless = UneditedButForTheRite(stored);
             if (riteless)
@@ -232,7 +249,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -243,13 +260,46 @@ public static class DefaultPeriodSeeder
     /// <summary>#208: o ofício de quem trata possessão e a habilidade dele nos mundos do menu.</summary>
     private const int Healer = 3, Healing = 9;
 
+    /// <summary>#189: o lenhador nos mundos do menu; o 3, padrão do motor, aqui já é o curandeiro.</summary>
+    private const int Woodcutter = 4;
+
+    /// <summary>#189: soma ao preset gravado o bloco, o ofício, os recursos e o local da casa aquecida, sem trocar nada do que está lá.</summary>
+    private static void WarmTheHouses(JsonObject stored, JsonObject code)
+    {
+        stored["Hearth"] = code["Hearth"]!.DeepClone();
+        if (stored["ProfessionIds"] is JsonArray ids && !ids.Any(id => (int?)id == Woodcutter)) ids.Add(Woodcutter);
+        Add("Dynamics", "ProfessionBiases", "ProfessionId");
+        Add("Descriptors", "Resource", "Id");
+        Add("Descriptors", "LocationType", "Id");
+
+        void Add(string block, string list, string field)
+        {
+            if (stored[block]?[list] is not JsonArray known) return; // o que falta inteiro entra pelo caminho de cada um
+            var all = (JsonArray)code[block]![list]!;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if ((int?)all[i]![field] is not { } id || !Ours(block, list, id) || known.Any(o => (int?)o![field] == id)) continue;
+                var after = all.Skip(i + 1).Select(o => (int?)o![field]).ToHashSet(); // entra no lugar que tem no código: antes do primeiro que lá vem depois dele
+                int at = known.TakeWhile(o => !after.Contains((int?)o![field])).Count();
+                known.Insert(at, all[i]!.DeepClone());
+            }
+        }
+
+        static bool Ours(string block, string list, int id) => (block, list) switch
+        {
+            ("Dynamics", _) => id == Woodcutter,
+            (_, "Resource") => id == Hearth.FuelResourceId || id == Hearth.FibreResourceId || id == Hearth.LampResourceId,
+            _ => id == Hearth.Yard.LocationTypeId,
+        };
+    }
+
     /// <summary>#208: os ofícios, os nomes e o bloco do jogador gravados são os do código de antes do curandeiro.</summary>
     private static bool UneditedButForTheRite(JsonObject stored)
     {
         var before = DynamicsOf();
         before["ProfessionBiases"] = Without((JsonArray)before["ProfessionBiases"]!, "ProfessionId", Healer);
         before["SkillBiases"] = Without((JsonArray)before["SkillBiases"]!, "SkillId", Healing);
-        return !stored.ContainsKey(CultureKey) && Same(stored["Players"], PlayersOf(rite: false)) && Same(stored["ProfessionIds"], new JsonArray(1, 2)) && Same(stored["Dynamics"], before);
+        return !stored.ContainsKey(CultureKey) && Same(stored["Players"], PlayersOf(rite: false)) && Same(stored["ProfessionIds"], new JsonArray(1, 2, Woodcutter)) && Same(stored["Dynamics"], before);
 
         static bool Same(JsonNode? stored, JsonNode code) => JsonNode.DeepEquals(stored, JsonNode.Parse(code.ToJsonString()));
     }
@@ -380,6 +430,9 @@ public static class DefaultPeriodSeeder
     private static JsonObject ClimateOf(bool planet = true)
     {
         var d = LivingWorld.Domain.Climate.ClimateRules.Default;
+        var weather = new JsonObject { ["Enabled"] = true };
+        foreach (var (key, value) in BodyInWinter) weather[key] = value;
+        if (planet) weather["Planet"] = PlanetOf();
         return new()
         {
             ["Enabled"] = true,
@@ -389,9 +442,24 @@ public static class DefaultPeriodSeeder
             ["StdDevMilli"] = d.StdDevMilli,
             ["Persistence"] = d.Persistence,
             ["SharedShare"] = d.SharedShare,
-            ["Weather"] = planet ? new JsonObject { ["Enabled"] = true, ["Planet"] = PlanetOf() } : new JsonObject { ["Enabled"] = true },
+            ["Weather"] = weather,
         };
     }
+
+    /// <summary>#189: lenha, roupa de inverno e luz da casa ligadas nos mundos do menu, com os números do padrão.</summary>
+    private static JsonObject HearthOf() => new() { ["Enabled"] = true, ["Yard"] = new JsonObject { ["ProfessionId"] = Woodcutter } };
+
+    /// <summary>#167: o relento e a estação no corpo, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
+    private static readonly (string Key, double Value)[] BodyInWinter =
+        [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215),
+         (nameof(LivingWorld.Domain.Climate.WeatherRules.IndoorContagionPerC), 0.043)];
+    private static readonly int Meat = new LivingWorld.Domain.Ecology.HuntingRules().MeatResourceId;
+    private static JsonObject On() => new() { ["Enabled"] = true };
+    private static JsonObject MeatName() => new() { ["Id"] = Meat, ["Name"] = "Carne" };
+
+    /// <summary>#210: a aldeia de lareira e oficina, sem água encanada nem bombeiro: as causas e os números são os padrões de
+    /// <see cref="LivingWorld.Domain.Fire.FireRules"/> (docs/domain/fire.md).</summary>
+    private static JsonObject FireOf() => new() { ["Enabled"] = true };
 
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
@@ -400,7 +468,12 @@ public static class DefaultPeriodSeeder
         ["Resource"] = new JsonArray(
             new JsonObject { ["Id"] = 1, ["Name"] = "Comida" },
             new JsonObject { ["Id"] = 2, ["Name"] = "Água" },
-            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" }),
+            new JsonObject { ["Id"] = 4, ["Name"] = "Ferramentas" },
+            // #189: o que a casa queima, veste e acende
+            new JsonObject { ["Id"] = Hearth.FuelResourceId, ["Name"] = "Lenha" },
+            new JsonObject { ["Id"] = Hearth.FibreResourceId, ["Name"] = "Fibra" },
+            new JsonObject { ["Id"] = Hearth.LampResourceId, ["Name"] = "Sebo" },
+            MeatName()),
         // #225: o nome de cada tipo de local de trabalho (o motor decide só pelo id): 1 é a lavoura (CropSystem.DefaultFarmLocationTypeId,
         // a do lavrador), 2 é a forja do artesão, que faz e vende ferramentas. Antes o assistente e as fichas diziam "tipo 1/2".
         ["LocationType"] = LocationTypesOf(),
@@ -408,7 +481,10 @@ public static class DefaultPeriodSeeder
 
     private static JsonArray LocationTypesOf() => new(
         new JsonObject { ["Id"] = LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId, ["Name"] = "Lavoura" },
-        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" });
+        new JsonObject { ["Id"] = 2, ["Name"] = "Ferraria" },
+        new JsonObject { ["Id"] = Hearth.Yard.LocationTypeId, ["Name"] = "Lenheiro" });
+
+    private static LivingWorld.Domain.Hearth.HearthRules Hearth => LivingWorld.Domain.Hearth.HearthRules.Default;
 
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
@@ -556,7 +632,8 @@ public static class DefaultPeriodSeeder
             new JsonObject { ["ProfessionId"] = 1, ["Weight"] = 1.0, ["Name"] = "Lavrador", ["NameFemale"] = "Lavradora", ["Outfit"] = 0 },
             new JsonObject { ["ProfessionId"] = 2, ["Weight"] = 1.0, ["Name"] = "Artesão", ["NameFemale"] = "Artesã", ["Outfit"] = 1 },
             // #208: uns 5 em cada 100; sem lugar de trabalho dele, tira o sustento da lavoura ou da oficina, como os outros
-            new JsonObject { ["ProfessionId"] = Healer, ["Weight"] = 0.1, ["Name"] = "Curandeiro", ["NameFemale"] = "Curandeira", ["Outfit"] = 0 }),
+            new JsonObject { ["ProfessionId"] = Healer, ["Weight"] = 0.1, ["Name"] = "Curandeiro", ["NameFemale"] = "Curandeira", ["Outfit"] = 0 },
+            new JsonObject { ["ProfessionId"] = Woodcutter, ["Weight"] = Hearth.Yard.InitialWeight, ["Name"] = "Lenhador", ["NameFemale"] = "Lenhadora", ["Outfit"] = 0 }), // #189
         ["SkillBiases"] = new JsonArray(
             new JsonObject { ["SkillId"] = 0, ["Weight"] = 1.0, ["Name"] = "Agricultura" },
             new JsonObject { ["SkillId"] = 7, ["Weight"] = 1.0, ["Name"] = "Artesanato" },
@@ -573,7 +650,11 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["Fire"] = FireOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
+            ["Hearth"] = HearthOf(),
+            ["Wildlife"] = On(),
+            ["Granary"] = On(),
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
@@ -606,7 +687,7 @@ public static class DefaultPeriodSeeder
             ["VillageX"] = SideOf(preset) / 2,
             ["VillageY"] = SideOf(preset) / 2,
             ["CultureIds"] = new JsonArray(1),
-            ["ProfessionIds"] = new JsonArray(1, 2, Healer),
+            ["ProfessionIds"] = new JsonArray(1, 2, Healer, Woodcutter),
             ["LocationTypeIds"] = new JsonArray(),
             // Nomes são só rótulo para o cliente (GET /periods/{id}/catalog). Peso 1.0 = o mesmo
             // sorteio uniforme de antes (hash do mundo não muda). Habilidades 0 e 7 são as que

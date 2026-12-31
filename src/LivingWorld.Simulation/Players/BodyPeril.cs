@@ -30,6 +30,11 @@ public static class BodyPeril
             (list ??= []).Add(new("hunger", "Perigo: você está morrendo de fome. Coma já."));
         if (WeatherSystem.RoughNightC(world, npc) is < 0)
             (list ??= []).Add(new("cold", "Perigo de frio: a noite está abaixo de zero e você não tem casa. Dormir ao relento assim pode matar."));
+        if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && LivingWorld.Simulation.Fire.Fires.Burning(world)) // #1338: o corpo não foge sozinho sem o jogador deixar
+            if (LivingWorld.Simulation.Fire.Fires.Threatens(world, npc))
+                (list ??= []).Add(new("fire", LivingWorld.Simulation.Fire.FireCrew.Locked(world, npc) ? "Perigo: há fogo onde você está e a porta está trancada. Só alguém de fora pode abrir."
+                    : "Perigo: há fogo onde você está. Saia já."));
+            else if (LivingWorld.Simulation.Fire.Fires.IsNear(world, npc)) (list ??= []).Add(new("fire", "Há fogo perto de você. Afaste-se ou ajude a apagar.", true));
         foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
             if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
@@ -86,8 +91,10 @@ public static class BodyPeril
             WorldEventKind.Exhaustion => (id, "morreu de exaustão"),
             WorldEventKind.Disease => (id, "morreu de doença"),
             WorldEventKind.MaternalDeath => (id, "morreu no parto"),
+            WorldEventKind.Accident when payload.EndsWith("|fogo", StringComparison.Ordinal) => ("fogo", "morreu no incêndio"),
             WorldEventKind.Accident => (id, "morreu em um acidente"),
             WorldEventKind.OldAge => (id, "morreu de velhice"),
+            WorldEventKind.Homicide when payload.EndsWith("|fogo", StringComparison.Ordinal) => (id, "morreu num incêndio que alguém pôs"),
             WorldEventKind.Homicide => (id, Gender("foi morto por alguém", "foi morta por alguém")),
             WorldEventKind.Executed => (id, Gender("foi executado", "foi executada")),
             WorldEventKind.PresumedDead => (id, Gender("foi dado como morto", "foi dada como morta")),

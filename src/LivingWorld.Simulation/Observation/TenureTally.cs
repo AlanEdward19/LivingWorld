@@ -50,7 +50,7 @@ public sealed class TenureTally(WorldState world) : IWorldEventSink
         {
             if (h.IsEmpty) continue;
             people += h.Members.Count;
-            if (h.IsHomeless) street += h.Members.Count;
+            if (h.LostHome) street += h.Members.Count;
         }
         foreach (var child in world.AliveNpcIndex.Alive)
         {

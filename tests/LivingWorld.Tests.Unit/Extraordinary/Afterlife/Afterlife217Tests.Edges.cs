@@ -291,6 +291,7 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.Possessed] = null,
         [LifeEventKind.Social] = null,
         [LifeEventKind.SawPower] = null,
+        [LifeEventKind.HouseFire] = null, // #210: o susto fica com o morto, como as outras dores
         [LifeEventKind.GainedPower] = null,
         [LifeEventKind.LostPower] = null,
         [LifeEventKind.SawDesign] = null,

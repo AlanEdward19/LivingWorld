@@ -801,6 +801,7 @@ public sealed class AliveNpcIndex
 
     /// <summary>#525: falso só se a pessoa é viva e está a mais de <paramref name="radius"/> células de <paramref name="at"/> (<see cref="Npc.CurrentLocation"/>, sem as poses); quem não está no
     /// arranjo (morto, id fora dele) dá verdadeiro, e quem pergunta confere na pessoa.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public bool MayBeWithin(NpcId id, CellCoord at, int radius)
     {
         if ((ulong)id.Value >= (ulong)_places.Length) return true;

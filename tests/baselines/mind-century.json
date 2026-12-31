@@ -7,19 +7,22 @@
     "High": 0.11495145631067952
   },
   "HungryShare": {
-    "Mean": 0.0002697437054773492,
-    "Low": 8.189806930151197e-06,
-    "High": 0.0005312976040245472
+    "Mean": 0.0006211290706439396,
+    "Low": 0.0003595751720967416,
+    "High": 0.0008826829691911376,
+    "Why": "#167: o celeiro vende a sobra em vez de guardar seis anos de comida; na semente 8, sete safras ruins seguidas dão fome"
   },
   "WorkHoursPerAdultYear": {
-    "Mean": 2643.95,
-    "Low": 2626.9946882162485,
-    "High": 2660.905311783751
+    "Mean": 2583.959639952356,
+    "Low": 2567.004328168605,
+    "High": 2600.9149517361075,
+    "Why": "#189: no frio que a roupa não cobre, quem trabalha ao ar livre falta (2.644 para 2.525 horas); #186 (#1394): quem atende na casa aberta trabalha mais, 60 ± 11 horas por adulto-ano em vinte vilas pareadas"
   },
   "TraitSpread": {
-    "Mean": 18.4821,
-    "Low": 18.3581,
-    "High": 18.6061,
-    "Seeds": 60
+    "Mean": 18.280231976137216,
+    "Low": 18.156231976137217,
+    "High": 18.40423197613722,
+    "Seeds": 60,
+    "Why": "#186 (#1394): com a casa aberta o desvio cai 0,19 ± 0,08 em sessenta vilas pareadas; sem ela é 18,47. A vila dela é menor (116 pessoas contra 126), o que perde variedade mais depressa: hipótese, sem prova"
   }
 }

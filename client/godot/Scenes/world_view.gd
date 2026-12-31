@@ -15,6 +15,7 @@ const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
 const WellRenderer := preload("res://Scenes/render/well_renderer.gd")
+const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
@@ -61,6 +62,7 @@ var _ground_dirty := false
 var ground_life: GroundLife ## #1320: capim, pegada, folha ao vento
 var air_light: AirLight ## #1320: a luz que se vê no ar
 var mist: DawnMist ## #926: a névoa baixa do amanhecer e do anoitecer
+var fires: FireRenderer ## #210: chamas, fumaça e fuligem do incêndio que o motor diz
 var weather: WeatherRenderer ## chuva, neve e granizo do tempo do motor (AD-180)
 var snow: GPUParticles3D:
 	get:
@@ -172,6 +174,9 @@ func build_next() -> bool:
 			mist = DawnMist.new()
 			terrain.land_drawn.connect(mist.set_land)
 			add_child(mist)
+			fires = FireRenderer.new()
+			fires.name = "FireRenderer"
+			add_child(fires)
 			air_light = AirLight.new()
 			add_child(air_light)
 			ground_life = GroundLife.new()
@@ -198,6 +203,7 @@ func bind(p_store, p_labels) -> void:
 	fauna.store = store
 	items.store = store
 	wells.store = store
+	fires.store = store
 	ground.store = store
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
@@ -211,8 +217,12 @@ func bind(p_store, p_labels) -> void:
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
 	store.wells_changed.connect(_refresh_wells)
+	fires.building_nodes = func(id: int): return buildings.nodes.get(id) # #869: as janelas de onde sai o clarão
+	fires.veil_at = buildings.opacity_at # #1338: o fogo da casa que esmaece esmaece com ela
+	buildings.veiled.connect(fires.veil)
 	store.fairs_changed.connect(_rebuild_fairs)
 	store.cars_changed.connect(_rebuild_cars)
+	store.fires_changed.connect(fires.rebuild)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
@@ -306,6 +316,7 @@ func _on_reloaded(kind: String) -> void:
 		_rebuild_cars()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
+	fires.rebuild()
 	_apply_climate()
 	FrameCost.add("reload.climate", started)
 	if staged and not await _next_stage(generation):
@@ -335,6 +346,7 @@ func relief_changed() -> void:
 	_rebuild_fairs()
 	_rebuild_cars()
 	mines.redraw()
+	fires.relift()
 	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)
@@ -465,6 +477,7 @@ func _on_building_states(ids: Array) -> void:
 	for id in ids:
 		if store.buildings.has(id):
 			buildings.restyle(store.buildings[id], store.building_states.get(id, {}))
+	fires.scorch(ids)
 	_relabel()
 
 
@@ -500,6 +513,7 @@ func _exit_tree() -> void:
 
 func _set_weather(here: Dictionary) -> void:
 	weather.apply(here)
+	fires.apply_wind(here)
 	MaterialDetail.weather(MaterialDetail.wetness(here), Season.snow_cover(store.climate) if store != null else 0.0) # #1320
 	weather_changed.emit(here)
 

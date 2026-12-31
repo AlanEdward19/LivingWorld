@@ -46,10 +46,11 @@ public static class OpenHouses
         world.StreetsOn && world.EconomyRules.Enabled && world.StreetRules.OpenHouses is { } rules
             && !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) ? rules : null;
 
-    /// <summary>A casa pode receber agora? Onde um jogador conduz um adulto da família, só com o sim dele (<paramref name="ask"/>: pergunta, se ainda não respondeu):
+    /// <summary>A casa pode receber agora? Não enquanto queima. Onde um jogador conduz um adulto da família, só com o sim dele (<paramref name="ask"/>: pergunta, se ainda não respondeu):
     /// é a despensa e o teto dele. Sem resposta, a porta fica fechada, e a casa sem gente fecha sozinha.</summary>
     internal static bool MayServe(WorldState world, Household home, Building? ask = null)
     {
+        if (home.Dwelling is { } roof && LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, roof.Value)) return false; // #1338: em chamas ninguém é recebido
         if (LifeOfferActs.DeciderOf(world, home) is not { } decider || LifeOffers.Agreed(world, decider, LifeOfferActs.Host, null, home.Id.Value) is not null) return true;
         if (ask is not null) LifeOfferActs.AskHost(world, decider, home, ask);
         return false;

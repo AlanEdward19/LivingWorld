@@ -29,7 +29,7 @@ internal static class LifeOfferActs
 {
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
-        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging",
+        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging", Hosted = "hosted", Welcome = "welcome",
         Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade",
         Bed = "bed", Night = "night", Host = "host", Meal = "meal", Goods = "goods";
 
@@ -157,6 +157,7 @@ internal static class LifeOfferActs
         {
             LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork => "A cidade já trata o trabalho nas obras, que é o seu, como um ofício.",
             LivingWorld.Domain.Population.Trades.TradeActivity.Fishing => "A cidade já trata a pesca, de que você vive, como um ofício.",
+            LivingWorld.Domain.Population.Trades.TradeActivity.Hunting => "A cidade já trata a caça, de que você vive, como um ofício.",
             _ => "Você junta duas artes no mesmo trabalho, e a cidade já trata isso como um ofício novo.",
         }, trade.LocationTypeId is null ? "Você passa a ter esse ofício. O de antes continua valendo quando houver vaga nele."
             : $"Você passa a ter esse ofício, no mesmo lugar, por {Coins(wage)} por mês (hoje são {Coins(now)}).", amount: wage, subject: trade.ProfessionId);
@@ -222,6 +223,22 @@ internal static class LifeOfferActs
         foreach (var npc in Adults(world, household))
             LifeOffers.Propose(world, Lodging, npc, null, $"A pensão tem vaga: {Coins(rent)} por mês.",
                 "A sua família dorme lá e o aluguel sai todo mês da carteira de quem chefia a casa. Sem pagar, vocês voltam para a rua.", amount: rent, subject: house.Id.Value);
+    }
+
+    /// <summary>#831: alguém quer receber a família dele, que perdeu a casa.</summary>
+    internal static void AskHosted(WorldState world, Household household, Npc host)
+    {
+        foreach (var npc in Adults(world, household))
+            LifeOffers.Propose(world, Hosted, npc, host, "{who} oferece a casa para a sua família ficar até ter outra.",
+                "Vocês dormem lá e dividem a mesa e a água da casa. Sem isso, sobra um abrigo improvisado, ou a rua.", subject: household.Id.Value, urgent: true);
+    }
+
+    /// <summary>#831: a família que perdeu a casa pede um lugar na dele: é parente, ou gosta dele.</summary>
+    internal static void AskTakeIn(WorldState world, Household home, Npc guest)
+    {
+        foreach (var npc in Adults(world, home))
+            LifeOffers.Propose(world, Welcome, npc, guest, "{who} perdeu a casa e pede para ficar na sua com a família.",
+                "Eles comem da sua despensa e bebem da sua água até terem casa. Se você não quiser, eles se arranjam na rua.", subject: guest.Household!.Value.Value, urgent: true);
     }
 
     // a casa que atende gente de fora (#186)
@@ -312,10 +329,12 @@ internal static class LifeOfferActs
     }
 
     /// <summary>#149: a festa de <paramref name="gone"/> não vai mais acontecer: a proposta de ir a ela sai da mesa.</summary>
-    internal static void WithdrawCustom(WorldState world, long gone)
+    internal static void WithdrawCustom(WorldState world, long gone) => WithdrawCustom(world, call => call.Needs(gone));
+
+    internal static void WithdrawCustom(WorldState world, Predicate<Invitation> off)
     {
-        if (world.LifeOffers is { Open.Count: > 0 } book && book.Open.Exists(o => o.Kind == Custom && InvitationOf(o).Needs(gone)))
-            world.LifeOfferBook().Open.RemoveAll(o => o.Kind == Custom && InvitationOf(o).Needs(gone));
+        if (world.LifeOffers is { Open.Count: > 0 } book && book.Open.Exists(o => o.Kind == Custom && off(InvitationOf(o))))
+            world.LifeOfferBook().Open.RemoveAll(o => o.Kind == Custom && off(InvitationOf(o)));
     }
 
     // ---------------------------------------------------------------- respostas
@@ -384,6 +403,11 @@ internal static class LifeOfferActs
                 if (world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is not { } owed) return "a dívida já acabou";
                 Debts.WriteOff(world, ctx, owed, 0, "cobranca", lenderWill: true, maxBack: offer.Amount); // devolve no máximo o combinado
                 return null;
+            case Hosted or Welcome:
+                var guest = world.FindHousehold(new HouseholdId(offer.Subject));
+                var host = (offer.Kind == Hosted ? from : npc)!;
+                return guest is not { LostHome: true, IsEmpty: false } ? offer.Kind == Hosted ? "vocês já têm teto" : "eles já acharam um teto"
+                    : TakingIn.Welcome(world, ctx, guest, host) ? null : offer.Kind == Hosted ? $"{host.Name} já não tem como receber vocês" : "a sua casa já não tem como receber ninguém";
             case Lodging:
                 return npc.Household is { } family && world.FindHousehold(family) is { Dwelling: null } lodger ? LodgingSystem.Lodge(world, lodger, offer.Subject, offer.Amount) : "vocês já têm teto";
             case Repair:
@@ -421,7 +445,8 @@ internal static class LifeOfferActs
     {
         NewTrade => "você não tem como trocar de ofício",
         Job or Site or Day => "você não tem como trabalhar",
-        House or Lodging or Bed => "você não tem como se mudar",
+        House or Lodging or Hosted or Bed => "você não tem como se mudar",
+        Welcome => "você não tem como receber ninguém",
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
         Custom => "você não tem como ir",

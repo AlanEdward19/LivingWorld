@@ -18,7 +18,8 @@ public static class SnapshotPlateau
     /// <summary>A vila padrão nasce com 100 pessoas e só estabiliza por volta do ano 50; antes disso toda seção "cresce".</summary>
     public const int FromYear = 50;
 
-    /// <summary>Regrava o baseline a partir do século: <c>LW_RECORD_SNAPSHOT_PLATEAU=1</c>.</summary>
+    /// <summary>Regrava o baseline a partir do século: <c>LW_RECORD_SNAPSHOT_PLATEAU=1</c>, ou só as seções pedidas (<c>=CityRules</c>, com vírgula), com a causa de
+    /// <c>LW_RECORD_WHY_SNAPSHOT_PLATEAU</c> ao lado do número.</summary>
     public const string RecordVariable = "LW_RECORD_SNAPSHOT_PLATEAU";
 
     /// <summary>Menor folga da inclinação: 0,1% do nível por ano (5% nos 50 anos da janela). Seção que varia mais entre as seeds
@@ -45,8 +46,10 @@ public static class SnapshotPlateau
     /// <summary>Nível por pessoa viva, inclinação e erro padrão dela entre as seeds, os dois em parcela do nível por ano.</summary>
     /// <param name="FixedBytes">Só na seção de tamanho fixo (mapa, clima, regras): os bytes dela inteira. Ela não acompanha a população, então
     /// por pessoa viva "crescia" quando a vila encolhia e "emagrecia" quando enchia: nível e inclinação são os do total.</param>
+    /// <param name="Why">Por que esta seção foi regravada sozinha.</param>
     public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FixedBytes = null)
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FixedBytes = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why = null)
     {
         /// <summary>A inclinação de agora também é média de sorteio: a folga conta o erro das duas medidas, como a faixa de vitalidade (#583), o de agora até
         /// <see cref="LargestErrorNow"/>.</summary>
@@ -146,7 +149,16 @@ public static class SnapshotPlateau
         ?? throw new InvalidOperationException("snapshot-plateau.json vazio");
 
     public static void Record(Baseline measured) =>
-        File.WriteAllText(BaselinePath(), JsonSerializer.Serialize(measured, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        File.WriteAllText(BaselinePath(), JsonSerializer.Serialize(measured, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
+
+    /// <summary>Regrava só as seções <paramref name="names"/>; as outras e as relações ficam como estavam.</summary>
+    public static Baseline With(Baseline recorded, Baseline measured, IEnumerable<string> names, string? why)
+    {
+        if (string.IsNullOrWhiteSpace(why)) throw new InvalidOperationException("seção regravada sem a causa: preencha LW_RECORD_WHY_SNAPSHOT_PLATEAU");
+        var sections = new SortedDictionary<string, Section>(recorded.Sections, StringComparer.Ordinal);
+        foreach (string name in names) sections[name] = measured.Sections[name] with { Why = why };
+        return recorded with { Sections = sections };
+    }
 
     private static string BaselinePath() =>
         Path.Combine(Path.GetDirectoryName(WakeEffectRatchet.BaselinePath())!, "snapshot-plateau.json");

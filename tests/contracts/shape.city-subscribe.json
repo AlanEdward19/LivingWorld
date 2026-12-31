@@ -172,6 +172,7 @@
     "livingState": {
       "animals": [
         {
+          "activity?": "null",
           "carriesDisease": "boolean",
           "energy": "number",
           "id": "number",
@@ -180,7 +181,9 @@
             "y": "number"
           },
           "predatorOf?": "string",
-          "species": "string"
+          "size?": "null",
+          "species": "string",
+          "young?": "null"
         }
       ],
       "bodyReach": "number",
@@ -188,11 +191,15 @@
         {
           "buildingId": "number",
           "buildingTypeId": "number",
+          "burntPm?": "number",
           "closed": "boolean",
+          "firewoodUnits?": "number",
           "function": "string",
+          "heated?": "boolean",
           "householdIds": [
             "number"
           ],
+          "lampUnits?": "number",
           "lit": "boolean",
           "locationTypeId?": "number",
           "locationTypeName?": "string",
@@ -292,6 +299,18 @@
               {
                 "x": "number",
                 "y": "number"
+              }
+            ],
+            "gates?": [
+              {
+                "cell": {
+                  "x": "number",
+                  "y": "number"
+                },
+                "to": {
+                  "x": "number",
+                  "y": "number"
+                }
               }
             ],
             "street?": {
@@ -516,6 +535,30 @@
           "count": "number",
           "regionId": "number",
           "species": "string"
+        }
+      ],
+      "fires?": [
+        {
+          "buildingId?": "number",
+          "burntPm": "number",
+          "cause": "string",
+          "crew": "number",
+          "heatPm": "number",
+          "height": "number",
+          "id": "number",
+          "kind": "string",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "seat?": {
+            "cell": {
+              "x": "number",
+              "y": "number"
+            },
+            "floor": "number"
+          },
+          "width": "number"
         }
       ],
       "indicators": [

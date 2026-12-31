@@ -62,7 +62,9 @@ public static partial class InnerNeeds
     /// <summary>Ela viveu algo que se lembra (um furto, uma perda): os estados são relidos no próximo despertar.</summary>
     internal static void Lived(Npc npc)
     {
-        if (npc.InnerNeeds is { } state) state.ReviewedDay = NeedLevels.Unreviewed;
+        if (npc.InnerNeeds is not { } state || state.ReviewedDay == NeedLevels.Unreviewed) return;
+        state.ReviewedDay = NeedLevels.Unreviewed;
+        npc.InnerNeedsSettled(); // o que se guarda dela mudou: sem o aviso, o save por diferença ficava com o dia velho
     }
 
     private static NeedLevels Begin(NeedTables tables, long nowMs)

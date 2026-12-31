@@ -68,6 +68,25 @@ public class PositionalSnapshotTests
         Assert.True(now.Length * 3 <= legacy.Length * 2, $"por coluna {now.Length} B, por linha {legacy.Length} B");
     }
 
+    /// <summary>#1338: a linha da lareira de cada casa e a da roupa de inverno de cada pessoa vão por coluna: o mesmo livro ocupa ao menos um quinto menos do que ocupava
+    /// linha a linha, e a lista larga demais segue como era.</summary>
+    [Fact]
+    public void The_hearth_rows_go_by_column_and_a_very_wide_list_does_not()
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(42, 200);
+        clock.Run(world, 24 * 5);
+        var hearth = WorldSnapshot.BuildPersistentTree(world)["Hearth"]!;
+        Assert.True(hearth["Houses"]!.AsArray().Count > 20 && hearth["Garments"]!.AsArray().Count > 50, "a vila não tem lareira nem roupa que chegue para medir");
+
+        int now = SnapshotWriteReference.Block(0, PositionalTreeCodec.Encode(hearth)).Length;
+        int before = SnapshotWriteReference.Block(0, SnapshotWriteReference.Encode(hearth, columns: false)).Length;
+        Assert.True(now * 5 < before * 4, $"por coluna {now} B, por linha {before} B");
+
+        var wide = new System.Text.Json.Nodes.JsonArray(Enumerable.Range(0, 2).Select(_ =>
+            (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonArray(Enumerable.Range(0, 65).Select(i => (System.Text.Json.Nodes.JsonNode)i).ToArray())).ToArray());
+        Assert.Equal(SnapshotWriteReference.Encode(wide, columns: false), PositionalTreeCodec.Encode(wide));
+    }
+
     /// <summary>#522: os casos de borda da coluna: inteiros nos extremos (a diferença dá a volta), sem sinal, inteiro ao lado de fracionário e de nulo, objeto dentro de objeto (iguais, com
     /// chave diferente, vazios), chave e texto com escape e tabela dentro de coluna. A árvore volta igual, a recodificação não muda um byte e são os bytes da referência.</summary>
     [Theory]
@@ -81,6 +100,15 @@ public class PositionalSnapshotTests
     [InlineData("""[{},{}]""")]
     [InlineData("""[{"a\"b":"c\"d"},{"a\"b":"é"}]""")]
     [InlineData("""{"t":[{"r":[{"k":5},{"k":6}],"e":[]},{"r":[{"k":7}],"e":[1,2]}],"u":[{"k":1}]}""")]
+    [InlineData("""[[0,9223372036854775807,-5],[3],[],[1,-9223372036854775808,7,8]]""")] // #1338: listas de inteiros de tamanhos diferentes
+    [InlineData("""[[1,2],[3,18446744073709551615]]""")]
+    [InlineData("""[[1,2],[3,0.5]]""")]
+    [InlineData("""[[1,2],[3,null]]""")]
+    [InlineData("""[[1,2],{"a":1}]""")]
+    [InlineData("""[[],[]]""")]
+    [InlineData("""[[1,2]]""")]
+    [InlineData("""[[[1,2],[3,4]],[[5],[6,7]]]""")]
+    [InlineData("""[{"r":[[1,2],[3]],"s":"x"},{"r":[[4],[5,6]],"s":"y"}]""")]
     public void Columns_round_trip_edge_cases(string json)
     {
         var tree = System.Text.Json.Nodes.JsonNode.Parse(json)!;
@@ -173,6 +201,7 @@ public class PositionalSnapshotTests
         world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
+        world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: incêndio desligado some do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
         var expected = WorldSnapshot.ReflectedProperties

@@ -492,15 +492,22 @@ public static partial class HighSpeed
     /// <summary>#1361: quanto do corpo a fome, o frio e o cansaço deixam (0 a 1).</summary>
     internal static double Vigor(WorldState world, Npc npc, CellCoord? leaves = null) => (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc);
 
-    /// <summary>#1361: quanto da corrida o frio deixa (0 a 1): fora de casa, pela sensação de agora e pelo quanto o corpo resiste ao frio. Medindo uma ida, é o
-    /// frio de onde ela sai (<paramref name="leaves"/>).</summary>
+    /// <summary>#1361: quanto da corrida o frio deixa (0 a 1), pelo frio que o corpo sente e pelo quanto resiste a ele: fora, a sensação de agora mais a roupa de inverno; dentro, a
+    /// casa sem lenha (#1338). Medindo uma ida, é o frio de onde ela sai (<paramref name="leaves"/>).</summary>
     private static double Warm(WorldState world, Npc npc, CellCoord? leaves = null)
     {
-        if (world.Players.Fast is not { StiffBelowC: { } from, StiffSpanC: > 0 and var span } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
-        var cell = leaves ?? PlayerGround.PoseOf(world, npc);
-        if (WeatherNow.RowAt(world, cell) is not { } row) return 1;
-        double lost = Math.Clamp((from - WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, cell, world.CurrentDate.TotalHours), row)) / span, 0, 1);
+        if (world.Players.Fast is not { StiffBelowC: { } from, StiffSpanC: > 0 and var span } fast || FeltC(world, npc, leaves) is not { } feels) return 1;
+        double lost = Math.Clamp((from - feels) / span, 0, 1);
         return lost <= 0 ? 1 : 1 - lost * (fast.ColdDamage is { } cold ? PowerCombat.Passes(world, npc, cold) : 1);
+    }
+
+    /// <summary>O frio no corpo de quem corre, em °C; nulo onde não há o que sentir (sem clima, ou dentro de casa aquecida).</summary>
+    private static double? FeltC(WorldState world, Npc npc, CellCoord? leaves)
+    {
+        if (leaves is null && PlayerGround.InsideBuilding(world, npc) is { } roof) return Hearth.HearthNow.IndoorC(world, npc, new(roof));
+        var cell = leaves ?? PlayerGround.PoseOf(world, npc);
+        return WeatherNow.RowAt(world, cell) is { } row
+            ? WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, cell, world.CurrentDate.TotalHours), row) + Hearth.HearthNow.GarmentC(world, npc.Id) : null;
     }
 
     /// <summary>#1361: quanto da corrida o cansaço deixa (0,05 a 1).</summary>

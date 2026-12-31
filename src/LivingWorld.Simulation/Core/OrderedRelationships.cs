@@ -56,7 +56,11 @@ internal sealed class OrderedRelationships : IReadOnlyDictionary<RelationshipKey
     public Relationship? Find(NpcId from, NpcId to) =>
         _owners.TryGetValue(from, out var owner) && owner.IndexOf(to) is >= 0 and var index ? owner.Values[index] : null;
 
-    public IReadOnlyList<NpcId> TargetsOf(NpcId from) => _owners.TryGetValue(from, out var owner) ? owner.Targets : [];
+    /// <summary>De quem <paramref name="from"/> gosta ou desgosta, por id crescente; só para ler. #167 (custo): a lista mesma, e não a interface dela: a conversa olha todos os
+    /// conhecidos e pagava uma chamada indireta por item.</summary>
+    public List<NpcId> TargetsOf(NpcId from) => _owners.TryGetValue(from, out var owner) ? owner.Targets : NoTargets;
+
+    private static readonly List<NpcId> NoTargets = [];
 
     public List<Relationship>? ValuesOf(NpcId from) => _owners.TryGetValue(from, out var owner) && owner.Values.Count > 0 ? owner.Values : null;
 

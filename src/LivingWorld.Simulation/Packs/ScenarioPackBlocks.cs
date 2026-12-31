@@ -64,6 +64,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
+        .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
         .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),
         .. Group(NamingBlocks.LoadNames, NamingBlocks.Names),
         .. Group(NamingBlocks.LoadNovelty, NamingBlocks.Novelty),
@@ -107,6 +108,7 @@ public static class ScenarioPackBlocks
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
         "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),
             Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
+        "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Marriage" => new PackShape(Keys: Map(("Marriage.Cultures", "Culture"))),

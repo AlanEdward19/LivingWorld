@@ -119,7 +119,7 @@ public static class LyingBodies
                 Carry(world, ctx, body, dead, taker);
                 return;
             }
-            if (steps < MostSteps && PassageWitnesses.StepToward(world, ctx, taker, at))
+            if (steps < MostSteps && (InsideOf(world, body) is not null && PassageWitnesses.StepIndoors(world, ctx, taker, at) || PassageWitnesses.StepToward(world, ctx, taker, at)))
             {
                 ctx.ScheduleEventAtMs(now + PassageWitnesses.StrideMs(world), LyingBodySystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Payload("go", body)}|{steps + 1}"));
                 return;

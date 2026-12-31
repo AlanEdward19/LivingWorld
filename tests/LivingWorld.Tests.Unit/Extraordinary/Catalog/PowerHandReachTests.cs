@@ -69,6 +69,18 @@ public class PowerHandReachTests
         Assert.False(PlayerInteractions.Interact(v.World, v.Context, v.Hero, "door", door.Id, door.Verbs[0]).IsSuccess);
     }
 
+    [Fact]
+    public void Neither_timber_nor_firewood_is_gathered_from_the_air()
+    {
+        var (v, _) = AtTheDoor();
+        var tree = v.World.Map.Cells.Select(c => c.Coord).Where(c => PlayerNature.TreeAt(v.World, c) is not null).OrderBy(c => c.Y).ThenBy(c => c.X).First();
+        Place(v.World, v.Hero, tree);
+        var woods = PlayerInteractions.Offers(v.World, v.Hero).Single(o => o.Kind == PlayerFirewood.Kind);
+        Rise(v, 0.5);
+        Assert.DoesNotContain(PlayerInteractions.Offers(v.World, v.Hero), o => o.Kind is "nature" or PlayerFirewood.Kind);
+        Assert.Contains("pouse antes", PlayerInteractions.Interact(v.World, v.Context, v.Hero, woods.Kind, woods.Id, PlayerFirewood.Verb).Error);
+    }
+
     /// <summary>Quem voa e quem está embaixo, um conduzido e o outro não, nos dois papéis.</summary>
     [Theory]
     [InlineData(true)]

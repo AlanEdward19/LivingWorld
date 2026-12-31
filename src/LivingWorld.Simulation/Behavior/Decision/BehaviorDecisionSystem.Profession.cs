@@ -125,7 +125,7 @@ public sealed partial class BehaviorDecisionSystem
         double weight = BiasMechanic.RulesOf(world).PeerWeight;
         double margin = currentValue * JobSwitchMargin;
         if (weight == 0 || bestValue * (1 + weight) <= margin || bestValue * (1 - weight / 2) > margin) return 1;
-        return BiasMechanic.PeerPull(world, npc, other => other.Employer is { } e && world.FindWorkplace(e)?.LocationType == best.LocationType);
+        return BiasMechanic.PeerPull(world, npc, best.LocationType, static (world, other, type) => other.Employer is { } e && world.FindWorkplace(e)?.LocationType == type);
     }
 
     private static void MoveToJob(

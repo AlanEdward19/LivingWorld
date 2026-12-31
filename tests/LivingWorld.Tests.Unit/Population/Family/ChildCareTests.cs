@@ -874,4 +874,36 @@ public class ChildCareTests
         Assert.Null(SmallChildScenarioBlock.Apply("""{"SmallChild": {"Enabled": false}}""", rules).Value!.SmallChild);
         Assert.Equal(6, SmallChildScenarioBlock.Apply("""{"SmallChild": {"UntilAgeYears": 6}}""", rules).Value!.SmallChild!.UntilAgeYears);
     }
+
+    /// <summary>#869: o cliente vê a criança no colo enquanto a caminhada dura: quem leva de braços ocupados, a primeira à frente e a segunda às
+    /// costas. Quem não leva nem é levado, e quem já chegou, não tem nada a mostrar.</summary>
+    [Fact]
+    public void On_the_way_the_client_sees_who_carries_and_who_rides_in_the_arms()
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default, weight: 7);
+        var twin = Person(world, Sex.Female, 1, home, home.Location, mother, 6);
+        Assert.Null(ChildCare.ViewOf(world, mother));
+        Assert.Null(ChildCare.ViewOf(world, child));
+
+        Leave(world, mother, far, stay: 9);
+        Assert.Null(ChildCare.ViewOf(world, mother)); // no colo, mas parada em casa: nada a caminho
+        long now = world.CurrentDate.TotalHours;
+        mother.SetCurrentAction(ActionType.Travel, now);
+
+        long first = mother.Arms!.Children[0], second = mother.Arms.Children[1];
+        Assert.Equal(("carry", (long?)first), (ChildCare.ViewOf(world, mother)!.Pose, ChildCare.ViewOf(world, mother)!.With));
+        Assert.Equal(("carried", (long?)mother.Id.Value), Shown(first));
+        Assert.Equal(("riding", (long?)mother.Id.Value), Shown(second));
+        Assert.Equal([child.Id.Value, twin.Id.Value], new[] { first, second }.Order());
+
+        Arrive(world, mother, far);
+        mother.SetCurrentAction(ActionType.Work, now);
+        Assert.All([mother, child, twin], who => Assert.Null(ChildCare.ViewOf(world, who)));
+
+        (string, long?) Shown(long id)
+        {
+            var view = ChildCare.ViewOf(world, world.FindNpc(new NpcId(id))!)!;
+            return (view.Pose, view.With);
+        }
+    }
 }

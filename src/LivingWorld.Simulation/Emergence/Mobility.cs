@@ -28,13 +28,15 @@ public static class Mobility
     /// o motivo no mesmo tick. As sobras somam, e a ida que passa da meia hora acumulada ocupa uma hora: o tempo de caminho do mundo é o
     /// real, sem ninguém parado uma ou duas horas "em viagem" por um trajeto de segundos. No passo fino a viagem é em ms.</summary>
     public static long HourlyTicks(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier) =>
-        origin == destination ? 0 : HourlyTicks(npc, TravelMs(world, npc, origin, destination, bodyMultiplier));
+        origin == destination ? 0 : HourlyTicks(world, npc, TravelMs(world, npc, origin, destination, bodyMultiplier));
 
-    /// <summary>#353: <see cref="HourlyTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> com o caminho já medido (<paramref name="walkMs"/>).</summary>
-    public static long HourlyTicks(Npc npc, long walkMs)
+    /// <summary>#353: <see cref="HourlyTicks(WorldState, Npc, CellCoord, CellCoord, double)"/> com o caminho já medido (<paramref name="walkMs"/>). Quem
+    /// corre do vendaval não paga agora a sobra das idas de antes: a corrida de dois minutos não vira uma hora na rua (ela fica para a próxima ida).</summary>
+    public static long HourlyTicks(WorldState world, Npc npc, long walkMs)
     {
         if (walkMs <= 0) return 0;
         long due = walkMs + npc.TravelCarryMs;
+        if (npc.TravelCarryMs > 0 && walkMs < WorldMillis.PerHour / 2 && due >= WorldMillis.PerHour / 2 && LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is not null) return 0;
         return due <= 0 ? 0 : (due + WorldMillis.PerHour / 2) / WorldMillis.PerHour;
     }
 
@@ -70,7 +72,13 @@ public static class Mobility
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
         double cost;
         int water;
-        if (world.StreetsOn)
+        if (step && Math.Abs(origin.X - destination.X) <= 1 && Math.Abs(origin.Y - destination.Y) <= 1 && LivingWorld.Simulation.Cities.Streets.StreetRoutes.FenceBetween(world, origin, destination))
+        {
+            // #674: o passo que pula a cerca custa o pulo, não a volta pelo portão (quem pode pular: Escape.Hops)
+            cost = LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, origin, destination) * (1 + LivingWorld.Simulation.Cities.Streets.Escape.HopCells(world));
+            water = 0;
+        }
+        else if (world.StreetsOn)
         {
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
             cost = route.Cost;

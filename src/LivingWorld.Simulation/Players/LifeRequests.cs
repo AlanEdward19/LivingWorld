@@ -3,6 +3,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
@@ -58,6 +59,7 @@ internal static class LifeRequests
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
         {
+            if (home is { IsHomeless: true } && ShelterSystem.PlaceFor(world, home) is not null) Add("shelter", "Levantar um abrigo para a família");
             if (home is null || home.IsHomeless || home.Dwelling is null)
                 foreach (var house in BuildWorks.VacantHouses(world, city).Where(b => !world.TenureOn || home is null || BuildWorks.DealFor(world, home, b, npc) is not null).Take(5))
                     Add($"occupy:{house.Id.Value}", $"Ocupar a casa vazia em {house.Position!.Value.X}, {house.Position.Value.Y}{Cost(world, home, house, npc)}");
@@ -156,6 +158,8 @@ internal static class LifeRequests
                 return LendTo(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture));
             case "occupy":
                 return Done(Occupy(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "Vocês se mudaram para a casa.");
+            case "shelter":
+                return Done(Ordered(world, ctx, npc, "não levanta o abrigo", () => ShelterSystem.Raise(world, ctx, world.FindHousehold(npc.Household!.Value)!)), "O abrigo está de pé: vocês dormem no chão, sem o vento e a chuva.");
             case "table" or "door":
                 long at = long.Parse(arg, CultureInfo.InvariantCulture);
                 return Done(OpenHouses.Buy(world, npc, at, goods: head == "door", long.MaxValue, ctx.CurrentTick), head == "door" ? "A comida vai para a sua despensa." : "Você foi atendido à mesa.");

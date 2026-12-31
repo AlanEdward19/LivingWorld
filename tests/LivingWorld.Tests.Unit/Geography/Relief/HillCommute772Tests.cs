@@ -19,14 +19,19 @@ public class HillCommute772Tests
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var geology = world.Map.Geology!;
         int walked = 0, uphill = 0;
-        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Employer is not null && n.Household is not null).ToList())
+        var crew = world.Npcs.Where(n => n.IsAlive && n.Employer is not null && n.Household is not null
+            && world.FindHousehold(n.Household.Value)!.Location != world.FindWorkplace(n.Employer.Value)!.Location).ToList();
+        foreach (var npc in crew) // a turma inteira em casa antes da primeira ida: quem já estivesse no canteiro tomaria a vaga da encosta
         {
-            var home = world.FindHousehold(npc.Household!.Value)!.Location;
-            var post = world.FindWorkplace(npc.Employer!.Value)!.Location;
-            if (home == post) continue;
             if (npc.Interior is not null) npc.ExitBuilding();
+            npc.SetTravelStand(null);
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
-            npc.MoveTo(home, world.CurrentDate.TotalHours);
+            npc.MoveTo(world.FindHousehold(npc.Household!.Value)!.Location, world.CurrentDate.TotalHours);
+        }
+
+        foreach (var npc in crew)
+        {
+            var home = npc.CurrentLocation;
             BehaviorDecisionSystem.GoToWorkNow(world, ctx, npc);
             if (npc.TravelLegTo is not { } end) continue;
             walked++;
@@ -34,10 +39,13 @@ public class HillCommute772Tests
             var route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, home, end);
             double climb = Math.Abs(geology.HeightM(end) - geology.HeightM(home));
             Assert.True(ms >= LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, home, end, LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc)));
-            if (climb > 3)
+            if (climb > 1)
             {
                 uphill++;
-                Assert.True(route.Cost > Math.Max(Math.Abs(end.X - home.X), Math.Abs(end.Y - home.Y)) * world.Map.Cost.Base, "a subida saiu de graça");
+                // entre as mesmas pontas, no sentido que sobe custa mais (contra a reta plana, a ida pela terra batida custa menos com ou sem morro)
+                var back = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, end, home);
+                var (up, down) = geology.HeightM(end) > geology.HeightM(home) ? (route, back) : (back, route);
+                Assert.True(up.Cost > down.Cost, $"a subida saiu de graça: {home} a {end}, sobe {up.Cost}, desce {down.Cost}");
             }
 
             var last = home;

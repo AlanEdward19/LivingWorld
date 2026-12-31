@@ -175,10 +175,25 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"owner_id": _int_or(raw.get("ownerId")), "households": _ids(raw.get("householdIds")),
 		"residents": _ids(raw.get("residentIds")), "workers": _ids(raw.get("workerIds")), "stock": stock,
 		"pantry": _i(raw, "pantryUnits", 0), "closed": _b(raw, "closed", false),
+		# #189: o fogo da casa ardeu hoje (fumaça na chaminé); mundo sem a regra não manda o campo e a chaminé fuma como sempre
+		"heated": raw.get("heated") == null or bool(raw.heated),
+		"firewood": _int_or(raw.get("firewoodUnits")), "lamp_fuel": _int_or(raw.get("lampUnits")),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
+		"burnt": _i(raw, "burntPm", 0) if raw.get("burntPm") != null else 0, # #210: milésimos que o fogo levou e ninguém consertou
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
 		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
 		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
+	}
+
+
+## #210: foco de incêndio: o que queima (building, crop, woods), o retângulo no mapa, a força e o já queimado (milésimos) e quem apaga.
+static func fire(raw: Dictionary) -> Dictionary:
+	return {
+		"id": int(raw.id), "kind": _s(raw, "kind", "building"),
+		"rect": Rect2i(cell_of(raw.get("location")), Vector2i(maxi(1, _i(raw, "width", 1)), maxi(1, _i(raw, "height", 1)))),
+		"heat": clampi(_i(raw, "heatPm", 0), 0, 1000), "burnt": clampi(_i(raw, "burntPm", 0), 0, 1000),
+		"cause": _s(raw, "cause", ""), "crew": _i(raw, "crew", 0), "building_id": _int_or(raw.get("buildingId")),
+		"seat": {"level": int(raw.seat.floor), "cell": cell_of(raw.seat.cell)} if raw.get("seat") is Dictionary else {}, # #869: onde começou
 	}
 
 
@@ -220,7 +235,9 @@ static func crop(raw: Dictionary) -> Dictionary:
 static func animal(raw: Dictionary) -> Dictionary:
 	return {"id": int(raw.id), "species": _s(raw, "species", ""), "cell": cell_of(raw.get("position")),
 		"energy": _i(raw, "energy", 0), "disease": _b(raw, "carriesDisease", false),
-		"predator_of": _s(raw, "predatorOf", "") if raw.get("predatorOf") != null else ""}
+		"predator_of": _s(raw, "predatorOf", "") if raw.get("predatorOf") != null else "",
+		"size": clampf(_f(raw, "size", 1.0), 0.0, 2.0) if raw.get("size") != null else 1.0, # #167: décimos do adulto; sem a regra, adulto
+		"young": _b(raw, "young", false), "activity": _s(raw, "activity", "") if raw.get("activity") != null else ""}
 
 
 static func fauna_key(raw: Dictionary) -> String:

@@ -7,6 +7,9 @@ internal static class DeepWater
     /// <summary>O custo, em horas, de um lugar aonde não se chega a pé: perde de qualquer outro e passa de todo limite de "é longe?".</summary>
     internal const double Unreachable = 1e6;
 
+    /// <summary>#674: quantas células de chão vale cada célula de quintal cercado.</summary>
+    private const double FencedCell = 40;
+
     private static readonly (int Dx, int Dy, double Len)[] Sides =
     [
         (1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1),
@@ -171,7 +174,8 @@ internal static class DeepWater
                 double cost = here + state.Base * len * (terrain[at] + terrain[n]) * 0.5 * (factor[at] + factor[n]) * 0.5
                     + Math.Max(0, alt[n] - alt[at]) * state.AltWeight;
                 if (wade[n]) cost += wading;
-                if (kind[n] != 0 && owner[n] != owner[at]) cost += kind[n] == 1 ? around : over;
+                if (kind[n] == StreetRoutes.Fenced) cost += FencedCell * state.Base; // #674: pelo quintal dos outros, só sem outro jeito
+                else if (kind[n] != 0 && owner[n] != owner[at]) cost += kind[n] == 1 ? around : over;
                 if (seen[n] == stamp && cost >= g[n]) continue;
                 seen[n] = stamp; g[n] = cost; prev[n] = at;
                 StreetRoutes.Push(state, ref size, cost + Floor(x, y), n);

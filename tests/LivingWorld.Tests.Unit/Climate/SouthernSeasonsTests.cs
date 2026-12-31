@@ -42,7 +42,7 @@ public sealed class SouthernSeasonsTests
             int month = world.CurrentDate.Month;
             long year = world.ClimateYearOf(world.CurrentDate.TotalHours);
             clock.Run(world, world.Calendar.HoursPerDay);
-            long nowSeeded = world.CropBatches.Sum(c => c.LastSeedSown), nowMade = world.ResourceProduced.GetValueOrDefault(food);
+            long nowSeeded = world.CropBatches.Sum(c => c.LastSeedSown), nowMade = world.ResourceProduced.GetValueOrDefault(food) - (world.Wildlife?.EatenUnits ?? 0); // #167: a carne na panela não é colheita
             if (nowSeeded > seeded) sown.Add(month);
             if (nowMade > made) { reaped.Add(month); harvests.Add(year); }
             (seeded, made) = (nowSeeded, nowMade);

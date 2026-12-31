@@ -16,6 +16,7 @@ using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Snapshot;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
@@ -31,10 +32,10 @@ public class LoadAtHomeTests
         new CargoRules { SetsLoadDown = setsDown ? null : false }.ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = new HaulRules() };
 
     /// <summary>Um adulto em casa, a casa longe da fonte, com três unidades do material de uma obra nas mãos.</summary>
-    private static (WorldState World, WorldClock Clock, Npc Npc, Household Home) Loaded(bool setsDown = true)
+    private static (WorldState World, WorldClock Clock, Npc Npc, Household Home) Loaded(bool setsDown = true, ulong seed = 18)
     {
         // #168: o jornal da obra atrai menos quem tem reserva em casa; com a moeda do começo repartida, esta gente tem poupança e não entra na turma
-        var (world, clock) = ScenarioRunner.Create(18, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules(setsDown),
+        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Rules(setsDown),
             economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null });
         var npc = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20 && n.Household is { } h
                 && world.FindHousehold(h) is { IsHomeless: false } home && WaterFetch.SourceFor(world, home.Location) is { } s && s.Cell != home.Location)
@@ -95,12 +96,14 @@ public class LoadAtHomeTests
     [Trait("Speed", "Slow")]
     public void House_of_someone_alone_with_a_load_has_water_and_without_the_rule_it_stays_dry()
     {
-        Assert.True(DryHours(setsDown: true) * 4 < DryHours(setsDown: false), $"com a regra {DryHours(true)}, sem {DryHours(false)}");
+        // seis vilas somadas: em algumas a carga é entregue em dois dias mesmo sem a regra, e uma só não diz nada
+        var arms = ParallelSeeds.Map(11, 16, seed => (With: DryHours(true, seed), Without: DryHours(false, seed)));
+        Assert.True(arms.Sum(a => a.With) * 4 < arms.Sum(a => a.Without), string.Join(" ", arms.Select(a => $"{a.With}/{a.Without}")));
     }
 
-    private static int DryHours(bool setsDown)
+    private static int DryHours(bool setsDown, ulong seed)
     {
-        var (world, clock, npc, home) = Loaded(setsDown);
+        var (world, clock, npc, home) = Loaded(setsDown, seed);
         foreach (var id in home.Members.Where(m => m != npc.Id).ToList())
         {
             home.RemoveMember(id);

@@ -18,6 +18,7 @@ Código: `src/LivingWorld.Simulation/Cities/Crafts/`.
 6. **Reforma**: cada mês a família dona compara o que a parte melhor vale em `PaybackYears` com horas e material. Quem vê vantagem encomenda
    com chance pequena (menor se avessa a risco). Casa de outro pede a licença do dono (`tenure.md`). A obra é a da reforma de #186: material, diarista, dia perdido, abandono.
 7. **Desgaste**: a parte rende menos com os anos (`LifeYears` por nível) e só é refeita abaixo de `RepairBelowPm`.
+8. **Fogo** (#210): a casa perdida leva a técnica com ela; a que se ergue no lugar é feita como casa nova, com o que a cidade sabe e quem paga pode.
 
 A parede melhor também deixa subir um andar, só na casa apertada. A **rua** segue a mesma lógica: a cidade que calça com cascalho pode chegar à
 pedra, e o trecho gasto é refeito com ela se as horas poupadas pagam.
@@ -26,6 +27,7 @@ pedra, e o trecho gasto é refeito com ela se as horas poupadas pagam.
 | O que a parte dá | Quem lê |
 |---|---|
 | Abrigo | risco de morte pelo frio e pelo calor do mês (`MortalitySystem`) |
+| Abrigo | a lenha que a casa pede e o frio dentro dela sem fogo (`HearthSystem.Leaks`, #189): a parte que a parede segura não entra |
 | Ar | sujeira da casa (`Quarter.HomeSqualor`): surtos, aversão ao bairro, escolha de onde morar |
 | Andar | vagas da casa (`DwellingCapacity`) |
 | Tudo | a escolha entre casas vazias (`BuildWorks.TakeVacant`) |

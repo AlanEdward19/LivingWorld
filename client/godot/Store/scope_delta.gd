@@ -22,6 +22,8 @@ static func apply_observable(store, delta: Dictionary) -> void:
 		store.burst.tell(store, &"building_states_changed", states)
 	if Parse.apply_bag(store.crops, _list(delta, "cropUpserts"), _list(delta, "cropRemoved"), Parse.crop):
 		store.burst.tell(store, &"crops_changed")
+	if Parse.apply_bag(store.fires, _list(delta, "fireUpserts"), _list(delta, "fireRemoved"), Parse.fire): # #210
+		store.burst.tell(store, &"fires_changed")
 	var fauna_touched := Parse.apply_bag(store.animals, _list(delta, "animalUpserts"), _list(delta, "animalRemoved"), Parse.animal)
 	for raw in _list(delta, "faunaGroupUpserts"):
 		var group := Parse.fauna_group(raw)

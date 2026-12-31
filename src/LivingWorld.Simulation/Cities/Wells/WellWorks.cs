@@ -162,7 +162,7 @@ internal static class WellWorks
                 Kind = kind,
                 X = work.X,
                 Y = work.Y,
-                Building = work.Building,
+                Building = work.Building >= 0 && world.FindBuilding(new BuildingId(work.Building)) is null ? -1 : work.Building, // a casa sumiu enquanto cavavam
                 DepthM = work.DepthM,
                 Hours = work.HoursTotal + dug,
                 Level = WellSources.TripUnits(world) * 2L, // a água começa a minar no fundo; o resto enche com os dias

@@ -150,7 +150,7 @@ internal static class HouseMarket
             foreach (var other in world.TitleBook.Homes)
             {
                 if (other == t || other.City != home.City.Value || other.LeaveBy != 0
-                    || world.FindBuilding(new BuildingId(other.Building)) is not { UnderWork: null, Position: not null } b) continue;
+                    || world.FindBuilding(new BuildingId(other.Building)) is not { UnderWork: null, Position: not null } b || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, other.Building)) continue;
                 int count = tenants.GetValueOrDefault(b.Id);
                 if (count == 0)
                 {
@@ -185,7 +185,7 @@ internal static class HouseMarket
     {
         foreach (var t in world.TitleBook.Homes)
             if (t.Owner == HomeTitle.Commune && t.City == home.City.Value && tenants.GetValueOrDefault(new BuildingId(t.Building)) == 0
-                && world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b) return b;
+                && world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, t.Building)) return b;
         return null;
     }
 
@@ -197,7 +197,7 @@ internal static class HouseMarket
         var tenants = HousePricing.Tenants(world);
         var vacant = new List<Building>();
         foreach (var t in world.TitleBook.Homes)
-            if (world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b && tenants.GetValueOrDefault(b.Id) == 0) vacant.Add(b);
+            if (world.FindBuilding(new BuildingId(t.Building)) is { UnderWork: null, Position: not null } b && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, t.Building)) vacant.Add(b);
         if (vacant.Count == 0) return;
         var members = new List<Npc>();
         foreach (var home in world.Households.OrderBy(h => h.Id.Value).ToList())

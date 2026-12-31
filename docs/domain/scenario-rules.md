@@ -24,6 +24,8 @@ que está dentro usa os nomes dos campos do motor. Sem o bloco, o mundo é o mes
 - **Campo errado é recusado** com o caminho (`Rules.Economy.Credit.Juro: campo desconhecido`), e a regra pronta passa pelo mesmo validador
   da regra escrita em código.
 - **Bloco próprio desligado** (`"Brain": { "Enabled": false }`) não se liga por aqui: é erro, para os dois não discordarem calados.
+- **O que cruza é conferido de novo**: a lenha, a fibra, a candeia, a carne e o lenheiro não podem usar o número de outra coisa do cenário, venha ele do
+  bloco próprio ou de `Rules` (`Hearth`, `Wildlife`). O celeiro mora em `Rules.Agriculture.Granary`.
 - Regra nova do mundo (propriedade de `WorldState` que termina em `Rules`) já nasce com leitor. `ScenarioRulesTests` reprova se faltar a prova
   de que o JSON e o código dão o mesmo mundo.
 
@@ -36,8 +38,8 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 
 | Regra | Bloco próprio | Sem bloco | default | test-civilization | test-living-village | test-scifi | sandbox-casal | vila-pequena | cidade-media | grande-metropole |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `Agriculture` | `CropYear` | ano de safra | = | = | = | = | desligado | = | = | = |
-| `AnimalSpecies` | — | lobo e presa | = | = | = | = | = | = | = | = |
+| `Agriculture` | `CropYear`, `Granary` | ano de safra | próprio | próprio | próprio | próprio | desligado | = | = | = |
+| `AnimalSpecies` | `Wildlife.Life` | lobo e presa | próprio | próprio | próprio | próprio | próprio | = | = | = |
 | `Appearance` | `Appearance` | sem herança de aparência | = | próprio | = | = | próprio | próprio | próprio | próprio |
 | `BiomeSeasonTemperature` | — | tabela da vila | = | = | = | = | = | = | = | = |
 | `Body` | — | corpo da vila | = | = | = | = | = | = | = | = |
@@ -54,6 +56,8 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `EmergentName` | `EmergentNames` | ninguém dá nome | = | = | = | = | = | = | = | = |
 | `EmergentTrade` | `EmergentTrades` | nenhum ofício nasce | = | = | = | = | = | = | = | = |
 | `Family` | `Naming`, `Marriage`, `Kin`, `SmallChild`, `Engagement`, `HouseholdCare`, `Family`, `Unions` | da vila | = | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
+| `Fire` | `Fire` | nada queima | = | = | = | = | próprio | próprio | próprio | próprio |
+| `Hearth` | `Hearth` | sem lenha, roupa de inverno nem candeia | desligado | desligado | desligado | desligado | desligado | próprio | próprio | próprio |
 | `History` | — | poda em 0,4 | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Invention` | `Invention` | ligada | próprio | = | = | = | = | = | = | = |
 | `LifeStage` | — | 14 e 64 anos | = | = | = | = | = | = | = | = |
@@ -71,9 +75,11 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Presence` | `Presence` | desligada | = | desligado | desligado | desligado | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
+| `Wildlife` | `Wildlife` | fauna sem porte, idade nem caça | desligado | desligado | desligado | desligado | desligado | = | = | = |
 
 O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima do
-planeta deles e a economia da vila, mas ninguém adoece neles.
+planeta deles e a economia da vila, mas ninguém adoece neles. A lenha, a caça e o celeiro que decide também não estão nos cenários de teste, que são
+o mundo sem elas; as três vilas do menu na tabela e a vila de código têm as três.
 
 ## Bens sem uso
 

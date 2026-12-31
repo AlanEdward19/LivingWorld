@@ -82,6 +82,12 @@ public enum NeedState : byte
 
     /// <summary>Cuida de um velho ou cobre a gestante da casa (#151).</summary>
     Caregiver,
+
+    /// <summary>O frio que sente dentro de casa (#189): os graus que faltam, já com a roupa, sobre <see cref="NeedCatalog.ColdDegreesFull"/>.</summary>
+    Cold,
+
+    /// <summary>Perdeu a casa e vive num abrigo levantado às pressas (#831).</summary>
+    Shelter,
 }
 
 /// <summary>#147: uma fonte da necessidade. As condições declaradas valem juntas: a ação, o lugar, o objeto da casa, a companhia ou o estado.
@@ -174,14 +180,19 @@ public sealed record NeedCatalog
     /// <summary>Pessoas de quem gosta com que <see cref="NeedState.Friends"/> = 1.</summary>
     public int FriendsFull { get; init; } = 3;
 
+    public const double DefaultColdDegrees = 10;
+
+    /// <summary>Graus de frio sentidos em casa com que <see cref="NeedState.Cold"/> = 1; nulo: <see cref="DefaultColdDegrees"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? ColdDegreesFull { get; init; }
+
     private NeedTables? _tables;
 
     public NeedCatalog() { }
 
     // a cópia (with) monta as próprias tabelas: as do original são das necessidades dele
     private NeedCatalog(NeedCatalog from) =>
-        (Needs, MinAgeYears, VenueLocationTypeIds, ReviewDays, MoodDays, PantryDaysFull, FriendsFull) =
-        (from.Needs, from.MinAgeYears, from.VenueLocationTypeIds, from.ReviewDays, from.MoodDays, from.PantryDaysFull, from.FriendsFull);
+        (Needs, MinAgeYears, VenueLocationTypeIds, ReviewDays, MoodDays, PantryDaysFull, FriendsFull, ColdDegreesFull) =
+        (from.Needs, from.MinAgeYears, from.VenueLocationTypeIds, from.ReviewDays, from.MoodDays, from.PantryDaysFull, from.FriendsFull, from.ColdDegreesFull);
 
     /// <summary>As tabelas prontas do catálogo (só leitura, montadas uma vez).</summary>
     [JsonIgnore]
@@ -200,7 +211,7 @@ public sealed record NeedCatalog
     // As tabelas são derivadas: dois catálogos iguais seguem iguais tenham ou não montado as suas.
     public bool Equals(NeedCatalog? other) =>
         other is not null && ReferenceEquals(Needs, other.Needs) && MinAgeYears == other.MinAgeYears && ReviewDays == other.ReviewDays
-        && MoodDays == other.MoodDays && PantryDaysFull == other.PantryDaysFull && FriendsFull == other.FriendsFull && ReferenceEquals(VenueLocationTypeIds, other.VenueLocationTypeIds);
+        && MoodDays == other.MoodDays && PantryDaysFull == other.PantryDaysFull && FriendsFull == other.FriendsFull && ColdDegreesFull == other.ColdDegreesFull && ReferenceEquals(VenueLocationTypeIds, other.VenueLocationTypeIds);
 
     public override int GetHashCode() => HashCode.Combine(Needs, MinAgeYears, VenueLocationTypeIds);
 }

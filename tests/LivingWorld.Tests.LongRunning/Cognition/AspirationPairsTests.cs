@@ -13,14 +13,18 @@ namespace LivingWorld.Tests.LongRunning.Cognition;
 public class AspirationPairsTests
 {
     private static readonly int Seeds = int.TryParse(Environment.GetEnvironmentVariable("LW_ASPIRATION_SEEDS"), out int seeds) && seeds >= 20 ? seeds : 20;
+    /// <summary>#1338: os dez anos se medem em 40 vilas. O ganho varia de uma vila para outra (desvio 0,15 para um ganho de 0,10): com 20, uma vontade que muda
+    /// a vida deixava de dar os 99% de certeza em quatro de dez corridas; com 40, em uma de vinte. A certeza cobrada é a mesma.</summary>
+    private static readonly int DecadeSeeds = Math.Max(40, Seeds);
     private static readonly int Wins = (Seeds * 9 + 9) / 10; // 18 de 20, 72 de 80
     private const string Town = "cidade-media";
     private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_ASPIRATION_FIRST_SEED"), out int first) && first > 0 ? first : 1;
 
-    private static (AspirationProbe Off, AspirationProbe On)[] Pairs(int years, Action<JsonObject>? on, Action<JsonObject>? both = null, Action<int, bool, AspirationProbe>? atThree = null)
+    private static (AspirationProbe Off, AspirationProbe On)[] Pairs(int years, Action<JsonObject>? on, Action<JsonObject>? both = null, Action<int, bool, AspirationProbe>? atThree = null, int? villages = null)
     {
-        var worlds = new (AspirationProbe Off, AspirationProbe On)[Seeds];
-        Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
+        int count = villages ?? Seeds;
+        var worlds = new (AspirationProbe Off, AspirationProbe On)[count];
+        Parallel.For(0, count * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
         {
             var probe = AspirationProbe.Load(Town, (ulong)(i / 2 + First), root =>
             {
@@ -70,15 +74,15 @@ public class AspirationPairsTests
     /// <summary>A mesma corrida de dez anos serve aos dois testes: o do mestre lê o terceiro ano dela, em vez de simular de novo as mesmas vilas.</summary>
     private static readonly Lazy<((AspirationProbe Off, AspirationProbe On)[] Decade, (Known Off, Known On)[] AtThree)> Whole = new(() =>
     {
-        var three = new (Known Off, Known On)[Seeds];
-        return (Pairs(10, null, atThree: (i, on, probe) => { if (on) three[i].On = Look(probe); else three[i].Off = Look(probe); }), three);
+        var three = new (Known Off, Known On)[DecadeSeeds];
+        return (Pairs(10, null, atThree: (i, on, probe) => { if (on) three[i].On = Look(probe); else three[i].Off = Look(probe); }, villages: DecadeSeeds), three);
     });
 
     /// <summary>As MESMAS pessoas nos dois braços: quem quis ser mestre nos três primeiros anos, contra o que elas sabem do mesmo ofício no mundo sem a meta.</summary>
     [Fact]
     public void Who_wants_to_be_a_master_knows_more_of_the_trade()
     {
-        Rises(Whole.Value.AtThree.Select(pair =>
+        Rises(Whole.Value.AtThree.Take(Seeds).Select(pair =>
         {
             double off = 0, on = 0;
             int people = 0;

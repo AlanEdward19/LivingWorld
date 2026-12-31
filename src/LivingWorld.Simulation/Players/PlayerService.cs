@@ -315,7 +315,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         return result;
     }
 
-    /// <summary>#241: interrompe a ação que ocupa o corpo (cortar lenha...): o que já saiu da árvore fica nas mãos e o
+    /// <summary>#241: interrompe a ação que ocupa o corpo (cortar madeira...): o que já saiu da árvore fica nas mãos e o
     /// corpo volta a andar. Sem ação em andamento, 409 e nada muda (nem entra no registro).</summary>
     public Result<BusyView> Interrupt(WorldState world, string playerId)
     {

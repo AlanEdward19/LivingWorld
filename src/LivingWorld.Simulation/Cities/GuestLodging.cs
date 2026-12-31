@@ -51,7 +51,7 @@ public static class GuestLodging
     public static Room? FindRoom(WorldState world, Npc npc, CellCoord home)
     {
         long homeDistance = Distance(npc.CurrentLocation, home);
-        if (npc.PaidNight is { } night && NightHolds(world, npc) && world.FindBuilding(new BuildingId(night.Building)) is { Position: { } bed } paid
+        if (npc.PaidNight is { } night && NightHolds(world, npc) && world.FindBuilding(new BuildingId(night.Building)) is { UnderWork: null, Position: { } bed } paid && !Fire.Fires.Uninhabitable(world, night.Building) // #1338: a cama que o fogo levou não espera ninguém
             && Distance(npc.CurrentLocation, bed) < homeDistance)
             return new Room(paid, null, 0, DwellingCapacity.InteriorCellOf(paid, bed), Paid: true);
         var recipes = world.CityCatalog.BuildingRecipes;
@@ -68,7 +68,7 @@ public static class GuestLodging
             if (distance > bestDistance || (distance == bestDistance && best is { } current && current.Building.Id.Value < building.Id.Value)) continue;
 
             var landlord = world.Workplaces.FirstOrDefault(w => w.Building == building.Id);
-            if (landlord is null || HasNoFreeUnit(world, building, npc)) continue;
+            if (landlord is null || building.UnderWork is not null || Fire.Fires.Uninhabitable(world, building.Id.Value) || HasNoFreeUnit(world, building, npc)) continue;
 
             long nightly = NightlyPrice(world, building, recipe);
             if (npc.Wallet.Amount < nightly) continue;

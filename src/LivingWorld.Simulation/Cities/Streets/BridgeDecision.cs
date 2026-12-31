@@ -131,7 +131,7 @@ internal static class BridgeDecision
                     if (!ground.InMap(x, y)) continue;
                     int n = y * state.W + x;
                     if (OnWater(state, ground, n)) { if (found.Add(n)) open.Enqueue(n); }
-                    else if (!state.Water[n] && state.Owner[n] == 0 && (bank < 0 || n < bank)) bank = n;
+                    else if (!state.Water[n] && state.Kind[n] == 0 && (bank < 0 || n < bank)) bank = n;
                 }
         return bank < 0 ? [.. found] : [bank, .. found];
     }

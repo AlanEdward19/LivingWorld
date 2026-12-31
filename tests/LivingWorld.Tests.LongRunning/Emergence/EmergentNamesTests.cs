@@ -45,21 +45,24 @@ public class EmergentNamesTests
 
     /// <summary>#1339: ninguém mais sorteia técnica; a cidade a aprende na primeira obra (cavar, calçar, erguer, passar o rio), e o mapa de região do teste de cima não tem rua.
     /// Numa vila do menu, inteira, cada uma que nasce ganha nome no povo que a fez na hora em que nasceu, e o mesmo mundo dá os mesmos nomes. Medido: poço no segundo ano e
-    /// calçamento no terceiro.</summary>
+    /// calçamento no terceiro, numa das duas vilas.</summary>
     [Fact]
     public void Every_technique_a_whole_village_learns_is_named_in_the_hour_it_is_born()
     {
-        string[] runs = new string[2];
+        string[] runs = new string[4]; // duas vilas, cada uma duas vezes: qual delas calça a rua em cinco anos é da vila (#1338)
+        int[] born = new int[runs.Length];
         Parallel.For(0, runs.Length, i =>
         {
-            var (world, clock) = MenuWorlds.Load("vila-pequena", 1);
+            var (world, clock) = MenuWorlds.Load("vila-pequena", (ulong)(i / 2 + 1));
             world.UseEmergentNames(new EmergentNameRules(), new NoveltyRules());
             clock.Run(world, 5 * world.Calendar.HoursPerYear);
-            Assert.True(world.Technologies.Count >= 2, $"nasceram {world.Technologies.Count}");
-            foreach (var born in world.Technologies.Where(t => t.VariationOfKey is null))
-                Assert.Equal(born.DiscoveredAtTick, world.Denominations!.Find(Denominating.OfTechnology(born.Category, born.Vector.Key), born.Culture.Id)?.Tick);
+            born[i] = world.Technologies.Count;
+            foreach (var technique in world.Technologies.Where(t => t.VariationOfKey is null))
+                Assert.Equal(technique.DiscoveredAtTick, world.Denominations!.Find(Denominating.OfTechnology(technique.Category, technique.Vector.Key), technique.Culture.Id)?.Tick);
             runs[i] = string.Join(' ', world.Denominations!.Items.Select(d => $"{d.Entity}@{d.Culture}={d.Token}")) + WorldSnapshot.CanonicalHash(world);
         });
+        Assert.True(born.All(n => n >= 1) && born.Max() >= 2, $"nasceram {string.Join(" ", born)}");
+        Assert.Equal(runs[2], runs[3]);
         Assert.Equal(runs[0], runs[1]);
     }
 }

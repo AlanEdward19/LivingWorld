@@ -17,7 +17,7 @@ internal static class HandReach
         or PlayerInteractions.CrossingKind or PlayerInteractions.RiftKind;
 
     /// <summary>O que pede os pés no chão: a porta e a escada são um passo; o móvel e a árvore, o corpo parado diante deles.</summary>
-    private static bool NeedsFeet(string kind) => kind is "door" or "stairs" or "object" or "nature";
+    private static bool NeedsFeet(string kind) => kind is "door" or "stairs" or "object" or "nature" or PlayerFirewood.Kind;
 
     /// <summary>A diferença de altura entre os dois corpos deixa um chegar às mãos do outro (a distância no chão é a regra de quem pergunta).</summary>
     public static bool Level(WorldState world, Npc a, Npc b) =>

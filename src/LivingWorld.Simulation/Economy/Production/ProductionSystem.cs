@@ -54,6 +54,9 @@ public sealed class ProductionSystem : ISimulationSystem
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
                 Produce(world, ctx, workplace, recipe, rules, skills, vacancyIndex);
 
+            if (LivingWorld.Simulation.Hearth.HearthWorkshop.HasByproductOrder(world, workplace)) // #189
+                LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentCountAt(workplace));
+
             // Spoilage é propriedade do estoque, não da recipe — roda em todo Workplace, mesmo
             // um sem produção declarada (mercado, guarda, etc).
             ApplySpoilage(workplace, rules, ctx);
@@ -108,8 +111,11 @@ public sealed class ProductionSystem : ISimulationSystem
             && !world.Map.CellAt(workplace.Location).Resources.Any(r => r.Id == requiredResource))
             return;
 
+        double intact = LivingWorld.Simulation.Fire.Fires.OutputFactor(world, workplace); // #210: o prédio queimado rende menos; em chamas ou em ruína, nada
+        if (intact <= 0) return;
+
         int effectiveWorkers = Math.Min(presentWorkers.Count, recipe.MaxWorkersPerCycle);
-        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers);
+        double toolFactor = ToolMechanic.OutputFactor(workplace, recipe, effectiveWorkers) * intact;
         ToolMechanic.Wear(world, ctx, workplace, recipe, effectiveWorkers);
 
         // Escala pra baixo pelo insumo mais escasso — nunca debita além do que o próprio
@@ -162,6 +168,11 @@ public sealed class ProductionSystem : ISimulationSystem
             {
                 produced = Math.Min(produced, Math.Max(0, ToolMechanic.OrderBook(world, workplace.City, resourceId) - workplace.Stock.GetValueOrDefault(resource)));
                 produced = Circulation.OreMechanic.Smelt(world, workplace, produced, forgeDay, effectiveWorkers, ctx.CurrentTick); // #168: o ferro vem do minério
+                if (produced <= 0) continue;
+            }
+            else if (LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId)) // #189: a lenha encomendada, até onde a mata dá
+            {
+                produced = LivingWorld.Simulation.Hearth.HearthWorkshop.Cut(world, workplace.City, produced);
                 if (produced <= 0) continue;
             }
             world.RecordResourceProduced(resource, produced); // conta o bruto, antes do clamp de capacidade

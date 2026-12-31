@@ -76,7 +76,8 @@ public sealed record ActionCount(ActionType? Action, int Count);
 
 /// <summary>Função legível e ocupação de um prédio (só o que muda; planta e andares ficam em <c>BuildingVisual</c>). AD-189:
 /// <see cref="Lit"/> = no escuro, há luz ligada no prédio (onde o catálogo modela a luz) ou gente acordada dentro; casa com todos dormindo
-/// ou vazia fica escura.</summary>
+/// ou vazia fica escura; na casa sem candeia nem fogo, também (#189). <see cref="Heated"/> = o fogo da casa ardeu hoje (a fumaça da chaminé);
+/// <see cref="FirewoodUnits"/> e <see cref="LampUnits"/> = lenha e luz no estoque dela. Nulos no prédio sem casa e no mundo sem a regra.</summary>
 public sealed record BuildingStateVisual(
     long BuildingId,
     int BuildingTypeId,
@@ -92,8 +93,15 @@ public sealed record BuildingStateVisual(
     IReadOnlyList<StockLine> Stock,
     long PantryUnits,
     bool Closed,
-    bool Lit = false)
+    bool Lit = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Heated = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? FirewoodUnits = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? LampUnits = null)
 {
+    /// <summary>#210: milésimos do prédio que o fogo levou e ninguém consertou ainda; ausente = inteiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? BurntPm { get; init; }
+
     /// <summary>#186: o que o prédio faz para quem é de fora, lido do que rende nele; ausente quando ele só tem a função de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public BuildingUseVisual? Use { get; init; }
@@ -101,6 +109,17 @@ public sealed record BuildingStateVisual(
     /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+}
+
+/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
+/// e quanto já se foi (milésimos, em degraus de <see cref="FireProjector.Step"/>), a causa do dado e quanta gente já está apagando.</summary>
+public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
+{
+    public long? BuildingId { get; init; }
+
+    /// <summary>#869: onde o foco começou dentro do prédio (andar e célula local da planta); ausente fora de prédio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Fire.FireSeat? Seat { get; init; }
 }
 
 /// <summary>#218: uma parte do prédio. <c>Look</c> é o que o cliente desenha (<c>wall</c>, <c>roof</c>, <c>window</c>, <c>hearth</c>,
@@ -139,8 +158,10 @@ public sealed record CropVisual(
     long Id, CellCoord Plot, int ResourceId, string Status, string Stage, double Fraction, bool Thirsty,
     double SownHectares, double ArableHectares, long Standing, string? ResourceName, long? FarmId, long? OwnerId, long ExpectedHarvest);
 
-/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador.</summary>
-public sealed record AnimalVisual(long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf);
+/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador. #167: com a vida selvagem
+/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee); nulos sem ela.</summary>
+public sealed record AnimalVisual(
+    long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf, double? Size = null, bool? Young = null, string? Activity = null);
 
 /// <summary>Fauna agregada no escopo Mundo: espécie por região, quantos e o centro do bando.</summary>
 public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, CellCoord Center);

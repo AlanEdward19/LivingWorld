@@ -12,6 +12,7 @@ const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, 
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
+const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo"} ## #167
 
 
 static func _person(label: String, id: int) -> Array:
@@ -35,6 +36,11 @@ static func building_state(store, registry, id: int) -> Dictionary:
 		(" (%s)" % state.location_type_name) if String(state.location_type_name) != "" else ""]]
 	if bool(state.closed):
 		lines.append("Fechado")
+	for fire in store.fires.values(): # #210
+		if int(fire.building_id) == id:
+			lines.append("Pegando fogo%s" % ((": %d apagando" % int(fire.crew)) if int(fire.crew) > 0 else ""))
+	if int(state.get("burnt", 0)) > 0:
+		lines.append("Queimado: %d%%, à espera de conserto" % maxi(1, roundi(int(state.burnt) / 10.0)))
 	var links: Array = []
 	var crafted: Array = state.get("fabric_names", [])
 	if not crafted.is_empty(): # #218: partes refeitas com técnica inventada, com o nível dela
@@ -67,6 +73,10 @@ static func building_state(store, registry, id: int) -> Dictionary:
 			String(line.name) if String(line.name) != "" else String(registry.resources.get(int(line.resource_id), "recurso %d" % int(line.resource_id)))])))
 	if int(state.pantry) > 0:
 		lines.append("Despensa da casa: %d unidades" % int(state.pantry))
+	if int(state.get("firewood", -1)) >= 0: # #189
+		lines.append("Lenha: %s · fogo %s" % [NumText.count(int(state.firewood), "feixe", "feixes") if int(state.firewood) > 0 else "nenhuma",
+			"aceso" if bool(state.get("heated", true)) else "apagado"])
+		lines.append("Sebo para a candeia: %s" % (NumText.count(int(state.lamp_fuel), "unidade", "unidades") if int(state.lamp_fuel) > 0 else "nenhum"))
 	return {"lines": lines, "links": links}
 
 
@@ -97,6 +107,9 @@ static func animal(store, id: int) -> Dictionary:
 	if animal == null:
 		return {"text": "Este animal saiu do escopo (ou morreu).", "links": []}
 	var lines: Array[String] = ["%s · energia %d" % [Registry.species_name(String(animal.species)), int(animal.energy)]]
+	var doing := String(ACTIVITY_NAMES.get(String(animal.get("activity", "")), ""))
+	if doing != "": # #167: porte e atividade do motor
+		lines.append("%s%s" % ["Filhote, " if bool(animal.get("young", false)) else "Adulto, ", doing])
 	if bool(animal.disease):
 		lines.append("Carrega doença")
 	if String(animal.predator_of) != "":

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Tests.LongRunning.Population;
 
@@ -12,7 +11,6 @@ namespace LivingWorld.Tests.LongRunning.Economy;
 public class CoinDistributionTests
 {
     private const int Needed = 18; // de 20 seeds
-    private static readonly string BaselinePath = Path.Combine(RepoRoot(), "tests", "baselines", "coin-distribution.json");
 
     private static readonly (string Name, Func<EconomyTally.Sample, double> Of)[] Fields =
     [
@@ -26,19 +24,13 @@ public class CoinDistributionTests
     [Fact]
     public void Coin_stays_within_the_recorded_band_of_every_decade()
     {
-        var bands = JsonSerializer.Deserialize<Dictionary<string, double[][]>>(File.ReadAllText(BaselinePath))!;
-        // uma amostra por década, na ordem: com a década repetida, o ano 30 era julgado pela faixa do ano 60 (#583)
-        Assert.All(DefaultVillageCentury.Runs, r => Assert.Equal(bands["gini"].Select((_, d) => d * 10), r.Coin.Select(s => s.Year)));
-        var outside = new List<string>();
+        // uma amostra por década, na ordem: com a década repetida, o ano 30 era julgado pela faixa do ano 60 (#583). O ano 0 é o declarado, igual em toda seed
+        var villages = new Dictionary<string, double[]>();
         foreach (var (name, of) in Fields)
-            for (int d = 1; d < bands[name].Length; d++) // o ano 0 é o declarado, igual em toda seed
-            {
-                var band = bands[name][d];
-                var values = DefaultVillageCentury.Runs.Select(r => of(r.Coin[d])).ToList();
-                values.Sort();
-                double low = values[values.Count / 4], high = values[values.Count - 1 - values.Count / 4];
-                if (low < band[0] || high > band[1]) outside.Add($"{name} ano {d * 10}: [{low:F3}; {high:F3}] fora de [{band[0]:F3}; {band[1]:F3}]");
-            }
+            for (int d = 1; d <= DefaultVillageCentury.CenturyYears / 10; d++) villages[$"{name}:{d}"] = [.. DefaultVillageCentury.Runs.Select(r => of(r.Coin[d]))];
+        var bands = VillageBands.Load("coin-distribution.json", villages);
+        Assert.All(DefaultVillageCentury.Runs, r => Assert.Equal(bands["gini"]!.AsArray().Select((_, d) => d * 10), r.Coin.Select(s => s.Year)));
+        var outside = VillageBands.Outside(bands, villages);
         Assert.True(outside.Count == 0, string.Join("\n", outside));
     }
 
@@ -52,12 +44,5 @@ public class CoinDistributionTests
             Assert.True(run.Alive[^1] > 0, $"seed {run.Seed} extinta");
         }
         Assert.True(DefaultVillageCentury.Runs.Count(r => r.HomeWaresUnits > 0) >= Needed);
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln"))) dir = dir.Parent;
-        return dir.FullName;
     }
 }

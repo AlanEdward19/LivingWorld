@@ -17,6 +17,7 @@ continua sendo calculado sobre o mundo, nunca sobre os bytes, então o golden n�
 
 Desde a #522 essa tabela é gravada coluna a coluna (tag nova `TagColumns`; coluna de inteiros como diferenças, coluna de objetos de mesmas
 chaves como as colunas deles): 42% menos bytes por NPC por ano a 1.000 NPCs. A tabela por linha (`TagTable`) segue legível, nunca mais escrita.
+Desde a #1338 a lista de listas de inteiros (o fogo de cada casa, a roupa de cada pessoa) também vai por coluna (`TagRows`); a forma antiga segue legível.
 
 A persistência grava uma base completa e até 12 diffs sobre ela (`BaseTick` aponta a base). O diff é campo a campo por
 entidade (`Npcs`, `Cities`...), por chave nos dicionários (`Relationships`) e por propriedade no resto, e guarda ids removidos

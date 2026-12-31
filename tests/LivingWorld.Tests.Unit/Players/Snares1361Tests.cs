@@ -228,7 +228,7 @@ public class Snares1361Tests
         a.Fast(Fine);
         HighSpeed.ArmSnares(a.World, ctx);
         Assert.Null(a.World.Snares); // ainda está a caminho
-        for (int i = 0; i < 1200 && a.World.Snares is null; i++) a.Clock.Tick(a.World, Fine);
+        for (int i = 0; i < 3000 && a.World.Snares is null; i++) a.Clock.Tick(a.World, Fine); // vai buscar a gordura em casa, a uns 50 passos, e volta
         var set = Assert.Single(a.World.Snares!.Snares);
         Assert.Equal((a.Other.Id.Value, a.Hero.Id.Value, false), (set.By, set.Against, set.Seen));
         Assert.True(Math.Abs(set.X - a.Other.CurrentLocation.X) <= 1 && Math.Abs(set.Y - a.Other.CurrentLocation.Y) <= 1); // foi até lá
@@ -333,7 +333,7 @@ public class Snares1361Tests
         var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(a.World, out _));
         string End(WorldState world)
         {
-            for (int i = 0; i < 1200 && world.Snares!.Snares.Count < 2; i++) a.Clock.Tick(world, Fine);
+            for (int i = 0; i < 3000 && world.Snares!.Snares.Count < 2; i++) a.Clock.Tick(world, Fine);
             Assert.Equal(2, world.Snares!.Snares.Count);
             Assert.Equal(4, Math.Max(Math.Abs(world.Snares.Snares[1].X - at.X), Math.Abs(world.Snares.Snares[1].Y - at.Y)));
             return WorldSnapshot.CanonicalHash(world) + WorldSnapshot.VolatileHash(world);

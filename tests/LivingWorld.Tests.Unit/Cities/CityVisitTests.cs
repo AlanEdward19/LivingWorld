@@ -98,7 +98,7 @@ public class CityVisitTests
     }
 
     /// <summary>Faz o casal conhecer <paramref name="count"/> moradores da vila (é por eles que o bairro é falado).</summary>
-    private static void Meet(Scene s, int count)
+    internal static void Meet(Scene s, int count)
     {
         var people = s.World.Npcs.Where(n => n.IsAlive && n.City == s.Town.Id).OrderBy(n => n.Id.Value).Take(count).ToList();
         Assert.Equal(count, people.Count);

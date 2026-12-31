@@ -210,9 +210,10 @@ public sealed class TenureTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_family_in_a_tight_house_moves_to_a_bigger_empty_one_and_keeps_the_old_deed(bool conducted)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void A_family_in_a_tight_house_moves_to_a_bigger_empty_one_and_keeps_the_old_deed(bool conducted, bool ruined)
     {
         var (world, _, _) = Village(people: 60);
         var sink = new Sink();
@@ -229,8 +230,13 @@ public sealed class TenureTests
         home.MoveIn(small.Id, home.Location); // mora no casebre, e a casa grande dela está vazia
         Deeds.Daily(world, Ctx(world, sink));
         if (conducted) Assert.True(owner.Incarnate("jogador").IsSuccess);
+        if (ruined)
+        {
+            world.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [] });
+            world.Fire!.SetDamage(big.Id.Value, 1000);
+        }
         for (int m = 0; m < 12; m++) HouseMarket.Swap(world, Ctx(world, sink), m);
-        if (conducted) // a casa de quem um jogador conduz não se muda sem ordem
+        if (conducted || ruined) // a casa de quem um jogador conduz não se muda sem ordem; #1338: nem ninguém se muda para o que o fogo deixou em ruína
         {
             Assert.Equal(small.Id, home.Dwelling);
             return;

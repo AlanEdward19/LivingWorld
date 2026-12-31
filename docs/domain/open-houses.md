@@ -37,7 +37,8 @@
 - Mais gente voltou do que foi atendida: a casa paga outra obra, de lugares ou, sem piso, de mais um andar (`Building.Reshaped`).
 - Quem atendia e morreu, saiu, foi preso, passou a depender de cuidado ou se aposentou passa a casa a outro adulto dela. O aposentado sem
   substituto segue; o preso e o dependente, não.
-- Fecha com `CloseMonths` sem ninguém (`sem-gente`), ou quando não resta na casa quem possa atender (`sem-dono`).
+- Fecha com `CloseMonths` sem ninguém (`sem-gente`), ou quando não resta na casa quem possa atender (`sem-dono`). Em chamas
+  não recebe ninguém; o fogo que a leva (#210) a fecha na hora (`fogo`), e quem alugava cama nela procura outra.
 
 ## Ofício em prédio que já existe
 

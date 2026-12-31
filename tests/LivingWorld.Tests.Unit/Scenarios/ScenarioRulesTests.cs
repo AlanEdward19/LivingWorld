@@ -95,6 +95,9 @@ public sealed class ScenarioRulesTests
         ["EmergentName"] = new EmergentNameRules { NoWordLossPm = 300 },
         ["Novelty"] = new NoveltyRules { MinDistancePm = 400 },
         ["Lineage"] = new LineageRules { IsolationYears = 30 },
+        ["Hearth"] = LivingWorld.Domain.Hearth.HearthRules.Default with { FuelPrice = 3, FibreResourceId = 17, Yard = new() { LocationTypeId = 13, ProfessionId = 13 } },
+        ["Wildlife"] = LivingWorld.Domain.Ecology.WildlifeRules.Default with { YoungCatchFactor = 2 },
+        ["Fire"] = new LivingWorld.Domain.Fire.FireRules { HelperHarm = 12 },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 
@@ -192,6 +195,13 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"EmergentName":{"NoWordLossPm":901}}""", "Rules.EmergentName.NoWordLossPm")]
     [InlineData("""{"Novelty":{"Measure":"Cor"}}""", "Rules.Novelty.Measure")]
     [InlineData("""{"Lineage":{"HotC":-5}}""", "Rules.Lineage.HotC")]
+    [InlineData("""{"Hearth":{"FuelResourceId":1,"Yard":{"LocationTypeId":13,"ProfessionId":13}}}""", "Hearth.FuelResourceId")]
+    [InlineData("""{"Hearth":{"Yard":{"LocationTypeId":13,"ProfessionId":2}}}""", "Hearth.Yard.ProfessionId")]
+    [InlineData("""{"Hearth":{"Yard":{"Lenha":1}}}""", "Rules.Hearth.Yard.Lenha")]
+    [InlineData("""{"Wildlife":{"Hunting":{"AccidentFatalShare":2}}}""", "Rules.Wildlife.Hunting.AccidentFatalShare")]
+    [InlineData("""{"Wildlife":{},"AnimalSpecies":[]}""", "Wildlife.Species[0].Species")]
+    [InlineData("""{"Fire":{"HelperHarm":101}}""", "Rules.Fire.HelperHarm")]
+    [InlineData("""{"Agriculture":{"Granary":{"StoreYears":-1}}}""", "Rules.Agriculture.Granary")]
     [InlineData("""{"Period":[{"Kind":"Merge","SourceProfessionIds":[1],"TargetProfessionIds":[2]}]}""", "Rules.Period")]
     [InlineData("""{"Period":[{"Kind":"Disappear","SourceProfessionIds":[99],"TargetProfessionIds":[]}]}""", "Rules.Period")]
     public void A_wrong_rule_fails_naming_the_field(string rules, string field)
@@ -217,13 +227,18 @@ public sealed class ScenarioRulesTests
     [InlineData("EmergentName", "EmergentNames")]
     [InlineData("Novelty", "Novelty")]
     [InlineData("Lineage", "Lineages")]
+    [InlineData("Hearth", "Hearth")]
+    [InlineData("Wildlife", "Wildlife")]
+    [InlineData("Fire", "Fire")]
     public void What_is_born_in_the_world_turns_off_in_either_block(string rule, string block)
     {
         object? Standing(string json) => typeof(WorldState).GetProperty(rule + ScenarioRules.BlockId)!.GetValue(Loaded(json));
-        Assert.NotNull(Standing(With(rule, new JsonObject())));
+        // o lenheiro da casa aquecida precisa de um lugar que este cenário ainda não use
+        JsonObject On() => rule == "Hearth" ? new JsonObject { ["Yard"] = new JsonObject { ["LocationTypeId"] = 13, ["ProfessionId"] = 13 } } : [];
+        Assert.NotNull(Standing(With(rule, On())));
         Assert.Null(Standing(With(rule, new JsonObject { ["Enabled"] = false })));
 
-        var root = JsonNode.Parse(With(rule, new JsonObject()))!.AsObject();
+        var root = JsonNode.Parse(With(rule, On()))!.AsObject();
         root[block] = new JsonObject { ["Enabled"] = false };
         Assert.Contains($"desligada pelo bloco {block}", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
     }

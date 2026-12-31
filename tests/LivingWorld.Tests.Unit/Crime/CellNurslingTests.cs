@@ -203,7 +203,7 @@ public class CellNurslingTests
         {
             clock.Run(world, 30 * Hpd);
             long at = world.CurrentDate.TotalHours;
-            baby = world.AliveNpcIndex.Alive.FirstOrDefault(n => Lactation.IsNursling(world, n, at) && Lactation.AgeDays(world, n, at) < 300
+            baby = world.AliveNpcIndex.Alive.FirstOrDefault(n => Lactation.IsNursling(world, n, at) && Lactation.AgeDays(world, n, at) is >= 28 and < 300 // o recém-nascido ainda pode morrer de debilidade (#189: o primeiro desta vila morre aos sete dias)
                 && Lactation.FindCaregiver(world, n, at) is { ControllerId: null } m && m.Id == n.MotherId && !world.IsHeld(m.Id));
         }
         var mother = world.FindNpc(baby!.MotherId!.Value)!;

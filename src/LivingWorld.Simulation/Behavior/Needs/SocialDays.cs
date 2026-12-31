@@ -62,17 +62,25 @@ internal static class SocialDays
         return false;
     }
 
+    /// <summary>Hoje a pessoa não tem turno pelo calendário (a folga da semana, salvo na ceifa, ou a festa do ano): o dia é da casa.</summary>
+    internal static bool FreeToday(WorldState world, Npc npc, long day) =>
+        world.ActionCatalog.Rhythm?.Calendar is { Days.Count: > 0 } rules && Closed(rules, world.Calendar, day, npc.Culture.Id, reaping: false)
+        && (Closed(rules, world.Calendar, day, npc.Culture.Id, reaping: true) || !Reaping(world, npc));
+
     /// <summary>A roça em que a pessoa trabalha está madura: a espiga em pé não espera a folga. Num verão de chuva são poucos os dias de ceifar, e a folga em cada
     /// semana deixava o grão cair no campo até a vila acabar de fome.</summary>
     public static bool Reaping(WorldState world, Npc npc)
     {
         if (world.ActionCatalog.Rhythm?.Calendar is null || npc.Employer is not { } employer || !world.AgricultureRules.Enabled) return false;
-        int month = world.SeasonDate().Month;
-        if (month < world.AgricultureRules.EarliestRipeningMonth || month > world.AgricultureRules.FailMonth || world.FindWorkplace(employer) is not { } place) return false;
+        if (!ReapMonth(world) || world.FindWorkplace(employer) is not { } place) return false;
         var crops = world.CropBatches;
         for (int i = 0; i < crops.Count; i++) if (crops[i].Status == CropStatus.Mature && crops[i].Plot == place.Location) return true;
         return false;
     }
+
+    /// <summary>O mês em que a roça pode estar madura e em pé.</summary>
+    internal static bool ReapMonth(WorldState world) =>
+        world.SeasonDate().Month is var month && month >= world.AgricultureRules.EarliestRipeningMonth && month <= world.AgricultureRules.FailMonth;
 
     /// <summary>A hora em que a rua chama no dia <paramref name="day"/> e a em que deixa de chamar; nulo num dia comum.</summary>
     public static (double From, double To)? Gathering(SocialCalendar? rules, WorldCalendar calendar, long day, int culture)

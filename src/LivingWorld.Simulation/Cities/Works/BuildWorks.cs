@@ -138,7 +138,7 @@ public static class BuildWorks
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
-        if (work.ByCity) return false; // #194: a cidade encomenda
+        if (work.ByCity || work is { Kind: BuildKind.House, Household: BuildWork.CityPays }) return false; // #194: a cidade encomenda; #1338: a casa da comuna que o fogo levou
         if (MovedAway(world, work)) return true;
         return world.FindHousehold(new HouseholdId(work.Household)) is not { } home
             || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair || world.FindNpc(new NpcId(work.Owner)) is { PlayerCharacterOf: not null } or { ControllerId: not null }); // #1065: o idoso que um jogador conduz também encomenda
@@ -186,11 +186,11 @@ public static class BuildWorks
                 host.Clear();
                 DwellingCapacity.TenantsByBuilding(world, tenants);
                 foreach (var h in world.Households)
-                    if (h.Dwelling is { } d && !h.IsEmpty && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+                    if (h.Dwelling is { } d && h is { IsEmpty: false, HostedSinceTick: null } && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
                 building = [];
                 foreach (var w in world.Ground!.Builds) if (w.Kind == BuildKind.House) building.Add(w.Household);
             }
-            if (building!.Contains(household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
+            if (building!.Contains(household.Id.Value) || LivingWorld.Simulation.Fire.FireHomes.IsAwaiting(world, household.Id.Value) || !NeedsHouse(world, household, tenants, host!)) continue;
             if (world.FindActiveCity(household.City) is not { } city) continue;
             var members = new List<Npc>();
             bool adult = false;
@@ -225,6 +225,7 @@ public static class BuildWorks
         if (!IsCouple(world, household) && Houses.OpenHouses.GuestOf(world, household) is not null) return false; // #186: tem a cama que alugou
         if (host.GetValueOrDefault(dwelling, household.Id.Value) == household.Id.Value) return false;
         if (LivingWorld.Simulation.Population.Family.MarriageMeans.OwnsItsHouse(world, household)) return false; // #171: a casa é deles, mesmo que os pais, mais antigos nela, fiquem
+        if (household.HostedSinceTick is not null) return true; // #831: acolhida porque perdeu a casa: quer a dela de volta (e nunca é a dona de onde está)
         int count = tenants.GetValueOrDefault(dwelling);
         if (count > DwellingCapacity.Of(world, house)) return true;
         // o casal que foi morar de favor com a família de onde saiu (não quem já morava no seu andar de uma casa de vários)
@@ -268,7 +269,8 @@ public static class BuildWorks
 
     private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
         b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
-        && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
+        && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)
+        && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
 
     /// <summary>#1065, #171: quem um jogador conduz leva a família para a casa vazia, no mesmo trato de qualquer morador (é da família, abrigo da
     /// comuna, compra ou aluguel). O motivo, se ela já não está livre, não cabe na bolsa ou custa mais que <paramref name="most"/>, o combinado.</summary>
@@ -460,7 +462,7 @@ public static class BuildWorks
         var tenants = DwellingCapacity.TenantsByBuilding(world);
         var host = new Dictionary<BuildingId, long>();
         foreach (var h in world.Households)
-            if (h.Dwelling is { } d && !h.IsEmpty && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
+            if (h.Dwelling is { } d && h is { IsEmpty: false, HostedSinceTick: null } && Houses.OpenHouses.GuestOf(world, h) is null && (!host.TryGetValue(d, out long first) || h.Id.Value < first)) host[d] = h.Id.Value;
         if (!NeedsHouse(world, household, tenants, host)) return "nao-precisa";
         if (world.FindActiveCity(household.City) is not { } city) return "sem-cidade";
         var members = household.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();
@@ -571,14 +573,39 @@ public static class BuildWorks
     internal static BuildWork Open(WorldState world, TickContext ctx, City city, BuildKind kind, int typeId, CellCoord position, int orientation,
         int croft, long household, long owner, long hours, long spent, string payload, BuildingShape? shape = null)
     {
-        var ground = world.Ground!;
-        long id = ground.NextWorkId++;
-        long now = ctx.CurrentTick;
-        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, now, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
+        long id = world.Ground!.NextWorkId++;
+        var canteiro = new Building(world.NextBuildingIdAndAdvance(), city.Id, typeId, ctx.CurrentTick, position, orientation, croftCells: croft, shape: shape) { UnderWork = id };
         world.AddBuilding(canteiro);
-        var work = Register(world, ctx, new BuildWork
+        return OpenOn(world, ctx, city, kind, canteiro, position, croft, household, owner, hours, spent, payload);
+    }
+
+    /// <summary>#210: a casa que o fogo levou volta a ser canteiro no mesmo lote (a mesma planta e o mesmo dono): as horas são as da casa na
+    /// parte que queimou mais o dano que ela já tinha (vento, golpe), e o material, o mutirão e o fim são os de toda obra.</summary>
+    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, (long Household, long Owner) payer, int burntPm, long cause)
+    {
+        foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, "fogo"); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
+        long lostPm = Math.Min(1000, burntPm + ruin.DamagePm);
+        ruin.Mend(ruin.DamagePm);
+        ruin.UnderWork = world.Ground!.NextWorkId++;
+        Building.TouchLayoutVersion();
+        // #218: refeita, a casa leva o que a cidade já sabe fazer e quem paga pode; a comuna ergue a casa de sempre
+        var craft = world.FindHousehold(new HouseholdId(payer.Household)) is { } pays
+            ? Crafts.BuildingCraftWorks.ForNewHouse(world, city, ruin.Position!.Value, pays.Members.Count, PavingDecision.MeansOf(world, payer.Household)) : ([], 0, 0);
+        long hours = Math.Max(1, world.StreetRules.HouseHours * lostPm / 1000) + craft.Hours;
+        var work = OpenOn(world, ctx, city, BuildKind.House, ruin, ruin.Position!.Value, ruin.CroftCells ?? 0, payer.Household, payer.Owner, hours, 0,
+            $"{payer.Household}|{hours}|0|0", cause);
+        if (craft.Parts.Count > 0) work.Fabric = craft.Parts;
+        if (craft.Parts.Count > 0 && work.MaterialNeeded > 0) work.MaterialNeeded += craft.Units;
+        return work;
+    }
+
+    private static BuildWork OpenOn(WorldState world, TickContext ctx, City city, BuildKind kind, Building canteiro, CellCoord position, int croft,
+        long household, long owner, long hours, long spent, string payload, long? cause = null)
+    {
+        long now = ctx.CurrentTick;
+        return Register(world, ctx, new BuildWork
         {
-            Id = id,
+            Id = canteiro.UnderWork!.Value,
             City = city.Id.Value,
             Kind = kind,
             Building = canteiro.Id.Value,
@@ -592,15 +619,14 @@ public static class BuildWorks
             Spent = spent,
             StartTick = now,
             LastProgressTick = now,
-        }, payload);
-        return work;
+        }, payload, cause);
     }
 
     /// <summary>Põe a obra na lista com o material dela, o evento de início e quem ajuda.</summary>
-    internal static BuildWork Register(WorldState world, TickContext ctx, BuildWork work, string payload)
+    internal static BuildWork Register(WorldState world, TickContext ctx, BuildWork work, string payload, long? cause = null)
     {
         WorkMaterial.Plan(world, work); // AD-194
-        Begin(world, ctx, work, payload);
+        Begin(world, ctx, work, payload, cause);
         return work;
     }
 
@@ -631,10 +657,10 @@ public static class BuildWorks
         return work;
     }
 
-    private static void Begin(WorldState world, TickContext ctx, BuildWork work, string payload)
+    private static void Begin(WorldState world, TickContext ctx, BuildWork work, string payload, long? cause = null)
     {
         world.Ground!.Builds.Add(work);
-        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload);
+        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload, cause: cause);
         if (world.StreetRules.HelpersBuild) RefreshHelpers(world, work);
         SiteWork.Touch(world);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -839,7 +865,8 @@ public static class BuildWorks
         if (work.Fit is null) Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {
-            if (world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
+            bool returned = LivingWorld.Simulation.Fire.FireHomes.Rehouse(world, ctx, building); // #210: a casa que o fogo levou devolve quem morava nela
+            if (!returned && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home)
             {
                 world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
                 Founding.FounderHouse.MovedIn(world, home, building.Id); // #195

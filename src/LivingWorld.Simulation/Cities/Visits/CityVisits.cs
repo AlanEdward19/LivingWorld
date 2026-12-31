@@ -47,6 +47,7 @@ public static class CityVisits
         var rules = world.StreetRules.CityVisits!;
         long day = now / world.Calendar.HoursPerDay;
         if ((npc.Id.Value + day) % Math.Max(1, rules.ThinkEveryDays) != 0) return false; // o caso comum: uma conta
+        if (LivingWorld.Simulation.Hearth.HearthNow.Afield(world, npc) || LivingWorld.Simulation.Hearth.HearthNow.TooColdToGoOut(world, npc)) return false; // #1338: na mata, ou frio demais para a roupa: a viagem fica para outro dia
         if (Of(world, npc.Id.Value) is not null || VisitChoice.Decide(world, npc, now) is not { Goes: true } choice) return false;
         var ledger = world.Ground!.Visits ??= new VisitLedger();
         Prune(world, ledger, now);

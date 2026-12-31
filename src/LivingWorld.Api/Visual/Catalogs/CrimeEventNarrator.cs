@@ -27,14 +27,14 @@ public static class CrimeEventNarrator
             WorldEventKind.Assault =>
                 $"{Who(0)} agrediu {Who(1)} ({Motive(At(2), G)}): {(At(4) == "morto" ? "morreu" : $"{G(1, "ferido", "ferida")}, perdeu {At(3)} de saúde")}; {Seen(At(5))}",
             WorldEventKind.CrimeReported =>
-                $"{Who(0)} denunciou {Who(1)} por {At(3)}{(At(6) == "tardia" ? ", depois de calar" : "")}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
+                $"{Who(0)} denunciou {Who(1)} por {Crime(At(3))}{(At(6) == "tardia" ? ", depois de calar" : "")}{(At(4) == "0" ? $" (acusação falsa: não foi {G(1, "ele", "ela")})" : "")}",
             WorldEventKind.Verdict => Verdict(At, Who, G),
             WorldEventKind.Banished => (At(3) switch
             {
-                "fuga" => $"{Who(0)} fugiu da vila antes do julgamento por {At(2)}",
-                "abjurou" => $"{Who(0)} deixou o asilo e jurou não voltar à vila, acusação de {At(2)}", // #165
+                "fuga" => $"{Who(0)} fugiu da vila antes do julgamento por {Crime(At(2))}",
+                "abjurou" => $"{Who(0)} deixou o asilo e jurou não voltar à vila, acusação de {Crime(At(2))}", // #165
                 "reincidente" => $"{Who(0)} tinha voltado às escondidas e foi {G(0, "banido", "banida")} de novo",
-                _ => $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {At(2)}",
+                _ => $"{Who(0)} foi {G(0, "banido", "banida")} da vila por {Crime(At(2))}",
             })
                 + (At(4) is "" or "0" ? "" : $"; {At(4)} moedas confiscadas para o caixa da cidade"),
             // #165: a corte como gente
@@ -49,6 +49,7 @@ public static class CrimeEventNarrator
             WorldEventKind.OutlawReturned => $"{Who(0)}, {G(0, "banido", "banida")} há {At(3)} dias, voltou às escondidas para a casa dos seus",
             WorldEventKind.AsylumTaken => $"{Who(0)}, {G(0, "acusado", "acusada")} de {At(2)}, buscou asilo",
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
+            WorldEventKind.Homicide when At(1) == "fogo" => $"{Who(0)} morreu num incêndio posto por alguém",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",
             WorldEventKind.TheftDiscovered => $"{Who(1)} soube que {Who(0)} {G(1, "o", "a")} furtou",
@@ -63,6 +64,8 @@ public static class CrimeEventNarrator
             _ => null,
         };
     }
+
+    private static string Crime(string kind) => kind == "caca_proibida" ? "caçar no que é do senhor" : kind; // #167
 
     private static string Theft(Func<int, string> at, Func<int, string> who, Gender g)
     {
@@ -85,7 +88,7 @@ public static class CrimeEventNarrator
     {
         string truth = at(7) == "1" ? "" : " — inocente de verdade";
         if (at(4) != "culpado")
-            return $"{who(0)} foi {g(0, "julgado", "julgada")} por {at(3)} e {g(0, "inocentado", "inocentada")}{(at(7) == "1" ? $" — mas tinha sido {g(0, "ele", "ela")}" : "")}";
+            return $"{who(0)} foi {g(0, "julgado", "julgada")} por {Crime(at(3))} e {g(0, "inocentado", "inocentada")}{(at(7) == "1" ? $" — mas tinha sido {g(0, "ele", "ela")}" : "")}";
         string sentence = at(5) switch
         {
             "multa" => $"multa e restituição de {at(6)} moedas",
@@ -102,7 +105,7 @@ public static class CrimeEventNarrator
         };
         string relief = at(10) is "" or "0" ? "" : $"; a cidade mandou {at(10)} de comida para a casa";
         string judge = at(8) is "" or "-1" ? "" : $" ({(at(9) == "apelacao" ? "mantido na apelação; " : "")}julgou {who(8)})";
-        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {at(3)}: {sentence}{relief}{judge}{truth}";
+        return $"{who(0)} foi {g(0, "condenado", "condenada")} por {Crime(at(3))}: {sentence}{relief}{judge}{truth}";
     }
 
     private static string Penalty(string name) => name switch
@@ -127,6 +130,7 @@ public static class CrimeEventNarrator
         "fuga" => $"{who(0)} fugiu do cativeiro de {who(1)} depois de {at(3)} dias",
         "achada" => $"{who(0)} foi {g(0, "achado", "achada")} pela família no cativeiro de {who(1)} depois de {at(3)} dias",
         "morte" => $"{who(0)} morreu no cativeiro de {who(1)}",
+        "incendio" => $"{who(0)} saiu do cativeiro quando a casa de {who(1)} pegou fogo, depois de {at(3)} dias",
         "autor_saiu" => $"{who(0)} saiu do cativeiro: {who(1)} não está mais na vila",
         _ => $"{who(1)} soltou {who(0)} depois de {at(3)} dias",
     };

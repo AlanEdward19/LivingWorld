@@ -116,6 +116,7 @@ public class HouseholdProvisioningTests
     public void One_person_shops_for_the_household(bool legacy, bool alsoGoes)
     {
         var (world, _, buyer, _, others) = Build(legacy, wallet: 500, extraMembers: 1);
+        others[0].CreditWallet(new Money(5)); // quem vai à banca sem moeda não compra pela casa
         others[0].SetCurrentAction(ActionType.Buy, world.CurrentDate.TotalHours);
 
         Assert.Equal(alsoGoes, BehaviorDecisionSystem.NeedsRestocking(world, buyer, MarketIndex.BuildForTick(world)));
@@ -133,6 +134,7 @@ public class HouseholdProvisioningTests
         Assert.Equal(1, atWork.PurchaseTally.SkippedDuringWork);
 
         var (covered, _, buyer, _, others) = Build(false, wallet: 500, extraMembers: 1);
+        others[0].CreditWallet(new Money(5)); // quem vai à banca sem moeda não compra pela casa
         others[0].SetCurrentAction(ActionType.Buy, covered.CurrentDate.TotalHours);
         Assert.Contains("restock=False", BehaviorDecisionSystem.ExplainDecision(covered, buyer));
         Assert.Equal(0, covered.PurchaseTally.SkippedHouseholdCovered);

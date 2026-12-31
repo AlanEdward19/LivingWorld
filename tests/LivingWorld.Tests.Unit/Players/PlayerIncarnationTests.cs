@@ -26,7 +26,8 @@ public class PlayerIncarnationTests
     private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed, bool deciding = true)
     {
         var rules = ScenarioRunner.DefaultEconomyRules;
-        var (world, _) = ScenarioRunner.Create(seed, economyRules: deciding ? rules : rules with { Circulation = null, Tenure = null });
+        var (world, _) = ScenarioRunner.Create(seed, economyRules: deciding ? rules : rules with { Circulation = null, Tenure = null },
+            hearthRules: deciding ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, wildlifeRules: deciding ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled);
         var sink = new BufferingWorldEventSink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
         clock.Run(world, 96); // contratações acontecem nos primeiros dias
@@ -89,7 +90,7 @@ public class PlayerIncarnationTests
     [Fact]
     public void A_controlled_npc_ages_and_needs_exactly_like_an_equal_one_for_a_year()
     {
-        // sem as peças da #168 (compra de ferro, obra do celeiro) nem o mercado de casas e terra (#171): elas decidem pela pessoa livre, mas não por quem um
+        // sem as peças da #168 (compra de ferro, obra do celeiro), o mercado de casas e terra (#171), a compra de roupa e lenha para o inverno (#189) nem a caça (#167): elas decidem pela pessoa livre, mas não por quem um
         // jogador conduz, e aqui se compara o corpo, não as escolhas
         var (a, clockA, _, _) = Village(3, deciding: false);
         var (b, clockB, _, ctxB) = Village(3, deciding: false);

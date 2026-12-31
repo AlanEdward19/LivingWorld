@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
 
-/// <summary>#243: dono da capacidade BODY_TASK. A ação longa do corpo conduzido (cortar lenha...) rende item unidade a unidade (e, #255, o uso de objeto da casa: caminhar até a peça e a ação em fatias): cada unidade
+/// <summary>#243: dono da capacidade BODY_TASK. A ação longa do corpo conduzido (cortar madeira...) rende item unidade a unidade (e, #255, o uso de objeto da casa: caminhar até a peça e a ação em fatias): cada unidade
 /// é um evento agendado no instante em que sai (<see cref="PlayerTasks.Settle"/>), também dentro da hora e nos ticks de uma hora do salto de
 /// tempo. Nada por tick: sem ação em andamento, nada roda.</summary>
 [LivingCapability("BODY_TASK", Events = [], Consumers = ["economy.stock", "nature.trees"])]

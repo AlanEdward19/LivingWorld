@@ -84,6 +84,63 @@ public sealed class EngineTruthProjectionTests
         Assert.False(Lit());
     }
 
+    /// <summary>#189: o cliente recebe o fogo, a lenha e o sebo da casa; a janela só acende com o que queimar, e a despensa não conta lenha.</summary>
+    [Fact]
+    public void A_house_shows_its_fire_and_its_fuel_and_stays_dark_without_any()
+    {
+        var (world, clock, scope) = Running(7, 20, 19);
+        var rules = world.HearthRules!;
+        ResourceType fuel = new(rules.FuelResourceId), lamp = new(rules.LampResourceId);
+        var household = world.Households.Where(h => h.Dwelling is not null && h.Members.Count > 0).OrderBy(h => h.Id.Value).First();
+        void Stock(ResourceType resource, long units)
+        {
+            household.Withdraw(resource, household.Stock.GetValueOrDefault(resource));
+            household.Deposit(resource, units);
+        }
+        BuildingStateVisual AtNight()
+        {
+            clock.Run(world, 24 + (22 - world.CurrentDate.TotalHours % 24 + 24) % 24); // passa por uma virada do dia: o fogo é do dia
+            long tick = world.CurrentDate.TotalHours;
+            foreach (var npc in household.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive))
+            {
+                npc.MoveTo(household.Location, tick);
+                npc.SetCurrentAction(ActionType.Idle, tick);
+            }
+            return LivingScopeProjector.Build(world, scope).BuildingStates.Single(b => b.BuildingId == household.Dwelling!.Value.Value);
+        }
+
+        Stock(fuel, 400);
+        Stock(lamp, 50);
+        var warm = AtNight();
+        Assert.True(warm.Heated);
+        Assert.True(warm.Lit);
+        Assert.Equal(household.Stock[fuel], warm.FirewoodUnits);
+        Assert.Equal(household.Stock[lamp], warm.LampUnits);
+        Assert.Equal(household.Stock.Where(s => s.Key != fuel && s.Key != lamp && s.Key.Id != rules.FibreResourceId).Sum(s => s.Value), warm.PantryUnits);
+
+        // sem mata nem estoque na cidade: não há o que comprar, cortar ou catar
+        world.UseHearth(rules with { Lamp = rules.Lamp with { UnitsPerWorkerDay = 0 } }, world.Hearth);
+        foreach (var woods in world.Hearth!.Cities) (woods.Hectares, woods.StandingMilli) = (0, 0);
+        foreach (var shop in world.Workplaces)
+            foreach (var resource in new[] { fuel, lamp }) shop.Withdraw(resource, shop.Stock.GetValueOrDefault(resource));
+        Stock(fuel, 0);
+        Stock(lamp, 0);
+        var house = world.Hearth.House(household.Id.Value)!; // nem o resto do feixe e da candeia já começados
+        (house.EmberMilli, house.LampMilli) = (0, 0);
+        var cold = AtNight();
+        Assert.False(cold.Heated);
+        Assert.False(cold.Lit);
+        Assert.Equal(0, cold.FirewoodUnits);
+    }
+
+    [Fact]
+    public void Without_the_rule_a_house_carries_no_fire_nor_fuel_fields()
+    {
+        var (world, _) = ScenarioRunner.Create(7, initialPopulation: 20, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled);
+        var scope = new VisualScope(VisualScopeKind.City, world.ActiveCities().First().Id.ToString());
+        Assert.All(LivingScopeProjector.Build(world, scope).BuildingStates, b => Assert.True(b.Heated is null && b.FirewoodUnits is null && b.LampUnits is null));
+    }
+
     /// <summary>#540: a visita acordada também acende a casa de quem dorme; antes só o morador e o empregado contavam.</summary>
     [Fact]
     public void A_visitor_awake_lights_the_house_of_people_who_sleep()

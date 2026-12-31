@@ -198,7 +198,7 @@ public sealed class IncursionSystem : ISimulationSystem
     {
         if (stage.Fall > 0 || stage.Burn > 0)
             SkyDamage.Ruin(world, ctx, string.Create(CultureInfo.InvariantCulture, $"multiverse-{incursion.Id}-{ctx.CurrentTick}"), incursion.EventId ?? 0,
-                cell => incursion.Covers(cell, stage.Radius) ? (stage.Fall, stage.Burn) : (0, 0), npc => Buried(world, ctx, rules, incursion, npc), SystemName);
+                cell => incursion.Covers(cell, stage.Radius) ? (stage.Fall, stage.Burn) : (0, 0), npc => Buried(world, ctx, rules, incursion, npc), SystemName, fireCause: "incursao");
 
         var here = world.AliveNpcIndex.Alive.Where(n => incursion.Covers(n.CurrentLocation, stage.Radius)).ToList();
         foreach (var npc in here)

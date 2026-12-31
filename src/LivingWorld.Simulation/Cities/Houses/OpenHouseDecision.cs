@@ -45,7 +45,7 @@ internal static class OpenHouseDecision
     /// <summary>Por que alguém procuraria uma cama: sem teto, sozinho de favor na casa de outros, ou adulto solteiro sem filho em casa numa casa cheia. Nulo: não procura.</summary>
     internal static string? BedNeed(WorldState world, OpenHouseRules rules, Npc npc, Household home)
     {
-        if (home.IsHomeless) return home.Head == npc.Id && home.Members.Count == 1 ? "sem-teto" : null;
+        if (home.LostHome) return home.Head == npc.Id && home.Members.Count == 1 ? "sem-teto" : null;
         if (home.Members.Count == 1 && world.Ground!.Lodgers.Contains(home.Id.Value)) return OpenHouses.GuestOf(world, home) is null ? "favor" : null;
         if (npc.Spouse is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null || npc.Service is not null /* #192: dorme na casa em que serve */ || !world.HasWork(npc)) return null;
         if (home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return null;

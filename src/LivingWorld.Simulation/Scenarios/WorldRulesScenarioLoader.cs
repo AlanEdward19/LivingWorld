@@ -22,6 +22,27 @@ public static class WorldRulesScenarioLoader
         return DiseaseScenarioJson.Load(block, enabled); // #166: todos os campos da regra e do perfil
     }
 
+    /// <summary>#210: o bloco opcional <c>Fire</c> (ausente ou <c>Enabled: false</c> = desligado). O que está fora do domínio falha apontando o campo.</summary>
+    public static Result<LivingWorld.Domain.Fire.FireRules?> LoadFire(string json)
+    {
+        var block = Block(json, "Fire", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Fire.FireRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Fire.FireRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Fire.FireRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail("Fire: bloco inválido")
+                : rules.Problem() is { } wrong ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Fire.FireRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Fire.FireRules?>.Fail($"Fire: {e.Message}");
+        }
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions FireJson = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+
     public static Result<ClimateRules> LoadClimate(string json)
     {
         var block = Block(json, "Climate", out var error);
@@ -73,6 +94,9 @@ public static class WorldRulesScenarioLoader
         if (rules.LatitudeDeg is < -90 or > 90) return "LatitudeDeg: fora de [-90,90]";
         foreach (var (name, list) in new[] { ("WetDaysPerMonth", rules.WetDaysPerMonth), ("RainMmPerMonth", rules.RainMmPerMonth) })
             if (list.Any(v => v < 0)) return $"{name}: chuva negativa";
+        if (rules.RoughSleepContagion is { } rough && !(rough is >= 1 and <= 20)) return "RoughSleepContagion: fora de [1,20]";
+        if (rules.IndoorContagionPerC is { } indoors && !(indoors is >= 0 and <= 0.5)) return "IndoorContagionPerC: fora de [0,0.5]";
+        if (rules.SeasonDeathPerC is { } season && !(season is >= 0 and <= 0.1)) return "SeasonDeathPerC: fora de [0,0.1]";
         if (rules.Planet is not { } planet) return null;
         if (LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError) return $"Planet.{planetError}";
         if (planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)

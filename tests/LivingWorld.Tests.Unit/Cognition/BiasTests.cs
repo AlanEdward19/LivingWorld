@@ -255,7 +255,7 @@ public class BiasTests
     private static double DaysToFindWork(BiasRules biases, bool knowsSomeone)
     {
         var (world, clock) = Village(BiasRules.Disabled);
-        clock.Run(world, 4 * world.Calendar.HoursPerDay);
+        clock.Run(world, 30 * world.Calendar.HoursPerDay); // #189: na primeira semana o lenheiro novo disputa as mesmas vagas, e só seis ficavam sem disputa
         world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = biases } };
         var system = new LivingWorld.Simulation.Economy.Labor.EmploymentSystem();
         var workers = world.Npcs.Where(n => n.IsAlive && n.Employer is { } e && world.FindWorkplace(e)!.Employees.Count > 1
