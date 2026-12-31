@@ -1928,7 +1928,10 @@ func _on_player_target(kind: String, id: int, cell: Vector2) -> void:
 		aim_highlight.clear()
 		return
 	var person = world_view.npc_nodes.get(id) if kind == "person" else null
-	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y))
+	if person != null and person.seated and own.carries: # #1361: quem vai no colo não tem anel no chão
+		aim_highlight.clear()
+		return
+	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y), person)
 
 
 ## AD-197j: a mira do modo jogador é o centro da tela.

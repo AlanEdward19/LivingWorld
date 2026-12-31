@@ -10,6 +10,7 @@ signal mode_changed(mode: String) ## AD-197j: o app mostra a mira no centro e so
 signal see_through(ids: Dictionary) ## AD-197p: prédios entre a câmera da 3ª pessoa e o corpo (o app os deixa translúcidos)
 signal opened(ids: Dictionary) ## AD-197s: prédios em que o corpo está (o telhado some de vez; a câmera olha de cima)
 
+const Veil := preload("res://Scenes/render/arm_veil.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd") ## #641: a altura das paredes sob a caixa do prédio (o telhado começa ali)
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
@@ -218,6 +219,8 @@ func _init() -> void:
 
 
 func _apply() -> void:
+	if mode != THIRD or build_view:
+		Veil.tell(0.0)
 	if build_view: # #264: o modo comprar olha a casa de cima, em projeção ortogonal, sem seguir o corpo
 		position = build_center
 		rotation = Vector3(0, build_yaw, 0)
@@ -271,6 +274,8 @@ func _apply() -> void:
 	elif shake_amount > 0.0: # #232: o tremor entra por cima da câmera já posta (as molas e o enquadramento não o veem)
 		camera.position += shake_offset
 		camera.rotation.z += shake_roll
+	if mode == THIRD:
+		Veil.tell(_last_xf.origin.distance_to((_spot(following) if following != null and is_instance_valid(following) else view_target) + Vector3(0, eye_height(), 0)))
 
 
 ## #655: a câmera que desliza rente ao prédio, ou que ele encurta até quase a cabeça, mira o corpo de onde ela está: a vista gira o que o

@@ -32,6 +32,9 @@ func busy() -> bool:
 
 func observe(id: int, actor, on: bool) -> void:
 	var run: Variant = _runs.get(id)
+	if actor != null and actor.driven: # quem joga vê o próprio corpo: o rastro dele é o de `speed_feel.gd`
+		forget(id)
+		return
 	if run == null:
 		if not on or actor == null or actor.driven:
 			return

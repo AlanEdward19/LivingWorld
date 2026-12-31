@@ -2377,6 +2377,10 @@ func _note_arms(told: Variant) -> void:
 	in_arms = now
 
 
+const LED_MOST_MS := 60000.0 ## ... e nenhum impacto dura mais que isto: a hora de outro mundo não prende o corpo
+var led_until_ms := -INF ## #1361: até esta hora do mundo um impacto leva o corpo, e o motor ainda o tem onde ele começou: a pose de antes dela o puxava de volta por um instante
+
+
 ## A posição fina do motor manda: a previsão volta para ela (o motor sabe da parede, da porta e de quem está no caminho).
 func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	if pose.get("atMs") != null:
@@ -2391,6 +2395,10 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	placed.emit(building_id, int(pose.get("floor", 0)))
 	if frame != null:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz
+	if pose.has("fx") and pose.get("atMs") != null and float(pose.atMs) < led_until_ms and float(pose.atMs) > led_until_ms - LED_MOST_MS and body.pos != Vector2.INF:
+		pose = pose.duplicate()
+		pose.fx = body.pos.x
+		pose.fy = body.pos.y
 	if pose.has("fx"):
 		var server := Vector2(float(pose.fx), float(pose.fy))
 		var heard := float(pose.worldScale) if pose.get("worldScale") != null else 1.0

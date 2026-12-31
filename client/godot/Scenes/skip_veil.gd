@@ -34,6 +34,13 @@ static var _lists_left := LISTS
 static var _lists_frame := -1
 
 
+## Volta inteiro já.
+func drop(actor) -> void:
+	_fade(actor, 1.0)
+	actor.veil = null
+	actor.show_if(actor.wanted)
+
+
 ## Um quadro do boneco com o pulo em curso (ou ainda sumindo/voltando). `advance_motion(dt, true)` é o movimento de sempre.
 static func step(actor, dt: float) -> void:
 	var veil = actor.veil
