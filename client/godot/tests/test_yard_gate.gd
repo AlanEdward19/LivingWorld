@@ -12,6 +12,7 @@ const Ground := preload("res://Store/city_ground.gd")
 const Grid := preload("res://Scenes/ground_grid.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const T := preload("res://tests/test_inspector.gd")
+const Actor := preload("res://Scenes/npc_actor.gd")
 
 const DIRS := SwingRoom.DIRS
 const HOUSE := Rect2i(4, 2, 3, 2)
@@ -125,6 +126,131 @@ func test_the_body_never_enters_the_fence_in_any_heading_and_without_the_rule_it
 			if _push(body, view.ground, heading, 4.0, false) < 0.01:
 				walked_in += 1
 	check(walked_in > 40, "controle: só com a máscara do motor, sem a cerca na vizinhança, o corpo entra nela (%d)" % walked_in)
+	view.queue_free()
+
+
+## #1441: de frente para a cerca, andando ou correndo, parado contra ela ou vindo de longe: a pé ela barra; no pulo o motor abre a grade, o corpo passa e fica do outro lado.
+func test_in_a_jump_the_body_goes_over_the_fence_it_stops_at_on_foot() -> void:
+	var view := _view()
+	var shut := _mask(view.ground)
+	var fences: Dictionary = view.ground.fences.duplicate()
+	view.ground.fences = {}
+	var open := _mask(view.ground) # a máscara do meio do pulo: a cerca deixa, a casa não
+	view.ground.fences = fences
+	for who: Array in [["adulto andando", 0.95, 0.56], ["adulto correndo", 2.7, 0.62], ["criança andando", 0.65, 0.40], ["criança correndo", 1.7, 0.44]]: # células/s, s no ar
+		for run_up: float in [0.0, 1.0]: # parado contra a cerca, ou chegando a ela
+			for heading: Vector2 in [Vector2.DOWN, Vector2.DOWN.rotated(0.5)]:
+				var what := "%s, corrida de %.1f s, rumo %s" % [who[0], run_up, heading]
+				var body := Body.new()
+				body.ground = shut
+				body.place(Vector2(5.3, 6.5))
+				_go(body, view.ground, heading, who[1], 2.0)
+				check(body.pos.y < 7.0, "%s: a pé a cerca barra (%s)" % [what, body.pos])
+				if run_up > 0.0:
+					body.place(Vector2(5.3, 6.8 - who[1] * 0.25))
+					_go(body, view.ground, heading, who[1], 0.1)
+				body.ground = open
+				_go(body, view.ground, heading, who[1], who[2] + PlayerHud.VAULT_S)
+				check(body.pos.y > 7.0, "%s: no pulo passou por cima (%s)" % [what, body.pos])
+				body.ground = shut
+				var landed := body.pos
+				_go(body, view.ground, heading, who[1], 0.5)
+				check(body.pos.y >= landed.y, "%s: e segue do outro lado (%s)" % [what, body.pos])
+	view.queue_free()
+
+
+static func _go(body: Body, ground, heading: Vector2, speed: float, seconds: float) -> void:
+	for _i in roundi(seconds * 60.0):
+		body.furniture.assign(ground.fence_rects(Vector2i(floori(body.pos.x), floori(body.pos.y)), body.ground))
+		body.advance(body.steer(heading, speed * PlayerHud.STEER_LEAD), speed, 1.0 / 60.0)
+
+
+## #1448: em volta da casa, da cerca, do portão e de postes postos nos cantos, com cada passada: aonde quer que o corpo vá dar, algum rumo ainda o tira dali.
+func test_wherever_the_body_ends_up_some_heading_still_moves_it() -> void:
+	var view := _view()
+	var mask := _mask(view.ground)
+	var posts: Array[Rect2] = [Rect2(7.3, 6.3, 0.1, 0.1), Rect2(3.6, 3.7, 0.1, 0.1), Rect2(6.6, 6.6, 0.1, 0.1), Rect2(7.25, 4.2, 0.1, 0.1)]
+	var tried := 0
+	for speed: float in [0.65, 0.95, 2.7]: # criança andando, adulto andando e correndo
+		for y in 13:
+			for x in 12:
+				var start := Vector2(2.75 + x * 0.47, 1.3 + y * 0.53)
+				var around: Array = view.ground.fence_rects(Vector2i(start), mask) + posts
+				if HOUSE.has_point(Vector2i(start)) or around.any(func(post: Rect2) -> bool: return post.grow(Body.FURNITURE_RADIUS).has_point(start)):
+					continue
+				var body := Body.new()
+				body.ground = mask
+				for k in 8:
+					body.place(start)
+					_with_posts(body, view.ground, posts, Vector2.from_angle(k * TAU / 8.0), speed, 1.0)
+					var stop := body.pos
+					var out := false
+					for j in 16:
+						body.place(stop)
+						_with_posts(body, view.ground, posts, Vector2.from_angle(j * TAU / 16.0), speed, 0.6)
+						if body.pos.distance_to(stop) > speed * 0.25:
+							out = true
+							break
+					tried += 1
+					check(out, "de %s no rumo %d a %.2f células/s o corpo parou em %s e não sai" % [start, k, speed, stop])
+	check(tried > 2000, "lugares olhados: %d" % tried)
+	view.queue_free()
+
+
+static func _with_posts(body: Body, ground, posts: Array[Rect2], heading: Vector2, speed: float, seconds: float) -> void:
+	for _i in roundi(seconds * 30.0):
+		body.furniture.assign(ground.fence_rects(Vector2i(floori(body.pos.x), floori(body.pos.y)), body.ground) + posts)
+		body.advance(body.steer(heading, speed * PlayerHud.STEER_LEAD), speed, 1.0 / 30.0)
+
+
+## #1441: a altura desenhada é a do motor em qualquer velocidade do mundo: o pulo que dura 0,56 s de mundo sobe os mesmos 38 cm a 1, 10 ou 60 vezes.
+func test_the_jump_is_drawn_as_high_as_the_engine_says_at_any_world_speed() -> void:
+	for rate: float in [1.0, 10.0, 60.0]:
+		var actor := Actor.new()
+		actor.world_rate = rate / 3600.0
+		actor.play_jump(0.56 / rate)
+		var drawn: float = actor._jump_rise * actor.scale.y / Actor.Grid.units(1.0)
+		check(absf(drawn - 0.385) < 0.01, "a %.0f vezes sobe %.2f m" % [rate, drawn])
+		actor.free()
+
+
+## #1448: quem a cerca segura não fica calado: o rumo que ele pede vai ao motor, sem andar, e a tela diz o que barra, uma vez.
+class PushApi:
+	extends RefCounted
+	var sent: Array = []
+
+	func player_walk(_id, dx, dy, _run, _seq, _pace = 100, push = false) -> Dictionary:
+		sent.append([dx, dy, push])
+		return {"ok": true, "status": 200, "body": {"fx": 5.5, "fy": 6.8, "speedMps": 1.4, "cellMeters": 1.5, "floor": 0, "barred": "Uma cerca: pule por cima ou saia pelo portão" if push else null}}
+
+	func player_ground(_id, _radius) -> Dictionary:
+		return {"ok": false, "status": 500, "body": null}
+
+
+func test_who_the_fence_holds_still_tells_the_engine_where_he_wants_to_go() -> void:
+	var view := _view()
+	var hud := PlayerHud.new()
+	hud.set_process(false)
+	var api := PushApi.new()
+	hud.api = api
+	hud.player_id = "p"
+	hud.is_active = true
+	hud.ground = _mask(view.ground)
+	hud.body.ground = hud.ground
+	hud.fine = Vector2(5.5, 6.8)
+	hud.body.place(hud.fine)
+	hud.speed_cells = SPEED
+	hud.neighborhood = func(_at): return [[], [], view.ground.fence_rects(Vector2i(5, 6), hud.ground)]
+	var told := []
+	hud.warning.connect(func(text): told.append(text))
+	var until := Time.get_ticks_msec() + 900
+	while Time.get_ticks_msec() < until:
+		hud.glide(Vector2.DOWN, 1.0 / 60.0)
+		await tree.process_frame
+	check(api.sent.has([0, 1000, true]), "o motor soube para onde ele quer ir: %s" % [api.sent.slice(-2)])
+	check(hud.fine.y < 7.0, "e o corpo ficou")
+	eq(told, ["Uma cerca: pule por cima ou saia pelo portão"], "a tela diz o que barra, uma vez")
+	hud.free()
 	view.queue_free()
 
 

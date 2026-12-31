@@ -15,7 +15,7 @@ public sealed record PlayerCommandRequest(PlayerCommandKind Kind, long? NpcId = 
     LivingWorld.Domain.Population.PossessionMode Mode = LivingWorld.Domain.Population.PossessionMode.Common, int Dx = 0, int Dy = 0,
     int? UntilHour = null, string? Interaction = null, long? TargetId = null, string? Verb = null, int? ResourceId = null,
     long? Quantity = null, Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null, double? SeenDeathPercent = null, int? Pace = null, bool Aloft = false);
+    CharacterSpec? Spec = null, bool Run = false, int Seq = 0, int? Speed = null, bool UntilReturn = false, int? X = null, int? Y = null, long? BuildingId = null, string? Label = null, bool? On = null, double? Z = null, double? SeenDeathPercent = null, int? Pace = null, bool Aloft = false, bool Push = false);
 
 /// <summary>O que a interação fez, com a sessão de conversa aberta e a pose.</summary>
 public sealed record InteractedView(string Kind, long Id, string Verb, long Quantity, long Value, long? SessionId, PlayerPose? Pose, string? Outcome, string? Note);
@@ -268,7 +268,7 @@ public sealed partial class PlayerCommandGateway(
                 PlayerCommandKind.Wake => players.Skip?.PlayerId == playerId
                     ? Map(players.EndSkip(world, "jogador"), _ => TimeOf(world, playerId))
                     : new PlayerReply(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} sem pulo de tempo em curso"),
-                PlayerCommandKind.Walk => Map(players.Walk(world, playerId, command.Dx, command.Dy, command.Run, command.Seq, command.Pace), _ => PoseOf(world, playerId)),
+                PlayerCommandKind.Walk => Map(players.Walk(world, playerId, command.Dx, command.Dy, command.Run, command.Seq, command.Pace, command.Push), _ => command.Push ? PushedPose(world, playerId, command.Dx, command.Dy) : PoseOf(world, playerId)),
                 PlayerCommandKind.Jump => Map(players.Jump(world, playerId), air => PoseOf(world, playerId, air)),
                 // ADR-0073: a resposta é a lista de poderes já com o efeito do comando (energia, recarga, forma)
                 PlayerCommandKind.UsePower => Map(players.UsePower(world, playerId, command.PowerId ?? "", command.NpcId, command.X, command.Y, command.Z, command.SeenDeathPercent, command.Aloft),
@@ -436,6 +436,10 @@ public sealed partial class PlayerCommandGateway(
     /// em cuja planta o corpo está (nulo na rua). AD-197u: <c>running</c> (corre agora) e, só na resposta do pulo, <c>airMs</c>.</summary>
     /// <summary>#259: até quanto tempo de mundo depois de uma interação social ela segue na pose como "o último fato" (o cliente avisa uma vez por instante).</summary>
     private const long SocialNoticeMs = 5 * 60_000;
+
+    /// <summary>#1448: a pose de quem empurra sem andar, com o que o barra no rumo que ele pede.</summary>
+    private PlayerPose PushedPose(LivingWorld.Simulation.Core.WorldState world, string playerId, int dx, int dy) =>
+        PoseOf(world, playerId) is { InArms: null } pose && PlayerCommands.ControlledBy(world, playerId) is { } npc ? pose with { Barred = PlayerGround.Barrier(world, npc, (dx, dy)) } : PoseOf(world, playerId);
 
     private PlayerPose PoseOf(LivingWorld.Simulation.Core.WorldState world, string playerId, int? airMs = null)
     {
