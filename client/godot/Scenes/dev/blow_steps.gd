@@ -28,9 +28,16 @@ static func run(app: Node, arg: String) -> void:
 			for i in 40:
 				if app.store.lying.has(target) or not app.world_view.npc_nodes.has(target):
 					break
-				await _near(app, false, target)
+				var prey = app.world_view.npc_nodes[target]
+				await _near(app, false, target if prey.position.distance_to(_own(app).position) < Grid.units(10.0) else -1) # quem já fugiu não se alcança: o mais perto
 				await run(app, "bate")
 			print("golpe: caiu ", target, " -> ", app.store.lying.get(target, {}).get("stage", "não está no chão"), " casa=", app.store.lying.get(target, {}).get("building", "?"))
+		"espera": # `golpe:espera,<etapa>`: até o corpo estar nela
+			for i in 240:
+				if String(app.store.lying.get(target, {}).get("stage", "")) == a[1]:
+					break
+				await app.get_tree().create_timer(0.5).timeout
+			print("golpe: esperei ", a[1], " -> ", app.store.lying.get(target, {}).get("stage", "-"))
 		"corpo": # a câmera olha o corpo, onde ele estiver, e diz em que pé está
 			var info: Dictionary = app.store.lying.get(target, {})
 			print("golpe: corpo ", target, " etapa='", info.get("stage", "-"), "' em ", info.get("at", "-"), " leva=", info.get("bearer", -1), " marca=", info.get("marker", ""))
@@ -52,7 +59,11 @@ static func _enter(app: Node) -> void:
 	var busy := people.filter(func(n: Node3D) -> bool: return n.pose == "work")
 	if busy.is_empty():
 		busy = people
-	busy.sort_custom(func(x: Node3D, y: Node3D) -> bool: return around.call(x) > around.call(y))
+	var beside := func(n: Node3D) -> float: return busy.filter(func(o: Node3D) -> bool: return o != n).map(func(o: Node3D) -> float: return o.position.distance_to(n.position)).min() if busy.size() > 1 else 0.0
+	var crowded := busy.filter(func(n: Node3D) -> bool: return around.call(n) >= 4)
+	if not crowded.is_empty():
+		busy = crowded
+	busy.sort_custom(func(x: Node3D, y: Node3D) -> bool: return beside.call(x) < beside.call(y))
 	var worker: Node3D = busy[0]
 	target = worker.npc_id
 	people = busy.filter(func(n: Node3D) -> bool: return n != worker) if busy.size() > 1 else people.filter(func(n: Node3D) -> bool: return n != worker) # quem trabalha ao lado está no mesmo chão aberto
@@ -68,7 +79,7 @@ static func _near(app: Node, busy: bool, only := -1) -> void:
 	for id: int in app.world_view.npc_nodes:
 		var actor = app.world_view.npc_nodes[id]
 		var npc: Dictionary = app.store.npcs.get(id, {})
-		if actor == own or only >= 0 or not actor.visible or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
+		if actor == own or only >= 0 or not actor.visible or actor.pose == "sleep" or app.store.lying.has(id) or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
 			continue
 		var far: float = actor.position.distance_to(own.position)
 		if busy and actor.pose != "work":
