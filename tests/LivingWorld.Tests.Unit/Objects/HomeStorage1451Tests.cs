@@ -3,6 +3,7 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -64,7 +65,7 @@ public class HomeStorage1451Tests
             Assert.Contains(plan.Objects.Catalog, o => o.Id == place.Id && o.Name == place.Name);
 
             bool offered = false;
-            foreach (var floor in plan.Layout)
+            foreach (var floor in plan.Layout.FloorLayouts)
                 foreach (var cell in floor.Cells.Where(c => c.Material == LivingWorld.Domain.Cities.Buildings.BuildingMaterial.Floor))
                 {
                     var at = new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y);
