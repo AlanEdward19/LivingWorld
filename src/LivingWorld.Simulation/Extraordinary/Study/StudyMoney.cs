@@ -71,12 +71,23 @@ internal static class StudyMoney
             if (Buy(world, coin, payer, ((amount - has) * 1000 + perMille - 1) / perMille) is not null) return false;
         }
         if ((StudyPeople.Of(world, payer.Id)?.Purse ?? 0) < amount) return false;
-        StudyPeople.Edit(world, payer.Id).Purse -= amount;
         long ordinary = amount / coin.PerCoin;
-        if (ordinary > 0 && Withdraw(world, coin, payer.City, ordinary))
+        if (ordinary > 0 && !Withdraw(world, coin, payer.City, ordinary)) return false; // cofre sem lastro agora: ninguém paga com o que a loja não recebe
+        StudyPeople.Edit(world, payer.Id).Purse -= amount;
+        if (ordinary > 0)
             if (shop is not null) shop.CreditTreasury(new Money(ordinary));
             else world.FindActiveCity(payer.City)?.CreditTreasury(new Money(ordinary));
         return true;
+    }
+
+    /// <summary>Quem morre deixa também a moeda do povo: o que o cofre tem dela volta a ser moeda comum na carteira, antes da partilha.</summary>
+    internal static void Leave(WorldState world, Npc dead)
+    {
+        if (StudySocietyLife.Rules(world)?.Coin is not { } coin || (StudyPeople.Of(world, dead.Id)?.Purse ?? 0) / coin.PerCoin is not (> 0 and var ordinary)) return;
+        ordinary = Math.Min(ordinary, Bank(world, coin, dead.City)?.Treasury.Amount ?? world.FindActiveCity(dead.City)?.Treasury.Amount ?? 0);
+        if (ordinary <= 0 || !Withdraw(world, coin, dead.City, ordinary)) return;
+        StudyPeople.Edit(world, dead.Id).Purse -= ordinary * coin.PerCoin;
+        dead.CreditWallet(new Money(ordinary));
     }
 
     private static void Deposit(WorldState world, StudyCoin coin, Npc npc, long ordinary)

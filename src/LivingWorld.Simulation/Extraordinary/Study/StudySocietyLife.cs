@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Scheduling;

@@ -74,6 +74,8 @@ public static class SignificanceCalculator
             [WorldEventKind.PowerCircleJoined] = 0.3,
             [WorldEventKind.PowerCupWon] = 0.4,
             [WorldEventKind.PowerMatchPlayed] = 0.2,
+            [WorldEventKind.PowerSchoolFounded] = 0.7,
+            [WorldEventKind.PowerSchoolFell] = 0.9,
             [WorldEventKind.PowerCurseCaught] = 0.7,
             [WorldEventKind.SnareSet] = 0.8, // #1361: quem viu conta, e pode chegar a quem corre; com uma pessoa só, menos que isto não vira fato
             [WorldEventKind.RunnerSeen] = 0.8, // #1361: a primeira vez que alguém vê é assunto da cidade; uma pessoa ou duas, abaixo disto não passa do limiar

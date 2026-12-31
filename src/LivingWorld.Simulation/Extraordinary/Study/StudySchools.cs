@@ -18,9 +18,17 @@ internal static class StudySchools
         int age = npc.AgeYears(world.CurrentDate);
         var (school, house) = Pick(world, rules, society, npc, age);
         if (school is null) return;
+        if (opening && age >= 18) (StudyPeople.Edit(world, npc.Id).School, StudyPeople.Edit(world, npc.Id).House) = (school.Id, house?.Id);
+        else Join(world, ctx, npc, school, house);
+    }
+
+    /// <summary>A casa desta escola mais parecida com a pessoa; no empate, a primeira.</summary>
+    internal static StudyHouse? Fitting(Npc npc, StudySchool school) => school.Houses.OrderByDescending(h => StudySocietyLife.Trait(npc, h.Trait)).FirstOrDefault();
+
+    internal static void Join(WorldState world, TickContext ctx, Npc npc, StudySchool school, StudyHouse? house)
+    {
         var page = StudyPeople.Edit(world, npc.Id);
         (page.School, page.House) = (school.Id, house?.Id);
-        if (opening && age >= 18) return;
         ctx.LogEvent(WorldEventKind.PowerSchoolEntered, $"{npc.Id.Value}|{school.Id}|{house?.Id}", StudySystem.SystemName);
         PsycheMechanic.Feel(world, npc, ctx.CurrentTick, new LifeEventImpact(40, Joy: 0.3));
         StudySocietyLife.Notify(world, npc, $"Uma carta para você, de {school.Name}. {school.Letter}{(house is null ? "" : $" Sua casa: {house.Name}{(house.Motto.Length > 0 ? $" («{house.Motto}»)" : "")}.")}".Trim());
@@ -28,7 +36,7 @@ internal static class StudySchools
 
     private static (StudySchool? School, StudyHouse? House) Pick(WorldState world, PowerStudyRules rules, StudySociety society, Npc npc, int age)
     {
-        var open = society.Schools.Where(s => rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.FromAgeYears).DefaultIfEmpty(11).Min() <= age).ToList();
+        var open = society.Schools.Where(s => !s.Ruined && (s.City is null || s.City == npc.City.ToString()) && rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.FromAgeYears).DefaultIfEmpty(11).Min() <= age).ToList();
         if (open.Count == 0) return (null, null);
         var kin = (npc.Household is { } h ? world.FindHousehold(h)?.Members ?? [] : []).Append(npc.MotherId ?? npc.Id).Append(npc.FatherId ?? npc.Id)
             .Where(id => id != npc.Id && world.FindNpc(id) is { } other && (other.Id == npc.MotherId || other.Id == npc.FatherId || other.MotherId is { } m && m == npc.MotherId)).OrderBy(id => id.Value);
@@ -41,6 +49,9 @@ internal static class StudySchools
     /// <summary>A turma é da escola dele, ou de todos.</summary>
     internal static bool Admits(WorldState world, StudyClass lesson, Npc npc) =>
         StudySocietyLife.Rules(world)?.OwnerOf(lesson.Id) is not { } school || StudyPeople.Of(world, npc.Id)?.School == school.Id;
+
+    /// <summary>Pode dar esta turma: quem é da escola; na fundada no jogo, quem da cidade souber.</summary>
+    internal static bool MayTeach(WorldState world, StudyClass lesson, Npc npc) => lesson.Place < 0 || Admits(world, lesson, npc);
 
     internal static StudyHouse? HouseOf(StudySociety society, StudyPerson? page) => society.School(page?.School)?.Houses.FirstOrDefault(h => h.Id == page!.House);
 
@@ -83,6 +94,7 @@ internal static class StudySchools
         var commons = StudySocietyLife.Commons(world);
         foreach (var school in society.Schools)
         {
+            if (school.Ruined) continue;
             if (school.Houses.Count < 2 || school.Houses.OrderByDescending(h => commons.Points.GetValueOrDefault(h.Id)).First() is not { } best || commons.Points.GetValueOrDefault(best.Id) is not (> 0 and var points)) continue;
             commons.CupHouse = best.Id;
             foreach (var npc in folk)

@@ -15,6 +15,9 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 /// <summary>#1371: o conselho que governa o povo: quem é visto lançando o proibido é acusado, julgado na hora marcada e preso, pela mesma custódia da cidade.</summary>
 internal static class StudyCouncils
 {
+    /// <summary>A pena do conselho não tem caso na justiça da cidade.</summary>
+    private const long CouncilCase = -1;
+
     internal static bool Forbidden(StudySociety? society, string power) => society?.Council?.Forbidden.Contains(power, StringComparer.Ordinal) == true;
 
     /// <summary>Lançou o proibido: fica a marca nele, e quem é do povo e viu (ou sofreu e viveu) o acusa.</summary>
@@ -24,15 +27,21 @@ internal static class StudyCouncils
         StudyPeople.Edit(world, npc.Id).Taint++;
         int seers = PowerWitness.Watching(world, npc).Count(n => StudyPeople.Knows(world, rules, n) && StudyPeople.Of(world, n.Id)?.Circle != true);
         if (seers == 0) return;
+        Accuse(world, ctx, rules.Society!.Council!, npc, power, seers);
+    }
+
+    internal static void Accuse(WorldState world, TickContext ctx, StudyCouncil council, Npc npc, string power, int seers)
+    {
         var charges = StudySocietyLife.Commons(world).Charges;
         if (charges.Find(c => c.Accused == npc.Id.Value) is { } known) { known.Seers += seers; return; }
         charges.Add(new StudyCharge { Accused = npc.Id.Value, Power = power, Seers = seers, Tick = ctx.CurrentTick });
-        StudySocietyLife.Notify(world, npc, $"Viram você lançar o que {rules.Society!.Council!.Name} proíbe. Você será julgado às {rules.Society.Council.TrialHour} h.");
+        StudySocietyLife.Notify(world, npc, $"Viram você lançar o que {council.Name} proíbe. Você será julgado às {council.TrialHour} h.");
     }
 
     /// <summary>Uma testemunha só pode não bastar; várias quase sempre bastam. A pena cresce com o que ele já fez.</summary>
     internal static void Judge(WorldState world, TickContext ctx, StudyCouncil council)
     {
+        Free(world, ctx);
         if (world.PowerStudy!.Commons is not { Charges.Count: > 0 } commons) return;
         foreach (var charge in commons.Charges.ToList())
         {
@@ -50,11 +59,18 @@ internal static class StudyCouncils
             if (!guilty) { StudySocietyLife.Notify(world, npc, $"{council.Name} não achou prova bastante, e você foi solto."); continue; }
             StudySchools.Score(world, page, -20);
             PowerMobility.Land(world, ctx, npc);
-            CourtCustody.Put(world, npc, CustodyKind.Sentence, -1, Cell(world, council, npc), ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+            CourtCustody.Put(world, npc, CustodyKind.Sentence, CouncilCase, Cell(world, council, npc), ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
             LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc);
             PsycheMechanic.Experience(world, npc, LifeEventKind.Punished, -1, ctx.CurrentTick);
             StudySocietyLife.Notify(world, npc, $"{council.Name} condenou você a {days} dias em {council.PrisonName}.");
         }
+    }
+
+    /// <summary>Quem cumpriu sai. O conselho solta os seus: nem todo mundo tem a corte da cidade, que solta os dela.</summary>
+    private static void Free(WorldState world, TickContext ctx)
+    {
+        if (world.Crime?.Court is not { } court) return;
+        foreach (var held in court.Custody.FindAll(c => c.Kind == CustodyKind.Sentence && c.CaseId == CouncilCase && ctx.CurrentTick >= c.UntilTick)) CourtCustody.Release(world, ctx, held, "cumpriu");
     }
 
     private static CellCoord Cell(WorldState world, StudyCouncil council, Npc npc) =>

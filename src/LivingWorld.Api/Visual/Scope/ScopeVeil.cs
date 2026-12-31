@@ -1,8 +1,11 @@
+using LivingWorld.Api.Visual.Layers;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Study;
 
@@ -16,7 +19,7 @@ public sealed class ScopeVeil
     private readonly WorldState _world;
     private readonly NpcId _viewer;
     private IReadOnlyList<StudyHidden> _places;
-    private LivingScopeState _whole;
+    private LivingScopeState? _whole;
     private LivingScopeState _shown;
 
     private ScopeVeil(WorldState world, NpcId viewer, IReadOnlyList<StudyHidden> places, LivingScopeState whole) =>
@@ -39,45 +42,89 @@ public sealed class ScopeVeil
     public static bool CoversBuilding(WorldState world, long? viewer, long building) =>
         PlacesFor(world, viewer) is { Count: > 0 } places && world.FindBuilding(new BuildingId(building))?.Position is { } at && Covers(places, at);
 
-    /// <summary>A ficha pedida é de um prédio ou de um lugar de trabalho que o corpo deste jogador não acha.</summary>
-    public static bool Shuts(WorldState world, string playerId, string kind, string id)
+    /// <summary>A ficha como o corpo deste jogador pode ler: nula se é de algo que está num lugar que ele não acha, e sem o emprego, os vínculos e a história de lá.</summary>
+    public static EntityInspection? Read(WorldState world, string playerId, EntityInspection? file)
     {
-        if (LivingWorld.Simulation.Players.PlayerCommands.ControlledBy(world, playerId) is not { } npc || !long.TryParse(id, out long number) || StudyVeil.HiddenFrom(world, npc) is not { Count: > 0 } places) return false;
-        var at = LivingWorld.Api.Visual.Observable.EntityInspectionQuery.Kinds.GetValueOrDefault(kind) switch
+        if (file is null || LivingWorld.Simulation.Players.PlayerCommands.ControlledBy(world, playerId) is not { } npc || StudyVeil.HiddenFrom(world, npc) is not { Count: > 0 } places) return file;
+        CellCoord? at = file.State switch
+        {
+            NpcEntityState s => world.FindNpc(s.Npc.Id)?.CurrentLocation,
+            BuildingEntityState s => world.FindBuilding(new BuildingId(s.Id))?.Position,
+            WorkplaceEntityState s => s.Location,
+            HouseholdEntityState s => s.Location,
+            CropEntityState s => s.Crop.Plot,
+            AnimalEntityState s => s.Animal.Position,
+            ObjectEntityState s => s.Object.Location,
+            LeavingEntityState s => s.Leaving.Location,
+            WorkEntityState s => s.Work.Location,
+            WellEntityState s => s.Well.Location,
+            EntityEventView s => s.Location,
+            _ => null,
+        };
+        if ((at is { } cell && Covers(places, cell)) || (file.State is EntityEventView told && Told.Contains(told.Kind))) return null;
+        return file with
+        {
+            State = file.State is NpcEntityState { Npc.Employment: { } job } person && Shut("workplace", job.Id.Value.ToString()) ? person with { Npc = person.Npc with { Employment = null }, Observable = null } : file.State,
+            Links = [.. file.Links.Where(l => !Shut(l.Kind, l.Id))],
+            RecentEvents = [.. file.RecentEvents.Where(e => !Told.Contains(e.Kind) && (e.Location is not { } where || !Covers(places, where)))],
+        };
+
+        bool Shut(string kind, string id) => long.TryParse(id, out long number) && kind switch
         {
             "building" => world.FindBuilding(new BuildingId(number))?.Position,
             "workplace" => world.FindWorkplace(new WorkplaceId(number))?.Location,
+            "household" => world.FindHousehold(new HouseholdId(number))?.Location,
             _ => null,
-        };
-        return at is { } cell && Covers(places, cell);
+        } is { } where && Covers(places, where);
     }
 
-    /// <summary>A conexão de quem não pode saber: a cena coberta e o véu que cobre as próximas; nulo o véu se ele vê tudo.</summary>
+    /// <summary>A conexão de um corpo num mundo com lugar escondido: a cena coberta (ou inteira, se ele sabe) e o véu, que confere a cada atualização se isso mudou. Sem véu para
+    /// quem só assiste e para o mundo sem lugar escondido.</summary>
     public static (object? Payload, ScopeVeil? Veil) Open(WorldState world, long? viewer, object? payload, long sequence)
     {
-        if (PlacesFor(world, viewer) is not { Count: > 0 } places) return (payload, null);
-        if (payload is not CitySnapshot city) return (payload, null); // o mapa-múndi não mostra prédio nem quem está nos limites da cidade; o interior escondido nem abre
-        var veil = new ScopeVeil(world, new NpcId(viewer!.Value), places, city.LivingState) { Sequence = sequence };
-        return (city with
+        if (viewer is not { } id || !StudyVeil.Any(world) || world.FindNpc(new NpcId(id)) is null || SceneOf(payload) is not { } scene) return (payload, null);
+        var places = PlacesFor(world, viewer);
+        var veil = new ScopeVeil(world, new NpcId(id), places, scene) { Sequence = sequence };
+        if (places.Count == 0) return (payload, veil);
+        return (payload switch
         {
-            Residents = [.. city.Residents.Where(r => !Covers(places, r.Location))],
-            Buildings = [.. city.Buildings.Where(b => !Covers(places, b.Location))],
-            LivingState = veil._shown,
+            CitySnapshot city => city with
+            {
+                Residents = [.. city.Residents.Where(r => !Covers(places, r.Location))],
+                Buildings = [.. city.Buildings.Where(b => !Covers(places, b.Location))],
+                LivingState = veil._shown,
+            },
+            GlobalSnapshot map => map with
+            {
+                ExternalNpcs = [.. map.ExternalNpcs.Where(n => !Covers(places, n.Location))],
+                Layers = map.Layers.ToDictionary(l => l.Key, l => l.Value.Payload is IEnumerable<StreetCellView> roads ? LayerBuildResult.Available(roads.Where(r => !Covers(places, r.Cell)).ToList()) : l.Value),
+                LivingState = veil._shown,
+            },
+            _ => payload,
         }, veil);
     }
 
-    /// <summary>A mesma atualização, só com o que este corpo pode ver mudar. Nulo = já contada. Se faltou alguma (a fila encheu), <paramref name="now"/> relê a cena, e o cliente vê a
-    /// lacuna e pede um retrato novo.</summary>
+    /// <summary>O estado vivo que o retrato carrega; nulo se ele não tem (o interior).</summary>
+    public static LivingScopeState? SceneOf(object? payload) => payload switch { CitySnapshot city => city.LivingState, GlobalSnapshot map => map.LivingState, _ => null };
+
+    /// <summary>A mesma atualização, só com o que este corpo pode ver mudar. Nulo = já contada, ou ele acaba de deixar de saber: aí a cena é relida e a próxima atualização mostra ao
+    /// cliente a lacuna, e ele pede um retrato novo. O mesmo se faltou alguma (a fila encheu).</summary>
     public VisualDeltaEnvelope<object?>? Next(VisualDeltaEnvelope<object?> delta, Func<(LivingScopeState Scene, long Sequence)?> now)
     {
         if (delta.ToCursor.Sequence <= Sequence || delta.Payload is not ScopeTickDelta change) return null;
-        if (_world.FindNpc(_viewer) is { } npc) _places = StudyVeil.HiddenFrom(_world, npc); // passou a saber (ou entrou lá) no meio do jogo
-        if (delta.FromCursor.Sequence != Sequence)
+        bool knew = _places.Count == 0;
+        if (_world.FindNpc(_viewer) is { } npc) _places = StudyVeil.HiddenFrom(_world, npc); // passou a saber (ou entrou lá) no meio do jogo, ou perdeu quem lhe contava
+        if (knew && _places.Count == 0) // sabe de tudo: a de todos, sem conta nenhuma
+        {
+            (_whole, Sequence) = (null, delta.ToCursor.Sequence);
+            return delta;
+        }
+        if (_whole is null || delta.FromCursor.Sequence != Sequence)
         {
             if (now() is not { } fresh) return null;
             (_whole, Sequence) = fresh;
             _shown = Cover(_whole, _places);
-            return delta with { Payload = ScopeTickDelta.Empty(change.Tick) };
+            return knew ? null : delta with { Payload = ScopeTickDelta.Empty(change.Tick) };
         }
         Sequence = delta.ToCursor.Sequence;
         _whole = LivingDeltaReducer.Apply(_whole, change);
@@ -88,7 +135,8 @@ public sealed class ScopeVeil
 
     private static readonly WorldEventKind[] Told =
         [WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased, WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, WorldEventKind.SpellBackfired,
-            WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCupWon, WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerCurseCaught];
+            WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCupWon, WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerCurseCaught,
+            WorldEventKind.PowerSchoolFounded, WorldEventKind.PowerSchoolFell];
 
     internal static LivingScopeState Cover(LivingScopeState scene, IReadOnlyList<StudyHidden> places)
     {

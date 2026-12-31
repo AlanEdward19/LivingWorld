@@ -147,7 +147,7 @@ public static class RealtimeEndpoints
         ScopeVeil? veil, VisualSnapshotEnvelope<object?> scene, VisualDeltaEnvelope<object?> delta)
     {
         if (veil is null) return delta.ToCursor.Sequence <= scene.Cursor.Sequence ? null : delta;
-        lock (library.Gate) return veil.Next(delta, () => Projected(gateway, host, library, names, scene.Scope, scene.Mode, null).Scene is { Payload: CitySnapshot city } now ? (city.LivingState, now.Cursor.Sequence) : null);
+        lock (library.Gate) return veil.Next(delta, () => Projected(gateway, host, library, names, scene.Scope, scene.Mode, null).Scene is { } now && ScopeVeil.SceneOf(now.Payload) is { } living ? (living, now.Cursor.Sequence) : null);
     }
 
     private sealed class Leave(Action leave) : IDisposable

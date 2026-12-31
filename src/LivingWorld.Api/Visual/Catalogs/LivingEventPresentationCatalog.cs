@@ -44,6 +44,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.PowerCircleJoined] = "Alguém entrou para o círculo que usa o proibido",
             [WorldEventKind.PowerCupWon] = "Uma casa ganhou a taça da escola",
             [WorldEventKind.PowerMatchPlayed] = "Duas casas jogaram no ar",
+            [WorldEventKind.PowerSchoolFounded] = "Abriu uma escola de magia",
+            [WorldEventKind.PowerSchoolFell] = "Uma escola de magia veio abaixo",
             [WorldEventKind.PowerCurseCaught] = "Alguém pegou, numa mordida, o mal da lua",
             [WorldEventKind.BuildingBurned] = "Um prédio foi destruído pelo fogo",
             [WorldEventKind.AspirationFormed] = "Alguém passou a querer algo da vida",

@@ -21,8 +21,8 @@ public static class EntityEndpoints
             lock (library.Gate)
             {
                 var world = host.Current;
-                if (playerId is { Length: > 0 } && LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) && ScopeVeil.Shuts(world, playerId, kind, id)) return Results.NotFound(); // #1371
                 var result = EntityInspectionQuery.Inspect(world, kind, id, names.For(world), sink, playerId);
+                if (playerId is { Length: > 0 } && LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world)) result = ScopeVeil.Read(world, playerId, result); // #1371
                 return result is null ? Results.NotFound() : Results.Ok(result);
             }
         });

@@ -10,7 +10,8 @@ internal static class StudyPeople
 {
     internal const int Full = 1000;
 
-    internal static PowerStudyRules? Rules(WorldState world) => world.Extraordinary is { Enabled: true, Study: { } rules } ? rules : null;
+    internal static PowerStudyRules? Rules(WorldState world) => world.Extraordinary is not { Enabled: true, Study: { } rules } ? null
+        : world.PowerStudy is { Commons: { } commons } book && (commons.Founded is not null || commons.Fallen is not null) ? StudyFoundations.Effective(book, rules) : rules;
 
     internal static StudyPerson? Of(WorldState world, NpcId id) => world.PowerStudy?.People.GetValueOrDefault(id.Value);
 

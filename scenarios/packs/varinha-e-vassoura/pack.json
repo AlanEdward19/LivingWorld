@@ -491,7 +491,7 @@
           }
         ],
         "Hidden": [
-          {"Name": "Rua de Dentro", "X": 46, "Y": 44, "Width": 17, "Height": 19},
+          {"Name": "Rua de Dentro", "X": 47, "Y": 38, "Width": 16, "Height": 25},
           {"Name": "Ladeira do Vento", "X": 46, "Y": 2, "Width": 17, "Height": 17},
           {"Name": "Ilha Calada", "X": 2, "Y": 50, "Width": 12, "Height": 12}
         ],
@@ -554,7 +554,7 @@
           }
         ],
         "Society": {
-          "Kin": {"Old": "casa antiga", "Mixed": "meio-sangue", "First": "primeiro da família", "Outside": "gente de fora"},
+          "Kin": {"Old": "casa antiga", "Mixed": "gente dos dois lados", "First": "primeiro da família", "Outside": "gente de fora"},
           "Coin": {
             "Pieces": [
               {"Name": "sol", "Plural": "sóis", "Worth": 240},

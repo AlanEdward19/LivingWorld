@@ -82,6 +82,24 @@ public sealed class StudyCommons
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? CupHouse { get; set; }
     public List<StudyCharge> Charges { get; set; } = [];
     public List<StudyNews> News { get; set; } = [];
+
+    /// <summary>As escolas fundadas no jogo e as que estão no chão (do dado ou fundadas).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyFounded>? Founded { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Fallen { get; set; }
+}
+
+/// <summary>Uma escola que alguém fundou: quem, onde, quando abre, o prédio (0 = no largo), as casas e as turmas.</summary>
+public sealed class StudyFounded
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string City { get; set; } = "";
+    public long Founder { get; set; }
+    public long OpensTick { get; set; }
+    public bool Opened { get; set; }
+    public long Workplace { get; set; }
+    public List<LivingWorld.Domain.Extraordinary.StudyHouse> Houses { get; set; } = [];
+    public List<LivingWorld.Domain.Extraordinary.StudyClass> Classes { get; set; } = [];
 }
 
 /// <summary>Uma turma de uma cidade: quem ensina, quem estuda o dia do último chamado e o da última aula.</summary>
@@ -120,4 +138,7 @@ public sealed class StudyLedger
     public List<StudySecret> Secrets { get; set; } = [];
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StudyCommons? Commons { get; set; }
+
+    /// <summary>As regras do dado com as escolas de agora: conta guardada, refeita quando uma cai ou nasce. Fora do save.</summary>
+    internal LivingWorld.Domain.Extraordinary.PowerStudyRules? Effective, EffectiveOf;
 }

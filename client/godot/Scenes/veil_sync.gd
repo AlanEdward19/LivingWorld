@@ -1,6 +1,6 @@
 extends Node
 ## #1371: num mundo em que há lugar que nem todos acham (`veil` em `GET /world/info`), a cena é a de quem o jogador conduz. Ao entrar num corpo, trocar
-## ou sair, a cidade e a casa em foco são assinadas de novo dizendo com que corpo se olha: o servidor tira o que ele não pode ver, aqui nada se esconde.
+## ou sair, o mapa, a cidade e a casa em foco são assinados de novo dizendo com que corpo se olha: o servidor tira o que ele não pode ver, aqui nada se esconde.
 
 var app
 
@@ -28,5 +28,5 @@ func _process(_delta: float) -> void:
 		if stream == null or stream.viewer == body:
 			continue
 		stream.viewer = body
-		if stream.scope_kind in ["City", "Interior"] and stream.state != "idle":
+		if stream.scope_kind in ["World", "City", "Interior"] and stream.state != "idle":
 			stream.subscribe(stream.scope_kind, stream.ref_id)

@@ -10,8 +10,9 @@ dado: o motor não conhece nome nenhum. Exemplo: `scenarios/packs/varinha-e-vass
 | `Schools[]` | Nome, lugar, carta, casas, turmas | Na idade chega a carta. Vai-se para a escola dos pais ou irmãos; a casa sai do temperamento |
 | `Exams` | Intervalo, nota que aprova, conceitos, taça | A nota é o que se sabe mais o nervosismo. Aprovação dá pontos à casa; de tantas em tantas provas, a taça |
 | `Match` | Peça de montar, dia, hora, idades, queda | Duas casas jogam no ar. Conta quem foi; o treino pesa; pode-se cair |
+| `Founding` | Crianças sem vaga, idade, preço, dias de obra | Sem o bloco vale o padrão; `Pupils` 0 desliga. Ver «Escolas que caem e nascem» |
 | `Council` | O proibido, hora do julgamento, pena, prisão | Quem é visto lançando o proibido por gente do povo é julgado: cada testemunha tira a dúvida, e a pena é a prisão |
-| `Circle` | Quantos cabem, chance de entrar e de agir | Adulto ambicioso e frio é chamado, aprende o proibido e ataca adulto que odeia. Nunca uma criança |
+| `Circle` | Quantos cabem, chance de entrar, de agir e de atacar escola (`RaidPm`) | Adulto ambicioso e frio é chamado, aprende o proibido e ataca adulto que odeia. Não caça criança; numa briga, revida como puder |
 | `Curses[]` | Poder com a forma, lua, mordida, remédio | Na lua cheia o corpo muda, foge ao controle e morde; a mordida pode passar o mal; a poção segura |
 | `Coin` | Peças, câmbio, quem troca, taxa | Loja do povo cobra na moeda dele. A moeda comum fica no cofre de quem trocou: nada se cria nem se perde |
 | `Passages` | Preço do pó e onde se sai | De uma lareira a outra, na hora |
@@ -31,13 +32,21 @@ de `PowerSocietyLoader`; o pacote só escreve o que difere, porque a prévia de 
 
 O feitiço que mata usa o dano comum do motor. Todo feitiço proibido **cobra de quem lança**: a mancha cresce, tira a alegria e afasta os outros.
 
+## Escolas que caem e nascem
+Vale para qualquer mundo com `Study`, com ou sem `Society` (`StudyFoundations`).
+- **Cai** quando o prédio chega ao chão, seja qual for a causa (fogo, tempestade, poder, ataque do círculo): as aulas param, os alunos mudam de
+  escola e a notícia corre. Reabre quando a obra de reparo da cidade acaba. A que se reúne no largo não tem prédio, e não cai.
+- **Nasce** uma vez por mês onde sobra criança sem vaga: quem sabe ensinar e se importa põe metade do que tem, as famílias ajudam, a obra leva
+  dias e o prédio fica num lugar escondido com chão livre (senão, num lote da cidade). As casas levam o nome do fundador e de quem mais ajudou.
+- O jogador que sabe o bastante funda a dele na roda «Sua vida» e paga tudo.
+
 ## Quem usa
 - **Morador:** estuda, faz prova, joga, compra, é julgado e foge pelas mesmas regras do jogador.
 - **Jogador:** a roda «Sua vida» mostra escola, casa, nota, varinha, dinheiro e mal do corpo; ali se troca moeda, se lê o jornal, se usa a
   lareira e se entra no círculo.
 
 ## No mundo pronto (nomes nossos)
-Escola de Dentro e Colégio do Vento Alto; casas Raiz, Vidro, Lâmina, Farol e Gaivota; Rua de Dentro com a loja de varinhas; Conselho de
+Escola de Dentro e Colégio do Vento Alto; casas Raiz, Vidro, Lâmina, Brasa, Farol e Gaivota; Rua de Dentro com a loja de varinhas; Conselho de
 Dentro e a Casa Calada (prisão); carro alado; mal-da-lua; um fantasma; e três bichos soltos (`Wildlife`): lebre-de-lume,
 potro-de-neblina e serpe-do-telhado.
 

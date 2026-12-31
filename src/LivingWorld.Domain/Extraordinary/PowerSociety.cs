@@ -7,7 +7,7 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record StudySociety(
     IReadOnlyList<StudySchool> Schools, IReadOnlyList<StudyCurse> Curses,
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
-    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null)
+    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null)
 {
     public StudySchool? School(string? id)
     {
@@ -41,7 +41,21 @@ public sealed record StudyCoin(IReadOnlyList<StudyPiece> Pieces, int PerCoin, in
 public sealed record StudyPiece(string Name, string Plural, int Worth);
 
 /// <summary>Uma escola: o tipo de lugar, a carta que chama, as casas e as turmas que são só dela.</summary>
-public sealed record StudySchool(string Id, string Name, int Place, string Letter, IReadOnlyList<StudyHouse> Houses, IReadOnlyList<string> Classes);
+public sealed record StudySchool(string Id, string Name, int Place, string Letter, IReadOnlyList<StudyHouse> Houses, IReadOnlyList<string> Classes)
+{
+    /// <summary>A cidade da que foi fundada no jogo (<see cref="Place"/> é então o lugar dela, com sinal trocado); nula para a do dado, que serve a todas.</summary>
+    [JsonIgnore] public string? City { get; init; }
+
+    /// <summary>O prédio veio abaixo: fechada até o conserto.</summary>
+    [JsonIgnore] public bool Ruined { get; init; }
+}
+
+/// <summary>Quando nasce uma escola: quantas crianças sem vaga na cidade fazem alguém se mexer (0 = nunca), a idade de quem funda, o preço em moeda comum e os dias de obra.</summary>
+public sealed record StudyFounding(int Pupils, int FromAgeYears, long Cost, int BuildDays)
+{
+    /// <summary>O que vale no mundo que não diz.</summary>
+    public static readonly StudyFounding Default = new(6, 30, 600, 20);
+}
 
 /// <summary>Uma casa da escola e o traço de quem ela recebe (<c>ambition</c>, <c>loyalty</c>...).</summary>
 public sealed record StudyHouse(string Id, string Name, string Trait, string Motto);
@@ -58,8 +72,8 @@ public sealed record StudyMatch(string Name, string Kit, IReadOnlyList<int> Days
 public sealed record StudyCouncil(string Name, IReadOnlyList<string> Forbidden, int TrialHour, int JailDays, int Prison, string PrisonName);
 
 /// <summary>O círculo que usa o proibido: quantos cabem, a chance por mês (‰) de quem é ambicioso e pouco se importa com os outros entrar, e a chance por hora (‰) de quem já entrou
-/// atacar alguém que está à mão.</summary>
-public sealed record StudyCircle(string Name, int Most, int FromAgeYears, int JoinPm, int DeedPm);
+/// atacar alguém que está à mão. <see cref="RaidPm"/>: a chance por mês (‰) de dois ou mais deles irem contra uma escola.</summary>
+public sealed record StudyCircle(string Name, int Most, int FromAgeYears, int JoinPm, int DeedPm, int RaidPm = 20);
 
 /// <summary>Um mal que muda o corpo com a lua: o poder que o mostra (com uma forma), a claridade da lua (‰) que o acorda, das quantas às quantas horas, o dano e a chance (‰) da mordida
 /// passar o mal, a poção que o segura por <see cref="RemedyHours"/> horas, e a parte (‰) dos adultos do povo que já o tem.</summary>

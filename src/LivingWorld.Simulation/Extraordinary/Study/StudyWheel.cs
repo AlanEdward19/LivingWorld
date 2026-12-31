@@ -11,12 +11,12 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 internal static class StudyWheel
 {
     private const string Grades = "study-grades", Buy = "study-buy", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
-        Paper = "study-paper", Change = "study-change", Back = "study-back", Travel = "study-go", Join = "study-join";
+        Paper = "study-paper", Change = "study-change", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found";
     private const int ShopCells = 8, TrustToAsk = 30;
     private const int NewsShown = 5;
     private static readonly long[] Changes = [10, 50, 200];
 
-    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join;
+    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found;
 
     internal static void ForSelf(WorldState world, Npc npc, List<OfferUse> uses)
     {
@@ -37,6 +37,7 @@ internal static class StudyWheel
                 foreach (var (stop, _) in StudyChimneys.From(world, passages, npc))
                     Add($"{Travel}:{stop}", $"{Capital(passages.Name)}: {(stop == StudyChimneys.Home ? "para casa" : $"até {PlaceName(world, stop)}")}{(passages.Price > 0 ? $" ({(society.Coin is { } money ? StudyMoney.Text(money, passages.Price) : $"{passages.Price} moedas")})" : "")}");
         }
+        if (StudyFoundations.Refusal(world, rules, npc) is null) Add(Found, $"Fundar uma escola ({(rules.Society?.Founding ?? StudyFounding.Default).Cost} moedas)");
         if (StudyPeople.Of(world, npc.Id) is not { } page) return;
         foreach (var brew in rules.Brews)
         {
@@ -50,7 +51,8 @@ internal static class StudyWheel
         if (world.PowerStudy is { Secrets.Count: > 0 } && StudyPeople.Rules(world) is { } rules && StudySecrets.CanErase(world, rules, npc) && StudySecrets.Remembers(world, other.Id))
             uses.Add(new OfferUse(Erase, "Apagar o que viu de magia", 0, null, false));
         if (world.PowerStudy is not null && StudySocietyLife.Rules(world) is { Circle: { } circle, Council: not null } && StudyPeople.Of(world, other.Id) is { Circle: true } && StudyPeople.Of(world, npc.Id) is { Circle: false }
-            && npc.AgeYears(world.CurrentDate) >= circle.FromAgeYears && world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(other.Id, npc.Id), out var bond) && bond.Trust >= TrustToAsk)
+            && npc.AgeYears(world.CurrentDate) >= circle.FromAgeYears && world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(other.Id, npc.Id), out var bond) && bond.Trust >= TrustToAsk
+            && world.Npcs.Count(n => n.IsAlive && StudyPeople.Of(world, n.Id)?.Circle == true) < circle.Most)
             uses.Add(new OfferUse(Join, $"Aceitar o convite de {circle.Name}", 0, null, false));
     }
 
@@ -85,6 +87,7 @@ internal static class StudyWheel
                 return Said(StudyMoney.Buy(world, coin, npc, long.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Você leva agora {StudyMoney.Text(coin, StudyPeople.Of(world, npc.Id)?.Purse ?? 0)}.");
             case Back: return Said(StudyMoney.Sell(world, rules.Society!.Coin!, npc), "Você trocou tudo por moedas comuns.");
             case Travel: return Said(StudyChimneys.Go(world, ctx, rules, npc, int.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Um punhado de {rules.Society!.Passages!.Name}, e você já chegou.");
+            case Found: return Said(StudyFoundations.Refusal(world, rules, npc) ?? StudyFoundations.Found(world, ctx, rules, npc, []), "A obra da sua escola começou.");
             case Join:
                 StudyCircles.Join(world, ctx, rules.Society!.Council!, npc, other);
                 return Said(null, $"Agora você é de {rules.Society.Circle!.Name}, e sabe lançar o que {rules.Society.Council!.Name} proíbe. Se virem, você vai preso.");
@@ -100,7 +103,7 @@ internal static class StudyWheel
 
     private static string PlaceName(WorldState world, int type) => world.DeclaredNames?.LocationTypes?.GetValueOrDefault(type) ?? $"o lugar {type}";
 
-    /// <summary>De que família, escola e casa é, a última nota, a varinha e o dinheiro; vazio num mundo sem essa sociedade.</summary>
+    /// <summary>De que família, escola e casa é, a última nota, a peça e o dinheiro; vazio num mundo sem essa sociedade.</summary>
     private static string Belongs(StudySociety? society, StudyPerson page)
     {
         if (society is null) return "";
@@ -108,7 +111,7 @@ internal static class StudyWheel
         if (society.Kin is { } kin && page.Kin > 0) lines.Add($"Família: {StudyFamilies.NameOf(kin, page.Kin)}");
         if (society.School(page.School) is { } school) lines.Add($"{school.Name}{(StudySchools.HouseOf(society, page) is { } house ? $", casa {house.Name}" : "")}");
         if (page.Grade is { } grade) lines.Add($"Última prova: {grade} ({page.Passed} vencidas)");
-        if (page.Wand is { } wand) lines.Add($"Varinha: {wand.Wood}, miolo de {wand.Core}, {(wand.Fit >= 600 ? "combina com você" : wand.Fit >= 400 ? "aceita você" : "é teimosa com você")}{(wand.Trust < 700 ? ", e anda desconfiada" : "")}");
+        if (page.Wand is { } wand) lines.Add($"{Capital(society.Wands?.Artifact ?? "peça")}: {wand.Wood}, miolo de {wand.Core}, {(wand.Fit >= 600 ? "combina com você" : wand.Fit >= 400 ? "aceita você" : "é teimosa com você")}{(wand.Trust < 700 ? ", e anda desconfiada" : "")}");
         if (society.Coin is { } coin) lines.Add($"Você leva {StudyMoney.Text(coin, page.Purse)}");
         if (society.Curse(page.Curse) is { } curse) lines.Add($"Você tem {curse.Name}");
         return lines.Count == 0 ? "" : string.Join(". ", lines) + ". ";

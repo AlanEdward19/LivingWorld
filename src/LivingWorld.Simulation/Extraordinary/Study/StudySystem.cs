@@ -15,7 +15,8 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 /// <summary>#1371: a hora do povo que estuda poder: aula, caldeirão, segredo, compra da peça e os feitiços de casa. Sem o bloco <c>Study</c>, nada.</summary>
 [LivingCapability("EXTRAORDINARY", Events = [WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased,
     WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerCupWon,
-    WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCurseCaught], Consumers = ["extraordinary.resolution", "behavior.customs", "player.powers", "life.requests"])]
+    WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCurseCaught,
+    WorldEventKind.PowerSchoolFounded, WorldEventKind.PowerSchoolFell], Consumers = ["extraordinary.resolution", "behavior.customs", "player.powers", "life.requests"])]
 public sealed class StudySystem : ISimulationSystem
 {
     public const string SystemName = "PowerStudy";
@@ -31,6 +32,7 @@ public sealed class StudySystem : ISimulationSystem
         if (world.PowerStudy is null) return;
         var folk = StudyPeople.All(world, rules);
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
+        if (StudyFoundations.Hourly(world, ctx, rules, folk, hour)) rules = StudyPeople.Rules(world)!;
         StudyLessons.Teach(world, ctx, rules);
         StudySocietyLife.Hourly(world, ctx, rules, folk, hour);
         if (hour == CallHour) StudyLessons.Call(world, ctx, rules, folk); // depois da última hora de aula de ontem

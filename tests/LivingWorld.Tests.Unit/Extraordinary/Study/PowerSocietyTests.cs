@@ -7,10 +7,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
-using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
 using StudySociety = LivingWorld.Domain.Extraordinary.StudySociety;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Study;
@@ -159,6 +156,37 @@ public partial class PowerStudyTests
         if (!jailed) return;
         Assert.Contains(s.Sink.Events, e => e.Kind == WorldEventKind.PowerTrialHeld);
         Assert.True(Society(w) is not null && w.Extraordinary.Study!.Hidden[2] is var isle && isle.X <= dark.CurrentLocation.X && dark.CurrentLocation.X < isle.X + isle.Width);
+
+        var held = w.Crime!.Court!.Custody.Single(c => c.Npc == dark.Id.Value);
+        Assert.Equal(s.Ctx.CurrentTick + Society(w).Council!.JailDays * w.Calendar.HoursPerDay, held.UntilTick);
+        StudyCouncils.Judge(w, s.Ctx, Society(w).Council!);
+        Assert.True(w.IsHeld(dark.Id)); // ainda falta pena
+        held.UntilTick = s.Ctx.CurrentTick;
+        StudyCouncils.Judge(w, s.Ctx, Society(w).Council!); // o conselho solta, haja ou não corte na cidade
+        Assert.False(w.IsHeld(dark.Id));
+    }
+
+    [Fact]
+    public void The_dead_leave_their_own_money_to_the_heirs_and_an_empty_vault_pays_no_one()
+    {
+        var s = new Scene();
+        var w = s.World;
+        var coin = Society(w).Coin!;
+        s.Hero.Incarnate("jogo");
+        s.Hero.CreditWallet(new(500));
+        long all = Money(w), had = s.Hero.Wallet.Amount;
+        Assert.Null(StudyMoney.Buy(w, coin, s.Hero, 100));
+        StudyMoney.Leave(w, s.Hero);
+        Assert.Equal(had - 2, s.Hero.Wallet.Amount); // só a parte de quem trocou
+        Assert.InRange(StudyPeople.Of(w, s.Hero.Id)!.Purse, 0, coin.PerCoin - 1);
+        Assert.Equal(all, Money(w));
+
+        Assert.Null(StudyMoney.Buy(w, coin, s.Hero, 100));
+        long purse = StudyPeople.Of(w, s.Hero.Id)!.Purse;
+        var shop = w.Workplaces.First(p => p.LocationType.Id == 10);
+        foreach (var bank in w.Workplaces.Where(p => p.LocationType.Id == coin.Place)) Assert.True(bank.TryDebitTreasury(bank.Treasury).IsSuccess);
+        Assert.False(StudyMoney.Pay(w, coin, s.Hero, 24, shop));
+        Assert.Equal(purse, StudyPeople.Of(w, s.Hero.Id)!.Purse);
     }
 
     [Fact]
@@ -293,6 +321,10 @@ public partial class PowerStudyTests
         Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.PowerMatchPlayed);
         Assert.NotEmpty(a.World.PowerStudy!.Commons!.News);
         foreach (string creature in new[] { "lebre-de-lume", "potro-de-neblina", "serpe-do-telhado" }) Assert.Contains(a.World.Fauna, f => f.IsAlive && f.Species == creature); // os bichos do lugar seguem vivos
+
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        Assert.Equal(a.World.PowerStudy.Commons.News.Count, back.PowerStudy!.Commons!.News.Count);
+        Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(back));
 
         static void Quick(JsonObject b) => b["Society"]!["Exams"]!["EveryDays"] = 14;
     }

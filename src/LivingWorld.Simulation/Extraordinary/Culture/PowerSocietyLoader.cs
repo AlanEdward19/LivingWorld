@@ -14,9 +14,9 @@ internal static class PowerSocietyLoader
     internal static StudySociety? Load(JsonNode? node, PowerStudyRules study, IReadOnlyList<PowerDescriptor> powers)
     {
         if (node is null) return null;
-        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper");
+        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding");
         var society = new StudySociety(List(block, Root, "Schools", School), List(block, Root, "Curses", Curse), Kin(Part("Kin")), Coin(Part("Coin")), Exams(Part("Exams")), Match(Part("Match")),
-            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")));
+            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")));
         Unique(society.Schools.Select(s => s.Id), "Society.Schools", "Id");
         Unique(society.Schools.SelectMany(s => s.Houses).Select(h => h.Id), "Society.Schools[].Houses", "Id");
         Unique(society.Schools.SelectMany(s => s.Classes), "Society.Schools[].Classes", "Id");
@@ -147,8 +147,16 @@ internal static class PowerSocietyLoader
     private static StudyCircle? Circle((JsonNode Node, string At)? part)
     {
         if (part is not var (raw, at)) return null;
-        var o = Object(raw, at, "Name", "Most", "FromAgeYears", "JoinPm", "DeedPm");
-        return new StudyCircle(Need(o, at, "Name"), Int(o, at, "Most", 5, 1, 1000), Int(o, at, "FromAgeYears", 18, 18, 120), Int(o, at, "JoinPm", 100, 0, 1000), Int(o, at, "DeedPm", 2, 0, 1000));
+        var o = Object(raw, at, "Name", "Most", "FromAgeYears", "JoinPm", "DeedPm", "RaidPm");
+        return new StudyCircle(Need(o, at, "Name"), Int(o, at, "Most", 5, 1, 1000), Int(o, at, "FromAgeYears", 18, 18, 120), Int(o, at, "JoinPm", 100, 0, 1000), Int(o, at, "DeedPm", 2, 0, 1000), Int(o, at, "RaidPm", 20, 0, 1000));
+    }
+
+    private static StudyFounding? Founding((JsonNode Node, string At)? part)
+    {
+        if (part is not var (raw, at)) return null;
+        var o = Object(raw, at, "Pupils", "FromAgeYears", "Cost", "BuildDays");
+        var usual = StudyFounding.Default;
+        return new StudyFounding(Int(o, at, "Pupils", usual.Pupils, 0, 10_000), Int(o, at, "FromAgeYears", usual.FromAgeYears, 18, 120), Int(o, at, "Cost", (int)usual.Cost, 0, int.MaxValue), Int(o, at, "BuildDays", usual.BuildDays, 0, 3650));
     }
 
     private static StudyPaper? Paper((JsonNode Node, string At)? part)

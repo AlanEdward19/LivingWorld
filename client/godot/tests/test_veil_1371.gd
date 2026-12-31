@@ -63,3 +63,12 @@ func test_a_world_with_nothing_hidden_never_asks_twice() -> void:
 	eq(_asked(made[1]).size(), 1)
 	eq(app.get_node_or_null("VeilSync"), null)
 	app.free()
+
+
+func test_the_map_is_asked_with_the_body_too() -> void:
+	var made := _app()
+	var app: App = made[0]
+	app.stream.viewer = 7
+	await app.stream.subscribe("World", "")
+	check("scope=World" in _asked(made[1])[-1] and "playerNpcId=7" in _asked(made[1])[-1], "o mapa grande também diz com que corpo se olha")
+	app.free()

@@ -1,7 +1,6 @@
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -25,7 +24,7 @@ internal static class StudyMatches
         if (society.Match is not { } match || !match.Days.Contains(world.Calendar.WeekdayOf(day))) return;
         foreach (var school in society.Schools)
         {
-            if (school.Houses.Count < 2) continue;
+            if (school.Ruined || school.Houses.Count < 2) continue;
             var fit = school.Houses.Where(h => TeamOf(h).Count > 0).ToList();
             if (fit.Count < 2) continue; // hoje só uma casa tem quem jogue
             var pairs = fit.SelectMany((a, i) => fit.Skip(i + 1).Select(b => (A: a, B: b))).ToList();
@@ -62,7 +61,7 @@ internal static class StudyMatches
         if (hour <= match.Hour || hour > match.Hour + match.Hours) return;
         foreach (var school in society.Schools)
         {
-            if (world.PowerStudy!.Rosters.Find(r => r.Class == Prefix + school.Id) is not { } roster || roster.Day != day || roster.HeldDay == day) continue;
+            if (school.Ruined || world.PowerStudy!.Rosters.Find(r => r.Class == Prefix + school.Id) is not { } roster || roster.Day != day || roster.HeldDay == day) continue;
             var there = roster.Students.Select(id => world.FindNpc(new NpcId(id))).OfType<Npc>()
                 .Where(n => n.IsAlive && StudyLessons.PlaceOf(world, school.Place, n) is { } place && StudyLessons.There(world, n, place) && PowerArtifacts.Bears(world, n.Id, match.Kit)).ToList();
             if (there.Count > 0)

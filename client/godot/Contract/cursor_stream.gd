@@ -180,7 +180,7 @@ var viewer := -1 ## #1371: o corpo com que se olha, num mundo em que há lugar q
 
 
 func _scope_query() -> String:
-	return _query_of(scope_kind, ref_id) + ("&playerNpcId=%d" % viewer if viewer >= 0 and scope_kind != "World" else "")
+	return _query_of(scope_kind, ref_id) + ("&playerNpcId=%d" % viewer if viewer >= 0 else "")
 
 
 static func _query_of(kind: String, id: String) -> String:

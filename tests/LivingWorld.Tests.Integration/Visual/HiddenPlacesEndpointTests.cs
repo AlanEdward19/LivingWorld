@@ -4,10 +4,12 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using LivingWorld.Api.Periods;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
@@ -83,6 +85,68 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
         string inside = $"/visual/subscribe?scope=Interior&refId={shut.Id.Value}&mode=Spectator";
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(inside)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{inside}&playerNpcId={outsider.Id.Value}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_map_and_the_files_tell_an_outsider_nothing_of_the_hidden_street()
+    {
+        var (client, world, outsider, _, _) = await Begin();
+        var places = ScopeVeil.PlacesFor(world, outsider.Id.Value);
+        string map = "/visual/subscribe?scope=World&mode=Spectator";
+        Assert.True(RoadsInside(await client.GetFromJsonAsync<JsonElement>(map)) > 0);
+        Assert.Equal(0, RoadsInside(await client.GetFromJsonAsync<JsonElement>($"{map}&playerNpcId={outsider.Id.Value}")));
+
+        const string player = "fora";
+        outsider.Incarnate(player);
+        try
+        {
+            var names = _factory.Services.GetRequiredService<PresentationNameResolver>().For(world);
+            EntityInspection? Whole(string kind, long id) => EntityInspectionQuery.Inspect(world, kind, id.ToString(), names, null, player);
+            var shop = world.Workplaces.First(w => ScopeVeil.Covers(places, w.Location));
+            Assert.NotNull(Whole("workplace", shop.Id.Value));
+            Assert.Null(ScopeVeil.Read(world, player, Whole("workplace", shop.Id.Value)));
+            var neighbour = world.Npcs.First(n => n.IsAlive && n.Id != outsider.Id && !ScopeVeil.Covers(places, n.CurrentLocation));
+            var file = Whole("npc", neighbour.Id.Value)!;
+            var link = new EntityLink("workplace", "workplace", shop.Id.Value.ToString(), Shop); // quem trabalha lá: o vínculo some
+            Assert.Equal(file.Links, ScopeVeil.Read(world, player, file with { Links = [.. file.Links, link] })!.Links);
+            var job = new NpcEmploymentDto(shop.Id, shop.LocationType.Id, shop.Building, null);
+            var working = file with { State = new NpcEntityState(((NpcEntityState)file.State).Npc with { Employment = job }, null) };
+            Assert.Null(((NpcEntityState)ScopeVeil.Read(world, player, working)!.State).Npc.Employment);
+        }
+        finally { outsider.ReleaseController(); }
+
+        int RoadsInside(JsonElement scene) => scene.GetProperty("payload").GetProperty("layers").GetProperty("Roads").GetProperty("payload").EnumerateArray()
+            .Concat(scene.GetProperty("payload").GetProperty("livingState").GetProperty("roads").EnumerateArray())
+            .Count(r => Inside(r.GetProperty("cell"), world, outsider.Id.Value));
+    }
+
+    [Fact]
+    public async Task Who_stops_knowing_is_told_nothing_more_and_asks_for_a_new_scene()
+    {
+        var (_, world, outsider, folk, _) = await Begin();
+        var names = _factory.Services.GetRequiredService<PresentationNameResolver>().For(world);
+        var scene = LivingWorld.Api.Visual.Projection.CityProjector.Build(world, folk.City, names).Value!;
+        var (payload, veil) = ScopeVeil.Open(world, folk.Id.Value, scene, 5);
+        Assert.Same(scene, payload);
+        var delta = new VisualDeltaEnvelope<object?>(new VisualScope(VisualScopeKind.City, ""), new VisualCursor(0, "c", 5), new VisualCursor(0, "c", 6), ScopeTickDelta.Empty(0));
+        Assert.Same(delta, veil!.Next(delta, () => null)); // sabe de tudo: a de todos
+
+        var carrier = world.CarrierOf(folk.Id)!;
+        var home = folk.Household;
+        folk.JoinHousehold(outsider.Household!.Value); // de quem mora, agora, com gente de fora
+        world.UpsertExtraordinaryCarrier(carrier with { PowerIds = [.. carrier.PowerIds.Where(p => p != "dom-de-dentro")] });
+        try
+        {
+            Assert.NotEmpty(ScopeVeil.PlacesFor(world, folk.Id.Value));
+            Assert.Null(veil.Next(delta with { FromCursor = delta.ToCursor, ToCursor = delta.ToCursor with { Sequence = 7 } }, () => (scene.LivingState, 7)));
+            var next = veil.Next(delta with { FromCursor = delta.ToCursor with { Sequence = 7 }, ToCursor = delta.ToCursor with { Sequence = 8 } }, () => null);
+            Assert.Equal(7, next!.FromCursor.Sequence); // o cliente parou no 6: vê a lacuna
+        }
+        finally
+        {
+            world.UpsertExtraordinaryCarrier(carrier);
+            folk.JoinHousehold(home!.Value);
+        }
     }
 
     [Fact]

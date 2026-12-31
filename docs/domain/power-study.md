@@ -52,6 +52,7 @@ De dentro do bairro escondido ninguém de fora vê nada.
 Fatos na história: `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `PowerSecretErased`, `PotionBrewed`, `PotionDrunk`.
 
 ## Limites
-- O bairro escondido não sai do servidor para quem não pode saber dele: nem prédio, nem gente, nem notícia. Quem só assiste, sem corpo, vê tudo.
+- O bairro escondido não sai do servidor na cena (mapa, cidade, interior) nem na ficha de `/entities` para o corpo que não pode saber dele: nem
+  prédio, nem rua, nem gente, nem notícia. Quem só assiste, sem corpo, vê tudo; as leituras sem corpo (`/npcs/{id}`, livro de vendas) também.
 - Quem é de fora e trabalha no bairro escondido entra nele. Não ponha ali o único mercado do mundo: os outros não o acham.
 - Duelo é briga comum com feitiços: sem reverência, juiz nem prêmio.

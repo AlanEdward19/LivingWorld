@@ -16,6 +16,7 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 internal static class StudyFamilies
 {
     internal const int Old = 1, Mixed = 2, First = 3;
+    private const int SchoolYears = 11;
     private const int NearCells = 12, ProudBelow = 45;
 
     /// <summary>Anota a família de quem ainda não tem: pelos pais; de quem o mundo não diz os pais, o sorteio do dado (a criança, então, é a primeira da família).</summary>
@@ -45,7 +46,7 @@ internal static class StudyFamilies
         if (society.Kin is not { ScornPm: > 0 } kin) return;
         foreach (var npc in folk)
         {
-            if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || npc.AgeYears(world.CurrentDate) < 11 || !Proud(world, npc)
+            if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || npc.AgeYears(world.CurrentDate) < SchoolYears || !Proud(world, npc)
                 || ctx.OneShot($"study-scorn-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1000 >= kin.ScornPm) continue;
             var at = PlayerGround.PoseOf(world, npc);
             if (folk.Find(n => n.Id != npc.Id && n.City == npc.City && n.Household != npc.Household && n.CurrentAction != ActionType.Sleep && StudyPeople.Of(world, n.Id) is { Kin: Mixed or First }
