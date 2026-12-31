@@ -23,6 +23,7 @@ const PATH_M := 26.0 ## o mesmo para o salto, o balanço e a corrida
 const LEAD_S := 0.7
 const REST_S := 1.5
 const FULL := 100.0
+const FOV := 46.0
 const WALK_M := 3.0 ## por segundo, com o poder nas mãos
 const HEARD := 2 ## o som toca nas primeiras vezes depois de uma mudança; depois a cena segue muda
 
@@ -50,6 +51,7 @@ var _kick := 0.0
 var _from := Vector3.ZERO
 var _path := 0.0
 var _gap := 0.0
+var _shown := Vector3(3, 0, 0) ## o que a câmera tem de mostrar: largura, altura e raio do que explode
 var _said := 0.0
 var _heard := 0
 var hands := false ## "Experimentar": quem usa é a pessoa, quando quer e de onde quer
@@ -103,6 +105,7 @@ func _init() -> void:
 	_help.visible = false
 	_over.add_child(_help)
 	focus_exited.connect(let_go)
+	resized.connect(_frame)
 	set_process(false)
 
 
@@ -329,10 +332,19 @@ func _place() -> void:
 	elif _move == "tether":
 		up = 4.5
 	var blast := Grid.units(value("raio", 0.0))
-	var far := maxf(3.4, maxf(wide * 0.72, up * 0.95)) + blast * 0.7
-	_camera.fov = 46.0
-	_camera.position = Vector3(far * 0.22, 1.1 + far * 0.16, far + 0.6)
-	_camera.look_at(Vector3(0, 0.62 + up * 0.42, 0))
+	_shown = Vector3(wide, up, blast)
+	_frame()
+
+
+## Quem usa e o alvo cabem inteiros, com folga dos lados, na largura que o quadro tiver.
+func _frame() -> void:
+	if _camera == null or not _camera.is_inside_tree():
+		return
+	var side := tan(deg_to_rad(FOV * 0.5)) * (size.x / size.y if size.x > 0.0 and size.y > 0.0 else 1.2)
+	var far := maxf(3.4, maxf((_shown.x * 0.5 + Grid.units(1.3)) / side, _shown.y * 0.95)) + _shown.z * 0.7
+	_camera.fov = FOV
+	_camera.position = Vector3(far * 0.12, 1.1 + far * 0.16, far + 0.6)
+	_camera.look_at(Vector3(0, 0.62 + _shown.y * 0.42, 0))
 
 
 func _stand(actor, at: Vector3, yaw: float) -> void:
@@ -391,7 +403,7 @@ func _process(delta: float) -> void:
 			actor.animate(dt)
 	layer.advance(dt)
 	_viewport.audio_listener_enable_3d = _heard < HEARD
-	_camera.fov = 46.0 + _kick * 0.5
+	_camera.fov = FOV + _kick * 0.5
 	_said = maxf(_said - dt, 0.0)
 	_over.queue_redraw()
 

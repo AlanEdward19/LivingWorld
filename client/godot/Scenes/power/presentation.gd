@@ -67,7 +67,7 @@ func _effect(raw: Variant, path: String) -> void:
 		errors.append("%s.kind: desconhecido '%s'" % [path, kind])
 		return
 	var effect := {"id": id, "kind": kind, "colors": _colors(raw.get("colors"), path + ".colors")}
-	effect.socket = String(raw.socket) if raw.get("socket") in SOCKETS else "" ## #1440: "" = de onde o tipo dele sempre sai
+	effect.socket = String(raw.socket) if raw.get("socket", "") in SOCKETS else "" ## #1440: "" = de onde o tipo dele sempre sai
 	_numbers(effect, raw, NUMBERS, path)
 	for key in SOFT:
 		effect[key] = _soft(effect[key], SOFT[key][0], SOFT[key][1])

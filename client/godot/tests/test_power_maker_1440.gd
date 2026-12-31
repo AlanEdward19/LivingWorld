@@ -239,3 +239,19 @@ func test_the_power_is_tried_in_your_own_hands() -> void:
 	view._gui_input(out)
 	check(not view.hands and not view._help.visible, "Esc devolve a prévia")
 	editor.free()
+
+
+## Quem usa e quem recebe aparecem inteiros, na janela pequena e na larga.
+func test_the_preview_shows_who_uses_it_and_the_target() -> void:
+	var editor: PowerEditor = await _editor()
+	for card in ["atirar", "curar", "correr"]:
+		editor._pick_card(_card(card))
+		var view = editor.preview
+		for shape in [Vector2(570, 460), Vector2(1160, 690)]:
+			view.size = shape
+			view._frame()
+			var half := tan(deg_to_rad(view.FOV * 0.5)) * shape.x / shape.y
+			for actor in [view.caster, view.foe] if view.foe.visible else [view.caster]:
+				var seen: Vector3 = view._camera.global_transform.affine_inverse() * actor.global_position
+				check(absf(seen.x / -seen.z) < half * 0.95, "%s em %s: %s" % [card, shape, seen])
+	editor.free()
