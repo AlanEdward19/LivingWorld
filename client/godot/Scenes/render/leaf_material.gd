@@ -3,12 +3,14 @@ extends RefCounted
 ## escura), balança de leve e segura a neve por cima. Um programa e um material para todas as copas; a cor segue na instância.
 
 const Shared := preload("res://Scenes/render/shared_make.gd")
+const Veil := preload("res://Scenes/render/arm_veil.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 
 const SHADER := """
 shader_type spatial;
 FACES
 DETAIL_CHUNK
+VEIL_CHUNK
 uniform float shrink = 1.0; // a copa que só faz sombra é um pouco menor que a que se vê: senão escureceria a própria folhagem
 uniform vec4 near_at = vec4(0.0); // x, z, alcance: dentro dele a copa de longe se recolhe (entra a de `near_trees.gd`)
 uniform float through = 0.26; // quanto da luz de trás atravessa
@@ -24,6 +26,11 @@ void vertex() {
 		NORMAL = CUSTOM1.xyz;
 	}
 	if (distance(root.xz, near_at.xy) < near_at.z) VERTEX = vec3(0.0);
+	if (lw_arm > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) { // sem as árvores de perto (nível baixo), a copa que tapa quem se joga se recolhe inteira
+		vec3 eye = INV_VIEW_MATRIX[3].xyz;
+		vec3 sight = -INV_VIEW_MATRIX[2].xyz;
+		VERTEX *= smoothstep(0.9, 1.6, distance(root, eye + sight * clamp(dot(root - eye, sight), 0.0, lw_arm)));
+	}
 #endif
 	// cada árvore com a silhueta dela: a copa puxa para um lado e tem reentrância
 	float around = atan(VERTEX.z, VERTEX.x) + root.x * 2.3 + root.z * 1.7;
@@ -39,6 +46,9 @@ void vertex() {
 	NORMAL = normalize(NORMAL);
 }
 void fragment() {
+#ifdef CLOSE
+VEIL_CUT
+#endif
 	vec3 col = paint;
 	vec3 n = normalize(wnormal);
 	float snow = lw_snow * smoothstep(0.05, 0.6, n.y);
@@ -108,7 +118,7 @@ static func make(close := false) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = Shared.once("leaf_close" if close else "leaf", func() -> Shader:
 		var made := Shader.new()
-		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
+		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("VEIL_CHUNK", Veil.CHUNK).replace("VEIL_CUT", Veil.CUT).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
 			.replace("CLUMP", "%d.0" % Detail.GRASS)
 		return made)
 	Detail.use(out)

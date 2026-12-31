@@ -376,7 +376,7 @@ func _build_hunger() -> void:
 	warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	warning.offset_bottom = -192 # acima do medidor
+	warning.offset_bottom = -206 # acima do medidor, com folga
 	warning.add_theme_font_size_override("font_size", 22)
 	warning.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	warning.add_theme_constant_override("outline_size", 7)

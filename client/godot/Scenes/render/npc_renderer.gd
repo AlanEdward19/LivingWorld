@@ -1189,6 +1189,8 @@ func apply_observable(id: int) -> void:
 		arms_told.call(id, int(obs.get("held_by", -1)))
 	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
 		SpeedNotice.tell(actor.get_parent(), actor, obs.notice)
+	if _sprints(id) and not _dashed.has(id) and actor.walk == null and ground_meters(actor.position, Grid.to_world(actor.cell)) > STEP_CELLS * 2.0 * Grid.cell_meters:
+		_dash(id, actor, actor.cell) # a célula chegou antes de o motor dizer que ele corre: o corpo já ia no passo de quem caminha
 	if obs.get("blur", false) or streaks != null:
 		if streaks == null and streaks_wanted.is_valid():
 			streaks_wanted.call()
@@ -1386,7 +1388,55 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		actor.cell = to_cell
 		_finishing[id] = to_cell
 		return
+	if (_dashed.has(id) or _sprints(id)) and _dash(id, actor, to_cell):
+		return
 	_go(id, actor, was, to_cell)
+
+
+const FEED_S := 0.2 ## #1361: s de mundo entre dois avisos de quem anda solto, enquanto não se mediu
+const FEED_MOST_S := 1.0 ## mais que isto sem aviso: parou, e o próximo é outra corrida
+const FEED_SPARE := 1.25 ## o trecho dura um pouco mais que o intervalo: o aviso que atrasa não o deixa parado no ar
+var _dashed: Dictionary = {} ## id -> o tick do último aviso de quem corre sem rota; vazio enquanto ninguém corre
+
+
+## O motor diz que esta pessoa corre acima de gente (borrada ou com o rastro do poder)?
+func _sprints(id: int) -> bool:
+	var obs: Dictionary = store.npcs.get(id, {}).get("obs", {})
+	return bool(obs.get("blur", false)) or String(obs.get("run", "")) != ""
+
+
+## #1361: quem corre sem rota (outro jogador) chega à célula nova no tempo que o motor levou, e não no passo de quem caminha: ficava dezenas de metros para trás, e
+## a corrida acabava sem ninguém o ver passar.
+func _dash(id: int, actor, to_cell: Vector2i) -> bool:
+	if actor.driven or actor.routed or actor.aloft or clock.paused:
+		return false
+	var since: float = (clock.tick - float(_dashed.get(id, -INF))) * 3600.0
+	var goes := _sprints(id)
+	if not goes and (since > FEED_MOST_S or since <= 0.0): # acabou a corrida: daqui em diante é o passo de sempre
+		_dashed.erase(id)
+		return false
+	_dashed[id] = clock.tick
+	var s := clampf(since, FEED_S * 0.5, FEED_MOST_S) if since > 0.0 and since <= FEED_MOST_S else FEED_S
+	actor.dash_to(to_cell, s * FEED_SPARE / 3600.0, _corner(actor.position, Grid.to_world(to_cell)))
+	return true
+
+
+## A esquina por onde se vai de `from` a `to` quando a reta entra num prédio; INF se a reta serve, ou se nenhuma das duas esquinas serve.
+func _corner(from: Vector3, to: Vector3) -> Vector3:
+	if room.walls.is_empty() or _clear(from, to):
+		return Vector3.INF
+	for bend: Vector3 in [Vector3(from.x, to.y, to.z), Vector3(to.x, to.y, from.z)]:
+		if _clear(from, bend) and _clear(bend, to):
+			return bend
+	return Vector3.INF
+
+
+func _clear(from: Vector3, to: Vector3) -> bool:
+	var steps := ceili(Vector2(to.x - from.x, to.z - from.z).length() / (Grid.CELL * 0.5))
+	for i in range(1, steps):
+		if room.walls.has(Grid.to_cell(from.lerp(to, float(i) / steps))):
+			return false
+	return true
 
 
 const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um caminho
@@ -1706,6 +1756,7 @@ func over_heights(cells: Array, over: Array) -> Dictionary:
 
 
 func on_removed(id: int) -> void:
+	_dashed.erase(id)
 	var actor = nodes.get(id)
 	if actor != null and actor.driven:
 		actor.set_meta("orphan", true) # #249: o corpo do jogador (posse) não some com o escopo: a mesma figura segue até o escopo novo trazê-lo (ou a posse acabar)

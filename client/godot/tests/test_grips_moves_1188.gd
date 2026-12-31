@@ -109,6 +109,26 @@ func test_who_dies_drops_it_on_the_ground_beside_the_body() -> void:
 			actor.free()
 
 
+## #1361: a etiqueta de quem morreu não diz o que ele fazia ("À toa").
+func test_the_label_of_the_dead_is_only_the_name() -> void:
+	var actor := _worker("", {})
+	actor.set_display_name("Elias")
+	actor.label_text = "À toa"
+	actor.set_hovered(true)
+	check("À toa" in actor.label_text_shown(), "vivo: %s" % actor.label_text_shown())
+	var street := Node3D.new()
+	tree.root.add_child(street)
+	var people := LyingPeople.new()
+	people.layer = street
+	people.ground_of = func(_p: Vector3) -> float: return 0.0
+	people.take(1003, {"at": Vector2(4.5, 4.5), "way": Vector2(1, 0), "building": -1}, actor)
+	eq(actor.label_text_shown().strip_edges(), "Elias")
+	people.clear()
+	street.free()
+	if is_instance_valid(actor):
+		actor.free()
+
+
 func test_in_a_paused_world_the_piece_that_arrives_is_in_the_hand() -> void:
 	var loads := kit._loads()
 	for name: String in loads:

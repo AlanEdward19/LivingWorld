@@ -49,6 +49,7 @@ public static partial class PowerMobility
         var good = start;
         var others = Near(world, npc, inside, floor, from, pusher, Math.Max(2, mps * mps / 4));
         Building? hit = null;
+        var cars = inside is null ? Objects.ParkedCars.Of(world, npc, many: true) : default; // #1361
 
         if (vz > 0 || h > 0) Fly();
         if (vh > 0 && (brakeG is not null || !Wet(CellOf(x, y))) && h <= 0) Slide(brakeG is { } grip ? grip * StandardGravity / g : how == ThrownHow.Step ? rules.Friction / 4 : rules.Friction);
@@ -78,6 +79,7 @@ public static partial class PowerMobility
                 return BuildingGroundIndex.Covering(world, CellOf(nx, ny))?.Id != inside.Id
                     || PowerIndoors.Stops(world, inside, rooms!, new ShotPoint(x, y, chest), new ShotPoint(nx, ny, chest));
             }
+            if (height < Objects.ParkedCars.HighM && cars.Bar(CellOf(x, y), CellOf(nx, ny))) return true;
             double after = Gap(world, nx, ny, height, clearance, off);
             return after < clearance && !Passes(Gap(world, x, y, height, clearance, off), after, clearance);
         }
@@ -130,9 +132,16 @@ public static partial class PowerMobility
                     }
                     hit = below ?? Touching(nx, ny);
                     if (!Beyond(nx, ny)) Shock(vh, hit, null, t);
+                    double rise = sz - g * t, held = Beyond(nx, ny) ? 0 : rules.Friction * vh; // #1361: apertado contra a parede, o atrito come a subida: ninguém escorrega parede acima
                     vh = 0;
                     if (t > 0) End(ThrownLegKind.Air, t, ApexM(), wall: true);
                     Again();
+                    if (rise > 0) sz = Math.Max(0, rise - held);
+                    if (h <= 0 && sz <= 0)
+                    {
+                        End(ThrownLegKind.Slide, 0.05, wall: true);
+                        return;
+                    }
                     continue;
                 }
                 (x, y, h, t) = (nx, ny, nh, nt);

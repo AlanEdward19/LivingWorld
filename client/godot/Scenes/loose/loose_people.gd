@@ -13,6 +13,7 @@ const REACH_U := 1.6 ## o que está de pé a esta distância segura os membros
 const RELOOK_U := 0.4
 const SLACK := 10.0 ## 1/s: o que o corpo estava longe do trajeto quando a notícia chegou some assim
 const JUMP_U := 3.0 ## mais longe que isto não é atraso: aparece no lugar
+const NEWS_S := 0.1 ## s de mundo de atraso da notícia que ainda se alcança correndo
 const LATE_MS := 400.0 ## a queda que já acabou há mais que isto não se refaz: o corpo já está no chão
 const HOLD_MS := 700.0 ## de pé, espera a notícia do motor até isto
 
@@ -21,7 +22,7 @@ var eye := Callable() ## () -> Vector3
 var ground_of := Callable() ## (Vector3) -> altura do chão
 var solids_of := Callable() ## (Vector3, alcance) -> Array[AABB]
 var allowed := Callable() ## () -> bool: a opção do jogador
-var carried := Callable() ## (id, células, acabou): o corpo do jogador vai junto
+var carried := Callable() ## (id, células, acabou, ms de mundo em que o motor o põe no fim): o corpo do jogador vai junto
 var clatter = null ## `LooseClatter`: o que é leve em volta
 var thump := Callable() ## (ponto, força 0..1): o choque
 var gravity_m := Body.GRAVITY_M
@@ -70,11 +71,13 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	state.solids = [] as Array[AABB]
 	state.done = 0.0
 	state.off = Vector3.ZERO
+	var ran: float = actor.dash_reach() # antes de o trajeto o tomar
 	actor.routed = true
 	actor.stepping = path.how == "step"
 	var goal := _spot(state, now_ms)
 	var gap := was - goal
-	state.off = gap if gap.length() < JUMP_U else Vector3.ZERO
+	# o corredor que outro vê vem um trecho atrás do motor (`dash_to`): a queda dele começa até um trecho adiante do desenho
+	state.off = gap if gap.length() < maxf(JUMP_U + ran, Grid.units(path.speed) * NEWS_S) else Vector3.ZERO # #1361: a 190 m/s a notícia da freada chega 8 m atrasada, e o corpo saltava
 	state.waits = Path.falls(path) and now_ms < path.land + LATE_MS
 
 
@@ -185,7 +188,7 @@ func _move(id: int, state: Dictionary, dt: float, now_ms: float) -> void:
 		state.leg = now.leg
 	a.position = at
 	if carried.is_valid() and a.driven:
-		carried.call(id, Vector2(at.x, at.z) / Grid.CELL, false)
+		carried.call(id, Vector2(at.x, at.z) / Grid.CELL, false, float(path.land))
 	for prop in state.props:
 		prop.step(dt, Grid.units(gravity_m), ground_of, state.solids)
 	if not Path.falls(path):
@@ -249,4 +252,4 @@ func _finish(id: int, state: Dictionary) -> void:
 	forget(id)
 	a.leave_route()
 	if driven and carried.is_valid():
-		carried.call(id, end, true)
+		carried.call(id, end, true, float(state.path.land))
