@@ -20,7 +20,8 @@ namespace LivingWorld.Api.World;
 public sealed record SavedWorldInfo(Guid WorldId, string Name, ulong Seed, long CreatedAt, long CurrentDate, long Population, DateTimeOffset LastSavedAtUtc,
     string? PeriodId = null, long? Year = null, string? Origin = null, DateTimeOffset? LastPlayedAtUtc = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedLine? Line = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedUniverse? Universe = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedUniverse? Universe = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LifeId = null);
 
 /// <summary>#690 (ADR-0068): onde mora uma linha derivada: no arquivo do universo raiz (<paramref name="FileId"/>), no ramo
 /// <paramref name="Branch"/>, saída de <paramref name="ParentId"/> no instante gravado em <paramref name="DivergeTick"/>.</summary>
@@ -34,7 +35,8 @@ public sealed record SavedUniverse(long Bytes = 0, long EventBytes = 0, long For
 /// <summary>Item de <c>GET /worlds</c> (AD-175): os campos de antes mais período, ano, quando foi jogado, se é o mundo aberto
 /// e a origem (<see cref="SavedWorldLibrary.PlayerOrigin"/> ou <see cref="SavedWorldLibrary.AutomaticOrigin"/>).</summary>
 public sealed record SavedWorldSummary(Guid WorldId, string Name, ulong Seed, long CreatedAt, long CurrentDate, long Population,
-    DateTimeOffset LastSavedAtUtc, string PeriodId, string PeriodName, long Year, DateTimeOffset LastPlayedAtUtc, bool IsCurrent, string Origin);
+    DateTimeOffset LastSavedAtUtc, string PeriodId, string PeriodName, long Year, DateTimeOffset LastPlayedAtUtc, bool IsCurrent, string Origin,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LifeId = null); // #1435: a vida do Modo carreira com que ele começou
 
 public enum RenameOutcome { Renamed, NotFound, Duplicate }
 
@@ -150,7 +152,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
                     period, period == "" ? "" : periodName(period),
                     w.Year ?? w.CurrentDate / LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultCalendar.HoursPerYear,
                     w.LastPlayedAtUtc ?? w.LastSavedAtUtc, w.WorldId == _current,
-                    w.Origin ?? (w.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin));
+                    w.Origin ?? (w.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), w.LifeId);
             }).ToArray();
     }
 
@@ -294,9 +296,9 @@ public sealed partial class SavedWorldLibrary : IDisposable
         }
     }
 
-    private void RecordInfo(WorldState world, string? origin = null) => Write(CardOf(world, origin));
+    private void RecordInfo(WorldState world, string? origin = null, string? life = null) => Write(CardOf(world, origin, life));
 
-    private SavedWorldInfo CardOf(WorldState world, string? origin = null)
+    private SavedWorldInfo CardOf(WorldState world, string? origin = null, string? life = null)
     {
         var id = WorldIdentity.WorldIdFor(world.Seed);
         var now = _time.GetUtcNow();
@@ -306,7 +308,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         return new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
                 world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), now,
                 world.PeriodId, world.CurrentDate.Year,
-                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now, previous?.Line, previous?.Universe);
+                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now, previous?.Line, previous?.Universe, life ?? previous?.LifeId);
     }
 
     /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
@@ -358,7 +360,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         _info[id] = info;
     }
 
-    public bool Create(WorldHost host, SimulationHost simulation, WorldState world, WorldClock clock)
+    public bool Create(WorldHost host, SimulationHost simulation, WorldState world, WorldClock clock, string? life = null)
     {
         Settling?.Invoke();
         lock (Gate)
@@ -371,7 +373,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             // A falha de persistência do novo mundo não troca o mundo corrente nem seu identificador.
             var preparedClock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, _sink);
             entry.Runner.Snapshot(world, new BufferingWorldEventSink());
-            RecordInfo(world, PlayerOrigin);
+            RecordInfo(world, PlayerOrigin, life);
             _current = id;
             host.Replace(world, preparedClock);
             simulation.Resume(); // descarta o teto de pausa pertencente ao mundo anterior

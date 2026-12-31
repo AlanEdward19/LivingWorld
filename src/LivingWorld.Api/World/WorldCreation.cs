@@ -62,7 +62,7 @@ public static class WorldCreation
         progress?.Invoke("saving");
         try
         {
-            if (!library.Create(host, simulation, world, clock))
+            if (!library.Create(host, simulation, world, clock, career ? CareerLives.IdOf(packed.Value!.Json, request.LifeId) : null))
                 return (409, "Já existe um mundo salvo com esta seed. Carregue o mundo existente.", null);
         }
         catch (WorldBusyException busy) { return (409, busy.Message, null); } // #690

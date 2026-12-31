@@ -127,6 +127,8 @@ public static class DefaultPeriodSeeder
                 continue;
             }
 
+            if (PeriodCards.UnknownMenu(payload) is { } place)
+                log?.LogWarning("Período {Id}: Presentation.Menu '{Menu}' não existe (use {Career} ou {Hidden}); ele fica no Mundo livre", id, place, PeriodCards.Career, PeriodCards.Hidden);
             var latest = repository.FindLatestVersion(id);
             if (latest is null) Save(repository, id, SourceOf(id), 1, payload);
             else if (IsOurs(latest) && latest.PayloadJson != payload) Save(repository, id, SourceOf(id), latest.Version + 1, payload); // o arquivo mudou

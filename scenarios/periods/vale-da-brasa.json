@@ -1768,7 +1768,6 @@
     {"Member": "Taís", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [{"Name": "Vale da Brasa", "X": 32, "Y": 35, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

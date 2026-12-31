@@ -10,7 +10,7 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd")
 const SHELF_HEIGHT := 440.0 ## duas fileiras; com mais, rola por dentro
-const LIVES_ROOM := 104.0 ## o que a prateleira cede às vidas do lugar escolhido, para o rodapé não sair da tela
+const LIVES_ROOM := 128.0 ## o que a prateleira cede às vidas do lugar escolhido, para o rodapé não sair da tela
 
 var api
 var places: Array = [] ## os períodos de carreira
@@ -20,7 +20,7 @@ var saved_of: Callable = func(_list: Array, _id: String) -> Dictionary: return {
 var cards: GridContainer
 var shelf: ScrollContainer
 var lives_row: HFlowContainer ## as vidas do lugar escolhido (`card.lives`), quando há mais de uma
-var life := "" ## a vida escolhida; vazio = a primeira
+var life := "" ## a vida escolhida; vazio = a do mundo salvo, ou a primeira
 var info: Label
 var message_label: Label
 var back_button: Button
@@ -94,17 +94,19 @@ func _fill() -> void:
 		var card := Kit.wide_card(PeriodArt.name_for(place), PeriodArt.description_for(place), PeriodArt.data_for(place, true), PeriodArt.photo(place), cards,
 			func(): pick(id))
 		card.name = "career_" + id
-		card.focus_entered.connect(func(): select(id)) # o foco e a escolha andam juntos, como no Mundo livre
 	if not places.any(func(p): return String(p.periodId) == selected):
 		selected = String(places[0].periodId) if not places.is_empty() else ""
 	_fill_lives()
 	_sync()
 
 
-## Escolhe; apertar de novo o já escolhido joga.
+## Escolhe; apertar de novo o já escolhido joga. Quem escolheu outra vida que não a do mundo salvo tem de dizer qual das duas coisas quer.
 func pick(id: String) -> void:
 	if id == selected and _picked == id:
-		_play(false)
+		if _other_life():
+			fresh_button.grab_focus()
+		else:
+			_play(false)
 		return
 	select(id)
 	_picked = id
@@ -128,12 +130,37 @@ func _sync() -> void:
 		(cards.get_child(i) as Button).set_pressed_no_signal(String(places[i].periodId) == selected)
 	var world: Dictionary = saved.get(selected, {})
 	fresh_button.visible = not world.is_empty()
-	play_button.text = "Jogar ▶" if world.is_empty() else "Continuar de onde parei ▶"
+	play_button.text = "Jogar ▶" if world.is_empty() else "Continuar o mundo salvo ▶"
+	fresh_button.text = "Começar do zero" if _life().is_empty() else "Começar do zero como %s" % _life().person
 	play_button.disabled = selected == "" or _busy
 	fresh_button.disabled = play_button.disabled
 	var place := _place()
-	var starts := PeriodArt.starts_with(place)
-	info.text = "Nenhuma história neste servidor." if places.is_empty() else (_life_text() if _life_text() != "" else starts) if world.is_empty() else "Você já tem este mundo salvo: %s." % CalendarText.year_text(int(world.get("year", 0)), false)
+	var about := _life_text() if _life_text() != "" else PeriodArt.starts_with(place)
+	var lines := PackedStringArray([about] if about != "" else [])
+	if not world.is_empty():
+		lines.append(_saved_text(world))
+	info.text = "Nenhuma história neste servidor." if places.is_empty() else "\n".join(lines)
+
+
+## De quem é o mundo salvo deste lugar: “Continuar” volta a ele, seja qual for a vida escolhida acima.
+func _saved_text(world: Dictionary) -> String:
+	var year := CalendarText.year_text(int(world.get("year", 0)), false)
+	var whose := _saved_life()
+	return "Mundo salvo: %s." % year if whose.is_empty() else "Mundo salvo: %s, começado como %s (%s)." % [year, whose.person, whose.phase] if String(whose.phase) != "" \
+		else "Mundo salvo: %s, começado como %s." % [year, whose.person]
+
+
+## A vida com que o mundo salvo começou; vazio se o servidor não a guardou.
+func _saved_life() -> Dictionary:
+	var id = saved.get(selected, {}).get("lifeId")
+	for l in _lives():
+		if id != null and String(l.id) == String(id):
+			return l
+	return {}
+
+
+func _other_life() -> bool:
+	return saved.has(selected) and life != "" and life != String(_saved_life().get("id", ""))
 
 
 func _place() -> Dictionary:
@@ -153,6 +180,8 @@ func _life() -> Dictionary:
 	for l in _lives():
 		if String(l.id) == life:
 			return l
+	if not _saved_life().is_empty():
+		return _saved_life()
 	return _lives()[0] if not _lives().is_empty() else {}
 
 
@@ -178,7 +207,7 @@ func pick_life(id: String) -> void:
 	_sync()
 
 
-## Quem é, o que só ela sabe e o que pesa sobre ela.
+## Quem é, o segredo dela e o que pesa sobre ela.
 func _life_text() -> String:
 	var l := _life()
 	if l.is_empty():
@@ -187,7 +216,7 @@ func _life_text() -> String:
 	if String(l.text) != "":
 		lines.append(String(l.text))
 	if String(l.secret) != "":
-		lines.append("Só você sabe: " + String(l.secret))
+		lines.append("Segredo: " + String(l.secret))
 	if not l.dilemmas.is_empty():
 		lines.append("O que pesa: " + " ".join(PackedStringArray(l.dilemmas)))
 	return "\n".join(lines)
@@ -205,7 +234,7 @@ func say(text: String) -> void:
 
 func _play(fresh: bool) -> void:
 	if selected != "" and not _busy:
-		play_pressed.emit(selected, fresh, life)
+		play_pressed.emit(selected, fresh, life if life != "" else String(_saved_life().get("id", "")))
 
 
 func focus_default() -> void:

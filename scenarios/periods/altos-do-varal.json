@@ -1736,7 +1736,6 @@
     {"Member": "Gonçalo", "Career": "escritorio", "Level": 0, "Employer": 1}
   ],
   "Cities": [{"Name": "Altos do Varal", "X": 28, "Y": 38, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

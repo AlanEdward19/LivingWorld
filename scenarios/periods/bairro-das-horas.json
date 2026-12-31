@@ -1739,7 +1739,6 @@
     {"Member": "Fátima", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [{"Name": "Bairro das Horas", "X": 32, "Y": 32, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

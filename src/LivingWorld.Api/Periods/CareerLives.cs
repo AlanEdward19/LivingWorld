@@ -63,15 +63,22 @@ public static class CareerLives
         return (root.ToJsonString(), null);
     }
 
-    /// <summary>A pessoa em quem o jogador entra: a da vida escolhida ou, sem escolha, a da primeira vida; sem o bloco, a primeira da primeira família.</summary>
+    /// <summary>A pessoa em quem o jogador entra: a da vida escolhida ou, sem escolha, a da primeira vida; sem o bloco, a primeira da primeira família.
+    /// <paramref name="world"/> acabou de ser montado e ainda não andou.</summary>
     public static long? StartOf(WorldState world, string scenarioJson, string? lifeId)
     {
         var root = JsonNode.Parse(scenarioJson)?.AsObject();
         string? name = root is null ? null : Text(Find(root, lifeId), "Person") is { Length: > 0 } chosen ? chosen : Members(root).Select(m => Text(m, "Name")).FirstOrDefault();
-        // quem a família autorada trouxe vem antes dos sorteados: o de menor id com esse nome é ele
-        return string.IsNullOrEmpty(name) ? null : world.Npcs.Where(n => n.Name == name || n.Name.StartsWith(name + " ", StringComparison.Ordinal)) // o motor pode juntar o sobrenome
-            .OrderBy(n => n.Id.Value).FirstOrDefault()?.Id.Value;
+        if (string.IsNullOrEmpty(name)) return null;
+        // As famílias declaradas nascem por último, na ordem em que o cenário as escreve: a pessoa é a daquele lugar, e nunca um sorteado de mesmo nome.
+        var members = Members(root!).ToList();
+        long id = world.NextNpcId - members.Count + members.FindIndex(m => Text(m, "Name") == name);
+        return world.FindNpc(new(id)) is { } person && (person.Name == name || person.Name.StartsWith(name + " ", StringComparison.Ordinal)) ? id : null; // o motor pode juntar o sobrenome
     }
+
+    /// <summary>A vida com que o mundo começa: a pedida ou, sem escolha, a primeira; nulo se o cenário não declara vidas.</summary>
+    public static string? IdOf(string scenarioJson, string? lifeId) =>
+        JsonNode.Parse(scenarioJson) is JsonObject root && Text(Find(root, lifeId), "Id") is { Length: > 0 } id ? id : null;
 
     private static JsonObject? Find(JsonObject root, string? lifeId)
     {
