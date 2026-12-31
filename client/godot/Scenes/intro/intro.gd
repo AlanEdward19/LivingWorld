@@ -92,6 +92,7 @@ func leave() -> void:
 	memory.save(memory_path)
 	var tween := create_tween().set_parallel()
 	tween.tween_property(film, "modulate:a", 0.0, OUT)
+	tween.tween_callback(func(): set_process_input(false); film.hide()).set_delay(OUT) # o menu já responde; só a música termina
 	tween.tween_property(_player, "volume_db", -50.0, OUT * 2.0)
 	tween.chain().tween_callback(func(): finished.emit(); queue_free())
 

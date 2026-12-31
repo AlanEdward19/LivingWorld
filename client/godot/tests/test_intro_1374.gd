@@ -73,6 +73,11 @@ func test_any_key_click_or_pad_button_skips_and_nothing_reaches_the_menu() -> vo
 		tree.root.push_input(event, true) # quem aperta duas vezes, com a introdução ainda sumindo
 		_release(event)
 		eq(chosen[0], 1, "com ela, nem o aperto que pula nem o segundo chegam ao menu")
+		check(await wait_until(func() -> bool: return not intro.film.visible), "o filme some")
+		eq(pressed[0], 0, "antes de a música acabar")
+		tree.root.push_input(event, true)
+		_release(event)
+		eq(chosen[0], 2, "e, sem filme na tela, o menu já responde")
 		check(intro.leaving, "%s encerra na hora" % event.get_class())
 		eq(intro.film.at < 0.5 or intro.short, true, "sem esperar o filme")
 		check(await wait_until(func() -> bool: return pressed[0] == 1), "e some sozinha")
