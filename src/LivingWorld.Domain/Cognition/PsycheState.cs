@@ -106,6 +106,8 @@ public enum LifeEventKind : byte
     LostPower = 52,
     /// <summary>#1460: viu alguém ser agredido (<c>Other</c> é quem bateu; o impacto vem do tamanho do que viu).</summary>
     SawViolence = 53,
+    /// <summary>#1461: topou com um morto que não era dos seus (<c>Other</c> é quem morreu).</summary>
+    SawDeath = 54,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

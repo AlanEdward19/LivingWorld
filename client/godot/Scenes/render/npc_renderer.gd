@@ -1186,6 +1186,8 @@ func apply_observable(id: int) -> void:
 	_aim(actor, npc)
 	if String(obs.get("combat", "")) != "" or actor.combat_to != null:
 		CombatPose.tell(actor, obs, nodes) # #1460: apanhou, ou viu alguém apanhar
+		if actor.combat_to == null and lying != null and lying.bodies.has(int(obs.get("combat_with", -1))): # #1461: olha para o corpo
+			actor.combat_to = weakref(lying.bodies[int(obs.combat_with)].actor)
 	_apply_body(actor, obs.get("body"))
 	tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
@@ -1220,6 +1222,7 @@ func _lying_people():
 	if lying == null:
 		lying = LyingPeople.new()
 		lying.layer = self
+		lying.bearer_of = func(id: int) -> Variant: return nodes.get(id)
 		if thrown == null and thrown_wanted.is_valid():
 			thrown_wanted.call()
 		if thrown != null:

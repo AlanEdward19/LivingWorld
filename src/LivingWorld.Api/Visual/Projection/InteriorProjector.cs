@@ -95,7 +95,7 @@ public static class InteriorProjector
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
             .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
-            .Concat(Dead(world, buildingId))
+            .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
     }
 
@@ -107,6 +107,15 @@ public static class InteriorProjector
         where npc is not null
         select new InteriorOccupant(npc.Id, body.Inside!.Floor, body.Inside.LocalCell, null, npc.Appearance,
             Body: new LivingWorld.Simulation.Objects.BodyView("dead", LivingWorld.Domain.Objects.Gendered.Pick("Morto", "Morta", npc.Sex), "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
+
+    /// <summary>#1461: quem está sendo velado aqui dentro.</summary>
+    private static IEnumerable<InteriorOccupant> Waked(WorldState world, BuildingId buildingId) =>
+        from burial in world.Burials ?? []
+        where burial.Stage != LivingWorld.Domain.Population.BurialStage.Grave && burial.Inside?.Building == buildingId
+        let npc = world.FindNpc(new NpcId(burial.NpcId))
+        where npc is not null
+        select new InteriorOccupant(npc.Id, burial.Inside!.Floor, burial.Inside.LocalCell, null, npc.Appearance,
+            Body: new LivingWorld.Simulation.Objects.BodyView("dead", burial.Stage == LivingWorld.Domain.Population.BurialStage.Wake ? "No velório" : "Restos", "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
 
     /// <summary>#223: quem trabalha no campo em volta do prédio (posto fora da planta) não é ocupante do interior.</summary>
     private static bool IsInside(BuildingLayout layout, LivingWorld.Domain.Population.InteriorOccupancy interior) =>
@@ -122,7 +131,7 @@ public static class InteriorProjector
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
             .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
-            .Concat(Dead(world, buildingId))
+            .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,

@@ -2,7 +2,7 @@ extends RefCounted
 ## #1460: o corpo de quem está abalado por um golpe, pelo que o motor projetou (`combat` e `combatWith` do observável), enquanto durar: encolhido com os braços na
 ## cabeça, tirando satisfação, de olho em quem bateu, parado a olhar, amparando quem apanhou. Só desenho; quem fica assim, e até quando, é o motor quem diz.
 
-const LASTING := ["cower", "argue", "wary", "watch", "aid"]
+const LASTING := ["cower", "argue", "wary", "watch", "aid", "mourn"]
 const EASE := 7.0 ## 1/s: entra e sai da postura sem estalo
 const TURN := 8.0
 const FAR := 0.2 ## em cima do outro não há para onde virar
@@ -52,11 +52,22 @@ static func apply(a, moving: bool, dt: float) -> void:
 			_to(a._head, Vector3(-0.06, sin(t * 0.5) * 0.08, 0), w)
 			if a.npc_id % 3 == 0:
 				_to(a._arms[1], Vector3(-2.25, 0, 0.35), w)
+		"mourn": _mourn(a, w, t)
 		"aid": # a mão no ombro de quem apanhou
 			_to(a._body, Vector3(0.16, 0, 0), w)
 			_to(a._head, Vector3(0.2, 0, 0), w)
 			_to(a._arms[1], Vector3(-1.3, 0, -0.1), w)
 			_to(a._arms[0], Vector3(-0.6 + sin(t * 1.6) * 0.1, 0, 0.1), w)
+
+
+## #1461: de joelhos junto do corpo, a cabeça baixa, uma mão no rosto e a outra estendida, soluçando.
+static func _mourn(a, w: float, t: float) -> void:
+	var sob := maxf(0.0, sin(t * 7.0)) * smoothstep(-0.2, 0.6, sin(t * 0.8))
+	_to(a._body, Vector3(0.42 + 0.05 * sob, 0, 0), w)
+	_to(a._head, Vector3(0.55 + 0.06 * sob, 0, 0), w)
+	_to(a._arms[0], Vector3(-2.3, 0, 0.42), w)
+	_to(a._arms[1], Vector3(-0.95, 0, 0.05), w)
+	_bend(a, 0.24 * w)
 
 
 ## Quem é encarado anda: o corpo acompanha.

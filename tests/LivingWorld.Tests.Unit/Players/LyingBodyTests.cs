@@ -360,8 +360,9 @@ public class LyingBodyTests
         long took = a.World.CurrentDate.TotalMilliseconds - died;
         if (delta == 2_000) Assert.InRange(took, 64_000, 74_000); // 60 s de velório e 22 células a correr
         else Assert.InRange(took, 1, delta);
+        if (delta != 2_000) return; // no pulo de 5 min já seguiu com ele (#1461)
         var at = PlayerGround.PoseOf(a.World, near);
-        Assert.InRange(Math.Max(Math.Abs(at.X - cell.X), Math.Abs(at.Y - cell.Y)), 0, 1);
+        Assert.InRange(Math.Max(Math.Abs(at.X - cell.X), Math.Abs(at.Y - cell.Y)), 0, 2);
     }
 
     /// <summary>De cama, ou correndo por causa de uma passagem aberta, ninguém é chamado; quem já ia larga o corpo para outro ir depois.</summary>

@@ -361,7 +361,7 @@ func test_a_shaken_body_holds_each_posture_faces_the_other_and_lets_go() -> void
 		eq(actor.combat_w, 0.0, "%s: passou" % kind)
 		check(absf(actor._body.rotation.x) < 0.05, "%s: de volta ao corpo de sempre" % kind)
 		actor.queue_free()
-	eq(shapes.values().size(), 5, "cinco posturas")
+	eq(shapes.values().size(), 6, "seis posturas")
 	check(shapes.cower[0] > 0.4 and shapes.wary[0] < 0.0 and shapes.cower != shapes.argue and shapes.watch != shapes.aid, "cada uma com o seu corpo: %s" % str(shapes))
 	other.queue_free()
 

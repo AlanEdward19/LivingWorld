@@ -49,6 +49,8 @@ static func apply_observable(store, delta: Dictionary) -> void:
 static func lying(store, raw: Dictionary) -> Dictionary:
 	return {"id": int(raw.id), "at": Vector2(float(raw.x), float(raw.y)), "way": Vector2(float(raw.get("wayX", 0.0)), float(raw.get("wayY", 0.0))),
 		"died_ms": float(raw.get("diedAtMs", 0.0)), "building": int(raw.buildingId) if raw.get("buildingId") != null else -1,
+		"stage": String(raw.stage) if raw.get("stage") != null else "", "bearer": int(raw.bearer) if raw.get("bearer") != null else -1,
+		"marker": String(raw.marker) if raw.get("marker") != null else "", # #1461
 		"look": store.look_of(raw.appearance) if raw.get("appearance") is Dictionary else {}, "obs": Parse.observable(raw.get("observable"))}
 
 

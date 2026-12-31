@@ -17,6 +17,9 @@ public static class LyingBodies
 {
     private const long RetryMs = 30 * 60_000L;
     private const int MostSteps = 60; // desiste se o caminho não o leva até lá
+    private const int MostFarSteps = 400;
+    private const double CityReachM = 300; // #1461
+    private static int StepsFor(WorldState world, double meters) => meters <= PassageWitnesses.RunToM ? MostSteps : MostFarSteps;
 
     /// <summary>O corpo como estava no último instante de vida; nulo se não fica nenhum à vista (de hora em hora, fora do mapa, bloco desligado).</summary>
     internal static LyingBody? Fall(WorldState world, Npc npc, Npc? killer)
@@ -60,6 +63,21 @@ public static class LyingBodies
         ctx.ScheduleEventAtMs(body.UntilMs, LyingBodySystem.SystemName, Payload("end", body));
         long first = body.DiedMs + Math.Max(1, world.Players.DeadRules.TakeAfterMinutes * 60_000L);
         if (first < body.UntilMs) ctx.ScheduleEventAtMs(first, LyingBodySystem.SystemName, Payload("take", body));
+        ctx.ScheduleEventAtMs(body.DiedMs + FirstLookMs, LyingBodySystem.SystemName, Payload("look", body)); // #1461
+    }
+
+    private const long FirstLookMs = 3_000, LookMs = 60_000, LateLookMs = 15 * 60_000L;
+
+    /// <summary>#1461: quem passa e vê o corpo para, chora, chama ou foge; quem já o viu não se assusta outra vez. De minuto em minuto na primeira hora, depois mais espaçado.</summary>
+    internal static void Look(WorldState world, TickContext ctx, LyingBody body, Npc dead, long now)
+    {
+        if (world.FineTime)
+        {
+            var found = Aftershock.Found(world, ctx, dead, body, now);
+            if (found.Count > 0) Put(world, body = body with { Seen = [.. (body.Seen ?? []).Concat(found).Distinct().Order()] });
+        }
+        long next = now + (now - body.DiedMs < WorldMillis.PerHour ? LookMs : LateLookMs);
+        if (next < body.UntilMs) ctx.ScheduleEventAtMs(next, LyingBodySystem.SystemName, Payload("look", body));
     }
 
     /// <summary>O corpo saiu do chão: levado, no fim do prazo, ou de pé outra vez. Quem vinha buscá-lo volta à vida dele.</summary>
@@ -82,10 +100,12 @@ public static class LyingBodies
     {
         Npc? taker = null;
         bool family = false;
-        double most = PassageWitnesses.RunToM;
+        // #1461: passadas as horas dela, a cidade manda alguém de mais longe, mesmo de outra casa
+        bool city = now - body.DiedMs >= world.Players.DeadRules.CityAfterHours * WorldMillis.PerHour;
+        double reach = city ? CityReachM : PassageWitnesses.RunToM, most = reach;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (Meters(world, body, other) is var meters && meters > PassageWitnesses.RunToM || !CanGo(world, body, other)
+            if (Meters(world, body, other) is var meters && meters > reach || !CanGo(world, body, other, anywhere: city)
                 || world.LyingDead!.Any(b => b.Taker == other.Id.Value)) continue; // já vai buscar outro
             bool kin = IsKin(dead, other);
             if (taker is null || kin && !family || kin == family && (meters < most || meters == most && other.Id.Value < taker.Id.Value)) (taker, family, most) = (other, kin, meters);
@@ -97,13 +117,13 @@ public static class LyingBodies
         }
         if (!world.FineTime)
         {
-            Carry(world, ctx, body, dead, taker);
+            Carry(world, ctx, body, dead, taker, now);
             return;
         }
         long stride = PassageWitnesses.StrideMs(world);
-        Put(world, body with { Taker = taker.Id.Value });
+        Put(world, body with { Taker = taker.Id.Value, Far = city });
         // vai buscá-lo: não decide outra coisa até chegar ou desistir. As decisões correm antes dos eventos, então a reserva cobre o tick seguinte inteiro
-        world.ReplaceNpcWakeAtMs(taker.Id.Value, Math.Max(now + (MostSteps + 2) * stride, world.CurrentDate.TotalMilliseconds + world.TickDeltaMs + 1));
+        world.ReplaceNpcWakeAtMs(taker.Id.Value, Math.Max(now + (StepsFor(world, most) + 2) * stride, world.CurrentDate.TotalMilliseconds + world.TickDeltaMs + 1));
         ctx.ScheduleEventAtMs(now + stride, LyingBodySystem.SystemName, Payload("go", body) + "|0");
     }
 
@@ -111,44 +131,45 @@ public static class LyingBodies
     internal static void Go(WorldState world, TickContext ctx, LyingBody body, Npc dead, int steps, long now)
     {
         var at = CellOf(body);
-        if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && CanGo(world, body, taker))
+        if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && CanGo(world, body, taker, anywhere: body.Far))
         {
             var here = PlayerGround.PoseOf(world, taker);
             if (!world.FineTime || Math.Abs(here.X - at.X) <= 1 && Math.Abs(here.Y - at.Y) <= 1)
             {
-                Carry(world, ctx, body, dead, taker);
+                Carry(world, ctx, body, dead, taker, now);
                 return;
             }
-            if (steps < MostSteps && (InsideOf(world, body) is not null && PassageWitnesses.StepIndoors(world, ctx, taker, at) || PassageWitnesses.StepToward(world, ctx, taker, at)))
+            if (steps < (body.Far ? MostFarSteps : MostSteps) && (InsideOf(world, body) is { } inside && PassageWitnesses.RoofOf(world, taker) == inside.Building.Value && PassageWitnesses.StepIndoors(world, ctx, taker, at) || PassageWitnesses.StepToward(world, ctx, taker, at)))
             {
                 ctx.ScheduleEventAtMs(now + PassageWitnesses.StrideMs(world), LyingBodySystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Payload("go", body)}|{steps + 1}"));
                 return;
             }
         }
         Release(world, body);
-        Put(world, body with { Taker = null });
+        Put(world, body with { Taker = null, Far = false });
         if (now + RetryMs < body.UntilMs) ctx.ScheduleEventAtMs(now + RetryMs, LyingBodySystem.SystemName, Payload("take", body));
     }
 
     /// <summary>Leva-o. De hora em hora é aqui que a ida acaba: 40 m a pé são menos de um minuto, então dentro da hora a pessoa foi, levou o corpo e voltou
     /// ao que fazia. Nada do que ela faz na hora muda, nem o lugar dela.</summary>
-    private static void Carry(WorldState world, TickContext ctx, LyingBody body, Npc dead, Npc taker)
+    private static void Carry(WorldState world, TickContext ctx, LyingBody body, Npc dead, Npc taker, long now)
     {
         var at = CellOf(body);
         ctx.LogEvent(WorldEventKind.BodyTaken, string.Create(CultureInfo.InvariantCulture,
             $"{body.NpcId}|{taker.Id.Value}|{(IsKin(dead, taker) ? 1 : 0)}|{at.X}|{at.Y}|{InsideOf(world, body)?.Building.Value ?? -1}"), LyingBodySystem.SystemName);
         Forget(world, body.NpcId);
+        Burials.Lift(world, ctx, body, dead, taker, now); // #1461: não some: vai com ele
     }
 
     private static void Put(WorldState world, LyingBody body) => world.SetLyingDead(world.LyingDead!.Select(b => b.NpcId == body.NpcId ? body : b).ToList());
 
     /// <summary>Quem tem uma criança nos braços, vai buscar uma que ficou só ou a deixaria sozinha em casa não vai (#201): o vivo vem antes do morto.</summary>
-    private static bool CanGo(WorldState world, LyingBody body, Npc other) =>
+    private static bool CanGo(WorldState world, LyingBody body, Npc other, bool anywhere = false) =>
         other.Arms is null && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
-        && InsideOf(world, body) is var inside && PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0)
+        && InsideOf(world, body) is var inside && (anywhere || PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0))
         && !Population.Family.StrandedChildren.Fetches(world, other.Id) && (inside is not null || !Population.Family.ChildCare.WouldBeAlone(world, other));
 
-    private static bool IsKin(Npc dead, Npc other) =>
+    internal static bool IsKin(Npc dead, Npc other) =>
         dead.Spouse == other.Id || dead.MotherId == other.Id || dead.FatherId == other.Id || other.MotherId == dead.Id || other.FatherId == dead.Id
         || dead.MotherId is { } mother && other.MotherId == mother || dead.FatherId is { } father && other.FatherId == father;
 
@@ -182,7 +203,13 @@ public sealed class LyingBodySystem : ISimulationSystem
     {
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long died)
             || world.LyingDead?.FirstOrDefault(b => b.NpcId == id && b.DiedMs == died) is not { } body) return;
-        if (kind == "end" || world.FindNpc(new NpcId(id)) is not { IsAlive: false } dead) LyingBodies.Forget(world, id);
+        if (world.FindNpc(new NpcId(id)) is not { IsAlive: false } dead) LyingBodies.Forget(world, id);
+        else if (kind == "end")
+        {
+            LyingBodies.Forget(world, id);
+            Burials.LeftAlone(world, ctx, body, dead, evt.TargetMs); // #1461
+        }
+        else if (kind == "look") LyingBodies.Look(world, ctx, body, dead, evt.TargetMs);
         else if (kind == "take") LyingBodies.Take(world, ctx, body, dead, evt.TargetMs);
         else if (kind == "go" && rest is [var count] && int.TryParse(count, out int steps)) LyingBodies.Go(world, ctx, body, dead, steps, evt.TargetMs);
     }

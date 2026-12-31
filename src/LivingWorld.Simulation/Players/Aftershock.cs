@@ -139,6 +139,7 @@ public static class Aftershock
             return false;
         }
         if (AtTheWheel(world, npc)) return false;
+        if (s.Victim == s.By) return BesideTheDead(world, ctx, npc, s, now);
         var by = world.FindNpc(new NpcId(s.By)) is { IsAlive: true, IsAway: false } alive ? alive : null;
         bool inView = by is not null && PowerWitness.InView(world, npc, by);
         if (now >= s.NextMs)
@@ -156,6 +157,91 @@ public static class Aftershock
         long next = Math.Min(s.UntilMs, Math.Max(s.NextMs, now + 1));
         if (npc.Combat.RetaliateAtMs is > 0 and var blow) next = Math.Min(next, Math.Max(blow, now + 1)); // o revide tem hora
         world.ReplaceNpcWakeAtMs(npc.Id.Value, next);
+        return true;
+    }
+
+    // ------------------------------------------------------------------------------------------------ quem acha o corpo (#1461)
+
+    /// <summary>Quem está acordado, livre e à vista do corpo, e ainda não o tinha visto: os que gostavam dele vão até lá e choram; um chama os outros; a criança e o
+    /// medroso fogem; os demais param e olham. Devolve os ids.</summary>
+    internal static List<long> Found(WorldState world, TickContext ctx, Npc dead, LyingBody body, long now)
+    {
+        var at = LyingBodies.CellOf(body);
+        long? roof = LyingBodies.InsideOf(world, body)?.Building.Value;
+        var near = PowerWitness.Around(world, at, (int)Math.Ceiling(SeeM / world.Players.CellM)).DistinctBy(n => n.Id.Value)
+            .Where(n => n.IsAlive && body.Taker != n.Id.Value && body.Seen?.Contains(n.Id.Value) != true && PassageWitnesses.RoofOf(world, n) == roof && CanTurn(world, n))
+            .Select(n => (Who: n, Meters: MetersTo(world, n, body))).Where(n => n.Meters <= SeeM)
+            .OrderBy(n => n.Meters).ThenBy(n => n.Who.Id.Value).Take(MostOnlookers).ToList();
+        var found = new List<long>(near.Count);
+        bool called = body.Seen is not null;
+        foreach (var (who, meters) in near)
+        {
+            double care = PossessionWill.CareFor(world, who, dead) / 100.0;
+            var before = Of(world, who);
+            if (before is not null && (before.Victim != dead.Id.Value || care < DearCare)) continue; // ainda abalado com outra coisa, ou viu matarem um estranho
+            found.Add(who.Id.Value);
+            var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"body-found-{who.Id.Value}-{dead.Id.Value}"));
+            var p = who.Personality;
+            bool faint = p.RiskAversion * 0.6 + (100 - p.EmotionalStability) * 0.4 + 20 * (rng.NextDouble() - 0.5) > 65;
+            var how = care >= DearCare ? CombatReaction.Mourn : IsChild(world, who) || faint ? CombatReaction.Flee : !called ? CombatReaction.CallHelp : CombatReaction.Watch;
+            called |= how == CombatReaction.CallHelp;
+            long lasts = how switch
+            {
+                CombatReaction.Mourn => 180_000 + (long)(420_000 * care),
+                CombatReaction.Flee => 30_000,
+                _ => 25_000 + (long)(50_000 * rng.NextDouble()),
+            };
+            Impacts.LetGo(world, ctx, who, now);
+            Put(who, new ShakenState(now, now + lasts, dead.Id.Value, how)
+            {
+                Victim = dead.Id.Value,
+                Moves = how == CombatReaction.Mourn ? 2 * (int)Math.Ceiling(meters / world.Players.CellM) : how == CombatReaction.Flee ? 12 : 0,
+                NextMs = now + 250 + (long)(rng.NextDouble() * 750),
+                OffWorkUntilMs = how == CombatReaction.Mourn ? EndOfDay(world, now) : who.Combat?.Shaken?.OffWorkUntilMs ?? 0,
+            });
+            PlayerCommands.WakeNow(world, who);
+            if (world.NeedsRules.Psyche.Enabled && how != CombatReaction.Mourn) // o luto de quem o amava vem com a notícia
+                PsycheMechanic.Experience(world, who, LifeEventKind.SawDeath, dead.Id.Value, ctx.CurrentTick, 1, new LifeEventImpact(35, Grief: 0.1 + 0.2 * care, Fear: how == CombatReaction.Flee ? 0.4 : 0.15));
+            DeathNews.HeardOf(world, ctx, dead.Id.Value, who, -1);
+            world.AddNpcMemory(who.Id, MemoryCategory.Episodic, $"{who.Name} encontrou o corpo de {dead.Name}", care >= DearCare ? 90 : 55, ctx.CurrentTick,
+                [dead.Id], at, LlmRules.Default.CanonicalMemoryImportanceThreshold);
+        }
+        return found;
+    }
+
+    /// <summary>A partir de quanto querer bem a pessoa ajoelha e chora.</summary>
+    private const double DearCare = 0.35;
+
+    private static double MetersTo(WorldState world, Npc npc, LyingBody body)
+    {
+        var (x, y) = PlayerCombat.Where(world, npc);
+        double dx = x - body.X / 1000.0, dy = y - body.Y / 1000.0;
+        return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM;
+    }
+
+    private static bool BesideTheDead(WorldState world, TickContext ctx, Npc npc, ShakenState s, long now)
+    {
+        if (now >= s.NextMs)
+        {
+            var body = world.LyingDead?.FirstOrDefault(b => b.NpcId == s.Victim);
+            if (body is null) s = s with { Moves = 0, UntilMs = Math.Min(s.UntilMs, now + CalmMs) }; // já o levaram
+            else if (s.Moves > 0)
+            {
+                var from = PlayerGround.PoseOf(world, npc);
+                var at = LyingBodies.CellOf(body);
+                if (s.How == CombatReaction.Flee) { if (world.FindNpc(new NpcId(s.Victim)) is { } dead) PlayerCombat.StepAway(world, ctx, npc, dead, 1); }
+                else if (Math.Abs(from.X - at.X) > 1 || Math.Abs(from.Y - at.Y) > 1)
+                {
+                    if (PlayerGround.InsideBuilding(world, npc) is not null) PassageWitnesses.StepIndoors(world, ctx, npc, at);
+                    else PassageWitnesses.StepToward(world, ctx, npc, at);
+                }
+                s = s with { Moves = PlayerGround.PoseOf(world, npc) == from ? 0 : s.Moves - 1 };
+                if (s is { Moves: 0, How: CombatReaction.Flee }) s = s with { How = CombatReaction.Watch };
+            }
+            s = s with { NextMs = now + (s.Moves > 0 ? PassageWitnesses.StrideMs(world) : 5 * BeatMs) };
+            Put(npc, s);
+        }
+        if (npc.IsAlive) world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Min(s.UntilMs, Math.Max(s.NextMs, now + 1)));
         return true;
     }
 

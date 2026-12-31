@@ -183,6 +183,7 @@ public static class ObservableProjector
         CombatReaction.Wary => "wary",
         CombatReaction.Watch => "watch",
         CombatReaction.Aid => "aid",
+        CombatReaction.Mourn => "mourn", // #1461
         _ => "recoil",
     };
 
