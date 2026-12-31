@@ -156,7 +156,7 @@ func test_the_help_lists_what_can_be_done_with_the_engine_offer_kinds_and_the_ke
 	var text := ""
 	for row in FirstSteps.PLAYER_ACTIONS:
 		text += "%s %s\n" % [row[0], row[1]]
-	for word in ["Conversar", "Comprar e vender", "Trabalhar", "Beber", "Cortar madeira", "escada", "Furtar", "espólio", "Bater", "segure E"]:
+	for word in ["Conversar", "Comprar e vender", "Trabalhar", "Beber", "Cortar madeira", "escada", "Furtar", "espólio", "Bater", "segure {interact}"]:
 		check(word in text, "a lista cita: " + word)
 	check(steps.PLAYER_ACTIONS.size() >= 10, "um tipo de oferta por linha")
 	steps.free()

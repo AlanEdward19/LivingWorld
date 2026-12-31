@@ -50,9 +50,15 @@ const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
-const HELP := "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda ou + −: zoom · C: menu · F1: atalhos"
-## AD-197p: atalhos do modo jogador (3ª/1ª pessoa), no lugar dos do espectador.
-const PLAYER_HELP := "WASD: andar · Mouse: olhar · E: interagir · Clique: bater · P: menu · C: 1ª/3ª pessoa · Z: soltar o cursor · Esc: pausa"
+## A linha do rodapé, com as teclas de agora. AD-197p: no modo jogador, as dele no lugar das do espectador.
+static func help_text(playing := false) -> String:
+	return PlayPrefs.fill("{move}: andar · {interact}: interagir · {person_menu}: você · Esc: pausa" if playing
+		else ("A: ver, de novo: entrar · {watch_window}: mundo · {watch_layers}: camadas · Start: menu" if PlayPrefs.on_pad
+		else "Clique: ver, duplo: entrar · {watch_window}: mundo · {watch_layers}: camadas · {help}: ajuda"))
+
+
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const WorldWindow := preload("res://Scenes/world_window.gd")
 const LauncherText := preload("res://Scenes/menu/launcher_text.gd")
 
 
@@ -218,7 +224,7 @@ static func _top_bar(app, ui: Control) -> void:
 		app.clock_panel.set_control_enabled(false, LauncherText.no_admin())
 	app.menu_button = Button.new()
 	app.menu_button.text = "☰ Menu"
-	app.menu_button.tooltip_text = "Camadas do mapa, pessoas, ajuda, opções e sair (C)"
+	app.menu_button.tooltip_text = "Camadas do mapa, pessoas, ajuda, opções e sair"
 	bar.add_child(app.menu_button)
 	app.observer_menu = ObserverMenu.new(app, app.menu_button)
 	ui.resized.connect(func(): fit_top_bar(app, ui.size.x))
@@ -337,6 +343,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
+	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
 	app.player_hud.resume_world = func() -> void: await app.clock_panel.command("resume")
@@ -421,6 +428,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	if app.settings != null:
 		quiet_player(app, app.settings)
 	app.player_menu = PlayerMenu.new(app)
+	app.player_frame.device_changed.connect(app.on_device)
 	app.player_frame.chosen.connect(func(entry: Dictionary): app.player_hud.interact(entry))
 	app.player_frame.speed_chosen.connect(func(speed: int): app.player_hud.set_speed(speed)) # #260: pausa/1×/2×/3× no HUD
 	app.player_frame.go_now_requested.connect(func(): app.player_hud.go_now()) # #267: o turno sem armadilha
@@ -509,13 +517,9 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.list_panel.labels = app.labels
 	app.list_panel.professions_of = func() -> Dictionary: return app.registry.professions # #225: o filtro por ofício
 	app.list_panel.visible = false
-	app.list_panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	app.list_panel.offset_left = 8
-	app.list_panel.offset_right = 296
-	app.list_panel.offset_top = 64
-	app.list_panel.offset_bottom = -272
 	app.list_panel.npc_selected.connect(func(id: int): app.select_npc(id))
-	ui.add_child(app.list_panel)
+	app.world_window = WorldWindow.new(app, app.list_panel)
+	ui.add_child(app.world_window)
 	FrameCost.add("app.build_ui", started)
 
 
@@ -728,7 +732,7 @@ static func _bottom(app, ui: Control) -> void:
 	if app.player_frame != null:
 		app.player_frame.toasts = app.toasts # #543: no modo jogador o HUD põe os avisos à direita do cartão, acima da faixa de teclas
 	var help := Label.new()
-	help.text = HELP
+	help.text = help_text()
 	help.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	help.offset_top = -30
 	help.offset_left = 10
@@ -749,11 +753,11 @@ static func _bottom(app, ui: Control) -> void:
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.
 static func _popups(app) -> void:
-	for popup in [app.conversation, app.first_steps.help, app.pause_menu, app.creator]:
+	for popup in [app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
-		for popup in [app.player_frame.inventory, app.player_frame.goals, app.player_frame.menu_panel, app.player_frame.guide, app.player_frame.return_panel]:
+		for popup in [app.player_frame.person, app.player_frame.menu_panel, app.player_frame.guide, app.player_frame.return_panel]:
 			app.modal.watch(popup)
 	app.modal.changed.connect(app._on_modal)
 	app.popup_hold = PopupHold.new()
@@ -766,6 +770,8 @@ static func _popups(app) -> void:
 
 ## Por cima de tudo: dicas dos primeiros passos, ajuda, menu de pausa e a cortina que abre suave ao entrar no mundo.
 static func _overlays(app, ui: Control) -> void:
+	app.keys_notice = preload("res://Scenes/keys_notice.gd").new(app)
+	ui.add_child(app.keys_notice)
 	app.first_steps = FirstSteps.new()
 	app.first_steps.app = app
 	app.first_steps.settings = app.settings
@@ -824,7 +830,13 @@ static func build_scene(app) -> void:
 	app.rig.city_at = func(point: Vector3) -> String: return app.world_view.city_at(point)
 	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
+	app.rig.window_open = func() -> bool: return app.modal.active
 	app.rig.pace_wheel = func(clicks: int) -> bool: return app.player_hud != null and app.player_hud.hold_pace(clicks) # #1361
+	app.rig.floor_wheel = func(step: int) -> bool:
+		if not app.stage.active:
+			return false
+		app.stage.set_floor(app.stage.interior_view.current_floor + step)
+		return true
 	app.rig.scope_requested.connect(func(kind: String, ref_id: String): app.enter_scope(kind, ref_id))
 	app.add_child(app.rig)
 	app.rig.camera.current = true

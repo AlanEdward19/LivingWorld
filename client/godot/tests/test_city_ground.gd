@@ -126,7 +126,7 @@ func test_street_and_lot_sheets_and_short_hover() -> void:
 	check("terra batida" in text and "9 pessoas" in text and "rua principal" in text, text)
 	eq(app.inspector.link_refs.map(func(r): return Registry.key(r)), ["city:city-a", "building:4"], "cidade e o prédio cuja porta dá aqui")
 	eq(app.inspector._title.text, "Rua principal de terra batida")
-	eq(app.inspector.main_button.text, "Ir até lá")
+	eq(app.inspector.main_button.text, "Ir até lá (E)")
 	await app.inspect(Registry.ref(Registry.STREET, "2,5"))
 	check("largo" in app.inspector.text, app.inspector.text)
 	var hover: String = app.selection.describe(Registry.ref(Registry.STREET, "3,4"))
@@ -182,6 +182,7 @@ func test_tab_cycles_the_buildings_stacked_under_the_cursor() -> void:
 
 
 func test_xray_turns_every_building_translucent_but_keeps_it_clickable() -> void:
+	old_keys()
 	var app = await city_app(tree)
 	Shortcuts.handle(app, _key(KEY_X))
 	var renderer = app.world_view.buildings
@@ -200,6 +201,7 @@ func test_xray_turns_every_building_translucent_but_keeps_it_clickable() -> void
 
 
 func test_plan_shows_streets_lots_and_buildings_with_legend_and_esc_closes_it() -> void:
+	old_keys()
 	var app = await city_app(tree)
 	Shortcuts.handle(app, _key(KEY_P))
 	var plan = app.reading.plan

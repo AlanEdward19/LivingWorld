@@ -216,7 +216,12 @@ func test_guard_with_right_button_and_dodge_with_ctrl_or_double_tap() -> void:
 	eq(transport.calls.count("POST /players/p-1/dodge"), after_ctrl, "um toque só anda, não esquiva")
 	hud.combat_input(w)
 	await hud.get_tree().process_frame
-	eq(transport.calls.count("POST /players/p-1/dodge"), after_ctrl + 1, "o duplo toque na mesma direção esquiva")
+	eq(transport.calls.count("POST /players/p-1/dodge"), after_ctrl, "#1308: dois toques na direção também não: ninguém esquiva sem querer")
+	preload("res://Scenes/play_prefs.gd").use(1.0, false, 1.0, {}, 1.0, 300, false, {}, true)
+	hud.combat_input(w)
+	hud.combat_input(w)
+	await hud.get_tree().process_frame
+	eq(transport.calls.count("POST /players/p-1/dodge"), after_ctrl + 1, "ligado nas Opções, o duplo toque na mesma direção esquiva")
 	hud.queue_free()
 
 
@@ -327,5 +332,6 @@ func test_projection_parses_the_optional_combat_field_and_the_reach_ring_follows
 
 
 func test_the_hint_line_tells_how_to_block_and_dodge() -> void:
-	check("bloquear" in PlayerFrame.COMBAT_HINTS and "esquivar" in PlayerFrame.COMBAT_HINTS, "a dica diz como defender")
-	check("Guarda + clique golpe" in PlayerFrame.COMBAT_HINTS and "Clique ir até" in PlayerFrame.HINTS, "a dica do golpe e do clique (ir até) estão na tela") # #267: o clique vai até; o golpe é R (#543: só numa briga)
+	var fight := PlayerFrame.hint_text(0, true)
+	check("Botão direito bloquear" in fight and "Ctrl esquivar" in fight, "a dica diz como defender")
+	check("Guarda + clique golpe" in fight and "Clique ir até" in PlayerFrame.hint_text(), "a dica do golpe e do clique (ir até) estão na tela") # #267: o clique vai até; o golpe é R (#543: só numa briga)

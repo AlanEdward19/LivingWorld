@@ -24,7 +24,7 @@ Fome, sede, sono, companhia, segurança, propósito e outras se desgastam com o 
 
 Cada ação possível recebe uma nota, que vem das necessidades, da situação (hora, distância, dinheiro) e do temperamento. Luto, medo, vergonha e alegria também pesam. Vence a maior nota, e a ação em andamento tem uma pequena vantagem, para que as pessoas terminem o que começaram.
 
-Dá para ver isso no jogo. Selecione alguém e aperte **B** para ler o que a pessoa percebeu, como pesou e o que escolheu. **E se…?** refaz a decisão em outras circunstâncias, sem mudar nada no mundo.
+Dá para ver isso no jogo. Selecione alguém, segure **E** e escolha **O que pensa** para ler o que a pessoa percebeu, como pesou e o que escolheu. **E se…?** refaz a decisão em outras circunstâncias, sem mudar nada no mundo.
 
 ## Aprender um ofício
 

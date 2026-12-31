@@ -140,7 +140,7 @@ func test_the_queue_is_shown_and_choosing_a_use_while_busy_sends_the_queue_verb(
 	var sent: String = str(transport.bodies.get("POST /players/p-1/interact", []).back())
 	check(sent.contains("queue:shower"), "ocupado, o uso entra na fila em vez de pedir de novo")
 	eq(hud.frame.queue_size(), 2, "a fila do motor aparece no cartão")
-	eq(hud.frame.queue_label.text, "Fila: 1 Tomar banho · 2 Pegar um lanche\n(Shift+1–2 tira da fila)", "a fila numerada, com a tecla que cancela")
+	eq(hud.frame.queue_label.text, "Fila: 1 Tomar banho · 2 Pegar um lanche\n(Tab: tirar da fila)", "a fila numerada, com a tecla que cancela")
 	_free(made)
 
 

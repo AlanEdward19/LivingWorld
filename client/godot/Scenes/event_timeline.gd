@@ -1,6 +1,6 @@
 extends PanelContainer
 ## Linha do tempo dos acontecimentos recentes (ADR-0047 etapa 3): o mais novo em cima, cada linha clicável (leva a câmera
-## ao lugar e abre a ficha do evento), "Próximo evento" (N) e "Assistir" (V: a câmera acompanha sozinha). Crime só de
+## ao lugar e abre a ficha do evento), "Próximo evento" e "Assistir" (a câmera acompanha sozinha). Crime só de
 ## registro aparece como registro estruturado, nunca com o texto narrado (o título vem de `registry.event_title`).
 
 signal event_chosen(id: int)
@@ -33,12 +33,12 @@ func _init() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 	next_button = Button.new()
-	next_button.text = "Próximo (N)"
+	next_button.text = "Próximo"
 	next_button.tooltip_text = "Pula para o próximo evento: câmera no lugar e ficha aberta"
 	next_button.pressed.connect(func(): next_requested.emit())
 	header.add_child(next_button)
 	watch_button = Button.new()
-	watch_button.text = "Assistir (V)"
+	watch_button.text = "Assistir"
 	watch_button.toggle_mode = true
 	watch_button.tooltip_text = "A câmera acompanha sozinha o que está acontecendo"
 	watch_button.toggled.connect(func(on: bool): watch_toggled.emit(on))
