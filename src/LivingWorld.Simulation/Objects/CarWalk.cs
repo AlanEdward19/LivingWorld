@@ -11,6 +11,7 @@ namespace LivingWorld.Simulation.Objects;
 /// curta (uma ou duas células de lado) e a chegada não muda de hora. Mundo sem carro no dado não paga nada.</summary>
 internal static class CarWalk
 {
+    private const int Widen = 8; // quantas vezes se alarga o trecho em que se procura a volta, se de perto não há
     private const int Margin = 5, Lead = 2; // células em volta do trecho em que se procura a volta, e quantas antes e depois do carro ela começa e acaba
 
     /// <summary>Os carros largados fora de vaga (<see cref="WorldState.CarsStray"/>), refeitos quando algum muda de lugar.</summary>
@@ -80,7 +81,15 @@ internal static class CarWalk
             {
                 while (from > done && i - from < Lead && Open(path[from - 1])) from--;
                 while (to < path.Count - 1 && to - last < Lead && Open(path[to + 1])) to++;
-                if (Detour(world, path[from], path[to], Car) is { } around)
+                var around = Detour(world, path[from], path[to], Car);
+                for (int wide = 0; around is null && wide < Widen && (from > done || to < path.Count - 1); wide++) // o carro tapa a boca de um vão: sai da rota antes e volta a ela depois
+                {
+                    do from = Math.Max(done, from - 1); while (from > done && !Open(path[from]));
+                    do to = Math.Min(path.Count - 1, to + 1); while (to < path.Count - 1 && !Open(path[to]));
+                    if (!Car(path[from]) && !Car(path[to])) around = Detour(world, path[from], path[to], Car);
+                }
+
+                if (around is not null)
                 {
                     result ??= new List<CellCoord>(path.Count + 8);
                     for (int k = done; k < from; k++) result.Add(path[k]);

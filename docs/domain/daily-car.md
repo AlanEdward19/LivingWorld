@@ -57,8 +57,8 @@ aparece na entrada do bairro, e o jogador o dirige pela roda. Preso não é cand
 ## Onde o carro para (#1418)
 `CarBays` dá uma vaga a cada prédio com porta: no meio-fio, alinhada à rua, a mais perto da soleira que couber até `haul.curbSearchCells` (14)
 células. Ela não tapa soleira, nem a chegada de uma porta à rua, nem esquina, nem a vaga de outro prédio, e deixa a outra metade da rua livre; o
-largo só serve se não há outra. Sem rua por perto vale a regra da frente da porta (#279). É função dos prédios e do traçado: a loja de móveis escolhe primeiro, e os outros na ordem em que os
-prédios nasceram: não se salva nada, e um mundo salvo antes abre com o carro na vaga nova. O carro que alguém larga fora da vaga guarda o eixo
+largo só serve se não há outra. Sem rua por perto vale a regra da frente da porta (#279). É função dos prédios e do traçado: a loja de móveis escolhe primeiro, depois as casas e os outros
+locais, na ordem em que nasceram: não se salva nada, e um mundo salvo antes abre com o carro na vaga nova. O carro que alguém larga fora da vaga guarda o eixo
 em que ficou (`CarSpot.AcrossY`).
 
 ## Quem anda a pé dá a volta (#1417)

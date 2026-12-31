@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#1418: a vaga de cada prédio, onde uma pessoa deixaria o carro: encostado ao meio-fio, alinhado à rua, o mais perto da porta que couber, sem tapar soleira, a chegada de uma porta à rua, a esquina nem a vaga
 /// de outro prédio, e com a outra metade da rua livre para passar. Função só dos prédios de pé, do traçado das ruas e do dado (<c>Home.haul.curbSearchCells</c>), guardada com a foto dos prédios
-/// (<see cref="BuildingGroundIndex"/>): a loja de móveis (<c>Home.build.contractor</c>), onde se carrega o porta-malas, escolhe primeiro, e os outros na ordem em que nasceram, então o novo quase nunca muda a vaga dos outros. Sem rua por perto, vale a regra da frente da porta.</summary>
+/// (<see cref="BuildingGroundIndex"/>): a loja de móveis (<c>Home.build.contractor</c>), onde se carrega o porta-malas, escolhe primeiro, depois as casas, que têm carro, e por fim os outros locais de trabalho, cada grupo na ordem em que nasceu, então o novo quase nunca muda a vaga dos outros. Sem rua por perto, vale a regra da frente da porta.</summary>
 internal static class CarBays
 {
     /// <summary>O meio da vaga e o eixo do comprimento do carro nela.</summary>
@@ -32,7 +32,7 @@ internal static class CarBays
     private const int CornerCells = 1; // tantas células de folga até a esquina e entre dois carros
     private const int TurnCells = 4; // tantas células adiante, do outro lado da rua, em que outro carro parado obriga a manobrar
     private const int PathCells = 16; // até onde a saída de uma porta procura a rua
-    private const int NarrowCost = 40, SquareCost = 80; // em décimos de célula: a rua em que o parado aperta quem passa, e o largo
+    private const int NarrowCost = 40, SquareCost = 80, FacingCost = 20; // em décimos de célula: a rua em que o parado aperta quem passa, o largo, e quase em frente a outra vaga
 
     private static readonly ConditionalWeakTable<object, Lot> Lots = new();
 
@@ -89,7 +89,8 @@ internal static class CarBays
 
         int contractor = world.ObjectCatalog!.Home!.Build.Contractor;
         var shops = world.Workplaces.Where(w => w.LocationType.Id == contractor && w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
-        foreach (var (building, step, outward, net) in buildings.OrderBy(b => shops.Contains(b.Building.Id) ? 0 : 1)) // estável: o resto na ordem de antes
+        var works = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
+        foreach (var (building, step, outward, net) in buildings.OrderBy(b => shops.Contains(b.Building.Id) ? 0 : works.Contains(b.Building.Id) ? 2 : 1)) // estável: em cada grupo, a ordem de antes
         {
             var bay = Curb(world, step, net, reach, paths, near, facing) ?? new Bay(HomeFreight.FrontParkFor(world, step, outward), HomeFreight.FacadeAxis(outward), false);
             lot.Of[building.Id.Value] = bay;
@@ -101,7 +102,7 @@ internal static class CarBays
                     for (int j = -2; j <= 2; j++)
                     {
                         var across = new CellCoord(cell.X + bay.Axis.X * k + side.X * j, cell.Y + bay.Axis.Y * k + side.Y * j);
-                        bool close = Math.Abs(k) <= CornerCells;
+                        bool close = Math.Abs(k) <= (Math.Abs(j) == 2 ? 0 : CornerCells); // com uma célula livre no meio, em diagonal se passa a pé
                         if (close && j == 0) near.Add(across);
                         else if (net.Contains(across)) (close ? near : facing).Add(across); // o carro da frente, ou em diagonal, fecharia a rua
                     }
@@ -168,7 +169,7 @@ internal static class CarBays
                 {
                     (int X, int Y) axis = a == 0 ? (1, 0) : (0, 1);
                     if (Room(world, at, axis, net, paths, near) is not { } wide) continue;
-                    int cost = far + (wide ? 0 : NarrowCost) + (facing.Contains(at) ? NarrowCost : 0);
+                    int cost = far + (wide ? 0 : NarrowCost) + (facing.Contains(at) ? FacingCost : 0);
                     if (cost < least) (best, least) = (new Bay(at, axis, true), cost);
                 }
             }
