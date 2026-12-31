@@ -32,6 +32,10 @@ public static class PeriodCards
     /// <c>hidden</c> (fora do menu; o mundo salvo dele e os testes seguem abrindo). Sem o campo, Mundo livre.</summary>
     public const string Career = "career", Hidden = "hidden";
 
+    /// <summary>O valor de <c>Presentation.Menu</c> que não é nenhum dos conhecidos, ou nulo.</summary>
+    public static string? UnknownMenu(string scenarioJson) =>
+        Text(JsonNode.Parse(scenarioJson)?["Presentation"] as JsonObject, "Menu") is { Length: > 0 } place and not (Career or Hidden) ? place : null;
+
     /// <summary>Cartão do período; um payload que não valida mais ainda tem nome, época e descrição, com os números zerados.</summary>
     /// <remarks><paramref name="packs"/> (#812): com ele, os números são os do período já com os pacotes que ele pede.</remarks>
     public static PeriodCard From(string periodId, string source, string payloadJson, LivingWorld.Api.Packs.PackLibrary? packs = null,
@@ -62,7 +66,7 @@ public static class PeriodCards
         string technology = Text(presentation, "Technology");
         bool invention = root?["Invention"]?["Enabled"]?.GetValue<bool>() != false;
         var lives = CareerLives.Of(presentation);
-        string? menu = Text(presentation, "Menu") is { Length: > 0 } place ? place : null;
+        string? menu = Text(presentation, "Menu") is var place && place is Career or Hidden ? place : null; // o que não se conhece fica no Mundo livre, com aviso no log
         bool quick = presentation?["QuickStart"] is JsonValue q && q.TryGetValue<bool>(out bool quickValue) && quickValue;
 
         var validation = PeriodDefinitionValidator.Validate(payloadJson);

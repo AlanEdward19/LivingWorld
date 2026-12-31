@@ -155,8 +155,6 @@ func open() -> bool:
 		_resume()
 		app.toasts.push(NO_LINES if data.asked and not data.available else "O mundo não respondeu.")
 		return false
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	screen = TimeScreen.new()
 	screen.data = data
 	screen.calendar = calendar()
@@ -223,8 +221,6 @@ func open_means(means: Dictionary) -> bool:
 
 
 func _show_screen(control: Control) -> void:
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	app._ui.add_child(control)
 	app.modal.watch(control) # jogando, o motor segura o tempo como em qualquer janela
 

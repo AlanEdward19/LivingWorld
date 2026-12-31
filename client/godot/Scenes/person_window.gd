@@ -196,7 +196,7 @@ func fit() -> void:
 	var room := get_viewport_rect().size.y - MARGIN * 2.0 - 32.0 - chrome
 	scroll.custom_minimum_size.y = clampf(pages[tab].get_combined_minimum_size().y, 60.0, maxf(room, 60.0))
 	reset_size()
-	position = ((get_viewport_rect().size - size) / 2.0).round() # `reset_size` cresce só para baixo: a janela fica no meio
+	global_position = ((get_viewport_rect().size - size) / 2.0).round() # `reset_size` cresce só para baixo: a janela fica no meio
 
 
 # --- o alto: quem é, o que pode e a fila --------------------------------------------------------------------------------------------------------

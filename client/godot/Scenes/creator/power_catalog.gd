@@ -4,6 +4,7 @@ extends HBoxContainer
 
 signal chosen(power: Dictionary, origin: String) ## o botão do poder à vista
 signal loaded()
+signal refused(text: String) ## #1435: não coube mais um marcado
 signal picks_changed() ## #1435: marcou, desmarcou ou mudou a origem ou o domínio de um marcado
 
 const Icons := preload("res://Scenes/power/power_icons.gd")
@@ -184,6 +185,9 @@ func toggle(p: Dictionary) -> void:
 		var from := origin() if shown else String(p.origins[0]) if not p.origins.is_empty() else ""
 		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown else String(levels[0].id) if has_levels(p) else ""})
 		picked.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
+	else:
+		refused.emit("Uma pessoa chega com no máximo %d poderes: desmarque um para marcar “%s”." % [MAX_PICKED, p.name])
+		return
 	list.queue_redraw()
 	_show_details()
 	picks_changed.emit()
@@ -287,6 +291,8 @@ func _on_list_key(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		_click_x = event.position.x
 		return
+	if not event is InputEventMouse:
+		_on_box = false # o Enter depois de um clique na caixa marca como sempre
 	var at := list.get_selected_items()
 	var to: Control = null
 	if event.is_action_pressed("ui_up", true) and (_shown.is_empty() or not at.is_empty() and _rows[at[0]] == _shown_first()):
@@ -409,11 +415,16 @@ func sync() -> void:
 	_fill()
 
 
+## O que faz quase o mesmo que outro só aparece para quem já o tem; e então o outro, se tem o mesmo nome, não se oferece de novo.
+func _offered(p: Dictionary) -> bool:
+	return String(p.id) in has or String(p.get("sameAs", "")) == "" and not entries.any(func(o): return String(o.get("sameAs", "")) == String(p.id) and String(o.name) == String(p.name) and String(o.id) in has)
+
+
 func _fill(select: String = "") -> void:
 	var before := select if select != "" else String(power().get("id", ""))
 	var wanted := plain(search.text.strip_edges())
 	var only := type_shown()
-	_shown = entries.filter(func(p): return showing.call(p) and (String(p.get("sameAs", "")) == "" or String(p.id) in has) and (only == "" or type_of(p) == only) and (wanted == "" or wanted in _words(p)))
+	_shown = entries.filter(func(p): return showing.call(p) and _offered(p) and (only == "" or type_of(p) == only) and (wanted == "" or wanted in _words(p)))
 	_shown.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
 	_rows = []
 	list.clear()

@@ -63,11 +63,39 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
             var person = Assert.Single(world.Npcs, n => n.Id.Value == made.StartNpcId);
             Assert.StartsWith(name, person.Name);
             Assert.Equal(age, person.AgeYears(world.CurrentDate));
+            Assert.Equal(life ?? "elias", (await Worlds(client)).Single(w => w.IsCurrent).LifeId); // o menu diz de quem é o mundo salvo
         }
 
         var unknown = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Ninguém", lifeId = "outra" });
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
         Assert.Contains("'outra'", await unknown.Content.ReadAsStringAsync());
+    }
+
+    /// <summary>#1435: num mundo com gente sorteada, quem se joga é a pessoa da família declarada, mesmo havendo morador de mesmo nome.</summary>
+    [Fact]
+    public void The_person_of_a_life_is_never_a_drawn_neighbour_of_the_same_name()
+    {
+        var scenario = WorldCreateEndpointsTests.FullValidScenario(14391);
+        WorldState Load()
+        {
+            var loaded = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(scenario.ToJsonString());
+            Assert.True(loaded.IsSuccess, loaded.Error);
+            return loaded.Value.World;
+        }
+
+        var neighbour = Load().Npcs[0];
+        string name = neighbour.Name.Split(' ')[0];
+        scenario["AuthoredHouseholds"] = new JsonArray(new JsonObject
+        {
+            ["Members"] = new JsonArray(new JsonObject { ["Name"] = "Zulmar", ["AgeYears"] = 50, ["Sex"] = "Male" }, new JsonObject { ["Name"] = name, ["AgeYears"] = 31, ["Sex"] = $"{neighbour.Sex}" }),
+        });
+        scenario["Presentation"] = new JsonObject { ["Lives"] = new JsonArray(new JsonObject { ["Id"] = "a", ["Person"] = name }) };
+
+        var world = Load();
+        Assert.StartsWith(name, world.FindNpc(neighbour.Id)!.Name); // o vizinho de mesmo nome segue lá, com um id menor
+        var person = Assert.Single(world.Npcs, n => n.Id.Value == CareerLives.StartOf(world, scenario.ToJsonString(), "a"));
+        Assert.StartsWith(name, person.Name);
+        Assert.Equal(31, person.AgeYears(world.CurrentDate));
     }
 
     [Theory]

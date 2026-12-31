@@ -63,7 +63,7 @@ func test_playing_starts_fresh_or_resumes_the_saved_world() -> void:
 	var asked: Array = []
 	screen.play_pressed.connect(func(id: String, fresh: bool, _life: String): asked.append([id, fresh]))
 	check(screen.fresh_button.visible, "há um salvo: dá para começar outro")
-	check("Você já tem este mundo salvo" in screen.info.text, screen.info.text)
+	check("Começa com: Barco\nMundo salvo: " in screen.info.text, screen.info.text)
 	screen.play_button.pressed.emit()
 	screen.fresh_button.pressed.emit()
 
@@ -126,6 +126,79 @@ func test_the_whole_text_of_a_card_fits_in_it() -> void:
 		host.free()
 
 
+const LIVES := [{"id": "moca", "person": "Ana", "phase": "20 anos", "text": "O barco é seu.", "secret": "", "dilemmas": []},
+	{"id": "rui", "person": "Rui", "phase": "", "text": "Você pesca com Ana.", "secret": "", "dilemmas": []}]
+
+
+func _with_lives(world: Dictionary) -> Control:
+	var screen: Control = await _screen([{"worldId": "w", "name": "Ana", "periodId": "vida", "origin": "player", "year": 2}.merged(world)])
+	screen.places[0] = screen.places[0].duplicate(true)
+	screen.places[0].card.lives = LIVES
+	screen.select("outra")
+	screen.select("vida")
+	return screen
+
+
+## Com um mundo salvo, a tela diz de quem ele é, e escolher outra vida só vale para começar do zero.
+func test_the_saved_world_says_whose_life_it_is() -> void:
+	var screen := await _with_lives({"lifeId": "rui"})
+	var asked: Array = []
+	screen.play_pressed.connect(func(_id: String, fresh: bool, life: String): asked.append([fresh, life]))
+	check(screen.info.text.begins_with("Você pesca com Ana.\nMundo salvo: ") and screen.info.text.ends_with("começado como Rui."), "a vida do salvo já vem escolhida: " + screen.info.text)
+	eq(screen.fresh_button.text, "Começar do zero como Rui")
+	screen.lives_row.get_child(0).pressed.emit()
+	check(screen.info.text.begins_with("O barco é seu.") and screen.info.text.ends_with("começado como Rui."), screen.info.text)
+	eq([screen.fresh_button.text, screen.play_button.text], ["Começar do zero como Ana", "Continuar o mundo salvo ▶"])
+	screen.pick("vida")
+	screen.pick("vida")
+	eq(asked, [], "apertar o cartão com outra vida escolhida não abre a do salvo calado")
+	check(screen.fresh_button.has_focus(), "leva a quem começa a vida escolhida")
+	screen.fresh_button.pressed.emit()
+	eq(asked, [[true, "moca"]])
+	screen.free()
+	screen = await _with_lives({})
+	check(screen.info.text.contains("Mundo salvo: ") and not screen.info.text.contains("começado como"), "o de antes, que não guardou a vida: " + screen.info.text)
+	screen.free()
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = down
+		tree.root.push_input(key, true)
+	await tree.process_frame
+
+
+## Só no teclado: Tab passa por tudo sem trocar a escolha, e Enter escolhe.
+func test_the_whole_screen_is_walked_by_keyboard() -> void:
+	var screen := await _with_lives({"lifeId": "moca"})
+	for i in 3:
+		await tree.process_frame
+	(screen.cards.get_child(0) as Control).grab_focus()
+	var want: Array = screen.cards.get_children() + screen.lives_row.get_children() + [screen.back_button, screen.fresh_button, screen.play_button]
+	var seen: Array = []
+	for i in want.size():
+		seen.append(tree.root.gui_get_focus_owner())
+		await _key(KEY_TAB)
+	eq(seen, want, "Tab alcança tudo, na ordem da tela")
+	eq([screen.selected, screen.lives_row.get_child_count()], ["vida", 2], "passar por outro cartão não troca a escolha")
+	var asked: Array = []
+	screen.play_pressed.connect(func(id: String, fresh: bool, life: String): asked.append([id, fresh, life]))
+	(screen.lives_row.get_child(1) as Control).grab_focus()
+	await _key(KEY_ENTER)
+	screen.fresh_button.grab_focus()
+	await _key(KEY_ENTER)
+	(screen.cards.get_child(1) as Control).grab_focus()
+	eq(asked, [["vida", true, "rui"]])
+	await _key(KEY_ENTER)
+	eq([screen.selected, asked.size()], ["outra", 1], "o primeiro Enter escolhe")
+	check((screen.cards.get_child(1) as Control).has_focus(), "e o foco fica no cartão")
+	await _key(KEY_ENTER)
+	eq(asked.back(), ["outra", false, ""], "o segundo joga")
+	screen.free()
+
+
 func test_the_lives_of_a_place_are_a_choice_and_the_chosen_one_goes_with_the_request() -> void:
 	var screen: Control = await _screen()
 	check(not screen.lives_row.visible, "sem vidas declaradas, nada a escolher")
@@ -136,7 +209,7 @@ func test_the_lives_of_a_place_are_a_choice_and_the_chosen_one_goes_with_the_req
 	screen.select("outra")
 	screen.select("vida")
 	eq(screen.lives_row.get_children().map(func(b): return b.text), ["Ana · 20 anos", "Ana · 9 anos"])
-	eq(screen.info.text, "O barco é seu.\nSó você sabe: o rio fala com você.\nO que pesa: Contar a Rui?")
+	eq(screen.info.text, "O barco é seu.\nSegredo: o rio fala com você.\nO que pesa: Contar a Rui?")
 	var asked: Array = []
 	screen.play_pressed.connect(func(id: String, _fresh: bool, life: String): asked.append([id, life]))
 	screen.play_button.pressed.emit()

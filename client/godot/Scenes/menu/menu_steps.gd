@@ -98,10 +98,12 @@ static func run(boot: Node, steps: Array) -> void:
 					return
 			"pack":
 				menu.wizard.pack_picker.toggle(arg, true)
-			"career": # #1435: abre o Modo carreira e, com o id, escolhe a vida
+			"career": # #1435: abre o Modo carreira; `career:<período>,<vida>` escolhe o lugar e a vida
 				await menu.show_career()
 				if arg != "":
-					menu.career.select(arg)
+					menu.career.select(arg.get_slice(",", 0))
+				if "," in arg:
+					menu.career.pick_life(arg.get_slice(",", 1))
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
 			"population": # #1435: em Personalizar, `population:N` troca o número de pessoas

@@ -27,8 +27,9 @@ namespace LivingWorld.Simulation.Players;
 /// carregar energia (<see cref="PlayerCommandRecord.Verb"/>) e <see cref="Form"/> troca de forma (<see cref="PlayerCommandRecord.Interaction"/>; nula volta ao corpo).
 /// #1368: <see cref="GivePower"/> e <see cref="TakePower"/> são de quem conduz o mundo, não do corpo: a pessoa em <see cref="PlayerCommandRecord.NpcId"/>, a origem em
 /// <see cref="PlayerCommandRecord.Origin"/> e o que o mundo recebeu em <see cref="PlayerCommandRecord.Parcel"/>.
+/// #1466: <see cref="LetLive"/> é o jogador deixar o corpo viver sozinho, no mundo, enquanto o tempo avança.
 /// #220: <see cref="Grow"/> é a criança pequena crescer com o tempo acelerado até <see cref="PlayerCommandRecord.UntilMs"/>.
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form, GivePower, TakePower }
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form, GivePower, TakePower, LetLive }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -340,6 +341,15 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         return result;
     }
 
+    /// <summary>#1466: o jogador larga o corpo e ele segue no mundo como qualquer morador (<see cref="PlayerCommands.LetLive"/>).</summary>
+    public Result<Npc> LetLive(WorldState world, string playerId)
+    {
+        EndSkipOnCommand(world, playerId);
+        var result = PlayerCommands.LetLive(world, Context(world), playerId);
+        if (result.IsSuccess) Record(world, playerId, PlayerCommandKind.LetLive, result.Value!.Id.Value);
+        return result;
+    }
+
     /// <summary>AD-197f: convencer a pessoa possuída a ceder (posse comum).</summary>
     public Result<string?> Persuade(WorldState world, string playerId)
     {
@@ -487,6 +497,7 @@ public static class PlayerReplay
                 PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel, record.Mastery).IsSuccess, // #1368
                 PlayerCommandKind.TakePower => service.TakePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
+                PlayerCommandKind.LetLive => service.LetLive(world, record.PlayerId).IsSuccess, // #1466
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ
                 PlayerCommandKind.Dodge => service.Guard(world, record.PlayerId, CombatGuard.Dodge).IsSuccess,

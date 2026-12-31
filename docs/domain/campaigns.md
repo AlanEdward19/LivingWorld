@@ -29,12 +29,12 @@ Uma campanha é a **vida de alguém num mundo**, sem roteiro: o dado diz onde e 
 
 | Campo | O que é |
 |---|---|
-| `Menu` | `career`: Modo carreira. `hidden`: fora do menu, mas abre. Sem o campo: Mundo livre |
+| `Menu` | `career`: Modo carreira. `hidden`: fora do menu, mas abre. Sem o campo: Mundo livre. Outra palavra: Mundo livre, com aviso no log |
 | `Name`, `Description` | o cartão: quem você é e o que dá para fazer, em uma ou duas frases, sem números |
 | `Era`, `Technology` | época e o que já existe; aparecem como dado, fora da frase |
 | `Lives` | as vidas que se pode escolher; a primeira é a de quem só aperta Jogar. Sem o bloco: a primeira pessoa da primeira família |
 | `Lives[].Id` | sem repetir; é o que vai no pedido (`lifeId`) |
-| `Lives[].Person` | o `Name` de **um só** membro de `AuthoredHouseholds`; repetido ou ausente, a criação é recusada e diz o campo |
+| `Lives[].Person` | o `Name` de **um só** membro de `AuthoredHouseholds`; repetido ou ausente, a criação é recusada e diz o campo. Um morador sorteado pode ter o mesmo nome: quem se joga é sempre o da família declarada |
 | `Lives[].Phase`, `Text`, `Secret`, `Dilemmas` | o que a tela mostra antes de jogar |
 | `Lives[].Members` | o que muda nos membros nesta fase, pelo nome: idade, ofício, habilidades, `Powers`… `null` tira o campo. Nome e casamento não mudam |
 
@@ -48,13 +48,14 @@ A foto do cartão é `client/godot/Scenes/menu/places/<id do período>.webp`; se
   Para outra pessoa, ou para uma fase já com poder, use `Powers` no membro (o mundo precisa ter o poder).
 - Outra fase com outro mapa ou outra gente é outro período; a mesma casa em outra idade é uma vida a mais neste.
 - Quem joga pode largar o papel e virar outra pessoa a qualquer hora. Ninguém tem proteção.
-- Todos os sistemas ligados, como em qualquer mundo. Nomes próprios, sem marca de terceiros.
+- Todos os sistemas ligados: nenhum bloco com `Enabled: false` (`MenuScenarioTests` recusa). Nomes próprios, sem marca de terceiros.
 
 ## O que acontece ao jogar
 1. `GET /periods` traz o cartão com `menu` e `lives`.
 2. `POST /worlds/create/async` com `scenarioJson`, `periodId` e `lifeId`: o servidor confere o bloco, aplica `Members`, junta os pacotes e roda a
    primeira hora, na qual o objeto dá o poder.
-3. A resposta diz `startNpcId`, e o jogo entra nesse corpo. Com um mundo já salvo, o menu oferece continuar ou começar do zero.
+3. A resposta diz `startNpcId`, e o jogo entra nesse corpo. O mundo salvo guarda a vida (`lifeId` em `GET /worlds`): o
+   menu diz de quem ele é e oferece continuar ou começar do zero com a vida escolhida.
 
 ## Conferir
 - Teste: `WorldMenuEndpointsTests.Each_life_of_a_career_world_starts_in_its_own_body_and_phase`.

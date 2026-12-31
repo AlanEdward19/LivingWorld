@@ -11,11 +11,17 @@ public sealed record WorldPack(
     string Id, int Version, string Name, string Description, IReadOnlyList<string> Requires, IReadOnlyList<string> Replaces, JsonObject Blocks, string? Menu = null)
 {
     public const string Era = "era";
+
+    /// <summary>#1373: as traduções que o pacote traz, por idioma: texto em português → texto traduzido. Só tela: nunca entra no mundo nem no hash.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Translated { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, string>>();
+
+    public const int MaxLanguages = 8, MaxTranslations = 4000, MaxTranslationText = 1000;
+
     public const int CurrentFormat = 1;
     public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16, MaxFieldName = 100;
     public const int MaxReplaceText = 200, MaxReplacesText = 64 * 1024, MaxErrorText = 300, MaxLabelText = 100;
 
-    private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks", "menu"];
+    private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks", "texts", "menu"];
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
 
     /// <summary>Lê e confere o arquivo. <paramref name="label"/> é como o erro chama o pacote enquanto o id dele não é conhecido (o nome da pasta).</summary>
@@ -75,7 +81,31 @@ public sealed record WorldPack(
 
         int items = blocks.Sum(b => Count(b.Value));
         if (items > MaxItems) return Fail(label, $"blocks: {items} itens (limite: {MaxItems})");
-        return Result<WorldPack>.Ok(new WorldPack(id, version, name, description, requires, replaces, blocks, Text(root["menu"])));
+        if (!Translations(root["texts"], out var texts))
+            return Fail(label, $"texts: objeto de idioma (como en_US) para lista de pares [português, tradução], sem repetir (até {MaxLanguages} idiomas, {MaxTranslations} textos de até {MaxTranslationText} caracteres)");
+        return Result<WorldPack>.Ok(new WorldPack(id, version, name, description, requires, replaces, blocks, Text(root["menu"])) { Translated = texts });
+    }
+
+    private static bool Translations(JsonNode? node, out Dictionary<string, IReadOnlyDictionary<string, string>> texts)
+    {
+        texts = new(StringComparer.Ordinal);
+        if (node is null) return true;
+        if (node is not JsonObject { Count: <= MaxLanguages } languages) return false;
+        foreach (var (language, value) in languages)
+        {
+            if (language.Length is < 2 or > 10 || !language.All(c => char.IsAsciiLetter(c) || c == '_')) return false;
+            if (value is not JsonArray { Count: <= MaxTranslations } said) return false;
+            var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var item in said)
+            {
+                if (item is not JsonArray { Count: 2 } pair || Text(pair[0]) is not { Length: > 0 and <= MaxTranslationText } text
+                    || Text(pair[1]) is not { Length: > 0 and <= MaxTranslationText } translated || !pairs.TryAdd(text, translated)) return false;
+            }
+
+            texts[language] = pairs;
+        }
+
+        return true;
     }
 
     /// <summary>O System.Text.Json só decodifica um texto quando alguém o lê, e aí lança se há meio par substituto solto (<c>"\ud800"</c>). Aqui todos são

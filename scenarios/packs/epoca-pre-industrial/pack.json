@@ -16,5 +16,13 @@
         "Credit": { "Preset": "Default", "HiringPayrollMonths": 3 }
       }
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Época pré-industrial", "Pre-industrial Era"],
+      ["A vida como era antes das máquinas: muita criança nasce e muita se perde, a doença volta com as estações e o ofício vive de lucro e crédito.", "Life as it was before machines: many children are born and many are lost, sickness returns with the seasons and trades live on profit and credit."],
+      ["Pré-industrial, vida dura", "Pre-industrial, hard life"],
+      ["Muitas crianças nascem e muitas morrem cedo, e as doenças voltam com as estações. Quem tem ofício vive de lucro e de crédito.", "Many children are born and many die young, and diseases return with the seasons. Those with a trade live on profit and credit."]
+    ]
   }
 }

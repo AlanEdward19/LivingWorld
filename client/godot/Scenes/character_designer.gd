@@ -400,6 +400,7 @@ func _build_powers(box: VBoxContainer) -> void:
 	powers.chosen.connect(func(p: Dictionary, _origin: String): powers.toggle(p))
 	powers.picks_changed.connect(func(): _say_powers(); _changed())
 	powers.loaded.connect(_say_powers)
+	powers.refused.connect(func(text: String): _powers_note.text = text)
 	box.add_child(powers)
 
 

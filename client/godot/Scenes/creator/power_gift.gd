@@ -45,8 +45,11 @@ func _init() -> void:
 	catalog.host = self
 	catalog.custom_minimum_size.y = 440
 	catalog.showing = func(p: Dictionary) -> bool: return (String(p.id) in catalog.has) == taking
-	catalog.action_of = func(_p: Dictionary) -> String: return "Dar os %d marcados a %s" % [catalog.picked.size(), npc_name] if catalog.picked.size() > 1 \
-		else ("Tirar de %s" if taking else "Dar a %s") % npc_name
+	catalog.action_of = func(p: Dictionary) -> String: # diz o que vai mesmo: o marcado, não o que está à vista
+		if catalog.picked.size() > 1:
+			return "Dar os %d marcados a %s" % [catalog.picked.size(), npc_name]
+		return ("Tirar “%s” de %s" if taking else "Dar “%s” a %s") % [String((p if catalog.picked.is_empty() else catalog.picked[0]).name), npc_name]
+	catalog.refused.connect(func(text: String): _say(text, Kit.ERROR))
 	catalog.chosen.connect(func(p: Dictionary, from: String):
 		if catalog.picked.is_empty():
 			await _send(p, from)

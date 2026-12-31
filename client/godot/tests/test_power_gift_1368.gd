@@ -51,7 +51,7 @@ func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
 		var told_text: String = gift.catalog.details.text + gift.catalog.more.text
 		check(part in told_text, "a prévia diz %s: %s" % [part, told_text])
 	eq(gift.catalog.origin_text.text, "Foi de repente.")
-	eq(gift.catalog.action.text, "Dar a Ana")
+	eq(gift.catalog.action.text, "Dar “Brasa” a Ana")
 	await gift._send(gift.catalog.power(), gift.catalog.origin())
 	eq(transport.bodies[GRANT].back(), {"powerId": "b", "origin": "acidente"})
 	eq([told, gift.catalog._shown.map(func(p): return p.id)], [[7], ["a"]], "quem já tem não ganha de novo")
@@ -521,6 +521,46 @@ func test_many_powers_are_marked_by_the_box_and_by_two_clicks() -> void:
 	shelf.free()
 
 
+func test_enter_marks_even_after_a_click_on_the_box() -> void:
+	var shelf := await _shelf(catalog())
+	await _click(shelf, 1, 12)
+	eq(shelf.picked.size(), 1)
+	shelf.list.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_ENTER
+	key.pressed = true
+	tree.root.push_input(key, true)
+	eq(shelf.picked.size(), 0, "o primeiro Enter já vale")
+	shelf.free()
+
+
+func test_the_limit_of_marked_powers_is_told() -> void:
+	var many: Array = range(Catalog.MAX_PICKED).map(func(i): return power("n%d" % i, "Nome %d" % i))
+	var shelf := await _shelf(catalog([], true, many))
+	var said: Array = []
+	shelf.refused.connect(func(text: String): said.append(text))
+	for p in many:
+		shelf.toggle(p)
+	eq(said, [])
+	shelf.toggle(shelf.entries[0])
+	eq([shelf.picked.size(), said.size()], [Catalog.MAX_PICKED, 1])
+	check("12" in said[0] and "Asa" in said[0], said[0])
+	shelf.free()
+
+
+## Quem já tem o parecido de mesmo nome não vê o outro para ganhar: seriam dois poderes iguais na lista.
+func test_the_same_name_is_not_offered_to_who_has_its_twin() -> void:
+	var twin := power("c", "Brasa").merged({"sameAs": "b"}, true)
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog(["c"], true, [twin])})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	eq(gift.catalog._shown.map(func(p): return p.id), ["a"])
+	gift.show_side(true)
+	eq(gift.catalog._shown.map(func(p): return p.id), ["c"], "e pode perder o que tem")
+	gift.free()
+
+
 func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
 	var body := catalog([], true, [power("c", "Couro").merged({"trains": false})]).merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
 	var shelf := await _shelf(body)
@@ -564,9 +604,13 @@ func test_the_marked_ones_are_given_one_after_the_other() -> void:
 		return {"status": 200, "body": {}})
 	var gift := _gift(transport)
 	await gift.open(7, "Ana")
-	for id in ["a", "b", "c"]:
-		gift.catalog.pick(id)
-		gift.catalog.toggle(gift.catalog.power())
+	gift.catalog.pick("a")
+	gift.catalog.toggle(gift.catalog.power())
+	gift.catalog.pick("b")
+	eq([gift.catalog.heading.text, gift.catalog.action.text], ["Brasa", "Dar “Asa” a Ana"], "o botão diz o que vai, não o que está à vista")
+	gift.catalog.toggle(gift.catalog.power())
+	gift.catalog.pick("c")
+	gift.catalog.toggle(gift.catalog.power())
 	eq(gift.catalog.action.text, "Dar os 3 marcados a Ana")
 	await gift._send_all()
 	eq([has, gift.catalog.picked.map(func(p): return p.id), gift.status.text], [["a", "b"], ["c"], "não cabe"], "o recusado fica marcado, com o motivo")

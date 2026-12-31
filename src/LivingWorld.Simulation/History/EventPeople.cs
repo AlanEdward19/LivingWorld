@@ -159,7 +159,7 @@ public static class EventPeople
     };
 
     /// <summary>A cidade que o próprio evento diz; nulo quando ele não diz (vale então a de quem o viveu).</summary>
-    internal static CityId? CityOf(WorldEvent evt)
+    public static CityId? CityOf(WorldEvent evt)
     {
         int field = CityFieldOf(evt.Kind);
         if (field < 0 || SignificanceCalculator.IsOfNature(evt.SourceSystem)) return null;

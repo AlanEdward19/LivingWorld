@@ -323,6 +323,7 @@ func load_periods() -> void:
 		period_ids.append(String(item.periodId))
 	Pages.fill_periods(self, periods)
 	var packs: Dictionary = await api.packs()
+	preload("res://lang/lang.gd").learn_packs(packs.body) # #1373
 	pack_picker.fill(packs.body if packs.ok and packs.body is Array else [])
 	if not period_ids.is_empty():
 		# #812: abre no menor lugar sem pacotes: um lugar com poderes é escolha do jogador, não o ponto de partida

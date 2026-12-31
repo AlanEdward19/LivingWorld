@@ -41,7 +41,7 @@ public static class PossessionWitness
         var stage = world.LifeStageRules.LifeStageOf(body.AgeYears(world.CurrentDate));
         var routine = LivingWorld.Simulation.Careers.CareerRoutine.Now(world, body, world.ActionCatalog, body.Profession == ProfessionType.None ? null : body.Profession, stage); // #285
         if (chosen == routine) return; // imitou: ninguém repara
-        Observe(world, ctx, body, world.Players.Possession.OffRoutineDeviation);
+        Observe(world, ctx, body, world.Players.Possession.OffRoutineDeviation, usual: routine);
     }
 
     /// <summary>O corpo golpeou <paramref name="target"/>: desvio na medida dos valores da pessoa.</summary>
@@ -73,7 +73,7 @@ public static class PossessionWitness
         (world.Extraordinary.Enabled ? 1.0 : 0.5) * CultureMechanic.PersonFactor(world, static m => m.PossessionBelief, observer)
             * LivingWorld.Simulation.Objects.FaithMechanic.AweOf(world, observer, world.CurrentDate.TotalMilliseconds), 0, 1);
 
-    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null)
+    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null, ActionType? usual = null)
     {
         if (deviation <= 0) return;
         if (body.PlayerCharacterOf is { } owner && body.ControllerId == owner) return; // #63: o personagem próprio não é possuído: o que ele faz é dele
@@ -84,13 +84,28 @@ public static class PossessionWitness
             if (other.Id == body.Id || other.City != body.City) continue;
             bool together = home is not null && other.Household == home;
             bool spoken = addressed is not null && other.Id == addressed.Id;
-            double familiarity = together || spoken ? 1.0 : Familiarity(world, other, body);
+            double familiarity = together || spoken ? 1.0 : Math.Max(Familiarity(world, other, body), PossessionAbsence.AtTheSamePost(other, body)); // #1085: o colega de posto vê o serviço errado
             bool vigil = book.Suspicions.Count > 0 && Find(book, other.Id.Value, body.Id.Value) is { Vigil: true };
-            if (!vigil && (familiarity <= 0 || (!together && !spoken && other.CurrentLocation != body.CurrentLocation))) continue;
-            Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0));
+            bool absent = !spoken && !Hears(world, other, body);
+            if (absent) // #1085: quem não está ali acordado só repara que ele faltou onde devia estar
+            {
+                if (usual == ActionType.Sleep && together && PossessionAbsence.SleepsAtHome(world, other)) { Unslept(world, ctx, book, other, body, deviation); continue; }
+                if (usual is not { } missed || PossessionAbsence.Misses(world, other, body, missed, together) is not (> 0 and var known)) continue;
+                familiarity = Math.Max(familiarity, known);
+            }
+            else if (!vigil && (familiarity <= 0 || (!together && !spoken && other.CurrentLocation != body.CurrentLocation))) continue;
+            Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0), saw: !absent);
         }
 
         if (book.Suspicions.Count == 0) world.TrimPossession();
+    }
+
+    /// <summary>#1085: dormia ao lado de uma cama vazia: na manhã seguinte dá por isso. A noite inteira pesa de uma vez, ao acordar.</summary>
+    private static void Unslept(WorldState world, TickContext ctx, PossessionLedger book, Npc sleeper, Npc body, double deviation)
+    {
+        var s = book.Of(sleeper.Id.Value, body.Id.Value);
+        if (s.Overnight == 0) TellNextHour(world, ctx, s, world.CurrentDate.TotalMilliseconds);
+        s.Overnight += deviation;
     }
 
     private static Suspicion? Find(PossessionLedger book, long observer, long body) =>
@@ -105,13 +120,13 @@ public static class PossessionWitness
         return bond >= Disappearance.CloseBond ? bond / 100.0 : 0;
     }
 
-    private static void Add(WorldState world, TickContext ctx, PossessionLedger book, Npc observer, Npc body, double amount)
+    private static void Add(WorldState world, TickContext ctx, PossessionLedger book, Npc observer, Npc body, double amount, bool saw = true)
     {
         var rules = world.Players.Possession;
         var s = book.Of(observer.Id.Value, body.Id.Value);
         s.Value += amount;
         s.Tick = ctx.CurrentTick;
-        PossessionPursuit.Notice(world, s, observer, body); // #1059: quem o vê guarda onde
+        if (saw) PossessionPursuit.Notice(world, s, observer, body); // #1059: quem o vê guarda onde
         if (!s.Rumored && s.Value >= rules.RumorAt)
         {
             s.Rumored = true;
@@ -145,22 +160,37 @@ public static class PossessionWitness
         long now = world.CurrentDate.TotalMilliseconds;
         if (now - sinceMs >= world.Players.NewsDays * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour) s.Untold!.Clear();
         if (s.Untold!.Count == 0) { s.Untold = null; return; }
-        ctx.ScheduleEventAtMs(now + WorldMillis.PerHour, BodyTaskSystem.SystemName,
-            string.Create(CultureInfo.InvariantCulture, $"{s.Observer}|{sinceMs}|{TellKind}|{s.Body}"));
+        TellNextHour(world, ctx, s, sinceMs);
     }
+
+    private static void TellNextHour(WorldState world, TickContext ctx, Suspicion s, long sinceMs) =>
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + WorldMillis.PerHour, BodyTaskSystem.SystemName,
+            string.Create(CultureInfo.InvariantCulture, $"{s.Observer}|{sinceMs}|{TellKind}|{s.Body}"));
 
     /// <summary>O evento da hora do boato (<c>id|desde|pr|corpo</c>).</summary>
     internal static void TellLater(WorldState world, TickContext ctx, long tellerId, long sinceMs, long bodyId)
     {
         if (world.Possession is null) return;
         var book = world.PossessionBook();
+        if (Find(book, tellerId, bodyId) is { Overnight: > 0 } slept)
+        {
+            if (world.FindNpc(new NpcId(tellerId)) is { IsAlive: true } sleeper && world.FindNpc(new NpcId(bodyId)) is { IsAlive: true } absent)
+            {
+                if (sleeper.CurrentAction == ActionType.Sleep) { TellNextHour(world, ctx, slept, sinceMs); return; }
+                (double night, slept.Overnight) = (slept.Overnight, 0);
+                Add(world, ctx, book, sleeper, absent, night, saw: false);
+            }
+            else slept.Overnight = 0;
+            return;
+        }
+
         if (Find(book, tellerId, bodyId) is not { Untold: not null } s) return;
         if (world.FindNpc(new NpcId(tellerId)) is { IsAlive: true } teller && world.FindNpc(new NpcId(bodyId)) is { IsAlive: true } body) Tell(world, ctx, book, s, teller, body, sinceMs);
         else s.Untold = null;
     }
 
     /// <summary>Ouve quem está acordado e junto de quem conta: no mesmo prédio, ou perto na rua; ninguém ouve de quem está no turno ou no mercado.</summary>
-    private static bool Hears(WorldState world, Npc listener, Npc teller) =>
+    internal static bool Hears(WorldState world, Npc listener, Npc teller) =>
         listener.CurrentAction != ActionType.Sleep && teller.CurrentAction != ActionType.Sleep && Together(world, listener, teller);
 
     /// <summary>No mesmo lugar, e nenhum dos dois no turno, no mercado ou numa viagem.</summary>

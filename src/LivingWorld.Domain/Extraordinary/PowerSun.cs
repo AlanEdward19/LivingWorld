@@ -28,7 +28,9 @@ public sealed record PowerStarBand(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>#1156: quanto da luz passa (%) num dia de chuva, de neve e de tempestade.</summary>
-public sealed record PowerSkyCover(double Rain = 100, double Snow = 100, double Storm = 100);
+/// <param name="Cloud">#1250: quanto passa num dia sem chuva com o céu todo coberto; com parte dele coberta, em proporção. 100 = a nuvem não conta.</param>
+public sealed record PowerSkyCover(double Rain = 100, double Snow = 100, double Storm = 100,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Cloud = null);
 
 /// <summary>#1156: o sol que o corpo guarda além da reserva: até <see cref="Max"/> de energia. Ao sol, junta <see cref="Keep"/>% do que ele rende, sem
 /// tirar da reserva; sem ele, devolve até <see cref="PerHour"/> à reserva. <see cref="Start"/> é a fração com que o portador começa.</summary>

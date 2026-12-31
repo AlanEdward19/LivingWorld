@@ -158,7 +158,7 @@ func test_the_new_button_starts_a_fresh_world_with_a_numbered_name_and_resuming_
 	eq(transport.bodies.get("POST /worlds/create/async", []).size(), 0, "sem criar outro")
 
 	await menu.show_career()
-	eq(menu.career.play_button.text, "Continuar de onde parei ▶", "com mundo salvo, o botão diz que continua nele")
+	eq(menu.career.play_button.text, "Continuar o mundo salvo ▶", "com mundo salvo, o botão diz que continua nele")
 	check(menu.career.fresh_button.visible, "e dá para começar outro")
 	menu.career.fresh_button.pressed.emit()
 	check(await wait_until(func(): return transport.bodies.has("POST /worlds/create/async") and not menu._quick_busy), "Começar do zero cria")

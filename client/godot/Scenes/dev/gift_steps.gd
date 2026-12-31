@@ -2,6 +2,7 @@ extends RefCounted
 ## #1368 (só com --steps): dar e tirar poder pela tela, como o jogador faria.
 ##   gift:me · gift:mate · gift:mate,take   abre a janela pelo menu de quem joga, ou pela ficha de quem mora junto (ou da primeira pessoa à vista)
 ##   gift:pick,<id>[,<origem>]     põe o poder à vista · gift:send  confirma e imprime o que a janela disse
+##   gift:mark,<id>                marca (ou desmarca) um poder sem trocar o que está à vista
 ##   gift:new,<nome>               abre o editor e dá o nome · gift:keep  conclui · gift:close  fecha
 ##   gift:hold,<ação> · gift:stop  segura a tecla que as preferências dão à ação (jump, descend, forward…); solta todas
 ##   gift:fire,<id>,<nome>         usa o poder e guarda em LW_REEL_DIR um quadro a cada três, por dois segundos: o disparo dura menos que um passo
@@ -45,6 +46,9 @@ static func run(app: Node, name: String, arg: String) -> void:
 		"pick":
 			if not app.power_gift.catalog.pick(a[1], a[2] if a.size() > 2 else ""):
 				push_error("gift: sem o poder %s na lista" % a[1])
+		"mark":
+			var marked = app.power_gift.catalog
+			marked.toggle(marked.entries.filter(func(p): return String(p.id) == a[1]).front())
 		"send":
 			await app.power_gift._send(app.power_gift.catalog.power(), app.power_gift.catalog.origin())
 			print("gift: ", app.power_gift.status.text)

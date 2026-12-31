@@ -493,5 +493,30 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Brasa Interior", "Inner Ember"],
+      ["Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.", "Whoever carries the ember gathers energy in their own chest, flies, fires heat and changes body through training or when anger goes past the limit. Another lineage, the ash, keeps the same fire and doesn't like to share it."],
+      ["brasa ancestral", "ancestral ember"],
+      ["brasa à flor da pele", "embers under the skin"],
+      ["formas da brasa", "forms of the ember"],
+      ["linhagem da cinza", "ash lineage"],
+      ["cinza que respira", "breathing ash"],
+      ["a vila para e aplaude quem acende a brasa", "the village stops and applauds whoever lights the ember"],
+      ["fecham as portas à linhagem da cinza", "they close their doors to the ash lineage"],
+      ["Brasa acesa", "Lit ember"],
+      ["Brasa rubra", "Red ember"],
+      ["Brasa violeta", "Violet ember"],
+      ["Brasa branca", "White ember"],
+      ["Cinza viva", "Living ash"],
+      ["Guerreiros de energia", "Energy warriors"],
+      ["Uma pessoa guarda energia no corpo, voa e dispara calor. Com treino ou raiva, ela muda de forma e fica mais forte.", "One person stores energy in the body, flies and shoots heat. With training or rage, they change form and get stronger."],
+      ["Corpo em chamas", "Blazing body"],
+      ["Fúria vermelha", "Red fury"],
+      ["Fúria violeta", "Violet fury"],
+      ["Fúria branca", "White fury"],
+      ["Corpo de cinza", "Ash body"]
+    ]
   }
 }

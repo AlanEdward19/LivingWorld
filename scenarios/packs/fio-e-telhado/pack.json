@@ -143,7 +143,8 @@
           {"Id": "vazamento-da-varzea", "Type": "soro", "Source": "place:62:44", "RadiusM": 9, "DosePerHour": 1},
           {"Id": "vazamento-do-canto", "Type": "soro", "Source": "place:18:4", "RadiusM": 6, "DosePerHour": 1}
         ],
-        "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4,
+          "Sickness": {"From": 30, "HealthPerDay": 2, "Care": {"Skill": 9, "Level": 10, "Fee": 5}}}],
         "Artifacts": [
           {
             "Id": "tear-de-bolso",
@@ -353,5 +354,28 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Fio e Telhado", "Thread and Rooftop"],
+      ["De dia, conta para pagar; de noite, telhados. Um tear antigo deu a alguém corpo leve, fio próprio e um arrepio que avisa do perigo. Nos arredores, um soro vazou no chão e quem mora perto está mudando. Mostrar o fio na rua tem preço.", "By day, bills to pay; by night, rooftops. An old loom gave someone a light body, a thread of their own and a shiver that warns of danger. On the outskirts, a serum leaked into the ground and those who live nearby are changing. Showing the thread on the street has a price."],
+      ["o fio", "the thread"],
+      ["silhueta entre os telhados", "a silhouette between the rooftops"],
+      ["fio que prende gente", "a thread that binds people"],
+      ["fio dourado", "golden thread"],
+      ["soro vazado", "leaked serum"],
+      ["pele que borbulha", "bubbling skin"],
+      ["contam histórias da sombra que passa nos telhados", "they tell stories of the shadow that crosses the rooftops"],
+      ["desconfiam de quem prende gente na rua", "they distrust whoever ties people up on the street"],
+      ["correm e trancam as casas", "they run and lock their houses"],
+      ["Traje de telhado", "Rooftop suit"],
+      ["Fio dourado", "Golden thread"],
+      ["Pele de soro", "Serum skin"],
+      ["O herói das teias", "The web hero"],
+      ["Uma pessoa lança teias, se balança entre as casas e sente o perigo antes. Quem trabalha perto do soro derramado também muda.", "One person shoots webs, swings between the houses and feels danger before it comes. Whoever works near the spilled serum changes too."],
+      ["Traje de teias", "Web suit"],
+      ["Teias douradas", "Golden webs"],
+      ["Criatura de ácido", "Acid creature"]
+    ]
   }
 }
