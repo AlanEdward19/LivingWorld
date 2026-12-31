@@ -134,4 +134,5 @@ public sealed record PowerSkyNow(string EmitterId, string EventId, long LogId);
 public sealed record PowerPractice(
     long NpcId, int MasteryMilli, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Forms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? EnergyMilli = null, // #1368: a energia que restava a quem deixou de ter poder dado
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? BreathMilli = null); // #1361: e o fôlego
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? BreathMilli = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerPath>? Paths = null); // #1361: e o fôlego

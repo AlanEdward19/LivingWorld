@@ -119,8 +119,10 @@ public static class Aftershock
         if (world.NeedsRules.Psyche.Enabled)
             PsycheMechanic.Experience(world, who, LifeEventKind.SawViolence, aggressor.Id.Value, ctx.CurrentTick, 1,
                 new LifeEventImpact((int)Math.Round(20 + 60 * scare), Grief: 0.3 * care * scare, Fear: 0.7 * scare * (1 - 0.5 * courage), Anger: 0.6 * care));
-        string did = lethal ? "matar" : IsChild(world, aggressor) && !lethal ? "bater em" : "agredir";
-        world.AddNpcMemory(who.Id, MemoryCategory.Episodic, $"{who.Name} viu {aggressor.Name} {did} {victim.Name}", lethal ? 85 : 35 + (int)Math.Round(40 * scare), ctx.CurrentTick,
+        string saw = lethal ? $"{who.Name} viu {aggressor.Name} matar {victim.Name}"
+            : IsChild(world, aggressor) ? $"{who.Name} viu {aggressor.Name} bater em {victim.Name}"
+            : $"{who.Name} viu {aggressor.Name} agredir {victim.Name}";
+        world.AddNpcMemory(who.Id, MemoryCategory.Episodic, saw, lethal ? 85 : 35 + (int)Math.Round(40 * scare), ctx.CurrentTick,
             [aggressor.Id, victim.Id], PlayerGround.PoseOf(world, victim), LlmRules.Default.CanonicalMemoryImportanceThreshold,
             scare >= 0.3 ? KnowledgeKind.Danger : KnowledgeKind.None, aggressor.Id);
         if (!lethal && care < 0.3) return; // de estranhos, fica a lembrança; por quem se gosta, muda o que se sente por quem bateu

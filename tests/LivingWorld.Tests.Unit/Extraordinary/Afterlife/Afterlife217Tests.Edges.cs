@@ -296,6 +296,7 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.SawDeath] = null, // #1461
         [LifeEventKind.GainedPower] = null,
         [LifeEventKind.LostPower] = null,
+        [LifeEventKind.PowerSlipped] = null, // #1444
         [LifeEventKind.SawDesign] = null,
         [LifeEventKind.DeadReturned] = null,
         [LifeEventKind.SawGhost] = null,
