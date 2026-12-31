@@ -47,6 +47,12 @@ public sealed class CultureLedger
     /// <summary>Os valores com que cada adepto decide (<see cref="CultureMechanic.ActingValuesOf"/>): derivado, nunca guardado. Nulo = refazer.</summary>
     [JsonIgnore] internal Dictionary<long, int[]>? Acting { get; set; }
 
+    /// <summary>#1226: o que cada um acha dos outros povos, por pessoa e povo. Nulo = ninguém tem opinião.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PeopleOpinion>? Opinions { get; set; }
+
+    /// <summary><see cref="Opinions"/> por chave: derivado, nunca guardado. Nulo = refazer.</summary>
+    [JsonIgnore] internal Dictionary<(long Npc, int People), int>? OpinionIndex { get; set; }
+
     public CultureRecord? Find(int id)
     {
         foreach (var c in Cultures) if (c.Id == id) return c;

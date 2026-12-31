@@ -106,16 +106,18 @@ public class TownTalesTests
         Assert.True(Pull(s, s.Home) > 1, $"{Pull(s, s.Home)}");
     }
 
-    [Fact]
-    public void A_crime_the_city_tells_of_someone_from_the_other_city_is_a_grudge_against_it()
+    [Theory]
+    [InlineData(WorldEventKind.Assault)]
+    [InlineData(WorldEventKind.Kidnapped)]
+    public void A_crime_the_city_tells_of_someone_from_the_other_city_is_a_grudge_against_it(WorldEventKind crime)
     {
         var s = New(new());
-        Happened(s, s.Home, WorldEventKind.Assault, $"{s.Away.Id.Value}|{s.Neighbour.Id.Value}", told: true, s.Away, s.Neighbour);
+        Happened(s, s.Home, crime, $"{s.Away.Id.Value}|{s.Neighbour.Id.Value}", told: true, s.Away, s.Neighbour);
         Assert.True(Pull(s, s.Other) < 1);
         Assert.Equal(1, Pull(s, s.Home));
 
         var own = New(new());
-        Happened(own, own.Home, WorldEventKind.Assault, $"{own.Neighbour.Id.Value}|{own.Away.Id.Value}", told: true, own.Neighbour, own.Away);
+        Happened(own, own.Home, crime, $"{own.Neighbour.Id.Value}|{own.Away.Id.Value}", told: true, own.Neighbour, own.Away);
         Assert.Equal(1, Pull(own, own.Other));
     }
 

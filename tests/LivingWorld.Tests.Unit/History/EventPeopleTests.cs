@@ -76,6 +76,16 @@ public class EventPeopleTests
         Assert.All(adults, a => Assert.Contains(fact.Id, world.HistoryIndex.ByEntity(a.Id)));
     }
 
+    [Fact]
+    public void A_victim_under_age_is_never_written_in_such_a_fact()
+    {
+        var world = World(threshold: 0.4);
+        var adult = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18);
+        var minor = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) < 18);
+        Ctx(world).LogEvent(WorldEventKind.SexualAssault, $"{adult.Id.Value}|{minor.Id.Value}|x|0|0|0", sourceSystem: "teste");
+        Assert.Equal([adult.Id], Assert.Single(world.Facts).Participants);
+    }
+
     /// <summary>#991: o que veio do céu vira relato quando morre a última pessoa que já tinha nascido, e o fato não guarda ninguém.</summary>
     [Fact]
     public void What_came_from_the_sky_is_told_only_after_the_last_who_lived_it_dies()

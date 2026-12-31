@@ -185,6 +185,7 @@ public class ChemistryPreparerTests(ITestOutputHelper output)
         Assert.Null(mother.Reproduction!.Pregnancy);
         Assert.Null(mother.PregnantUntil);
         Assert.Single(sink.Events, e => e.Kind == WorldEventKind.StillBirth);
+        Assert.DoesNotContain(world.PendingEvents, e => NatalitySystem.IsPregnancyOf(e, mother.Id)); // nem para fazer nascer a gestação seguinte antes da hora
         Assert.True(Assert.Single(world.Invention!.Chemistry!.Known).HarmPm > 0);
         int people = world.Npcs.Count;
         mother.SetReproduction(mother.Reproduction with { InfecundUntilTick = long.MaxValue });

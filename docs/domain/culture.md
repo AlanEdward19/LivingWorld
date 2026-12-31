@@ -50,6 +50,11 @@ O bloco `Ideologies`, dentro de `CultureValues`, liga as [ideologias](ideology.m
 - Distância entre povos: `CultureMechanic.CityDistance`; da casa à cidade: `CultureMechanic.Dissonance` (as duas em 0 a 1).
 - Evento que marca um povo: linha em `Experiences` (`npc:`, `city:` ou `workplace:` + o campo do payload).
 
+## Opinião sobre outro povo (#1226)
+`CultureValues.Opinions` (`{}` liga; ausente = ninguém tem opinião). Uma vez por ano, cada um tem de −1 a 1 sobre cada outro povo: o adulto começa pela
+estranheza entre os dois, a criança recebe a de quem a cria, amigo, cônjuge e vizinho de lá melhoram, e o crime de que se acusa alguém de lá piora.
+Pesa em socorrer uma casa e em querer casar. Contratar e acolher quem chega ainda não leem.
+
 ## Ver e medir
 `GET /cultures` traz as culturas, o perfil de cada cidade e a distância às outras (404 sem o bloco). O observatório ganha as chaves
 `culture*` ([civilization-observatory.md](civilization-observatory.md)).

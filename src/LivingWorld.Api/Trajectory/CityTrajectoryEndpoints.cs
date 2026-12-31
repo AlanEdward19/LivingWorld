@@ -108,17 +108,17 @@ public static class CityTrajectoryEndpoints
             library.CurrentAndMothers().Select(w => players.LastConductedMs(w.ToString("D"))).Max(), wait);
 
         WorldState world;
-        SavedWorldLibrary.EventReading reading;
+        SavedWorldLibrary.EventReading? reading;
         lock (library.Gate)
         {
             if (Scope() is null) return Results.StatusCode(StatusCodes.Status403Forbidden);
             world = host.Current;
             if (world.FindCity(city) is null) return Results.NotFound("City: não existe");
-            reading = library.ReadEvents(action == AuditAction ? SocietyMilestones.EventKinds : []);
+            reading = action == AuditAction ? library.ReadEvents(SocietyMilestones.EventKinds) : null; // os números já estão no mundo
         }
 
         IReadOnlyList<WorldEvent> events;
-        using (reading) events = SocietyTrajectoryQuery.OnlyOf(city, reading.Events());
+        using (reading) events = reading is null ? [] : SocietyTrajectoryQuery.OnlyOf(city, reading.Events());
 
         (T Body, int Hits) told;
         long tick;

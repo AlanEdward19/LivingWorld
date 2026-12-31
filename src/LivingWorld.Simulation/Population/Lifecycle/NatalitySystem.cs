@@ -230,6 +230,8 @@ public sealed class NatalitySystem : ISimulationSystem
     internal static void LosePregnancy(WorldState world, TickContext ctx, Npc mother)
     {
         if (mother.Reproduction is not { Pregnancy: { } pregnancy } history) return;
+        foreach (var evt in world.PendingEvents)
+            if (IsPregnancyOf(evt, mother.Id)) ctx.CancelEvent(evt.Id); // senão o parto desta faria nascer a gestação seguinte
         mother.ClearPregnancy();
         mother.SetReproduction(history with
         {

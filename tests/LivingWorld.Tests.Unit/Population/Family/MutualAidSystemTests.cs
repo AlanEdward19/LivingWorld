@@ -42,10 +42,10 @@ public class MutualAidSystemTests
     /// <summary>Casa necessitada: mãe adulta (recipient) e filho, sem comida e sem dinheiro. Ajudante: a avó,
     /// adulta, com casa própria e <paramref name="helperWallet"/> na carteira.</summary>
     private static Scene Build(int helperAltruism, long helperWallet, bool helperIsKin = true, double? affection = null,
-        long foodForSale = 1000, int? neighbourHouses = null)
+        long foodForSale = 1000, int? neighbourHouses = null, ulong seed = 7)
     {
         var world = new WorldState(
-            Calendar, 7, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
+            Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Rules,
             familyRules: neighbourHouses is { } nh ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { NeighbourAidHouses = nh } } : ScenarioRunner.DefaultFamilyRules,
@@ -100,6 +100,33 @@ public class MutualAidSystemTests
             system.Tick(scene.World, new TickContext(scene.World, scene.World.Rng, scene.World.Scheduler, sink));
         }
         return sink.Events;
+    }
+
+    /// <summary>#1226: quem não confia no povo da vizinha a socorre menos vezes que quem confia, com a mesma carteira e o mesmo afeto.</summary>
+    [Fact]
+    public void Who_distrusts_the_neighbours_people_helps_her_less_often()
+    {
+        int Helped(ulong seed, int opinion)
+        {
+            var scene = Build(helperAltruism: 30, helperWallet: 1_000_000, helperIsKin: false, affection: 50, seed: seed);
+            scene.Recipient.AdoptCulture(new CultureId(2));
+            scene.World.UseCultures(new LivingWorld.Domain.Cultures.CultureRules { Effects = [], Opinions = new() });
+            scene.World.Cultures!.Opinions = [new(scene.Helper.Id.Value, 2, opinion)];
+            int helped = 0;
+            for (int day = 0; day < 90; day++)
+            {
+                var sink = new RecordingSink();
+                scene.World.CurrentDate = WorldDate.Epoch(Calendar).AddDays(day);
+                new MutualAidSystem().Tick(scene.World, new TickContext(scene.World, scene.World.Rng, scene.World.Scheduler, sink));
+                helped += sink.Events.Count(e => e.Kind == WorldEventKind.AidGiven);
+                scene.Recipient.TryDebitWallet(scene.Recipient.Wallet);
+            }
+            return helped;
+        }
+
+        var pairs = Enumerable.Range(1, 20).Select(s => (Distrust: Helped((ulong)s, -800), Trust: Helped((ulong)s, 800))).ToList();
+
+        Assert.True(pairs.Count(p => p.Distrust < p.Trust) >= 18, string.Join(" ", pairs));
     }
 
     [Fact]

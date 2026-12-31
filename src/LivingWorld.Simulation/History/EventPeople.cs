@@ -188,6 +188,7 @@ public static class EventPeople
             foreach (string part in parts[field].Split(','))
                 if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= firstPerson) people.Add(new NpcId(id));
         }
+        if (evt.Kind == WorldEventKind.SexualAssault) people.RemoveAll(id => id != people[0] && !(world.FindNpc(id)?.AgeYears(world.CurrentDate) >= 18)); // nunca se registra uma vítima menor de idade
         return people;
     }
 

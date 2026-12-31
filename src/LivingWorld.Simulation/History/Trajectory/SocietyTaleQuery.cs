@@ -46,8 +46,7 @@ public static class SocietyTaleQuery
 
     private static NpcId? CulpritOf(Fact fact) => fact.Kind switch
     {
-        WorldEventKind.Assault or WorldEventKind.SexualAssault or WorldEventKind.TheftCommitted when fact.Participants.Count > 0 => fact.Participants[0],
-        WorldEventKind.Kidnapped when fact.Participants.Count > 1 => fact.Participants[1], // a vítima vem primeiro
+        WorldEventKind.Assault or WorldEventKind.SexualAssault or WorldEventKind.TheftCommitted or WorldEventKind.Kidnapped when fact.Participants.Count > 0 => fact.Participants[0],
         _ => null,
     };
 }
