@@ -26,7 +26,8 @@ se recupera cedo e quem demora (`WidowhoodTests`).
 2. **Nasce** o pedido de cada necessidade nova. O mesmo pedido não volta antes de `RetryDays`.
 3. **Pede** a uma pessoa por dia, até `MaxAsked`: crescida, de outra casa, na mesma cidade, perto, a mais querida primeiro.
 
-O morador decide por altruísmo, afeto, gratidão, fama de quem pede e recompensa. Pode prometer, pedir mais, recusar ou dar uma desculpa
+O morador decide por altruísmo, afeto, gratidão, fama de quem pede e recompensa, e se cansa (`Weary`) de quem recebe ajuda e nada devolve:
+sem isso sempre alguém pagava a parcela e quem não segura dinheiro nunca dava calote (`RecklessSpendersTests`). Pode prometer, pedir mais, recusar ou dar uma desculpa
 falsa. Quem prometeu cumpre conforme é responsável, está perto e tem com quê: guarda comida e moeda para os seus antes de dar.
 
 ## No que dá

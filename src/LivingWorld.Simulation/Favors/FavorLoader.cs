@@ -15,7 +15,7 @@ internal static class FavorLoader
 
     internal static FavorRules Parse(JsonNode node)
     {
-        var block = Object(node, Root, "AskHour", "MinCare", "MaxAsked", "QuietDays", "PromiseDays", "RetryDays", "ExcuseDays", "KeepFoodDays", "KeepCoinDays", "WillFloor", "WillCap", "RewardPull", "FightShare", "HaggleCap", "DoChance", "DoDuty", "SightCells", "LieShare", "LieSeen", "RewardShare", "HaggleFactor", "BrokenGrudge", "BrokenInfamy", "Kinds");
+        var block = Object(node, Root, "AskHour", "MinCare", "MaxAsked", "QuietDays", "PromiseDays", "RetryDays", "ExcuseDays", "KeepFoodDays", "KeepCoinDays", "WillFloor", "WillCap", "RewardPull", "Weary", "FightShare", "HaggleCap", "DoChance", "DoDuty", "SightCells", "LieShare", "LieSeen", "RewardShare", "HaggleFactor", "BrokenGrudge", "BrokenInfamy", "Kinds");
         double care = Number(block, Root, "MinCare", 0, 0, 100);
         if (block["Kinds"] is not JsonArray { Count: > 0 } list) throw new FieldError($"{Root}.Kinds: deve ser uma lista não vazia");
         var kinds = new List<FavorKindRule>();
@@ -39,6 +39,7 @@ internal static class FavorLoader
             WillFloor = Number(block, Root, "WillFloor", 0, 0, 1),
             WillCap = Number(block, Root, "WillCap", 1, 0, 1),
             RewardPull = Number(block, Root, "RewardPull", 0, 0, 1),
+            Weary = Number(block, Root, "Weary", 0, 0, 1),
             FightShare = Number(block, Root, "FightShare", 0, 0, 1),
             HaggleCap = Number(block, Root, "HaggleCap", 0, 0, 1),
             DoChance = Number(block, Root, "DoChance", 1, 0, 1),

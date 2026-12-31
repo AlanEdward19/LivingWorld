@@ -12,6 +12,7 @@
     "WillFloor": 0.4,
     "WillCap": 0.95,
     "RewardPull": 0.5,
+    "Weary": 1,
     "FightShare": 0.5,
     "HaggleCap": 0.5,
     "DoChance": 0.3,

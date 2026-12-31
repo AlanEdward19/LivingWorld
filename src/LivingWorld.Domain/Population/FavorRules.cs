@@ -21,6 +21,9 @@ public sealed record FavorRules(
     public required double WillFloor { get; init; }
     public required double WillCap { get; init; }
     public required double RewardPull { get; init; }
+
+    /// <summary>Quanto cansa ajudar quem nada devolve (0: nunca; 1: com a ajuda fresca na memória, não se ajuda de novo).</summary>
+    public required double Weary { get; init; }
     public required double FightShare { get; init; }
 
     /// <summary>A parte da carteira até onde sobe a oferta de quem regateia.</summary>

@@ -148,10 +148,12 @@ internal static class FavorBook
     }
 
     /// <summary>A vontade de ajudar (0 a 1): a de quem dá, pelo laço, pela gratidão, pela fama de quem pede e pelo que se oferece. Por vingança, só quem é dado à briga.</summary>
-    private static double Will(WorldState world, TickContext ctx, FavorRules rules, Favor favor, FavorOath oath, Npc from, Npc helper)
+    internal static double Will(WorldState world, TickContext ctx, FavorRules rules, Favor favor, FavorOath oath, Npc from, Npc helper)
     {
         double will = helper.Personality.Altruism / 100.0 * (rules.WillFloor + (1 - rules.WillFloor) * PossessionWill.CareFor(world, helper, from) / 100) * Fame.AidLeft(world, [from], ctx.CurrentTick)
             * (1 + world.NeedsRules.Psyche.ReciprocityGain * Cognition.PsycheMechanic.Gratitude(world, helper, [from], ctx.CurrentTick));
+        // quem já ajudou e nada recebeu de volta se cansa: a lembrança de quem pede (a ajuda desta pessoa, e um pouco a de qualquer um) menos o que ela já devolveu
+        will *= 1 - rules.Weary * Math.Max(0, Cognition.PsycheMechanic.Gratitude(world, from, [helper], ctx.CurrentTick) - Cognition.PsycheMechanic.Gratitude(world, helper, [from], ctx.CurrentTick));
         if (favor.Kind == FavorKinds.Revenge) will *= Violence.Propensity(world, world.CrimeRules!.Violence, helper, ctx.CurrentTick) * rules.FightShare;
         if (oath.Reward > 0) will += (1 - will) * rules.RewardPull * Math.Min(1, oath.Reward / (double)Math.Max(1, helper.Wallet.Amount));
         return Math.Clamp(will, 0, rules.WillCap);

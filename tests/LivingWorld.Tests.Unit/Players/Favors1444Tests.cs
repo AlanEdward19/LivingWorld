@@ -334,6 +334,24 @@ public class Favors1444Tests
         Assert.False(favor.Open);
     }
 
+    /// <summary>Ajudar sempre a mesma pessoa cansa; quem devolve a ajuda é ajudado de novo.</summary>
+    [Fact]
+    public void Who_already_helped_and_got_nothing_back_is_less_willing()
+    {
+        var (arm, me, friend, theirs) = Pair();
+        var w = arm.World;
+        Starve(w, theirs);
+        var favor = Asked(arm, friend, FavorKinds.Food);
+        double Will() => FavorBook.Will(w, arm.Ctx, FavorBook.Rules, favor, new FavorOath { Npc = me.Id.Value }, friend, me);
+        void Help(Npc who, Npc whom) => arm.Ctx.LogEvent(WorldEventKind.AidGiven, $"{who.Id.Value}|{whom.Id.Value}|10", sourceSystem: FavorSystem.SystemName);
+        double fresh = Will();
+        Help(me, friend);
+        double tired = Will();
+        Assert.InRange(tired, 0, 0.9 * fresh);
+        Help(friend, me);
+        Assert.True(Will() >= fresh, $"{fresh:F2} → {tired:F2} → {Will():F2}");
+    }
+
     [Fact]
     public void A_debt_is_only_paid_by_who_has_the_coins_and_the_lender_gets_them()
     {
