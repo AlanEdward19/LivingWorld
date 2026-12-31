@@ -267,6 +267,13 @@ func instance_count() -> int:
 	return total
 
 
+## A altura do dorso como se vê agora: o porte do bicho, menos o que o shader baixa em quem está deitado (`pose[2]`).
+func back_height(id: int) -> float:
+	var look: Dictionary = _kinds[_slots[id][0]].look
+	var low: float = pose[id][2] if not moving.has(id) else 0.0
+	return (Grid.units(float(look.heightM)) - low * AnimalMesh.drop_of(look)) * (_slots[id][2] as Basis).y.length()
+
+
 ## A instância inteira do animal: onde, a postura e, na cor, o círculo do shader (raio, altura), o tom e o salto.
 func _write(id: int) -> void:
 	var slot: Array = _slots.get(id, [])

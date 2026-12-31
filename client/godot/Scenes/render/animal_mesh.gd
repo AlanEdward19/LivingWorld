@@ -95,10 +95,15 @@ static func material(look: Dictionary) -> ShaderMaterial:
 		_shader.code = SHADER
 	var out := ShaderMaterial.new()
 	out.shader = _shader
-	out.set_shader_parameter("rest", leg_of(look) * 0.72)
+	out.set_shader_parameter("rest", drop_of(look))
 	out.set_shader_parameter("cruise", Grid.units(float(look.runMps)) * (0.7 if look.body == "bird" else 0.35))
 	out.set_shader_parameter("fold", float(look.lengthM) * 0.62 / maxf(float(look.wingspanM) * 0.5, 0.01))
 	return out
+
+
+## Quanto o corpo de quem está deitado baixa.
+static func drop_of(look: Dictionary) -> float:
+	return leg_of(look) * 0.72
 
 
 static func leg_of(look: Dictionary) -> float:

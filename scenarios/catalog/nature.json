@@ -1,5 +1,6 @@
 {
-  "Animals": [
+  "Wildlife": {
+  "Looks": [
     {"Species": ["rabbit", "coelho"], "Look": {"LengthM": 0.4, "HeightM": 0.17, "Girth": 0.42, "Head": 0.27, "Snout": 0.08, "Neck": 0.06, "NeckUp": 0.7, "Ears": 0.26, "Tail": 0.1, "TailWidth": 0.12, "Leg": 0.075, "WalkMps": 0.8, "RunMps": 9, "Hops": true, "Coat": "9c8468", "Belly": "ddd2bf", "Mark": "f2ece0"}},
     {"Species": ["wolf", "lobo"], "Look": {"LengthM": 1.15, "HeightM": 0.75, "Girth": 0.27, "Head": 0.18, "Snout": 0.15, "Neck": 0.17, "NeckUp": 0.45, "Ears": 0.1, "Tail": 0.38, "TailWidth": 0.09, "Leg": 0.05, "WalkMps": 1.4, "RunMps": 11, "Coat": "77767a", "Belly": "b9b3a8", "Mark": "3b3a3e"}},
     {"Species": ["fox", "raposa"], "Look": {"LengthM": 0.68, "HeightM": 0.38, "Girth": 0.25, "Head": 0.2, "Snout": 0.17, "Neck": 0.14, "NeckUp": 0.4, "Ears": 0.16, "Tail": 0.6, "TailWidth": 0.15, "Leg": 0.045, "WalkMps": 1.1, "RunMps": 10, "Coat": "c4622a", "Belly": "efe3d2", "Mark": "2e221c"}},
@@ -45,4 +46,5 @@
     {"Id": "salsa-da-praia", "Form": "creeper", "HeightM": 0.16, "WidthM": 1.0, "Color": "6f9a4a", "Accent": "d58ad0", "BloomSeasons": [1, 2], "Terrains": [2], "MinSeaDistanceM": 8, "MaxSeaDistanceM": 45, "Density": 0.4, "PatchM": 9, "Evergreen": true},
     {"Id": "restinga", "Form": "bush", "HeightM": 0.9, "WidthM": 1.2, "Color": "6a8248", "Accent": "e6d480", "BloomSeasons": [1, 2], "Terrains": [1, 2, 3], "MinSeaDistanceM": 14, "MaxSeaDistanceM": 50, "Density": 0.16, "PatchM": 9, "Evergreen": true}
   ]
+  }
 }

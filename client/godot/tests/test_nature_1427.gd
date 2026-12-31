@@ -44,7 +44,7 @@ func _beach() -> PackedByteArray:
 	for y in N + 1:
 		for x in N + 1:
 			corners.append((float(y) / N * 8.0 - 6.0) * Grid.cell_meters)
-	Grid.use_hills(corners, N + 1, N + 1)
+	Grid.use_hills(corners.to_byte_array(), N, N)
 	for y in N:
 		for x in N:
 			sea.append(1 if (y + 1.0) / N * 8.0 - 6.0 < -1.0 else 0)
@@ -64,7 +64,7 @@ func test_the_sea_covers_the_low_ground_and_goes_on_past_the_edge() -> void:
 		near(at.y, Grid.sea_level, 0.001, "a folha está no nível do mar")
 		deepest = maxf(deepest, arrays[Mesh.ARRAY_TEX_UV2][i].x)
 		beyond = beyond or at.z < -5.0
-		check(at.z < 16.0 or at.x < 0 or at.x > N, "nada de mar na terra alta (z %.1f)" % at.z)
+		check(at.z < 16.0 or at.z > N or at.x < 0 or at.x > N, "dentro do mapa, nada de mar na terra alta (z %.1f)" % at.z) # além da borda o chão desce até o fundo
 	check(deepest > 3.0, "o fundo desce (%.1f)" % deepest)
 	check(beyond, "a folha passa da borda do mapa")
 	check(Grid.lift_at(5, 1) > Grid.bed_at(5, 1), "o corpo não fica no fundo")

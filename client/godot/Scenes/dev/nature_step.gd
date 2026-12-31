@@ -44,7 +44,6 @@ static func _look(app: Node, at: Vector3, yaw: float, pitch: float) -> void:
 	app._ui.visible = false
 	app.toasts.visible = false
 	NpcActor.labels_muted = true
-	app.get_viewport().warp_mouse(Vector2(2, 2))
 	var mark: Node3D = app.world_view.get_node_or_null("NatureEye")
 	if mark == null:
 		mark = Node3D.new()

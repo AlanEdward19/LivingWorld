@@ -19,6 +19,7 @@ using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Wildlife;
 
 namespace LivingWorld.Simulation.Packs;
 
@@ -65,6 +66,8 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
+        .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: true, Value: { } economy } ? WildlifeScenarioLoader.Load(json, economy) // #1427: bicho e planta por pacote
+            : Result<WildlifeScenario?>.Fail(EconomyScenarioLoader.Load(json).Error!), "Wildlife"),
         .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),
         .. Group(NamingBlocks.LoadNames, NamingBlocks.Names),
         .. Group(NamingBlocks.LoadNovelty, NamingBlocks.Novelty),
@@ -109,6 +112,7 @@ public static class ScenarioPackBlocks
         "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),
             Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
         "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
+        "Wildlife" => new PackShape(Keys: Map(("Wildlife.Species", "Species"), ("Wildlife.Life", "Species"), ("Wildlife.Plants", "Id")), Append: ["Wildlife.Looks"]),
         "Players" => new PackShape(AnyCase: true),
         "Naming" => new PackShape(Keys: Map(("Naming.Cultures", "Culture"))),
         "Marriage" => new PackShape(Keys: Map(("Marriage.Cultures", "Culture"))),

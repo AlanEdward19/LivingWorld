@@ -55,7 +55,7 @@ void vertex() {
 }
 void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), wnormal, solid * 0.75), 0.0)).xyz);
-	vec3 col = COLOR.rgb * mix(0.42, 1.12, high);
+	vec3 col = COLOR.rgb * mix(0.66, 1.18, high);
 	col = mix(col, flower * mix(0.75, 1.0, high), step(0.5, accent));
 	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), lw_snow * high * 0.75) * clouded;
 	BACKLIGHT = ALBEDO * 0.2 * high * (1.0 - solid);
@@ -325,7 +325,9 @@ static func _one(lists: Dictionary, plant: Dictionary, cell: Vector2i, k: int, g
 	var roll := Scenery.cell_hash(cell, salt)
 	var size := 0.7 + 0.55 * roll
 	var place := Cover._at(cell, salt + 1, Vector3(plant.wide * size, plant.tall * size, plant.wide * size))
-	var green: Color = (plant.color as Color).lerp(ground, 0.28)
+	if place.basis.y.y < 0.72 * place.basis.y.length():
+		return # paredão: a planta não se segura
+	var green: Color = (plant.color as Color).lerp(ground, 0.42)
 	green = green.lerp(STRAW, 0.0 if plant.green else bare * (0.75 if plant.form != "bush" else 0.55)).lightened(0.10 * Scenery.cell_hash(cell, salt + 2))
 	var bloom := 1.0 if (plant.bloom.is_empty() or season_now in plant.bloom) and (plant.form != "fern") else 0.0
 	if bloom > 0.0 and plant.form in ["bush", "creeper", "grass"] and Scenery.cell_hash(cell, salt + 3) > 0.7:

@@ -116,10 +116,10 @@ static func _bush() -> ArrayMesh:
 	var body := _fitted(Cover.bush())
 	var tool := _tool()
 	tool.append_from(body, 0, Transform3D.IDENTITY)
-	for k in 26: # espiral: espalhadas por igual
-		var y := 1.0 - (k + 0.5) / 30.0
+	for k in 34: # espiral: espalhadas por igual
+		var y := 1.0 - (k + 0.5) / 38.0
 		var way := Vector3(cos(k * 2.4) * sqrt(1.0 - y * y), y, sin(k * 2.4) * sqrt(1.0 - y * y))
-		_bloom(tool, Vector3(way.x * 0.44, 0.30 + way.y * 0.62, way.z * 0.44), 0.050, way * 3.0, 4)
+		_bloom(tool, Vector3(way.x * 0.44, 0.30 + way.y * 0.62, way.z * 0.44), 0.034, way * 3.0, 4)
 	return tool.commit()
 
 

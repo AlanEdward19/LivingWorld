@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Fauna;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -87,8 +86,8 @@ public static class AnimalRoutine
         for (int k = 0; k < Tries; k++)
         {
             var cell = new CellCoord(
-                animal.Position.X + (int)Math.Floor((Roll(who, slot, 2 * k) * 2 - 1) * (range + 0.999)),
-                animal.Position.Y + (int)Math.Floor((Roll(who, slot, 2 * k + 1) * 2 - 1) * (range + 0.999)));
+                animal.Position.X + (int)(Roll(who, slot, 2 * k) * (2 * range + 1)) - range,
+                animal.Position.Y + (int)(Roll(who, slot, 2 * k + 1) * (2 * range + 1)) - range);
             if (Fits(world, body, cell)) return cell;
             if (loose is null && Fits(world, body, cell, strict: false)) loose = cell;
         }

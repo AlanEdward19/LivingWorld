@@ -102,6 +102,27 @@ public sealed record AnimalLook
     }
 }
 
+/// <summary>#1427: a mesma aparência para um ou mais nomes de espécie (<c>rabbit</c>, <c>coelho</c>), sem mexer no corpo nem no ciclo de vida.</summary>
+public sealed record SpeciesLook
+{
+    public IReadOnlyList<string> Species { get; init; } = [];
+    public AnimalLook Look { get; init; } = new();
+
+    internal string? Problem() =>
+        Species is not { Count: > 0 } || Species.Any(string.IsNullOrWhiteSpace) ? "Species: um ou mais nomes"
+        : Look is null ? "Look: obrigatório"
+        : Look.Problem() is { } bad ? $"Look.{bad}" : null;
+
+    /// <summary>A aparência que a lista dá à espécie; nulo = a lista não a cita.</summary>
+    public static AnimalLook? Find(IReadOnlyList<SpeciesLook>? looks, string species)
+    {
+        foreach (var known in looks ?? [])
+            foreach (string name in known.Species)
+                if (string.Equals(name, species, StringComparison.OrdinalIgnoreCase)) return known.Look;
+        return null;
+    }
+}
+
 /// <summary>#1427: uma planta de chão como dado: forma, tamanho, cores, onde nasce e em que estação floresce. Só aparência: o pasto que o bicho
 /// come e a árvore que se corta continuam os do motor.</summary>
 public sealed record PlantLook

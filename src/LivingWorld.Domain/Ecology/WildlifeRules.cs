@@ -128,6 +128,10 @@ public sealed record WildlifeRules
     /// cinco anos das pessoas juntavam mais de mil mortos para cada vinte vivos.</summary>
     public int DeadKeptYears { get; init; }
 
+    /// <summary>#1427: a aparência de espécies pelo nome, sem repetir o corpo delas; nulo = a do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SpeciesLook>? Looks { get; init; }
+
     /// <summary>#1427: a flora de chão do cenário (aparência); nulo = a do catálogo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PlantLook>? Plants { get; init; }
@@ -174,6 +178,8 @@ public sealed record WildlifeRules
             if (s.Habitat?.Problem() is { } place) return $"{at}.Habitat.{place}";
             if (s.Look?.Problem() is { } look) return $"{at}.Look.{look}";
         }
+        for (int i = 0; i < (Looks?.Count ?? 0); i++)
+            if ((Looks![i] is { } given ? given.Problem() : "Species: obrigatório") is { } wrong) return $"Looks[{i}].{wrong}";
         if (Plants is { } plants && PlantLook.Problem(plants) is { } plant) return "Plants" + plant;
         if (InitialPasture is < 0 or > 2_000) return "InitialPasture: deve ficar em 0..2000";
         if (!double.IsFinite(YoungCatchFactor) || YoungCatchFactor < 1) return "YoungCatchFactor: deve ser >= 1";

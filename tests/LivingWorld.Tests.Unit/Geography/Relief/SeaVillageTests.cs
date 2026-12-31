@@ -1,7 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
@@ -137,9 +136,11 @@ public sealed class SeaVillageTests
         {
             root["Wildlife"]!["Plants"] = JsonNode.Parse("""[{"Id":"cacto","Form":"bush","HeightM":1.5,"Terrains":[2]}]""");
             root["Wildlife"]!["Species"]![0]!["Look"] = JsonNode.Parse("""{"Body":"bird","WingspanM":3}""");
+            root["Wildlife"]!["Looks"] = JsonNode.Parse("""[{"Species":["deer","rabbit"],"Look":{"LengthM":2.5}}]""");
         });
         Assert.Equal("cacto", Assert.Single(NatureCatalog.PlantsOf(world)).Id);
         Assert.Equal(3, NatureCatalog.AnimalsOf(world).Single(a => a.Species == "rabbit").Look.WingspanM);
+        Assert.Equal(2.5, NatureCatalog.AnimalsOf(world).Single(a => a.Species == "deer").Look.LengthM); // pelo nome, sem repetir o corpo
         Assert.NotEmpty(NatureCatalog.DefaultPlants);
     }
 }

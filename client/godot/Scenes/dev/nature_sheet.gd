@@ -36,7 +36,7 @@ func _run() -> void:
 	stage.add_child(world)
 	var across := 6
 	var k := 0
-	for known: Dictionary in data.Animals:
+	for known: Dictionary in data.Wildlife.Looks:
 		var look := AnimalMesh.whole(camel(known.Look))
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D

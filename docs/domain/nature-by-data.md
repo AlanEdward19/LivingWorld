@@ -31,12 +31,17 @@ A posição salva é a toca. O lugar da hora sai de quem o bicho é e do relógi
 - `Habitat`: `Medium` (`Land`, `Air`, `Water`), `Terrains`, distância do mar, `HomeRangeCells`, `Herd`, `FlyingShare`. Vale para nascer, migrar e andar.
 - `Look`: `Body` (`quadruped`, `bird`, `fish`), medidas em metros, partes em fração do comprimento, chifre, asa, passo e três cores.
 - Sem `Look`, vale o de `scenarios/catalog/nature.json`; sem nome lá, um quadrúpede do tamanho do peso.
+- `Wildlife.Looks[]` dá aparência a espécies pelo nome, sem repetir o corpo delas. O catálogo tem a mesma forma do bloco.
 
 ## Flora de chão (`Wildlife.Plants[]`)
 - `Form` (`grass`, `flower`, `fern`, `bush`, `reed`, `creeper`), altura, largura e cores.
 - Onde nasce: `Terrains`, `Light` (`open`, `wood`, `any`), `MaxWaterDistanceM`, distância do mar.
 - Quanto: `Density` (pés por célula) e `PatchM` (tamanho da mancha). Quando: `BloomSeasons` e `Evergreen`.
 - É só aparência. O pasto que se come e a árvore que se corta são os do motor.
+
+## Por pacote
+O bloco `Wildlife` é aberto aos pacotes ([packs.md](packs.md)): `Species` e `Life` casam por `Species`, `Plants` por `Id`, e `Looks` se soma.
+Num mundo sem o bloco, `Enabled: true` é obrigatório, e a lista do pacote vale no lugar da padrão.
 
 ## Limites
 - Ondas e maré são só do desenho; não há corrente, barco nem pesca no mar.
