@@ -33,6 +33,7 @@
       }
     ],
     "Powers": [
+      {"Id": "olhos-do-poente", "Name": "Visão através da parede", "Description": "Você vê quem está do outro lado da parede, se parar para olhar.", "Origins": ["nascenca", "acidente", "outro-mundo"]},
       {"Id": "corpo-de-outra-gravidade", "Name": "Corpo de outra gravidade", "Description": "Um corpo feito para um mundo mais pesado: aqui, tudo é leve para ele.", "Origins": ["nascenca", "outro-mundo"]},
       {"Id": "luz-no-sangue", "Name": "Luz no sangue", "Description": "O sol daqui é forte demais para o sangue dele, e ele sobe do chão.", "Origins": ["nascenca", "outro-mundo"]},
       {"Id": "sentido-da-rocha", "Name": "Sentido da rocha", "Description": "Sente o perigo antes de ele chegar e reage mais depressa.", "Origins": ["acidente", "objeto"]},
@@ -115,6 +116,7 @@
       {"Effect": "illness.ease", "Type": "cura", "Icon": "heal", "Find": ["curar", "doença", "aliviar"]},
       {"Effect": "combat.danger-sense", "Type": "sentidos", "Icon": "eyes", "Find": ["sentir", "perigo", "pressentir", "instinto"]},
       {"Effect": "attribute.perception", "Type": "sentidos", "Icon": "eyes", "Find": ["ver", "ouvir", "enxergar", "sentidos"]},
+      {"Effect": "perception.see-through", "Type": "sentidos", "Icon": "eyes", "Find": ["ver", "enxergar", "parede", "através", "sentidos"]},
       {"Effect": "mind.read", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
       {"Effect": "mind.read-memory", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
       {"Effect": "mind.commune", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
@@ -154,6 +156,7 @@
       "attribute.perception": "sentidos ×{0}",
       "combat.resist": "aguenta {1}% a mais de {0}",
       "combat.danger-sense": "sente o perigo a {0} m",
+      "perception.see-through": "vê através da parede a até {0} m",
       "combat.projectile": "atira {0} a até {2} m, dano {3}",
       "combat.beam": "feixe de {0} de até {1} m, dano {2}",
       "combat.burst": "explosão de {0} num raio de {1} m, a até {2} m, dano {3}",
