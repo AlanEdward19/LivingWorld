@@ -47,6 +47,8 @@ public static class SignificanceCalculator
             [WorldEventKind.PassageBroken] = 0.5,
             [WorldEventKind.PortalOpened] = 0.3,
             [WorldEventKind.PortalClosed] = 0.1,
+            [WorldEventKind.SelfMet] = 0.6,
+            [WorldEventKind.SelfSeen] = 0.8, // #1453: disto a cidade fala
             [WorldEventKind.PassageWitnessed] = 0.2,
             [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
             [WorldEventKind.IncursionEnded] = 1.0,
@@ -58,6 +60,8 @@ public static class SignificanceCalculator
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
+            [WorldEventKind.BuildingWrecked] = 0.8,
+            [WorldEventKind.GuardianActed] = 0.5, // #1174
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.BodyThrown] = 0.2,

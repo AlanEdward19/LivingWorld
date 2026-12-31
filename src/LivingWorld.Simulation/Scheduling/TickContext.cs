@@ -54,6 +54,8 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
         if (kind == WorldEventKind.AffairDiscovered && world.CrimeOn) LivingWorld.Simulation.Crime.CrimeSystem.OnEvent(world, kind, payload, CurrentTick);
         // #115: o que a cidade viveu empurra os valores dela na virada do ano
         if (world.Cultures is not null) LivingWorld.Simulation.Cultures.CultureMechanic.OnEvent(world, kind, payload, sourceSystem, eventId);
+        if (world.Multiverse is { Travelers.Count: > 0 }) LivingWorld.Simulation.Multiverse.Alterations.OnEvent(world, this, kind, payload, sourceSystem); // #1173: quem é de fora deixa rastro
+        if (world.Multiverse is { Meetings: not null }) LivingWorld.Simulation.Multiverse.SelfMeetings.OnEvent(world, this, kind, payload); // #1453
         return eventId;
     }
 

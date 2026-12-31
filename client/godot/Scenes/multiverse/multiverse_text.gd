@@ -56,6 +56,21 @@ static func hour(ms: int, calendar: Dictionary) -> String:
 	return "às %dh" % int(float(ms % day) / day * 24.0)
 
 
+## #1453: o outro eu, dito pela distância entre os dois na mesma vida.
+static func other_me(view: Dictionary, calendar: Dictionary) -> String:
+	if view.get("behindMs") == null:
+		return "você, desta linha"
+	var behind := int(view.behindMs)
+	return "você, " + (ago(behind, calendar) if behind > 0 else "daqui a " + span(-behind, calendar) if -behind >= int(calendar.hours) * 3600000 else "daqui a pouco")
+
+
+## #1173: o que ele percebe de mudado na história, com o que se sabe do lugar e de quem.
+static func altered(view: Dictionary) -> String:
+	var where := " em %s" % view.city if view.get("city") != null else ""
+	var who := " O rastro é de %s." % view.who if view.get("who") != null else ""
+	return "%s mudou na história%s, no ano %d.%s" % [["Algo pequeno", "Algo", "Algo grande"][clampi(int(view.size) - 1, 0, 2)], where, int(view.year), who]
+
+
 ## "dia 4 do mês 2, ano 3" (contados a partir de 1, como o relógio do jogo).
 static func date(ms: int, calendar: Dictionary) -> String:
 	var p := parts(ms, calendar)

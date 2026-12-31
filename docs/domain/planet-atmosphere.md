@@ -30,7 +30,7 @@ falha citando `Climate.Weather.Planet.Atmosphere.<Campo>`.
 planeta dele (`CosmosClimate`); escrever esses três campos aqui também recusa o cenário. O CO₂ e a massa molar seguem os de `Atmosphere`.
 
 **Onde fica a vila** (`WorldPlace`: clima, tempestade, sol, céu e mapa leem o mesmo lugar): na latitude do tempo e na longitude da
-tectônica, ou na terra mais próxima da mesma latitude. Com `"Settlement": {}` (`SettlementRules`), na terra **temperada** mais próxima: média
+tectônica, ou na terra mais próxima da mesma latitude. Com `"Settlement": {}` (`SettlementRules`; `StepC`, `StepRainMm` e `StepElevationM` pesam cada falta), na terra **temperada** mais próxima: média
 de 6 a 18 °C, mês mais frio ≥ −5 °C, 450 a 1.600 mm, até 500 m. Os mundos do menu usam isto: sem ele, 71 de 2.000 sementes não criavam o mundo
 (latitude toda no mar) e outras punham a vila num pico a −30 °C ou num deserto; com ele, as 120 sementes conferidas deram lugar habitável.
 

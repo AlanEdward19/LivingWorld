@@ -90,7 +90,8 @@ public static class Passages
     /// <summary>Está atravessando, ou correndo por causa de quem atravessa: a rotina espera.</summary>
     internal static bool Holds(WorldState world, NpcId npc)
     {
-        foreach (var crossing in world.Multiverse!.Ongoing!)
+        if (PortalCrowd.Holds(world, npc)) return true;
+        foreach (var crossing in world.Multiverse!.Ongoing ?? [])
         {
             if (crossing.PausedMs is not null) continue;
             if (crossing.Npc == npc) return true;
@@ -115,6 +116,26 @@ public static class Passages
             return;
         }
         if (Portals.Handle(world, ctx, parts)) return;
+        if (parts[0] == SelfMeetings.LookEvent)
+        {
+            SelfMeetings.Look(world, ctx, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)), long.Parse(parts[2], CultureInfo.InvariantCulture));
+            return;
+        }
+        if (parts[0] == Signatures.DayEvent)
+        {
+            Signatures.Day(world, ctx, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)), long.Parse(parts[2], CultureInfo.InvariantCulture));
+            return;
+        }
+        if (parts[0] == Alterations.NoticeEvent)
+        {
+            Alterations.Notice(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
+        if (parts[0] == Guardians.ReviewEvent)
+        {
+            Guardians.Review(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), at = evt.TargetMs;
         if (Current(world, id, number) is not { } crossing) return;
@@ -147,7 +168,7 @@ public static class Passages
                     break;
                 case PassageStep.Open:
                     if (Cede(world, ctx, npc, crossing) is not { } open) break;
-                    if (npc.ControllerId is not null && RulesOf(world, open).Portal is { } portal)
+                    if ((npc.ControllerId is not null || world.FineTime) && RulesOf(world, open).Portal is { } portal)
                     {
                         End(world, open);
                         Portals.Open(world, ctx, npc, open, portal);
@@ -156,7 +177,7 @@ public static class Passages
                     Enter(world, ctx, npc, open, PassageStep.Pass, open.EndsMs);
                     break;
                 case PassageStep.Pass:
-                    Ask(world, npc, crossing, crooked: false, PassageWitnesses.Beside(world, npc, crossing));
+                    Ask(world, npc, crossing, crooked: false, [.. PassageWitnesses.Beside(world, npc, crossing).Union(Carried(world, npc, crossing))]);
                     break;
                 default:
                     End(world, crossing);
@@ -228,6 +249,14 @@ public static class Passages
         End(world, crossing);
         if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, attempt.Injury, false, crossing.Paid));
         return null;
+    }
+
+    /// <summary>Quem ele leva nos braços ou no colo quando cruza um portal passa com ele (#1453).</summary>
+    private static IEnumerable<NpcId> Carried(WorldState world, Npc npc, OngoingCrossing crossing)
+    {
+        if (crossing.Portal is null) yield break;
+        foreach (long id in npc.Arms?.Children ?? [])
+            if (world.FindNpc(new NpcId(id)) is { ControllerId: null } held && Portals.CanEnter(world, held)) yield return held.Id;
     }
 
     /// <summary>Do outro lado: quem o leva é o hospedeiro, logo depois deste passo.</summary>

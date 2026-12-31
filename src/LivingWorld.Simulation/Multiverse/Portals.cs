@@ -51,6 +51,7 @@ public static class Portals
         world.TouchMultiverse().Put(portal);
         Log(ctx, WorldEventKind.PortalOpened, portal, portal.ClosesMs.ToString(CultureInfo.InvariantCulture));
         ScheduleClose(ctx, portal);
+        PortalCrowd.Watch(world, ctx, portal);
     }
 
     private static void ScheduleClose(TickContext ctx, WorldPortal portal) =>
@@ -72,33 +73,43 @@ public static class Portals
             }
     }
 
-    private static bool SamePlace(WorldState world, Npc npc, WorldPortal portal) =>
+    internal static bool SamePlace(WorldState world, Npc npc, WorldPortal portal) =>
         PlayerGround.FloorOf(npc) == portal.Floor && PlayerGround.InsideBuilding(world, npc) == portal.Building;
 
     /// <summary>Verdadeiro se o evento era de um portal.</summary>
     internal static bool Handle(WorldState world, TickContext ctx, string[] parts)
     {
-        if (parts[0] is not (CloseEvent or StepEvent)) return false;
+        if (parts[0] is not (CloseEvent or StepEvent or PortalCrowd.LookEvent)) return false;
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), now = world.CurrentDate.TotalMilliseconds;
         if (world.Multiverse!.PortalOf(number) is not { } portal) return true;
         if (parts[0] == StepEvent) Enter(world, ctx, portal, new NpcId(long.Parse(parts[2], CultureInfo.InvariantCulture)));
+        else if (parts[0] == PortalCrowd.LookEvent) PortalCrowd.Look(world, ctx, number);
         else if (portal.ClosesMs <= now) Close(world, ctx, portal);
         return true;
     }
 
     /// <summary>O corpo cruza o portal: daqui em diante é a etapa de passar, como em qualquer passagem.</summary>
-    private static void Enter(WorldState world, TickContext ctx, WorldPortal portal, NpcId id)
+    internal static void Enter(WorldState world, TickContext ctx, WorldPortal portal, NpcId id)
     {
-        var state = world.Multiverse!;
-        if (portal.ClosesMs < world.CurrentDate.TotalMilliseconds || state.OngoingOf(id) is not null || state.Requests.Any(r => r.Npc == id)
-            || world.FindNpc(id) is not { IsAlive: true, IsAway: false } npc) return;
+        if (portal.ClosesMs < world.CurrentDate.TotalMilliseconds || world.FindNpc(id) is not { } npc || !CanEnter(world, npc)) return;
         Passages.EnterPortal(world, ctx, npc, portal);
-        world.TouchMultiverse().Put(portal with { Costs = null, Spent = null, Used = true }); // o preço foi com quem passou primeiro
+        world.TouchMultiverse().Put(portal with { Costs = null, Spent = null, Used = true, Last = id }); // o preço foi com quem passou primeiro
+    }
+
+    /// <summary>Está aqui, vivo, e não está já de partida.</summary>
+    internal static bool CanEnter(WorldState world, Npc npc)
+    {
+        if (!npc.IsAlive || npc.IsAway || world.Multiverse!.OngoingOf(npc.Id) is not null) return false;
+        foreach (var request in world.Multiverse.Requests)
+            if (request.Npc == npc.Id || request.With?.Contains(npc.Id) == true) return false;
+        return true;
     }
 
     private static void Close(WorldState world, TickContext ctx, WorldPortal portal)
     {
         world.TouchMultiverse().Closed(portal.Number);
+        foreach (var one in portal.Onlookers ?? [])
+            if (one.Moves > 0 && world.FindNpc(one.Npc) is { IsAlive: true } waiting) PlayerCommands.WakeNow(world, waiting);
         Log(ctx, WorldEventKind.PortalClosed, portal, portal.Used ? "used" : "unused");
     }
 

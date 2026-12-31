@@ -16,7 +16,10 @@ const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
 const PortalsOpen := preload("res://Scenes/multiverse/portals_open.gd")
-const PORTAL_OPENED := 250 ## `WorldEventKind.PortalOpened`: idem
+const PORTAL_OPENED := 252 ## `WorldEventKind.PortalOpened`: idem
+const GUARDIAN_ACTED := 251 ## `WorldEventKind.GuardianActed`: idem
+const SELF_MET := 254 ## `WorldEventKind.SelfMet`: idem
+const Tidings := preload("res://Scenes/multiverse/tidings.gd")
 const PASSAGE_STAGE := 189 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
@@ -33,6 +36,7 @@ var diary: DiaryScreen = null
 var stage: CrossingStage = null ## a passagem que se abre no corpo, ou a tontura da chegada
 var watch: PassageWatch = null ## a passagem de outra pessoa, por perto
 var portals: PortalsOpen = null ## os portais abertos que o corpo vê
+var tidings: Tidings = null ## o que quem é de fora sente, vê e ouve: o outro eu, o guardião, o corpo estranho
 var _trip := {} ## o destino do portal que ele abriu e ainda não atravessou
 var _watching := false
 var _dated := -1 ## de quem é `app.date_known` (−1 = de quem se conduz)
@@ -317,8 +321,20 @@ func _let_down(why: String) -> void:
 		_speed_up()
 
 
+## O que mais a resposta do motor diz a quem viajou. O nó só existe com alguém conduzido, num mundo com linhas do tempo.
+func hear_tidings(body: Dictionary) -> void:
+	if not app.player_hud.is_active or passage != null:
+		return
+	if tidings == null:
+		tidings = Tidings.new()
+		tidings.setup(app, data)
+		app.add_child(tidings)
+	tidings.hear(body)
+
+
 ## Os portais à vista de quem joga, como o motor os conta. O nó só existe enquanto há algum.
 func hear_portals(body: Dictionary) -> void:
+	hear_tidings(body)
 	if portals != null and (portals.player != app.player_hud.player_id or portals.open.is_empty() and (body.get("portals", []) as Array).is_empty()):
 		portals.queue_free()
 		portals = null
@@ -493,7 +509,7 @@ func watch_date() -> void:
 
 ## #1167: alguém começou uma etapa de passagem. Quem joga olha em volta; o motor diz se ele percebe.
 func note(event: Dictionary) -> void:
-	if int(event.kind) == PORTAL_OPENED and app.player_hud.is_active and not busy():
+	if int(event.kind) in [PORTAL_OPENED, GUARDIAN_ACTED, SELF_MET] and app.player_hud.is_active and not busy():
 		var heard: Dictionary = await data.crossing(app.player_hud.player_id)
 		if is_instance_valid(app) and app.is_inside_tree() and heard.ok:
 			hear_portals(heard.body)

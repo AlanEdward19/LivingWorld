@@ -39,6 +39,22 @@ public sealed record MultiverseRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PassageRules>? Passages { get; init; }
 
+    /// <summary>#1172: a assinatura do universo de origem. Nulo = ninguém estranha o lugar; é o que diz todo mundo salvo antes dela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SignatureRules? Signature { get; init; }
+
+    /// <summary>#1173: o rastro de quem altera a história. Nulo = ninguém repara; é o que diz todo mundo salvo antes dele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AlterationRules? Alteration { get; init; }
+
+    /// <summary>#1174: quem zela pela história. Nulo = ninguém; é o que diz todo mundo salvo antes dele. Só age com <see cref="Alteration"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardianRules? Guardian { get; init; }
+
+    /// <summary>#1453: dar de cara consigo mesmo. Nulo = ninguém repara; é o que diz todo mundo salvo antes dele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MeetingRules? Meeting { get; init; }
+
     /// <summary>A passagem deste meio: a que o nomeia, senão a que vale para qualquer um; nulo = atravessa na hora.</summary>
     public PassageRules? PassageOf(string? power, int? resource)
     {
@@ -58,7 +74,7 @@ public sealed record MultiverseRules
         for (int i = 0; i < (Passages?.Count ?? 0); i++)
             for (int j = 0; j < Passages![i].Powers.Count; j++)
                 if (!known.Contains(Passages[i].Powers[j])) return $"Multiverse.Passages[{i}].Powers[{j}]: poder desconhecido '{Passages[i].Powers[j]}'";
-        return null;
+        return Signature?.UnknownPower(known) ?? Alteration?.UnknownPower(known);
     }
 
     public string? Validate()
@@ -80,7 +96,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate();
+        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate() ?? Signature?.Validate() ?? Alteration?.Validate() ?? Guardian?.Validate() ?? Meeting?.Validate();
     }
 
     private string? ValidatePassages()
@@ -122,6 +138,9 @@ public sealed record TravelRules
     public double FactWeight { get; init; } = 0.5;
     /// <summary>Fato registrado em livro (o escrito sobrevive às testemunhas) pesa isto a mais.</summary>
     public double WrittenBonus { get; init; } = 1;
+    /// <summary>#1070: o que cada testemunha viva pesa a mais no fato que viu, em raiz: a primeira conta mais que a vigésima. Nulo = <see cref="DefaultWitnessBonus"/>, e fora do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? WitnessBonus { get; init; }
+    public const double DefaultWitnessBonus = 0.25;
     public int MaxDifficulty { get; init; } = 18;
     /// <summary>Saúde perdida numa travessia que falha (a crítica custa o dobro). Nunca mata sozinha.</summary>
     public int Injury { get; init; } = 20;
@@ -134,6 +153,7 @@ public sealed record TravelRules
         if (!(PerDecade is >= 0 and <= 20)) return "Multiverse.Travel.PerDecade: de 0 a 20";
         if (!(FactWeight is >= 0 and <= 20)) return "Multiverse.Travel.FactWeight: de 0 a 20";
         if (!(WrittenBonus is >= 0 and <= 10)) return "Multiverse.Travel.WrittenBonus: de 0 a 10";
+        if (WitnessBonus is { } seen && !(seen is >= 0 and <= 10)) return "Multiverse.Travel.WitnessBonus: de 0 a 10";
         if (MaxDifficulty is < 0 or > 40) return "Multiverse.Travel.MaxDifficulty: de 0 a 40";
         if (Injury is < 0 or > 100) return "Multiverse.Travel.Injury: de 0 a 100";
         if (DriftDays is < 0 or > 3600) return "Multiverse.Travel.DriftDays: de 0 a 3600";

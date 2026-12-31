@@ -554,6 +554,7 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Christening, mother, father, household, birthEventId, newborn: baby); // #149
         if (world.Extraordinary.Enabled) // AD-156: um alelo de cada pai por poder; o início vem na puberdade
             LivingWorld.Simulation.Extraordinary.Inheritance.PowerGeneticsMechanic.OnBirth(world, ctx, baby, mother, father, birthEventId, identicalTwin);
+        LivingWorld.Simulation.Multiverse.Signatures.Born(world, ctx, baby, mother, father); // #1172
         NpcInstantiationMechanic.ApplyPendingReincarnation(world, ctx, baby);
         MortalitySystem.CoverUntilNextSweep(world, ctx, baby);
         NpcWakeScheduler.ScheduleWake(world, ctx, baby.Id.Value, world.CurrentDate.TotalHours + 1);

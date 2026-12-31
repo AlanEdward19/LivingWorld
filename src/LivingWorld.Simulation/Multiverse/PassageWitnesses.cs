@@ -133,7 +133,7 @@ internal static class PassageWitnesses
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc);
 
     /// <summary>Livre e sem passagem nenhuma a tratar: quem atravessa, ou corre por causa de quem atravessa, não acode nem vai buscar ninguém.</summary>
-    internal static bool Unbound(WorldState world, Npc npc) => Free(world, npc) && !(world.Multiverse?.Ongoing is not null && Passages.Holds(world, npc.Id));
+    internal static bool Unbound(WorldState world, Npc npc) => Free(world, npc) && !(world.Multiverse is { Moving: true } && Passages.Holds(world, npc.Id));
 
     /// <summary>Um passo de cada um que corre por causa da passagem, na ordem em que a perceberam. A lista se grava uma vez por passo, não por pessoa.</summary>
     internal static void Run(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, long atMs)

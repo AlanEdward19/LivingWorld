@@ -986,3 +986,29 @@ func test_the_old_world_comes_down_even_if_parts_of_it_leave_first() -> void:
 		parts[i].free()
 	check(await wait_until(func(): return done[0]), "o desmonte chega ao fim")
 	check(not is_instance_valid(old), "e o mundo antigo se foi")
+
+
+## #1453: o outro eu ganha nome, e quem zela pela história espera resposta numa conversa como as outras.
+func test_the_other_me_is_named_and_the_guardian_is_answered() -> void:
+	var transport = _transport()
+	var guardian := {"step": "warn", "name": "A Guarda", "says": "Você mexeu no que não devia.", "answers": ["return", "refuse"], "agentId": 9, "agentName": "Ivo"}
+	transport.on("GET /multiverse/crossing", _heard(null, {"self": {"npcId": 9, "behindMs": 5 * 24 * 3600000, "knows": true}, "guardian": guardian}))
+	transport.on("POST /multiverse/guardian/answer", _heard(null, {"guardian": guardian.merged({"answers": [], "deal": "return"}, true)}))
+	var app = await _play(transport)
+	var other := NpcActor.new()
+	app.world_view.add_child(other)
+	other.setup(9, Vector2i(4, 4), 5, app.labels)
+	app.world_view.npc_nodes[9] = other
+	await app.multiverse.offer()
+	app.multiverse.note({"kind": app.multiverse.GUARDIAN_ACTED, "involved": {}})
+	check(await wait_until(func(): return app.multiverse.tidings != null and app.multiverse.tidings.talk != null, 400), "o guardião fala")
+	var tidings = app.multiverse.tidings
+	check(tidings.tag != null and tidings.tag.get_parent() == other and "você, há" in tidings.tag.text, "o outro eu tem nome")
+	var talk = tidings.talk
+	check(talk.visible and talk.answers == ["return", "refuse"], "as respostas são as do motor: %s" % [talk.answers])
+	talk.pick(0)
+	check(await wait_until(func(): return talk.view.get("deal") == "return", 400), "respondeu")
+	eq(talk.answers.size(), 0, "nada mais a responder")
+	tidings.hear({"atMs": 0})
+	check(tidings.tag == null and not talk.visible, "longe dos dois, a tela se limpa")
+	app.queue_free()

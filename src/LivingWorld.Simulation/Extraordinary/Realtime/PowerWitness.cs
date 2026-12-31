@@ -187,6 +187,20 @@ public static class PowerWitness
             ctx.LogEvent(WorldEventKind.ExtraordinaryCulturalReaction, $"{npc.Id.Value}|{people}|{manifestation}|{response}", PowerRealtimeSystem.SystemName);
     }
 
+    /// <summary>#1453: viu a mesma pessoa em dois lugares: sente como a cultura dele sente o que é de outro mundo, e a hostilidade vira má fama que a justiça lê. Sem regra, só o susto.</summary>
+    internal static void Uncanny(WorldState world, TickContext ctx, Npc observer, Npc npc)
+    {
+        (ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)? strongest = null;
+        foreach (string id in world.CarrierOf(npc.Id)?.PowerIds ?? [])
+            if (PowerEffects.Find(world, id) is { } power && RuleFor(world, observer.Culture.Id, power) is { } rule && (strongest is null || rule.Reaction.Strength > strongest.Value.Reaction.Strength)) strongest = rule;
+        if (strongest is not { } felt)
+        {
+            PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, ctx.CurrentTick, 1.5 - observer.Personality.EmotionalStability / 100.0, new LifeEventImpact(50, Fear: 0.25));
+            return;
+        }
+        if (Feel(world, ctx, observer, npc, felt.Reaction) == PowerReactionKind.Hostility && world.CrimeOn) Justice.AddInfamy(world, npc.Id.Value, 1, violent: false, ctx.CurrentTick);
+    }
+
     /// <summary>A regra mais forte da cultura para o que o poder mostra (a primeira do dado no empate).</summary>
     internal static (ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)? RuleFor(WorldState world, int culture, PowerDescriptor power)
     {

@@ -137,6 +137,12 @@ public sealed class PlanetClimateWiringTests
     [Theory]
     [InlineData(""" "SolarConstantWm2": 1200 """, "{}", "Climate.Weather.Planet.Atmosphere.SolarConstantWm2")]
     [InlineData(""" "Settlement": { "MinMeanC": 20, "MaxMeanC": 10 } """, "{}", "Settlement.MinMeanC/MaxMeanC")]
+    [InlineData(""" "Settlement": { "StepC": 0 } """, "{}", "Settlement.StepC")]
+    [InlineData(""" "Settlement": { "StepRainMm": -1 } """, "{}", "Settlement.StepRainMm")]
+    [InlineData(""" "Settlement": { "StepElevationM": 99999 } """, "{}", "Settlement.StepElevationM")]
+    [InlineData(""" "Storms": { "TropicalEyeRingKm": 1 } """, "{}", "Storms.TropicalEyeRingKm")]
+    [InlineData(""" "Storms": { "TropicalWindFalloff": 9 } """, "{}", "Storms.TropicalWindFalloff")]
+    [InlineData(""" "Storms": { "TropicalRainFalloffKm": 0 } """, "{}", "Storms.TropicalRainFalloffKm")]
     [InlineData("", """{ "Home": { "World": { "PressureKPa": 0 } } }""", "Cosmos.Home")]
     public void Climate_that_disagrees_with_the_universe_fails_naming_the_field(string air, string cosmos, string field)
     {
@@ -202,6 +208,20 @@ public sealed class PlanetClimateWiringTests
         Assert.Equal(home.LatitudeDeg, home.Site.LatitudeDeg);
         var land = PlanetTectonics.Site(PlanetClimates.Of(world)!.Map, TectonicsRules.Earth, home.LatitudeDeg, home.Site.LongitudeDeg).Value!;
         Assert.InRange(world.Map.Cells.Min(c => c.Altitude), land.Relief.BaseAltitude, land.Relief.BaseAltitude + 9);
+    }
+
+    /// <summary>#875: o peso de cada falta ao escolher o lugar. Num planeta em que nada serve, quem perdoa a altura e quem perdoa o frio ficam em lugares diferentes.</summary>
+    [Fact]
+    public void Weight_of_each_lack_is_data_and_decides_where_the_village_goes()
+    {
+        var loaded = ScenarioLoaderV2.LoadWorld(Scenario("""{ "Planet": { "Tectonics": {}, "Atmosphere": {}, "Ocean": {} } }"""));
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var planet = PlanetClimates.Of(loaded.Value.World)!;
+        var picky = new SettlementRules { MinMeanC = 40, MaxMeanC = 41, MinRainMm = 9000, MaxRainMm = 9001, MaxElevationM = 0 };
+        int plain = picky.Choose(planet.Map, planet.Climate, 45, 0);
+        Assert.Equal(plain, (picky with { StepC = 5, StepRainMm = 200, StepElevationM = 500 }).Choose(planet.Map, planet.Climate, 45, 0));
+        int hot = (picky with { StepC = 0.01, StepRainMm = 20_000 }).Choose(planet.Map, planet.Climate, 45, 0), wet = (picky with { StepC = 100, StepRainMm = 1 }).Choose(planet.Map, planet.Climate, 45, 0);
+        Assert.NotEqual(hot, wet);
     }
 
     [Fact]

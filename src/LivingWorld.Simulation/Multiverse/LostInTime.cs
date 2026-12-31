@@ -49,6 +49,8 @@ public static class LostInTime
     /// <summary>Dois conversaram: quem sabe que dia é conta ao outro. Dois perdidos não se ajudam.</summary>
     internal static void Talked(WorldState world, Npc one, Npc other)
     {
+        Signatures.Talked(world, one, other); // #1172
+        if (world.Multiverse?.Meetings is not null) SelfMeetings.Talked(world, new TickContext(world, world.Rng, world.Scheduler), one, other); // #1453
         if (world.Multiverse?.Undated is null || Is(world, one.Id) == Is(world, other.Id)) return;
         var (lost, knows) = Is(world, one.Id) ? (one, other) : (other, one);
         Learn(world, lost, $"conversando com {knows.Name}", [knows.Id]);

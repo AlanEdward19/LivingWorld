@@ -153,6 +153,12 @@ func give_up(player_id: String) -> Dictionary:
 	return await api.transport.request("DELETE", "/multiverse/crossing?playerId=" + player_id.uri_encode(), null, api._player_headers())
 
 
+
+## #1174: o que ele responde a quem zela pela história (`return`, `mend`, `serve`, `leave` ou `refuse`). A resposta é a de `crossing`.
+func answer_guardian(player_id: String, answer: String) -> Dictionary:
+	return await _travel("/multiverse/guardian/answer", {"answer": answer}, player_id, true, "", null)
+
+
 ## As linhas que o personagem conhece, com o que ele lembra de cada uma.
 func known(player_id: String) -> Dictionary:
 	return await api._fetch("/multiverse/known?playerId=" + player_id.uri_encode(), "multiverse-known", api._player_headers())

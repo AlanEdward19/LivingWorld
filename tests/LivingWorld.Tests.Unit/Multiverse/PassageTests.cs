@@ -726,6 +726,8 @@ public class PassageTests
         string gate = File.ReadAllText(Path.Combine(dir!.FullName, "client", "godot", "Scenes", "multiverse", "multiverse_gate.gd"));
         Assert.Contains($"const PASSAGE_STAGE := {(int)WorldEventKind.PassageStage} ", gate, StringComparison.Ordinal);
         Assert.Contains($"const PORTAL_OPENED := {(int)WorldEventKind.PortalOpened} ", gate, StringComparison.Ordinal);
+        Assert.Contains($"const GUARDIAN_ACTED := {(int)WorldEventKind.GuardianActed} ", gate, StringComparison.Ordinal);
+        Assert.Contains($"const SELF_MET := {(int)WorldEventKind.SelfMet} ", gate, StringComparison.Ordinal);
     }
 
     [Fact]

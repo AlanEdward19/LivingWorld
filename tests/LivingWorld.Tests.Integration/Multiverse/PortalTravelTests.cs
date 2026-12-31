@@ -14,7 +14,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Tests.Integration.Multiverse;
 
 /// <summary>#1453: o poder abre um portal; só viaja quem o atravessa andando. Fecha-se sozinho, dos dois lados, e por ele ainda se volta.</summary>
-public class PortalTravelTests
+public partial class PortalTravelTests
 {
     private const string Player = "alan", Power = "power.portal";
     private const int Step = 100, StaysMs = 12_000, AfterMs = 3000;
@@ -23,6 +23,7 @@ public class PortalTravelTests
 
     private static MultiverseHost Host() => new(rules: new MultiverseRules
     {
+        Meeting = MeetingRules.Default,
         Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 },
         Passages = [new PassageRules
         {

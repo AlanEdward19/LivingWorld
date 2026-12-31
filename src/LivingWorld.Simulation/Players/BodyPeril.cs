@@ -114,6 +114,7 @@ public static class BodyPeril
         Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
         Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
         "impacto" => "morreu no impacto",
+        "radiacao" => "morreu da radiação que veio do céu",
         "queda" => "morreu de uma queda",
         HighSpeed.Crash => "morreu de uma batida",
         "fim-do-mundo" => "morreu no fim do mundo",

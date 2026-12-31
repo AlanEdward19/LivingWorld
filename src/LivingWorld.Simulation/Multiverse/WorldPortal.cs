@@ -13,6 +13,8 @@ namespace LivingWorld.Simulation.Multiverse;
 /// <param name="Costs">O que custou abri-lo e ainda se devolve se o destino deixar de existir; a primeira passagem o gasta.</param>
 /// <param name="Used">Alguém já passou por ele: está se fechando.</param>
 /// <param name="Rules">A passagem dele, quando este mundo não a declara (o outro lado de um portal aberto noutro mundo).</param>
+/// <param name="Last">Quem passou por último: é por ele que alguém pode querer ir atrás.</param>
+/// <param name="Onlookers">Quem daqui já o viu e decidiu (<see cref="PortalCrowd"/>).</param>
 public sealed record WorldPortal(
     long Number, string Link, NpcId Owner, string Passage, string Source, CellCoord Cell, int Floor, long OpenedMs, long ClosesMs, CrossingAttempt Rolled,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Building = null,
@@ -22,7 +24,9 @@ public sealed record WorldPortal(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Spent = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Used = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PassageRules? Rules = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Last = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PortalOnlooker>? Onlookers = null);
 
 /// <summary>#1453: o outro lado do portal por onde alguém passou. <paramref name="LeftMs"/>: quanto ele ainda fica aberto; <paramref name="BackSeed"/>: para onde se volta por ele.</summary>
 public sealed record PortalEnd(string Link, long LeftMs, ulong BackSeed);

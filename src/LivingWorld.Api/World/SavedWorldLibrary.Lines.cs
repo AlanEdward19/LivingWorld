@@ -14,11 +14,17 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Avisado, com o <see cref="Gate"/> preso, depois de o mundo aberto ser gravado (o relógio do multiverso acompanha).</summary>
     public Action<Guid, WorldState>? Saved { get; set; }
 
+    /// <summary>#985: o save do dia deste mundo começou, e ele ainda está no instante que se grava. Quando <see cref="Saved"/> avisar, já terá andado.</summary>
+    public Action<Guid, WorldState>? Saving { get; set; }
+
     /// <summary>Por que o mundo aberto não pode ser trocado agora (há travessia ou simulação sob demanda em curso); nulo = pode.</summary>
     public Func<string?>? Moving { get; set; }
 
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
+
+    /// <summary>#870: quem joga está de partida deste mundo, que não anda mais até ele ir. Quem avança muitos dias de uma vez para aqui.</summary>
+    public Func<bool>? Leaving { get; set; }
 
     /// <summary>#690: apagar este mundo perderia alguém ou algo que ele segura (nulo: não). Vale para o menu como para a rota do multiverso.</summary>
     public Func<Guid, string?>? Held { get; set; }

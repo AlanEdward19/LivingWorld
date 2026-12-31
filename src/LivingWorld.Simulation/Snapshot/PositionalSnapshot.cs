@@ -163,20 +163,22 @@ public static class PositionalSnapshot
     {
         if (baseTick is null)
         {
-            var tree = DecodeTree(data, KindFull);
+            using var text = OpenText(data, KindFull);
+            var tree = text.Root();
             savedHash = Scenarios.LegacyTechnology.SavedHashOf(tree);
             var full = WorldSnapshot.FromNode(tree);
-            snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(tree), tick, full);
+            snapshotBase = new SnapshotBase(text.Fingerprint(), tick, full);
             return full;
         }
 
         var baseData = loadBase(baseTick.Value)
             ?? throw new InvalidDataException($"base do snapshot no tick {baseTick} não encontrada");
-        var baseTree = DecodeTree(baseData, KindFull);
-        var merged = SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        using var baseText = OpenText(baseData, KindFull);
+        using var delta = OpenText(data, KindDelta);
+        var merged = SnapshotTreeDiff.Apply(baseText.Root(), delta.Root());
         savedHash = Scenarios.LegacyTechnology.SavedHashOf(merged);
         var world = WorldSnapshot.FromNode(merged);
-        snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(baseTree), baseTick.Value, world);
+        snapshotBase = new SnapshotBase(baseText.Fingerprint(), baseTick.Value, world);
         return world;
     }
 
@@ -190,13 +192,13 @@ public static class PositionalSnapshot
         var baseData = baseTick is { } at
             ? loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada")
             : data;
-        var baseTree = DecodeTree(baseData, KindFull);
-        var fingerprint = SnapshotFingerprint.Of(baseTree);
-        var tree = baseTick is null ? baseTree : SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        using var baseText = OpenText(baseData, KindFull);
+        using var delta = baseTick is null ? null : OpenText(data, KindDelta);
+        var tree = delta is null ? baseText.Root() : SnapshotTreeDiff.Apply(baseText.Root(), delta.Root());
         converted = Scenarios.LegacyTechnology.SavedHashOf(tree) is not null;
         rewrite(tree);
         var world = WorldSnapshot.FromNode(tree);
-        snapshotBase = new SnapshotBase(fingerprint, baseTick ?? tick, world);
+        snapshotBase = new SnapshotBase(baseText.Fingerprint(), baseTick ?? tick, world);
         return world;
     }
 
@@ -211,10 +213,18 @@ public static class PositionalSnapshot
         return SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta));
     }
 
-    public static WorldState DecodeFull(byte[] data) => WorldSnapshot.FromNode(DecodeTree(data, KindFull));
+    public static WorldState DecodeFull(byte[] data)
+    {
+        using var text = OpenText(data, KindFull);
+        return WorldSnapshot.FromNode(text.Root());
+    }
 
-    public static WorldState DecodeDelta(byte[] data, byte[] baseData) =>
-        WorldSnapshot.FromNode(SnapshotTreeDiff.Apply(DecodeTree(baseData, KindFull), DecodeTree(data, KindDelta)));
+    public static WorldState DecodeDelta(byte[] data, byte[] baseData)
+    {
+        using var baseText = OpenText(baseData, KindFull);
+        using var delta = OpenText(data, KindDelta);
+        return WorldSnapshot.FromNode(SnapshotTreeDiff.Apply(baseText.Root(), delta.Root()));
+    }
 
     /// <summary>Corpo do bloco (a árvore no codec posicional), já descomprimido se for o caso.</summary>
     internal static byte[] Body(byte[] data)
@@ -224,14 +234,16 @@ public static class PositionalSnapshot
         return (data[Magic.Length] & CompressedFlag) != 0 ? Decompress(body) : body.ToArray();
     }
 
-    private static JsonObject DecodeTree(byte[] data, byte expectedKind)
+    private static byte[] Body(byte[] data, byte expectedKind)
     {
-        if (!IsPositional(data)) throw new InvalidDataException("magic inválido");
-        byte kind = data[Magic.Length];
-        if ((kind & ~CompressedFlag) != expectedKind) throw new InvalidDataException("tipo de snapshot inesperado");
-        var body = data.AsSpan(Magic.Length + 1);
-        return ((kind & CompressedFlag) != 0 ? PositionalTreeCodec.Decode(Decompress(body)) : PositionalTreeCodec.Decode(body))!.AsObject();
+        var body = Body(data);
+        return (data[Magic.Length] & ~CompressedFlag) == expectedKind ? body : throw new InvalidDataException("tipo de snapshot inesperado");
     }
+
+    private static JsonObject DecodeTree(byte[] data, byte expectedKind) => PositionalTreeCodec.Decode(Body(data, expectedKind))!.AsObject();
+
+    /// <summary>A árvore para montar um mundo já (#1303): sem os nós que ninguém abre. Solta-se depois dele.</summary>
+    private static PositionalText OpenText(byte[] data, byte expectedKind) => new(Body(data, expectedKind));
 
     private static byte[] Wrap(byte kind, ReadOnlySpan<byte> body)
     {

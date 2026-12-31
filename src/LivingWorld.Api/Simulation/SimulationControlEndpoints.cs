@@ -129,19 +129,21 @@ public static class SimulationControlEndpoints
                 // #695: com linhas do tempo, o ano vai mês a mês e cada virada fica gravada: dá para voltar a ela
                 var calendar = worldHost.Current.Calendar;
                 bool lines = worldHost.Current.Multiverse is not null;
-                long left = calendar.HoursPerYear;
-                while (left > 0)
+                long left = calendar.HoursPerYear, started = worldHost.Current.CurrentDate.TotalHours;
+                bool byDay = lines && worldHost.Current.AliveNpcIndex.Alive.Any(n => n.ControllerId is not null); // #870: quem é conduzido pode partir numa virada de dia
+                while (left > 0 && library.Leaving?.Invoke() != true)
                 {
                     long now = worldHost.Current.CurrentDate.TotalHours; // até a virada, e não um mês contado de agora: só a virada a poda guarda
                     long stretch = lines ? Math.Min(left, calendar.HoursPerMonth - now % calendar.HoursPerMonth) : left;
+                    if (byDay) stretch = Math.Min(stretch, calendar.HoursPerDay - now % calendar.HoursPerDay);
                     var reply = gateway.Advance(access.Actor, stretch, LivingWorld.Domain.Shared.WorldMillis.HourTick);
                     if (!reply.Ok) return Results.BadRequest(reply.Error);
-                    if (lines) library.Save(worldHost.Current);
+                    if (lines && (stretch == left || (now + stretch) % calendar.HoursPerMonth == 0)) library.Save(worldHost.Current);
                     left -= stretch;
                 }
                 loop.PublishDeltas();
-                audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", "");
-                return Results.Ok();
+                audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", left > 0 ? $"hours={calendar.HoursPerYear - left}" : "");
+                return Results.Ok(new { hours = worldHost.Current.CurrentDate.TotalHours - started, leaving = left > 0 });
             }
         });
 
