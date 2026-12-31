@@ -89,7 +89,7 @@ vec3 between(vec2 p) {
 		float grain = noise(at * vec2(1.0, 0.7)) * 0.6 + noise(at * vec2(4.0, 1.6)) * 0.4;
 		vec3 ground = soil * (0.62 + 0.75 * grain) * lit * mix(vec3(1.0), vec3(1.25, 0.92, 0.72), golden * 0.7);
 		color = mix(ground, mix(soil * lit * 0.55, low, 0.55), smoothstep(1.2, 14.0, z));
-		color *= mix(0.55, 1.0, smoothstep(0.035, 0.11, length((p - vec2(0.0, 0.315)) * vec2(1.0, 3.4)))); // a sombra de quem caminha
+		color *= mix(0.55, 1.0, smoothstep(0.035, 0.11, length((p - vec2(0.0, 0.284)) * vec2(1.0, 3.4)))); // a sombra de quem caminha
 	}
 	return color * (1.0 - 0.30 * smoothstep(0.55, 1.1, length(p)));
 }

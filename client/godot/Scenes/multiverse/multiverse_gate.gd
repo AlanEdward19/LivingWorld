@@ -251,6 +251,8 @@ func open_means(means: Dictionary) -> bool:
 
 
 func _show_screen(control: Control) -> void:
+	if is_instance_valid(_line_shown): # a linha da chegada não fica por cima da janela
+		_line_shown.queue_free()
 	if app.rig.cursor_captured:
 		app.rig.set_cursor_captured(false)
 	app._ui.add_child(control)
@@ -361,7 +363,7 @@ func _leave_world(way: float, trip: Dictionary) -> void:
 	var play = hud.power_play
 	passage.calm = app.settings != null and app.settings.reduce_flash
 	passage.seasons = absi(int(trip.get("spanMs", 0))) >= int(calendar().days) * int(calendar().hours) * 3600000 * 2
-	passage.set_out(way < 0.0, app.day_cycle.hour, info.merged({"id": hud.npc_id}) if actor != null else {}, play != null and play.view.sprints) # quem corre pelo poder atravessa a correr
+	passage.set_out(way < 0.0, app.day_cycle.hour, info.merged({"id": hud.npc_id, "cloth": actor._cloth_base, "worn": actor.worn.merged({"outer": actor.worn_outer if not actor.worn_outer.is_empty() else null})}) if actor != null else {}, play != null and play.view.sprints) # quem corre pelo poder atravessa a correr
 	app._ui.visible = false
 	if actor != null and bool(trip.get("asPlayer", false)):
 		rewind = WorldRewind.new()
@@ -418,13 +420,17 @@ func land(speed := 0) -> void:
 	stage.arrive()
 
 
+var _line_shown: Node
+
+
 ## #1453: a chegada dita por cima do lugar, sem janela. Quem só assiste lê o aviso de sempre.
 func greet(arrival: Dictionary) -> void:
 	var line: Dictionary = arrival.get("line", {})
 	if line.is_empty() or not app.player_hud.is_active:
 		app.toasts.push(String(arrival.text))
 		return
-	app.add_child(ArrivalLine.new(line.title, line.change, line.back))
+	_line_shown = ArrivalLine.new(line.title, line.change, line.back)
+	app.add_child(_line_shown)
 
 
 ## #1167: ele sabe que dia é? Pergunta de novo, de tempos em tempos, só enquanto não sabe. Na volta ao jogo, a passagem que ninguém mais segura se fecha.
@@ -690,6 +696,10 @@ func _line(end: Dictionary, trip: Dictionary, known: bool) -> Dictionary:
 	var at := int(end.atMs)
 	var home: bool = trip.kind != "jump" and bool(trip.get("home", false))
 	var line := {"title": "Outro tempo", "change": "Que dia é hoje? Um jornal ou uma conversa dirá.", "back": ""}
+	if home:
+		line = {"title": "De volta ao presente", "change": "Um jornal ou uma conversa dirá que dia é hoje.", "back": ""}
+	elif trip.kind == "jump" and int(trip.get("spanMs", 0)) > 0: # o que ele quis, não onde caiu: isso ele descobre lá
+		line.change = "Você quis voltar %s. Um jornal ou uma conversa dirá se acertou o dia." % Words.span(int(trip.spanMs), calendar())
 	if known:
 		line.title = Words.upper("%s, %s" % [Words.date(at, calendar()), Words.hour(at, calendar())])
 		line.change = "De volta ao presente." if home else ""
@@ -697,6 +707,6 @@ func _line(end: Dictionary, trip: Dictionary, known: bool) -> Dictionary:
 			line.change = Words.changed(trip.get("gone", []), trip.get("notBorn", []), (trip.get("unbuilt", []) as Array).size())
 	if end.get("detail") != null and String(end.detail) != "":
 		line.change = String(end.detail)
-	if not home and bool(trip.get("cross", false)):
+	if not home: # #1463: qualquer meio que sai também leva para casa
 		line.back = "Para voltar ao presente, use %s outra vez." % String(trip.get("meansName", "o mesmo poder"))
 	return line

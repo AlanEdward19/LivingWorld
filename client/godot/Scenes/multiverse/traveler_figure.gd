@@ -18,9 +18,10 @@ var runs := false
 var _viewport: SubViewport
 var _camera: Camera3D
 var _sun: DirectionalLight3D
+var _fill: DirectionalLight3D ## de trás da câmera: é o que ilumina as costas de quem se vê
 
 
-func _init(id: int, look: Dictionary, seen: Dictionary, p_runs: bool) -> void:
+func _init(id: int, look: Dictionary, seen: Dictionary, p_runs: bool, worn: Dictionary = {}, cloth: Variant = null) -> void:
 	runs = p_runs
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -34,16 +35,19 @@ func _init(id: int, look: Dictionary, seen: Dictionary, p_runs: bool) -> void:
 	_viewport.add_child(_camera)
 	_sun = DirectionalLight3D.new()
 	_viewport.add_child(_sun)
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-20, 150, 0)
-	fill.light_energy = 0.35
-	fill.light_color = Color(0.7, 0.8, 1.0)
-	_viewport.add_child(fill)
+	_fill = DirectionalLight3D.new()
+	_fill.rotation_degrees = Vector3(-28, 24, 0)
+	_fill.light_color = Color(0.78, 0.85, 1.0)
+	_viewport.add_child(_fill)
 	actor = NpcActor.new()
 	actor.setup(id, Vector2i.ZERO, -1, ActionLabels.new(), look)
 	_viewport.add_child(actor)
 	actor.full_rig = true
 	actor.apply_observable(seen)
+	if cloth is Color:
+		actor._set_cloth(cloth)
+	if worn.has("kind"):
+		actor.apply_outfit(worn) # a roupa que está no corpo
 
 
 func _ready() -> void:
@@ -57,10 +61,12 @@ func _ready() -> void:
 ## `day`: a hora do céu em volta (0..1, 0,5 = meio-dia).
 func step(delta: float, day: float) -> void:
 	actor.animate(delta)
+	actor.rotation.y = PI # de costas para quem olha, sempre: vai para o fundo
 	var up := Vector3.UP * Grid.units(1.0)
 	_camera.position = actor.position + Vector3(0, Grid.units(EYE_M), Grid.units(BEHIND_M))
 	_camera.look_at(actor.position + up * 0.95)
 	var height := -cos(TAU * day)
 	_sun.rotation = Vector3(-lerpf(0.25, 1.0, clampf(height, 0.0, 1.0)), -sin(TAU * day) * 1.3 + PI, 0)
 	_sun.light_energy = lerpf(0.35, 1.25, smoothstep(-0.2, 0.4, height))
+	_fill.light_energy = lerpf(0.3, 0.85, smoothstep(-0.2, 0.4, height))
 	_sun.light_color = Color(0.62, 0.72, 1.0).lerp(Color(1.0, 0.86, 0.68), smoothstep(-0.2, 0.3, height))

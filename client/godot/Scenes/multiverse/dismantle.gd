@@ -13,13 +13,12 @@ static func run(old: Node, slice_ms := SLICE_MS) -> void:
 	var i := 0
 	var until := Time.get_ticks_msec() + slice_ms
 	while i < nodes.size():
-		nodes.append_array(nodes[i].get_children())
+		if is_instance_valid(nodes[i]): # entre dois quadros o mundo antigo ainda solta coisa sozinho (uma fala, um efeito que acabou)
+			nodes.append_array(nodes[i].get_children())
 		i += 1
 		if Time.get_ticks_msec() >= until:
 			await tree.process_frame
 			until = Time.get_ticks_msec() + slice_ms
-			while i < nodes.size() and not is_instance_valid(nodes[i]):
-				i += 1
 	for n in range(nodes.size() - 1, 0, -1):
 		if is_instance_valid(nodes[n]) and nodes[n] is Node3D and nodes[n].get_script() == null and nodes[n].get_child_count() == 0:
 			nodes[n].free()

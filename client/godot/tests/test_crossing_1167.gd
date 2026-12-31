@@ -289,6 +289,8 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	var app = await _play(transport)
 	var arrivals: Array = []
 	app.crossed.connect(func(arrival): arrivals.append(arrival))
+	app.player_actor()._set_cloth(Color("6b4a2f"))
+	app.player_actor().apply_outfit({"kind": "work", "color": "#7a5a3a", "dirt": 0, "condition": 100})
 	await _hold(app, transport)
 	check(await wait_until(func(): return app.multiverse.passage != null), "o mundo começa a se desfazer")
 	check(app.multiverse.rewind != null and not app._ui.visible, "o mundo corre em volta do corpo, sem nada por cima")
@@ -297,6 +299,8 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	await tree.create_timer(0.4).timeout
 	check(reel.tick < from, "para trás")
 	check(app.multiverse.passage.figure != null, "e quem viaja vai junto")
+	eq(app.multiverse.passage.figure.actor.worn, app.player_actor().worn, "com a roupa do corpo")
+	eq(app.multiverse.passage.figure.actor._cloth_base, app.player_actor()._cloth_base, "e a cor dela")
 	app.multiverse.passage.skip()
 	await wait_until(func(): return app.multiverse.stage == null)
 	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
@@ -305,6 +309,9 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	eq([arrivals[0].npcId, arrivals[0].landed, arrivals[0].dateKnown], [41, true, false])
 	check(not "dia 1" in arrivals[0].text and "jornal" in arrivals[0].text, arrivals[0].text)
 	eq([arrivals[0].line.title, arrivals[0].line.back], ["Outro tempo", "Para voltar ao presente, use Fio das horas outra vez."], "a linha da chegada")
+	check("Você quis voltar" in arrivals[0].line.change and "jornal" in arrivals[0].line.change, "diz o que ele quis, não onde caiu: %s" % arrivals[0].line.change)
+	var back: Dictionary = app.multiverse._line({"atMs": 90 * DAY}, {"kind": "enter", "home": true, "asPlayer": true}, false)
+	eq([back.title, back.back], ["De volta ao presente", ""], "quem volta para casa lê que voltou, mesmo sem saber o dia")
 	eq(_asked(transport, "DELETE /multiverse/crossing"), 0, "e não se desistiu de nada")
 	arrivals[0].passage.queue_free()
 	app.queue_free()
@@ -832,3 +839,23 @@ func test_a_trip_that_failed_puts_the_world_back() -> void:
 	app.multiverse._say("Outra coisa.")
 	check(not app.toasts._items.any(func(item): return "Não deu." in item.label.text), "um aviso por vez")
 	app.queue_free()
+
+
+## #1453: enquanto o mundo antigo sai aos poucos, o que ainda se solta sozinho nele não quebra o desmonte.
+func test_the_old_world_comes_down_even_if_parts_of_it_leave_first() -> void:
+	var old := Node3D.new()
+	tree.root.add_child(old)
+	var parts: Array[Node3D] = []
+	for i in 6000:
+		parts.append(Node3D.new())
+		old.add_child(parts[i])
+		parts[i].add_child(Node3D.new())
+	var done := [false]
+	var work := func() -> void:
+		await preload("res://Scenes/multiverse/dismantle.gd").run(old, 1)
+		done[0] = true
+	work.call()
+	for i in range(3000, 6000, 10): # as que a primeira fatia ainda não alcançou
+		parts[i].free()
+	check(await wait_until(func(): return done[0]), "o desmonte chega ao fim")
+	check(not is_instance_valid(old), "e o mundo antigo se foi")

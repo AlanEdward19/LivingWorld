@@ -58,12 +58,21 @@ func prepare(passage: Dictionary) -> void:
 	sound.muted = app.ambience.muted
 	add_child(sound)
 	_build()
+	_clear_view(true)
 	ring = Ring.new(app)
 	ring.set_steps(passage.get("steps", []))
 	panel.add_child(ring)
 	ring.step_label.text = Words.NOW.prepare
 	ring.hint.text = "%s: desistir" % ("B" if PlayPrefs.on_pad else "Esc")
 	_tell_risk(passage)
+
+
+## A dica do E, a mira e a linha de teclas saem da frente: nada disso vale enquanto a passagem se abre, e caíam por cima do anel.
+func _clear_view(on: bool) -> void:
+	var frame = app.player_hud.frame
+	for part in [frame.prompt, frame.hints, app.crosshair] if frame != null else [app.crosshair]:
+		if is_instance_valid(part):
+			part.self_modulate.a = 0.0 if on else 1.0
 
 
 func _tell_risk(chances: Dictionary) -> void:
@@ -288,6 +297,7 @@ func _undress() -> void:
 	if not is_instance_valid(app):
 		return
 	app.rig.fx_fov = 0.0
+	_clear_view(false)
 	if sound != null:
 		sound.swell(0.0)
 	glow.undress()

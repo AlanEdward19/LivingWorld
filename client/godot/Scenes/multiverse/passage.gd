@@ -130,7 +130,7 @@ func set_out(backwards: bool, hour := 12.0, info := {}, runs := false) -> void:
 	_days = hour / 24.0
 	_material.set_shader_parameter("turn", _way)
 	if not info.is_empty():
-		figure = Figure.new(int(info.id), info.get("look", {}), info.get("obs", {}), runs)
+		figure = Figure.new(int(info.id), info.get("look", {}), info.get("obs", {}), runs, info.get("worn", {}), info.get("cloth"))
 		figure.visible = false
 		add_child(figure)
 		move_child(figure, 1)
