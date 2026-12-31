@@ -320,7 +320,8 @@ func _limits(delta: float) -> void:
 		if gauge == null:
 			gauge = Gauge.new()
 			canvas.add_child(gauge)
-		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta, hud.run_breath, hud.run.pace if hud.run.full else 100, hud.run_held == "hunger")
+		gauge.slow = hud.world_scale # #1456
+		gauge.show_run(maxf(hud.run_mps, hud.run_kept), hud.run_ceiling, hud.run_left_s, delta, hud.run_breath, hud.run.pace if hud.run.full else 100, hud.run_held == "hunger")
 	elif gauge != null:
 		gauge.visible = false
 	var play: Variant = hud.get("power_play") if hud != null else null

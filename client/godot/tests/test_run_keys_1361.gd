@@ -80,7 +80,33 @@ func test_toggling_needs_no_holding() -> void:
 	run.poll(false, true)
 	eq([run.on, run.full], [true, true], "dois seguidos: o poder, sem segurar")
 	run.drop(true)
-	eq(run.on, false, "parar desarma")
+	eq([run.on, run.full], [true, true], "#1456: parar não desliga a supervelocidade")
+	run.press(12000, 300, true)
+	run.release(true)
+	eq([run.on, run.full], [false, false], "outro toque desliga")
+	run.press(16000, 300, true)
+	run.release(true)
+	run.drop(true)
+	eq(run.on, false, "a corrida comum, parar desarma")
+
+
+func test_holding_the_focus_key_goes_past_the_limit_and_letting_go_comes_back() -> void:
+	var run := RunIntent.new()
+	run.force(true, 1.0)
+	eq(run.asked(), 0, "sem a supervelocidade não há o que forçar")
+	run.press(1000, 300)
+	run.release()
+	run.press(1150, 300)
+	run.hold(-1)
+	run.force(true, 1.0)
+	eq(run.asked(), 90, "abaixo do limite a tecla é só a do poder")
+	run.hold(1)
+	run.force(true, 0.4)
+	eq(run.asked(), 110, "aos poucos")
+	run.force(true, 5.0)
+	eq(run.asked(), 130, "até onde ele dá")
+	run.force(false, 0.1)
+	eq(run.asked(), 100, "soltou: volta ao limite")
 
 
 class FakeHud extends PlayerHud:

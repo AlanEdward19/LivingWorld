@@ -7,9 +7,10 @@ const SLOWEST := 10
 const FASTEST := 130 ## acima de 100 é o corpo que paga: o motor fere, apaga e mata quem insiste
 
 var on := false ## correndo
-var full := false ## pede a corrida por poder
+var full := false ## pede a corrida por poder: até soltar a tecla, andando ou parado (#1456)
 var pace := 100 ## quanto dela (10 a 130): a roda do mouse segura um ritmo menor ou força o corpo
 var _down := false
+var _forced := 100.0 ## #1456: quanto a tecla de concentrar já o levou além do limite
 var _last_press := -100000
 
 
@@ -43,11 +44,22 @@ func poll(down: bool, toggles: bool = false) -> void:
 	full = full and on
 
 
-## O corpo parou ou não obedece. Com "alternar", a corrida se desliga; segurando, vale a tecla: quem deu os dois toques parado e ainda a segura sai já em supervelocidade.
+## O corpo parou ou não obedece. Com "alternar", a corrida comum se desliga; a supervelocidade só sai pela tecla: parado, o mundo continua devagar.
 func drop(toggles: bool = false) -> void:
-	if toggles:
+	if toggles and not full:
 		on = false
-		full = false
+
+
+const FORCE_S := 1.2 ## s segurando a tecla de concentrar até o mais que o corpo dá
+
+## #1456: com a roda no limite, segurar a tecla de concentrar passa dele aos poucos; soltar volta ao limite na hora.
+func force(down: bool, delta: float) -> void:
+	if full and down and (pace >= 100 or _forced > 100.0):
+		_forced = minf(_forced + (FASTEST - 100) * delta / FORCE_S, FASTEST)
+		pace = maxi(pace, int(_forced))
+	elif _forced > 100.0:
+		_forced = 100.0
+		pace = mini(pace, 100)
 
 
 ## A roda: mais ou menos ritmo. Falso = não corre por poder, a roda é da câmera.

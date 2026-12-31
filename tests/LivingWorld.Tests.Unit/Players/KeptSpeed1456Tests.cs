@@ -1,0 +1,155 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using Xunit.Abstractions;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerClimbTests;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#1456: a supervelocidade segurada desacelera o mundo, e o corpo na tela segue no ritmo de uma pessoa; só o campo aberto a mostra, e só soltar a tecla a desliga.</summary>
+public class KeptSpeed1456Tests(ITestOutputHelper output)
+{
+    /// <summary>Um comando e o tempo de mundo que o ritmo do jogo daria a <paramref name="realMs"/> de tela.</summary>
+    private static void Play(WorldState world, WorldClock clock, PlayerService service, int dx, int dy, bool run, int? pace, int realMs = 50)
+    {
+        service.Walk(world, "alan", dx, dy, run, 0, pace);
+        int step = Math.Max(1, (int)Math.Round(realMs * HighSpeed.ScalePercent(world) / 100));
+        while (!WorldMillis.IsValidTickDelta(step)) step--;
+        service.SetTickDelta(world, "admin", step);
+        clock.Tick(world, step);
+    }
+
+    private static double Seen(WorldState world, Npc npc) => HighSpeed.MpsOf(world, npc) * HighSpeed.ScalePercent(world) / 100;
+
+    [Fact]
+    public void Standing_still_it_slows_the_world_costs_breath_and_only_letting_go_of_the_key_ends_it()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena(breath: true);
+        Raise(a, new CellCoord(start.X + 4, start.Y - 8), 3, 3, 1);
+        Assert.Equal(100, HighSpeed.ScalePercent(a.World));
+        for (int i = 0; i < 40; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        double still = HighSpeed.ScalePercent(a.World);
+        output.WriteLine($"parado: {still:0.0}%, segura {HighSpeed.KeptMps(a.World, a.Hero):0} m/s, fôlego {PowerBreath.Share(a.World, a.Hero):0.000}");
+        Assert.InRange(still, 0.5, 5);
+        Assert.InRange(PowerBreath.Share(a.World, a.Hero)!.Value, 0.5, 0.9999);
+        Play(a.World, a.Clock, a.Service, 0, 0, true, 30);
+        Assert.InRange(HighSpeed.ScalePercent(a.World), still * 2, 20); // a roda para baixo devolve parte do tempo
+        Play(a.World, a.Clock, a.Service, 0, 0, false, null);
+        Assert.Equal(100, HighSpeed.ScalePercent(a.World));
+        Assert.Null(a.Hero.Fine!.Hold);
+    }
+
+    [Fact]
+    public void Near_houses_he_sees_himself_run_like_anyone_and_the_wheel_only_slows_the_world()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        double last = 101;
+        foreach (int pace in new[] { 10, 30, 60, 100 })
+        {
+            Place(a.World, a.Hero, start);
+            a.Hero.SetFine(new FinePose(start.X * 1000L + 500, start.Y * 1000L + 500, 0, 0, a.World.CurrentDate.TotalMilliseconds));
+            for (int i = 0; i < 30; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, pace);
+            double seen = Seen(a.World, a.Hero), scale = HighSpeed.ScalePercent(a.World);
+            output.WriteLine($"ritmo {pace}: {HighSpeed.MpsOf(a.World, a.Hero):0} m/s, mundo a {scale:0.0}%, na tela {seen:0.0} m/s");
+            Assert.InRange(seen, 2, a.World.Players.RunMaxMps * 1.02);
+            Assert.True(scale < last);
+            last = scale;
+        }
+    }
+
+    [Fact]
+    public void Letting_go_of_the_step_only_brakes_and_the_next_step_is_as_fast()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        for (int i = 0; i < 30; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        double mps = HighSpeed.MpsOf(a.World, a.Hero), slow = HighSpeed.ScalePercent(a.World), x = PlayerCombat.Where(a.World, a.Hero).X;
+        for (int i = 0; i < 60; i++)
+        {
+            Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+            Assert.InRange(HighSpeed.ScalePercent(a.World), slow * 0.7, slow * 1.4);
+        }
+        double slid = (PlayerCombat.Where(a.World, a.Hero).X - x) * a.World.Players.CellM;
+        output.WriteLine($"{mps:0} m/s, freou em {slid:0.0} m, mundo a {slow:0.0}%");
+        Assert.InRange(slid, 1, 6);
+        Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), mps * 0.9, mps * 1.1);
+        Assert.Equal(100, a.Hero.Health);
+    }
+
+    [Fact]
+    public void Out_in_the_open_the_speed_shows_bit_by_bit_and_a_house_ahead_takes_it_back()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 36, start.Y - 3), 3, 7, 1);
+        var seen = new List<double>();
+        for (int i = 0; i < 400 && PlayerCombat.Where(a.World, a.Hero).X < start.X + 33; i++)
+        {
+            Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+            seen.Add(Seen(a.World, a.Hero));
+        }
+        output.WriteLine(string.Join(" ", seen.Where((_, i) => i % 5 == 0).Select(v => $"{v:0.0}")));
+        Assert.True(seen.Max() > a.World.Players.RunMaxMps * 1.3, $"{seen.Max():0.0}");
+        Assert.True(seen[^1] <= a.World.Players.RunMaxMps * 1.05, $"{seen[^1]:0.0}");
+        for (int i = 0; i < 100; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        Assert.True(a.Hero.Combat?.Thrown is null && a.Hero.Health == 100, $"encostou e parou: {a.Hero.Combat?.Thrown}");
+    }
+
+    /// <summary>Correndo pelas ruas com curvas de quem joga: quantas quedas por minuto de tela, com a corrida de antes e com a segurada.</summary>
+    [Theory]
+    [InlineData("grande-metropole", 1)]
+    [InlineData("vila-pequena", 2)]
+    public void Turning_through_the_streets_he_no_longer_falls_for_nothing(string period, ulong seed)
+    {
+        (int Falls, double Meters, bool Alive) Run(int? pace)
+        {
+            var data = PowerArena.Load(PowerArena.Power("corredor", SeenInTime1441Tests.Quick, mode: "Passive"));
+            var (world, _) = MenuWorlds.Load(period, seed);
+            world.UseExtraordinary(data);
+            world.UsePlayers(world.Players with { Impact = new BodyImpactRules().ForNewWorld(), Fast = FastBodyRules.NewWorld });
+            var sink = new PlayerAbsenceTests.AllEvents();
+            var clock = new WorldClock(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSystems(extraordinary: data), sink: sink);
+            clock.Run(world, 10);
+            var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+            var service = new PlayerService(sink);
+            var who = world.Npcs.Where(n => n.IsAlive).OrderBy(n => Math.Abs(n.AgeYears(world.CurrentDate) - 30)).ThenBy(n => n.Id.Value).First();
+            Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, who.Id, "corredor").IsSuccess);
+            Assert.True(service.Incarnate(world, who.Id, "alan", PossessionMode.Full).IsSuccess);
+            var center = world.ActiveCities().First().Location;
+            var from = Enumerable.Range(0, 400).Select(i => new CellCoord(center.X + i % 20 - 10, center.Y + i / 20 - 10)).First(c => PlayerGround.At(world, c) is null && world.Map.TryGetCell(c, out var g) && !g.HasWater);
+            Place(world, who, from);
+            int falls = 0;
+            double meters = 0;
+            (int X, int Y)[] ways = [(1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707), (0, -1000), (707, -707)];
+            for (int i = 0; i < 1200 && who.IsAlive; i++) // um minuto de tela
+            {
+                var way = ways[i / 12 * 3 % 8];
+                who.SetHunger(100, world.CurrentDate.TotalHours);
+                who.SetSleep(100, world.CurrentDate.TotalHours);
+                var before = PlayerCombat.Where(world, who);
+                Play(world, clock, service, way.X, way.Y, true, pace);
+                var after = PlayerCombat.Where(world, who);
+                meters += Math.Sqrt((after.X - before.X) * (after.X - before.X) + (after.Y - before.Y) * (after.Y - before.Y)) * world.Players.CellM;
+                if (who.Combat?.Thrown is not { How: >= ThrownHow.Fall }) continue;
+                falls++;
+                Impacts.CutShort(world, ctx, who);
+                who.SetHealth(100);
+            }
+            return (falls, meters, who.IsAlive);
+        }
+        var (old, kept) = (Run(null), Run(100));
+        output.WriteLine($"{period}: antes {old.Falls} quedas em {old.Meters:0} m; agora {kept.Falls} em {kept.Meters:0} m");
+        Assert.True(kept.Alive && kept.Falls <= 1 && kept.Meters > 60, $"{kept}");
+        Assert.True(old.Falls > kept.Falls, $"antes {old}, agora {kept}");
+    }
+}

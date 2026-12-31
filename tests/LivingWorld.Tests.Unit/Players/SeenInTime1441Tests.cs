@@ -14,9 +14,9 @@ public class SeenInTime1441Tests
 {
     internal const string Quick = "\"movement.sprint:260\", \"time.scale:12:70\", \"time.scale:24:46\", \"time.scale:240:7\", \"attribute.reaction-speed:2\"";
 
-    private static (PowerArena A, CellCoord Start) Arena(string? origins = null)
+    internal static (PowerArena A, CellCoord Start) Arena(string? origins = null, bool quick = true, bool breath = false)
     {
-        var a = Of(3, Power("corredor", Quick, mode: "Passive", extra: "\"IntrinsicVulnerabilities\": [\"caco\"]"), "corredor", block: origins is null ? "" : $"\"Origins\": {origins}", rules: r => r with { Impact = new BodyImpactRules().ForNewWorld(), Fast = FastBodyRules.NewWorld });
+        var a = Of(3, Power("corredor", Quick, mode: "Passive", extra: "\"IntrinsicVulnerabilities\": [\"caco\"]" + (breath ? ", \"Breath\": { \"Max\": 100, \"SpendPerSecond\": 20, \"StillPerSecond\": 10, \"WalkPerSecond\": 2 }" : "")), "corredor", block: origins is null ? "" : $"\"Origins\": {origins}", rules: r => r with { Impact = new BodyImpactRules().ForNewWorld(), Fast = FastBodyRules.NewWorld });
         var open = Clearing(a, 40, 12);
         var start = new CellCoord(open.X + 1, open.Y + 6);
         a.ClearOutdoors(start, 200);
