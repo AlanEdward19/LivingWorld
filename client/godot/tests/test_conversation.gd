@@ -5,6 +5,7 @@ const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
 
 
 func _api(transport) -> Object:
@@ -570,7 +571,8 @@ func test_each_account_error_says_why_when_it_comes_back_and_what_to_do() -> voi
 	var cases := [
 		["rate-limited", 20, "limite de pedidos", "volta em 20 s"],
 		["no-credit", 120, "sem crédito", "adicione crédito"],
-		["auth-expired", 60, "login da conta Claude venceu", "ant auth login"],
+		["auth-expired", 60, "recusou a sua chave", "Conta Claude"],
+		["budget", 0, "teto de gasto de hoje", "Conta Claude"],
 		["offline", 10, "sem conexão", "internet"],
 		["overloaded", 4, "sobrecarregado", "volta em 4 s"],
 		["timeout", 0, "demorou demais", "Resposta sem o Claude"],
@@ -660,4 +662,31 @@ func test_a_server_without_the_talk_never_closes_the_window() -> void:
 	await window.attach(7, "Ana", 9)
 	await window.check_talk()
 	eq(window.is_open, true)
+	window.free()
+
+
+## #1458: ligar a conta sem sair da conversa: a tela abre por cima, a conversa continua atrás e as teclas 1–9 não falam por engano.
+func test_the_account_opens_over_the_conversation_and_closing_it_keeps_the_talk() -> void:
+	var transport := _accepting()
+	transport.on("GET /llm/status", preload("res://tests/test_claude_account.gd").status("not-linked"))
+	var window := _window(transport)
+	tree.root.add_child(window)
+	await window.start(7, "Ana")
+	eq(window.status_text, "", "sem conta, nada insiste")
+	Kit.find_button(window, "Conta Claude").pressed.emit()
+	await tree.process_frame
+	await tree.process_frame
+	check(window.account != null and window.account.state == "not-linked", "abriu e já leu o estado")
+	window.game_style = true
+	window.choices = [{"id": "x", "text": "Oi", "available": true}]
+	var key := InputEventKey.new()
+	key.keycode = KEY_1
+	key.pressed = true
+	window._unhandled_input(key)
+	eq(transport.count_calls("POST /conversations/send"), 0, "a tecla não fala com a tela aberta")
+	window.account.close()
+	eq([window.account, window.is_open], [null, true], "a conversa continua")
+	await window.open_account()
+	await window.end_conversation()
+	eq(window.account, null, "a conversa acabou: a tela não fica sozinha")
 	window.free()

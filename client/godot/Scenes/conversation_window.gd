@@ -14,19 +14,18 @@ const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
-## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
-## `auth-expired` dizem que a conta Claude do servidor não está ligada ou expirou ("no-key" é o código dos servidores antigos).
+## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`; só com a conta do jogador ligada: sem
+## conta, #1458, as regras respondem e nada avisa).
 ## #60: a conta é do jogador: limite de pedidos, sem crédito, sem conexão e API sobrecarregada têm nome; `HINTS` diz o que fazer.
 const FALLBACKS := {
-	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "o login da conta Claude venceu",
-	"no-key": "sem chave do Claude", "budget": "o teto de tokens do dia acabou", "timeout": "o Claude demorou demais",
+	"no-credential": "nenhuma conta Claude ligada", "auth-expired": "a Anthropic recusou a sua chave", "budget": "o seu teto de gasto de hoje acabou", "timeout": "o Claude demorou demais",
 	"error": "o Claude falhou", "invalid": "o Claude propôs algo que o mundo não aceita", "unconscious": "a pessoa está sem sentidos",
 	"rate-limited": "a conta Claude bateu o limite de pedidos", "no-credit": "a conta Claude está sem crédito",
 	"offline": "sem conexão com o Claude", "overloaded": "o Claude está sobrecarregado",
 }
 const HINTS := {
-	"no-credential": "rode `ant auth login` no computador do servidor", "auth-expired": "rode `ant auth login` de novo; não precisa reiniciar",
-	"no-credit": "adicione crédito à organização no Console da Anthropic", "offline": "confira a internet do computador do servidor",
+	"auth-expired": "ligue outra em Conta Claude, aqui em cima", "budget": "mude o teto em Conta Claude ou espere amanhã",
+	"no-credit": "adicione crédito no Console da Anthropic", "offline": "confira a internet",
 }
 const WARN := Color(0.95, 0.78, 0.42) ## #60: o aviso da reserva em âmbar: visível sem gritar
 ## #455: as falas que o jogador escolhe vêm do motor (`GET /players/{id}/dialogue/{npc}`): texto, a interação do catálogo que disparam, se valem e o motivo.
@@ -91,6 +90,13 @@ func _init() -> void:
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: nome comprido quebra a linha em vez de alargar a coluna
 	header.add_child(_title)
+	var account_button := Button.new() # #1458: ligar a conta sem sair da conversa; discreto, e nunca um aviso para quem não quer
+	account_button.text = "Conta Claude"
+	account_button.tooltip_text = "Ligar ou desligar as respostas pelo Claude, com a sua conta"
+	account_button.focus_mode = Control.FOCUS_NONE
+	account_button.modulate = Color(1, 1, 1, 0.6)
+	account_button.pressed.connect(open_account)
+	header.add_child(account_button)
 	var end_button := Button.new()
 	end_button.text = "Encerrar (Esc)"
 	end_button.pressed.connect(func(): end_conversation())
@@ -153,6 +159,38 @@ func _init() -> void:
 
 
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const ACCOUNT_LAYER := 100 ## acima do HUD e dos outros popups
+
+var account: Control ## a tela da conta aberta por cima, ou nulo
+
+
+## #1458: a mesma tela do menu, por cima da conversa, que continua aberta atrás. Carregada aqui e não no topo: ela usa as frases desta janela.
+func open_account() -> void:
+	if account != null:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = ACCOUNT_LAYER
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shade)
+	account = load("res://Scenes/menu/claude_account_screen.gd").new()
+	account.api = api
+	layer.add_child(account)
+	add_child(layer)
+	account.closed.connect(_close_account)
+	if is_inside_tree():
+		account.focus_default()
+	await account.refresh()
+
+
+func _close_account() -> void:
+	if account == null:
+		return
+	account.get_parent().queue_free()
+	account = null
+	if is_inside_tree() and is_open and not game_style:
+		input.grab_focus()
 
 
 ## #631: o painel do tema (mesma cor, borda e cantos), só que quase opaco.
@@ -396,13 +434,13 @@ func pick(index: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if is_open and game_style and not walking and not input.has_focus() and _walks(event):
+	if account == null and is_open and game_style and not walking and not input.has_focus() and _walks(event):
 		walking = true
 		walked.emit() # #1450: a tecla segue para o corpo
 		return
 	if walking: # as teclas são do corpo
 		return
-	if not (is_open and game_style and event is InputEventKey and event.pressed and not event.echo) or input.has_focus():
+	if account != null or not (is_open and game_style and event is InputEventKey and event.pressed and not event.echo) or input.has_focus():
 		return
 	if event.keycode >= KEY_1 and event.keycode < KEY_1 + choices.size():
 		get_viewport().set_input_as_handled()
@@ -444,6 +482,7 @@ func _finish(reason: String) -> void:
 
 func _close() -> void:
 	is_open = false
+	_close_account()
 	waiting = false
 	walking = false
 	_watch.stop()

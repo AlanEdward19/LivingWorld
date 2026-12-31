@@ -73,7 +73,7 @@ func entries() -> Array:
 	var out: Array = [
 		_item("backpack", "Mochila", "backpack", func(): hud.toggle_inventory()),
 		{"id": "life", "text": "Sua vida e propostas%s" % LifeMenu.count_text(hud.proposal_count), "run": func(): hud.open_life()},
-		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
+		_item("goals", "Minha história", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368

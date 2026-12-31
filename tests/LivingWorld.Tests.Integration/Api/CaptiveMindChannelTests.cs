@@ -144,7 +144,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
             string unknown = PossessorLore.NameFor(world, body, loved);
             Assert.Contains(unknown, heard[0].About);
             Assert.Contains(unknown, heard[2].About);
-            string inside = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(gateway.EnterMind(me, null, true).Body))!.ToJsonString();
+            string inside = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(gateway.EnterMind(me, null).Body))!.ToJsonString();
             var captive = gateway.Captive(me)!;
             Assert.Equal((loved.Id.Value, unknown), (captive.LastObjectionTarget, captive.LastObjectionTargetName)); // a objeção é mesmo contra quem ela ama
             Assert.DoesNotContain(System.Text.Json.JsonSerializer.Serialize(loved.Name).Trim('"'), inside + System.Text.Json.JsonSerializer.Serialize(heard));
