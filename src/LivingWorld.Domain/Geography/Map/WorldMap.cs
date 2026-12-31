@@ -112,6 +112,9 @@ public sealed class WorldMap
     /// <summary>#308: dá para levantar casa ou abrir rua aqui: seco e, com relevo contínuo, num declive em que se constrói.</summary>
     public bool IsBuildable(MapCell cell) => !cell.HasWater && (Geology is null || Geology.IsBuildable(cell.Coord));
 
+    /// <summary>#1427: água que se bebe: rio, lago ou fonte, nunca o mar.</summary>
+    public bool IsFresh(MapCell cell) => cell.HasWater && Geology?.IsSea(cell.Coord) != true;
+
     /// <summary>#308: a altura da célula na conta da subida: metros com relevo contínuo; sem ele, os degraus de altitude.</summary>
     public float ClimbHeight(MapCell cell) => Geology is { } g ? (float)g.HeightM(cell.Coord) : cell.Altitude;
 

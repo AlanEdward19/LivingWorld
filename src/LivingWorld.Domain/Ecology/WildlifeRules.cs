@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Ecology;
 
 /// <summary>O corpo de uma espécie (#167): quanto pesa ao nascer e adulta, quando cresce, cruza e morre de velha, a que horas está de pé
@@ -45,6 +47,13 @@ public sealed record SpeciesBody
 
     /// <summary>Risco de o caçador sair ferido quando um animal desta espécie está por perto, por dia de caça.</summary>
     public double DangerPerHunt { get; init; }
+
+    /// <summary>#1427: onde vive e que cara tem; nulos = bicho de terra pelo porte, com a aparência do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpeciesHabitat? Habitat { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnimalLook? Look { get; init; }
 }
 
 /// <summary>De quem é a caça (AD-150: a norma da época pune).</summary>
@@ -119,6 +128,10 @@ public sealed record WildlifeRules
     /// cinco anos das pessoas juntavam mais de mil mortos para cada vinte vivos.</summary>
     public int DeadKeptYears { get; init; }
 
+    /// <summary>#1427: a flora de chão do cenário (aparência); nulo = a do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PlantLook>? Plants { get; init; }
+
     public static WildlifeRules Disabled { get; } = new() { Enabled = false };
 
     public static WildlifeRules Default { get; } = new()
@@ -158,7 +171,10 @@ public sealed record WildlifeRules
             if (s.ArrivalGroup is < 1 or > 50) return $"{at}.ArrivalGroup: deve ficar em 1..50";
             if (s.InitialCount is < 0 or > 400) return $"{at}.InitialCount: deve ficar em 0..400";
             if (!Share(s.DangerPerHunt)) return $"{at}.DangerPerHunt: deve ficar em 0..1";
+            if (s.Habitat?.Problem() is { } place) return $"{at}.Habitat.{place}";
+            if (s.Look?.Problem() is { } look) return $"{at}.Look.{look}";
         }
+        if (Plants is { } plants && PlantLook.Problem(plants) is { } plant) return "Plants" + plant;
         if (InitialPasture is < 0 or > 2_000) return "InitialPasture: deve ficar em 0..2000";
         if (!double.IsFinite(YoungCatchFactor) || YoungCatchFactor < 1) return "YoungCatchFactor: deve ser >= 1";
         if (DeadKeptYears is < 0 or > 100) return "DeadKeptYears: deve ficar em 0..100";

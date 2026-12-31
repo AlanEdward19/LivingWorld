@@ -111,11 +111,14 @@ public static class EcologyScenarioSeeder
         foreach (var body in wild.Species)
         {
             if (body.InitialCount <= 0 || !life.TryGetValue(body.Species, out var rules)) continue;
+            // #1427: a espécie com lugar próprio nasce nele (o peixe na água, a gaivota na costa); sem lugar que sirva, não nasce
+            var places = body.Habitat is null ? cells : cells.FindAll(c => LivingWorld.Simulation.Wildlife.AnimalRoutine.Fits(world, body, c));
+            if (places.Count == 0) continue;
             for (int i = 0; i < body.InitialCount; i++)
             {
                 var id = world.NextAnimalIdAndAdvance();
                 // aos pares na mesma célula: com um só por lugar ninguém acha par
-                var cell = cells[(int)(world.Rng.DrawFor("fauna-start-cell-" + body.Species, i / 2) * cells.Count)];
+                var cell = places[(int)(world.Rng.DrawFor("fauna-start-cell-" + body.Species, i / 2) * places.Count)];
                 AddGrown(world, new Animal(id, body.Species, cell, true, null, LazyNeed.Initial(100, world.CurrentDate.TotalHours, rules.HungerDecayPerTick)));
             }
         }

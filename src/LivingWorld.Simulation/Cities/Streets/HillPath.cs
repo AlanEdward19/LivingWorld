@@ -9,6 +9,12 @@ namespace LivingWorld.Simulation.Cities.Streets;
 /// gruta pela boca, pela galeria. Só o desenho e a pose do caminho; o tempo da ida é o da rota.</summary>
 internal static class HillPath
 {
+    /// <summary>O chão por onde ninguém passa: a mina e a água mais funda do que se anda.</summary>
+    private readonly record struct Closed(MineLedger? Mines, MapGeology? Ground)
+    {
+        public bool Keeps(CellCoord cell) => Mines?.Keeps(cell) == true || Ground?.IsDeepSea(cell) == true;
+    }
+
     /// <summary>Folga da caixa em que se procura a volta (células).</summary>
     private const int Slack = 3;
 
@@ -18,7 +24,7 @@ internal static class HillPath
     {
         var from = BedOf(world, g, origin);
         var to = BedOf(world, g, destination);
-        if (from is null && to is null) return AroundMines(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs), stairs);
+        if (from is null && to is null) return AroundClosed(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs), stairs);
         var path = new List<CellCoord>();
         if (from is { } a && to is { } b && a.Cave == b.Cave) // de um lugar a outro da mesma gruta: sem sair
         {
@@ -39,7 +45,7 @@ internal static class HillPath
         }
         if (to is { } entering) end = entering.Cave.Front;
         if (start == end) Add(path, start);
-        else foreach (var cell in AroundMines(world, StreetRoutes.GroundPathOf(world, start, end, stairs), stairs)) Add(path, cell);
+        else foreach (var cell in AroundClosed(world, StreetRoutes.GroundPathOf(world, start, end, stairs), stairs)) Add(path, cell);
         if (to is { } into)
         {
             AddStep(path, into.Cave.Front, into.Cave.Mouth);
@@ -65,30 +71,31 @@ internal static class HillPath
         Add(path, b);
     }
 
-    /// <summary>Troca cada trecho sobre chão de mina pela volta mais curta em volta dele. Quem já está ali sai andando; destino tomado pela mina, ou
+    /// <summary>Troca cada trecho sobre chão de mina, ou mar fundo (#1427), pela volta mais curta em volta dele. Quem já está ali sai andando; destino tomado pela mina, ou
     /// cercado por ela, não se alcança: o caminho acaba na última célula livre, e ninguém atravessa.</summary>
-    private static IReadOnlyList<CellCoord> AroundMines(WorldState world, IReadOnlyList<CellCoord> path, bool stairs)
+    private static IReadOnlyList<CellCoord> AroundClosed(WorldState world, IReadOnlyList<CellCoord> path, bool stairs)
     {
-        if (world.Mines is not { } mines) return path;
-        if (!stairs) path = OffCorners(world, mines, path);
+        if (world.Mines is null && world.Map.Geology is not { HasSea: true }) return path;
+        var closed = new Closed(world.Mines, world.Map.Geology);
+        if (!stairs) path = OffCorners(world, closed, path);
         int first = 0;
-        while (first < path.Count && !mines.Keeps(path[first])) first++;
+        while (first < path.Count && !closed.Keeps(path[first])) first++;
         if (first == path.Count) return path;
         var result = new List<CellCoord>(path.Count + 8);
         for (int i = 0; i < path.Count; i++)
         {
-            if (!mines.Keeps(path[i]) || i == 0) { Add(result, path[i]); continue; }
+            if (!closed.Keeps(path[i]) || i == 0) { Add(result, path[i]); continue; }
             int last = i;
-            while (last < path.Count && mines.Keeps(path[last])) last++;
-            if (mines.Keeps(path[i - 1])) // a origem é na mina
+            while (last < path.Count && closed.Keeps(path[last])) last++;
+            if (closed.Keeps(path[i - 1])) // a origem é na mina
             {
                 for (; i < last; i++) Add(result, path[i]);
                 i--;
                 continue;
             }
             // a mina só toma chão com volta livre (MineSpoil.FreeAround, MineLedger.KeepsClear); a ponta cercada é a rede de segurança
-            if (last == path.Count || Around(world, mines, path, i - 1, last) is not { } around) return result;
-            foreach (var cell in stairs ? around.Way : Slanted(world, mines, around.Way)) Add(result, cell);
+            if (last == path.Count || Around(world, closed, path, i - 1, last) is not { } around) return result;
+            foreach (var cell in stairs ? around.Way : Slanted(world, closed, around.Way)) Add(result, cell);
             i = around.End;
         }
         return result;
@@ -96,17 +103,17 @@ internal static class HillPath
 
     /// <summary>#660: o passo em diagonal que raspa a quina da mina vira dois retos: pela célula livre do lado; com mina (ou parede) dos dois
     /// lados, pela da mina, e a volta em torno dela é procurada como a das outras. A mesma lista se nenhum raspa.</summary>
-    private static IReadOnlyList<CellCoord> OffCorners(WorldState world, MineLedger mines, IReadOnlyList<CellCoord> path)
+    private static IReadOnlyList<CellCoord> OffCorners(WorldState world, Closed closed, IReadOnlyList<CellCoord> path)
     {
         List<CellCoord>? result = null;
         for (int i = 1; i < path.Count; i++)
         {
             CellCoord a = path[i - 1], b = path[i], byX = new(b.X, a.Y), byY = new(a.X, b.Y);
             bool diagonal = Math.Abs(a.X - b.X) == 1 && Math.Abs(a.Y - b.Y) == 1;
-            if (diagonal && (mines.Keeps(byX) || mines.Keeps(byY)))
+            if (diagonal && (closed.Keeps(byX) || closed.Keeps(byY)))
             {
                 result ??= [.. path.Take(i)];
-                result.Add(!mines.Keeps(byX) && Open(world, byX) ? byX : !mines.Keeps(byY) && Open(world, byY) ? byY : mines.Keeps(byX) ? byX : byY);
+                result.Add(!closed.Keeps(byX) && Open(world, byX) ? byX : !closed.Keeps(byY) && Open(world, byY) ? byY : closed.Keeps(byX) ? byX : byY);
             }
             result?.Add(b);
         }
@@ -114,9 +121,9 @@ internal static class HillPath
     }
 
     /// <summary>#660: a volta, achada em passos retos, andada em diagonal onde as quatro células da quina são chão livre.</summary>
-    private static List<CellCoord> Slanted(WorldState world, MineLedger mines, List<CellCoord> way)
+    private static List<CellCoord> Slanted(WorldState world, Closed closed, List<CellCoord> way)
     {
-        bool Free(CellCoord cell) => !mines.Keeps(cell) && Open(world, cell);
+        bool Free(CellCoord cell) => !closed.Keeps(cell) && Open(world, cell);
         var result = new List<CellCoord>(way.Count);
         for (int i = 0; i < way.Count; i++)
         {
@@ -130,18 +137,18 @@ internal static class HillPath
 
     /// <summary>A volta entre as células <paramref name="from"/> e <paramref name="to"/> da rota. Se a rota sai do monte direto dentro de um prédio (ou da
     /// água), a volta vai até onde ela pisa de novo no chão livre; se não pisa mais (o destino é ali), entra por onde a rota entrava.</summary>
-    private static (List<CellCoord> Way, int End)? Around(WorldState world, MineLedger mines, IReadOnlyList<CellCoord> path, int from, int to)
+    private static (List<CellCoord> Way, int End)? Around(WorldState world, Closed closed, IReadOnlyList<CellCoord> path, int from, int to)
     {
         int free = to;
-        while (free < path.Count && (mines.Keeps(path[free]) || !Open(world, path[free]))) free++;
-        if (free < path.Count && Detour(world, mines, path[from], path[free], openOnly: true) is { } clear) return (clear, free);
-        return Detour(world, mines, path[from], path[to], openOnly: false) is { } way ? (way, to) : null;
+        while (free < path.Count && (closed.Keeps(path[free]) || !Open(world, path[free]))) free++;
+        if (free < path.Count && Detour(world, closed, path[from], path[free], openOnly: true) is { } clear) return (clear, free);
+        return Detour(world, closed, path[from], path[to], openOnly: false) is { } way ? (way, to) : null;
     }
 
     private static bool Open(WorldState world, CellCoord cell) =>
         world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !BuildingGroundIndex.Covered(world, cell) && StreetRoutes.YardOwnerAt(world, cell) is null; // #674: nem por dentro de quintal
 
-    private static List<CellCoord>? Detour(WorldState world, MineLedger mines, CellCoord from, CellCoord to, bool openOnly)
+    private static List<CellCoord>? Detour(WorldState world, Closed closed, CellCoord from, CellCoord to, bool openOnly)
     {
         // a caixa cresce até conter o chão de mina que a reta corta: dois montes vizinhos também se contornam
         for (int slack = Slack; slack <= 2 * Math.Max(world.Map.Width, world.Map.Height); slack *= 2)
@@ -162,7 +169,7 @@ internal static class HillPath
                 {
                     var next = new CellCoord(at.X + dx, at.Y + dy);
                     if (next.X < x0 || next.Y < y0 || next.X > x1 || next.Y > y1 || back.ContainsKey(next)) continue;
-                    if (next != to && (mines.Keeps(next) || !(openOnly ? Open(world, next) : world.Map.TryGetCell(next, out _)))) continue;
+                    if (next != to && (closed.Keeps(next) || !(openOnly ? Open(world, next) : world.Map.TryGetCell(next, out _)))) continue;
                     back[next] = at;
                     open.Enqueue(next);
                 }

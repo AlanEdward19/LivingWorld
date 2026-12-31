@@ -19,7 +19,10 @@ const NEAR := 12.0 ## da vista: quem deixa pegada
 const STEP_S := 0.05 ## e se alguém deu um passo
 const LOOK_S := 0.4 ## de quanto em quanto se procura quem está perto e se o chão mudou (por quadro, só quem já foi achado)
 
+const Flora := preload("res://Scenes/render/wild_flora.gd")
+
 var cover := Cover.new()
+var flora := Flora.new() ## #1427: a flora por dado, até mais longe que o capim de perto
 var steps := Footprints.new()
 var drift := Drifting.new()
 var shards := Shards.new()
@@ -49,6 +52,7 @@ var _had := false ## havia alguém na última olhada: a próxima ainda solta que
 func _init() -> void:
 	name = "GroundLife"
 	add_child(cover)
+	add_child(flora)
 	add_child(steps)
 	add_child(drift)
 	add_child(shards)
@@ -122,7 +126,7 @@ func walkers(at: Vector3) -> Array:
 
 ## Há o que andar neste quadro: capim por plantar, pó, lasca ou folha no ar. Parado, quem chama passa de vez em quando.
 func awake() -> bool:
-	return visible and (steps.visible or shards.visible or drift.visible or not cover.settled())
+	return visible and (steps.visible or shards.visible or drift.visible or not cover.settled() or not flora.settled())
 
 
 ## `outside`: ao ar livre na cidade; `light`: a luz do dia (0–1).
@@ -131,6 +135,7 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		visible = outside
 		if not outside:
 			cover.clear()
+			flora.clear()
 			gaze.step(1.0, [], null)
 			_near = []
 			_wait = 0.0
@@ -145,11 +150,12 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 	elif _search: # quem está perto fica para o quadro seguinte: as duas olhadas juntas davam meio milissegundo num quadro só
 		_search = false
 		_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
-	if _moved or not cover.settled() or at != _at or zoom != _zoom: # vista parada e tudo plantado: nada a refazer
+	if _moved or not cover.settled() or not flora.settled() or at != _at or zoom != _zoom: # vista parada e tudo plantado: nada a refazer
 		_moved = false
 		_at = at
 		_zoom = zoom
 		cover.step(at, zoom, _push)
+		flora.step(at, zoom, _push)
 		if world.terrain.scenery != null:
 			world.terrain.scenery.look_from(at, zoom)
 	if steps.visible:
@@ -182,5 +188,8 @@ func _look(at: Vector3, zoom: float) -> void:
 		_taken_key = key
 		_taken_revision += 1
 	cover.season(world.store.climate, _taken_revision)
+	flora.terrain = world.terrain
+	flora.taken = built
+	flora.season(world.store.climate, _taken_revision)
 	if not Levels.on("steps"):
 		steps.visible = false

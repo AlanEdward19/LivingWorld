@@ -12,7 +12,8 @@ const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, 
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
-const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo"} ## #167
+const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo",
+	"Fly": "voando", "Swim": "nadando", "Hide": "escondido"} ## #167
 
 
 static func _person(label: String, id: int) -> Array:

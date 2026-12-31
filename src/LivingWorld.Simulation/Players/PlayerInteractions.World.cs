@@ -217,7 +217,7 @@ public static partial class PlayerInteractions
 
     /// <summary>A célula d'água ao alcance do corpo agora (a mais perto; empate: menor linha, depois coluna), ou nula.</summary>
     private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at,
-        c => c.HasWater || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
+        c => world.Map.IsFresh(c) || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
 
     /// <summary>#194: o jogador tira do poço de quem deixa: de graça, pago ou o da própria casa.</summary>
     private static bool MayDraw(WorldState world, Npc npc, LivingWorld.Simulation.Cities.Wells.Well well) =>

@@ -9,6 +9,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 
+const Sea := preload("res://Scenes/render/sea_renderer.gd")
 const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 
 const SHADER := """
@@ -34,7 +35,9 @@ uniform float stars = 0.0;
 uniform float cover = 0.35; // 0 céu limpo, 1 encoberto
 uniform vec2 drift = vec2(0.0);
 uniform float flash = 0.0;
+uniform float sea_level = -100000.0; // #1427: no mundo com mar, o que está além da borda é ele, neste nível
 varying vec2 ndc;
+SEA_CHUNK
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -83,7 +86,14 @@ void fragment() {
 	vec3 origin = (INV_VIEW_MATRIX * vec4(flat_view ? vec3(slope, 0.0) : vec3(0.0), 1.0)).xyz;
 	vec3 dir = normalize(mat3(INV_VIEW_MATRIX) * (flat_view ? vec3(0.0, 0.0, -1.0) : vec3(slope, -1.0)));
 	vec3 col;
-	if (dir.y < -0.0004) {
+	bool at_sea = sea_level > -99999.0;
+	if (at_sea && dir.y < -0.0004) {
+		float run = (origin.y - sea_level) / -dir.y;
+		vec2 p = origin.xz + dir.xz * run;
+		vec2 beyond = max(max(map_rect.xy - p, p - map_rect.xy - map_rect.zw), vec2(0.0));
+		float haze = 1.0 - exp(-max(length(beyond) - skirt, 0.0) / (haze_reach * 9.0)); // o horizonte do mar é limpo: a linha se vê
+		col = mix(sea_shade(p, dir, 9.0, TIME, run), horizon.rgb, haze * 0.85);
+	} else if (dir.y < -0.0004) {
 		vec2 p = origin.xz - dir.xz * (origin.y / dir.y);
 		vec2 beyond = max(max(map_rect.xy - p, p - map_rect.xy - map_rect.zw), vec2(0.0));
 		float haze = 1.0 - exp(-max(length(beyond) - skirt, 0.0) / haze_reach);
@@ -112,9 +122,11 @@ void fragment() {
 		col = mix(col, shade, body * smoothstep(0.015, 0.16, up) * 0.92);
 		float ridge = 0.022 + 0.05 * vnoise(around * 3.1 + 9.0) + 0.016 * vnoise(around * 13.0);
 		float near_ridge = 0.008 + 0.028 * vnoise(around * 5.3 + 40.0) + 0.007 * vnoise(around * 31.0);
+		if (!at_sea) { // serras ao longe: no mar aberto não há
 		vec3 rock = average * ground_light * vec3(0.75, 0.85, 0.95);
 		col = mix(col, mix(horizon.rgb, rock, 0.22), smoothstep(ridge + 0.0015, ridge - 0.0015, up));
 		col = mix(col, mix(horizon.rgb, rock, 0.42), smoothstep(near_ridge + 0.0015, near_ridge - 0.0015, up) * smoothstep(-0.004, 0.006, up));
+		}
 		col += vec3(0.55, 0.6, 0.75) * flash * (0.4 + 0.6 * body); // o raio acende a nuvem; o chão clareia pela luz (`ground_light`)
 	}
 	ALBEDO = col + (hash(FRAGCOORD.xy) - 0.5) / 255.0; // quebra as faixas do degradê
@@ -132,7 +144,7 @@ func _init() -> void:
 	name = "SkyBackdrop"
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("SEA_CHUNK", Sea.CHUNK)
 	material = ShaderMaterial.new()
 	material.shader = _shader
 	material.set_shader_parameter("cloud_noise", noise_texture())
@@ -166,6 +178,7 @@ static func land_of(colors: PackedColorArray, nx: int, ny: int) -> Dictionary:
 
 func set_land(land: Dictionary, rect: Rect2) -> void:
 	map_rect = rect
+	material.set_shader_parameter("sea_level", Grid.sea_level if not Grid.sea.is_empty() else -100000.0)
 	var middle: Color = land.middle
 	material.set_shader_parameter("average", Vector3(middle.r, middle.g, middle.b))
 	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(land.image))
@@ -187,6 +200,8 @@ func apply(look: Dictionary) -> void:
 		if _look.get(name_of) != value:
 			_look[name_of] = value
 			material.set_shader_parameter(name_of, value)
+			if name_of in Sea.LOOK:
+				Sea.shared().set_shader_parameter(name_of, value)
 
 
 func set_drift(offset: Vector2) -> void:

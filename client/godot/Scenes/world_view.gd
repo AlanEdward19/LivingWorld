@@ -149,6 +149,7 @@ func build_next() -> bool:
 			fauna = FaunaRenderer.new()
 			fauna.name = "FaunaRenderer"
 			fauna.ground_at = ground_at
+			fauna.blocked = func(cell: Vector2i) -> bool: return _house_cells().has(cell) # #1427
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
@@ -391,6 +392,12 @@ func _on_terrain() -> void:
 var _houses = null ## #611: célula -> prédio (para a margem e a névoa); null = mudaram, refaz na próxima
 
 
+## #1427: a natureza que o motor descreve (`nature` de `GET /world/info`).
+func use_nature(nature: Dictionary) -> void:
+	fauna.use_nature(nature.get("animals", []))
+	ground_life.flora.use(nature.get("plants", []))
+
+
 func _house_cells() -> Dictionary:
 	if _houses == null:
 		_houses = {}
@@ -445,7 +452,7 @@ func _rebuild_crops() -> void:
 
 
 func _rebuild_fauna() -> void:
-	fauna.bounds_filter = _reach_bounds()
+	fauna.bounds_filter = Rect2i() # #1427: o motor já manda só os bichos em volta da cidade, mais longe que a borda dela
 	fauna.rebuild()
 
 

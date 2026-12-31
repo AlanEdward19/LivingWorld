@@ -19,6 +19,9 @@ namespace LivingWorld.Api.Visual.Scope;
 
 public static class LivingScopeProjector
 {
+    /// <summary>#1427: até quantas células além da borda da cidade o retrato dela mostra os bichos (96 m), o alcance da vista.</summary>
+    public const int NatureReach = 64;
+
     public static LivingScopeState Build(
         WorldState world,
         VisualScope scope,
@@ -135,6 +138,10 @@ public static class LivingScopeProjector
         // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
         bool InScope(CellCoord cell) => (focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell)))
             || BodyReach.Near(bodies, cell);
+        // #1427: o bicho vive fora da rua: a cidade vê também os da mata e da água em volta
+        bool InNature(CellCoord cell) => InScope(cell) || (focusedBounds is { } mine
+            && cell.X >= mine.Origin.X - NatureReach && cell.X < mine.Origin.X + mine.Width + NatureReach
+            && cell.Y >= mine.Origin.Y - NatureReach && cell.Y < mine.Origin.Y + mine.Height + NatureReach);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
@@ -143,7 +150,7 @@ public static class LivingScopeProjector
             BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
-            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
+            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InNature) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
             Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),

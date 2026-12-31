@@ -66,6 +66,22 @@ public sealed class MapGeology
     public double WaterTableM(CellCoord c) => _waterTable[IndexOf(c)];
     public bool IsWater(CellCoord c) => _water[IndexOf(c)];
 
+    /// <summary>#1427: o mapa tem mar; o nível dele em metros sobre o terraço da vila (a altura de uma célula de mar é a do fundo).</summary>
+    public bool HasSea => _fields.Sea is not null;
+    public double SeaLevelM => _fields.SeaLevelM;
+
+    /// <summary>A célula é mar: água que não se bebe. Fora do mapa, falso.</summary>
+    public bool IsSea(CellCoord c) => _fields.Sea is { } sea && IndexOf(c) is >= 0 and var i && sea[i];
+
+    /// <summary>Até onde se entra a pé na água do mar: dali em diante não se passa (nadar ainda não existe).</summary>
+    public const double WadeM = 1.0;
+
+    /// <summary>Mar mais fundo do que se anda.</summary>
+    public bool IsDeepSea(CellCoord c) => IsSea(c) && _fields.SeaLevelM - _height[IndexOf(c)] > WadeM;
+
+    /// <summary>Metros até o mar (0 dentro dele; infinito sem mar).</summary>
+    public double SeaDistanceM(CellCoord c) => _fields.SeaDistanceM is { } d ? d[IndexOf(c)] : double.PositiveInfinity;
+
     /// <summary>O terraço plano da vila (altura constante).</summary>
     public bool IsTerrace(CellCoord c) => _terrace[IndexOf(c)];
 
@@ -248,7 +264,8 @@ public sealed class MapGeology
         double temperature = MeanTemperatureC(c);
         var covers = Spec.Rules.Covers;
         for (int k = 0; k < covers.Count; k++)
-            if (covers[k].Accepts(_slope[i], _height[i], _moisture[i], temperature, _terrace[i] ? DryTerraceM : _waterTable[i])) return k;
+            if (covers[k].Accepts(_slope[i], _height[i], _moisture[i], temperature, _terrace[i] ? DryTerraceM : _waterTable[i],
+                _fields.SeaDistanceM?[i] ?? double.PositiveInfinity)) return k;
         return covers.Count - 1;
     }
 

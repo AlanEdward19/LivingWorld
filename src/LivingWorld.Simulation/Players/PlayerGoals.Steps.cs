@@ -98,7 +98,7 @@ public static partial class PlayerGoals
             {
                 var cell = new CellCoord(c.Pose.X + dx, c.Pose.Y + dy);
                 int d = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                if (d >= bestDistance || !c.World.Map.TryGetCell(cell, out var water) || !water.HasWater) continue;
+                if (d >= bestDistance || !c.World.Map.TryGetCell(cell, out var water) || !c.World.Map.IsFresh(water)) continue;
                 (best, bestDistance) = (cell, d);
             }
         if (best is { } found) return Go(c, "Fonte de água", found);

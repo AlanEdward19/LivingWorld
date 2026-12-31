@@ -30,7 +30,9 @@ const LOCAL_KINDS := {"npc": PERSON, "pessoa": PERSON, "building": BUILDING, "pr
 const STAGE_NAMES := {"unsown": "sem semear", "planted": "plantado", "growing": "crescendo", "mature": "maduro",
 	"harvested": "colhido", "fallow": "pousio"}
 const SPECIES_NAMES := {"rabbit": "Coelho", "wolf": "Lobo", "deer": "Cervo", "fox": "Raposa", "sheep": "Ovelha", "cow": "Vaca",
-	"pig": "Porco", "chicken": "Galinha", "boar": "Javali", "bear": "Urso", "horse": "Cavalo", "dog": "Cão", "goat": "Cabra"}
+	"pig": "Porco", "chicken": "Galinha", "boar": "Javali", "bear": "Urso", "horse": "Cavalo", "dog": "Cão", "goat": "Cabra",
+	"cat": "Gato", "squirrel": "Esquilo", "turtle": "Tartaruga", "beaver": "Castor", "seagull": "Gaivota", "songbird": "Passarinho", "crow": "Corvo",
+	"hawk": "Gavião", "duck": "Pato", "heron": "Garça", "parrot": "Arara", "fish": "Peixe", "dolphin": "Golfinho"}
 
 const PROCESS_NAMES := {
 	"rest": "Descanso", "food": "Refeição", "cook-food": "Cozinhar", "collect-water": "Buscar água",
