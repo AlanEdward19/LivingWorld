@@ -275,6 +275,7 @@ jobs:
           - { suite: report, timeout: 60 }
     env:
       LW_SUITE_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
+      LW_TEST_HANG: 50min # cenário da noite passa de 10 min sem dar notícia (o maior leva 42); ainda cai com o nome antes do prazo do trabalho
       ASKED: ${{ github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, format(',{0},', matrix.suite)) }}
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
