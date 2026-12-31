@@ -192,7 +192,7 @@ def client_texts(root="."):
         if GD_SKIP.search(path):
             continue
         for line, text, before, after in gd_strings(open(path, encoding="utf-8").read()):
-            if GD_CODE_BEFORE.search(before) or re.search(r"\.name\s*=\s*$", before):
+            if GD_CODE_BEFORE.search(before) or re.search(r"(?<!tab)\.name\s*=\s*$", before):
                 continue
             yield path, line, template(text), before, after
 
@@ -239,6 +239,8 @@ def visible_server(path, text, before):
         return False
     if "/LivingWorld.Api/" not in path and re.match(r"^(%s|[A-Z])[\w%]*[.\[][^ ]*: |^[A-Z]\w+: [a-z]", text):
         return False
+    if "/Visual/Catalogs/" in path and re.search(r"=>\s*$|\?\s*$", before) and re.match(r"[A-ZÀ-Ý]", text):
+        return True
     return not (CS_ID.search(text) and not ACCENT.search(text))
 
 
