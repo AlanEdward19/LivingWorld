@@ -284,6 +284,7 @@ static func climate(raw: Variant) -> Dictionary:
 static func weather(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
+	var cloud := {"cloud": _f(raw, "cloudPm", 0.0) / 1000.0} if raw.has("cloudPm") else {} # #1250: ausente = servidor antigo
 	return {"precipitation": _s(raw, "precipitation", "none"), "intensity": _s(raw, "intensity", "none"),
 		"mm": _f(raw, "precipitationMm", 0.0), "storm": _b(raw, "storm", false), "hail": _b(raw, "hail", false),
 		"frost": _b(raw, "frost", false), "drought": _b(raw, "drought", false), "heat_wave": _b(raw, "heatWave", false),
@@ -295,7 +296,7 @@ static func weather(raw: Variant) -> Dictionary:
 		# AD-189: de onde o vento vem (graus do norte = −y do mapa; -1 = o motor não disse), a folhagem e a curva do dia por hora
 		"wind_from": _f(raw, "windFromDeg", -1.0) if raw.get("windFromDeg") != null else -1.0,
 		"foliage": foliage(raw.get("foliage")), "hourly": _floats(raw.get("hourlyC")),
-		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}
+		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}.merged(cloud)
 
 
 ## AD-189: folhagem da região {fraction 0..1, phase bare|budding|full|falling, turning 0..1}; {} = o motor não mandou.

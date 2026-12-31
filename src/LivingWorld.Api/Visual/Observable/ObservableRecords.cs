@@ -218,7 +218,7 @@ public sealed record WeatherVisual(
     bool HeatWave, bool ColdWave, double WindMs, double TemperatureNowC, double FeelsLikeC, double MinC, double MaxC,
     double DaylightHours, double SunriseHour, double SunsetHour, string Ground, int SnowCm, int GroundWetPm, int OutdoorLostDays,
     int? WindFromDeg = null, FoliageVisual? Foliage = null,
-    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null)
+    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null, int CloudPm = 0) // #1250: quanto do céu está coberto (0 a 1000)
 {
     /// <summary>AD-189: o mesmo tempo, sem a hora (a temperatura e a sensação de agora saem de <see cref="HourlyC"/>): o delta só
     /// reenvia o clima quando isto muda.</summary>

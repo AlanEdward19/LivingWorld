@@ -110,11 +110,11 @@ var _busy := false
 ## diz que valem (quem joga sozinho, mundo andando). O que acorda (golpe, fogo, fome, sede, chamado) vem do motor.
 const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado", "Manual": "Tempo fixado pelo admin"}
 ## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
-const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
+const WAKE_TEXT := {"doenca": "Você acordou doente e mais fraco.", "golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
 	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
 	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal.",
 	"aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.", "perigo": "Seu personagem está em perigo e acordou."}
-const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
+const TASK_WAKE_TEXT := {"doenca": "Você está doente e mais fraco: o tempo voltou ao normal.", "golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
 	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
 	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal.", "aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.",
 	"perigo": "Seu personagem está em perigo: o tempo parou."}
