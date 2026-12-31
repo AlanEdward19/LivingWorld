@@ -1,0 +1,294 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Culture;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Unit.Extraordinary.Catalog;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
+
+namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
+
+/// <summary>#1444: descobriu, controla, domina, mestre: o nível sai dos pontos e do que se viveu, muda o gasto e a recarga, e vale para qualquer pessoa.</summary>
+public class PowerMasteryTests
+{
+    private static readonly string Spark = Power("faisca", "\"combat.beam:luz:40:5\"", costs: "\"energy.spend:20\"",
+        extra: "\"Name\": \"Faísca\", \"Energy\": { \"Max\": 1000, \"Start\": 1 }, \"Cast\": { \"CooldownMs\": 1000 }");
+
+    private static string Block(double slip = 0) => "\"Mastery\": " + System.Text.RegularExpressions.Regex.Replace(PowerMasteryLoader.Node().ToJsonString(), "\"SlipPercent\":30", $"\"SlipPercent\":{slip}");
+
+    private static PowerArena Village(double slip = 0, bool player = true, int apart = 2) => Of(3, Spark, "faisca", block: Block(slip), player: player, apart: apart);
+
+    private static void Set(PowerArena a, int points, PowerPath? path, Npc? who = null)
+    {
+        var state = a.World.CarrierOf((who ?? a.Hero).Id)!;
+        a.World.UpsertExtraordinaryCarrier(state with { Runtime = (state.Runtime ?? new()) with { MasteryMilli = points * 1000, Path = path, Timers = null } });
+    }
+
+    private static PowerUseResult Use(PowerArena a) => PowerCommands.Use(a.World, a.Ctx, a.Hero, "faisca", a.Other.Id, null).Value!;
+
+    private static string Level(PowerArena a) => a.World.Extraordinary.Mastery!.Levels[PowerMastery.LevelOf(a.World, a.State)].Id;
+
+    [Theory]
+    [InlineData(0, 0, 0, "descobriu")]
+    [InlineData(50, 0, 0, "descobriu")] // pontos sem ter vivido nada não bastam
+    [InlineData(5, 10, 3, "descobriu")] // nem viver sem os pontos
+    [InlineData(10, 10, 0, "controla")]
+    [InlineData(40, 10, 3, "domina")]
+    [InlineData(90, 10, 3, "domina")] // o mestre pede três marcos
+    public void The_level_needs_both_the_points_and_what_was_lived(int points, int trained, int real, string level)
+    {
+        var a = Village();
+        Set(a, points, new PowerPath { New = true, Train = trained, Real = real });
+        Assert.Equal(level, Level(a));
+    }
+
+    [Theory]
+    [InlineData("controla", 20, 1000)]
+    [InlineData("domina", 17, 850)]
+    [InlineData("mestre", 14, 700)]
+    public void A_higher_level_spends_less_and_comes_back_sooner(string level, int spent, int cooldown)
+    {
+        var a = Village();
+        Assert.True(PowerMastery.Begin(a.World, a.Hero.Id, level).IsSuccess);
+        double before = a.Energy;
+        var used = Use(a);
+        Assert.Equal((true, spent, cooldown), (used.Applied, (int)Math.Round(before - a.Energy), (int)used.ReadyInMs));
+    }
+
+    [Fact]
+    public void The_price_on_the_screen_is_the_price_that_is_charged()
+    {
+        var a = Village();
+        PowerMastery.Begin(a.World, a.Hero.Id, "mestre");
+        Assert.Equal(["energy.spend:14"], PowersView.Of(a.World, a.Ctx, a.Hero)!.Powers.Single().Costs);
+    }
+
+    [Fact]
+    public void A_power_that_slips_charges_the_body_does_nothing_and_scares()
+    {
+        var a = Village(slip: 100);
+        Set(a, 0, new PowerPath { New = true });
+        double before = a.Energy;
+        var used = Use(a);
+        Assert.Equal((false, 100, 1), (used.Applied, a.Other.Health, a.State.Runtime!.Path!.Scares));
+        Assert.True(a.Energy < before - 15);
+        Assert.Contains(a.Hero.Psyche!.Memories, m => m.Kind == LifeEventKind.PowerSlipped);
+        Assert.True(a.State.Runtime.MasteryMilli > 0); // o susto também ensina
+    }
+
+    [Fact]
+    public void Whoever_controls_the_power_never_loses_it()
+    {
+        var a = Village(slip: 100);
+        Set(a, 10, new PowerPath { New = true, Train = 10 });
+        Assert.True(Use(a).Applied);
+    }
+
+    [Fact]
+    public void Training_calmly_and_using_it_in_a_fight_are_different_marks_and_the_fight_teaches_more()
+    {
+        var a = Village();
+        Set(a, 0, new PowerPath());
+        Use(a);
+        int calm = a.State.Runtime!.MasteryMilli;
+        Set(a, 0, a.State.Runtime.Path);
+        a.Hero.SetCombat(new CombatState { AnswersTo = a.Other.Id.Value, AnswersUntilMs = a.World.CurrentDate.TotalMilliseconds + 60_000 });
+        Assert.Null(Use(a).Reason);
+        Assert.Equal((1, 1, calm * 2), (a.State.Runtime!.Path!.Train, a.State.Runtime.Path.Real, a.State.Runtime.MasteryMilli));
+    }
+
+    [Fact]
+    public void Rising_a_level_becomes_a_fact_only_once()
+    {
+        var a = Village();
+        Set(a, 30, new PowerPath { New = true, Train = 9 });
+        Use(a);
+        Set(a, 30, a.State.Runtime!.Path);
+        Use(a);
+        Assert.Equal($"{a.Hero.Id.Value}|controla", Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.PowerMastered).Payload);
+    }
+
+    [Fact]
+    public void Who_begins_as_a_master_has_the_level_and_none_of_the_marks()
+    {
+        var a = Village();
+        PowerMastery.Begin(a.World, a.Hero.Id, "mestre");
+        var view = PowersView.Of(a.World, a.Ctx, a.Hero)!.Domain!;
+        Assert.Equal(("mestre", true, 0), (view.Level, view.Knew, view.Marks.Count(m => m.Done)));
+        Assert.DoesNotContain(a.Sink.Events, e => e.Kind == WorldEventKind.PowerMastered);
+    }
+
+    [Fact]
+    public void Beginning_refuses_a_level_that_does_not_exist()
+    {
+        var a = Village();
+        Assert.False(PowerMastery.Begin(a.World, a.Hero.Id, "deus").IsSuccess);
+    }
+
+    /// <summary>O dado do jogo é a única fonte: os quatro níveis, na ordem, e o mestre alcançável sem professor.</summary>
+    [Fact]
+    public void The_catalog_names_the_four_levels() =>
+        Assert.Equal(["Descobriu", "Controla", "Domina", "Mestre"], PowerMasteryLoader.Default.Levels.Select(l => l.Name));
+
+    [Theory]
+    [InlineData("\"From\":40", "\"From\":5", "From")]
+    [InlineData("\"Seasoned\":\"controla\"", "\"Seasoned\":\"x\"", "Seasoned")]
+    [InlineData("\"Id\":\"scare\"", "\"Id\":\"train\"", "Marks[3].Id")]
+    [InlineData("\"PerUse\"", "\"PorUso\"", "PorUso")]
+    public void A_wrong_block_is_refused_and_the_error_names_the_field(string from, string to, string field) =>
+        Assert.Contains(field, LoadError(Spark, Block().Replace(from, to, StringComparison.Ordinal)));
+
+    [Fact]
+    public void A_world_without_the_block_neither_slips_nor_counts_marks()
+    {
+        var a = Of(3, Spark, "faisca");
+        Assert.True(Use(a).Applied);
+        Assert.Null(a.State.Runtime?.Path);
+        Assert.DoesNotContain("\"Mastery\"", WorldSnapshot.Serialize(a.World), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_path_survives_the_saved_world_and_the_loss_of_the_power()
+    {
+        var a = Village();
+        Set(a, 12, new PowerPath { New = true, Train = 10, Scares = 1, Told = 1 });
+        var path = a.State.Runtime!.Path;
+        var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        Assert.Equal(path, opened.CarrierOf(a.Hero.Id)!.Runtime!.Path);
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "faisca");
+        ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "faisca");
+        Assert.Equal(path, a.State.Runtime!.Path);
+    }
+
+    // --- quem ganha no mundo ---
+
+    [Theory]
+    [InlineData("acidente", "descobriu")]
+    [InlineData("nascenca", "controla")]
+    public void Who_just_got_the_power_is_a_beginner_and_who_was_born_with_it_is_not(string origin, string level)
+    {
+        var v = new GiftVillage();
+        string power = v.World.Extraordinary.Enabled ? "" : GiftVillage.Catalog(v.World).First(e => e.Parcel is not null && e.Origins.Contains(origin)).Id;
+        var given = v.Give(power, origin);
+        Assert.True(given.IsSuccess, given.Error);
+        Assert.Equal(level, PowersView.Of(v.World, v.Context, v.Hero)!.Domain!.Level);
+    }
+
+    // --- aprender com quem sabe ---
+
+    [Fact]
+    public void A_way_to_train_says_the_name_of_the_power_and_never_its_id()
+    {
+        var a = Of(3, Spark.Replace("\"Name\": \"Faísca\", ", "", StringComparison.Ordinal).Replace("faisca", "disparo-de-brasa", StringComparison.Ordinal), "disparo-de-brasa", block: Block());
+
+        Assert.StartsWith("Usar Bola de energia:", PowersView.Of(a.World, a.Ctx, a.Hero)!.Domain!.Training[0], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 30, true)]
+    [InlineData(50, 30, false)]
+    public void Losing_control_is_only_offered_as_a_mark_while_it_can_still_happen(int points, double slip, bool shown)
+    {
+        var a = Village(slip);
+        Set(a, points, new PowerPath { New = true, Train = 10, Lessons = 1 });
+
+        Assert.Equal(shown, PowerMasteryView.For(a.World, a.Hero)!.Marks.Any(m => m.Id == PowerMarks.Scare));
+    }
+
+    [Fact]
+    public void The_screen_gets_every_level_in_order_and_where_the_person_is()
+    {
+        var a = Village();
+        Set(a, 50, new PowerPath { New = true, Train = 10, Lessons = 1 });
+        var view = PowerMasteryView.For(a.World, a.Hero)!;
+
+        Assert.Equal(("Descobriu Controla Domina Mestre", view.Name), (string.Join(' ', view.Levels), view.Levels[view.At]));
+    }
+
+    [Fact]
+    public void A_child_the_engine_would_refuse_is_not_told_to_train()
+    {
+        var a = Village();
+        var child = a.World.Npcs.First(n => n.IsAlive && PlayerBody.Refusal(a.World, n, ActionType.UsePower) is not null);
+        ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, child.Id, "faisca");
+
+        Assert.Equal(["Ainda é cedo para treinar: o corpo precisa crescer primeiro."], PowerMasteryView.For(a.World, child)!.Training);
+    }
+
+    private static PowerArena Pair(bool player, int care = 80)
+    {
+        var a = Village(player: player);
+        ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "faisca");
+        PowerMastery.Begin(a.World, a.Other.Id, "mestre");
+        Set(a, 0, new PowerPath { New = true });
+        PsycheMechanic.Experience(a.World, a.Hero, LifeEventKind.SawPower, a.Other.Id.Value, a.Ctx.CurrentTick, 1, new LifeEventImpact(60));
+        Befriend(a, care);
+        return a;
+    }
+
+    private static void Befriend(PowerArena a, int care)
+    {
+        var bond = a.World.GetOrCreateRelationship(new LivingWorld.Domain.Population.Family.RelationshipKey(a.Other.Id, a.Hero.Id), a.Ctx.CurrentTick);
+        for (int i = 0; i < 40 && PossessionWill.CareFor(a.World, a.Other, a.Hero) < care && care > 0; i++) bond.ApplyEvent(LivingWorld.Domain.Population.Family.RelationshipEventType.Help, a.World.FamilyRules);
+        Assert.Equal(care > 0, PossessionWill.CareFor(a.World, a.Other, a.Hero) >= a.World.Extraordinary.Mastery!.Lesson.MinCare);
+    }
+
+    [Fact]
+    public void A_friend_who_knows_more_teaches_when_asked()
+    {
+        var a = Pair(player: true, care: 40);
+        Assert.Contains(LifeRequests.WithPerson(a.World, a.Hero, a.Other), u => u.Id == PowerLessons.Learn);
+        Assert.StartsWith("done", LifeRequests.Do(a.World, a.Ctx, a.Hero, a.Other.Id.Value, PowerLessons.Learn).Value, StringComparison.Ordinal);
+        Assert.Equal((3_000, 1), (a.State.Runtime!.MasteryMilli, a.State.Runtime.Path!.Lessons));
+        Assert.DoesNotContain(LifeRequests.WithPerson(a.World, a.Hero, a.Other), u => u.Id == PowerLessons.Learn); // descansa até amanhã
+    }
+
+    [Fact]
+    public void A_stranger_who_knows_more_refuses()
+    {
+        var a = Pair(player: true, care: 0);
+        Assert.StartsWith("refused", LifeRequests.Do(a.World, a.Ctx, a.Hero, a.Other.Id.Value, PowerLessons.Learn).Value, StringComparison.Ordinal);
+        Assert.Equal(0, a.State.Runtime!.MasteryMilli);
+    }
+
+    [Fact]
+    public void Nobody_is_told_of_a_teacher_they_never_saw()
+    {
+        var a = Pair(player: true, care: 40);
+        a.Hero.SetPsyche(a.Hero.Psyche! with { Memories = [] });
+        Assert.DoesNotContain(LifeRequests.WithPerson(a.World, a.Hero, a.Other), u => u.Id == PowerLessons.Learn);
+        Assert.DoesNotContain(PowersView.Of(a.World, a.Ctx, a.Hero)!.Domain!.Training, t => t.Contains("sabe mais do que você", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)] // quem o jogador conduz não faz nada sozinho
+    public void Residents_teach_each_other_by_themselves_but_never_the_player(bool player, int lessons)
+    {
+        var a = Pair(player, care: 40);
+        a.Hero.SetCurrentAction(ActionType.Idle, a.Ctx.CurrentTick);
+        a.Other.SetCurrentAction(ActionType.Idle, a.Ctx.CurrentTick);
+        a.Other.MoveTo(a.Hero.CurrentLocation, a.Ctx.CurrentTick);
+        PowerLessons.Hourly(a.World, a.Ctx, a.Hero);
+        Assert.Equal(lessons, a.State.Runtime!.Path!.Lessons);
+    }
+
+    [Fact]
+    public void The_same_seed_slips_the_same_way()
+    {
+        static string Run()
+        {
+            var a = Village(slip: 50);
+            Set(a, 0, new PowerPath { New = true });
+            for (int i = 0; i < 8; i++) { Use(a); a.Fast(1_500); }
+            return a.Hash();
+        }
+        Assert.Equal(Run(), Run());
+    }
+}

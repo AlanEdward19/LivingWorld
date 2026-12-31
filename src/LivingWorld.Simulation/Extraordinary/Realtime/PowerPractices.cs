@@ -16,7 +16,7 @@ internal static class PowerPractices
         bool gifted = carrier.Gifts is not null || carrier.PowerIds.Any(PowerCatalogData.Embedded.ComesAlong);
         long? spent = gifted && runtime.EnergyMilli is { } energy
             && (PowerEnergy.DescriptorOf(world, carrier) is null || energy < PowerEnergy.MaxMilli(world, carrier)) ? runtime.EnergyMilli : null;
-        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null));
+        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null, runtime.Path));
     }
 
     /// <summary>Junta <paramref name="learned"/> ao que a pessoa já guardava.</summary>
@@ -35,7 +35,7 @@ internal static class PowerPractices
         Forget(world, carrier.CarrierId);
         var runtime = carrier.Runtime ?? new PowerRuntime();
         var all = Merge(kept, new PowerPractice(kept.NpcId, runtime.MasteryMilli, runtime.LearnedForms))!;
-        runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms };
+        runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms, Path = runtime.Path ?? kept.Path };
         if (runtime.BreathMilli is null && kept.BreathMilli is { } breath) runtime = runtime with { BreathMilli = breath, BreathAtMs = world.CurrentDate.TotalMilliseconds };
         return carrier with { Runtime = runtime.EnergyMilli is null && kept.EnergyMilli is { } left ? runtime with { EnergyMilli = left, EnergyAtMs = world.CurrentDate.TotalMilliseconds } : runtime };
     }
@@ -51,6 +51,9 @@ internal static class PowerPractices
 
     internal static PowerPractice? Find(WorldState world, NpcId id) => world.PowerOrigins?.Practice?.FirstOrDefault(p => p.NpcId == id.Value);
 
+    /// <summary>#1444: ganhou o poder e nada viveu com ele: não há o que guardar.</summary>
+    private static readonly PowerPath Untried = new() { New = true };
+
     /// <summary>O maior domínio e todas as formas; nulo se não há nada a guardar.</summary>
     private static PowerPractice? Merge(PowerPractice? a, PowerPractice b)
     {
@@ -58,6 +61,7 @@ internal static class PowerPractices
         int mastery = Math.Max(a?.MasteryMilli ?? 0, b.MasteryMilli);
         long? energy = b.EnergyMilli ?? a?.EnergyMilli;
         long? breath = b.BreathMilli ?? a?.BreathMilli;
-        return mastery == 0 && forms.Count == 0 && energy is null && breath is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath);
+        var path = (b.Path ?? a?.Path) is { } lived && lived != Untried ? lived : null;
+        return mastery == 0 && forms.Count == 0 && energy is null && breath is null && path is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath, path);
     }
 }

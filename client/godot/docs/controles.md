@@ -14,7 +14,7 @@ em Opções > Controles; a tela, a ajuda F1 e as dicas leem a tecla de verdade (
 | | pular; ocupado: parar a ação; dois toques: voar, quem voa | Espaço | A |
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
 | | ir até, interagir de longe | clique | Y |
-| | janela da pessoa (Mochila, Metas, Carreira, Vida, Ficha) | Tab | Select |
+| | janela da pessoa (Mochila, Minha história, Carreira, Vida, Ficha) | Tab | Select |
 | | câmera 1ª/3ª · trocar o ombro | C · segurar C | R3 · segurar R3 |
 | | zoom · soltar o cursor | roda · apertar a roda | – |
 | | tempo, se sozinho | 0–9 | direcional ←→ |

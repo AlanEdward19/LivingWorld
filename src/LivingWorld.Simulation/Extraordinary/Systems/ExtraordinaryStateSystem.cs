@@ -161,7 +161,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, tick);
     }
 
-    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId, bool seen = true, bool gift = false)
+    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId, bool seen = true, bool gift = false, bool settled = false)
     {
         var existing = world.CarrierOf(npc.Id);
         if (existing?.PowerIds.Contains(powerId, StringComparer.Ordinal) == true) return;
@@ -169,6 +169,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var powerIds = (existing?.PowerIds ?? []).Append(powerId)
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var resolved = Endowed(world, npc, powerIds);
+        if (!settled && existing is not { PowerIds.Count: > 0 }) resolved = PowerMastery.Discovered(world, resolved); // #1444: o primeiro poder ainda não obedece
         if (gift) resolved = resolved with { Gifts = [.. resolved.Gifts ?? [], powerId] };
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);

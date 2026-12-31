@@ -24,7 +24,7 @@ static func power(id: String, name: String, kind: String = "pack") -> Dictionary
 
 static func catalog(has: Array = [], may: bool = true, extra: Array = []) -> Dictionary:
 	return {"mayGive": may, "origins": [{"id": "nascenca", "name": "Nasceu com ele", "description": "Desde o berço."}, {"id": "acidente", "name": "Um acidente", "description": "Foi de repente."}],
-		"powers": [power("a", "Asa"), power("b", "Brasa")] + extra, "has": has, "skipped": [], "types": [{"id": "movimento", "name": "Movimento", "color": "#6cc7ff"},
+		"powers": [power("a", "Asa"), power("b", "Brasa")] + extra, "has": has, "skipped": [], "mastery": [], "types": [{"id": "movimento", "name": "Movimento", "color": "#6cc7ff"},
 			{"id": "ataque", "name": "Ataque", "color": "#ff8a4c"}, {"id": "outros", "name": "Outros", "color": "#c8c8c8"}]}
 
 

@@ -8,7 +8,8 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// <summary>ADR-0073: o lado em tempo real dos poderes. O que tem hora marcada (fim da forma, aprendizado, pouso, impacto) é evento em ms; de hora em hora, só
 /// para portador vivo, acerta a energia, confere a perda da forma e o aprendizado. Só é registrado com poderes ligados.</summary>
 [LivingCapability("EXTRAORDINARY", Events = [WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, WorldEventKind.StructureDamaged,
-    WorldEventKind.RelicFell, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened],
+    WorldEventKind.RelicFell, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened,
+    WorldEventKind.PowerMastered, WorldEventKind.PowerTaught],
     Consumers = ["extraordinary.attributes", "movement.pose", "player.powers", "crime.violence", "works.repair"])]
 public sealed class PowerRealtimeSystem : ISimulationSystem
 {
@@ -37,6 +38,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
             PowerConduct.Rest(world, ctx, npc);
+            if (state.Runtime?.Path is not null) PowerLessons.Hourly(world, ctx, npc); // #1444
         }
     }
 

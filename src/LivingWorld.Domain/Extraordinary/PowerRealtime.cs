@@ -113,6 +113,9 @@ public sealed record PowerRuntime
     /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
 
+    /// <summary>#1444: o que a pessoa viveu com o poder; nulo = já vivia com ele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerPath? Path { get; init; }
+
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
 
