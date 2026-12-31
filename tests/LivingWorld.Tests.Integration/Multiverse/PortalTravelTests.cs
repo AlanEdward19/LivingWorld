@@ -4,7 +4,6 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;

@@ -201,10 +201,11 @@ func test_only_the_incursion_of_the_open_universe_breaks_this_sky() -> void:
 	var list := RiftStep.body(0.7, 0.4)
 	list[0].universes = ["a", "b"]
 	var here := func(open: String) -> void:
-		fake.on("GET /multiverse/universes", {"status": 200, "body": ["a", "b", "c"].map(func(id): return {"id": id, "isCurrent": id == open, "kind": "foreign"})})
+		fake.on("GET /multiverse/universes", {"status": 200, "body": ["a", "b", "c"].map(func(id): return {"id": id, "isCurrent": id == open, "kind": "foreign", "name": id, "nowMs": 0})})
 	fake.on("GET /multiverse/incursions", {"status": 200, "body": list})
 	here.call("c")
 	var app = await S.T.make_app(tree, fake)
+	app.crossed.connect(func(arrival): arrival.passage.queue_free())
 	var node = app.incursion_sky
 	check(await wait_until(func(): return node._universe == "c"), "o céu sabe onde está")
 	check(node.seen.is_empty() and not node.is_processing(), "A e B colidem: o céu de C fica inteiro")

@@ -243,6 +243,8 @@
     "TravelerDeparted": {"topic": "poderes", "one": "{0} partiu para outro universo", "many": "{n} pessoas partiram para outro universo", "deed": [0]},
     "TravelerArrived": {"topic": "poderes", "one": "{0} chegou de outro universo", "many": "{n} pessoas chegaram de outro universo", "deed": [0]},
     "CrossingWentWrong": {"topic": "poderes", "one": "A viagem de {0} entre universos deu errado", "many": "{n} viagens entre universos deram errado"},
+    "PortalOpened": {"topic": "poderes", "one": "{0} abriu um portal[ {onde}]", "many": "{n} portais se abriram", "deed": [0]},
+    "PortalClosed": {"topic": "poderes", "one": "Um portal se fechou[ {onde}]", "many": "{n} portais se fecharam"},
     "PassageStage": {"topic": "poderes", "one": "{0} está atravessando para outro universo", "many": "{n} passagens entre universos avançaram", "deed": [0]},
     "PassageBroken": {"topic": "poderes", "one": "A passagem de {0} para outro universo foi interrompida", "many": "{n} passagens entre universos foram interrompidas"},
     "PassageWitnessed": {"topic": "poderes", "one": "{0} viu {1} abrir uma passagem para outro universo", "many": "{n} pessoas viram uma passagem para outro universo", "deed": [1]},
