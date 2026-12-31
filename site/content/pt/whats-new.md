@@ -17,7 +17,7 @@ O catálogo junta os poderes do mundo aberto, os de todo pacote instalado e os q
 ## Anos em segundos
 
 - **Velocidades novas.** Para quem observa, o botão de velocidade agora vai até um dia, uma semana, um mês ou um ano por segundo, e depois até o máximo do seu computador. A velocidade real aparece ao lado, porque cidade grande demora mais.
-- **Avançar até…** Em **Menu**, depois **Avançar o tempo**, peça 1, 10, 50 ou 100 anos, uma data ou um acontecimento: uma epidemia, uma invenção, uma cidade nova, ou um filho ou o casamento de quem você joga ou selecionou. Jogando, clique no botão de velocidade e escolha **Avançar anos, até…**. O jogo para antes se essa pessoa correr perigo, ou se morrer alguém próximo dela. Dá para desligar cada uma dessas paradas.
+- **Avançar até…** Em **Menu**, depois **Avançar o tempo**, peça 1, 10, 50 ou 100 anos, uma data ou um acontecimento: uma epidemia, uma invenção, uma cidade nova, ou um filho ou o casamento de quem você joga ou selecionou. Jogando, clique no botão de velocidade e escolha **Avançar anos, até…**. O jogo para antes se essa pessoa correr perigo, ou se ela ou alguém próximo dela morrer. Dá para desligar cada uma dessas paradas.
 - **Um resumo no fim.** Quem nasceu, quem morreu, o que foi construído e inventado, com links para as pessoas e os lugares.
 - **Um caminho de volta.** Nos mundos com linhas do tempo, dá para voltar ao momento antes do avanço. O que se passou fica guardado em outra linha.
 

@@ -17,7 +17,7 @@ The catalog gathers the powers of the open world, those of every installed pack 
 ## Years in seconds
 
 - **New speeds.** While you watch, the speed button now goes up to a day, a week, a month or a year per second, and then to the fastest your computer can manage. The real speed shows next to it, because big towns take longer.
-- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose **Avançar anos, até…**. The game stops early if that person is in danger, or if someone close to them dies. You can turn off either one.
+- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose **Avançar anos, até…**. The game stops early if that person is in danger, or if they or someone close to them dies. You can turn off either one.
 - **A summary at the end.** Who was born, who died, what was built and invented, with links to the people and places.
 - **A way back.** In worlds with timelines, you can return to the moment before you skipped. What happened stays in another line.
 
