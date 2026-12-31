@@ -71,7 +71,7 @@ func release() -> void:
 		_steering = 0
 		var id := _flight()
 		if id != "":
-			api.player_power_use(hud.player_id, id, -1, null, _height())
+			api.player_power_steer(hud.player_id, id)
 
 
 func _held() -> bool:
@@ -345,16 +345,12 @@ func steer(way: int) -> void:
 	var id := _flight()
 	if _steering != way or id == "":
 		return # a tecla já mudou (ou o voo acabou) enquanto o outro pedido voltava
-	var goal: float = _height() if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0)
-	await _ask(func(): return await api.player_power_use(hud.player_id, id, -1, null, goal), way == 0)
+	var goal: float = -1.0 if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0) # parar é na altura do motor: a daqui chega atrasada
+	await _ask(func(): return await api.player_power_steer(hud.player_id, id, goal), way == 0)
 
 
 static func _flies(now: Dictionary) -> bool:
 	return (now.get("air", {}) as Dictionary).get("kind", "") == "flight"
-
-
-func _height() -> float:
-	return snappedf(float((live.call().get("air", {}) as Dictionary).get("height", 0.0)), 0.1)
 
 
 ## O poder que sustenta o voo: o que o motor diz ou, sem isso, o do corpo que tem altura.

@@ -767,6 +767,14 @@ func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cel
 	return await _power_command("power", "use", player_id, body)
 
 
+## #1308: muda a altura de quem já voa por este poder; sem `height`, fica na de agora, que quem sabe é o motor. No chão, recusa: não decola.
+func player_power_steer(player_id: String, power_id: String, height: float = -1.0) -> Dictionary:
+	var body := {"powerId": power_id, "aloft": true}
+	if height >= 0.0:
+		body["z"] = height
+	return await _power_command("power", "use", player_id, body)
+
+
 func player_power_charge(player_id: String, on: bool) -> Dictionary:
 	return await _power_command("charge", "charge", player_id, {"on": on})
 

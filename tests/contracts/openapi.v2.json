@@ -1592,6 +1592,10 @@
       },
       "PlayerPowerUseRequest": {
         "properties": {
+          "aloft": {
+            "default": false,
+            "type": "boolean"
+          },
           "npcId": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",

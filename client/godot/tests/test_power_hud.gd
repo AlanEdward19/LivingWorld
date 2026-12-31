@@ -32,6 +32,9 @@ class FakeApi extends RefCounted:
 			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
 		return answer
+	func player_power_steer(_p: String, id: String, height: float = -1.0) -> Dictionary:
+		sent.append(["stay", id] if height < 0.0 else ["height", id, height])
+		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
 		return answer
@@ -361,11 +364,11 @@ func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
 	play.input(_key(KEY_SPACE, false))
 	play.input(_key(KEY_CTRL))
 	play.input(_key(KEY_CTRL, false))
-	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["height", "p-orbe", 12.3], ["height", "p-orbe", 0.0], ["height", "p-orbe", 12.3]], "sobe até o teto do poder, para, desce até o chão, para")
+	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["stay", "p-orbe"], ["height", "p-orbe", 0.0], ["stay", "p-orbe"]], "sobe até o teto do poder, para, desce até o chão, para; parar não leva a altura daqui, que chega atrasada")
 	play.input(_key(KEY_SPACE))
 	hud.popup = true
 	play._process(0.016)
-	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height")[-1], ["height", "p-orbe", 12.3], "abrir um painel para a subida")
+	eq(hud.api.sent[-1], ["stay", "p-orbe"], "abrir um painel para a subida")
 	hud.free()
 
 
