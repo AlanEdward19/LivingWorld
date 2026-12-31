@@ -20,6 +20,10 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
 
+    /// <summary>#1466: o mundo aberto tem de ser gravado a cada dia, em qualquer ritmo: há outro universo no registro, que aprende (quem morreu longe, quem
+    /// voltou) no dia de cada gravação. Sozinho, ele pode gravar mais espaçado.</summary>
+    public Func<bool>? SavesEachDay { get; set; }
+
     /// <summary>#690: apagar este mundo perderia alguém ou algo que ele segura (nulo: não). Vale para o menu como para a rota do multiverso.</summary>
     public Func<Guid, string?>? Held { get; set; }
 

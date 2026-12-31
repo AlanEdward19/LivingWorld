@@ -1,3 +1,4 @@
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Hosting;
 
@@ -30,6 +31,7 @@ public static class TreasuryEndpoints
                 .ToArray();
             return Results.Ok(new CityTreasury(id, city.Treasury.Amount, from, to, months));
         })
+        .WithStillWorld()
         .Produces<CityTreasury>(StatusCodes.Status200OK)
         .Produces<string>(StatusCodes.Status400BadRequest)
         .Produces<string>(StatusCodes.Status404NotFound);

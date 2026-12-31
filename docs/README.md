@@ -10,7 +10,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 |---|---|
 | Relógio do mundo, ticks, agendamento de eventos | [time-and-ticks.md](domain/time-and-ticks.md) |
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
-| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
+| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md); dias, meses e anos por segundo (#1466): [long-time.md](domain/long-time.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
 | Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164); o corpo de quem morreu (#1188) | [impact-and-speed.md](domain/impact-and-speed.md); o teto e os pontos fracos de quem corre (#1361): [speed-limits.md](domain/speed-limits.md); estrondo, alguém nos braços, além do limite e armadilhas: [speed-consequences.md](domain/speed-consequences.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md) |
