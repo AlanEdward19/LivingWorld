@@ -531,4 +531,19 @@ public sealed class SelfCareTests
         Assert.Null(Load("""{"Refeicao": 3}""", out error));
         Assert.Contains("Refeicao", error);
     }
+
+    [Fact]
+    public void What_comes_turned_off_is_not_written_and_reads_back_the_same()
+    {
+        string off = System.Text.Json.JsonSerializer.Serialize(SelfCareRules.Default), on = System.Text.Json.JsonSerializer.Serialize(Meals);
+        foreach (var field in new[] { "MealMinutes", "DrinkMinutes", "SupperLeadHours" })
+        {
+            Assert.DoesNotContain(field, off);
+            Assert.Contains(field, on);
+        }
+
+        var back = System.Text.Json.JsonSerializer.Deserialize<SelfCareRules>(on)!;
+        Assert.Equal((30, 10, 3), (back.MealMinutes, back.DrinkMinutes, back.SupperLeadHours));
+        Assert.Equal(0, System.Text.Json.JsonSerializer.Deserialize<SelfCareRules>(off)!.MealMinutes);
+    }
 }

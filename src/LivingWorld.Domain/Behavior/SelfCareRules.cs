@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Behavior;
 
 /// <summary>Como a pessoa cuida de si e de quem depende dela no dia a dia: a refeição que dura uma refeição (#1390, #1392), a ceia antes da hora de deitar
@@ -8,12 +10,15 @@ public sealed record SelfCareRules
 {
     /// <summary>Quanto dura comer, em minutos (no passo de hora, a hora cheia). 0 = as horas do catálogo de ações. Desligada por padrão: a refeição curta
     /// deixa os dias de cada um parecidos demais (<c>docs/domain/self-care.md</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int MealMinutes { get; init; }
 
     /// <summary>Quanto dura beber sem comer, em minutos: quem se senta sem apetite só bebe. 0 = o mesmo que comer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int DrinkMinutes { get; init; }
 
     /// <summary>Quem está à toa em casa e deitaria com fome ou sede ceia até tantas horas antes da cama. 0 = só na hora de deitar (o padrão, pelo mesmo motivo da refeição curta).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int SupperLeadHours { get; init; }
 
     /// <summary>A falta (100 − nível) de comida ou de água da criança ou do doente de cama que acorda um adulto da casa. 0 = ninguém acorda.</summary>
