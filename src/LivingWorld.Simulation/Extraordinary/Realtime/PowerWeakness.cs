@@ -154,6 +154,7 @@ internal static class PowerWeakness
 
     private static long HurtAt(PowerWeaknessRule rule, PowerWeakened at, long now)
     {
+        if (rule.HealthPerHour == 0) return at.HurtMicro;
         long end = at.NearPm > 0 ? now : Math.Min(now, at.UntilMs);
         double hours = Math.Max(0, end - at.AtMs) / (double)WorldMillis.PerHour;
         return at.HurtMicro + (long)Math.Round(rule.HealthPerHour * at.StrengthPm / Full * hours * MicroPerPoint);

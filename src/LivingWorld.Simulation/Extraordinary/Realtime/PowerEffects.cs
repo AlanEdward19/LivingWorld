@@ -17,6 +17,10 @@ public static class PowerEffects
         /// <summary>#1155: o que resta dos efeitos, pelo corte de cada poder: montado uma vez por combinação.</summary>
         public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>#1224: o último resultado de quem tem um poder só, que não varia: quase sempre o corte é o mesmo da leitura anterior.</summary>
+        public int LastCut { get; set; } = -1;
+        public string[]? LastLeft { get; set; }
+
         /// <summary>#1158: algum cobra do corpo.</summary>
         public bool Tolled { get; } = Powers.Any(power => power.Toll is not null);
 
@@ -141,6 +145,13 @@ public static class PowerEffects
     {
         double full = !sheet.Varies || sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
         if (carrier.Runtime?.Weakened is null && !sheet.Starred && full >= sheet.WeakBelow) return sheet.Effects;
+        if (sheet is { Varies: false, Powers.Length: 1 })
+        {
+            int cut = Both(world, carrier, sheet.Powers[0], 0);
+            if (cut == 0) return sheet.Effects;
+            if (cut == sheet.LastCut) return sheet.LastLeft!;
+        }
+
         int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
         Span<char> cuts = size <= 64 ? stackalloc char[size] : new char[size];
         for (int i = 0; i < sheet.Powers.Length; i++)
@@ -153,8 +164,9 @@ public static class PowerEffects
             cuts[i * each + 2] = (char)(power.Energy?.Sun is { } sun ? PowerSun.BandAt(world, sun) + 1 : 0);
         }
         if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
-        return sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects) ? effects
-            : sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
+        if (!sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects)) effects = sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
+        if (size == 1) (sheet.LastCut, sheet.LastLeft) = (cuts[0], effects);
+        return effects;
     }
 
     private static string[] Damp(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
