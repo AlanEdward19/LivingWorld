@@ -119,8 +119,8 @@
         "BlockBytes": 637936
       },
       "Clock": {
-        "Millis": 109.48,
-        "YardstickRatio": 3.5362,
+        "Millis": 106.4,
+        "YardstickRatio": 3.4488,
         "AllocatedBytes": 5574232
       }
     },
@@ -243,8 +243,8 @@
         "BlockBytes": 558324
       },
       "Clock": {
-        "Millis": 128.96,
-        "YardstickRatio": 4.114,
+        "Millis": 123.03,
+        "YardstickRatio": 3.8734,
         "AllocatedBytes": 5093064
       }
     },
@@ -370,8 +370,8 @@
         "BlockBytes": 2906873
       },
       "Clock": {
-        "Millis": 508.18,
-        "YardstickRatio": 17.577,
+        "Millis": 519.89,
+        "YardstickRatio": 17.0306,
         "AllocatedBytes": 24753072
       }
     },
@@ -494,8 +494,8 @@
         "BlockBytes": 2631636
       },
       "Clock": {
-        "Millis": 611.07,
-        "YardstickRatio": 21.4789,
+        "Millis": 617.31,
+        "YardstickRatio": 20.3515,
         "AllocatedBytes": 29174024
       }
     },
