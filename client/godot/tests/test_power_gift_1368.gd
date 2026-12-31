@@ -382,13 +382,15 @@ func test_the_editor_of_a_new_power_keeps_the_focus_too() -> void:
 		await tree.process_frame
 	var editor = gift.catalog.editor
 	check(editor != null, "Enter abre o editor")
-	await _walk(editor, [editor.list, editor.done_button], "editor")
+	await _walk(editor, [editor.try_button, editor.done_button], "editor")
 	var pick: OptionButton = editor.form.find_children("*", "OptionButton", true, false)[0]
 	pick.grab_focus()
 	pick.item_selected.emit(1)
 	check(_focus() is OptionButton and editor.is_ancestor_of(_focus()), "quem troca uma escolha continua nela")
 	await _key(KEY_ESCAPE)
-	eq([gift.catalog.editor, gift.is_open], [null, true], "Esc fecha só o editor")
+	check(gift.catalog.editor != null, "com algo mudado, o primeiro Esc pergunta antes de perder")
+	await _key(KEY_ESCAPE)
+	eq([gift.catalog.editor, gift.is_open], [null, true], "o segundo Esc fecha só o editor")
 	eq(_focus(), gift.catalog.create_button, "e volta ao botão que o abriu")
 	gift.free()
 

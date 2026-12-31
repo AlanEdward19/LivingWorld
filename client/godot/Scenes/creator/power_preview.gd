@@ -19,7 +19,7 @@ const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const CASTER := 7
 const FOE := 12
 const NEAR_M := 9.0 ## o alvo fica à distância que o poder alcança, até aqui: mais longe não caberia na cena
-const PATH_M := 26.0 ## o mesmo para o salto, o balanço e a corrida
+const PATH_M := 18.0 ## o mesmo para o salto, o balanço e a corrida
 const LEAD_S := 0.7
 const REST_S := 1.5
 const FULL := 100.0
@@ -343,7 +343,7 @@ func _frame() -> void:
 	var side := tan(deg_to_rad(FOV * 0.5)) * (size.x / size.y if size.x > 0.0 and size.y > 0.0 else 1.2)
 	var far := maxf(3.4, maxf((_shown.x * 0.5 + Grid.units(1.3)) / side, _shown.y * 0.95)) + _shown.z * 0.7
 	_camera.fov = FOV
-	_camera.position = Vector3(far * 0.12, 1.1 + far * 0.16, far + 0.6)
+	_camera.position = Vector3(far * 0.12, 1.1 + far * 0.1, far + 0.6)
 	_camera.look_at(Vector3(0, 0.62 + _shown.y * 0.42, 0))
 
 

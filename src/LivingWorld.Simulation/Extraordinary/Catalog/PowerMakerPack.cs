@@ -99,7 +99,11 @@ public static class PowerMakerPack
             if (tokens.FirstOrDefault(t => t.Contains('{')) is { } left) return Fail($".Effects: '{left}' cita um deslizante que não existe");
             var power = new JsonObject
             {
-                ["Id"] = "x", ["Source"] = "x", ["Mode"] = card.Mode, ["Reliability"] = "Guaranteed", ["Effects"] = new JsonArray([.. tokens.Select(t => (JsonNode)t)]),
+                ["Id"] = "x",
+                ["Source"] = "x",
+                ["Mode"] = card.Mode,
+                ["Reliability"] = "Guaranteed",
+                ["Effects"] = new JsonArray([.. tokens.Select(t => (JsonNode)t)]),
             };
             foreach (var (key, value) in card.With ?? []) power[key] = value?.DeepClone();
             if (card.Cast?.DeepClone() is JsonObject cast)
