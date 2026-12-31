@@ -135,7 +135,8 @@ internal static class UnwantedPregnancies
     internal static bool HandOver(WorldState world, TickContext ctx, Npc mother, Npc child, long now)
     {
         bool nursling = Lactation.Enabled(world) && Lactation.IsNursling(world, child, now);
-        var fathers = world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
+        var known = Of(world, mother.Id.Value, child.Id.Value); // nula: a criança não veio de violência
+        var fathers = known is null ? null : world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
         var hosts = new List<Npc>(); // de outra casa da cidade; enquanto a criança mama, só quem a possa amamentar
         foreach (var host in world.AliveNpcIndex.Alive)
             if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is { } h && h != child.Household && h != fathers
@@ -145,7 +146,7 @@ internal static class UnwantedPregnancies
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
         if (hosts.Count == 0 || world.OntogenyRules.OrphanCareLegacy || !OrphanCareSystem.TryTakeIn(world, ctx, child, hosts)) return false;
         Log(ctx, child, mother, "entregue");
-        if (Of(world, mother.Id.Value, child.Id.Value) is { } known) Forget(world, known);
+        if (known is not null) Forget(world, known);
         return true;
     }
 
