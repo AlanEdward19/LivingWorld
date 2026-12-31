@@ -204,7 +204,11 @@ func test_the_toasts_leave_the_return_panel_alone_in_the_central_area_too() -> v
 			await tree.process_frame
 		var popups: Dictionary = frame.popup_layout()
 		check((popups["return"] as Rect2).end.y > 900 * PlayerFrame.BELOW_MIDDLE + PlayerFrame.PROMPT_BAND, "o painel chega à altura dos avisos: %s" % popups["return"])
-		_no_overlap("sobra de %d" % room, frame.hud_layout(), popups)
+		var rects: Dictionary = frame.hud_layout()
+		check(rects.has("toast0"), "há aviso na tela")
+		for key in rects:
+			if String(key).begins_with("toast"):
+				check(not (rects[key] as Rect2).intersects(popups["return"]), "sobra de %d: %s %s não cobre o painel %s" % [room, key, rects[key], popups["return"]])
 		places.append([made[2].offset_left, made[2].offset_right])
 		made[0].queue_free()
 	eq(places[1], places[0], "o mesmo lugar dentro da área")
