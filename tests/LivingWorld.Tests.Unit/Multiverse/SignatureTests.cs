@@ -6,7 +6,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scenarios;
@@ -23,8 +22,15 @@ public class SignatureTests
     /// <summary>Todo mundo sente igual, para medir uma coisa por vez.</summary>
     private static readonly SignatureRules Even = new()
     {
-        ImmuneShare = 0, Spread = 0, StartDays = 10, FullDays = 100, HealDays = 20, SisterPerYear = 0.3, SisterMax = 0.4,
-        Effects = [new(SignatureEffectKind.Health, 0.1, 5)], Readers = new() { Powers = [Eye] },
+        ImmuneShare = 0,
+        Spread = 0,
+        StartDays = 10,
+        FullDays = 100,
+        HealDays = 20,
+        SisterPerYear = 0.3,
+        SisterMax = 0.4,
+        Effects = [new(SignatureEffectKind.Health, 0.1, 5)],
+        Readers = new() { Powers = [Eye] },
     };
 
     private static WorldState World(ulong seed, SignatureRules? rules, int days = 2)

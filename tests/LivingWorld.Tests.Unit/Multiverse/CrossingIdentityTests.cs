@@ -11,7 +11,6 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Multiverse;
-using LivingWorld.Simulation.Population.Body;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cosmos;

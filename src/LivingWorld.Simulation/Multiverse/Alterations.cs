@@ -140,7 +140,12 @@ public static class Alterations
         while (traces.Count > TracesKept) traces.Remove(traces.MinBy(t => (t.Weight, t.Id))!);
         var ledger = (had ?? new AlterationLedger(0, now, 0, [])) with
         {
-            Signal = signal, AtMs = now, LastId = trace?.Id ?? had?.LastId ?? 0, Traces = traces, NoticedAt = Math.Min(had?.NoticedAt ?? 0, before), Peak = before <= 0 ? 0 : had!.Peak,
+            Signal = signal,
+            AtMs = now,
+            LastId = trace?.Id ?? had?.LastId ?? 0,
+            Traces = traces,
+            NoticedAt = Math.Min(had?.NoticedAt ?? 0, before),
+            Peak = before <= 0 ? 0 : had!.Peak,
         };
         if (ledger.DueMs == 0 && signal * Keenest(world, rules) >= ledger.NoticedAt * Keenest(world, rules) + rules.Threshold) ledger = Expect(world, ctx, ledger, rules.DelayDays, exact: false);
         world.TouchMultiverse().Altered(ledger);
@@ -244,8 +249,13 @@ public static class Alterations
         double signal = all ? 0 : Math.Round(Math.Max(0, SignalOf(world) - amount), 9);
         world.TouchMultiverse().Altered(ledger with
         {
-            Signal = signal, AtMs = world.CurrentDate.TotalMilliseconds, NoticedAt = Math.Min(ledger.NoticedAt, signal), Peak = all ? 0 : ledger.Peak, Traces = all ? [] : ledger.Traces,
-            DueMs = all ? 0 : ledger.DueMs, Exact = !all && ledger.Exact,
+            Signal = signal,
+            AtMs = world.CurrentDate.TotalMilliseconds,
+            NoticedAt = Math.Min(ledger.NoticedAt, signal),
+            Peak = all ? 0 : ledger.Peak,
+            Traces = all ? [] : ledger.Traces,
+            DueMs = all ? 0 : ledger.DueMs,
+            Exact = !all && ledger.Exact,
         });
     }
 

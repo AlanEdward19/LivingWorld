@@ -1,8 +1,6 @@
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
-using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -20,7 +18,10 @@ public class GuardianHostTests
         Alteration = new AlterationRules { DelayDays = 1, PreciseDays = 1 },
         Guardian = new GuardianRules
         {
-            ObserveDays = 1, CatchChance = 1, TalkChance = 0, LoseDays = 200,
+            ObserveDays = 1,
+            CatchChance = 1,
+            TalkChance = 0,
+            LoseDays = 200,
             Models = [new() { Id = "teste", Names = ["Um", "Outro", "Terceiro"], Goals = [GuardianGoal.Order], Agents = new(4, 4), Weaknesses = [GuardianWeakness.Veil], Says = "Pare." }],
         },
     };

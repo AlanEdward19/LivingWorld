@@ -1,15 +1,9 @@
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Extraordinary;
-using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -23,7 +17,14 @@ public class GuardianTests
     private static readonly AlterationRules Trace = new() { Crossing = 0, FadePerDay = 0.002, DelayDays = 1, PreciseDays = 1 };
     private static readonly GuardianModel Plain = new()
     {
-        Id = "teste", Names = ["Alguém"], Goals = [GuardianGoal.Order], Strictness = new(0.5, 0.5), Sense = new(1, 1), Agents = new(2, 2), Weaknesses = [GuardianWeakness.Veil], Says = "Pare.",
+        Id = "teste",
+        Names = ["Alguém"],
+        Goals = [GuardianGoal.Order],
+        Strictness = new(0.5, 0.5),
+        Sense = new(1, 1),
+        Agents = new(2, 2),
+        Weaknesses = [GuardianWeakness.Veil],
+        Says = "Pare.",
     };
 
     private static GuardianRules With(GuardianModel model) => new() { ObserveDays = 1, CatchChance = 1, TalkChance = 0, WeakTalkChance = 1, Models = [model] };

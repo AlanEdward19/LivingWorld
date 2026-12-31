@@ -1,22 +1,13 @@
-using LivingWorld.Domain.Behavior;
+using System.Globalization;
 using LivingWorld.Domain.Cities;
-using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Population.Body;
-using LivingWorld.Simulation.Population.Family;
-using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Population.Naming;
 using LivingWorld.Simulation.Scheduling;
-using System.Globalization;
 
 namespace LivingWorld.Simulation.Multiverse;
 

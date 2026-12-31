@@ -838,6 +838,6 @@ public enum WorldEventKind
     /// conserto, que é de quem trabalha nele.</summary>
     BuildingWrecked,
 
-    /// <summary>#1174: o guardião do jogo agiu — payload: <c>pessoaId (-1 = ainda não se sabe quem)|agenteId (-1 = nenhum)|degrau|resultado</c>.</summary>
+    /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
     GuardianActed,
 }
