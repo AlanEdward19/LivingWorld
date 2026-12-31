@@ -120,7 +120,9 @@ static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dicti
 	var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, info.floors, NpcLook.era)
 	if home and form.roof != null and shape_name == "thatched": # #218: quem refez o telhado com técnica largou a palha
 		shape_name = "cottage"
-	return Forms.shape(shape_name, span, info.floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))
+	if home and String(form.get("roof_form", "")) in Forms.FORMS: # #1365: o telhado que o morador escolheu
+		shape_name = form.roof_form
+	return Forms.shape(shape_name, span, info.floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id), Dress.Looks.full_top(form, info.floors))
 
 
 ## A planta guardada do prédio ({cell, footprint, cells, box}); vazio se ainda não veio.
@@ -149,12 +151,12 @@ static func stand(info: Dictionary, state: Dictionary, plan: Dictionary = {}) ->
 	var form := Dress.body_of(state)
 	var full: bool = info.footprint.size() == box.get_area()
 	return {"lo": box.position, "span": box.size, "height": info.floors * Grid.floor_height(), "plain": info.get("walls", []).is_empty(),
-		"made": made_of(info, form, box.size) if full else {}, "lift": level_of(info), "cell": info.cell, "footprint": info.footprint, "type": info.type, "style": form.style, "roof": Dress.roof_craft(state), "era": NpcLook.era}
+		"made": made_of(info, form, box.size) if full else {}, "lift": level_of(info), "cell": info.cell, "footprint": info.footprint, "type": info.type, "style": form.style, "roof": Dress.roof_craft(state), "look": Dress.Looks.key(state), "era": NpcLook.era}
 
 
 ## A forma guardada (`stand`) ainda é a deste prédio? Poupa refazê-la a cada desenho.
-static func still(known: Dictionary, info: Dictionary, style: String, roof := 0) -> bool:
-	return not known.is_empty() and known.cell == info.cell and is_same(known.footprint, info.footprint) and known.type == info.type and known.style == style and known.roof == roof \
+static func still(known: Dictionary, info: Dictionary, style: String, roof := 0, look := "") -> bool:
+	return not known.is_empty() and known.cell == info.cell and is_same(known.footprint, info.footprint) and known.type == info.type and known.style == style and known.roof == roof and String(known.get("look", "")) == look \
 		and known.height == info.floors * Grid.floor_height() and known.plain == info.get("walls", []).is_empty() and known.era == NpcLook.era and known.lift == level_of(info)
 
 

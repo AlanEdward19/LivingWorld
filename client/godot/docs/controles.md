@@ -13,7 +13,7 @@ em Opções > Controles; a tela, a ajuda F1 e as dicas leem a tecla de verdade (
 | | correr · supervelocidade | Shift · 2 toques, segurando o 2º | L3 · 2 toques |
 | | pular; ocupado: parar a ação; dois toques: voar, quem voa | Espaço | A |
 | | interagir · tudo o que dá para fazer ali | E · segurar E | X · segurar X |
-| | ir até, interagir de longe | clique | Y |
+| | usar o que leva nas mãos (o clique não manda andar nem interage; o que não se desfaz, como rasgar a fronteira, só no E, que pergunta antes: #1446) | clique | RT |
 | | janela da pessoa (Mochila, Metas, Carreira, Vida, Ficha) | Tab | Select |
 | | câmera 1ª/3ª · trocar o ombro | C · segurar C | R3 · segurar R3 |
 | | zoom · soltar o cursor | roda · apertar a roda | – |

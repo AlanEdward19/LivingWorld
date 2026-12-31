@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#264: a beleza de um cômodo, medida pelo motor: a soma da beleza dos móveis que estão nele (<c>Home.items[].beauty</c>) mais a média da beleza da pintura do piso e das
 /// paredes dele (<c>Home.paints[].beauty</c>; o que não foi pintado vale a pintura padrão do tipo). Função pura do prédio e do catálogo, em cache por versão da obra.</summary>
-public sealed record RoomBeautyView(int Floor, int Index, string? Kind, int Cells, double Beauty, double Items, double Paint, double Expected = 0);
+public sealed record RoomBeautyView(int Floor, int Index, string? Kind, int Cells, double Beauty, double Items, double Paint, double Expected = 0, double Works = 0);
 
 public static class RoomBeauty
 {
@@ -111,9 +111,10 @@ public static class RoomBeauty
 
                 walls = edges > 0 ? walls / edges : 0;
                 double paint = Math.Round(floors + walls, 2);
-                double total = Math.Round(items + paint, 2);
+                double works = HomeBuilding.Beauty(building, home, layout.Floors, floor, cells, outer); // #1365: a janela que o morador abriu ou fechou e o telhado que escolheu
+                double total = Math.Round(items + paint + works, 2);
                 double expected = room.Kind is { } kind && home.Rules.ExpectedBeauty is { } table && table.TryGetValue(kind, out double wanted) ? wanted : 0;
-                views.Add(new RoomBeautyView(floor, index, room.Kind, room.Cells.Count, total, items, paint, expected));
+                views.Add(new RoomBeautyView(floor, index, room.Kind, room.Cells.Count, total, items, paint, expected, works));
                 foreach (var cell in room.Cells) { byCell[(floor, cell)] = total; relative[(floor, cell)] = Math.Round(total - expected, 2); }
             }
         }
