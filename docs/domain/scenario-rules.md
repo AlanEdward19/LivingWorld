@@ -48,7 +48,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Climate` | `Climate` | desligado | desligado | próprio | desligado | desligado | próprio | próprio | próprio | próprio |
 | `Combat` | — | da vila | = | = | = | = | = | = | = | = |
 | `Cosmos` | `Cosmos` | sem céu próprio | = | = | = | = | = | próprio | próprio | próprio |
-| `Crime` | `Crime` | ligado | = | = | = | = | = | = | = | = |
+| `Crime` | `Crime` | ligado | = | = | = | = | próprio | = | = | = |
 | `Culture` | `CultureValues` | sem cultura como estado | = | = | = | = | próprio | próprio | próprio | próprio |
 | `Dearth` | `Dearth` | sem cozinha do celeiro | = | desligado | desligado | desligado | = | = | = | = |
 | `Disease` | `Disease` | desligada | desligado | próprio | desligado | próprio | desligado | desligado | desligado | desligado |

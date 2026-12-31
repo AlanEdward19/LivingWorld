@@ -117,6 +117,8 @@ public static class PlayerCustody
     private static string Term(WorldState world, long ms)
     {
         long hours = (ms + WorldMillis.PerHour - 1) / WorldMillis.PerHour, days = hours / world.Calendar.HoursPerDay;
+        long year = world.Calendar.HoursPerYear / world.Calendar.HoursPerDay;
+        if (days >= 2 * year) return $"{days / year} anos"; // #1023: a pena longa
         return days >= 2 ? $"{days} dias" : hours <= 1 ? "1 hora" : $"{hours} horas";
     }
 

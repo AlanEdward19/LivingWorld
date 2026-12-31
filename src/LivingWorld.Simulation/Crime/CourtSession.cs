@@ -193,9 +193,28 @@ internal static class CourtSession
         return degree;
     }
 
-    private static SentenceDegree Decide(WorldState world, CrimeCase crime, int priors, double gravity, WorldRng rng)
+    /// <summary>A pena da condenação: a que a regra diz ou, se a época não a tem, a mais próxima que ela tem (#1023).</summary>
+    internal static SentenceDegree Decide(WorldState world, CrimeCase crime, int priors, double gravity, WorldRng rng)
+    {
+        var degree = Usual(world, crime, priors, gravity, rng);
+        return world.CrimeRules!.CourtOn!.Penalties is { } epoch ? (SentenceDegree)epoch.Nearest((int)degree) : degree;
+    }
+
+    /// <summary>#1023: a fração de cada pena que a época dá a este crime, ou nulo.</summary>
+    private static GravePenalty? GraveOf(WorldState world, CrimeKind kind) =>
+        world.CrimeRules!.CourtOn!.Penalties?.Gravest is { } gravest && gravest.TryGetValue(Justice.KindName(kind), out var share) ? share : null;
+
+    private static SentenceDegree Usual(WorldState world, CrimeCase crime, int priors, double gravity, WorldRng rng)
     {
         var crimes = world.CrimeRules!;
+        if (GraveOf(world, crime.Kind) is { } grave)
+        {
+            double at = rng.NextDouble();
+            return at < grave.Execution ? SentenceDegree.Execution
+                : at < grave.Execution + grave.Banishment || crime.Kind == CrimeKind.SexualAssault && crime.Good == "crianca" && crimes.CourtOn!.Penalties!.Has((int)SentenceDegree.Banishment)
+                    ? SentenceDegree.Banishment : SentenceDegree.Jail;
+        }
+
         switch (crime.Kind)
         {
             case CrimeKind.Homicide:
@@ -302,7 +321,9 @@ internal static class CourtSession
         if (world.FindActiveCity(npc.City) is not { } city) return;
         double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? 1
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
-        int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
+        int days = GraveOf(world, crime.Kind) is { JailDays: > 0 } grave ? grave.JailDays
+            : rules.Penalties?.DaysFor(crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? Math.Max(gravity, rules.BanishFrom) : gravity)
+                ?? rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
@@ -390,6 +411,7 @@ internal static class CourtSession
             SentenceDegree.Execution => SentenceDegree.Banishment,
             _ => SentenceDegree.Jail,
         };
+        if (rules.Penalties is { } epoch) less = (SentenceDegree)epoch.Nearest((int)less, most: (int)degree - 1); // #1023
         ctx.LogEvent(WorldEventKind.Pardoned, $"{convict.Id.Value}|{judge.Id.Value}|{caseId}|{Name(degree)}|{Name(less)}|{fee}", Theft.SourceName);
         return less;
     }
@@ -415,7 +437,14 @@ internal static class CourtSession
             court.Outlaws.Remove(outlaw);
             CourtCustody.Release(world, ctx, held, "sentenca", silent: true); // volta a viver com os seus; a má fama fica
         }
-        else if (!petition) Justice.Banish(world, ctx, npc, asCase, "reincidente");
+        else if (petition) return;
+        else if (world.CrimeRules!.CourtOn!.Penalties is { } epoch && !epoch.Has((int)SentenceDegree.Banishment)) // #1023: quem fugiu e voltou cumpre a pena que a época tem
+        {
+            court.Outlaws.Remove(outlaw);
+            CourtCustody.Release(world, ctx, held, "sentenca", silent: true);
+            if (epoch.Has((int)SentenceDegree.Jail)) Jail(world, ctx, npc, asCase, world.CrimeRules.CourtOn!.BanishFrom);
+        }
+        else Justice.Banish(world, ctx, npc, asCase, "reincidente");
     }
 
     /// <summary>Quem saiu pela justiça vira fora da lei, e a corte deixa de cuidar do que era dele.</summary>

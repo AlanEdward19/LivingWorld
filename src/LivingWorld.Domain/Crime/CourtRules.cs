@@ -117,6 +117,10 @@ public sealed record CourtRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool NurslingStaysHome { get; init; }
 
+    /// <summary>#1023: as penas da época; nulo (fora do mundo salvo) = todas, com a cadeia de <see cref="JailDaysMin"/> a <see cref="JailDaysMax"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PenaltyRules? Penalties { get; init; }
+
     /// <summary>O primeiro campo fora da faixa, com o nome dele, ou nulo se todos valem.</summary>
     public string? Invalid()
     {

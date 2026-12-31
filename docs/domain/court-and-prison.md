@@ -32,6 +32,18 @@ Gravidade = (dano 0–2 + 0,6 × condenações anteriores − 1 se foi fome) × 
   quebra de safra da semente 8 matava 5 vezes mais crianças: o preso era quem levava comida para casa.
 - Homicídio, sequestro e violência sexual mantêm forca e banimento nas frações deles.
 
+### As penas da época (`Court.Penalties`, #1023)
+O arquivo do cenário diz quais penas existem (`Exists`), os dias de cadeia por gravidade (`Jail`) e a fração de cada pena nos crimes mais
+graves (`Gravest`). Pena que falta vira a mais próxima que a época tem (empate: a mais leve; repor existe sempre); o perdão só alivia, e quem
+fugiu e voltou onde não há banimento cumpre cadeia. Sem o bloco, as penas da tabela.
+
+| Época | Penas | Cadeia (dias) | De onde vem |
+|---|---|---|---|
+| Pré-história | trabalho, açoite, banimento, forca | não há | sanção material, física, expulsão e morte em 131 sociedades [1]; não ter cadeia é escolha de modelo |
+| Idade Média | todas | 10 a 40 | as de sempre |
+| Moderna | trabalho, cadeia | 500 agressão, 630 a mais grave, 6300 homicídio, 2590 violência sexual, 1150 sequestro | medianas de 2018 (1,4, 17,5 e 7,2 anos; roubo, 3,2, no lugar do sequestro) [2] e média de 21 meses nos crimes contra o patrimônio [3]; 90 dias na faixa leve é escolha de modelo. Ano de 360 dias; os Estados Unidos prendem por mais tempo que muitos países |
+| Futurista | trabalho, cadeia | metade da moderna | escolha de modelo |
+
 ## Guarda (`CityWatch`)
 Moradores adultos contratados pela cidade (1 por 100, um quarto do menor salário), revistos a cada 30 dias; sem caixa, não há guarda.
 Cada unidade de densidade tira 20% do sucesso do furto e dissuade; a ronda passa na hora com 15% de chance: vê o autor e aparta a
@@ -76,8 +88,11 @@ criança na casa, metade do peso). A fama violenta pesa 1,3×.
 de socorro; `CrimeReported` ganha `tardia`. O cenário muda cada campo de crime em `{"Crime": {"Court": {...}, "Justice": {"BanishBundleCoin": 5}}}`; campo errado falha pelo nome.
 Custo: por caso, por preso e por revista mensal; sem preso, a decisão faz uma checagem nula.
 
-## Fontes (de memória; precisam de conferência)
-Asilo de 40 dias e abjuração do reino, fiança por fiadores, clamor público e cadeia curta à espera da corte: costume inglês dos
+## Fontes
+[1] [Norm violations and punishments across human societies](https://www.cambridge.org/core/journals/evolutionary-human-sciences/article/norm-violations-and-punishments-across-human-societies/F5B13F32B188E8A874A333A19E532615).
+[2] [BJS, Time Served in State Prison, 2018](https://bjs.ojp.gov/document/tssp18st.pdf). [3] [BJS, 2016](https://bjs.ojp.gov/document/tssp16.pdf).
+
+De memória, a conferir: asilo de 40 dias e abjuração do reino, fiança por fiadores, clamor público e cadeia curta à espera da corte: costume inglês dos
 séculos XIII–XIV. As taxas e chances são calibração, não medida histórica.
 
 Lida: crianças pequenas iam para a prisão com a mãe, nunca com o pai, sobretudo sem outro lugar para ficar, na Irlanda do século XIX
