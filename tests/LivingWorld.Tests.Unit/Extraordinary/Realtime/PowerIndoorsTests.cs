@@ -314,11 +314,12 @@ public class PowerIndoorsTests
 
     /// <summary>#1053: a testemunha dentro do mesmo prédio enxerga pela planta: a parede do cômodo e a laje escondem, a não ser de quem vê através delas.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void In_the_same_house_only_who_has_a_clear_line_sees_the_power(bool sighted)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void In_the_same_house_only_who_has_a_clear_line_sees_the_power(bool sighted, bool player)
     {
-        var a = Of(3, Bolt + ", " + Power("olho", "\"perception.see-through:20\"", mode: "Passive"), "tiro", player: false, objects: ObjectCatalogTests.SampleCatalog());
+        var a = Of(3, Bolt + ", " + Power("olho", "\"perception.see-through:20\"", mode: "Passive"), "tiro", player: player, objects: ObjectCatalogTests.SampleCatalog());
         a.Other.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
         if (sighted) Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "olho").IsSuccess);
         var (house, rooms) = House(a, r => r.Blocked[0].Any(e => Within(r, e)));

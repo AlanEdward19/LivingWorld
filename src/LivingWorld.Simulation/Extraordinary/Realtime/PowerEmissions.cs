@@ -69,12 +69,12 @@ internal static class PowerEmissions
     private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
         .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
 
-    private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact;
+    private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact or PowerEmissionKind.Sky;
 
     /// <summary>Acha agora o que se move.</summary>
     private static void Locate(WorldState world, Source source)
     {
-        if (!Moves(source)) return;
+        if (!Moves(source) || source.Emission.Kind == PowerEmissionKind.Sky) return; // o céu é conferido uma vez por hora, antes disto
         source.At.Clear();
         if (source.Emission.Kind == PowerEmissionKind.Artifact) PowerArtifacts.Places(world, source.Emission.Key, source.At);
         else
@@ -82,8 +82,9 @@ internal static class PowerEmissions
                 if (animal.IsAlive && animal.Species == source.Emission.Key) source.At.Add(animal.Position);
     }
 
-    private static bool Reaches(Source source, CellCoord cell)
+    private static bool Reaches(WorldState world, Source source, CellCoord cell)
     {
+        if (source.Emission.Kind == PowerEmissionKind.Sky) return PowerSkySources.Reaches(world, source.Emitter.Id, cell);
         for (int i = 0; i < source.At.Count; i++)
         {
             double dx = source.At[i].X - cell.X, dy = source.At[i].Y - cell.Y;
@@ -157,6 +158,11 @@ internal static class PowerEmissions
             int best = reach.StillPm(world, cell);
             foreach (var source in reach.Moving)
             {
+                if (source.Emission.Kind == PowerEmissionKind.Sky)
+                {
+                    if (best < 1000 && PowerSkySources.Reaches(world, source.Emitter.Id, cell)) best = 1000;
+                    continue;
+                }
                 if (!located) Locate(world, source);
                 best = Nearest(world, cell, rule, source,
                     source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At, best);
@@ -185,12 +191,12 @@ internal static class PowerEmissions
         string[]? types = null;
         foreach (var source in FieldOf(world, rules).Sources)
         {
-            if (source.Rule is not null || !Moves(source) && !Reaches(source, cell)) continue; // quase sempre longe: a distância antes do resto
+            if (source.Rule is not null || !Moves(source) && !Reaches(world, source, cell)) continue; // quase sempre longe: a distância antes do resto
             types ??= PowerEffects.Weaknesses(world, carrier);
             if (types.Length == 0) return null;
             if (Array.IndexOf(types, source.Emitter.Type) < 0) continue;
             if (!located) Locate(world, source);
-            if (Reaches(source, cell)) return source.Emitter.Type;
+            if (Reaches(world, source, cell)) return source.Emitter.Type;
         }
         return null;
     }
@@ -203,7 +209,7 @@ internal static class PowerEmissions
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (state.Runtime is not ({ WeakenedBy: not null } or { Weakened: not null }) && PowerEffects.Weaknesses(world, state).Length == 0) continue;
-            PowerWeakness.Settle(world, ctx, npc, located: true, state);
+            PowerWeakness.Settle(world, ctx, npc, located: true, world.CarrierOf(npc.Id)); // acertar um pode largar outro que ele levava
         }
     }
 
@@ -278,7 +284,7 @@ internal static class PowerEmissions
         foreach (var source in field.Sources)
         {
             Locate(world, source);
-            anywhere |= source.At.Count > 0;
+            anywhere |= source.At.Count > 0 || source.Emission.Kind == PowerEmissionKind.Sky && world.PowerOrigins?.Sky is not null;
         }
         if (anywhere || world.PowerOrigins is { Doses.Count: > 0 }) Take(world, ctx, rules, field); // senão, nada emana em lugar nenhum e ninguém guarda dose
     }
@@ -299,7 +305,7 @@ internal static class PowerEmissions
                 double taken = 0;
                 Source? nearby = null;
                 foreach (var source in field.Doses[e])
-                    if (Reaches(source, cell))
+                    if (Reaches(world, source, cell))
                     {
                         taken += source.Emitter.DosePerHour;
                         nearby ??= source;
@@ -311,6 +317,7 @@ internal static class PowerEmissions
                 var dose = book[at];
                 double held = Left(world, dose, exposure, ctx.CurrentTick), weighed = taken * npc.RateGene.Value;
                 (dose.Milli, dose.Tick) = ((long)Math.Round((held + weighed) * 1000), ctx.CurrentTick);
+                if (exposure.Sickness is not null) dose.From = nearby!.Emitter.Id;
                 changed = true;
                 Hurt(npc, exposure, held, weighed, ctx.CurrentTick);
                 if (held + weighed < exposure.Threshold) continue;
@@ -336,27 +343,12 @@ internal static class PowerEmissions
     {
         if (world.Extraordinary.Origins is not { } rules || Array.Find(FieldOf(world, rules).Sources, s => s.Emitter.Id == id) is not { } source) return false;
         Locate(world, source);
-        return Reaches(source, cell);
-    }
-
-    /// <summary>#1323: o emissor com dose deste tipo que está mais perto da célula, ou nulo sem nenhum no mundo.</summary>
-    internal static string? NearestSource(WorldState world, CellCoord cell, string type)
-    {
-        string? best = null;
-        double least = double.MaxValue;
-        foreach (var source in FieldOf(world, world.Extraordinary.Origins!).Sources)
-        {
-            if (source.Emitter.Type != type || source.Emitter.DosePerHour <= 0) continue;
-            Locate(world, source);
-            foreach (var at in source.At)
-                if ((double)(at.X - cell.X) * (at.X - cell.X) + (double)(at.Y - cell.Y) * (at.Y - cell.Y) is var squared && squared < least) (best, least) = (source.Emitter.Id, squared);
-        }
-        return best;
+        return Reaches(world, source, cell);
     }
 
     /// <summary>#697: o que emana é um objeto que chegou ao mundo? O registro de quando chegou.</summary>
-    private static long? ArrivalOf(WorldState world, Source source) => source.Emission.Kind == PowerEmissionKind.Artifact
-        ? world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == source.Emission.Key && a.Event is not null)?.Event : null;
+    private static long? ArrivalOf(WorldState world, Source source) => source.Emission.Kind == PowerEmissionKind.Sky ? PowerSkySources.CauseOf(world, source.Emitter.Type)
+        : source.Emission.Kind == PowerEmissionKind.Artifact ? world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == source.Emission.Key && a.Event is not null)?.Event : null;
 
     /// <summary>A posição da dose no livro (em ordem de pessoa e tipo), das de <paramref name="npc"/> que começam em <paramref name="first"/>, ou o
     /// complemento de onde ela entraria.</summary>

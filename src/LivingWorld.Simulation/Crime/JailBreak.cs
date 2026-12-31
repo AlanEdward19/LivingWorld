@@ -5,6 +5,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
@@ -21,6 +22,9 @@ internal static class JailBreak
         var rules = world.CrimeRules!.CourtOn!.Breakout ?? JailBreakRules.Default;
         var rng = ctx.OneShot($"jailbreak-{npc.Id.Value}-{ctx.CurrentTick}");
         if (rng.NextDouble() >= Temptation(world, rules, held, npc, way)) return false;
+        // o poder cobra o que sempre cobra, dê certo ou não
+        if (ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, way.Id, way.Costs) is not null || !ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, way.Id, way.Costs).IsSuccess) return false;
+        if (!npc.IsAlive) return true;
         double guard = CityWatch.Density(world, npc.City);
         if (rng.NextDouble() < Math.Min(rules.GuardCeiling, rules.CaughtPerGuard * guard))
         {

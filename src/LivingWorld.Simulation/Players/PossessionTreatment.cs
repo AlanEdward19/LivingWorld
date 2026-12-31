@@ -96,8 +96,8 @@ public static class PossessionTreatment
         Jailed(world, npc) || Crime.Seizure.Holds(world, npc) || npc.IsAway || CareerWork.IsAway(world, npc) || Fainting.Down(npc) || Impacts.Down(world, npc);
 
     /// <summary>#1279: não dá para tratá-lo agora: fora dali, ou numa cela em que a guarda não deixa ninguém entrar. Quem está na cadeia é tratado lá dentro.</summary>
-    internal static bool Out(WorldState world, Npc body) => Jailed(world, body)
-        ? !RiteVisits.LetsIn(world, body) || Extraordinary.Realtime.PowerCombat.IsHeld(world, body) || body.IsAway || Fainting.Down(body) || Impacts.Down(world, body) : Held(world, body);
+    internal static bool Out(WorldState world, Npc body, bool within = false) => Jailed(world, body)
+        ? !(within ? RiteVisits.InCell(world, body) : RiteVisits.LetsIn(world, body)) || Extraordinary.Realtime.PowerCombat.IsHeld(world, body) || body.IsAway || Fainting.Down(body) || Impacts.Down(world, body) : Held(world, body);
 
     /// <summary>Quem trata ainda está nisso: por vontade própria ou, conduzido, pelo sim do jogador, enquanto não larga o que faz.</summary>
     private static bool Treats(WorldState world, RiteCase rite, Npc healer, Npc body) => Came(world, healer, body)
@@ -207,7 +207,7 @@ public static class PossessionTreatment
     private static void Finish(WorldState world, TickContext ctx, PossessionRite rules, RiteCase rite, Npc? seeker, Npc body, long now)
     {
         var healer = world.FindNpc(new NpcId(rite.Healer));
-        if (healer is null || !Treats(world, rite, healer, body) || Out(world, body)) { End(world, ctx, rules, rite, Stopped, now); return; }
+        if (healer is null || !Treats(world, rite, healer, body) || Out(world, body, within: true)) { End(world, ctx, rules, rite, Stopped, now); return; }
         if (!Beside(world, healer, body)) { End(world, ctx, rules, rite, Escaped, now); return; }
 
         var skill = new SkillType(rules.Skill);

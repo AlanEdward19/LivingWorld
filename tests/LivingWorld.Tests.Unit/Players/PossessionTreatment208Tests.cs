@@ -338,8 +338,9 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         second.GainSkill(new SkillType(Rites), 40, 100);
         Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, t.Healer.Id, "medica", PossessionMode.Full).IsSuccess);
         Possess(t);
-        Until(t, () => Asked(t) is not null || t.Count(WorldEventKind.RiteHeld) > 0);
-        if (Asked(t) is { } offer) Assert.True(LifeOffers.Answer(t.World, t.Ctx, t.Healer, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        Until(t, () => Asked(t) is not null);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        Assert.True(LifeOffers.Answer(t.World, t.Ctx, t.Healer, Asked(t)!.Id, LifeOffers.DeclineVerb).IsSuccess);
         Until(t, () => t.Count(WorldEventKind.RiteHeld) > 0);
         Assert.Equal(second.Id.Value.ToString(), t.Of(WorldEventKind.RiteHeld).First()[0]);
         Assert.Null(Asked(t));

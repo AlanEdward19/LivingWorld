@@ -70,6 +70,32 @@ public class JailBreak1247Tests
         Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.Banished && e.Payload.EndsWith("|fuga", StringComparison.Ordinal));
     }
 
+    /// <summary>Sem energia para o salto não há fuga; com ela, o salto gasta a de sempre.</summary>
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(100, true)]
+    public void Breaking_out_costs_what_the_power_always_costs(int energy, bool leaves)
+    {
+        var a = Of(3, Power("porta", "\"npc.teleport:50\"", costs: "\"energy.spend:40\"", extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }"), "porta", player: false);
+        a.World.UseCrime(CrimeRules.Default with { Court = new CourtRules { Breakout = new JailBreakRules { ChancePerDay = 1, FamilyHolds = 0, CaughtPerGuard = 0 } } });
+        a.Hero.ImprintPersonality(a.Hero.Personality with { RiskAversion = 0 });
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.Add(a.World, a.Ctx, a.Hero, energy - 100);
+        long now = a.World.CurrentDate.TotalHours;
+        CourtCustody.Put(a.World, a.Hero, CustodyKind.Sentence, 1, a.Hero.CurrentLocation, now + 9600, now);
+        Assert.Equal(leaves, JailBreak.Tried(a.World, a.Ctx, a.World.Crime!.Court!, a.World.Crime.Court!.CustodyOf(a.Hero.Id.Value)!, a.Hero));
+        Assert.Equal(leaves ? 60 : 5, a.Energy, 1);
+    }
+
+    /// <summary>Um mundo sem ninguém que saia da cela é o mesmo com a regra calibrada de outro jeito.</summary>
+    [Fact]
+    public void A_prisoner_without_such_a_power_neither_draws_nor_changes_the_world()
+    {
+        var a = Cell(3, "forca", fear: 0, days: 40);
+        string before = a.Hash();
+        Assert.False(JailBreak.Tried(a.World, a.Ctx, a.World.Crime!.Court!, a.World.Crime.Court!.CustodyOf(a.Hero.Id.Value)!, a.Hero));
+        Assert.Equal(before, a.Hash());
+    }
+
     [Fact]
     public void Nobody_escapes_for_the_player_nor_by_a_power_that_is_silenced()
     {

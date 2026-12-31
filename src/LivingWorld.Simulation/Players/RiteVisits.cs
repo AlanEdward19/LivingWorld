@@ -16,7 +16,7 @@ internal static class RiteVisits
     internal static bool InCell(WorldState world, Npc body) =>
         world.Crime?.CaptivityOf(body.Id.Value) is null && world.Crime?.Court?.CustodyOf(body.Id.Value) is { Kind: CustodyKind.Awaiting or CustodyKind.Sentence };
 
-    /// <summary>A guarda deixa entrar quem vem tratá-lo agora.</summary>
+    /// <summary>A guarda deixa entrar quem vem tratá-lo agora; quem já está lá dentro termina.</summary>
     internal static bool LetsIn(WorldState world, Npc body) => InCell(world, body) && world.CurrentDate.Hour is >= FromHour and < UntilHour;
 
     /// <summary>Quem sabe tratar é conduzido, pode ir agora e ainda não disse que não a este pedido.</summary>

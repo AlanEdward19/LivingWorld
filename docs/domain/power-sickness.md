@@ -17,7 +17,7 @@ ali por semanas, sem piorar nem reagir (#1323). Com `Sickness`, ela adoece, desc
 
 ## O que acontece (`PowerSickness`)
 - De hora em hora, só quem está no livro de doses é lido. Doente, perde saúde até morrer, com a causa `exposição`.
-- Às 9 h, o doente e os adultos da casa pensam no que mudou. Quem acerta aponta a fonte mais perto; quem erra perde dias.
+- Às 9 h, o doente e os adultos da casa pensam no que mudou. Quem acerta aponta a fonte que o alcançou; quem erra perde dias. Alcançado por outra, muda de ideia.
 - Sabendo, e se é um objeto na casa, levam-no para o chão mais perto de onde ele não alcança casa nenhuma. Quem recebe poder do objeto só o
   larga se é o doente ou se importa com os outros.
 - Sabendo, e se é um lugar, passa o tempo livre longe dele. A dose cai `DecayPerDay` por dia.

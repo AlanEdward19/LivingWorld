@@ -114,6 +114,59 @@ public class PowerSicknessTests(ITestOutputHelper output)
         Assert.True(a.World.PowerOrigins!.Doses.Single(d => d.NpcId == a.Other.Id.Value).Milli < 60_000);
     }
 
+    private const string Relic = "\"Origins\": { \"Artifacts\": [{ \"Id\": \"pedra\", \"Parts\": [{ \"Shape\": \"Box\", \"LengthMm\": 60, \"WidthMm\": 40, \"HeightMm\": 20, \"Material\": 5 }], \"Powers\": [\"comum\"], \"LifeHours\": 8760000 }], "
+        + "\"Emitters\": [{ \"Id\": \"brilho\", \"Type\": \"brasa\", \"Source\": \"artifact:pedra\", \"RadiusM\": 6, \"DosePerHour\": 1 }], "
+        + "\"Exposures\": [{ \"Type\": \"brasa\", \"Threshold\": 100000, \"HealthPerDose\": 0, \"DecayPerDay\": 6, \"Sickness\": { \"From\": 150, \"HealthPerDay\": 1, \"NoticePercent\": 60, \"MistakePercent\": 30 } }] }";
+
+    /// <summary>A fonte é um objeto na casa: quem mora com quem o porta adoece, a casa descobre, às vezes depois de errar, e alguém o leva para onde não alcança casa nenhuma.</summary>
+    [Fact]
+    public void The_house_of_who_carries_the_source_sickens_works_it_out_and_takes_the_object_away()
+    {
+        int away = 0, wrong = 0;
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var a = Of(seed, Power("comum"), "comum", block: Relic, player: false);
+            var state = a.World.PowerOrigins!.Artifacts.Single();
+            var home = PowerArtifacts.HomeOf(a.World, state)!.Value.Home;
+            foreach (var id in home.Members) if (a.World.FindNpc(id) is { IsAlive: true } n) Place(a.World, n, home.Location);
+            Hours(a, 24 * 40);
+            var doses = a.World.PowerOrigins!.Doses.Where(d => home.Members.Any(m => m.Value == d.NpcId)).ToList();
+            Assert.NotEmpty(Told(a, "adoeceu"));
+            if (Told(a, "culpou outra coisa").Length > 0) wrong++;
+            if (Told(a, "levou para longe").Length == 0) continue;
+            away++;
+            Assert.DoesNotContain(a.World.Households.Where(h => !h.IsEmpty), h => PowerEmissions.Reaches(a.World, "brilho", h.Location));
+        }
+        Assert.InRange(away, 5, 8);
+        Assert.InRange(wrong, 1, 8);
+    }
+
+    /// <summary>Quem culpou uma fonte e depois é alcançado por outra do mesmo tipo descobre a outra.</summary>
+    [Fact]
+    public void Who_moves_from_one_source_to_another_works_out_the_new_one()
+    {
+        string sure = Ill.Replace("\"MistakePercent\": 30", "\"MistakePercent\": 0").Replace("\"NoticePercent\": 40", "\"NoticePercent\": 100");
+        var a = Near(Block(0, sure).Replace("\"DosePerHour\": 2} ]", "").Replace("\"Emitters\": [", "\"Emitters\": [{ \"Id\": \"fenda\", \"Type\": \"brasa\", \"Source\": \"place:1:20\", \"RadiusM\": 6, \"DosePerHour\": 2 }, "));
+        Hours(a, 48);
+        Assert.Equal("poco", a.World.PowerOrigins!.Doses.Single(d => d.NpcId == a.Other.Id.Value).Blames);
+        Place(a.World, a.Other, new CellCoord(1, 21));
+        Hours(a, 48);
+        Assert.Equal("fenda", a.World.PowerOrigins!.Doses.Single(d => d.NpcId == a.Other.Id.Value).Blames);
+    }
+
+    /// <summary>Sem o bloco, nada do que ele guarda aparece no mundo salvo.</summary>
+    [Fact]
+    public void Without_the_rule_the_world_is_the_one_from_before()
+    {
+        var a = Near(Block(0));
+        Hours(a, 72);
+        string saved = WorldSnapshot.Serialize(a.World);
+        Assert.Contains("\"DosePerHour\"", saved, StringComparison.Ordinal);
+        foreach (string field in (string[])["\"Sickness\"", "\"Ill\"", "\"Blames\"", "\"BlamedTick\""]) Assert.DoesNotContain(field, saved, StringComparison.Ordinal);
+        Assert.Null(a.World.PowerOrigins!.Doses.First().From);
+        Assert.DoesNotContain(a.Sink.Events, e => e.Payload.Contains(PowerSickness.Token, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("{ \"HealthPerDay\": 1 }", "Sickness.From")]
     [InlineData("{ \"From\": 1 }", "Sickness.HealthPerDay")]

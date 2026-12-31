@@ -18,8 +18,7 @@ public static class PowerEffects
         public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
 
         /// <summary>#1224: o último resultado de quem tem um poder só, que não varia: quase sempre o corte é o mesmo da leitura anterior.</summary>
-        public int LastCut { get; set; } = -1;
-        public string[]? LastLeft { get; set; }
+        public LeftAt? Last { get; set; }
 
         /// <summary>#1158: algum cobra do corpo.</summary>
         public bool Tolled { get; } = Powers.Any(power => power.Toll is not null);
@@ -138,6 +137,8 @@ public static class PowerEffects
     }
 
     [ThreadStatic] private static IReadOnlyList<PowerDescriptor>? _starsOf;
+    private sealed record LeftAt(int Cut, string[] Effects);
+
     [ThreadStatic] private static bool _noStars;
 
     /// <summary>O que fica dos efeitos com uma fraqueza com regra (#1155), sob a estrela daqui e com a reserva de agora (#1156).</summary>
@@ -149,7 +150,7 @@ public static class PowerEffects
         {
             int cut = Both(world, carrier, sheet.Powers[0], 0);
             if (cut == 0) return sheet.Effects;
-            if (cut == sheet.LastCut) return sheet.LastLeft!;
+            if (sheet.Last is { } last && last.Cut == cut) return last.Effects;
         }
 
         int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
@@ -165,7 +166,7 @@ public static class PowerEffects
         }
         if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
         if (!sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects)) effects = sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
-        if (size == 1) (sheet.LastCut, sheet.LastLeft) = (cuts[0], effects);
+        if (size == 1) sheet.Last = new LeftAt(cuts[0], effects);
         return effects;
     }
 

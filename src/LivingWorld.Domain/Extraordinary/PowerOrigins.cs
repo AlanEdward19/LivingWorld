@@ -48,7 +48,8 @@ public sealed record PowerEnvironment(
 }
 
 /// <summary>O que emana <see cref="Type"/> até <see cref="RadiusM"/>: enfraquece quem é vulnerável ao tipo e, com dose, altera quem fica
-/// perto. <see cref="Source"/> é um token (<c>resource:</c>, <c>place:</c>, <c>near:town:</c>, <c>animal:</c> ou <c>artifact:</c>).</summary>
+/// perto. <see cref="Source"/> é um token (<c>resource:</c>, <c>place:</c>, <c>near:town:</c>, <c>animal:</c>, <c>artifact:</c> ou <c>sky:</c>, que não tem
+/// raio: vale onde o evento se vê).</summary>
 public sealed record PowerEmitter(string Id, string Type, string Source, double RadiusM, double DosePerHour);
 
 /// <summary>O que a dose acumulada de um tipo faz com qualquer pessoa: passado o limiar (a genética o aproxima ou afasta), os poderes; e o
@@ -105,6 +106,9 @@ public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ill { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Blames { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BlamedTick { get; set; }
+
+    /// <summary>#1323: o emissor de que ela veio da última vez, quando a dose adoece: o que uma desconfiança certa aponta.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? From { get; set; }
 }
 
 /// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (em ordem de pessoa e tipo).</summary>
@@ -113,9 +117,15 @@ public sealed record PowerOriginState(IReadOnlyList<PowerArtifactState> Artifact
     /// <summary>Os objetos do cenário já foram postos no mundo (uma vez só: o que gastou não volta).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Placed { get; init; }
 
+    /// <summary>#1012: os emissores ligados a um evento do céu que dura agora, na ordem do dado; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerSkyNow>? Sky { get; init; }
+
     /// <summary>#825: o que aprendeu quem ficou sem poder nenhum, em ordem de pessoa; nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerPractice>? Practice { get; init; }
 }
+
+/// <summary>#1012: o evento do céu que faz o emissor agir, e o registro de quando começou.</summary>
+public sealed record PowerSkyNow(string EmitterId, string EventId, long LogId);
 
 /// <summary>#825: o domínio (milésimos) e as formas que a pessoa aprendeu e guarda sem ter poder: o corpo não desaprende. Voltam com o próximo.</summary>
 public sealed record PowerPractice(

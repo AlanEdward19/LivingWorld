@@ -48,7 +48,7 @@ internal static class PowerSickness
             long hour = ctx.CurrentTick, day = world.Calendar.HoursPerDay;
             if (hour % day == AskHour)
             {
-                if (dose.Blames is null or Mistaken) Suspect(world, ctx, npc, dose, rule);
+                if (dose.Blames is null or Mistaken || dose.Blames != dose.From) Suspect(world, ctx, npc, dose, rule);
                 if (dose.Blames is { } culprit && culprit != Mistaken) CastOut(world, ctx, npc, culprit);
                 if (rule.Care is { } care) Treat(world, ctx, npc, dose, care);
             }
@@ -70,7 +70,7 @@ internal static class PowerSickness
 
     // --- desconfiar ---
 
-    /// <summary>O doente e os adultos acordados da casa dele pensam no que mudou. Quem desconfiou da coisa errada pensa de novo no dia seguinte, porque a doença segue.</summary>
+    /// <summary>O doente e os adultos acordados da casa dele pensam no que mudou. Quem desconfiou da coisa errada, ou foi alcançado por outra, pensa de novo no dia seguinte, porque a doença segue.</summary>
     private static void Suspect(WorldState world, TickContext ctx, Npc npc, PowerDose dose, PowerSicknessRule rule)
     {
         var rng = ctx.OneShot($"dose-blame-{npc.Id.Value}-{dose.Type}-{ctx.CurrentTick}");
@@ -84,8 +84,8 @@ internal static class PowerSickness
                     break;
                 }
         if (who is null) return;
-        string blamed = rng.NextDouble() * 100 < rule.MistakePercent ? Mistaken : PowerEmissions.NearestSource(world, PlayerGround.PoseOf(world, npc), dose.Type) ?? Mistaken;
-        if (blamed == Mistaken && dose.Blames == Mistaken) return;
+        string blamed = rng.NextDouble() * 100 < rule.MistakePercent ? Mistaken : dose.From ?? Mistaken;
+        if (blamed == Mistaken && dose.Blames is not null) return; // o palpite errado não apaga o que já sabia
         (dose.Blames, dose.BlamedTick) = (blamed, ctx.CurrentTick);
         Tell(ctx, npc, dose, blamed == Mistaken ? "culpou outra coisa" : "desconfiou", $"{who.Id.Value}");
     }

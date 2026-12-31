@@ -105,7 +105,7 @@ internal static class PowerOriginLoader
         var sources = emitters.Where(e => e.Type == rule.Type).ToList();
         if (sources.Count == 0 && !struck && !descriptors.Any(d => d.Energy?.Sun?.Stars.Any(star => star.Sickens == rule.Type) == true)) throw new FieldError($"{at}.Type: nada emana '{rule.Type}' nem há Damage, Sources ou luz de estrela que o cause");
         if (struck && rule.AfterSeconds <= 0) throw new FieldError($"{at}.AfterSeconds: o golpe é um instante; diga por quanto tempo o efeito segue");
-        if (rule.FullWithinM is { } full && sources.FirstOrDefault(e => e.RadiusM <= full) is { } near)
+        if (rule.FullWithinM is { } full && sources.FirstOrDefault(e => e.RadiusM > 0 && e.RadiusM <= full) is { } near)
             throw new FieldError($"{at}.FullWithinM: deve ser menor que o RadiusM de '{near.Id}'");
         if (rule.Form is { } form && !descriptors.Any(d => d.Forms?.Any(f => f.Id == form) == true)) throw new FieldError($"{at}.Form: forma ausente '{form}'");
         return rule;
@@ -150,9 +150,11 @@ internal static class PowerOriginLoader
         if (PowerFormTokens.Emission(source) is { IsSuccess: false, Error: var why }) throw new FieldError($"{at}.Source: {why}");
         if (PowerFormTokens.Emission(source).Value is { Kind: PowerEmissionKind.Artifact, Key: var id } && artifacts.All(a => a.Id != id))
             throw new FieldError($"{at}.Source: objeto ausente '{id}'");
-        if (block["RadiusM"] is null) throw new FieldError($"{at}.RadiusM: campo obrigatório ausente");
+        bool sky = PowerFormTokens.Emission(source).Value.Kind == PowerEmissionKind.Sky;
+        if (sky && block["RadiusM"] is not null) throw new FieldError($"{at}.RadiusM: o que vem do céu não tem raio");
+        if (!sky && block["RadiusM"] is null) throw new FieldError($"{at}.RadiusM: campo obrigatório ausente");
         return new PowerEmitter(Required(block, at, "Id"), Required(block, at, "Type"), source,
-            Number(block, at, "RadiusM", 0, 0.1, 10_000), Number(block, at, "DosePerHour", 0, 0, 1_000_000));
+            sky ? 0 : Number(block, at, "RadiusM", 0, 0.1, 10_000), Number(block, at, "DosePerHour", 0, 0, 1_000_000));
     }
 
     private static PowerExposure Exposure(JsonNode? node, string at, HashSet<string> powers, IReadOnlyList<PowerEmitter> emitters)

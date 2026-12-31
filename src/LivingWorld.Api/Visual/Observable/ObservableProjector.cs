@@ -648,7 +648,8 @@ public static class ObservableProjector
             Tenth(row.WindDecims / 10.0), Half(now), hour < hourlyFeels.Count ? hourlyFeels[hour] : Half(LivingWorld.Simulation.Climate.WeatherNow.ApparentC(now, row)),
             Half(row.MinCenti / 100.0 + cellShift), Half(row.MaxCenti / 100.0 + cellShift),
             Tenth(daylight), Tenth(12 - daylight / 2), Tenth(12 + daylight / 2), ground, row.SnowMm, row.SoilPm, row.OutdoorLostDays,
-            row.WindFromDeg, rules.FoliageEnabled ? FoliageOf(rules, row) : null, hourly, hourlyFeels);
+            row.WindFromDeg, rules.FoliageEnabled ? FoliageOf(rules, row) : null, hourly, hourlyFeels,
+            LivingWorld.Simulation.Climate.WeatherNow.CloudPm(world, row));
     }
 
     /// <summary>AD-189: a folhagem da região (fração, fase e a cor do outono: o frio acumulado sobre o limiar da queda).</summary>
