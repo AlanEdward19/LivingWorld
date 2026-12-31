@@ -46,7 +46,9 @@ func _tap(app: Node, code: int) -> void:
 func _playing() -> Array:
 	var suite = Player.new()
 	suite.tree = tree
-	return await suite._play()
+	var made: Array = await suite._play()
+	made[0].loading.visible = false # #1446: com o mundo aberto a tela de entrada já saiu (`session.gd`); aqui não chega foto do mundo, e ela ficava com o clique
+	return made
 
 
 func _end(made: Array) -> void:
