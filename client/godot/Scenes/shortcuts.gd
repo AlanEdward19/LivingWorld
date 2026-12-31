@@ -72,7 +72,8 @@ static func unclaimed(app, button: InputEventJoypadButton) -> void:
 
 
 ## #1446: o clique de quem anda com o corpo é a ação do momento: o golpe em quem está na mira, com a guarda erguida ou já na briga, ou usar o que
-## se leva nas mãos. Fora disso não faz nada: não manda andar nem interage (isso é o E). `strikes`: o gatilho do controle, que golpeia sem guarda.
+## se leva nas mãos. Fora disso não faz nada: não manda andar nem interage (isso é o E). `strikes`: o gatilho do controle, que golpeia sem guarda. O que mexe no
+## mundo e não se desfaz fica no E, que pergunta antes.
 static func click(app, at: Vector2, strikes := false) -> void:
 	var hud = app.player_hud
 	var hit: Dictionary = app.selection.hit_at(at)
@@ -80,8 +81,8 @@ static func click(app, at: Vector2, strikes := false) -> void:
 		if not strikes and app.player_frame != null and app.player_frame.lessons != null:
 			app.player_frame.learn(app.player_frame.lessons.used("strike"))
 		hud.strike(int(hit.id))
-	elif not hud.guard_up():
-		hud.use_in_hand()
+	elif not strikes and not hud.guard_up() and not hud.fighting():
+		hud.use_in_hand() # o golpe que não acha ninguém não vira outra coisa
 
 
 static func handle(app, event: InputEvent) -> void:
