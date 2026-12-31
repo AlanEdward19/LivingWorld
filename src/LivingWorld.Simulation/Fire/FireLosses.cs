@@ -53,6 +53,7 @@ internal static class FireLosses
             if (household.Dwelling == building.Id && household.Stock.Count > 0)
                 foreach (var (resource, units) in household.Stock.OrderBy(s => s.Key.Id).ToArray())
                     if (Share(units) is var lost and > 0 && household.Withdraw(resource, lost).IsSuccess) Lost(household.Id.Value, resource.Id, lost);
+        FireBelongings.Burn(world, fire, building, [.. world.Households.Where(h => h.Dwelling == building.Id && !h.IsEmpty).OrderBy(h => h.Id.Value)], part, of);
         foreach (var workplace in world.Workplaces)
         {
             if (workplace.Building != building.Id) continue;
@@ -75,7 +76,7 @@ internal static class FireLosses
         bool ruined = fire.BurntPm >= world.FireRules!.RuinPm;
         if (!ruined)
         {
-            foreach (var home in homes) Tell(world, ctx, home, "house-fire", fire.BurntPm <= 20 ? "O fogo em casa foi apagado antes de se espalhar." : "O fogo estragou parte da casa: vai levar tempo para consertar.");
+            foreach (var home in homes) Tell(world, ctx, home, "house-fire", fire.BurntPm <= 20 ? "O fogo em casa foi apagado antes de se espalhar." : "O fogo estragou parte da casa: vai levar tempo para consertar." + FireBelongings.Told(fire));
             return;
         }
 
@@ -96,7 +97,7 @@ internal static class FireLosses
 
         foreach (var home in homes)
         {
-            Tell(world, ctx, home, "house-burned", "A casa queimou. " + (work >= 0 ? "Ela vai ser erguida de novo no mesmo lote." : "Vai levar muito tempo para consertar."));
+            Tell(world, ctx, home, "house-burned", "A casa queimou. " + (work >= 0 ? "Ela vai ser erguida de novo no mesmo lote." : "Vai levar muito tempo para consertar.") + FireBelongings.Told(fire));
             if (!world.NeedsRules.Psyche.Enabled) continue;
             foreach (var id in home.Members)
                 if (world.FindNpc(id) is { IsAlive: true } npc && npc.AgeYears(world.CurrentDate) >= 3)

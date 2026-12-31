@@ -43,6 +43,9 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
     public bool CarriedBy(long npc) => CarrierId == npc || HelperId == npc;
 }
 
+/// <summary>#745: uma peça que o fogo levou e a casa ainda não repôs, com o que valia.</summary>
+public sealed record BurntPiece(string Id, long Value);
+
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
 public sealed record CarSpot(int X, int Y);
 
@@ -79,11 +82,22 @@ public sealed class HomeEdit
     /// <summary>#296: a ida em curso com o carro da casa (<see cref="CarTrip"/>); nula com ele parado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CarTrip? Trip { get; set; }
 
+    /// <summary>#745: o que o fogo levou da casa e falta repor, na ordem em que queimou; nulo sem nada (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BurntPiece>? Burnt { get; set; }
+
+    /// <summary>A casa pôs no lugar uma peça <paramref name="id"/>: se era falta do fogo, deixou de ser.</summary>
+    public void Restore(string id)
+    {
+        if (Burnt?.FindIndex(b => b.Id == id) is not (>= 0 and var at)) return;
+        Burnt.RemoveAt(at);
+        if (Burnt.Count == 0) Burnt = null;
+    }
+
     /// <summary>Contador de execução (fora do snapshot): invalida os caches derivados da planta e dos cômodos.</summary>
     [JsonIgnore] public int Version { get; private set; }
 
     public void Touch() => Version++;
 
     [JsonIgnore]
-    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null;
+    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null && Burnt is null;
 }

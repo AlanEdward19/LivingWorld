@@ -196,6 +196,20 @@ public static class HomeCommands
         return Ok(0, refund, sell ? $"Vendeu {name} por {refund}" : $"Descartou {name}");
     }
 
+    /// <summary>#745: o fogo levou a peça <paramref name="piece"/> (negativa: a do depósito, −1 − o número do pedido): sai da casa como a descartada e entra na lista do que falta.</summary>
+    internal static void Burn(WorldState world, Building building, ObjectCatalog catalog, int piece, string id, long value, IReadOnlyList<LivingWorld.Domain.Population.Family.Household> homes)
+    {
+        var edit = Editable(world, building);
+        int baseCount = HomeFurniture.BaseCount(building, catalog);
+        if (piece < 0) edit.Parcels.RemoveAll(p => p.Seq == -1 - piece);
+        else if (piece >= baseCount) edit.Added[piece - baseCount] = edit.Added[piece - baseCount] with { Gone = true };
+        else if (!edit.Removed.Contains(piece)) edit.Removed.Add(piece);
+        (edit.Burnt ??= []).Add(new BurntPiece(id, value));
+        if (piece >= 0) world.SetLight(building.Id.Value, piece, false);
+        Touched(world, building);
+        foreach (var home in homes) FoodSpoilage.Retired(world, home.Id.Value, id, world.CurrentDate.TotalMilliseconds);
+    }
+
     /// <summary>Alguém está usando (ou a caminho de usar) a peça.</summary>
     internal static bool Busy(WorldState world, Building building, int piece)
     {
@@ -470,6 +484,7 @@ public static class HomeCommands
         NextParcel = edit.NextParcel,
         Car = edit.Car,
         Trip = edit.Trip,
+        Burnt = edit.Burnt is null ? null : [.. edit.Burnt],
     };
 
     internal static HomeEdit Editable(WorldState world, Building building)

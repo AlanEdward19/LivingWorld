@@ -143,7 +143,11 @@ public sealed record PlanGoals(
     int RecheckMin = 30, int ShopRecheckMin = 60, int PlaceMin = 1, int PlaceRetryMin = 20, int MinAgeYears = 18, double TraitScale = 100, int BillsAheadDays = 7, double HelpShare = 0, int SaveDays = 14,
     double SmallShare = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoalIncome? Income = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int WishGapDays = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int WishGapDays = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoalBurnt? Burnt = null);
+
+/// <summary>#745: o desejo de repor cada peça que o fogo levou (<c>goals.burnt</c>): a chance por dia, em %, e a razão dita no diário (<c>{who}</c>, <c>{item}</c>). A casa junta dinheiro para ela, se faltar.</summary>
+public sealed record GoalBurnt(double Chance, string Reason);
 
 /// <summary>#350 (AD-309): o orçamento até a próxima renda na reserva dos desejos (<c>goals.income</c>). <c>FoodShare</c>: a fração da comida prevista até a renda (o que a casa ainda vai comprar até lá, até a
 /// linha da compra grande, ao preço do fresco) que fica guardada. Quem vive de renda fixa (ninguém da casa trabalha e alguém recebe a aposentadoria) guarda as contas até o próximo pagamento (se ele vem

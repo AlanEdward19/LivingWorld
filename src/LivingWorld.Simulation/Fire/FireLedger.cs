@@ -32,6 +32,9 @@ public sealed class ActiveFire
     /// <summary>Quando alguém viu e gritou (0 = ninguém viu).</summary>
     public long NoticedMs { get; set; }
     public int Dead { get; set; }
+    /// <summary>#745: as peças e os objetos da casa que este foco levou, e quanto valiam na loja.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoodsLost { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GoodsValue { get; set; }
     /// <summary>Quem pôs o fogo (mão ou poder; 0 = ninguém) e o caso da justiça que ele abriu: passam para os focos que nascem deste.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Author { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Case { get; set; }
