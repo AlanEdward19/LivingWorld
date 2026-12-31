@@ -1803,7 +1803,16 @@ func player_released() -> void:
 	set_player_mode(false)
 	if player_hud.fell and rig.mode != rig.ISO: # #1361: morreu na batida: a câmera fica com o corpo um pouco, em vez de saltar para o mapa no mesmo quadro
 		rig.set_cursor_captured(false)
-		get_tree().create_timer(FELL_S).timeout.connect(_leave_body)
+		if _fallen == null: # o boneco sai da cena logo depois (quem morreu passa a ser desenhado como corpo): a câmera se prende ao lugar
+			_fallen = Node3D.new()
+			_fallen.name = "FallenAnchor"
+			add_child(_fallen)
+			_fallen.position = node.position if node != null else rig.target
+			if node != null:
+				_fallen.scale = node.scale
+			unfollow()
+			rig.follow(_fallen)
+			get_tree().create_timer(FELL_S).timeout.connect(_leave_body)
 		return
 	_leave_body()
 
@@ -1811,7 +1820,13 @@ func player_released() -> void:
 const FELL_S := 4.0 ## #1361: quanto a câmera fica com quem o jogador acaba de perder
 
 
+var _fallen: Node3D = null ## onde caiu quem o jogador perdeu; nulo fora desses segundos
+
+
 func _leave_body() -> void:
+	if _fallen != null:
+		_fallen.queue_free()
+		_fallen = null
 	if player_hud.is_active: # já entrou noutro corpo
 		return
 	unfollow()

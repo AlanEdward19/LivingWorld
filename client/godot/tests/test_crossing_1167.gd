@@ -417,6 +417,10 @@ func test_who_dies_keeps_the_camera_for_a_moment() -> void:
 	var app = await _play(_transport())
 	app.rig.set_mode(app.rig.THIRD)
 	app.player_hud._lost("Elias morreu de uma batida.", true)
+	var held = app.rig.following
+	app.world_view.npcs.on_removed(app.player_hud.npc_id) # o motor tira o morto da lista dos vivos
+	app.director.step(0.0)
+	check(held != null and is_instance_valid(held) and app.rig.following == held, "presa ao lugar em que ele caiu")
 	check(not app.player_hud.is_active and app.rig.mode == app.rig.THIRD, "a câmera não salta para o mapa: %s" % app.rig.mode)
 	check(not app.rig.cursor_captured, "o mouse volta para quem joga")
 	app._leave_body()
