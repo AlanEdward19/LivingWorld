@@ -431,9 +431,7 @@ public class WorksLabourTests
     [Fact]
     public void The_turn_goes_to_the_house_when_people_have_no_place_and_the_other_lets_its_crew_and_loads_go()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "test-civilization.json"))).Value;
+        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(File.ReadAllText(LivingWorld.Tests.Shared.RepoFolder.Of("scenarios", "test-civilization.json"))).Value;
         var sink = new Sink();
         var city = world.ActiveCities().First();
         var recipes = world.CityCatalog.BuildingRecipes;
