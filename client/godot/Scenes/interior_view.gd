@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const LoadSpot := preload("res://Scenes/load_spot.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
+const CombatPose := preload("res://Scenes/combat_pose.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
@@ -1449,8 +1450,26 @@ func _set_height(actor: Node3D, height: float) -> void:
 	actor._to.y = height
 
 
+## #1460: quem apanha, ou vê, dentro de casa reage como na rua: o retrato da casa não traz a briga, o do mundo sim.
+func _on_observed(id: int) -> void:
+	var actor = occupant_nodes.get(id)
+	var npc = figure_context.store.npcs.get(id)
+	if actor == null or npc == null:
+		return
+	var obs: Dictionary = npc.get("obs", {})
+	if String(obs.get("combat", "")) == "" and actor.combat_reaction == "":
+		return
+	var people := occupant_nodes.duplicate()
+	if _adopted != null and is_instance_valid(_adopted):
+		people[int(_adopted.npc_id)] = _adopted
+	CombatPose.tell(actor, obs, people)
+
+
 func set_occupants(occupants: Array) -> void:
 	_occupants = occupants
+	var store = figure_context.get("store")
+	if store != null and not store.npc_observed.is_connected(_on_observed):
+		store.npc_observed.connect(_on_observed)
 	var wanted := {}
 	var rank := _use_ranks(occupants)
 	var bodies: Array = [] # #320: caídos e quem acode, postos depois de todos (quem acode se ajoelha ao lado de quem caiu)

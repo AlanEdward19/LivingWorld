@@ -1,0 +1,309 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
+using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#1460: quem apanha larga o que fazia, reage e só volta à vida dele depois; quem está perto percebe; e o golpe deixa rastro.</summary>
+public class Aftershock1460Tests
+{
+    private const int Fine = 50;
+
+    private static (Arm Arm, Npc Body, Npc Target, PlayerService Service) Scene(ulong seed = 15)
+    {
+        var arm = Village(seed, NoPace);
+        var w = arm.World;
+        var body = Pick(w);
+        var start = OpenRun(w, body, 4);
+        Place(w, body, start);
+        var target = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.City == body.City && n.ControllerId is null
+            && n.AgeYears(w.CurrentDate) >= 18 && n.Household != body.Household && !w.Relationships.ContainsKey(new RelationshipKey(body.Id, n.Id)));
+        Place(w, target, new CellCoord(start.X + 1, start.Y));
+        Temper(target, risk: 50, stability: 60, impulsivity: 30, extroversion: 20);
+        body.SetHealth(100);
+        target.SetHealth(100);
+        var service = new PlayerService(arm.Sink);
+        Assert.True(service.Incarnate(w, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        Fast(arm, service, 1);
+        Place(w, body, start);
+        Place(w, target, new CellCoord(start.X + 1, start.Y));
+        return (arm, body, target, service);
+    }
+
+    private static void Temper(Npc npc, int risk, int stability, int impulsivity, int extroversion) =>
+        npc.ImprintPersonality(npc.Personality with
+        {
+            RiskAversion = risk, EmotionalStability = stability, Impulsivity = impulsivity, Extroversion = extroversion, Loyalty = 50, Altruism = 50,
+        });
+
+    private static void Fast(Arm arm, PlayerService service, int ticks)
+    {
+        if (arm.World.TickDeltaMs != Fine) Assert.True(service.SetTickDelta(arm.World, "admin", Fine).IsSuccess);
+        for (int i = 0; i < ticks; i++) arm.Clock.Tick(arm.World, Fine);
+    }
+
+    private static long Now(WorldState w) => w.CurrentDate.TotalMilliseconds;
+
+    private static void Hit(PlayerService service, WorldState w, Npc target)
+    {
+        var hit = service.Strike(w, "alan", target.Id);
+        Assert.True(hit.IsSuccess, hit.Error);
+        Assert.False(hit.Value!.Lethal);
+        Assert.NotEqual(CombatReaction.None, hit.Value.Reaction);
+    }
+
+    // ------------------------------------------------------------------------------------------------ larga o que fazia
+
+    [Theory]
+    [InlineData(ActionType.Work)]
+    [InlineData(ActionType.Sleep)]
+    [InlineData(ActionType.Eat)]
+    [InlineData(ActionType.Socialize)]
+    [InlineData(ActionType.Travel)]
+    public void Whatever_the_person_was_doing_stops_and_does_not_come_back_seconds_later(ActionType doing)
+    {
+        var (arm, _, target, service) = Scene();
+        var w = arm.World;
+        target.SetCurrentActionAtMs(doing, Now(w));
+        Hit(service, w, target);
+        Assert.Equal(ActionType.Idle, target.CurrentAction);
+        long since = target.Combat!.Shaken!.SinceMs;
+        long until = target.Combat.Shaken.UntilMs;
+        Assert.True(until - since >= 30_000, $"abalado por {until - since} ms");
+        for (int i = 0; i < 400; i++) // vinte segundos: antes a rotina a devolvia ao posto em meio segundo
+        {
+            Fast(arm, service, 1);
+            Assert.Equal(ActionType.Idle, target.CurrentAction);
+        }
+
+        Assert.True(service.SetTickDelta(w, "admin", 1000).IsSuccess);
+        while (Now(w) < until + 5000) arm.Clock.Tick(w, 1000);
+        Assert.Null(Aftershock.Of(w, target)); // passa
+        Assert.True(w.PendingWakeMsOf(target.Id.Value) > Now(w) - 1000, "volta a decidir");
+    }
+
+    [Fact]
+    public void Who_carried_something_keeps_it_in_their_hands_and_still_reacts()
+    {
+        var (arm, _, target, service) = Scene();
+        var w = arm.World;
+        if (!target.IsCarrying) Assert.True(target.PickUp(new LivingWorld.Domain.Economy.ResourceType(1), 1).IsSuccess);
+        target.SetCurrentActionAtMs(ActionType.Travel, Now(w));
+        Hit(service, w, target);
+        Assert.Equal(ActionType.Idle, target.CurrentAction);
+        Assert.True(target.IsCarrying);
+    }
+
+    [Fact]
+    public void Who_works_outside_on_the_plot_leaves_the_post_and_gets_away()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        Temper(target, risk: 100, stability: 10, impulsivity: 10, extroversion: 20);
+        target.SetBody(1.55, 50, 12);
+        body.SetBody(1.85, 95, 45);
+        // o posto do campo: "no prédio", com a célula fora da planta dele (como o lavrador do mundo do dono)
+        var building = w.Buildings.First(b => b.Position is not null);
+        var at = target.CurrentLocation;
+        target.EnterBuilding(building.Id, new LivingWorld.Domain.Cities.Buildings.FloorLevel(0), new CellCoord(at.X - building.Position!.Value.X, at.Y - building.Position.Value.Y));
+        target.SetCurrentActionAtMs(ActionType.Work, Now(w));
+        Assert.Equal(at, PlayerGround.PoseOf(w, target));
+        Hit(service, w, target);
+        Assert.Null(target.Interior);
+        double near = PlayerCombat.MetersBetween(w, body, target);
+        Fast(arm, service, 100);
+        Assert.True(PlayerCombat.MetersBetween(w, body, target) >= Math.Max(near, 6), "correu para longe");
+        Assert.NotEqual(ActionType.Work, target.CurrentAction);
+    }
+
+    // ------------------------------------------------------------------------------------------------ o jeito de cada um
+
+    [Fact]
+    public void A_small_child_who_hits_an_adult_is_told_off_and_the_shock_is_half_of_a_grown_ups()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        var child = w.AliveNpcIndex.Alive.First(n => w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
+        Temper(target, risk: 100, stability: 10, impulsivity: 10, extroversion: 20); // de um adulto, fugiria
+        target.SetBody(1.55, 50, 12);
+        Assert.Equal(CombatReaction.Argue, Aftershock.Suits(w, target, child, CombatReaction.Flee, arm.Ctx.CurrentTick));
+        Assert.Equal(CombatReaction.Argue, Aftershock.Suits(w, target, child, CombatReaction.Retaliate, arm.Ctx.CurrentTick));
+        Assert.Equal(CombatReaction.Flee, Aftershock.Suits(w, target, body, CombatReaction.Flee, arm.Ctx.CurrentTick));
+
+        long Shock(Npc by)
+        {
+            target.SetCombat(new CombatState { LastIncoming = CombatOutcome.Hit, LastIncomingBy = by.Id.Value, LastIncomingDamage = 12, LastIncomingAtMs = Now(w) });
+            Aftershock.Begin(w, arm.Ctx, target, by, CombatReaction.Argue, Now(w));
+            return target.Combat!.Shaken!.UntilMs - Now(w);
+        }
+
+        Assert.InRange((Shock(child) - 40_000) / (double)(Shock(body) - 40_000), 0.45, 0.55);
+    }
+
+    [Fact]
+    public void Badly_hurt_they_do_not_go_back_to_work_that_day_and_the_next_day_they_do()
+    {
+        var (arm, body, target, _) = Scene();
+        var w = arm.World;
+        long now = Now(w), day = w.Calendar.HoursPerDay * WorldMillis.PerHour;
+        Temper(target, risk: 80, stability: 0, impulsivity: 10, extroversion: 20);
+        target.SetHealth(30);
+        target.SetCombat(new CombatState { LastIncoming = CombatOutcome.Hit, LastIncomingBy = body.Id.Value, LastIncomingDamage = 60, LastIncomingAtMs = now });
+        Aftershock.Begin(w, arm.Ctx, target, body, CombatReaction.Flee, now);
+        var shaken = target.Combat!.Shaken!;
+        Assert.Equal((now / day + 1) * day, shaken.OffWorkUntilMs);
+        Assert.True(Aftershock.KeepsFromWork(w, target));
+        Assert.True(shaken.UntilMs < shaken.OffWorkUntilMs, "o abalo passa antes: come, dorme e fala, só não vai ao posto");
+    }
+
+    [Fact]
+    public void Cornered_indoors_with_nowhere_to_run_they_cower()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        Temper(target, risk: 100, stability: 10, impulsivity: 10, extroversion: 20);
+        target.SetBody(1.55, 50, 12);
+        body.SetBody(1.85, 95, 45);
+        // gente em todas as células do lado de lá: sem para onde ir
+        var at = PlayerGround.PoseOf(w, target);
+        var crowd = w.AliveNpcIndex.Alive.Where(n => n.Id != body.Id && n.Id != target.Id).Take(3).ToList();
+        for (int i = 0; i < 3; i++) Place(w, crowd[i], new CellCoord(at.X + 1, at.Y - 1 + i));
+        var before = PlayerGround.PoseOf(w, target);
+        var hit = service.Strike(w, "alan", target.Id);
+        Assert.True(hit.IsSuccess, hit.Error);
+        if (PlayerGround.PoseOf(w, target) == before) Assert.Equal(CombatReaction.Cower, hit.Value!.Reaction);
+        else Assert.Equal(CombatReaction.Flee, hit.Value!.Reaction); // havia passagem entre as pessoas
+    }
+
+    // ------------------------------------------------------------------------------------------------ quem está perto
+
+    [Fact]
+    public void Who_is_near_stops_looks_and_remembers_and_who_loves_the_victim_goes_to_them()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        var others = w.AliveNpcIndex.Alive.Where(n => n.Id != body.Id && n.Id != target.Id && n.City == body.City && n.Household != body.Household
+            && n.Household != target.Household && n.AgeYears(w.CurrentDate) >= 18 && n.ControllerId is null).Take(2).ToList();
+        var (stranger, friend) = (others[0], others[1]);
+        var at = target.CurrentLocation;
+        Place(w, stranger, new CellCoord(at.X, at.Y + 4));
+        Place(w, friend, new CellCoord(at.X + 1, at.Y + 4));
+        foreach (var who in others)
+        {
+            who.SetCurrentActionAtMs(ActionType.Work, Now(w));
+            Temper(who, risk: 20, stability: 80, impulsivity: 30, extroversion: 50);
+        }
+
+        var bond = w.GetOrCreateRelationship(new RelationshipKey(friend.Id, target.Id), 0);
+        bond.Shift(RelationshipAxis.Trust, 95 - bond.Trust);
+        bond.Shift(RelationshipAxis.Affection, 95 - bond.Affection);
+        friend.ImprintPersonality(friend.Personality with { Loyalty = 100, Altruism = 90 });
+        Hit(service, w, target);
+
+        Assert.Equal(CombatReaction.Aid, friend.Combat!.Shaken!.How);
+        Assert.Contains(stranger.Combat!.Shaken!.How, new[] { CombatReaction.Watch, CombatReaction.Flee, CombatReaction.Aid });
+        Assert.All(others, who =>
+        {
+            Assert.Equal(ActionType.Idle, who.CurrentAction);
+            Assert.Contains(who.Psyche!.Memories, m => m.Kind == LifeEventKind.SawViolence && m.Other == body.Id.Value);
+            Assert.Contains(w.CanonicalMemories.Concat(w.VolatileMemories), m => m.OwnerId == who.Id && m.Content.Contains(target.Name) && m.Content.Contains(body.Name));
+        });
+        Assert.True(w.Relationships[new RelationshipKey(friend.Id, body.Id)].Trust < 0 || w.Relationships[new RelationshipKey(friend.Id, body.Id)].Affection < 0, "quem gosta da vítima passa a desconfiar de quem bateu");
+        double far = PlayerCombat.MetersBetween(w, friend, target);
+        Fast(arm, service, 160);
+        Assert.True(PlayerCombat.MetersBetween(w, friend, target) < far, "foi até ela");
+    }
+
+    [Fact]
+    public void Who_sleeps_or_is_behind_a_wall_notices_nothing()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        var asleep = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.Id != target.Id && n.ControllerId is null && n.City == body.City);
+        Place(w, asleep, new CellCoord(target.CurrentLocation.X, target.CurrentLocation.Y + 3));
+        asleep.SetCurrentActionAtMs(ActionType.Sleep, Now(w));
+        Hit(service, w, target);
+        Assert.Null(asleep.Combat?.Shaken);
+        Assert.Equal(ActionType.Sleep, asleep.CurrentAction);
+    }
+
+    [Fact]
+    public void The_blow_seen_in_the_open_is_reported_with_its_witnesses()
+    {
+        var (arm, body, target, service) = Scene();
+        var w = arm.World;
+        var near = w.AliveNpcIndex.Alive.Where(n => n.Id != body.Id && n.Id != target.Id && n.City == body.City && n.ControllerId is null).Take(4).ToList();
+        for (int i = 0; i < near.Count; i++) Place(w, near[i], new CellCoord(target.CurrentLocation.X + i, target.CurrentLocation.Y + 3));
+        var seen = Simulation.Extraordinary.Realtime.PowerWitness.Of(w, body, target.CurrentLocation, "jogador", open: true).Select(n => n.Id).ToList();
+        Assert.All(near, n => Assert.Contains(n.Id, seen));
+        Assert.DoesNotContain(near[0].Id, Simulation.Extraordinary.Realtime.PowerWitness.Of(w, body, target.CurrentLocation, "jogador").Select(n => n.Id));
+        Hit(service, w, target);
+        Assert.NotNull(w.Crime!.GrudgeOf(target.Id.Value, body.Id.Value));
+    }
+
+    // ------------------------------------------------------------------------------------------------ as mesmas regras, e o mundo salvo
+
+    [Fact]
+    public void A_townsperson_who_strikes_another_gets_the_same_reaction()
+    {
+        var (arm, body, target, _) = Scene();
+        var w = arm.World;
+        var brawler = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.Id != target.Id && n.ControllerId is null && n.AgeYears(w.CurrentDate) >= 18 && n.Household != target.Household);
+        Place(w, brawler, new CellCoord(target.CurrentLocation.X, target.CurrentLocation.Y + 1));
+        target.SetCurrentActionAtMs(ActionType.Work, Now(w));
+        var (harm, lethal) = Violence.Fight(w, arm.Ctx, brawler, target, "rua", w.Rng.OneShot("rua"));
+        Assert.True(harm > 0 && !lethal);
+        Assert.Equal(brawler.Id.Value, target.Combat!.Shaken!.By);
+        Assert.Equal(ActionType.Idle, target.CurrentAction);
+    }
+
+    [Fact]
+    public void Hour_by_hour_with_nobody_watching_a_blow_leaves_no_shock_behind()
+    {
+        var arm = Village(15, NoPace);
+        var w = arm.World;
+        var two = w.AliveNpcIndex.Alive.Where(n => n.AgeYears(w.CurrentDate) >= 18).Take(2).ToList();
+        Place(w, two[1], two[0].CurrentLocation);
+        Violence.Fight(w, arm.Ctx, two[0], two[1], "rua", w.Rng.OneShot("rua"));
+        Assert.All(w.Npcs, n => Assert.Null(n.Combat?.Shaken));
+    }
+
+    [Fact]
+    public void The_shock_is_saved_replays_to_the_same_world_and_is_left_out_when_there_is_none()
+    {
+        var arm = Village(15, NoPace);
+        var w = arm.World;
+        var body = Pick(w);
+        var start = OpenRun(w, body, 4);
+        Place(w, body, start);
+        var target = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.City == body.City && n.AgeYears(w.CurrentDate) >= 18 && n.Household != body.Household);
+        Place(w, target, new CellCoord(start.X + 1, start.Y));
+        string before = WorldSnapshot.Serialize(w);
+        Assert.DoesNotContain("Shaken", before);
+        var service = new PlayerService(arm.Sink);
+        Assert.True(service.Incarnate(w, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.True(service.SetTickDelta(w, "admin", Fine).IsSuccess);
+        arm.Clock.Tick(w, Fine);
+        Assert.True(service.Strike(w, "alan", target.Id).IsSuccess);
+        for (int i = 0; i < 100; i++) arm.Clock.Tick(w, Fine);
+        Assert.NotNull(target.Combat!.Shaken);
+
+        var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(w));
+        Assert.Equal(target.Combat, restored.FindNpc(target.Id)!.Combat);
+        Assert.Equal(WorldSnapshot.CanonicalHash(w), WorldSnapshot.CanonicalHash(restored));
+        var replayed = PlayerReplay.Run(before, service.Log.Records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()), new BufferingWorldEventSink(), Now(w));
+        Assert.Equal(WorldSnapshot.CanonicalHash(w), WorldSnapshot.CanonicalHash(replayed));
+    }
+}

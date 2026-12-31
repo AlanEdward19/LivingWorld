@@ -1,0 +1,91 @@
+extends RefCounted
+## #1460 (só captura): `golpe:entra` encarna o adulto mais perto de quem trabalha na rua com mais gente em volta; `golpe:perto[,trabalho]` leva o corpo de quem joga até a pessoa mais próxima (de preferência a que trabalha, com gente em volta);
+## `golpe:bate[,n]` golpeia pelo jogo, como a tecla; `golpe:diz` imprime o que o motor diz de quem está a 20 m; `golpe:olha,<graus>` põe a câmera de lado.
+
+const Grid := preload("res://Scenes/grid.gd")
+
+static var target := -1
+
+
+static func run(app: Node, arg: String) -> void:
+	var a := arg.split(",")
+	match a[0]:
+		"entra": await _enter(app)
+		"perto": await _near(app, a.size() > 1)
+		"bate":
+			for i in int(a[1]) if a.size() > 1 else 1:
+				var heard := func(id: int, body: Dictionary) -> void: print("golpe: em ", id, " -> ", body.get("outcome"), " dano=", body.get("damage"), " reação=", body.get("reaction"), " morreu=", body.get("lethal"))
+				var refused := func(text: String) -> void: print("golpe: recusado: ", text)
+				app.player_hud.struck_result.connect(heard)
+				app.player_hud.warning.connect(refused)
+				await _face(app)
+				await app.player_hud.strike(target)
+				app.player_hud.struck_result.disconnect(heard)
+				app.player_hud.warning.disconnect(refused)
+				await app.get_tree().create_timer(1.1).timeout
+		"diz": _tell(app)
+		"olha":
+			app.rig.yaw += deg_to_rad(float(a[1]))
+			app.rig.view_yaw = app.rig.yaw
+
+
+static func _own(app: Node) -> Node3D:
+	return app.person_node(app.player_hud.npc_id)
+
+
+static func _enter(app: Node) -> void:
+	var people: Array = app.world_view.npc_nodes.values().filter(func(n: Node3D) -> bool: return n.visible and int(app.store.npcs.get(n.npc_id, {}).get("obs", {}).get("age", 0)) >= 18)
+	var around := func(n: Node3D) -> int: return people.filter(func(o: Node3D) -> bool: return o.position.distance_to(n.position) < Grid.units(14.0)).size()
+	var busy := people.filter(func(n: Node3D) -> bool: return n.pose == "work")
+	if busy.is_empty():
+		busy = people
+	busy.sort_custom(func(x: Node3D, y: Node3D) -> bool: return around.call(x) > around.call(y))
+	var worker: Node3D = busy[0]
+	people.erase(worker)
+	people.sort_custom(func(x: Node3D, y: Node3D) -> bool: return x.position.distance_to(worker.position) < y.position.distance_to(worker.position))
+	print("golpe: entro em ", people[0].npc_id, ", a ", snappedf(people[0].position.distance_to(worker.position) / Grid.units(1.0), 0.1), " m de ", worker.npc_id, " que trabalha com ", around.call(worker), " em volta")
+	await load("res://Scenes/dev_steps.gd").run(app, ["player:%d" % people[0].npc_id])
+
+
+static func _near(app: Node, busy: bool) -> void:
+	var own := _own(app)
+	var best := INF
+	target = -1
+	for id: int in app.world_view.npc_nodes:
+		var actor = app.world_view.npc_nodes[id]
+		var npc: Dictionary = app.store.npcs.get(id, {})
+		if actor == own or not actor.visible or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
+			continue
+		var far: float = actor.position.distance_to(own.position)
+		if busy and actor.pose != "work":
+			far += 500.0
+		if far < best:
+			best = far
+			target = id
+	print("golpe: alvo ", target, " ", app.store.names.get(target, "?"), " a ", snappedf(best, 0.1), " pose=", app.world_view.npc_nodes[target].pose if target >= 0 else "")
+	for k in 6: # ele pode andar: vai de novo até onde está
+		var to: Vector3 = app.world_view.npc_nodes[target].position
+		var from := _own(app).position
+		if from.distance_to(to) < Grid.units(1.9):
+			break
+		var side := (from - to).normalized() * 1.0
+		await load("res://Scenes/dev_steps.gd").run(app, ["goto:%d,%d" % [floori(to.x + side.x), floori(to.z + side.z)]])
+	print("golpe: a ", snappedf(_own(app).position.distance_to(app.world_view.npc_nodes[target].position) / Grid.units(1.0), 0.1), " m")
+
+
+static func _face(app: Node) -> void:
+	var to: Vector3 = app.person_node(target).position - _own(app).position if app.person_node(target) != null else Vector3.FORWARD
+	app.rig.yaw = atan2(-to.x, -to.z) - app.rig.swing()
+	app.rig.view_yaw = app.rig.yaw
+	await app.get_tree().create_timer(0.2).timeout
+
+
+static func _tell(app: Node) -> void:
+	for id: int in app.world_view.npc_nodes:
+		var actor = app.world_view.npc_nodes[id]
+		var npc: Dictionary = app.store.npcs.get(id, {})
+		var obs: Dictionary = npc.get("obs", {})
+		if id == target or String(obs.get("combat", "")) != "":
+			print("golpe: ", id, " ", obs.get("name", "?"), " ação=", npc.get("action"), " pose=", actor.pose, " combate='", obs.get("combat", ""), "' com=", obs.get("combat_with", -1),
+				" a ", snappedf(actor.position.distance_to(_own(app).position) / Grid.units(1.0), 0.1), " m, sentimento=", obs.get("dominant", ""))
+	print("golpe: caídos=", app.store.lying.keys())

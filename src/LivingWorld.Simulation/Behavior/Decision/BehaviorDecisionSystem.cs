@@ -209,6 +209,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
+            if (npc.Combat?.Shaken is not null && LivingWorld.Simulation.Players.Aftershock.Holds(world, ctx, npc, nowMs)) continue; // #1460: quem apanhou, ou viu, ainda não voltou ao que fazia
             if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: o poder com que revidou o matou
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
@@ -458,7 +459,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 if (world.Careers is { Outings.Count: > 0 }) LivingWorld.Simulation.Objects.PastimeOuting.Look(world, npc, nowMs); // #297: a chegada ao largo, a estada, a volta
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
-                _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings
+                _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings && !LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 // #426: quem quer conversar fora de casa e não está na hora do turno pode sair atrás de companhia de onde está (a casa do conhecido, o largo, a casa com a família)
                 _offDutyAway = candidate == ActionType.Socialize && npc.Household is { } offHh && world.FindHousehold(offHh) is { } offHome && npc.CurrentLocation != offHome.Location

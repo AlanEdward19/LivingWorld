@@ -96,7 +96,7 @@ public static partial class InnerNeeds
         for (int i = 0; i < memories.Count; i++)
         {
             var memory = memories[i];
-            if (memory.Other == 0 || memory.Kind is not (LifeEventKind.Robbed or LifeEventKind.Betrayed or LifeEventKind.Violence or LifeEventKind.Abandoned)) continue;
+            if (memory.Other == 0 || memory.Kind is not (LifeEventKind.Robbed or LifeEventKind.Betrayed or LifeEventKind.Violence or LifeEventKind.SawViolence or LifeEventKind.Abandoned)) continue;
             if (world.FindNpc(new NpcId(memory.Other)) is not { IsAlive: true } harmer) continue;
             if (Near(harmer.CurrentLocation, cell, PlaceRadiusCells) || harmer.Household is { } h && world.FindHousehold(h)?.Location == cell) return true;
         }

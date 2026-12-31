@@ -108,11 +108,11 @@ public static class PowerWitness
     }
 
     /// <summary>#825: quem pode testemunhar um crime em <paramref name="where"/>, em ordem de id: quem está na célula e, se o crime foi com poder e o cenário
-    /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor.</summary>
-    internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive)
+    /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor. #1460: <paramref name="open"/> = à vista (a agressão no passo fino): também todos que o enxergam.</summary>
+    internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive, bool open = false)
     {
         var present = world.AliveNpcIndex.At(where).Where(n => n.Id != offender.Id);
-        if (motive == PowerCombat.Motive && world.Extraordinary.Conduct is { SeenStrikes: true })
+        if (open || motive == PowerCombat.Motive && world.Extraordinary.Conduct is { SeenStrikes: true })
         {
             var here = PlayerGround.PoseOf(world, offender);
             long? inside = PlayerGround.InsideBuilding(world, offender);

@@ -932,7 +932,7 @@ static func _wire_feedback(app) -> void:
 		var node = app.world_view.npc_nodes.get(id)
 		return node if node != null else app.stage.interior_view.occupant_nodes.get(id)
 	fb.body_node = own
-	fb.node_of = func(id: int) -> Node: return app.world_view.npc_nodes.get(id)
+	fb.node_of = app.person_node
 	fb.listener_pos = func() -> Vector3: return app.rig.target
 	fb.surface_at = func(pos: Vector3) -> String:
 		if app.stage.active:

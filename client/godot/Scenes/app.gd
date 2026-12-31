@@ -2098,9 +2098,17 @@ func _on_player_struck(_target: int) -> void:
 		node.play_strike()
 
 
+## #1460: o boneco da pessoa onde ela estiver desenhada: na rua ou na casa aberta (dentro dela o golpe não tinha tranco nem som no lugar).
+func person_node(id: int) -> Node3D:
+	var node = world_view.npc_nodes.get(id)
+	if node == null and stage != null and stage.interior_view != null:
+		node = stage.interior_view.occupant_nodes.get(id)
+	return node
+
+
 ## #234: o que o motor respondeu ao golpe vira reação no alvo (ferida, esquiva ou bloqueio distintos) e, num acerto, o alvo olha para quem bateu.
 func _on_player_struck_result(target: int, body: Dictionary) -> void:
-	var node = world_view.npc_nodes.get(target)
+	var node = person_node(target)
 	if node != null:
 		node.play_defense(DEFENSE_BY_OUTCOME.get(String(body.get("outcome", "Hit")), "hurt"))
 

@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CombatPose := preload("res://Scenes/combat_pose.gd")
 const SpeedNotice := preload("res://Scenes/speed/speed_notice.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
@@ -1183,6 +1184,8 @@ func apply_observable(id: int) -> void:
 		if not held.is_empty():
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
+	if String(obs.get("combat", "")) != "" or actor.combat_to != null:
+		CombatPose.tell(actor, obs, nodes) # #1460: apanhou, ou viu alguém apanhar
 	_apply_body(actor, obs.get("body"))
 	tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):

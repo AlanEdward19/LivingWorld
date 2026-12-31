@@ -273,7 +273,7 @@ public static class Impacts
     private static double Harm(BodyImpactRules rules, double mps) => mps <= rules.SafeMps ? 0 : rules.HarmPerEnergy * (mps * mps - rules.SafeMps * rules.SafeMps);
 
     /// <summary>Larga o que fazia, seja o que for: o sono, a conversa, a mão que segurava, o uso, a tarefa, a viagem, o voo, a parede.</summary>
-    private static void LetGo(WorldState world, TickContext ctx, Npc npc, long now)
+    internal static void LetGo(WorldState world, TickContext ctx, Npc npc, long now)
     {
         var road = BehaviorDecisionSystem.RoadOf(world, npc);
         var here = PlayerGround.PoseOf(world, npc);

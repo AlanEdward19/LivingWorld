@@ -374,6 +374,7 @@ public sealed partial class BehaviorDecisionSystem
             || LivingWorld.Simulation.Hearth.HearthNow.TooColdToGoOut(world, npc))) return ActionType.Idle; // #149: o dia de festa de quem foi à mata começa quando volta
         if (routine == ActionType.Work)
         {
+            if (LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)) return ActionType.Idle; // #1460: apanhou hoje e não volta ao posto
             if (LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, day)) return ActionType.Idle; // #189, #167: na mata, ou frio demais para a roupa
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
             if (routine != ActionType.Work) return routine;
