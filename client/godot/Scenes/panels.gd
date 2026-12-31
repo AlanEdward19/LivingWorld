@@ -538,7 +538,7 @@ class CityPanel extends PanelContainer:
 
 class ClockPanel extends HBoxContainer:
 	const PlayPrefs := preload("res://Scenes/play_prefs.gd")
-const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
+	const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
 	var api
 	var rungs: Array = [1, TimeRuler.SKIP] ## #535: o valor de cada item do seletor, da lista do motor (`speeds`) e o pulo; antes da 1ª leitura, só 1× e Pular
 	var status: Dictionary = {}
