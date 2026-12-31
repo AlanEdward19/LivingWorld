@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
