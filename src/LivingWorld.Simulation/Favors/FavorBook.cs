@@ -199,7 +199,8 @@ internal static class FavorBook
         {
             if (!favor.Open) return;
             var helper = world.FindNpc(new NpcId(oath.Npc));
-            if (helper is not { IsAlive: true } || oath.State != OathState.Claimed && (helper.IsAway || world.IsHeld(helper.Id))) { // ir embora ou preso não esconde a mentira
+            if (helper is not { IsAlive: true } || oath.State != OathState.Claimed && (helper.IsAway || world.IsHeld(helper.Id)))
+            { // ir embora ou preso não esconde a mentira
                 if (Waiting(oath)) oath.State = OathState.Freed;
                 continue;
             }

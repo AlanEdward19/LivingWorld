@@ -194,8 +194,14 @@ public class Favors1444Tests
     private static Npc Unheard(WorldState w, Npc knower, LifeEventKind kind, params Npc[] waiting)
     {
         var dead = Stranger(w, [knower, .. waiting]);
-        w.DeathNewsBook().Entries.Add(new Simulation.Cognition.UnheardDeath { Dead = dead.Id.Value, Tick = w.CurrentDate.TotalHours, Found = true, Knowers = [knower.Id.Value],
-            Waiting = [.. waiting.Select(n => new Simulation.Cognition.DeathMourner { Id = n.Id.Value, Kind = kind, Scale = 1 })] });
+        w.DeathNewsBook().Entries.Add(new Simulation.Cognition.UnheardDeath
+        {
+            Dead = dead.Id.Value,
+            Tick = w.CurrentDate.TotalHours,
+            Found = true,
+            Knowers = [knower.Id.Value],
+            Waiting = [.. waiting.Select(n => new Simulation.Cognition.DeathMourner { Id = n.Id.Value, Kind = kind, Scale = 1 })]
+        });
         return dead;
     }
 
