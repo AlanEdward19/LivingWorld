@@ -116,13 +116,16 @@
           "WildlifeRules": 1463,
           "Workplaces": 20182
         },
-        "BlockBytes": 637936
+        "BlockBytes": 637936,
+        "FreezeBytes": 9100797
       },
       "Clock": {
         "Millis": 106.4,
         "YardstickRatio": 3.4488,
-        "AllocatedBytes": 5574232
-      }
+        "AllocatedBytes": 5574232,
+        "FreezeRatio": 1.133
+      },
+      "PendingPeakBytes": 45458560
     },
     "Delta": {
       "Work": {
@@ -240,13 +243,16 @@
           "WildlifeRules": 1117,
           "Workplaces": 37989
         },
-        "BlockBytes": 558324
+        "BlockBytes": 558324,
+        "FreezeBytes": 9090666
       },
       "Clock": {
         "Millis": 123.03,
         "YardstickRatio": 3.8734,
-        "AllocatedBytes": 5093064
-      }
+        "AllocatedBytes": 5093064,
+        "FreezeRatio": 1.1425
+      },
+      "PendingPeakBytes": 68601664
     },
     "DeltaOverFull": 0.8752037821975872
   },
@@ -367,13 +373,16 @@
           "WildlifeRules": 1463,
           "Workplaces": 93744
         },
-        "BlockBytes": 2906873
+        "BlockBytes": 2906873,
+        "FreezeBytes": 44171145
       },
       "Clock": {
         "Millis": 519.89,
         "YardstickRatio": 17.0306,
-        "AllocatedBytes": 24753072
-      }
+        "AllocatedBytes": 24753072,
+        "FreezeRatio": 5.7278
+      },
+      "PendingPeakBytes": 181802576
     },
     "Delta": {
       "Work": {
@@ -491,13 +500,16 @@
           "WildlifeRules": 1117,
           "Workplaces": 180254
         },
-        "BlockBytes": 2631636
+        "BlockBytes": 2631636,
+        "FreezeBytes": 44127383
       },
       "Clock": {
         "Millis": 617.31,
         "YardstickRatio": 20.3515,
-        "AllocatedBytes": 29174024
-      }
+        "AllocatedBytes": 29174024,
+        "FreezeRatio": 5.5331
+      },
+      "PendingPeakBytes": 283530224
     },
     "DeltaOverFull": 0.9053150928850349
   }

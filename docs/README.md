@@ -10,7 +10,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 |---|---|
 | Relógio do mundo, ticks, agendamento de eventos | [time-and-ticks.md](domain/time-and-ticks.md) |
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
-| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
+| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md); dias, meses e anos por segundo (#1466): [long-time.md](domain/long-time.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
 | Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164) | [impact-and-speed.md](domain/impact-and-speed.md); o abalo depois do golpe e o corpo de quem morre, até o túmulo (#1188, #1460, #1461): [blow-and-burial.md](domain/blow-and-burial.md); o teto e os pontos fracos de quem corre (#1361): [speed-limits.md](domain/speed-limits.md); estrondo, alguém nos braços, além do limite e armadilhas: [speed-consequences.md](domain/speed-consequences.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md) |
@@ -71,7 +71,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Cultura, conhecimento, tecnologia, política | [society.md](domain/society.md) |
 | Invenção por composição física: materiais, design, avaliador, difusão | [invention.md](domain/invention.md) |
 | Espólio de quem morre longe de casa: busca pela casa, furto, estrago | [leavings.md](domain/leavings.md) |
-| O que o cliente vê de cada escopo e a ficha genérica (`/entities`): projeção do observável | [observable-projection.md](domain/observable-projection.md) |
+| O que o cliente vê de cada escopo e a ficha genérica (`/entities`): projeção do observável | [observable-projection.md](domain/observable-projection.md) · as frases dos acontecimentos (#1465): [event-sentences.md](domain/event-sentences.md) |
 | Cérebro legível com ganhos herdados e aprendidos (experimento atrás de flag) | [brain.md](domain/brain.md) |
 | O que o cliente Godot ainda não recebe do servidor (etapa 2 do ADR-0047) | [cliente-lacunas-etapa-2.md](cliente-lacunas-etapa-2.md) |
 

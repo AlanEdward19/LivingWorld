@@ -21,7 +21,7 @@ static func apply_observable(store, delta: Dictionary) -> void:
 	if not states.is_empty():
 		store.burst.tell(store, &"building_states_changed", states)
 	if Parse.apply_bag(store.crops, _list(delta, "cropUpserts"), _list(delta, "cropRemoved"), Parse.crop):
-		store.burst.tell(store, &"crops_changed")
+		store.lapse.tell(store, &"crops_changed")
 	if Parse.apply_bag(store.fires, _list(delta, "fireUpserts"), _list(delta, "fireRemoved"), Parse.fire): # #210
 		store.burst.tell(store, &"fires_changed")
 	var fauna_touched := Parse.apply_bag(store.animals, _list(delta, "animalUpserts"), _list(delta, "animalRemoved"), Parse.animal)
@@ -38,9 +38,12 @@ static func apply_observable(store, delta: Dictionary) -> void:
 	if items_touched:
 		store.burst.tell(store, &"items_changed")
 	if delta.get("climate") is Dictionary:
-		store.climate = Parse.climate(delta.climate)
-		Parse.at_hour(store.climate.get("weather", {}), WorldTime.hours_of(delta, "atMs", -1))
-		store.burst.tell(store, &"climate_changed")
+		var said := Parse.climate(delta.climate)
+		Parse.at_hour(said.get("weather", {}), WorldTime.hours_of(delta, "atMs", -1))
+		store.lapse.climate(store, said)
+		store.lapse.tell(store, &"climate_changed")
+	elif store.lapse.on:
+		store.lapse.flush(store)
 	elif store.climate.get("weather") is Dictionary and Parse.at_hour(store.climate.weather, WorldTime.hours_of(delta, "atMs", -1)):
 		store.burst.tell(store, &"climate_changed") # AD-189: a hora nova da curva do dia (o servidor não reenvia o clima por isso)
 
