@@ -39,4 +39,14 @@ public sealed class SeeThroughMechanic : ExtraordinaryMechanic
             if (Sight.TryParse(effect, out double meters) && dx * dx + dy * dy <= meters * meters) return true;
         return false;
     }
+
+    /// <summary>#1369: até quantos metros ele vê através da parede agora, já sem o que a fraqueza, o sol e a reserva cortam; 0 = não vê.</summary>
+    internal static double ReachM(WorldState world, Npc npc)
+    {
+        double most = 0;
+        if (Exists(world) && world.CarrierOf(npc.Id) is { IsManifested: true } carrier)
+            foreach (string effect in PowerEffects.Of(world, carrier))
+                if (Sight.TryParse(effect, out double meters)) most = Math.Max(most, meters);
+        return most;
+    }
 }

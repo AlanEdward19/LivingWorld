@@ -7,9 +7,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const SKIN := preload("res://shaders/power/seen_through.gdshader")
 
-const KEY := "perception.see-through:"
 const STILL_S := 0.9 ## parado isto, concentra
-const STILL_U := 0.02 ## u num quadro: mais que isto é andar
+const STILL_MPS := 0.3 ## mais depressa que isto é andar
 const FADE_IN := 1.6 ## 1/s
 const FADE_OUT := 4.0
 const LOOK_S := 0.1 ## quem está atrás de quê se olha dez vezes por segundo
@@ -44,17 +43,9 @@ func wake(on: bool) -> void:
 	set_process(on)
 
 
-## O maior alcance entre os poderes que valem agora, em metros. Um poder calado pelo que enfraquece cala todos: o motor só o diz nos de uso,
-## que os passivos não se usam.
+## O alcance que vale agora, em metros: o motor já tirou dele o que enfraquece, o sol e a reserva.
 static func reach_of(view: Dictionary) -> float:
-	var most := 0.0
-	for power in view.get("powers", []):
-		if power.get("refusal") is String and String(power.refusal).contains("enfraquece"):
-			return 0.0
-		for effect in power.get("effects", []):
-			if String(effect).begins_with(KEY):
-				most = maxf(most, float(String(effect).trim_prefix(KEY)))
-	return most
+	return float(view.get("seesThroughM", 0.0))
 
 
 func _process(delta: float) -> void:
@@ -71,7 +62,7 @@ func step(delta: float) -> void:
 		_hide()
 		return
 	var at: Vector3 = actor.power.drawn_at()
-	_still = _still + delta if _last != Vector3.INF and _last.distance_to(at) < STILL_U else 0.0
+	_still = _still + delta if _last != Vector3.INF and _last.distance_to(at) < Grid.units(STILL_MPS) * maxf(delta, 0.0001) else 0.0
 	_last = at
 	var focused := _still >= STILL_S
 	if focused:
@@ -95,6 +86,8 @@ func _ask(hud) -> void:
 	var whose := "%d|%s" % [hud.npc_id, form]
 	if _asking or whose == _whose and _clock - _asked < ASK_S or _still - STILL_S > ASK_S and reach_u <= 0.0 and whose == _whose:
 		return
+	if whose != _whose: # outro corpo ou outra forma: o alcance lido não é dele
+		reach_u = 0.0
 	_asking = true
 	_asked = _clock
 	var response: Dictionary = await app.api.player_powers(hud.player_id)

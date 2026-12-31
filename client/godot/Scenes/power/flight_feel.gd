@@ -101,6 +101,9 @@ func step(delta: float) -> void:
 	var high: bool = flies and actor.power.lift > OFF_GROUND_U
 	if not up and not high and weight <= 0.0 and kick == 0.0 and _ring_left <= 0.0:
 		_give_camera_back()
+		if ribbons != null and ribbons.visible:
+			ribbons.visible = false
+			_trail = [[], []]
 		return # no chão, nada disto custa mais que esta conta
 	var now := moved.length() / Grid.units(1.0) / delta
 	var sinks := maxf(-moved.y / Grid.units(1.0) / delta, 0.0)

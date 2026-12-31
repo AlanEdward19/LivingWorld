@@ -78,7 +78,8 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerWeakenedView>? Weakened = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
-    bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null)
+    bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -115,6 +116,7 @@ public sealed record PowersView(
             npc.Harms?.Select(h => new BodyHarmView(h.Kind, Math.Round(h.LostMilli / 1000.0, 1), h.HealMilli > 0)).ToList(),
             PowerSun.View(world, npc, carrier),
             energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
-            PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null);
+            PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null,
+            Mechanics.SeeThroughMechanic.ReachM(world, npc) is > 0 and var through ? through : null);
     }
 }

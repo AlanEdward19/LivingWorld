@@ -23,6 +23,7 @@ public static class WorldEnds
     {
         if (world.Events.Target(end.Target) is not { } found) return $"Target: '{end.Target}' não existe neste universo";
         var (system, body) = found;
+        if (end.AtDay < 0 && system.Id == world.Home.Id && (body is null || body.Id == world.World.Id)) return "AtDay: o mundo daqui não pode ter acabado antes do primeiro dia";
         var star = system.Star;
         var stars = world.Rules.Stars;
         switch (end.Cause)

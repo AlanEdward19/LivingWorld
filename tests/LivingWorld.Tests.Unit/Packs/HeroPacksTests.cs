@@ -753,6 +753,7 @@ public class HeroPacksTests
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+        Assert.Null(PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM);
         Place(world, scene.Hero, scene.Start);
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
@@ -766,6 +767,7 @@ public class HeroPacksTests
     {
         var scene = new Scene(Read("filho-do-poente"), hours: 5, scenario: Period("campina-do-poente"));
         var world = scene.World;
+        double through = PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value;
         var at = world.Extraordinary.Origins!.Emitters.Single(e => e.Type == type).Source.Split(':');
         Place(world, scene.Hero, new CellCoord(int.Parse(at[1]), int.Parse(at[2])));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
@@ -775,6 +777,7 @@ public class HeroPacksTests
         Assert.Equal(type, Assert.Single(scene.State.Runtime.Weakened!).Type);
         Assert.Equal(cut * 10, PowerWeakness.CutPm(world, scene.State.Runtime.Weakened!, "corpo-de-outro-sol"));
         Assert.True(AttributeMechanic.StrengthMultiplier(world, scene.Hero) > 1);
+        Assert.Equal(through * (100 - cut) / 100, PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value, 1); // a tela mostra o alcance já cortado
     }
 
     /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>

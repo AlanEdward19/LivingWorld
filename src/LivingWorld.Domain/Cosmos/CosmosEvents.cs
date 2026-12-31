@@ -373,12 +373,13 @@ public sealed class CosmosEvents
     private List<Castaway> Fleeing(long from, long to, IReadOnlyList<VoyageOrder>? orders)
     {
         var found = new List<Castaway>();
-        if (_rules.Flight.PerEnd <= 0 || to <= from) return found;
+        if (to <= from) return found;
+        bool drawn = _rules.Flight.PerEnd > 0;
         foreach (var d in _rules.Ends.Declared)
-            if (Target(d.Target) is { } lost)
+            if ((drawn || d.Sends > 0) && Target(d.Target) is { } lost)
                 foreach (var c in Exodus.Flee(_world, End($"end-{d.Id}", lost.System, lost.Body, d.Cause, Day(d.AtDay), d.WarningDays * _world.DayMs), lost.System, lost.Body, d.Sends))
                     found.Add(Exodus.Fly(_world, c));
-        if (_rules.Ends.PerCentury > 0)
+        if (drawn && _rules.Ends.PerCentury > 0)
         {
             // quem parte no primeiro aviso pode chegar antes do fim do mundo dele
             long last = FloorDiv(to + (long)(_rules.Ends.MaxWarningDays * DayMs), CenturyMs);

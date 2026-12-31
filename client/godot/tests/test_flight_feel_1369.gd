@@ -49,11 +49,11 @@ class Store extends RefCounted:
 
 class Api extends RefCounted:
 	var asked := 0
-	var effects: Array = []
+	var reach := 0.0
 
 	func player_powers(_id: String) -> Dictionary:
 		asked += 1
-		return {"ok": true, "body": {"powers": [{"id": "x", "effects": effects}]}}
+		return {"ok": true, "body": {"powers": [], "seesThroughM": reach} if reach > 0.0 else {"powers": []}}
 
 
 class Host extends RefCounted:
@@ -195,7 +195,7 @@ func _hold(seconds: float) -> void:
 
 func test_standing_still_shows_who_is_behind_the_walls() -> void:
 	_setup()
-	host.api.effects = ["perception.see-through:12"]
+	host.api.reach = 12.0
 	var near := Vector2i(9, 5)
 	_person(2, near)
 	_person(3, Vector2i(5, 9)) # na rua
@@ -210,16 +210,20 @@ func test_standing_still_shows_who_is_behind_the_walls() -> void:
 	eq(host.api.asked, 1, "o motor é perguntado uma vez")
 	check(sense.crowd != null and sense.crowd.visible, "o contorno aparece")
 	eq(sense.crowd.multimesh.visible_instance_count, 1, "só quem está dentro de casa, perto e fora da vista")
-	for _i in 40:
-		actor.position.x += 0.1
+	for _i in 60:
+		actor.position.x += Grid.units(1.1) * DT # o passeio de todo dia
 		sense.step(DT)
 	check(not sense.crowd.visible, "andar desfaz")
+	host.player_hud.npc_id = 2
+	director.observe(2, host.world_view.npc_nodes[2], Parse.power({"manifested": true, "charge": 0.0, "energy": 40, "energyMax": 100, "casts": []}), 0.0)
+	host.api.reach = 0.0
+	_hold(3.0)
+	check(not sense.crowd.visible, "quem se passa a viver não herda o alcance do outro")
 	_end()
 
 
 func test_without_the_power_nobody_is_seen() -> void:
 	_setup()
-	host.api.effects = ["attribute.strength:3"]
 	_person(2, Vector2i(7, 5))
 	host.world_view.npcs.room.walls = {Vector2i(7, 5): 7}
 	_air(0.0)
@@ -227,9 +231,3 @@ func test_without_the_power_nobody_is_seen() -> void:
 	check(sense.crowd == null, "nenhum desenho")
 	eq(host.api.asked, 1, "e uma pergunta só")
 	_end()
-
-
-func test_the_reach_is_the_data_and_a_full_weakness_silences_it() -> void:
-	eq(SenseView.reach_of({"powers": [{"effects": ["perception.see-through:30"]}, {"effects": ["perception.see-through:12"]}]}), 30.0, "vale o maior")
-	eq(SenseView.reach_of({"powers": [{"effects": []}]}), 0.0, "sem o efeito, nada")
-	eq(SenseView.reach_of({"powers": [{"effects": ["perception.see-through:30"]}, {"effects": [], "refusal": "conflict: powerId: 'x' enfraquece Ana"}]}), 0.0, "calado pelo que o enfraquece")
