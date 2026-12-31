@@ -219,7 +219,7 @@ func test_the_low_plant_is_not_planted_where_it_would_not_be_seen() -> void:
 	eq(Flora.band_at(0.0, 16.0), 0, "ao pé da vista, tudo")
 	check(Flora.band_at(15.0, 16.0) == 2 and Flora.band_at(40.0, 16.0) == 3, "no fim do alcance só a alta; além dele, nada")
 	for band in 3: # o que a placa apagaria não é plantado: o corte é o mesmo do shader
-		check("%.3f" % Flora.BANDS[band] in Flora._shader.code, "o alcance %d está no shader" % band)
+		check((" " + var_to_str(float(Flora.BANDS[band]))) in Flora._shader.code, "o alcance %d está no shader" % band)
 
 
 func _garden() -> Array:
