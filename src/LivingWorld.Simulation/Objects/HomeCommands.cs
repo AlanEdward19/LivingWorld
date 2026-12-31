@@ -311,6 +311,7 @@ public static class HomeCommands
     /// O preço é <c>Home.build.cell</c> por célula, pago à loja (sem dinheiro, recusa com o valor). A célula nova se junta ao cômodo vizinho (ampliar o banheiro é ampliar junto dele).</summary>
     private static Result<HomeOutcome> Extend(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, int x, int y, int w, int h, bool commit)
     {
+        if (w < 1 || h < 1 || w * h > MaxAnnexCells) return Refuse($"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez");
         if (Grow(world, building, home, x, y, w, h, out var added) is { } outside) return Refuse(outside);
         long price = home.Build.Cell * added.Count;
         if (Pay(world, npc, home, price, commit, added.Count > 1 ? $"a ampliação de {added.Count} células" : "a ampliação") is { } refusal) return Refuse(refusal);

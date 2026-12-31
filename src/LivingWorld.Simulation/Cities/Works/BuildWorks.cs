@@ -268,7 +268,7 @@ public static class BuildWorks
     }
 
     private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
-        b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
+        b.City == city.Id && b.UnderWork is null && world.Careers?.Lets(b.Id.Value) != true && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
         && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)
         && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
 

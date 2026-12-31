@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities;
@@ -128,7 +129,7 @@ public sealed class LodgingSystem : ISimulationSystem
             }
 
             if (best is null) continue;
-            if (LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household)) // #1187: morar na pensão, e pagar por ela, é escolha do jogador
+            if (LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) || SoloHousehold.IsConductedAlone(world, household) && !LivingWorld.Simulation.Players.BodyCare.IsOwn(head)) // #941 (o corpo possuído também decide); #1187: morar na pensão, e pagar por ela, é escolha do jogador
             {
                 LivingWorld.Simulation.Players.LifeOfferActs.AskLodging(world, household, best, bestRent);
                 continue;

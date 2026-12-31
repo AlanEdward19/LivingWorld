@@ -1456,7 +1456,7 @@ public static class CareerWork
             bool human = members.Any(n => n.ControllerId is not null);
             if (state.Open == 0 && day >= state.NextIssueDay)
             {
-                long amount = bill.Fixed + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
+                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
                 state.Usage = 0;
                 state.NextIssueDay += bill.EveryDays;
                 if (amount > 0)

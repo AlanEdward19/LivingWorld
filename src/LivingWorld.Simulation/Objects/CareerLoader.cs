@@ -305,7 +305,8 @@ public static class CareerLoader
         for (int i = 0; i < levelArray.Count; i++)
         {
             var path = $"{at}.levels[{i}]";
-            if (levelArray[i] is not JsonObject l || !Text(l["id"], out var lid) || lid.Length == 0 || !Text(l["title"], out var title) || title.Length is 0 or > 40)
+            if (LikeAnother(o, levelArray[i], path, out var copied) is { } unlike) return Result<CareerDef>.Fail(unlike); // #1366
+            if (copied is not JsonObject l || !Text(l["id"], out var lid) || lid.Length == 0 || !Text(l["title"], out var title) || title.Length is 0 or > 40)
                 return Result<CareerDef>.Fail($"{path}: {{id, title (1 a 40 caracteres)}}");
             if (levels.Any(x => x.Id == lid)) return Result<CareerDef>.Fail($"{path}.id: '{lid}' duplicado");
             if (!Number(l["wagePerHour"], out var wage) || wage < 0 || wage != Math.Floor(wage)) return Result<CareerDef>.Fail($"{path}.wagePerHour: moeda inteira por hora, 0 ou mais");
@@ -438,6 +439,22 @@ public static class CareerLoader
 
         return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls,
             workshop, outside));
+    }
+
+    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id, da carreira ou de outra do catálogo que não copie de ninguém. O dado não muda.</summary>
+    private static string? LikeAnother(JsonObject career, JsonNode? level, string path, out JsonNode? copied)
+    {
+        copied = level;
+        if (level is not JsonObject o || o["like"] is not { } like) return null;
+        var careers = career.Parent as JsonArray ?? [career];
+        var model = careers.Prepend(career).OfType<JsonObject>().SelectMany(c => c["levels"] as JsonArray ?? []).OfType<JsonObject>()
+            .FirstOrDefault(l => l["like"] is null && l["id"]?.ToString() == like.ToString());
+        if (model is null) return $"{path}.like: '{like}' não é um cargo completo do catálogo";
+        var full = (JsonObject)o.DeepClone();
+        foreach (var (key, value) in model)
+            if (key is not ("id" or "title" or "titleFemale" or "minSkill") && !full.ContainsKey(key)) full[key] = value?.DeepClone();
+        copied = full;
+        return null;
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)
