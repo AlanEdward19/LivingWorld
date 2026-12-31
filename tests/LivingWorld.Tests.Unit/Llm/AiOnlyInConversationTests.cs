@@ -1,6 +1,7 @@
 using System.Reflection;
 using LivingWorld.AI;
 using LivingWorld.Api.Conversation;
+using LivingWorld.Api.Narrative;
 using LivingWorld.Api.Players;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Simulation.Llm;
@@ -9,7 +10,8 @@ using LivingWorld.Workers;
 
 namespace LivingWorld.Tests.Unit.Llm;
 
-/// <summary>#1458 (decisão do dono, ADR-0057): a IA só é chamada quando um jogador conversa com um morador. Estes testes leem o código
+/// <summary>#1458 (decisão do dono, ADR-0057): a IA só é chamada quando um jogador conversa com um morador e, só com a
+/// opção que vem desligada, para recontar uma crônica da cidade (<see cref="ChronicleRetelling"/>). Estes testes leem o código
 /// compilado: um caminho novo que chame o provedor (nomes, narrativa, pensamento, conversa entre moradores) quebra aqui, com o nome dele.</summary>
 public class AiOnlyInConversationTests
 {
@@ -68,6 +70,13 @@ public class AiOnlyInConversationTests
         Assert.Equal([nameof(MindHub)], WhoCalls(m => m.DeclaringType == typeof(MindSpeech) && m.Name == nameof(MindSpeech.Ask)));
         Assert.Equal([nameof(PlayerCommandGateway)], WhoCalls(m => m.DeclaringType == typeof(MindHub) && m.Name == nameof(MindHub.Say)));
         Assert.Equal([nameof(PlayerChannelEndpoints)], WhoCalls(m => m.DeclaringType == typeof(PlayerCommandGateway) && m.Name == nameof(PlayerCommandGateway.SayToMind)));
+    }
+
+    [Fact]
+    public void The_chronicle_of_the_city_is_the_only_other_use_and_only_through_its_own_option()
+    {
+        Assert.Equal([nameof(ChronicleRetelling)], WhoCalls(m => m.DeclaringType == typeof(AnthropicLlmProvider) && m.Name == nameof(AnthropicLlmProvider.RetellAsync)));
+        Assert.Equal([nameof(ChronicleRetelling)], WhoCalls(m => m.DeclaringType == typeof(ClaudeAccount) && m.Name == "get_" + nameof(ClaudeAccount.Chronicler)));
     }
 
     [Fact]

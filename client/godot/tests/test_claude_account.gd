@@ -141,6 +141,33 @@ func test_linked_tests_changes_switches_off_on_and_forgets_after_a_second_press(
 	screen.free()
 
 
+func test_the_chronicles_by_ai_come_off_and_need_a_linked_account() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /llm/status", status("not-linked"))
+	var screen := _screen(transport)
+	await screen.refresh()
+	eq([screen.chronicles_box.button_pressed, screen.chronicles_box.disabled], [false, true], "sem conta: apagada")
+	check("conta Claude ligada" in screen.chronicles_note.text, "e diz por quê: " + screen.chronicles_note.text)
+	transport.on("GET /llm/status", status("remote", null))
+	await screen.refresh()
+	check(screen.chronicles_box.disabled and "administra" in screen.chronicles_note.text, "no mundo de outro, quem decide é ele: " + screen.chronicles_note.text)
+
+	transport.on("GET /llm/status", status("linked"))
+	await screen.refresh()
+	eq([screen.chronicles_box.button_pressed, screen.chronicles_box.disabled], [false, false], "com conta: vem desligada")
+	check("usa a sua conta" in screen.chronicles_note.text and "gasta" in screen.chronicles_note.text, screen.chronicles_note.text)
+	transport.on("POST /llm/account/settings", status("linked", {"chronicles": true}))
+	screen.chronicles_box.button_pressed = true
+	await tree.process_frame
+	eq(transport.bodies["POST /llm/account/settings"], [{"chronicles": true}], "só isso muda")
+	eq(screen.chronicles_box.button_pressed, true, "ligada")
+	transport.on("POST /llm/account/settings", {"status": 400, "body": {"error": "off"}})
+	screen.chronicles_box.button_pressed = false
+	await tree.process_frame
+	eq(screen.chronicles_box.button_pressed, true, "recusado: volta a mostrar o que vale")
+	screen.free()
+
+
 func test_without_a_server_it_says_so_and_a_memory_vault_says_the_key_does_not_stay() -> void:
 	var screen := _screen(FakeTransport.new()) # nenhuma rota: o servidor não respondeu
 	await screen.refresh()

@@ -1,0 +1,184 @@
+using System.Globalization;
+using LivingWorld.Api.Visual.Catalogs;
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Trajectory;
+
+namespace LivingWorld.Api.Narrative;
+
+/// <summary>#1458: a crônica da cidade como quem conta a história: na ordem em que aconteceu, com o nome, a causa e o que ficou depois (quem
+/// deixou filhos pequenos, o filho de quem se casou no mesmo período). Só o que o registro e a família dizem; a escolha da frase sai do número
+/// do fato, então o mesmo período conta sempre igual. Crime segue sem nome, como em <see cref="FactText"/>. Só leitura.</summary>
+public static class ChronicleProse
+{
+    private const int SmallChildYears = 14;
+
+    private static readonly IReadOnlyDictionary<WorldEventKind, string[]> Deaths = new Dictionary<WorldEventKind, string[]>
+    {
+        [WorldEventKind.Death] = ["morreu", "faleceu"],
+        [WorldEventKind.Starvation] = ["morreu de fome", "não resistiu à fome"],
+        [WorldEventKind.Dehydration] = ["morreu de sede", "não resistiu à sede"],
+        [WorldEventKind.Exhaustion] = ["morreu de exaustão", "não resistiu ao cansaço"],
+        [WorldEventKind.Disease] = ["morreu de doença", "não resistiu à doença"],
+        [WorldEventKind.Accident] = ["morreu num acidente", "perdeu a vida num acidente"],
+        [WorldEventKind.OldAge] = ["morreu de velhice", "morreu, de velhice"],
+        [WorldEventKind.MaternalDeath] = ["morreu no parto", "não resistiu ao parto"],
+    };
+
+    /// <summary>Os rótulos que começam por "Alguém" ou "Um jovem" e falam da primeira pessoa do fato: o nome dela entra no lugar.</summary>
+    private static readonly HashSet<WorldEventKind> FirstPerson =
+    [
+        WorldEventKind.VentureFounded, WorldEventKind.RetiredFromWork, WorldEventKind.HuntingAccident, WorldEventKind.DesignPrototyped,
+        WorldEventKind.PieceInvented, WorldEventKind.VocationChosen,
+    ];
+
+    /// <param name="facts">Os fatos escolhidos, em qualquer ordem.</param>
+    public static string Of(WorldState world, IEnumerable<Fact> facts)
+    {
+        var told = facts.OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).ToList();
+        var sentences = new List<string>();
+        WorldDate? before = null;
+        for (int i = 0; i < told.Count;)
+        {
+            int next = i + 1;
+            while (next < told.Count && Together(world, told[i], told[next])) next++;
+            var group = told.GetRange(i, next - i);
+            var when = WorldDate.FromHours(world.Calendar, group[0].Tick);
+            string body = group.Count > 1 ? Several(world, group) : One(world, group[0], told.Take(i).ToList());
+            sentences.Add($"{When(before, when)}, {body}.");
+            before = WorldDate.FromHours(world.Calendar, group[^1].Tick);
+            i = next;
+        }
+        return string.Join(" ", sentences);
+    }
+
+    /// <summary>A mesma coisa com gente diferente, no mesmo mês, cabe numa frase só.</summary>
+    private static bool Together(WorldState world, Fact first, Fact other)
+    {
+        if (first.Kind != other.Kind || !(first.Kind == WorldEventKind.Birth || Deaths.ContainsKey(first.Kind))) return false;
+        var (a, b) = (WorldDate.FromHours(world.Calendar, first.Tick), WorldDate.FromHours(world.Calendar, other.Tick));
+        return a.Year == b.Year && a.Month == b.Month && NamesOf(world, first).Count > 0 && NamesOf(world, other).Count > 0;
+    }
+
+    private static string When(WorldDate? before, WorldDate now) => before switch
+    {
+        null => $"No dia {now.Day + 1} do mês {now.Month + 1} do ano {CalendarText.ShownYear(now.Year)}",
+        { } last when last.Year != now.Year => $"No mês {now.Month + 1} do ano {CalendarText.ShownYear(now.Year)}",
+        { } last when last.Month != now.Month => $"No mês {now.Month + 1}",
+        { } last when last.Day != now.Day => $"No dia {now.Day + 1} do mesmo mês",
+        _ => "No mesmo dia",
+    };
+
+    private static string Several(WorldState world, List<Fact> facts)
+    {
+        var names = facts.Select(f => NamesOf(world, f)[0]).ToList();
+        return facts[0].Kind switch
+        {
+            WorldEventKind.Birth => $"nasceram {Join(names)}",
+            WorldEventKind.Starvation => $"a fome levou {Join(names)}",
+            WorldEventKind.Dehydration => $"a sede levou {Join(names)}",
+            WorldEventKind.Disease => $"a doença levou {Join(names)}",
+            _ => $"a cidade enterrou {Join(names)}",
+        };
+    }
+
+    private static string One(WorldState world, Fact fact, List<Fact> earlier)
+    {
+        string label = Lower(LivingEventPresentationCatalog.Describe(fact));
+        var names = NamesOf(world, fact);
+        if (names.Count == 0) return label;
+        string first = names[0];
+        string by(string male, string female) => SexOf(world, PeopleOf(fact)[0]) is { } sex ? Gendered.Pick(male, female, sex) : male;
+
+        if (Deaths.TryGetValue(fact.Kind, out var ways)) return Death(world, fact, first, ways, earlier);
+        switch (fact.Kind)
+        {
+            case WorldEventKind.Birth when names.Count > 1:
+                bool ofTheCouple = names.Count > 2 && earlier.Any(f => f.Kind == WorldEventKind.Marriage && PeopleOf(fact).Skip(1).All(f.Participants.Contains));
+                if (ofTheCouple) return $"o casal {Join(names.Skip(1))} teve {by("um filho", "uma filha")}, {first}";
+                return Pick(fact, $"nasceu {first}, {by("filho", "filha")} de {Join(names.Skip(1))}", $"nasceu {by("o filho", "a filha")} de {Join(names.Skip(1))}, {first}");
+            case WorldEventKind.Birth:
+                return $"nasceu {first}";
+            case WorldEventKind.Marriage when names.Count > 1:
+                return Pick(fact, $"{first} e {names[1]} se casaram", $"foi celebrado o casamento de {first} e {names[1]}");
+            case WorldEventKind.CourtshipSucceeded when names.Count > 1:
+                return $"{first} e {names[1]} se acertaram e começaram a namorar";
+            case WorldEventKind.OutbreakStarted:
+                return $"um surto de doença começou na cidade; {first} foi a primeira pessoa a adoecer";
+            case WorldEventKind.StillBirth:
+                return $"{first} perdeu o bebê que esperava";
+            case WorldEventKind.Emigrated:
+                return $"sem trabalho, {first} foi embora buscar a vida longe dali";
+            case WorldEventKind.CharacterArrived:
+                return $"{first} chegou e se instalou na cidade";
+            case WorldEventKind.PlayerDisappeared:
+                return $"{first} desapareceu sem deixar rastro";
+            case WorldEventKind.Returned:
+                return $"{first} voltou para casa depois de muito tempo {by("desaparecido", "desaparecida")}";
+            case WorldEventKind.OrphanTakenIn:
+                return $"{first}, sem família, foi {by("acolhido", "acolhida")} por um adulto";
+            case WorldEventKind.WorkplaceBankrupt:
+                return $"a oficina de {first} faliu e fechou as portas";
+            case WorldEventKind.Evicted:
+                return $"a família de {first} perdeu a moradia por falta de pagamento";
+            case WorldEventKind.BuildingBurned:
+                return $"o fogo destruiu a casa de {Join(names)}";
+            case var kind when FirstPerson.Contains(kind) && (label.StartsWith("alguém ", StringComparison.Ordinal) || label.StartsWith("um jovem ", StringComparison.Ordinal)):
+                return first + label[(label.StartsWith("alguém", StringComparison.Ordinal) ? "alguém" : "um jovem").Length..];
+            default:
+                return $"{label} ({Join(names)})";
+        }
+    }
+
+    private static string Death(WorldState world, Fact fact, string name, string[] ways, List<Fact> earlier)
+    {
+        var id = fact.Participants[0];
+        string way = Pick(fact, ways);
+        if (fact.Kind == WorldEventKind.Disease && earlier.Any(f => f.Kind == WorldEventKind.OutbreakStarted)) way = "não resistiu ao surto";
+        string text = $"{name} {way}";
+        if (world.FindNpc(id) is { } dead && Years(world, dead.BirthDate.TotalHours, fact.Tick) is > 0 and var age)
+            text = $"{name}, de {age} {(age == 1 ? "ano" : "anos")}, {way}";
+        var left = world.Npcs.Where(n => (n.MotherId == id || n.FatherId == id) && n.BirthDate.TotalHours <= fact.Tick
+            && (n.DeathDate is null || n.DeathDate.Value.TotalHours > fact.Tick) && Years(world, n.BirthDate.TotalHours, fact.Tick) < SmallChildYears)
+            .OrderBy(n => n.Id.Value).Select(n => n.GivenName).ToList();
+        return left.Count switch
+        {
+            0 => text,
+            1 => $"{text} e deixou uma criança pequena, {left[0]}",
+            <= 3 => $"{text} e deixou {left.Count} crianças pequenas: {Join(left)}",
+            _ => $"{text} e deixou {left.Count} crianças pequenas",
+        };
+    }
+
+    private static long Years(WorldState world, long from, long to) => (to - from) / world.Calendar.HoursPerYear;
+
+    /// <summary>Os nomes de quem o fato cita, na ordem dele; vazio no crime e quando o número não é de gente (<see cref="FactPeople"/>).</summary>
+    private static List<string> NamesOf(WorldState world, Fact fact) =>
+        !FactPeople.AreRight(fact, world) || CrimeEventNarrator.Describe(world, new WorldEvent(fact.Tick, fact.Kind, fact.Payload)) is not null
+        || fact.Participants.Count == 0 || NameOf(world, PeopleOf(fact)[0]) is null ? []
+        : [.. PeopleOf(fact).Select(id => NameOf(world, id)).OfType<string>().Distinct()];
+
+    /// <summary>As pessoas do fato, com quem ele é primeiro: no nascimento o registro guarda o pai na frente, e quem nasceu é o primeiro campo.</summary>
+    private static IReadOnlyList<NpcId> PeopleOf(Fact fact) =>
+        fact.Kind == WorldEventKind.Birth && long.TryParse(fact.Payload.Split('|')[0], NumberStyles.None, CultureInfo.InvariantCulture, out long born)
+            && fact.Participants.Contains(new NpcId(born))
+            ? [new NpcId(born), .. fact.Participants.Where(p => p.Value != born)] : fact.Participants;
+
+    private static string? NameOf(WorldState world, NpcId id) => world.FindNpc(id)?.Name ?? world.ColdArchive.Lookup(id.Value)?.Name;
+
+    private static Sex? SexOf(WorldState world, NpcId id) => world.FindNpc(id)?.Sex ?? world.ColdArchive.Lookup(id.Value)?.Sex;
+
+    private static string Pick(Fact fact, params string[] ways) => ways[(int)(fact.Id.Value % ways.Length)];
+
+    private static string Lower(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
+
+    private static string Join(IEnumerable<string> names)
+    {
+        var all = names.ToList();
+        return all.Count < 2 ? string.Concat(all) : string.Join(", ", all.Take(all.Count - 1)) + " e " + all[^1];
+    }
+}

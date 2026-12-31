@@ -327,7 +327,7 @@ playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvide
 playerGateway.Mind.ProviderName = llm.Name;
 playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
 playerGateway.Mind.Budget = llm.Budget;
-app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
+app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate, new ChronicleRetelling(claudeAccount));
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo

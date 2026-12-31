@@ -6,7 +6,7 @@ namespace LivingWorld.AI;
 /// <summary>#1458: o que a tela sabe da conta: nunca a chave, só se há uma. <c>SpentMicros</c>: gasto de hoje em microdólares, pela tabela de
 /// preços e com o uso que a API informou. <c>LastTest</c>: o código do último teste de conexão, vazio antes dele.</summary>
 public sealed record ClaudeAccountView(
-    bool Enabled, bool Accepted, bool KeySaved, string Vault, string Model, int DailyCapCents, long SpentMicros, string LastTest);
+    bool Enabled, bool Accepted, bool KeySaved, string Vault, string Model, int DailyCapCents, long SpentMicros, string LastTest, bool Chronicles = false);
 
 /// <summary>#1458: a conta Claude do jogador que abriu este servidor: a chave dele (Console, no cofre do sistema), o aceite, o modelo e o teto
 /// por dia. Liga, desliga, troca e esquece sem reiniciar. <see cref="Voice"/> só existe com a conta ligada, aceita e com chave: sem ela não há
@@ -17,7 +17,7 @@ public sealed class ClaudeAccount
     private const long MicrosPerCent = 10_000;
 
     private sealed record Saved(bool Enabled = false, bool Accepted = false, string Model = AnthropicOptions.DefaultModel,
-        int DailyCapCents = DefaultCapCents, string Day = "", long SpentMicros = 0);
+        int DailyCapCents = DefaultCapCents, string Day = "", long SpentMicros = 0, bool Chronicles = false);
 
     private readonly IKeyVault _vault;
     private readonly string? _path;
@@ -45,6 +45,9 @@ public sealed class ClaudeAccount
     /// <summary>Quem fala pelo Claude agora, ou nulo (desligada, sem aceite ou sem chave).</summary>
     public AnthropicLlmProvider? Voice { get { lock (_gate) return _voice; } }
 
+    /// <summary>#1458 (decisão do dono, 31/12): quem reescreve as crônicas da cidade, ou nulo. À parte da conversa e desligado de fábrica.</summary>
+    public AnthropicLlmProvider? Chronicler { get { lock (_gate) return _saved.Chronicles ? _voice : null; } }
+
     /// <summary><c>not-linked</c> (sem chave), <c>off</c> (com chave, desligada), <c>expired</c> (a API recusou a chave) ou <c>linked</c>.</summary>
     public string State
     {
@@ -60,7 +63,7 @@ public sealed class ClaudeAccount
     public ClaudeAccountView View()
     {
         lock (_gate)
-            return new(_voice is not null, _saved.Accepted, _keySaved, _vault.Code, _saved.Model, _saved.DailyCapCents, _spend.Spent.Micros, _lastTest);
+            return new(_voice is not null, _saved.Accepted, _keySaved, _vault.Code, _saved.Model, _saved.DailyCapCents, _spend.Spent.Micros, _lastTest, _saved.Chronicles);
     }
 
     /// <summary>Liga com a chave que o jogador colou. Confere antes numa rota que não gasta tokens; a que a API recusa não é guardada.
@@ -89,14 +92,15 @@ public sealed class ClaudeAccount
     }
 
     /// <summary>Liga ou desliga, troca o modelo e o teto. Ligar pede o aceite, agora ou antes.</summary>
-    public string? Configure(bool? enabled, bool accepted, string? model, int? capCents)
+    public string? Configure(bool? enabled, bool accepted, string? model, int? capCents, bool? chronicles = null)
     {
         if (WhyNotSettings(model, capCents) is { } invalid) return invalid;
         lock (_gate)
         {
             if (enabled == true && !_keySaved) return "no-key";
             if (enabled == true && !accepted && !_saved.Accepted) return "not-accepted";
-            _saved = _saved with { Enabled = enabled ?? _saved.Enabled, Accepted = _saved.Accepted || (accepted && enabled == true) };
+            if (chronicles == true && _voice is null) return "off";
+            _saved = _saved with { Enabled = enabled ?? _saved.Enabled, Accepted = _saved.Accepted || (accepted && enabled == true), Chronicles = chronicles ?? _saved.Chronicles };
             Apply(model, capCents);
         }
         return null;
@@ -107,7 +111,7 @@ public sealed class ClaudeAccount
     {
         lock (_gate)
         {
-            _saved = _saved with { Enabled = false, Accepted = false };
+            _saved = _saved with { Enabled = false, Accepted = false, Chronicles = false };
             _lastTest = "";
             string? failed = null;
             try { _vault.Delete(); }

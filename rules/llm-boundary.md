@@ -24,7 +24,7 @@ O motor **valida e aplica**. Nunca o contrário.
   usa só as palavras permitidas, sem negar nem perguntar (`MindSpeech.Check`); senão vale a do motor. Sai só pelo canal de quem possui. Nada do que ela diz vira cânone.
 - **O nome por que o jogador chama alguém** no texto livre é lido pelo motor (`SpokenName`), nunca pela LLM, e vira comando registrado (`name:<id>`). Na dúvida, ninguém foi chamado.
 - **Só a conversa de um jogador com um morador chama a LLM** (#1458), a mente que ele possui incluída. Nome, narrativa, pensamento e conversa
-  entre moradores: nunca. `AiOnlyInConversationTests` lista quem pode chamar; não se acrescenta nome ali sem decisão do dono.
+  entre moradores: nunca. Exceção única: recontar uma crônica da cidade, com a opção do administrador ligada (vem desligada); fora do estado do mundo. `AiOnlyInConversationTests` lista quem pode chamar; não se acrescenta nome ali sem decisão do dono.
 - Chamada de LLM é **opcional por design**: todo caminho tem fallback determinístico.
   Provider fora do ar degrada a experiência, nunca trava a simulação.
 - Custo e latência são orçados por interação, e a conta é de quem fala. Simulação em background não chama LLM.

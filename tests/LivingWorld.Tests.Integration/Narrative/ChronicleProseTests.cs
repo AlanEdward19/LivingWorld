@@ -1,0 +1,73 @@
+using LivingWorld.Api.Narrative;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Narrative;
+using LivingWorld.Simulation.Scenarios;
+
+namespace LivingWorld.Tests.Integration.Narrative;
+
+/// <summary>#1458: a crônica escrita pelo motor conta em ordem, com nome e ligação entre os fatos, e nunca muda o mundo.</summary>
+public class ChronicleProseTests
+{
+    /// <summary>No nascimento o motor escreve "filho|mãe|pai|casa" e guarda as pessoas como pai, filho, mãe.</summary>
+    private static Fact Of(long id, long tick, WorldEventKind kind, params NpcId[] who) =>
+        new(new FactId(id), tick, kind, kind == WorldEventKind.Birth && who.Length == 3 ? [who[2], who[0], who[1]] : [.. who], null, 0.5, string.Join("|", who.Select(w => w.Value)) + (kind == WorldEventKind.Birth ? "|0" + (who.Length == 1 ? "|0|0" : "") : ""));
+
+    [Fact]
+    public void It_tells_in_order_with_names_and_links_the_child_to_the_wedding()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var (a, b, child) = (world.Npcs[0], world.Npcs[1], world.Npcs[2]);
+        long month = world.Calendar.HoursPerYear / world.Calendar.MonthsPerYear;
+        var facts = new[] { Of(2, month * 11, WorldEventKind.Birth, child.Id, b.Id, a.Id), Of(1, month, WorldEventKind.Marriage, a.Id, b.Id) };
+
+        string told = ChronicleProse.Of(world, facts);
+        Assert.StartsWith("No dia 1 do mês 2 do ano ", told);
+        Assert.Contains($"No mês 12, o casal {a.Name} e {b.Name} teve ", told);
+        Assert.EndsWith($", {child.Name}.", told);
+        Assert.True(told.IndexOf("casa", StringComparison.Ordinal) < told.IndexOf(child.Name, StringComparison.Ordinal));
+        Assert.Equal(told, ChronicleProse.Of(world, facts.Reverse()));
+    }
+
+    [Fact]
+    public void Births_of_the_same_month_share_a_sentence_and_a_fact_without_people_keeps_its_own_words()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        string told = ChronicleProse.Of(world, [Of(1, 0, WorldEventKind.Birth, world.Npcs[0].Id), Of(2, 24, WorldEventKind.Birth, world.Npcs[1].Id)]);
+        Assert.Contains($"nasceram {world.Npcs[0].Name} e {world.Npcs[1].Name}.", told);
+        var town = world.Npcs[0].City;
+        string famine = ChronicleProse.Of(world, [new Fact(new FactId(1), 0, WorldEventKind.Starvation, [], town, 0.9, $"famine|{town.Value}|37|0|0")]);
+        Assert.EndsWith(", a fome matou várias pessoas no mesmo ano.", famine);
+    }
+
+    [Fact]
+    public void An_outbreak_says_who_fell_ill_first()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var (who, town) = (world.Npcs[3], world.Npcs[3].City);
+        string told = ChronicleProse.Of(world, [new Fact(new FactId(1), 0, WorldEventKind.OutbreakStarted, [who.Id], town, 0.9, $"0|{who.Id.Value}|{town.Value}")]);
+        Assert.EndsWith($", um surto de doença começou na cidade; {who.Name} foi a primeira pessoa a adoecer.", told);
+    }
+
+    [Fact]
+    public void Reading_a_lived_town_never_changes_the_world()
+    {
+        var (world, clock) = ScenarioRunner.Create(1458, initialPopulation: 40, historyRules: HistoryRules.Default);
+        clock.Run(world, world.Calendar.HoursPerYear);
+        string before = WorldSnapshot.CanonicalHash(world);
+        var town = world.Npcs[0].City;
+        var document = new ChronicleGenerationSystem().GenerateChronicle(world, town, 0, world.CurrentDate.TotalHours);
+        var facts = document.Claims.SelectMany(c => c.EventIds).Select(id => world.FindFact(new FactId(id))!).ToList();
+        string told = ChronicleProse.Of(world, facts);
+        Assert.NotEmpty(facts);
+        Assert.NotEmpty(told);
+        foreach (var birth in world.Facts.Where(f => f.Kind == WorldEventKind.Birth && f.Payload.Count(c => c == '|') == 3))
+        {
+            string born = world.FindNpc(new NpcId(long.Parse(birth.Payload.Split('|')[0], System.Globalization.CultureInfo.InvariantCulture)))!.Name;
+            string line = ChronicleProse.Of(world, [birth]);
+            Assert.True(line.Contains($"nasceu {born}", StringComparison.Ordinal) || line.EndsWith($", {born}.", StringComparison.Ordinal), line);
+        }
+        Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
+    }
+}

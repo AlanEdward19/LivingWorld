@@ -60,7 +60,7 @@ public sealed class PlayerClaudeAccountTests : IDisposable
         Assert.Equal(("linked", "ok", 10), (account.State, account.View().LastTest, account.View().DailyCapCents));
         await account.Voice!.GetResponseAsync(Hello);
         Assert.Equal(["/v1/models/claude-haiku-5-5", "/v1/messages"], _sent.Select(r => r.RequestUri!.AbsolutePath)); // o teste não gasta tokens
-        Assert.All(_sent, r => Assert.Equal((Key, false), (r.Headers.GetValues("x-api-key").Single(), r.Headers.Contains("Authorization"))));
+        Assert.All(_sent, r => Assert.Equal("Bearer " + Key, r.Headers.GetValues("Authorization").Single()));
 
         Assert.Null(account.Configure(enabled: false, accepted: false, model: null, capCents: null));
         Assert.Equal(("off", null, true), (account.State, account.Voice, account.View().KeySaved));

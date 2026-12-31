@@ -16,9 +16,10 @@ public sealed record LlmStatusResponse(
 
 /// <summary>Só para o dono da conta. <c>vault</c>: <c>windows</c> (a chave fica guardada) ou <c>memory</c> (vale até fechar o jogo). Dinheiro em
 /// microdólares: <c>spentTodayMicros</c> pela tabela de preços, <c>perConversationMicros</c> estimado por modelo. <c>lastTest</c>: <c>ok</c>, o
-/// código da falha ou vazio.</summary>
+/// código da falha ou vazio. <c>chronicles</c>: as crônicas da cidade são reescritas pela IA (desligado de fábrica).</summary>
 public sealed record LlmAccountResponse(
-    bool Accepted, bool KeySaved, string Vault, int DailyCapCents, long SpentTodayMicros, string LastTest, IReadOnlyList<LlmModelResponse> Models);
+    bool Accepted, bool KeySaved, string Vault, int DailyCapCents, long SpentTodayMicros, string LastTest, IReadOnlyList<LlmModelResponse> Models,
+    bool Chronicles = false);
 
 public sealed record LlmModelResponse(string Id, string Name, long PerConversationMicros);
 
@@ -29,7 +30,8 @@ public sealed record LlmLinkRequest(string? Key, bool Accepted, string? Model = 
 }
 
 /// <summary><c>Enabled</c> nulo não mexe em ligado ou desligado. <c>Accepted</c>: o aceite do que é enviado, pedido na primeira vez.</summary>
-public sealed record LlmSettingsRequest(bool? Enabled = null, bool Accepted = false, string? Model = null, int? DailyCapCents = null);
+public sealed record LlmSettingsRequest(bool? Enabled = null, bool Accepted = false, string? Model = null, int? DailyCapCents = null,
+    bool? Chronicles = null);
 
 /// <summary><c>error</c>: o código do que impediu (<c>not-accepted</c>, <c>no-key</c>, <c>not-a-key</c>, <c>wrong-key-kind</c>, <c>key-refused</c>,
 /// <c>no-workspace</c>, <c>forbidden</c>, <c>unknown-model</c>, <c>bad-cap</c>, <c>vault</c>, <c>off</c>).</summary>
@@ -50,7 +52,7 @@ public static class LlmStatusEndpoints
         app.MapPost("/llm/account/link", (HttpContext http, IConfiguration config, LlmLinkRequest request) =>
             Owned(http, config, () => account.LinkAsync(request.Key, request.Accepted, request.Model, request.DailyCapCents, http.RequestAborted)));
         app.MapPost("/llm/account/settings", (HttpContext http, IConfiguration config, LlmSettingsRequest request) =>
-            Owned(http, config, () => Task.FromResult(account.Configure(request.Enabled, request.Accepted, request.Model, request.DailyCapCents))));
+            Owned(http, config, () => Task.FromResult(account.Configure(request.Enabled, request.Accepted, request.Model, request.DailyCapCents, request.Chronicles))));
         app.MapPost("/llm/account/test", (HttpContext http, IConfiguration config) => Owned(http, config, () => account.TestAsync(http.RequestAborted)));
         app.MapDelete("/llm/account", (HttpContext http, IConfiguration config) => Owned(http, config, () => Task.FromResult(account.Forget())));
     }
@@ -64,6 +66,6 @@ public static class LlmStatusEndpoints
         return new(llm.Name, account.State, view.KeySaved ? "key" : "none", "", "", "", view.Model, 0, 0,
             LlmFallbackCodes.Of(voice?.LastFallback ?? LlmFallbackReason.None), Help, (int)Math.Ceiling(voice?.RetryIn.TotalSeconds ?? 0), account.Meter.Session(),
             new(view.Accepted, view.KeySaved, view.Vault, view.DailyCapCents, view.SpentMicros, view.LastTest,
-                [.. ClaudeModels.All.Select(m => new LlmModelResponse(m.Id, m.Name, m.PerConversation))]));
+                [.. ClaudeModels.All.Select(m => new LlmModelResponse(m.Id, m.Name, m.PerConversation))], view.Chronicles));
     }
 }

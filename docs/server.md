@@ -7,7 +7,8 @@ Um cliente aberto à parte aponta para ela com `LW_API_URL=http://<máquina>:<po
 ## Conta Claude
 
 Serve para **conversar com os moradores pelo Claude** (#1458; [ADR-0057](adr/ADR-0057-conversa-com-npc-pelo-claude.md)). Sem conta, eles
-respondem pelas regras do mundo. A IA só entra na conversa de um jogador com um morador.
+respondem pelas regras do mundo. A IA só entra na conversa de um jogador com um morador
+e, se quem administra ligar a opção (vem desligada), nas crônicas da cidade.
 
 ### Ligar
 

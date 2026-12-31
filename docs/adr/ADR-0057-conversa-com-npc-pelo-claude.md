@@ -79,6 +79,9 @@ travar a conversa quando a rede falha.
 ## Emenda (#1458, 2026-12-31): ligar pelo jogo, e a IA só na conversa do jogador
 - **Decisão do dono**: a IA só é chamada quando um jogador conversa com um morador, a mente que ele possui incluída. Nomes, narrativa,
   pensamento e conversa entre moradores saem das regras. `AiOnlyInConversationTests` falha se outro código chamar um provedor.
+- **Exceção, só por opção** (dono, 31/12): «Crônicas da cidade escritas por IA», desligada de fábrica. O texto do motor (`ChronicleProse`) sai na
+  hora; a IA o reconta em segundo plano (`ChronicleRetelling`: uma por vez, 20 por dia, no mesmo teto) e só vale se não tiver nome nem número a
+  mais ou a menos. Fica em memória, fora do estado e do hash. Decide quem abriu o servidor.
 - **O login permitido é a chave de API do próprio jogador**, criada no Console:
   - a assinatura do claude.ai é proibida a produto de terceiro ([termos](https://code.claude.com/docs/en/legal-and-compliance));
   - "Sign in with Claude" só identifica, não paga chamada ([doc](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude));

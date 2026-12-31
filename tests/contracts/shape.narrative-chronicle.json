@@ -8,5 +8,6 @@
     }
   ],
   "id": "number",
-  "prose": "string"
+  "prose": "string",
+  "writer?": "string"
 }

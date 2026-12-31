@@ -657,7 +657,7 @@ func llm_account_link(key: String, chosen: Dictionary) -> Dictionary:
 	return await _account("POST", "/link", chosen.merged({"key": key}))
 
 
-## `enabled`, `accepted`, `model` e `dailyCapCents`: só o que vier muda.
+## `enabled`, `accepted`, `model`, `dailyCapCents` e `chronicles` (as crônicas da cidade pela IA): só o que vier muda.
 func llm_account_settings(body: Dictionary) -> Dictionary:
 	return await _account("POST", "/settings", body)
 

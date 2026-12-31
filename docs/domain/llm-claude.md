@@ -14,6 +14,7 @@ outro login: [ADR-0057](../adr/ADR-0057-conversa-com-npc-pelo-claude.md)). Nada 
   informado pela API. Pelo relógio do computador; sobrevive a fechar o jogo. Preços em `ClaudeModels`, com a data em que foram lidos.
 - **Modelos**: Haiku 5.5 (padrão, uma conversa de 6 falas sai por uns US$ 0,0014) e Sonnet 5.6 (uns US$ 0,05). São estimativas.
 - **De quem é a fala** (`AccountOwner`): só a de quem abriu o servidor, no mesmo computador. Os outros conversam pelas regras.
+- **Crônicas da cidade** (`chronicles` em `/settings`, desligado de fábrica): a IA reconta o texto do motor; ver a emenda da ADR-0057.
 - `POST /llm/account/link`, `/settings`, `/test` e `DELETE /llm/account` valem só para ele; `GET /llm/status` diz `remote` aos outros.
 - Fora da chave, o que se guarda é `conta-claude.json`, ao lado dos mundos: ligada, aceite, modelo, teto e gasto do dia.
 

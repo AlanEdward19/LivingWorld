@@ -2,7 +2,7 @@ extends Control
 ## #1458: "Conta Claude": o jogador liga, testa, troca o modelo e o teto, desliga e esquece a conta dele aqui, sem terminal nem reinício. A
 ## chave é dele, criada no Console da Anthropic (o botão abre a página no navegador), e só passa por esta tela a caminho do cofre do sistema:
 ## o campo é escondido, some ao enviar e nada a mostra de volta. Só fala com o servidor deste computador (`api.is_local`). A IA entra só
-## quando este jogador conversa com um morador; quem está no servidor de outra pessoa conversa pelas regras. #60: o gasto aparece aqui.
+## quando este jogador conversa com um morador e, se ele ligar isso aqui (vem desligado), para reescrever as crônicas da cidade; quem está no servidor de outra pessoa conversa pelas regras. #60: o gasto aparece aqui.
 ## Abre pelo título, pelas Opções e pela janela de conversa: `new()`, `api`, `refresh()`, sinal `closed`.
 
 signal closed()
@@ -16,6 +16,12 @@ const DEFAULT_MODELS := [{"id": "claude-haiku-5-5", "name": "Haiku 5.5", "perCon
 const STEP := "1. Abra a página de chaves, entre na sua conta do Console e crie uma chave pessoal, de um workspace, com validade.\n2. Cole a chave aqui e aperte Ligar."
 const WHO_PAYS := "Quem paga é você, direto à Anthropic, com o crédito de API da sua conta do Console. O login da assinatura do claude.ai não pode ser usado por outros programas; se o seu plano dá crédito de API, resgate-o no claude.ai."
 const SENT := "O que é enviado à Anthropic, só quando você fala com um morador: o que você escreveu, a conversa até ali e o que o morador sabe e sente (nome, saúde, humor, o que faz, a relação com você, lembranças). Nada dos seus arquivos, e nada enquanto a conta estiver desligada."
+const CHRONICLES := "Crônicas da cidade escritas por IA"
+const CHRONICLES_COST := "Desligado, o próprio jogo escreve as crônicas. Ligado, ao abrir uma crônica os fatos dela (nomes, datas e o que houve) são enviados à Anthropic para serem contados de outro jeito: usa a sua conta e gasta do mesmo teto do dia. Nada muda no mundo."
+const CHRONICLES_NEED := {
+	"remote": "Quem decide é quem administra este mundo.", "offline": "Precisa do mundo ligado.", "off": "Ligue a sua conta Claude para poder usar.",
+	"expired": "A sua chave foi recusada: ligue uma chave nova para poder usar.",
+}
 const ACCEPT := "Entendi o que é enviado e que o gasto é meu"
 const ERRORS := {
 	"not-accepted": "Marque que você entendeu o que é enviado para poder ligar.",
@@ -51,6 +57,8 @@ var key_input: LineEdit
 var accept_box: CheckBox
 var model_pick: OptionButton
 var cap_pick: OptionButton
+var chronicles_box: CheckBox ## #1458: a IA também reescreve as crônicas da cidade; desligado de fábrica
+var chronicles_note: Label
 var link_button: Button
 var off_button: Button
 var forget_button: Button
@@ -93,6 +101,11 @@ func _ready() -> void:
 	_picks = Kit.row(box)
 	model_pick = _pick("Modelo", func(_i: int): _changed())
 	cap_pick = _pick("Teto de gasto", func(_i: int): _changed())
+	chronicles_box = CheckBox.new()
+	chronicles_box.text = CHRONICLES
+	chronicles_box.toggled.connect(func(on: bool): _change({"chronicles": on}, "As crônicas da cidade agora são reescritas pela IA." if on else "As crônicas da cidade voltam a ser escritas pelo jogo."))
+	box.add_child(chronicles_box)
+	chronicles_note = Kit.text("", box, 14)
 	notice = Kit.text("", box, 15, Kit.GOLD)
 	notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	link_button = Kit.big_button("Ligar", box, link, 46)
@@ -212,6 +225,8 @@ func show_status(body: Variant, ok: bool) -> void:
 	keys_button.visible = step_label.visible
 	key_input.visible = step_label.visible
 	_picks.visible = mine
+	chronicles_box.set_pressed_no_signal(state == "linked" and bool(account.get("chronicles", false)))
+	chronicles_note.text = CHRONICLES_COST if state == "linked" else String(CHRONICLES_NEED.get(state, "Precisa de uma conta Claude ligada."))
 	link_button.visible = state in ["not-linked", "off", "expired"]
 	off_button.visible = on
 	forget_button.visible = mine and _saved()
@@ -260,6 +275,7 @@ func _enable() -> void:
 		button.disabled = _busy
 	model_pick.disabled = _busy
 	cap_pick.disabled = _busy
+	chronicles_box.disabled = _busy or state != "linked"
 
 
 func _fill(model: String, cap: int) -> void:

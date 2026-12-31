@@ -300,6 +300,7 @@ public class ApiContractTests
                 ["dailyCapCents"] = "number",
                 ["spentTodayMicros"] = "number",
                 ["lastTest"] = "string",
+                ["chronicles"] = "boolean",
                 ["models"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["perConversationMicros"] = "number" }),
             });
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
