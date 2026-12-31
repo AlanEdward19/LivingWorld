@@ -722,11 +722,21 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	var v: Vector3 = (b * Vector3(0, -Pose.UPPER_ARM, 0) + b * fore * Vector3(0, -Pose.FOREARM, 0)) / (Pose.UPPER_ARM + Pose.FOREARM)
 	var reach := r.upper + r.fore
 	var loose := smoothstep(0.80, 0.99, -v.y / maxf(v.length(), 0.01))
+	var free: float = rig.free_arm[i] if rig != null else 0.0
+	if rig != null: # #1419: o braço que balança com o passo é solto o arco inteiro: o cotovelo abria para fora, e voltava, cada vez que a mão ia atrás
+		loose = lerpf(loose, 1.0, free)
+	elif a._last_effective == "walk": # de mais longe, sem o rig: o mesmo (o gesto e o colo erguem o braço mais que o passo)
+		loose = lerpf(loose, 1.0, 1.0 - smoothstep(0.95, 1.15, absf(arm.rotation.x) + absf(arm.rotation.z)))
 	var chest := r.turn[Rig.CHEST]
 	var hand := chest * ((v + Vector3(s * sin(_open + 0.03), 0.0, 0.055) * loose) * reach * lerpf(0.97, 0.965, loose))
 	var base := r.at[r.PARENT[root]] + r.turn[r.PARENT[root]] * r._off[root]
+	if free > 0.0: # a distância do ombro à mão sai da dobra do cotovelo: quase esticado, um milímetro a mais na mão era um salto no cotovelo
+		var bend: float = rig._swung[i].z + 0.16
+		hand = hand.lerp(hand.normalized() * sqrt(r.upper * r.upper + r.fore * r.fore + 2.0 * r.upper * r.fore * cos(bend)), free)
 	hand += base
 	var pole := lean * Vector3(s * lerpf(0.9, 0.45, loose), lerpf(-0.9, -0.1, loose), lerpf(-0.45, -1.0, loose))
+	if free > 0.0: # o cotovelo de quem balança aponta para trás do peito, que gira com o passo
+		pole = pole.lerp(chest * Vector3(s * 0.12, -0.1, -1.0), free)
 	var grip := 0.14
 	var fixed := 1.0 if a.power != null and a.power.climb != null else (float(rig._ik_w[i]) if rig != null else 0.0) # na parede a mão fica onde agarra
 	if rig != null and fixed > 0.001:
@@ -740,6 +750,10 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		var runs: float = rig.run * rig.gait
 		pole = pole.lerp(lean * Vector3(s * 0.30, -0.35, -1.0), runs)
 		grip = lerpf(grip, 0.8, runs)
+	var long := base.distance_to(hand)
+	var soft := reach * 0.94
+	if long > soft: # #1419: o braço chega ao fim aos poucos: esticar de uma vez dava um estalo no cotovelo
+		hand = base + (hand - base) * ((reach - (reach - soft) * exp((soft - long) / (reach - soft))) / long)
 	r.reach(root, hand, pole)
 	r.rot[root + 2] = REST_HAND[i]
 	if not r.coarse: # de longe os dedos vão com a mão
@@ -776,6 +790,10 @@ func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 
 const PALM := Vector3(-0.026, -0.080, 0.004) ## do punho ao meio do punho fechado, na mão esquerda (a direita espelha x)
 var _bend: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _side: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## para que lado do cabo o antebraço ficou, na pose anterior (no corpo)
+const SIDE_CLEAR := 0.35
+var _roll: Array[float] = [0.0, 0.0] ## o giro do antebraço na pose anterior
+const ROLL_KEEP := 0.7 ## rad além de meia volta até onde ele segue para o mesmo lado
 var _first: Variant = null ## a palma que manda neste quadro: {old, new} (metros, no corpo)
 var _props: Array = [] ## [peça, onde está no ator]
 var _front := 0.18 ## até onde vão a barriga e as costas desta pessoa (metros), do eixo do corpo
@@ -951,14 +969,20 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 	var wrist := to - (body.basis * last if last != Vector3.ZERO else d * absf(fist.y))
 	var hand := Basis.IDENTITY
 	var settled := false
+	var lean_side := Vector3.ZERO
 	for k in 3: # o pulso depende do antebraço, e o antebraço do pulso
 		r.reach(root, wrist, pole)
 		var fore: Vector3 = (r.at[root + 2] - r.at[root + 1]).normalized()
 		var along := axis if axis.dot(Vector3.UP) + 0.4 * axis.z > -0.2 or not hold.has("hang") else -axis
 		var side := fore - along * fore.dot(along)
-		if side.length() < 0.05:
-			side = Vector3.DOWN - along * Vector3.DOWN.dot(along)
+		var clear := side.length()
+		if clear < SIDE_CLEAR: # #1419: o cabo quase no rumo do antebraço: o lado da mão mudava a cada passo; vale o de antes
+			var kept: Vector3 = body.basis * _side[i] if _side[i] != Vector3.ZERO else Vector3.DOWN
+			side += (kept - along * kept.dot(along)) * (SIDE_CLEAR - clear)
+			if side.length() < 0.01:
+				side = Vector3.DOWN - along * Vector3.DOWN.dot(along)
 		side = side.normalized()
+		lean_side = body.basis.inverse() * side
 		var bent := clampf(acos(clampf(fore.dot(along), -1.0, 1.0)), 1.0, 2.15) # o cabo cruza a palma em diagonal antes de o pulso quebrar
 		var out := along * cos(bent) + side * sin(bent)
 		var z := (along - out * along.dot(out)).normalized()
@@ -969,12 +993,17 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 			settled = true
 			break
 	_bend[i] = body.basis.inverse() * (to - wrist)
+	_side[i] = lean_side
 	if not settled:
 		r.reach(root, wrist, pole)
 	# o antebraço gira com a mão (como o osso de verdade), senão o pulso torce como pano
 	var bone := r._off[root + 2].normalized()
 	var q := (r.turn[root + 1].inverse() * hand).get_rotation_quaternion()
 	var roll := wrapf(2.0 * atan2(Vector3(q.x, q.y, q.z).dot(bone), q.w), -PI, PI)
+	var near := _roll[i] + angle_difference(_roll[i], roll) # #1419: perto de meia volta ele trocava de lado de um quadro para o outro, e o antebraço dava a volta
+	if absf(near) < PI + ROLL_KEEP:
+		roll = near
+	_roll[i] = roll
 	r.rot[root + 1] = r.rot[root + 1] * Basis(bone, roll * 0.7)
 	r.turn[root + 1] = r.turn[root + 1] * Basis(bone, roll * 0.7)
 	r.rot[root + 2] = r.turn[root + 1].inverse() * hand
