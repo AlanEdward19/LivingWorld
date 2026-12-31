@@ -175,6 +175,9 @@ func test_the_way_home_is_open_and_says_who_died_where() -> void:
 	check(not screen.go_button.disabled, "dá para ir")
 	var said := Kit.all_text(screen.instant_box)
 	check("morreu em Vila, 1ª mudança" in said and "voltar para casa" in said, said)
+	screen._pick_place(screen.place)
+	check(await wait_until(func(): return not screen.preview.is_empty()), "a prévia pedida de novo")
+	eq(Kit.all_text(screen.passage_box).count(" vai com "), 1, "a frase do destino anterior não fica em cima")
 	app.queue_free()
 
 

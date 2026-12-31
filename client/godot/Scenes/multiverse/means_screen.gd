@@ -135,6 +135,7 @@ func _ask_preview() -> void:
 			_nothing("Não há um dia gravado que este meio alcance.")
 		return # a régua nova já pediu a prévia do dia que escolheu
 	_fill_instant()
+	_clear(passage_box) # senão a frase do destino anterior fica em cima da deste
 	_fill_risk(passage)
 	if place_box.visible and not go_button.disabled and get_viewport().gui_get_focus_owner() is Button:
 		go_button.grab_focus() # escolhida a linha, Enter já segura
