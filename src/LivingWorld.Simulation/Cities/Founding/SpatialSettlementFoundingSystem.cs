@@ -167,6 +167,7 @@ public sealed class SpatialSettlementFoundingSystem : ISimulationSystem
                                            && clusterBounds.Contains(workplace.Location))
                      .OrderBy(workplace => workplace.Id.Value))
             workplace.JoinCity(newCity.Id);
+        world.ForgetWatchRounds(); // #1020
 
         // dynamic-city-growth: "bounds iniciais da cidade nova" = a própria caixa do cluster
         // (não um box só-população, que pode ficar menor que o cluster que a fundou e nem conter

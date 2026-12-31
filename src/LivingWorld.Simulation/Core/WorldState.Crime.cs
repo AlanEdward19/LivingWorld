@@ -38,6 +38,9 @@ public sealed partial class WorldState
             _households, _workplaces, city);
     }
 
+    /// <summary>As bancas mudaram de cidade (fundação, fusão): a ronda se refaz na próxima pergunta.</summary>
+    internal void ForgetWatchRounds() => _watchRounds.Clear();
+
     /// <summary>Liga violência, justiça e herança (criação do mundo) ou restaura o estado guardado (snapshot).</summary>
     public void UseCrime(CrimeRules? rules, CrimeLedger? ledger = null)
     {

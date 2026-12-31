@@ -240,16 +240,18 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
     [Fact]
     public void Who_waits_in_prison_sees_the_hour_the_court_sits()
     {
-        long Left(PatrolRules? patrol, long hour)
+        long Left(PatrolRules? patrol, long hour, bool outlaw = false)
         {
             var (world, city) = CourtTests.Town(Court(patrol));
             var npc = CourtTests.Resident(world, city);
             world.CurrentDate = world.CurrentDate.AddHours(hour);
             CourtCustody.Put(world, npc, CustodyKind.Awaiting, -1, Here, null, world.CurrentDate.TotalHours);
+            if (outlaw) world.Crime!.Court!.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, City = city.Id.Value });
             return PlayerCustody.View(world, npc)!.RemainingMs!.Value / 3_600_000;
         }
         long every = CrimeRules.Default.Justice.CourtEveryDays * 24;
         Assert.Equal(every - 5, Left(null, 5));
         Assert.Equal((5L, 1L, every, every - 5), (Left(new PatrolRules(), 5), Left(new PatrolRules(), 9), Left(new PatrolRules(), 10), Left(new PatrolRules(), 15)));
+        Assert.Equal(every - 5, Left(new PatrolRules(), 5, outlaw: true)); // o fora da lei que voltou é julgado na virada do dia
     }
 }

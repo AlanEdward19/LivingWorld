@@ -88,7 +88,7 @@ public static class PlayerCustody
         var crime = world.Crime!.Cases.Find(c => c.Id == held.CaseId);
         string why = crime is null ? "" : " por " + CrimeText(crime.Kind);
         long now = world.CurrentDate.TotalMilliseconds;
-        long? until = held.UntilTick is { } tick ? tick * WorldMillis.PerHour : held.Kind == CustodyKind.Awaiting ? NextCourtMs(world) : null;
+        long? until = held.UntilTick is { } tick ? tick * WorldMillis.PerHour : held.Kind == CustodyKind.Awaiting ? NextCourtMs(world, npc) : null;
         long? left = until is { } end ? Math.Max(0, end - now) : null;
         long start = held.StartTick * WorldMillis.PerHour;
         double progress = until is { } stop && stop > start ? Math.Clamp((now - start) / (double)(stop - start), 0, 1) : 0;
@@ -125,11 +125,12 @@ public static class PlayerCustody
     private static long CourtPeriod(WorldState world) =>
         world.CurrentDate.TotalHours / world.Calendar.HoursPerDay / Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays);
 
-    /// <summary>Quando a próxima corte julga: na virada do dia dela ou, com a ronda da guarda (#1020), na hora da corte.</summary>
-    private static long NextCourtMs(WorldState world)
+    /// <summary>Quando a próxima corte julga: na virada do dia dela ou, com a ronda da guarda (#1020), na hora da corte. O fora da lei que voltou é julgado sempre na virada
+    /// do dia.</summary>
+    private static long NextCourtMs(WorldState world, Npc npc)
     {
         long every = Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays) * (long)world.Calendar.HoursPerDay;
-        long hour = CivicDuty.Rules(world)?.CourtHour ?? 0, now = world.CurrentDate.TotalHours;
+        long hour = world.Crime?.Court?.OutlawOf(npc.Id.Value) is null && CivicDuty.Rules(world) is { } patrol ? patrol.CourtHour : 0, now = world.CurrentDate.TotalHours;
         return (now < hour ? hour : ((now - hour) / every + 1) * every + hour) * WorldMillis.PerHour;
     }
 

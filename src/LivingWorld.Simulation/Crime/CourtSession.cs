@@ -456,11 +456,13 @@ internal static class CourtSession
     {
         var court = world.Crime!.Court ??= new CourtLedger();
         CellNursling.GoHome(world, npc, now);
-        if (court.CustodyOf(npc.Id.Value) is { } was) PrisonVisits.EmptyBasket(world, was); // #1022
+        var was = court.CustodyOf(npc.Id.Value);
+        if (was is not null) PrisonVisits.EmptyBasket(world, was); // #1022
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Debts.RemoveAll(d => d.Npc == npc.Id.Value);
         if (court.OutlawOf(npc.Id.Value) is { } again) { again.SinceTick = now; return; }
-        court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = crime.Id, Kind = crime.Kind, City = npc.City.Value, SinceTick = now });
+        court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = crime.Id, Kind = crime.Kind, City = npc.City.Value, SinceTick = now }
+            .Against(crime, was, PrisonVisits.Rules(world) is not null));
     }
 
     // --- o dia ---

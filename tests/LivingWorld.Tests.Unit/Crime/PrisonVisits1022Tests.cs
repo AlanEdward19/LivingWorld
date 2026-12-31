@@ -270,11 +270,22 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
         var (world, prisoner, _, home, held, _) = Promised();
         (held.Kind, held.Basket, held.LastVisitTick) = (CustodyKind.Awaiting, 3, 40);
         long total = AllFood(world), pantry = home.Stock.GetValueOrDefault(Food(world));
-        CourtCustody.Release(world, Ctx(world), held, "sentenca", silent: true, onward: true);
-        CourtSession.Jail(world, Ctx(world), prisoner, new CrimeCase { Id = 900, Accused = prisoner.Id.Value, City = prisoner.City.Value }, 2, held);
-        var sentence = world.Crime!.Court!.CustodyOf(prisoner.Id.Value)!;
-        Assert.Equal((CustodyKind.Sentence, 3L, 40L), (sentence.Kind, sentence.Basket, sentence.LastVisitTick!.Value));
-        Assert.Equal((total, pantry), (AllFood(world), home.Stock.GetValueOrDefault(Food(world))));
+        world.Crime!.Cases.Add(new CrimeCase { Id = 900, Kind = CrimeKind.Homicide, Accused = prisoner.Id.Value, Offender = prisoner.Id.Value, Victim = -1, City = prisoner.City.Value, ReportedBy = 1, Caught = true, Witnesses = 3 });
+        var rules = world.CrimeRules!;
+        world.UseCrime(rules with { Court = rules.Court! with { Penalties = new PenaltyRules { Exists = ["cadeia"] } } }, world.Crime);
+        held.CaseId = 900;
+        string saved = WorldSnapshot.Serialize(world);
+        int jailed = 0;
+        for (int i = 0; i < 20; i++) // o julgamento de verdade, sorteio após sorteio: há quem saia absolvido
+        {
+            var w = WorldSnapshot.Deserialize(saved);
+            CourtSession.Try(w, Ctx(w), w.Crime!.Cases.Find(c => c.Id == 900)!, w.Rng.OneShot($"t{i}"));
+            Assert.Equal(total, AllFood(w));
+            if (w.Crime.Court!.CustodyOf(prisoner.Id.Value) is not { Kind: CustodyKind.Sentence } sentence) continue;
+            jailed++;
+            Assert.Equal((3L, 40L, pantry), (sentence.Basket, sentence.LastVisitTick!.Value, w.FindHousehold(home.Id)!.Stock.GetValueOrDefault(Food(w))));
+        }
+        Assert.True(jailed > 0);
     }
 
     /// <summary>A comida da cesta entra no espólio: não fica nas mãos de quem morreu, onde ninguém a comeria.</summary>

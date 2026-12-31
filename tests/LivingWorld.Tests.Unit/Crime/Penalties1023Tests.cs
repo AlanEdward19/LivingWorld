@@ -135,15 +135,16 @@ public class Penalties1023Tests
     {
         var (world, city) = Town();
         var rules = RulesOf("modern");
-        world.UseCrime(rules with { Court = rules.Court! with { OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0 } });
+        world.UseCrime(rules with { Court = rules.Court! with { OutlawPardonChance = 0, PardonBond = 0, PardonRegard = 0, PardonPaid = 0, Visits = new VisitRules() } });
         var npc = Resident(world, city);
-        Resident(world, city, Honest);
+        var (hurt, told) = (Resident(world, city, Honest), Resident(world, city, Honest));
         var court = world.Crime!.Court ??= new CourtLedger();
-        court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = 7, Kind = CrimeKind.Homicide, City = city.Id.Value });
+        CourtSession.OnBanished(world, npc, new CrimeCase { Id = 7, Kind = CrimeKind.Homicide, Accused = npc.Id.Value, City = city.Id.Value, Victim = hurt.Id.Value, ReportedBy = told.Id.Value }, 0);
         CourtCustody.Put(world, npc, CustodyKind.Awaiting, 7, Here, null, world.CurrentDate.TotalHours);
         CourtSession.Daily(world, Ctx(world), 1, courtDay: true);
         Assert.Null(court.OutlawOf(npc.Id.Value));
-        Assert.Equal(CustodyKind.Sentence, court.CustodyOf(npc.Id.Value)?.Kind);
+        var sentence = court.CustodyOf(npc.Id.Value)!;
+        Assert.Equal((CustodyKind.Sentence, hurt.Id.Value, told.Id.Value), (sentence.Kind, sentence.Victim, sentence.Accuser)); // #1022: nenhum dos dois o visita
         Assert.True(npc.IsAlive);
         Assert.Equal(city.Id, npc.City);
     }

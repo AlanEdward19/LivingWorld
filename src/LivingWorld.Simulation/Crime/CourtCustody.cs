@@ -96,6 +96,7 @@ internal static class CourtCustody
         var court = world.Crime!.Court ??= new CourtLedger();
         var before = from ?? court.CustodyOf(npc.Id.Value); // #1022: a cesta e a última visita seguem com ele (da espera à pena)
         var crime = PrisonVisits.Rules(world) is null ? null : world.Crime.Cases.Find(c => c.Id == caseId);
+        var fled = court.OutlawOf(npc.Id.Value); // quem fugiu e voltou: o caso já saiu do livro
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Custody.Add(new Custody
         {
@@ -109,8 +110,8 @@ internal static class CourtCustody
             Y = cell.Y,
             Basket = before?.Basket ?? 0,
             LastVisitTick = before?.LastVisitTick,
-            Victim = crime is { Victim: >= 0 } ? crime.Victim : before?.Victim,
-            Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : before?.Accuser,
+            Victim = crime is { Victim: >= 0 } ? crime.Victim : before?.Victim ?? fled?.Victim,
+            Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : before?.Accuser ?? fled?.Accuser,
         });
         Players.LiftedPeople.Freed(world, npc); // #1361: quem é preso sai dos braços de quem o levava
         Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
@@ -162,7 +163,8 @@ internal static class CourtCustody
         if (crime is not null) crime.Closed = true;
         SettleBond(world, npc.Id.Value, held.CaseId, forfeited: true);
         if (court.OutlawOf(npc.Id.Value) is { } again) again.SinceTick = ctx.CurrentTick;
-        else court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = held.CaseId, Kind = crime?.Kind ?? CrimeKind.Escape, City = held.City, SinceTick = ctx.CurrentTick });
+        else court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = held.CaseId, Kind = crime?.Kind ?? CrimeKind.Escape, City = held.City, SinceTick = ctx.CurrentTick }
+            .Against(crime, held, PrisonVisits.Rules(world) is not null));
     }
 
     /// <summary>Solta quem espera a corte se a família paga a fiança: o próprio ou o parente que mais tem, acima de uma semana de jornal.</summary>
