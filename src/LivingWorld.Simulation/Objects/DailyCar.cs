@@ -127,9 +127,13 @@ public static class DailyCar
         return ToCar(world, npc, door, home, front) is { } cells ? (cells, cells.Count * FootCellMs(world)) : null;
     }
 
-    /// <summary>As células do chão de <paramref name="from"/> (ela inclusive) até o lado do carro na vaga de <paramref name="home"/>; nulas sem caminho.</summary>
-    private static List<CellCoord>? ToCar(WorldState world, Npc npc, CellCoord from, Building home, (CellCoord Front, CellCoord Park) front) =>
-        ShortPath(world, npc, from, Beside(world, home, front), null) is { } path ? [from, .. path] : null;
+    /// <summary>As células do chão de <paramref name="from"/> (ela inclusive) até o lado do carro na vaga de <paramref name="home"/>, sem passar por cima do carro de ninguém (#1417); nulas sem caminho. A volta é a mesma caminhada, ao contrário.</summary>
+    internal static List<CellCoord>? ToCar(WorldState world, Npc npc, CellCoord from, Building home, (CellCoord Front, CellCoord Park) front)
+    {
+        var to = Beside(world, home, front);
+        if (CarWalk.Cells(world) is { } cars && ShortPath(world, npc, from, to, cars) is { } around) return [from, .. around];
+        return ShortPath(world, npc, from, to, null) is { } path ? [.. CarWalk.Round(world, [from, .. path])] : null;
+    }
 
     /// <summary>A rota de <see cref="HomeFreight.Path"/>, procurada primeiro só perto da reta (<see cref="NearSteps"/> passos de folga, o caso comum na rua) e, sem ela, no bairro todo: a mais curta, na mesma ordem.</summary>
     private static List<CellCoord>? ShortPath(WorldState world, Npc npc, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked) =>

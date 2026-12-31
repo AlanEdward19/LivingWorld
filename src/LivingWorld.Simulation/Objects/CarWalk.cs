@@ -55,6 +55,14 @@ internal static class CarWalk
 
     internal static Parked Taken(WorldState world) => CarBays.Of(world) is { } lot ? new Parked(lot.Cells, StraysOf(world, lot).Cells) : default;
 
+    /// <summary>As mesmas células num conjunto, para uma busca de caminho; nulo sem carro no mundo.</summary>
+    internal static IReadOnlySet<CellCoord>? Cells(WorldState world)
+    {
+        if (CarBays.Of(world) is not { } lot) return null;
+        var strays = StraysOf(world, lot).Cells;
+        return strays.Count == 0 ? lot.Cells : new HashSet<CellCoord>([.. lot.Cells, .. strays]);
+    }
+
     /// <summary>A rota <paramref name="path"/> com a volta em cada carro parado; a mesma lista se nenhum está no caminho.</summary>
     internal static IReadOnlyList<CellCoord> Round(WorldState world, IReadOnlyList<CellCoord> path)
     {

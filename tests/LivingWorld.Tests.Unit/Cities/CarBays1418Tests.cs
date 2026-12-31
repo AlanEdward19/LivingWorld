@@ -55,6 +55,40 @@ public class CarBays1418Tests
         static List<CarBays.Bay?> All(WorldState world) => [.. world.Buildings.Select(b => CarBays.For(world, b))];
     }
 
+    /// <summary>#1417: quem vai do posto, ou de casa, ao próprio carro, e quem volta dele, dá a volta no carro dos outros.</summary>
+    [Theory]
+    [InlineData("sandbox-casal")]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    public void The_walk_to_ones_own_car_and_back_goes_around_the_others(string id)
+    {
+        var world = World(id);
+        var city = world.ActiveCities().First();
+        var cars = DailyCar.InCity(world, city.Id).ToList();
+        var parked = cars.SelectMany(c => Under(world, c)).ToHashSet();
+        var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)).Where(d => d is not null).Select(d => d!.Value.Doorstep).ToList();
+        int walks = 0;
+        foreach (var car in cars)
+        {
+            var home = world.FindBuilding(new(car.Home))!;
+            var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => HomeLife.HomeOf(world, n) == home);
+            var front = HomeFreight.FrontOf(world, home)!.Value;
+            foreach (var door in doors)
+            {
+                if (DailyCar.ToCar(world, npc, door, home, front) is not { } foot) continue;
+                walks++;
+                const long Cell = 1000, Out = 10_000_000, Back = 20_000_000;
+                var trip = new CarTrip(npc.Id.Value, Out, Back, Cell, door.X, door.Y, [front.Park, front.Park], true, foot, Cell);
+                for (int i = 1; i <= foot.Count; i++)
+                    foreach (long at in new[] { Out - i * Cell, Back + i * Cell - 1 })
+                        Assert.False(DailyCar.BodySpot(trip, at) is { } spot && spot != door && parked.Contains(spot), $"{id}: de {door} ao carro da casa {car.Home} se passa por cima de um carro em {DailyCar.BodySpot(trip, at)}");
+            }
+        }
+        Assert.True(walks > cars.Count * 3, $"{walks} caminhadas");
+    }
+
     private static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
         HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0));
 
