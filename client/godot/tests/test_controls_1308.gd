@@ -325,6 +325,7 @@ func test_the_controller_does_what_the_keyboard_does() -> void:
 		transport.on("POST /players/p-1/%s" % route, {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "x": 5, "y": 5}})
 	await _tap(app, pad.call(JOY_BUTTON_A))
 	eq(transport.count_calls("POST /players/p-1/jump"), 1, "A pula")
+	eq(PlayerFrame.wheel_title(3), "O que fazer\nA escolhe · B fecha", "a roda fala do controle")
 	await _tap(app, pad.call(JOY_BUTTON_BACK))
 	eq([app.player_frame.person.visible, PadMenus.is_on()], [true, true], "Select abre a janela, e A e B são do menu")
 	await _tap(app, pad.call(JOY_BUTTON_RIGHT_SHOULDER))

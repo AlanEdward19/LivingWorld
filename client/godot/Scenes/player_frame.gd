@@ -1382,9 +1382,10 @@ static func prompt_text(line: String) -> String:
 
 ## O título da roda: "1–8 escolhe" com várias linhas; #543: com uma só, "1 escolhe" (antes "1–1 escolhe").
 static func wheel_title(count: int) -> String:
+	var out := "B fecha" if PlayPrefs.on_pad else "Esc fecha" # #1308: as teclas do aparelho em uso
 	if count <= 0:
-		return "Nada ao alcance\nEsc fecha"
-	return "O que fazer\n%s escolhe · Esc fecha" % ("1" if count == 1 else "1–%d" % count)
+		return "Nada ao alcance\n" + out
+	return "O que fazer\n%s · %s" % ["A escolhe" if PlayPrefs.on_pad else ("1 escolhe" if count == 1 else "1–%d escolhe" % count), out]
 
 
 ## #228: raio da roda para `n` fatias de ângulo igual: cresce de WHEEL_MIN_RADIUS até nenhum botão (com WHEEL_GAP) tocar outro.
