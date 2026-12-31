@@ -1,12 +1,9 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Snapshot;
 using static LivingWorld.Tests.Unit.Crime.CourtTests;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
@@ -48,8 +45,18 @@ public class Penalties1023Tests
                 world.Crime!.EnsureRecord(accused.Id.Value).Convictions = priors;
                 var crime = new CrimeCase
                 {
-                    Id = world.Crime.NextCaseId++, Kind = kind, Offender = accused.Id.Value, Accused = accused.Id.Value, Victim = victim.Id.Value, City = city.Id.Value,
-                    Tick = world.CurrentDate.TotalHours, Value = 60, Motive = "oportunidade", Witnesses = 5, Caught = true, ReportedBy = victim.Id.Value,
+                    Id = world.Crime.NextCaseId++,
+                    Kind = kind,
+                    Offender = accused.Id.Value,
+                    Accused = accused.Id.Value,
+                    Victim = victim.Id.Value,
+                    City = city.Id.Value,
+                    Tick = world.CurrentDate.TotalHours,
+                    Value = 60,
+                    Motive = "oportunidade",
+                    Witnesses = 5,
+                    Caught = true,
+                    ReportedBy = victim.Id.Value,
                 };
                 world.Crime.Cases.Add(crime);
                 var sink = new Sink();

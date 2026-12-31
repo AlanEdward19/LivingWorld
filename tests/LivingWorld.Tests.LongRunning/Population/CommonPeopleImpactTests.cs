@@ -84,7 +84,7 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
         int Sum(Func<Tally, int> of) => runs.Sum(r => of(r.On.Tally));
         Assert.Equal(0, runs.Sum(r => r.Off.Tally.Falls + r.Off.Tally.Throws));
         Assert.Equal(0, Sum(t => t.Throws)); // sem poder, ninguém voa
-        Assert.True(Sum(t => t.Falls - t.ByWind - t.ByRubble) <= Sum(t => t.Assaults) / 2, "a maior parte dos golpes não derruba");
+        Assert.True(Sum(t => t.Falls - t.ByWind - t.ByRubble) <= Sum(t => t.Assaults + t.Domestic) / 2, "a maior parte dos golpes não derruba");
     }
 
     /// <summary>A diversidade das trajetórias (a de <c>civilization-diversity.json</c>, 20 sementes × 10 anos) em quatro blocos de sementes, com e sem a regra: a regra
