@@ -213,7 +213,7 @@ internal static class TravelerBody
     /// <summary>#145: o tipo de uma lembrança, que é o que a decisão lê, só vale onde o lugar (ou a pessoa) de que ela fala existe.</summary>
     internal static bool MeansTheSame(KnowledgeKind kind, bool sameMap, bool samePerson) => kind switch
     {
-        KnowledgeKind.Danger or KnowledgeKind.FoodMarket or KnowledgeKind.JobOpening => sameMap,
+        KnowledgeKind.Danger => sameMap,
         KnowledgeKind.Betrayal or KnowledgeKind.Aid => samePerson,
         _ => true,
     };

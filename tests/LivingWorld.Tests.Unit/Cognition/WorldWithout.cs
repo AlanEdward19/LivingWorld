@@ -63,6 +63,9 @@ internal static class WorldWithout
         });
     }
 
+    /// <summary>#764: as doenças de antes de a família fugir da epidemia.</summary>
+    internal static readonly DiseaseRules BeforeTheFlight = DiseasePresets.PreIndustrial with { Evolution = DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null } };
+
     /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191), a
     /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
@@ -72,7 +75,9 @@ internal static class WorldWithout
         var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
-            return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
+            return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = HistoryRules.Default.Towns! with { Memory = null } }, // #987: nem a história da cidade pesava na mudança
+                diseaseRules: BeforeTheFlight,
+                needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
         return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
             // #170, #168 e #172: nem o salário e o preço que reagem, nem o destino da moeda, nem o trabalho por dia; #903: a oficina contratava sem olhar o caixa
             economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = CreditRules.Default },

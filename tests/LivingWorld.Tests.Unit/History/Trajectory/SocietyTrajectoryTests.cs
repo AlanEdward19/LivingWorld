@@ -82,6 +82,71 @@ public class SocietyTrajectoryTests
         return s;
     }
 
+    /// <summary>#1195: a virada de cada ano anota como a cidade está, e o marco do meio ganha o antes e o depois. O que se anota não muda o mundo.</summary>
+    [Fact]
+    public void The_turn_of_each_year_writes_how_the_city_is_and_the_milestones_get_their_numbers()
+    {
+        var s = new Story();
+        long year = s.Year;
+        foreach (int turn in new[] { 1, 2, 3 })
+        {
+            s.World.CurrentDate = WorldDate.FromHours(s.World.Calendar, turn * year);
+            string hash = WorldSnapshot.CanonicalHash(s.World);
+            CityYearbook.Write(s.World);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(s.World));
+        }
+        s.Log1(2 * year + 50, WorldEventKind.Starvation, $"7|fome|{s.Daughter.Id.Value}");
+
+        var famine = Assert.Single(s.Of(s.Daughter, CityYearbook.SeriesOf(s.World, s.Daughter.Id)));
+        Assert.Equal(1, famine.Before!["population"]);
+        Assert.Equal(1, famine.After!["population"]);
+        Assert.Contains("food", famine.After!.Keys);
+        var mother = CityYearbook.SeriesOf(s.World, s.Mother.Id);
+        Assert.Equal([1, 2, 3], mother.Select(y => y.Year));
+        Assert.Equal(s.World.Npcs.Count(n => n.IsAlive && n.City == s.Mother.Id), mother[^1].Cities[0].Metrics["population"]);
+
+        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(s.World));
+        Assert.Equal(mother[1].Cities[0].Metrics, CityYearbook.SeriesOf(again, s.Mother.Id)[1].Cities[0].Metrics);
+    }
+
+    /// <summary>Séculos não enchem o mundo: do passado distante fica um ano sim, um não, sempre com o primeiro e os últimos.</summary>
+    [Fact]
+    public void The_yearbook_of_a_city_never_grows_past_its_cap()
+    {
+        var s = new Story();
+        var book = new List<CityYear>();
+        for (int year = 1; year <= 1000; year++)
+        {
+            book.Add(new CityYear(s.Mother.Id, year, year * s.Year, new Dictionary<string, double> { ["population"] = year }));
+            book = CityYearbook.Thin(book);
+            Assert.True(book.Count <= CityYearbook.MaxYearsPerCity);
+        }
+        Assert.Equal(1, book[0].Year);
+        Assert.Equal(Enumerable.Range(1000 - 39, 40), book.TakeLast(40).Select(y => y.Year));
+        Assert.Equal(book.Select(y => y.Year).Order(), book.Select(y => y.Year));
+    }
+
+    /// <summary>#1194: o que se separa do log antes de olhar o mundo dá a mesma história que o log inteiro.</summary>
+    [Fact]
+    public void What_is_set_aside_from_the_log_tells_the_same_story_as_the_whole_log()
+    {
+        var s = FoundedStarvedAndLeft(out _);
+        long hunger = s.Log1(s.Year * 3, WorldEventKind.Starvation, $"9|fome|{s.Mother.Id.Value}");
+        s.Log1(s.Year * 3 + 1, WorldEventKind.Emigrated, $"9|{s.Daughter.Id.Value}|{s.Mother.Id.Value}", hunger, "emigration"); // da mãe para a filha: é história das duas
+        s.Log1(s.Year * 3 + 2, WorldEventKind.Starvation, "7|fome"); // o de antes da #125 não diz a cidade
+        s.Log1(s.Year * 3 + 3, WorldEventKind.AsteroidImpact, "1|2|3|0");
+
+        s.Log1(s.Year * 5, WorldEventKind.Starvation, $"9|fome|{s.Mother.Id.Value}");
+        s.Log1(s.Year * 5, WorldEventKind.Starvation, $"9|fome|{s.Daughter.Id.Value}");
+
+        foreach (var city in new[] { s.Mother, s.Daughter })
+        {
+            var aside = SocietyTrajectoryQuery.OnlyOf(city.Id, s.Log.Events);
+            Assert.True(aside.Count < s.Log.Events.Count, $"{aside.Count} de {s.Log.Events.Count}");
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(s.All(city)), System.Text.Json.JsonSerializer.Serialize(SocietyTrajectoryQuery.Of(s.World, city.Id, aside, Engine).Value));
+        }
+    }
+
     [Fact]
     public void A_daughter_city_tells_its_founding_its_famine_and_the_departures_the_famine_caused()
     {

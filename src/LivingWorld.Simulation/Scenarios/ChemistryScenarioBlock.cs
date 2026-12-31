@@ -30,9 +30,16 @@ public static class ChemistryScenarioBlock
         catch (JsonException e) { return Result<ChemistryRules?>.Fail($"{Path}{(e.Path is { Length: > 1 } p ? p[1..] : "")}: {e.Message}"); }
         if (rules.Validate() is { } error) return Result<ChemistryRules?>.Fail($"{Path}.{error}");
         if (block.Any(field => string.Equals(field.Key, nameof(ChemistryRules.Targets), StringComparison.OrdinalIgnoreCase)))
+        {
             for (int i = 0; i < rules.Targets.Count; i++)
                 if (rules.Targets[i].Id != ChemistryRules.Fertility && diseases.Find(rules.Targets[i].Id) is null)
                     return Result<ChemistryRules?>.Fail($"{Path}.Targets[{i}].Id: doença {rules.Targets[i].Id} não existe no cenário");
+        }
+        else // #1120: os alvos padrão falam das doenças do padrão; onde o mesmo número é outra doença, o remédio trataria a errada
+            foreach (var target in rules.Targets)
+                if (target.Id != ChemistryRules.Fertility && diseases.Find(target.Id) is { } here && DiseasePresets.PreIndustrial.Find(target.Id) is { } known
+                    && (here.Route, here.Name) != (known.Route, known.Name))
+                    return Result<ChemistryRules?>.Fail($"{Path}.Targets: a doença {target.Id} deste cenário não é a do padrão; escreva os alvos dela");
         return Result<ChemistryRules?>.Ok(rules);
     }
 }
