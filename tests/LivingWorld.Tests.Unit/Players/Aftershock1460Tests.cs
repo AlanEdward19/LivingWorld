@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Objects;
@@ -99,7 +100,7 @@ public class Aftershock1460Tests
     {
         var (arm, _, target, service) = Scene();
         var w = arm.World;
-        if (!target.IsCarrying) Assert.True(target.PickUp(new LivingWorld.Domain.Economy.ResourceType(1), 1).IsSuccess);
+        if (!target.IsCarrying) Assert.True(target.PickUp(new ResourceType(1), 1).IsSuccess);
         target.SetCurrentActionAtMs(ActionType.Travel, Now(w));
         Hit(service, w, target);
         Assert.Equal(ActionType.Idle, target.CurrentAction);
@@ -117,7 +118,7 @@ public class Aftershock1460Tests
         // o posto do campo: "no prédio", com a célula fora da planta dele (como o lavrador do mundo do dono)
         var building = w.Buildings.First(b => b.Position is not null);
         var at = target.CurrentLocation;
-        target.EnterBuilding(building.Id, new LivingWorld.Domain.Cities.Buildings.FloorLevel(0), new CellCoord(at.X - building.Position!.Value.X, at.Y - building.Position.Value.Y));
+        target.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(at.X - building.Position!.Value.X, at.Y - building.Position.Value.Y));
         target.SetCurrentActionAtMs(ActionType.Work, Now(w));
         Assert.Equal(at, PlayerGround.PoseOf(w, target));
         Hit(service, w, target);

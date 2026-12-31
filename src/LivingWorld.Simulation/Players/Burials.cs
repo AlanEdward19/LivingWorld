@@ -1,7 +1,8 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -187,7 +188,7 @@ public static class Burials
     private static long CityMs(WorldState world) => world.Players.DeadRules.CityAfterHours * WorldMillis.PerHour;
 
     private static BurialRite? RiteOf(WorldState world, Npc dead) =>
-        world.Players.DeadRules.Rites?.FirstOrDefault(r => r.CultureIds is not { } those || those.Contains(dead.Culture.Value));
+        world.Players.DeadRules.Rites?.FirstOrDefault(r => r.CultureIds is not { } those || those.Contains(dead.Culture.Id));
 
     /// <summary>O velório para que os dele foram chamados; nulo se não houve chamado.</summary>
     private static Invitation? WakeOf(WorldState world, Npc dead)
