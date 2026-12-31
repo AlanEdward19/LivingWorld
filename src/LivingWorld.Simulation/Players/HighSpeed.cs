@@ -473,7 +473,7 @@ public static partial class HighSpeed
     /// <summary>#1441: quantas vezes mais tempo do que uma pessoa ele tem a esta velocidade: o mundo devagar que o poder lhe dá, vezes o quanto reage depressa. É dele, haja ou não outro jogador
     /// (com outro o relógio de todos não muda, mas o corpo continua a ver assim).</summary>
     private static double Quickness(WorldState world, Npc npc, double mps) =>
-        Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) * (world.Players.Fast is { RampS: > 0 } ? Math.Max(100 / Math.Max(1, ScaleAt(world, npc, mps)), Keeps(world, npc) ? mps / Math.Max(1, SeemsMps(world, npc, mps)) : 1) : 1);
+        Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) * (world.Players.Fast is { RampS: > 0 } ? Math.Max(100 / Math.Max(1, ScaleAt(world, npc, mps)), Minds(world, npc) ? mps / Math.Max(1, SeemsMps(world, npc, mps)) : 1) : 1);
 
     /// <summary>#1441: por quanto a freada de última hora divide o choque: no tempo dele, ele vê e segura o corpo. Quem se força além do limite não tem folga para isso.</summary>
     internal static double Braces(WorldState world, Npc npc, double mps, int? pace) =>
