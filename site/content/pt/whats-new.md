@@ -20,11 +20,12 @@ O catálogo junta os poderes do mundo aberto, os de todo pacote instalado e os q
 
 ## Aprenda os seus poderes
 
-Nos mundos novos, cada poder tem quatro níveis, **Descobriu**, **Controla**, **Domina** e **Mestre**, e cada um se aprende à parte: saber usar o fogo não ensina a voar. Você aprende treinando, usando o poder quando importa e com quem sabe mais, se essa pessoa gostar de você o bastante.
+Nos mundos novos, cada poder que gasta energia tem quatro níveis, **Descobriu**, **Controla**, **Domina** e **Mestre**, e cada um se aprende à parte: saber usar o fogo não ensina a voar. Você aprende treinando, usando o poder quando importa e com quem sabe mais, se essa pessoa gostar de você o bastante.
 
 - Um poder que você acabou de ganhar pode escapar: gasta a sua energia e nada sai. Isso acaba quando você aprende a controlar.
 - Os níveis mais altos gastam menos e se recuperam mais depressa.
-- **Tab** mostra os seus poderes lado a lado, com o que fazer para melhorar.
+- Os poderes que agem sozinhos não têm nível.
+- Aperte **Tab** e abra **Minha história**: ela mostra os seus poderes e o que fazer para melhorar o que você abrir.
 
 ## Anos em segundos
 

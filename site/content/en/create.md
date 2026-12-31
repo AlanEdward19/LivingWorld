@@ -57,7 +57,7 @@ This is the water spear from that file:
 This needs no file, and it works in any world, even one that was born without powers.
 
 1. Open someone's sheet and choose **More ▾**, then **Grant power…**. When you are playing a person, the same thing is in the person menu, under **Gain or lose a power…**.
-2. Pick one from the list, grouped by type, or search with everyday words in Portuguese, such as "voar" (fly) and "correr" (run). It brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
+2. Pick one from the list, grouped by type, or search with everyday words. For now the search only understands Portuguese, even with the game in English: try "voar" (fly) or "correr" (run). The list brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
 3. Say where it came from: birth, an accident, an object, training or another world. The person remembers it, and whoever was close may have seen it.
 
 **Create a new power…** opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.

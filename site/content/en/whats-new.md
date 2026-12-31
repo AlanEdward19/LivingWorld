@@ -20,11 +20,12 @@ The catalog gathers the powers of the open world, those of every installed pack 
 
 ## Learn your powers
 
-In new worlds, each power has four levels, from just discovered to master, and each one is learned on its own: knowing fire does not teach you to fly. You learn by practicing, by using a power when it matters and from someone who knows more, if they like you enough.
+In new worlds, each power that spends energy has four levels, from just discovered to master, and each one is learned on its own: knowing fire does not teach you to fly. You learn by practicing, by using a power when it matters and from someone who knows more, if they like you enough.
 
 - A power you have just gained may slip: it costs you energy and nothing comes out. That stops as you learn to control it.
 - Higher levels cost less energy and recover faster.
-- **Tab** shows your powers side by side, with what to do next to improve.
+- Powers that work by themselves have no levels.
+- Press **Tab** and open **Minha história** (my story): it shows your powers and what to do next to improve the one you open.
 
 ## Years in seconds
 
