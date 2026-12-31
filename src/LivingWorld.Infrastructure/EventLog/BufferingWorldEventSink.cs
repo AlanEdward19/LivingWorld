@@ -13,6 +13,17 @@ public sealed class BufferingWorldEventSink : IWorldEventSink
 
     public IReadOnlyList<WorldEvent> EventsAt(long tick) => _buffer.Where(evt => evt.Tick == tick).ToList();
 
+    /// <summary>#1466: os últimos <paramref name="most"/> eventos depois de <paramref name="tick"/>, sem os de ruído (<see cref="EventLogCompactor.IsNoise"/>): o que
+    /// contar a quem vê o mundo em saltos.</summary>
+    public IReadOnlyList<WorldEvent> EventsAfter(long tick, int most)
+    {
+        var found = new List<WorldEvent>();
+        for (int i = _buffer.Count - 1; i >= 0 && found.Count < most && _buffer[i].Tick > tick; i--)
+            if (!EventLogCompactor.IsNoise(_buffer[i].Kind)) found.Add(_buffer[i]);
+        found.Reverse();
+        return found;
+    }
+
     /// <summary>AD-170: os eventos mais novos primeiro que casam com <paramref name="match"/>, olhando no máximo
     /// <paramref name="scanLimit"/> do fim do buffer (leitura para a inspeção; não esvazia nada).</summary>
     public IReadOnlyList<WorldEvent> NewestMatching(Func<WorldEvent, bool> match, int take, int scanLimit)

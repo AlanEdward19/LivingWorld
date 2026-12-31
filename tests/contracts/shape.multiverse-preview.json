@@ -1,9 +1,10 @@
 {
-  "atMs": "number",
-  "full": "null",
+  "atMs?": "number",
+  "diedIn?": "string",
+  "full?": "string",
   "gone": "[]",
   "goneCount": "number",
-  "homeId": "null",
+  "homeId?": "string",
   "notBorn": "[]",
   "notBornCount": "number",
   "passage": "null",
