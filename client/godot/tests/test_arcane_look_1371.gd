@@ -6,6 +6,7 @@ const Halls := preload("res://Scenes/render/arcane_halls.gd")
 const Rails := preload("res://Scenes/render/arcane_rails.gd")
 const Furniture := preload("res://Scenes/render/arcane_furniture.gd")
 const Models := preload("res://Scenes/render/furniture_models.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const Renderer := preload("res://Scenes/render/building_renderer.gd")
 
 const PLANS := {"castle": [Vector2i(26, 16), 90000], "shop": [Vector2i(7, 8), 16000], "tavern": [Vector2i(9, 9), 16000], "vault": [Vector2i(10, 9), 16000], "council": [Vector2i(11, 12), 16000],
@@ -86,14 +87,19 @@ func test_the_train_is_where_the_clock_says() -> void:
 	eq(Rails.where(line, 171000.0 + 180000.0 * 5), Vector2(0.5, -1), "a volta")
 	eq(Rails.lines({"presentation": {"rails": [line]}}).size(), 1, "a linha do mundo")
 	var rails := Rails.new()
-	var ground := [NAN]
+	var ground := [NAN] # o plano, como o terreno do jogo responde
 	rails.ground_at = func(_at: Vector3) -> float: return ground[0]
 	rails.setup(line)
-	eq([rails.built, rails.get_child_count()], [false, 0], "o terreno ainda não chegou: nada se monta")
-	ground[0] = 0.0
 	rails.school_here = func() -> bool: return true
 	rails._process(1.0)
-	check(rails.built and rails.visible, "o chão chegou: a linha aparece")
+	var pieces := rails.get_child_count()
+	check(rails.visible and pieces > 5 and rails.train.position.is_finite(), "no mundo plano a linha aparece: %d peças" % pieces)
+	ground[0] = 2.0
+	Grid.hill_top = 2.0
+	rails._process(1.0)
+	Grid.hill_top = 0.0
+	eq(rails.get_child_count(), pieces, "a serra chegou depois: a mesma linha")
+	eq(rails._a.y, 2.0, "assentada no morro")
 	rails.move(81000.0)
 	check(absf(rails.train.position.x - 38.5) < 0.01, "o trem no meio: %s" % rails.train.position)
 	for piece: Node in rails.get_children():

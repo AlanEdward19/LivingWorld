@@ -18,6 +18,7 @@ const NAME := "RoofArcane" ## começa por "Roof": some com o telhado quando o co
 static var places: Dictionary = {} ## tipo do prédio -> {kind, sign, fall}
 static var _made: Dictionary = {} ## chave do desenho -> [perto, longe] (malhas) e os volumes
 static var _waiting: Dictionary = {} ## chave -> prédios que a esperam
+static var _tasks: Dictionary = {} ## chave -> tarefa em curso
 static var _glass: StandardMaterial3D
 
 
@@ -92,10 +93,13 @@ static func dress(node: Node3D, info: Dictionary) -> void:
 	if Cost.unbounded_slices:
 		_finish(key, [Halls.fit(want), Halls.fit(want, true)])
 	else:
-		WorkerThreadPool.add_task(func() -> void: _finish.call_deferred(key, [Halls.fit(want), Halls.fit(want, true)]), false, "casca arcana")
+		_tasks[key] = WorkerThreadPool.add_task(func() -> void: _finish.call_deferred(key, [Halls.fit(want), Halls.fit(want, true)]), false, "casca arcana")
 
 
 static func _finish(key: int, drawn: Array) -> void:
+	if _tasks.has(key):
+		WorkerThreadPool.wait_for_task_completion(_tasks[key])
+		_tasks.erase(key)
 	if _made.size() >= KEPT:
 		_made.clear() # quem está de pé segura as próprias malhas
 	var made := {"solids": drawn[0].solids, "spout": drawn[0].spout}

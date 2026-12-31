@@ -20,7 +20,7 @@ var clock_ms: Callable ## () -> float: o relógio do mundo
 var school_here: Callable ## () -> bool
 var ground_at: Callable
 var train := Node3D.new()
-var built := false ## a linha já está no chão
+var _hills := -1.0 ## o relevo com que a linha foi assentada
 var _from: Vector3
 var _to: Vector3
 var _a: Vector3
@@ -49,14 +49,15 @@ func setup(raw: Dictionary) -> void:
 	_build()
 
 
-## Assenta a linha quando o chão das duas pontas já chegou; antes disso o terreno responde NAN.
+## Assenta a linha no chão que se conhece agora; o relevo da serra pode chegar depois, e aí ela se refaz.
 func _build() -> void:
-	var low := [_ground(_a), _ground(_b), _ground(_from), _ground(_to)]
-	if low.any(func(y: float) -> bool: return is_nan(y)):
-		return
-	built = true
-	_a.y = low[0]
-	_b.y = low[1]
+	_hills = Grid.hill_top
+	if train.get_parent() == self:
+		remove_child(train)
+	for piece in get_children():
+		piece.free()
+	_a.y = _ground(_a)
+	_b.y = _ground(_b)
 	var way := (_b - _a).normalized()
 	var ends := [[_a, way], [_b, -way]] if _tunnel else [[_a, way]]
 	for end: Array in ends:
@@ -67,10 +68,12 @@ func _build() -> void:
 		var on := _a + way * (at - _a).dot(way) # o ponto do trilho em frente à parada
 		var side := (at - on)
 		side = way.cross(Vector3.UP) if side.length() < 0.2 else side.normalized()
-		var here := Transform3D(Basis(way if side.cross(way).y > 0.0 else -way, Vector3.UP, side).orthonormalized(), Vector3(on.x, low[2] if stop[2] else low[3], on.z))
+		var here := Transform3D(Basis(way if side.cross(way).y > 0.0 else -way, Vector3.UP, side).orthonormalized(), Vector3(on.x, _ground(on), on.z))
 		_place(_platform(stop[2]), here * Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters)), 120.0)
 		_name(here, stop[1])
 	add_child(train)
+	if train.get_child_count() > 0: # a serra chegou: só o chão muda, o trem é o mesmo
+		return
 	train.name = "Train"
 	_place(_engine(), Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters), _units(Vector3(0, 0, CAR_M * (CARS + 1) / 2.0))), 160.0, train)
 	var car := _car()
@@ -92,7 +95,8 @@ static func _facing(way: Vector3) -> Basis:
 
 
 func _ground(at: Vector3) -> float:
-	return float(ground_at.call(at)) if ground_at.is_valid() else 0.0
+	var y: float = ground_at.call(at) if ground_at.is_valid() else 0.0
+	return 0.0 if is_nan(y) else y # NAN = o plano (`world_view.ground_at`)
 
 
 ## Quanto da viagem já foi (0 na plataforma, 1 na escola) a esta hora do mundo, e se vai para a escola. A mesma conta de `StudyTrains`: meio ciclo a ida, meio a volta.
@@ -110,9 +114,9 @@ func _process(delta: float) -> void:
 	_look_in -= delta
 	if _look_in <= 0.0:
 		_look_in = 0.5
-		if not built:
+		if _hills != Grid.hill_top:
 			_build()
-		visible = built and school_here.is_valid() and bool(school_here.call())
+		visible = school_here.is_valid() and bool(school_here.call())
 	if not visible or not clock_ms.is_valid():
 		return
 	move(float(clock_ms.call()))
