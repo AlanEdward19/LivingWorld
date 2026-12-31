@@ -4,6 +4,7 @@ using LivingWorld.AI;
 using LivingWorld.Api.Narrative;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared;
 using static LivingWorld.Tests.Unit.Llm.ClaudeConversationTests;
 
 namespace LivingWorld.Tests.Unit.Llm;
@@ -24,7 +25,10 @@ public sealed class ChronicleRetellingTests : IDisposable
     {
         Content = new StringContent(new JsonObject
         {
-            ["id"] = AnthropicOptions.DefaultModel, ["type"] = "model", ["display_name"] = "Haiku", ["created_at"] = "2026-01-01T00:00:00Z",
+            ["id"] = AnthropicOptions.DefaultModel,
+            ["type"] = "model",
+            ["display_name"] = "Haiku",
+            ["created_at"] = "2026-01-01T00:00:00Z",
         }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
     };
 

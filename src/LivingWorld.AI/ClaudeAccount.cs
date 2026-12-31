@@ -100,8 +100,12 @@ public sealed class ClaudeAccount
             if (enabled == true && !_keySaved) return "no-key";
             if (enabled == true && !accepted && !_saved.Accepted) return "not-accepted";
             if (chronicles == true && _voice is null) return "off";
-            _saved = _saved with { Enabled = enabled ?? _saved.Enabled, Accepted = _saved.Accepted || (accepted && enabled == true),
-                Chronicles = enabled != false && (chronicles ?? (_saved.Enabled && _saved.Chronicles)) }; // desligar a conta desliga as crônicas; religar não as traz
+            _saved = _saved with
+            {
+                Enabled = enabled ?? _saved.Enabled,
+                Accepted = _saved.Accepted || (accepted && enabled == true),
+                Chronicles = enabled != false && (chronicles ?? (_saved.Enabled && _saved.Chronicles)), // desligar a conta desliga as crônicas; religar não as traz
+            };
             Apply(model, capCents);
         }
         return null;
