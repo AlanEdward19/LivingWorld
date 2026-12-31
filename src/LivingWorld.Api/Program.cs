@@ -32,8 +32,6 @@ using LivingWorld.Simulation.Scenarios;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
-// #303: o segredo local do usuário (dotnet user-secrets, fora do repositório) vale em qualquer ambiente, não só em Development.
-builder.Configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
 
 // Documento OpenAPI (/openapi/v1.json) — contrato para clientes externos (Godot).
 // ADR-0050 (AD-197b): contrato v2, campos de tempo em milissegundos (LivingWorld.Api.Realtime.WireMillis); o v1 não é mantido.
@@ -307,11 +305,11 @@ app.MapPost("/npcs/{id:long}/materialize", (long id, LivingWorld.Api.Visual.Obse
     }
 });
 
-// LLM_PROVIDER escolhe o provider de diálogo (#237, #303, ADR-0056). Sem valor: "rules", o NPC responde por regra a partir do estado do
-// motor. "claude" fala pela API da Anthropic com a conta Claude do dono deste servidor (#329: `ant auth login`, perfil lido pelo SDK; ou
-// chave em ANTHROPIC_API_KEY/user-secrets) com reserva nas regras; "fake" é o eco determinístico de testes/gate; "ollama" a LLM local.
-// Uma fonte de credencial registrada no DI substitui a cadeia do SDK (os testes registram uma falsa, sem rede).
-var llm = LlmProviderFactory.Create(app.Configuration, app.Logger, app.Services.GetService<LivingWorld.AI.ILlmCredentialSource>());
+// #1458: o jogador que abriu este servidor fala com os moradores pelo Claude com a conta dele (ligada pela tela, chave no cofre do sistema); os
+// outros, e quem não ligou nenhuma, pelo provedor de LLM_PROVIDER: "rules" sem valor (#237), "ollama" a LLM local, "fake" o eco dos testes.
+var llm = LlmProviderFactory.Create(app.Configuration, app.Logger);
+var claudeAccount = app.Services.GetService<LivingWorld.AI.ClaudeAccount>() // os testes registram uma, com a API falsa
+    ?? LlmProviderFactory.Account(app.Configuration, app.Logger, worldColdTier is null ? null : Path.GetDirectoryName(Path.GetFullPath(worldDataSource)));
 var effects = new ConversationEffectsApplier();
 var orchestrator = new ConversationOrchestrator(
     sessions, effects, llm.Provider,
@@ -319,12 +317,12 @@ var orchestrator = new ConversationOrchestrator(
     // nunca deixa passar uma emoção inválida, só evita rejeitar toda resposta real do Ollama
     // por causa de um vocabulário pensado só para o fake.
     knownEmotions: LlmProviderFactory.KnownEmotions,
-    budgetPerInteraction: llm.Budget, fallbackProvider: llm.Fallback);
+    budgetPerInteraction: llm.Budget);
 var playerPolicy = new LivingWorld.Api.Players.PlayerAuthPolicy( // AD-197e: token obrigatório quando o servidor escuta fora de loopback (público); PLAYER_AUTH=required|local força um ou outro
     builder.Configuration["PLAYER_AUTH"], app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>());
-app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, llm.Claude, playerGateway, playerTokens, playerPolicy);
-app.MapLlmStatusEndpoints(llm);
-// #207: a mente presa fala com as frases do motor; uma LLM de verdade só as reescreve (o que sair do estado é recusado).
+app.MapConversationEndpoints(worldHost, sessions, orchestrator, savedWorlds.Gate, llm.Name, claudeAccount, playerGateway, playerTokens, playerPolicy);
+app.MapLlmStatusEndpoints(llm, claudeAccount);
+// #207: a mente presa pensa com as frases do motor; uma LLM só reescreve a resposta dela à fala do jogador (o que sair do estado é recusado).
 playerGateway.Mind.Provider = llm.Provider is LivingWorld.AI.RuleBasedLlmProvider ? null : llm.Provider;
 playerGateway.Mind.ProviderName = llm.Name;
 playerGateway.Mind.Emotions = LlmProviderFactory.KnownEmotions;
@@ -334,12 +332,6 @@ app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
 app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo
 app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
-if (LivingWorld.Api.Naming.EmergentNamingService.Proposes(llm.Name))
-{
-    var naming = new LivingWorld.Api.Naming.EmergentNamingService(worldHost, savedWorlds,
-        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
-    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
-}
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(
@@ -369,7 +361,7 @@ app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
-LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
+LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens, claudeAccount);
 app.MapAuthoringEndpoints(playerGateway.Catalog);
 app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);
