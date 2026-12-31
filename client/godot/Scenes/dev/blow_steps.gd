@@ -24,6 +24,19 @@ static func run(app: Node, arg: String) -> void:
 				app.player_hud.warning.disconnect(refused)
 				await app.get_tree().create_timer(1.1).timeout
 		"diz": _tell(app)
+		"mata": # #1461: até ele cair, indo atrás dele
+			for i in 40:
+				if app.store.lying.has(target) or not app.world_view.npc_nodes.has(target):
+					break
+				await _near(app, false, target)
+				await run(app, "bate")
+			print("golpe: caiu ", target, " -> ", app.store.lying.get(target, {}).get("stage", "não está no chão"), " casa=", app.store.lying.get(target, {}).get("building", "?"))
+		"corpo": # a câmera olha o corpo, onde ele estiver, e diz em que pé está
+			var info: Dictionary = app.store.lying.get(target, {})
+			print("golpe: corpo ", target, " etapa='", info.get("stage", "-"), "' em ", info.get("at", "-"), " leva=", info.get("bearer", -1), " marca=", info.get("marker", ""))
+			if not info.is_empty():
+				app.rig.follow(null)
+				app.rig.target = Vector3(info.at.x * Grid.CELL, Grid.lift_at(info.at.x * Grid.CELL, info.at.y * Grid.CELL), info.at.y * Grid.CELL)
 		"olha":
 			app.rig.yaw += deg_to_rad(float(a[1]))
 			app.rig.view_yaw = app.rig.yaw
@@ -47,14 +60,14 @@ static func _enter(app: Node) -> void:
 	await load("res://Scenes/dev_steps.gd").run(app, ["player:%d" % people[0].npc_id])
 
 
-static func _near(app: Node, busy: bool) -> void:
+static func _near(app: Node, busy: bool, only := -1) -> void:
 	var own := _own(app)
 	var best := INF
-	target = -1
+	target = only
 	for id: int in app.world_view.npc_nodes:
 		var actor = app.world_view.npc_nodes[id]
 		var npc: Dictionary = app.store.npcs.get(id, {})
-		if actor == own or not actor.visible or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
+		if actor == own or only >= 0 or not actor.visible or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
 			continue
 		var far: float = actor.position.distance_to(own.position)
 		if busy and actor.pose != "work":
