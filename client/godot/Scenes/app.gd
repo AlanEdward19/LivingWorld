@@ -451,6 +451,7 @@ func note_home_food(sheet: Dictionary) -> void:
 
 
 const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
+var advance_window = null ## #1466: «Avançar até» (Scenes/advance_window.gd)
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -463,6 +464,9 @@ func _on_clock_status(status: Dictionary) -> void:
 		status.get("speed") != null and preload("res://Scenes/time_ruler.gd").is_long(int(status.speed)))
 	store.lapse.set_on(store, day_cycle.steady) # #1466
 	world_view.set_steady(day_cycle.steady)
+	world_view.npcs.visible = not day_cycle.steady or player_hud.is_active # #1466: com os dias correndo, ninguém dá um passo que se veja
+	if advance_window != null:
+		advance_window.heard(status.get("advance"))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
