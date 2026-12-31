@@ -274,13 +274,13 @@ public class CarBays1418Tests
             var parked = new List<(long Home, CellCoord Cell, Box Body)>();
             foreach (var car in DailyCar.InCity(world, city.Id))
             {
-                if (car.Trip is not { } trip) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
-                else if (DailyCar.InPark(trip, now)) parked.Add((car.Home, trip.Route[0], CarAt(trip.Route[0], HomeFreight.HeadingAt(world, world.FindBuilding(new(car.Home))!).X)));
-                else if (!trip.Off && DailyCar.Spot(trip, now) is null) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
+                if (car.Trip is not { } trip) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX, SizeOf(world, car.Home))));
+                else if (DailyCar.InPark(trip, now)) parked.Add((car.Home, trip.Route[0], CarAt(trip.Route[0], HomeFreight.HeadingAt(world, world.FindBuilding(new(car.Home))!).X, SizeOf(world, car.Home))));
+                else if (!trip.Off && DailyCar.Spot(trip, now) is null) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX, SizeOf(world, car.Home))));
             }
             for (int i = 0; i < parked.Count; i++)
                 for (int j = i + 1; j < parked.Count; j++)
-                    if (Cross(parked[i].Body with { Half = Half + 0.5, Side = Side + 0.5 }, parked[j].Body)) bad.Add($"casa {parked[i].Home} em {parked[i].Cell} e casa {parked[j].Home} em {parked[j].Cell}");
+                    if (Cross(parked[i].Body with { Half = parked[i].Body.Half + 0.5, Side = parked[i].Body.Side + 0.5 }, parked[j].Body)) bad.Add($"casa {parked[i].Home} em {parked[i].Cell} e casa {parked[j].Home} em {parked[j].Cell}");
         }
         Assert.True(bad.Count == 0, $"{id}: {string.Join("; ", bad)}");
     }
@@ -300,7 +300,7 @@ public class CarBays1418Tests
             var left = DailyCar.InCity(world, homes[1].City).Single(c => c.Home == homes[1].Id.Value);
             var at = DailyCar.BayAt(world, homes[0], work);
             Assert.NotEqual(park, at);
-            if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X), CarAt(left.Cell, left.HeadX)));
+            if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X, SizeOf(world, homes[0].Id.Value)), CarAt(left.Cell, left.HeadX, SizeOf(world, left.Home))));
             homes[1].Edit = null;
             moved++;
         }
