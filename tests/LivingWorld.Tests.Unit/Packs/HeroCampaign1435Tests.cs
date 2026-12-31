@@ -11,10 +11,19 @@ namespace LivingWorld.Tests.Unit.Packs;
 /// <summary>#1435: a vida em capítulos dos mundos de herói é só dado, e o progresso sai do que aconteceu no mundo.</summary>
 public class HeroCampaign1435Tests
 {
-    public static TheoryData<string, string> Worlds => HeroPacksTests.Worlds;
+    public static TheoryData<string, string> Worlds
+    {
+        get
+        {
+            var all = HeroPacksTests.Worlds;
+            all.Add("noite-do-berco", "noite-do-berco");
+            return all;
+        }
+    }
 
     private static WorldState World(string period, string pack) =>
-        PackFixtures.World(PackFixtures.Edit(PackFixtures.Read("periods", $"{period}.json"), root => root.Remove(PeriodPacks.Key)), HeroPacksTests.Read(pack)).World;
+        PackFixtures.World(PackFixtures.Edit(PackFixtures.Read("periods", $"{period}.json"), root => root.Remove(PeriodPacks.Key)),
+            pack == "noite-do-berco" ? [HeroPacksTests.Read("filho-do-poente"), HeroPacksTests.Read(pack)] : [HeroPacksTests.Read(pack)]).World;
 
     private static CampaignRules Rules(params CampaignGoal[] goals) => new() { Chapters = [new("um", "Um", "Começo", goals)] };
 
