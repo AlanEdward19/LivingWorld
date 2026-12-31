@@ -136,7 +136,7 @@ public static class PlayerGround
     public static Result<Unit> Step(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc)) is { } refusal)
+        if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc)) is { } refusal)
             return Result<Unit>.Fail(refusal);
         if (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to)) return Result<Unit>.Fail(CarThere);
         if (PlayerCustody.LeaveRefusal(world, npc, to) is { } held) return Result<Unit>.Fail(held); // #165
@@ -150,7 +150,7 @@ public static class PlayerGround
     internal static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Escape.Hops(world, npc))
+        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc))
             ?? (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to) ? CarThere : null);
     }
 
@@ -167,7 +167,7 @@ public static class PlayerGround
             return spot;
         }
 
-        bool hops = Escape.Hops(world, npc);
+        bool hops = Hops(world, npc);
         var cars = floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc, many: true) : default;
         CellCoord? best = null;
         long bestDistance = long.MaxValue;
@@ -183,6 +183,9 @@ public static class PlayerGround
 
         return best;
     }
+
+    /// <summary>Passa por cima da cerca agora? Quem corre por risco de vida, ou quem está no meio de um pulo que a alcança (#1441).</summary>
+    private static bool Hops(WorldState world, Npc npc) => Escape.Hops(world, npc) || PlayerJump.Clears(world, npc);
 
     /// <summary>#684: a regra do passo a pé: a parede (<see cref="TerrainRefusal"/>) e a cerca do quintal, que só se cruza pelo portão
     /// (<see cref="StreetRoutes.FenceBetween"/>, o mesmo dado das rotas dos moradores). Conversar por cima da cerca pode: a linha de vista lê só a parede.
@@ -224,6 +227,23 @@ public static class PlayerGround
         return null;
     }
 
+    /// <summary>#1448: o que barra o corpo no rumo em que ele tenta andar agora, em palavras de quem joga; nulo se passa ou se está parado.</summary>
+    public static string? Barrier(WorldState world, Npc npc)
+    {
+        if (npc.Fine is not { } pose || pose.HeadingX == 0 && pose.HeadingY == 0 || Impacts.Down(world, npc) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return null;
+        var from = new CellCoord(pose.CellX, pose.CellY);
+        if (from != PoseOf(world, npc)) return null;
+        string? said = null;
+        foreach (var (hx, hy) in (ReadOnlySpan<(int, int)>)[(pose.HeadingX, pose.HeadingY), (pose.HeadingX, 0), (0, pose.HeadingY)]) // raspando ainda se anda: só barra quem não passa em eixo nenhum
+        {
+            if (hx == 0 && hy == 0) continue;
+            var to = new CellCoord((int)Math.Floor((pose.X + hx * 0.3) / FinePose.PerCell), (int)Math.Floor((pose.Y + hy * 0.3) / FinePose.PerCell));
+            if (to == from || Step(world, npc, from, to) is not { IsSuccess: false, Error: { } why }) return null;
+            said ??= why;
+        }
+        return said is null ? null : said.Contains("cerca do quintal") ? "Uma cerca: pule por cima ou saia pelo portão" : said.StartsWith("move: ") ? char.ToUpperInvariant(said[6]) + said[7..] : said;
+    }
+
     /// <summary>#248: a máscara de passos ao redor de <paramref name="center"/> (janela de lado 2·<paramref name="radius"/>+1, linha a linha a partir
     /// do canto de cima à esquerda): para cada célula, um bit por vizinha (<c>(dy+1)·3+(dx+1)</c>, sem o do meio) dizendo se o passo é permitido
     /// pela regra do chão (<see cref="GroundRefusal"/>); a gente na célula é regra à parte (<see cref="PlayerRules.CellCrowd"/>). Uma só
@@ -253,7 +273,7 @@ public static class PlayerGround
             }
         }
         Spot? Lookup(CellCoord c) => spots.TryGetValue(c, out var spot) ? spot : null;
-        bool hops = body is not null && Escape.Hops(world, body);
+        bool hops = body is not null && Hops(world, body);
         var cars = body is not null && floor == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, body, many: true) : default;
         bool[]? parked = null; // #1361: cada célula da janela se pergunta uma vez, não uma por vizinha
         for (int k = 0; cars.Any && k < side * side; k++)

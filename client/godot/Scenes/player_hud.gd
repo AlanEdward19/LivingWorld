@@ -2105,7 +2105,10 @@ func jump() -> void:
 		return
 	if response.ok and response.body is Dictionary:
 		var scale := _time_scale()
-		jumped.emit(float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001))
+		var air := float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001)
+		jumped.emit(air)
+		_fetch_ground() # #1441: no ar ele passa por cima da cerca; no chão, volta a valer
+		get_tree().create_timer(air).timeout.connect(_fetch_ground)
 	elif response.status == 404:
 		_lost_control()
 	else:
@@ -2385,6 +2388,21 @@ func _note_arms(told: Variant) -> void:
 	in_arms = now
 
 
+const BARRED_MS := 500 ## empurrando algo há tanto tempo, a tela diz o que é
+var _barred := ""
+var _barred_from := 0
+
+
+## #1448: o que barra o corpo no rumo em que se anda, como o motor diz, uma vez por obstáculo.
+func _note_barred(what: String) -> void:
+	if what != _barred:
+		_barred = what
+		_barred_from = Time.get_ticks_msec()
+	elif what != "" and _barred_from >= 0 and Time.get_ticks_msec() - _barred_from > BARRED_MS:
+		_barred_from = -1
+		warning.emit(what)
+
+
 const LED_MOST_MS := 60000.0 ## ... e nenhum impacto dura mais que isto: a hora de outro mundo não prende o corpo
 var led_until_ms := -INF ## #1361: até esta hora do mundo um impacto leva o corpo, e o motor ainda o tem onde ele começou: a pose de antes dela o puxava de volta por um instante
 
@@ -2398,6 +2416,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	if frame != null:
 		frame.set_queue(pose.get("queue", [])) # #255: a fila de ações do corpo, como o motor guarda
 	_note_arms(pose.get("inArms"))
+	_note_barred(String(pose.barred) if pose.get("barred") != null else "")
 	building_id = int(pose.buildingId) if pose.get("buildingId") != null else -1
 	floor_level = int(pose.get("floor", 0))
 	placed.emit(building_id, int(pose.get("floor", 0)))

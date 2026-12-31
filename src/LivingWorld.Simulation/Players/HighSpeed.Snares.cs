@@ -313,7 +313,7 @@ public static partial class HighSpeed
     /// <returns>Se caiu.</returns>
     internal static bool Trips(WorldState world, TickContext ctx, Npc npc, long fromX, long fromY, long toX, long toY, double mps)
     {
-        if (world.Snares is null || !Fast(world, mps)) return false;
+        if (world.Snares is null || !Fast(world, mps) || PlayerJump.InAir(world, npc)) return false; // #1441: pulou a corda
         double dx = toX - fromX, dy = toY - fromY;
         int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) / FinePose.PerCell));
         for (int i = 0; i <= steps; i++)

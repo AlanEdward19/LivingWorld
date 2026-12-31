@@ -9,17 +9,36 @@ namespace LivingWorld.Simulation.Players;
 /// não muda (não atravessa parede nem pula prédio). O corpo recusa (<c>conflict:</c>, 409) quando já está no ar, exausto (sono abaixo de
 /// <see cref="PlayerRules.JumpMinSleep"/>), ferido demais (saúde abaixo de <see cref="PlayerRules.ExertionMinHealth"/>) ou fraco demais
 /// para a mecânica do corpo (<see cref="BodyMechanic"/>: passada curta de criança pequena, peso e fraqueza no custo de movimento;
-/// massa muscular baixa de idoso e frágil na capacidade de força). O tempo no ar sai da mesma força
-/// (<see cref="BodyMechanic.WorkCapacityMultiplier"/>, 0,8 a 1,2 do base). Só o necessário vai ao NPC: <see cref="Npc.JumpUntilMs"/>.
+/// massa muscular baixa de idoso e frágil na capacidade de força). #1441: o tempo no ar sai da altura a que o corpo chega
+/// (<see cref="RiseM"/>). Só o necessário vai ao NPC: <see cref="Npc.JumpUntilMs"/>.
 /// Determinístico: tudo vem do corpo e do tempo do mundo.</summary>
 public static class PlayerJump
 {
-    /// <summary>Tempo no ar (ms) que o corpo teria agora (ver <see cref="Refusal"/> para quando nem pula).</summary>
-    public static int AirMs(WorldState world, Npc npc)
+    private const double Gravity = 9.81, GrownM = 1.7, FitMuscleShare = 0.4; // m
+    internal const double FenceM = 0.62; // a cerca do quintal, como o cliente a desenha
+    private const double TuckShare = 0.3; // o quanto da própria altura ele encolhe as pernas no alto
+
+    /// <summary>#1441: a que altura (m) este corpo sobe agora: a do adulto médio (a do <see cref="PlayerRules.JumpAirMs"/>), pelo músculo, pelo tamanho, pelo peso que move, pelo sono e pelo
+    /// embalo de quem vem correndo, que sobe um pouco mais.</summary>
+    public static double RiseM(WorldState world, Npc npc)
     {
-        double capacity = BodyMechanic.WorkCapacityMultiplier(world, npc);
-        return (int)Math.Round(world.Players.JumpAirMs * Math.Clamp(capacity, 0.8, 1.2));
+        double seconds = world.Players.JumpAirMs / 1000.0, grown = Gravity * seconds * seconds / 8;
+        bool body = world.BodyRules.Enabled && npc.Weight > 0 && npc.Height > 0;
+        double strength = body ? Math.Clamp(npc.MuscleMass / npc.Weight / FitMuscleShare, 0.65, 1.3) : 1, size = body ? Math.Clamp(npc.Height / GrownM, 0.5, 1.15) : 1; // o músculo pelo peso que ele move
+        double able = Math.Clamp(npc.Health / 80.0, 0.6, 1) * (0.75 + 0.25 * Math.Clamp(npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) / 60, 0, 1));
+        double load = Math.Max(1, LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc)) * (npc.Arms is { } arms && npc.Weight > 0 ? 1 + arms.Grams / 1000.0 / npc.Weight : 1);
+        double sprung = npc.Fine is { Run: true } and not { HeadingX: 0, HeadingY: 0 } ? 1.25 : 1;
+        return grown * strength * size * able * sprung / load;
     }
+
+    /// <summary>Tempo no ar (ms) que o corpo teria agora (ver <see cref="Refusal"/> para quando nem pula).</summary>
+    public static int AirMs(WorldState world, Npc npc) => (int)Math.Round(2000 * Math.Sqrt(2 * RiseM(world, npc) / Gravity));
+
+    /// <summary>#1441: está no meio de um pulo que passa por cima de uma cerca de quintal?</summary>
+    internal static bool Clears(WorldState world, Npc npc) => InAir(world, npc) && RiseM(world, npc) + TuckShare * npc.Height >= FenceM;
+
+    /// <summary>#1441: está no ar por um pulo agora?</summary>
+    internal static bool InAir(WorldState world, Npc npc) => npc.JumpUntilMs > world.CurrentDate.TotalMilliseconds;
 
     /// <summary>Por que o corpo não pula agora, ou nulo se pula.</summary>
     public static string? Refusal(WorldState world, Npc npc)

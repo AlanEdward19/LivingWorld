@@ -99,6 +99,11 @@ public static partial class PlayerWalk
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
         var pose = FineOf(world, npc, now);
+        if ((dx != 0 || dy != 0) && now / WorldMillis.PerSecond != pose.CmdMs / WorldMillis.PerSecond && PlayerGround.Barrier(world, npc) is not null && PowerMobility.WayOut(world, npc) is { } free)
+        {
+            npc.MoveTo(free, ctx.CurrentTick); // #1448: num vão sem saída o corpo não fica preso
+            pose = FineOf(world, npc, now);
+        }
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
         if (PowerMobility.ArcPoint(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo, por cima de um prédio: cai até a rua
         if (PowerMobility.AirOf(world, npc) is not null) pose = FineOf(world, npc, now);

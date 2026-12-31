@@ -2568,8 +2568,10 @@ func set_combat_reaction(kind: String) -> void:
 			play_defense("recoil")
 
 
-## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto.
+## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
 func play_jump(air_s: float) -> void:
+	var fell := maxf(0.15, air_s) * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
 	_jump_air = maxf(0.15, air_s)
 
@@ -2760,7 +2762,7 @@ func _apply_defense() -> void:
 
 var _jump_from := -1.0
 var _jump_air := 0.0
-const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num adulto)
+var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
 
 
 var _strike_until := -1.0
@@ -2990,7 +2992,7 @@ func _animate(dt: float) -> void:
 				_arms[i].rotation.x = -1.15
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
 		var t := (_clock - _jump_from) / _jump_air
-		var lift := 4.0 * JUMP_HEIGHT * t * (1.0 - t)
+		var lift := 4.0 * _jump_rise * t * (1.0 - t)
 		_body.position.y += lift
 		if rig_on:
 			_rig.air(lift, sin(t * PI))

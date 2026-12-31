@@ -13,6 +13,15 @@ public static partial class PowerMobility
 {
     private const double FallAcrossMps = 15; // o mais rápido que uma queda leva o corpo para o lado
 
+    /// <summary>#1448: preso num vão de onde não se sai a pé (na rua, no chão), o ponto livre mais perto; nulo se dali se sai.</summary>
+    internal static CellCoord? WayOut(WorldState world, Npc npc)
+    {
+        if (PlayerGround.InsideBuilding(world, npc) is not null || PlayerGround.FloorOf(npc) != 0 || Aloft(world, npc)) return null;
+        var here = PlayerGround.PoseOf(world, npc);
+        var ground = new LandingGround(world, here);
+        return ground.Closed(here) && ground.Safe(ground.Spot) ? ground.Spot : null;
+    }
+
     /// <summary>O chão em volta de <paramref name="from"/>, para um pouso. Guarda o que já conferiu: um vão fechado se percorre uma vez só.</summary>
     private sealed class LandingGround(WorldState world, CellCoord from)
     {
