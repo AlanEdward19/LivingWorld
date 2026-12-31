@@ -1,6 +1,6 @@
 extends Node3D
-## #1370: o relógio das formas na mão de quem joga. Com a roda aberta, um mostrador acende no pulso, gira até a forma apontada e ergue a silhueta dela,
-## com um clique por casa; a troca se confirma com uma batida dupla; no fim do tempo o pulso bate cada vez mais depressa e a borda da tela avisa.
+## #1370: o relógio das formas na mão de quem joga. Com a roda aberta, um mostrador acende no pulso e gira até a forma apontada, e a figura dela se ergue
+## ao lado do corpo, no tamanho que terá (a roda cobre o corpo), com um clique por casa; a troca se confirma com uma batida dupla; no fim do tempo o pulso bate cada vez mais depressa e a borda da tela avisa.
 ## Só lê a roda e o que o motor já disse da forma (`power_hud.gd`), e vale para qualquer poder com formas no dado. Nasce com o painel dos poderes e
 ## morre com ele; quem não tem forma nenhuma não paga nada.
 
@@ -11,11 +11,13 @@ const WARN_S := 12.0 ## s de quem joga: daqui para baixo o corpo avisa
 const HURRY_S := 4.0
 const TURN := 14.0 ## 1/s: a pressa do mostrador
 const DIAL_R := 0.115 ## u
-const TALL := 0.3 ## u: a altura da silhueta de um corpo de tamanho 1
+const TALL := 0.98 ## u: a altura da silhueta de um corpo de tamanho 1
+const BESIDE_U := 1.0 ## u: a que distância do corpo, para a esquerda da tela
+const GHOST := 0.42 ## alfa
 const RISE_S := 0.16
 const BEAT_S := 0.5
 const RATE := 11025
-const EDGE := 0.42 ## alfa da borda no auge do aviso
+const EDGE := 0.75 ## alfa da borda no auge do aviso
 ## A pessoa em poucas peças: [forma, tamanho, ponto], numa altura de 1.
 const FIGURE: Array[Array] = [["sphere", Vector3(0.15, 0.17, 0.15), Vector3(0, 0.88, 0)], ["box", Vector3(0.24, 0.32, 0.13), Vector3(0, 0.62, 0)],
 	["box", Vector3(0.09, 0.45, 0.1), Vector3(0.07, 0.23, 0)], ["box", Vector3(0.09, 0.45, 0.1), Vector3(-0.07, 0.23, 0)],
@@ -44,6 +46,7 @@ var _until := 0.0 ## s até a próxima batida do aviso
 var _pulse := 0.0
 var _said := false
 var _skin: StandardMaterial3D
+var _light: StandardMaterial3D ## a pele da silhueta
 static var _click: AudioStreamWAV
 static var _knock: AudioStreamWAV
 
@@ -111,6 +114,7 @@ func _dial(actor, delta: float) -> void:
 	if lit <= 0.0:
 		if dial != null:
 			dial.visible = false
+			ghost.visible = false
 		return
 	if dial == null:
 		_build_dial()
@@ -131,7 +135,7 @@ func _dial(actor, delta: float) -> void:
 	var form := _picked()
 	var color: Color = form.color if not form.is_empty() else view._current_form().color
 	_skin.albedo_color = Color(color.lightened(0.25), (0.55 if form.get("usable", true) else 0.25) * lit)
-	_silhouette(form if open else {})
+	_silhouette(actor, form if open else {}, color)
 
 
 ## O pulso esquerdo, no corpo que estiver à vista.
@@ -171,47 +175,55 @@ func _build_dial() -> void:
 	marks.material_override = _skin
 	marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	face.add_child(marks)
+	_light = _skin.duplicate()
 	ghost = Node3D.new()
-	dial.add_child(ghost)
+	ghost.top_level = true
+	add_child(ghost)
 
 
-func _piece(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
+func _piece(parent: Node3D, mesh: Mesh, at: Vector3, skin: Material = _skin) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.position = at
-	node.material_override = _skin
+	node.material_override = skin
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	return node
 
 
 ## A figura da forma em luz, no tamanho dela ao lado das outras, com as peças do dado (asas, casco, lâminas).
-func _silhouette(form: Dictionary) -> void:
+func _silhouette(actor, form: Dictionary, color: Color) -> void:
 	var id := String(form.get("id", "")) if not form.is_empty() else "-"
 	ghost.visible = not form.is_empty()
 	if not ghost.visible:
 		return
+	var size := clampf(float(_look(id).get("scale", 1.0)), 0.4, 2.2)
 	var cam := get_viewport().get_camera_3d()
-	if cam != null:
-		var to := cam.global_position - dial.global_position
-		ghost.rotation.y = atan2(to.x, to.z)
+	var side := -cam.global_basis.x if cam != null else Vector3.LEFT
+	side.y = 0.0
+	ghost.global_position = actor.global_position + side.normalized() * (BESIDE_U + 0.2 * size)
+	ghost.rotation.y = actor.global_rotation.y
+	_light.albedo_color = Color(color.lightened(0.5), GHOST * _rise * (1.0 if form.get("usable", true) else 0.5))
 	if id == shown_form and ghost.get_child_count() > 0:
 		return
 	shown_form = id
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
-	var look: Dictionary = view.catalog.forms.get(id, {}) if view.catalog != null else {}
+	var look := _look(id)
 	for piece in FIGURE:
-		_piece(ghost, FormMesh.part(piece[0], piece[1]), piece[2])
+		_piece(ghost, FormMesh.part(piece[0], piece[1]), piece[2], _light)
 	for data: Dictionary in look.get("parts", []):
-		for side: float in ([1.0, -1.0] if data.mirror else [1.0]):
+		for way: float in ([1.0, -1.0] if data.mirror else [1.0]):
 			var at: Vector3 = PLACE[data.anchor] + data.at
-			var node := _piece(ghost, FormMesh.part(data.shape, data.size), Vector3(at.x * side, at.y, at.z))
+			var node := _piece(ghost, FormMesh.part(data.shape, data.size), Vector3(at.x * way, at.y, at.z), _light)
 			var turned: Vector3 = data.rot * (PI / 180.0)
-			node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
-	ghost.scale = Vector3.ONE * TALL * clampf(float(look.get("scale", 1.0)), 0.4, 2.2)
-	ghost.position.y = 0.04
+			node.rotation = Vector3(turned.x, turned.y * way, turned.z * way)
+	ghost.scale = Vector3.ONE * TALL * size
+
+
+func _look(id: String) -> Dictionary:
+	return view.catalog.forms.get(id, {}) if view.catalog != null else {}
 
 
 ## --- o fim do tempo ------------------------------------------------------------------------------------------------------------
@@ -235,7 +247,7 @@ func _warn(delta: float) -> void:
 		_build_edge()
 	edge.visible = true
 	var steady: bool = app.settings != null and app.settings.reduce_flash
-	edge.modulate = Color(view._current_form().color, EDGE * (0.5 if steady else 0.25 + 0.75 * _pulse) * (1.0 - 0.5 * left_s / WARN_S))
+	edge.modulate = Color((view._current_form().color as Color).lightened(0.35), EDGE * (0.5 if steady else 0.25 + 0.75 * _pulse) * (1.0 - 0.5 * left_s / WARN_S))
 
 
 func _build_edge() -> void:
@@ -245,7 +257,7 @@ func _build_edge() -> void:
 	var fade := Gradient.new()
 	fade.set_color(0, Color(1, 1, 1, 0))
 	fade.set_color(1, Color.WHITE)
-	fade.set_offset(0, 0.62)
+	fade.set_offset(0, 0.45)
 	var round_fade := GradientTexture2D.new()
 	round_fade.gradient = fade
 	round_fade.fill = GradientTexture2D.FILL_RADIAL
@@ -264,6 +276,7 @@ func _hide() -> void:
 	left_s = INF
 	if dial != null:
 		dial.visible = false
+		ghost.visible = false
 	if edge != null:
 		edge.visible = false
 

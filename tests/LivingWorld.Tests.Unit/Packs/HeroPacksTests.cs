@@ -780,6 +780,31 @@ public class HeroPacksTests
         Assert.Equal(through * (100 - cut) / 100, PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value, 1); // a tela mostra o alcance já cortado
     }
 
+    /// <summary>#1370: o corpo certo na hora errada. Cada forma do relógio se fere mais com uma coisa, que vem e vai com ela; e nenhuma repete a outra no que faz.</summary>
+    [Fact]
+    public void Every_body_of_the_watch_has_its_own_powers_and_its_own_weak_spot()
+    {
+        string[] kinds = ["impact", "agua", "calor", "frio", "luz", "som", "vento"];
+        var scene = new Scene("doze-vidas");
+        var world = scene.World;
+        int Factor(string kind) => PowerWeakness.DamageFactor(world, scene.Hero, scene.State, kind, null);
+        var watch = PowerForms.All(world, scene.State).Select(f => f.Form).ToList();
+        Assert.Equal(13, watch.Count);
+        Assert.Equal(watch.Count, watch.Select(f => string.Join(' ', f.Effects) + string.Join(' ', f.Powers)).Distinct().Count());
+        scene.Reset(3);
+        Assert.All(kinds, kind => Assert.Equal(1, Factor(kind)));
+
+        foreach (var form in watch)
+        {
+            scene.Reset(3, form.Id);
+            Assert.Equal(form.Id, scene.State.Runtime!.FormId);
+            Assert.True(Factor(Assert.Single(kinds, kind => Factor(kind) > 1)) is 2 or 3, form.Id);
+        }
+
+        scene.Reset(3);
+        Assert.All(kinds, kind => Assert.Equal(1, Factor(kind)));
+    }
+
     /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
     [Fact]
     public void Each_runner_is_stopped_by_a_different_thing()

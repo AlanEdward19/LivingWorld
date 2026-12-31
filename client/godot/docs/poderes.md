@@ -68,6 +68,12 @@ no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra aç
 - Galeria sem servidor: `godot --path client/godot res://tools/power_fx.tscn -- out=<pasta> [only=<id>] [light=day|dusk|night]
   [cam=near|iso] [forms=1] [poses=1] [damage=1] [data=<json>]` (os três somam); painel: `res://tools/power_hud.tscn`.
 
+## O relógio das formas (`form_feel.gd`, #1370)
+
+Vale para quem joga e porta um poder com `Forms`. Com a roda aberta, um mostrador acende no pulso esquerdo e a figura da forma apontada se ergue ao lado,
+no tamanho e com as peças de `Presentation.forms`. A troca bate duas vezes. A 12 s do fim (tempo de quem joga) o pulso bate e a borda da tela avisa; a 4 s,
+bate mais depressa. «Reduzir clarões» deixa a borda firme. Os sons são feitos no cliente.
+
 ## Orçamento
 
 64 efeitos, 200 desenhos, 8 luzes, 10 vozes de som e 5 sustentações. 50 efeitos do exemplo com a câmera perto: 185 desenhos e 193 nós;

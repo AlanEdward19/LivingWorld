@@ -40,6 +40,7 @@ células no centro com mercado, trabalho, escola e loja nas quinas, e quatro loj
 | ver através da parede | `perception.see-through:<m>`: parado um instante, o jogador vê o contorno de quem está dentro das casas |
 | chegar do céu em criança | `Cosmos.Events.Ends.Declared[]` com `Sends: 1` e `AtDay` antes do primeiro dia (a viagem leva anos), e `Exodus` com a idade e o casco |
 | poder que acorda com a idade | `Origins.Biology[]`: `Powers`, `GravityRatio` e `FromAgeYears`; só em quem veio de fora |
+| fraqueza de uma forma só | `IntrinsicVulnerabilities: ["calor:3"]` no poder que ela dá (`Forms[].Powers`): vem e vai com o corpo |
 | aparência | `Presentation.forms[]` com o **mesmo id e a mesma escala** da forma; `Cast.EffectId` e `Forms[].EffectId` apontam `Presentation.effects[]` |
 
 A ordem das teclas é a ordem alfabética dos ids. Uma pessoa tem uma reserva só: a do poder de maior `Energy.Max`.
