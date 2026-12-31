@@ -15,9 +15,9 @@ células no centro com mercado, trabalho, escola e loja nas quinas, e quatro loj
 
 ## Jogar
 
-1. Novo mundo → escolha o período: ele já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Entre na pessoa que o cartão apresenta: a primeira da
-   **primeira família** é quem recebe o objeto. O pacote também soma a outro mundo: marque-o no passo Começo e entre na casa mais antiga.
-2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
+1. Modo carreira → escolha quem ser: o período já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Você já entra na pessoa que o cartão apresenta: a primeira da
+   **primeira família**, que recebe o objeto. Num Mundo livre, dê o poder a quem quiser ([power-catalog.md](power-catalog.md)).
+2. O poder chega na primeira hora do mundo; no Modo carreira ela já passou quando você entra (`WorldCreation`, #1435).
 3. **R** usa o poder escolhido e, segurado, abre a roda de poderes e formas; **F** segurado concentra energia, em quem sabe (Caio); dois toques em **Shift**, segurando o
    segundo, correm por poder. Nos corpos do relógio, os poderes mudam com a forma.
 

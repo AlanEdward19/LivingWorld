@@ -12,7 +12,7 @@ Um pacote soma conteúdo a um mundo na hora de criá-lo, só com dado. Decisão 
 | `format` | `1`; outro número é recusado |
 | `id` | minúsculas, números e hífen |
 | `version` | inteiro a partir de 1; é rótulo, guardado no mundo |
-| `name`, `description` | o que a tela mostra; o nome, numa linha só |
+| `name`, `description`, `menu` | o que a tela mostra (o nome, numa linha só); `"menu": "era"` faz dele uma escolha de Época no Mundo livre (#1435) |
 | `requires` | ids que têm de vir antes no pedido |
 | `replaces` | o que o pacote troca de propósito: `Lista/id` (`Objects/table`) ou `Bloco.campo` (`Climate.MeanMilli`) |
 | `blocks` | os blocos, com os mesmos nomes e campos do cenário |
@@ -81,9 +81,9 @@ Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o c
 - **A escolha do jogador manda**: com `packIds` no pedido, mesmo vazio, vale a lista do pedido; sem ele, a do período.
 - Pacote que falta ou está quebrado recusa a prévia, a criação e o cadastro, com o nome dele. O mundo criado guarda o resultado já somado.
 - O nome que o pacote dá a ofício, habilidade, tipo de local, prédio, recurso ou povo vale nas telas do mundo criado (#732): só o que difere do
-  período fica guardado nele, até 60 caracteres e numa linha só. No Novo mundo, `GET /periods/{id}/catalog?packs=a,b` já traz os nomes dos marcados.
-- No jogo, os pacotes do período começam marcados e dá para tirar. Com `Presentation.QuickStart`, o botão do título cria com eles, e o lugar também
-  aparece em Novo mundo, para mudá-los. Cada `QuickStart` ocupa uma linha do título: prefira Novo mundo para vários lugares.
+  período fica guardado nele, até 60 caracteres e numa linha só. No Mundo livre, `GET /periods/{id}/catalog?packs=a,b` já traz os nomes dos marcados.
+- `Presentation.Menu` diz onde o período entra: ausente = Mundo livre; `"career"` = Modo carreira, que cria com os pacotes dele e entra no corpo da
+  primeira pessoa; `"hidden"` = em lugar nenhum, mas mundo salvo e roteiro ainda o abrem pelo id.
 - O motor não soma pacote: um cenário com `Packs` por somar é recusado, não aberto sem eles. O `pack-hash` pede o arquivo de cada um.
 
 ## Rotas e tela
@@ -94,7 +94,7 @@ Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o c
   cenário completo e monta o mundo até o fim: recusa o que a criação recusaria.
 - `GET /world/info` → `packs`: o que entrou no mundo aberto.
 - `GET /authoring/extraordinary/primitives`: os tokens de poder que o motor aceita, para escrever `Extraordinary` sem adivinhar.
-- No jogo: Novo mundo, passo Começo. Sem pacote no servidor, a fileira não aparece.
+- No jogo: Mundo livre, passo Começo, só os pacotes que o jogador instalou; os do jogo vêm no Modo carreira, e os poderes deles se dão a qualquer pessoa.
 
 Conferir um pacote sem abrir o jogo (carrega, roda as horas e imprime o hash; a recusa sai com código 1):
 `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 scenarios/packs/vigia-do-farol/pack.json`

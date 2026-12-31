@@ -318,7 +318,7 @@
       "forms": [
         {
           "id": "manto-do-poente",
-          "name": "Manto do poente",
+          "name": "Traje com capa",
           "scale": 1,
           "eyes": "ffd9a0",
           "outfit": {"color": "6b2f1a", "glow": 0.1},
@@ -331,7 +331,7 @@
         },
         {
           "id": "sol-inteiro",
-          "name": "Sol inteiro",
+          "name": "Corpo de luz",
           "scale": 1.08,
           "tint": "ffd9a8",
           "hair": {"color": "ffe0a0", "style": "mane", "lift": 0.4, "glow": 1.8},
@@ -347,7 +347,7 @@
         },
         {
           "id": "casca-de-caco",
-          "name": "Casca de caco",
+          "name": "Armadura de cristal",
           "scale": 1.25,
           "tint": "5a4a80",
           "hair": {"color": "7a5cff", "style": "spikes", "glow": 0.8},

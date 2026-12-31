@@ -1,5 +1,5 @@
 extends Control
-## Novo mundo como jornada em passos: começo (lugar e tamanho) → nome e semente → pessoas → planta → resumo, com Voltar/Avançar,
+## Mundo livre como jornada em passos: começo (lugar, tamanho e época) → nome e semente → pessoas → planta → resumo, com Voltar/Avançar,
 ## barra de progresso e "Surpreenda-me" (preenche tudo). "Personalizar" é um desvio opcional a partir do mapa. Guarda o
 ## rascunho do cenário (texto cru do período com as escolhas) e só fala com a API pelo ApiClient. Criar usa a criação em
 ## segundo plano do servidor (AD-175) e repassa as etapas reais dele (`creation_progress`); API antiga cai na criação de uma vez.
@@ -31,7 +31,8 @@ const MAX_POLLS := 2400 ## consultas do andamento da criação antes de desistir
 
 var api
 var step := 0
-var periods: Array = []
+var periods: Array = [] ## os do Mundo livre, que viram cartão
+var every: Array = [] ## #1435: todos os que o servidor tem: um roteiro (`period:`) ainda abre os que não estão no menu
 var period_ids: Array[String] = []
 var selected_period := ""
 var world_name := ""
@@ -307,14 +308,12 @@ func load_periods() -> void:
 	var response: Dictionary = await api.periods()
 	period_ids.clear()
 	periods.clear()
+	every.clear()
 	if not response.ok:
 		period_info.text = "Não deu para ver os lugares disponíveis. O mundo está ligado?"
 		return
-	for item in response.body:
-		var card: Dictionary = item.get("card", {})
-		if bool(card.get("quickStart", false)) and not card.get("packs"):
-			continue # #252: período de início rápido tem botão próprio no título, não cartão do assistente (#812: com pacotes tem os dois, para dar como mudá-los)
-		periods.append(item)
+	every = response.body
+	periods = every.filter(PeriodArt.is_free) # #1435: as vidas prontas têm a tela delas (Modo carreira)
 	periods.sort_custom(func(a, b): return size_of(a) < size_of(b)) # #539: do menor ao maior (antes "Vila pequena" vinha por último)
 	for item in periods:
 		period_ids.append(String(item.periodId))
@@ -337,6 +336,8 @@ func select_period(id: String) -> void:
 		return
 	draft = scenario
 	pack_picker.open_with(_packs_of(draft))
+	var place := _place(id)
+	pack_picker.set_own_era(PeriodArt.era_for(place), PeriodArt.starts_with(place))
 	var picked: Array[String] = pack_picker.ids()
 	# #732: o pacote marcado à mão fica ao trocar de lugar
 	await _load_names(id, picked if picked != pack_picker.asked else null)
@@ -372,9 +373,10 @@ func _load_names(id: String, pack_ids: Variant) -> void:
 		for item in descriptors.get("locationType", []) if descriptors is Dictionary else []:
 			location_names[int(item.get("id", 0))] = String(item.get("name", ""))
 		period_info.text = "Ofícios deste lugar: %s" % ", ".join(professions.values())
-	var card: Dictionary = _card(id)
-	if String(card.get("startingTechnology", "")) != "":
-		period_info.text += ("\n" if period_info.text != "" else "") + "Começa com: " + String(card.startingTechnology)
+	if not pack_picker.era_row.visible: # com épocas para escolher, quem diz com o que se começa é a escolhida
+		var era := PeriodArt.era_for(_place(id))
+		var starts := ("" if era == "" else "Época: %s. " % era) + PeriodArt.starts_with(_place(id))
+		period_info.text += ("\n" if period_info.text != "" and starts != "" else "") + starts
 
 
 ## #732: marcou ou soltou um pacote: os nomes que ele soma entram (ou saem) das telas do assistente.
@@ -405,12 +407,16 @@ static func size_of(period: Dictionary) -> int:
 	return int(period.get("width", 0)) * int(period.get("height", 0))
 
 
-## Cartão que o servidor mandou para o período (vazio com API antiga).
-func _card(id: String) -> Dictionary:
-	var index := period_ids.find(id)
-	if index < 0 or index >= periods.size() or not (periods[index].get("card") is Dictionary):
-		return {}
-	return periods[index].card
+## O período como o servidor o listou, esteja ou não no menu; {} se ele não o tem.
+func _place(id: String) -> Dictionary:
+	for item in every:
+		if String(item.periodId) == id:
+			return item
+	return {}
+
+
+func knows(id: String) -> bool:
+	return not _place(id).is_empty()
 
 
 ## #252: início rápido: o período como o servidor o declara (casal, casa e móveis vêm dele), só com semente nova e o nome do cartão,
@@ -493,7 +499,7 @@ func _sync_size() -> void:
 	population_label.text = "%s pessoas (%s)" % [preload("res://Scenes/num_text.gd").integer(int(values.population)), PeriodArt.crowd_label(int(values.population))] # #534: "1.200 pessoas"
 	if people_picture != null:
 		people_picture.texture = PeriodArt.picture(Pages.houses_for(int(values.population)), 7)
-	var place: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
+	var place := _place(selected_period)
 	size_note.text = "Mapa de %s, o do lugar escolhido (%s). Dá para mudar em Personalizar, no passo da planta." % [
 		PeriodArt.map_text(int(values.width), int(values.height)), PeriodArt.name_for(place)]
 
@@ -576,11 +582,9 @@ static func plan_note(body: Dictionary, workplace_count: int) -> String:
 
 func _fill_summary() -> void:
 	var values: Dictionary = WorldEditor.read(draft) if draft != "" else {"population": 0, "width": 0, "height": 0}
-	var period: Dictionary = periods[period_ids.find(selected_period)] if selected_period in period_ids else {}
-	var era := PeriodArt.era_for(period)
-	summary_label.text = "Nome: %s\nLugar: %s\nPessoas: %d (%s)\nMapa: %s\nSemente: %d%s" % [
-		world_name.strip_edges(), PeriodArt.name_for(period) + (" (%s)" % era if era != "" else ""),
-		int(values.population), PeriodArt.crowd_label(int(values.population)),
+	summary_label.text = "Nome: %s\nLugar: %s\nÉpoca: %s\nPessoas: %d\nMapa: %s\nSemente: %d%s" % [
+		world_name.strip_edges(), PeriodArt.name_for(_place(selected_period)), pack_picker.era_name(),
+		int(values.population),
 		PeriodArt.map_text(int(values.width), int(values.height)), seed_value,
 		"\nDepois de criar: ajustar algumas pessoas" if touchup_after else ""]
 	if pack_picker.names() != "":

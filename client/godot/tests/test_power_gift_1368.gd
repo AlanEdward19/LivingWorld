@@ -19,7 +19,7 @@ const REVOKE := "POST /authoring/npcs/7/extraordinary/revoke"
 
 static func power(id: String, name: String, kind: String = "pack") -> Dictionary:
 	return {"id": id, "name": name, "description": "Frase de %s." % name, "kind": kind, "from": "Pacote A", "passive": false, "does": ["faz %s" % id], "costs": ["12 de energia"],
-		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"]}
+		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"], "facts": [], "sameAs": ""}
 
 
 static func catalog(has: Array = [], may: bool = true, extra: Array = []) -> Dictionary:
@@ -48,7 +48,8 @@ func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
 	eq(gift.catalog.api.validate_shapes, true)
 	check(gift.catalog.pick("b", "acidente"), "o poder está na lista")
 	for part in ["Frase de Brasa.", "faz b", "12 de energia", "pedra azul", "Pacote A"]:
-		check(part in gift.catalog.details.text, "a prévia diz %s: %s" % [part, gift.catalog.details.text])
+		var told_text: String = gift.catalog.details.text + gift.catalog.more.text
+		check(part in told_text, "a prévia diz %s: %s" % [part, told_text])
 	eq(gift.catalog.origin_text.text, "Foi de repente.")
 	eq(gift.catalog.action.text, "Dar a Ana")
 	await gift._send(gift.catalog.power(), gift.catalog.origin())
@@ -62,6 +63,27 @@ func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
 	await gift._send(gift.catalog.power(), "")
 	eq(transport.bodies[REVOKE].back(), {"powerId": "b"})
 	check(gift.catalog._shown.is_empty() and not gift.catalog.action.visible, "não sobrou o que tirar")
+	gift.free()
+
+
+## #1435: um poder por efeito: o que faz quase o mesmo que outro não é oferecido, mas quem já o tem pode perdê-lo; os números vêm à parte do texto.
+func test_only_one_power_of_each_effect_is_offered_and_the_numbers_come_apart() -> void:
+	var transport := SlowTransport.new()
+	var twin := power("c", "Brasa fria")
+	twin.sameAs = "b"
+	var full := catalog(["d"], true, [twin, power("d", "Brasa velha").merged({"sameAs": "b"}, true)])
+	full.powers[1].facts = [{"label": "Alcance", "value": "36 m"}, {"label": "Dano", "value": "12"}]
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": full})
+	var gift := _gift(transport)
+	gift.catalog.api = gift.api
+	gift.api.validate_shapes = false
+	await gift.open(7, "Ana")
+	eq(gift.catalog._shown.map(func(p): return p.id), ["a", "b"], "o parecido não aparece para dar")
+	gift.catalog.pick("b", "acidente")
+	eq(gift.catalog.facts.get_children().map(func(l): return l.text), ["Alcance", "36 m", "Dano", "12"], "nome e valor, na ordem do servidor")
+	check(not "faz b" in gift.catalog.details.text, "com os dados à parte, o texto é só a frase")
+	gift.show_side(true)
+	eq(gift.catalog._shown.map(func(p): return p.id), ["d"], "tirar mostra o que ela tem, mesmo parecido")
 	gift.free()
 
 
@@ -426,7 +448,7 @@ func test_the_run_of_the_catalog_speaks_of_breath() -> void:
 	run.does = [String(words["movement.sprint/1"]).replace("{0}", "260")]
 	run.costs = [words.breath]
 	run.brings = "Corpo de corredor"
-	var said := Catalog.describe(run)
+	var said := Catalog.describe(run) + Catalog.conditions(run)
 	check("fôlego" in said and "volta sozinho" in said and not "energia" in said, said)
 	var keys := RegEx.create_from_string("\\b(Shift|tecla|[XHNF])\\b")
 	for label in data.PowerCatalog.Powers:

@@ -41,7 +41,7 @@
       "forms": [
         {
           "id": "farol-aceso",
-          "name": "Farol aceso",
+          "name": "Corpo de luz",
           "scale": 1.05, "eyes": "ffd27a", "glow": { "color": "ffb648", "strength": 0.4 }, "auraId": "lume-aura",
           "outfit": "2f3a4a",
           "parts": [

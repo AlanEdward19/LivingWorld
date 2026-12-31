@@ -23,6 +23,27 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
     private static CreateWorldRequest Request(ulong seed, string name, string? period = null) =>
         new(WorldCreateEndpointsTests.FullValidScenario(seed).ToJsonString(), name, period);
 
+    /// <summary>#1435: o cartão diz o que a pessoa faz; ela já entra podendo.</summary>
+    [Theory]
+    [InlineData("vale-da-brasa", "Caio", "disparo-de-brasa")]
+    [InlineData("bairro-das-horas", "Nuno", "relogio-das-doze-vidas")]
+    [InlineData("altos-do-varal", "Lívia", "balanco-no-fio")]
+    [InlineData("campina-do-poente", "Elias", "voo-do-poente")]
+    public async Task A_career_world_opens_with_the_power_already_in_the_person_of_the_card(string period, string name, string power)
+    {
+        var client = _factory.CreateClient();
+        var stored = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync($"/periods/{period}"))!;
+        string scenario = (stored["periodDefinition"] ?? stored["PeriodDefinition"])!.ToJsonString();
+        var answer = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario, name = $"Vida {period}", periodId = period });
+        Assert.True(answer.StatusCode == HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var person = world.Npcs.First(n => n.Name.StartsWith(name, StringComparison.Ordinal));
+        Assert.Contains(power, world.CarrierOf(person.Id)?.PowerIds ?? []);
+    }
+
+    private static readonly string[] Shipped = ["vila-pequena", "cidade-media", "grande-metropole", "vale-da-brasa", "bairro-das-horas", "altos-do-varal",
+        "campina-do-poente", "sandbox-casal", "bairro", "vale-da-serra", "acampamento"];
+
     private async Task<SavedWorldSummary[]> Worlds(HttpClient client) =>
         (await client.GetFromJsonAsync<SavedWorldSummary[]>("/worlds", Web))!;
 
@@ -32,7 +53,8 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var periods = (await _factory.CreateClient().GetFromJsonAsync<PeriodSummaryResponse[]>("/periods", Web))!;
 
         var village = Assert.Single(periods, p => p.PeriodId == "vila-pequena").Card;
-        Assert.Equal("Vila pequena", village.Name);
+        Assert.Equal("Vila", village.Name);
+        Assert.Null(village.Menu); // Mundo livre
         Assert.False(string.IsNullOrWhiteSpace(village.Era));
         Assert.False(string.IsNullOrWhiteSpace(village.Description));
         Assert.False(string.IsNullOrWhiteSpace(village.StartingTechnology));
@@ -42,6 +64,11 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(4, village.ProfessionCount);
         Assert.True(village.InventionEnabled);
         Assert.Equal(400, Assert.Single(periods, p => p.PeriodId == "grande-metropole").Card.InitialPopulation);
+        // #1435: o Mundo livre é de três tamanhos; as vidas prontas vão para o Modo carreira e os lugares repetidos somem, sem deixar de abrir
+        string[] At(string? menu) => [.. periods.Where(p => p.Card.Menu == menu).Select(p => p.PeriodId).Intersect(Shipped).Order(StringComparer.Ordinal)];
+        Assert.Equal(["cidade-media", "grande-metropole", "vila-pequena"], At(null));
+        Assert.Equal(["altos-do-varal", "bairro-das-horas", "campina-do-poente", "vale-da-brasa"], At(PeriodCards.Career));
+        Assert.Equal(["acampamento", "bairro", "sandbox-casal", "vale-da-serra"], At(PeriodCards.Hidden));
     }
 
     /// <summary>#252: o período de dados do sandbox sai da rota de períodos com o cartão de início rápido e o <c>POST /worlds/create</c> o transforma
@@ -114,7 +141,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var first = worlds.Single(w => w.Seed == 75001);
         var second = worlds.Single(w => w.Seed == 75002);
 
-        Assert.Equal(("vila-pequena", "Vila pequena", false, "player"), (first.PeriodId, first.PeriodName, first.IsCurrent, first.Origin));
+        Assert.Equal(("vila-pequena", "Vila", false, "player"), (first.PeriodId, first.PeriodName, first.IsCurrent, first.Origin));
         Assert.Equal((3L, 3L / host.Current.Calendar.HoursPerYear), (first.CurrentDate, first.Year));
         Assert.Equal(("", true, "player"), (second.PeriodId, second.IsCurrent, second.Origin));
         Assert.Equal("automatic", worlds.Single(w => w.Seed == SavedWorldLibrary.BootstrapSeed).Origin);

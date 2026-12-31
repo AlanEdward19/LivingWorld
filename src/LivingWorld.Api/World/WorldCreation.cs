@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Packs;
+using LivingWorld.Api.Periods;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Shared;
@@ -52,6 +53,8 @@ public static class WorldCreation
         world.Rename(request.Name);
         world.AssignPeriod(periodId);
         world.AssignPacks(packed.Value!.Packs);
+        // #1435: o objeto da família dá o poder na primeira hora do mundo; quem escolheu ser aquela pessoa entra com ela já vivida, e não uma hora de relógio antes
+        if (PeriodCards.IsCareer(packed.Value!.Json)) clock.Run(world, 1);
         progress?.Invoke("saving");
         try
         {

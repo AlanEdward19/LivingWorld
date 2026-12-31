@@ -3,6 +3,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Players;
@@ -33,7 +34,8 @@ public sealed partial class PlayerService
         var ctx = Context(world);
         NpcId? aimed = target is { } id ? new NpcId(id) : null;
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
-        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused)
+            return Result<PowerUseResult>.Fail(PowerCatalogData.Embedded.Explain(refused, PowerEffects.Find(world, powerId)?.Effects ?? [])!);
         if (seenDeathPercent is not null && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, ctx, npc, PowerEffects.Find(world, powerId)!), seenDeathPercent) is { } risen)
             return Result<PowerUseResult>.Fail(risen);
         // a vontade pesa todos os que o uso machucaria, mire o jogador na pessoa ou no chão ao lado dela
@@ -86,7 +88,7 @@ public sealed partial class PlayerService
             Record(world, playerId, PlayerCommandKind.Form, body.Value!.Id.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Form, Interaction: formId));
         }
-        return result;
+        return result.IsSuccess ? result : Result<Unit>.Fail(PowerCatalogData.Embedded.Explain(result.Error, [])!);
     }
 
     private static Result<Npc> BodyFor(WorldState world, string playerId, ActionType action)

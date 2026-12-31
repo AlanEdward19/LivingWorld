@@ -37,6 +37,8 @@ var left_out: Label ## o que um pacote trouxe com defeito e ficou de fora
 var heading: Label
 var preview: ScrollContainer
 var details: Label
+var facts: GridContainer ## #1435: os números do poder, lidos do motor: o nome do dado à esquerda, o valor à direita
+var more: Label ## o que custa, o que enfraquece, de onde vem
 var retry: Button
 var origin_row: Control
 var origin_pick: OptionButton
@@ -93,8 +95,17 @@ func _init() -> void:
 	scroll.draw_focus_border = true
 	scroll.gui_input.connect(_on_text_key.bind(scroll))
 	scroll.get_v_scroll_bar().changed.connect(func(): scroll.focus_mode = Control.FOCUS_ALL if _hidden_lines(scroll) > 1.0 else Control.FOCUS_NONE) # só para o que não cabe
-	details = Kit.text("", scroll, 16, Color(1, 1, 1, 0.9))
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var about := VBoxContainer.new()
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about.add_theme_constant_override("separation", 10)
+	scroll.add_child(about)
+	details = Kit.text("", about, 17, Color(1, 1, 1, 0.95))
+	facts = GridContainer.new()
+	facts.columns = 2
+	facts.add_theme_constant_override("h_separation", 18)
+	facts.add_theme_constant_override("v_separation", 3)
+	about.add_child(facts)
+	more = Kit.text("", about, 15)
 	retry = Kit.button("Tentar de novo", right, func(): load_list(_read_for, _read_select))
 	retry.visible = false
 	origin_row = VBoxContainer.new()
@@ -268,7 +279,7 @@ func _fill(select: String = "") -> void:
 	var before := select if select != "" else String(power().get("id", ""))
 	var wanted := plain(search.text.strip_edges())
 	var only := type_shown()
-	_shown = entries.filter(func(p): return showing.call(p) and (only == "" or type_of(p) == only) and (wanted == "" or wanted in _words(p)))
+	_shown = entries.filter(func(p): return showing.call(p) and (String(p.get("sameAs", "")) == "" or String(p.id) in has) and (only == "" or type_of(p) == only) and (wanted == "" or wanted in _words(p)))
 	_rows = []
 	list.clear()
 	for t in types if not types.is_empty() else [{}]:
@@ -352,6 +363,7 @@ func _show_details() -> void:
 	var none := p.is_empty()
 	heading.text = "" if none else String(p.name)
 	details.text = ("Carregando os poderes…" if loading else error if error != "" else "Nenhum poder com essas palavras." if search.text != "" else "Nenhum poder aqui.") if none else describe(p)
+	_show_facts(p)
 	retry.visible = error != ""
 	action.visible = not none
 	origin_row.visible = not none and with_origin
@@ -377,14 +389,30 @@ func _say_origin() -> void:
 			origin_text.text = String(o.description)
 
 
+func _show_facts(p: Dictionary) -> void:
+	for child in facts.get_children():
+		facts.remove_child(child)
+		child.queue_free()
+	more.text = "" if p.is_empty() else conditions(p)
+	for fact in p.get("facts", []):
+		var label := Kit.text(String(fact.label), facts, 15)
+		label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		var value := Kit.text(String(fact.value), facts, 15, Kit.GOLD)
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	facts.visible = facts.get_child_count() > 0
+
+
 static func describe(p: Dictionary) -> String:
-	var lines: Array[String] = [String(p.description)]
-	lines.append("\nO que faz: %s." % _join(p.does, "nada que se veja"))
+	return String(p.description) if not p.get("facts", []).is_empty() else "%s\n\nO que faz: %s." % [p.description, _join(p.does, "nada que se veja")] # servidor sem os dados à parte
+
+
+static func conditions(p: Dictionary) -> String:
+	var lines: Array[String] = []
 	lines.append("Quanto custa: %s." % _join(p.costs, "nada"))
 	lines.append("Enfraquece com: %s." % _join(p.weakTo, "nada conhecido"))
 	if String(p.brings) != "":
 		lines.append("Traz junto: %s." % String(p.brings))
-	lines.append("Age sozinho, sem precisar mandar." if bool(p.passive) else "Só age quando a pessoa usa.")
+	lines.append("Funciona sempre, sem precisar usar." if bool(p.passive) else "Só age quando a pessoa usa.")
 	if bool(p.inherits):
 		lines.append("Quem nasce com ele pode passá-lo aos filhos.")
 	lines.append(String(FROM.get(String(p.kind), "Do pacote %s" % String(p.from))) + ".")

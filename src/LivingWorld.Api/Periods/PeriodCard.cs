@@ -88,6 +88,10 @@ public static class PeriodCards
             : !string.IsNullOrWhiteSpace(source) ? source : periodId;
     }
 
+    /// <summary>O cenário é de uma vida pronta (<see cref="Career"/>)?</summary>
+    public static bool IsCareer(string scenarioJson) =>
+        scenarioJson.Contains($"\"{Career}\"", StringComparison.Ordinal) && Text(JsonNode.Parse(scenarioJson)?["Presentation"] as JsonObject, "Menu") == Career;
+
     private static string Text(JsonObject? block, string key) =>
         block?[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text.Trim() : "";
 }

@@ -1,6 +1,6 @@
 # Épocas do catálogo (#183)
 
-Uma época é um arquivo em `scenarios/periods/` com nome (`Presentation.Name`) e o bloco `Epoch`. Pôr outra no menu é pôr o arquivo: o motor e o
+Uma época é um arquivo em `scenarios/periods/` com nome (`Presentation.Name`) e o bloco `Epoch`. Pôr outra no Mundo livre é pôr o arquivo (`Presentation.Menu` muda o lugar, [packs.md](packs.md)): o motor e o
 cliente não conhecem nenhuma pelo nome.
 
 ## O período que se diz inteiro (`"Epoch": {}`)

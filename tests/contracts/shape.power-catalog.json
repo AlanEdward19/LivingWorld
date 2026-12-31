@@ -20,6 +20,12 @@
       "does": [
         "string"
       ],
+      "facts": [
+        {
+          "label": "string",
+          "value": "string"
+        }
+      ],
       "find": [
         "string"
       ],
@@ -33,6 +39,7 @@
         "string"
       ],
       "passive": "boolean",
+      "sameAs": "string",
       "type": "string",
       "weakTo": "[]"
     }

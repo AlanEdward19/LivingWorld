@@ -10,12 +10,14 @@ jogador guardou no editor. A definição continua onde está; `scenarios/catalog
 
 | Bloco | Para quê |
 |---|---|
-| `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source` |
+| `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source`. `SameAs`: faz quase o mesmo que outro, e só o outro é oferecido |
 | `Origins` | as origens: se é de nascença, se quem está perto vê, e o que a pessoa sente |
 | `Reserves` | o que vem junto: o corpo que aguenta um efeito (`Effect` acima de `Above`), o fôlego da corrida que não traz o seu, e a reserva quando a energia não paga |
 | `Words` | cada token em português; `""` esconde o que não interessa a quem joga |
 | `Types` | os grupos da lista, em ordem, com nome e cor; o último recebe o que ninguém classificou |
-| `Sorts` | de cada efeito: o tipo, o desenho e as palavras de quem procura ("correr", "voar") |
+| `Sorts` | de cada efeito: o tipo, o desenho, as palavras de quem procura ("correr", "voar") e o verbo |
+| `Facts` | de cada efeito: que números mostrar ("Alcance", "Dano"); o valor sai da definição do poder, nunca do texto |
+| `Lacks` | o que falta a quem não pode pagar: "energia insuficiente para voar" |
 | `Seen`, `Lost` | o que sente quem viu e quem perdeu |
 
 O tipo não se escreve em cada poder: sai do primeiro efeito dele que esteja em `Sorts` (num corpo passivo com formas, as formas).

@@ -1152,6 +1152,12 @@
           "id": {
             "type": "string"
           },
+          "menu": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -1732,6 +1738,12 @@
             },
             "type": "array"
           },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/PowerFact"
+            },
+            "type": "array"
+          },
           "find": {
             "items": {
               "type": "string"
@@ -1765,6 +1777,9 @@
           "passive": {
             "type": "boolean"
           },
+          "sameAs": {
+            "type": "string"
+          },
           "type": {
             "type": "string"
           },
@@ -1790,7 +1805,9 @@
           "brings",
           "type",
           "icon",
-          "find"
+          "find",
+          "facts",
+          "sameAs"
         ],
         "type": "object"
       },
@@ -1854,6 +1871,21 @@
         },
         "required": [
           "powerId"
+        ],
+        "type": "object"
+      },
+      "PowerFact": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
         ],
         "type": "object"
       },

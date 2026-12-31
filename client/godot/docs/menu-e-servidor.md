@@ -3,7 +3,7 @@
 > Parte do [README](../README.md).
 
 **Menu (AD-174, `Scenes/menu/`)**: título sobre uma vila do jogo girando (#575) · Continuar (só com mundo do jogador, AD-335; nome, ano,
-pessoas) · Novo mundo em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
+pessoas) · Modo carreira (#1435, `career_screen.gd`: um cartão por vida pronta) · Mundo livre em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
 com Voltar/Avançar, barra e "Surpreenda-me"; "Personalizar" (mapa, vilas, prédios, famílias, retoques) é desvio opcional ·
 carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome; o aberto diz à vista por que não se
 apaga) · Opções em abas (#574, AD-395: **Geral** tamanho da interface, volume, efeitos, tremor, idioma só português com o aviso à vista; **Gráficos** tela cheia, vsync, resolução da janela, sombras, escala 3D e detalhe do espaço (#689); **Controles** sensibilidade e inversão do mouse, tamanho das legendas e teclas remapeáveis; tudo vale na hora e fica em `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
@@ -11,7 +11,7 @@ conversar pelo Claude, o passo `ant auth login` e "Verificar de novo"; lê `GET 
 primeira vez (6, puláveis, lembradas), **?**/F1 ajuda, **Esc** menu de pausa (pausa o tempo se o jogador pode).
 
 **O que vem do servidor (AD-175)**: o cartão de cada lugar (`GET /periods` → `card`: nome, época, descrição, pessoas, vilas,
-ofícios, tecnologia de partida; os três de hoje são a mesma época em três tamanhos, e o passo diz isso); a lista de mundos
+ofícios, tecnologia de partida; e em que entrada do menu fica); a lista de mundos
 (`GET /worlds`: período, ano, aberto agora, quando foi jogado, origem `player`/`automatic`), que Continuar e Meus mundos usam
 sem adivinhar; Renomear (`POST /worlds/{id}/rename`, o erro do servidor aparece no diálogo); as etapas da criação
 (`POST /worlds/create/async` e `GET /worlds/create/jobs/{id}`, mostradas na tela de carregamento); "Salvar agora" na pausa

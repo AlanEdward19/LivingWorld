@@ -1,7 +1,7 @@
 extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
-## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
+## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) · career[:id] (#1435, Modo carreira) ·
 ##         custom (Personalizar) · trade[:Nome] (#96: um ofício próprio nele) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
 ##         novsync · perf:S[,rótulo] (#575: quadros do menu por S s, pelo relógio) ·
@@ -98,6 +98,10 @@ static func run(boot: Node, steps: Array) -> void:
 					return
 			"pack":
 				menu.wizard.pack_picker.toggle(arg, true)
+			"career": # #1435: abre o Modo carreira e, com o id, escolhe a vida
+				await menu.show_career()
+				if arg != "":
+					menu.career.select(arg)
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
 			"trade": # #96: em Personalizar, cria um ofício próprio (com o nome, se vier) e rola até ele

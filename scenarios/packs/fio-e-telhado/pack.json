@@ -300,7 +300,7 @@
       "forms": [
         {
           "id": "traje-de-telhado",
-          "name": "Traje de telhado",
+          "name": "Traje de teias",
           "scale": 1,
           "eyes": "f2f6ff",
           "outfit": {"color": "1f6f78", "glow": 0.1},
@@ -313,7 +313,7 @@
         },
         {
           "id": "fio-dourado",
-          "name": "Fio dourado",
+          "name": "Teias douradas",
           "scale": 1.0,
           "hair": {"color": "ffcf5a", "glow": 0.8},
           "eyes": "fff6d8",
@@ -328,7 +328,7 @@
         },
         {
           "id": "pele-de-soro",
-          "name": "Pele de soro",
+          "name": "Criatura de ácido",
           "scale": 1.35,
           "tint": "86b84a",
           "hair": {"color": "3f7a10", "style": "crest"},

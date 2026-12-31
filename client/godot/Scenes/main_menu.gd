@@ -14,6 +14,7 @@ const Backdrop := preload("res://Scenes/menu/menu_backdrop.gd")
 const TitleScreen := preload("res://Scenes/menu/title_screen.gd")
 const OfflineScreen := preload("res://Scenes/menu/offline_screen.gd")
 const Wizard := preload("res://Scenes/menu/new_world_wizard.gd")
+const CareerScreen := preload("res://Scenes/menu/career_screen.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
 const OptionsScreen := preload("res://Scenes/menu/options_screen.gd")
 const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
@@ -43,6 +44,7 @@ var backdrop: Node3D
 var title: Control
 var offline: Control
 var wizard: Control
+var career: Control ## #1435: Modo carreira
 var loading: Control
 var options: Control
 var account: Control ## #329: "Conta Claude"
@@ -81,8 +83,7 @@ func _ready() -> void:
 	title.my_worlds_pressed.connect(show_saved_worlds)
 	title.options_pressed.connect(show_options)
 	title.account_pressed.connect(show_account)
-	title.quick_start_pressed.connect(quick_start)
-	title.quick_new_pressed.connect(func(id: String): quick_start(id, true))
+	title.career_pressed.connect(show_career)
 	title.quit_pressed.connect(func(): quit_requested.emit())
 	offline = OfflineScreen.new()
 	add_child(offline)
@@ -101,6 +102,11 @@ func _ready() -> void:
 	wizard.family_requested.connect(show_family_builder)
 	wizard.plan_requested.connect(show_plan_editor)
 	wizard.powers_requested.connect(show_power_editor)
+	career = CareerScreen.new()
+	career.saved_of = saved_world_of
+	add_child(career)
+	career.cancelled.connect(show_title)
+	career.play_pressed.connect(quick_start)
 	loading = LoadingScreen.new()
 	add_child(loading)
 	options = OptionsScreen.new()
@@ -110,12 +116,12 @@ func _ready() -> void:
 	account = AccountScreen.new()
 	add_child(account)
 	account.closed.connect(show_title)
-	for screen in [title, offline, wizard, loading, options, account]:
+	for screen in [title, offline, wizard, career, loading, options, account]:
 		screen.visible = false
 	_switch(title)
 
 
-var _quick_start := false ## a criação em andamento veio de um botão do título (#252), não do assistente
+var _quick_start := false ## a criação em andamento veio do Modo carreira (#252), não do assistente
 var _quick_busy := false ## #539: um início rápido está a caminho do servidor (outro clique não cria outro mundo)
 
 
@@ -124,29 +130,25 @@ func is_quick_start() -> bool:
 	return _quick_start
 
 
-## #252: um período de início rápido do título: cria o mundo com o cenário do servidor e já entra nele.
-## #539 (AD-390): o botão RETOMA o mundo salvo desse período (o do jogador jogado por último) em vez de criar outro a cada clique
-## ("Sandbox: casal" três vezes eram três mundos iguais em Meus mundos); `fresh` (o "Novo" ao lado) cria um do zero, com nome
-## numerado. Enquanto o pedido está no servidor os botões de início rápido ficam desligados e outra chamada não faz nada.
+## #252: um período jogado direto (Modo carreira): cria o mundo com o cenário do servidor e já entra nele, no corpo da pessoa.
+## #539 (AD-390): RETOMA o mundo salvo desse período (o do jogador jogado por último) em vez de criar outro a cada clique; `fresh`
+## ("Começar do zero") cria outro, com nome numerado. Enquanto o pedido está no servidor outra chamada não faz nada.
 func quick_start(period_id: String, fresh := false) -> void:
 	if _quick_busy:
 		return
 	_quick_busy = true
-	title.set_quick_busy(true)
+	career.set_busy(true)
+	career.say("")
 	_wizard_api()
 	var saved: Array = []
 	var list: Dictionary = await api.saved_worlds()
 	if list.ok and list.body is Array:
 		saved = list.body
 	var display := ""
-	for button in title.quick_buttons:
-		if button.name == "quick_" + period_id:
-			display = button.text
-	if display == "": # os botões ainda não chegaram (passo de captura logo ao abrir): o nome vem do cartão do servidor
-		var response: Dictionary = await api.periods()
-		for item in response.body if response.ok and response.body is Array else []:
-			if String(item.periodId) == period_id:
-				display = String(item.get("card", {}).get("name", ""))
+	var response: Dictionary = await api.periods()
+	for item in response.body if response.ok and response.body is Array else []:
+		if String(item.periodId) == period_id:
+			display = String(item.get("card", {}).get("name", ""))
 	if display == "":
 		display = period_id
 	var resumable := {} if fresh else saved_world_of(saved, period_id)
@@ -157,8 +159,8 @@ func quick_start(period_id: String, fresh := false) -> void:
 		await wizard.quick_create(period_id, fresh_name(saved, display) if fresh else display)
 		_quick_start = false
 	_quick_busy = false
-	if is_instance_valid(title):
-		title.set_quick_busy(false)
+	if is_instance_valid(career):
+		career.set_busy(false)
 
 
 ## #539: o mundo salvo do jogador para um período de início rápido: o mais recente que ele criou desse período (a lista vem do
@@ -192,8 +194,7 @@ func _resume_quick(world: Dictionary) -> void:
 		_show_loading("Abrindo " + SavedWorldsMenu.display_name(world), 2)
 		var response: Dictionary = await api.load_saved_world(id, can_run_clock)
 		if not response.ok:
-			show_title()
-			title.set_status("Não deu para abrir %s. Tente em Meus mundos." % SavedWorldsMenu.display_name(world), false)
+			_back_to_career("Não deu para abrir %s. Tente em Meus mundos." % SavedWorldsMenu.display_name(world))
 			return
 	_open_world_id = id
 	var has_body: bool = settings != null and settings.has_method("body_of") and settings.body_of(String(world.get("name", ""))) >= 0
@@ -208,12 +209,16 @@ func _on_create_failed() -> void:
 	if not _quick_start:
 		_switch(wizard)
 		return
-	show_title()
-	title.set_status(wizard.message_label.text, false)
+	_back_to_career(wizard.message_label.text)
+
+
+func _back_to_career(why: String) -> void:
+	_switch(career)
+	career.say(why)
 
 
 func _switch(screen: Control) -> void:
-	for other in [title, offline, wizard, loading, options, account, saved_worlds_screen]:
+	for other in [title, offline, wizard, career, loading, options, account, saved_worlds_screen]:
 		if other != null:
 			other.visible = other == screen
 	current = screen
@@ -264,7 +269,6 @@ func refresh_server(quiet := false) -> void:
 		print("[menu] Mundo ligado aos %d ms do motor, sonda levou %d ms" % [Time.get_ticks_msec(), Time.get_ticks_msec() - probe_started])
 		title.set_status("Mundo ligado", true)
 		title.set_continue(await continue_info(status.body))
-		await _load_quick_starts()
 		if current == offline:
 			_switch(title)
 		_show_continue_place()
@@ -296,7 +300,6 @@ func _try_launcher_api() -> bool:
 	server_online = true
 	title.set_status("Mundo ligado", true)
 	title.set_continue(await continue_info(status.body))
-	await _load_quick_starts()
 	_switch(title)
 	_show_continue_place()
 	return true
@@ -401,12 +404,6 @@ static func largest_city(world: Variant) -> String:
 	return best
 
 
-## #252: os períodos que o servidor oferece como início rápido viram botões do título.
-func _load_quick_starts() -> void:
-	var response: Dictionary = await api.periods()
-	title.set_quick_starts(response.body if response.ok and response.body is Array else [])
-
-
 func _point_transport() -> void:
 	if "base_url" in api.transport:
 		api.transport.base_url = OS.get_environment("LW_API_URL")
@@ -474,6 +471,13 @@ func show_new_world() -> void:
 	_wizard_api()
 	_switch(wizard)
 	await wizard.open()
+
+
+## #1435: as vidas prontas.
+func show_career() -> void:
+	career.api = api
+	_switch(career)
+	await career.open()
 
 
 func show_options() -> void:
@@ -552,7 +556,7 @@ func _on_created(with_touchup: bool) -> void:
 
 ## Retoques depois de criado (opcional): personalidade e dons de pessoas do mundo recém-criado.
 func show_touchup() -> void:
-	for screen in [title, offline, wizard, loading, options, account]:
+	for screen in [title, offline, wizard, career, loading, options, account]:
 		screen.visible = false
 	touchup = load(WORLD_TOUCHUP).new()
 	touchup.api = api

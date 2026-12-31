@@ -5,6 +5,7 @@
       "era": "string",
       "initialPopulation": "number",
       "inventionEnabled": "boolean",
+      "menu": "string",
       "name": "string",
       "packs?": [
         {

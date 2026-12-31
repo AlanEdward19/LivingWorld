@@ -23,6 +23,7 @@ public class WorldPackTests
     [InlineData("""{"format":1,"id":"a","version":0,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': version: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': name: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A"}""", "pacote 'a': blocks: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","menu":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': menu:")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","script":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': script: campo desconhecido")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Seed":7}}""", "pacote 'a': blocks.Seed: bloco não suportado (é a escolha de quem cria o mundo")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Theft":null}}""", "pacote 'a': blocks.Theft: vazio")]
