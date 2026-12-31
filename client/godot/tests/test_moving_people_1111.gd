@@ -54,6 +54,16 @@ func test_people_who_appear_together_in_a_cell_are_never_one_inside_the_other() 
 		app.queue_free()
 
 
+## #1111: quem nasceu pela fila já foi desenhado naquele quadro: abre lugar andando.
+func test_who_was_born_from_the_queue_does_not_jump_when_another_arrives() -> void:
+	var app = await S.city_app(tree)
+	var npcs = P.new()._open(app)
+	npcs._newborn[1] = true
+	npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+	check(npcs._newborn.is_empty(), "depois do quadro ninguém é recém-nascido")
+	app.queue_free()
+
+
 ## Em toda a passada, a sair e a parar, com cada postura e cada corpo. Controle: um corpo mais baixo que isso é visto pela medida.
 func test_no_posture_takes_a_leg_into_the_ground_along_the_whole_stride() -> void:
 	NpcActor.frozen = false

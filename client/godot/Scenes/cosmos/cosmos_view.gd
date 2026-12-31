@@ -73,6 +73,7 @@ var home_town := "" ## #1104: a cidade de onde se subiu: Casa, Esc e a roda até
 var _asked := "" ## #1087: a cidade já pedida para esta descida
 var _arrival := 0 ## 0 = esperando a cidade, 1 = montada, a foto dela sai, 2 = pode descer
 var _waited := 0.0
+var _home_due := false ## #1104: pediu a volta para casa com o mapa ainda voltando: ela começa assim que ele chega
 var _returning := false ## desistiu da cidade: o mapa do mundo ainda está voltando
 var _map_low := 0.0 ## onde a descida acabava antes de a cidade ser o destino
 var cover := 0.0 ## 0..1: quanto do mapa está coberto
@@ -519,6 +520,10 @@ func _approach(delta: float) -> void:
 			var fall := spot
 			go_map() # a roda pediu para descer: a descida continua sozinha assim que der, e na queda se era lá que ela ia
 			spot = fall
+	if _home_due and not _returning and _asked == "":
+		_home_due = false
+		if _town_unseen():
+			go_home()
 	if home_town != "" and to_city == "" and spot.x < 0 and not _returning and _asked == "" and not camera.travelling() and camera.goal < CITY_HOLD and _town_unseen():
 		go_home() # #1104: a roda chegou perto do chão: a descida continua sozinha até a cidade de onde se subiu
 	if to_city == "":
@@ -644,6 +649,7 @@ func choose(what: Dictionary) -> void:
 
 
 func go_to(what: Dictionary) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
@@ -667,11 +673,12 @@ func go_to(what: Dictionary) -> void:
 
 
 ## #1104: a volta para casa termina na cidade de onde se subiu, montada por trás do espaço (#1087). Com o mapa ainda à vista não há onde
-## escondê-la: vale o mapa. Quem ia a outra cidade e desistiu também cai no mapa.
+## escondê-la: vale o mapa. Quem ia a outra cidade espera no alto até ela sair, e só então desce para a sua.
 func go_home() -> void:
 	var town := home_town if not _returning and (_asked == home_town or _asked == "" and (camera.level > CITY_FROM or _town_unseen())) else ""
 	go_map()
 	to_city = town
+	_home_due = town == "" and home_town != "" and (_returning or _asked != "") and _town_unseen()
 
 
 ## Ainda alto o bastante para a cidade montar sem ser vista?
@@ -688,6 +695,13 @@ func go_map() -> void:
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
+## Ao mapa do mundo por escolha (seguir alguém, assistir, a escada): a vila de onde se subiu já não é a volta.
+func go_world() -> void:
+	home_town = ""
+	_home_due = false
+	go_map()
+
+
 ## De volta ao Multiverso, com o cartão fechado: quem abriu uma tela por cima (a #695) devolve o jogador aqui.
 func back_to_multiverse() -> void:
 	hud.card.hide_card()
@@ -696,11 +710,12 @@ func back_to_multiverse() -> void:
 
 ## A escada da tela leva a uma escala sem trocar o que está em foco.
 func go_level(level: float) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
 	if level <= 0.0:
-		go_home()
+		go_world()
 		return
 	if level < camera.floor_level():
 		go_map()
@@ -716,6 +731,7 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 		return
 	if clicks < 0.0 and _asked != "" and _asked == home_town and to_city == home_town: # #1104: já desce sozinha para casa
 		return
+	_home_due = false
 	to_city = ""
 	if clicks > 0.0:
 		spot = Vector2i(-1, -1)

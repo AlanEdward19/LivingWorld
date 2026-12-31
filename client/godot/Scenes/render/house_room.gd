@@ -51,5 +51,28 @@ static func fit(offsets: Dictionary, walls: Dictionary, cell: Vector2i, lying: D
 	var out := {}
 	for id in offsets:
 		var at := (Vector2(offsets[id].x, offsets[id].z) + move).clamp(rooms[id][0], rooms[id][1])
+		var half := Vector2(REACH, REACH)
+		if lying.has(id):
+			half = Vector2(LIE_WIDE, LIE_LONG) if yaw == 0.0 else Vector2(LIE_LONG, LIE_WIDE)
+		at = (_off_the_notch(at / unit, half, walls, cell) * unit).clamp(rooms[id][0], rooms[id][1])
 		out[id] = Vector3(at.x, offsets[id].y, at.y)
 	return out
+
+
+## Na casa em L a célula da diagonal pode ser rua: o corpo sai de cima dela pelo lado mais curto. Tudo em células, do centro de `cell`.
+static func _off_the_notch(at: Vector2, half: Vector2, walls: Dictionary, cell: Vector2i) -> Vector2:
+	var here: int = walls[cell]
+	for turn in 3:
+		var worst := Vector2.ZERO
+		for y in range(roundi(at.y - half.y), roundi(at.y + half.y) + 1):
+			for x in range(roundi(at.x - half.x), roundi(at.x + half.x) + 1):
+				if int(walls.get(cell + Vector2i(x, y), -1)) == here:
+					continue
+				var over := half + Vector2(0.5, 0.5) - (at - Vector2(x, y)).abs()
+				if minf(over.x, over.y) <= 0.0001 or minf(over.x, over.y) <= worst.length():
+					continue
+				worst = Vector2(over.x * (1.0 if at.x >= x else -1.0), 0.0) if over.x < over.y else Vector2(0.0, over.y * (1.0 if at.y >= y else -1.0))
+		if worst == Vector2.ZERO:
+			break
+		at += worst
+	return at

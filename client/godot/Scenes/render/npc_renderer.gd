@@ -862,6 +862,11 @@ func _respread(cell: Vector2i) -> void:
 	var homes := offsets # #673: quem golpeia parte da vaga de sempre: `_work_spot` já o põe onde a ferramenta e o corpo cabem entre as paredes
 	if room.walls.has(cell):
 		offsets = _indoors(cell, offsets)
+	else: # a casa saiu com alguém dormindo nela
+		for id in offsets:
+			if nodes.has(id) and nodes[id].has_meta("house_bed"):
+				nodes[id].remove_meta("house_bed")
+				nodes[id].rest_yaw = NAN
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null and sink != 0.0 and not actor.driven:
@@ -907,6 +912,11 @@ func _indoors(cell: Vector2i, offsets: Dictionary) -> Dictionary:
 	return out
 
 
+## O rumo de quem dorme em casa, de volta depois que outra pose (passar mal, o jogador que soltou o corpo) o apagou; NAN para os outros.
+func home_yaw(actor) -> float:
+	return HouseRoom.lie_yaw(room.walls, actor.cell) if actor.action == SLEEP and room.walls.has(actor.cell) else NAN
+
+
 var _kept_heights := {} ## #308: id -> alturas acima do chão de antes de o relevo mudar
 
 
@@ -942,7 +952,7 @@ func use_edges(ground) -> void:
 
 func _refit_workers(cells: Array) -> void:
 	for cell in cells:
-		if room.walls.has(cell) or cell_members.get(cell, []).any(func(id) -> bool: return nodes.has(id) and nodes[id].action == WORK):
+		if room.walls.has(cell) or cell_members.get(cell, []).any(func(id) -> bool: return nodes.has(id) and (nodes[id].action == WORK or nodes[id].has_meta("house_bed"))):
 			_respread(cell)
 
 
@@ -1289,7 +1299,7 @@ func _apply_body(actor, body: Variant) -> void:
 	actor.carrier = nodes.get(int(body.with)) if (pose == "carried" or pose == "riding") and body.get("with") != null else null
 	actor.on_back = pose == "riding"
 	if pose == "":
-		actor.rest_yaw = NAN
+		actor.rest_yaw = home_yaw(actor)
 		actor.set_thought("", actor.mood_text, actor.mood_color)
 		return
 	var other = nodes.get(int(body.with)) if body.get("with") != null else null
@@ -1931,9 +1941,9 @@ var _eye := Vector3.INF
 
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
-	if not _newborn.is_empty():
-		_newborn.clear()
+	_newborn.clear()
 	spawn_step()
+	_newborn.clear() # estes são desenhados já neste quadro
 	_reap()
 	refit_near_posts()
 	# #564 (AD-394): o LOD da pose é pelo tamanho na tela (PoseLod). Na isométrica a figura de longe segue o zoom (AD-189); na vista de

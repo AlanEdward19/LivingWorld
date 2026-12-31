@@ -227,11 +227,49 @@ func test_watching_something_on_the_map_does_not_go_back_to_the_town() -> void:
 	view.camera.level = 1.0
 	view.camera.goal = 1.0
 	view.step(Kit.DT)
-	view.go_map()
+	view.go_world()
+	view.step(Kit.DT)
+	view.zoom(-1.0) # a roda não troca o que se escolheu ver pela vila de antes
 	for i in 60:
 		view.step(Kit.DT)
 	eq([view.to_city, view.host.called], ["", []], "vai ao mapa, e não à vila")
 	await _drop(view)
+
+
+## #1104: a descida para casa cancelada com a roda e pedida de novo antes de o mapa voltar; e a de quem ia a outra cidade.
+func test_asking_for_home_while_the_map_is_still_coming_back_ends_at_home() -> void:
+	for first: String in ["c1", "c2"]:
+		var view: Node = await Kit.view(tree)
+		view.set_process(false)
+		view.home_town = "c1"
+		view.camera.level = 1.0
+		view.camera.goal = 1.0
+		view.step(Kit.DT)
+		view.host.built = false
+		if first == "c1":
+			view.go_home()
+		else:
+			view.go_to({"kind": "city", "id": first})
+		for i in 200:
+			if view._asked != "":
+				break
+			view.step(Kit.DT)
+		eq(view._asked, first, "a cidade foi pedida")
+		if first == "c1":
+			view.zoom(1.0)
+			view.step(Kit.DT)
+		view.go_home()
+		var went: Array = []
+		view.arrived_city.connect(func(id: String) -> void: went.append(id))
+		for i in int(3.0 / Kit.DT):
+			view.step(Kit.DT)
+		view.host.built = true
+		for i in int(25.0 / Kit.DT):
+			if not went.is_empty():
+				break
+			view.step(Kit.DT)
+		eq(went, ["c1"], "%s: pousa na vila de onde se subiu" % first)
+		await _drop(view)
 
 
 ## #1104: o jogo guarda a vila de que se saiu, deixa a câmera sobre ela, e a esquece quando a câmera vai para longe.

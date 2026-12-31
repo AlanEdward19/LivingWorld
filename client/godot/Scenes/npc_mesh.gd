@@ -535,8 +535,12 @@ static func skirt(length: float, flare: float, top: float = 0.15, open: float = 
 			Vector2(1.0, 0.8))
 		if open == 1.0:
 			return made
-		var arrays := made.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var source := MeshArrays.indexed(made) # #561: sem ler da placa
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_NORMAL] = source[1]
+		arrays[Mesh.ARRAY_INDEX] = source[2]
+		var vertices: PackedVector3Array = source[0].duplicate()
 		for i in vertices.size():
 			var opened := (open - 1.0) * clampf(-vertices[i].y / (length * 0.55), 0.0, 1.0)
 			vertices[i].z *= 1.0 + opened

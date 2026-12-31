@@ -892,7 +892,7 @@ func toggle_watch() -> void:
 	timeline.set_watching(director.watching)
 	timeline.visible = true
 	if director.watching and cosmos != null and cosmos.active():
-		cosmos.view.go_map() # #1376: o que se assiste está no mapa
+		cosmos.view.go_world() # #1376: o que se assiste está no mapa
 
 
 ## Design de uma invenção (`/designs/{id}`), lido uma vez: o recipiente na mão e a peça no chão ganham forma e cor.
@@ -1030,7 +1030,7 @@ func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
 		if cosmos != null and cosmos.active():
-			cosmos.view.go_map() # #1376: quem se segue está no mapa
+			cosmos.view.go_world() # #1376: quem se segue está no mapa
 		if player_hud != null:
 			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
@@ -1740,7 +1740,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	if old_node != null and is_instance_valid(old_node):
 		old_node.driven = false
 		old_node.set_use_motion("") # #315: a animação do uso era do corpo conduzido; quem fica volta à pose do motor
-		old_node.rest_yaw = NAN
+		old_node.rest_yaw = world_view.npcs.home_yaw(old_node)
 		old_node.set_self(false)
 		old_node.set_first_person(false)
 		if not old_node.visible: # #263: o corpo de antes estava no turno de trabalho (fora do mapa): a figura some de vez; o motor a traz de volta à soleira no fim do turno
@@ -1812,7 +1812,7 @@ func player_released() -> void:
 	if node != null:
 		node.driven = false
 		node.set_use_motion("")
-		node.rest_yaw = NAN
+		node.rest_yaw = world_view.npcs.home_yaw(node)
 		node.set_self(false)
 		node.set_first_person(false)
 		if node.has_meta("orphan"):

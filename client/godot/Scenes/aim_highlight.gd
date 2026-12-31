@@ -37,7 +37,7 @@ func _init() -> void:
 static func spot(cell: Vector2, person_at: Variant, base_y: float, from: Variant = null) -> Vector3:
 	var at := Vector3(person_at.x, 0.0, person_at.z) if person_at is Vector3 else Vector3((cell.x + 0.5) * Grid.CELL, 0.0, (cell.y + 0.5) * Grid.CELL)
 	at.y = base_y + 0.05
-	if from is Vector3 and Grid.hilly():
+	if from is Vector3 and Grid.hilly() and absf(from.y - Grid.lift_at(from.x, from.z)) < 1.0: # no piso da gruta e no andar de cima o chão é reto
 		at.y += Grid.lift_at(at.x, at.z) - Grid.lift_at(from.x, from.z)
 	return at
 

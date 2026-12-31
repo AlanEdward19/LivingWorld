@@ -245,6 +245,78 @@ func test_nobody_inside_sticks_out_of_the_outer_wall() -> void:
 	app.queue_free()
 
 
+## Uma casa em L (`cells`), e um morador novo em `cell` por pose. Devolve quanto do corpo passa da parede (m), no pior.
+func _outside(npcs, group: Array, cells: Array) -> float:
+	var worst := 0.0
+	for actor in group:
+		for part in ClipProbe.body_meshes(actor):
+			for p in ClipProbe.mesh_points(part.mesh):
+				var q: Vector3 = part.global_transform * p
+				var past := INF
+				for c: Vector2i in cells:
+					var at := Vector2(q.x, q.z)
+					past = minf(past, at.distance_to(at.clamp(Vector2(c), Vector2(c) + Vector2.ONE)))
+				worst = maxf(worst, past)
+	return worst * Grid.cell_meters
+
+
+func _dwell(npcs, id: int, cell: Vector2i, action: int) -> Node3D:
+	var info: Dictionary = npcs.store.npcs[npcs.store.npcs.keys()[0]].duplicate(true)
+	info.merge({"id": id, "cell": cell, "action": action}, true)
+	npcs.store.npcs[id] = info
+	npcs.spawn(info)
+	npcs.nodes[id].set_detail(true)
+	return npcs.nodes[id]
+
+
+## #1103: na quina de dentro de uma casa em L a rua está na diagonal.
+func test_nobody_sticks_out_of_the_inner_corner_of_an_l_shaped_house() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	var cells: Array = []
+	npcs.room.walls = {}
+	for y in 4:
+		for x in 4:
+			if x < 2 or y < 2:
+				cells.append(Vector2i(20 + x, 20 + y))
+				npcs.room.walls[cells[-1]] = 77
+	for action: int in [0, 2, 5, 9]:
+		for many: int in [1, 2, 5, 8]:
+			for cell: Vector2i in [Vector2i(21, 21), Vector2i(23, 21), Vector2i(21, 23)]:
+				var group: Array = []
+				for k in many:
+					group.append(_dwell(npcs, 100 + k, cell, action))
+				for k in 14:
+					for actor in group:
+						actor.advance(0.1)
+				var past := _outside(npcs, group, cells)
+				check(past <= 0.0075, "ação %d, %d na célula %s: %.2f m fora da parede" % [action, many, cell, past])
+				for actor in group:
+					npcs.on_removed(actor.npc_id)
+	app.queue_free()
+
+
+## #1103: quem passou mal e dorme deita ao longo da casa; se a casa sai do mapa, o rumo dela não fica no corpo.
+func test_the_bearing_of_the_bed_survives_an_illness_and_leaves_with_the_house() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.room.walls = {}
+	for x in 3:
+		npcs.room.walls[Vector2i(20 + x, 20)] = 77
+	var cell := Vector2i(21, 20)
+	var actor = _dwell(npcs, 100, cell, 0)
+	npcs._apply_body(actor, {"pose": "vomit", "state": "vomiting", "label": ""})
+	check(actor.get_meta("body_pose", "") != "", "passa mal")
+	npcs.store.npcs[100].action = npcs.SLEEP
+	npcs.on_changed(100, cell, cell, npcs.SLEEP)
+	npcs._apply_body(actor, null)
+	check(is_equal_approx(actor.rest_yaw, PI / 2.0), "dorme ao longo da casa: %s" % actor.rest_yaw)
+	npcs.room.walls = {}
+	npcs._refit_workers(npcs.cell_members.keys())
+	check(is_nan(actor.rest_yaw) and not actor.has_meta("house_bed"), "sem a casa, sem o rumo dela")
+	app.queue_free()
+
+
 ## #1067: quem sobe pela parede onde está o poste do lampião (posto direto na casa, fora do nó `Dress`) passa por fora dele.
 func test_the_climber_goes_around_the_lamp_post() -> void:
 	NpcActor.frozen = false
@@ -272,6 +344,35 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 		check(worst[0] <= 0.02, "%s: %.3f u dentro do poste (%s)" % [form, worst[0], worst[1]])
 		var out: Array = scene.house.get_meta("roof").fronts
 		check(out.all(func(box: AABB) -> bool: return box.end.y > 0.15), "%s: o degrau não empurra ninguém" % [form])
+		scene.free_all()
+
+
+## #1067: do levantamento por forma, só o poste, a lâmpada e a veneziana que passa da quina saem mais que `FLUSH`; esta também empurra quem sobe.
+func test_the_climber_goes_around_the_shutter_past_the_corner() -> void:
+	NpcActor.frozen = false
+	for form: Array in [["cottage", 2], ["hipped", 2], ["loft", 2]]:
+		var scene := ClimbScene.new()
+		scene.build(tree, form[0], form[1], Vector2i(6, 4))
+		var past: Array = (scene.house.get_meta("roof").fronts as Array).filter(func(box: AABB) -> bool: return box.end.x > 16.1 and box.size.z < 0.1)
+		check(not past.is_empty(), "%s: há veneziana que passa da quina" % [form])
+		var box: AABB = past[0]
+		var side := clampf(box.get_center().z, 10.25, 13.75)
+		var worst := [0.0, ""]
+		var seen := [0]
+		scene.play(Vector2(16, side), Vector2(1, 0), Vector2(13.5, side), func(name: String, i: int, k: int) -> bool:
+			if k == 1 and i > 20 or k in [2, 3]:
+				seen[0] += 1
+				for part in ClipProbe.body_meshes(scene.actor):
+					for p in ClipProbe.mesh_points(part.mesh):
+						var q: Vector3 = part.global_transform * p
+						var into := (q - box.position).min(box.end - q)
+						var deep := minf(into.x, minf(into.y, into.z))
+						if deep > worst[0]:
+							worst[0] = deep
+							worst[1] = "%s, %s, quadro %d" % [ClipProbe.part_label(scene.actor, part), name, i]
+			return k > 3)
+		check(seen[0] > 30, "%s: houve o que medir" % [form])
+		check(worst[0] <= 0.02, "%s: %.3f u dentro da veneziana (%s)" % [form, worst[0], worst[1]])
 		scene.free_all()
 
 
