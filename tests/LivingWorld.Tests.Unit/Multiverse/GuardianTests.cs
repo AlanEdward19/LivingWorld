@@ -30,18 +30,18 @@ public class GuardianTests
 
     private static GuardianRules With(GuardianModel model) => new() { ObserveDays = 1, CatchChance = 1, TalkChance = 0, WeakTalkChance = 1, Models = [model] };
 
-    private static WorldState World(ulong seed, GuardianRules? guardian)
+    private static WorldState World(ulong seed, GuardianRules? guardian, bool history = false)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: 30);
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: 30, historyRules: history ? LivingWorld.Domain.History.HistoryRules.Default : null);
         world.UseMultiverse(new MultiverseRules { Alteration = Trace, Guardian = guardian });
         clock.Run(world, 48);
         return world;
     }
 
     /// <summary>Alguém de fora num beco, longe de todos. Quem o conduz é um jogador, para que ninguém responda por ele.</summary>
-    private static (WorldState World, Npc Outsider) Visited(GuardianRules? rules)
+    private static (WorldState World, Npc Outsider) Visited(GuardianRules? rules, bool history = false)
     {
-        var (home, there) = (World(9, null), World(77, rules));
+        var (home, there) = (World(9, null), World(77, rules, history));
         var body = Crossing.Arrive(there, Ctx(there), Crossing.Leave(home, Ctx(home), Adult(home), there.Seed));
         foreach (var npc in there.Npcs.Where(n => n is { IsAlive: true, IsAway: false })) Stand(there, npc, npc.Id == body.Id ? Alley : Away);
         Assert.True(body.Incarnate("jogador").IsSuccess);
@@ -141,6 +141,31 @@ public class GuardianTests
         Assert.Equal([GuardianStep.Warn], Until(world, GuardianStep.Follow, 60)); // o caso esfriou sem subir
         Assert.Null(Open(world));
         Assert.Equal((before, false, 0), (outsider.Wallet.Amount, outsider.IsAway, world.Multiverse!.Requests.Count));
+    }
+
+    [Fact]
+    public void Who_is_hurt_after_the_warning_did_nothing_new()
+    {
+        var (world, outsider) = Visited(With(Plain), history: true);
+        Loud(world, outsider);
+        Until(world, GuardianStep.Warn);
+        double before = Alterations.SignalOf(world);
+        long me = outsider.Id.Value, other = Adult(world).Id.Value;
+        foreach (var (kind, payload) in new[]
+        {
+            (WorldEventKind.Assault, $"{other}|{me}|vinganca|30|ferido|0|-1"),
+            (WorldEventKind.DomesticViolence, $"{other}|{me}|conjuge|raiva|30|ferido|0|-1"),
+            (WorldEventKind.Kidnapped, $"{other}|{me}|resgate|1|50|0|-1"),
+            (WorldEventKind.KidnappingEnded, $"{me}|{other}|solto|3|0|-1"),
+            (WorldEventKind.Banished, $"{me}|1|furto|expulso"),
+        })
+        {
+            Ctx(world).LogEvent(kind, payload, "test");
+            Assert.True(before == Alterations.SignalOf(world), $"{kind}: a vítima não mexeu em nada");
+        }
+        Assert.Equal([GuardianStep.Warn], Until(world, GuardianStep.Follow, 10));
+        Ctx(world).LogEvent(WorldEventKind.Kidnapped, $"{me}|{other}|resgate|1|50|0|-1", "test");
+        Assert.Contains(GuardianStep.Follow, Until(world, GuardianStep.Follow, 5)); // quem faz, sim
     }
 
     [Fact]

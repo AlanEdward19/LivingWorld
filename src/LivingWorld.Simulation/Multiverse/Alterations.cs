@@ -63,7 +63,7 @@ public static class Alterations
     internal static void OnEvent(WorldState world, TickContext ctx, WorldEventKind kind, string payload, string source)
     {
         if (world.Multiverse is not { Travelers.Count: > 0, Rules.Alteration: { } rules } state || SignificanceCalculator.IsOfNature(source)) return;
-        if (Silent(kind) || state.Travelers.All(t => world.FindNpc(t.Body) is not { IsAway: false })) return;
+        if (Silent(kind) || Suffered(kind) || state.Travelers.All(t => world.FindNpc(t.Body) is not { IsAway: false })) return;
         string[] parts = payload.Split('|');
         if (kind == WorldEventKind.TravelerArrived)
         {
@@ -99,6 +99,12 @@ public static class Alterations
     private static bool Silent(WorldEventKind kind) => kind is WorldEventKind.TravelerDeparted or WorldEventKind.GuardianActed or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.PassageWitnessed
         or WorldEventKind.CrossingWentWrong or WorldEventKind.Death or WorldEventKind.Homicide or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion
         or WorldEventKind.Disease or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.MaternalDeath or WorldEventKind.Executed or WorldEventKind.PresumedDead or WorldEventKind.DeathNewsHeard;
+
+    /// <summary>O que acontece a alguém sem que ele faça nada: quem sofreu não mexeu na história. Agressão, furto e sequestro já citam só quem fez (<see cref="EventPeople"/>).</summary>
+    private static bool Suffered(WorldEventKind kind) => kind is WorldEventKind.KidnappingEnded or WorldEventKind.TheftDiscovered or WorldEventKind.Verdict or WorldEventKind.Arrested or WorldEventKind.Banished or WorldEventKind.Pardoned
+        or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.BuildingBurned or WorldEventKind.StillBirth or WorldEventKind.ChildStranded or WorldEventKind.EngagementStrained
+        or WorldEventKind.PlayerDisappeared or WorldEventKind.Returned or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived or WorldEventKind.GaleInjury
+        or WorldEventKind.OutbreakStarted or WorldEventKind.DiseaseIntroduced or WorldEventKind.PowerWeakened or WorldEventKind.PossessionExpelled or WorldEventKind.PossessionConcluded or WorldEventKind.AspirationEnded;
 
     /// <summary>Uma vida tirada (a agressão que matou) ou salva (a criança perdida que alguém achou, o órfão acolhido, o desaparecido encontrado): quem fez e com quem.</summary>
     private static (NpcId Doer, NpcId Touched)? LifeIn(WorldEventKind kind, string[] parts)

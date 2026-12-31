@@ -258,7 +258,7 @@ public static partial class Guardians
         if (step > GuardianStep.Warn && ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"guardian-talk-{open.Id}-{now}")).NextDouble() < Talk(rules, who, suspect))
         {
             Log(world, ctx, step, suspect, agent, "convinced");
-            return open with { StepMs = now, LastTrace = last, WaitMs = now + day };
+            return open with { StepMs = now, LastTrace = last, WaitMs = now + day, Defied = false };
         }
         if (step is GuardianStep.Intercept or GuardianStep.Capture && !Caught(world, ctx, rules, open, agent, suspect, now))
         {
@@ -270,12 +270,12 @@ public static partial class Guardians
         {
             bool silent = step == GuardianStep.Warn && who.Never.Contains(GuardianStep.Warn);
             open = open with { Met = true, Asks = !silent };
-            Log(world, ctx, step, suspect, agent, silent ? "omen" : "done");
+            Log(world, ctx, step, suspect, silent ? null : agent, silent ? "omen" : "done");
         }
         switch (step)
         {
             case GuardianStep.Warn when !open.Asks: // quem nunca fala dá um pressentimento, e não espera resposta
-                Remember(world, suspect, agent, string.IsNullOrWhiteSpace(who.Says) ? $"{suspect.Name} sentiu que alguém de fora vigiava o que muda aqui" : $"{suspect.Name} sentiu, sem que ninguém falasse: \"{who.Says}\"");
+                Remember(world, suspect, null, string.IsNullOrWhiteSpace(who.Says) ? $"{suspect.Name} sentiu que alguém de fora vigiava o que muda aqui" : $"{suspect.Name} sentiu, sem que ninguém falasse: \"{who.Says}\"");
                 break;
             case GuardianStep.Warn:
                 Remember(world, suspect, agent, $"{agent.Name} avisou {suspect.Name} em nome de {who.Name}: \"{who.Says}\"");
@@ -438,6 +438,6 @@ public static partial class Guardians
     private static void Log(WorldState world, TickContext ctx, GuardianStep step, Npc? suspect, Npc? agent, string result) =>
         ctx.LogEvent(WorldEventKind.GuardianActed, string.Create(CultureInfo.InvariantCulture, $"{suspect?.Id.Value ?? -1}|{agent?.Id.Value ?? -1}|{step}|{result}"), sourceSystem: Crossing.SourceSystem);
 
-    private static void Remember(WorldState world, Npc owner, Npc other, string what) =>
-        world.AddNpcMemory(owner.Id, MemoryCategory.Episodic, what, 80, world.CurrentDate.TotalHours, [other.Id], PlayerGround.PoseOf(world, owner), LlmRules.Default.CanonicalMemoryImportanceThreshold);
+    private static void Remember(WorldState world, Npc owner, Npc? other, string what) =>
+        world.AddNpcMemory(owner.Id, MemoryCategory.Episodic, what, 80, world.CurrentDate.TotalHours, other is null ? [] : [other.Id], PlayerGround.PoseOf(world, owner), LlmRules.Default.CanonicalMemoryImportanceThreshold);
 }

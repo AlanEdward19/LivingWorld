@@ -58,9 +58,10 @@ public sealed partial class MultiverseService
     private static GuardianView? GuardedBy(WorldState world, Npc npc)
     {
         if (world.Multiverse!.Guardian is not { Open: { Met: true } open } ledger || open.Suspect != npc.Id) return null;
-        var agent = open.Agents.Select(world.FindNpc).FirstOrDefault(a => a is not null && PowerWitness.Sees(world, npc, a));
+        bool felt = open.Step <= GuardianStep.Follow && ledger.Who.Never.Contains(GuardianStep.Warn); // só pressentiu: não sabe quem é
+        var agent = felt ? null : open.Agents.Select(world.FindNpc).FirstOrDefault(a => a is not null && PowerWitness.Sees(world, npc, a));
         return new GuardianView(Name(open.Step == GuardianStep.Follow ? GuardianStep.Warn : open.Step), // que o seguem, ele não sabe
-             ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
+             felt ? "" : ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
     }
 
     /// <summary>#1174: responde ao guardião. As respostas possíveis vêm em <see cref="GuardianView.Answers"/>.</summary>

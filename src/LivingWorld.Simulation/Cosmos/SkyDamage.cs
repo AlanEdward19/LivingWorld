@@ -196,11 +196,15 @@ internal static class SkyDamage
     public static void Irradiate(WorldState world, CosmosEvent e, double loss) =>
         (world.SkyBook().Ozone ??= []).Add(new OzoneLoss { Id = e.Id, StartMs = e.StartMs, Peak = (int)Math.Round(loss * 1e4) });
 
+    /// <summary>#739: a chance por ano de morrer do sol sem ozônio, agora; 0 com o céu inteiro.</summary>
+    public static double SunRisk(WorldState world, long ms) =>
+        world.Sky?.Ozone is null || world.CosmosRules is not { } rules ? 0 : (rules.Events.Supernovae.Radiation ?? NovaRadiation.Usual).DeathsPerYear * world.OzoneMissing(ms);
+
     /// <summary>#739: um dia de sol sem ozônio: gente e bicho morrem a mais, e o buraco vai fechando.</summary>
     public static void Sunburn(WorldState world, TickContext ctx)
     {
         var rules = world.CosmosRules!.Events.Supernovae.Radiation ?? NovaRadiation.Usual;
-        double chance = rules.DeathsPerYear * world.OzoneMissing(ctx.CurrentMs) * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
+        double chance = SunRisk(world, ctx.CurrentMs) * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
         if (chance > 0)
         {
             foreach (var npc in world.AliveNpcIndex.Alive.ToList())

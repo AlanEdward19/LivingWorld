@@ -35,8 +35,8 @@ public static class BodyPeril
                 (list ??= []).Add(new("fire", LivingWorld.Simulation.Fire.FireCrew.Locked(world, npc) ? "Perigo: há fogo onde você está e a porta está trancada. Só alguém de fora pode abrir."
                     : "Perigo: há fogo onde você está. Saia já."));
             else if (LivingWorld.Simulation.Fire.Fires.IsNear(world, npc)) (list ??= []).Add(new("fire", "Há fogo perto de você. Afaste-se ou ajude a apagar.", true));
-        if (world.OzoneMissing(world.CurrentDate.TotalMilliseconds) > 0) // #739: mata também dentro de casa
-            (list ??= []).Add(new("radiation", "Perigo: uma estrela que explodiu perto tirou a proteção do céu. O sol pode matar, até de quem fica em casa, enquanto o céu não se refizer."));
+        if (CareWatch.OfSun(world, world.CurrentDate.TotalMilliseconds) is > CareLevel.None and var sun) // #739: mata também dentro de casa
+            (list ??= []).Add(sun == CareLevel.Early ? new("radiation", "O céu ainda se refaz da estrela que explodiu perto. O sol faz mal, com um risco pequeno de vida.", true) : new("radiation", "Perigo: uma estrela que explodiu perto tirou a proteção do céu. O sol pode matar, até de quem fica em casa, enquanto o céu não se refizer."));
         foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
             if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
