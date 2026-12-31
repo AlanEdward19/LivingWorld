@@ -94,6 +94,13 @@ public sealed class SimulationHost(WorldHost host)
 
     private int _acceleratedRung = SkipRung;
 
+    /// <summary>#1466: o que os controles do tempo pedem agora, para devolver depois de um avanço.</summary>
+    public (bool Accelerated, int Rung, int? ObserverSpeed) Controls
+    {
+        get => (Accelerated, _acceleratedRung, ObserverSpeed);
+        set => (Accelerated, _acceleratedRung, ObserverSpeed) = value;
+    }
+
     /// <summary>Velocidades que o jogador escolhe (#260): 0 pausa, 1 normal, 2 e 3 vezes o ritmo do mundo. Os valores vêm de dado
     /// (<see cref="TimeRules.MaxPlayerSpeed"/>); aqui só se guarda a escolha.</summary>
     public int PlayerSpeed { get; private set; } = 1;

@@ -44,6 +44,7 @@ internal static class FireLosses
             return;
         }
 
+        HomeUndo.Forget(world, building);
         LoseStock(world, ctx, building, Share, FireSystem.SystemName, fire.EventId);
         FireBelongings.Burn(world, fire, building, FamiliesOf(world, building), part, of);
     }
@@ -114,6 +115,7 @@ internal static class FireLosses
     /// <summary>Ninguém fica no prédio: a família sai (e o que ela tinha a receber ou pagar ali espera), a casa aberta fecha, a cela muda de lugar, quem está dentro vai para a porta.</summary>
     internal static void Empty(WorldState world, TickContext ctx, Building building, List<Household> homes, string why)
     {
+        HomeUndo.Forget(world, building);
         OpenHouseSystem.Burned(world, ctx, building, why);
         foreach (var home in homes) FireHomes.Unhouse(world, ctx, home, building); // ninguém mora na ruína, seja casa, oficina ou hospedaria
         MoveCells(world, building);

@@ -66,9 +66,51 @@ public class FireBelongingsTests
         Assert.Equal(fire.GoodsValue, house.Edit.Burnt.Sum(b => b.Value));
         Assert.All(house.Edit.Burnt, b => Assert.True(b.Value > 0 && shop.Item(b.Id) is not null));
 
+        Assert.Equal(house.Edit.Burnt, house.Edit.Copy().Burnt); // a obra do morador (#1365) trabalha numa cópia: o que falta repor segue nela
+
         var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(again));
         Assert.Equal(house.Edit.Burnt, again.FindBuilding(house.Id)!.Edit!.Burnt);
+    }
+
+    /// <summary>#1365 com #745 e #754: numa casa em chamas ou interditada não se constrói nem se desfaz, e a obra de antes do fogo não devolve o dinheiro depois dele.</summary>
+    [Theory]
+    [InlineData("fogo")]
+    [InlineData("interdição")]
+    public void No_work_is_done_or_refunded_in_a_burning_or_closed_house(string what)
+    {
+        var (world, clock, home, house) = Scene();
+        var body = world.FindNpc(home.Members[0])!;
+        world.UsePlayers(null);
+        world.ClearOpeningPass();
+        var service = new LivingWorld.Simulation.Players.PlayerService(new FireWorlds.Sink());
+        Assert.True(service.Incarnate(world, body.Id, "alan", LivingWorld.Domain.Population.PossessionMode.Full).IsSuccess);
+        body.CreditWallet(new LivingWorld.Domain.Shared.Money(5000));
+        string? Try(string verb) => HomeCommands.Check(world, body, house.Id.Value, verb).Error;
+        Assert.True(HomeCommands.Apply(world, Ctx(world), body, house.Id.Value, "roof:hipped").IsSuccess);
+        Assert.Null(Try("undo"));
+        string[] works = ["undo", "roof:slate", "storey:add", "room:bedroom:0:1:1:3:3", "wall:0:1:1:2:1", "window:0:0:0:0:1", "sell:0"];
+
+        if (what == "fogo")
+        {
+            var fire = Fires.IgniteBuilding(world, Ctx(world), "cozinha", house, 500)!;
+            Assert.All(works, w => Assert.Equal("a casa está pegando fogo", Try(w)));
+            for (int i = 0; i < 200 && fire.BurntPm < 300; i++) clock.Tick(world, Step);
+            fire.HeatPm = 0;
+            clock.Tick(world, Step);
+            Assert.False(Fires.Uninhabitable(world, house.Id.Value));
+            Assert.Equal(house.Id, home.Dwelling); // a casa estragada segue de pé e de quem mora nela
+        }
+        else
+        {
+            (world.Ground!.Closed ??= []).Add(house.Id.Value);
+            Assert.All(works, w => Assert.Equal("a casa está interditada até o conserto acabar", Try(w)));
+            world.Ground.Closed = null;
+            FireLosses.Empty(world, Ctx(world), house, [], "dano");
+        }
+
+        Assert.Equal("não há o que desfazer", Try("undo"));
+        Assert.Equal("hipped", house.Edit!.Roof); // a obra fica; só o dinheiro não volta
     }
 
     [Fact]
