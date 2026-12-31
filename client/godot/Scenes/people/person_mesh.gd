@@ -99,7 +99,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("top_"):
 			cloth = {"p": a, "ix": ix[0] + ix[1] + ix[2]}
-			cloth["over"] = a if level < 2 else _filled(a, ix[0])
+			cloth["over"] = a if a.size() > FEW else _filled(a, ix[0])
 		elif not cloth.is_empty() and String(name).begins_with("belt"):
 			_snug(a, cloth.p, cloth.ix)
 		elif not cloth.is_empty() and (String(name).begins_with("beard_") or String(name).begins_with("hair_")):
@@ -138,6 +138,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris}
 
 
+const FEW := 330 ## pontos: roupa com menos que isto tem faces largas (de longe, ou de um estilo de poucas faces, #1420)
 const TURNS := 32
 
 ## O cinto encosta no pano: em cada direção ele entra ou sai até ficar logo por fora do ponto mais saliente da roupa naquela altura.

@@ -1,0 +1,23 @@
+{
+	"label": "Talhado",
+	"mold": "res://people/people_cut.mold",
+	"shader": "res://shaders/people/person_cut.gdshader",
+	"paint": {
+		"facet": 1.0,
+		"wash": 0.55,
+		"edge": 0.25,
+		"strokes": 0.0
+	},
+	"size": {
+		"head": 1.07,
+		"hand": 1.22,
+		"foot": 1.08,
+		"limb": 1.08,
+		"fore": 1.1,
+		"wide": 1.02
+	},
+	"traits": {
+		"jaw": 0.15,
+		"brow": 0.1
+	}
+}

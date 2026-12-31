@@ -49,19 +49,24 @@ func _init() -> void:
 				levels.append(bytes.slice(at, at + int(piece.lods[k - 1]) * 12).to_int32_array()); at += int(piece.lods[k - 1]) * 12
 			else:
 				levels.append(_less(p, normals, levels[0], goal[k]) if goal[k] > 0 else PackedInt32Array())
+		var ready: bool = piece.get("lods", []).size() >= LEVELS - 1 # #1420: a peça de poucas faces traz todos os níveis dela
+		if ready:
+			levels.append(bytes.slice(at, at + int(piece.lods[2]) * 12).to_int32_array()); at += int(piece.lods[2]) * 12
 		var points: Array = [0, 0, 0]
 		for key in POINTS:
 			if String(piece.name).begins_with(key):
 				points = POINTS[key]
 				break
 		levels.resize(LEVELS)
+		if ready:
+			points = [0, 0, 0]
 		var pairs := ["pants", "boots", "shoes", "hands", "ears", "arms"].any(func(w): return String(piece.name).begins_with(w)) # um lado não se junta ao outro
 		for k in range(1, LEVELS):
 			if points[k - 1] > 0:
 				var from: PackedInt32Array = levels[k - 1] if k == LEVELS - 1 or String(piece.name) in ["ears", "hands"] else levels[k]
 				levels[k] = _fewer(p, from, points[k - 1], pairs)
 		for key in BENDS:
-			if String(piece.name).begins_with(key) and String(piece.name) != "boot_top":
+			if not ready and String(piece.name).begins_with(key) and String(piece.name) != "boot_top":
 				var rest := PackedVector3Array()
 				for at_bone in info.rest:
 					rest.append(Vector3(at_bone[0], at_bone[1], at_bone[2]))

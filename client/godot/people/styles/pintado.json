@@ -1,0 +1,25 @@
+{
+	"label": "Pintado",
+	"mold": "res://people/people_cut.mold",
+	"shader": "res://shaders/people/person_cut.gdshader",
+	"paint": {
+		"facet": 0.22,
+		"wash": 1.0,
+		"edge": 0.9,
+		"strokes": 1.0
+	},
+	"size": {
+		"head": 1.17,
+		"hand": 1.36,
+		"foot": 1.16,
+		"limb": 1.13,
+		"fore": 1.2,
+		"wide": 1.06
+	},
+	"traits": {
+		"jaw": 0.2,
+		"brow": 0.15,
+		"eye_big": 0.5,
+		"frame": 0.35
+	}
+}

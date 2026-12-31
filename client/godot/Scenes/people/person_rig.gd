@@ -52,8 +52,9 @@ func setup(size: Dictionary, joints: PackedVector3Array) -> void:
 		var rest := Basis.IDENTITY
 		match i:
 			NECK: s = Vector3(lerpf(w, hs, 0.45), size.torso, lerpf(w, hs, 0.45))
-			ARM_L, FORE_L: s = Vector3(limb, size.arm, limb); rest = Basis(Vector3.BACK, -ARM)
-			ARM_R, FORE_R: s = Vector3(limb, size.arm, limb); rest = Basis(Vector3.BACK, ARM)
+			ARM_L, FORE_L, ARM_R, FORE_R:
+				var thick := limb * (float(size.get("fore", 1.0)) if i in [FORE_L, FORE_R] else 1.0) # #1420: o antebraço marcado de um estilo
+				s = Vector3(thick, size.arm, thick); rest = Basis(Vector3.BACK, -ARM if i in [ARM_L, FORE_L] else ARM)
 			HAND_L, FING_L, TIP_L, THUMB_L: s = Vector3.ONE * float(size.hand); rest = Basis(Vector3.BACK, -ARM)
 			HAND_R, FING_R, TIP_R, THUMB_R: s = Vector3.ONE * float(size.hand); rest = Basis(Vector3.BACK, ARM)
 			THIGH_L, THIGH_R, SHIN_L, SHIN_R: s = Vector3(limb, leg_s, limb)

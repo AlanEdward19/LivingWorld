@@ -91,6 +91,9 @@ func _sheet(s: Dictionary, out: String, we: WorldEnvironment, sun: DirectionalLi
 	Figure.body_material(bool(s.get("glow", false))) # a luz por dentro da pele, para quando a #1320 a ligar
 	for i in cells.size():
 		var cell: Dictionary = cells[i]
+		if cell.has("style"): # #1420: "" = o de sempre; vale desta célula em diante
+			Figure.Style.use(String(cell.style))
+			Figure.body_material(bool(s.get("glow", false)))
 		var people: Array = cell.get("people", [cell])
 		var x := 0.0
 		var tall := 0.0

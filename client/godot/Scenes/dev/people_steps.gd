@@ -15,6 +15,12 @@ static func run(app: Node, arg: String) -> void:
 		await app.api.transport.request("POST", "/simulation/pause", {})
 		await app.clock_panel.refresh()
 		return
+	if a[0] == "ate":
+		await load("res://Scenes/dev/style_steps.gd").until(app, float(a[1]))
+		return
+	if a[0] == "estilos": # #1420: a mesma cena em cada estilo de corpo
+		await load("res://Scenes/dev/style_steps.gd").run(app, a.slice(1))
+		return
 	if a[0] == "boneco": # antes de abrir a cidade: só o boneco, para comparar a memória
 		PersonSkin.on = false
 		return

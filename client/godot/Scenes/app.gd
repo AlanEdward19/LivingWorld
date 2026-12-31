@@ -178,6 +178,7 @@ var _starts := 0
 
 func _ready() -> void:
 	entry_t0 = Time.get_ticks_msec()
+	PersonFigure.Style.start() # #1420: antes do material e do molde
 	PersonFigure.body_material() # #1188: as pinturas das pessoas sobem com as do mundo
 	add_child(looks)
 	var real := HttpTransport.new()
