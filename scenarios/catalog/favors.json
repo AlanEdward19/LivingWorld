@@ -28,7 +28,7 @@
       { "Id": "debt", "Name": "Dívida vencida", "Text": "A parcela de {amount} moedas venceu e não há como pagar.", "Act": "Pagar a parcela", "Days": 15, "Line": 1, "CanClaim": true },
       { "Id": "company", "Name": "Companhia", "Text": "Faz dias sem uma boa conversa. Uma visita já ajudaria.", "Act": "Fazer uma visita", "Days": 5, "Line": 0.2, "Low": 25, "Relief": 0.6, "MinCare": 5 },
       { "Id": "sick", "Name": "Doença", "Text": "Está de cama, sem ninguém em casa que cuide.", "Act": "Cuidar da pessoa doente", "Days": 4, "MinCare": 0, "Pays": true },
-      { "Id": "loss", "Name": "Luto", "Text": "Perdeu {whom} e não quer passar por isso sem companhia.", "Act": "Fazer companhia no luto", "Days": 7, "Line": 0.35, "Relief": 0.35 },
+      { "Id": "loss", "Name": "Luto", "Text": "Perdeu {whom} e não quer passar por isso sem companhia.", "Act": "Fazer companhia no luto", "Days": 7, "Line": 0.35, "Relief": 0.05 },
       { "Id": "fear", "Name": "Medo", "Text": "Tem medo de {whom} e quer alguém por perto.", "Act": "Ficar ao lado e acalmar", "Days": 5, "Line": 0.25, "Relief": 0.35, "MinCare": 10 },
       { "Id": "news", "Name": "Recado", "Text": "{whom} ainda não sabe que {dead} morreu, e alguém precisa contar.", "Act": "Dar a notícia", "Days": 2, "MinCare": 0, "CanClaim": true, "Pays": true },
       { "Id": "repair", "Name": "Conserto", "Text": "A casa está quebrada e faltam {amount} moedas para a obra.", "Act": "Ajudar a pagar a obra", "Days": 20, "Line": 100, "CanClaim": true },

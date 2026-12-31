@@ -18,6 +18,8 @@ responde por si, e só pede se o jogador mandar. Sem LLM, sem sorteio fora do RN
 
 `Days` é o prazo, `Line` o limiar na medida da necessidade, `Relief` quanto a ajuda repõe, `MinCare` o afeto mínimo para pedir (0: na
 falta de alguém querido, pede ao vizinho mais perto), `CanClaim` se dá para mentir que fez, `Pays` se há moedas em troca, `Low` o convívio baixo que já conta como solidão. O carregador (`FavorLoader`) é estrito: tipo desconhecido ou campo a mais reprova.
+No luto a visita alivia só 5% da tristeza: a companhia ajuda, mas não encurta a perda. Com 35%, repetida a cada poucos dias, ela apagava em meses a diferença entre quem
+se recupera cedo e quem demora (`WidowhoodTests`).
 
 ## O dia (`FavorSystem`, uma vez por dia na hora `AskHour`)
 1. **Confere** os pedidos de pé: a necessidade acabou → fim, promessas liberadas; prazo da promessa vencido → quebrada.
