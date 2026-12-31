@@ -44,7 +44,7 @@ public static partial class PlayerWalk
         if (!running) return walk;
         double run = Math.Max(walk, Math.Min(walk * world.Players.RunFactor, world.Players.RunMaxMps));
         if (pace == 0 || PowerMobility.SprintOf(world, npc, pushes: HighSpeed.Beyond(world, pace)) is not { } sprint) return run;
-        double wanted = PowerMobility.Wanted(world, sprint.Mps, pace);
+        double wanted = Math.Min(PowerMobility.Wanted(world, sprint.Mps, pace), HighSpeed.Nearing(world, npc) ?? double.MaxValue); // #1441
         if (world.Players.Fast is { RampS: > 0 } && (PowerMobility.Wet(world, ahead) || PowerMobility.Wet(world, from))) // #1361: por cima da água, só quem já vem depressa o bastante e aguenta manter
             return PowerMobility.Sinks(world, npc, from, ahead, Math.Min(wanted, (npc.Fine?.Cmps ?? 0) / 100.0)) ? run : Math.Max(run, wanted);
         return Math.Max(run, wanted / (world.Players.Fast is null ? factor : Math.Max(1, factor))); // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
@@ -225,6 +225,7 @@ public static partial class PlayerWalk
         {
             long chunk = Math.Min(250, distance - walked);
             long nx = x + chunk * pose.HeadingX / 1000, ny = y + chunk * pose.HeadingY / 1000;
+            if (nx == x && ny == y) { moved += chunk; walked += chunk; continue; } // #1441: a sobra do trecho é menor que um milésimo de célula: não andou, e não bateu em nada
             if (!TryEnter(world, ctx, npc, ref x, ref y, nx, ny))
             {
                 bool alongX = TryEnter(world, ctx, npc, ref x, ref y, nx, y), alongY = !alongX && TryEnter(world, ctx, npc, ref x, ref y, x, ny);
@@ -236,7 +237,11 @@ public static partial class PlayerWalk
             else moved += chunk;
             walked += chunk;
             for (int i = 0; others is not null && i < others.Count && struck is null; i++)
-                if (HighSpeed.Touches(world, x / (double)FinePose.PerCell, y / (double)FinePose.PerCell, others[i].X, others[i].Y)) struck = others[i].Npc;
+                if (HighSpeed.Touches(world, x / (double)FinePose.PerCell, y / (double)FinePose.PerCell, others[i].X, others[i].Y))
+                {
+                    if (HighSpeed.SeesInTime(world, npc, (x, y), pose.HeadingX, pose.HeadingY, mps) && Sidesteps(world, ctx, npc, pose, ref x, ref y, others[i].X, others[i].Y)) others.RemoveAt(i--); // #1441
+                    else struck = others[i].Npc;
+                }
             if (struck is not null) break;
         }
         if (fast && world.Snares is not null) // #1361: uma corda no caminho
@@ -272,10 +277,26 @@ public static partial class PlayerWalk
         {
             npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
             if (crashed && PowerMobility.RunUp(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
-            if (struck is not null) HighSpeed.Ram(world, ctx, npc, struck, pose.HeadingX, pose.HeadingY, mps);
-            else HighSpeed.Hit(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps);
+            if (struck is not null) HighSpeed.Ram(world, ctx, npc, struck, pose.HeadingX, pose.HeadingY, mps, pose.Pace);
+            else HighSpeed.Hit(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps, pose.Pace);
         }
         return pose with { X = x, Y = y };
+    }
+
+    /// <summary>#1441: passa ao lado de quem está no caminho: o corpo sai do rumo só o bastante, para o lado em que já vinha mais livre ou, sem chão ali, para o outro.</summary>
+    /// <returns>Falso se não há chão de nenhum lado.</returns>
+    private static bool Sidesteps(WorldState world, TickContext ctx, Npc npc, FinePose pose, ref long x, ref long y, double otherX, double otherY)
+    {
+        double ux = pose.HeadingX / 1000.0, uy = pose.HeadingY / 1000.0, clear = HighSpeed.ClearCells(world);
+        var from = (X: x, Y: y);
+        double off = (otherX - x / (double)FinePose.PerCell) * -uy + (otherY - y / (double)FinePose.PerCell) * ux; // de que lado do rumo a pessoa está, em células
+        double near = off > 0 ? off - clear : off + clear, far = off > 0 ? off + clear : off - clear, sight = 6; // m: não troca a pessoa por uma parede logo adiante
+        if (Ahead(near) < sight && Ahead(far) > Ahead(near)) (near, far) = (far, near);
+        foreach (double shift in (ReadOnlySpan<double>)[near, far])
+            if (TryEnter(world, ctx, npc, ref x, ref y, x + (long)Math.Round(-uy * shift * FinePose.PerCell), y + (long)Math.Round(ux * shift * FinePose.PerCell))) return true;
+        return false;
+
+        double Ahead(double shift) => HighSpeed.OpenM(world, npc, from.X / (double)FinePose.PerCell - uy * shift, from.Y / (double)FinePose.PerCell + ux * shift, ux, uy, sight);
     }
 
     /// <summary>#237: onde o corpo está AGORA, sem mudar nada: a pose gravada avançada pelo rumo desde o último comando (no máximo

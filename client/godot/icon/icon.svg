@@ -1,39 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- #510: ícone do Living World, desenhado à mão aqui (sem pacote de arte, #228). Um planeta vivo: oceano e
-       continentes, e no alto do morro uma casa com a janela acesa, uma árvore e uma pessoa. Formas grossas e contorno
-       escuro para ler de 1024 px a 48 px; de 32 px para baixo vale icon_small.svg. Tamanhos: bash scripts/make-icon.sh. -->
-  <defs>
-    <radialGradient id="ocean" cx="0.38" cy="0.32" r="0.75">
-      <stop offset="0" stop-color="#7fd3f5"/>
-      <stop offset="0.55" stop-color="#2f8fd0"/>
-      <stop offset="1" stop-color="#174c8c"/>
-    </radialGradient>
-    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#7cc95a"/>
-      <stop offset="1" stop-color="#3d8a3a"/>
-    </linearGradient>
-    <clipPath id="globe">
-      <circle cx="512" cy="512" r="466"/>
-    </clipPath>
-  </defs>
-  <circle cx="512" cy="512" r="466" fill="url(#ocean)"/>
-  <g clip-path="url(#globe)">
-    <path d="M150 300 C190 210 300 170 380 215 C430 245 400 300 330 320 C280 335 270 390 210 395 C160 398 125 350 150 300 Z" fill="#6cbf5e"/>
-    <path d="M640 150 C700 120 800 150 850 220 C880 265 830 290 790 270 C750 250 720 285 680 270 C630 250 600 180 640 150 Z" fill="#6cbf5e"/>
-    <path d="M0 690 C200 560 380 540 512 545 C650 550 830 580 1024 700 L1024 1024 L0 1024 Z" fill="url(#hill)"/>
-    <path d="M0 860 C260 780 760 780 1024 870 L1024 1024 L0 1024 Z" fill="#2f7436"/>
-  </g>
-  <circle cx="790" cy="300" r="62" fill="#ffd65a" stroke="#c98a1a" stroke-width="12"/>
-  <g stroke="#3a2416" stroke-width="16" stroke-linejoin="round">
-    <rect x="578" y="410" width="48" height="110" fill="#8a4b32"/>
-    <rect x="318" y="560" width="300" height="230" fill="#f6e6c4"/>
-    <path d="M280 584 L468 400 L656 584 Z" fill="#d6492f"/>
-    <rect x="432" y="664" width="76" height="126" rx="10" fill="#7a4a2a"/>
-    <rect x="348" y="618" width="66" height="66" fill="#ffd65a"/>
-    <rect x="726" y="600" width="44" height="190" fill="#6b4428"/>
-    <circle cx="748" cy="520" r="112" fill="#2e8a3e"/>
-    <circle cx="214" cy="616" r="38" fill="#f1c59a"/>
-    <rect x="176" y="662" width="76" height="128" rx="34" fill="#3b6fd1"/>
-  </g>
-  <circle cx="512" cy="512" r="466" fill="none" stroke="#12304f" stroke-width="36"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Living World"><!-- #1374: a marca do Living World, desenhada para o projeto. Porta dentro de porta: o universo, a cidade, a casa e a pessoa. De 32 px para baixo vale icon_small.svg. Tamanhos: bash scripts/make-icon.sh. --><defs><linearGradient id="i1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3fb5"/><stop offset="1" stop-color="#7d5be0"/></linearGradient>
+<linearGradient id="i2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f8fb3"/><stop offset="1" stop-color="#7fe0d4"/></linearGradient>
+<linearGradient id="i3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8506b"/><stop offset="1" stop-color="#ffb35c"/></linearGradient>
+<linearGradient id="i4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffbe9"/><stop offset="1" stop-color="#ffe08a"/></linearGradient>
+<clipPath id="ik"><path d="M76 964V496a436 436 0 0 1 872 0V964Z"/></clipPath><clipPath id="il"><path d="M194 900V518a318 318 0 0 1 636 0V900Z"/></clipPath><clipPath id="im"><path d="M300 848V560a212 212 0 0 1 424 0V848Z"/></clipPath></defs><g clip-path="url(#ik)"><path fill="url(#i1)" d="M0 0H1024V1024H0Z"/>
+<g fill="#fff"><circle cx="196" cy="330" r="11"/><circle cx="330" cy="152" r="9"/><circle cx="148" cy="520" r="8"/><circle cx="560" cy="104" r="8"/><circle cx="872" cy="520" r="10"/><circle cx="668" cy="150" r="7"/></g>
+<g transform="translate(812 292) rotate(-24)"><path d="M-62 0A62 15 0 0 1 62 0" fill="none" stroke="#fff4d6" stroke-width="11"/><circle r="36" fill="#ffc861"/><path d="M-62 0A62 15 0 0 0 62 0" fill="none" stroke="#fff4d6" stroke-width="11"/></g>
+<path fill="#2c2478" d="M0 900H1024V1024H0Z"/></g>
+<g clip-path="url(#il)"><path fill="url(#i2)" d="M0 0H1024V1024H0Z"/><path fill="#14708f" d="M190 640l46-70 46 70v-50h40V900H190ZM700 600h50v-66l36-40 36 40V900H700Z"/><path fill="#0f4f6e" d="M0 848H1024V1024H0Z"/></g>
+<g clip-path="url(#im)"><path fill="url(#i3)" d="M0 0H1024V1024H0Z"/><path fill="#a5305c" d="M0 806H1024V1024H0Z"/></g>
+<path fill="url(#i4)" d="M404 806H620L760 964H264Z"/>
+<path fill="url(#i4)" d="M404 808V600a108 108 0 0 1 216 0V808Z"/>
+<g fill="#2c2478"><circle cx="512" cy="640" r="37"/><path d="M455 808V742a57 57 0 0 1 114 0V808Z"/></g></svg>
