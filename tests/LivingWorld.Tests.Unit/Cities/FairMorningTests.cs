@@ -57,6 +57,11 @@ public class FairMorningTests
         if (run.Marina.Interior is not null) run.Marina.ExitBuilding();
         run.Marina.MoveTo(FairGround.StallOf(world, other)!.Value.Cell, world.CurrentDate.TotalHours);
         Assert.Equal(["talk"], PlayerInteractions.Offers(world, run.Marina).Single(o => o.Kind == "person" && o.Id == other.Id.Value).Verbs);
+        var fair = world.Workplaces.Single(w => w.LocationType.Id == 7);
+        var tie = new RelationshipKey(run.Marina.Id, other.Id);
+        var before = world.Relationships.GetValueOrDefault(tie)?.LastContactTick;
+        FairSellers.Greet(world, run.Marina, fair.Id.Value, FairGround.RuleOf(world, fair)!.Sellers!, world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(before, world.Relationships.GetValueOrDefault(tie)?.LastContactTick); // chegar não faz o corpo do jogador cumprimentar sem ordem
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
         var talk = PlayerInteractions.Interact(world, ctx, run.Marina, "person", other.Id.Value, "talk");
         Assert.True(talk.IsSuccess, talk.Error);

@@ -53,7 +53,7 @@ public class FoodPresentationTests
     {
         var world = new WorldState(
             Calendar, 16, ScenarioRunner.DefaultMap(16), ScenarioRunner.DefaultPopulationCatalog,
-            ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules with { SelfCare = null }, EatCatalog(),
+            ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, EatCatalog(),
             ScenarioRunner.DefaultLifeStageRules, economyRules: Economy, resourceCatalog: Catalog);
         var here = ScenarioRunner.DefaultVillageLocation;
         var npc = new Npc(

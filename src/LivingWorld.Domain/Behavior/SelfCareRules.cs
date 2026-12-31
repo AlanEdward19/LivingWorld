@@ -6,14 +6,15 @@ namespace LivingWorld.Domain.Behavior;
 /// <c>SelfCare</c> do cenário; ausente = <see cref="Default"/>. Nulo no mundo (o salvo de antes) = nada disto, byte a byte.</summary>
 public sealed record SelfCareRules
 {
-    /// <summary>Quanto dura comer, em minutos. No passo de hora, a hora cheia.</summary>
-    public int MealMinutes { get; init; } = 30;
+    /// <summary>Quanto dura comer, em minutos (no passo de hora, a hora cheia). 0 = as horas do catálogo de ações. Desligada por padrão: a refeição curta
+    /// deixa os dias de cada um parecidos demais (<c>docs/domain/self-care.md</c>).</summary>
+    public int MealMinutes { get; init; }
 
-    /// <summary>Quanto dura beber sem comer, em minutos: quem se senta sem apetite só bebe.</summary>
-    public int DrinkMinutes { get; init; } = 10;
+    /// <summary>Quanto dura beber sem comer, em minutos: quem se senta sem apetite só bebe. 0 = o mesmo que comer.</summary>
+    public int DrinkMinutes { get; init; }
 
-    /// <summary>Quem está à toa em casa e deitaria com fome ou sede ceia até tantas horas antes da cama. 0 = só na hora de deitar.</summary>
-    public int SupperLeadHours { get; init; } = 3;
+    /// <summary>Quem está à toa em casa e deitaria com fome ou sede ceia até tantas horas antes da cama. 0 = só na hora de deitar (o padrão, pelo mesmo motivo da refeição curta).</summary>
+    public int SupperLeadHours { get; init; }
 
     /// <summary>A falta (100 − nível) de comida ou de água da criança ou do doente de cama que acorda um adulto da casa. 0 = ninguém acorda.</summary>
     public int WakesForDependentDeficit { get; init; } = 90;
@@ -22,7 +23,7 @@ public sealed record SelfCareRules
     /// 0 = todos deixam; acima de 100 = ninguém.</summary>
     public int LeavesFoodForChildFrom { get; init; } = 30;
 
-    /// <summary>Quem está de barriga vazia (fome em zero) há tantas horas a mais que a criança come mesmo assim: não morre para dar de comer.</summary>
+    /// <summary>Quem está de barriga vazia (fome em zero) há mais que tantas horas come mesmo assim: não morre para dar de comer.</summary>
     public int OwnHungerFirstHours { get; init; } = 72;
 
     /// <summary>A partir desta idade quem mora sem ninguém que saiba comprar compra para si. 0 = só quem o desenvolvimento libera.</summary>
@@ -47,7 +48,7 @@ public sealed record SelfCareRules
         ["meal"] = "Está comendo: a fome passa ao terminar",
         ["rest"] = "Está descansando",
         ["sick"] = "Está doente e ficou de cama",
-        ["sleep"] = "É a hora de dormir",
+        ["sleep"] = "Dorme para recuperar o sono",
         ["work"] = "É a hora do trabalho",
     };
 
@@ -75,8 +76,8 @@ public sealed record SelfCareRules
 
     /// <summary>O campo fora da faixa, ou nulo.</summary>
     public string? Problem() =>
-        MealMinutes is < 1 or > 240 ? "SelfCare.MealMinutes: de 1 a 240"
-        : DrinkMinutes < 1 || DrinkMinutes > MealMinutes ? "SelfCare.DrinkMinutes: de 1 aos minutos da refeição"
+        MealMinutes is < 0 or > 240 ? "SelfCare.MealMinutes: de 0 a 240"
+        : DrinkMinutes < 0 || DrinkMinutes > MealMinutes ? "SelfCare.DrinkMinutes: de 0 aos minutos da refeição"
         : SupperLeadHours is < 0 or > 6 ? "SelfCare.SupperLeadHours: de 0 a 6"
         : WakesForDependentDeficit is < 0 or > 100 ? "SelfCare.WakesForDependentDeficit: de 0 a 100"
         : LeavesFoodForChildFrom is < 0 or > 101 ? "SelfCare.LeavesFoodForChildFrom: de 0 a 101"

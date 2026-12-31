@@ -24,6 +24,9 @@ public sealed class SelfCareTests
     private static readonly Personality Mid = Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!;
     private static readonly Personality Careless = Personality.Create(0, 0, 0, 0, 0, 0, 0, 0, 0, 0).Value!;
 
+    /// <summary>Com as duas regras que o padrão deixa desligadas: a refeição curta e a ceia antecipada.</summary>
+    private static readonly SelfCareRules Meals = SelfCareRules.Default with { MealMinutes = 30, DrinkMinutes = 10, SupperLeadHours = 3 };
+
     private static (WorldState World, WorldClock Clock) Village(SelfCareRules? care, ulong seed = 7) =>
         ScenarioRunner.Create(seed, needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = care });
 
@@ -57,7 +60,7 @@ public sealed class SelfCareTests
     [Fact]
     public void A_meal_takes_half_an_hour_and_a_drink_ten_minutes()
     {
-        foreach (var care in new[] { SelfCareRules.Default, null })
+        foreach (var care in new[] { Meals, null })
         {
             var (world, _) = Village(care);
             var (_, people) = House(world, 50, 50, Mid, 30);
@@ -137,6 +140,52 @@ public sealed class SelfCareTests
         Assert.False(SelfCare.LeavesForChild(world, home, people[0], now)); // sem fome, não espera por ela
     }
 
+    // #1358
+    [Fact]
+    public void The_portion_is_only_left_for_a_child_who_is_at_home()
+    {
+        var (world, _) = Village(SelfCareRules.Default);
+        long now = world.CurrentDate.TotalHours;
+        var (home, people) = House(world, 1, 5, Mid, 40, 3);
+        Fond(world, people[0], people[1]);
+        foreach (var p in people) p.SetHunger(5, now);
+        Assert.True(SelfCare.LeavesForChild(world, home, people[0], now));
+        people[1].MoveTo(new CellCoord(home.Location.X + 5, home.Location.Y), now);
+        Assert.False(SelfCare.LeavesForChild(world, home, people[0], now));
+    }
+
+    // #1358: quem deixa a porção não fica sentado à mesa
+    [Fact]
+    public void Who_leaves_the_portion_does_not_pick_eating_hour_after_hour()
+    {
+        int HoursAtTable(SelfCareRules? care)
+        {
+            var (world, clock) = ScenarioRunner.Create(7, inventionRules: ScenarioRunner.DefaultInventionRules, needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = care });
+            var (home, people) = House(world, 1, 50, Mid, 40, 3);
+            var food = new ResourceType(world.EconomyRules.FoodResourceId);
+            Fond(world, people[0], people[1]);
+            foreach (var p in people) world.ReplaceNpcWake(p.Id.Value, world.CurrentDate.TotalHours + 1);
+            int eating = 0;
+            for (int h = 0; h < 10; h++)
+            {
+                long now = world.CurrentDate.TotalHours;
+                people[0].SetHunger(12, now);
+                people[1].SetHunger(5, now); // segue com fome, e a última porção segue lá
+                foreach (var p in people) { p.SetThirst(100, now); p.SetSleep(100, now); p.SetSocial(100, now); }
+                if (home.Stock.GetValueOrDefault(food) is var left && left < 1) home.Deposit(food, 1); else if (left > 1) home.Withdraw(food, left - 1);
+                foreach (var p in people) p.MoveTo(home.Location, now);
+                Assert.Equal(care is null, BehaviorDecisionSystem.MealTimeAtHome(world, people[0], ActionType.Idle, now));
+                clock.Run(world, 1);
+                if (people[0].CurrentAction == ActionType.Eat && home.Stock.GetValueOrDefault(food) <= 1) eating++; // com a compra em casa há para os dois
+            }
+
+            return eating;
+        }
+
+        Assert.True(HoursAtTable(null) > 2);
+        Assert.Equal(0, HoursAtTable(SelfCareRules.Default));
+    }
+
     [Fact]
     public void Who_does_not_care_or_is_starving_much_longer_eats_anyway()
     {
@@ -153,6 +202,10 @@ public sealed class SelfCareTests
         people[0].SetHunger(0, now);
         people[1].SetHunger(0, later);
         Assert.False(SelfCare.LeavesForChild(world, home, people[0], later), $"{people[0].HungerNeed.TicksAtZero(later)} e {people[1].HungerNeed.TicksAtZero(later)}; {later}"); // não morre para dar de comer
+
+        people[0].SetHunger(0, now);
+        people[1].SetHunger(0, now);
+        Assert.False(SelfCare.LeavesForChild(world, home, people[0], later)); // os dois em zero desde a mesma hora: o limite é dele, e chega
 
         var (before, _) = Village(null);
         var (oldHome, old) = House(before, 1, 5, Mid, 40, 1);
@@ -227,6 +280,12 @@ public sealed class SelfCareTests
             Assert.Null(SelfCare.AnswersCall(world, second, now)); // um só levanta
             second.SetCurrentAction(ActionType.Idle, now);
             Assert.Null(SelfCare.AnswersCall(world, first, now)); // há um adulto acordado em casa
+            if (!thirst)
+            {
+                Assert.True(second.TryDebitWallet(second.Wallet).IsSuccess);
+                Assert.NotNull(SelfCare.AnswersCall(world, first, now)); // acordado, mas sem moeda: não pode buscar, e não impede quem pode
+            }
+
             second.SetCurrentAction(ActionType.Sleep, now);
             home.Deposit(new ResourceType(thirst ? world.EconomyRules.WaterResourceId : world.EconomyRules.FoodResourceId), 3);
             Assert.Null(SelfCare.AnswersCall(world, first, now)); // há na despensa
@@ -300,8 +359,9 @@ public sealed class SelfCareTests
             return n;
         }
 
-        Assert.InRange(Suppers(SelfCareRules.Default, 45), 1, SelfCareRules.Default.SupperLeadHours);
-        Assert.Equal(0, Suppers(SelfCareRules.Default, 100)); // sem fome não se janta de novo
+        Assert.InRange(Suppers(Meals, 45), 1, Meals.SupperLeadHours);
+        Assert.Equal(0, Suppers(Meals, 100)); // sem fome não se janta de novo
+        Assert.Equal(0, Suppers(SelfCareRules.Default, 45)); // desligada por padrão
         Assert.Equal(0, Suppers(null, 45));
     }
 
@@ -412,16 +472,17 @@ public sealed class SelfCareTests
         }
 
         var (with, without) = (Hours(SelfCareRules.Default), Hours(null));
-        string told = $"com: {string.Join(' ', with.Select(h => h.ToString("F1")))}; sem: {string.Join(' ', without.Select(h => h.ToString("F1")))}";
+        var fed = Hours(Meals); // com a ceia antecipada a fome não corta a noite do adolescente
+        string told = $"com: {string.Join(' ', with.Select(h => h.ToString("F1")))}; e a ceia: {string.Join(' ', fed.Select(h => h.ToString("F1")))}; sem: {string.Join(' ', without.Select(h => h.ToString("F1")))}";
         Assert.True(with[0] is > 10 and < 15 && without[0] < 8, told);
-        Assert.True(with[1] is > 8.5 and < 12 && with[2] is > 7.5 and < 11, told); // dos 4 aos 11 e dos 12 aos 15
+        Assert.True(fed[0] is > 10 and < 15 && with[1] is > 8.5 and < 12 && fed[1] is > 8.5 and < 12 && fed[2] is > 7.5 and < 11, told); // dos 4 aos 11 e dos 12 aos 15
     }
 
     // #1392, caso 1
     [Fact]
     public void Someone_let_go_in_the_street_hungry_is_done_eating_within_the_hour()
     {
-        foreach (var care in new[] { SelfCareRules.Default, null })
+        foreach (var care in new[] { Meals, null })
         {
             var (world, clock) = Village(care);
             clock.Run(world, 24 * 3 + 9);
@@ -463,7 +524,7 @@ public sealed class SelfCareTests
         Assert.Equal(SelfCareRules.Default, Load(null, out _)!.SelfCare);
         Assert.Null(Load("""{"Enabled": false}""", out _)!.SelfCare);
         Assert.Equal(45, Load("""{"MealMinutes": 45}""", out _)!.SelfCare!.MealMinutes);
-        Assert.Null(Load("""{"MealMinutes": 0}""", out var error));
+        Assert.Null(Load("""{"MealMinutes": 241}""", out var error));
         Assert.Contains("MealMinutes", error);
         Assert.Null(Load("""{"ChildSleep": [{"UntilAgeYears": 4, "Hours": 12, "MinHours": 13}]}""", out error));
         Assert.Contains("ChildSleep[0].MinHours", error);

@@ -197,7 +197,7 @@ public sealed partial class BehaviorDecisionSystem
         long night = ahead + Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         bool hungry = npc.HungerAt(now) - needs.HungerDecayPerHour * night < line
             && (npc.SleepRecoverPerHour <= 0 || 100 - npc.HungerAt(now) >= PersonalCarry.AppetiteDeficit) // playtest 7: a noite longa sem apetite não vira laço de ceias que não comem (o Eat recomeçava até a fome pedir)
-            && econ.FoodIn(home.Stock) > 0;
+            && econ.FoodIn(home.Stock) > 0 && !SelfCare.LeavesForChild(world, home, npc, now); // #1358: a porção da criança não é ceia dele
         bool thirsty = npc.ThirstAt(now) - needs.ThirstDecayPerHour * night < 100 - PersonalCarry.MealAheadDeficit
             && LivingWorld.Simulation.Economy.Supply.WaterFetch.PotWater(world, home) > 0; // AD-184: o pote de quem divide a casa
         if (!hungry && !thirsty) return false;
@@ -222,7 +222,7 @@ public sealed partial class BehaviorDecisionSystem
             || world.FindHousehold(h) is not { IsHomeless: false } home || npc.CurrentLocation != home.Location)
             return false;
         if (100 - npc.HungerAt(now) < threshold) return false;
-        if (world.EconomyRules.FoodIn(home.Stock) <= 0) return false;
+        if (world.EconomyRules.FoodIn(home.Stock) <= 0 || SelfCare.LeavesForChild(world, home, npc, now)) return false; // #1358
         world.InventionTally.MealTimeAtHome++;
         return true;
     }

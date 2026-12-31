@@ -22,7 +22,7 @@ public static class SelfCare
 
     /// <summary>Quanto dura a refeição desta pessoa (ms), sem o móvel que a encurta; nulo sem a regra.</summary>
     internal static long? MealMs(WorldState world, Npc npc) =>
-        world.NeedsRules.SelfCare is { } rules ? (WithoutAppetite(world, npc) ? rules.DrinkMinutes : rules.MealMinutes) * MinuteMs : null;
+        world.NeedsRules.SelfCare is { MealMinutes: > 0 } rules ? (rules.DrinkMinutes > 0 && WithoutAppetite(world, npc) ? rules.DrinkMinutes : rules.MealMinutes) * MinuteMs : null;
 
     /// <summary>A pessoa está na ação de comer, mas se sentou sem apetite: só bebe.</summary>
     public static bool OnlyDrinks(WorldState world, Npc npc) =>
@@ -101,10 +101,11 @@ public static class SelfCare
         for (int i = 0; i < home.Members.Count; i++)
         {
             if (world.FindNpc(home.Members[i]) is not { IsAlive: true, IsAway: false } m || m.CurrentLocation != home.Location || NeedsCare(world, m) || world.IsHeld(m.Id)) continue;
-            if (m.CurrentAction != ActionType.Sleep) return null; // há quem cuide, acordado
-            if (m.ControllerId is null && m.ControlledAction is null && (called is null || m.Id.Value < called.Id.Value)
-                && (thirsty && WaterFetch.On(world) && WaterFetch.CanFetch(world, m) || Theft.CanBuy(world, m, thirsty ? world.EconomyRules.WaterResourceId : world.EconomyRules.FoodResourceId)))
-                called = m;
+            bool asleep = m.CurrentAction == ActionType.Sleep;
+            if (m.ControllerId is not null || m.ControlledAction is not null || asleep && called is not null && m.Id.Value > called.Id.Value
+                || !(thirsty && WaterFetch.On(world) && WaterFetch.CanFetch(world, m) || Theft.CanBuy(world, m, thirsty ? world.EconomyRules.WaterResourceId : world.EconomyRules.FoodResourceId))) continue;
+            if (!asleep) return null; // há quem busque, acordado; quem está acordado e não pode não impede
+            called = m;
         }
         return called;
     }
@@ -120,26 +121,27 @@ public static class SelfCare
 
     // ---------------------------------------------------------------- a comida pouca fica para a criança (#1358)
 
-    /// <summary>A despensa não dá para todos e há criança pequena com fome: quem gosta dela e é responsável não come a porção dela. Quem está há muito mais tempo sem
-    /// comer que ela come; e quem não se importa também.</summary>
+    /// <summary>A despensa não dá para todos e há criança pequena com fome: quem gosta dela e é responsável não come a porção dela. Quem já passou do
+    /// próprio limite de barriga vazia come; e quem não se importa também.</summary>
     internal static bool LeavesForChild(WorldState world, Household? home, Npc eater, long now) =>
-        home is not null && !FoodGone(world, home) && Yields(world, home, eater, now);
+        home is not null && !FoodGone(world, home) && Yields(world, home, eater, home.Location, now);
 
-    private static bool Yields(WorldState world, Household home, Npc eater, long now)
+    /// <param name="at">Onde está a comida: só se guarda para a criança que está ali e pode comê-la.</param>
+    private static bool Yields(WorldState world, Household home, Npc eater, CellCoord at, long now)
     {
         if (world.NeedsRules.SelfCare is not { LeavesFoodForChildFrom: <= 100 } rules || home.Members.Count < 2 || eater.ControllerId is not null
             || world.EconomyRules.FoodIn(home.Stock) is var stock && stock >= home.Members.Count) return false;
         int until = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).UntilAgeYears, waiting = 0;
         if (eater.AgeYears(world.CurrentDate) < until) return false;
+        if (eater.HungerNeed.TicksAtZero(now) > rules.OwnHungerFirstHours) return false; // o limite é dele: comparado ao da criança, os dois andavam juntos e ele nunca chegava
         bool leaves = false;
-        long mine = eater.HungerNeed.TicksAtZero(now);
         for (int i = 0; i < home.Members.Count; i++)
         {
             if (home.Members[i] == eater.Id || world.FindNpc(home.Members[i]) is not { IsAlive: true } child || child.AgeYears(world.CurrentDate) >= until
-                || !Hungry(child, world.NeedsRules.UrgencyThreshold, now)) continue;
+                || child.CurrentLocation != at || world.IsHeld(child.Id) || !Hungry(child, world.NeedsRules.UrgencyThreshold, now)) continue;
             waiting++;
             double affection = world.Relationships.TryGetValue(new RelationshipKey(eater.Id, child.Id), out var bond) ? Math.Clamp(bond.Affection, 0, 100) : 0;
-            leaves |= mine <= child.HungerNeed.TicksAtZero(now) + rules.OwnHungerFirstHours && (affection + eater.Personality.Conscientiousness) / 2 >= rules.LeavesFoodForChildFrom;
+            leaves |= (affection + eater.Personality.Conscientiousness) / 2 >= rules.LeavesFoodForChildFrom;
         }
         return leaves && stock <= waiting;
     }
@@ -147,7 +149,7 @@ public static class SelfCare
     /// <summary>A ração do trabalho, com a criança faminta ali ao lado e nada em casa: quem deixaria a porção da despensa dá esta também. Nulo: quem trabalha come.</summary>
     internal static Npc? ChildToFeedHere(WorldState world, Household? home, Npc eater, long now)
     {
-        if (home is null || !Yields(world, home, eater, now)) return null;
+        if (home is null || !Yields(world, home, eater, eater.CurrentLocation, now)) return null;
         int until = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).UntilAgeYears;
         Npc? hungriest = null;
         for (int i = 0; i < home.Members.Count; i++)

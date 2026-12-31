@@ -96,7 +96,7 @@ public sealed class CirculationTests
             {
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
                     // sem a mente da #163, #146 e #150 também: com ela o laço começa mais tarde (até o ano 12 o salário passou de 1100 em só 6 de 20 vilas), e o corte o segura igual (1061)
-                    before189: before189, needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases"), SelfCare = null }, // e sem o cuidado de si (#999, #1390): com ele o laço não começa até o ano 12 na maioria das vilas
+                    before189: before189, needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") },
                     family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);

@@ -44,7 +44,7 @@ public static class FairSellers
     /// <summary>#868: quem chega à feira cumprimenta o primeiro freguês que já está lá e aceita umas palavras, pela regra da conversa do balcão. Só na chegada.</summary>
     internal static void Greet(WorldState world, Npc npc, long store, FairSellerRules rules, long nowMs)
     {
-        if (!rules.Greets || !npc.IsAlive) return;
+        if (!rules.Greets || !npc.IsAlive || npc.ControllerId is not null) return; // o corpo do jogador só conversa por ordem dele
         foreach (var id in Customers(world, store, nowMs).Where(id => id != npc.Id.Value).Order().ToList())
             if (world.FindNpc(new NpcId(id)) is { IsAlive: true, ControllerId: null } other && WorkTalk.AtStall(world, npc, other, nowMs)) return;
     }
