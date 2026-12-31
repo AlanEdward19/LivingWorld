@@ -39,7 +39,7 @@ public class CarsInTheWay1418Tests
     [InlineData("vale-da-brasa")]
     public void Who_drives_by_hand_goes_around_the_cars_in_the_bays(string id)
     {
-        var world = World(id);
+        var world = CarBays1418Tests.World(id);
         var city = world.ActiveCities().First();
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.BodyTask is null);
         npc.ExitBuilding();
@@ -116,7 +116,7 @@ public class CarsInTheWay1418Tests
     [Fact]
     public void A_finished_street_work_changes_the_known_road_as_in_a_world_just_opened()
     {
-        var (known, fresh) = (World("campina-do-poente"), World("campina-do-poente"));
+        var (known, fresh) = (CarBays1418Tests.World("campina-do-poente"), CarBays1418Tests.World("campina-do-poente"));
         var before = Roads(known);
         Repave(known);
         Repave(fresh);
@@ -138,7 +138,7 @@ public class CarsInTheWay1418Tests
     [Trait("Speed", "Slow")]
     public void After_a_street_work_the_reopened_world_lives_the_same_day()
     {
-        var world = World("campina-do-poente");
+        var world = CarBays1418Tests.World("campina-do-poente");
         var clock = _clock!;
         clock.Run(world, 24);
         Repave(world);
@@ -157,7 +157,7 @@ public class CarsInTheWay1418Tests
     [Fact]
     public void Who_has_no_way_out_by_car_gets_the_time_of_who_walks()
     {
-        var world = World("campina-do-poente");
+        var world = CarBays1418Tests.World("campina-do-poente");
         var city = world.ActiveCities().First();
         long now = Now(world), walk = 40 * Minute;
         var exits = CarRoad.Exits(CityStreets.Of(world, city), world.Map.Width, world.Map.Height);
@@ -204,7 +204,7 @@ public class CarsInTheWay1418Tests
         {
             Assert.True(i < 5000, "nunca saiu");
             run.Host.Cycle(run.Service);
-            if (marina.CurrentAction != Domain.Behavior.ActionType.Sleep && !CareerWork.IsAway(world, marina) && CriticalNeeds.AtHomeNow(world, marina)) PastimeOuting.Start(world, Ctx(world), marina, item, 0, world.Rng.OneShot("t"), Now(world));
+            if (marina.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && !CareerWork.IsAway(world, marina) && CriticalNeeds.AtHomeNow(world, marina)) PastimeOuting.Start(world, Ctx(world), marina, item, 0, world.Rng.OneShot("t"), Now(world));
         }
         var trip = home.Edit!.Trip!;
         long leg = (trip.Route.Count - 1) * trip.CellMs;
@@ -238,7 +238,7 @@ public class CarsInTheWay1418Tests
     [Fact]
     public void Who_runs_from_the_gale_goes_around_the_cars_in_the_engine_too()
     {
-        var world = World("campina-do-poente", edit: node =>
+        var world = CarBays1418Tests.World("campina-do-poente", edit: node =>
         {
             var climate = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!["Climate"]!.DeepClone();
             climate["Weather"]!["LatitudeDeg"] = 21;
@@ -251,7 +251,7 @@ public class CarsInTheWay1418Tests
         world.GaleDay = new Gales.DayWind(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay, [.. Enumerable.Repeat(40.0, world.Calendar.HoursPerDay + 8)]);
         Assert.True(Gales.Hurts(world, world.CurrentDate.TotalHours));
         npc.ExitBuilding();
-        npc.SetCurrentActionAtMs(Domain.Behavior.ActionType.Travel, Now(world));
+        npc.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, Now(world));
         var ends = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         var starts = Enumerable.Range(0, world.Map.Width * world.Map.Height).Select(k => new CellCoord(k % world.Map.Width, k / world.Map.Width))
             .Where(c => StreetRoutes.YardOwnerAt(world, c) is not null && HomeFreight.Free(world, c)).Where((_, i) => i % 7 == 0).ToList(); // o quintal cercado
