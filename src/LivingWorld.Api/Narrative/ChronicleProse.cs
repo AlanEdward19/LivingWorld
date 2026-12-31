@@ -39,7 +39,10 @@ public static class ChronicleProse
     /// <param name="facts">Os fatos escolhidos, em qualquer ordem.</param>
     public static string Of(WorldState world, IEnumerable<Fact> facts)
     {
-        var told = facts.OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).ToList();
+        // quem morre de doença ganha dois registros da mesma morte (o da doença e o do óbito): fica o que diz mais
+        var told = facts.OrderByDescending(f => f.Payload.Count(c => c == '|')).ThenBy(f => f.Id.Value)
+            .DistinctBy(f => Deaths.ContainsKey(f.Kind) && f.Participants.Count > 0 ? (f.Participants[0].Value, f.Tick) : (-1 - f.Id.Value, f.Tick))
+            .OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).ToList();
         var sentences = new List<string>();
         WorldDate? before = null;
         bool ownDays = false; // a frase anterior deu um dia a cada pessoa: "no mesmo dia" não diria qual
@@ -177,16 +180,30 @@ public static class ChronicleProse
         };
     }
 
-    /// <summary>O surto já contado que matou esta pessoa: a mesma doença (<c>pessoa|doença</c>), na cidade dela, sem o fim registrado antes da
-    /// morte. Fato antigo sem a doença não é ligado a surto nenhum.</summary>
+    /// <summary>O surto já contado que matou esta pessoa: a mesma doença (<c>pessoa|doença</c>), na cidade dela, enquanto ele durava. O fim do
+    /// surto não é registrado, então ele dura até um curso da doença depois do começo ou da última morte por ela na cidade. Na dúvida, nenhum.</summary>
     private static Fact? OutbreakOf(WorldState world, Fact death, List<Fact> earlier)
     {
-        if (death.Kind != WorldEventKind.Disease || death.Payload.Split('|') is not [_, var disease, ..]) return null;
-        string? town = (death.Location ?? world.FindNpc(death.Participants[0])?.City)?.Value.ToString();
-        return earlier.LastOrDefault(f => f.Kind == WorldEventKind.OutbreakStarted && f.Payload.Split('|') is [var started, _, var city, ..]
-            && started == disease && city == town
-            && !world.Facts.Any(e => e.Kind == WorldEventKind.OutbreakEnded && e.Tick < death.Tick && e.Payload == $"{disease}|{city}|{f.Tick}"));
+        if (IllnessOf(world, death) is not { } fatal) return null;
+        var outbreak = earlier.LastOrDefault(f => f.Kind == WorldEventKind.OutbreakStarted && f.Payload.Split('|') is [var started, _, var city, ..]
+            && started == fatal.Disease && city == fatal.Town);
+        if (outbreak is null || !int.TryParse(fatal.Disease, NumberStyles.None, CultureInfo.InvariantCulture, out int id) || world.FindDisease(id) is not { } illness) return null;
+        // a doença lenta (anos de incubação) não estica o surto além de um ano sem ninguém morrer
+        long course = Math.Min(world.Calendar.HoursPerYear,
+            (long)(illness.IncubationDays + illness.IncubationJitterDays + illness.DurationDays) * world.Calendar.HoursPerDay);
+        long last = outbreak.Tick;
+        foreach (long tick in world.Facts.Where(f => f.Tick > outbreak.Tick && f.Tick < death.Tick && IllnessOf(world, f) == fatal).Select(f => f.Tick).Order())
+        {
+            if (tick - last > course) return null;
+            last = tick;
+        }
+        return death.Tick - last <= course ? outbreak : null;
     }
+
+    /// <summary>De que doença e em que cidade foi a morte; nulo quando o registro não diz a doença.</summary>
+    private static (string Disease, string? Town)? IllnessOf(WorldState world, Fact death) =>
+        death.Kind == WorldEventKind.Disease && death.Participants.Count > 0 && death.Payload.Split('|') is [_, var disease, ..]
+            ? (disease, (death.Location ?? world.FindNpc(death.Participants[0])?.City)?.Value.ToString()) : null;
 
     /// <summary>Quanto tempo sumiu, como o registro guarda (<c>pessoa|dias|…</c>).</summary>
     private static string Away(WorldState world, Fact fact)

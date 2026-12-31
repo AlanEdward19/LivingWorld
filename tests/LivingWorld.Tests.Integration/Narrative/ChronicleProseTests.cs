@@ -1,4 +1,5 @@
 using LivingWorld.Api.Narrative;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -13,7 +14,7 @@ public class ChronicleProseTests
 {
     /// <summary>No nascimento o motor escreve "filho|mãe|pai|casa" e guarda as pessoas como pai, filho, mãe; na morte por doença, "pessoa|doença".</summary>
     private static Fact Of(long id, long tick, WorldEventKind kind, params NpcId[] who) =>
-        new(new FactId(id), tick, kind, kind == WorldEventKind.Birth && who.Length == 3 ? [who[2], who[0], who[1]] : [.. who], null, 0.5, string.Join("|", who.Select(w => w.Value)) + (kind switch { WorldEventKind.Birth => "|0" + (who.Length == 1 ? "|0|0" : ""), WorldEventKind.Disease => "|0", _ => "" }));
+        new(new FactId(id), tick, kind, kind == WorldEventKind.Birth && who.Length == 3 ? [who[2], who[0], who[1]] : [.. who], null, 0.5, string.Join("|", who.Select(w => w.Value)) + (kind switch { WorldEventKind.Birth => "|0" + (who.Length == 1 ? "|0|0" : ""), WorldEventKind.Disease => "|5", _ => "" }));
 
     [Fact]
     public void It_tells_in_order_with_names_and_links_the_child_to_the_wedding()
@@ -70,20 +71,20 @@ public class ChronicleProseTests
         world.AddNpc(who);
         long month = world.Calendar.HoursPerMonth, day = world.Calendar.HoursPerDay;
         Fact born(long at) => Of(1, at, WorldEventKind.Birth, who.Id);
-        Fact outbreak(NpcId first) => new(new FactId(2), month * 2, WorldEventKind.OutbreakStarted, [first], town, 0.9, $"0|{first.Value}|{town.Value}");
+        Fact outbreak(NpcId first) => new(new FactId(2), month * 2, WorldEventKind.OutbreakStarted, [first], town, 0.9, $"5|{first.Value}|{town.Value}");
         Fact death(long at) => Of(3, at, WorldEventKind.Disease, who.Id);
 
         Assert.EndsWith($", a recém-nascida {who.Name} não resistiu ao surto.",
-            ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), born(month * 3), death(month * 3 + day * 5)]));
+            ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), born(month * 2 + day * 10), death(month * 2 + day * 15)]));
         Assert.EndsWith($", {who.Name}, nascida no mês 1, não resistiu ao surto.",
-            ChronicleProse.Of(world, [born(0), outbreak(world.Npcs[0].Id), death(month * 6)]));
+            ChronicleProse.Of(world, [born(0), outbreak(world.Npcs[0].Id), death(month * 2 + day * 20)]));
         Assert.EndsWith($", {who.Name}, a primeira a adoecer, não resistiu ao surto.",
             ChronicleProse.Of(world, [outbreak(who.Id), death(month * 3)]));
         string stranger = ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), death(month * 3)]);
         Assert.EndsWith($"; {world.Npcs[0].Name} foi a primeira pessoa a adoecer. No mês 4, {who.Name} não resistiu ao surto.", stranger);
     }
 
-    /// <summary>"Do surto" só com a mesma doença, na mesma cidade e sem o fim do surto registrado antes.</summary>
+    /// <summary>"Do surto" só com a mesma doença, na mesma cidade e enquanto o surto durava: o fim dele não vira fato, então valem o começo e as mortes seguidas.</summary>
     [Fact]
     public void A_death_is_of_the_outbreak_only_when_the_record_ties_them()
     {
@@ -94,15 +95,46 @@ public class ChronicleProseTests
         string here = town.Value.ToString();
 
         Assert.EndsWith(", o primeiro a adoecer, não resistiu ao surto.".Replace("o primeiro", who.Sex == Sex.Female ? "a primeira" : "o primeiro"),
-            ChronicleProse.Of(world, [outbreak(0, here), death]).Split(" e deixou")[0].TrimEnd('.') + ".");
-        foreach (var other in new[] { outbreak(7, here), outbreak(0, Guid.Empty.ToString("D").Replace('0', '9')) })
+            ChronicleProse.Of(world, [outbreak(5, here), death]).Split(" e deixou")[0].TrimEnd('.') + ".");
+        foreach (var other in new[] { outbreak(7, here), outbreak(5, Guid.Empty.ToString("D").Replace('0', '9')) })
         {
             string told = ChronicleProse.Of(world, [other, death]);
             Assert.DoesNotContain("ao surto", told);
             Assert.DoesNotContain("a adoecer,", told);
         }
-        world.AddFact(new Fact(world.NextFactIdAndAdvance(), 48, WorldEventKind.OutbreakEnded, [], town, 0.6, $"0|{here}|0"));
-        Assert.DoesNotContain("ao surto", ChronicleProse.Of(world, [outbreak(0, here), death]));
+        var late = Of(4, world.Calendar.HoursPerDay * 80, WorldEventKind.Disease, who.Id);
+        Assert.DoesNotContain("ao surto", ChronicleProse.Of(world, [outbreak(5, here), late]));
+        foreach (int day in new[] { 27, 54 }) // as mortes que o jogo gravou no meio mostram que o surto continuava
+            world.AddFact(new Fact(world.NextFactIdAndAdvance(), world.Calendar.HoursPerDay * day, WorldEventKind.Disease, [world.Npcs[0].Id], town, 0.5, $"{world.Npcs[0].Id.Value}|5"));
+        Assert.Contains("ao surto", ChronicleProse.Of(world, [outbreak(5, here), late]));
+        Assert.DoesNotContain("ao surto", ChronicleProse.Of(world, [outbreak(5, here), late with { Tick = world.Calendar.HoursPerYear * 9 }]));
+    }
+
+    /// <summary>O surto e as mortes gravados pelo próprio jogo: cada morte tem dois registros, e o fim do surto, nenhum.</summary>
+    [Fact]
+    public void A_lived_outbreak_names_each_dead_once_and_ends()
+    {
+        var plague = new DiseaseRules(true, [new DiseaseProfile(1, 0.3, 0.6, 6, 36000) { IncubationDays = 2 }], OutbreakPopulationThreshold: 20, OutbreakDailyChance: 0.1);
+        var (world, clock) = ScenarioRunner.Create(1458, initialPopulation: 40, historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 }, diseaseRules: plague);
+        clock.Run(world, world.Calendar.HoursPerYear);
+        var outbreak = world.Facts.First(f => f.Kind == WorldEventKind.OutbreakStarted);
+        var deaths = world.Facts.Where(f => f.Kind == WorldEventKind.Disease && f.Tick > outbreak.Tick).ToList();
+        var dead = deaths.GroupBy(f => f.Participants[0]).ToList();
+        Assert.True(dead.Count > 1);
+        Assert.Contains(dead, d => d.Count() == 2);
+        Assert.DoesNotContain(world.Facts, f => f.Kind == WorldEventKind.OutbreakEnded);
+
+        string all = ChronicleProse.Of(world, deaths);
+        foreach (var one in dead)
+        {
+            string name = world.FindNpc(one.Key)!.Name;
+            Assert.Equal(dead.Count(d => world.FindNpc(d.Key)!.Name == name) + 1, all.Split(name).Length);
+        }
+        var first = dead[0].ToList();
+        Assert.Contains("ao surto", ChronicleProse.Of(world, [outbreak, .. first]));
+        string later = ChronicleProse.Of(world, [outbreak, .. first.Select(f => f with { Tick = f.Tick + world.Calendar.HoursPerYear * 9 })]);
+        Assert.DoesNotContain("ao surto", later);
+        Assert.Contains("doença", later);
     }
 
     [Theory]
