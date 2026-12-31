@@ -28,6 +28,19 @@ public class DeterminismTwoProcessTests
         Assert.Equal(volatileA, volatileB);
     }
 
+    /// <summary>#166: as doenças que nascem no mundo, na ordem e com todos os parâmetros, são as mesmas em dois processos. Oito anos: com a casa aquecida e
+    /// a caça ligadas, a primeira da semente 1 nasce depois do sexto.</summary>
+    [Fact]
+    public void The_diseases_born_in_the_world_are_the_same_in_two_separate_processes()
+    {
+        string[] runs = new string[3];
+        Parallel.For(0, 3, i => runs[i] = RunCommand(i < 2 ? "disease-ledger 1 69120" : "disease-ledger 2 69120"));
+
+        Assert.Contains("\"Origin\"", runs[0]);
+        Assert.Equal(runs[0], runs[1]);
+        Assert.NotEqual(runs[0], runs[2]);
+    }
+
     [Fact]
     public void Same_seed_writes_identical_positional_snapshot_bytes_across_two_separate_processes()
     {
@@ -66,6 +79,17 @@ public class DeterminismTwoProcessTests
 
         Assert.Equal(64, a.Length);
         Assert.Equal(a, b);
+    }
+
+    /// <summary>Quantas culturas nascem em três anos muda de vila para vila (12 vilas, seis anos: 38 na main 2f6314c2b e 38 com a #1338). Duas vilas, porque a da semente 5 pode
+    /// parar na primeira cisão, e sem duas culturas novas não há ordem para conferir.</summary>
+    [Fact]
+    public void Same_seed_forms_the_same_cultures_in_the_same_order_across_two_separate_processes()
+    {
+        var villages = new[] { 5, 6 }.Select(seed => (A: RunCommand($"culture-hash {seed} 25920"), B: RunCommand($"culture-hash {seed} 25920"))).ToList();
+
+        Assert.All(villages, v => Assert.Equal(v.A, v.B));
+        Assert.True(villages.Any(v => v.A.Split(';')[1].Split(',').Length >= 3), $"menos de duas culturas novas, o teste não mediu a ordem: {string.Join(" ", villages)}");
     }
 
     [Fact]
@@ -134,21 +158,36 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_writes_the_same_thefts_across_two_separate_processes()
     {
-        string a = RunCommand("theft-hash 5 8640");
-        string b = RunCommand("theft-hash 5 8640");
+        string a = RunCommand("theft-hash 5 17280");
+        string b = RunCommand("theft-hash 5 17280");
 
         Assert.Equal(a, b);
         Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhum furto: o teste não mediu nada"); // AD-150: conta todo furto (o descoberto pede testemunha e é raro)
     }
 
     [Fact]
-    public void Same_seed_discovers_the_same_technologies_across_two_separate_processes()
+    public void Same_seed_invents_the_same_designs_across_two_separate_processes()
     {
-        string a = RunCommand("emergence-hash 2 34560"); // #291: no mapa de região (AD-197o2), onde há trajeto de horas
-        string b = RunCommand("emergence-hash 2 34560");
+        string a = RunCommand("emergence-hash 1 34560"); // #291: no mapa de região (AD-197o2); #175: conta designs, e a seed 1 tem água no caminho
+        string b = RunCommand("emergence-hash 1 34560");
 
         Assert.Equal(a, b);
-        Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhuma tecnologia emergiu: o teste não mediu nada");
+        Assert.True(int.Parse(a.Split(';')[1]) > 0, "ninguém inventou nada: o teste não mediu nada");
+    }
+
+    [Fact]
+    public void Same_seed_flies_the_same_designs_across_two_separate_processes()
+    {
+        int flying = 0;
+        for (int seed = 1; seed <= 3; seed++) // três vilas: que uma só voe em dois anos é sorte
+        {
+            string a = RunCommand($"air-hash {seed} 17280"); // #178: ideias, provas, falhas e os ids do que voa
+            string b = RunCommand($"air-hash {seed} 17280");
+
+            Assert.Equal(a, b);
+            flying += int.Parse(a.Split(';')[1]);
+        }
+        Assert.True(flying > 0, "nada voou: o teste não mediu nada");
     }
 
     [Fact]

@@ -45,6 +45,14 @@ internal static class Doors
 
     public static int StateOf(WorldState world, PlanDoors rules, long building, int floor, WallEdge edge, bool front) => MarkOf(world, building, floor, edge)?.State ?? StartOf(rules, front);
 
+    /// <summary>#722: a porta de dentro está fechada (ou trancada) agora; sem a regra de portas no cenário, aberta até alguém a marcar.</summary>
+    public static bool InnerIsShut(WorldState world, long building, int floor, WallEdge edge) =>
+        (MarkOf(world, building, floor, edge)?.State ?? (Rules(world) is { } rules ? StartOf(rules, front: false) : Open)) != Open;
+
+    /// <summary>#722: a porta da rua está fechada (ou trancada) agora; sem a regra de portas no cenário, aberta até alguém a marcar.</summary>
+    public static bool FrontIsShut(WorldState world, Building building) =>
+        FrontOf(building) is not { } front || (MarkOf(world, building.Id.Value, 0, front)?.State ?? (Rules(world) is { } rules ? StartOf(rules, front: true) : Open)) != Open;
+
     private static bool Set(WorldState world, PlanDoors rules, long building, int floor, WallEdge edge, bool front, int state, long who, string why, long nowMs) =>
         world.SetDoor(new DoorMark { Building = building, Floor = floor, Ax = edge.A.X, Ay = edge.A.Y, Bx = edge.B.X, By = edge.B.Y, State = state, Who = who, Why = why, SinceMs = nowMs }, StartOf(rules, front));
 
@@ -289,9 +297,8 @@ internal static class Doors
     {
         if (Rules(world) is not { } rules || task.Use is not { } use || !rules.PrivateUses.Contains(use) || world.DoorStates is not { } ledger) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        foreach (var mark in ledger.Marks.ToList())
-            if (mark.Building == task.Building && mark.Who == npc.Id.Value && mark.Why == WhyPrivacy)
-                Set(world, rules, mark.Building, mark.Floor, new WallEdge(new CellCoord(mark.Ax, mark.Ay), new CellCoord(mark.Bx, mark.By)), false, Open, npc.Id.Value, WhyPass, now);
+        foreach (var mark in ledger.Marks.FindAll(m => m.Building == task.Building && m.Who == npc.Id.Value && m.Why == WhyPrivacy))
+            Set(world, rules, mark.Building, mark.Floor, new WallEdge(new CellCoord(mark.Ax, mark.Ay), new CellCoord(mark.Bx, mark.By)), false, Open, npc.Id.Value, WhyPass, now);
     }
 
     /// <summary>A porta fechada por quem está num uso privado no cômodo da célula (<paramref name="local"/>), e quem está lá dentro; nulo se o cômodo está livre (ou a porta aberta). Quem está lá dentro não se barra.</summary>
@@ -313,6 +320,29 @@ internal static class Doors
         }
 
         return null;
+    }
+
+    /// <summary>#412: os dois usos são no mesmo cômodo e um deles é privado: não podem ser ao mesmo tempo.</summary>
+    internal static bool PrivateTogether(WorldState world, UseTarget a, UseTarget b)
+    {
+        if (a.Building.Id != b.Building.Id || a.Floor != b.Floor || Rules(world) is not { } rules || !rules.PrivateUses.Contains(a.Use.Id) && !rules.PrivateUses.Contains(b.Use.Id)
+            || world.ObjectCatalog is not { } catalog || a.Building.Position is not { } origin) return false;
+        var rooms = BuildingRooms.Of(a.Building, catalog);
+        return a.Floor >= 0 && a.Floor < rooms.Floors.Length && rooms.RoomAt(a.Floor, new CellCoord(a.Cell.X - origin.X, a.Cell.Y - origin.Y)) is { } room
+            && ReferenceEquals(room, rooms.RoomAt(b.Floor, new CellCoord(b.Cell.X - origin.X, b.Cell.Y - origin.Y)));
+    }
+
+    /// <summary>#922: quando <paramref name="npc"/> começa de fato o uso <paramref name="mine"/> no passo de hora cheia: em <paramref name="now"/>, ou quando acaba o uso em curso de outra pessoa na mesma peça ou, se um dos
+    /// dois é privado, no mesmo cômodo. Quem decide na mesma hora cheia tem o corpo ainda na entrada da casa, e <see cref="Occupied"/> e <see cref="Present"/> (pela célula do corpo) não o viam lá dentro. Ninguém perde a vez nem muda de plano.</summary>
+    internal static long TurnMs(WorldState world, Npc npc, UseTarget mine, long now)
+    {
+        if (Rules(world) is not { PrivateUses.Count: > 0 }) return now;
+        long start = now;
+        foreach (var other in world.AliveNpcIndex.Alive) // como em OccupiedBy: pelo uso em curso, não pelo corpo
+            if (other.Id != npc.Id && other.BodyTask is { Action: ObjectUsage.Action, Doing: true, Use: { } use } task && task.Building == mine.Building.Id.Value && task.UntilMs > start
+                && ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true, Value: { } theirs } && (task.Piece == mine.Piece && mine.Use.Occupies && theirs.Use.Occupies || PrivateTogether(world, mine, theirs)))
+                start = task.UntilMs;
+        return start;
     }
 
     /// <summary>Outra pessoa (fora <paramref name="except"/>) com o corpo no cômodo da célula agora: quem vai tomar banho espera ela sair.</summary>

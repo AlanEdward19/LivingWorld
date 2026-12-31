@@ -39,11 +39,14 @@ public static class HomeLifeLoader
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
         var pending = new List<JsonObject>();
         var fragments = new List<(string Block, JsonObject Piece)>();
+        var extraUses = new List<JsonObject>();
         foreach (var node in names)
         {
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
                 return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
             Merge(root, catalog);
+            Extraordinary.Culture.ExtraordinaryScenarioLoader.AddCatalog(root, catalog); // #305: o dom vem com a fé
+            if (catalog["ObjectUses"] is JsonObject objectUses) extraUses.Add(objectUses); // #305: rezar é um uso da cadeira que já existe
             if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
             foreach (var block in FragmentBlocks)
                 if (catalog[block] is JsonObject piece && piece["fragment"] is not null) fragments.Add((block, piece)); // #428: o desgaste e o conserto da máquina de lavar vêm com ela
@@ -52,6 +55,7 @@ public static class HomeLifeLoader
         root.Remove("CatalogExtends");
         foreach (var billUses in pending) AddBillUses(root, billUses);
         foreach (var (block, piece) in fragments) AddItems(root, block, piece);
+        foreach (var uses in extraUses) AddObjectUses(root, uses);
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -65,6 +69,19 @@ public static class HomeLifeLoader
         if (root[block] is not JsonObject own || own["items"] is not JsonArray items || piece["items"] is not JsonArray extra) return;
         foreach (var item in extra)
             if (item is JsonObject o && items.All(i => i?["object"]?.ToString() != o["object"]?.ToString())) items.Add(o.DeepClone());
+    }
+
+    /// <summary>#305: <c>ObjectUses</c> de um catálogo (objeto → usos) acrescenta os usos dele ao objeto que o mundo já tem, pelo id do uso (o que o objeto já declara vence), depois de todos os catálogos; sem o objeto, nada.</summary>
+    private static void AddObjectUses(JsonObject root, JsonObject objectUses)
+    {
+        if (root["Objects"] is not JsonArray objects) return;
+        foreach (var (id, extra) in objectUses)
+        {
+            if (extra is not JsonArray list || objects.FirstOrDefault(o => o?["id"]?.ToString() == id) is not JsonObject target) continue;
+            var uses = target["uses"] as JsonArray ?? (JsonArray)(target["uses"] = new JsonArray());
+            foreach (var use in list)
+                if (use is JsonObject u && uses.All(h => h?["id"]?.ToString() != u["id"]?.ToString())) uses.Add(u.DeepClone());
+        }
     }
 
     /// <summary>#316: <c>BillUses</c> de um catálogo (conta → usos) acrescenta os usos dele à medição e ao corte da conta de mesmo id, depois de todos os catálogos
@@ -89,7 +106,13 @@ public static class HomeLifeLoader
     /// <summary>#316: o pedaço de plano de outro catálogo (<c>"fragment": true</c>) acrescenta as metas de compra (<c>goals.items</c>) que o plano ainda não tem, pelo id; nunca vira o plano sozinho.</summary>
     private static void MergePlanFragment(JsonObject plan, JsonObject piece)
     {
-        if (piece["goals"]?["items"] is not JsonArray extra || plan["goals"] is not JsonObject goals || goals["items"] is not JsonArray items) return;
+        AddPlanItems(plan, piece, "goals");
+        AddPlanItems(plan, piece, "pastimes"); // #305: rezar e a roda de domingo
+    }
+
+    private static void AddPlanItems(JsonObject plan, JsonObject piece, string part)
+    {
+        if (piece[part]?["items"] is not JsonArray extra || plan[part] is not JsonObject own || own["items"] is not JsonArray items) return;
         foreach (var item in extra)
             if (item is JsonObject o && items.All(i => i?["id"]?.ToString() != o["id"]?.ToString())) items.Add(o.DeepClone());
     }
@@ -100,6 +123,7 @@ public static class HomeLifeLoader
         MergeById(root, catalog, "Objects");
         MergeKeys(root, catalog, "Furnishings");
         MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
+        MergeKeys(root, catalog, "FamilyBeds"); // #516
         if (catalog["Rooms"] is JsonObject baseRooms)
         {
             if (root["Rooms"] is not JsonObject rooms) root["Rooms"] = baseRooms.DeepClone();
@@ -124,9 +148,18 @@ public static class HomeLifeLoader
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
+        else if (catalog["Shopping"]?["groceries"] is JsonObject baseGroceries && root["Shopping"] is JsonObject part && part["fragment"] is not null) // #694: o período muda uma regra da compra e herda as outras
+        {
+            var changed = part["groceries"] as JsonObject;
+            root["Shopping"] = catalog["Shopping"]!.DeepClone();
+            foreach (var (key, value) in part) if (key is not ("fragment" or "groceries")) root["Shopping"]![key] = value?.DeepClone();
+            foreach (var (key, value) in changed ?? []) root["Shopping"]!["groceries"]![key] = value?.DeepClone();
+        }
+        if (catalog["Faith"] is { } faith && root["Faith"] is null) root["Faith"] = faith.DeepClone(); // #305: a fé
         if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
         if (catalog["Wear"] is { } wear && wear["fragment"] is null && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso (#428: o pedaço de outro catálogo só completa, em Extend)
         if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
+        if (catalog["Making"] is { } making && root["Making"] is null) root["Making"] = making.DeepClone(); // #304: a invenção no sandbox
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)
@@ -187,7 +220,9 @@ public static class HomeLifeLoader
                     var path = $"{at}.effects[{e}]";
                     if (list[e] is not JsonObject eo || !Number(eo["below"], out var below) || below is < 0 or > 100) return Result<NeedCatalog?>.Fail($"{path}.below: número de 0 a 100");
                     if (!Text(eo["target"], out var target) || !NeedEffectTargets.Known.Contains(target)) return Result<NeedCatalog?>.Fail($"{path}.target: use {string.Join("|", NeedEffectTargets.Known)}");
-                    if (!Number(eo["perHour"], out var per)) return Result<NeedCatalog?>.Fail($"{path}.perHour: número");
+                    double per = -1;
+                    if (target == NeedEffectTargets.Sickness) { if (eo["perHour"] is not null) return Result<NeedCatalog?>.Fail($"{path}.perHour: não vale para {target} (o risco é de Illness.profiles[].neglect)"); }
+                    else if (!Number(eo["perHour"], out per)) return Result<NeedCatalog?>.Fail($"{path}.perHour: número");
                     effects.Add(new NeedEffect(below, target, per));
                 }
             }
@@ -317,7 +352,9 @@ public static class HomeLifeLoader
                 if (bt["routineMin"] is not null && (!Number(bt["routineMin"], out routineMin) || routineMin is < 0 or > 600)) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.routineMin: de 0 a 600 minutos");
                 bool topUp = false;
                 if (bt["topUp"] is not null && (bt["topUp"] is not JsonValue tv || !tv.TryGetValue(out topUp))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.topUp: verdadeiro ou falso");
-                bedtime = new NeedBedtime(before, (int)routineMin, topUp);
+                bool chain = false; // #412
+                if (bt["chain"] is not null && (bt["chain"] is not JsonValue cv || !cv.TryGetValue(out chain))) return Result<NeedCatalog?>.Fail("NeedCritical.bedtime.chain: verdadeiro ou falso");
+                bedtime = new NeedBedtime(before, (int)routineMin, topUp, chain);
             }
 
             Dictionary<string, double>? seek = null;
@@ -427,8 +464,10 @@ public static class HomeLifeLoader
                     }
                 }
 
+                bool midHour = false; // #1150
+                if (io["midHour"] is not null && (io["midHour"] is not JsonValue mv || !mv.TryGetValue(out midHour))) return Result<NeedCatalog?>.Fail("NeedCritical.interrupt.midHour: verdadeiro ou falso");
                 interrupt = new NeedInterrupt(ibelow, actions, tasks, serves,
-                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels, away);
+                    io["resume"] is not JsonValue rv || !rv.TryGetValue(out bool rs) || rs, io["backToSleep"] is not JsonValue bv || !bv.TryGetValue(out bool bs) || bs, labels, away, midHour);
             }
 
             Dictionary<string, NeedGoalWords>? goalTexts = null; // #274: o texto da meta, brando ou crítico
@@ -448,6 +487,20 @@ public static class HomeLifeLoader
             }
 
             double retryMin = 0; // #278: de quanto em quanto tempo quem cruzou uma linha e não achou como se atender tenta de novo
+            WashWorkRule? washWork = null; // #1223: o serviço na banca em troca da água do banho
+            if (co["washWork"] is { } wwn)
+            {
+                if (wwn is not JsonObject ww || !Number(ww["minutes"], out double wwMin) || wwMin is < 5 or > 480 || wwMin != Math.Floor(wwMin))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.minutes: minutos inteiros de 5 a 480");
+                if (!Number(ww["minAgeYears"], out double wwAge) || wwAge is < 0 or > 100 || wwAge != Math.Floor(wwAge))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.minAgeYears: anos inteiros de 0 a 100");
+                if (!Number(ww["sleepAbove"], out double wwSleep) || wwSleep is < 0 or > 100)
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.sleepAbove: nível de 0 a 100");
+                if (ww["label"] is not JsonValue wwl || !wwl.TryGetValue(out string? wwLabel) || string.IsNullOrWhiteSpace(wwLabel))
+                    return Result<NeedCatalog?>.Fail("NeedCritical.washWork.label: texto obrigatório");
+                washWork = new WashWorkRule((int)wwMin, (int)wwAge, wwSleep, wwLabel);
+            }
+
             if (co["retryMin"] is not null && (!Number(co["retryMin"], out retryMin) || retryMin is < 0 or > 60)) return Result<NeedCatalog?>.Fail("NeedCritical.retryMin: minutos de 0 a 60");
             Dictionary<string, string>? said = null; // #278: as frases do diário do cuidado
             if (co["said"] is JsonObject sd)
@@ -461,7 +514,8 @@ public static class HomeLifeLoader
             critical = new NeedCritical(below, (int)repeat, freeWill, texts, (int)queueMax, quiet, bedtime, seek, wake, interrupt, goalTexts, co["payBills"] is JsonValue pbv && pbv.TryGetValue(out bool pay) && pay, leisure, (int)retryMin, said,
                 sleepFirst, // #396
                 co["eatByUse"] is JsonValue ebu && ebu.TryGetValue(out bool byUse) && byUse, // #410
-                vitalFirst); // #443
+                vitalFirst, // #443
+                washWork);
         }
 
         AutoLightRules? autoLight = null; // #274: a luz que acende sozinha

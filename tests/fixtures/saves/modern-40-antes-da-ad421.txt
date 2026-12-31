@@ -1,0 +1,44 @@
+120
+e0cccf8d0ddb16b471cccd537e475cfbb37b52b7ffbf15e29a8a5cb95a73afe2
+f2d7e256c8abf5f6f3a145a226542b3e4f9d4297357fa8ac6d52e0600b8e325f
+0 9,5 porta 2,6 quintal 0
+1 0,9 porta 1,0 quintal 3
+2 8,13 porta 0,2 quintal 3
+3 14,5 porta 0,2 quintal 3
+4 8,18 porta 0,2 quintal 3
+5 18,10 porta 5,1 quintal 3
+6 0,20 porta 2,5 quintal 3
+7 19,15 porta 1,0 quintal 3
+8 8,23 porta 0,2 quintal 3
+9 24,3 porta 2,5 quintal 3
+10 24,16 porta 1,0 quintal 3
+11 17,24 porta 5,1 quintal 3
+12 29,3 porta 0,2 quintal 3
+13 29,8 porta 0,2 quintal 3
+14 29,13 porta 1,0 quintal 3
+15 8,32 porta 0,2 quintal 3
+16 29,22 porta 2,5 quintal 3
+17 19,32 porta 7,1 quintal 3
+18 30,32 porta 0,2 quintal 3
+19 34,21 porta 2,6 quintal 3
+20 0,32 porta 1,0 quintal 0
+21 14,32 porta 1,0 quintal 0
+22 35,8 porta 1,0 quintal 0
+23 8,36 porta 0,2 quintal 0
+24 21,36 porta 5,1 quintal 0
+25 30,36 porta 0,2 quintal 0
+26 36,32 porta 1,0 quintal 0
+27 24,22 porta 3,1 quintal 0
+28 36,17 porta 2,3 quintal 0
+29 2,2 porta 0,2 quintal 0
+30 4,8 porta 1,0 quintal 0
+31 9,1 porta 0,2 quintal 0
+32 16,0 porta 0,2 quintal 0
+33 0,26 porta 6,1 quintal 0
+34 4,15 porta 1,0 quintal 0
+35 24,9 porta 1,0 quintal 0
+36 7,27 porta 0,2 quintal 0
+37 14,28 porta 0,2 quintal 0
+38 25,28 porta 0,2 quintal 0
+39 32,28 porta 0,2 quintal 0
+40 4,31 porta 1,0 quintal 0

@@ -26,13 +26,34 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
     public const string SystemName = "narrative-chronicle-generation";
 
     private readonly Dictionary<(CityId? Location, long PeriodStart, long PeriodEnd), NarrativeDocument> _published = new();
+    private readonly WeakReference<WorldState?> _world = new(null); // fraca: a crônica não segura o mundo que já foi trocado
     private long _nextNarrativeId;
+
+    /// <summary>As crônicas são de um mundo só: o fato 7 de outro mundo é outro fato. Mundo novo ou carregado começa sem nenhuma.</summary>
+    private void Follow(WorldState world)
+    {
+        if (IsOf(world)) return;
+        _published.Clear();
+        _discarded.Clear();
+        _world.SetTarget(world);
+    }
+
+    private bool IsOf(WorldState world) => _world.TryGetTarget(out var mine) && ReferenceEquals(mine, world);
 
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Monthly;
 
     /// <summary>Crônicas publicadas até agora (uma por chave `(local, periodStart, periodEnd)`).</summary>
     public IReadOnlyCollection<NarrativeDocument> Chronicles => _published.Values;
+
+    public sealed record PublishedChronicle(CityId? Location, long PeriodStart, long PeriodEnd, NarrativeDocument Document);
+
+    /// <summary>Crônicas deste mundo que citam o fato, por ordem de publicação (console de admin, #62).</summary>
+    public IReadOnlyList<PublishedChronicle> About(WorldState world, long factId) => !IsOf(world) ? [] : _published
+        .Where(p => p.Value.Claims.Any(c => c.EventIds.Contains(factId)))
+        .OrderBy(p => p.Value.Id.Value)
+        .Select(p => new PublishedChronicle(p.Key.Location, p.Key.PeriodStart, p.Key.PeriodEnd, p.Value))
+        .ToList();
 
     private readonly List<ClaimDiscard> _discarded = new();
 
@@ -64,6 +85,7 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
     public NarrativeDocument GenerateChronicle(
         WorldState world, CityId? location, long periodStartTick, long periodEndTick, int topK = 5)
     {
+        Follow(world);
         var key = (location, periodStartTick, periodEndTick);
         if (_published.TryGetValue(key, out var existing))
             return existing;

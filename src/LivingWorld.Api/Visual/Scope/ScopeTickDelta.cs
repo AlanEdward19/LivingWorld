@@ -46,6 +46,8 @@ public sealed record ScopeTickDelta(
     public IReadOnlyList<string> FaunaGroupRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.LeavingVisual> LeavingUpserts { get; init; } = [];
     public IReadOnlyList<long> LeavingRemoved { get; init; } = [];
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.LyingVisual> LyingUpserts { get; init; } = [];
+    public IReadOnlyList<long> LyingRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.ObjectVisual> ObjectUpserts { get; init; } = [];
     public IReadOnlyList<long> ObjectRemoved { get; init; } = [];
     public LivingWorld.Api.Visual.Observable.ScopeClimateVisual? Climate { get; init; }
@@ -55,6 +57,18 @@ public sealed record ScopeTickDelta(
     // AD-193: obra em andamento, só a que mudou (fração, turma, quem está no lote, parada); a que acabou ou foi abandonada sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> WorkUpserts { get; init; } = [];
     public IReadOnlyList<long> WorkRemoved { get; init; } = [];
+    // #194: poço e chafariz, só o que mudou (acesso, nível em décimos, seco, condição); o que desabou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.WellVisual> WellUpserts { get; init; } = [];
+    public IReadOnlyList<long> WellRemoved { get; init; } = [];
+    // #788: a feira de rua que abriu ou mudou (estoque); a que fechou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> FairUpserts { get; init; } = [];
+    public IReadOnlyList<long> FairRemoved { get; init; } = [];
+    // #296: o carro da casa que saiu, voltou ou mudou de vaga
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> CarUpserts { get; init; } = [];
+    public IReadOnlyList<long> CarRemoved { get; init; } = [];
+    // #210: foco aceso, só o que mudou; o que apagou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> FireUpserts { get; init; } = [];
+    public IReadOnlyList<long> FireRemoved { get; init; } = [];
 
     public static ScopeTickDelta Empty(long tick) => new(tick, [], [], [], [], [], [], [], [], [], []);
 }

@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
@@ -55,7 +56,7 @@ public class DecisionContextCacheTests
         world.AddNpcMemory(
             npc.Id, MemoryCategory.Social, "foi traído por X", importance: 90, originTick: 1,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
 
         _ = DecisionContextCache.BuildIncremental(world, npc, tick: 1);
         DecisionContextCache.ResetCounters();
@@ -80,9 +81,9 @@ public class DecisionContextCacheTests
         _ = DecisionContextCache.BuildIncremental(world, npc, tick: 1);
 
         world.AddNpcMemory(
-            npc.Id, MemoryCategory.Social, "nova memória relevante fome", importance: 95, originTick: 2,
+            npc.Id, MemoryCategory.Social, "nova memória relevante", importance: 95, originTick: 2,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Scarcity);
 
         DecisionContextCache.MarkDirty(world, npc.Id, DecisionContextCategory.Memory);
         DecisionContextCache.ResetCounters();
@@ -92,8 +93,9 @@ public class DecisionContextCacheTests
         Assert.Equal(1, DecisionContextCache.MemoryBuildCount);
         Assert.Equal(full.RelevantMemories.Count, incremental.RelevantMemories.Count);
         Assert.Equal(
-            full.RelevantMemories.Select(m => m.Content).OrderBy(c => c).ToArray(),
-            incremental.RelevantMemories.Select(m => m.Content).OrderBy(c => c).ToArray());
+            full.RelevantMemories.ToArray(),
+            incremental.RelevantMemories.ToArray());
+        Assert.Contains(incremental.RelevantMemories, m => m.Kind == KnowledgeKind.Scarcity);
     }
 
     [Fact]
@@ -126,7 +128,7 @@ public class DecisionContextCacheTests
         world.AddNpcMemory(
             npc.Id, MemoryCategory.Social, "traição", importance: 80, originTick: 1,
             participants: [npc.Id], location: npc.CurrentLocation,
-            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold);
+            canonicalImportanceThreshold: LlmRules.Default.CanonicalMemoryImportanceThreshold, kind: KnowledgeKind.Betrayal);
 
         var full = DecisionContextBuilder.Build(world, npc, tick: 5);
         DecisionContextCache.MarkDirty(world, npc.Id, DecisionContextCategory.All);

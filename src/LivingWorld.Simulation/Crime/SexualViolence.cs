@@ -26,7 +26,7 @@ internal static class SexualViolence
     public static double CeilingPerYear(SexualViolenceRules rules, double maxBodyPow) => rules.PerYear * maxBodyPow * 1.5 * 1.5 * 2.25;
 
     public static double ChancePerYear(WorldState world, SexualViolenceRules rules, ViolenceRules violence, Npc npc, long now, double deterrence) =>
-        rules.PerYear * Violence.Propensity(world, violence, npc, now) * Callousness(npc.Personality) * Math.Max(0, 1 - deterrence);
+        rules.PerYear * Violence.Propensity(world, violence, npc, now) * Callousness(PersonalityMechanic.AgainstPeers(world, npc)) * Math.Max(0, 1 - deterrence);
 
     /// <summary>A oportunidade: entre conhecidos e moradores da casa na mesma cidade (na idade mínima), sorteio pesado pela fraqueza
     /// relativa (força do autor contra a da vítima) e pelo sexo (o do mesmo sexo pesa pouco). Nulo sem ninguém.</summary>
@@ -37,7 +37,7 @@ internal static class SexualViolence
         {
             if (other is not { IsAlive: true } || other.Id == offender.Id || other.City != offender.City) return;
             if (other.AgeYears(world.CurrentDate) < rules.MinVictimAgeYears) return;
-            if (world.Crime!.CaptivityOf(other.Id.Value) is not null) return;
+            if (world.Crime!.Holds(other.Id.Value)) return;
             pool[other.Id.Value] = other;
         }
         foreach (var id in world.RelationshipTargetsOf(offender.Id)) Consider(world.FindNpc(id));
@@ -91,7 +91,7 @@ internal static class SexualViolence
         tie.MarkContact(now);
         Violence.AddGrudge(world, victim.Id.Value, offender.Id.Value, "violencia_sexual", crime.Violence.AssaultGrudge, now);
         bool psyche = world.NeedsRules.Psyche.Enabled;
-        if (psyche) PsycheMechanic.Experience(world, victim, LifeEventKind.SexualAssault, offender.Id.Value, now);
+        if (psyche) PsycheMechanic.Experience(world, victim, LifeEventKind.SexualAssault, offender.Id.Value, now, place: victim.CurrentLocation);
 
         // a vítima conta (ou não) a cada parente próximo: quem sabe sente, quer vingança e pode denunciar por ela
         var known = outcome.CaseId >= 0 ? world.Crime!.Cases.Find(c => c.Id == outcome.CaseId) : null;
@@ -99,7 +99,7 @@ internal static class SexualViolence
         {
             if (kin.Id == offender.Id || rng.NextDouble() >= rules.DisclosureChance) continue;
             Violence.AddGrudge(world, kin.Id.Value, offender.Id.Value, "vinganca", rules.KinGrudge, now);
-            if (psyche) PsycheMechanic.Experience(world, kin, LifeEventKind.KinAssaulted, offender.Id.Value, now);
+            if (psyche) PsycheMechanic.Experience(world, kin, LifeEventKind.KinAssaulted, offender.Id.Value, now, place: victim.CurrentLocation);
             if (known is not null && !known.Knowers.Exists(k => k.Npc == kin.Id.Value))
                 known.Knowers.Add(new CaseKnower { Npc = kin.Id.Value, Accused = offender.Id.Value, Value = 0 });
         }

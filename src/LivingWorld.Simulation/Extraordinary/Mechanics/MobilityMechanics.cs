@@ -13,6 +13,9 @@ public readonly record struct PowerLeap(double RangeM, double ApexM);
 /// <summary>Amarra: alcance do fio (m), altura mínima do prédio (m) e velocidade do balanço (m/s).</summary>
 public readonly record struct PowerTether(double RangeM, double MinHeightM, double Mps);
 
+/// <summary>Escalada: velocidade na parede (m/s) e gasto de energia por segundo grudado (no telhado não gasta).</summary>
+public readonly record struct PowerClimb(double Mps, double EnergyPerSecond);
+
 /// <summary>Corrida longa: velocidade (m/s) e gasto de energia por segundo correndo.</summary>
 public readonly record struct PowerSprint(double Mps, double EnergyPerSecond);
 
@@ -111,6 +114,68 @@ public sealed class TetherMechanic : LaunchMechanic
     }
 }
 
+/// <summary><c>movement.climb:&lt;m/s&gt;[:&lt;energia/s&gt;]</c>: gruda na parede ao lado e sobe por fora, até a altura pedida ou até ficar de pé no telhado; quem o
+/// tem também pousa em telhado, voando ou saltando.</summary>
+public sealed class ClimbMechanic : LaunchMechanic
+{
+    public const string Key = "movement.climb";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerClimb> Climb = Token(
+        Key, "movement.climb:<m/s>[:<energia/s>]", 1, 1, static n => new PowerClimb(n[0], n[1]));
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Climb];
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration)
+    {
+        var parsed = Climb.Parse(declaration);
+        return parsed.IsSuccess
+            ? Launch(declaration, PowerMobility.PlanClimb(ctx.World, ctx.Carrier, ctx.Invocation.PowerId, parsed.Value, ctx.Invocation.TargetCell, ctx.Invocation.TargetHeightM), ctx)
+            : Result<PreparedMutation?>.Fail(parsed.Error!);
+    }
+}
+
+/// <summary>#1163: um degrau da percepção de quem corre: a partir de <paramref name="FromMps"/> m/s o mundo dele anda a <paramref name="Percent"/>% do tempo.</summary>
+public readonly record struct PowerTimeStep(double FromMps, double Percent);
+
+/// <summary><c>time.scale:&lt;m/s&gt;:&lt;% do mundo&gt;</c>: contínuo; um token por degrau, com passagem contínua entre eles. Para quem joga sozinho o relógio de todos anda devagar enquanto ele corre a essa
+/// velocidade (<see cref="Players.HighSpeed.ScalePercent"/>); o mundo que sai é o mesmo.</summary>
+public sealed class TimeScaleMechanic : LaunchMechanic
+{
+    public const string Key = "time.scale";
+    private const string Format = "time.scale:<m/s>:<% do mundo, 1 a 99>";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerTimeStep> Step = new(Key, Format, false, "carrier", PrimitiveSyntax.From<PowerTimeStep>(
+        (string token, out PowerTimeStep value) =>
+        {
+            bool ok = TokenNumbers.TryRead(token, Key, 2, 0, out var n) && n[1] is >= 1 and <= 99;
+            value = ok ? new PowerTimeStep(n[0], n[1]) : default;
+            return ok;
+        },
+        token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Step];
+
+    /// <summary>Algum poder do cenário pede a escala?</summary>
+    internal static bool Exists(Core.WorldState world)
+    {
+        var powers = world.Extraordinary.Descriptors;
+        for (int i = 0; i < powers.Count; i++)
+        {
+            var power = powers[i];
+            if (Has(power.Effects) || power.Forms is { } forms && forms.Any(f => Has(f.Effects))) return true;
+        }
+        return false;
+
+        static bool Has(IReadOnlyList<string>? effects)
+        {
+            for (int i = 0; effects is not null && i < effects.Count; i++)
+                if (effects[i].StartsWith(Key, StringComparison.Ordinal)) return true;
+            return false;
+        }
+    }
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
+        Step.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+}
+
 /// <summary><c>movement.sprint:&lt;m/s&gt;[:&lt;energia/s&gt;]</c>: contínuo; quem corre com energia vai a essa velocidade sem cansar.</summary>
 public sealed class SprintMechanic : LaunchMechanic
 {
@@ -122,4 +187,33 @@ public sealed class SprintMechanic : LaunchMechanic
 
     public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
         Sprint.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+}
+
+/// <summary>#1361: <c>movement.trail:&lt;id&gt;</c>: contínuo; a aparência (<c>Presentation.runs</c>) de quem corre muito com este poder. Só a tela lê: nenhuma regra depende dela.</summary>
+public sealed class TrailMechanic : LaunchMechanic
+{
+    public const string Key = "movement.trail";
+    private const string Format = "movement.trail:<id de Presentation.runs>";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<string> Trail = new(Key, Format, false, "carrier", PrimitiveSyntax.From<string>(
+        (string token, out string value) =>
+        {
+            value = token.StartsWith(Key + ":", StringComparison.Ordinal) ? token[(Key.Length + 1)..] : "";
+            return Packs.PackIds.IsValid(value);
+        },
+        token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Trail];
+
+    /// <summary>A aparência da corrida deste corpo agora, ou nulo.</summary>
+    public static string? Of(Core.WorldState world, LivingWorld.Domain.Population.Npc npc)
+    {
+        if (world.Presentation?.Runs is null || !world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
+        string? found = null;
+        foreach (string effect in PowerEffects.Of(world, carrier)) // o último vale: a forma vem depois do poder de base
+            if (Trail.TryParse(effect, out var id)) found = id;
+        return found;
+    }
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
+        Trail.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
 }

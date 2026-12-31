@@ -52,6 +52,15 @@ static func earthy(color: Color) -> Color:
 	return Color.from_hsv(muted_color.h, muted_color.s, GROUND_MAX_VALUE, muted_color.a)
 
 
+## A mesma cor (matiz e saturação), clara o bastante para ter `least` de luminância.
+static func at_least(color: Color, least: float) -> Color:
+	var now := luminance(color)
+	if now >= least:
+		return color
+	var linear := color.srgb_to_linear() * (least / maxf(now, 0.001))
+	return Color(linear.r, linear.g, linear.b, color.a).clamp().linear_to_srgb()
+
+
 ## Luminância relativa (WCAG) de uma cor sRGB.
 static func luminance(color: Color) -> float:
 	var linear := color.srgb_to_linear()

@@ -38,7 +38,7 @@ sujeira ≥ `DenseSqualor` (0,35) soma 0,25, até 0,75. Mediana medida: 0,34–0
 - **Valor** (`BuildingValuation`): fator de local − `QuarterValuePenalty` (0,4) × sujeira do lugar; o aluguel e a diária saem dele.
 - **Migração** (`MigrationSystem`): a segurança da cidade deixa de ser 0,5 fixo: 0,5 × (1 − medo), medo = crimes que a casa conhece
   lá (0,25 cada, por morador) + aversão × a parte suja da cidade.
-- **Visita de fora** (turismo da favela): não há viagem de lazer entre cidades no motor; fica como issue (relatório da AD-192).
+- **Visita de fora** (turismo da favela, #204): quem tem curiosidade, folga e dinheiro vai ver o bairro: [city-visits](city-visits.md).
 
 ## Chaves (todas ligadas; `LW_AD192=off` desliga a fatia; `nohygiene`, `noregard`, `noleft` uma parte)
 `QuarterHygiene`, `WallContagion`, `QuarterInLotChoice`, `QuarterInValue`, `QuarterInMigration` (em `StreetRules`).

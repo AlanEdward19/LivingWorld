@@ -34,9 +34,10 @@ public static class CityClimatology
         {
             SeasonsFromPlanet = !Written(nameof(WeatherRules.MeanTempC)),
         };
+        (bool CycloneNear, double RainMm, double WindMs)[] stormDays = [];
         if (atmosphere.Storms is { } storms)
         {
-            var (share, tropical) = PlanetStorms.Expected(state.WeatherFor(calendar), storms, site, calendar);
+            (var share, var tropical, stormDays) = PlanetStorms.Expected(state.WeatherFor(calendar), storms, site, calendar);
             site = site with { CycloneShare = SiteClimatology.CalendarOrder(share, weather.LatitudeDeg) };
             // o furacão que passa soma a chuva dele à do dia: a comum é a do lugar menos essa, senão a costa dos furacões chove demais
             for (int m = 0; m < 12; m++)
@@ -60,15 +61,17 @@ public static class CityClimatology
         };
         if (!Written(nameof(WeatherRules.CropIndexMean)) && !Written(nameof(WeatherRules.CropIndexSd)))
         {
-            var (mean, sd) = CropIndex(climate, weather, calendar);
+            var (mean, sd) = CropIndex(climate, weather, calendar, stormDays);
             weather = weather with { CropIndexMean = mean, CropIndexSd = sd };
         }
         return climate with { Weather = weather };
     }
 
     /// <summary>A safra é medida contra o normal do próprio lugar: roda o gerador neste clima e tira a média e o desvio do índice cru
-    /// (a mesma conta de <c>weather-diag calib</c>).</summary>
-    private static (double Mean, double Sd) CropIndex(ClimateRules climate, WeatherRules rules, WorldCalendar cal)
+    /// (a mesma conta de <c>weather-diag calib</c>), com os ciclones e furacões que passam por ele: a chuva do furacão está fora da normal do
+    /// mês, então sem ela aqui todo ano da costa dos furacões contaria como chuvoso demais.</summary>
+    private static (double Mean, double Sd) CropIndex(ClimateRules climate, WeatherRules rules, WorldCalendar cal,
+        (bool CycloneNear, double RainMm, double WindMs)[] storms)
     {
         var rng = new WorldRng(180);
         var row = new WeatherRegionRow();
@@ -80,10 +83,18 @@ public static class CityClimatology
             WeatherGenerator.NewYear(climate, row, WeatherGenerator.Read(ref ys).TempNormal, WeatherGenerator.Read(ref ys).TempNormal, y == 0);
             for (int d = 0; d < Math.Min(year, rules.CropFactorMonth * cal.DaysPerMonth); d++)
             {
+                double doy = rules.SeasonalDay(d + 0.5, year); // o ano da safra começa no meio do inverno do lugar
+                WeatherGenerator.PlanetDay? planet = null;
+                if (storms.Length > 0)
+                {
+                    int at = y * year % storms.Length + (int)doy;
+                    double share = rules.Site!.CycloneShare.Count == 12 ? Math.Clamp(rules.Interpolate(rules.Site.CycloneShare, doy, cal.DaysPerMonth, cal.MonthsPerYear), 0, 1) : 0;
+                    planet = new(storms[at].CycloneNear, storms[(at + storms.Length - 1) % storms.Length].CycloneNear, share, storms[at].RainMm, storms[at].WindMs);
+                }
                 ulong shared = rng.DeriveState(1_000_000L + (long)y * year + d), local = rng.DeriveState(1_000_000_000L + (long)y * year + d);
                 ulong windShared = rng.DeriveState(2_000_000_000L + (long)y * year + d), windLocal = rng.DeriveState(3_000_000_000L + (long)y * year + d);
-                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), d + 0.5, cal.DaysPerMonth,
-                    cal.MonthsPerYear, y == 0 && d == 0, WeatherGenerator.ReadWind(ref windShared), WeatherGenerator.ReadWind(ref windLocal));
+                WeatherGenerator.Step(rules, row, WeatherGenerator.Read(ref shared), WeatherGenerator.Read(ref local), doy, cal.DaysPerMonth,
+                    cal.MonthsPerYear, y == 0 && d == 0, WeatherGenerator.ReadWind(ref windShared), WeatherGenerator.ReadWind(ref windLocal), planet: planet);
             }
             double index = WeatherGenerator.CropIndex(rules, row);
             sum += index; squares += index * index; samples++;

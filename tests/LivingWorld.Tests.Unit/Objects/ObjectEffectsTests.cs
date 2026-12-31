@@ -124,19 +124,21 @@ public class ObjectEffectsTests
     [Fact]
     public void Without_interactions_anyone_may_use_an_object_that_has_a_use_point()
     {
-        var npc = Resident(World(3, Catalog()).World);
+        var world = World(3, Catalog()).World;
+        var npc = Resident(world);
 
-        Assert.True(ObjectUse.Allows(Catalog().Find("bed")!, ActionType.Sleep, npc));
+        Assert.True(ObjectUse.Allows(world, Catalog().Find("bed")!, ActionType.Sleep, npc));
     }
 
     [Fact]
     public void With_interactions_only_the_listed_actions_are_allowed()
     {
         var bed = Catalog(tweak: r => Piece(r, "bed")["interactions"] = new JsonArray(new JsonObject { ["action"] = (int)ActionType.Sleep })).Find("bed")!;
-        var npc = Resident(World(3, Catalog()).World);
+        var world = World(3, Catalog()).World;
+        var npc = Resident(world);
 
-        Assert.True(ObjectUse.Allows(bed, ActionType.Sleep, npc));
-        Assert.False(ObjectUse.Allows(bed, ActionType.Eat, npc));
+        Assert.True(ObjectUse.Allows(world, bed, ActionType.Sleep, npc));
+        Assert.False(ObjectUse.Allows(world, bed, ActionType.Eat, npc));
     }
 
     [Fact]
@@ -147,26 +149,28 @@ public class ObjectEffectsTests
         var forProfession = (int professionId) => Catalog(tweak: r => Piece(r, "bed")["interactions"] = new JsonArray(
             new JsonObject { ["action"] = 1, ["profession"] = professionId })).Find("bed")!;
 
-        Assert.True(ObjectUse.Allows(forProfession(npc.Profession.Id), ActionType.Sleep, npc));
-        Assert.False(ObjectUse.Allows(forProfession(npc.Profession.Id + 1), ActionType.Sleep, npc));
+        Assert.True(ObjectUse.Allows(world, forProfession(npc.Profession.Id), ActionType.Sleep, npc));
+        Assert.False(ObjectUse.Allows(world, forProfession(npc.Profession.Id + 1), ActionType.Sleep, npc));
     }
 
     [Fact]
     public void A_skill_requirement_blocks_those_below_the_minimum()
     {
-        var npc = Resident(World(3, Catalog()).World);
+        var world = World(3, Catalog()).World;
+        var npc = Resident(world);
         var withMinimum = (double min) => Catalog(tweak: r => Piece(r, "bed")["interactions"] = new JsonArray(
             new JsonObject { ["action"] = 1, ["skill"] = new JsonObject { ["id"] = 5, ["min"] = min } })).Find("bed")!;
         double skill = npc.Skills.Get(new SkillType(5));
 
-        Assert.True(ObjectUse.Allows(withMinimum(skill), ActionType.Sleep, npc));
-        Assert.False(ObjectUse.Allows(withMinimum(skill + 0.5), ActionType.Sleep, npc));
+        Assert.True(ObjectUse.Allows(world, withMinimum(skill), ActionType.Sleep, npc));
+        Assert.False(ObjectUse.Allows(world, withMinimum(skill + 0.5), ActionType.Sleep, npc));
     }
 
     [Fact]
     public void The_first_piece_the_npc_may_use_serves_the_action()
     {
-        var npc = Resident(World(3, Catalog()).World);
+        var world = World(3, Catalog()).World;
+        var npc = Resident(world);
         var catalog = Catalog(tweak: r =>
         {
             var cot = (JsonObject)Piece(r, "bed").DeepClone();
@@ -176,7 +180,7 @@ public class ObjectEffectsTests
             Piece(r, "bed")["interactions"] = new JsonArray(new JsonObject { ["action"] = 1, ["profession"] = npc.Profession.Id + 1 });
         });
 
-        Assert.Equal("cot", ObjectUse.Serving(catalog, HouseTypeId, ActionType.Sleep, npc)!.Id);
+        Assert.Equal("cot", ObjectUse.Serving(world, catalog, HouseTypeId, ActionType.Sleep, npc)!.Id);
     }
 
     // ---- efeito na duração ----
@@ -419,9 +423,10 @@ public class ObjectEffectsTests
     public void A_listed_interaction_is_open_when_there_is_no_npc_to_check()
     {
         var bed = Catalog(tweak: r => Piece(r, "bed")["interactions"] = new JsonArray(new JsonObject { ["action"] = 1, ["profession"] = 2 })).Find("bed")!;
+        var world = World(3, Catalog()).World;
 
-        Assert.True(ObjectUse.Allows(bed, ActionType.Sleep, npc: null));
-        Assert.False(ObjectUse.Allows(bed, ActionType.Eat, npc: null));
+        Assert.True(ObjectUse.Allows(world, bed, ActionType.Sleep, npc: null));
+        Assert.False(ObjectUse.Allows(world, bed, ActionType.Eat, npc: null));
     }
 
     [Fact]
@@ -537,10 +542,17 @@ public class ObjectEffectsTests
         return samples == 0 ? 0 : sum / samples;
     }
 
+    /// <summary>Os cômodos e as camas da família ficam de fora: onde cada um dorme dentro de casa move com quem se conversa, e não é o efeito da peça.</summary>
     [Fact]
     public void Effects_of_zero_leave_the_npc_world_exactly_as_without_objects()
     {
-        Assert.Equal(Run(11, null, 24 * 6), Run(11, Catalog(bedEffect: "sleep:0", tableEffect: "eat:0"), 24 * 6));
+        static void Roomless(JsonObject root)
+        {
+            foreach (string part in (string[])["Rooms", "FamilyBeds"]) root.Remove(part);
+        }
+
+        for (ulong seed = 11; seed < 15; seed++)
+            Assert.Equal(Run(seed, null, 24 * 6), Run(seed, Catalog(bedEffect: "sleep:0", tableEffect: "eat:0", tweak: Roomless), 24 * 6));
     }
 
     [Fact]
@@ -574,7 +586,7 @@ public class ObjectEffectsTests
     public void Faster_meals_and_sleep_keep_the_money_and_stock_accounting_closed_every_day()
     {
         var (world, clock) = World(9, Catalog(bedEffect: "sleep:1.0", tableEffect: "eat:1.0"), population: 40);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount) + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: e o jornal guardado na obra da cidade
         long initialTotal = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
 
         for (int day = 0; day < 90; day++)

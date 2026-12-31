@@ -40,7 +40,7 @@ semente e `summary.individuals` (`median`, `min`, `max`).
 | `life_diversity` | fração de anos × estados (ofício, emprego, união, filhos, oficina) em que duas vidas diferem | 0 | acaso |
 
 O motivo sai do rastro real da decisão: na urgente, cada termo da ação vencedora pesa pelo tamanho que teve na soma; na calma, vale a
-rotina ou o que a trocou: despensa (plano), luto e vergonha (emoção), cólica, adolescência e cérebro (jeito de ser). A ceia antes de
+rotina ou o que a trocou: despensa (plano), luto e vergonha (emoção), cólica, adolescência, necessidade de dentro (#147) e cérebro (jeito de ser). A ceia antes de
 dormir é rotina. O que o corpo ou a percepção muda depois da escolha (náusea, refeição servida) não entra. Termo novo em `UtilityTerm` sem motivo reprova em teste.
 
 ## Régua: `tests/baselines/npc-liveliness.json`

@@ -19,7 +19,7 @@ tocar quem emite e sem varredura por tick:
 | ajuda mútua, esmola | quem recebeu, quem deu |
 | contratação, demissão, despejo, acolhimento de órfão | a pessoa (a casa, no despejo) |
 | jejum ≥ 24 h que terminou (`NeedsDecaySystem`) | quem passou fome |
-| adoecer (`LifeEventIntake.OnFellIll`) | gancho para a fatia de doença, ainda sem chamador |
+| adoecer (`LifeEventIntake.OnFellIll`, chamado pela doença) | quem adoeceu e quem mora com ele |
 
 ## Memória episódica (`PsycheState.Memories`)
 - Tipo, pessoa, tick, saliência (0..100) e último reforço. A força decai exponencialmente;
@@ -27,6 +27,13 @@ tocar quem emite e sem varredura por tick:
   contratação esquecida em poucos anos.
 - Algo relacionado (mesma pessoa) reaviva; o mesmo tipo com a mesma pessoa se funde.
 - Capacidade de 12; as fracas somem e, cheia, a mais fraca dá lugar à nova se a nova for mais forte.
+- **Lugar de perigo** (#145): violência, sequestro e violência contra parente guardam onde foi (nunca a própria casa). Ali e
+  até 3 células, a vontade de ir ao largo, ao mercado, à casa do conhecido ou de passear cai com a força da lembrança
+  (`KnowledgeMechanic.PlaceAppeal`), e a ida atrás de companhia nem considera o lugar (`Shuns`). Trabalho e compra seguem.
+- **Crença pessoal** (#145, `PsycheState.Beliefs`, teto de 4): com a memória cheia, as lembranças fracas (força < 40) que se
+  repetem — da mesma pessoa, do mesmo lugar ou do mesmo tipo — se fundem numa crença tipada, que decai 3× mais devagar:
+  "fulano não é de confiança" (mágoa e cautela), "aquele lugar é perigoso", "falta comida nesta estação" (despensa maior,
+  metade fora da estação), "me ajudaram" (gratidão). `PsycheRules.Knowledge = KnowledgeRules.Disabled` desliga.
 
 ## Emoção e humor
 Seis emoções (luto, medo, raiva, alegria, vergonha, solidão) em milésimos, com meia-vida
@@ -34,6 +41,12 @@ própria; o valor atual é calculado na leitura (nada roda por tick ou por dia).
 estabilidade emocional amplifica e prolonga as negativas; a extroversão amplifica alegria e
 solidão. Valência e ativação são derivadas. Grande perda deixa marca: −2 de estabilidade
 emocional para sempre; casar dá +1 (a personalidade muda devagar com a vida).
+
+**Luto pela pessoa, não só pelo parentesco** (#146): na família, o afeto que se tinha por quem morreu multiplica o luto, de 0,4 (nenhum)
+a 1,6 (o maior), com 1 em 70, a média entre parentes da vila (`GriefByAffection`, `GriefReferenceAffection`; 0 desliga). O luto declarado
+dura três meias-vidas (`MourningDays`, 360 dias): dali em diante a pessoa trabalha o que trabalharia sem a morte. Medido em
+`WidowhoodTests`, cada pessoa contra ela mesma sem a morte. Nenhuma regra diz se um humor é bom ou mau, e um dia sem acontecimento não
+escreve emoção em ninguém (`EmotionArchitectureTests`).
 
 ## Onde muda o que o NPC faz (consumidores)
 - **Rotina**: no dia em que o luto ou a vergonha pesam, não vai trabalhar ou não sai para

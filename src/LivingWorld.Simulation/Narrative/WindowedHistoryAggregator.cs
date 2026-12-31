@@ -21,11 +21,11 @@ public static class WindowedHistoryAggregator
         if (topK <= 0)
             return [];
 
-        int startYear = (int)(periodStartTick / world.Calendar.HoursPerYear);
-        int endYear = (int)((periodEndTick - 1) / world.Calendar.HoursPerYear);
+        long startYear = periodStartTick / world.Calendar.HoursPerYear;
+        long endYear = periodEndTick / world.Calendar.HoursPerYear;
 
         var candidates = new List<Fact>();
-        for (int year = startYear; year <= endYear; year++)
+        foreach (int year in world.HistoryIndex.YearsBetween(startYear, endYear)) // só os anos com fato: a janela vem de fora e pode ser absurda
         {
             foreach (var factId in world.HistoryIndex.ByYear(year))
             {

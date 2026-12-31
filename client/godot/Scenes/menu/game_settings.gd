@@ -6,6 +6,7 @@ extends RefCounted
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
@@ -14,6 +15,9 @@ const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), 
 const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 ## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
 ## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
+const Space := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd") ## #1320: o nível de cada efeito visual
+const SUN_SIZE := 0.6 ## #1320: tamanho do sol em graus: a sombra abre com a distância (`penumbra`)
 const SHADOW_NAMES: Array[String] = ["Desligadas", "Baixas", "Médias", "Altas"]
 const SHADOW_HIGH := 3
 const SHADOW_LEVELS: Array[Dictionary] = [
@@ -27,13 +31,22 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
 var path := DEFAULT_PATH ## os testes apontam para um arquivo próprio
 var ui_scale := 1.0
 var volume := 0.5 ## 0..1 (dono: estava alto demais)
 var sfx_volume := 0.6 ## 0..1: efeitos do jogo (passos, golpes, portas), no barramento SFX (#232)
+var music_volume := 0.6 ## 0..1: a música do jogo, no barramento Music (#540)
 var shake := true ## tremor leve da câmera no golpe e no pouso forte (#232)
+var reduce_flash := false ## #692: efeitos de poder sem clarão, sem tremor e sem empurrão de câmera
+var speed_lines := 1.0 ## #1164: 0..1: as linhas de vento da corrida extrema
+var speed_view := 1.0 ## #1164: 0..1: o quanto a corrida extrema abre o campo de visão, aproxima e inclina a câmera
+var loose_bodies := true ## #1192: quem um impacto derruba cai com o corpo solto; desligado, a pose de queda simples
+var fight_focus := true ## #929: a interface do jogador se recolhe sozinha na luta
+var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem isso ela se recolhe em repouso
+var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
 var fullscreen := false
 var vsync := true
 var language := "pt_BR" ## só português por enquanto
@@ -44,11 +57,19 @@ var last_body := {} ## #273: o corpo da última sessão por mundo ({nome do mund
 var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira posse já foi visto (ou dispensado)
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
+var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do espaço)
+var effects := {} ## #1320: nível por efeito (`Levels.EFFECTS`), só o que difere da fábrica
 var render_scale := 1.0 ## #574: escala da imagem 3D
+var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
+var zoom_sensitivity := 1.0 ## #1376: o passo do zoom, da rua ao espaço
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
 var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
+const KEYS_VERSION := 2 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse
+var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
+var run_toggles := false ## #1361: alternar a corrida em vez de segurar
+var keys_changed := false ## #1361: quem já jogava com as teclas de antes ainda não foi avisado
 var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando a escolha muda (o volume não mexe na janela)
 var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
 
@@ -64,8 +85,17 @@ static func load_from(p_path: String = ""):
 		return settings
 	settings.ui_scale = clampf(float(file.get_value("view", "ui_scale", 1.0)), 0.75, 1.6)
 	settings.volume = clampf(float(file.get_value("sound", "volume", 0.5)), 0.0, 1.0)
+	settings.music_volume = clampf(float(file.get_value("sound", "music_volume", 0.6)), 0.0, 1.0)
 	settings.sfx_volume = clampf(float(file.get_value("sound", "sfx_volume", 0.6)), 0.0, 1.0)
 	settings.shake = bool(file.get_value("view", "shake", true))
+	settings.speed_lines = clampf(float(file.get_value("view", "speed_lines", 1.0)), 0.0, 1.0)
+	settings.speed_view = clampf(float(file.get_value("view", "speed_view", 1.0)), 0.0, 1.0)
+	settings.loose_bodies = bool(file.get_value("view", "loose_bodies", true))
+	settings.reduce_flash = bool(file.get_value("view", "reduce_flash", false))
+	settings.fight_focus = bool(file.get_value("view", "fight_focus", true))
+	settings.full_card = bool(file.get_value("view", "full_card", false))
+	var lessons_read = file.get_value("progress", "lessons", {})
+	settings.lessons = lessons_read if lessons_read is Dictionary else {}
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
@@ -78,12 +108,19 @@ static func load_from(p_path: String = ""):
 	var size = file.get_value("view", "resolution", DEFAULT_RESOLUTION)
 	settings.resolution = size if size is Vector2i and size.x >= 640 and size.y >= 360 else DEFAULT_RESOLUTION
 	settings.shadows = clampi(int(file.get_value("view", "shadows", SHADOW_HIGH)), 0, SHADOW_HIGH)
+	settings.space = clampi(int(file.get_value("view", "space", Space.HIGH)), 0, Space.HIGH)
+	var chosen = file.get_value("view", "effects", {})
+	settings.effects = chosen if chosen is Dictionary else {}
 	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
 	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
+	settings.zoom_sensitivity = clampf(float(file.get_value("controls", "zoom_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
 	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	settings.tap_ms = clampi(int(file.get_value("controls", "tap_ms", PlayPrefs.TAP_MS)), PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX)
+	settings.run_toggles = bool(file.get_value("controls", "run_toggles", false))
+	settings.keys_changed = settings.has_played and int(file.get_value("controls", "keys_version", 1)) < KEYS_VERSION
 	return settings
 
 
@@ -94,7 +131,15 @@ func save() -> void:
 	file.set_value("view", "vsync", vsync)
 	file.set_value("sound", "volume", volume)
 	file.set_value("sound", "sfx_volume", sfx_volume)
+	file.set_value("sound", "music_volume", music_volume)
 	file.set_value("view", "shake", shake)
+	file.set_value("view", "speed_lines", speed_lines)
+	file.set_value("view", "speed_view", speed_view)
+	file.set_value("view", "loose_bodies", loose_bodies)
+	file.set_value("view", "reduce_flash", reduce_flash)
+	file.set_value("view", "fight_focus", fight_focus)
+	file.set_value("view", "full_card", full_card)
+	file.set_value("progress", "lessons", lessons)
 	file.set_value("general", "language", language)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
@@ -103,17 +148,35 @@ func save() -> void:
 	file.set_value("progress", "last_body", last_body)
 	file.set_value("view", "resolution", resolution)
 	file.set_value("view", "shadows", shadows)
+	file.set_value("view", "space", space)
+	file.set_value("view", "effects", effects)
 	file.set_value("view", "render_scale", render_scale)
 	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	file.set_value("controls", "zoom_sensitivity", zoom_sensitivity)
 	file.set_value("controls", "invert_y", invert_y)
 	file.set_value("controls", "subtitle_scale", subtitle_scale)
 	file.set_value("controls", "bindings", bindings)
+	file.set_value("controls", "tap_ms", tap_ms)
+	file.set_value("controls", "run_toggles", run_toggles)
+	file.set_value("controls", "keys_version", 1 if keys_changed else KEYS_VERSION)
 	file.save(path)
 
 
 ## #273: o corpo em que o jogador estava neste mundo (-1: nenhum).
 func body_of(world_key: String) -> int:
 	return int(last_body.get(world_key, -1)) if world_key != "" else -1
+
+
+## #1361: o aviso das teclas que mudaram, uma vez só; "" = nada a dizer.
+func tell_keys() -> String:
+	if not keys_changed:
+		return ""
+	keys_changed = false
+	for lesson in ["strike", "block", "run"]: # mudaram: a dica delas volta
+		lessons.erase(lesson)
+	save()
+	return "Teclas novas: %s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+		PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")]
 
 
 func remember_body(world_key: String, npc_id: int) -> void:
@@ -137,17 +200,22 @@ func mark_guide_seen(key: String) -> void:
 ## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
-	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings)
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles)
+	Levels.restore(effects)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale
 		apply_render_scale(tree.root)
-		if shadows != _applied_shadows:
-			_applied_shadows = shadows
+		var shadow_choice := shadows * 2 + Levels.of("penumbra")
+		if shadow_choice != _applied_shadows:
+			_applied_shadows = shadow_choice
 			apply_shadows(tree.root)
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
 	AudioServer.set_bus_mute(bus, volume <= 0.001)
 	apply_sfx()
+	var music := Music.ensure_bus() # #540
+	AudioServer.set_bus_volume_db(music, linear_to_db(maxf(music_volume, 0.0001)))
+	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
@@ -160,8 +228,9 @@ func apply(tree: SceneTree) -> void:
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.
 func apply_render_scale(viewport: Viewport) -> void:
 	var mode := Viewport.SCALING_3D_MODE_FSR if render_scale < 0.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	if not is_equal_approx(viewport.scaling_3d_scale, render_scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
-		viewport.scaling_3d_scale = render_scale
+	var scale := render_scale * scene_scale
+	if not is_equal_approx(viewport.scaling_3d_scale, scale) or viewport.scaling_3d_mode != mode: # sem refazer os buffers à toa (o volume chama apply)
+		viewport.scaling_3d_scale = scale
 		viewport.scaling_3d_mode = mode
 
 
@@ -187,14 +256,23 @@ func apply_shadows(root: Viewport) -> void:
 
 ## #574: o sol `light` no nível de sombras de agora. A distância é fração da que a cena deu (guardada na 1ª vez).
 func apply_light(light: DirectionalLight3D) -> void:
+	if light.has_meta(NO_SHADOW_META):
+		return
 	if not light.has_meta(SUN_DISTANCE_META):
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]
 	light.shadow_enabled = not level.is_empty()
+	light.light_angular_distance = SUN_SIZE if Levels.on("penumbra") and shadows == SHADOW_HIGH else 0.0
 	if level.is_empty():
 		return
 	light.directional_shadow_mode = int(level.mode)
 	light.directional_shadow_max_distance = float(light.get_meta(SUN_DISTANCE_META)) * float(level.distance)
+
+
+## #1320: o nível de um efeito, na hora e guardado.
+func set_effect(key: String, level: int) -> void:
+	Levels.put(key, level)
+	effects = Levels.saved()
 
 
 ## #574: as resoluções que cabem nesta tela (a de agora entra sempre, para não sumir da lista).

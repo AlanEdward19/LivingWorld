@@ -78,11 +78,41 @@ public sealed class Building(
     /// <summary>Tamanho da planta declarado pelo cenário (<c>Rooms.shapes</c>: largura, fundo e andares); nulo = o de sempre pelo tipo
     /// (<see cref="BuildingFootprintGenerator"/>). Gravado ao semear a casa, para a planta não depender de nada fora do prédio.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public BuildingShape? Shape { get; } = shape;
+    public BuildingShape? Shape => _shape;
+
+    private BuildingShape? _shape = shape; // só muda numa cópia nova (Reshaped): a planta derivada se guarda por objeto
 
     /// <summary>#264: o que o morador mudou na casa (móveis comprados, paredes, células novas, pintura); nulo = nada mudou (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HomeEdit? Edit { get; set; }
+
+    /// <summary>#186: a casa atende gente de fora (mesa, venda, cama de aluguel); nulo = não atende (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OpenHouse? Open
+    {
+        get => _open;
+        set
+        {
+            _open = value;
+            Interlocked.Increment(ref s_openVersion);
+        }
+    }
+
+    private OpenHouse? _open;
+
+    /// <summary>#218: a técnica com que cada parte foi feita; nulo = nenhuma inventada (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingFabric? Fabric { get; set; }
+
+    private static long s_openVersion = 1;
+
+    /// <summary>Muda quando um prédio abre, fecha ou é restaurado aberto (invalida o índice de casas abertas).</summary>
+    public static long OpenVersion => Volatile.Read(ref s_openVersion);
+
+    /// <summary>#516: quantas camas da gente da casa (<c>FamilyBeds</c> do catálogo: a enxerga de cada filho) já foram postas aqui; só cresce, e só até o máximo do dado.
+    /// 0 = nenhuma (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int FamilyBeds { get; set; }
 
     /// <summary>Tick em que a fundação de um cluster de overflow contendo este prédio foi agendada
     /// — espelha <see cref="City.FoundingScheduledAtTick"/>.
@@ -90,7 +120,21 @@ public sealed class Building(
     /// agendado duas vezes.</summary>
     public long? ClusterFoundingScheduledAtTick { get; private set; } = clusterFoundingScheduledAtTick;
 
+    /// <summary>#186: o mesmo prédio com outra planta (a obra acrescentou andar): tudo o que é dele segue com ele. É um objeto novo
+    /// porque a planta derivada se guarda por objeto.</summary>
+    public Building Reshaped(BuildingShape shape)
+    {
+        var copy = (Building)MemberwiseClone(); // tudo segue, também o campo que um dia se somar: a lista à mão perdia as camas dos filhos e o dano
+        copy._shape = shape;
+        Interlocked.Increment(ref s_layoutVersion);
+        Interlocked.Increment(ref s_openVersion);
+        return copy;
+    }
+
     public void MarkClusterFoundingScheduled(long tick) => ClusterFoundingScheduledAtTick = tick;
+
+    /// <summary>A tentativa acabou sem cidade (#173): o aglomerado pode ser agendado de novo.</summary>
+    public void ClearClusterFoundingScheduled() => ClusterFoundingScheduledAtTick = null;
 
     /// <summary>Muda a cidade proprietária do prédio —
     /// espelha <see cref="Npc.JoinCity"/>/<see cref="Household.JoinCity"/>: usado quando um cluster

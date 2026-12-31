@@ -43,14 +43,14 @@ public static class NpcDirectoryEndpoints
                 .Where(n => n.IsAlive)
                 .Where(n => cityId is null || n.City == new CityId(cityId.Value))
                 .Where(n => string.IsNullOrEmpty(q) || n.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-                .Where(n => professionId is null || (n.Profession.Id == professionId.Value && !IsChild(world, n)))
+                .Where(n => professionId is null || (LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, n, professionId.Value) && !IsChild(world, n)))
                 .Where(n => action is null || (n.CurrentAction is { } a && (int)a == action.Value))
                 .Where(n => place is null || PlaceOf(world, n) == place)
                 .OrderBy(n => n.Name, StringComparer.Ordinal)
                 .ThenBy(n => n.Id.Value)
                 .ToArray();
 
-            var period = names.For(world.PeriodId);
+            var period = names.For(world);
             var items = matches.Skip(skipValue).Take(takeValue)
                 .Select(n => new NpcDirectoryItem(n.Id, n.Name, n.City, n.CurrentAction, n.CurrentLocation,
                     n.Profession == ProfessionType.None ? null : n.Profession.Id, // #532: quem não tem ofício (a criança) não leva id de ofício

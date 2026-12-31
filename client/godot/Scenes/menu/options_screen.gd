@@ -17,6 +17,7 @@ const CONTROLS := 2
 const SUBTITLE_NAMES: Array[String] = ["Pequenas", "Normais", "Grandes", "Enormes"]
 const SUBTITLE_SAMPLE := "Marina: Bom dia! O pão da padaria acabou de sair do forno."
 const GRAPHICS_NOTE := "Sombras mais simples e escala 3D menor deixam cada quadro mais leve: mais FPS em placas de vídeo modestas."
+const APPLYING := "Aplicando…"
 const FULLSCREEN_NOTE := "Em tela cheia o jogo usa a resolução do monitor; para mais FPS, baixe a escala 3D."
 const LISTEN_TEXT := "Aperte uma tecla… (Esc cancela)"
 
@@ -29,8 +30,15 @@ var scale_pick: OptionButton
 var volume_slider: HSlider
 var volume_label: Label
 var sfx_slider: HSlider
+var music_slider: HSlider ## #540
+var music_label: Label
 var sfx_label: Label ## #539: o efeito diz a porcentagem como o volume
 var shake_check: CheckButton
+var flash_check: CheckButton ## #692
+var loose_check: CheckButton ## #1192
+var speed_lines_slider: Range ## #1164
+var speed_view_slider: Range
+var fight_check: CheckButton ## #929
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
 var language_pick: OptionButton
@@ -40,8 +48,15 @@ var resolution_pick: OptionButton
 var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
+var space_pick: OptionButton
+var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
+var zoom_slider: HSlider ## #1376
+var tap_slider: HSlider ## #1361
+var tap_label: Label
+var toggle_check: CheckButton
+var zoom_label: Label
 var invert_check: CheckButton
 var subtitle_pick: OptionButton
 var subtitle_sample: Label
@@ -106,12 +121,31 @@ func _build_general(page: VBoxContainer) -> void:
 	volume_slider = volume[0]
 	volume_label = volume[1]
 	_line(page, "Volume", volume[2])
+	var music := _slider(round(settings.music_volume * 100), 0, 100, func(v: float): settings.music_volume = v / 100.0; _changed())
+	music_slider = music[0]
+	music_label = music[1]
+	_line(page, "Música", music[2]) # #540
 	var sfx := _slider(round(settings.sfx_volume * 100), 0, 100, func(v: float): settings.sfx_volume = v / 100.0; _changed())
 	sfx_slider = sfx[0]
 	sfx_label = sfx[1]
 	_line(page, "Efeitos (passos, golpes)", sfx[2])
 	shake_check = _check(settings.shake, func(on: bool): settings.shake = on; _changed())
 	_line(page, "Tremor da câmera", shake_check)
+	flash_check = _check(settings.reduce_flash, func(on: bool): settings.reduce_flash = on; _changed())
+	flash_check.tooltip_text = "Efeitos de poder sem clarão nem tremor (sensibilidade à luz)"
+	_line(page, "Reduzir clarões", flash_check)
+	var lines := _slider(round(settings.speed_lines * 100), 0, 100, func(v: float): settings.speed_lines = v / 100.0; _changed())
+	speed_lines_slider = lines[0]
+	_line(page, "Linhas de vento ao correr muito", lines[2])
+	var opening := _slider(round(settings.speed_view * 100), 0, 100, func(v: float): settings.speed_view = v / 100.0; _changed())
+	speed_view_slider = opening[0]
+	_line(page, "Movimento da câmera ao correr muito", opening[2])
+	loose_check = _check(settings.loose_bodies, func(on: bool): settings.loose_bodies = on; _changed())
+	loose_check.tooltip_text = "Quem um golpe ou uma explosão derruba cai com o corpo solto; desligado, a queda é uma pose só (mais leve)"
+	_line(page, "Quedas com o corpo solto", loose_check)
+	fight_check = _check(settings.fight_focus, func(on: bool): settings.fight_focus = on; _changed())
+	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("show_all")
+	_line(page, "Recolher a interface na luta", fight_check)
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
 	language_pick.disabled = true
@@ -148,7 +182,62 @@ func _build_graphics(page: VBoxContainer) -> void:
 	render_scale_pick.select(_nearest(GameSettings.RENDER_SCALES, settings.render_scale))
 	render_scale_pick.item_selected.connect(func(i: int): settings.render_scale = GameSettings.RENDER_SCALES[i]; _changed())
 	_line(page, "Escala da imagem 3D", render_scale_pick)
+	space_pick = OptionButton.new()
+	for name in GameSettings.Space.NAMES:
+		space_pick.add_item(name)
+	space_pick.select(clampi(settings.space, 0, GameSettings.Space.HIGH))
+	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
+	_line(page, "Detalhe do espaço", space_pick)
 	Kit.text(GRAPHICS_NOTE, page, 14)
+	Kit.title("Efeitos", 20, page, Kit.GOLD) # #1320
+	for key: String in GameSettings.Levels.EFFECTS:
+		var effect: Dictionary = GameSettings.Levels.EFFECTS[key]
+		var pick := OptionButton.new()
+		for level: String in effect.levels:
+			pick.add_item(level)
+		pick.select(GameSettings.Levels.of(key))
+		pick.tooltip_text = effect.note
+		pick.item_selected.connect(func(i: int): _apply_effect(key, i, pick))
+		effect_picks[key] = pick
+		_line(page, effect.name, pick)
+
+
+var _chosen: Array = [] ## [efeito, nível] à espera do aviso
+
+
+## Vale mesmo com a tela fechada ou solta durante o aviso: o jogador escolheu.
+func _apply_chosen() -> void:
+	if _chosen.is_empty():
+		return
+	settings.set_effect(_chosen[0], _chosen[1])
+	_chosen = []
+	_changed()
+
+
+func _exit_tree() -> void:
+	_apply_chosen()
+
+
+## Na primeira vez, a placa de vídeo leva segundos para montar o desenho da água de cada nível: o aviso chega à tela antes, senão o jogo parece travado.
+func _apply_effect(key: String, level: int, pick: OptionButton) -> void:
+	var slow := key == "water" and is_inside_tree()
+	var caption := pick.get_item_text(level)
+	if slow:
+		pick.set_item_text(level, APPLYING)
+		pick.disabled = true
+		_chosen = [key, level]
+		for frame in 2:
+			if is_inside_tree():
+				await get_tree().process_frame
+		_apply_chosen()
+	else:
+		settings.set_effect(key, level)
+		_changed()
+	if slow:
+		if is_inside_tree():
+			await get_tree().process_frame
+		pick.set_item_text(level, caption)
+		pick.disabled = false
 
 
 func _build_controls(page: VBoxContainer) -> void:
@@ -157,8 +246,23 @@ func _build_controls(page: VBoxContainer) -> void:
 	sensitivity_slider = sensitivity[0]
 	sensitivity_label = sensitivity[1]
 	_line(page, "Sensibilidade do mouse", sensitivity[2])
+	var zoom := _slider(round(settings.zoom_sensitivity * 100), GameSettings.SENSITIVITY_MIN * 100, GameSettings.SENSITIVITY_MAX * 100,
+		func(v: float): settings.zoom_sensitivity = v / 100.0; _changed())
+	zoom_slider = zoom[0]
+	zoom_slider.tooltip_text = "Quanto cada clique da roda aproxima ou afasta, da rua ao espaço (vale também para teclas, touchpad e controle)"
+	zoom_label = zoom[1]
+	_line(page, "Sensibilidade do zoom", zoom[2])
 	invert_check = _check(settings.invert_y, func(on: bool): settings.invert_y = on; _changed())
 	_line(page, "Inverter o eixo vertical", invert_check)
+	var tap := _slider(settings.tap_ms, PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX, func(v: float): settings.tap_ms = int(v); _changed())
+	tap_slider = tap[0]
+	tap_slider.step = 25
+	tap_slider.tooltip_text = "Quanto tempo o segundo toque de correr tem para virar supervelocidade"
+	tap_label = tap[1]
+	_line(page, "Dois toques: tempo", tap[2])
+	toggle_check = _check(settings.run_toggles, func(on: bool): settings.run_toggles = on; _changed())
+	toggle_check.tooltip_text = "Um toque liga a corrida e outro desliga, sem segurar; dois toques seguidos ligam a supervelocidade"
+	_line(page, "Correr sem segurar a tecla", toggle_check)
 	subtitle_pick = OptionButton.new()
 	for i in GameSettings.SUBTITLE_SCALES.size():
 		subtitle_pick.add_item("%s (%d%%)" % [SUBTITLE_NAMES[i], int(round(GameSettings.SUBTITLE_SCALES[i] * 100))])
@@ -261,8 +365,11 @@ func _changed() -> void:
 
 func _refresh_labels() -> void:
 	volume_label.text = "%d%%" % int(round(settings.volume * 100))
+	music_label.text = "%d%%" % int(round(settings.music_volume * 100))
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
 	sensitivity_label.text = "%d%%" % int(round(settings.mouse_sensitivity * 100))
+	zoom_label.text = "%d%%" % int(round(settings.zoom_sensitivity * 100))
+	tap_label.text = "%d ms" % settings.tap_ms
 	resolution_pick.disabled = settings.fullscreen
 	resolution_note.visible = settings.fullscreen
 	subtitle_sample.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * settings.subtitle_scale)) # a base é a da conversa

@@ -107,6 +107,8 @@ public static class WaterCrossing
         return count;
     }
 
+    internal static bool IsWater(WorldMap map, CellCoord cell) => StateOf(map).IsWater(cell.X, cell.Y);
+
     /// <summary>A água crua do mapa, para achar as poças (<see cref="Puddles.Wade"/>): livre é célula do mapa.</summary>
     private readonly struct RawGrid(bool[] water, int width, int height) : IPuddleGrid
     {

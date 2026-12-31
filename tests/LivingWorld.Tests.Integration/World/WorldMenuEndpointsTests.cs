@@ -38,8 +38,8 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.False(string.IsNullOrWhiteSpace(village.StartingTechnology));
         Assert.Equal(40, village.InitialPopulation);
         Assert.Equal(1, village.SettlementCount);
-        Assert.Equal(["Lavrador", "Artesão"], village.Professions);
-        Assert.Equal(2, village.ProfessionCount);
+        Assert.Equal(["Lavrador", "Artesão", "Curandeiro", "Lenhador"], village.Professions); // o lenhador é da casa aquecida (#189)
+        Assert.Equal(4, village.ProfessionCount);
         Assert.True(village.InventionEnabled);
         Assert.Equal(400, Assert.Single(periods, p => p.PeriodId == "grande-metropole").Card.InitialPopulation);
     }
@@ -65,7 +65,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(world.Npcs[0].Spouse, world.Npcs[1].Id);
         Assert.Equal(9, world.Buildings.Count); // o mercado, as cinco casas (#272: duas dos vizinhos), o escritório e a escola (#263) e a loja de móveis (#264)
         Assert.All(world.Buildings.Where(b => b.BuildingTypeId == -1), house => Assert.Equal(new LivingWorld.Domain.Cities.Buildings.BuildingShape(7, 6, 1), house.Shape));
-        Assert.Equal(4, world.Workplaces.Count); // o mercado, o escritório e a escola (#263) e a loja de móveis (#264)
+        Assert.Equal(8, world.Workplaces.Count); // o mercado, o escritório e a escola (#263), a loja de móveis (#264) e os quatro sem prédio (#349)
         Assert.Equal("sandbox-casal", world.PeriodId);
     }
 

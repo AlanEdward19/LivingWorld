@@ -7,6 +7,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -27,7 +28,8 @@ public class BuildWorksTests
 
     private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 3, StreetRules? streets = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets });
+        var (world, clock) = ScenarioRunner.Create(seed, cityLayout: streets is null ? null : CityLayoutRules.Default with { Streets = streets },
+            economyRules: ScenarioRunner.DefaultEconomyRules with { InitialCoin = null }); // #168: com a poupança do começo, quem está sem emprego não precisa do jornal da obra ("sem-necessidade")
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -121,6 +123,37 @@ public class BuildWorksTests
         double chosen = places.YearlyCost(world, new LivingWorld.Domain.Geography.CellCoord(work.X, work.Y));
         Assert.True(chosen <= places.YearlyCost(world, options[0].Origin) + 1e-6, "não pior que o lote de sempre");
         Assert.True(chosen <= options.Min(o => places.YearlyCost(world, o.Origin)) + 1e-6, "o melhor dos que ela podia ter");
+    }
+
+    /// <summary>#691: as famílias apertadas perguntam uma atrás da outra; o que a cidade não comporta fica sabido entre elas, e nenhuma resposta muda por isso.</summary>
+    [Fact]
+    public void What_the_city_has_no_room_for_is_remembered_and_no_answer_changes()
+    {
+        var (world, clock, _) = World();
+        clock.Run(world, 24);
+        var city = world.ActiveCities().First();
+        var bounds = LivingWorld.Simulation.Cities.CityOccupancy.ResolveGrownBounds(world, city,
+            LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds;
+        var barren = new HashSet<(CityId City, ulong Plan)>();
+        int full = 0, room = 0;
+        foreach (var home in world.Households.Where(h => !h.IsEmpty).Take(12))
+        {
+            var members = home.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true }).Cast<Npc>().ToList();
+            var profile = LivingWorld.Simulation.Cities.Layout.LotProfiles.ForHousehold(world, city.Id, members);
+            var anchors = HomePlaces.Of(world, city.Id, members).Anchors(world);
+            var wanted = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), -1, profile);
+            foreach (var shape in new[] { wanted, new LivingWorld.Domain.Cities.Buildings.BuildingShape(60, 60, 1) }) // a que cabe, e a que não cabe em lugar nenhum
+                for (int level = 0; level <= 1; level++)
+                {
+                    List<(LivingWorld.Domain.Geography.CellCoord Origin, int Croft, int Orientation)> Ask(HashSet<(CityId City, ulong Plan)>? known) =>
+                        LivingWorld.Simulation.Cities.CityOccupancy.CandidateLots(world, city, bounds, new BuildingId(world.NextBuildingId), -1, 0, profile, level, 8, anchors, shape, known);
+                    var lots = Ask(null);
+                    Assert.Equal(lots, Ask(barren));
+                    if (lots.Count == 0) full++;
+                    else room++;
+                }
+        }
+        Assert.True(full > barren.Count && barren.Count > 0 && room > 0, $"{full} sem lote, {barren.Count} guardadas, {room} com lote");
     }
 
     /// <summary>Quem mora (de favor, apertado) só muda se a casa nova não custa em idas mais que o que vale ter casa própria; quem não
@@ -259,6 +292,47 @@ public class BuildWorksTests
         employed.Fire();
         var idle = SiteWork.Evaluate(world, employed, site);
         Assert.True(idle.Value > high.Value, $"sem emprego {idle.Value} empregado {high.Value}");
+
+        // #151: obra é trabalho pesado; quem se aposentou entrava na turma e nunca aparecia
+        world.HouseholdCareBook.EnsureElder(employed.Id.Value, world.CurrentDate.TotalHours);
+        Assert.Equal((0, "idade"), (SiteWork.Evaluate(world, employed, site).Value, SiteWork.Evaluate(world, employed, site).Reason));
+    }
+
+    /// <summary>#165: quem está preso (na cadeia ou num cativeiro) não entra na turma de uma obra, sai da que tinha e não ajuda a família nela.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_held_neither_joins_the_crew_nor_helps_the_family_build(bool jailed)
+    {
+        var (world, clock, _) = World();
+        clock.Run(world, 24);
+        var ctx = Ctx(world);
+        var city = world.ActiveCities().First();
+        var owner = world.Households.First(h => h.City == city.Id && h.Members.Any(m => world.FindNpc(m) is { IsAlive: true } n && Adult(world, n)));
+        var work = BuildWorks.Open(world, ctx, city, BuildKind.House, -1, city.Location, 0, 0, owner.Id.Value, owner.Head.Value, 400, 0, "teste");
+        var site = new WorkSite(null, null, null, work);
+        work.OfferPm = 2500;
+        BuildWorks.RefreshHelpers(world, work);
+        var helper = world.FindNpc(new NpcId(work.Helpers[0]))!;
+        var hand = world.Npcs.First(n => n.IsAlive && n.City == city.Id && n.Household != owner.Id && Adult(world, n) && !work.Helpers.Contains(n.Id.Value));
+        if (hand.Employer is { } job) { world.FindWorkplace(job)!.Fire(hand.Id); hand.Fire(); }
+        Assert.True(SiteWork.Evaluate(world, hand, site).Value > 0, SiteWork.Evaluate(world, hand, site).Reason); // sem emprego, quer a obra
+
+        foreach (var npc in new[] { helper, hand })
+            if (jailed) CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, city.Location, null, world.CurrentDate.TotalHours);
+            else (world.Crime!.Captives ??= []).Add(new Captivity { Victim = npc.Id.Value, Offender = owner.Head.Value });
+        BuildWorks.RefreshHelpers(world, work);
+        Assert.DoesNotContain(helper.Id.Value, work.Helpers);
+        Assert.Equal("preso", SiteWork.Evaluate(world, hand, site).Reason);
+        work.Crew.Add(hand.Id.Value);
+        SiteWork.Staff(world, ctx, site);
+        Assert.DoesNotContain(hand.Id.Value, work.Crew);
+
+        world.Crime!.Captives = null;
+        world.Crime.Court?.Custody.Clear();
+        BuildWorks.RefreshHelpers(world, work);
+        Assert.Contains(helper.Id.Value, work.Helpers);
+        Assert.True(SiteWork.Evaluate(world, hand, site).Value > 0);
     }
 
     [Fact]
@@ -299,8 +373,13 @@ public class BuildWorksTests
         Assert.Equal("sem-mao", abandoned.Payload.Split('|')[5]);
     }
 
-    [Fact]
-    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it()
+    /// <summary>A oficina paga antes abre no nome do dono; o motor não o emprega se ele é conduzido, está preso ou depende de cuidado.</summary>
+    [Theory]
+    [InlineData("livre", true)]
+    [InlineData("conduzido", false)]
+    [InlineData("preso", false)]
+    [InlineData("dependente", false)]
+    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it(string owner, bool works)
     {
         var (world, _, sink) = World();
         var ctx = Ctx(world, sink);
@@ -317,12 +396,17 @@ public class BuildWorksTests
         work.Prices[4] = 10;
         work.Origin = "poupanca|500|500|0";
         Assert.Equal(shopsBefore, world.Workplaces.Count); // em obra: o negócio ainda não existe
+        if (owner == "conduzido") Assert.True(founder.Incarnate("jogador").IsSuccess);
+        if (owner == "preso") LivingWorld.Simulation.Crime.CourtCustody.Put(world, founder, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, founder.CurrentLocation, world.CurrentDate.TotalHours + 2000, world.CurrentDate.TotalHours);
+        if (owner == "dependente") world.HouseholdCareBook.EnsureElder(founder.Id.Value, 0).Dependent = true;
+        var jobBefore = founder.Employer;
         work.MaterialOnSite = work.MaterialNeeded - work.MaterialPlaced; // AD-195: o material já trazido
         BuildWorks.Progress(world, ctx, work, founder, 1_200, paid: 0, world.CurrentDate.TotalHours); // AD-194: as cargas e a parede
         Assert.Equal(shopsBefore + 1, world.Workplaces.Count);
         var shop = world.Workplaces[^1];
         Assert.Equal(founder.Id, shop.Owner);
-        Assert.Equal(shop.Id, founder.Employer);
+        Assert.Equal(works ? shop.Id : jobBefore, founder.Employer);
+        Assert.Equal(works ? 1 : 0, shop.Employees.Count);
         Assert.Equal(new BuildingId(work.Building), shop.Building);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.VentureFounded && e.Payload.StartsWith($"{shop.Id.Value}|", StringComparison.Ordinal));
     }
@@ -402,5 +486,203 @@ public class BuildWorksTests
             LivingWorld.Simulation.Economy.Market.MarketIndex.BuildForTick(world), now, LivingWorld.Domain.Behavior.ActionType.Eat);
         Assert.Equal(share, a.HungerAt(now) > 10);
         Assert.Equal(share, host.Stock.Values.Sum() < before);
+    }
+
+    /// <summary>#923: no pleno emprego em que alguém largaria o ofício pela obra, quem é conduzido não larga.</summary>
+    [Fact]
+    public void Conducted_workers_do_not_quit_their_trade_for_the_work()
+    {
+        var (world, _, sink) = World(streets: StreetRules.Default with { HelpersBuild = false });
+        var ctx = Ctx(world, sink);
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && Adult(world, n)))
+        {
+            if (npc.Employer is null)
+            {
+                var farm = world.Workplaces.OrderBy(w => w.Id.Value).First(w => w.Employees.Count < w.MaxVacancies);
+                farm.Hire(npc.Id);
+                npc.Hire(farm.Id);
+            }
+            Assert.True(npc.Incarnate($"jogador-{npc.Id.Value}").IsSuccess);
+        }
+        var city = world.ActiveCities().First();
+        var owner = world.Households.First(h => !h.IsEmpty);
+        world.FindNpc(owner.Head)!.CreditWallet(new Money(1_000_000));
+        var work = BuildWorks.Open(world, ctx, city, BuildKind.House, -1, city.Location, 0, 0, owner.Id.Value, owner.Head.Value, 4000, 0, "teste");
+        work.OfferPm = world.StreetRules.OfferMaxPm; // paga o bastante para tirar alguém do ofício
+
+        for (int day = 0; day < 30; day++)
+        {
+            world.CurrentDate = world.CurrentDate.AddHours(24);
+            SiteWork.Staff(world, ctx, new WorkSite(null, null, null, work));
+        }
+
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.Fired);
+        Assert.Empty(work.Crew);
+    }
+
+    /// <summary>#923: o casal que mora de favor encomenda a casa dele; se um jogador conduz um dos dois, ninguém o muda nem gasta o dinheiro dele numa obra.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_household_of_a_conducted_adult_does_not_get_a_new_house_on_its_own(bool conducted)
+    {
+        var (world, clock, sink) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        var (a, b) = Singles(world);
+        foreach (var spouse in new[] { a, b }) spouse.TryDebitWallet(spouse.Wallet);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        var roof = couple.Dwelling;
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+
+        bool Ordered() => world.Ground!.Builds.Any(w => w.Household == couple.Id.Value);
+        for (int h = 0; h < 24 * 10 && !Ordered(); h++)
+        {
+            clock.Run(world, 1);
+            if (!conducted) continue;
+            long now = world.CurrentDate.TotalHours; // sem ordem ele não bebe: o teste é a casa, não a sede (#908)
+            b.SetThirst(100, now);
+            b.SetHunger(100, now);
+            b.SetSleep(100, now);
+        }
+
+        Assert.True(a.IsAlive && b.IsAlive);
+        Assert.Equal(!conducted, Ordered());
+        Assert.Equal(roof, couple.Dwelling);
+    }
+
+    /// <summary>#923, #908: despejada e sem casa vazia na cidade, a família de quem é conduzido abre a obra se há outro adulto nela que a encomende e pague; a carteira de quem é conduzido fica de fora.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_homeless_household_of_a_conducted_adult_builds_when_another_adult_decides(bool conducted)
+    {
+        var (world, clock, sink) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0 });
+        var (a, b) = Singles(world);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        couple.Evict(world.CurrentDate.TotalHours);
+        Assert.True(couple.IsHomeless);
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+        foreach (var spouse in new[] { a, b }) spouse.CreditWallet(new Money(1_000_000));
+
+        for (int h = 0; h < 24 * 10 && !HasWork(world, couple); h++) HourFed(world, clock, couple, closeVacant: true);
+
+        Assert.True(a.IsAlive && b.IsAlive);
+        var work = Assert.Single(world.Ground!.Builds, w => w.Household == couple.Id.Value);
+        var city = world.FindActiveCity(couple.City)!;
+        long paidByB = b.Wallet.Amount;
+        Assert.Equal(a.Wallet.Amount + (conducted ? 0 : paidByB), WorkMaterial.MeansOf(world, work));
+        Assert.True(WorkMaterial.Pay(world, Ctx(world, sink), city, work, WorkMaterial.MeansOf(world, work)));
+        Assert.Equal(0, a.Wallet.Amount);
+        Assert.Equal(conducted ? paidByB : 0, b.Wallet.Amount);
+        if (!conducted) return;
+        Assert.Equal(a.Id.Value, work.Owner);
+        Assert.False(WorkMaterial.Pay(world, Ctx(world, sink), city, work, 1)); // só sobrou o dinheiro dele: a obra espera
+        Assert.Equal(paidByB, b.Wallet.Amount);
+    }
+
+    /// <summary>#923: com dinheiro só na carteira de quem é conduzido, a obra não abre; solto o corpo, vale a regra de todos.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Money_only_in_the_wallet_of_the_conducted_adult_does_not_open_the_house_work(bool conducted)
+    {
+        var (world, _, sink) = World();
+        var (a, b) = Singles(world);
+        MarriageSystem.Marry(world, Ctx(world, sink), a, b);
+        var couple = world.FindHousehold(a.Household!.Value)!;
+        couple.Evict(world.CurrentDate.TotalHours);
+        a.TryDebitWallet(a.Wallet);
+        b.CreditWallet(new Money(1_000_000));
+        if (conducted) Assert.True(b.Incarnate("alan").IsSuccess);
+        long before = b.Wallet.Amount;
+
+        Assert.Equal(!conducted, BuildWorks.StartHouse(world, Ctx(world, sink), world.FindActiveCity(couple.City)!, couple, [a, b]));
+
+        Assert.Equal(!conducted, HasWork(world, couple));
+        if (conducted) Assert.Equal(before, b.Wallet.Amount);
+    }
+
+    /// <summary>#923, #908: se todo adulto da família é conduzido, a obra (o dinheiro da casa) espera a escolha dele; uma casa vazia a acolhe sozinha, sem custo. O mesmo para quem vive só.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one(bool alone)
+    {
+        var (world, clock, _) = World(streets: StreetRules.Default with
+        {
+            HouseHours = 60,
+            HouseGatherHours = 0,
+            HouseMaterialUnits = 0,
+            Shelter = new ShelterRules { Enabled = false }, // #831: aqui só a casa vazia; quem é acolhido por outra família está em Shelter831Tests
+        });
+        bool Child(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child;
+        var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
+            && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));
+        if (alone)
+        {
+            var kin = world.Households.OrderBy(h => h.Id.Value).First(h => h != family && !h.IsEmpty && h.Dwelling is not null); // os outros vão morar com outra família
+            var stays = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && Adult(world, n)).OrderBy(n => n.Id.Value).First();
+            foreach (var id in family.Members.Where(m => m != stays.Id).ToList())
+            {
+                family.RemoveMember(id);
+                kin.AddMember(id);
+                world.FindNpc(id)!.JoinHousehold(kin.Id);
+            }
+        }
+        var people = family.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
+        foreach (var grown in people.Where(n => !Child(n)))
+        {
+            Assert.True(grown.Incarnate($"p{grown.Id.Value}").IsSuccess);
+            grown.CreditWallet(new Money(1_000_000)); // têm com que pagar: o que falta é a escolha
+        }
+        var old = world.FindBuilding(family.Dwelling!.Value)!;
+        family.Evict(world.CurrentDate.TotalHours);
+
+        for (int h = 0; h < 24 * 8; h++) // cada casa é olhada uma vez por semana
+        {
+            HourFed(world, clock, family, closeVacant: true);
+            Assert.False(HasWork(world, family));
+        }
+        Assert.Null(family.Dwelling); // sem casa vazia e sem ordem, nada foi comprado
+
+        foreach (var b in world.Buildings) if (b.UnderWork == Closed) b.UnderWork = null; // agora há casa vazia: a que era deles, pelo menos
+        Assert.Null(old.UnderWork);
+        long money = 0;
+        for (int h = 0; h < 24 * 8 && family.Dwelling is null; h++)
+        {
+            money = people.Sum(n => n.Wallet.Amount);
+            HourFed(world, clock, family, closeVacant: false);
+        }
+
+        Assert.NotNull(family.Dwelling);
+        Assert.False(family.IsHomeless);
+        Assert.False(HasWork(world, family));
+        Assert.True(people.Sum(n => n.Wallet.Amount) >= money, "a mudança para a casa vazia não custa nada");
+        Assert.All(people, n => Assert.True(n.IsAlive));
+    }
+
+    /// <summary>Marca as casas vazias como canteiro de uma obra que não existe: ninguém se muda para elas.</summary>
+    private const long Closed = long.MaxValue;
+
+    private static bool HasWork(WorldState world, LivingWorld.Domain.Population.Family.Household household) =>
+        world.Ground!.Builds.Any(w => w.Household == household.Id.Value);
+
+    /// <summary>Uma hora de mundo com a família alimentada e descansada: o teste é o teto, não a sede.</summary>
+    private static void HourFed(WorldState world, WorldClock clock, LivingWorld.Domain.Population.Family.Household household, bool closeVacant)
+    {
+        if (closeVacant)
+        {
+            var lived = world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).Select(h => h.Dwelling!.Value).ToHashSet();
+            foreach (var b in world.Buildings) if (b.UnderWork is null && !lived.Contains(b.Id)) b.UnderWork = Closed;
+        }
+        clock.Run(world, 1);
+        long now = world.CurrentDate.TotalHours;
+        foreach (var npc in household.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive))
+        {
+            npc.SetThirst(100, now);
+            npc.SetHunger(100, now);
+            npc.SetSleep(100, now);
+        }
     }
 }

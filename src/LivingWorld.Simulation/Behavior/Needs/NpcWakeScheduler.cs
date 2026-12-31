@@ -64,11 +64,16 @@ public static class NpcWakeScheduler
         // fome à beira da morte: a necessidade já urgente não reacorda de hora em hora (despertar sem efeito); acorda na chegada, no
         // cruzamento que ainda vem e quando a fome chega ao ponto que mudaria a escolha. Quem leva algo acorda como antes (come do que
         // leva, devolve à despensa perto de casa)
-        bool waterBound = current == ActionType.Travel && LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+        bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+                || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
+        bool freightBound = !waterBound && LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc); // #179: o frete também segue até chegar
+        waterBound |= freightBound;
         Consider(ref next, ref cause, NextNeedWake(npc.HungerNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         if (waterBound)
             Consider(ref next, ref cause, NextThresholdCrossing(npc.HungerNeed, now, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
+        if (freightBound)
+            Consider(ref next, ref cause, NextThresholdCrossing(npc.ThirstNeed, now, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.ThirstNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NextNeedWake(npc.SleepNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: resting || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, waterBound ? NextNeedWake(npc.SocialNeed, now, needsRules.UrgencyThreshold, servedByCurrentAction: true)
@@ -143,21 +148,20 @@ public static class NpcWakeScheduler
         long hour = date.TotalHours;
 
         // #285: o horário do cargo no local é a rotina (sem cargo no local, a tabela de sempre)
-        int untilChange = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
-        var upcoming = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + untilChange);
+        var (untilChange, upcoming) = LivingWorld.Simulation.Careers.CareerRoutine.NextChange(world, npc, catalog, profession, stage, hour);
         // Quem já está a caminho da próxima ação da rotina não precisa sair mais cedo de novo: sem isto, um trajeto
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
         // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na
         // virada: 9 em cada 10 desses despertares não mudavam nada; o fim da ação em curso acorda e decide já na faixa nova
-        if (!world.FineTime && npc.CurrentAction == upcoming) return long.MaxValue;
+        if (npc.CurrentAction == upcoming) return long.MaxValue;
+        // #189, #167: quem hoje não vai ao trabalho (na mata, ou o frio o segura) e está à toa segue à toa na hora do turno: a mesma regra acima
+        if (npc.CurrentAction == ActionType.Idle && upcoming == ActionType.Work && hour / world.Calendar.HoursPerDay is var today
+            && (hour + untilChange) / world.Calendar.HoursPerDay == today && LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, today)) return long.MaxValue;
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
         long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadHours(world, npc, upcoming);
         return now + Math.Max(1, untilChange - lead);
     }
 
-    /// <summary>#594 (AD-403): <see cref="NextRoutineBoundaryWake"/> no passo fino com o ritmo pessoal: o minuto da troca do plano, menos
-    /// o caminho real (ms) quando a ação nova é trabalho ou cama noutro lugar. Antes a troca caía na hora cheia e a ida contava em horas
-    /// inteiras: todo mundo acordava, saía e voltava nos primeiros minutos da hora.</summary>
     /// <summary>#594: ao passar de hora em hora para o passo fino (o jogador entra no mundo, a velocidade volta a 1×) os despertares
     /// agendados ainda estão na hora cheia e a vila ficava parada até a próxima virada. Quem não está a caminho e tem a rua perto de casa
     /// ou a troca da rotina antes disso acorda nela. Só adianta (o mínimo com o despertar guardado): no passo fino seguido não muda nada.
@@ -171,11 +175,14 @@ public static class NpcWakeScheduler
         {
             if (npc.CurrentAction == ActionType.Travel || world.PendingWakeMsOf(npc.Id.Value) is not { } pending || pending <= nowMs) continue;
             long due = BehaviorDecisionSystem.OutdoorsWakeMs(world, npc, nowMs, entry: true);
-            if (BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog)) due = Math.Min(due, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, null));
+            due = Math.Min(due, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, null));
             if (due > nowMs && due < pending) world.ReplaceNpcWakeAtMs(npc.Id.Value, due);
         }
     }
 
+    /// <summary>#594 (AD-403): <see cref="NextRoutineBoundaryWake"/> no passo fino: o instante da troca (o minuto do plano no ritmo pessoal, a hora cheia na tabela e no cargo no local, #409), menos
+    /// o caminho real (ms) quando a ação nova é trabalho ou cama noutro lugar. Antes a troca caía na hora cheia e a ida contava em horas
+    /// inteiras: todo mundo acordava, saía e voltava nos primeiros minutos da hora.</summary>
     internal static long RoutineBoundaryWakeMs(Npc npc, ActionCatalog catalog, long nowMs, WorldState world, LifeStage? knownStage)
     {
         var stage = knownStage ?? world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
@@ -224,12 +231,17 @@ public static class NpcWakeScheduler
         var purpose = current == ActionType.Travel ? npc.TravelPurpose : current;
         bool feeding = purpose is ActionType.Eat or ActionType.Buy;
         bool resting = purpose == ActionType.Sleep;
-        bool waterBound = current == ActionType.Travel && LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+        bool waterBound = current == ActionType.Travel && (LivingWorld.Simulation.Economy.Supply.WaterFetch.OnTheWay(world, npc)
+                || LivingWorld.Simulation.Population.Presence.Encounters.OnTheWay(world, npc)) // #68: a ida ao encontro é igual
             && world.Invention is { } carry && !carry.CarriesOrHolds(npc.Id.Value);
+        bool freightBound = !waterBound && LivingWorld.Simulation.Economy.Supply.Freight.OnTheWay(world, npc); // #179: o frete também segue até chegar
+        waterBound |= freightBound;
         double urgency = needsRules.UrgencyThreshold;
         Consider(ref next, ref cause, NeedWakeMs(npc.HungerNeed, nowMs, urgency, feeding || waterBound), WakeCause.NeedCrossing);
         if (waterBound)
             Consider(ref next, ref cause, CrossingMs(npc.HungerNeed, nowMs, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
+        if (freightBound)
+            Consider(ref next, ref cause, CrossingMs(npc.ThirstNeed, nowMs, LivingWorld.Simulation.Economy.Supply.WaterFetch.StarvingDeficit), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NeedWakeMs(npc.ThirstNeed, nowMs, urgency, feeding || waterBound), WakeCause.NeedCrossing);
         Consider(ref next, ref cause, NeedWakeMs(npc.SleepNeed, nowMs, urgency, resting || waterBound), WakeCause.NeedCrossing);
         long social = CrossingMs(npc.SocialNeed, nowMs, urgency);
@@ -247,8 +259,7 @@ public static class NpcWakeScheduler
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
         if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)
-            Consider(ref next, ref cause, BehaviorDecisionSystem.MinuteRoutine(world, npc, catalog) ? RoutineBoundaryWakeMs(npc, catalog, nowMs, world, lifeStage)
-                : NextRoutineBoundaryWake(npc, catalog, now, world, lifeStage) * H, WakeCause.RoutineBoundary);
+            Consider(ref next, ref cause, RoutineBoundaryWakeMs(npc, catalog, nowMs, world, lifeStage), WakeCause.RoutineBoundary);
         if (travelArrivalMs is { } arrival)
             Consider(ref next, ref cause, arrival, WakeCause.TravelArrival);
         long outing = long.MaxValue;
@@ -270,10 +281,15 @@ public static class NpcWakeScheduler
             // #410 (achado na fusão com #297/#398): a necessidade já urgente (o sono abaixo da linha) não empurra para uma hora depois a desistência de quem espera sozinho no largo nem o fim da
             // estada: a Helena, com sono 28, ficou 70 min sozinha no largo (a desistência era às 17:00, o despertar foi às 17:50)
             if (outing > nowMs && outing < next) { next = outing; cause = WakeCause.Attention; }
+            // #1338: nem o olhar em volta de quem ainda tinha companhia ali: ela foi embora no minuto seguinte e o Seu Joaquim (semente 19) ficou 55 min sozinho no largo antes de reparar
+            else if (LivingWorld.Simulation.Objects.SocialOuting.LookAgainMs(world, npc, nowMs) is { } look && look < next) { next = look; cause = WakeCause.Attention; }
             // #607: a chegada também é um instante marcado: quem viaja com o sono (ou a fome) já urgente ficava parado no fim da perna, "em viagem", até uma hora
             // depois da saída, e só então dormia, comia ou começava o turno. Quem mudou de motivo no meio do caminho e já andou o bastante para o destino novo chega no próximo tick
             if (travelArrivalMs is { } reach && reach < next && !(npc.TravelLegTo is { } to && world.IsExtraordinaryConstructCell(to))) { next = Math.Max(nowMs + 1, reach); cause = WakeCause.TravelArrival; }
         }
+        // #958: o corpo conduzido à toa não recomeça a ação: passadas as horas dela, ficava sempre "atrasado" e só olhava de hora em hora (o aviso da saúde saiu 57 min depois da linha).
+        // #908: sem o catálogo ninguém mais pergunta pelo fim da luta nem pela reserva cheia, atrasado ou não
+        if (npc.ControllerId is not null && LivingWorld.Simulation.Objects.CriticalNeeds.DueMs(world, npc, nowMs) is var due && due < next) { next = due; cause = WakeCause.NeedCrossing; }
         world.WakeCounters.RecordScheduled(npc.Id.Value, cause, npc.CurrentAction);
 
         double reaction = AttributeMechanic.ReactionSpeedMultiplier(world, npc);

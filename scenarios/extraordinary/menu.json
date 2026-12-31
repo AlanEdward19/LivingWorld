@@ -1,0 +1,64 @@
+{
+  "Extraordinary": {
+    "Enabled": true,
+    "Descriptors": [
+      {
+        "Id": "corpo-de-outra-gravidade", "Source": "corpo feito para outro planeta", "Mode": "Passive", "Reliability": "Guaranteed",
+        "Effects": ["body.native:origin"],
+        "Genetics": {"AlleleFrequency": 0, "MutationRate": 0, "Penetrance": 0}
+      },
+      {
+        "Id": "luz-no-sangue", "Source": "corpo feito para uma estrela mais fraca", "Mode": "Active", "Reliability": "Guaranteed",
+        "Effects": ["movement.ascend:40:12:1"],
+        "Energy": {"Max": 100, "Start": 0, "Regen": ["sun:6"], "MasteryPerUse": 0.5, "MasteryScale": 1},
+        "Genetics": {"AlleleFrequency": 0, "MutationRate": 0, "Penetrance": 0}
+      },
+      {
+        "Id": "sentido-da-rocha", "Source": "exposição a uma rocha que veio do céu", "Mode": "Passive", "Reliability": "Guaranteed",
+        "Effects": ["combat.danger-sense:12", "attribute.reaction-speed:1.3"],
+        "Genetics": {"Mode": "Recessive", "AlleleFrequency": 0.3, "Penetrance": 0, "TriggerRequiresGenotype": true}
+      },
+      {
+        "Id": "pele-do-aro", "Source": "objeto feito de uma rocha que veio do céu", "Mode": "Passive", "Reliability": "Guaranteed",
+        "Effects": ["attribute.strength:1.1"],
+        "Forms": [{"Id": "revestido", "Effects": ["attribute.strength:1.8", "combat.resist:all:30"], "DurationMs": 600000, "CooldownMs": 3600000}],
+        "Genetics": {"AlleleFrequency": 0, "MutationRate": 0, "Penetrance": 0}
+      },
+      {
+        "Id": "guarda-de-longe", "Source": "objeto de outro mundo", "Mode": "Passive", "Reliability": "Guaranteed",
+        "Effects": ["combat.resist:all:25"],
+        "Genetics": {"AlleleFrequency": 0, "MutationRate": 0, "Penetrance": 0}
+      },
+      {
+        "Id": "mao-de-mestre", "Source": "décadas de lavoura numa linhagem rara", "Mode": "Passive", "Reliability": "Guaranteed",
+        "Effects": ["attribute.reaction-speed:1.4", "attribute.strength:1.2"],
+        "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0.02, "Penetrance": 0, "TriggerRequiresGenotype": true}
+      }
+    ],
+    "Origins": {
+      "Biology": [
+        {"Powers": ["corpo-de-outra-gravidade"], "GravityRatio": 1.2, "FromAgeYears": 6},
+        {"Powers": ["luz-no-sangue"], "LightRatio": 1.15, "FromAgeYears": 13}
+      ],
+      "Emitters": [{"Id": "rocha-viva", "Type": "rocha-viva", "Source": "artifact:rocha-viva", "RadiusM": 12, "DosePerHour": 1}],
+      "Exposures": [{"Type": "rocha-viva", "Threshold": 500, "Powers": ["sentido-da-rocha"], "HealthPerDose": 0.01, "DecayPerDay": 2}],
+      "Artifacts": [
+        {
+          "Id": "rocha-viva", "Parts": [{"Shape": "Sphere", "LengthMm": 90, "WidthMm": 90, "HeightMm": 90, "Material": 5}], "LifeHours": 876600, "Value": 50,
+          "Arrival": {"From": "fall", "PerKm2Year": 6e-6, "SeenKm": 15}
+        },
+        {
+          "Id": "aro-da-rocha", "Parts": [{"Shape": "Cylinder", "LengthMm": 8, "WidthMm": 70, "HeightMm": 70, "WallMm": 5, "Material": 5}], "Powers": ["pele-do-aro"],
+          "Bond": "hours:72", "LifeHours": 262980, "WearHoursPerUse": 24, "Value": 500,
+          "Arrival": {"From": "made:rocha-viva", "Skill": 7, "Level": 15, "Hours": 1440}
+        },
+        {
+          "Id": "peca-de-longe", "Parts": [{"Shape": "Box", "LengthMm": 60, "WidthMm": 40, "HeightMm": 8, "Material": 5}], "Powers": ["guarda-de-longe"],
+          "Bond": "touch", "LifeHours": 876600, "Value": 500,
+          "Arrival": {"From": "stranger", "Share": 0.5}
+        }
+      ],
+      "Training": [{"Power": "mao-de-mestre", "Skill": 0, "Level": 97}]
+    }
+  }
+}

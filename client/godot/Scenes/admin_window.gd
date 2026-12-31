@@ -4,6 +4,7 @@ extends PanelContainer
 ## Quem decide é o servidor: aqui se valida o óbvio (motivo, 1..teto) e se mostra o 400/403 que ele devolver.
 const WorldTime := preload("res://Contract/world_time.gd")
 
+signal resuming() ## #1033: este jogo vai soltar o mundo
 signal closed()
 signal warning(text: String)
 signal npc_selected(id: int)
@@ -87,6 +88,16 @@ func _init() -> void:
 	_build_audit_tab()
 
 
+## #1167: este mundo tem linhas do tempo, e quem administra vai a qualquer dia e a qualquer linha por aqui.
+func offer_lines(action: Callable) -> void:
+	var lines := Button.new()
+	lines.text = "Linhas do tempo"
+	lines.tooltip_text = "Voltar a um dia, mudar de linha, comparar e apagar"
+	lines.pressed.connect(action)
+	actor_input.get_parent().add_child(lines)
+	actor_input.get_parent().move_child(lines, 1)
+
+
 func open() -> void:
 	is_open = true
 	visible = true
@@ -119,7 +130,7 @@ func _build_world_tab() -> void:
 	var row := HBoxContainer.new()
 	tab.add_child(row)
 	var label := Label.new()
-	label.text = "Retoma sozinho em (ticks)"
+	label.text = "Retoma sozinho em (horas reais)"
 	row.add_child(label)
 	max_spin = SpinBox.new()
 	max_spin.min_value = 1
@@ -163,17 +174,18 @@ func pause() -> void:
 	var ceiling := _hours_per_day() * MAX_PAUSE_DAYS
 	var max_ticks := int(max_spin.value)
 	if max_ticks < 1 or max_ticks > ceiling:
-		_set_state("O teto da pausa deve ficar entre 1 e %d ticks." % ceiling)
+		_set_state("O teto da pausa deve ficar entre 1 e %d horas." % ceiling)
 		return
 	var response: Dictionary = await api.admin_pause(actor, reason, max_ticks)
 	if response.ok:
 		pause_info = {"actor": String(response.body.get("actor", actor)), "reason": reason, "pausedAtTick": WorldTime.hours_of(response.body, "pausedAtMs")}
-		_set_state("Pausado por %s desde %s: %s (retoma em até %d ticks)." % [pause_info.actor, date_of.call(pause_info.pausedAtTick), reason, max_ticks])
+		_set_state("Pausado por %s desde %s: %s (retoma sozinho em %d h reais)." % [pause_info.actor, date_of.call(pause_info.pausedAtTick), reason, max_ticks])
 	else:
 		_fail(response)
 
 
 func resume() -> void:
+	resuming.emit()
 	var response: Dictionary = await api.admin_resume(actor)
 	if response.ok:
 		pause_info = {}
@@ -200,7 +212,8 @@ func pause_banner(status: Dictionary) -> String:
 		return ""
 	if status.get("pausedBy") == null:
 		return "Mundo pausado"
-	return "Pausado por %s desde %s: %s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), String(status.get("pauseReason", ""))]
+	var reason := String(status.get("pauseReason", ""))
+	return "Pausado por %s desde %s%s" % [String(status.pausedBy), date_of.call(WorldTime.hours_of(status, "pausedAtMs")), ": " + reason if reason != "" else ""]
 
 
 ## O relógio voltou a andar (retomada de outro operador ou teto vencido): esquece a pausa lembrada.

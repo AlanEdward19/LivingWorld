@@ -73,7 +73,6 @@ public class SmallRealisms289Tests
         int early = 0, quick = 0, purchases = 0, second = 0, dishesBefore = 0, idleNoWhy = 0, idle = 0;
         long stop = world.CurrentDate.TotalMilliseconds + Days * DayMs, nextSample = 0;
         var wishes = WishObjects(world);
-        var goalBuy = HomePlan.Of(world)!.Goals!.Items.ToDictionary(g => g.Id, g => g.Buy);
         var saved = new Dictionary<long, string>();
         var nightShift = new Dictionary<long, bool>();
         var eating = new HashSet<long>();
@@ -112,7 +111,7 @@ public class SmallRealisms289Tests
 
             foreach (var home in world.Households)
             {
-                if (world.Careers?.SavingOf(home.Id.Value)?.Goal is { } goal) saved[home.Id.Value] = goalBuy[goal]; // a meta guardada é decisão de antes (a compra dela vem quando o dinheiro chega)
+                if (world.Careers?.SavingOf(home.Id.Value)?.Goal is { } goal) saved[home.Id.Value] = HomePlan.Of(world)!.Goals!.Items.Single(g => g.Id == goal).Buy; // #304: lido agora, a peça inventada entra nas metas com o mundo andando; a meta guardada é decisão de antes (a compra dela vem quando o dinheiro chega)
                 if (home.Dwelling is not { } d || world.FindBuilding(d)?.Edit?.Parcels is not { } list) continue;
                 foreach (var p in list)
                 {

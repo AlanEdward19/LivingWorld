@@ -15,7 +15,8 @@ public static class AuthoredHouseholdsLoader
 
     public static Result<IReadOnlyList<AuthoredHousehold>> Load(
         JsonObject root, PopulationCatalog catalog, int maxLongevityYears, IReadOnlyCollection<string> settlementNames,
-        bool appearanceEnabled = false, int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears)
+        bool appearanceEnabled = false, int tradeMinAgeYears = PopulationRules.DefaultTradeMinAgeYears,
+        IReadOnlyCollection<string>? powerIds = null)
     {
         if (root["AuthoredHouseholds"] is null) return Result<IReadOnlyList<AuthoredHousehold>>.Ok([]);
         if (root["AuthoredHouseholds"] is not JsonArray familiesNode)
@@ -35,20 +36,23 @@ public static class AuthoredHouseholdsLoader
             var members = new List<AuthoredPerson>();
             for (int m = 0; m < membersNode.Count; m++)
             {
-                var person = ReadPerson(membersNode[m], $"{at}.Members[{m}]", membersNode.Count, catalog, maxLongevityYears, appearanceEnabled, tradeMinAgeYears);
+                var person = ReadPerson(membersNode[m], $"{at}.Members[{m}]", membersNode.Count, catalog, maxLongevityYears, appearanceEnabled, tradeMinAgeYears, powerIds ?? []);
                 if (!person.IsSuccess) return Fail(person.Error!);
                 members.Add(person.Value!);
             }
             var link = ValidateLinks(members, at);
             if (link is not null) return Fail(link);
             if (!members.Any(p => p.AgeYears >= 18)) return Fail($"{at}.Members: a família precisa de ao menos um adulto");
-            families.Add(new AuthoredHousehold(settlement, members));
+            var plan = Cities.DrawnPlanRules.Read(family["Plan"], $"{at}.Plan"); // #46
+            if (!plan.IsSuccess) return Fail(plan.Error!);
+            families.Add(new AuthoredHousehold(settlement, members, plan.Value));
         }
         return Result<IReadOnlyList<AuthoredHousehold>>.Ok(families);
     }
 
     private static Result<AuthoredPerson> ReadPerson(
-        JsonNode? node, string at, int memberCount, PopulationCatalog catalog, int maxLongevityYears, bool appearanceEnabled, int tradeMinAgeYears)
+        JsonNode? node, string at, int memberCount, PopulationCatalog catalog, int maxLongevityYears, bool appearanceEnabled, int tradeMinAgeYears,
+        IReadOnlyCollection<string> powerIds)
     {
         if (node is not JsonObject o) return Result<AuthoredPerson>.Fail($"{at}: precisa ser um objeto");
         string name = o["Name"]?.GetValue<string>() ?? "";
@@ -131,8 +135,20 @@ public static class AuthoredHouseholdsLoader
             if (o["Workplace"] is not JsonValue wv || !wv.TryGetValue(out int w) || w < 0) return Result<AuthoredPerson>.Fail($"{at}.Workplace: índice (0 ou mais) em Workplaces[]");
             workplace = w;
         }
+        List<string>? powers = null;
+        if (o["Powers"] is not null)
+        {
+            if (o["Powers"] is not JsonArray list) return Result<AuthoredPerson>.Fail($"{at}.Powers: precisa ser uma lista de ids de poder");
+            powers = [];
+            foreach (var entry in list)
+            {
+                if (entry is not JsonValue pv || !pv.TryGetValue(out string? power) || !powerIds.Contains(power))
+                    return Result<AuthoredPerson>.Fail($"{at}.Powers: poder ausente em Extraordinary.Descriptors[]: {entry?.ToJsonString() ?? "null"}");
+                if (!powers.Contains(power)) powers.Add(power);
+            }
+        }
 
-        return Result<AuthoredPerson>.Ok(new AuthoredPerson(name, sex, age, profession, personality, spouse, mother, father, appearance, skills, workplace));
+        return Result<AuthoredPerson>.Ok(new AuthoredPerson(name, sex, age, profession, personality, spouse, mother, father, appearance, skills, workplace, powers));
     }
 
     private static string? ValidateLinks(List<AuthoredPerson> members, string at)

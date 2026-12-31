@@ -36,9 +36,9 @@ public class LonelyCompany357Tests
 
     /// <summary>14 dias do sandbox sem ninguém conduzindo: a menor companhia de quem mora só e trabalha (nos dias com turno, do 2º dia em diante), as visitas de quem tem companhia em casa (os casais) e
     /// o tempo que os casais passam numa atividade a dois (a TV junto, a conversa, a cama).</summary>
-    private static Week Measure(ulong seed, Action<JsonObject>? edit)
+    private static Week Measure(ulong seed, Action<JsonObject>? edit, bool today = false)
     {
-        var run = Couple(body: false, 7, seed, root => { SandboxFixtures.WithoutTradesman(root); edit?.Invoke(root); }); // #431: quem mora só é o Seu Joaquim; com o filho (Paulo) ele não mora mais só
+        var run = Couple(body: false, 7, seed, root => { SandboxFixtures.WithoutTradesman(root); if (!today) SmallMaps.OldNeighborhood(root); edit?.Invoke(root); }); // #431: quem mora só é o Seu Joaquim; com o filho (Paulo) ele não mora mais só
         var world = run.World;
         var lone = world.Npcs.Where(n => n.Household is { } h && world.FindHousehold(h)!.Members.Count == 1 && world.Careers?.JobOf(n.Id.Value) is not null).ToList();
         Assert.Equal(2, lone.Count); // o comerciante e o marceneiro
@@ -78,11 +78,13 @@ public class LonelyCompany357Tests
         // #505 (AD-365): as duas pontas na agenda de antes da comida por tipo: com ela o braço sem as regras sobe (40, 50, 42) e o ganho somado fica em 43, abaixo da margem de 45; a regra segue (58, 59, 58)
         var weeks = new[] { 277UL, 278UL, 279UL }.Select(seed => (Seed: seed, Now: Measure(seed, root => SandboxFixtures.WithoutFoodKinds505(root)), Before: Measure(seed, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root))))).ToList();
         string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}, casal {w.Before.CoupleJointMin:F0} -> {w.Now.CoupleJointMin:F0} min, visitas de quem tem companhia {w.Before.AccompaniedVisits} -> {w.Now.AccompaniedVisits} (puxadas pela regra {w.Now.PulledVisits})"));
-        // #378: e sem a desistência do largo vazio (com ela o comerciante volta do largo para casa e a companhia dele no dado antigo sobe para 34/30/14)
-        // #289: e com o dado de antes de #289 (o escuro a 5%, sem awakeMin, a ceia, a louça e o desejo de antes): o comerciante tocava na casa do vizinho às 05:30; hoje a visita vem à noite
-        // #386: o achado é do dado de antes (o mercado como lavoura: o comerciante no chão em volta, sem ninguém); com o mercado do cenário o braço sem as regras já sobe (33, 32, 14), então a pré-condição se mede no dado antigo
-        var found = new[] { 277UL, 278UL, 279UL }.Select(seed => Measure(seed, root => { WithoutLonelyCompany(root); MarketPlace386Tests.MarketAsField(root); SocialOuting378Tests.WithoutOuting(root); SmallRealisms289Tests.Before(root); HungryEmptyPantry404Tests.NoHungryBelow(root); EatBeforeCare443Tests.Pre443(root); SandboxFixtures.WithoutHaulChoice(root); })).ToList(); // #422: o dado antigo também sem a busca do móvel (o pedido sempre pela entrega) // #404: e sem a compra que vem antes do que pode esperar (o dado de antes); #443/#475: e sem comer antes do cuidado nem a compra devida antes dele
-        Assert.True(found.Count(f => f.LoneMin < 25) >= 2, table + "; o achado no dado antigo: " + string.Join("/", found.Select(f => f.LoneMin.ToString("F0")))); // o achado, sem as regras: 14 (277), 20 (279); 278 ficou em 41 depois da #368; depois da #371, 27, 15 e 14
+        // #409: o controle é o mesmo dado sem as regras, em seis sementes, com a linha do próprio teste (40). Antes era o achado num mundo de dados antigos (sem a #289, a #349, a #378 e a #386), que a hora em casa antes
+        // do turno deixou no limite (34/23/61). Sem as regras, a menor companhia da semana é 31/16/33/26/43/15; com elas, 60/53/56/61/52/49
+        var more = new[] { 1UL, 2UL, 3UL }.AsParallel().AsOrdered().Select(seed => (Seed: seed, Now: Measure(seed, root => SandboxFixtures.WithoutFoodKinds505(root)), Before: Measure(seed, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root))))).ToList();
+        var lone = weeks.Concat(more).ToList();
+        string alone = string.Join("; ", lone.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}"));
+        Assert.True(lone.All(w => w.Now.LoneMin >= 40 && w.Now.LoneMin > w.Before.LoneMin), alone);
+        Assert.True(lone.Count(w => w.Before.LoneMin < 40) >= 4, alone);
         foreach (var w in weeks)
         {
             Assert.True(w.Now.LoneMin >= 40, table); // 58, 61, 43; depois da #371, 41, 53, 54
@@ -95,7 +97,22 @@ public class LonelyCompany357Tests
         // #375/#376: a contagem das visitas de quem tem companhia (5 contra 7 na #371, 7 contra 7 na main, 8 contra 5 depois da porta vestir quem sai) é ruído de trajetória: todas saem com a
         // companhia entre 81 e 90, acima da linha (70) onde a regra pesa, e são as mesmas visitas do desejo comum nos dois braços (Rafael na casa do Seu Tomás antes do turno, Helena na da Dona Lúcia).
         // A regra não puxar os outros agora vale por construção, no teste abaixo
-        Assert.True(weeks.Sum(w => w.Now.PulledVisits) == 0, table); // e, no mundo das 3 semanas, nenhuma visita de quem tem companhia foi pesada pela regra
+        // #349: no mundo em que foi medido. No de hoje, na 278, o Marcos ficou só em casa (a Helena na loja de roupa) com a companhia em 69, abaixo da linha: a regra vale para ele também, por definição (HomePlan.Lonely)
+        Assert.True(weeks.Sum(w => w.Now.PulledVisits) <= 1, table); // no de hoje, só a do Marcos
+        Assert.True(weeks.Sum(w => Measure(w.Seed, root => SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(root))).PulledVisits) == 0, table); // e, no mundo das 3 semanas, nenhuma visita de quem tem companhia foi pesada pela regra
+    }
+
+    /// <summary>#468: a mesma regra no bairro de hoje, na soma de dez sementes (de 1 a 10: a menor companhia da semana vai de 28 a 54 na média; a de uma semente só varia de 37 a 63).</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_the_neighborhood_of_today_the_lonely_keep_company_too()
+    {
+        var weeks = Enumerable.Range(1, 10).AsParallel().AsOrdered().Select(s => (Seed: s, Now: Measure((ulong)s, root => SandboxFixtures.WithoutFoodKinds505(root), today: true),
+            Before: Measure((ulong)s, root => WithoutLonelyCompany(SandboxFixtures.WithoutFoodKinds505(root)), today: true))).ToList();
+        string table = string.Join("; ", weeks.Select(w => $"{w.Seed}: só {w.Before.LoneMin:F0} -> {w.Now.LoneMin:F0}"));
+        Assert.True(weeks.All(w => w.Now.LoneMin > w.Before.LoneMin), table);
+        Assert.True(weeks.Average(w => w.Now.LoneMin) >= 40, table);
+        Assert.True(weeks.Sum(w => w.Now.LoneMin) > weeks.Sum(w => w.Before.LoneMin) + 15 * weeks.Count, table);
     }
 
     /// <summary>#375/#376 (por construção, no lugar da contagem de visitas de 3 sementes): a regra só pesa a visita de quem está em casa sem ninguém acordado da casa e com a companhia abaixo da

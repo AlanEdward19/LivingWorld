@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Api.Realtime;
 using LivingWorld.Api.Simulation;
 using LivingWorld.Api.Visual.Scope;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
@@ -116,6 +117,27 @@ public class EntityInspectionEndpointTests : IClassFixture<LivingWorldApiFactory
         var dto = await Get($"/npcs/{parent.Id.Value}");
 
         Assert.Contains(dto["childIds"]!.AsArray(), id => id!["value"]!.GetValue<long>() == baby.Id.Value);
+    }
+
+    /// <summary>#856: a ficha conta o que a pessoa viveu, do mais novo para o mais velho, sem o bicho de mesmo número (nem do fato antigo, nem do log).</summary>
+    [Fact]
+    public async Task Person_sheet_tells_the_newest_facts_of_the_person_and_nothing_of_the_animal_with_the_same_number()
+    {
+        var npc = World.Npcs.First(n => n.IsAlive);
+        long id = npc.Id.Value;
+        void Old(long tick, LivingWorld.Domain.History.WorldEventKind kind, string payload) => World.AddFact(
+            new LivingWorld.Domain.History.Fact(World.NextFactIdAndAdvance(), tick, kind, [npc.Id], null, 0.5, payload));
+        for (int day = 0; day < 40; day++) Old(day, LivingWorld.Domain.History.WorldEventKind.Marriage, $"{id}|{id + 1}");
+        Old(41, LivingWorld.Domain.History.WorldEventKind.Birth, $"{id}|{id + 1}|{id + 2}");
+        _factory.Services.GetRequiredService<LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink>().Record(
+            new WorldEvent(42, LivingWorld.Domain.History.WorldEventKind.Birth, $"{id}|{id + 1}|{id + 2}", SourceSystem: LivingWorld.Simulation.Ecology.FaunaLifecycleSystem.SystemName, EventId: 917_856));
+
+        var events = (await Get($"/entities/npc/{id}"))["recentEvents"]!.AsArray();
+
+        Assert.DoesNotContain(events, e => e!["kind"]!.GetValue<int>() == (int)LivingWorld.Domain.History.WorldEventKind.Birth);
+        var ticks = events.Where(e => e!["kind"]!.GetValue<int>() == (int)LivingWorld.Domain.History.WorldEventKind.Marriage).Select(e => e!["atMs"]!.GetValue<long>() / WorldMillis.PerHour).ToList();
+        Assert.Equal(39, ticks[0]);
+        Assert.Equal(ticks.OrderByDescending(t => t), ticks);
     }
 
     /// <summary>AD-172: ficha de evento pelo id do log, com os envolvidos como vínculos; id desconhecido é 404.</summary>

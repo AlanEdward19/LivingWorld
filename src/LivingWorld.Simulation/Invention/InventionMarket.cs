@@ -20,6 +20,9 @@ public static class InventionMarket
 {
     public const string SourceSystem = "invention-market";
 
+    /// <summary>Dias de comida da casa que quem compra peça ou material não gasta.</summary>
+    internal const long FoodReserveDays = 10;
+
     /// <summary>Carga (g) que a casa leva numa ida ao mercado; <see cref="long.MaxValue"/> quando nada corta: sem água no caminho e
     /// com <see cref="InventionRules.LandCargo"/> desligado, ou com o mercado na porta de casa. AD-153: por terra também se leva só o
     /// que cabe nos braços, no recipiente ou no veículo de terra da casa (puxado por quem foi; ele vadeia como quem anda).</summary>
@@ -34,7 +37,7 @@ public static class InventionMarket
         // AD-147: o recipiente da casa: preso ao corpo soma ao que os braços levam; na mão, leva o que ele aguenta
         var carrier = buyer is null
             ? world.Invention!.BestCarrier(household.Id.Value, rules)
-            : world.Invention!.CarrierFor(buyer.Id.Value, household.Id.Value, rules, out _);
+            : Gear.CarrierOf(world, buyer, household.Id.Value, out _);
         if (carrier.Exists)
         {
             foot = carrier.Worn ? foot + carrier.CapacityG : Math.Max(foot, carrier.CapacityG);
@@ -42,14 +45,15 @@ public static class InventionMarket
             world.InventionTally.CarrierCargoGrams += foot - rules.FootCarryKg * 1000L;
         }
         // AD-176: o veículo de terra pede caminho que o comporte; com mais terreno sem caminho na rota, a carga volta aos braços
-        if (rules.LandVehicles && world.Invention.BestHauler(household.Id.Value, rules) is { Exists: true } hauler && hauler.CapacityG > foot)
+        if (rules.Haul is not null && buyer is not null) foot = Transport.CapacityG(world, buyer, market, household.Location, foot) + Transport.CompanionsG(world, household, buyer, market); // #179
+        else if (rules.LandVehicles && Gear.HaulerOf(world, buyer, household.Id.Value) is { Exists: true } hauler && hauler.CapacityG > foot)
         {
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.CartFits(world, household.Location, market)
                 && LivingWorld.Simulation.Climate.WeatherNow.CartPasses(world, household.Location)) foot = hauler.CapacityG; // AD-180: atola na neve funda e no lamaçal
             else world.InventionTally.HaulerRouteBlocked++;
         }
         if (water == 0) return foot;
-        var craft = world.Invention!.BestCraft(household.Id.Value, rules);
+        var craft = Gear.CraftOf(world, buyer, household.Id.Value);
         if (craft.SpeedMmS > 0 && WaterCrossing.ExtraCost(world.Map, rules, water, craft.SpeedMmS) < WaterCrossing.ExtraCost(world.Map, rules, water, 0))
         {
             world.InventionTally.CraftCargoTrips++;
@@ -119,13 +123,23 @@ public static class InventionMarket
         // AD-147: quem tem o problema de carregar e nenhum recipiente em casa olha os que estão expostos
         if (ledger.CarryMinds.Count > 0 && !ledger.BestCarrier(household.Id.Value, rules).Exists)
             Shop(world, ctx, buyer, household, market, ledger.CarryMinds, CarryInvention.Function);
+        // #176: quem perdeu o que derrama ou estraga, com recipiente mas nenhum que feche, olha os fechados
+        else if (rules.Cargo is not null && ledger.CarryMinds.Count > 0 && !ledger.HasClosed(household.Id.Value, rules) && NeedsClosed(ledger, household))
+            Shop(world, ctx, buyer, household, market, ledger.CarryMinds, CarryInvention.Function, closed: true);
         // AD-153: e quem segue cortado sem veículo de terra olha os que estão expostos
         if (rules.LandVehicles && ledger.CarryMinds.Count > 0 && ledger.HaulDesigns is { Count: > 0 } && !ledger.BestHauler(household.Id.Value, rules).Exists)
             Shop(world, ctx, buyer, household, market, ledger.CarryMinds, HaulInvention.Function);
     }
 
+    private static bool NeedsClosed(InventionLedger ledger, Household household)
+    {
+        for (int m = 0; m < household.Members.Count; m++)
+            if (ledger.CarryMindIndex(household.Members[m].Value) is >= 0 and var i && ledger.CarryMinds[i].NeedsClosed) return true;
+        return false;
+    }
+
     private static void Shop(WorldState world, TickContext ctx, Npc buyer, Household household, Workplace market,
-        List<InventionMind> minds, byte function)
+        List<InventionMind> minds, byte function, bool closed = false)
     {
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
@@ -144,22 +158,48 @@ public static class InventionMarket
         {
             var item = ledger.Items[i];
             if (item.MarketId != market.Id.Value || ledger.FunctionOf(item.DesignId) != function) continue;
+            if (closed && (ledger.FindDesign(item.DesignId) is not { } lidded || ledger.ContainmentOf(lidded, rules).ClosedMl == 0)) continue;
             if (best < 0 || item.Price < ledger.Items[best].Price) best = i;
         }
+        if (best < 0) { ledger.Want(household.Id.Value, household.City, false, function); return; } // #176: nada do que está exposto fecha
         var listing = ledger.Items[best];
         long now = ctx.CurrentTick;
         // o que a peça pouparia: as horas que a água tira por mês (a frustração guardada decai, então o que entra por mês é a parte
         // que sai) × o preço da hora de quem compra × os meses que a peça ainda dura
         double hoursPerMonth = frustration * (1000 - rules.FrustrationKeepPm) / 1000.0 / 60.0;
         double monthsLeft = Math.Max(0, listing.ExpiresTick - now) / (double)world.Calendar.HoursPerMonth;
-        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft;
-        long foodReserve = household.Members.Count * 10L
+        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, buyer, other => OwnsOne(world, other, function), outside: true); // #163: ver os seus usando convence
+        long foodReserve = household.Members.Count * FoodReserveDays
             * Math.Max(1, market.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)));
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
         if (worth < listing.Price || !affordable) { ledger.Want(household.Id.Value, household.City, false, function); return; }
 
+        if (buyer.ControllerId is not null) // #1088: a compra é de quem conduz
+        {
+            LivingWorld.Simulation.Players.LifeOfferActs.AskPiece(world, buyer, listing.Id, listing.Price);
+            return;
+        }
+        Purchase(world, ctx, buyer, household, market, best, function);
+    }
+
+    /// <summary>#1088: a peça exposta que o jogador aceitou comprar; o motivo, se já não dá.</summary>
+    internal static string? BuyListed(WorldState world, TickContext ctx, Npc buyer, long itemId, long price)
+    {
+        var ledger = world.Invention!;
+        int index = ledger.Items.FindIndex(i => i.Id == itemId);
+        if (index < 0 || ledger.Items[index] is not { MarketId: { } at } item || world.FindWorkplace(new WorkplaceId(at)) is not { } market
+            || buyer.Household is not { } home || world.FindHousehold(home) is not { } household) return "a peça já foi vendida";
+        if (item.Price > price) return $"o preço subiu para {item.Price}";
+        return Purchase(world, ctx, buyer, household, market, index, ledger.FunctionOf(item.DesignId)) ? null : $"faltam moedas: custa {item.Price}";
+    }
+
+    private static bool Purchase(WorldState world, TickContext ctx, Npc buyer, Household household, Workplace market, int best, byte function)
+    {
+        var ledger = world.Invention!;
+        var listing = ledger.Items[best];
         var price = new Money(listing.Price);
-        if (!buyer.TryDebitWallet(price).IsSuccess) return;
+        if (!buyer.TryDebitWallet(price).IsSuccess) return false;
         PaySeller(world, listing, market, price);
         ledger.Items[best] = listing with { HouseholdId = household.Id.Value, City = household.City, SellerId = 0, MarketId = null, Price = 0 };
         ledger.Touch();
@@ -170,6 +210,21 @@ public static class InventionMarket
         world.InventionTally.SaleCoins += listing.Price;
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{buyer.Id.Value}|{listing.SellerId}|{listing.DesignId}|{listing.Price}"), SourceSystem);
+        return true;
+    }
+
+    /// <summary>#163: a chance do mês de quem sabe fazer e precisa fazer a peça para a própria casa: maior se os seus já usam.</summary>
+    internal static double WillToMake(WorldState world, Npc npc, byte function) =>
+        world.InventionRules!.BuildChancePm / 1000.0 * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, other => OwnsOne(world, other, function), outside: true);
+
+    /// <summary>A casa de <paramref name="npc"/> tem uma peça desta função.</summary>
+    internal static bool OwnsOne(WorldState world, Npc npc, byte function)
+    {
+        if (npc.Household is not { } home) return false;
+        var rules = world.InventionRules!;
+        var ledger = world.Invention!;
+        return function == 0 ? ledger.BestCraftSpeed(home.Value, rules) > 0
+            : function == CarryInvention.Function ? ledger.BestCarrier(home.Value, rules).Exists : ledger.BestHauler(home.Value, rules).Exists;
     }
 
     /// <summary>Quem fez recebe; se morreu, alguém vivo da casa dele; sem ninguém, o caixa do mercado (a moeda não some).</summary>
@@ -178,7 +233,7 @@ public static class InventionMarket
         if (world.FindNpc(new NpcId(listing.SellerId)) is { IsAlive: true } seller) { seller.CreditWallet(price); return; }
         if (world.FindHousehold(new HouseholdId(listing.HouseholdId)) is { } home)
             foreach (var member in home.Members.OrderBy(m => m.Value))
-                if (world.FindNpc(member) is { IsAlive: true } heir) { heir.CreditWallet(price); return; }
+                if (world.FindNpc(member) is { IsAlive: true, Service: null } heir) { heir.CreditWallet(price); return; }
         market.CreditTreasury(price);
     }
 

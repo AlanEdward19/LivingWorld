@@ -20,6 +20,9 @@ internal static class SnapshotWriteReference
 
     public static byte[] FullBody(WorldState world) => Encode(WorldSnapshot.BuildPersistentTree(world));
 
+    /// <summary>#522: o corpo como era gravado antes das colunas (a tabela linha a linha): bloco velho, que tem de seguir legível.</summary>
+    public static byte[] LegacyFullBody(WorldState world) => Encode(WorldSnapshot.BuildPersistentTree(world), columns: false);
+
     public static Prints Fingerprint(WorldState world) => Prints.Of(WorldSnapshot.BuildPersistentTree(world));
 
     public static byte[] DeltaBody(WorldState world, Prints baseline, IReadOnlySet<long>? dirty) =>
@@ -62,6 +65,7 @@ internal static class SnapshotWriteReference
             public string[] Fields = [];
             public List<long> Order = [];
             public Dictionary<long, ulong[]?> ById = [];
+            public Dictionary<long, ulong> Whole = []; // #690: fora do formato, a impressão da entidade inteira
         }
 
         public Dictionary<string, EntityPrints> Entities { get; } = [];
@@ -80,7 +84,7 @@ internal static class SnapshotWriteReference
                     {
                         prints.Order.Add(id);
                         var entry = array[at]!.AsObject();
-                        if (entry.Count != prints.Fields.Length) { prints.ById[id] = null; continue; }
+                        if (entry.Count != prints.Fields.Length) { prints.ById[id] = null; prints.Whole[id] = Print(entry); continue; }
                         var fields = new ulong[entry.Count];
                         int f = 0;
                         bool same = true;
@@ -91,6 +95,7 @@ internal static class SnapshotWriteReference
                         }
 
                         prints.ById[id] = same ? fields : null;
+                        if (!same) prints.Whole[id] = Print(entry);
                     }
 
                     result.Entities[name] = prints;
@@ -160,6 +165,7 @@ internal static class SnapshotWriteReference
                         && entry.Select(kv => kv.Key).SequenceEqual(be.Fields);
                     if (!sameShape)
                     {
+                        if (prints is null && be.Whole.TryGetValue(id, out ulong print) && print == Print(entry)) continue; // #690: igual à base
                         // Forma diferente da base: a entidade vai inteira e substitui a anterior (um campo pode ter sumido).
                         var whole = new JsonObject { ["$full"] = true };
                         foreach (var (field, child) in entry) whole[field] = child?.DeepClone();
@@ -221,15 +227,19 @@ internal static class SnapshotWriteReference
                 props[name] = value?.DeepClone();
         }
 
+        // #290: a propriedade opcional que a base tinha e o mundo de agora omite vai como nulo; sem isto a base a manteria ao aplicar
+        foreach (var name in baseline.Props.Keys.Concat(baseline.Keys.Keys).Concat(baseline.Entities.Keys).Order(StringComparer.Ordinal))
+            if (!current.ContainsKey(name)) props[name] = null;
+
         var delta = new JsonObject { ["Entities"] = entities, ["Keys"] = keys, ["Removed"] = removed, ["Props"] = props, ["Order"] = order };
         if (moved.Count > 0) delta["Moved"] = moved;
         return delta;
     }
 
     private const byte TagNull = 0, TagFalse = 1, TagTrue = 2, TagInt = 3, TagUInt = 4, TagDouble = 5, TagString = 6,
-        TagArray = 7, TagObject = 8, TagTable = 9;
+        TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10, TagRows = 11;
 
-    private static byte[] Encode(JsonNode root)
+    internal static byte[] Encode(JsonNode root, bool columns = true)
     {
         using var document = JsonDocument.Parse(root.ToJsonString());
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -244,10 +254,47 @@ internal static class SnapshotWriteReference
             return table.Count - 1;
         }
 
+        void Zigzag(long l) => WriteVar(tree, (ulong)((l << 1) ^ (l >> 63)));
+
         void WriteInt(long l)
         {
             tree.WriteByte(TagInt);
-            WriteVar(tree, (ulong)((l << 1) ^ (l >> 63)));
+            Zigzag(l);
+        }
+
+        // #522: a tabela por coluna, coluna a coluna: 1 = só inteiros (diferenças), 2 = objetos de mesmas chaves (as colunas deles), 0 = os nós
+        void WriteColumns(List<JsonElement> rows)
+        {
+            var names = rows[0].EnumerateObject().Select(p => p.Name).ToList();
+            WriteVar(tree, (ulong)names.Count);
+            foreach (var n in names) WriteVar(tree, (ulong)Intern(n));
+            var lines = rows.Select(r => r.EnumerateObject().Select(p => p.Value).ToList()).ToList();
+            for (int c = 0; c < names.Count; c++)
+            {
+                var column = lines.Select(l => l[c]).ToList();
+                var integers = column.Select(Integer).ToList();
+                if (integers.All(i => i is not null))
+                {
+                    tree.WriteByte(1);
+                    long previous = 0;
+                    foreach (long value in integers.Select(i => i!.Value)) { Zigzag(unchecked(value - previous)); previous = value; }
+                }
+                else if (SameKeys(column)) { tree.WriteByte(2); WriteColumns(column); }
+                else { tree.WriteByte(0); foreach (var cell in column) Write(cell); }
+            }
+        }
+
+        // #1338: listas só de inteiros, coluna a coluna: os tamanhos e depois as diferenças; a linha curta não tem as últimas colunas
+        void WriteRows(List<List<long>> rows)
+        {
+            tree.WriteByte(TagRows);
+            WriteVar(tree, (ulong)rows.Count);
+            foreach (var row in rows) WriteVar(tree, (ulong)row.Count);
+            for (int c = 0; c < rows.Max(r => r.Count); c++)
+            {
+                long previous = 0;
+                foreach (long value in rows.Where(r => r.Count > c).Select(r => r[c])) { Zigzag(unchecked(value - previous)); previous = value; }
+            }
         }
 
         void Write(JsonElement node)
@@ -276,16 +323,22 @@ internal static class SnapshotWriteReference
                     return;
                 default:
                     var rows = node.EnumerateArray().ToList();
-                    var names = rows.Count >= 2 && rows.All(r => r.ValueKind == JsonValueKind.Object)
-                        ? rows[0].EnumerateObject().Select(p => p.Name).ToList() : null;
-                    if (names is not null && rows.All(r => r.EnumerateObject().Select(p => p.Name).SequenceEqual(names)))
+                    if (rows.Count >= 2 && SameKeys(rows) && columns)
                     {
+                        tree.WriteByte(TagColumns);
+                        WriteVar(tree, (ulong)rows.Count);
+                        WriteColumns(rows);
+                    }
+                    else if (rows.Count >= 2 && SameKeys(rows))
+                    {
+                        var names = rows[0].EnumerateObject().Select(p => p.Name).ToList();
                         tree.WriteByte(TagTable);
                         WriteVar(tree, (ulong)rows.Count);
                         WriteVar(tree, (ulong)names.Count);
                         foreach (var n in names) WriteVar(tree, (ulong)Intern(n));
                         foreach (var r in rows) foreach (var p in r.EnumerateObject()) Write(p.Value);
                     }
+                    else if (columns && IntegerRows(rows) is { } lists) WriteRows(lists);
                     else
                     {
                         tree.WriteByte(TagArray);
@@ -309,6 +362,30 @@ internal static class SnapshotWriteReference
 
         tree.WriteTo(output);
         return output.ToArray();
+    }
+
+    private static bool SameKeys(List<JsonElement> rows)
+    {
+        if (rows.Any(r => r.ValueKind != JsonValueKind.Object)) return false;
+        var names = rows[0].EnumerateObject().Select(p => p.Name).ToList();
+        return rows.All(r => r.EnumerateObject().Select(p => p.Name).SequenceEqual(names));
+    }
+
+    private static List<List<long>>? IntegerRows(List<JsonElement> rows)
+    {
+        if (rows.Count < 2 || rows.Any(r => r.ValueKind != JsonValueKind.Array)) return null;
+        var lists = rows.Select(r => r.EnumerateArray().Select(Integer).ToList()).ToList();
+        if (lists.Max(l => l.Count) is 0 or > 64 || lists.Any(l => l.Any(i => i is null))) return null;
+        return lists.Select(l => l.Select(i => i!.Value).ToList()).ToList();
+    }
+
+    private static long? Integer(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.Number) return null;
+        if (value.TryGetInt64(out long l)) return l;
+        if (value.TryGetUInt64(out _)) return null;
+        double d = value.GetDouble();
+        return d == Math.Floor(d) && Math.Abs(d) < 9e15 ? (long)d : null;
     }
 
     private static void WriteVar(Stream s, ulong v)

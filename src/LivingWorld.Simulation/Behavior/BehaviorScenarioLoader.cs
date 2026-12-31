@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Behavior.Needs;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Population;
@@ -51,14 +53,18 @@ public static class BehaviorScenarioLoader
 
     private static Result<NeedsRules> ParseNeedsRules(JsonObject root)
     {
-        if (!TryGetDouble(root, "HungerDecayPerHour", out var hungerDecay))
-            return Result<NeedsRules>.Fail("HungerDecayPerHour: campo obrigatório ausente ou inválido");
-        if (!TryGetDouble(root, "ThirstDecayPerHour", out var thirstDecay))
-            return Result<NeedsRules>.Fail("ThirstDecayPerHour: campo obrigatório ausente ou inválido");
-        if (!TryGetDouble(root, "SleepDecayPerHour", out var sleepDecay))
-            return Result<NeedsRules>.Fail("SleepDecayPerHour: campo obrigatório ausente ou inválido");
-        if (!TryGetDouble(root, "SocialDecayPerHour", out var socialDecay))
-            return Result<NeedsRules>.Fail("SocialDecayPerHour: campo obrigatório ausente ou inválido");
+        // #147: o catálogo de necessidades (opcional); as quatro do corpo vêm dele ou dos campos soltos de sempre
+        NeedCatalog? needs = null;
+        if (root.ContainsKey("NeedCatalog"))
+        {
+            var parsed = ParseNeedCatalog(root["NeedCatalog"]);
+            if (!parsed.IsSuccess) return Result<NeedsRules>.Fail(parsed.Error!);
+            needs = parsed.Value!;
+        }
+        if (BodyDecay(root, needs, "HungerDecayPerHour", "hunger", out var hungerDecay) is { } hungerError) return Result<NeedsRules>.Fail(hungerError);
+        if (BodyDecay(root, needs, "ThirstDecayPerHour", "thirst", out var thirstDecay) is { } thirstError) return Result<NeedsRules>.Fail(thirstError);
+        if (BodyDecay(root, needs, "SleepDecayPerHour", "sleep", out var sleepDecay) is { } sleepError) return Result<NeedsRules>.Fail(sleepError);
+        if (BodyDecay(root, needs, "SocialDecayPerHour", "social", out var socialDecay) is { } socialError) return Result<NeedsRules>.Fail(socialError);
         if (!TryGetInt(root, "UrgencyThreshold", out var urgencyThreshold))
             return Result<NeedsRules>.Fail("UrgencyThreshold: campo obrigatório ausente ou inválido");
         if (!TryGetInt(root, "MaxActionSelectionSteps", out var maxActionSelectionSteps))
@@ -78,6 +84,10 @@ public static class BehaviorScenarioLoader
         int mealDeficit = 0; // #269: opcional (0 = o padrão do motor)
         if (root.ContainsKey("MealTimeDeficit") && (!TryGetInt(root, "MealTimeDeficit", out mealDeficit) || mealDeficit is < 1 or > 100))
             return Result<NeedsRules>.Fail("MealTimeDeficit: fora de [1,100]");
+
+        int company = PsycheRules.Default.SeekCompanyMaxCells; // #468: opcional: até onde, da casa, a pessoa procura companhia; num bairro em metros reais o largo fica a mais de 12 células
+        if (root.ContainsKey("SeekCompanyMaxCells") && (!TryGetInt(root, "SeekCompanyMaxCells", out company) || company is < 1 or > 1000))
+            return Result<NeedsRules>.Fail("SeekCompanyMaxCells: fora de [1,1000]");
 
         double recover = 0; // #270: opcional (0 = o sono sobe de uma vez ao fim da ação)
         if (root.ContainsKey("SleepRecoverPerHour") && (!TryGetDouble(root, "SleepRecoverPerHour", out recover) || recover is < 0 or > 100))
@@ -101,7 +111,56 @@ public static class BehaviorScenarioLoader
             hungerDecay, thirstDecay, sleepDecay, socialDecay,
             urgencyThreshold, maxActionSelectionSteps, hysteresisEnabled, continuityBonus, homelessSleepEfficiency,
             starvationHours);
-        return created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+        if (created.IsSuccess && company != created.Value!.Psyche.SeekCompanyMaxCells)
+            created = Result<NeedsRules>.Ok(created.Value! with { Psyche = created.Value!.Psyche with { SeekCompanyMaxCells = company } });
+        created = created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
+        if (created.IsSuccess && needs is not null) created = Result<NeedsRules>.Ok(WithCatalog(created.Value!, needs));
+        if (created.IsSuccess && root.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block)) // #148: opcional
+        {
+            var aspirations = LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Parse(root[LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block]);
+            return aspirations.IsSuccess ? Result<NeedsRules>.Ok(created.Value! with { Aspirations = aspirations.Value!.Types.Count > 0 ? aspirations.Value : null }) : Result<NeedsRules>.Fail(aspirations.Error!);
+        }
+        return created;
+    }
+
+    /// <summary>#147: a queda de uma necessidade do corpo, do campo solto ou do catálogo (os dois só valem se disserem o mesmo).</summary>
+    private static string? BodyDecay(JsonObject root, NeedCatalog? needs, string field, string id, out double decay)
+    {
+        decay = 0;
+        var declared = needs?.Body(id);
+        if (declared is not null && !root.ContainsKey(field))
+        {
+            decay = declared.DecayPerHour;
+            return null;
+        }
+        if (!TryGetDouble(root, field, out decay)) return $"{field}: campo obrigatório ausente ou inválido";
+        return declared is not null && declared.DecayPerHour != decay ? $"NeedCatalog.Needs[{id}].DecayPerHour: difere de {field}" : null;
+    }
+
+    /// <summary>#147: do catálogo, o motor guarda as necessidades de dentro e os pesos do corpo que não são 1: declarar só as quatro de sempre dá o mundo de sempre.</summary>
+    internal static NeedsRules WithCatalog(NeedsRules rules, NeedCatalog needs)
+    {
+        var inner = needs.Needs.Where(n => !NeedCatalog.IsBody(n.Id)).ToArray();
+        var weights = new BodyNeedWeights(
+            needs.Body("hunger")?.Weight ?? 1, needs.Body("thirst")?.Weight ?? 1, needs.Body("sleep")?.Weight ?? 1, needs.Body("social")?.Weight ?? 1);
+        return rules with
+        {
+            Catalog = inner.Length == 0 ? null : needs with { Needs = inner },
+            BodyWeights = weights == new BodyNeedWeights() ? null : weights,
+        };
+    }
+
+    internal static Result<NeedCatalog> ParseNeedCatalog(JsonNode? node)
+    {
+        if (node is not JsonObject block) return Result<NeedCatalog>.Fail("NeedCatalog: precisa ser um bloco");
+        try
+        {
+            return block.Deserialize<NeedCatalog>(RhythmJson) is { } catalog ? catalog.Validate() : Result<NeedCatalog>.Fail("NeedCatalog: bloco inválido");
+        }
+        catch (JsonException e)
+        {
+            return Result<NeedCatalog>.Fail($"NeedCatalog: {e.Message}");
+        }
     }
 
     /// <summary>#288: a curva da noite: ao menos dois pares, o primeiro [0, 0], pontos crescentes até 100 e horas crescentes até 24.</summary>

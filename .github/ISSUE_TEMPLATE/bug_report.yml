@@ -1,22 +1,22 @@
 name: Bug
-description: Algo não funciona como esperado
+description: Something does not work as expected
 labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
-      value: Obrigado por reportar! Procure nas issues existentes antes. Para problemas de segurança, veja o SECURITY.md.
+      value: Thank you for reporting! Please search the existing issues first. For security problems, see SECURITY.md.
   - type: textarea
     id: what
     attributes:
-      label: O que aconteceu?
-      description: Descreva o bug e o que você esperava que acontecesse.
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Como reproduzir
-      description: Cenário (`scenarios/...`), seed e quantos ticks/anos, se for simulação; tela e passos, se for o cliente.
+      label: How to reproduce
+      description: Scenario (`scenarios/...`), seed and number of ticks/years for the simulation; screen and steps for the client.
     validations:
       required: true
   - type: input
@@ -27,21 +27,21 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Área
+      label: Area
       options:
-        - Motor / simulação
+        - Engine / simulation
         - API
-        - Cliente Godot
-        - LLM / conversa
+        - Godot client
+        - LLM / conversation
         - Scripts / CI
-        - Documentação
+        - Documentation
   - type: textarea
     id: env
     attributes:
-      label: Ambiente
-      description: Sistema operacional, versão do .NET e do Godot.
+      label: Environment
+      description: Operating system, .NET version and Godot version.
   - type: textarea
     id: logs
     attributes:
-      label: Logs, hashes ou prints
-      description: Remova segredos e dados privados antes.
+      label: Logs, hashes or screenshots
+      description: Remove secrets and private data first.

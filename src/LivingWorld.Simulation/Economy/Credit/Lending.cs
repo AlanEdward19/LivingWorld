@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Economy.Credit;
 
 /// <summary>Uma proposta de empréstimo ainda não executada: quem empresta (pessoa ou tesouro da cidade), quanto, por quanto tempo e
 /// com que acréscimo. <see cref="Due"/> é o que se devolve; <see cref="Installment"/>, a parcela do mês.</summary>
-internal sealed record LoanOffer(Npc? Lender, City? City, long Amount, double AnnualCharge, int TermMonths, long ChargeCap, string Kind = "cidade")
+internal sealed record LoanOffer(Npc? Lender, City? City, long Amount, double AnnualCharge, int TermMonths, long ChargeCap, string Kind = "cidade", long Guarantor = 0)
 {
     public long Charge => (long)Math.Ceiling(Amount * AnnualCharge * TermMonths / 12.0);
     public long Due => Amount + Charge;
@@ -36,8 +36,20 @@ internal sealed class LendRefusal
 
 internal static class Lending
 {
+    /// <summary>Quem empresta. #786: se ninguém aceita o tomador só pela palavra e ele é membro de uma organização que avaliza, procura
+    /// de novo com o aval no lugar da oficina.</summary>
     public static LoanOffer? Find(WorldState world, Npc borrower, long amount, int termMonths, bool collateral, long monthlyCapacity,
-        LendRefusal? why = null)
+        LendRefusal? why = null, LoanPurpose purpose = LoanPurpose.Founding, long pledged = 0)
+    {
+        if (Search(world, borrower, amount, termMonths, collateral, monthlyCapacity, why, purpose, pledged) is { } offer) return offer;
+        if (collateral || world.Organizations is null || !world.CreditOn || amount <= 0 || termMonths <= 0) return null;
+        long worst = amount + Offer(world.EconomyRules.Credit!, null, null, amount, world.EconomyRules.Credit!.AnnualCharge, termMonths).ChargeCap;
+        return Organizations.OrganizationMechanic.GuarantorOf(world, borrower, worst) is not { } guarantor ? null
+            : Search(world, borrower, amount, termMonths, collateral: true, monthlyCapacity, why, purpose, pledged) is { } backed ? backed with { Guarantor = guarantor.Id } : null;
+    }
+
+    private static LoanOffer? Search(WorldState world, Npc borrower, long amount, int termMonths, bool collateral, long monthlyCapacity,
+        LendRefusal? why, LoanPurpose purpose, long pledged)
     {
         if (!world.CreditOn || amount <= 0 || termMonths <= 0 || monthlyCapacity <= 0) return null;
         var rules = world.EconomyRules.Credit!;
@@ -56,12 +68,27 @@ internal static class Lending
         {
             if (badDebtor && !(kin && book?.DefaultedSince(borrower.Id.Value, memory, exceptAgainst: lender.Id.Value) == false)) { why?.Reach(LendRefusal.Infamy); return null; }
             if (infamous && !kin) { why?.Reach(LendRefusal.Infamy); return null; }
+            if (lender.ControllerId is not null) // #923, #955: emprestar o próprio dinheiro é de quem conduz: sem o sim dele, é um pedido
+            {
+                var terms = Offer(rules, lender, null, amount, kin ? rules.KinAnnualCharge : rules.AnnualCharge, termMonths) with { Kind = kind };
+                if (lender.Wallet.Amount < amount || terms.Installment > maxInstallment) return null;
+                if (Players.LifeOffers.Agreed(world, lender, Players.LifeOfferActs.Lend, borrower.Id.Value) is { } yes && yes.Amount >= amount) return terms;
+                Players.LifeOfferActs.AskLoan(world, lender, borrower, terms, purpose);
+                return null;
+            }
             long free = lender.Wallet.Amount - VentureCapital.ReserveOf(world, venture, lender);
             if (free < amount) { why?.Reach(LendRefusal.NoMoney); return null; }
-            if (Math.Floor(free * (1 - lender.Personality.RiskAversion / 100.0)) < amount) { why?.Reach(LendRefusal.Aversion); return null; }
+            // #171: a casa ou a terra em garantia cobre a perda: tira parte do medo e dá confiança, na medida do que cobre
+            double cover = pledged > 0 ? Math.Min(1, pledged / (double)amount) : 0;
+            double fear = lender.Personality.RiskAversion / 100.0;
+            if (cover > 0) fear *= 1 - world.EconomyRules.Tenure!.PledgeEase * cover;
+            double dare = LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, lender); // #163
+            if (cover > 0 && dare < 1) dare += (1 - dare) * world.EconomyRules.Tenure!.PledgeEase * cover; // a garantia também amansa o medo de perder
+            if (Math.Floor(free * Math.Min(1, (1 - fear) * dare * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, lender))) < amount) { why?.Reach(LendRefusal.Aversion); return null; }
             double trust = (kin ? rules.KinTrust : honorTrust) + (collateral ? rules.CollateralTrust : 0);
+            if (cover > 0) trust += world.EconomyRules.Tenure!.PledgeTrust * cover;
             if (world.Relationships.TryGetValue(new RelationshipKey(lender.Id, borrower.Id), out var bond)) trust += bond.Trust + bond.Debt;
-            if (trust < rules.MinLenderTrust) { why?.Reach(LendRefusal.Distrust); return null; }
+            if (trust * dare < rules.MinLenderTrust) { why?.Reach(LendRefusal.Distrust); return null; } // #163: quem teme perder só empresta a quem confia mais
             var offer = Offer(rules, lender, null, amount, kin ? rules.KinAnnualCharge : rules.AnnualCharge, termMonths) with { Kind = kind };
             if (offer.Installment <= maxInstallment) return offer;
             why?.Reach(LendRefusal.Installment);
@@ -101,6 +128,14 @@ internal static class Lending
         return null;
     }
 
+    /// <summary>#955: os termos com que um morador emprestaria a <paramref name="borrower"/> (parente paga o juro de parente).</summary>
+    internal static LoanOffer TermsBetween(WorldState world, Npc lender, Npc borrower, long amount, int months)
+    {
+        var rules = world.EconomyRules.Credit!;
+        bool kin = Kin(world, borrower).Contains(lender);
+        return Offer(rules, lender, null, amount, kin ? rules.KinAnnualCharge : rules.AnnualCharge, months) with { Kind = kin ? "parente" : "conhecido" };
+    }
+
     private static LoanOffer Offer(CreditRules rules, Npc? lender, City? city, long amount, double charge, int term) =>
         new(lender, city, amount, charge, term,
             (long)Math.Ceiling(amount * Math.Max(charge, rules.MaxAnnualCharge) * Math.Max(1, term) / 12.0));
@@ -112,6 +147,7 @@ internal static class Lending
     {
         if (offer.Lender is { } lender)
         {
+            if (Players.LifeOffers.Agreed(world, lender, Players.LifeOfferActs.Lend, borrower.Id.Value) is { } yes) Players.LifeOffers.Spend(world, yes); // #955: o sim vale uma vez
             if (!lender.TryDebitWallet(new Money(offer.Amount)).IsSuccess)
                 throw new InvalidOperationException("Lending: carteira do credor mudou entre a proposta e a concessão");
         }
@@ -133,6 +169,7 @@ internal static class Lending
             Charged = offer.Charge,
             ChargeCap = Math.Max(offer.Charge, offer.ChargeCap),
             StartTick = ctx.CurrentTick,
+            Guarantor = offer.Guarantor,
         });
         if (offer.Lender is { } l)
         {

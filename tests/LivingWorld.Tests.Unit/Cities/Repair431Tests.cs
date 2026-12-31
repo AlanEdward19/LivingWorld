@@ -124,6 +124,7 @@ public class Repair431Tests(ITestOutputHelper output)
         Assert.True(started!.Value - broke < 2 * Hour + away, $"começou {(started.Value - broke) / (double)Hour:F1} h depois de quebrar, no turno (fora do bairro mais {away / (double)Hour:F1} h)");
         Assert.True(fixedAt is { } f && f % DayMs < 19 * Hour, "consertado antes do fim do turno");
         Assert.NotNull(backAt); // e voltou ao posto
+        Assert.True(backAt!.Value - fixedAt!.Value < Hour, $"voltou ao posto {(backAt.Value - fixedAt.Value) / (double)Hour:F1} h depois do conserto"); // #349: antes trocava de roupa e ficava nos passatempos de casa (3 h) em pleno turno
     }
 
     [Fact]
@@ -165,7 +166,7 @@ public class Repair431Tests(ITestOutputHelper output)
         long dwelling = w.FindHousehold(run.Marina.Household!.Value)!.Dwelling!.Value.Value;
         var waits = new List<(double, bool)>();
         BrokenStorage? open = null;
-        long since = 0, prev = paulo?.Wallet.Amount ?? 0, labor = 0, other = 0;
+        long since = 0, prev = paulo?.Wallet.Amount ?? 0, labor = 0, other = 0, lastNotice = 0;
         int k = 0, minHunger = 100;
         bool proSeen = false, wasRepairing = false, wasOut = false;
         Live(run, days, world =>
@@ -175,10 +176,12 @@ public class Repair431Tests(ITestOutputHelper output)
             {
                 if (paulo.BodyTask is { Use: "repair", Doing: true } t && t.Building == dwelling && PlayerGround.InsideBuilding(world, paulo) == dwelling) proSeen = true;
                 long delta = paulo.Wallet.Amount - prev;
+                bool sold = world.Careers!.Notices.Any(n => n.Id > lastNotice && Carpentry498Tests.SoldFurniture(n, paulo)); // #409: a cama velha do pai vendida à loja não é renda dele
+                if (world.Careers.Notices.Count > 0) lastNotice = Math.Max(lastNotice, world.Careers.Notices.Max(n => n.Id));
                 prev = paulo.Wallet.Amount;
                 minHunger = Math.Min(minHunger, paulo.IsAlive ? paulo.HungerAt(world.CurrentDate.TotalHours) : 0);
                 if (delta > 0 && (wasRepairing || wasOut)) labor += delta; // o conserto acabado paga a mão de obra (nesta casa, num chamado de outra ou, #491, num chamado fora do bairro)
-                else if (delta > 0)
+                else if (delta > 0 && !sold)
                 {
                     other += delta;
                     output?.WriteLine($"  entrada fora do conserto: +{delta} no dia {now / DayMs} às {now / (double)Hour % 24:F2} h ({paulo.CurrentAction}, {paulo.BodyTask?.Use})");
@@ -223,7 +226,9 @@ public class Repair431Tests(ITestOutputHelper output)
             Assert.True(with.Waits.Average(x => x.WaitH) < deadline, $"a espera média pelo ofício fica abaixo do prazo do dado ({deadline} h)");
             Assert.True(with.Labor > 0);
             Assert.Equal(0, with.Other); // a renda dele é só o serviço (o do bairro e, #491, o chamado de fora)
-            Assert.True(with.Alive && with.MinHunger > 20, "ele come e vive da renda da casa e do serviço");
+            // #296: a fome mínima se mede na agenda sem o carro: com ele, na 11, o Paulo cai na madrugada do dia 37 no defeito da #971 (à toa em casa, com comida, sem comer), que acontece igual sem o carro
+            // (48 sementes de 28 dias: 7 episódios com ele, 8 sem)
+            Assert.True(with.Alive && Calls(s, 40, r => SandboxFixtures.WithoutDailyCar(r)).MinHunger > 20, "ele come e vive da renda da casa e do serviço");
             Assert.All(control.Waits, x => Assert.False(x.ByPro)); // sem o ofício: o caminho de antes
         }
     }

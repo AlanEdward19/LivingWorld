@@ -12,7 +12,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
 | Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
-| Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63) | [player-life.md](domain/player-life.md) |
+| Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164); o corpo de quem morreu (#1188) | [impact-and-speed.md](domain/impact-and-speed.md); o teto e os pontos fracos de quem corre (#1361): [speed-limits.md](domain/speed-limits.md); estrondo, alguém nos braços, além do limite e armadilhas: [speed-consequences.md](domain/speed-consequences.md) |
+| Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md) |
 | Casa de verdade: parede em aresta, cômodos por função como catálogo do cenário, portas e móveis no cômodo certo (#226) | [house-rooms.md](domain/house-rooms.md) |
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |
@@ -25,7 +26,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md); validade, saciedade, dieta e a lista pelo gosto (#505): [food-nutrition.md](domain/food-nutrition.md) | [food-spoilage.md](domain/food-spoilage.md) |
 | Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
 | Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
-| A freguesia de fora do mapa: a oficina do marceneiro faz as encomendas de outros bairros e o eletricista atende chamados de fora, pagos pela economia de fora (#498, #491) | [outside-trade.md](domain/outside-trade.md) |
+| A freguesia de fora do mapa: a oficina do marceneiro faz as encomendas de outros bairros e o eletricista atende chamados de fora, pagos pela economia de fora (#498, #491); de onde vem o caixa do escritório e da escola (#694) | [outside-trade.md](domain/outside-trade.md), [service-income.md](domain/service-income.md) |
 | Compras da casa: despensa curta, lista, ida ao mercado, freezer, entrega, fornecedor e aposentadoria (#298, #328) | [groceries.md](domain/groceries.md) |
 | O aperto de dinheiro: o básico barato, o fiado na venda e o pedido de ajuda a quem tem laço, pagos na renda (#360) | [money-shortfall.md](domain/money-shortfall.md) |
 | O orçamento até a próxima renda: a comida até lá na reserva dos desejos e da roupa, a mistura de fresco e básico no balcão, a poupança da renda fixa (#350) | [income-budget.md](domain/income-budget.md) |
@@ -41,8 +42,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) |
 | Extração: a madeira sai aos poucos de uma árvore que é estado finito do mundo; jogador e NPC usam a mesma fonte (#243) | [extraction.md](domain/extraction.md) |
 | Quanto detalhe simular por região, agregação, materialização de NPC | [simulation-lod.md](domain/simulation-lod.md) |
-| Identidade, atributos, personalidade, necessidades, habilidades | [npc.md](domain/npc.md) |
-| Decisão do NPC no dia a dia (utility AI, rotina, objetivos) | [behavior.md](domain/behavior.md) |
+| Identidade, atributos, necessidades, habilidades; a personalidade que amadurece e muda com a vida (#150); as necessidades de dentro como dado (#147) | [npc.md](domain/npc.md) · [personality.md](domain/personality.md) · [inner-needs.md](domain/inner-needs.md) |
+| Decisão do NPC no dia a dia (utility AI, rotina); vieses (#163); o que cada um quer da vida (#148); folga, festa, costume e turno pela luz (#149) | [behavior.md](domain/behavior.md) · [decision-biases.md](domain/decision-biases.md) · [life-aspirations.md](domain/life-aspirations.md) · [social-calendar.md](domain/social-calendar.md) |
 | Doença de época, contágio, doente de cama, causas de morte | [disease.md](domain/disease.md) |
 | Relações, casamento, reprodução, hereditariedade, genoma | [genetics-and-family.md](domain/genetics-and-family.md) |
 | Hormônios, puberdade, ciclo, sexo fora da união, doença genética, contracepção | [hormones-and-reproduction.md](domain/hormones-and-reproduction.md) |
@@ -77,8 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência | [powers.md](domain/powers.md) |
-| Herança dos poderes (genótipo, Mendel, penetrância, custo) | [powers-genetics.md](domain/powers-genetics.md) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |

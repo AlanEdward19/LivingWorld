@@ -19,36 +19,29 @@ public static class WorldRulesScenarioLoader
         if (block is null) return Result<DiseaseRules>.Ok(DiseaseRules.Disabled);
         if (!Bool(block, "Enabled", out bool enabled)) return Result<DiseaseRules>.Fail("Disease.Enabled: campo obrigatório ausente ou inválido");
 
-        var d = DiseaseRules.Disabled;
-        if (!Int(block, "OutbreakPopulationThreshold", d.OutbreakPopulationThreshold, out int threshold)
-            || !Dbl(block, "OutbreakDailyChance", d.OutbreakDailyChance, out double chance))
-            return Result<DiseaseRules>.Fail("Disease: campo numérico inválido");
-        if (threshold < 1) return Result<DiseaseRules>.Fail("Disease.OutbreakPopulationThreshold: deve ser >= 1");
-        if (chance is < 0 or > 1) return Result<DiseaseRules>.Fail("Disease.OutbreakDailyChance: fora de [0,1]");
-
-        var profiles = new List<DiseaseProfile>();
-        if (block["Diseases"] is not null)
-        {
-            if (block["Diseases"] is not JsonArray array) return Result<DiseaseRules>.Fail("Disease.Diseases: lista inválida");
-            foreach (var node in array)
-            {
-                if (node is not JsonObject o || !Int(o, "Id", int.MinValue, out int id) || id == int.MinValue
-                    || !Dbl(o, "ContagionPerContactDay", double.NaN, out double contagion) || double.IsNaN(contagion)
-                    || !Dbl(o, "Lethality", double.NaN, out double lethality) || double.IsNaN(lethality)
-                    || !Int(o, "DurationDays", 0, out int duration) || !Int(o, "ImmunityDays", 0, out int immunity))
-                    return Result<DiseaseRules>.Fail("Disease.Diseases[]: precisa de Id, ContagionPerContactDay, Lethality, DurationDays e ImmunityDays");
-                if (contagion is < 0 or > 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].ContagionPerContactDay: fora de [0,1]");
-                if (lethality is < 0 or > 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].Lethality: fora de [0,1]");
-                if (duration < 1) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].DurationDays: deve ser >= 1");
-                if (immunity < 0) return Result<DiseaseRules>.Fail($"Disease.Diseases[{id}].ImmunityDays: não pode ser negativo");
-                if (profiles.Any(p => p.Id == id)) return Result<DiseaseRules>.Fail($"Disease.Diseases: id {id} duplicado");
-                profiles.Add(new DiseaseProfile(id, contagion, lethality, duration, immunity));
-            }
-        }
-
-        if (enabled && profiles.Count == 0) return Result<DiseaseRules>.Fail("Disease.Diseases: ligado exige ao menos uma doença");
-        return Result<DiseaseRules>.Ok(new DiseaseRules(enabled, profiles, threshold, chance));
+        return DiseaseScenarioJson.Load(block, enabled); // #166: todos os campos da regra e do perfil
     }
+
+    /// <summary>#210: o bloco opcional <c>Fire</c> (ausente ou <c>Enabled: false</c> = desligado). O que está fora do domínio falha apontando o campo.</summary>
+    public static Result<LivingWorld.Domain.Fire.FireRules?> LoadFire(string json)
+    {
+        var block = Block(json, "Fire", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Fire.FireRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Fire.FireRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Fire.FireRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail("Fire: bloco inválido")
+                : rules.Problem() is { } wrong ? Result<LivingWorld.Domain.Fire.FireRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Fire.FireRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Fire.FireRules?>.Fail($"Fire: {e.Message}");
+        }
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions FireJson = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
 
     public static Result<ClimateRules> LoadClimate(string json)
     {
@@ -87,21 +80,62 @@ public static class WorldRulesScenarioLoader
         try { rules = System.Text.Json.JsonSerializer.Deserialize<WeatherRules>(block.ToJsonString(), WeatherJson); }
         catch (System.Text.Json.JsonException e) { error = $"Climate.Weather: {e.Message}"; return WeatherRules.Default; }
         if (rules is null) { error = "Climate.Weather: bloco inválido"; return WeatherRules.Default; }
+        if (Validate(rules) is { } wrong) { error = $"Climate.Weather.{wrong}"; return WeatherRules.Default; }
+        return rules;
+    }
+
+    /// <summary>O tempo do lugar tem doze meses, latitude no planeta e chuva que não é negativa; o planeta (#309) e a tectônica (#310) têm os
+    /// próprios limites físicos. Devolve o campo e o motivo, ou nulo.</summary>
+    public static string? Validate(WeatherRules rules)
+    {
         foreach (var (name, list) in new[] { ("MeanTempC", rules.MeanTempC), ("DiurnalRangeC", rules.DiurnalRangeC),
             ("WetDaysPerMonth", rules.WetDaysPerMonth), ("RainMmPerMonth", rules.RainMmPerMonth), ("AnomalySdC", rules.AnomalySdC), ("WindMs", rules.WindMs) })
-            if (list.Count != 12 || list.Any(v => !double.IsFinite(v))) { error = $"Climate.Weather.{name}: precisa de 12 valores"; return WeatherRules.Default; }
-        if (rules.LatitudeDeg is < -90 or > 90) { error = "Climate.Weather.LatitudeDeg: fora de [-90,90]"; return WeatherRules.Default; }
-        if (rules.WetDaysPerMonth.Any(v => v < 0) || rules.RainMmPerMonth.Any(v => v < 0)) { error = "Climate.Weather: chuva negativa"; return WeatherRules.Default; }
-        // #309: o planeta (corpo, órbita, lua) é dado com limites físicos; fora deles o cenário falha apontando o campo
-        if (rules.Planet is { } planet && LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError)
-        { error = $"Climate.Weather.Planet.{planetError}"; return WeatherRules.Default; }
-        // #310: a tectônica do planeta também é dado com limites físicos
-        if (rules.Planet?.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
-        { error = $"Climate.Weather.Planet.Tectonics.{tectonicsError}"; return WeatherRules.Default; }
-        // #311 e #312: ar e mar são dados com limites físicos
-        if (rules.Planet is { } body && LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(body) is { } climateError)
-        { error = $"Climate.Weather.Planet.{climateError}"; return WeatherRules.Default; }
-        return rules;
+            if (list.Count != 12 || list.Any(v => !double.IsFinite(v))) return $"{name}: precisa de 12 valores";
+        if (rules.LatitudeDeg is < -90 or > 90) return "LatitudeDeg: fora de [-90,90]";
+        foreach (var (name, list) in new[] { ("WetDaysPerMonth", rules.WetDaysPerMonth), ("RainMmPerMonth", rules.RainMmPerMonth) })
+            if (list.Any(v => v < 0)) return $"{name}: chuva negativa";
+        if (rules.RoughSleepContagion is { } rough && !(rough is >= 1 and <= 20)) return "RoughSleepContagion: fora de [1,20]";
+        if (rules.IndoorContagionPerC is { } indoors && !(indoors is >= 0 and <= 0.5)) return "IndoorContagionPerC: fora de [0,0.5]";
+        if (rules.SeasonDeathPerC is { } season && !(season is >= 0 and <= 0.1)) return "SeasonDeathPerC: fora de [0,0.1]";
+        if (rules.Planet is not { } planet) return null;
+        if (LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError) return $"Planet.{planetError}";
+        if (planet.Tectonics is { } tectonics && LivingWorld.Domain.Tectonics.PlanetTectonics.Validate(tectonics) is { } tectonicsError)
+            return $"Planet.Tectonics.{tectonicsError}";
+        return LivingWorld.Domain.Atmosphere.PlanetClimate.Validate(planet) is { } climateError ? $"Planet.{climateError}" : null; // #311 e #312: ar e mar
+    }
+
+    /// <summary>As faixas de cada doença, inteiras (#162): chance e parte em [0,1], dias que não voltam no tempo, estação de doze meses, id único.</summary>
+    public static string? Validate(DiseaseRules rules)
+    {
+        if (rules.OutbreakPopulationThreshold < 1) return "OutbreakPopulationThreshold: deve ser >= 1";
+        if (rules.OutbreakDailyChance is < 0 or > 1) return "OutbreakDailyChance: fora de [0,1]";
+        if (rules.Enabled && rules.Diseases.Count == 0) return "Diseases: ligado exige ao menos uma doença";
+        var ids = new HashSet<int>();
+        foreach (var d in rules.Diseases)
+        {
+            string at = $"Diseases[{d.Id}]";
+            if (!ids.Add(d.Id)) return $"Diseases: id {d.Id} duplicado";
+            foreach (var (name, value) in new (string, double?)[]
+            {
+                (nameof(d.ContagionPerContactDay), d.ContagionPerContactDay), (nameof(d.Lethality), d.Lethality), (nameof(d.HouseholdContagionPerDay), d.HouseholdContagionPerDay),
+                (nameof(d.CrewContagionPerDay), d.CrewContagionPerDay), (nameof(d.CommunityContagionPerContact), d.CommunityContagionPerContact),
+                (nameof(d.ImportAnnualChance), d.ImportAnnualChance), (nameof(d.BedriddenShare), d.BedriddenShare), (nameof(d.MildSeverity), d.MildSeverity),
+                (nameof(d.LethalityReductionAtFullCare), d.LethalityReductionAtFullCare), (nameof(d.DurationReductionAtFullCare), d.DurationReductionAtFullCare),
+                (nameof(d.SequelaChance), d.SequelaChance), (nameof(d.Avoidance), d.Avoidance),
+            })
+                if (value is < 0 or > 1) return $"{at}.{name}: fora de [0,1]";
+            if (d.DurationDays < 1) return $"{at}.DurationDays: deve ser >= 1";
+            foreach (var (name, value) in new (string, double)[]
+            {
+                (nameof(d.ImmunityDays), d.ImmunityDays), (nameof(d.IncubationDays), d.IncubationDays), (nameof(d.IncubationJitterDays), d.IncubationJitterDays),
+                (nameof(d.ContagiousBeforeOnsetDays), d.ContagiousBeforeOnsetDays), (nameof(d.ContagiousDays), d.ContagiousDays ?? 0), (nameof(d.HealthPenalty), d.HealthPenalty),
+                (nameof(d.MalnutritionLethalityFactor), d.MalnutritionLethalityFactor), (nameof(d.SequelaFrailtyYears), d.SequelaFrailtyYears),
+            })
+                if (value < 0) return $"{at}.{name}: não pode ser negativo";
+            if (d.SeasonByMonth is { } season && (season.Count != 12 || season.Any(v => v < 0))) return $"{at}.SeasonByMonth: precisa de 12 pesos, nenhum negativo";
+        }
+
+        return null;
     }
 
     public static Result<TheftRules> LoadTheft(string json)
@@ -124,6 +158,21 @@ public static class WorldRulesScenarioLoader
         foreach (var (name, value) in new[] { ("BaseSuccess", success), ("DiscoveryChance", discovery), ("MaxLootFraction", loot), ("GuardEffect", guardEffect) })
             if (value is < 0 or > 1) return Result<TheftRules>.Fail($"Theft.{name}: fora de [0,1]");
         return Result<TheftRules>.Ok(d with { Enabled = enabled, DesperateBelow = desperate, PersonalityThreshold = personality, BaseSuccess = success, DiscoveryChance = discovery, MaxLootFraction = loot, GuardProfessionId = guard, GuardEffect = guardEffect });
+    }
+
+    /// <summary>AD-150, #165 e #677: o bloco <c>Crime</c> inteiro. Ausente = as regras padrão; <c>Enabled: false</c> = sem crime (nulo). Cada
+    /// sub-bloco (<c>Justice</c>, <c>Violence</c>, <c>Court</c>…) muda só os campos que traz; os outros ficam no padrão. Campo desconhecido, de
+    /// tipo errado ou fora da faixa falha pelo caminho dele.</summary>
+    public static Result<CrimeRules?> LoadCrime(string json)
+    {
+        var block = Block(json, "Crime", out var error);
+        if (error is not null) return Result<CrimeRules?>.Fail(error);
+        var rules = CrimeRules.Default;
+        if (block is null) return Result<CrimeRules?>.Ok(rules);
+        if (block.ContainsKey("Enabled") && !Bool(block, "Enabled", out _)) return Result<CrimeRules?>.Fail("Crime.Enabled: campo inválido");
+        if (Bool(block, "Enabled", out bool enabled) && !enabled) return Result<CrimeRules?>.Ok(null);
+        if (RuleReader.Merge(typeof(CrimeRules), rules, block, "Crime", out var merged, allowNull: false) is { } wrong) return Result<CrimeRules?>.Fail(wrong);
+        return Result<CrimeRules?>.Ok((CrimeRules)merged!);
     }
 
     private static JsonObject? Block(string json, string name, out string? error)

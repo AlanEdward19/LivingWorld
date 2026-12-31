@@ -8,6 +8,7 @@ const WorldView := preload("res://Scenes/world_view.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const House := preload("res://tests/test_interior_view.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const T := preload("res://tests/test_inspector.gd")
@@ -132,6 +133,12 @@ static func _through(actor: Node3D, edges: Array) -> Array:
 	return [past * Grid.cell_meters, -low * Grid.cell_meters]
 
 
+## A ponta do golpe desenhado (a da ferramenta na mão; sem ela, a palma), vista do corpo, em m.
+static func _tip(actor) -> Vector3:
+	var at: Vector3 = actor._tool.global_transform * Vector3(0, 0.45, 0) if actor._tool.visible else actor._rig._hands[1].global_transform * Vector3(0, -0.04, 0)
+	return actor.global_transform.affine_inverse() * at * actor.scale.y * Grid.cell_meters
+
+
 ## Roda `seconds` desde a chegada e guarda o pior de cada pessoa; também o maior salto num quadro e se saiu da célula do motor.
 func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, worst: Dictionary, seconds := 2.8) -> void:
 	NpcActor.frozen = false
@@ -161,9 +168,12 @@ func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, wor
 			if Grid.to_cell(actor.position) != actor.cell:
 				worst.left = tag
 			if actor._last_effective == "work" and (actor._tool.visible or actor.get("work_arc") == 2):
-				swung[id] = [minf(actor._arms[1].rotation.x, swung.get(id, [9.0, 0.0])[0]), maxf(actor._arms[1].rotation.x, swung.get(id, [0.0, -9.0])[1])]
+				var tip := _tip(actor) # o golpe desenhado
+				if not swung.has(id):
+					swung[id] = [tip, 0.0]
+				swung[id][1] = maxf(swung[id][1], tip.distance_to(swung[id][0]))
 	for id in view.npcs.nodes:
-		if not swung.has(id) or swung[id][1] - swung[id][0] < 0.4:
+		if not swung.has(id) or swung[id][1] < 0.08 and not Grips.stands(view.npcs.nodes[id]._tool_kind): # a lança e o cajado ficam em pé, apoiados
 			worst.idle += "%s parado na célula %s" % [trade, view.npcs.nodes[id].cell]
 		var hands := "%s %s" % [trade, view.npcs.nodes[id].cell]
 		if view.npcs.nodes[id].get("work_arc") == 2 and not hands in worst.hands:
@@ -264,6 +274,36 @@ func test_a_fence_that_appears_turns_who_is_already_working_and_the_player_keeps
 	view.free()
 
 
+## #653/#660: o mundo seguro (a conversa) não tira do lugar nem vira quem já trabalha junto da cerca; quem ainda ia para o lugar espera em
+## pé, sem a ferramenta no ar, e chega quando o mundo volta a andar.
+func test_with_the_world_held_who_works_stays_put_and_turned() -> void:
+	NpcActor.frozen = false
+	var one_x := 1.0 / 3600.0
+	var view := _view([Vector2i(7, 3)], "Lavrador", BODIES[0], Vector3(0, 0, 1))
+	var actor = view.npcs.nodes[20]
+	actor.set_detail(true)
+	NpcActor.world_rate = one_x * 0.001
+	actor.set_spread(actor.spread + Vector3(0.2, 0, 0), 1.0) # um passo dentro da célula ainda por andar
+	for i in 30:
+		actor.advance(1.0 / 60.0) # direto no boneco: o LOD da pose do renderizador depende da câmera que houver
+	check(actor.is_moving(), "o passo ficou no meio")
+	eq(actor._last_effective, "idle", "no meio do passo: de pé, sem golpear fora do lugar")
+	NpcActor.world_rate = one_x
+	view.npcs._respread(actor.cell)
+	for i in 300:
+		actor.advance(1.0 / 60.0)
+	check(not actor.is_moving() and actor._last_effective == "work", "o mundo anda: chegou e trabalha (%s)" % actor._last_effective)
+	NpcActor.world_rate = one_x * 0.001
+	var at: Vector3 = actor.position
+	for i in 120:
+		actor.advance(1.0 / 60.0)
+	eq(actor.position, at, "mundo seguro: não sai do lugar")
+	eq(actor._last_effective, "work", "e segue no trabalho")
+	check(not is_nan(actor.work_yaw) and absf(angle_difference(actor.rotation.y, actor.work_yaw)) < NpcActor.WORK_ALIGNED, "virado para onde o golpe cabe (%.2f / %.2f)" % [actor.rotation.y, actor.work_yaw])
+	NpcActor.world_rate = 0.0
+	view.free()
+
+
 ## #673/#669: a bigorna, os tonéis e os caixotes encostados na fachada também são obstáculo; e o ferreiro e o taverneiro, ao lado dos
 ## deles, seguem com a ferramenta na mão. O ofício do prédio chega depois da planta (as fatias da entrada): quem já trabalha confere de novo.
 func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() -> void:
@@ -324,3 +364,26 @@ func test_no_tool_enters_a_facade_prop_and_the_owner_beside_it_keeps_the_tool() 
 			view.free()
 	check(float(past[0]) < 0.005, "a ferramenta entra %.1f cm no enfeite ou na parede: %s" % [float(past[0]) * 100.0, past[1]])
 	check(stale > 0.1, "o enfeite que chega depois da planta muda a posição de alguém (%.2f)" % stale)
+
+
+## #592: o tronco da criança gira no quadril dela, mais baixo que o do adulto: o alcance medido é o da ferramenta desenhada na mão de cada um.
+func test_the_measured_reach_is_the_one_of_the_drawn_tool_in_the_adult_and_in_the_child() -> void:
+	NpcActor.frozen = false
+	for stage in ["adult", "child"]:
+		var actor := NpcActor.new()
+		actor.setup(3, Vector2i.ZERO, 2, ActionLabels.new()) # trabalhando
+		actor.spec = {"stage": stage, "female": false, "tool": "hoe"}
+		tree.root.add_child(actor)
+		actor._apply_style()
+		actor.set_detail(true)
+		actor._set_tool_kind("hoe")
+		var ahead := 0.0
+		for i in 80:
+			actor.advance(0.05)
+			var into: Transform3D = actor.global_transform.affine_inverse()
+			for part in actor._tool.get_children() if actor._tool != null and actor._tool.visible else []:
+				for p: Vector3 in _corners(part.mesh):
+					ahead = maxf(ahead, (into * part.global_transform * p).z)
+		check(ahead > 0.2, "%s: a enxada foi à frente (%.2f)" % [stage, ahead])
+		check(absf(actor.swing().full.end.y - ahead) < 0.012, "%s: medido %.3f, desenhado %.3f" % [stage, actor.swing().full.end.y, ahead])
+		actor.free()

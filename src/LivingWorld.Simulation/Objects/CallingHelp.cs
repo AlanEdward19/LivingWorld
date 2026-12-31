@@ -49,16 +49,16 @@ public static class CallingHelp
         if (state.CallMs > 0)
         {
             bool serious = worst >= help.UnwellAbove || state.Faints.Count > 0;
-            if (!serious || Illness.SeeDoctor(world, ctx, npc, ms)) npc.SetSymptoms((npc.Symptoms ?? SymptomState.Empty) with { CallMs = 0 }); // melhorou, ou foi à consulta
+            if (!serious || Illness.UnderCare(world, npc, state, ms) || Illness.SeeDoctor(world, ctx, npc, ms)) npc.SetSymptoms((npc.Symptoms ?? SymptomState.Empty) with { CallMs = 0 }); // melhorou, ou foi à consulta
             state = npc.Symptoms ?? SymptomState.Empty;
         }
 
         if (worst < help.UnwellAbove || state.HelpedMs > 0 && ms - state.HelpedMs < help.EveryH * WorldMillis.PerHour) return;
         if (Helper(world, rules, help, npc, ms) is not { } helper) return;
-        Come(world, ctx, helper, npc, ms, ms + help.CheckMin * 60_000L);
+        if (!Groceries.FetchesFor(world, ctx, helper, npc, ms)) Come(world, ctx, helper, npc, ms, ms + help.CheckMin * 60_000L);
         npc.SetSymptoms((npc.Symptoms ?? SymptomState.Empty) with { HelpedMs = ms });
         Tell(world, npc, helper, ms, "help-checked", help.Texts?.GetValueOrDefault("checked"));
-        if (worst >= help.CallAbove && state.CallMs == 0) Call(world, ctx, helper, npc, ms); // #487: com a ligação ainda esperando o posto, quem vem ver não liga de novo (a cada visita o diário repetia a ligação)
+        if (worst >= help.CallAbove && state.CallMs == 0 && !Illness.UnderCare(world, npc, state, ms)) Call(world, ctx, helper, npc, ms); // #487: com a ligação ainda esperando o posto, quem vem ver não liga de novo (a cada visita o diário repetia a ligação)
     }
 
     /// <summary>Quem vem ver: no mesmo prédio (qualquer andar), pode acudir e não está mal ele mesmo; o da casa antes da visita, depois pelo id.</summary>

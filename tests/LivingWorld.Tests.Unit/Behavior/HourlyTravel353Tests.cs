@@ -41,7 +41,7 @@ public class HourlyTravel353Tests
         int trips = 0, hourTrips = 0;
         for (; trips < 2000; trips++)
         {
-            long ticks = Mobility.HourlyTicks(npc, walk);
+            long ticks = Mobility.HourlyTicks(world, npc, walk);
             if (ticks > 0) hourTrips++;
             paid += ticks * Hour;
             Mobility.SettleHourlyTrip(npc, walk, ticks * Hour);
@@ -50,7 +50,7 @@ public class HourlyTravel353Tests
         // 2000 idas de 40 s = 22,2 h de caminho: o passo cobra as mesmas horas (meia hora de folga), e quase toda ida chega no mesmo tick
         Assert.InRange(paid, trips * walk - Hour / 2, trips * walk + Hour / 2);
         Assert.Equal(22, hourTrips);
-        Assert.Equal(0, Mobility.HourlyTicks(npc, 0));
+        Assert.Equal(0, Mobility.HourlyTicks(world, npc, 0));
     }
 
     /// <summary>A ida de segundos ao posto não come a hora antes do turno: quem começa o turno vem de casa no mesmo tick (antes: 2 h "em

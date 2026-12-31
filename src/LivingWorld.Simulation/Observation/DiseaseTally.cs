@@ -77,8 +77,10 @@ public sealed class DiseaseTally(WorldState world)
         WorkerYears += workers / (double)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear);
     }
 
-    private string NameOf(int disease) =>
-        world.DiseaseRules.Find(disease) is { Name: { Length: > 0 } name } ? name : disease.ToString(CultureInfo.InvariantCulture);
+    private string NameOf(int disease) => world.DiseaseName(disease);
+
+    /// <summary>#166: as doenças que nasceram neste mundo até agora.</summary>
+    public WorldDiseaseCount Born => WorldDiseaseCount.Of(world);
 
     public static string Summarize(IReadOnlyList<DiseaseTally> runs)
     {
@@ -143,7 +145,25 @@ public sealed class DiseaseTally(WorldState world)
         sb.AppendLine("  surtos_abertos_nos_anos_de_surto " + string.Join(" ", outbreakNames.Select(c => $"{c.Key}:{c.Value}")));
         double workerYears = Math.Max(1e-9, runs.Sum(t => t.WorkerYears));
         sb.AppendLine(inv, $"dias_trabalho_perdidos_por_trabalhador_ano doente={runs.Sum(t => t.LostWorkDays) / workerYears:F2} cuidando={runs.Sum(t => t.CareDays) / workerYears:F2}");
+        foreach (var t in runs)
+            if (t.Born is { Born: > 0 } born) sb.AppendLine(inv, $"doencas_do_mundo {born}");
         return sb.ToString();
+    }
+}
+
+/// <summary>#166: quantas doenças nasceram num mundo, quantas o povo reconheceu, quantas ficaram (endêmicas) e quantas sumiram.</summary>
+public sealed record WorldDiseaseCount(int Born, int FromAnimals, int Recognized, int Endemic, int Extinct, int RecognizedExtinct, int Living, int Waves, int Cases, int Deaths)
+{
+    public static WorldDiseaseCount Of(WorldState world)
+    {
+        if (world.Diseases is not { } book) return new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var all = book.Living.Select(s => (s.Origin, s.Recognized, s.Endemic, s.Waves, s.Cases, s.Deaths))
+            .Concat(book.Extinct.Select(e => (e.Origin, e.Recognized, Endemic: e.WasEndemic, e.Waves, e.Cases, e.Deaths))).ToList();
+        var past = book.Forgotten ?? new(0, 0, 0, 0, 0, 0, 0);
+        return new(all.Count + past.Count, all.Count(d => d.Origin == LivingWorld.Domain.Health.DiseaseOrigin.Animal) + past.FromAnimals,
+            all.Count(d => d.Recognized) + past.Recognized, all.Count(d => d.Endemic) + past.Endemic, book.Extinct.Count + past.Count,
+            book.Extinct.Count(e => e.Recognized) + past.Recognized, book.Living.Count,
+            all.Sum(d => d.Waves) + past.Waves, all.Sum(d => d.Cases) + past.Cases, all.Sum(d => d.Deaths) + past.Deaths);
     }
 }
 

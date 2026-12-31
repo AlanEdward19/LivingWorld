@@ -11,6 +11,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const LoadingScreen := preload("res://Scenes/menu/loading_screen.gd")
+const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 var app
 var previous_scope := ["World", ""]
@@ -86,6 +87,10 @@ func _reveal_when_drawn() -> void:
 		app.loading.set_stage(LoadingScreen.DRAWING)
 		while is_instance_valid(terrain) and (terrain.building() or app.world_view.staging or app.world_view.ground.drawing()):
 			await app.get_tree().process_frame
+		if not is_instance_valid(app) or not app.is_inside_tree():
+			return
+	if is_instance_valid(app.warm):
+		await Prewarm.wait_people(app.warm)
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
 	app.loading.set_stage(LoadingScreen.OPENING)
@@ -430,6 +435,16 @@ func _redraw_interior() -> void:
 	app.stage.interior_view.show_interior(app.store.interior, origin, app.labels, int(marker.type) if marker != null else -1, int(lodging.units) if lodging is Dictionary else 0)
 	app.stage.set_floor(level)
 	interior_redrawn.emit()
+
+
+## #1243: o relevo chegou ou mudou (um lote nivelado) com a casa em foco: ela é refeita no patamar de agora, com o corpo dentro.
+func relief_changed() -> void:
+	if not app.stage.active or interior_building < 0:
+		return
+	var marker = app.store.buildings.get(interior_building, null)
+	if marker != null and absf(app.stage.interior_view.position.y - Grid.lift_of(marker.cell)) > 0.001:
+		_redraw_interior()
+		on_interior_changed()
 
 
 func on_interior_changed() -> void:

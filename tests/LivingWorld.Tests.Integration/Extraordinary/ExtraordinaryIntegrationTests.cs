@@ -151,7 +151,7 @@ public sealed class ExtraordinaryIntegrationTests
 
         Assert.False(npc.IsAlive);
         Assert.Contains(sink.Events, evt =>
-            evt.Kind == WorldEventKind.Starvation && evt.Payload == npc.Id.Value.ToString());
+            evt.Kind == WorldEventKind.Starvation && evt.Payload.Split('|')[0] == npc.Id.Value.ToString());
     }
 
     private static WorldState World(

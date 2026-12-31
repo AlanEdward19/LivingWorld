@@ -64,6 +64,14 @@ public sealed class PavingWork
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Prototype { get; set; }
 
+    /// <summary>#184: a obra é uma ponte (as células são as cabeceiras e a água entre elas); nulo, calçamento.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Bridge { get; set; }
+
+    /// <summary>O que a obra é, nos eventos dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string Label => Bridge == true ? "ponte" : "calcamento";
+
     /// <summary>AD-184: parada (sem hora de turma há <c>StallDays</c>) até a turma voltar.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Stalled { get; set; }
@@ -81,7 +89,7 @@ public sealed class GroundLedger
     private byte[] _surface = [];
     private byte[] _paving = [];
     private short[] _condition = [];
-    private readonly Dictionary<long, int> _trips = [];
+    private readonly TripTable _trips = new();
     private List<GroundCellRow>? _pendingRows;
 
     public GroundLedger() { }
@@ -130,6 +138,22 @@ public sealed class GroundLedger
     public int BuildsDone { get; set; }
     public int BuildsAbandoned { get; set; }
 
+    /// <summary>#194: poços e chafarizes prontos, por id (o da obra que os ergueu); nulo enquanto nenhum foi feito.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.Well>? Wells { get; set; }
+
+    /// <summary>#194: obras de água largadas, por quem as encomendou: o que ficou cavado e até quando não se chama gente de novo; nulo sem nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<LivingWorld.Simulation.Cities.Wells.WellTry>? WellTries { get; set; }
+
+    /// <summary>#194: muda quando um poço nasce, some, seca, volta a dar água ou muda de quem pode tirar (volátil: só invalida caches).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long WellVersion { get; set; }
+
+    /// <summary>#204: visitas de lazer a outra cidade (em curso, passadas e a renda que deixaram); nulo enquanto ninguém viajou.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Cities.Visits.VisitLedger? Visits { get; set; }
+
     /// <summary>AD-184: quem trabalha em que obra (diarista ou ajudante) — índice volátil, refeito do canônico quando alguém entra
     /// ou sai de uma turma (<see cref="LivingWorld.Simulation.Cities.Streets.SiteWork.Touch"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -168,11 +192,11 @@ public sealed class GroundLedger
 
     public List<GroundTripRow> Trips
     {
-        get => [.. _trips.OrderBy(t => t.Key).Select(t => new GroundTripRow { Key = t.Key, Count = t.Value })];
+        get => [.. _trips.Sorted().Select(t => new GroundTripRow { Key = t.Key, Count = t.Count })];
         set
         {
             _trips.Clear();
-            foreach (var row in value) _trips[row.Key] = row.Count;
+            foreach (var row in value) _trips.Add(row.Key, row.Count);
         }
     }
 
@@ -234,7 +258,7 @@ public sealed class GroundLedger
         int a = IndexOf(from), b = IndexOf(to);
         if (a < 0 || b < 0 || a == b) return;
         long key = ((long)a << 32) | (uint)b;
-        _trips[key] = _trips.GetValueOrDefault(key) + 1;
+        _trips.Add(key, 1);
     }
 
     /// <summary>AD-179: <paramref name="count"/> viagens do mesmo par (o mês típico da história da vila).</summary>
@@ -243,7 +267,7 @@ public sealed class GroundLedger
         int a = IndexOf(from), b = IndexOf(to);
         if (a < 0 || b < 0 || a == b || count <= 0) return;
         long key = ((long)a << 32) | (uint)b;
-        _trips[key] = _trips.GetValueOrDefault(key) + count;
+        _trips.Add(key, count);
     }
 
     internal int PendingTripPairs => _trips.Count;
@@ -252,7 +276,7 @@ public sealed class GroundLedger
     internal List<(int From, int To, int Count)> DrainTrips()
     {
         var list = new List<(int, int, int)>(_trips.Count);
-        foreach (var (key, count) in _trips.OrderBy(t => t.Key))
+        foreach (var (key, count) in _trips.Sorted())
             list.Add(((int)(key >> 32), (int)(key & 0xFFFFFFFF), count));
         _trips.Clear();
         return list;
@@ -272,9 +296,13 @@ public sealed class GroundLedger
 
     internal void SetSurface(int index, GroundSurface surface) { EnsureArrays(); _surface[index] = (byte)surface; }
 
+    /// <summary>#771: muda a cada célula que ganha ou perde calçamento (a árvore não nasce na rua calçada). Derivado, fora do snapshot e do hash.</summary>
+    internal long PavedStamp { get; private set; }
+
     internal void SetPaving(int index, GroundSurface paving, int condition)
     {
         EnsureArrays();
+        if (((GroundSurface)_paving[index] == GroundSurface.None) != (paving == GroundSurface.None)) PavedStamp++;
         _paving[index] = (byte)paving;
         _condition[index] = (short)Math.Clamp(condition, 0, 1000);
     }

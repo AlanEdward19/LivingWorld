@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- #510: ícone do Living World, desenhado à mão aqui (sem pacote de arte, #228). Um planeta vivo: oceano e
+       continentes, e no alto do morro uma casa com a janela acesa, uma árvore e uma pessoa. Formas grossas e contorno
+       escuro para ler de 1024 px a 48 px; de 32 px para baixo vale icon_small.svg. Tamanhos: bash scripts/make-icon.sh. -->
+  <defs>
+    <radialGradient id="ocean" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#7fd3f5"/>
+      <stop offset="0.55" stop-color="#2f8fd0"/>
+      <stop offset="1" stop-color="#174c8c"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc95a"/>
+      <stop offset="1" stop-color="#3d8a3a"/>
+    </linearGradient>
+    <clipPath id="globe">
+      <circle cx="512" cy="512" r="466"/>
+    </clipPath>
+  </defs>
+  <circle cx="512" cy="512" r="466" fill="url(#ocean)"/>
+  <g clip-path="url(#globe)">
+    <path d="M150 300 C190 210 300 170 380 215 C430 245 400 300 330 320 C280 335 270 390 210 395 C160 398 125 350 150 300 Z" fill="#6cbf5e"/>
+    <path d="M640 150 C700 120 800 150 850 220 C880 265 830 290 790 270 C750 250 720 285 680 270 C630 250 600 180 640 150 Z" fill="#6cbf5e"/>
+    <path d="M0 690 C200 560 380 540 512 545 C650 550 830 580 1024 700 L1024 1024 L0 1024 Z" fill="url(#hill)"/>
+    <path d="M0 860 C260 780 760 780 1024 870 L1024 1024 L0 1024 Z" fill="#2f7436"/>
+  </g>
+  <circle cx="790" cy="300" r="62" fill="#ffd65a" stroke="#c98a1a" stroke-width="12"/>
+  <g stroke="#3a2416" stroke-width="16" stroke-linejoin="round">
+    <rect x="578" y="410" width="48" height="110" fill="#8a4b32"/>
+    <rect x="318" y="560" width="300" height="230" fill="#f6e6c4"/>
+    <path d="M280 584 L468 400 L656 584 Z" fill="#d6492f"/>
+    <rect x="432" y="664" width="76" height="126" rx="10" fill="#7a4a2a"/>
+    <rect x="348" y="618" width="66" height="66" fill="#ffd65a"/>
+    <rect x="726" y="600" width="44" height="190" fill="#6b4428"/>
+    <circle cx="748" cy="520" r="112" fill="#2e8a3e"/>
+    <circle cx="214" cy="616" r="38" fill="#f1c59a"/>
+    <rect x="176" y="662" width="76" height="128" rx="34" fill="#3b6fd1"/>
+  </g>
+  <circle cx="512" cy="512" r="466" fill="none" stroke="#12304f" stroke-width="36"/>
+</svg>

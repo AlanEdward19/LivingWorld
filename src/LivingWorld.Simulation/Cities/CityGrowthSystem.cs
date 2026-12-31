@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
@@ -64,7 +63,7 @@ public sealed class CityGrowthSystem : ISimulationSystem
 
     private static long FoodStock(WorldState world, CityId cityId)
     {
-        var foodResource = new ResourceType(world.EconomyRules.FoodResourceId);
-        return world.Households.Where(h => h.City == cityId).Sum(h => h.Stock.GetValueOrDefault(foodResource));
+        var economy = world.EconomyRules;
+        return world.Households.Where(h => h.City == cityId).Sum(h => economy.FoodIn(h.Stock));
     }
 }

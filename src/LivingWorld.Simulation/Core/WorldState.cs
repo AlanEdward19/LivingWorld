@@ -40,7 +40,7 @@ namespace LivingWorld.Simulation.Core;
 /// (ver <see cref="SimulationHost"/>).</summary>
 public sealed partial class WorldState
 {
-    private readonly WorldRngRegistry _rng;
+    private WorldRngRegistry _rng; // só RestoreMultiverse o troca (linha derivada, ADR-0068), antes do primeiro tick
     private readonly EventScheduler _scheduler;
     private long _nextEventId;
     private long _nextHistoryEventId;
@@ -73,7 +73,7 @@ public sealed partial class WorldState
 
     /// <summary>Ids de cultura/profissão/tipo-de-local válidos para este cenário
     /// — decide quem pode nascer com qual cultura e barra literal de conteúdo em C#.</summary>
-    [Canonical] public PopulationCatalog PopulationCatalog { get; }
+    [Canonical] public PopulationCatalog PopulationCatalog { get; private set; }
 
     /// <summary>Tabela de vida e janela de fertilidade do cenário — alimenta
     /// toda decisão de nascimento e morte.</summary>
@@ -100,10 +100,10 @@ public sealed partial class WorldState
     /// <summary>Parâmetros cenário-driven da economia — capacidade, perda, salário,
     /// preço. <see cref="EconomyRules.Enabled"/> falso equivale a "economia não existe"
     /// (desligar muda o hash porque as coleções abaixo ficam sempre vazias nesse cenário).</summary>
-    [Canonical] public EconomyRules EconomyRules { get; }
+    [Canonical] public EconomyRules EconomyRules { get; private set; }
 
     /// <summary>Recipe de produção por local e vínculo profissão→local do cenário.</summary>
-    [Canonical] public EconomyCatalog EconomyCatalog { get; }
+    [Canonical] public EconomyCatalog EconomyCatalog { get; private set; }
 
     /// <summary>Todo peso/limiar/duração/flag de relações e famílias — mesmo grupo de
     /// <see cref="NeedsRules"/>/<see cref="EconomyRules"/>: cenário-driven, entra no hash canônico
@@ -137,7 +137,7 @@ public sealed partial class WorldState
     [Canonical] public HistoryRules HistoryRules { get; }
 
     /// <summary>Descritores extraordinários do cenário; desligado continua estado explícito vazio.</summary>
-    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; }
+    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; private set; }
 
     private readonly List<ExtraordinaryCarrierState> _extraordinaryCarriers;
 
@@ -216,7 +216,7 @@ public sealed partial class WorldState
     [Canonical] public TheftRules TheftRules { get; }
 
     /// <summary>Regras da emergência aberta (emergence-first-slice); desligadas por padrão: nenhuma tecnologia emerge.</summary>
-    [Canonical] public EmergenceRules EmergenceRules { get; }
+    [Canonical] public PavingRules PavingRules { get; }
 
     /// <summary>Marcos de desenvolvimento do cenário (ontogeny-model, Fase 21); desligadas por padrão no construtor, ligadas pelo cenário.</summary>
     [Canonical] public LivingWorld.Domain.Ontogeny.OntogenyRules OntogenyRules { get; }
@@ -229,7 +229,7 @@ public sealed partial class WorldState
     /// <summary>Catálogo de objetos (#47 fatia 1, ADR-0034): forma e mobília como dado. Nulo = cenário sem <c>Objects</c>: omitido do
     /// snapshot e do hash canônico, idênticos aos de antes. Só apresentação nesta fatia (consumidor causal: fatia 3).</summary>
     [Canonical, System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; }
+    public LivingWorld.Domain.Objects.ObjectCatalog? ObjectCatalog { get; private set; }
 
     /// <summary>Tecnologias por cultura, na ordem de descoberta; identificadas só pelo vetor (ADR-0013).</summary>
     [Canonical] public IReadOnlyList<Technology> Technologies => _technologies;
@@ -256,8 +256,8 @@ public sealed partial class WorldState
     [Canonical] public IReadOnlyList<Immunity> Immunities => _immunities;
     private readonly List<Immunity> _immunities;
 
-    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). Volátil: o sistema a esvazia
-    /// a cada hora, então só uma hora de contatos se perde se o mundo for salvo no meio.</summary>
+    /// <summary>Primeiros contatos de compra ainda sem evento (ver <c>TradeLedgerSystem</c>). O sistema a esvazia a
+    /// cada hora; o mundo salvo no meio dela leva a fila junto (<see cref="OpenTradeContacts"/>, #771).</summary>
     internal List<LivingWorld.Simulation.Economy.Trade.TradeContact> PendingTradeContacts { get; } = [];
     [Canonical] public long NextCombatEncounterId => _nextCombatEncounterId;
 
@@ -331,6 +331,9 @@ public sealed partial class WorldState
     /// Interno e sem classificação de propósito: não é estado do mundo, não entra em snapshot nem em hash algum.</summary>
     internal NpcWakeCounters WakeCounters { get; } = new();
 
+    /// <summary>#412: os usos de peça que acabaram neste tick (vazio fora dele). Interno e sem classificação de propósito, como <see cref="WakeCounters"/>.</summary>
+    internal LivingWorld.Simulation.Objects.HourUses HourUses { get; } = new();
+
     [Volatile] public ColdTierArchive ColdArchive { get; private set; }
 
     /// <summary>Rastro de decisão por NPC — side-store não-canônico.</summary>
@@ -344,27 +347,15 @@ public sealed partial class WorldState
 
     [Volatile] internal CanonicalHashCache CanonicalHashCache { get; } = new();
 
-    private readonly Dictionary<RelationshipKey, Relationship> _relationships;
+    // Ordem de criação das relações, estável a remoções: é a ordem do snapshot e do hash. Também acha as de cada pessoa em O(grau).
+    private readonly OrderedRelationships _relationships = new();
 
     /// <summary>Uma <see cref="Relationship"/> por par ordenado, criada sob demanda
     /// ("quem nunca se encontra nunca se conhece"). Este dicionário **é** a
     /// coleção canônica, sem lista paralela: não há iteração ordenada por id sequencial fazendo
     /// sentido para um par (quem precisar de determinismo ordena por
     /// <c>(From.Value, To.Value)</c> na hora, ex. <c>RelationshipSystem</c>/hash).</summary>
-    [Canonical] public IReadOnlyDictionary<RelationshipKey, Relationship> Relationships => _relationshipOrder;
-
-    // Ordem de criação das relações, estável a remoções: é a ordem do snapshot e do hash (ver OrderedRelationships).
-    private readonly OrderedRelationships _relationshipOrder = new();
-
-    // Índice derivado de _relationships: alvos (To) de cada From, ordenados por To. Permite ler as
-    // relações de um NPC em O(grau) em vez de varrer o dicionário inteiro (crescia ~O(n²) com os anos).
-    private readonly Dictionary<NpcId, List<NpcId>> _relationshipTargetsByFrom = [];
-
-    // Carimbo de versão das relações de cada dono (derivado): invalida só os caches daquele dono.
-    private readonly Dictionary<NpcId, RelationshipAxesStamp> _relationshipStampByFrom = [];
-
-    // Paralelo a _relationshipTargetsByFrom (mesmo índice = mesma relação). Derivado, fora do snapshot e dos hashes.
-    private readonly Dictionary<NpcId, List<Relationship>> _relationshipsByFrom = [];
+    [Canonical] public IReadOnlyDictionary<RelationshipKey, Relationship> Relationships => _relationships;
 
     private readonly List<Npc> _npcs;
     private readonly Dictionary<NpcId, Npc> _npcById;
@@ -513,7 +504,7 @@ public sealed partial class WorldState
         ClimateRules? climateRules = null,
         IReadOnlyList<ClimateYear>? climateYears = null,
         TheftRules? theftRules = null,
-        EmergenceRules? emergenceRules = null,
+        PavingRules? pavingRules = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null,
         IReadOnlyList<Technology>? technologies = null,
         LivingWorld.Domain.Population.AppearanceRules? appearanceRules = null,
@@ -525,7 +516,8 @@ public sealed partial class WorldState
         CurrentDate = WorldDate.Epoch(calendar);
         Seed = seed;
         Map = map;
-        PopulationCatalog = populationCatalog;
+        // #115: o mundo muda os conjuntos (cultura que nasce, ofício que surge); o catálogo recebido pode ser de vários mundos
+        PopulationCatalog = populationCatalog with { CultureIds = [.. populationCatalog.CultureIds], ProfessionIds = [.. populationCatalog.ProfessionIds] };
         PopulationRules = populationRules;
         NeedsRules = needsRules;
         RestPlaceCatalog = restPlaceCatalog ?? RestPlaceCatalog.FromGround(needsRules.HomelessSleepEfficiency);
@@ -537,6 +529,8 @@ public sealed partial class WorldState
         FamilyRules = (familyRules ?? FamilyRules.Disabled).WithAppearanceAttraction(appearanceRules?.AttractionWeight ?? 0);
         BodyRules = bodyRules ?? BodyRules.Default;
         CityRules = cityRules ?? CityRules.Disabled;
+        // #860: a planta com que o mundo nasce fica gravada nele; o padrão do código pode mudar depois
+        if (CityRules.Layout is null) CityRules = CityRules with { Layout = LivingWorld.Domain.Cities.CityLayoutRules.Default };
         // AD-176: o chão das cidades nasce vazio (sem trilha) com o mundo; o snapshot restaura o guardado em UseGround
         Ground = CityRules.EffectiveLayout().Streets.Enabled ? new LivingWorld.Simulation.Cities.Streets.GroundLedger(map.Width, map.Height, CurrentDate.TotalHours) : null;
         CityCatalog = cityCatalog ?? CityCatalog.Empty;
@@ -571,7 +565,7 @@ public sealed partial class WorldState
         AgricultureRules = agricultureRules ?? LivingWorld.Domain.Economy.AgricultureRules.Disabled;
         NaturalWaterRules = naturalWaterRules ?? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled;
         TheftRules = theftRules ?? TheftRules.Disabled;
-        EmergenceRules = emergenceRules ?? EmergenceRules.Disabled;
+        PavingRules = pavingRules ?? PavingRules.Disabled;
         OntogenyRules = ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyRules.Disabled;
         AppearanceRules = appearanceRules;
         ObjectCatalog = objectCatalog;
@@ -591,8 +585,6 @@ public sealed partial class WorldState
         _householdById = [];
         _workplaces = [];
         _workplaceById = [];
-        _relationships = [];
-        _relationshipOrder.Map = _relationships;
         _cities = [];
         _cityById = [];
         _buildings = [];
@@ -694,7 +686,7 @@ public sealed partial class WorldState
         ClimateRules? climateRules = null,
         IReadOnlyList<ClimateYear>? climateYears = null,
         TheftRules? theftRules = null,
-        EmergenceRules? emergenceRules = null,
+        PavingRules? pavingRules = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null,
         IReadOnlyList<Technology>? technologies = null,
         LivingWorld.Domain.Population.AppearanceRules? appearanceRules = null,
@@ -734,14 +726,8 @@ public sealed partial class WorldState
         _nextWorkplaceId = nextWorkplaceId;
         FamilyRules = (familyRules ?? FamilyRules.Disabled).WithAppearanceAttraction(appearanceRules?.AttractionWeight ?? 0);
         BodyRules = bodyRules ?? BodyRules.Default;
-        _relationships = relationships is null ? [] : new Dictionary<RelationshipKey, Relationship>(relationships);
-        _relationshipOrder.Map = _relationships;
-        foreach (var (key, relationship) in _relationships)
-        {
-            _relationshipOrder.Append(key, relationship);
-            IndexRelationshipTarget(key, relationship);
-            AttachRelationshipStamp(key, relationship);
-        }
+        if (relationships is not null)
+            foreach (var (key, relationship) in relationships) _relationships.TryAdd(key, relationship);
         _cities = (cities ?? []).ToList();
         _cityById = ToLookup(_cities, c => c.Id);
         _buildings = (buildings ?? []).ToList();
@@ -792,7 +778,7 @@ public sealed partial class WorldState
         AgricultureRules = agricultureRules ?? LivingWorld.Domain.Economy.AgricultureRules.Disabled;
         NaturalWaterRules = naturalWaterRules ?? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled;
         TheftRules = theftRules ?? TheftRules.Disabled;
-        EmergenceRules = emergenceRules ?? EmergenceRules.Disabled;
+        PavingRules = pavingRules ?? PavingRules.Disabled;
         OntogenyRules = ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyRules.Disabled;
         AppearanceRules = appearanceRules;
         ObjectCatalog = objectCatalog;

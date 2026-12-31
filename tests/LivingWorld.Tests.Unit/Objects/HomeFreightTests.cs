@@ -188,6 +188,82 @@ public class HomeFreightTests
         Assert.Equal(free / shared, PlayerWalk.SpeedMps(world, partner, ShopFront(world), step), 6);
     }
 
+    /// <summary>A pessoa de id 0 é gente: quem leva, quem ajuda (o parceiro primeiro na casa) e quem entrega (o marceneiro primeiro no mundo) aparecem com o nome dela, e o peso e a espera na porta valem para ela.</summary>
+    [Fact]
+    public void The_person_of_id_zero_carries_helps_and_delivers_like_anyone()
+    {
+        var (world, _, service, body, partner, house) = Playing(edit: root =>
+        {
+            var members = root["AuthoredHouseholds"]![0]!["Members"]!.AsArray();
+            var first = members[0];
+            members.RemoveAt(0);
+            members.Add(first);
+            (members[0]!["Spouse"], members[1]!["Spouse"]) = (1, 0); // o vínculo é pela posição
+        });
+        Assert.Equal(0, partner.Id.Value);
+        int plant = Buy(service, world, house, "plant"), tv = Buy(service, world, house, "tv");
+        Stand(world, body, ShopFront(world));
+        Stand(world, partner, ShopFront(world));
+        Assert.True(Do(service, world, house, $"fetch:{plant}").IsSuccess); // sozinha: ninguém ajuda
+        Assert.Equal(1.0, HomeFreight.LoadFactor(world, partner));
+        var alone = HomeView.Of(world, body)!.Haul!.Parcels.Single(p => p.Seq == plant);
+        Assert.Equal((body.Name, null), (alone.Carrier, alone.Helper));
+        Assert.DoesNotContain("HelperZero", WorldSnapshot.Serialize(world)); // o mundo sem o caso grava o mesmo de antes
+        var carried = HomeFreight.Find(house, plant)!;
+        HomeFreight.Update(world, house, carried, carried with { Where = "depot", Carrier = 0 });
+
+        Assert.True(Do(service, world, house, $"fetchhelp:{tv}").IsSuccess); // com o de id 0
+        Assert.Equal(0, HomeFreight.Find(house, tv)!.HelperId);
+        var shared = HomeView.Of(world, body)!.Haul!.Parcels.Single(p => p.Seq == tv);
+        Assert.Equal((body.Name, partner.Name), (shared.Carrier, shared.Helper));
+        Assert.Equal(partner.Name, HomeFreightViews.SheetOf(world, body)!.Carry!.With);
+        Assert.Equal(body.Name, HomeFreightViews.SheetOf(world, partner)!.Carry!.With);
+        double half = 1 + Haul(world).Hands.SlowPercent / 100.0 * (Haul(world).HeftOf("tv")!.Kg / 2) / Haul(world).Hands.MaxKg;
+        Assert.Equal(half, HomeFreight.LoadFactor(world, body), 9);
+        Assert.Equal(half, HomeFreight.LoadFactor(world, partner), 9);
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        Assert.Equal(0, HomeFreight.Find(reopened.FindBuilding(house.Id)!, tv)!.HelperId);
+
+        Stand(world, body, HomeFront(world, house));
+        Assert.Contains(partner.Name, Check(world, body, house, $"drop:{tv}").Error); // ele ainda não chegou com a peça
+        Stand(world, partner, HomeFront(world, house));
+        Assert.True(Do(service, world, house, $"drop:{tv}").IsSuccess);
+        Assert.Null(HomeFreight.Find(house, tv)!.HelperZero);
+
+        var (w, clock, s, buyer, _, home) = Playing(edit: root =>
+        {
+            var homes = root["AuthoredHouseholds"]!.AsArray();
+            var maker = homes[1];
+            homes.RemoveAt(1);
+            homes.Insert(0, maker);
+        });
+        int sofa = Buy(s, w, home, "sofa");
+        Assert.True(Do(s, w, home, $"deliver:{sofa}").IsSuccess);
+        var order = HomeFreight.Find(home, sofa)!;
+        Assert.Equal(0, order.CourierId);
+        Assert.Equal("Seu Tomás", HomeView.Of(w, buyer)!.Haul!.Parcels.Single(p => p.Seq == sofa).Courier);
+        while (w.CurrentDate.TotalMilliseconds < order.DueMs + 1000) clock.Tick(w, 30_000);
+        Assert.Equal(("Sofá", "Seu Tomás"), (HomeFreightViews.SheetOf(w, buyer)!.Arrived[0].Item, HomeFreightViews.SheetOf(w, buyer)!.Arrived[0].By));
+    }
+
+    /// <summary>Um mundo salvo no meio de uma ida a dois, sem o campo novo, reabre igual.</summary>
+    [Fact]
+    public void A_haul_saved_before_reopens_the_same()
+    {
+        var (world, _, service, body, partner, house) = Playing();
+        int tv = Buy(service, world, house, "tv");
+        Stand(world, body, ShopFront(world));
+        Stand(world, partner, ShopFront(world));
+        Assert.True(Do(service, world, house, $"fetchhelp:{tv}").IsSuccess);
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.DoesNotContain("HelperZero", saved);
+        var same = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(saved, WorldSnapshot.Serialize(same));
+        var parcel = HomeFreight.Find(same.FindBuilding(house.Id)!, tv)!;
+        Assert.Equal((body.Id.Value, partner.Id.Value), (parcel.CarrierId, parcel.HelperId));
+    }
+
     [Fact]
     public void Big_pieces_do_not_fit_the_hands_and_the_refusal_says_the_ways_and_help_doubles_the_hands_only_with_someone_there()
     {

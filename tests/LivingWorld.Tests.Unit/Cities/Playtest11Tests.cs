@@ -164,7 +164,7 @@ public class Playtest11Tests
     [Fact]
     public void A_cut_light_bill_keeps_the_room_dark_and_the_visitor_in_the_room_lights_it_too_when_the_bill_is_paid()
     {
-        var (world, clock, _, marina, rafael) = Playing(startHour: 21, edit: root => root["NeedCritical"] = new System.Text.Json.Nodes.JsonObject { ["below"] = new System.Text.Json.Nodes.JsonObject { ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 } }); // sem payBills: o corpo não paga sozinho
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21, edit: root => SandboxFixtures.WithoutFaith(root)["NeedCritical"] = new System.Text.Json.Nodes.JsonObject { ["below"] = new System.Text.Json.Nodes.JsonObject { ["bladder"] = 14, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12 } }); // #305: sem a reza da noite, que tira a Marina do quarto; sem payBills: o corpo não paga sozinho
         Stand(world, rafael, "quarto");
         Stand(world, marina, "sala");
         var state = world.Careers!.Bills.Single(b => b.Bill == "luz" && b.Household == marina.Household!.Value.Value);
@@ -193,6 +193,25 @@ public class Playtest11Tests
         Stand(world, marina, "sala");
         RunMin(world, clock, 10);
         Assert.Equal(lit, LitIn(world, marina, "sala").Length > 0);
+    }
+
+    /// <summary>#540: a janela vista da rua é a luz da casa no motor: acesa com gente acordada na sala, e escura com a mesma gente acordada quando nenhuma lâmpada está ligada.</summary>
+    [Fact]
+    public void The_window_seen_from_the_street_is_the_lamp_of_the_house()
+    {
+        var (world, clock, _, marina, rafael) = Playing(startHour: 21);
+        CriticalNeeds.SetFreeWill(world, marina, false);
+        Stand(world, rafael, "quarto");
+        Stand(world, marina, "sala");
+        RunMin(world, clock, 10);
+        var home = HomeLife.HomeOf(world, marina)!;
+        bool Window() => LivingWorld.Api.Visual.Scope.LivingScopeProjector.Build(world, new LivingWorld.Api.Visual.Scope.VisualScope(LivingWorld.Api.Visual.Scope.VisualScopeKind.City, world.ActiveCities().First().Id.ToString()))
+            .BuildingStates.Single(b => b.BuildingId == home.Id.Value).Lit;
+
+        Assert.NotEmpty(LitIn(world, marina, "sala"));
+        Assert.True(Window());
+        foreach (var light in world.Lights!.On.ToList()) world.SetLight(light.Building, light.Piece, false);
+        Assert.False(Window());
     }
 
     // --- 3. o dinheiro do dia 1 ---

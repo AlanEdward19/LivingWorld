@@ -14,7 +14,10 @@ namespace LivingWorld.Api.Players;
 /// <c>{"seq":8,"command":"interact","kind":"stall","id":3,"verb":"buy","resourceId":1,"quantity":2}</c>
 /// — e a resposta vem pelo mesmo canal: <c>{"seq":1,"ok":true,"status":200,"body":{...}}</c> ou
 /// <c>{"seq":2,"ok":false,"status":409,"error":"..."}</c>. Os comandos passam pela mesma fila das rotas HTTP
-/// (<see cref="PlayerCommandGateway"/>), com os mesmos status (pausa do admin = 409). #240: <c>{"seq":9,"command":"hold","on":true}</c> pede a pausa de popup. As rotas HTTP continuam valendo.</summary>
+/// (<see cref="PlayerCommandGateway"/>), com os mesmos status (pausa do admin = 409). #240: <c>{"seq":9,"command":"hold","on":true}</c> pede a pausa de popup. As rotas HTTP continuam valendo.
+/// #207: <c>{"seq":10,"command":"mind","npcId":7}</c> entra na mente de quem se possui e <c>{"seq":11,"command":"mindSay","text":"..."}</c> fala
+/// com ela; o que ela diz e pensa chega sem <c>seq</c>, como <c>{"push":"mind","kind":"thought",...}</c>, só aqui (não há rota HTTP).
+/// #783: o fantasma que o corpo vê ou ouve chega do mesmo jeito, como <c>{"push":"ghost","how":"saw",...}</c>.</summary>
 public static class PlayerChannelEndpoints
 {
     private static readonly JsonSerializerOptions Wire = LivingWorld.Api.Realtime.WireMillis.Apply(new(JsonSerializerDefaults.Web));
@@ -37,12 +40,29 @@ public static class PlayerChannelEndpoints
             using var socket = await http.WebSockets.AcceptWebSocketAsync();
             gateway.Hold.Connected(playerId);
             gateway.Presence.Connected(playerId);
-            try { await Serve(socket, http, gateway, tokens, playerId); }
+            using var one = new SemaphoreSlim(1, 1); // um envio por vez: a resposta do comando e o que a mente presa diz (#207) vêm de tarefas diferentes
+            async Task Send(JsonObject message)
+            {
+                await one.WaitAsync(http.RequestAborted);
+                try { await socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()), WebSocketMessageType.Text, true, http.RequestAborted); }
+                finally { one.Release(); }
+            }
+            using var mind = gateway.Mind.Listen(playerId, said => _ = Push("mind", said));
+            using var ghosts = gateway.Ghosts.Listen(playerId, seen => _ = Push("ghost", seen));
+            async Task Push<T>(string kind, T said)
+            {
+                if (socket.State != WebSocketState.Open || tokens.PlayerOf(PlayerEndpoints.BearerOf(http)) is null) return;
+                var message = JsonSerializer.SerializeToNode(said, Wire)!.AsObject();
+                message["push"] = kind; // sem "seq": não responde a comando nenhum
+                try { await Send(message); }
+                catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException) { } // o canal caiu: a linha fica na conversa
+            }
+            try { await Serve(socket, http, gateway, tokens, playerId, Send); }
             finally { gateway.Hold.Disconnected(playerId); gateway.Presence.Disconnected(playerId); } // desconectar solta o hold: o mundo nunca fica parado sem ninguém
         });
     }
 
-    private static async Task Serve(WebSocket socket, HttpContext http, PlayerCommandGateway gateway, PlayerSessionTokens tokens, string playerId)
+    private static async Task Serve(WebSocket socket, HttpContext http, PlayerCommandGateway gateway, PlayerSessionTokens tokens, string playerId, Func<JsonObject, Task> send)
     {
         {
             var buffer = new byte[16 * 1024];
@@ -62,7 +82,7 @@ public static class PlayerChannelEndpoints
                 var reply = tokens.PlayerOf(PlayerEndpoints.BearerOf(http)) is null
                     ? new JsonObject { ["seq"] = SeqOf(text), ["ok"] = false, ["status"] = 401, ["error"] = "sessão vencida" }
                     : Handle(gateway, playerId, text);
-                await socket.SendAsync(Encoding.UTF8.GetBytes(reply.ToJsonString()), WebSocketMessageType.Text, true, http.RequestAborted);
+                await send(reply);
             }
 
             if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
@@ -76,7 +96,7 @@ public static class PlayerChannelEndpoints
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
-    internal static JsonObject Handle(PlayerCommandGateway gateway, string playerId, string text)
+    public static JsonObject Handle(PlayerCommandGateway gateway, string playerId, string text)
     {
         JsonNode? node;
         try { node = JsonNode.Parse(text); }
@@ -100,13 +120,14 @@ public static class PlayerChannelEndpoints
                 // AD-197k: o rumo do passo solto, em milésimos (0, 0 para)
                 // AD-197u: "run": true corre (só com fôlego e saúde); "jump" pula
                 "walk" => new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: node?["dx"]?.GetValue<int>() ?? 0, Dy: node?["dy"]?.GetValue<int>() ?? 0,
-                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0),
+                    Run: node?["run"]?.GetValue<bool>() ?? false, Seq: node?["wseq"]?.GetValue<int>() ?? 0, Pace: node?["pace"]?.GetValue<int>()),
                 "jump" => new PlayerCommandRequest(PlayerCommandKind.Jump),
                 // ADR-0073: usar um poder, carregar energia e trocar de forma ("formId" ausente volta ao corpo de sempre)
                 "power" when node?["powerId"] is { } powerId => new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: node?["npcId"]?.GetValue<long>(),
-                    PowerId: powerId.GetValue<string>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(), Z: node?["z"]?.GetValue<double>()),
+                    PowerId: powerId.GetValue<string>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(), Z: node?["z"]?.GetValue<double>(),
+                    SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>()),
                 "charge" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true),
-                "form" => new PlayerCommandRequest(PlayerCommandKind.Form, Label: node?["formId"]?.GetValue<string>()),
+                "form" => new PlayerCommandRequest(PlayerCommandKind.Form, Label: node?["formId"]?.GetValue<string>(), SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>()),
                 "go" => new PlayerCommandRequest(PlayerCommandKind.Go, NpcId: node?["npcId"]?.GetValue<long>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(),
                     BuildingId: node?["buildingId"]?.GetValue<long>(), Label: node?["label"]?.GetValue<string>()), // #267: ir até
                 "interrupt" => new PlayerCommandRequest(PlayerCommandKind.Interrupt), // #241: para a ação em andamento
@@ -133,7 +154,7 @@ public static class PlayerChannelEndpoints
                     new PlayerCommandRequest(PlayerCommandKind.Create, id.GetValue<long>(), CityId: Guid.Parse(city.GetValue<string>()),
                         SampleNumber: sample.GetValue<long>()),
                 // AD-197t: criador de personagem de verdade — a escolha inteira em "spec" (a mesma forma da rota)
-                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) =>
+                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) && (spec.Powers is not { Count: > 0 } || gateway.Catalog is { Local: true }) => // #1368: visitante não chega com poder
                     new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec),
                 _ => null,
             };
@@ -159,10 +180,29 @@ public static class PlayerChannelEndpoints
             return gateway.Reach(playerId) is { } offers
                 ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(new { offers }, Wire) }
                 : new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 404, ["error"] = $"{PlayerCommands.NotFound} jogador não controla nenhum NPC" };
+        if (command == "pose") // #956: a pose sem comando
+            return gateway.Pose(playerId) is { } pose
+                ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(pose, Wire) }
+                : new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 404, ["error"] = $"{PlayerCommands.NotFound} jogador não controla nenhum NPC" };
         if (command == "ground") // #248: a máscara de passos ao redor do corpo
             return gateway.Ground(playerId, node?["r"]?.GetValue<int>() ?? 8) is { } ground
                 ? new JsonObject { ["seq"] = seq, ["ok"] = true, ["status"] = 200, ["body"] = JsonSerializer.SerializeToNode(ground, Wire) }
                 : new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 404, ["error"] = $"{PlayerCommands.NotFound} jogador não controla nenhum NPC" };
+        if (command is "mind" or "mindSay") // #207: entrar na mente da pessoa possuída e falar com ela; a resposta e os pensamentos vêm sem seq ("push":"mind")
+        {
+            PlayerReply mind;
+            try
+            {
+                mind = command == "mind"
+                    ? gateway.EnterMind(playerId, node?["npcId"]?.GetValue<long>(), node?["inside"]?.GetValue<bool>() ?? true)
+                    : gateway.SayToMind(playerId, node?["npcId"]?.GetValue<long>(), node?["text"]?.GetValue<string>());
+            }
+            catch (Exception e) when (e is InvalidOperationException or FormatException) { mind = new(StatusCodes.Status400BadRequest, null, "campo com tipo errado"); }
+            var answer = new JsonObject { ["seq"] = seq, ["ok"] = mind.Ok, ["status"] = mind.Status };
+            if (mind.Ok) answer["body"] = JsonSerializer.SerializeToNode(mind.Body, Wire);
+            else answer["error"] = mind.Error;
+            return answer;
+        }
         if (request is null) return new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 400, ["error"] = "comando desconhecido ou incompleto" };
 
         var reply = gateway.Execute(playerId, request);

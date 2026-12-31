@@ -7,8 +7,8 @@ const App := preload("res://Scenes/app.gd")
 const Fx := preload("res://tests/fixtures.gd")
 
 const TECHS := [
-	{"category": "mobilidade", "vector": [2, 4, 6], "key": "2.4.6", "discoveredAtMs": 50 * 3600000, "isVariation": false, "variationOfKey": null, "adoptedByCities": 1},
-	{"category": "mobilidade", "vector": [3, 4, 6], "key": "3.4.6", "discoveredAtMs": 80 * 3600000, "isVariation": true, "variationOfKey": "2.4.6", "adoptedByCities": 3}]
+	{"designId": 4, "function": "crossing", "works": true, "origin": "Invented", "inventorId": 12, "parentId": 0, "discoveredAtMs": 50 * 3600000, "knowers": 3, "cities": 2, "items": 1, "lost": false},
+	{"designId": 9, "function": "", "works": false, "origin": "", "inventorId": 12, "parentId": 0, "discoveredAtMs": 30 * 3600000, "knowers": 0, "cities": 0, "items": 0, "lost": true, "lostAtMs": 80 * 3600000}]
 
 
 func _window(transport, validate: bool = false) -> Object:
@@ -26,7 +26,7 @@ func _transport() -> Object:
 	return transport
 
 
-func test_technologies_show_key_axes_as_bars_adoption_and_variation() -> void:
+func test_the_window_tells_who_knows_how_many_exist_and_what_was_lost() -> void:
 	var transport := _transport()
 	var window := _window(transport)
 
@@ -34,14 +34,11 @@ func test_technologies_show_key_axes_as_bars_adoption_and_variation() -> void:
 
 	eq(transport.calls, ["GET /cultures/1/technologies"])
 	eq(window.rows.size(), 2)
-	eq(window.rows[0].title, "Tecnologia 2.4.6", "sem nome: a chave identifica (ADR-0013)")
-	eq(window.rows[1].title, "Tecnologia 3.4.6 (variação de 2.4.6)")
-	eq(window.rows[0].detail, "mobilidade · descoberta em dia 50 · adotada por 1 cidade")
-	eq(window.rows[1].detail, "mobilidade · descoberta em dia 80 · adotada por 3 cidades")
-	eq(window.rows[0].bars.size(), 3, "eixos ritmo, carga e alcance")
-	eq(window.rows[0].axes, ["Ritmo", "Carga", "Alcance"], "nomes dos eixos, na ordem do vetor")
-	eq([window.rows[0].bars[0].value, window.rows[0].bars[1].value, window.rows[0].bars[2].value], [2.0, 4.0, 6.0], "barras = eixos do vetor")
-	eq(window.rows[0].bars[0].max_value, 6.0, "escala = maior eixo da janela")
+	eq(window.rows[0].title, "Peça de design 4 · para atravessar a água", "sem nome: o número identifica (ADR-0013)")
+	eq(window.rows[0].detail, "Desde dia 50 · 3 pessoas sabem fazer · 1 peça · em 2 cidades")
+	eq(window.rows[1].title, "Peça de design 9")
+	eq(window.rows[1].detail, "De dia 30 · perdida em dia 80: ninguém mais sabe fazer e não sobrou nenhuma")
+	eq([window.rows[0].lost, window.rows[1].lost], [false, true])
 	window.free()
 
 
@@ -53,7 +50,7 @@ func test_empty_404_and_error_states_and_contract_check() -> void:
 
 	transport.on("GET /cultures/1/technologies", {"status": 200, "body": []})
 	await window.show_culture(1)
-	eq(window.empty_text, "Esta cultura ainda não descobriu nenhuma tecnologia.")
+	eq(window.empty_text, "Ninguém desta cultura inventou nem aprendeu a fazer nada ainda.")
 	transport.on("GET /cultures/1/technologies", {"status": 404, "body": null})
 	await window.show_culture(1)
 	eq(window.empty_text, "Esta cultura não existe mais.")
@@ -64,7 +61,7 @@ func test_empty_404_and_error_states_and_contract_check() -> void:
 	eq(warnings.size(), 1)
 
 	var strict := FakeTransport.new()
-	strict.on("GET /cultures/1/technologies", {"status": 200, "body": [{"key": "1"}]})
+	strict.on("GET /cultures/1/technologies", {"status": 200, "body": [{"designId": 1}]})
 	var checked := _window(strict, true)
 	checked.warning.connect(func(text: String): warnings.append(text))
 	await checked.show_culture(1)
@@ -120,12 +117,12 @@ func test_the_button_appears_only_when_the_culture_has_technologies() -> void:
 
 	await app.select_npc(8)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "cultura sem tecnologias: sem botão")
+	eq(app.npc_panel.has_technologies, false, "cultura sem tecnologias: sem botão")
 
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "cultura com tecnologias: botão")
-	_find_button(app.npc_panel, "Tecnologias da cultura").pressed.emit()
+	eq(app.npc_panel.has_technologies, true, "cultura com tecnologias: botão")
+	check(await app.inspector.choose("technologies"), "a ficha oferece a janela")
 	await tree.process_frame
 	eq(app.technology.is_open, true)
 	eq(app.technology.culture_id, 1, "abre a cultura do NPC")
@@ -138,7 +135,7 @@ func test_the_button_appears_only_when_the_culture_has_technologies() -> void:
 
 	await app.select_npc(8)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "trocar para cultura sem tecnologia esconde o botão")
+	eq(app.npc_panel.has_technologies, false, "trocar para cultura sem tecnologia esconde o botão")
 	app.queue_free()
 
 
@@ -191,13 +188,13 @@ func test_a_probe_error_hides_the_button_and_a_stale_probe_is_ignored() -> void:
 	await tree.process_frame
 	slow.release.emit()
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "cultura 1 com tecnologias")
+	eq(app.npc_panel.has_technologies, true, "cultura 1 com tecnologias")
 
 	slow.on("GET /cultures/1/technologies", {"status": 500, "body": null})
 	slow.release.emit()
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "erro na checagem: botão oculto")
+	eq(app.npc_panel.has_technologies, false, "erro na checagem: botão oculto")
 
 	slow.on("GET /cultures/1/technologies", {"status": 200, "body": TECHS})
 	app.select_npc(7) # a checagem da cultura 1 fica pendente (transporte lento)
@@ -206,7 +203,7 @@ func test_a_probe_error_hides_the_button_and_a_stale_probe_is_ignored() -> void:
 	await tree.process_frame
 	slow.release.emit() # a resposta antiga da cultura 1 chega agora
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "a resposta velha da cultura 1 não acende o botão da cultura 2")
+	eq(app.npc_panel.has_technologies, false, "a resposta velha da cultura 1 não acende o botão da cultura 2")
 	app.queue_free()
 
 
@@ -218,12 +215,12 @@ func test_a_server_error_in_the_probe_hides_the_button_for_real() -> void:
 	await app.start(transport, false)
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, true, "com tecnologias: botão")
+	eq(app.npc_panel.has_technologies, true, "com tecnologias: botão")
 
 	transport.on("GET /cultures/1/technologies", {"status": 500, "body": null})
 	await app.select_npc(7)
 	await tree.process_frame
-	eq(app.npc_panel.tech_button.visible, false, "5xx na checagem: sem botão")
+	eq(app.npc_panel.has_technologies, false, "5xx na checagem: sem botão")
 	app.queue_free()
 
 
@@ -240,7 +237,7 @@ func test_overlapping_requests_draw_only_the_latest_culture() -> void:
 
 	eq(window.culture_id, 2)
 	eq(window.rows.size(), 1, "a resposta tardia da cultura 1 não se soma à da 2")
-	eq(window.rows[0].title, "Tecnologia 3.4.6 (variação de 2.4.6)")
+	eq(window.rows[0].title, "Peça de design 9")
 	window.free()
 
 
@@ -254,37 +251,4 @@ func test_the_app_formats_technology_dates_with_the_server_calendar() -> void:
 	await app.technology.show_culture(1)
 
 	check("Ano 1 · Mês 1 · Dia 3" in app.technology.rows[0].detail, "tick 50 em data do calendário: " + app.technology.rows[0].detail)
-	app.queue_free()
-
-
-func test_axis_labels_follow_the_scenario_and_unknown_axes_appear_as_they_came() -> void:
-	var window := _window(_transport())
-	window.axis_names = ["pace", "peso", "reach"]
-
-	await window.show_culture(1)
-
-	eq(window.rows[0].axes, ["Ritmo", "Peso", "Alcance"], "eixo conhecido traduzido, desconhecido capitalizado, ordem do cenário")
-	window.free()
-
-
-func test_vectors_longer_than_the_scenario_axes_get_numbered_labels() -> void:
-	var transport := FakeTransport.new()
-	transport.on("GET /cultures/1/technologies", {"status": 200, "body": [{"category": "x", "vector": [1, 2, 3, 4], "key": "1.2.3.4", "discoveredAtMs": 5 * 3600000, "isVariation": false, "variationOfKey": null, "adoptedByCities": 1}]})
-	var window := _window(transport)
-
-	await window.show_culture(1)
-
-	eq(window.rows[0].axes, ["Ritmo", "Carga", "Alcance", "Eixo 4"])
-	window.free()
-
-
-func test_the_app_hands_the_scenario_axes_to_the_window() -> void:
-	var transport := _app_transport()
-	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["alfa", "beta"]}})
-	var app := App.new()
-	app.player_id = "p-1"
-	tree.root.add_child(app)
-	await app.start(transport, false)
-
-	eq(app.technology.axis_names, ["alfa", "beta"], "os eixos vêm de /world/info")
 	app.queue_free()

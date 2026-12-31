@@ -39,6 +39,24 @@ public class PackEffectTests
     }
 
     [Fact]
+    public void A_pack_brings_its_own_trade_and_skill_and_turns_on_the_birth_of_others()
+    {
+        var pack = PackFixtures.Pack("olaria", """
+            {"ProfessionIds":[91],"LocationTypeByProfession":{"91":2},"WageByProfession":{"91":100},
+             "Dynamics":{"ProfessionBiases":[{"ProfessionId":91,"Weight":1.0,"Name":"Oleiro","SkillId":92}],"SkillBiases":[{"SkillId":92,"Weight":1.0,"Name":"Olaria","LearnRate":2}]},
+             "EmergentTrades":{"MinPractitioners":3}}
+            """);
+        var world = PackFixtures.World(PackFixtures.Village, pack).World;
+        var plain = PackFixtures.World(PackFixtures.Village).World;
+        var rules = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules;
+
+        Assert.Equal(new LivingWorld.Domain.Population.Skills.SkillType(92), world.SkillsFor(rules).SkillByProfession[91]);
+        Assert.Equal(3, world.EmergentTradeRules!.MinPractitioners);
+        Assert.Same(rules, plain.SkillsFor(rules));
+        Assert.Null(plain.EmergentTradeRules);
+    }
+
+    [Fact]
     public void A_power_is_born_in_a_person_and_its_effect_is_applied()
     {
         var pack = PackFixtures.Pack("sede", """

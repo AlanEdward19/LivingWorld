@@ -29,7 +29,7 @@ public static class AdminSearch
             case "profession":
                 if (!int.TryParse(term, NumberStyles.Integer, CultureInfo.InvariantCulture, out int professionId))
                     return Result<IReadOnlyList<AdminNpcHit>>.Fail("q: profissão é o número do ofício");
-                match = n => n.Profession.Id == professionId;
+                match = n => Population.Trades.TradeWork.Practises(world, n, professionId); // #96: o ferreiro acha também o ferreiro-lavrador
                 break;
             default:
                 return Result<IReadOnlyList<AdminNpcHit>>.Fail($"kind: desconhecido (use {string.Join(", ", Kinds)})");

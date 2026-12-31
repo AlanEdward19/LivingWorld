@@ -5,6 +5,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Population;
 using LivingWorld.Simulation.Population.Body;
 using LivingWorld.Simulation.Population.Family;
@@ -54,6 +55,10 @@ public static class CharacterBuilder
         if (!plan.IsSuccess) return Result<ResolvedCharacter>.Fail(plan.Error!);
         var (anchor, parents, ages, home) = (plan.Value!.Anchor, plan.Value.Parents, plan.Value.Ages, plan.Value.Home);
         if (ages.Count == 0) return Refuse("este mundo não tem idade adulta possível para criar uma pessoa");
+
+        if (spec.PowersProblem() is { } many) return Refuse(many); // #1368: antes de ler qualquer um
+        foreach (var power in spec.Powers ?? [])
+            if (PowerGifts.Problem(world, power.Id, power.Origin, power.Parcel) is { } problem) return Refuse(problem);
 
         string salt = Salt(playerId, spec);
         var prior = MaterializationPrior.Of(world, city);
@@ -317,6 +322,9 @@ public static class CharacterBuilder
 
         // #63 (AD-366): criada pelo jogador, é o personagem próprio dele: ao sair do jogo sai do mundo e volta no mesmo lugar
         if (world.Players.Enabled) npc.MarkPlayerCharacter(playerId);
+        foreach (var power in spec.Powers ?? []) // #1368: chega já sabendo usá-los; o que herdou dos pais já é dele
+            if (world.CarrierOf(npc.Id)?.PowerIds.Contains(power.Id) != true && PowerGifts.Give(world, ctx, npc.Id, power.Id, power.Origin, power.Parcel) is { IsSuccess: false, Error: var why })
+                throw new InvalidOperationException($"criador de personagem: o poder '{power.Id}' falhou depois de validado ({why})");
         // encarna em posse comum: a vontade já foi medida ao validar (antes de mexer no mundo), então aqui não se recusa de novo
         var incarnated = npc.Incarnate(playerId);
         if (!incarnated.IsSuccess) throw new InvalidOperationException($"criador de personagem: encarnar falhou depois de criar ({incarnated.Error})");

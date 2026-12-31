@@ -15,7 +15,7 @@ public class HomeExtension272Tests
 {
     private static (WorldState World, WorldClock Clock, PlayerService Service, Npc Marina, Building House) Setup(long money = 500, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
-        var (world, clock, service, marina, _) = Round9Tests.Playing(edit: edit);
+        var (world, clock, service, marina, _) = Round9Tests.Playing(edit: r => { SmallMaps.OldNeighborhood(r); edit?.Invoke(r); }); // #468: as células do teste são as da casa do bairro antigo; no novo ela é virada para a travessa
         if (money > marina.Wallet.Amount) marina.CreditWallet(new Money(money - marina.Wallet.Amount)); else marina.TryDebitWallet(new Money(marina.Wallet.Amount - money));
         var house = world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!;
         return (world, clock, service, marina, house);

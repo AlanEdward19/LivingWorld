@@ -122,7 +122,7 @@ func rebuild() -> void:
 	for i in shown.size():
 		var crop: Dictionary = shown[i]
 		var at := Grid.to_world(crop.cell)
-		soil.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(0.94, 0.06, 0.94)), at + Vector3(0, 0.03, 0)))
+		soil.set_instance_transform(i, Transform3D(Grid.laid(Basis().scaled(Vector3(0.94, 0.06, 0.94)), at), at + Vector3(0, 0.03 + Grid.tilt_at(at.x, at.z).y, 0)))
 		soil.set_instance_color(i, SOIL.get(String(crop.stage), SOIL.growing))
 		positions[int(crop.id)] = at + Vector3(0, 0.1, 0)
 		cells[crop.cell] = int(crop.id)
@@ -134,7 +134,7 @@ func rebuild() -> void:
 			if int(spec.count) < PLANTS_PER_ROW * PLANTS_PER_ROW:
 				offset = Vector3((n - 1) * 0.3, 0, (n % 2) * 0.2 - 0.1)
 			var height: float = float(spec.height) * (0.85 + 0.3 * fmod(float(int(crop.id) * 7 + n * 13) * 0.37, 1.0))
-			plants.set_instance_transform(index, Transform3D(Basis().scaled(Vector3(1, height, 1)), at + offset + Vector3(0, 0.06 + height / 2.0, 0)))
+			plants.set_instance_transform(index, Transform3D(Basis().scaled(Vector3(1, height, 1)), Grid.on_ground(at + offset, 0.06 + height / 2.0)))
 			plants.set_instance_color(index, spec.color)
 			index += 1
 	_soil.visible = not shown.is_empty()

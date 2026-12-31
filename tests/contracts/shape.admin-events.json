@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "atMs": "number",
+      "id": "number",
+      "kind": "string",
+      "location?": "string",
+      "participants": [
+        "number"
+      ],
+      "payload": "string",
+      "significance": "number"
+    }
+  ],
+  "next?": "string",
+  "total": "number"
+}

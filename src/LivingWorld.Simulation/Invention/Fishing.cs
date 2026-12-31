@@ -40,22 +40,35 @@ public static class Fishing
         var rules = world.InventionRules!;
         if (!world.EconomyRules.Enabled) return;
         Regrow(world);
-        if (ledger.Items.Count == 0) return;
+        bool outing = FishingOuting.On(world); // #176: no mês só se escolhe quem pesca; o peixe vem da pescaria de verdade
+        if (ledger.Items.Count == 0)
+        {
+            if (outing) ledger.KeepFishers([]);
+            return;
+        }
 
         var homes = new SortedSet<long>();
         foreach (var item in ledger.Items) if (!item.ForSale) homes.Add(item.HouseholdId);
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         int unitG = rules.UnitGramsOf(food.Id);
         int days = world.Calendar.DaysPerMonth;
+        var chosen = new HashSet<long>();
         foreach (long id in homes)
         {
             if (world.FindHousehold(new HouseholdId(id)) is not { } home) continue;
             var craft = ledger.BestCraft(id, rules);
             if (craft.SpeedMmS <= 0) continue;
             if (WaterCellsNear(world.Map, home.Location, rules.WaterObservationRadius) == 0) continue;
-            long want = (long)home.Members.Count * days - home.Stock.GetValueOrDefault(food);
-            if (want <= 0) continue; // despensa cheia para o mês: ninguém sai à água por isso
-            if (Fisher(world, home, rules) is not { } fisher) continue;
+            long want = (long)home.Members.Count * days - world.EconomyRules.FoodIn(home.Stock);
+            if (want <= 0 && !outing) continue; // despensa cheia para o mês: ninguém sai à água por isso
+            if (Freest(world, home, rules, practiced: true) is not { } fisher) continue;
+            if (outing)
+            {
+                FishingOuting.Assign(world, fisher, home);
+                chosen.Add(fisher.Id.Value);
+                world.InventionTally.FishingMonths++;
+                continue;
+            }
 
             int stockIndex = StockIndex(world, home.City);
             if (stockIndex < 0) continue;
@@ -63,16 +76,16 @@ public static class Fishing
             long capacity = Capacity(world, home.City);
             if (capacity <= 0 || stock.Grams <= 0) continue;
 
-            int free = fisher.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
-            double reach = Math.Clamp((double)craft.SpeedMmS / rules.WalkPaceMmS, 0.5, 2.0);
-            double steady = Math.Clamp((double)craft.MetacentricMm / (3.0 * rules.MinMetacentricHeightMm), 0.2, 1.0);
-            double perHour = rules.FishGramsPerHour * reach * steady * stock.Grams / capacity;
+            int free = InventionSystem.FreeHours(world, fisher, rules);
+            double perHour = Yield(rules, craft) * stock.Grams / capacity
+                * LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
             double luck = 0.75 + 0.5 * ctx.OneShot($"fish-{id}-{ctx.CurrentTick}").NextDouble();
             long perTrip = (long)Math.Min(perHour * free * luck, Math.Max(0, craft.PayloadG));
             long caught = Math.Min(stock.Grams, perTrip * rules.FishingDaysPerMonth);
             long units = Math.Min(want, caught / unitG);
             if (units <= 0) continue;
             caught = units * unitG;
+            LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing, (long)free * rules.FishingDaysPerMonth);
             ledger.Fish[stockIndex] = stock with { Grams = stock.Grams - caught };
             home.Deposit(food, units);
             world.RecordResourceProduced(food, units);
@@ -80,19 +93,56 @@ public static class Fishing
             world.InventionTally.FishGrams += caught;
             world.InventionTally.FishFoodUnits += units;
         }
+        if (outing) ledger.KeepFishers(chosen);
+    }
+
+    /// <summary>O que a peça rende por hora em água cheia de peixe (g).</summary>
+    private static double Yield(InventionRules rules, InventionLedger.Craft craft)
+    {
+        double reach = Math.Clamp((double)craft.SpeedMmS / rules.WalkPaceMmS, 0.5, 2.0);
+        double steady = Math.Clamp((double)craft.MetacentricMm / (3.0 * rules.MinMetacentricHeightMm), 0.2, 1.0);
+        return rules.FishGramsPerHour * reach * steady;
+    }
+
+    /// <summary>Quanto a água perto da cidade está cheia de peixe (0 a 1).</summary>
+    internal static double Fullness(WorldState world, CityId city)
+    {
+        long capacity = Capacity(world, city);
+        int i = capacity > 0 ? StockIndex(world, city) : -1;
+        return i < 0 ? 0 : (double)world.Invention!.Fish[i].Grams / capacity;
+    }
+
+    internal static double GramsPerHour(WorldState world, CityId city, InventionLedger.Craft craft) =>
+        Yield(world.InventionRules!, craft) * Fullness(world, city);
+
+    /// <summary>Tira da água da cidade até <paramref name="grams"/>; devolve o que havia para tirar.</summary>
+    internal static long Take(WorldState world, CityId city, long grams)
+    {
+        int i = StockIndex(world, city);
+        if (i < 0 || grams <= 0) return 0;
+        var stock = world.Invention!.Fish[i];
+        if (stock.Grams < grams) return 0;
+        world.Invention.Fish[i] = stock with { Grams = stock.Grams - grams };
+        return grams;
     }
 
     /// <summary>Quem da casa sai à água: o adulto com mais tempo livre (sem emprego antes), o de menor id no empate.</summary>
-    private static Npc? Fisher(WorldState world, Household home, InventionRules rules)
+    internal static Npc? Freest(WorldState world, Household home, InventionRules rules, bool practiced = false)
     {
         Npc? best = null;
         foreach (var member in home.Members.OrderBy(m => m.Value))
         {
             if (world.FindNpc(member) is not { IsAlive: true } npc || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (best is null || (best.Employer is not null && npc.Employer is null)) best = npc;
+            if (best is null || (world.HasWork(best) && !world.HasWork(npc))
+                || (practiced && world.HasWork(best) == world.HasWork(npc) && Practice(world, npc) > Practice(world, best))) best = npc;
         }
         return best;
     }
+
+    /// <summary>#96: há quantos meses a pessoa vive da água: entre dois com o mesmo tempo livre, vai quem já pesca. 0 sem ofícios emergentes.</summary>
+    private static int Practice(WorldState world, Npc npc) => world.TradeBook?.FindPractice(npc.Id.Value, FishingKey)?.Months ?? 0;
+
+    private static readonly string FishingKey = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.Fishing);
 
     /// <summary>O que a água perto da cidade sustenta (g): células d'água no raio de observação em torno do centro da cidade.</summary>
     private static long Capacity(WorldState world, CityId city)

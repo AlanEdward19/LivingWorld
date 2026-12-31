@@ -268,4 +268,89 @@ public class PersonalRhythmTests
 
         Assert.Equal(WorldSnapshot.CanonicalHash(fresh), WorldSnapshot.CanonicalHash(kept));
     }
+
+    /// <summary>#525 (custo): os planos em páginas por id respondem o mesmo que o plano refeito a cada pergunta, com gente bastante para muitas páginas, visitada fora de ordem, perguntando por hoje e
+    /// pelos dias vizinhos (os dois lugares de cada um), com ids além da primeira tabela de páginas e com outro mundo no meio (as páginas voltam ao estoque e servem de novo).</summary>
+    [Fact]
+    public void Plans_in_pages_answer_like_plans_made_anew()
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(42, 1_100);
+        var (other, _) = LivingWorld.Tests.Shared.Performance.ScaleScenarioFixture.CreateWorld(43, 60);
+        var changes = new HashSet<ActionType>();
+        for (int step = 0; step < 4; step++)
+        {
+            clock.Run(world, 7);
+            long now = world.CurrentDate.TotalHours;
+            var kept = new List<(Npc Npc, long At, (long, ActionType Next, int, long) Answer)>();
+            for (int k = 0; k < world.Npcs.Count; k++)
+            {
+                var npc = world.Npcs[(k * 7 + step) % world.Npcs.Count];
+                if (!npc.IsAlive) continue;
+                foreach (long at in new[] { now, now + 24, now + 5, now }) kept.Add((npc, at, Ask(world, npc, at, false)));
+            }
+
+            for (int i = step; i < kept.Count; i += 5)
+            {
+                Ask(other, other.Npcs[0], other.CurrentDate.TotalHours, false); // o outro mundo esvazia: a resposta seguinte não vem de plano nenhum
+                Assert.Equal(Ask(world, kept[i].Npc, kept[i].At, true), kept[i].Answer);
+                changes.Add(kept[i].Answer.Next);
+            }
+        }
+        Assert.True(world.Npcs.Max(n => n.Id.Value) > 1_024, "os ids não passaram da primeira tabela de páginas");
+        Assert.True(changes.Count >= 3, "a rotina quase não mudou: o teste não mediu nada");
+    }
+
+    /// <summary>#606 com #525: o plano guardado é o da luz do dia de hoje. Nos mundos do menu a cama segue o pôr do sol, então o plano feito no dia curto não serve no dia longo (nem o contrário), quer a
+    /// pessoa seja a última que perguntou (a resposta rápida), quer esteja numa página de antes. Sem a luz na chave, a vila dormiria na hora de outra estação.</summary>
+    [Fact]
+    public void A_kept_plan_does_not_outlive_the_daylight_it_was_made_for()
+    {
+        var (world, clock) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 1);
+        var (other, _) = LivingWorld.Tests.Shared.Cities.MenuWorlds.Load("vila-pequena", 2);
+        clock.Run(world, 30);
+        Assert.NotNull(world.ActionCatalog.Rhythm!.Light);
+        var sky = world.Weather!;
+        long now = world.CurrentDate.TotalHours;
+        var people = world.Npcs.Where(n => n.IsAlive).ToList();
+        int[] days = [8 * 60, 16 * 60, 8 * 60];
+        var kept = new List<(Npc Npc, long At, int Daylight, (long, ActionType, int, long ToBed) Answer)>();
+
+        foreach (int daylight in days) // todos, e a luz muda com as páginas cheias
+        {
+            sky.DaylightMinutes = daylight;
+            foreach (var npc in people)
+                foreach (long at in new[] { now, now + 24 }) kept.Add((npc, at, daylight, Ask(world, npc, at, false)));
+        }
+        foreach (var npc in people) // a mesma pessoa, seguida, com a luz mudando entre uma pergunta e outra
+            foreach (int daylight in days)
+            {
+                sky.DaylightMinutes = daylight;
+                kept.Add((npc, now, daylight, Ask(world, npc, now, false)));
+            }
+
+        foreach (var (npc, at, daylight, answer) in kept)
+        {
+            sky.DaylightMinutes = daylight;
+            Ask(other, other.Npcs[0], other.CurrentDate.TotalHours, false); // o outro mundo esvazia: a resposta seguinte não vem de plano nenhum
+            Assert.Equal(Ask(world, npc, at, true), answer);
+        }
+        int moved = kept.Where(k => k.At == now).GroupBy(k => k.Npc).Count(g => g.Select(k => k.Answer).Distinct().Count() > 1);
+        Assert.True(moved > people.Count / 2, $"só {moved} de {people.Count} mudaram de hora com a luz: o teste não mediu nada");
+    }
+
+    private static (long AtMs, ActionType Next, int Until, long ToBed) Ask(WorldState w, Npc npc, long hour, bool anew)
+    {
+        var rules = w.ActionCatalog.Rhythm!;
+        var stage = w.LifeStageRules.LifeStageOf(npc.AgeYears(w.CurrentDate));
+        var job = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        long ms = hour * WorldMillis.PerHour;
+        LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = anew;
+        try
+        {
+            var (atMs, next) = LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.NextChangeMs(w, npc, rules, job, stage, ms);
+            return (atMs, next, LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursUntilChange(w, npc, rules, job, stage, hour),
+                LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.HoursToBed(w, npc, rules, stage, hour));
+        }
+        finally { LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.MemoOff = false; }
+    }
 }

@@ -19,6 +19,9 @@ public sealed class PlanetWeather
 
     public PlanetClimate Climate { get; }
 
+    /// <summary>A regra das tempestades em vigor; nulo = sem tempestades.</summary>
+    public StormRules? Storms => _rules;
+
     /// <param name="hoursPerDay">Horas do dia e dias do ano do calendário do mundo: a estação daqui é a mesma da cidade.</param>
     /// <param name="storms">Outra regra de tempestade para o mesmo clima; sem ela, a da atmosfera.</param>
     public PlanetWeather(PlanetClimate climate, ulong seed, double hoursPerDay, double daysPerYear, StormRules? storms = null)

@@ -173,7 +173,7 @@ public class FoodKinds505Tests(ITestOutputHelper output)
 
     /// <summary>O casal por <paramref name="days"/> dias comendo só o tipo <c>legumes</c> com o valor na dieta <paramref name="value"/> (também o mantimento e o básico): a saúde mínima no fim, a média do
     /// sono acordado nos últimos 7 dias, a qualidade da dieta e se os dois seguem vivos.</summary>
-    private (int Health, double Sleep, double Quality, bool Alive) Diet(double value, int days)
+    private (int Health, double Sleep, double Quality, bool Alive) Diet(double value, int days, ulong seed)
     {
         void Edit(JsonObject root) => EditKinds(root, k => { if (k["id"]!.ToString() == "legumes") k["diet"] = value; }, spoil =>
         {
@@ -181,7 +181,7 @@ public class FoodKinds505Tests(ITestOutputHelper output)
             foreach (var item in spoil["items"]!.AsArray()) if (item!["diet"] is not null) item["diet"] = value;
         });
 
-        var run = Couple(body: false, 7, 275, Edit);
+        var run = Couple(body: false, 7, seed, Edit);
         var world = run.World;
         double sleep = 0;
         long count = 0, lastHour = -1;
@@ -201,18 +201,25 @@ public class FoodKinds505Tests(ITestOutputHelper output)
     }
 
     /// <summary>Aceite (1), a saúde muda pela dieta: quatro semanas de dieta pobre (o valor 0,05 em tudo o que se come) baixam a qualidade abaixo da linha, a saúde desce devagar (sem desabar) e o
-    /// sono acordado fica mais baixo (menos energia) que na dieta boa (1), com a mesma fome (o mesmo tipo, a mesma saciedade).</summary>
+    /// sono acordado fica mais baixo (menos energia) que na dieta boa (1), com a mesma fome (o mesmo tipo, a mesma saciedade). A diferença do sono é a média de seis sementes: numa só, a agenda do casal pesa tanto quanto
+    /// a dieta (de -0,4 a 3,3 em doze sementes; em média 1,95 com a benzedeira do bairro, #208, e 1,85 sem ela).</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void A_poor_diet_for_weeks_slowly_lowers_health_and_energy_and_a_good_one_does_not()
     {
-        var poor = Diet(0.05, 28);
-        var good = Diet(1.0, 28);
-        output.WriteLine($"pobre: {poor}; boa: {good}");
-        Assert.True(poor.Quality < 0.35 && good.Quality > 0.85, $"dieta pobre {poor.Quality:F2}, boa {good.Quality:F2}");
-        Assert.True(poor.Health <= good.Health - 3, $"saúde {poor.Health} com a dieta pobre, {good.Health} com a boa");
-        Assert.True(poor.Health >= 80 && poor.Alive, $"a dieta pobre não derruba ninguém em quatro semanas: saúde {poor.Health}");
-        Assert.True(poor.Sleep < good.Sleep - 1, $"sono acordado {poor.Sleep:F1} com a dieta pobre, {good.Sleep:F1} com a boa");
+        ulong[] seeds = [275, 1, 2, 3, 4, 5];
+        var gap = new double[seeds.Length];
+        for (int i = 0; i < seeds.Length; i++)
+        {
+            var (poor, good) = (Diet(0.05, 28, seeds[i]), Diet(1.0, 28, seeds[i]));
+            gap[i] = good.Sleep - poor.Sleep;
+            output.WriteLine($"{seeds[i]}: pobre {poor}; boa {good}");
+            Assert.True(poor.Quality < 0.35 && good.Quality > 0.85, $"dieta pobre {poor.Quality:F2}, boa {good.Quality:F2}");
+            Assert.True(poor.Health <= good.Health - 3, $"saúde {poor.Health} com a dieta pobre, {good.Health} com a boa");
+            Assert.True(poor.Health >= 80 && poor.Alive, $"a dieta pobre não derruba ninguém em quatro semanas: saúde {poor.Health}");
+        }
+
+        Assert.True(gap.Average() > 1, $"o sono acordado cai {gap.Average():F1} com a dieta pobre: {string.Join(" ", gap.Select(g => g.ToString("F1")))}");
     }
 
     /// <summary>Aceite (3): o gosto é da pessoa (a semente do mundo: o mesmo a cada leitura, outro para outra pessoa); a cesta da casa segue o gosto e, com o dinheiro apertado, o preço (mais verdura e

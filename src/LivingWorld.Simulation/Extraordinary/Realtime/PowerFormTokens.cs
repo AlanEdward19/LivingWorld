@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -107,6 +108,16 @@ public static partial class PowerFormTokens
         }
         return Result<PowerReaction>.Fail($"token '{token}' inválido (use fear|awe|hostility:<1-100>)");
     }
+
+    /// <summary>#1158: <c>wound:&lt;1-100&gt;</c>, <c>health|sight|hearing:&lt;1-100&gt;</c> ou <c>age:&lt;1-100 anos&gt;</c>.</summary>
+    public static Result<(string Kind, int Amount)> Harm(string token) => Read(HarmRead, token, static t =>
+        t.Split(':') is [Wound or Age or BodyHarm.Health or BodyHarm.Sight or BodyHarm.Hearing, var level] && Level(level, out int amount)
+            ? Result<(string, int)>.Ok((t[..t.IndexOf(':')], amount))
+            : Result<(string, int)>.Fail($"token '{t}' inválido (use wound|health|sight|hearing|age:<1-100>)"));
+
+    public const string Wound = "wound", Age = "age";
+
+    private static readonly ConcurrentDictionary<string, Result<(string, int)>> HarmRead = new(StringComparer.Ordinal);
 
     private static bool Level(string text, out int level) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out level) && level is >= 1 and <= 100;

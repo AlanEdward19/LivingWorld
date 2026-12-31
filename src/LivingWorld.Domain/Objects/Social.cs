@@ -142,7 +142,9 @@ public sealed record SocialJoint(string Use, string PartnerUse,
 /// move (<c>Need</c>, nível abaixo do qual vale; vazio = a de <see cref="SocialRules.InitiateNeed"/>). Sem o bloco, só o jogador começa a interação.
 /// <c>Bedtime</c> (#369): a proposta na hora de deitar (<see cref="SocialBedtime"/>).</summary>
 public sealed record SocialInitiative(double Weight, bool ToPlayer = true, string? Need = null, double? Below = null, double AffectionMin = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialBedtime? Bedtime = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialBedtime? Bedtime = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double FaithMin = 0, // #305: só começa quem tem ao menos esta fé
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OncePerDay = false); // #305: chama uma vez por dia, seja qual for a resposta (a hora de rezar não se repete a cada conversa)
 
 /// <summary>#369: na hora de deitar, em casa, quem vai para a cama propõe a interação a quem dorme com ele, uma vez por noite, com a vontade (0–100) de <c>Will</c> (base e termos com os
 /// mesmos <c>of</c> da aceitação, do ponto de vista de quem propõe: humor, afeto, a briga recente); com o outro ocupado em casa espera de pé até <c>WaitMin</c> minutos. Só quem deita
@@ -164,4 +166,9 @@ public sealed record SocialInteractionDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialInitiative? Initiative = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedText = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RefusedText = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CompatibleWithUse = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CompatibleWithUse = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SocialGift? Gift = null) // #305
+{
+    /// <summary>#305: a chave de "já chamou hoje" no livro de hábitos (<see cref="SocialInitiative.OncePerDay"/>), feita uma vez: a iniciativa a consulta a cada pessoa ao alcance.</summary>
+    [JsonIgnore] public string InvitedKey { get; } = "invited:" + Id;
+}

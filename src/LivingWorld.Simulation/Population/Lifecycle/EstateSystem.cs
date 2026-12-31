@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Lifecycle;
@@ -24,14 +25,18 @@ public static class EstateSystem
     {
         LivingWorld.Simulation.Population.Family.UnionSystem.OnDeath(world, dead); // luto de filho afasta o casal (AD-136)
         LivingWorld.Simulation.Economy.Credit.CreditEstate.PayDebts(world, ctx, dead); // AD-155: credores antes dos herdeiros
+        if (world.TenureOn) LivingWorld.Simulation.Economy.Tenure.TitleEstate.Settle(world, ctx, dead, dead.Id.Value); // #171: casa, terra e cota
         long wallet = dead.Wallet.Amount;
         var owned = OwnedWorkplaces(world, dead);
         var household = dead.Household is { } householdId ? world.FindHousehold(householdId) : null;
-        bool lastInHousehold = household is { } h && h.Members.Count == 1 && h.Members[0] == dead.Id;
+        // #192: quem serve não é da família: a despensa de quem morava só com criados também passa aos herdeiros
+        bool lastInHousehold = household is { } h && h.Members.Contains(dead.Id) && !ServiceSystem.HasFamily(world, h, dead.Id);
         long stockUnits = lastInHousehold ? household!.Stock.Values.Sum() : 0;
         if (wallet <= 0 && stockUnits <= 0 && owned.Count == 0) return;
 
         var norm = world.CrimeOn ? world.CrimeRules!.Inheritance : null;
+        if (norm is not null && world.CultureModel is not null) // #115: a parte da viúva é a que a cidade acha justa
+            norm = norm with { SpouseShare = Math.Clamp(norm.SpouseShare * LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.SpouseShare, dead), 0, 1) };
         var heirs = norm is null ? HeirsOf(world, dead) : NormHeirs(world, dead);
         long toCity = 0;
         long[] shares = [];
@@ -44,8 +49,10 @@ public static class EstateSystem
         }
 
         long movedStock = stockUnits > 0 && heirs.Count > 0 ? MoveStock(world, household!, heirs) : 0;
-        var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(dead, heirs) : null;
+        if (stockUnits > movedStock && (heirs.Count > 0 || household!.Members.Count > 1)) ForfeitPantry(world, household!, null, dead.City); // sem casa de herdeiro, fica com a cidade e não com o criado
+        var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(world, dead, heirs) : null;
         int transferred = TransferWorkplaces(world, owned, son is null ? heirs : [son]);
+        LivingWorld.Simulation.Extraordinary.Afterlife.Resurrection.NoteEstate(world, dead, heirs, shares, owned, namesakeId, legacy);
         foreach (var heir in heirs)
         {
             var relationship = world.GetOrCreateRelationship(new RelationshipKey(dead.Id, heir.Id), world.CurrentDate.TotalHours);
@@ -74,7 +81,7 @@ public static class EstateSystem
             var norm = world.CrimeRules?.Inheritance;
             var heirs = norm is null ? HeirsOf(world, gone) : NormHeirs(world, gone);
             if (heirs.Count == 0 && keeper is not null) heirs = [keeper];
-            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(gone, heirs) : null;
+            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(world, gone, heirs) : null;
             TransferWorkplaces(world, owned, son is null ? heirs : [son]);
         }
 
@@ -89,6 +96,41 @@ public static class EstateSystem
         return seized > 0 ? PayCity(world, gone, seized) : 0;
     }
 
+    /// <summary>#148: o dono que se muda para outra cidade não toca a oficina de longe: ela passa a quem herdaria e vive onde ela está, senão ao oficial que trabalha nela, senão
+    /// fica da cidade. O caixa e o estoque seguem na oficina.</summary>
+    internal static void HandOverShops(WorldState world, Npc leaving, CityId destination)
+    {
+        var owned = OwnedWorkplaces(world, leaving).FindAll(w => w.City != destination);
+        if (owned.Count == 0) return;
+        var norm = world.CrimeRules?.Inheritance;
+        var heirs = norm is null ? HeirsOf(world, leaving) : NormHeirs(world, leaving);
+        foreach (var shop in owned)
+        {
+            var here = heirs.Where(h => h.City == shop.City).ToList();
+            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(world, leaving, here) : null;
+            TransferWorkplaces(world, [shop], son is null ? here : [son]);
+            if (!world.CreditOn || world.Credit is not { } book) continue;
+            foreach (var loan in book.Loans)
+                if (loan.Workplace == shop.Id.Value && loan.Borrower == leaving.Id.Value) // a dívida segue a oficina; sem dono novo, é só dele
+                    if (shop.Owner is { } owner) loan.Borrower = owner.Value; else loan.Workplace = 0;
+        }
+    }
+
+    /// <summary>A despensa de quem morava só e foi tirado do mundo: vai para a casa de <paramref name="keeper"/> (o herdeiro); sem ninguém, para o
+    /// estoque da cidade, de onde sai o socorro da corte. Sem cidade, fica na casa (a dissolução a registra como perda).</summary>
+    internal static void ForfeitPantry(WorldState world, Household home, Npc? keeper, CityId from)
+    {
+        var heir = keeper is not null && ServiceSystem.OwnHome(world, keeper) is { } own && own.Id != home.Id ? own : null;
+        var city = heir is null ? world.FindCity(from) : null;
+        if (heir is null && city is null) return;
+        foreach (var (resource, units) in home.Stock.OrderBy(kv => kv.Key.Id).ToList())
+        {
+            if (units <= 0 || !home.Withdraw(resource, units).IsSuccess) continue;
+            if (heir is not null) heir.Deposit(resource, units);
+            else city!.DepositStock(resource, units);
+        }
+    }
+
     /// <summary>Herdeiros pela norma (AD-150): cônjuge vivo e filhos vivos juntos (cônjuge primeiro, filhos por id); sem
     /// nenhum dos dois, pais e depois irmãos, como antes.</summary>
     internal static List<Npc> NormHeirs(WorldState world, Npc dead)
@@ -96,15 +138,15 @@ public static class EstateSystem
         var heirs = new List<Npc>();
         if (dead.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } spouse) heirs.Add(spouse);
         foreach (var child in world.AliveNpcIndex.Alive)
-            if (child.MotherId == dead.Id || child.FatherId == dead.Id) heirs.Add(child);
+            if (Family.Fatherhood.Inherits(world, child, dead.Id)) heirs.Add(child);
         return heirs.Count > 0 ? heirs : HeirsOf(world, dead);
     }
 
-    private static Npc? EldestSon(Npc dead, List<Npc> heirs)
+    private static Npc? EldestSon(WorldState world, Npc dead, List<Npc> heirs)
     {
         Npc? eldest = null;
         foreach (var heir in heirs)
-            if ((heir.MotherId == dead.Id || heir.FatherId == dead.Id) && heir.Sex == Sex.Male
+            if (Family.Fatherhood.Inherits(world, heir, dead.Id) && heir.Sex == Sex.Male
                 && (eldest is null || heir.BirthDate.TotalHours < eldest.BirthDate.TotalHours))
                 eldest = heir;
         return eldest;
@@ -145,11 +187,11 @@ public static class EstateSystem
         if (dead.Spouse is { } spouseId && world.FindNpc(spouseId) is { IsAlive: true } spouse)
             return [spouse];
 
-        var children = world.Npcs.Where(n => n.IsAlive && (n.MotherId == dead.Id || n.FatherId == dead.Id)).OrderBy(n => n.Id.Value).ToList();
+        var children = world.Npcs.Where(n => n.IsAlive && Family.Fatherhood.Inherits(world, n, dead.Id)).OrderBy(n => n.Id.Value).ToList();
         if (children.Count > 0) return children;
 
         var parents = new List<Npc>();
-        foreach (var parentId in new[] { dead.MotherId, dead.FatherId })
+        foreach (var parentId in new[] { dead.MotherId, Family.Fatherhood.Lawful(world, dead) })
             if (parentId is { } id && world.FindNpc(id) is { IsAlive: true } parent) parents.Add(parent);
         if (parents.Count > 0) return parents.OrderBy(n => n.Id.Value).ToList();
 
@@ -215,7 +257,7 @@ public static class EstateSystem
 
     private static long MoveStock(WorldState world, Household from, List<Npc> heirs)
     {
-        var target = heirs.Select(h => h.Household is { } id ? world.FindHousehold(id) : null).FirstOrDefault(x => x is not null && x.Id != from.Id);
+        var target = heirs.Select(h => ServiceSystem.OwnHome(world, h)).FirstOrDefault(x => x is not null && x.Id != from.Id);
         if (target is null) return 0;
 
         long moved = 0;
@@ -248,7 +290,7 @@ public static class EstateSystem
     /// oficina ao melhor aprendiz; ninguém lá, fica sem dono (da cidade). Empate: o mais velho, depois o menor id.</summary>
     internal static Npc? Journeyman(WorldState world, Workplace workplace)
     {
-        var skills = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules;
+        var skills = world.SkillsFor(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules);
         Npc? best = null;
         double bestSkill = -1;
         foreach (var id in workplace.Employees.OrderBy(e => e.Value))

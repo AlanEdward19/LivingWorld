@@ -22,6 +22,7 @@ public static class IncrementalHasher
         nameof(WorldState.MoneyMinted),
         nameof(WorldState.MoneyDestroyed),
         nameof(WorldState.Relationships),
+        nameof(WorldState.Dearth),
         nameof(WorldState.Households),
         nameof(WorldState.Workplaces),
         nameof(WorldState.Buildings),
@@ -37,6 +38,7 @@ public static class IncrementalHasher
         nameof(WorldState.TreasuryLedger),
         nameof(WorldState.Infections),
         nameof(WorldState.Immunities),
+        nameof(WorldState.Diseases),
         nameof(WorldState.ClimateYears),
         nameof(WorldState.EnvironmentTemperatureAdjustments),
         nameof(WorldState.Technologies),
@@ -44,13 +46,21 @@ public static class IncrementalHasher
         nameof(WorldState.Crime),
         nameof(WorldState.Ground),
         nameof(WorldState.Weather),
+        nameof(WorldState.Wildlife),
+        nameof(WorldState.Hearth),
         nameof(WorldState.Credit),
+        nameof(WorldState.Titles),
+        nameof(WorldState.Encounters),
         nameof(WorldState.Honor),
+        nameof(WorldState.Cultures),
+        nameof(WorldState.Organizations),
+        nameof(WorldState.HouseholdCare),
         nameof(WorldState.Facts),
         nameof(WorldState.Reports),
         nameof(WorldState.Books),
         nameof(WorldState.CanonicalMemories),
         nameof(WorldState.RestPlaces),
+        nameof(WorldState.Multiverse),
     };
 
     private static bool IsHotProperty(string propertyName) =>
@@ -110,6 +120,25 @@ public static class IncrementalHasher
 
         sha.AppendData("}"u8);
         return Convert.ToHexStringLower(sha.GetHashAndReset());
+    }
+
+    /// <summary>#175: o hash canônico de um mundo como foi gravado, direto da árvore lida: as propriedades canônicas de hoje que ela tem e as
+    /// que já saíram do mundo (<paramref name="retired"/>), em ordem de nome. É o que confere a gravação antiga antes de a converter.</summary>
+    internal static string ComputeSaved(System.Text.Json.Nodes.JsonObject tree, IReadOnlyList<string> retired)
+    {
+        using var scratch = new PooledBufferWriter();
+        using var writer = new Utf8JsonWriter(scratch, WorldJsonCapture.WriterOptions);
+        writer.WriteStartObject();
+        foreach (string name in CanonicalProperties.Select(p => p.Property.Name).Concat(retired).Order(StringComparer.Ordinal))
+        {
+            if (!tree.TryGetPropertyValue(name, out var value)) continue;
+            writer.WritePropertyName(name);
+            if (value is null) writer.WriteNullValue(); else value.WriteTo(writer, WorldSnapshot.SnapshotJsonOptions);
+        }
+
+        writer.WriteEndObject();
+        writer.Flush();
+        return Convert.ToHexStringLower(SHA256.HashData(scratch.WrittenSpan));
     }
 
     /// <summary>Verifica equivalência incremental vs hash recomputado do zero.</summary>

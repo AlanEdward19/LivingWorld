@@ -51,7 +51,9 @@ public static class Shortfall
     {
         if (RulesOf(world) is not { } sf || want <= 0) return null;
         long bp = BasicPrice(sf, store);
-        if (bp <= 0 || bp >= price) return null;
+        bool noBasic = bp <= 0 || bp >= price; // #349: a loja só com o fresco (o supermercado, a feira): a mesma conta, sem ter para onde descer
+        if (noBasic && (sf.UntilIncome is null || !listed)) return null; // a quantidade que o jogador pediu, onde só há o fresco: leva o que a carteira paga
+        if (noBasic) bp = price;
         money = Math.Max(0, money);
         long stock = store.Stock.GetValueOrDefault(new ResourceType(sf.Basic));
         bool short_ = Groceries.DaysOf(world, g, household, nowMs) < g.Big.BelowDays;
@@ -71,6 +73,7 @@ public static class Shortfall
             if (budget >= need * price) fresh = need;
             else if (plan.Lean && listed && days is { } until2 && Lean(world, g, household, until2, plan.ExtraDays, want, price, money, bills, nowMs) is { } lean)
                 return new CounterBuy(Math.Min(lean, freshStock), 0, 0, Math.Min(lean, freshStock) * price); // #297 (AD-327): a comida até a renda sem a linha, em fresco; o resto espera
+            else if (noBasic) return Bare(Math.Min(want, (long)Math.Ceiling(IncomeBudget.FoodUntil(world, g, household, days ?? 1, plan.ExtraDays, nowMs, line: false) - 1e-9)), freshStock, price, money);
             else if (budget >= need * bp) fresh = (budget - need * bp) / (price - bp);
             else budget = money; // nem o básico até a renda: o dinheiro todo vai na comida
             fresh = Math.Min(fresh, freshStock);
@@ -84,6 +87,13 @@ public static class Shortfall
             onTab = Math.Min(rest - paid, Math.Min(stock - paid, TabRoom(world, sf, npc, store, nowMs) / bp));
         if (fresh + paid + onTab <= 0) return sf.UntilIncome is null ? null : new CounterBuy(0, 0, 0, 0);
         return new CounterBuy(fresh, paid, onTab, fresh * price + paid * bp);
+    }
+
+    /// <summary>#349: sem o básico na loja e sem dinheiro para a comida até a renda e as contas, a comida que se come até lá vem antes das contas; o resto da lista espera.</summary>
+    private static CounterBuy Bare(long bare, long stock, long price, long money)
+    {
+        long fresh = Math.Max(0, Math.Min(bare, Math.Min(stock, money / price)));
+        return new CounterBuy(fresh, 0, 0, fresh * price);
     }
 
     /// <summary>#297 (AD-327, <c>untilIncome.lean</c>): as unidades da comida até a renda e da ida depois dela, sem a linha da compra grande, se o dinheiro (menos o que ainda compra antes da renda além

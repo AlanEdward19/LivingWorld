@@ -1,4 +1,4 @@
-using LivingWorld.Domain.Llm;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
@@ -39,8 +39,8 @@ public sealed class ForesightHotPathAllocTests
             new NeedsSnapshot(40, 100, 100, 100),
             new BodySnapshot(1.7, 68, 28, 1, 1),
             null,
-            Array.Empty<NpcMemory>(),
-            Array.Empty<string>(),
+            Array.Empty<Knowledge>(),
+            Array.Empty<Knowledge>(),
             Array.Empty<RelationshipFact>(),
             Array.Empty<PowerOpportunity>(),
             personality,

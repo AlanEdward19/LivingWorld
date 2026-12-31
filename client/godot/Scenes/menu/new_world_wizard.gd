@@ -10,6 +10,8 @@ signal created(touchup: bool) ## o servidor criou o mundo
 signal create_failed()
 signal map_previewed(body: Dictionary) ## mapa real para o fundo 3D do menu
 signal family_requested()
+signal plan_requested(workplace: int) ## #46: desenhar a planta do local de trabalho dado
+signal powers_requested()
 signal creation_progress(index: int, count: int, text: String) ## etapa real da criação, dita pelo servidor
 
 const JsonRaw := preload("res://Contract/json_raw.gd")
@@ -39,7 +41,10 @@ var professions: Dictionary = {}
 var skills: Dictionary = {}
 var location_names: Dictionary = {} ## #225: id do tipo de local -> nome que o período dá (`descriptors.locationType` do catálogo)
 var touchup_after := false
+var timelines := false ## #695: o mundo nasce com o bloco Multiverse (voltar no tempo)
+var timelines_check: CheckButton
 var preview_body: Dictionary = {}
+var wardrobe := "" ## #575: a época do lugar escolhido (`Presentation.Wardrobe`), para o fundo 3D da planta
 var busy := false
 var start_running := false ## pedir o mundo já rodando (só com o token de admin da sessão; o menu decide)
 var poll_seconds := 0.25 ## intervalo entre as consultas do andamento (os testes usam 0)
@@ -54,6 +59,7 @@ var next_button: Button
 var period_cards: HBoxContainer
 var period_info: Label
 var period_hint: Label
+var _names_asked := 0 ## #732: só a última resposta de nomes vale
 var pack_picker: VBoxContainer ## #106: os pacotes de dado escolhidos para este mundo
 var name_edit: LineEdit
 var name_error: Label
@@ -111,6 +117,8 @@ func _ready() -> void:
 	custom.wizard = self
 	custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	custom.family_requested.connect(func(): family_requested.emit())
+	custom.plan_requested.connect(func(workplace: int): plan_requested.emit(workplace))
+	custom.powers_requested.connect(func(): powers_requested.emit())
 	custom.minimum_size_changed.connect(fit_custom)
 	custom_scroll.add_child(custom)
 	pages_box.add_child(custom_page)
@@ -261,6 +269,12 @@ func show_error(text: String) -> void:
 	message_label.text = text
 
 
+## #46: o que os editores do criador têm a dizer (modelo guardado, recusa do servidor).
+func say(text: String, good: bool) -> void:
+	message_label.text = text
+	message_label.add_theme_color_override("font_color", Kit.OK if good else Kit.ERROR)
+
+
 func roll_name() -> void:
 	world_name = PeriodArt.random_name(_rng)
 	if name_edit != null:
@@ -323,9 +337,29 @@ func select_period(id: String) -> void:
 		return
 	draft = scenario
 	pack_picker.open_with(_packs_of(draft))
-	var catalog: Dictionary = await api.period_catalog(id)
+	var picked: Array[String] = pack_picker.ids()
+	# #732: o pacote marcado à mão fica ao trocar de lugar
+	await _load_names(id, picked if picked != pack_picker.asked else null)
 	if selected_period != id:
 		return # escolheu outro período enquanto este carregava
+	if draft != "":
+		_sync_size()
+		custom.sync()
+
+
+## Os nomes de ofício, habilidade e tipo de local do lugar escolhido. #732: com `pack_ids`, os do lugar com estes pacotes. Pacote recusado: valem
+## os nomes do lugar sem ele, e a prévia diz a recusa.
+func _load_names(id: String, pack_ids: Variant) -> void:
+	_names_asked += 1
+	var mine := _names_asked
+	var catalog: Dictionary = await api.period_catalog(id, pack_ids)
+	if selected_period != id or mine != _names_asked:
+		return # a escolha mudou enquanto a resposta vinha
+	if not catalog.ok and pack_ids != null:
+		await _load_names(id, null)
+		return
+	wardrobe = String(catalog.body.get("wardrobe", "")) if catalog.ok and catalog.body is Dictionary else ""
+	period_info.text = ""
 	if catalog.ok:
 		professions.clear()
 		for profession_id in catalog.body.professionIds:
@@ -338,14 +372,15 @@ func select_period(id: String) -> void:
 		for item in descriptors.get("locationType", []) if descriptors is Dictionary else []:
 			location_names[int(item.get("id", 0))] = String(item.get("name", ""))
 		period_info.text = "Ofícios deste lugar: %s" % ", ".join(professions.values())
-	else:
-		period_info.text = ""
 	var card: Dictionary = _card(id)
 	if String(card.get("startingTechnology", "")) != "":
 		period_info.text += ("\n" if period_info.text != "" else "") + "Começa com: " + String(card.startingTechnology)
-	if draft != "":
-		_sync_size()
-		custom.sync()
+
+
+## #732: marcou ou soltou um pacote: os nomes que ele soma entram (ou saem) das telas do assistente.
+func _on_packs_changed() -> void:
+	if selected_period != "":
+		await _load_names(selected_period, pack_picker.ids())
 
 
 ## #225: o nome de um tipo de local de trabalho para o jogador: o que o período declara; sem isso, o ofício que trabalha lá
@@ -388,6 +423,7 @@ func quick_create(id: String, display_name: String) -> bool:
 	world_name = display_name
 	selected_period = id
 	touchup_after = false
+	timelines = false
 	var scenario: String = await api.period_scenario(id, seed_value)
 	busy = false
 	if scenario == "":
@@ -578,9 +614,10 @@ func create() -> void:
 ## de uma vez. Servidor sem a rota assíncrona (404/405) cai em `/worlds/create`.
 func _create_on_server() -> Dictionary:
 	var chosen := world_name.strip_edges()
-	var started: Dictionary = await api.world_create_async(draft, chosen, selected_period, start_running, pack_picker.ids())
+	var scenario := WorldEditor.with_timelines(draft) if timelines else draft
+	var started: Dictionary = await api.world_create_async(scenario, chosen, selected_period, start_running, pack_picker.ids())
 	if int(started.status) == 404 or int(started.status) == 405:
-		return await api.world_create(draft, chosen, selected_period, start_running, pack_picker.ids())
+		return await api.world_create(scenario, chosen, selected_period, start_running, pack_picker.ids())
 	if not started.ok:
 		return started
 	var url := String(started.body.get("statusUrl", "")) if started.body is Dictionary else ""

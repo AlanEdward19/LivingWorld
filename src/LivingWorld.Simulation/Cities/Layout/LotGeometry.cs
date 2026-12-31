@@ -14,7 +14,10 @@ internal sealed class LotShape
     public CellCoord[] Croft { get; }
     public int Setback { get; }
 
-    private LotShape(CellCoord[] cells, CellCoord door, CellCoord facing, CellCoord[] halo, CellCoord[] croft, int setback)
+    /// <summary>#659 (AD-421): a faixa da frente e do fundo (<see cref="LotGeometry.RowStrips"/>) que nenhum outro prédio pode ocupar.</summary>
+    public CellCoord[] Rows { get; }
+
+    private LotShape(CellCoord[] cells, CellCoord door, CellCoord facing, CellCoord[] halo, CellCoord[] croft, int setback, CellCoord[] rows)
     {
         Cells = cells;
         Door = door;
@@ -22,9 +25,10 @@ internal sealed class LotShape
         Halo = halo;
         Croft = croft;
         Setback = setback;
+        Rows = rows;
     }
 
-    public static LotShape Of(IReadOnlyList<FootprintCell> footprint, int setback, int croftDepth)
+    public static LotShape Of(IReadOnlyList<FootprintCell> footprint, int setback, int croftDepth, int rowGap = 0)
     {
         var cells = footprint.Select(c => c.Cell).ToArray();
         var set = cells.ToHashSet();
@@ -41,7 +45,53 @@ internal sealed class LotShape
                         if (!set.Contains(n) && seen.Add(n)) halo.Add(n);
                     }
 
-        return new LotShape(cells, door, facing, [.. halo], LotGeometry.CroftOf(cells, set, facing, croftDepth), setback);
+        return new LotShape(cells, door, facing, [.. halo], LotGeometry.CroftOf(cells, set, facing, croftDepth), setback,
+            LotGeometry.RowStrips(cells, set, facing, rowGap));
+    }
+}
+
+/// <summary>Os recortes de uma planta (porta, quintal, faixas entre fileiras), em células locais, guardados com ela. A planta é uma só por prédio e não muda
+/// (<see cref="BuildingFootprintGenerator.Generate(Building)"/>), e o chão da cidade se refaz a cada obra: refazer os recortes de todos os prédios custava
+/// megabytes por casa que muda. Função pura da planta: publicado inteiro, nunca muda depois.</summary>
+internal sealed class LotCut
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<FootprintCell>, LotCut> Known = new();
+
+    private volatile Strip? _croft, _rows;
+
+    private sealed record Strip(int Depth, CellCoord[] Cells);
+
+    public CellCoord[] Cells { get; }
+    public CellCoord Door { get; }
+    public CellCoord Facing { get; }
+
+    private LotCut(IReadOnlyList<FootprintCell> footprint)
+    {
+        Cells = new CellCoord[footprint.Count];
+        for (int i = 0; i < Cells.Length; i++) Cells[i] = footprint[i].Cell;
+        (Door, Facing) = LotGeometry.DoorOf(footprint, [.. Cells]);
+    }
+
+    public static LotCut Of(IReadOnlyList<FootprintCell> footprint) => Known.TryGetValue(footprint, out var known) ? known : Known.GetValue(footprint, static f => new LotCut(f));
+
+    /// <summary>O quintal de trás com <paramref name="depth"/> células de fundo (<see cref="LotGeometry.CroftOf"/>). Guarda o último fundo pedido: o prédio tem um só.</summary>
+    public CellCoord[] Croft(int depth)
+    {
+        if (depth <= 0) return [];
+        if (_croft is { } known && known.Depth == depth) return known.Cells;
+        var fresh = new Strip(depth, LotGeometry.CroftOf(Cells, [.. Cells], Facing, depth));
+        _croft = fresh;
+        return fresh.Cells;
+    }
+
+    /// <summary>As faixas da frente e do fundo (<see cref="LotGeometry.RowStrips"/>).</summary>
+    public CellCoord[] Rows(int depth)
+    {
+        if (depth <= 0) return [];
+        if (_rows is { } known && known.Depth == depth) return known.Cells;
+        var fresh = new Strip(depth, LotGeometry.RowStrips(Cells, [.. Cells], Facing, depth));
+        _rows = fresh;
+        return fresh.Cells;
     }
 }
 
@@ -72,6 +122,23 @@ internal static class LotGeometry
                 if (!set.Contains(back) && seen.Add(back)) croft.Add(back);
             }
         return [.. croft];
+    }
+
+    /// <summary>#659 (AD-421): as células a até <paramref name="depth"/> passos na frente e no fundo da planta (na direção da porta e na
+    /// oposta), sem repetição: o vão entre fileiras que nenhum outro prédio ocupa (a calçada e a rua na frente, o quintal no fundo).</summary>
+    public static CellCoord[] RowStrips(CellCoord[] cells, HashSet<CellCoord> set, CellCoord facing, int depth)
+    {
+        if (depth <= 0) return [];
+        var strips = new List<CellCoord>();
+        var seen = new HashSet<CellCoord>();
+        foreach (var cell in cells)
+            for (int j = 1; j <= depth; j++)
+                foreach (int sign in (ReadOnlySpan<int>)[1, -1])
+                {
+                    var at = new CellCoord(cell.X + facing.X * j * sign, cell.Y + facing.Y * j * sign);
+                    if (!set.Contains(at) && seen.Add(at)) strips.Add(at);
+                }
+        return [.. strips];
     }
 
     /// <summary>A célula de rua para onde a porta dá, andando reto para fora até <paramref name="reach"/> passos; nulo se não há.</summary>

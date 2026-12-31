@@ -3,6 +3,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
@@ -46,12 +47,17 @@ public class IncomeBudget350Tests
         long min = long.MaxValue, at14 = -1, lastHour = -1;
         int late = 0, samples = 0, over = 0, held = 0;
         double minHunger = 100;
+        bool queasy = false;
         var otherShort = new HashSet<(long House, long At)>();
         Live(run, 30, w =>
         {
             long now = w.CurrentDate.TotalMilliseconds;
             min = Math.Min(min, lucia.Wallet.Amount);
-            minHunger = Math.Min(minHunger, HomeLife.Value(w, lucia, "hunger", now) ?? 100);
+            // #349: a fome de quem não tem o que comer ou com que pagar. Quem comeu algo estragado recusa a comida enquanto dura o enjoo (semente 11, dia 14: das 16h às 6h25, com 3,7 dias de comida em casa e 116 na
+            // carteira): a doença é medida em FoodSickness322Tests; aqui a conta volta com a primeira refeição depois dela
+            double level = HomeLife.Value(w, lucia, "hunger", now) ?? 100;
+            queasy = BodySymptoms.Refusing(w, lucia, "hunger", now) is not null || queasy && level < 60 && Groceries.DaysOf(w, Groceries.RulesOf(w)!.Groceries!, w.FindHousehold(lucia.Household!.Value)!, now) >= 1;
+            if (!queasy) minHunger = Math.Min(minHunger, level);
             if (budget && now / WorldMillis.PerHour != lastHour)
             {
                 lastHour = now / WorldMillis.PerHour;
@@ -89,7 +95,7 @@ public class IncomeBudget350Tests
     public void In_fourteen_and_thirty_days_the_pensioner_always_has_money_for_the_market_and_the_light_and_the_other_houses_keep_their_goals()
     {
         ulong[] seeds = [275, 11, 280, 5];
-        var before = seeds.Select(s => Measure(s, budget: false, emptyCity: true)).ToList();
+        var before = seeds.Select(s => Measure(s, budget: false, emptyCity: true, edit: root => SandboxFixtures.WithoutMealsOut349(root))).ToList(); // #349: o controle é o mundo de um mercado só (com o supermercado o dinheiro rende e a ida no aperto quase some: 1 em 4 sementes)
         var after = seeds.Select(s => Measure(s, budget: true, emptyCity: true)).ToList();
 
         Assert.True(before.Sum(m => m.Short30) >= 3, $"o controle quase não foi ao mercado sem dinheiro para o fresco ({string.Join(",", before.Select(m => m.Short30))})");
@@ -217,11 +223,51 @@ public class IncomeBudget350Tests
         var house = c.World.Food!.Of(c.Home.Id.Value)!;
         var trip = house.Trip!;
         Assert.Equal(c.Lucia.Id.Value, trip.Npc);
+        // #349: com o mesmo dinheiro ela escolhe o supermercado, onde o fresco custa o que o básico custa no bairro: a comida até a aposentadoria vai toda em fresco e o troco fica (o resto da lista espera a renda)
+        var store = c.World.FindWorkplace(new WorkplaceId(trip.Store))!;
+        long price = store.Prices[Fresh];
+        Assert.True(price < c.Price && money >= c.Need * price, $"{store.LocationType.Id} a {price}, no bairro a {c.Price}");
         Groceries.TripEvent(c.World, run, c.Lucia, trip.AtMs, "ga"); // no balcão
-        Assert.Equal(3, trip.Carried);
-        Assert.Equal(c.Need - 3, trip.Basic);
-        Assert.Equal(0, trip.OnTab);
-        Assert.Equal(0, c.Lucia.Wallet.Amount);
+        Assert.Equal((c.Need, 0L, 0L), (trip.Carried, trip.Basic, trip.OnTab));
+        Assert.Equal(money - c.Need * price, c.Lucia.Wallet.Amount);
+
+        // a ida ao mercado do bairro (a ordem de antes): o fresco e o básico que o dinheiro paga
+        var near = AtTheCounter(0, lean: false, thrift: false);
+        near.Lucia.CreditWallet(new Money(money));
+        near.Lucia.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, near.Now);
+        near.Lucia.SetBuiltinNeedAtMs("hunger", 60, near.Now);
+        var ctx = Shortfall360Tests.Ctx(near.World);
+        Assert.True(Groceries.Shop(near.World, ctx, near.Lucia, near.Now));
+        var walk = near.World.Food!.Of(near.Home.Id.Value)!.Trip!;
+        walk.Store = near.Store.Id.Value;
+        Groceries.TripEvent(near.World, ctx, near.Lucia, walk.AtMs, "ga");
+        Assert.Equal((3L, near.Need - 3, 0L), (walk.Carried, walk.Basic, walk.OnTab));
+        Assert.Equal(0, near.Lucia.Wallet.Amount);
+    }
+
+    /// <summary>#349: a conta do dinheiro vale em qualquer loja. A Dona Lúcia com 40 moedas e 20 de contas que vencem antes da aposentadoria: no supermercado (só o fresco, a 2) ela leva a comida até a renda
+    /// e guarda o das contas. Antes, sem o básico na loja, a conta não era feita e a lista da semana levava tudo. Com menos que isso, a comida até a renda vem antes das contas.</summary>
+    [Theory]
+    [InlineData(40)]
+    [InlineData(12)]
+    public void The_supermarket_without_the_basic_keeps_the_money_for_the_bills_due_before_the_pension(long money)
+    {
+        var c = AtTheCounter(money);
+        var super = c.World.Workplaces.Single(w => w.LocationType.Id == 6);
+        long price = super.Prices[Fresh];
+        Assert.True(super.Prices.GetValueOrDefault(Basic) == 0 && price > 0, "o supermercado só vende o fresco");
+        var g = Groceries.RulesOf(c.World)!.Groceries!;
+        double days = Shortfall.IncomeInDays(c.World, c.Home, c.Now)!.Value;
+        var books = c.World.CareersLedger();
+        books.Bills.RemoveAll(b => b.Household == c.Home.Id.Value);
+        books.Bills.Add(new BillState { Household = c.Home.Id.Value, Bill = "luz", Open = 20, DueMs = c.Now + 6 * (long)WorldMillis.PerHour, NextIssueDay = 1000 });
+        Assert.Equal(20, IncomeBudget.BillsBefore(c.World, c.Home, days, c.Now));
+
+        var bag = Shortfall.AtCounter(c.World, g, c.Lucia, c.Home, super, 24, price, money, delivery: false, listed: true, c.Now)!.Value;
+        long bare = (long)Math.Ceiling(IncomeBudget.FoodUntil(c.World, g, c.Home, days, 0.5, c.Now, line: false) - 1e-9);
+        Assert.True(bag.Fresh > 0 && bag.Paid == 0 && bag.OnTab == 0 && bag.Coins == bag.Fresh * price, $"{bag}");
+        if (money == 40) Assert.True(money - bag.Coins >= 20 && bag.Fresh >= bare, $"{bag}, até a renda {bare}"); // a conta fica paga
+        else Assert.Equal(Math.Min(bare, money / price), bag.Fresh); // comer até a renda vem antes das contas; nada além disso
     }
 
     // ---------------- a reserva ----------------

@@ -48,6 +48,14 @@ public class EnterHouse630Tests : IClassFixture<LivingWorldApiFactory>
         var asked = JsonNode.Parse(await (await client.PostAsJsonAsync("/players/entra630/walk", new { dx = 0, dy = 0 })).Content.ReadAsStringAsync())!;
         Assert.Equal((pose["fx"]!.GetValue<double>(), pose["fy"]!.GetValue<double>()), (asked["fx"]!.GetValue<double>(), asked["fy"]!.GetValue<double>()));
 
+        // #956: e a pose lida sem comando também é a mesma, sem gravar nada
+        var log = _factory.Services.GetRequiredService<PlayerService>().Log;
+        int recorded = log.Count;
+        var read = JsonNode.Parse(await (await client.GetAsync("/players/entra630/pose")).Content.ReadAsStringAsync())!;
+        Assert.Equal((asked["fx"]!.GetValue<double>(), asked["fy"]!.GetValue<double>(), house.Id.Value, recorded),
+            (read["fx"]!.GetValue<double>(), read["fy"]!.GetValue<double>(), read["buildingId"]!.GetValue<long>(), log.Count));
+
         await client.PostAsync("/players/entra630/logout", null);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/players/entra630/pose")).StatusCode);
     }
 }

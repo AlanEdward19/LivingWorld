@@ -6,7 +6,7 @@ código: as famílias são do período (`sandbox-casal.json`), a decisão, os ef
 
 ## Vizinhos (dado do período)
 - `AuthoredHouseholds`: **Helena e Marcos** (casados; Marcos no escritório, Helena na escola, `CareerStart`) e **Dona Lúcia** (67, sozinha, aposentada e sociável), cada família na própria casa
-  em lote vizinho (a casa, a mobília do catálogo e a planta saem do motor como as do casal). Moram a 10 a 25 m do casal; sem jogador, vivem como o parceiro: comem, dormem, trabalham, pagam contas.
+  em lote vizinho (a casa, a mobília do catálogo e a planta saem do motor como as do casal). Moram a 25 a 35 m do casal (#468: ruas e lotes em metros reais); sem jogador, vivem como o parceiro: comem, dormem, trabalham, pagam contas.
 - Os testes de vida em casa usam `SandboxFixtures` (só o casal e o comerciante): ele corta as famílias a partir da terceira e o `CareerStart` delas.
 
 ## A visita (`Visits`, `VisitState` no livro de carreiras)

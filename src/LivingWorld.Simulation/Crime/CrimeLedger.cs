@@ -11,6 +11,15 @@ public enum CrimeKind : byte
 
     /// <summary>ADR-0073: dano ao prédio de outra casa ou da cidade.</summary>
     Damage = 7,
+
+    /// <summary>#1166: a fuga da cadeia ou do asilo, quando o caso que o prendeu já não está nos autos. Só na ficha do fora da lei.</summary>
+    Escape = 8,
+
+    /// <summary>#167: caçar onde a caça é do senhor. Sem vítima; vai à corte como o furto pequeno, e a multa é da cidade.</summary>
+    Poaching = 9,
+
+    /// <summary>#210: fogo posto na casa de alguém.</summary>
+    Arson = 10,
 }
 
 /// <summary>Um cativeiro em curso (AD-154): quem está preso, por quem, por quê, desde quando, onde (a casa do sequestrador
@@ -25,6 +34,10 @@ public sealed class Captivity
     public int HoldY { get; set; }
     public long Ransom { get; set; }
     public long CaseId { get; set; } = -1;
+
+    /// <summary>#201: as crianças que ficaram sem adulto em casa e com quem estão até a vítima voltar. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Ward>? Wards { get; set; }
 }
 
 /// <summary>Mágoa de <see cref="Holder"/> contra <see cref="Target"/> (AD-150): inimizade duradoura com motivo, intensidade
@@ -67,11 +80,28 @@ public sealed class CrimeCase
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Why { get; set; }
 
+    /// <summary>#210: os mortos do incêndio criminoso (o caso passa a ser de homicídio); nulo e fora do snapshot nos outros.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Dead { get; set; }
+
     public long Accused { get; set; } = -1;
     public int Witnesses { get; set; }
     public bool Caught { get; set; }
     public long ReportedBy { get; set; } = -1;
     public bool Closed { get; set; }
+
+    /// <summary>#165: a vítima calou neste tick e o caso espera (denúncia tardia); com que medo (0..100) e quantos já sabiam. Nulo = não calou.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? SilentTick { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SilentFear { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int SilentKnowers { get; set; }
+
+    /// <summary>#165: o acusado que o jogador conduz avisou que apela. Nulo = ninguém pediu (a chance de sempre).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Appeal { get; set; }
+
     public List<CaseKnower> Knowers { get; set; } = [];
 }
 
@@ -108,10 +138,30 @@ public sealed class CrimeLedger
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<Captivity>? Captives { get; set; }
 
+    /// <summary>#165: juiz e guardas de cada cidade, presos, fianças, dívidas de pena e foras da lei. Nulo enquanto nada disso existe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CourtLedger? Court { get; set; }
+
+    /// <summary>Preso por alguém: no cativeiro de um sequestro ou sob a guarda da corte (cadeia, asilo, esconderijo).</summary>
+    public bool Holds(long npc) => CaptivityOf(npc) is not null || Court?.CustodyOf(npc) is not null;
+
+    /// <summary>Há alguém preso, seja por quem for.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AnyHeld => Captives is not null || Court is { Custody.Count: > 0 };
+
     public Captivity? CaptivityOf(long victim)
     {
         if (Captives is null) return null;
         foreach (var c in Captives) if (c.Victim == victim) return c;
+        return null;
+    }
+
+    /// <summary>A guarda de <paramref name="child"/> enquanto quem cuidava dela está preso ou em cativeiro; nulo = nenhuma.</summary>
+    public Ward? WardOf(long child)
+    {
+        if (Court?.Wards?.Find(w => w.Child == child) is { } ward) return ward;
+        if (Captives is null) return null;
+        foreach (var c in Captives) if (c.Wards?.Find(w => w.Child == child) is { } held) return held;
         return null;
     }
 
@@ -132,8 +182,16 @@ public sealed class CrimeLedger
 
     public CriminalRecord? RecordOf(long npc)
     {
-        int i = Records.BinarySearch(new CriminalRecord { Npc = npc }, RecordOrder.Instance);
-        return i >= 0 ? Records[i] : null;
+        int lo = 0, hi = Records.Count - 1; // à mão: a busca da lista pede um registro de molde, alocado a cada pergunta
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            long at = Records[mid].Npc;
+            if (at == npc) return Records[mid];
+            if (at < npc) lo = mid + 1;
+            else hi = mid - 1;
+        }
+        return null;
     }
 
     public CriminalRecord EnsureRecord(long npc)

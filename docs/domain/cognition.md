@@ -8,8 +8,8 @@ cada decisão relevante grava o que pesou, para um painel visual e um sandbox de
 A nota de cada ação é uma soma de termos nomeados (`UtilityTerm`, AD-138): base (a necessidade
 que domina, a despensa ou o valor de referência), conforto, personalidade, contexto (memória de
 ameaça, crença de escassez, vínculo forte), vida interior (luto, medo, alegria, vergonha,
-solidão, lembrança de fome, falta de renda — ver [inner-life.md](inner-life.md)), antevisão e
-continuidade. O rastro é feito **só** desses termos, com o peso que tiveram:
+solidão, lembrança de fome, falta de renda — ver [inner-life.md](inner-life.md)), vieses (#163 — ver
+[decision-biases.md](decision-biases.md)), antevisão e continuidade. O rastro é feito **só** desses termos, com o peso que tiveram:
 
 | Campo | Exemplo |
 |---|---|
@@ -20,6 +20,9 @@ continuidade. O rastro é feito **só** desses termos, com o peso que tiveram:
 Antes as pressões de renda e de proteger a casa e as oportunidades conhecidas apareciam sem pesar
 em nada (achado 11); saíram. Teste de intervenção (`ThoughtIsMotiveTests`): tirar um termo do
 rastro mexe na nota da vencedora no sentido do sinal e, se ele era decisivo, muda a escolha.
+
+Na decisão de conversar, a entrada do rastro diz também **com quem** foi a conversa (`with`, #144); a pessoa tem esse mesmo parceiro
+como alvo da ação, e é para ele que o corpo se vira no cliente.
 
 Log estruturado (campos tipados, não texto livre), sob o mesmo teto de bytes/NPC da Fase 9 —
 e só grava quando o NPC está no escopo observado (`observational-lod.md` task 13): ninguém

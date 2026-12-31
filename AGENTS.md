@@ -10,7 +10,7 @@
   aponta para o pedido atual. Não abra o repo nem a documentação inteiros.
 - Todo doc/rule/spec: 30–70 linhas (ideal), **≤100 (teto)**. Passou → quebre em `.md` + índice.
 - Rode tarefa repetível por `bash scripts/<x>.sh`. Nunca monte `dotnet test` na mão.
-- Antes de dizer "pronto": `bash scripts/verify.sh` deve sair 0.
+- Antes de dizer "pronto": `gate`, `client` e `integration` verdes no PR, ou `bash scripts/verify.sh` sai 0. Na máquina, só o que a mudança alcança: `bash scripts/test-affected.sh`.
 - Toda aleatoriedade vem de RNG semeado do mundo. Ver `rules/simulation-determinism.md`.
 - **Foco do produto (vale para toda entrega):** realismo da simulação, ótima UX/experiência do usuário e
   **desempenho sem regressão**. Uma melhoria de realismo ou UX não pode custar FPS (cliente) nem custo por
@@ -57,6 +57,7 @@
 | Escrever/revisar critério de fase | `rules/eval-criteria.md` | — |
 | Sistema de simulação / tick / RNG | `rules/simulation-determinism.md` | — |
 | Novo sistema / integração / “mundo vivo” | `rules/living-world-cohesion.md` | — |
+| Várias frentes ao mesmo tempo / juntar PRs | `rules/parallel-work.md` | — |
 | Qualquer coisa com LLM | `rules/llm-boundary.md` | — |
 | Banco / entidade / migração | `rules/database-entities.md` | — |
 | "O que vem depois?" | `ROADMAP.md` (índice) → `docs/roadmap/phase-NN-*.md` | `agentic-delivery` |
@@ -65,8 +66,7 @@
 | Rodar autônomo até passar | — | `loop-engineering` |
 | Doc atual de lib/framework | **context7 MCP** | — |
 
-> **context7 MCP**: para API/versão atual de uma lib (EF Core, xUnit, React), consulte o
-> context7 em vez da memória; cite a versão no pedido para casar a doc certa.
+> **context7 MCP**: para API/versão atual de uma lib (EF Core, xUnit, React), consulte o context7 em vez da memória; cite a versão no pedido para casar a doc certa.
 
 ## Regras gerais (detalhe em `rules/`)
 - **Implementação**: unidades pequenas, 1 comportamento por tarefa. Sem one-shot hero.

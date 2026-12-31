@@ -38,4 +38,19 @@ public class LazyNeedSecondsTests
 
         Assert.Equal(need, JsonSerializer.Deserialize<LazyNeed>(JsonSerializer.Serialize(need)));
     }
+
+    /// <summary>#147: a conferência de hora em hora pula quem não pode ter zerado; pular quem zerou deixaria gente viva sem comer.</summary>
+    [Fact]
+    public void Positive_before_never_covers_an_hour_at_zero()
+    {
+        foreach (double value in new[] { 0, 0.001, 1, 33.3, 99.9, 100 })
+            foreach (double rate in new[] { -3, 0, 0.01, 0.7, 1.0 / 3, 4, 100 })
+                foreach (int ms in new[] { 0, 1, 3_599_999 })
+                {
+                    var need = new LazyNeed(value, 7 * 3_600_000L + ms, rate);
+                    for (long tick = 8; tick < 500; tick++)
+                        if (tick < need.PositiveBefore) Assert.True(need.ValueAt(tick) > 0, $"{value} {rate} {ms} {tick}");
+                }
+        Assert.True(LazyNeed.Initial(100, 0, 4).PositiveBefore > 20); // e cobre quase todo o tempo que resta
+    }
 }

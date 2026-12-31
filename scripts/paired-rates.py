@@ -86,6 +86,7 @@ METRICS = [
 METRICS.append(("aflicao_fome_crit_h_por_pa", lambda r: g(r, "af_fome_crit") * g(r, "af_pa"), lambda r: g(r, "af_pa"), 1))
 METRICS.append(("aflicao_sede_crit_h_por_pa", lambda r: g(r, "af_sede_crit") * g(r, "af_pa"), lambda r: g(r, "af_pa"), 1))
 METRICS.append(("trabalho_h_dia_adulto", lambda r: g(r, "af_trab_h_dia") * g(r, "af_pa"), lambda r: g(r, "af_pa"), 1))
+METRICS.append(("variedade_do_dia", lambda r: g(r, "variedade"), lambda r: 1, 1))  # #185: 0 = todos os dias iguais, 2 = nada em comum
 # AD-168: furtos e o espólio no chão de quem morre longe, por mil pessoas-ano da medida da aflição
 for k in ("furtos", "furtos_espolio", "esp_deixados", "esp_em_casa", "esp_idas", "esp_recolhidos", "esp_achados", "esp_furtados",
           "esp_unid", "esp_unid_recolhidas", "esp_unid_furtadas", "esp_unid_estragadas",
@@ -105,6 +106,12 @@ METRICS += [
     ("dv_motivo_fome_%", lambda r: g(r, "dv_motivo_fome"), lambda r: g(r, "dv_agressoes"), 100),
     ("sustento_pagamentos_por_mil_pa", lambda r: g(r, "dv_sustento"), lambda r: g(r, "pa"), 1000),  # AD-165
 ]
+# #201: horas críticas das crianças por cem horas vividas
+for band, hours in (("5", "mc_h5"), ("14", "mc_h14")):
+    METRICS.append((f"sede_crit_<{band}_%_horas", lambda r, b=band: g(r, "mc_sede" + b), lambda r, h=hours: g(r, h), 100))
+    METRICS.append((f"fome_crit_<{band}_%_horas", lambda r, b=band: g(r, "mc_fome" + b), lambda r, h=hours: g(r, h), 100))
+METRICS.append(("pequena_sem_crescido_%_horas", lambda r: g(r, "mc_so"), lambda r: g(r, "mc_h5"), 100))
+METRICS.append(("pequena_fora_de_casa_%_horas", lambda r: g(r, "mc_fora"), lambda r: g(r, "mc_h5"), 100))
 for i in range(10):
     METRICS.append((f"fome_dec{i * 10}_por_mil_pa", lambda r, i=i: r.get("fome_dec", [0] * 10)[i],
                     lambda r, i=i: r.get("pa_dec", [0] * 10)[i], 1000))

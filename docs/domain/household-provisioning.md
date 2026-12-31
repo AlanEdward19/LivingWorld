@@ -80,6 +80,7 @@ unidades em 90 anos (~0,1% da comida comida); e o recipiente inventado leva o re
 ## Ver também
 - [behavior.md](behavior.md) — a decisão que leva ao mercado
 - [economy.md](economy.md) — preço, venda da fazenda e celeiro
+- [presence.md](presence.md) — a água entre casas vai nas mãos de alguém (#202)
 
 ## Banca com comida e trabalho que rende (AD-191, 2ª rodada)
 - **A banca que tem comida** (`ProvisioningRules.FoodFromAnyStall`): com a comida da casa abaixo da meta, a compra vai à banca mais

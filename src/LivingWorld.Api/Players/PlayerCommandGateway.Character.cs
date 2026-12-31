@@ -10,12 +10,16 @@ namespace LivingWorld.Api.Players;
 /// prévia validada pelo motor (só lê, nada vai ao registro) e a pessoa como o motor a tem.</summary>
 public sealed partial class PlayerCommandGateway
 {
+    /// <summary>#1368: de onde saem os poderes que a pessoa nova pode trazer; nulo só em teste sem servidor.</summary>
+    public Authoring.PowerCatalogService? Catalog { get; set; }
+
     /// <summary>Prévia: a pessoa que a escolha daria, validada e com o que ficou em branco sorteado pela mesma chave. Não registra.</summary>
     public PlayerReply Preview(string playerId, CharacterSpec spec)
     {
         lock (library.Gate)
         {
             var world = host.Current;
+            if (Catalog is { } catalog) spec = catalog.Fill(world, spec); // #1368
             return Map(CharacterBuilder.Resolve(world, playerId, spec),
                 r => new { character = CharacterView(world, r.Npc, r.Role, r.Money, r.Anchor, r.Ancestors, r.Nurse) });
         }
@@ -47,7 +51,7 @@ public sealed partial class PlayerCommandGateway
             var world = host.Current;
             if (world.FindActiveCity(new CityId(cityId)) is not { } city)
                 return new PlayerReply(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} cidade ausente");
-            var names = Names?.For(world.PeriodId);
+            var names = Names?.For(world);
             var growth = world.BodyRules.Growth;
             object Height(Sex sex) => growth.Enabled
                 ? new
@@ -115,7 +119,7 @@ public sealed partial class PlayerCommandGateway
     internal object CharacterView(WorldState world, Npc npc, CharacterRole role, long money, Npc? relative, Ancestors? ancestors = null,
         CharacterNurse? nurse = null)
     {
-        var names = Names?.For(world.PeriodId);
+        var names = Names?.For(world);
         var look = npc.Appearance;
         int age = npc.AgeYears(world.CurrentDate);
         string given = npc.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";

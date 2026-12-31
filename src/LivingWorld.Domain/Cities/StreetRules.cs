@@ -228,6 +228,13 @@ public sealed partial record StreetRules(
     /// cozinha). Desligado: cada casa come só do seu.</summary>
     public bool LodgersShareTable { get; init; } = true;
 
+    /// <summary>#831: quem perde a casa: quem a acolhe e o abrigo improvisado. Nulo = <see cref="ShelterRules.Default"/>, fora do snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ShelterRules? Shelter { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ShelterRules ShelterOf => Shelter ?? ShelterRules.Default;
+
     /// <summary>AD-184: o casal mora sozinho (casa própria) e não com os pais: costume do noroeste europeu (neolocal).</summary>
     public bool NeolocalCouples { get; init; } = true;
 
@@ -242,7 +249,16 @@ public sealed partial record StreetRules(
     /// e na metrópole todos iam à primeira fazenda, a 2 h de casa); desligado, a de menor id.</summary>
     public bool NearestJob { get; init; } = true;
 
-    public static StreetRules Default { get; } = new();
+    /// <summary>O padrão do cenário. As regras em bloco (nulo = desligada) só são ligadas aqui, nunca no valor inicial da propriedade: um mundo
+    /// gravado antes delas não as tem no JSON, e tem de reabrir com o mesmo hash e o comportamento de antes (épica #687).</summary>
+    public static StreetRules Default { get; } = new()
+    {
+        Places = PlaceRules.Default,
+        Wells = WellRules.Default,
+        OpenHouses = new(),
+        Crafts = new(),
+        CityVisits = CityVisitRules.Default,
+    };
 
     /// <summary>AD-184 desligada (<c>LW_AD184=off</c>), para medir pareado: a obra da AD-179 como era.</summary>
     /// <summary>AD-194 desligada (<c>LW_AD194=off</c>): material em horas e sem eventos de dia perdido, como na AD-184.</summary>

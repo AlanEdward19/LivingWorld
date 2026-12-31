@@ -6,6 +6,7 @@ const Channel := preload("res://Contract/channel.gd")
 const Cost := preload("res://Contract/frame_cost.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 const CursorStream := preload("res://Contract/cursor_stream.gd")
+const PacketQueue := preload("res://Contract/packet_queue.gd")
 const DroppableRequest := preload("res://Contract/droppable_request.gd")
 
 const DROPPABLE_PATHS := ["/worlds/preview"] ## #106: conta longa que o jogador pode largar no meio (`cancel`)
@@ -29,6 +30,7 @@ class WsChannel extends "res://Contract/channel.gd":
 	var peer := WebSocketPeer.new()
 	var _announced_close := false
 	var _skipped := false
+	var _queue := PacketQueue.new() ## #1092: a mensagem grande é lida fora do quadro, sem perder a ordem
 
 	func poll() -> void:
 		peer.poll()
@@ -39,23 +41,31 @@ class WsChannel extends "res://Contract/channel.gd":
 						_skipped = true
 						peer.get_packet() # o snapshot de abertura do canal: já temos o da assinatura
 						continue
-					var started := Time.get_ticks_usec()
-					var parsed = JSON.parse_string(peer.get_packet().get_string_from_utf8())
-					Cost.add("parse", started)
-					if parsed != null:
-						message.emit(parsed)
+					_queue.read_ahead = read_ahead
+					_queue.push(peer.get_packet())
+					_deliver()
+				_deliver()
 			WebSocketPeer.STATE_CLOSED:
-				if not _announced_close:
+				_deliver()
+				if not _announced_close and not _queue.waiting(): # o que já tinha chegado entra antes do aviso da queda
 					_announced_close = true
 					closed.emit()
 
+	func _deliver() -> void:
+		var ready := _queue.take()
+		while not ready.is_empty():
+			message.emit(ready[0])
+			ready = _queue.take()
+
 	func close() -> void:
 		_announced_close = true
+		_queue.clear()
 		peer.close()
 
 	## #542: o transporte saiu: fecha o socket e avisa quem guarda o canal, como uma queda, uma vez só. Quem esperava resposta por ele
 	## (um comando do jogador mandado no fechar, como soltar a pausa de popup) é solto com status 0 em vez de ficar preso para sempre.
 	func drop() -> void:
+		_queue.clear()
 		peer.close()
 		if not _announced_close:
 			_announced_close = true
@@ -102,7 +112,7 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 		# #548: o HTTPRequest no fio principal lê UM pedaço por quadro: escrito aos poucos pelo Kestrel (Transfer-Encoding: chunked,
 		# ~4 KB) o mundo da metrópole (4 MB) levava ~1000 quadros (> 17 s) e a cidade média 3 s. Numa thread o download corre fora do
 		# quadro; e o snapshot agora vem com Content-Length, lido em blocos de até 1 MB. A sonda segue no quadro (o limite dela, #432).
-		http.use_threads = true
+		http.use_threads = not _is_loose(path)
 		http.download_chunk_size = DOWNLOAD_CHUNK_BYTES
 	add_child(http)
 	if http.request(base_url + path, headers, verbs[method], payload) != OK:
@@ -122,6 +132,24 @@ func request(method: String, path: String, body: Variant = null, extra_headers: 
 	var read: Array = await _read(bytes)
 	Cost.add("parse_http", started)
 	return {"status": int(done[1]), "body": read[1], "text": read[0]}
+
+
+## #575: caminhos (começo) que quem pede pode largar no meio (`drop_loose`). Correm sem thread: com ela, `cancel_request` espera o
+## servidor responder antes de voltar; sem ela, fecha a conexão na hora.
+var loose_paths: Array = []
+
+
+func _is_loose(path: String) -> bool:
+	return loose_paths.any(func(start: String) -> bool: return path.begins_with(start))
+
+
+## Larga os pedidos soltos em andamento: quem os esperava recebe status 0 na hora. Daqui em diante nenhum caminho é solto.
+func drop_loose() -> void:
+	for watch in _downloads.duplicate():
+		if not watch[0].use_threads and _is_loose(watch[1]):
+			watch[0].cancel_request()
+			watch[0].request_completed.emit(HTTPRequest.RESULT_REQUEST_FAILED, 0, PackedStringArray(), PackedByteArray())
+	loose_paths = []
 
 
 const THREAD_PARSE_BYTES := 120000 ## #249: corpo maior que isto (snapshot de cidade ou mundo) é lido fora do quadro

@@ -1,5 +1,7 @@
 # Humor, momentos, aspirações e desejos como dado (#262, épico #246)
 
+Humor do modo sandbox. O que cada pessoa do mundo quer da vida (ofício, oficina, família, partir) é outra coisa: [life-aspirations.md](life-aspirations.md).
+
 Feliz, irritado, "Banho tomado", "Brigou com Marina", a aspiração de vida e o desejo "Abraçar Marina": **nada disto está no código**. O motor só conhece
 mecanismos genéricos (gatilho, peso, duração, empilhar, efeito, condição de desejo); o que cada coisa é vem de `scenarios/catalog/moods.json`,
 estendido pelo período (`CatalogExtends: [..., "moods"]`). Reaproveita o que já existe: necessidades do catálogo, interações sociais, psique e metas.
@@ -66,7 +68,7 @@ catálogo que o uso durou: comer à mesa sem fome dura um minuto e não rende mo
 `ambient` mede a beleza do cômodo menos a esperada (`RoomBeauty.RelativeAt`), então o banheiro de vaso e chuveiro não é "Cômodo feio −1"; `RoomBeautyView.expected` expõe o número.
 ## #268: necessidade crítica
 `NeedCritical` (`home-life.json`): limiar por necessidade (de sempre ou do catálogo). Abaixo dele o corpo conduzido recebe o aviso `need-critical` (em `Careers.rules.stopKinds`: o cliente desce o tempo a 1×) e, com o
-livre-arbítrio ligado (padrão do dado; `career.freeWill`, comando `interact will freewill:on|off`) e sem ordem do jogador, se cuida sozinho (`ObjectUsage.TryCritical`: usa o móvel da casa que mais sobe a necessidade).
+livre-arbítrio ligado (padrão do dado; `career.freeWill`, comando `interact will freewill:on|off`) e sem ordem do jogador (nem luta nem forma que acaba: `player-combat.md`, #958), se cuida sozinho (`ObjectUsage.TryCritical`: usa o móvel da casa que mais sobe a necessidade).
 ## #270: aspiração que fecha em 3 dias (AD-240)
 Marcos de aspiração em 20/50/100 pontos (antes 30/80/150; `wishPoints` 10): o casal que só vive (sem o jogador mandar) já cumpre desejos e cruza o primeiro marco em 72 h (`Playtest7Tests`).
 

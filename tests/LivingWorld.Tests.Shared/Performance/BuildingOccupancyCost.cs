@@ -21,12 +21,14 @@ public static class BuildingOccupancyCost
 
     public sealed record Baseline(SortedDictionary<int, Cost> ByPopulation, double CacheBytesPerBuildingAtTenThousand);
 
-    public static Cost Measure(int population)
+    public static Cost Measure(int population) => Measure(population, WarmupTicks, MeasuredTicks);
+
+    public static Cost Measure(int population, int warmupTicks, int measuredTicks)
     {
         var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population);
-        var system = SystemProfiler.Measure(world, clock, WarmupTicks, MeasuredTicks).Systems
+        var system = SystemProfiler.Measure(world, clock, warmupTicks, measuredTicks).Systems
             .Single(s => s.Name == BuildingOccupancySystem.SystemName);
-        return new Cost(Math.Round(system.Milliseconds / MeasuredTicks, 3), Math.Round((double)system.AllocatedBytes / MeasuredTicks));
+        return new Cost(Math.Round(system.Milliseconds / measuredTicks, 3), Math.Round((double)system.AllocatedBytes / measuredTicks));
     }
 
     /// <summary><c>null</c> dentro da folga; senão, o motivo. Descer além da folga também reprova, para o ganho ser gravado.</summary>

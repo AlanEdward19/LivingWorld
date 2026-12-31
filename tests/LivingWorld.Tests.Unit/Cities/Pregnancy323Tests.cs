@@ -242,7 +242,7 @@ public class Pregnancy323Tests
     {
         static int Cooked(Action<JsonObject>? edit)
         {
-            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.WithoutHaulChoice(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.RegionalWeather(root); edit?.Invoke(root); }); // #341: e o tempo das regiões de 7,5 m; #505 (AD-365): a agenda em que o achado foi medido: com a comida por tipo a semana dela muda (tirando um campo por vez, só sem o bloco Spoilage.diet inteiro ele cozinha) e a fome com a casa sem refeição pronta não cai com ele em casa nestes 7 dias // #422: as duas pontas sem a busca do móvel (a ida dela à loja no dia 0 muda a refeição pronta da casa)
+            var run = Couple(body: false, 18, 275, root => { SandboxFixtures.WithoutFaith(root); SandboxFixtures.WithoutHaulChoice(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.RegionalWeather(root); edit?.Invoke(root); }); // #341: e o tempo das regiões de 7,5 m; #505 (AD-365): a agenda em que o achado foi medido: com a comida por tipo a semana dela muda (tirando um campo por vez, só sem o bloco Spoilage.diet inteiro ele cozinha) e a fome com a casa sem refeição pronta não cai com ele em casa nestes 7 dias // #422: as duas pontas sem a busca do móvel (a ida dela à loja no dia 0 muda a refeição pronta da casa)
             Pregnant(run, 20, prenatalWeek: 20);
             var told = new List<CareerNotice>();
             For(run, 7 * 24, w => Symptoms320Tests.Collect(w, told));

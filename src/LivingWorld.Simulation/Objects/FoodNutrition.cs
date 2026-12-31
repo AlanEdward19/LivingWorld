@@ -61,6 +61,18 @@ public static class FoodNutrition
         if (fun > 0) HomeLife.Add(world, npc, "fun", fun, ms);
     }
 
+    /// <summary>#349: comeu fora: uma refeição que vale <paramref name="diet"/> na dieta do dia (a saciedade é a que o lugar dá).</summary>
+    internal static void AteOut(WorldState world, Npc npc, double diet, long ms)
+    {
+        if (FoodSpoilage.RulesOf(world) is not { Nourishes: true, Diet: not null } rules) return;
+        var ledger = world.FoodLedger();
+        var state = ledger.DietOf(npc.Id.Value) ?? ledger.AddDiet(npc.Id.Value, rules.Diet.Start);
+        Roll(world, rules, state, ms);
+        state.DaySum += diet;
+        state.DayUnits += 1;
+        world.FoodChanged();
+    }
+
     /// <summary>O prato acabou (o uso chegou ao fim): a saciedade dele não vale mais para o próximo uso igual (o rótulo da roda e a refeição seguinte começam do zero).</summary>
     public static void Finished(WorldState world, Npc npc)
     {

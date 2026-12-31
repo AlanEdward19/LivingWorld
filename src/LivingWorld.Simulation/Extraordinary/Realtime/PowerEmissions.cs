@@ -5,9 +5,9 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
-using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -19,37 +19,49 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 internal static class PowerEmissions
 {
     /// <summary>Um emissor e onde ele está: o lugar e a jazida não se movem; o animal e o objeto são achados a cada conferência.</summary>
-    private sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells)
+    internal sealed class Source(PowerEmitter emitter, PowerEmission emission, List<CellCoord> at, double cells, PowerWeaknessRule? rule)
     {
+        /// <summary>#1155: a regra do tipo que ele emana, ou nulo.</summary>
+        public PowerWeaknessRule? Rule => rule;
         public PowerEmitter Emitter => emitter;
         public PowerEmission Emission => emission;
         public List<CellCoord> At => at;
         public double MostSquared { get; } = cells * cells;
+        public int Cells { get; } = (int)Math.Ceiling(cells);
     }
 
     /// <summary><see cref="Doses"/>: por exposição, na ordem do dado, os emissores que a alimentam.</summary>
-    private sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses);
-
-    /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo. Derivado, fora do estado.</summary>
-    private static readonly ConditionalWeakTable<WorldState, Field> Fields = [];
+    /// <param name="Reaches">Por fraqueza com regra (#1155), o que emana o tipo dela.</param>
+    internal sealed record Field(PowerOriginRules Rules, Source[] Sources, Source[][] Doses, Reach[] Reaches);
 
     private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<int, List<CellCoord>>> DepositsByMap = [];
 
-    private static Field FieldOf(WorldState world, PowerOriginRules rules)
+    /// <summary>Os emissores do mundo, na ordem do dado: montados uma vez por mundo.</summary>
+    private static Field FieldOf(WorldState world, PowerOriginRules rules) =>
+        world.Emitting is { } had && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
+
+    private static Field Build(WorldState world, PowerOriginRules rules)
     {
-        if (Fields.TryGetValue(world, out var had) && ReferenceEquals(had.Rules, rules)) return had;
         var sources = new List<Source>();
+        bool settled = true; // sem cidade ainda, o lugar perto dela se decide quando houver uma
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
+            {
+                CellCoord? near = emission.Kind == PowerEmissionKind.Near ? PowerPlaces.Near(world, emission.X, emitter.Id, ground: false) : null;
+                settled &= emission.Kind != PowerEmissionKind.Near || near is not null;
                 sources.Add(new Source(emitter, emission, emission.Kind switch
                 {
+                    PowerEmissionKind.Near => near is { } at ? [at] : [],
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
-                }, emitter.RadiusM / world.Players.CellM));
+                }, emitter.RadiusM / world.Players.CellM, PowerWeakness.RuleOf(world, emitter.Type)));
+            }
         var field = new Field(rules, sources.ToArray(),
-            rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray());
-        Fields.AddOrUpdate(world, field);
+            rules.Exposures.Select(x => sources.Where(s => s.Emitter.DosePerHour > 0 && s.Emitter.Type == x.Type).ToArray()).ToArray(),
+            [.. (rules.Weaknesses ?? []).Select(rule => sources.Where(s => ReferenceEquals(s.Rule, rule)).ToList()).Where(of => of.Count > 0)
+                .Select(of => new Reach(of[0].Rule!, of))]);
+        if (settled) world.Emitting = field;
         return field;
     }
 
@@ -57,10 +69,12 @@ internal static class PowerEmissions
     private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
         .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
 
+    private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact;
+
     /// <summary>Acha agora o que se move.</summary>
     private static void Locate(WorldState world, Source source)
     {
-        if (source.Emission.Kind is not (PowerEmissionKind.Animal or PowerEmissionKind.Artifact)) return;
+        if (!Moves(source)) return;
         source.At.Clear();
         if (source.Emission.Kind == PowerEmissionKind.Artifact) PowerArtifacts.Places(world, source.Emission.Key, source.At);
         else
@@ -80,17 +94,100 @@ internal static class PowerEmissions
 
     // --- fraqueza ---
 
-    /// <summary>O tipo a que o portador é vulnerável e que o alcança agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
-    internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier) => Weakening(world, npc, carrier, located: false);
+    /// <summary>O tipo que cala este poder agora, ou nulo. Só lê: a recusa confere por aqui, sem gravar.</summary>
+    internal static string? WeaknessOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, string powerId) =>
+        Weakening(world, carrier, PlayerGround.PoseOf(world, npc), located: false) ?? PowerWeakness.Silencer(world, npc, carrier, powerId);
 
-    private static string? Weakening(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, bool located)
+    /// <summary>Em quantos passos a proximidade se mede: andar uma célula não muda o efeito a cada vez.</summary>
+    private const int NearSteps = 20;
+
+    private const int MaxMeasuredCells = 1 << 20;
+
+    /// <summary>#1155: o que emana o tipo de uma regra. O que não se move é medido uma vez por célula, para todos os portadores, e de novo quando um prédio
+    /// muda (a parede pode barrar).</summary>
+    internal sealed class Reach
+    {
+        public PowerWeaknessRule Rule { get; }
+        public Source[] Still { get; }
+        public Source[] Moving { get; }
+        private readonly bool _walls;
+        private readonly int _x, _y, _width, _height;
+        private Measured? _measured;
+
+        public Reach(PowerWeaknessRule rule, List<Source> of)
+        {
+            (Rule, Still, Moving) = (rule, [.. of.Where(s => !Moves(s) && s.At.Count > 0)], [.. of.Where(Moves)]);
+            _walls = PowerBarriers.Walls(rule);
+            if (Still.Length == 0) return;
+            (_x, _y) = (Still.Min(s => s.At.Min(c => c.X) - s.Cells), Still.Min(s => s.At.Min(c => c.Y) - s.Cells));
+            (_width, _height) = (Still.Max(s => s.At.Max(c => c.X) + s.Cells) - _x + 1, Still.Max(s => s.At.Max(c => c.Y) + s.Cells) - _y + 1);
+        }
+
+        public int StillPm(WorldState world, CellCoord cell)
+        {
+            int x = cell.X - _x, y = cell.Y - _y;
+            if ((uint)x >= (uint)_width || (uint)y >= (uint)_height) return 0;
+            if ((long)_width * _height > MaxMeasuredCells) return Measure();
+            if (_walls) BuildingGroundIndex.Covered(world, cell); // refaz a foto dos prédios se algum mudou
+            var measured = _measured;
+            if (measured is null || _walls && !ReferenceEquals(measured.Ground, world.GroundCover)) _measured = measured = new(_walls ? world.GroundCover : null, new short[_width * _height]);
+            ref short known = ref measured.Near[y * _width + x]; // 0 = ainda não medida; senão, a medida mais um
+            if (known == 0) known = (short)(Measure() + 1);
+            return known - 1;
+
+            int Measure()
+            {
+                int best = 0;
+                foreach (var source in Still) best = Nearest(world, cell, Rule, source, source.At, best);
+                return best;
+            }
+        }
+    }
+
+    private sealed record Measured(BuildingGroundIndex.Snapshot? Ground, short[] Near);
+
+    /// <summary>#1155: quão perto a pessoa está do que emana o tipo da regra (milésimos, em <see cref="NearSteps"/> passos): 1000 até onde o efeito é
+    /// inteiro, e dali em linha reta até nada no alcance do emissor. O que está barrado não conta.</summary>
+    internal static int NearPm(WorldState world, CellCoord cell, PowerWeaknessRule rule, bool located)
+    {
+        if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return 0;
+        foreach (var reach in FieldOf(world, rules).Reaches)
+        {
+            if (!ReferenceEquals(reach.Rule, rule)) continue;
+            int best = reach.StillPm(world, cell);
+            foreach (var source in reach.Moving)
+            {
+                if (!located) Locate(world, source);
+                best = Nearest(world, cell, rule, source,
+                    source.Emission.Kind == PowerEmissionKind.Artifact && PowerBarriers.Boxes(rule) ? PowerBarriers.Unboxed(world, source.Emission.Key, rule) : source.At, best);
+            }
+            return best;
+        }
+        return 0;
+    }
+
+    private static int Nearest(WorldState world, CellCoord cell, PowerWeaknessRule rule, Source source, List<CellCoord> places, int best)
+    {
+        foreach (var at in places)
+        {
+            double dx = at.X - cell.X, dy = at.Y - cell.Y, squared = dx * dx + dy * dy;
+            if (squared > source.MostSquared) continue;
+            double meters = Math.Sqrt(squared) * world.Players.CellM, reach = source.Emitter.RadiusM;
+            int near = rule.FullWithinM is not { } full || meters <= full ? 1000 : 1000 / NearSteps * (int)Math.Ceiling(NearSteps * (reach - meters) / (reach - full));
+            if (near > best && !PowerBarriers.Walled(world, at, cell, rule)) best = near;
+        }
+        return best;
+    }
+
+    private static string? Weakening(WorldState world, ExtraordinaryCarrierState carrier, CellCoord cell, bool located)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
-        string[] types = PowerEffects.Weaknesses(world, carrier);
-        if (types.Length == 0) return null;
-        var cell = PlayerGround.PoseOf(world, npc);
+        string[]? types = null;
         foreach (var source in FieldOf(world, rules).Sources)
         {
+            if (source.Rule is not null || !Moves(source) && !Reaches(source, cell)) continue; // quase sempre longe: a distância antes do resto
+            types ??= PowerEffects.Weaknesses(world, carrier);
+            if (types.Length == 0) return null;
             if (Array.IndexOf(types, source.Emitter.Type) < 0) continue;
             if (!located) Locate(world, source);
             if (Reaches(source, cell)) return source.Emitter.Type;
@@ -101,23 +198,64 @@ internal static class PowerEmissions
     /// <summary>A conferência da hora: as fontes são achadas uma vez só para todos os portadores.</summary>
     internal static void RefreshAll(WorldState world, TickContext ctx, PowerOriginRules rules)
     {
-        if (rules.Emitters.Count == 0) return;
+        if (rules.Emitters.Count == 0 && rules.Weaknesses is null) return;
         foreach (var source in FieldOf(world, rules).Sources) Locate(world, source);
         foreach (var (state, npc) in world.LivingCarriers())
-            if (state.Runtime?.WeakenedBy is not null || PowerEffects.Weaknesses(world, state).Length > 0) Refresh(world, ctx, npc, located: true);
+        {
+            if (state.Runtime is not ({ WeakenedBy: not null } or { Weakened: not null }) && PowerEffects.Weaknesses(world, state).Length == 0) continue;
+            PowerWeakness.Settle(world, ctx, npc, located: true);
+        }
     }
 
-    /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem.</summary>
-    internal static void Refresh(WorldState world, TickContext? ctx, Npc npc, bool located = false)
+    private sealed record Shared(WorldRngRegistry Rng, TickContext Context);
+
+    private static readonly ConditionalWeakTable<WorldState, Shared> Between = [];
+
+    /// <summary>O contexto de quem muda de lugar ou de ação sem que um sistema passe o dele: um por mundo, refeito se o sorteio do mundo troca (a
+    /// linhagem do multiverso).</summary>
+    internal static TickContext BetweenTicks(WorldState world)
+    {
+        if (Between.TryGetValue(world, out var had) && ReferenceEquals(had.Rng, world.Rng)) return had.Context;
+        var made = new Shared(world.Rng, new TickContext(world, world.Rng, world.Scheduler));
+        Between.AddOrUpdate(world, made);
+        return made.Context;
+    }
+
+    /// <summary>Grava se o portador está enfraquecido agora; a forma e o voo que não se sustentam caem. <paramref name="settling"/>: quem chama acerta o
+    /// corpo em seguida e marca ele o próximo instante.</summary>
+    internal static void Refresh(WorldState world, TickContext? ctx, Npc npc, bool located = false, bool settling = false)
     {
         if (world.Extraordinary.Origins is null || world.CarrierOf(npc.Id) is not { } carrier) return;
-        string? type = Weakening(world, npc, carrier, located);
-        if (type == carrier.Runtime?.WeakenedBy) return;
-        ctx ??= new TickContext(world, world.Rng, world.Scheduler);
-        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { WeakenedBy = type } });
+        var cell = PlayerGround.PoseOf(world, npc);
+        string? type = Weakening(world, carrier, cell, located);
+        var weakened = PowerWeakness.Next(world, npc, carrier, cell, located);
+        if (type != carrier.Runtime?.WeakenedBy || !ReferenceEquals(weakened, carrier.Runtime?.Weakened))
+            Write(world, ctx ?? BetweenTicks(world), npc, type, weakened, settling);
+    }
+
+    /// <summary>Grava o que o enfraquece agora; o que não se sustenta com isso cai.</summary>
+    internal static void Write(WorldState world, TickContext ctx, Npc npc, string? type, IReadOnlyList<PowerWeakened>? weakened, bool settling = false)
+    {
+        var carrier = world.CarrierOf(npc.Id)!;
+        bool falls = type is not null || weakened is not null && Grounded(world, carrier, weakened);
+        if (falls && weakened is not null && (carrier.Runtime?.Air is not null || PowerEffects.Flying(world, carrier).Length > 0))
+            weakened = [.. weakened]; // parar o voo pode medir de novo
+        if (falls) PowerMobility.StopFlight(world, ctx, npc); // antes de enfraquecer: a altura vem do voo que ainda tem
+        PowerWeakness.Commit(world, ctx, npc, type, weakened, settling);
         PowerForms.CheckLoss(world, ctx, npc);
-        if (type is not null) PowerMobility.ForceDown(world, ctx, npc);
+        if (falls) PowerMobility.ForceDown(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
+        HighSpeed.Falter(world, ctx, npc); // #1361
+    }
+
+    /// <summary>O poder que o tem no ar (ou, viajando, todos com que voa) fica calado por inteiro?</summary>
+    private static bool Grounded(WorldState world, ExtraordinaryCarrierState carrier, IReadOnlyList<PowerWeakened> weakened)
+    {
+        if (carrier.Runtime?.Air is { } air) return PowerWeakness.CutPm(world, weakened, air.PowerId) >= 1000;
+        var flying = PowerEffects.Flying(world, carrier);
+        for (int i = 0; i < flying.Length; i++)
+            if (PowerWeakness.CutPm(world, weakened, flying[i].Id) < 1000) return false;
+        return flying.Length > 0;
     }
 
     // --- dose ---
@@ -127,7 +265,17 @@ internal static class PowerEmissions
     {
         if (rules.Exposures.Count == 0) return;
         var field = FieldOf(world, rules);
-        foreach (var source in field.Sources) Locate(world, source);
+        bool anywhere = false;
+        foreach (var source in field.Sources)
+        {
+            Locate(world, source);
+            anywhere |= source.At.Count > 0;
+        }
+        if (anywhere || world.PowerOrigins is { Doses.Count: > 0 }) Take(world, ctx, rules, field); // senão, nada emana em lugar nenhum e ninguém guarda dose
+    }
+
+    private static void Take(WorldState world, TickContext ctx, PowerOriginRules rules, Field field)
+    {
         var book = world.PowerOrigins?.Doses as List<PowerDose> ?? world.PowerOrigins?.Doses.ToList() ?? [];
         bool changed = false;
         var alive = world.AliveNpcIndex.Alive; // em ordem de id, como o livro
@@ -140,8 +288,13 @@ internal static class PowerEmissions
             for (int e = 0; e < rules.Exposures.Count; e++)
             {
                 double taken = 0;
+                Source? nearby = null;
                 foreach (var source in field.Doses[e])
-                    if (Reaches(source, cell)) taken += source.Emitter.DosePerHour;
+                    if (Reaches(source, cell))
+                    {
+                        taken += source.Emitter.DosePerHour;
+                        nearby ??= source;
+                    }
                 if (taken <= 0) continue;
                 var exposure = rules.Exposures[e];
                 int at = Find(book, first, npc.Id.Value, exposure.Type);
@@ -153,8 +306,7 @@ internal static class PowerEmissions
                 Hurt(npc, exposure, held, weighed, ctx.CurrentTick);
                 if (held + weighed < exposure.Threshold) continue;
                 foreach (string power in exposure.Powers)
-                    if (world.CarrierOf(npc.Id)?.PowerIds.Contains(power) != true && ExtraordinaryStateSystem.PassesGenotypeGate(world, npc, power))
-                        ExtraordinaryStateSystem.Acquire(world, ctx, npc, power, $"exposure:{exposure.Type}", causeEventId: null);
+                    PowerArrivals.Awaken(world, ctx, npc, power, $"exposure:{exposure.Type}", ArrivalOf(world, nearby!));
             }
         }
         // uma vez por dia, a dose que já passou, ou de quem morreu, sai do livro (a de quem saiu do jogo espera a volta)
@@ -167,6 +319,10 @@ internal static class PowerEmissions
             }) > 0;
         if (changed) world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], book)) with { Doses = book });
     }
+
+    /// <summary>#697: o que emana é um objeto que chegou ao mundo? O registro de quando chegou.</summary>
+    private static long? ArrivalOf(WorldState world, Source source) => source.Emission.Kind == PowerEmissionKind.Artifact
+        ? world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ArtifactId == source.Emission.Key && a.Event is not null)?.Event : null;
 
     /// <summary>A posição da dose no livro (em ordem de pessoa e tipo), das de <paramref name="npc"/> que começam em <paramref name="first"/>, ou o
     /// complemento de onde ela entraria.</summary>

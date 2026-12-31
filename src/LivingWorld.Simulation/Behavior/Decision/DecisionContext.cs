@@ -1,6 +1,6 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -12,7 +12,7 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 
 /// <summary>Snapshot efêmero por (NpcId, wake) para scoring de decisão — nunca persistido, nunca
 /// <c>[Canonical]</c>, nunca carrega referência a
-/// <see cref="WorldState"/>. Coleções são listas vazias quando sem fatores, nunca <c>null</c>.
+/// <see cref="WorldState"/>. #145: memória e crença chegam por tipo, pessoa e lugar (<see cref="Knowledge"/>), nunca por texto. Coleções são listas vazias quando sem fatores, nunca <c>null</c>.
 /// <see cref="ForesightPreviews"/> é volátil por tick; omitido/
 /// <c>null</c> ≡ <see cref="ForesightMechanic.EmptyPreviews"/> (sem alocação no caminho comum). <see cref="Inner"/> traz a vida
 /// interior (AD-138); nulo = calmo, sem lembrança de fome e sem hormônio que pese (AD-139).</summary>
@@ -22,8 +22,8 @@ public sealed record DecisionContext(
     NeedsSnapshot Needs,
     BodySnapshot Body,
     HouseholdSnapshot? Household,
-    IReadOnlyList<NpcMemory> RelevantMemories,
-    IReadOnlyList<string> RelevantBeliefs,
+    IReadOnlyList<Knowledge> RelevantMemories,
+    IReadOnlyList<Knowledge> RelevantBeliefs,
     IReadOnlyList<RelationshipFact> KnownRelationships,
     IReadOnlyList<PowerOpportunity> PowerOpportunities,
     Personality Personality,
@@ -39,7 +39,10 @@ public sealed record DecisionContext(
     float SiteOffer = 0,
     bool CanEarn = true,
     double PlanHungerLine = 0,
-    double PlanThirstLine = 0)
+    double PlanThirstLine = 0,
+    int[]? CultureValues = null,
+    LivingWorld.Domain.Cultures.CultureModel? Culture = null,
+    LivingWorld.Simulation.Cognition.BiasSnapshot Bias = default)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
@@ -48,8 +51,8 @@ public sealed record DecisionContext(
     public NeedsSnapshot Needs { get; internal set; } = Needs;
     public BodySnapshot Body { get; internal set; } = Body;
     public HouseholdSnapshot? Household { get; internal set; } = Household;
-    public IReadOnlyList<NpcMemory> RelevantMemories { get; internal set; } = RelevantMemories;
-    public IReadOnlyList<string> RelevantBeliefs { get; internal set; } = RelevantBeliefs;
+    public IReadOnlyList<Knowledge> RelevantMemories { get; internal set; } = RelevantMemories;
+    public IReadOnlyList<Knowledge> RelevantBeliefs { get; internal set; } = RelevantBeliefs;
     public IReadOnlyList<RelationshipFact> KnownRelationships { get; internal set; } = KnownRelationships;
     public IReadOnlyList<PowerOpportunity> PowerOpportunities { get; internal set; } = PowerOpportunities;
     public Personality Personality { get; internal set; } = Personality;
@@ -70,6 +73,13 @@ public sealed record DecisionContext(
     public double PlanHungerLine { get; internal set; } = PlanHungerLine;
     public double PlanThirstLine { get; internal set; } = PlanThirstLine;
 
+    /// <summary>#115: os valores de quem decide e as regras que dizem o peso deles por ação. Nulos sem cultura: nada pesa.</summary>
+    public int[]? CultureValues { get; internal set; } = CultureValues;
+    public LivingWorld.Domain.Cultures.CultureModel? Culture { get; internal set; } = Culture;
+
+    /// <summary>#163: os vieses da pessoa (paciência, medo de perder, hábito, a casa em volta, o perigo da banca).</summary>
+    public LivingWorld.Simulation.Cognition.BiasSnapshot Bias { get; internal set; } = Bias;
+
     /// <summary>AD-197m: reaproveita o contexto para outra decisão do mesmo tick (o tick é serial e o contexto sem rastro não sai da
     /// decisão). Mesma ordem dos parâmetros do construtor.</summary>
     internal DecisionContext Reset(
@@ -78,8 +88,8 @@ public sealed record DecisionContext(
         NeedsSnapshot needs,
         BodySnapshot body,
         HouseholdSnapshot? household,
-        IReadOnlyList<NpcMemory> relevantMemories,
-        IReadOnlyList<string> relevantBeliefs,
+        IReadOnlyList<Knowledge> relevantMemories,
+        IReadOnlyList<Knowledge> relevantBeliefs,
         IReadOnlyList<RelationshipFact> knownRelationships,
         IReadOnlyList<PowerOpportunity> powerOpportunities,
         Personality personality,
@@ -95,7 +105,10 @@ public sealed record DecisionContext(
         float siteOffer,
         bool canEarn,
         double planHungerLine = 0,
-        double planThirstLine = 0)
+        double planThirstLine = 0,
+        int[]? cultureValues = null,
+        LivingWorld.Domain.Cultures.CultureModel? culture = null,
+        LivingWorld.Simulation.Cognition.BiasSnapshot bias = default)
     {
         NpcId = npcId;
         Tick = tick;
@@ -120,6 +133,9 @@ public sealed record DecisionContext(
         CanEarn = canEarn;
         PlanHungerLine = planHungerLine;
         PlanThirstLine = planThirstLine;
+        CultureValues = cultureValues;
+        Culture = culture;
+        Bias = bias;
         return this;
     }
 
@@ -153,12 +169,19 @@ public sealed record InnerLifeSnapshot(
     public double FamineMemory { get => _famineMemory; init => _famineMemory = value; }
     public LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones { get => _hormones; init => _hormones = value; }
 
+    /// <summary>#147: pontos por ação das necessidades de dentro que estão baixas; nulo = nenhuma.</summary>
+    public double[]? NeedPulls { get; internal set; }
+
+    /// <summary>#147: a casa de <see cref="NeedPulls"/> da instância reaproveitada (uma por decisor).</summary>
+    internal double[] PullBuffer => field ??= new double[LivingWorld.Domain.Behavior.Needs.NeedTables.ActionCount];
+
     internal InnerLifeSnapshot Reset(LivingWorld.Domain.Cognition.Affect mood, double famineMemory,
         LivingWorld.Simulation.Population.Body.HormonalSnapshot hormones)
     {
         _mood = mood;
         _famineMemory = famineMemory;
         _hormones = hormones;
+        NeedPulls = null;
         return this;
     }
 }

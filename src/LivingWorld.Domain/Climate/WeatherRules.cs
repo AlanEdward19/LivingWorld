@@ -170,6 +170,20 @@ public sealed record WeatherRules
     public double RoughSleepVulnerableFactor { get; init; } = 3;
     public double RoughSleepHealthPerDegNight { get; init; } = 1;
 
+    /// <summary>#167: a estação no corpo: a parte da morte que nenhuma doença nomeada explica cresce tanto por °C que o mês fica abaixo da média do
+    /// ano, e cai outro tanto acima dela (a média do ano não muda). Nulo = sem estação, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SeasonDeathPerC { get; init; }
+
+    /// <summary>#167: no frio a gente vive junta dentro de casa: a doença que o frio favorece passa tanto mais por °C que o mês fica abaixo da média
+    /// do ano. Nulo = só a estação declarada no perfil da doença, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? IndoorContagionPerC { get; init; }
+
+    /// <summary>#167: em dia de geada, quem dorme ao relento pega as doenças que o frio favorece tantas vezes mais. Nulo = o relento não muda o contágio, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? RoughSleepContagion { get; init; }
+
     /// <summary>Seca: a fonte natural dá só esta fração da água por dia de seca severa (a fração de chuva sobre o limiar).</summary>
     public double DroughtSpringFloor { get; init; } = 0.2;
 
@@ -184,13 +198,20 @@ public sealed record WeatherRules
 
     public static WeatherRules Off { get; } = new() { Enabled = false };
 
+    /// <summary>Ao sul do equador a estação está meio ano à frente do calendário: janeiro é verão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SouthernSeasons => LatitudeDeg < 0;
+
+    /// <summary>O dia do ano contado do meio do inverno do lugar (janeiro no norte, julho no sul).</summary>
+    public double SeasonalDay(double dayOfYear, int daysInYear) => SouthernSeasons ? (dayOfYear + daysInYear / 2.0) % daysInYear : dayOfYear;
+
     /// <summary>Valor do mês pelo dia do ano (0..diasNoAno-1), interpolado entre os meios dos meses: a estação muda aos poucos,
     /// não em degrau. O hemisfério sul desloca seis meses.</summary>
     public double Interpolate(IReadOnlyList<double> monthly, double dayOfYear, int daysPerMonth, int monthsPerYear)
     {
         int n = monthly.Count;
         if (n == 0) return 0;
-        double month = dayOfYear / daysPerMonth - 0.5 + (LatitudeDeg < 0 ? monthsPerYear / 2.0 : 0);
+        double month = dayOfYear / daysPerMonth - 0.5 + (SouthernSeasons ? monthsPerYear / 2.0 : 0);
         double scaled = month * n / monthsPerYear;
         int lo = (int)Math.Floor(scaled);
         double t = scaled - lo;

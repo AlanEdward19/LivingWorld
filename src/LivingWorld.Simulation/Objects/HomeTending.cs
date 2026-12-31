@@ -78,7 +78,7 @@ public static class HomeTending
             if (lights && wantOn && !lit && LightUse(descriptor, true) is { } turnOn && (here is null || HomeFurniture.RoomOf(home, catalog, spot) == here)
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, turnOn.Id).IsSuccess) return true;
             if (cooks && i == bestCook && descriptor.Uses!.FirstOrDefault(u => u.Produces is { Count: > 0 } && IsMeal(catalog, u.Produces[0].Resource)
-                    && (craving || FoodSpoilage.UsableStock(world, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1)) is { } cook // #322: a sobra estragada não conta: cozinha de novo; #420: o desejo dela se cozinha mesmo com outra pronta
+                    && (craving || FoodSpoilage.UsableStock(world, npc, household, u.Produces[0].Resource, world.CurrentDate.TotalMilliseconds) < 1)) is { } cook // #322: a sobra estragada não conta: cozinha de novo; #420: o desejo dela se cozinha mesmo com outra pronta
                 && ObjectUsage.Begin(world, ctx, npc, home.Id.Value, i, cook.Id).IsSuccess)
             {
                 if (forHer is not null) PregnancyBody.Cooked(world, npc, forHer, world.CurrentDate.TotalMilliseconds, craving);

@@ -6,13 +6,12 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Periods;
 
 /// <summary>Executa as <see cref="PeriodTransformationRule"/> declaradas de um período em
-/// runtime. Muta <see cref="PopulationCatalog.ProfessionIds"/> in-place (mesmo <c>HashSet</c>
+/// runtime, lidas do próprio mundo (<see cref="WorldState.PeriodRules"/>, #910: valem depois de carregar um save). Muta <see cref="PopulationCatalog.ProfessionIds"/> in-place (mesmo <c>HashSet</c>
 /// vive a vida toda do mundo — <see cref="WorldState.PopulationCatalog"/> nunca é reatribuído) e
-/// reatribui NPCs cuja profissão deixa de existir, sem precisar de estado novo em
-/// <see cref="WorldState"/>: cada regra é guardada pela própria pertença ao catálogo — uma vez
+/// reatribui NPCs cuja profissão deixa de existir, sem guardar o que já aplicou: cada regra é guardada pela própria pertença ao catálogo — uma vez
 /// aplicada, a pré-condição vira falsa e a regra nunca reaplica.</summary>
 [LivingCapability("PERIOD", Consumers = ["hud.period"])]
-public sealed class PeriodEvolutionSystem(IReadOnlyList<PeriodTransformationRule> rules) : ISimulationSystem
+public sealed class PeriodEvolutionSystem : ISimulationSystem
 {
     public const string SystemName = "period-evolution";
 
@@ -21,6 +20,7 @@ public sealed class PeriodEvolutionSystem(IReadOnlyList<PeriodTransformationRule
 
     public void Tick(WorldState world, TickContext ctx)
     {
+        if (world.PeriodRules is not { } rules) return;
         foreach (var rule in rules)
         {
             if (rule.TriggerTick is { } trigger && ctx.CurrentTick < trigger) continue;
@@ -37,13 +37,14 @@ public sealed class PeriodEvolutionSystem(IReadOnlyList<PeriodTransformationRule
             case PeriodTransformationKind.Emerge:
                 {
                     int target = rule.TargetProfessionIds[0];
-                    professionIds.Add(target); // idempotente: HashSet.Add é no-op se já presente
+                    if (professionIds.Add(target)) world.ProfessionsChanged(); // idempotente: já presente, nada muda
                     break;
                 }
             case PeriodTransformationKind.Disappear:
                 {
                     int source = rule.SourceProfessionIds[0];
                     if (!professionIds.Remove(source)) return; // já aplicada (ou nunca esteve presente)
+                    world.ProfessionsChanged();
                     ReassignHolders(world, source, ProfessionType.None);
                     break;
                 }
@@ -55,8 +56,10 @@ public sealed class PeriodEvolutionSystem(IReadOnlyList<PeriodTransformationRule
                     {
                         professionIds.Remove(source);
                         ReassignHolders(world, source, new ProfessionType(target));
+                        MoveOrigin(world, source, target);
                     }
                     professionIds.Add(target);
+                    world.ProfessionsChanged();
                     break;
                 }
             case PeriodTransformationKind.Split:
@@ -65,10 +68,28 @@ public sealed class PeriodEvolutionSystem(IReadOnlyList<PeriodTransformationRule
                     if (!professionIds.Remove(source)) return; // já aplicada
                     foreach (int target in rule.TargetProfessionIds)
                         professionIds.Add(target);
+                    world.ProfessionsChanged();
                     ReassignHoldersAmongTargets(world, ctx, source, rule.TargetProfessionIds);
+                    MoveOrigin(world, source, SamePlaceOf(world, source, rule.TargetProfessionIds));
                     break;
                 }
         }
+    }
+
+    /// <summary>#96: o ofício que nasceu de um que virou outro passa a ser deste (a guilda, a guarda e o ensino perguntam pela origem). Quem o exerce fica com ele: é
+    /// outro ofício, e a prática não mudou. Se a origem some sem deixar outra, ele a sobrevive.</summary>
+    private static void MoveOrigin(WorldState world, int source, int target)
+    {
+        if (world.TradeBook?.Trades.Exists(t => t.FromProfessionId == source) != true) return;
+        foreach (var trade in world.TradesToWrite().Trades)
+            if (trade.FromProfessionId == source) trade.FromProfessionId = target;
+    }
+
+    /// <summary>Dos ofícios em que <paramref name="source"/> se dividiu, o que trabalha no mesmo lugar que ele (o de menor id); se nenhum, o de menor id.</summary>
+    private static int SamePlaceOf(WorldState world, int source, IReadOnlyList<int> targets)
+    {
+        var places = world.EconomyCatalog.LocationTypeByProfession;
+        return targets.OrderBy(id => places.TryGetValue(source, out int was) && places.TryGetValue(id, out int now) && was == now ? 0 : 1).ThenBy(id => id).First();
     }
 
     private static void ReassignHolders(WorldState world, int sourceProfessionId, ProfessionType target)

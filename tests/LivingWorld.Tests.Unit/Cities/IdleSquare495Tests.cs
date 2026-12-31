@@ -94,6 +94,7 @@ public class IdleSquare495Tests
                 long nowMs = world.CurrentDate.TotalMilliseconds;
                 foreach (var builtin in new[] { "hunger", "thirst" }) tomas.SetBuiltinNeedAtMs(builtin, 100, nowMs);
                 foreach (var need in tomas.ExtraNeeds!.Keys.ToList()) tomas.SetExtraNeed(need, new LazyNeed(100, nowMs, tomas.ExtraNeeds[need].DecayRatePerHour)); // #508: tudo em dia: a casa não o chamaria de volta (o teste compara o sorteio da folga)
+                tomas.SetWardrobe(null); // #961: nem o casaco: com o frio à frente (semente 7, 15 h) a casa também o chamaria
                 var square = world.FindCity(tomas.City)!.Location;
                 var home = world.FindHousehold(tomas.Household!.Value)!.Location;
                 long at = world.CurrentDate.TotalHours;
@@ -118,7 +119,7 @@ public class IdleSquare495Tests
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var square = run.World.FindCity(tomas.City)!.Location;
         long now = Now(run), hour = WorldMillis.PerHour;
-        (run.World.Careers!.OutingsSeen ??= []).Add(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
+        run.World.Careers!.AddOuting(new OutingSeen { Npc = tomas.Id.Value, X = square.X, Y = square.Y, AloneSinceMs = now - hour, GaveUpMs = now - hour / 2 });
 
         Assert.Equal(0, SocialOuting.Belief(run.World, tomas, square, now)); // antes 0.15: o sorteio do bloco ainda caía no largo vazio a cada volta para casa
         Assert.Equal(0.15, SocialOuting.Belief(run.World, tomas, square, now + 24 * hour), 3); // amanhã a essa hora, a lembrança de sempre (emptyFactor)
@@ -160,9 +161,9 @@ public class IdleSquare495Tests
     internal sealed record Sixty(int SquareTrips, int SquareWorstDay, long WorstDay, long HelenaMaxMin, long HelenaSumMin, string HelenaWorstAt);
 
     /// <summary>Sandbox de <paramref name="days"/> dias: as idas e voltas ao largo do Seu Tomás (total, pior dia) e a Helena parada sozinha na rua (maior espera e soma, em min).</summary>
-    internal static Sixty Measure(ulong seed, int days)
+    internal static Sixty Measure(ulong seed, int days, Action<System.Text.Json.Nodes.JsonObject>? edit = null)
     {
-        var run = Couple(body: false, 7, seed);
+        var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
         var helena = run.World.Npcs.Single(n => n.Name == "Helena");
         var square = run.World.FindCity(tomas.City)!.Location;
@@ -183,7 +184,15 @@ public class IdleSquare495Tests
             var home = world.FindHousehold(helena.Household!.Value)!;
             bool alone = helena.IsAlive && helena.CurrentAction is not (ActionType.Sleep or ActionType.Work or ActionType.Travel) && !CareerWork.IsAway(world, helena)
                 && PlayerGround.InsideBuilding(world, helena) is null && helena.CurrentLocation != home.Location && !SocialInteractions.AnyoneInReach(world, helena);
-            if (alone && since < 0) since = last;
+            // #349: a amostra é de 5 em 5 min; quem viu alguém passar entre duas delas recomeçou a espera (o olhar do motor, <c>AloneSinceMs</c>) e só vale com alguém perto de fato (o Seu Joaquim chegando ao posto)
+            if (alone && since >= 0 && world.Careers?.OutingsSeen?.FirstOrDefault(s => s.Npc == helena.Id.Value && s.X == helena.CurrentLocation.X && s.Y == helena.CurrentLocation.Y) is { } seen && seen.AloneSinceMs > since
+                && world.Npcs.Any(n => n != helena && n.IsAlive && !CareerWork.IsAway(world, n) && Math.Max(Math.Abs(n.CurrentLocation.X - helena.CurrentLocation.X), Math.Abs(n.CurrentLocation.Y - helena.CurrentLocation.Y)) <= 3))
+            {
+                longest = Math.Max(longest, last - since);
+                sum += last - since;
+                since = last;
+            }
+            else if (alone && since < 0) since = last;
             else if (!alone && since >= 0)
             {
                 long span = last - since;

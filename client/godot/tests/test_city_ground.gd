@@ -62,7 +62,7 @@ func test_roads_layer_is_read_in_the_contract_shape_and_unknown_fields_are_toler
 	eq(Ground.roads({"isModeled": false, "payload": [road(1, 1, 1, 1)]}), {}, "camada não modelada: sem rua")
 	eq(Ground.roads(null), {}, "camada ausente: sem rua")
 	eq(Ground.lot(null), {}, "lote nulo")
-	eq(Ground.lot({"croft": null, "frontPath": [], "street": null}), {"croft": [], "front_path": [], "street": null, "access": "", "access_cells": [], "access_via": -1, "access_state": ""},
+	eq(Ground.lot({"croft": null, "frontPath": [], "street": null}), {"croft": [], "gates": [], "front_path": [], "street": null, "access": "", "access_cells": [], "access_via": -1, "access_state": ""},
 		"listas vazias (acesso ausente = servidor sem a rua de verdade)")
 
 
@@ -105,6 +105,20 @@ func test_ground_draws_streets_only_where_roads_say_and_lot_variants_from_deltas
 	app.queue_free()
 
 
+func test_founder_house_sheet_says_whose_it_is_and_links_to_the_person() -> void: # #195
+	var app = await city_app(tree)
+	app.stream.delta_applied.emit(O.delta({"buildingUpserts": [
+		{"id": {"value": 31}, "buildingTypeId": 3, "location": {"x": 0, "y": 0}, "floors": 1, "groundFootprint": [{"cell": {"x": 0, "y": 0}, "material": 2}], "houseOfFounderId": 7},
+		{"id": {"value": 32}, "buildingTypeId": 3, "location": {"x": 5, "y": 2}, "floors": 1, "groundFootprint": [{"cell": {"x": 0, "y": 0}, "material": 2}]}]}))
+	app.world_view._process(0.016)
+	await app.inspector.inspect(Registry.ref(Registry.BUILDING, 31))
+	check("Casa de quem fundou a cidade" in app.inspector.text, app.inspector.text)
+	check(app.inspector.link_refs.any(func(r): return Registry.key(r) == "person:7"), "link para quem fundou")
+	await app.inspector.inspect(Registry.ref(Registry.BUILDING, 32))
+	check(not "fundou" in app.inspector.text, "outra casa não leva a marca")
+	app.queue_free()
+
+
 func test_street_and_lot_sheets_and_short_hover() -> void:
 	var app = await city_app(tree)
 	await app.inspect(Registry.ref(Registry.STREET, "1,4"))
@@ -112,7 +126,7 @@ func test_street_and_lot_sheets_and_short_hover() -> void:
 	check("terra batida" in text and "9 pessoas" in text and "rua principal" in text, text)
 	eq(app.inspector.link_refs.map(func(r): return Registry.key(r)), ["city:city-a", "building:4"], "cidade e o prédio cuja porta dá aqui")
 	eq(app.inspector._title.text, "Rua principal de terra batida")
-	check(app.inspector.focus_button.visible, "Ir até lá")
+	eq(app.inspector.main_button.text, "Ir até lá")
 	await app.inspect(Registry.ref(Registry.STREET, "2,5"))
 	check("largo" in app.inspector.text, app.inspector.text)
 	var hover: String = app.selection.describe(Registry.ref(Registry.STREET, "3,4"))
@@ -238,6 +252,25 @@ func test_building_labels_are_readable_up_close_and_hidden_from_afar() -> void:
 	check(labels.labels[4].visible, "de perto aparece")
 	labels.set_zoom(8.0, false)
 	check(not labels.labels[4].visible, "no mapa-múndi não")
+	app.queue_free()
+
+
+## #1361: a primeira parede ferida por quem corre refazia os nomes da cidade inteira no mesmo quadro.
+func test_the_names_that_did_not_change_are_not_made_again() -> void:
+	var app = await city_app(tree)
+	var view = app.world_view
+	var was: Dictionary = view.building_labels.labels.duplicate()
+	check(was.has(4), "a padaria tem nome")
+	view._relabel()
+	for id in was:
+		check(view.building_labels.labels.get(id) == was[id], "o nome do prédio %d é o mesmo nó" % id)
+	view.store.building_states[4] = {"function": "house", "location_type_name": "Forno"}
+	view._relabel()
+	eq(view.building_labels.labels[4].text, "Forno", "o que mudou muda, no mesmo rótulo")
+	check(view.building_labels.labels[4] == was[4], "sem outro nó")
+	view.store.buildings.erase(4)
+	view._relabel()
+	check(not view.building_labels.labels.has(4), "o prédio que sumiu perde o nome")
 	app.queue_free()
 
 

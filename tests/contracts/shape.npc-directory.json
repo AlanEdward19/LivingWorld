@@ -16,7 +16,7 @@
       "name": "string",
       "place": "string",
       "profession?": "string",
-      "professionId": "number"
+      "professionId?": "number"
     }
   ],
   "total": "number"

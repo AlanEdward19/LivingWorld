@@ -1,0 +1,13 @@
+[
+  {
+    "actor": "string",
+    "divergeMs": "number",
+    "factId": "number",
+    "factKind": "string",
+    "factMs": "number",
+    "name": "string",
+    "orderedAtMs": "number",
+    "parentId": "string",
+    "universeId": "string"
+  }
+]

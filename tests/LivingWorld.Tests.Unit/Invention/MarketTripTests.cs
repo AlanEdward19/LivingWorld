@@ -82,7 +82,11 @@ public class MarketTripTests
         buyer.CreditWallet(new Money(1000));
         world.Invention!.LeaveAtMarket(home.Id.Value, true);
         if (storeUnits) world.Invention.SetLeftUnitsAtMarket(home.Id.Value, food.Id, leftFood);
-        return BehaviorDecisionSystem.NeedsRestocking(world, buyer, MarketIndex.BuildForTick(world));
+        bool asked = BehaviorDecisionSystem.NeedsRestocking(world, buyer, MarketIndex.BuildForTick(world), ask: true);
+        Assert.Equal((0L, 0L), ((long)world.InventionTally.ReturnsForLeft, (long)world.InventionTally.ReturnsForLeftSkipped)); // #841: perguntar não conta
+        bool goes = BehaviorDecisionSystem.NeedsRestocking(world, buyer, MarketIndex.BuildForTick(world));
+        Assert.Equal(goes, asked);
+        return goes;
     }
 
     [Fact]

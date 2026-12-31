@@ -16,7 +16,6 @@ using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -56,15 +55,14 @@ public class SpatialSettlementFoundingSystemTests
 
     // Mapa bem maior que map/2 pra nenhum teste bater no teto de borda por acidente (mesma tática
     // de OverflowClusterFinderTests/CityOccupancyTests).
-    private static WorldState MakeWorld(CityRules rules, ulong seed, EmergenceRules? emergence = null)
+    private static WorldState MakeWorld(CityRules rules, ulong seed)
     {
         var map = MapGenerator.Generate(seed, width: 300, height: 300, regionSize: 300, TinyCatalog, TinyCostWeights, [])
             .Value ?? throw new InvalidOperationException("mapa de teste inválido — bug no teste, não no gerador");
         return new WorldState(
             ScenarioRunner.DefaultCalendar, seed, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
-            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules,
-            emergenceRules: emergence);
+            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules);
     }
 
     private static TickContext MakeCtx(WorldState world) => new(world, world.Rng, world.Scheduler);
@@ -297,6 +295,35 @@ public class SpatialSettlementFoundingSystemTests
         Assert.Equal(newCity.Id, head.City);
     }
 
+    /// <summary>#659 (AD-421): a cidade nova leva do caixa da mãe a parte de quem saiu (1 de 10 moradores, 1/10 do caixa); aglomerado de
+    /// gente sem casa ali não muda ninguém de cidade e não leva nada. Antes ia metade do caixa nos dois casos.</summary>
+    [Theory]
+    [InlineData(true, 100_000L)]
+    [InlineData(false, 0L)]
+    public void HandleEvent_gives_the_new_city_only_the_share_of_the_treasury_of_the_people_who_left(bool withHousehold, long expected)
+    {
+        var rules = MakeRules(foundingConcentrationThreshold: 0.5, organizationTicks: 10);
+        var world = MakeWorld(rules, seed: 907);
+        var motherCity = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, new AggregatePopulationPool(9, 0, 720));
+        world.AddCity(motherCity);
+        motherCity.CreditTreasury(new Money(1_000_000));
+        var overflow = new Building(world.NextBuildingIdAndAdvance(), motherCity.Id, buildingTypeId: 1, completedAtTick: 0,
+            position: new CellCoord(200, 200), orientation: 0);
+        world.AddBuilding(overflow);
+        var head = MakeNpc(world, 1, overflow.Position!.Value);
+        world.AddNpc(head);
+        if (withHousehold)
+            world.AddHousehold(new Household(new HouseholdId(1), overflow.Position!.Value, head.Id, [head.Id], city: motherCity.Id));
+        var system = new SpatialSettlementFoundingSystem();
+        system.Tick(world, MakeCtx(world));
+
+        system.HandleEvent(world, MakeCtx(world), Assert.Single(world.PendingEvents));
+
+        var newCity = world.Cities.Single(c => c.Id != motherCity.Id);
+        Assert.Equal(expected, newCity.Treasury.Amount);
+        Assert.Equal(1_000_000, newCity.Treasury.Amount + motherCity.Treasury.Amount);
+    }
+
     /// <summary>AD-183: quem lidera a saída fica registrado como fundador, a fundação vai ao log com ele e o feito vira boa fama
     /// dele (que respinga na linhagem).</summary>
     [Fact]
@@ -308,7 +335,7 @@ public class SpatialSettlementFoundingSystemTests
             ScenarioRunner.DefaultCalendar, 911, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
             ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules,
-            familyRules: ScenarioRunner.DefaultFamilyRules);
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = null }); // um fundador só: o grupo mínimo (#173) tem teste próprio
         var (motherCity, overflow) = SeedOneOverflowBuilding(world);
         var head = new Npc(new NpcId(1), "Tor Galmor", Sex.Male, world.CurrentDate.AddYears(-35), ScenarioRunner.DefaultCulture,
             overflow.Position!.Value, motherId: null, fatherId: null, household: null, health: 80, personality: NeutralPersonality,
@@ -327,6 +354,28 @@ public class SpatialSettlementFoundingSystemTests
         Assert.StartsWith($"{newCity.Id.Value}|{motherCity.Id.Value}|{head.Id.Value}|", founding.Payload);
         Assert.Equal(world.FamilyRules.Names.HonorForFounding,
             LivingWorld.Simulation.Population.Naming.Honor.OwnOf(world, head.Id.Value, world.CurrentDate.TotalHours), 3);
+    }
+
+    /// <summary>#827: sem o feito do fundador a fundação não vai ao log, e a cidade a conta assim mesmo.</summary>
+    [Fact]
+    public void HandleEvent_lets_the_new_city_tell_its_founding_even_when_the_log_does_not_have_it()
+    {
+        var map = MapGenerator.Generate(912, width: 300, height: 300, regionSize: 300, TinyCatalog, TinyCostWeights, []).Value!;
+        var world = new WorldState(
+            ScenarioRunner.DefaultCalendar, 912, map, ScenarioRunner.DefaultPopulationCatalog,
+            ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
+            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: MakeRules(), historyRules: HistoryRules.Default);
+        var (motherCity, overflow) = SeedOneOverflowBuilding(world);
+        world.AddNpc(MakeNpc(world, 1, overflow.Position!.Value));
+        var system = new SpatialSettlementFoundingSystem();
+        system.Tick(world, MakeCtx(world));
+        var sink = new RecordingSink();
+
+        system.HandleEvent(world, new TickContext(world, world.Rng, world.Scheduler, sink), Assert.Single(world.PendingEvents));
+
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.SettlementFounded);
+        var fact = Assert.Single(world.Facts, f => f.Kind == WorldEventKind.SettlementFounded);
+        Assert.Equal(world.Cities.Single(c => c.Id != motherCity.Id).Id, fact.Location);
     }
 
     /// <summary>Repro da fundação a partir de overflow: a posição corrente identifica a família
@@ -556,14 +605,14 @@ public class SpatialSettlementFoundingSystemTests
 
     private static (WorldState World, City Mother, City Daughter, Technology Tech) MergeWithTech(bool motherKnew, RecordingSink sink)
     {
-        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 916, EmergenceRules.Mobility);
+        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 916);
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         var daughter = new City(world.NextCityId(), new CellCoord(105, 100), 1, mother.Id, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         world.AddCity(daughter);
         var adopters = motherKnew ? new List<CityId> { daughter.Id, mother.Id } : [daughter.Id];
         world.AddTechnology(new Technology(
-            ScenarioRunner.DefaultCulture, EmergenceRules.MobilityCategory, new TechnologyVector([7, 0, 0]), 0,
+            ScenarioRunner.DefaultCulture, LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category, new TechnologyVector([7, 0, 0]), 0,
             daughter.Id, null, adopters));
         var system = new SpatialSettlementFoundingSystem();
         system.Tick(world, MakeCtx(world));
@@ -579,7 +628,6 @@ public class SpatialSettlementFoundingSystemTests
 
         Assert.Equal([mother.Id], tech.AdoptedBy);
         Assert.Equal(daughter.Id, tech.OriginCity);
-        Assert.True(Mobility.BonusPct(world, mother.Id) > 0);
         var merged = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.CityMerged);
         var adopted = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.TechnologyAdopted);
         Assert.Equal(merged.EventId, adopted.CauseEventId);
@@ -590,14 +638,14 @@ public class SpatialSettlementFoundingSystemTests
     [Fact]
     public void HandleEvent_emits_inherited_adoptions_in_technology_index_order()
     {
-        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 917, EmergenceRules.Mobility);
+        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 917);
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         var daughter = new City(world.NextCityId(), new CellCoord(105, 100), 1, mother.Id, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         world.AddCity(daughter);
         foreach (var axis in new[] { 9, 2, 5 }) // ordem de índice deliberadamente não ordenada por vetor
             world.AddTechnology(new Technology(
-                ScenarioRunner.DefaultCulture, EmergenceRules.MobilityCategory, new TechnologyVector([axis, 0, 0]), 0,
+                ScenarioRunner.DefaultCulture, LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category, new TechnologyVector([axis, 0, 0]), 0,
                 daughter.Id, null, [daughter.Id]));
         var sink = new RecordingSink();
         var system = new SpatialSettlementFoundingSystem();

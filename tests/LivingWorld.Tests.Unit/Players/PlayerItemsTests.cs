@@ -65,7 +65,7 @@ public class PlayerItemsTests
         Assert.Equal(item, room.ItemId);
         Assert.True(room.WetMl > bare.WetMl || room.DryMl > bare.DryMl, "a carga cabe no recipiente");
         var other = home.Members.Select(m => w.FindNpc(m)!).First(m => m.Id != npc.Id && m.IsAlive);
-        w.Invention.CarrierFor(other.Id.Value, home.Id.Value, w.InventionRules!, out long otherItem);
+        w.Invention.CarrierFor(other.Id.Value, home.Id.Value, w.InventionRules!, atHome: true, out long otherItem);
         Assert.NotEqual(item, otherItem); // quem fica em casa não sai com ele
         Assert.Equal(["return"], PlayerService.Reach(w, "alan")!.Single(o => o.Kind == "item" && o.Id == item).Verbs);
         Assert.True(service.Interact(w, "alan", "item", item, "return").IsSuccess);

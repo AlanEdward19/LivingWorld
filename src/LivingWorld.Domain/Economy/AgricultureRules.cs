@@ -8,7 +8,7 @@ namespace LivingWorld.Domain.Economy;
 /// padrão). A vila semeia para as bocas que tem (<see cref="SeedPerResident"/> por morador), até o que os braços da fazenda
 /// lavram (<see cref="MaxSeedPerWorker"/> por empregado). A espiga só amadurece a partir de <see cref="EarliestRipeningMonth"/> (o dia longo do verão, fotoperíodo), então o
 /// inverno ameno não adianta a colheita para a primavera. O celeiro raciona o que solta por dia para durar até o meio de
-/// <see cref="ExpectedHarvestMonth"/>. Meses são índices 0..11 do calendário do mundo. <see cref="Disabled"/> mantém o cultivo antigo (lote diário).</summary>
+/// <see cref="ExpectedHarvestMonth"/>. Meses são índices 0..11 da estação do lugar: os do calendário no norte, meio ano adiante no sul. <see cref="Disabled"/> mantém o cultivo antigo (lote diário).</summary>
 public sealed record AgricultureRules(
     bool Enabled,
     int SowStartMonth = 9,
@@ -101,6 +101,11 @@ public sealed record AgricultureRules(
     public double BarnPriceMargin { get; init; } = 0;
 
     public double BarnPriceExponent { get; init; } = 2.5;
+
+    /// <summary>#167: quem guarda decide guardar ou vender o que passa da próxima colheita. Nulo = o celeiro acumula tudo, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonConverter(typeof(GranaryRules.Compact))]
+    public GranaryRules? Granary { get; init; }
 
     /// <summary>Lote diário antigo (trigo em 24 h): padrão de mundo construído à mão e de snapshot antigo.</summary>
     public static AgricultureRules Disabled { get; } = new(false);

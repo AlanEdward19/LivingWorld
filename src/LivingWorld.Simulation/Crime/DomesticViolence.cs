@@ -37,7 +37,7 @@ internal static class DomesticViolence
         }
         Weigh(CrimeSystem.FamilyHunger(world, npc, now) >= 0, rules.HungerStress, "fome");
         Weigh(CrimeSystem.IsPoor(world, npc), rules.PovertyStress, "miseria");
-        Weigh(npc.Employer is null && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult,
+        Weigh(!world.HasWork(npc) && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult,
             rules.UnemployedStress, "desemprego");
         motive = cause;
         double jealousy = rules.JealousyGain * Math.Clamp((npc.Union?.Grievance ?? 0) / 100.0, 0, 1);
@@ -97,12 +97,11 @@ internal static class DomesticViolence
         var children = ChildrenAtHome(world, aggressor, victim);
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in Violence.KinOf(world, victim))
             {
                 if (kin.Id == aggressor.Id) continue;
-                Violence.AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", violence.KinKilledGrudge, now);
-                if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, aggressor.Id.Value, now);
+                DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, violence.KinKilledGrudge, now, victim.CurrentLocation); // #144: ao saber
             }
             return;
         }
@@ -121,7 +120,7 @@ internal static class DomesticViolence
             victim.SetUnion(union with { Grievance = Math.Min(100, union.Grievance + grievance) });
         }
         if (!world.NeedsRules.Psyche.Enabled) return;
-        PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now);
+        PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: victim.CurrentLocation);
         foreach (var child in children)
             if (child.Id != victim.Id)
                 PsycheMechanic.Experience(world, child, LifeEventKind.Violence, aggressor.Id.Value, now, rules.WitnessChildImpact);

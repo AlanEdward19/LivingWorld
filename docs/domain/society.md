@@ -13,6 +13,9 @@ Cultura não é enfeite: ela **enviesa** escolha de profissão, leis, educação
 relações, reprodução, migração, disposição para conflito, ritmo tecnológico e o tom do
 comportamento cotidiano. Sempre como peso, nunca como trava.
 
+**Como é feito hoje (#115):** perfil por cidade, valores por pessoa vindos de quem a criou, deriva, contato e cultura nova por
+cisão, atrás do bloco `CultureValues`. Ver [culture.md](culture.md).
+
 ### Divergência é o motor
 
 Um NPC pode **rejeitar** aspectos da própria cultura — o filho do ferreiro numa sociedade
@@ -50,8 +53,8 @@ religioso, avançar em áreas completamente diferentes de suas vizinhas, estagna
 décadas, ou colapsar e regredir. A árvore tecnológica é uma restrição, não um trilho.
 
 **Como é feito hoje (AD-141, ADR-0045):** quem inventa é a pessoa, não a cidade; a invenção é uma composição de partes
-físicas que o avaliador mede, e o pré-requisito emerge da física. Ver [invention.md](invention.md). O vetor de eixos por
-cidade (`TechDiscoverySystem`) ainda convive, atrás do bloco `Emergence`.
+físicas que o avaliador mede, e o pré-requisito emerge da física. Ver [invention.md](invention.md). O que uma cidade ou
+cultura "tem" sai de quem sabe fazer e das peças que existem (`DesignAdoption`, #175), e se perde com eles.
 
 ## Política
 
@@ -63,6 +66,11 @@ imposto e lei. O escopo começa **simples e orientado a eventos** — o governo 
 pressões (fome, crime, dívida, derrota militar) em vez de rodar um modelo político
 completo. Profundidade se acrescenta depois, sobre a mesma base.
 
+## Organizações
+
+Guilda, governo, escola e facção são o mesmo primitivo: gente com líder, caixa e continuidade além do fundador. O tipo é
+dado do cenário. Ver [organizations.md](organizations.md).
+
 ## Períodos históricos
 
 O motor central é reutilizável. Pré-histórico, medieval, moderno, futurista e
@@ -71,6 +79,7 @@ locais e valores culturais — sobre o mesmo núcleo. Cada período é um pacote
 **nunca um fork do motor**. Se um período exige mudar o núcleo, a abstração está errada.
 
 ## Ver também
+- [culture.md](culture.md) — a cultura como estado do motor
 - [npc.md](npc.md) — onde cultura e conhecimento aterrissam no indivíduo
 - [behavior.md](behavior.md) — valores como peso na decisão
 - [economy.md](economy.md) — tecnologia definindo o que é produzível

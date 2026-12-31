@@ -39,7 +39,7 @@ public static class CityOccupancy
         WorldState world, City city, CityBounds bounds, IReadOnlyList<CellCoord> candidateFootprint, BuildingId? placingId = null)
     {
         // Só sobreposição (regra antiga): quem pergunta aqui é a autoria, que tem precedência sobre folga e água.
-        var occupied = OccupiedCellsOfCity(world, city, bounds, placingId);
+        var occupied = Wells.WellGround.With(world, GroundOfCity(world, city, bounds, placingId)).Occupied; // #194: nem sobre um poço
         var policy = PlacementPolicy.None;
         return policy.Allows(candidateFootprint, policy.HaloOf(candidateFootprint), new CellCoord(0, 0), occupied);
     }
@@ -55,7 +55,7 @@ public static class CityOccupancy
         var ground = GroundOfCity(world, city, bounds, placingId);
         var occupied = ground.Occupied;
         var network = CityStreets.Of(world, city);
-        var guard = level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null) : null;
+        var guard = GroundGuard.WithMines(level < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, null, clearance: level == 0 ? ground.Clearance : null) : null, world);
         // Só lê os marcos do passe (gravados com ocupação que é subconjunto desta): pular origens que já
         // falharam antes não muda o resultado, só evita varrer de novo bounds já cheios.
         int from = 0;
@@ -156,8 +156,17 @@ public static class CityOccupancy
     /// precisa em <paramref name="populationBounds"/>'s caller pra crescer os bounds pra além do
     /// teto de população — sem isso, o parâmetro `ownedBuildingFootprintBoxes` só era exercitado
     /// por teste unitário, nunca pelo tick/API reais.</summary>
-    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds) =>
-        OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds).Select(p => p.Box).ToList();
+    public static IReadOnlyList<CityBounds> OwnedBuildingFootprintBoxes(WorldState world, City city, CityBounds populationBounds)
+    {
+        var owned = OwnedBuildingFootprintBoxesWithOwners(world, city, populationBounds);
+        // #153: a mesma lista de caixas enquanto a lista com os prédios for a mesma (era refeita uma vez por hora e cidade)
+        var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.Boxes, owned) ? known : null;
+        if (plan?.BoxesAlone is { } alone && ReferenceEquals(plan.BoxesAloneOf, owned)) return alone;
+        var boxes = new CityBounds[owned.Count];
+        for (int i = 0; i < boxes.Length; i++) boxes[i] = owned[i].Box;
+        if (plan is not null) (plan.BoxesAlone, plan.BoxesAloneOf) = (boxes, plan.Boxes);
+        return boxes;
+    }
 
     /// <summary>dynamic-city-growth: mesma coisa que <see cref="OwnedBuildingFootprintBoxes"/>,
     /// mas emparelhada com o <see cref="Building"/> de origem — <see cref="OverflowClusterFinder"/>
@@ -247,10 +256,22 @@ public static class CityOccupancy
     public static CityBounds ResolveCoreBounds(WorldState world, City city, long population) =>
         ResolveGrownBounds(world, city, population, absorbAll: false).Bounds;
 
-    private static (CityBounds Bounds, bool IsDerived) ResolveGrownBounds(WorldState world, City city, long population, bool absorbAll)
+    /// <summary>#46: o limite da cidade, contado com o prédio de <paramref name="cells"/>, chega até ele? Fora do limite o prédio não entra no escopo da
+    /// cidade: existe no motor e ninguém o vê.</summary>
+    internal static bool Holds(WorldState world, City city, long population, IReadOnlyCollection<CellCoord> cells)
+    {
+        int x = cells.Min(c => c.X), y = cells.Min(c => c.Y);
+        var box = new CityBounds(new CellCoord(x, y), cells.Max(c => c.X) - x + 1, cells.Max(c => c.Y) - y + 1);
+        var bounds = ResolveGrownBounds(world, city, population, AbsorbAll(world), box).Bounds;
+        return cells.All(bounds.Contains);
+    }
+
+    private static (CityBounds Bounds, bool IsDerived) ResolveGrownBounds(
+        WorldState world, City city, long population, bool absorbAll, CityBounds? newcomer = null)
     {
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
+        if (newcomer is { } box) boxes = [.. boxes, box];
 
         // Post-ship fix (cross-city bounds clamp): each other city's OWN un-clamped growth
         // (population box unioned with ITS OWN overflow boxes only, via OwnGrowthBoundsIgnoringOtherCities
@@ -271,6 +292,27 @@ public static class CityOccupancy
             chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
     }
 
+    /// <summary>#173: a folga que ficaria entre a cidade e uma filha fundada em <paramref name="at"/> com os prédios <paramref name="leaving"/>
+    /// e <paramref name="people"/> moradores: a conta de <see cref="ResolveGrownBounds(WorldState, City, long)"/> das duas, antes de fundar.</summary>
+    internal static int GapAfterLeaving(WorldState world, City mother, CellCoord at, IReadOnlyList<Building> leaving, long people)
+    {
+        long population = CityPopulationQuery.Population(world, mother.Id), left = Math.Max(0, population - people);
+        var ids = leaving.Select(b => b.Id).ToHashSet();
+        var boxes = OwnedBuildingFootprintBoxesWithOwners(
+            world, mother, SpatialBoundsResolver.ResolveCity(mother, population, world.Map.Width, world.Map.Height).Bounds);
+        var going = boxes.Where(p => ids.Contains(p.Building.Id)).Select(p => p.Box).ToList();
+        var staying = boxes.Where(p => !ids.Contains(p.Building.Id)).Select(p => p.Box).ToList();
+        var daughter = new City(default, at, 0, mother.Id, AggregatePopulationPool.Empty);
+        var others = world.ActiveCities().Where(c => c.Id != mother.Id).Select(c => OwnGrowthBoundsIgnoringOtherCities(world, c).Bounds).ToList();
+
+        CityBounds Grown(City city, long count, List<CityBounds> own, List<CityBounds> avoid) => SpatialBoundsResolver.ResolveCity(
+            city, count, world.Map.Width, world.Map.Height, own, Ring(world), avoid,
+            chainReachCells: ChainReach(world, count), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world)).Bounds;
+        return OverflowClusterFinder.ChebyshevGap(
+            Grown(mother, left, staying, [.. others, Grown(daughter, people, going, [])]),
+            Grown(daughter, people, going, [.. others, Grown(mother, left, staying, [])]));
+    }
+
     /// <summary>dynamic-city-growth post-ship fix: one non-recursive level of a city's own growth
     /// (population box ∪ its own overflow boxes), with no cross-city clamp applied -- the building
     /// block <see cref="ResolveGrownBounds"/> uses to approximate a NEIGHBOR's extent without
@@ -281,9 +323,16 @@ public static class CityOccupancy
         long population = CityPopulationQuery.Population(world, city.Id);
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
-        return SpatialBoundsResolver.ResolveCity(
-            city, population, world.Map.Width, world.Map.Height, boxes, Ring(world),
-            chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: AbsorbAll(world));
+        int ring = Ring(world), reach = ChainReach(world, population);
+        bool anchor = AnchorLone(world, city), absorbAll = AbsorbAll(world);
+        // #921: a conta só depende disto, e as caixas são a mesma lista enquanto nenhum prédio da cidade muda
+        var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.BoxesAlone, boxes) ? known : null;
+        var key = (city.Location, population, world.Map.Width, world.Map.Height, ring, reach, anchor, absorbAll);
+        if (plan?.OwnGrowth is { } same && ReferenceEquals(same.Boxes, boxes) && same.Key == key) return same.Grown;
+        var grown = SpatialBoundsResolver.ResolveCity(
+            city, population, world.Map.Width, world.Map.Height, boxes, ring, chainReachCells: reach, anchorLoneBuilding: anchor, absorbAll: absorbAll);
+        if (plan is not null) plan.OwnGrowth = new GrowthMemo(boxes, key, grown);
+        return grown;
     }
 
     /// <summary>AD-192: sem regras de cidade (nenhum aglomerado funda filha), o limite da cidade vai até todo prédio dela (a casa de
@@ -350,7 +399,7 @@ public static class CityOccupancy
         if (placingId is not { } selfId)
         {
             // Sem prédio em posicionamento: anel-hash legado para todos os que não têm posição autorada.
-            var legacy = new CityGround();
+            var legacy = new CityGround { Wells = [.. Wells.WellGround.CellsOf(world)] };
             foreach (var building in siblings)
                 legacy.Add(BuildingFootprintGenerator.Generate(building), building.Position ?? LegacyRingFallback(building.Id, city.Location),
                     building.CroftCells ?? 0, network, world.Map, layout);
@@ -379,7 +428,7 @@ public static class CityOccupancy
         if (!anyExcluded)
             return plan.Ground;
 
-        var ground = new CityGround();
+        var ground = new CityGround { Wells = plan.Ground.Wells };
         for (int i = 0; i < siblings.Length; i++)
         {
             var building = siblings[i];
@@ -439,17 +488,21 @@ public static class CityOccupancy
 
     /// <summary>AD-184: até <paramref name="max"/> lotes de rua possíveis no degrau <paramref name="level"/>, do mais perto do largo
     /// para fora (a mesma ordem de <see cref="FindPlacement"/>), para quem constrói escolher entre eles pelo que pesa para ela
-    /// (água, mercado, trabalho, foro). Só lê o chão: não marca o passe, então a busca de sempre não muda.</summary>
+    /// (água, mercado, trabalho, foro). Só lê o chão: não marca o passe, então a busca de sempre não muda.
+    /// <paramref name="barren"/> guarda, de uma família para a seguinte, as plantas para as quais não há lote nenhum: a cidade cheia responde a todas as que se apertam nela com
+    /// uma varredura só (#691). Quem chama o esvazia quando o chão muda.</summary>
     internal static List<(CellCoord Origin, int Croft, int Orientation)> CandidateLots(
         WorldState world, City city, CityBounds bounds, BuildingId id, int buildingTypeId, int orientation, LotProfile profile,
-        int level, int max, IReadOnlyList<CellCoord>? anchors = null, BuildingShape? shape = null)
+        int level, int max, IReadOnlyList<CellCoord>? anchors = null, BuildingShape? shape = null, HashSet<(CityId City, ulong Plan)>? barren = null)
     {
         var found = new List<(CellCoord Origin, int Croft, int Orientation)>();
         var network = CityStreets.Of(world, city);
         if (network.Count == 0 || level >= PlacementPolicy.StreetLevels) return found;
-        var ground = Barred(world, city, network, GroundOfCity(world, city, bounds, id));
         var options = OptionsOf(id, buildingTypeId, orientation, choose: true, shape);
         var layout = world.CityRules.EffectiveLayout();
+        var plan = (city.Id, LotPlanner.Key(options, layout, profile, level));
+        if (barren?.Contains(plan) == true) return found;
+        var ground = Barred(world, city, network, GroundOfCity(world, city, bounds, id));
         // um candidato por trecho da rede, espalhados do largo para fora (o primeiro é o lote de sempre)
         int perStreet = (layout.MaxFrontYardCells() + 1) * options.Length;
         int total = network.Count * perStreet;
@@ -466,6 +519,11 @@ public static class CityOccupancy
                 if (!found.Exists(l => Math.Max(Math.Abs(l.Origin.X - lot.Origin.X), Math.Abs(l.Origin.Y - lot.Origin.Y)) < 3)) { found.Add(lot); taken++; }
                 start = Math.Max(at + 1, start + (order is null ? stride : perStreet));
             }
+        }
+        if (LotPlanner.Find(ground, network, world.Map, layout, options, profile, level, 0, out _) is null)
+        {
+            barren?.Add(plan);
+            return found; // nenhum candidato da rede inteira serve: procurar de novo a partir de cada lugar que pesa daria o mesmo
         }
         Sample(null, max);
         // perto de cada lugar que pesa para quem constrói (o trabalho, a fonte): os lotes de rua mais perto dele primeiro
@@ -484,6 +542,7 @@ public static class CityOccupancy
     internal static CityGround Barred(WorldState world, City city, StreetNetwork network, CityGround ground, long seedingPopulation = 0)
     {
         _ = network;
+        ground = Wells.WellGround.With(world, ground); // #194: ninguém constrói sobre um poço
         var rules = world.StreetRules;
         var trodden = rules.LotsAvoidTrodden && world.StreetsOn ? world.Ground : null;
         List<CityBounds>? boxes = null;
@@ -505,7 +564,11 @@ public static class CityOccupancy
             int y1 = Math.Min(grown.Origin.Y + grown.Height + ring, core.Origin.Y + core.Height + chain);
             reach = new CityBounds(new CellCoord(x0, y0), Math.Max(0, x1 - x0), Math.Max(0, y1 - y0));
         }
-        return trodden is null && boxes is null && reach is null ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach));
+        var mines = world.Mines; // #308: o poço e o monte de rejeito
+        Func<CellCoord, bool>? across = world.StreetsOn && rules.Crossing is not null // #184: ninguém ergue casa aonde não se chega a pé
+            ? cell => !Streets.StreetRoutes.Reachable(world, city.Location, cell) : null;
+        return trodden is null && boxes is null && reach is null && mines is null && across is null
+            ? ground : ground.WithBar(new LotBar(trodden, boxes?.ToArray() ?? [], reach, mines, across));
     }
 
     private static bool NearBounds(CityBounds bounds, CellCoord cell, int ring) =>
@@ -533,13 +596,16 @@ public static class CityOccupancy
         // De frente para a rua, ou mais perto do largo com um caminho a pé curto até ela: fica o mais perto do largo
         // (empate: o de frente para a rua). A distância é Chebyshev da origem do lote ao ponto de fundação.
         ulong key = LotPlanner.Key(options, layout, profile, level);
+        // #525: a busca de quem grava a posição tem marcos à parte. O que barra o lote muda, o chão só cresce: o marco para no primeiro
+        // candidato que só foi barrado (ver LotPlanner.Find), e as famílias seguintes não varrem de novo o que já está tomado.
+        if (ground.Bar is not null) key = (key ^ 0x6A09E667F3BCC909UL) * 1099511628211UL;
         int start = plan?.LotStartFor(key, id.Value) ?? 0;
-        var lot = LotPlanner.Find(ground, network, world.Map, layout, options, profile, level, start, out int found);
-        plan?.MarkLot(key, id.Value, found);
+        var lot = LotPlanner.Find(ground, network, world.Map, layout, options, profile, level, start, out _, out int firm);
+        plan?.MarkLot(key, id.Value, firm);
         ulong pathKey = key * 0x9E3779B97F4A7C15UL + 1;
         int pathStart = plan?.LotStartFor(pathKey, id.Value) ?? 0;
-        var viaPath = LotPlanner.FindViaPath(ground, network, world.Map, layout, options, profile, level, pathStart, out int pathFound);
-        plan?.MarkLot(pathKey, id.Value, pathFound);
+        var viaPath = LotPlanner.FindViaPath(ground, network, world.Map, layout, options, profile, level, pathStart, Distance(lot), out _, out int pathFirm);
+        plan?.MarkLot(pathKey, id.Value, pathFirm);
         int Distance((CellCoord Origin, int Croft, int Orientation)? l) =>
             l is { } v ? Math.Max(Math.Abs(v.Origin.X - network.Center.X), Math.Abs(v.Origin.Y - network.Center.Y)) : int.MaxValue;
         if (Distance(viaPath) < Distance(lot)) lot = viaPath;
@@ -552,28 +618,30 @@ public static class CityOccupancy
         int orientation, LotProfile profile, int firstLevel, int lastLevel, bool writeScanMarks, bool chooseOrientation = false, BuildingShape? declared = null,
         long seedingPopulation = 0)
     {
+        var lotPlan = plan;
         var options = OptionsOf(id, buildingTypeId, orientation, chooseOrientation, declared);
         var footprint = options[0].Footprint;
         var layout = world.CityRules.EffectiveLayout();
         var network = CityStreets.Of(world, city);
         if (chooseOrientation)
         {
-            // AD-192: quem grava a posição não cobre caminho pisado nem chão de outra cidade; essa busca não marca o passe (os marcos
-            // valem só para o chão que só cresce, o das posições derivadas)
+            // AD-192: quem grava a posição não cobre caminho pisado nem chão de outra cidade; nos degraus sem rua essa busca não marca o
+            // passe (os marcos valem só para o chão que só cresce, o das posições derivadas); nos de rua tem marcos próprios (#525)
             var barred = Barred(world, city, network, ground, seedingPopulation);
             if (!ReferenceEquals(barred, ground)) { ground = barred; plan = null; }
         }
         List<CellCoord>? shape = null;
         CellCoord? doorstep = null;
+        CellCoord[]? rows = null;
         for (int level = Math.Max(0, firstLevel); level <= Math.Min(lastLevel, PlacementPolicy.LevelCount - 1); level++)
         {
             if (level < PlacementPolicy.StreetLevels)
             {
                 if (network.Count == 0) continue;
-                var lot = FindLot(world, ground, plan, network, layout, options, profile, id, level, out int depth);
+                var lot = FindLot(world, ground, lotPlan, network, layout, options, profile, id, level, out int depth);
                 // O quintal é escolha, não exigência: a família só se afasta CroftDetourCells células a mais do largo por ele.
                 if (lot is { Croft: > 0 } && level == 0 && lastLevel >= 1
-                    && FindLot(world, ground, plan, network, layout, options, profile, id, 1, out int bareDepth) is { } bare
+                    && FindLot(world, ground, lotPlan, network, layout, options, profile, id, 1, out int bareDepth) is { } bare
                     && bareDepth + layout.CroftDetourCells < depth)
                     return bare;
                 if (lot is not null) return lot;
@@ -585,11 +653,14 @@ public static class CityOccupancy
             {
                 var (door, facing) = LotGeometry.DoorOf(footprint);
                 doorstep = new CellCoord(door.X + facing.X, door.Y + facing.Y);
+                rows = LotGeometry.RowStrips([.. shape], [.. shape], facing, layout.EffectiveRowGap());
             }
             int loose = level - PlacementPolicy.StreetLevels;
             var policy = PlacementPolicy.For(world.Map, loose);
-            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height)
+            var guard = loose < 2 && network.Count > 0 ? new GroundGuard(network.Set, ground.Passages, doorstep, world.Map.Width, world.Map.Height,
+                    clearance: loose == 0 ? ground.Clearance : null, rows: loose == 0 ? rows : null) // #659: o vão entre fileiras só no degrau com folga
                 : doorstep is { } step && world.StreetsOn ? GroundGuard.DoorOnMap(step, world.Map.Width, world.Map.Height) : null;
+            guard = GroundGuard.WithMines(guard, world);
             ulong shapeHash = ShapeHash(shape, level);
             var position = ScanForFreeOriginFrom(
                 ground.Occupied, bounds, shape, policy, plan?.ScanStartFor(shapeHash, id.Value) ?? 0, out int scanIndex, guard);
@@ -607,8 +678,14 @@ public static class CityOccupancy
         return null;
     }
 
+    /// <summary>#921: o limite de uma cidade vizinha (<see cref="OwnGrowthBoundsIgnoringOtherCities"/>) e de que ele saiu.</summary>
+    private sealed record GrowthMemo(
+        IReadOnlyList<CityBounds> Boxes, (CellCoord At, long Population, int MapWidth, int MapHeight, int Ring, int Reach, bool Anchor, bool AbsorbAll) Key,
+        (CityBounds Bounds, bool IsDerived) Grown);
+
     private sealed class PlacementPlan
     {
+        public GrowthMemo? OwnGrowth;
         public CityBounds Bounds;
         public int MapWidth, MapHeight;
         public long[] Ids = [];
@@ -619,6 +696,10 @@ public static class CityOccupancy
         public HashSet<CellCoord> Occupied => Ground.Occupied;
         /// <summary>Caixas de footprint dos prédios da cidade para estes bounds; descartadas quando o plano muda.</summary>
         public List<(Building Building, CityBounds Box)>? Boxes;
+
+        /// <summary>#153: só as caixas de <see cref="BoxesAloneOf"/>, na mesma ordem.</summary>
+        public CityBounds[]? BoxesAlone;
+        public List<(Building Building, CityBounds Box)>? BoxesAloneOf;
         /// <summary><see cref="Building.LayoutVersion"/> em que <see cref="Boxes"/> foi calculado.</summary>
         public long BoxesLayoutVersion;
         /// <summary>Quantos prédios o mundo tinha quando <see cref="Boxes"/> foi calculado.</summary>
@@ -652,8 +733,9 @@ public static class CityOccupancy
         {
             if (!_lotMarks.TryGetValue(key, out var marks))
                 _lotMarks[key] = marks = new();
-            if (marks.Count == 0 || index > marks[^1].Index)
-                marks.Add((id, index));
+            if (marks.Count > 0 && index <= marks[^1].Index) return;
+            if (marks.Count > 0 && marks[^1].Id == id) marks[^1] = (id, index); // o mesmo passo: vale o marco mais fundo
+            else marks.Add((id, index));
         }
 
         public int ScanStartFor(ulong shape, long id)
@@ -788,7 +870,7 @@ public static class CityOccupancy
         // que valem para uns bounds específicos. Sem isso, alternar entre os bounds por população e os
         // bounds crescidos refazia o passe inteiro a cada chamada.
         if (plan is not null && plan.MapWidth == world.Map.Width && plan.MapHeight == world.Map.Height
-            && (plan.Bounds == bounds || !plan.HasDerived))
+            && (plan.Bounds == bounds || !plan.HasDerived) && Wells.WellGround.Same(world, plan.Ground.Wells))
         {
             if (plan.Bounds != bounds)
             {
@@ -810,7 +892,7 @@ public static class CityOccupancy
         int start = 0;
         if (plan is null)
         {
-            plan = new PlacementPlan { Bounds = bounds, MapWidth = world.Map.Width, MapHeight = world.Map.Height };
+            plan = new PlacementPlan { Bounds = bounds, MapWidth = world.Map.Width, MapHeight = world.Map.Height, Ground = new CityGround { Wells = [.. Wells.WellGround.CellsOf(world)] } };
             byCity[city.Id] = plan;
         }
         else

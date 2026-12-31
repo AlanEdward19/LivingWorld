@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Culture;
 
-/// <summary>ADR-0073: os blocos opcionais <c>Energy</c>, <c>Forms[]</c> e <c>Cast</c> de um descritor. Estrito: campo desconhecido ou fora
+/// <summary>ADR-0073: os blocos opcionais <c>Energy</c>, <c>Forms[]</c>, <c>Cast</c> e <c>Toll</c> (#1158) de um descritor. Estrito: campo desconhecido ou fora
 /// da faixa recusa o cenário citando o descritor e o campo.</summary>
 internal static class PowerRealtimeLoader
 {
@@ -15,11 +15,11 @@ internal static class PowerRealtimeLoader
     private const long MaxMs = 86_400_000;
 
     /// <summary>Efeitos que algum sistema lê enquanto a forma está ativa. O resto só age ao ser usado e numa forma não faria nada.</summary>
-    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", ResistMechanic.Key, DangerSenseMechanic.Key];
+    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", TimeScaleMechanic.Key, ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
 
     /// <summary>O que só sai quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
     private static readonly string[] Willed =
-        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key];
+        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ClimbMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key, IllnessEaseMechanic.Key];
 
     internal static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
 
@@ -30,16 +30,17 @@ internal static class PowerRealtimeLoader
 
     private static string At(string id, string field) => $"Extraordinary.Descriptors[{id}].{field}";
 
-    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast)> Load(JsonObject item, string id)
+    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name, PowerTollDescriptor? Toll, PowerBreathDescriptor? Breath)> Load(JsonObject item, string id)
     {
         try
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?)>.Ok(
-                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast"))));
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?, PowerBreathDescriptor?)>.Ok(
+                (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast")), Text(item, $"Extraordinary.Descriptors[{id}]", "Name"),
+                    Toll(item["Toll"], At(id, "Toll")), Breath(item, At(id, "Breath"))));
         }
         catch (FieldError error)
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?)>.Fail(error.Message);
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?, PowerBreathDescriptor?)>.Fail(error.Message);
         }
     }
 
@@ -66,17 +67,37 @@ internal static class PowerRealtimeLoader
     private static PowerEnergyDescriptor? Energy(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "Max", "Start", "Regen", "ChargePerSecond", "MasteryPerUse", "MasteryPerChargeSecond", "MasteryScale");
+        var block = Object(node, at, "Max", "Start", "Regen", "ChargePerSecond", "MasteryPerUse", "MasteryPerChargeSecond", "MasteryScale", "WeakBelow", "Sun");
         if (block["Max"] is null) throw new FieldError($"{at}.Max: campo obrigatório ausente");
+        var regen = Tokens(block, at, "Regen", static token => PowerFormTokens.Regen(token).Error);
         return new PowerEnergyDescriptor(
             Number(block, at, "Max", 0, 1, MaxNumber),
-            Tokens(block, at, "Regen", static token => PowerFormTokens.Regen(token).Error),
+            regen,
             Number(block, at, "Start", 1, 0, 1),
             Number(block, at, "ChargePerSecond", 0, 0, MaxNumber),
             Number(block, at, "MasteryPerUse", 0, 0, 100),
             Number(block, at, "MasteryPerChargeSecond", 0, 0, 100),
-            Number(block, at, "MasteryScale", 0, 0, 1000));
+            Number(block, at, "MasteryScale", 0, 0, 1000),
+            Number(block, at, "WeakBelow", 0, 0, 100),
+            PowerSunLoader.Load(block["Sun"], $"{at}.Sun", regen));
     }
+
+    /// <summary>#1361: o fôlego só serve a quem corre pelo próprio poder ou por uma forma dele.</summary>
+    private static PowerBreathDescriptor? Breath(JsonObject item, string at)
+    {
+        if (item["Breath"] is not { } node) return null;
+        var block = Object(node, at, "Max", "SpendPerSecond", "StillPerSecond", "WalkPerSecond");
+        if (!item.ToJsonString().Contains(SprintMechanic.Key, StringComparison.Ordinal)) throw new FieldError($"{at}: só vale num poder com {SprintMechanic.Key}");
+        double still = Number(block, at, "StillPerSecond", 10, 0.001, MaxNumber);
+        return new PowerBreathDescriptor(Number(block, at, "Max", 100, 1, MaxNumber), Number(block, at, "SpendPerSecond", 20, 0.001, MaxNumber), still,
+            Number(block, at, "WalkPerSecond", 0, 0, still));
+    }
+
+    /// <summary>Efeitos que algum sistema lê o tempo todo, sem uso: os únicos que valem numa forma ou sob uma estrela.</summary>
+    internal static List<string> PassiveEffects(JsonObject block, string at, string field, string where) =>
+        Tokens(block, at, field, token => !IsWilled(token) && Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
+            ? Known(token, ExtraordinaryMechanicKind.Effect)
+            : $"token '{token}' não vale {where} (só efeito contínuo: {string.Join(", ", Passive)}); use Powers");
 
     private static IReadOnlyList<PowerFormDescriptor>? Forms(JsonNode? node, string id)
     {
@@ -86,14 +107,12 @@ internal static class PowerRealtimeLoader
         foreach (var entry in array)
         {
             string any = At(id, "Forms[]");
-            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId");
+            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name");
             string formId = Text(block, any, "Id") ?? throw new FieldError($"{any}.Id: campo obrigatório ausente");
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
                 formId,
-                Tokens(block, at, "Effects", token => !IsWilled(token) && Array.Exists(Passive, head => token.StartsWith(head, StringComparison.Ordinal))
-                    ? Known(token, ExtraordinaryMechanicKind.Effect)
-                    : $"token '{token}' não vale numa forma (só efeito contínuo: {string.Join(", ", Passive)}); use Powers"),
+                PassiveEffects(block, at, "Effects", "numa forma"),
                 Tokens(block, at, "Powers", static _ => null),
                 Tokens(block, at, "Costs", static token => Known(token, ExtraordinaryMechanicKind.Cost)),
                 Tokens(block, at, "Learn", static token => PowerFormTokens.Learn(token).Error),
@@ -103,7 +122,8 @@ internal static class PowerRealtimeLoader
                 Whole(block, at, "CooldownMs"),
                 Number(block, at, "Scale", 1, 0.1, 20),
                 Number(block, at, "EnergyFactor", 1, 0.01, 1000),
-                Text(block, at, "EffectId")));
+                Text(block, at, "EffectId"),
+                Text(block, at, "Name")));
         }
         return forms;
     }
@@ -113,6 +133,39 @@ internal static class PowerRealtimeLoader
         if (node is null) return null;
         var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs");
         return new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"));
+    }
+
+    private static PowerTollDescriptor? Toll(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        var block = Object(node, at, "StrainPerUse", "RestPerHour", "CostPercentPerStrain", "HealthPerMissing", "WearPerDay", "Harms");
+        if (block.Count == 0) throw new FieldError($"{at}: diga ao menos um campo");
+        double perMissing = Number(block, at, "HealthPerMissing", 0, 0, 100);
+        if (block["Harms"] is not (null or JsonArray)) throw new FieldError($"{at}.Harms: deve ser uma lista");
+        if (block["Harms"] is JsonArray { Count: > PowerTollDescriptor.MaxHarms }) throw new FieldError($"{at}.Harms: no máximo {PowerTollDescriptor.MaxHarms}");
+        var harms = new List<PowerHarmRule>();
+        foreach (var entry in block["Harms"] as JsonArray ?? [])
+        {
+            string any = $"{at}.Harms[]";
+            var rule = Object(entry, any, "Harm", "Chance", "AboveStrain", "Overdrawn", "CareDays");
+            string harm = Text(rule, any, "Harm") ?? throw new FieldError($"{any}.Harm: campo obrigatório ausente");
+            if (PowerFormTokens.Harm(harm) is { IsSuccess: false, Error: var error }) throw new FieldError($"{any}.Harm: {error}");
+            string of = $"{at}.Harms[{harm}]";
+            bool overdrawn = false;
+            if (rule["Overdrawn"] is { } flag && !(flag is JsonValue value && value.TryGetValue(out overdrawn))) throw new FieldError($"{of}.Overdrawn: use true ou false");
+            if (overdrawn && perMissing == 0) throw new FieldError($"{of}.Overdrawn: pede HealthPerMissing no poder, senão nunca falta");
+            double care = Number(rule, of, "CareDays", 0, 0, 36_500);
+            if (care > 0 && PowerFormTokens.Harm(harm).Value.Kind is PowerFormTokens.Wound or PowerFormTokens.Age)
+                throw new FieldError($"{of}.CareDays: só vale para health, sight e hearing");
+            harms.Add(new PowerHarmRule(harm, Number(rule, of, "Chance", 1, 0, 1), Number(rule, of, "AboveStrain", 0, 0, MaxNumber), overdrawn, care));
+        }
+        return new PowerTollDescriptor(
+            Number(block, at, "StrainPerUse", 1, 0, MaxNumber),
+            Number(block, at, "RestPerHour", 0, 0, MaxNumber),
+            Number(block, at, "CostPercentPerStrain", 0, 0, 1000),
+            perMissing,
+            Number(block, at, "WearPerDay", 0, 0, 100),
+            harms);
     }
 
     private static string? Known(string token, ExtraordinaryMechanicKind kind) =>

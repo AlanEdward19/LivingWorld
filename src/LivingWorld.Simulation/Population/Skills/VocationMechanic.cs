@@ -70,6 +70,8 @@ public static class VocationMechanic
         var rules = skills.Vocation;
         var state = youth.Vocation ?? NewTaste(world, ctx, youth, rules, chosen: false);
         var professions = world.PopulationCatalog.ProfessionIds.OrderBy(i => i).ToList();
+        if (world.TradeBook is not null) // #96: o ofício que nasceu no mundo só se escolhe onde alguém o exerce
+            professions.RemoveAll(id => !LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem.KnownIn(world, youth.City, id));
         if (professions.Count == 0) return;
 
         var (house, force) = HouseOf(world, youth, rules, stages);
@@ -106,14 +108,23 @@ public static class VocationMechanic
         if (youth.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return (0, 0);
         int profession = 0;
         double force = -1;
+        double norm = LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.VocationPressure, youth); // #115
         foreach (var memberId in home.Members.OrderBy(m => m.Value))
         {
             if (memberId == youth.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
             if (adult.Profession == ProfessionType.None) continue;
             if (stages.LifeStageOf(adult.AgeYears(world.CurrentDate)) is not (LifeStage.Adult or LifeStage.Elder)) continue;
             bool owns = world.Workplaces.Any(w => w.Owner == adult.Id);
-            double f = rules.PressureOf(adult.Personality, owns);
+            double f = rules.PressureOf(adult.Personality, owns, norm);
             if (f > force) (force, profession) = (f, adult.Profession.Id);
+        }
+        // #173: o pai (de sangue ou social) que não mora com o jovem ainda empurra, com menos força (o filho que serve em outra casa)
+        if (world.FamilyRules.Kin is { AbsentFatherPressure: > 0 } kin && Family.Fatherhood.Role(world, youth) is { } fatherId
+            && world.FindNpc(fatherId) is { IsAlive: true } father && father.Household != youth.Household && father.City == youth.City
+            && father.Profession != ProfessionType.None)
+        {
+            double f = kin.AbsentFatherPressure * rules.PressureOf(father.Personality, world.Workplaces.Any(w => w.Owner == father.Id));
+            if (f > force) (force, profession) = (f, father.Profession.Id);
         }
         return force < 0 ? (0, 0) : (profession, force);
     }
@@ -131,7 +142,7 @@ public static class VocationMechanic
             foreach (int id in professions)
             {
                 if (!catalog.LocationTypeByProfession.TryGetValue(id, out int type) || type != workplace.LocationType.Id) continue;
-                if (!Payroll.CanPay(world, workplace, new ProfessionType(id))) continue;
+                if (!Payroll.CanTakeOn(world, workplace, new ProfessionType(id), youth)) continue;
                 double value = labor.ValueOf(workplace);
                 if (value > result.GetValueOrDefault(id)) result[id] = value;
             }

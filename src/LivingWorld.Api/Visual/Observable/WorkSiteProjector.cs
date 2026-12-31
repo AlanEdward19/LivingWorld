@@ -26,6 +26,9 @@ public sealed record WorkMaterialVisual(int ResourceId, string? Name, long Neede
 public sealed record WorkSiteVisual(long Id, string Kind, string CityId, CellCoord Location, double Progress)
 {
     public long? BuildingId { get; init; }
+    /// <summary>#186: a obra é dentro deste prédio pronto, que segue em uso (aí não há canteiro: <see cref="BuildingId"/> é nulo).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? InsideBuildingId { get; init; }
     public int? BuildingTypeId { get; init; }
     public string? TypeName { get; init; }
     public bool Stalled { get; init; }
@@ -86,15 +89,17 @@ public static class WorkSiteProjector
     public static WorkSiteVisual Of(WorldState world, BuildWork work, PresentationNames names)
     {
         var site = new CellCoord(work.X, work.Y);
-        int? typeId = world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
+        int? typeId = work.IsWater ? null : world.FindBuilding(new BuildingId(work.Building)) is { } canteiro ? canteiro.BuildingTypeId : null;
         return new WorkSiteVisual(work.Id, BuildWorks.TypeOf(work), work.City.ToString(), site,
             Fraction(work.HoursTotal - Math.Max(0, work.HoursLeft), work.HoursTotal))
         {
-            BuildingId = work.Building,
+            BuildingId = work.IsWater || work.Fit is not null ? null : work.Building, // #194: o poço no quintal não é canteiro da casa
+            InsideBuildingId = work.Fit is null ? null : work.Building,
             BuildingTypeId = typeId,
-            TypeName = typeId is { } t ? names.BuildingType(t) : null,
+            TypeName = work.Kind == BuildKind.Granary ? "reforma do celeiro" : typeId is { } t ? names.BuildingType(t) : null, // #168
             Stalled = work.Stalled,
-            Halt = HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
+            Halt = work.Fit is not null ? work.MaterialShort ? "material" : work.Stalled ? "parada" : null
+                : HaltOf(world, site, work.Stalled, materialShort: work.MaterialShort),
             Payer = work.Kind == BuildKind.Workshop ? "fundador" : work.Household == BuildWork.CityPays ? "cidade" : "casa",
             OwnerId = work.Owner == BuildWork.CityPays ? null : work.Owner,
             HouseholdId = work.Household == BuildWork.CityPays ? null : work.Household,

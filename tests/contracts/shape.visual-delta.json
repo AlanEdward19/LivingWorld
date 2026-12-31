@@ -34,11 +34,15 @@
       {
         "buildingId": "number",
         "buildingTypeId": "number",
+        "burntPm?": "number",
         "closed": "boolean",
+        "firewoodUnits?": "number",
         "function": "string",
+        "heated?": "boolean",
         "householdIds": [
           "number"
         ],
+        "lampUnits?": "number",
         "lit": "boolean",
         "locationTypeId?": "number",
         "locationTypeName?": "string",
@@ -104,6 +108,7 @@
             "material": "number"
           }
         ],
+        "houseOfFounderId?": "number",
         "id": {
           "value": "number"
         },
@@ -139,6 +144,18 @@
               "y": "number"
             }
           ],
+          "gates?": [
+            {
+              "cell": {
+                "x": "number",
+                "y": "number"
+              },
+              "to": {
+                "x": "number",
+                "y": "number"
+              }
+            }
+          ],
           "street?": {
             "x": "number",
             "y": "number"
@@ -159,6 +176,40 @@
           "progress": "number",
           "stalled": "boolean",
           "startedAtMs": "number"
+        }
+      }
+    ],
+    "carRemoved?": [
+      "number"
+    ],
+    "carUpserts?": [
+      {
+        "color": "string",
+        "headX": "number",
+        "headY": "number",
+        "id": "number",
+        "location": {
+          "x": "number",
+          "y": "number"
+        },
+        "sizeM": [
+          "number"
+        ],
+        "style?": {
+          "glass": "string"
+        },
+        "trip?": {
+          "cellMs": "number",
+          "driver": "number",
+          "homeMs": "number",
+          "off": "boolean",
+          "outMs": "number",
+          "route": [
+            {
+              "x": "number",
+              "y": "number"
+            }
+          ]
         }
       }
     ],
@@ -290,6 +341,7 @@
           ],
           "subjectId?": "number",
           "victimId?": "number",
+          "wellId?": "number",
           "workId?": "number",
           "workplaceId?": "number"
         },
@@ -299,6 +351,38 @@
           "x": "number",
           "y": "number"
         }
+      }
+    ],
+    "fairRemoved?": [
+      "number"
+    ],
+    "fairUpserts?": [
+      {
+        "closesAtMs?": "number",
+        "goods": [
+          {
+            "name?": "string",
+            "price": "number",
+            "quantity": "number",
+            "resourceId": "number"
+          }
+        ],
+        "id": "number",
+        "location": {
+          "x": "number",
+          "y": "number"
+        },
+        "name?": "string",
+        "opensAtMs?": "number",
+        "stalls": [
+          {
+            "cell": {
+              "x": "number",
+              "y": "number"
+            },
+            "side": "number"
+          }
+        ]
       }
     ],
     "faunaGroupRemoved": [
@@ -313,6 +397,33 @@
         "count": "number",
         "regionId": "number",
         "species": "string"
+      }
+    ],
+    "fireRemoved?": [
+      "number"
+    ],
+    "fireUpserts?": [
+      {
+        "buildingId?": "number",
+        "burntPm": "number",
+        "cause": "string",
+        "crew": "number",
+        "heatPm": "number",
+        "height": "number",
+        "id": "number",
+        "kind": "string",
+        "location": {
+          "x": "number",
+          "y": "number"
+        },
+        "seat?": {
+          "cell": {
+            "x": "number",
+            "y": "number"
+          },
+          "floor": "number"
+        },
+        "width": "number"
       }
     ],
     "indicators": [
@@ -330,6 +441,7 @@
         "carrierId?": "number",
         "deadId": "number",
         "designId?": "number",
+        "fellMs?": "number",
         "fetcherId?": "number",
         "heirHouseholdId?": "number",
         "householdId?": "number",
@@ -342,6 +454,8 @@
         "units": "number"
       }
     ],
+    "lyingRemoved?": "[]",
+    "lyingUpserts?": "[]",
     "moved": [
       {
         "location": {
@@ -431,7 +545,8 @@
           "heightCm": "number",
           "held?": {
             "designId": "number",
-            "itemId": "number"
+            "itemId": "number",
+            "pose?": "string"
           },
           "illness?": {
             "bedridden": "boolean",
@@ -456,6 +571,12 @@
           "professionName?": "string",
           "sex": "string"
         },
+        "postRoute?": [
+          {
+            "x": "number",
+            "y": "number"
+          }
+        ],
         "power?": {
           "air?": {
             "anchor?": {
@@ -612,6 +733,29 @@
           "workId": "number",
           "workerIds": "[]"
         }
+      }
+    ],
+    "wellRemoved?": [
+      "number"
+    ],
+    "wellUpserts?": [
+      {
+        "access": "string",
+        "buildingId?": "number",
+        "builtAtMs": "number",
+        "cityId": "string",
+        "condition": "number",
+        "depthM": "number",
+        "dry": "boolean",
+        "fill": "number",
+        "householdId?": "number",
+        "id": "number",
+        "kind": "string",
+        "location": {
+          "x": "number",
+          "y": "number"
+        },
+        "price": "number"
       }
     ],
     "workRemoved": [

@@ -39,7 +39,9 @@ public static class PopulationSeeder
                 composition = groups;
                 Naming.PersonNaming.NameFounders(world, culture, groups); // AD-178: nome próprio e de família por casa
             },
-            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375): a criança fundadora não tem ofício
+            tradeMinAgeYears: world.PopulationRules.TradeAge, // #532 (AD-375): a criança fundadora não tem ofício
+            marriage: world.FamilyRules.Marriage?.Of(culture.Id),
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
 
         Register(world, generated, houseIds);
         WakeAtOpening(world, generated.Npcs);
@@ -61,29 +63,36 @@ public static class PopulationSeeder
     /// <summary>Famílias autoradas: mesma colocação de casa e mesma agenda de óbito/despertar da população
     /// sorteada. Cada família mora na cidade do seu assentamento (ou na da vila inicial).</summary>
     public static void SeedAuthored(
-        WorldState world, AuthoredHousehold household, CultureId culture, CellCoord villageLocation, City city)
+        WorldState world, AuthoredHousehold household, CultureId culture, CellCoord villageLocation, City city,
+        (CellCoord Position, int Orientation, int Croft)? drawnLot = null)
     {
         var rng = world.Rng.Stream("population-authored");
         var houseIds = new List<BuildingId>();
         IReadOnlyList<IReadOnlyList<Npc>>? composition = null;
         var generated = PopulationGenerator.GenerateAuthored(
             rng, world.CurrentDate, [household], culture, villageLocation, world.NextNpcId, world.NextHouseholdId, city.Id,
-            householdLocationsFactory: householdCount => PlaceHouseholdBuildings(
-                world, city, household.Members.Count, householdCount, houseIds, composition),
+            householdLocationsFactory: householdCount => household.Plan is { } drawn && drawnLot is { } lot
+                ? [PlaceDrawnHome(world, city, drawn, lot, houseIds)] // #46: a casa que o autor desenhou, no lote já escolhido
+                : PlaceHouseholdBuildings(world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
-            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
-        Register(world, generated, houseIds);
+            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge,
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread); // #532 (AD-375)
+        Register(world, generated, houseIds, i => household.Members[i].Personality is not null);
         if (houseIds.Count > 0 && world.FindBuilding(houseIds[0]) is { } home)
             HouseholdStart.Spread(world, generated.Npcs.Where(n => n.Household == generated.Households[0].Id).ToList(), home); // #260
     }
 
-    private static void Register(WorldState world, PopulationGenerator.GeneratedPopulation generated, List<BuildingId> houseIds)
+    private static void Register(
+        WorldState world, PopulationGenerator.GeneratedPopulation generated, List<BuildingId> houseIds, Func<int, bool>? personalityIsAuthored = null)
     {
-        foreach (var npc in generated.Npcs)
+        for (int n = 0; n < generated.Npcs.Count; n++)
         {
+            var npc = generated.Npcs[n];
             npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
             LivingWorld.Simulation.Objects.HomeLife.Seed(world, npc); // #255: necessidades do catálogo do cenário
             LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeFounder(world, npc); // corpo da idade (AD-134)
+            // #150: o fundador já amadureceu até a idade que tem; a personalidade escrita pelo autor já é a dessa idade
+            if (personalityIsAuthored?.Invoke(n) != true) LivingWorld.Simulation.Cognition.PersonalityMechanic.Settle(world, npc);
             world.AddNpc(npc);
             LivingWorld.Simulation.Ontogeny.OntogenyMechanic.Initialize(world, npc);
             SeedPracticedSkill(world, npc);
@@ -95,6 +104,7 @@ public static class PopulationSeeder
             world.AddHousehold(generated.Households[i]);
         }
 
+        foreach (var household in generated.Households) LivingWorld.Simulation.Objects.FamilyBeds.Furnish(world, household); // #516: a casa começa com a cama de cada um
         foreach (var npc in generated.Npcs) LivingWorld.Simulation.Objects.SocialInteractions.SeedBond(world, npc); // #259: o casal começa com o afeto do catálogo social
         world.AdvanceNpcIdTo(generated.NextNpcId);
         world.AdvanceHouseholdIdTo(generated.NextHouseholdId);
@@ -112,7 +122,7 @@ public static class PopulationSeeder
     /// cenário (<see cref="SkillLearningRules.ExpectedPracticedSkill"/>). Habilidade autorada vence.</summary>
     internal static void SeedPracticedSkill(WorldState world, Npc npc)
     {
-        var rules = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules;
+        var rules = world.TradesOf(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules); // #96, #208: também os ofícios que só este mundo tem
         if (npc.Skills.Values.Count > 0 || !rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) return;
         var calendar = world.CurrentDate.Calendar;
         double age = (double)(world.CurrentDate.TotalHours - npc.BirthDate.TotalHours) / calendar.HoursPerYear;
@@ -135,6 +145,29 @@ public static class PopulationSeeder
             foundedFromCityId: null, AggregatePopulationPool.Empty, name: CityNameGenerator.Generate(world, culture)); // AD-178
         world.AddCity(created);
         return created;
+    }
+
+    /// <summary>#212: a casa de uma família que já morava na cidade sem ser detalhada: a moradia vazia mais perto do centro; sem nenhuma, a dela
+    /// aparece no lote que ela escolheria, como as da fundação.</summary>
+    internal static (BuildingId House, CellCoord Interior) HomeOf(WorldState world, City city, IReadOnlyList<Npc> family)
+    {
+        var lived = world.Households.Where(h => h.Dwelling is not null).Select(h => h.Dwelling!.Value).ToHashSet();
+        long now = world.CurrentDate.TotalHours;
+        Building? vacant = null;
+        (long Distance, long Id) best = (long.MaxValue, long.MaxValue);
+        foreach (var house in world.Buildings)
+        {
+            if (house.City != city.Id || house.Position is not { } at || house.CompletedAtTick > now || lived.Contains(house.Id)
+                || !CityOccupancy.IsDwelling(world, house.BuildingTypeId)) continue;
+            var key = ((long)Math.Max(Math.Abs(at.X - city.Location.X), Math.Abs(at.Y - city.Location.Y)), house.Id.Value);
+            if (key.CompareTo(best) < 0) { vacant = house; best = key; }
+        }
+        if (vacant is not null) return (vacant.Id, DwellingCapacity.InteriorCellOf(vacant, vacant.Position!.Value));
+
+        var ids = new List<BuildingId>();
+        int people = (int)Math.Min(int.MaxValue, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(world, city.Id));
+        var cells = PlaceHouseholdBuildings(world, city, people, 1, ids, [family]);
+        return (ids[0], cells[0]);
     }
 
     // Post-ship fix (bug real "casas gigantes, ultrapassam o limite da cidade"): usava um scan
@@ -227,6 +260,16 @@ public static class PopulationSeeder
         return locations;
     }
 
+    private static CellCoord PlaceDrawnHome(
+        WorldState world, City city, DrawnPlan plan, (CellCoord Position, int Orientation, int Croft) lot, List<BuildingId> houseIds)
+    {
+        var house = new Building(world.NextBuildingIdAndAdvance(), city.Id, InitialHouseBuildingTypeId, world.CurrentDate.TotalHours,
+            lot.Position, lot.Orientation, croftCells: lot.Croft, shape: plan.Shape);
+        world.AddBuilding(house);
+        houseIds.Add(house.Id);
+        return DwellingCapacity.InteriorCellOf(house, lot.Position);
+    }
+
     /// <summary>Último recurso da semeadura: o anel legado ignora o mapa, então a origem é puxada para que o
     /// footprint inteiro fique dentro dele (nada nasce fora do mundo, mesmo quando falta terra).</summary>
     private static CellCoord ClampFootprintIntoMap(WorldState world, Building house, CellCoord origin)
@@ -243,25 +286,35 @@ public static class PopulationSeeder
     /// <summary>AD-173: a casa (com posição gravada) que menos domicílios abriga agora, contando o lote; desempate por Id.</summary>
     private static (Building Building, int Tenants)? LeastCrowdedDwelling(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         (Building Building, int Tenants)? best = null;
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (best is null || tenants < best.Value.Tenants) best = (house, tenants);
         }
         return best;
     }
 
+    /// <summary>#522 (custo): domicílios por casa, os do mundo mais os já postos neste lote, de uma passada (contar casa a casa custava casas × famílias por família semeada).</summary>
+    private static Dictionary<BuildingId, int> Tenants(WorldState world, List<BuildingId> batchHouseIds)
+    {
+        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        foreach (var id in batchHouseIds) tenants[id] = tenants.GetValueOrDefault(id) + 1;
+        return tenants;
+    }
+
     private static (Building Building, int Tenants)? FindDwellingWithFreeFloor(WorldState world, City city, List<BuildingId> batchHouseIds)
     {
+        var taken = Tenants(world, batchHouseIds);
         foreach (var house in world.Buildings
                      .Where(b => b.City == city.Id && b.BuildingTypeId == InitialHouseBuildingTypeId && b.Position is not null)
                      .OrderBy(b => b.Id.Value))
         {
             int floors = DwellingCapacity.Of(world, house);
-            int tenants = world.Households.Count(h => h.Dwelling == house.Id) + batchHouseIds.Count(id => id == house.Id);
+            int tenants = taken.GetValueOrDefault(house.Id);
             if (tenants < floors) return (house, tenants);
         }
         return null;

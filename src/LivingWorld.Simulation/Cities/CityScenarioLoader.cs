@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Spatial;
@@ -144,6 +145,18 @@ public static class CityScenarioLoader
         var layout = CityLayoutRanges.Read(layoutNode);
         if (!layout.IsSuccess) return Result<CityRules>.Fail(layout.Error!);
         return Result<CityRules>.Ok(layout.Value is null ? rules : rules with { Layout = layout.Value });
+    }
+
+    /// <summary>O cenário que declara só parte de <c>Streets</c> herda o resto do padrão, inclusive as regras em bloco, que no mundo gravado sem elas
+    /// ficam desligadas (<see cref="StreetRules.Default"/>). Escrever <c>null</c> numa delas a desliga.</summary>
+    internal static JsonObject OverDefaultStreets(JsonObject layout)
+    {
+        if (layout["Streets"] is not JsonObject authored) return layout;
+        var streets = JsonSerializer.SerializeToNode(StreetRules.Default)!.AsObject();
+        foreach (var (key, value) in authored) streets[key] = value?.DeepClone();
+        var whole = layout.DeepClone().AsObject();
+        whole["Streets"] = streets;
+        return whole;
     }
 
     private static Result<CityCatalog> ParseCatalog(JsonObject root)

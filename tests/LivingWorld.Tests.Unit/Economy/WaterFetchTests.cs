@@ -17,9 +17,10 @@ namespace LivingWorld.Tests.Unit.Economy;
 /// volta carregado; a despensa só recebe o que chegou em casa. Sem ninguém que possa ir, a ajuda dos seus traz a água.</summary>
 public sealed class WaterFetchTests
 {
-    private static (WorldState World, TickContext Ctx) NewWorld(NaturalWaterRules? rules = null)
+    private static (WorldState World, TickContext Ctx) NewWorld(NaturalWaterRules? rules = null,
+        LivingWorld.Domain.Population.Presence.PresenceRules? presence = null)
     {
-        var (world, _) = ScenarioRunner.Create(17, naturalWaterRules: rules);
+        var (world, _) = ScenarioRunner.Create(17, naturalWaterRules: rules, presenceRules: presence);
         return (world, new TickContext(world, world.Rng, world.Scheduler));
     }
 
@@ -61,7 +62,9 @@ public sealed class WaterFetchTests
                 && BehaviorDecisionSystem.WaterFromSource(world, h, m) == fetch);
             var free = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 16).OrderBy(n => n.Id.Value).First();
             free.CreditWallet(new Money(500));
-            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market);
+            // a meta desta pessoa: a paciência (#163) e a prudência (#150) dela mudam a da casa
+            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market) * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, free)
+                * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, free, world.CurrentDate.TotalHours);
             // comida a três quartos da meta, água cheia: com a água da fonte a casa repõe; comprando a água, ainda não
             long foodLevel = (long)Math.Floor(target * 0.75 * home.Members.Count);
             home.Withdraw(food, home.Stock.GetValueOrDefault(food));
@@ -223,6 +226,24 @@ public sealed class WaterFetchTests
         Drain(world, home);
         Assert.True(WaterFetch.WantsToFetch(world, other, Now(world)));
         _ = free;
+    }
+
+    /// <summary>#1258: o morador sem emprego que está preso (a cadeia pode ficar a passos de casa) não vai buscar água: quem trabalha não espera por ele.</summary>
+    [Fact]
+    public void The_employed_member_does_not_wait_for_a_free_member_who_is_in_jail()
+    {
+        var (world, _) = NewWorld();
+        var (home, _, other, _) = Scene(world);
+        if (other.Employer is null) { var job = world.Workplaces.First(w => !w.Closed); job.Hire(other.Id); other.Hire(job.Id); }
+        Drain(world, home);
+        home.Deposit(Water(world), home.Members.Count * 1L);
+        Assert.False(WaterFetch.WouldFetch(world, other));
+
+        foreach (var id in home.Members)
+            if (id != other.Id)
+                (world.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger()).Custody.Add(new LivingWorld.Simulation.Crime.Custody { Npc = id.Value });
+
+        Assert.True(WaterFetch.WouldFetch(world, other));
     }
 
     [Fact]
@@ -387,9 +408,9 @@ public sealed class WaterFetchTests
     }
 
     [Fact]
-    public void A_household_with_nobody_able_to_fetch_gets_water_from_its_own()
+    public void Without_presence_a_household_with_nobody_able_to_fetch_gets_water_from_its_own()
     {
-        var (world, ctx) = NewWorld();
+        var (world, ctx) = NewWorld(presence: new LivingWorld.Domain.Population.Presence.PresenceRules()); // com a presença: WaterErrandTests (#202)
         // a criança pequena sozinha em casa (os crescidos foram embora) e alguém de afeto com água sobrando noutra casa
         var child = world.Npcs.Where(n => n.IsAlive && n.Household is not null && n.AgeYears(world.CurrentDate) < 8).OrderBy(n => n.Id.Value).First();
         var home = world.FindHousehold(child.Household!.Value)!;
@@ -440,6 +461,120 @@ public sealed class WaterFetchTests
         Assert.False(WaterFetch.ThirstyWithoutWater(world, free, Now(world)));
         Assert.True(WaterFetch.NeighbourWatersChild(world, free, Now(world))); // antes: só para a criança
         Assert.True(home.Stock.GetValueOrDefault(Water(world)) > 0);
+    }
+
+    /// <summary>#1014: com sede urgente e moeda, quem está diante da banca sem água vai à fonte (antes esperava ali até morrer de sede); com
+    /// água na banca, fica e compra. Quem ainda está longe não adivinha que ela secou.</summary>
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(40, false)]
+    public void Who_stands_thirsty_at_a_stall_without_water_goes_to_the_source(long stock, bool goes)
+    {
+        var (world, clock) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        foreach (var w in world.Workplaces.Where(w => w.Prices.ContainsKey(Water(world))))
+        {
+            w.SetPrice(Water(world), 1);
+            w.Withdraw(Water(world), w.Stock.GetValueOrDefault(Water(world)));
+            if (stock > 0) w.Deposit(Water(world), stock, world.EconomyRules);
+        }
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(Water(world)));
+        Drain(world, home);
+        free.CreditWallet(new Money(50));
+        free.MoveTo(new CellCoord(stall.Location.X + 5, stall.Location.Y), now);
+        Assert.False(BehaviorDecisionSystem.SeesDry(free, stall, Water(world)));
+        free.MoveTo(stall.Location, now);
+        Assert.Equal(goes, BehaviorDecisionSystem.SeesDry(free, stall, Water(world)));
+        free.SetThirst(5, now);
+
+        clock.Run(world, 1);
+
+        Assert.Equal(goes, world.Invention!.WaterTripIndex(free.Id.Value) >= 0);
+    }
+
+    /// <summary>#1014: com fome e sede urgentes, diante da banca sem água e com comida: compra e come primeiro, e só então vai à fonte. Se a sede
+    /// mata antes de a compra acabar, vai à fonte direto; sem com que pagar a comida ou com a banca vazia, também. O preço da água, que a banca
+    /// não tem, não conta.</summary>
+    [Theory]
+    [InlineData(500, 1, 50, false, true)]
+    [InlineData(500, 15, 12, false, true)] // paga a comida, não a água
+    [InlineData(500, 1, 5, false, false)] // paga a água, não a comida
+    [InlineData(0, 1, 50, false, false)] // banca vazia
+    [InlineData(500, 1, 50, true, false)] // a sede já no fim
+    public void Hungry_and_thirsty_at_a_stall_with_food_only_buys_first_and_then_goes_to_the_source(
+        long foodStock, long waterPrice, long purse, bool dying, bool buysFirst)
+    {
+        var (world, clock) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(food));
+        foreach (var w in world.Workplaces.Where(w => w.Prices.ContainsKey(food)))
+        {
+            w.SetPrice(Water(world), waterPrice);
+            w.SetPrice(food, 10);
+            w.Withdraw(food, w.Stock.GetValueOrDefault(food));
+            w.Withdraw(Water(world), w.Stock.GetValueOrDefault(Water(world)));
+            if (foodStock > 0) w.Deposit(food, foodStock, world.EconomyRules);
+        }
+        Drain(world, home);
+        home.Withdraw(food, home.Stock.GetValueOrDefault(food));
+        free.TryDebitWallet(free.Wallet);
+        free.CreditWallet(new Money(purse));
+        free.MoveTo(stall.Location, now);
+        free.SetHunger(3, now);
+        long survival = (long)Math.Ceiling(100.0 / world.NeedsRules.ThirstDecayPerHour);
+        free.SetThirst(dying ? 0 : 5, dying ? now - survival + 2 : now);
+
+        clock.Run(world, 1);
+        bool OnTheWay() => world.Invention!.WaterTripIndex(free.Id.Value) >= 0;
+        Assert.Equal(!buysFirst, OnTheWay());
+        if (!buysFirst) return;
+        for (int h = 0; h < 4 && !OnTheWay(); h++) clock.Run(world, 1);
+
+        Assert.True(OnTheWay(), "comprou e ficou na banca seca");
+        Assert.True(free.HungerAt(Now(world)) > 50, $"saiu com a fome em {free.HungerAt(Now(world))}: não levou a comida");
+    }
+
+    /// <summary>#1014: "a sede mata antes?" usa a ida que o corpo faz: com as mesmas horas de vida, quem anda no passo comum compra e chega, e
+    /// quem anda devagar chegaria morto, então vai direto.</summary>
+    [Fact]
+    public void Who_walks_slowly_leaves_for_the_source_with_the_hours_that_let_another_buy_first()
+    {
+        var (world, _) = ScenarioRunner.Create(17);
+        long now = Now(world);
+        var (home, free, _, _) = Scene(world);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var stall = world.Workplaces.First(w => w.City == home.City && w.Prices.ContainsKey(food));
+        stall.SetPrice(food, 1);
+        stall.Deposit(food, 500, world.EconomyRules);
+        free.CreditWallet(new Money(50));
+        free.SetHunger(3, now);
+        (double height, double weight, double muscle) = (free.Height, free.Weight, free.MuscleMass);
+        long Walk(double heavier)
+        {
+            free.SetBody(height, weight * heavier, muscle);
+            return LivingWorld.Simulation.Emergence.Mobility.TravelTicks(world, free, free.CurrentLocation, WaterFetch.ThirstSource(world, free)!.Value.Cell,
+                LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, free));
+        }
+        bool BuysFirst() => BehaviorDecisionSystem.BuysFoodFirst(world, free, stall, now, world.ActionCatalog, justBought: false);
+
+        // o lugar mais perto de casa de onde o passo muda a ida em horas cheias
+        foreach (int away in Enumerable.Range(1, 50).Select(k => k * 100))
+        {
+            free.MoveTo(new CellCoord(home.Location.X + away, home.Location.Y), now);
+            if (WaterFetch.ThirstSource(world, free) is not null && Walk(12) > Walk(1)) break;
+        }
+        long common = Walk(1), slow = Walk(12);
+        Assert.True(slow > common, $"{slow} contra {common} h");
+        long buying = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, free, ActionType.Buy, world.ActionCatalog);
+        long survival = (long)Math.Ceiling(100.0 / world.NeedsRules.ThirstDecayPerHour);
+        free.SetThirst(0, now - survival + buying + slow); // as horas que restam: a compra e a ida devagar, sem folga
+        Assert.False(BuysFirst());
+
+        Walk(1);
+        Assert.True(BuysFirst());
     }
 
     /// <summary>#414 (achado na vila de 100 anos, seed 35): o marido abandonado e só fica sem teto (o abandono despeja quem fica sozinho), com a

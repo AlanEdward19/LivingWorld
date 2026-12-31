@@ -5,11 +5,14 @@ extends RefCounted
 
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const PackView := preload("res://Scenes/pack_view.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
+const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo"} ## #167
 
 
 static func _person(label: String, id: int) -> Array:
@@ -33,7 +36,26 @@ static func building_state(store, registry, id: int) -> Dictionary:
 		(" (%s)" % state.location_type_name) if String(state.location_type_name) != "" else ""]]
 	if bool(state.closed):
 		lines.append("Fechado")
+	for fire in store.fires.values(): # #210
+		if int(fire.building_id) == id:
+			lines.append("Pegando fogo%s" % ((": %d apagando" % int(fire.crew)) if int(fire.crew) > 0 else ""))
+	if int(state.get("burnt", 0)) > 0:
+		lines.append("Queimado: %d%%, à espera de conserto" % maxi(1, roundi(int(state.burnt) / 10.0)))
 	var links: Array = []
+	var crafted: Array = state.get("fabric_names", [])
+	if not crafted.is_empty(): # #218: partes refeitas com técnica inventada, com o nível dela
+		lines.append("Técnica: %s" % ", ".join(crafted))
+	var use: Dictionary = state.get("use", {})
+	if not use.is_empty(): # #186: o que ele faz para quem é de fora
+		lines.append("Uso: %s" % String(use.label))
+		if int(use.seats) > 0:
+			lines.append("Lugares à mesa: %d (refeição a %d)" % [int(use.seats), int(use.meal_price)])
+		if int(use.beds) > 0:
+			lines.append("Camas de aluguel: %d, ocupadas: %d (%d por mês)" % [int(use.beds), use.guests.size(), int(use.bed_rent)])
+		if int(use.income) > 0:
+			lines.append("Rendeu no último ano: %d" % int(use.income))
+		if int(use.keeper_id) >= 0:
+			links.append(_person("Quem atende", int(use.keeper_id)))
 	if int(state.owner_id) >= 0:
 		links.append(_person("Dono(a)", int(state.owner_id)))
 	if int(state.workplace_id) >= 0:
@@ -51,6 +73,10 @@ static func building_state(store, registry, id: int) -> Dictionary:
 			String(line.name) if String(line.name) != "" else String(registry.resources.get(int(line.resource_id), "recurso %d" % int(line.resource_id)))])))
 	if int(state.pantry) > 0:
 		lines.append("Despensa da casa: %d unidades" % int(state.pantry))
+	if int(state.get("firewood", -1)) >= 0: # #189
+		lines.append("Lenha: %s · fogo %s" % [NumText.count(int(state.firewood), "feixe", "feixes") if int(state.firewood) > 0 else "nenhuma",
+			"aceso" if bool(state.get("heated", true)) else "apagado"])
+		lines.append("Sebo para a candeia: %s" % (NumText.count(int(state.lamp_fuel), "unidade", "unidades") if int(state.lamp_fuel) > 0 else "nenhum"))
 	return {"lines": lines, "links": links}
 
 
@@ -81,6 +107,9 @@ static func animal(store, id: int) -> Dictionary:
 	if animal == null:
 		return {"text": "Este animal saiu do escopo (ou morreu).", "links": []}
 	var lines: Array[String] = ["%s · energia %d" % [Registry.species_name(String(animal.species)), int(animal.energy)]]
+	var doing := String(ACTIVITY_NAMES.get(String(animal.get("activity", "")), ""))
+	if doing != "": # #167: porte e atividade do motor
+		lines.append("%s%s" % ["Filhote, " if bool(animal.get("young", false)) else "Adulto, ", doing])
 	if bool(animal.disease):
 		lines.append("Carrega doença")
 	if String(animal.predator_of) != "":
@@ -97,11 +126,13 @@ static func fauna(store, key: String) -> Dictionary:
 		int(group.region), group.cell.x, group.cell.y], "links": []}
 
 
-static func leaving(store, registry, id: int) -> Dictionary:
+static func leaving(store, registry, id: int, date_of := func(tick: int) -> String: return "tick %d" % tick) -> Dictionary:
 	var item = store.leavings.get(id)
 	if item == null:
 		return {"text": "Este espólio já foi recolhido.", "links": []}
 	var lines: Array[String] = ["%d unidades no chão desde %s" % [int(item.units), "tick %d" % int(item.tick)]]
+	if SkyWatch.from_the_sky(item): # #904
+		lines = ["Caiu do céu · %s" % date_of.call(int(item.tick))]
 	var links: Array = []
 	if int(item.dead_id) >= 0:
 		links.append(_person("De quem era", int(item.dead_id)))
@@ -117,6 +148,19 @@ static func leaving(store, registry, id: int) -> Dictionary:
 		lines.append("Recipiente: peça nº %d (design %d)" % [int(item.item_id), int(item.design_id)])
 		links.append(["Objeto", Registry.ref(Registry.ITEM, int(item.item_id))])
 	return {"text": "\n".join(lines), "links": links}
+
+
+## #47: o que a sonda do motor mediu na peça (`measures` de `/designs/{id}`), em palavras; vazio sem medida (motor antigo, ou peça que não funciona).
+static func measures_text(measures: Variant) -> String:
+	var said: Array[String] = []
+	for measure in measures if measures is Array else []:
+		var value := float(measure.get("magnitude", 0.0))
+		var line: String = {"payload-kg": "leva até %s kg", "volume-l": "cabem %s litros", "watertight-l": "segura %s litros de água",
+			"water-speed-mps": "anda a %s m/s na água", "audible-m": "ouve-se a %s m",
+			"lift-kg": "ergue %s kg", "air-speed-mps": "voa a %s m/s"}.get(String(measure.get("target", "")), "")
+		if line != "" and value > 0.0:
+			said.append(line % String.num(value, 1))
+	return "" if said.is_empty() else "Mede: %s" % " · ".join(said)
 
 
 ## Peça inventada: dono, quem leva, onde, à venda, qualidade e, do design (`/designs/{id}`), partes, materiais e função.
@@ -136,16 +180,43 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 		if int(object.market_id) >= 0:
 			links.append(["Mercado", Registry.ref(Registry.WORKPLACE, int(object.market_id))])
 	if design is Dictionary:
+		if design.get("name") is String: # #61: o nome que o povo que a inventou lhe deu
+			lines.push_front(String(design.name) + (" (uma variação)" if int(design.get("variationOf", 0)) > 0 else ""))
 		lines.append("Design: %d partes · %s · %s" % [design.get("parts", []).size(), String(design.get("function", "")),
 			"funciona" if bool(design.get("works", false)) else "não funciona (%s)" % String(design.get("failure", ""))])
 		var colors: Array = design.get("materials", []).map(func(m): return String(m.get("color", "")))
 		if not colors.is_empty():
 			lines.append("Materiais: %s" % ", ".join(colors))
+		var measured := measures_text(design.get("measures"))
+		if measured != "":
+			lines.append(measured)
 		if int(design.get("inventorId", -1)) >= 0:
 			links.append(_person("Inventor(a)", int(design.inventorId)))
 	if lines.is_empty():
 		lines.append("Esta peça não está no escopo atual.")
 	return {"text": "\n".join(lines), "links": links}
+
+
+const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
+	"none": "Não serve para levar nada"}
+## #178: a peça que voa, com o vento de hoje.
+const ITEM_LIFTS := {"less": "Hoje sobe, mas não leva uma pessoa", "same": "Hoje leva uma pessoa pelo ar", "more": "Hoje leva uma pessoa pelo ar", "none": "Hoje não sobe"}
+const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
+
+
+## #179: quanto a peça leva e o quanto está gasta; quem a usa ou possui vê peso, carga máxima e quanto falta para quebrar. Vazio sem leitura.
+static func item_reading(reading: Variant) -> String:
+	if not (reading is Dictionary):
+		return ""
+	var flies := bool(reading.get("flies", false))
+	var lines: Array[String] = ["%s · %s" % [String((ITEM_LIFTS if flies else ITEM_LOADS).get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	if reading.get("massG") != null:
+		lines.append(("Pesa %s · ergue %s com o vento de hoje" if flies else "Pesa %s · carga máxima %s") % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		if flies:
+			var short := int(reading.get("personShortG", 0))
+			lines.append("Leva você" if short <= 0 else "Falta erguer %s para levar você" % PackView.weight_text(short))
+		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
+	return "\n".join(lines)
 
 
 ## Evento: título (registro só de crime nunca mostra o texto narrado), data, desfecho e envolvidos como links.
@@ -187,7 +258,7 @@ const RELATIONS := {"mother": "Mãe", "father": "Pai", "spouse": "Cônjuge", "ch
 	"worker": "Trabalhador(a)", "owner": "Dono(a)", "owns": "É dono(a) de", "resident": "Morador(a)", "member": "Morador(a)",
 	"head": "Chefe", "building": "Prédio", "city": "Cidade", "farm": "Fazenda", "market": "Mercado", "object": "Objeto",
 	"design": "Design", "holder": "Com", "dead": "De quem era", "fetcher": "Foi buscar", "carrier": "Está levando",
-	"founder": "Fundador(a)", "merged-into": "Juntou-se a"}
+	"founder": "Fundador(a)", "founder-house": "Casa de quem fundou", "merged-into": "Juntou-se a"}
 const MAX_SERVER_LINKS := 12 ## a ficha da cidade lista todos os prédios: os primeiros bastam (o resto é clicável no mapa)
 
 
@@ -227,6 +298,13 @@ static func merge_links(first: Array, second: Array) -> Array:
 			seen[k] = true
 			out.append(link)
 	return out
+
+
+## #1225: na ficha da pessoa, uma linha para a casa e uma para o trabalho. O prédio com o mesmo nome da casa ou do local de trabalho já
+## listado repetia a linha; ele segue a um clique, na ficha dela ou dele. Prédio com outro nome diz algo novo e fica.
+static func without_twin_buildings(links: Array, registry) -> Array:
+	var titles := links.filter(func(link): return String(link[1].kind) in [Registry.HOUSEHOLD, Registry.WORKPLACE]).map(func(link): return registry.title_of(link[1]).to_lower())
+	return links.filter(func(link): return String(link[1].kind) != Registry.BUILDING or not registry.title_of(link[1]).to_lower() in titles)
 
 
 ## Local de trabalho: o servidor dá nome, dono e trabalhadores (links); sem a rota, quem já teve a ficha aberta.

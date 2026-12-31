@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
+using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Geography.Map;
@@ -19,14 +21,20 @@ public sealed class WorldMap
     public IReadOnlyList<Region> Regions { get; }
     public IReadOnlyList<SettlementAnchor> Settlements { get; }
 
+    /// <summary>#308 (ADR-0072): o relevo contínuo e o subsolo; nulo no mapa autorado e no mundo sem o bloco <c>Relief</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MapGeology? Geology { get; }
+
     private readonly Dictionary<CellCoord, MapCell> _cellByCoord;
     private readonly Dictionary<CellCoord, RegionId> _regionByCell;
     private readonly Dictionary<RegionId, List<RegionId>> _neighborsByRegion;
 
     public WorldMap(
         int width, int height, ulong seed, GeographyCatalog catalog, CostWeights cost,
-        IReadOnlyList<MapCell> cells, IReadOnlyList<Region> regions, IReadOnlyList<SettlementAnchor> settlements)
+        IReadOnlyList<MapCell> cells, IReadOnlyList<Region> regions, IReadOnlyList<SettlementAnchor> settlements,
+        MapGeology? geology = null)
     {
+        Geology = geology;
         Width = width;
         Height = height;
         Seed = seed;
@@ -101,6 +109,17 @@ public sealed class WorldMap
         (_componentGrid ??= new Lazy<int[]?>(
             () => MapPathfinder.LabelComponentGrid(this), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
+    /// <summary>#308: dá para levantar casa ou abrir rua aqui: seco e, com relevo contínuo, num declive em que se constrói.</summary>
+    public bool IsBuildable(MapCell cell) => !cell.HasWater && (Geology is null || Geology.IsBuildable(cell.Coord));
+
+    /// <summary>#308: a altura da célula na conta da subida: metros com relevo contínuo; sem ele, os degraus de altitude.</summary>
+    public float ClimbHeight(MapCell cell) => Geology is { } g ? (float)g.HeightM(cell.Coord) : cell.Altitude;
+
+    /// <summary>#308: quanto custa cada unidade de <see cref="ClimbHeight"/> subida: a regra de Naismith por metro com relevo contínuo;
+    /// sem ele, o peso do cenário. Descer não custa a mais.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double ClimbWeight => Geology is null ? Cost.AltitudeWeight : Cost.Base * MapGeology.ClimbEffort / WorldScale.CellMeters;
+
     public MapCell CellAt(CellCoord coord) => _cellByCoord[coord];
 
     public bool TryGetCell(CellCoord coord, out MapCell cell) => _cellByCoord.TryGetValue(coord, out cell!);
@@ -116,7 +135,8 @@ public sealed class WorldMap
     /// nomeando o campo — nunca explode depois de o mundo já existir.</summary>
     public static Result<WorldMap> Create(
         int width, int height, ulong seed, GeographyCatalog catalog, CostWeights cost,
-        IReadOnlyList<MapCell> cells, IReadOnlyList<Region> regions, IReadOnlyList<SettlementAnchor> settlements)
+        IReadOnlyList<MapCell> cells, IReadOnlyList<Region> regions, IReadOnlyList<SettlementAnchor> settlements,
+        MapGeology? geology = null)
     {
         if (width <= 0 || height <= 0)
             return Result<WorldMap>.Fail($"Width/Height: dimensões devem ser positivas ({width}x{height})");
@@ -171,7 +191,7 @@ public sealed class WorldMap
                     return Result<WorldMap>.Fail($"Settlements[{settlement.Name}].Streets: célula {street} fora do grid {width}x{height}");
         }
 
-        return Result<WorldMap>.Ok(new WorldMap(width, height, seed, catalog, cost, cells, regions, settlements));
+        return Result<WorldMap>.Ok(new WorldMap(width, height, seed, catalog, cost, cells, regions, settlements, geology));
     }
 
     private static Dictionary<RegionId, List<RegionId>> BuildNeighbors(

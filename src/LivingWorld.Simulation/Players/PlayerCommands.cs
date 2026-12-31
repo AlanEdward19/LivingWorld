@@ -41,6 +41,7 @@ public static class PlayerCommands
         if (npc is { IsAway: true }) // #63 (AD-366): fora do mundo só o dono o traz de volta, no mesmo lugar
         {
             if (!own) return Result<Unit>.Fail($"{NotFound} NPC fora do mundo");
+            if (world.Multiverse?.IsAbsent(npc.Id) == true) return Result<Unit>.Fail($"{Conflict} {npc.Name} está em outro universo; volte por lá");
             if (ControlledBy(world, playerId) is not null) return Result<Unit>.Fail($"{Conflict} jogador já controla outro NPC");
             PlayerAway.Return(world, ctx, npc);
         }
@@ -58,6 +59,7 @@ public static class PlayerCommands
         if (!own && mode == PossessionMode.Full) npc.SetPossession(PossessionMode.Full, ctx.CurrentTick); // AD-197e: a pessoa fica presa
         else if (!own) PossessionContest.Begin(world, ctx, npc); // AD-197f: a disputa de vontade começa
         StopOnPossession(world, npc);
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, ctx, npc); // #958: a carga que ele fazia sozinho não é ordem do jogador
         PlayerSettle.OutOfTheWall(world, ctx, npc); // #227: nunca preso na parede de um prédio (só o corpo conduzido; o sumiço não passa por aqui)
         PlayerSettle.FineToBody(world, npc); // #225: a pose fina de quando foi solto não vale mais: o corpo está onde o motor o pôs
         LivingWorld.Simulation.Objects.MoodMechanic.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #262: quem o jogador conduz já nasce com os desejos do momento (a troca de corpo passa por aqui)
@@ -95,6 +97,7 @@ public static class PlayerCommands
     internal static void StopOnPossession(WorldState world, Npc npc)
     {
         TakeTheWheel(world, npc);
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.CallOff(world, npc); // #201
         if (npc.CurrentAction != ActionType.Idle)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         npc.SetControlledAction(ActionType.Idle);
@@ -109,7 +112,10 @@ public static class PlayerCommands
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
         if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
+        bool caring = action != npc.CurrentAction && BodyCare.Underway(world, npc);
         npc.SetControlledAction(action, powerId);
+        if (action == ActionType.Idle) BodyCare.Yield(world, npc); // #908: parar é parar: nem o cuidado segue, nem a refeição ou o sono ordenados viram cuidado
+        else if (caring) BodyCare.Stop(world, npc); // #908: a ordem para na hora o que o corpo fazia por conta própria
         WakeNow(world, npc); // AD-197c: o corpo conduzido obedece no próximo tick fino, não na hora cheia
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -199,10 +205,13 @@ public static class PlayerCommands
         long pace = rules.PaceOn ? PaceMs(world, npc, from, to) : 0;
         TakeTheWheel(world, npc);
         if (PowerMobility.AirOf(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo: antes do passo, desce
+        var left = npc.CurrentLocation;
         npc.MoveTo(to, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201: a que já está no colo segue com ele até em casa
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             npc.MoveWithinBuilding(new LivingWorld.Domain.Geography.CellCoord(to.X - origin.X, to.Y - origin.Y));
         LivingWorld.Simulation.Objects.Doors.Step(world, ctx, npc, from, to); // #325: cruzou uma porta: a abre (ou fecha atrás de si) e os passos soam
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc); // #697: quem ele leva nos braços vai junto
         if (rules.PaceOn) npc.Step(now + pace, rules.StepSleep * pace / (double)WorldMillis.PerHour, now);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -213,7 +222,7 @@ public static class PlayerCommands
     public static long PaceMs(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord from, LivingWorld.Domain.Geography.CellCoord to)
     {
         long ms = LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, from, to,
-            LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to)); // só confere o teto quando o tempo atrasaria o passo
+            LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc), LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, from, out _) && PlayerGround.Sheltered(world, from, to), step: true); // só confere o teto quando o tempo atrasaria o passo
         double sleep = npc.SleepAt(world.CurrentDate.TotalHours);
         double tired = 1 + Math.Max(0, world.Players.Tired - sleep) / Math.Max(1, world.Players.Tired) * 0.5;
         return (long)Math.Ceiling(ms * tired / LivingWorld.Simulation.Objects.BodySymptoms.WalkFactor(world, npc, world.CurrentDate.TotalMilliseconds)); // #320: a tontura deixa o passo mais lento
@@ -224,13 +233,18 @@ public static class PlayerCommands
     /// fica à toa em vez de o motor o mandar de volta para a rota.</summary>
     internal static void TakeTheWheel(WorldState world, Npc npc)
     {
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, npc);
         PowerMobility.StopFlight(world, null, npc); // ADR-0073: quem viajava voando desce de onde está, nunca para dentro do prédio de baixo
         var pose = PlayerGround.PoseOf(world, npc);
         if (npc.CurrentAction == ActionType.Travel)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
-        if (pose != npc.CurrentLocation) npc.MoveTo(pose, world.CurrentDate.TotalHours);
+        var left = npc.CurrentLocation;
+        if (pose != left) npc.MoveTo(pose, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, world.CurrentDate.TotalHours); // #201
         if (npc.Interior is { Floor.Value: 0 }) npc.ExitBuilding();
         if (npc.ControlledAction is null) npc.SetControlledAction(ActionType.Idle);
+        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, null, npc, road); // #872: o que já andou da ida
+        LivingWorld.Simulation.Invention.Hands.OnTheWayOut(world, npc); // #1228
     }
 
     /// <summary>AD-197e: golpe no alvo ao alcance (a mesma célula ou a vizinha) pelo mesmo caminho da briga de qualquer NPC
@@ -253,7 +267,7 @@ public static class PlayerCommands
         if (world.FindNpc(targetId) is not { IsAlive: true } target || target.Id == npc.Id)
             return Result<StrikeResult>.Fail($"{NotFound} alvo ausente ou morto");
         // AD-197c: no passo fino o alcance é o da pose de agora (quem passa pela rua no meio da viagem está ao alcance)
-        if (!world.Players.CombatOn && LivingWorld.Simulation.Behavior.Decision.TravelPose.Reach(world, npc, target) > 1)
+        if (!world.Players.CombatOn && (LivingWorld.Simulation.Behavior.Decision.TravelPose.Reach(world, npc, target) > 1 || !HandReach.Touches(world, npc, target)))
             return Result<StrikeResult>.Fail("strike: alvo fora do alcance");
         if (!world.CrimeOn) return Result<StrikeResult>.Fail("strike: violência desligada no cenário");
         if (PlayerCombat.StrikeRefusal(world, npc, target) is { } tooFar) return Result<StrikeResult>.Fail(tooFar); // #234: metros e recarga
@@ -319,12 +333,51 @@ public static class PlayerCommands
         return true;
     }
 
+    /// <summary>#690: <paramref name="playerId"/> chegou de outro universo no corpo <paramref name="arrived"/>. Quem ele conduzia aqui não sai do
+    /// mundo (não é o jogador que sai do jogo): retoma a própria vida, ao lado de quem chegou. Com <paramref name="own"/>, o personagem
+    /// dele passa a ser o corpo que chegou, e o outro eu que esperava fora do mundo volta a ele.</summary>
+    internal static void Supersede(WorldState world, TickContext ctx, string playerId, NpcId arrived, bool own)
+    {
+        foreach (var other in world.Npcs.Where(n => n.Id != arrived && (n.ControllerId == playerId || own && n.PlayerCharacterOf == playerId)).ToArray())
+        {
+            if (own && other.PlayerCharacterOf == playerId) other.MarkPlayerCharacter(null);
+            if (other.ControllerId == playerId)
+            {
+                PossessionWill.Release(world, other, ctx.CurrentTick);
+                PossessionContest.End(world, other, ctx.CurrentTick);
+                ReleaseBody(world, other);
+            }
+            else if (other is { IsAway: true, DeathDate: null } && world.Multiverse?.IsAbsent(other.Id) != true)
+                Rejoin(world, ctx, other);
+        }
+    }
+
+    /// <summary>#690, #691: quem esperava fora do mundo pelo jogador volta a ele e retoma a própria vida.</summary>
+    internal static void Rejoin(WorldState world, TickContext ctx, Npc npc)
+    {
+        PlayerAway.Return(world, ctx, npc);
+        LateReturn.Apply(world, ctx, npc, LateReturn.ByPlayer);
+        npc.Reappear();
+        LivingWorld.Simulation.Population.Lifecycle.MortalitySystem.CoverUntilNextSweep(world, ctx, npc);
+        LivingWorld.Simulation.Behavior.Needs.NpcWakeScheduler.ScheduleWake(world, ctx, npc.Id.Value, ctx.CurrentTick + 1);
+    }
+
     /// <summary>#273: o corpo solto volta ao motor. Quem dormia segue dormindo (soltá-lo no meio da noite o acordava e ele ficava com sono 14); o resto recomeça a escolha do zero. O motor o acorda já.</summary>
     internal static void ReleaseBody(WorldState world, Npc npc)
     {
         if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         npc.ReleaseController();
         WakeNow(world, npc);
+    }
+
+    /// <summary>#217: um corpo que o jogador conduzia morreu e voltou à vida. Se entretanto ele assumiu outro, o que voltou é solto como na
+    /// troca de corpo (<see cref="Switch"/>), seja a pessoa possuída ou o personagem próprio: um jogador conduz um corpo só. Sem outro, ele o retoma.</summary>
+    internal static void BackFromTheDead(WorldState world, Npc npc, long tick)
+    {
+        if (npc.ControllerId is not { } player || !world.Npcs.Any(n => n.IsAlive && n.ControllerId == player && n.Id != npc.Id)) return;
+        PossessionWill.Release(world, npc, tick);
+        PossessionContest.End(world, npc, tick);
+        ReleaseBody(world, npc);
     }
 
     /// <summary>Logout (#63, AD-366): o personagem próprio sai do mundo e a pessoa possuída retoma a vida (<see cref="Leave"/>).

@@ -34,6 +34,8 @@ atalho na chegada. `AimlessTravel406Tests` falha sem a troca.
   alguém (antes conversava sozinho no posto). O teste roda sem o passeio do tempo livre (#242), que já levava para casa à tarde.
 - A antecipação do turno e da cama (`CommuteLeadHours`, `RoutineWithCommuteLead`) usa `LegTicks`: a ida de segundos sai na hora do
   turno e começa a trabalhar nela; o teto sem rota (`TravelTicksCeiling`, AD-287) segue cobrindo a ida.
+- No passo fino a antecipação é o caminho em ms para toda rotina (#594, #409): ver
+  [street-through-the-hour.md](street-through-the-hour.md).
 
 ## A espera no lugar de ver gente (#398)
 Sem a ida fantasma, quem larga o turno no mercado e fica ali conversando começa a esperar na hora: a decisão olha em volta de novo

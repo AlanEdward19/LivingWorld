@@ -58,7 +58,12 @@ public static class MoodMechanic
     /// <summary>Uma ação do motor concluída (dormir, comer): momentos e desejos pelo nome da ação.</summary>
     public static void OnAction(WorldState world, Npc npc, ActionType action, long ms, double bed = 0)
     {
-        if (CatalogOf(world) is not { } catalog) return;
+        if (CatalogOf(world) is { } catalog) OnAction(world, catalog, npc, action, ms, bed);
+    }
+
+    // #153: à parte, para o mundo sem catálogo não criar o objeto da captura a cada ação concluída
+    private static void OnAction(WorldState world, MoodCatalog catalog, Npc npc, ActionType action, long ms, double bed)
+    {
         string name = action.ToString();
         foreach (var def in IndexOf(catalog).Events)
             if (def.Trigger is { Kind: "action" } t && t.Action == name && bed >= (t.MinBed ?? 0)) Add(world, catalog, npc, def, ms, 0);
@@ -507,12 +512,12 @@ public static class MoodMechanic
         return false;
     }
 
-    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)?</summary>
-    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long otherNpc, long ms)
+    /// <summary>#279: um desejo vivo se cumpre com esta interação, com esta pessoa (ou com qualquer uma, se o desejo não tem alvo)? <paramref name="otherNpc"/> nulo: com alguém, seja quem for.</summary>
+    internal static bool WishesInteraction(WorldState world, Npc npc, string interaction, long? otherNpc, long ms)
     {
         if (CatalogOf(world) is not { } catalog || npc.Moods is not { Wishes.Count: > 0 } state) return false;
-        foreach (var w in state.Wishes)
-            if (ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || w.Other == otherNpc + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } def && f.Interaction == interaction && !Lapsed(world, npc, def, ms)) return true;
+        for (int i = 0; i < state.Wishes.Count; i++) // #583: por índice: a iniciativa pergunta por par e por interação, e o foreach da interface aloca a cada vez
+            if (state.Wishes[i] is var w && ms - w.SinceMs < catalog.Rules.WishHours * WorldMillis.PerHour && (w.Other == 0 || otherNpc is not { } id || w.Other == id + 1) && catalog.Wish(w.Id) is { Fulfill: { Kind: "social" } f } def && f.Interaction == interaction && !Lapsed(world, npc, def, ms)) return true;
         return false;
     }
 

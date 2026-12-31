@@ -132,9 +132,9 @@ internal static class WorkMaterial
     internal static bool CanPay(WorldState world, BuildWork work, long cost) =>
         MeansOf(world, work) >= cost;
 
-    /// <summary>O que quem encomenda tem para a obra: o guardado do fundador, as carteiras da casa ou, no reparo do que é da cidade, o tesouro.</summary>
-    internal static long MeansOf(WorldState world, BuildWork work) => work.Kind == BuildKind.Workshop ? work.Escrow
-        : work.Household != BuildWork.CityPays ? PavingDecision.MeansOf(world, work.Household)
+    /// <summary>O que quem encomenda tem para a obra: o guardado do fundador, as carteiras da casa (sem a de quem é conduzido, se não foi ele que encomendou, #923) ou, no reparo do que é da cidade, o tesouro.</summary>
+    internal static long MeansOf(WorldState world, BuildWork work) => work.Kind is BuildKind.Workshop or BuildKind.Granary ? work.Escrow
+        : work.Household != BuildWork.CityPays ? PavingDecision.MeansOf(world, work.Household, work.Owner)
         : world.FindActiveCity(new CityId(work.City)) is { } city ? city.Treasury.Amount : 0;
 
     /// <summary>As casas que pagam (vazio = o tesouro da cidade).</summary>
@@ -142,13 +142,13 @@ internal static class WorkMaterial
 
     internal static bool Pay(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, BuildWork work, long cost)
     {
-        if (work.Kind == BuildKind.Workshop)
+        if (work.Kind is BuildKind.Workshop or BuildKind.Granary) // #168: a reforma do celeiro também guarda o jornal
         {
             if (work.Escrow < cost) return false;
             work.Escrow -= cost;
             return true;
         }
-        return PavingDecision.PayFrom(world, ctx, city, PayersOf(work), cost);
+        return PavingDecision.PayFrom(world, ctx, city, PayersOf(work), cost, work.Owner);
     }
 
     /// <summary>O material que ficou no lote (obra pronta ou abandonada) volta à despensa da casa que encomendou, ou à do fundador.</summary>

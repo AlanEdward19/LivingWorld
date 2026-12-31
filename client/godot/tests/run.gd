@@ -1,5 +1,5 @@
 extends SceneTree
-## Runner headless. Uso: godot --headless --path client/godot --script res://tests/run.gd -- [--filter arquivo::teste]
+## Runner headless. Uso: godot --headless --path client/godot --script res://tests/run.gd -- [--filter arquivo::teste] [--files arquivo,arquivo]
 ## Cada tests/test_*.gd define métodos test_* (podem usar await). Sai com 1 se algo falhar.
 
 
@@ -20,10 +20,13 @@ class ScriptErrorLogger extends Logger:
 func _init() -> void:
 	await process_frame # a árvore só existe de verdade após o primeiro frame
 	var filter := ""
+	var only: PackedStringArray = []
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
 		if args[i] == "--filter" and i + 1 < args.size():
 			filter = args[i + 1]
+		if args[i] == "--files" and i + 1 < args.size():
+			only = args[i + 1].split(",", false) # #1329: a parte deste runner
 	var file_filter := filter.get_slice("::", 0)
 	var test_filter := filter.get_slice("::", 1) if "::" in filter else ""
 
@@ -42,6 +45,8 @@ func _init() -> void:
 		var name := file.trim_suffix(".gd")
 		if file_filter != "" and name != file_filter:
 			continue
+		if not only.is_empty() and name not in only:
+			continue
 		var script: GDScript = load("res://tests/" + file)
 		for method in script.get_script_method_list():
 			if not String(method.name).begins_with("test_"):
@@ -50,6 +55,7 @@ func _init() -> void:
 				continue
 			if admin_token == "": OS.unset_environment("LW_ADMIN_TOKEN")
 			else: OS.set_environment("LW_ADMIN_TOKEN", admin_token)
+			load("res://Scenes/npc_actor.gd").frozen = false # #689: é estático; um app pausado do teste anterior, ainda na fila de saída, congelava os bonecos deste
 			FrameCost.unbounded_slices = true # #447: o desenho por fatias não corta pelo relógio de parede nos testes
 			var instance = script.new()
 			instance.tree = self
@@ -65,6 +71,8 @@ func _init() -> void:
 					quit(1))
 			await instance.call(method.name)
 			finished[0] = true
+			await _clear("%s::%s" % [name, method.name])
+			instance.after()
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():
@@ -79,3 +87,14 @@ func _init() -> void:
 	if ran == 0:
 		print("client-test: nenhum teste casou com o filtro '%s'" % filter)
 	quit(1 if (failed > 0 or ran == 0) else 0)
+
+
+## #982: o que um teste esquece na raiz não segue vivo no seguinte: um app solto tenta reconectar para sempre e muda a contagem de nós dos
+## outros. O que o próprio teste já mandou soltar (`queue_free`) sai antes; o resto sai aqui e diz de quem é.
+func _clear(owner: String) -> void:
+	await process_frame
+	await process_frame
+	for left in root.get_children():
+		if is_instance_valid(left) and not left.is_queued_for_deletion():
+			print("  sobra de %s na raiz: %s" % [owner, left])
+			left.free()

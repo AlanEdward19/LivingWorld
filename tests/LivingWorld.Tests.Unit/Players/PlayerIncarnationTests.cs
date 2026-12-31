@@ -23,9 +23,11 @@ public class PlayerIncarnationTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed)
+    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed, bool deciding = true)
     {
-        var (world, _) = ScenarioRunner.Create(seed);
+        var rules = ScenarioRunner.DefaultEconomyRules;
+        var (world, _) = ScenarioRunner.Create(seed, economyRules: deciding ? rules : rules with { Circulation = null, Tenure = null },
+            hearthRules: deciding ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, wildlifeRules: deciding ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled);
         var sink = new BufferingWorldEventSink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
         clock.Run(world, 96); // contratações acontecem nos primeiros dias
@@ -60,7 +62,7 @@ public class PlayerIncarnationTests
         var changed = after.Select(p => p.Key).Union(before.Select(p => p.Key))
             .Where(k => (before[k]?.ToJsonString() ?? "") != (after[k]?.ToJsonString() ?? "")).ToList();
         string[] stopping = ["CurrentAction", "ControlledAction", "ActionStartedAtMs", "ActionStartedTick", "ActionStartedAtTick", "ActionPhaseMs", "CurrentLocation",
-            "Interior", "LastMovedTick", "LastMovedAtHour", "TravelLegEndMs", "TravelLegTo", "Fine", "NextWakeTick"];
+            "Interior", "LastMovedTick", "LastMovedAtHour", "TravelLegEndMs", "TravelLegTo", "TravelFrom", "Fine", "NextWakeTick"];
         Assert.All(changed, k => Assert.Contains(k, stopping));
         Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Idle, npc.CurrentAction);
         Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Idle, npc.ControlledAction);
@@ -88,8 +90,10 @@ public class PlayerIncarnationTests
     [Fact]
     public void A_controlled_npc_ages_and_needs_exactly_like_an_equal_one_for_a_year()
     {
-        var (a, clockA, _, _) = Village(3);
-        var (b, clockB, _, ctxB) = Village(3);
+        // sem as peças da #168 (compra de ferro, obra do celeiro), o mercado de casas e terra (#171), a compra de roupa e lenha para o inverno (#189) nem a caça (#167): elas decidem pela pessoa livre, mas não por quem um
+        // jogador conduz, e aqui se compara o corpo, não as escolhas
+        var (a, clockA, _, _) = Village(3, deciding: false);
+        var (b, clockB, _, ctxB) = Village(3, deciding: false);
         var controlled = Pick(b);
         var twin = a.FindNpc(controlled.Id)!;
         Assert.True(PlayerCommands.Incarnate(b, ctxB, controlled.Id, "alan").IsSuccess);

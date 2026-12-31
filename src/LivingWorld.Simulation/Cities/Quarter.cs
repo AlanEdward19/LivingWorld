@@ -22,19 +22,27 @@ internal static class Quarter
     {
         public object? State;
         public long Version = long.MinValue;
+        public long Wells = -1;
         public readonly Dictionary<long, double> Place = [];
         public readonly Dictionary<int, int> SourceHouses = [];
     }
 
     private static readonly ConditionalWeakTable<WorldState, Cache> Caches = new();
 
+    /// <summary>De que a sujeira de um lugar depende: com a mesma chave, <see cref="PlaceSqualor"/> dá o mesmo valor.</summary>
+    internal static (object State, long Version, long Wells) PlaceKey(WorldState world)
+    {
+        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        return world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion, wells) : (world.Map, Building.LayoutVersion, wells);
+    }
+
     private static Cache CacheOf(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        object? state = world.StreetsOn ? StreetRoutes.StateOf(world) : world.Map;
-        long version = world.StreetsOn ? ((StreetRouteState)state).RouteVersion : Building.LayoutVersion;
-        if (!ReferenceEquals(cache.State, state) || cache.Version != version)
+        var (state, version, wells) = PlaceKey(world);
+        if (!ReferenceEquals(cache.State, state) || cache.Version != version || cache.Wells != wells)
         {
+            cache.Wells = wells;
             cache.State = state;
             cache.Version = version;
             cache.Place.Clear();
@@ -64,7 +72,7 @@ internal static class Quarter
             var state = StreetRoutes.StateOf(world);
             int w = state.W, h = state.H;
             var own = new List<int>(footprint.Count);
-            int ownAlt = 0;
+            double ownAlt = 0;
             foreach (var c in footprint)
             {
                 int x = origin.X + c.Cell.X, y = origin.Y + c.Cell.Y;
@@ -98,7 +106,7 @@ internal static class Quarter
             int stepCell = doorstep.X >= 0 && doorstep.Y >= 0 && doorstep.X < w && doorstep.Y < h ? doorstep.Y * w + doorstep.X : -1;
             if (stepCell >= 0 && world.Ground!.SurfaceAt(stepCell) >= GroundSurface.Gravel) drain *= 0.5; // calçamento escoa
         }
-        double water = Water(world, doorstep);
+        double water = Water(world, doorstep, self);
         double total = rules.SqualorCloseWeight * close + rules.SqualorDrainWeight * Math.Min(1, drain) + rules.SqualorWaterWeight * water;
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
         return weights <= 0 ? 0 : total / weights;
@@ -106,14 +114,37 @@ internal static class Quarter
 
     /// <summary>A água da casa (0–1): longe (a ida a pé passa das horas de "longe": a água vai toda para beber) e suja (a fonte com
     /// muitas casas em volta: quem tira e quem despeja no mesmo lugar). Sem fonte da natureza ao alcance, 1 na distância.</summary>
-    private static double Water(WorldState world, CellCoord doorstep)
+    private static double Water(WorldState world, CellCoord doorstep, long building)
     {
         var rules = world.StreetRules;
-        var source = Economy.Supply.WaterFetch.SourceFor(world, doorstep);
+        var source = Economy.Supply.WaterFetch.SourceAt(world, doorstep, building);
         if (source is not { } s) return 0.5;
         double far = Math.Clamp(s.Ticks / Math.Max(0.1, rules.SqualorWaterFarHours), 0, 1);
         double dirty = rules.SourceCrowdHouses <= 0 ? 0 : Math.Clamp(HousesAround(world, s.Cell) / (double)rules.SourceCrowdHouses, 0, 1);
+        if (s.Well is { } well) dirty = WellFoul(world, well, dirty);
         return 0.5 * far + 0.5 * dirty;
+    }
+
+    /// <summary>#194: quanto da sujeira da casa um poço no quintal (<paramref name="yard"/>) tiraria (negativo: apinhada, a água dele seria pior
+    /// que a de agora): a distância acaba e a fonte passa a ser a dali.</summary>
+    public static double YardWellRelief(WorldState world, Building house, CellCoord yard)
+    {
+        var rules = world.StreetRules;
+        if (house.Position is not { } origin) return 0;
+        var (door, facing) = Layout.LotGeometry.DoorOf(BuildingFootprintGenerator.Generate(house));
+        double now = Water(world, new CellCoord(origin.X + door.X + facing.X, origin.Y + door.Y + facing.Y), house.Id.Value);
+        double then = rules.SourceCrowdHouses <= 0 ? 0 : 0.5 * Math.Clamp(HousesAround(world, yard) / (double)rules.SourceCrowdHouses, 0, 1);
+        double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
+        return weights <= 0 ? 0 : rules.SqualorWaterWeight * (now - then) / weights;
+    }
+
+    /// <summary>#194: o poço no meio das casas suja pelo chão (fossa, esterco), mais quanto pior a borda; o chafariz traz a água da nascente, que
+    /// só o cano gasto deixa sujar.</summary>
+    private static double WellFoul(WorldState world, Wells.Well well, double around)
+    {
+        double worn = 1 - well.Condition / 1000.0;
+        double leak = world.StreetRules.Wells?.FoulWhenWorn ?? 0;
+        return Math.Clamp(well.Kind == Wells.WellKind.Fountain ? around * worn * leak : around * (1 + leak * worn), 0, 1);
     }
 
     private static int HousesAround(WorldState world, CellCoord cell)
@@ -131,32 +162,39 @@ internal static class Quarter
     }
 
     /// <summary>A sujeira da casa de uma família: a do lugar mais o apinhamento (gente de todas as famílias que moram no prédio por
-    /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>). Sem casa (ao relento), 1.</summary>
+    /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>, ou a parte dela sem leito, #182). Sem casa (ao relento), 1.</summary>
     public static double HomeSqualor(WorldState world, Household household)
     {
-        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.IsHomeless ? 1 : 0;
+        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.LostHome ? 1 : 0;
         var rules = world.StreetRules;
         int people = 0;
-        foreach (var other in world.Households)
-            if (other.Dwelling == id) people += other.Members.Count;
+        var families = world.HouseholdsIn(id); // #182: só as da casa, sem percorrer a cidade a cada pergunta
+        for (int i = 0; i < families.Count; i++) people += families[i].Members.Count;
         double perFloor = people / (double)Math.Max(1, DwellingCapacity.CrowdUnits(world, house));
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
+        if (rules.CrowdPersonsPerFloor > 0) crowd = Math.Max(crowd, LivingWorld.Simulation.Objects.FamilyBeds.FloorShare(world, house)); // #182: gente dormindo no chão também é aperto
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
-        return PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        double all = PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        return house.Fabric is null ? all : all * (1 - Crafts.BuildingCraft.Air(world, house)); // #218
     }
 
     /// <summary>Fator da higiene sobre os casos do ambiente: 1 + ganho × (sujeira − referência), entre o piso e o teto.</summary>
     public static double HygieneFactor(StreetRules rules, double squalor) =>
         Math.Clamp(1 + rules.HygieneGain * (squalor - rules.HygieneReference), rules.HygieneFloor, rules.HygieneMax);
 
+    /// <summary>A parte da aversão que vem do temperamento: medo de risco e pouca estabilidade somam, a abertura tira.</summary>
+    internal static double TraitRegard(StreetRules rules, Npc npc)
+    {
+        var p = npc.Personality;
+        return rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+    }
+
     /// <summary>Aversão (−1 curiosidade … +1 medo e nojo) de <paramref name="npc"/> à parte suja da cidade <paramref name="city"/>.</summary>
     public static double Aversion(WorldState world, Npc npc, City city, CityBounds bounds)
     {
         var rules = world.StreetRules;
         bool local = bounds.Contains(npc.BirthLocation);
-        var p = npc.Personality;
-        double value = (local ? rules.RegardLocal : rules.RegardOutsider)
-            + rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+        double value = (local ? rules.RegardLocal : rules.RegardOutsider) + TraitRegard(rules, npc);
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && home.City == city.Id)
             value -= rules.RegardHabit * Math.Min(1, HomeSqualor(world, home));
         value += Math.Min(rules.RegardCrimeMax, rules.RegardPerCrime * KnownCrimesOfDense(world, npc, city));

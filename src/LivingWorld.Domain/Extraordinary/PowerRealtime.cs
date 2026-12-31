@@ -3,9 +3,10 @@ using System.Text.Json.Serialization;
 namespace LivingWorld.Domain.Extraordinary;
 
 /// <summary>ADR-0073: a reserva de energia que um poder dá ao portador. <see cref="Regen"/> são tokens <c>fonte:n</c> (energia por
-/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso
+/// hora: <c>base</c>, <c>rest</c>, <c>sun</c>, <c>food</c>, <c>training</c>). O domínio (0–100) cresce com o uso que gasta a reserva
 /// (<see cref="MasteryPerUse"/>) e com a carga (<see cref="MasteryPerChargeSecond"/>) e aumenta a reserva até
-/// <c>1 + </c><see cref="MasteryScale"/>.</summary>
+/// <c>1 + </c><see cref="MasteryScale"/>. Abaixo de <see cref="WeakBelow"/>% da reserva, os efeitos do poder caem com ela até nada (0 = não
+/// dependem dela); <see cref="Sun"/> é como o céu muda a fonte <c>sun</c> (#1156).</summary>
 public sealed record PowerEnergyDescriptor(
     double Max,
     IReadOnlyList<string> Regen,
@@ -13,7 +14,13 @@ public sealed record PowerEnergyDescriptor(
     double ChargePerSecond = 0,
     double MasteryPerUse = 0,
     double MasteryPerChargeSecond = 0,
-    double MasteryScale = 0);
+    double MasteryScale = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WeakBelow = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunDescriptor? Sun = null);
+
+/// <summary>#1361: o fôlego de quem corre por poder, para a corrida que não gasta a reserva de energia. Cai <see cref="SpendPerSecond"/> por segundo no teto da pessoa (longe dele,
+/// muito menos) e volta sozinho: <see cref="StillPerSecond"/> parado, <see cref="WalkPerSecond"/> andando, nada em supervelocidade. Não há como carregá-lo.</summary>
+public sealed record PowerBreathDescriptor(double Max, double SpendPerSecond, double StillPerSecond, double WalkPerSecond = 0);
 
 /// <summary>ADR-0073: uma forma do portador. Enquanto ativa soma <see cref="Effects"/> aos do poder, dá os poderes de
 /// <see cref="Powers"/>, muda o tamanho (<see cref="Scale"/>) e a reserva (<see cref="EnergyFactor"/>). A troca paga
@@ -32,7 +39,8 @@ public sealed record PowerFormDescriptor(
     long CooldownMs = 0,
     double Scale = 1,
     double EnergyFactor = 1,
-    string? EffectId = null);
+    string? EffectId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
 /// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
 public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);
@@ -54,10 +62,11 @@ public sealed record PowerCast(
 
 /// <summary>ADR-0073: o corpo fora do chão. <c>flight</c>: voa, com a altura indo de <c>FromCm</c> a <c>ToCm</c> entre os dois instantes e parada
 /// depois. <c>leap</c> e <c>tether</c>: vai em arco de um ponto a outro (milésimos de célula) e pousa em <c>EndMs</c>; a amarra guarda
-/// o prédio em que se prendeu.</summary>
+/// o prédio em que se prendeu. <c>climb</c> (#825): grudado por fora da parede de <c>AnchorBuilding</c>, ou de pé no telhado dele; indo ao telhado,
+/// <c>ToX</c> e <c>ToY</c> são o ponto em que vai pisar.</summary>
 public sealed record PowerAir(string PowerId, string Kind, long StartMs, long EndMs, int FromCm, int ToCm)
 {
-    public const string Flight = "flight", Leap = "leap", Tether = "tether";
+    public const string Flight = "flight", Leap = "leap", Tether = "tether", Climb = "climb";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int ApexCm { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FromX { get; init; }
@@ -82,7 +91,8 @@ public sealed record PowerAir(string PowerId, string Kind, long StartMs, long En
 
 /// <summary>ADR-0073: o estado em tempo real do portador, canônico e omitido do JSON enquanto nulo (poder sem energia, forma nem
 /// tempo tem os bytes de antes). A energia é guardada em milésimos no instante <see cref="EnergyAtMs"/> e lida por conta até
-/// agora: nada roda por tick. Só a conta da energia muda no lugar (o mesmo saldo, acertado noutro instante); o resto troca o registro.</summary>
+/// agora: nada roda por tick. Só a conta da energia (o mesmo saldo, acertado noutro instante) e o que o
+/// enfraquece (muda a cada passo de quem anda por perto) mudam no lugar; o resto troca o registro.</summary>
 public sealed record PowerRuntime
 {
     /// <summary>Nulo = nunca acertada: vale a reserva inicial do dado.</summary>
@@ -94,11 +104,22 @@ public sealed record PowerRuntime
     /// acertada com este e o novo vale dali em diante.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double EnergyPerHour { get; set; }
 
+    /// <summary>#1156: o sol guardado no corpo (<see cref="PowerSunStore"/>) no mesmo instante, em milésimos; nulo = o começo que o dado diz.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? SunMilli { get; set; }
+
+    /// <summary>Quanto dele entra (ou, negativo, sai) por hora.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double SunPerHour { get; set; }
+
     /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
 
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
+
+    /// <summary>#1361: o fôlego da corrida em milésimos, no instante <see cref="BreathAtMs"/>; nulo = cheio, nunca gasto.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? BreathMilli { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BreathAtMs { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FormId { get; init; }
 
@@ -114,8 +135,32 @@ public sealed record PowerRuntime
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
 
+    /// <summary>#1158: o esforço de cada poder que cansa; nulo = descansado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerStrain>? Strain { get; init; }
+
     /// <summary>O tipo (material, lugar ou emissão) que o enfraquece agora: nenhum poder age enquanto está perto.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeakenedBy { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? WeakenedBy { get; set; }
+
+    /// <summary>#1155: as fraquezas com regra própria que agem agora, na ordem do dado, e quando a próxima muda; nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PowerWeakened>? Weakened
+    {
+        get => _weakened is { Count: > 0 } ? _weakened : null;
+        init => _weakened = value is null ? null : [.. value];
+    }
+    private List<PowerWeakened>? _weakened;
+
+    /// <summary>Troca o que o enfraquece no lugar: a lista vazia espera o próximo contato.</summary>
+    public void Weaken(IReadOnlyList<PowerWeakened>? all)
+    {
+        if (ReferenceEquals(all, _weakened)) return;
+        _weakened?.Clear();
+        if (all is null) return;
+        _weakened ??= new(all.Count);
+        for (int i = 0; i < all.Count; i++) _weakened.Add(all[i]);
+    }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WeakDueMs { get; set; }
 
     /// <summary>O dia em que <see cref="Witnesses"/> viram o poder (cada um reage uma vez por dia).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WitnessDay { get; init; }

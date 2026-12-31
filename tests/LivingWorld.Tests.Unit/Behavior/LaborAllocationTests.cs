@@ -370,4 +370,20 @@ public class LaborAllocationTests
         Assert.Null(old.ProfessionSinceTick);
         Assert.Equal(new ProfessionType(2), old.Profession);
     }
+
+    /// <summary>#923: largar o emprego por outro melhor é de quem conduz.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_conducted_worker_is_not_moved_to_a_better_job(bool conducted)
+    {
+        var (world, a, b) = Build(priceA: 10, priceB: 30);
+        var npc = AddAdult(world, a, profession: 1);
+        if (conducted) Assert.True(npc.Incarnate("alan").IsSuccess);
+        AlignToReviewHour(world, npc);
+
+        Evaluate(world);
+
+        Assert.Equal(conducted ? a.Id : b.Id, npc.Employer);
+    }
 }

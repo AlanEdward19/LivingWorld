@@ -24,6 +24,17 @@ public static class DesignWorkshop
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         var perf = PhysicsEvaluator.Evaluate(design.Parts, rules, rules.ReferenceRiderKg);
+        if (ledger.IsAir(design.Id)) perf = perf with { BuildMinutes = ledger.FlightOf(design, rules).BuildMinutes }; // #178
+        if (RawMaterials.On(world))
+        {
+            // #176: o trabalho de fazer, mais o de colher só o que se colheu; sem todo o material a encomenda espera
+            long work = perf.BuildMinutes - PhysicsEvaluator.GatherMinutes(design.Parts, rules).Sum(g => g.Minutes);
+            var got = RawMaterials.Collect(world, npc, design.Parts);
+            if (!got.Complete) world.InventionTally.MaterialShort++;
+            work = Math.Max(60, work) + got.Minutes;
+            ledger.PutOrder(new DesignOrder(npc.Id.Value, design.Id, work, marketId, (short)Math.Clamp(fidelity, 0, 1000), now, got.Coins, !got.Complete));
+            return work;
+        }
         long minutes = Math.Max(60, perf.BuildMinutes - FromStock(world, npc, design));
         long coins = 0;
         if (world.EconomyRules.Enabled) coins = FromMarket(world, npc, design, ref minutes);
@@ -68,12 +79,17 @@ public static class DesignWorkshop
             var resource = new ResourceType(m.ResourceId);
             int unit = rules.UnitGramsOf(m.ResourceId);
             long units = (grams + unit - 1) / unit;
-            long fromHome = Math.Min(units, home.Stock.GetValueOrDefault(resource));
+            long fromHome = Math.Min(units, LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.SpareOf(world, home, resource));
             if (fromHome > 0) home.Withdraw(resource, fromHome);
             long bought = 0;
             if (units > fromHome && market is not null && market.Prices.TryGetValue(resource, out long price) && price > 0)
             {
                 bought = Math.Min(Math.Min(units - fromHome, market.Stock.GetValueOrDefault(resource)), npc.Wallet.Amount / price);
+                if (npc.ControllerId is not null && bought > 0) // #1088: gastar no material é de quem conduz; sem o sim, a pessoa busca na natureza
+                {
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskMaterial(world, npc, resource.Id, bought * price, bought);
+                    bought = 0;
+                }
                 if (bought > 0 && npc.TryDebitWallet(new Money(bought * price)).IsSuccess)
                 {
                     market.Withdraw(resource, bought);
@@ -93,6 +109,32 @@ public static class DesignWorkshop
         return coins;
     }
 
+    /// <summary>#1088: o material que o jogador aceitou comprar para a encomenda aberta: o que ela ainda buscaria na natureza já vem pronto. O motivo, se já não dá.</summary>
+    internal static string? BuyAgreed(WorldState world, Npc npc, int resourceId, long units, long cost)
+    {
+        var ledger = world.Invention!;
+        if (ledger.OrderIndex(npc.Id.Value) is var at && at < 0 || ledger.FindDesign(ledger.Orders[at].DesignId) is not { } design) return "a peça já não está em obra";
+        var resource = new ResourceType(resourceId);
+        var order = ledger.Orders[at];
+        if (InventionMarket.MarketFor(world, npc) is not { } market || market.Stock.GetValueOrDefault(resource) < units) return "o mercado já não tem o material";
+        if (market.Prices.GetValueOrDefault(resource) * units > cost) return "o preço subiu";
+        cost = market.Prices.GetValueOrDefault(resource) * units;
+        if (!npc.TryDebitWallet(new Money(cost)).IsSuccess) return $"faltam moedas: custa {cost}";
+        market.Withdraw(resource, units);
+        market.CreditTreasury(new Money(cost));
+        var rules = world.InventionRules!;
+        long minutes = order.MinutesLeft;
+        foreach (var (materialId, grams) in PhysicsEvaluator.Recipe(design.Parts, rules))
+        {
+            if (rules.Material(materialId)?.ResourceId != resourceId || grams <= 0) continue;
+            long got = Math.Min(grams, units * rules.UnitGramsOf(resourceId));
+            minutes -= PhysicsEvaluator.GatherMinutes(design.Parts, rules).FirstOrDefault(g => g.MaterialId == materialId).Minutes * got / grams;
+            world.InventionTally.MarketGramsBought += got;
+        }
+        ledger.PutOrder(order with { MinutesLeft = Math.Max(1, minutes), Coins = order.Coins + cost });
+        return null;
+    }
+
     /// <summary>Chamado pela <c>ProductionSystem</c> uma vez por dia: cada encomenda anda as horas livres de quem faz.</summary>
     public static void Advance(WorldState world, TickContext ctx)
     {
@@ -106,7 +148,12 @@ public static class DesignWorkshop
                 ledger.Orders.RemoveAt(ledger.OrderIndex(order.NpcId));
                 continue;
             }
-            int free = npc.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
+            if (order.Waiting)
+            {
+                WaitMaterial(world, ctx, npc, order);
+                continue;
+            }
+            int free = InventionSystem.FreeHours(world, npc, rules);
             double pace = AttributeMechanic.StrengthMultiplier(world, npc) * BodyMechanic.WorkCapacityMultiplier(world, npc);
             long done = Math.Max(1, (long)(free * 60 * pace));
             if (order.MinutesLeft > done) { ledger.PutOrder(order with { MinutesLeft = order.MinutesLeft - done }); continue; }
@@ -114,6 +161,26 @@ public static class DesignWorkshop
             ledger.Touch();
             if (ledger.FindDesign(order.DesignId) is { } design) Complete(world, ctx, npc, design, order);
         }
+    }
+
+    /// <summary>#176: um dia de quem espera material: junta o que apareceu; completo, a encomenda anda a partir de amanhã; passado o
+    /// prazo, larga (o que juntou fica em casa).</summary>
+    private static void WaitMaterial(WorldState world, TickContext ctx, Npc npc, DesignOrder order)
+    {
+        var ledger = world.Invention!;
+        var design = ledger.FindDesign(order.DesignId);
+        var got = design is null ? default : RawMaterials.Collect(world, npc, design.Parts);
+        var next = order with { MinutesLeft = order.MinutesLeft + got.Minutes, Coins = order.Coins + got.Coins, Waiting = !got.Complete };
+        long limit = (long)world.InventionRules!.Cargo!.MaterialWaitDays * world.Calendar.HoursPerDay;
+        if (got.Complete || ctx.CurrentTick - order.StartTick < limit)
+        {
+            if (next != order) ledger.PutOrder(next);
+            return;
+        }
+        ledger.Orders.RemoveAt(ledger.OrderIndex(order.NpcId));
+        ledger.Touch();
+        world.InventionTally.OrdersDropped++;
+        if (design is not null) InventionSystem.Dishearten(world, npc, ledger.FunctionOf(design.Id), ctx.CurrentTick);
     }
 
     private static void Complete(WorldState world, TickContext ctx, Npc npc, Design design, DesignOrder order)
@@ -124,18 +191,19 @@ public static class DesignWorkshop
         double skill = InventionSystem.Skill(npc, rules);
         var rng = ctx.OneShot($"build-{npc.Id.Value}-{now}");
         int noise = (int)(rules.ManufacturingNoisePm * (100 - skill) / 100 + (1000 - order.FidelityPm) / 4);
-        var built = DesignSearch.AsBuilt(design.Parts, rules.Materials, noise, rng);
+        var built = DesignSearch.AsBuilt(design.Parts, rules.AllMaterials, noise, rng);
         byte function = ledger.FunctionOf(design.Id);
         bool carry = CarryInvention.IsCarryFamily(function); // AD-147: recipiente passa pela sonda de conter; AD-153: veículo, pela de terra
         var perf = carry ? default : PhysicsEvaluator.Evaluate(built, rules, InventionSystem.RiderKg(npc, rules));
         var held = function == CarryInvention.Function ? PhysicsEvaluator.Contain(built, rules) : default;
         var hauled = function == HaulInvention.Function ? PhysicsEvaluator.Haul(built, rules) : default;
-        bool works = function == HaulInvention.Function ? hauled.Works : carry ? held.Works : perf.Works;
+        var aloft = function == AirInvention.Function ? AirInvention.Check(world, npc, built) : FailureMode.None; // #178: a sonda de ar
+        bool works = function == AirInvention.Function ? aloft == FailureMode.None : function == HaulInvention.Function ? hauled.Works : carry ? held.Works : perf.Works;
         if (carry && !works)
         {
             world.InventionTally.BuildFailures++;
             if (order.MarketId is not null) world.InventionTally.SaleBuildFailures++;
-            Salvage(world, npc, design);
+            Salvage(world, npc, design.Parts);
             CarryInvention.BuildFailed(world, ctx, npc, function == HaulInvention.Function ? hauled.Failure : held.Failure, now);
             return;
         }
@@ -146,8 +214,8 @@ public static class DesignWorkshop
         {
             world.InventionTally.BuildFailures++;
             if (order.MarketId is not null) world.InventionTally.SaleBuildFailures++;
-            Salvage(world, npc, design);
-            InventionSystem.Fail(world, ctx, npc, mind, perf.Failure, null, now, build: true);
+            Salvage(world, npc, design.Parts);
+            InventionSystem.Fail(world, ctx, npc, mind, function == AirInvention.Function ? aloft : perf.Failure, null, now, build: true);
             int i = ledger.MindIndex(npc.Id.Value); // desanima: só volta a tentar daqui a uns meses
             ledger.PutMind(ledger.Minds[i] with { BusyUntilTick = now + rules.RetryAfterFailureMonths * world.Calendar.HoursPerMonth });
             return;
@@ -168,16 +236,21 @@ public static class DesignWorkshop
             return;
         }
         InventionSystem.AddItem(world, npc, design, skill, now);
-        if (carry) ledger.PutCarryMind(mind with { FrustrationMinutes = 0, BusyUntilTick = now });
+        if (carry) ledger.PutCarryMind(mind with
+        {
+            FrustrationMinutes = 0,
+            BusyUntilTick = now,
+            NeedsClosed = mind.NeedsClosed && ledger.ContainmentOf(design, rules).ClosedMl == 0
+        });
         else ledger.PutMind(mind with { FrustrationMinutes = 0, BusyUntilTick = now });
     }
 
     /// <summary>Construção que falhou: parte do material volta ao estoque da casa (o resto foi cavaco e quebra).</summary>
-    private static void Salvage(WorldState world, Npc npc, Design design)
+    internal static void Salvage(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts)
     {
         if (npc.Household is not { } h) return;
         var rules = world.InventionRules!;
-        foreach (var (material, grams) in PhysicsEvaluator.Recipe(design.Parts, rules))
+        foreach (var (material, grams) in PhysicsEvaluator.Recipe(parts, rules))
         {
             long back = grams * rules.SalvagePm / 1000;
             if (back <= 0) continue;

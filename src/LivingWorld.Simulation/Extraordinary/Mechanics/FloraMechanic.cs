@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Ecology;
+using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -50,8 +51,17 @@ public sealed class FloraMechanic : ExtraordinaryMechanic
     /// de <c>flora.growth-rate</c> na ordem declarada.</summary>
     internal sealed record FloraSource(Npc Carrier, IReadOnlyList<string> Effects, double[] Multipliers);
 
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<Domain.Extraordinary.PowerDescriptor>, object>
-        FloraDescriptorCache = new();
+    /// <summary>Um poder que mexe na flora, com os multiplicadores já lidos do texto.</summary>
+    private sealed record FloraPower(Domain.Extraordinary.PowerDescriptor Descriptor, double[] Multipliers);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<Domain.Extraordinary.PowerDescriptor>, FloraPower[]>
+        FloraPowers = new();
+
+    /// <summary>Os poderes deste catálogo que mexem na flora, por id: montados uma vez, a hora não consulta o catálogo por portador (#765).</summary>
+    private static FloraPower[] FloraPowersOf(WorldState world) => FloraPowers.GetValue(world.Extraordinary.Descriptors, static list => list
+        .Select(d => new FloraPower(d, d.Effects.Where(e => TryParseGrowthRate(e, out _)).Select(e => GrowthRate.Parse(e).Value).ToArray()))
+        .Where(p => p.Multipliers.Length > 0)
+        .OrderBy(p => p.Descriptor.Id, StringComparer.Ordinal).ToArray());
 
     /// <summary>Algum portador vivo tem poder que mexe na flora? Sem isso a flora roda como com poderes desligados (inclusive
     /// o salto adiado de <c>FloraLifecycleSystem</c>), porque o multiplicador seria 1 em toda planta (AD-156, 08b item 106).
@@ -59,13 +69,12 @@ public sealed class FloraMechanic : ExtraordinaryMechanic
     internal static bool PowersCanTouchFlora(WorldState world)
     {
         if (!world.Extraordinary.Enabled) return false;
-        var floraPowers = (HashSet<string>)FloraDescriptorCache.GetValue(world.Extraordinary.Descriptors, static list =>
-            list.Where(d => d.Effects.Any(e => TryParseGrowthRate(e, out _))).Select(d => d.Id).ToHashSet(StringComparer.Ordinal));
-        if (floraPowers.Count == 0) return false;
+        var floraPowers = FloraPowersOf(world);
+        if (floraPowers.Length == 0) return false;
         foreach (var (state, npc) in world.LivingCarriers())
             if (npc.IsAlive)
-                foreach (string id in state.PowerIds)
-                    if (floraPowers.Contains(id)) return true;
+                foreach (var power in floraPowers)
+                    if (ExtraordinaryStateSystem.Holds(state.PowerIds, power.Descriptor.Id)) return true;
         return false;
     }
 
@@ -74,24 +83,20 @@ public sealed class FloraMechanic : ExtraordinaryMechanic
     internal static List<FloraSource>? ActiveSources(WorldState world)
     {
         if (!world.Extraordinary.Enabled) return null;
+        var floraPowers = FloraPowersOf(world);
+        if (floraPowers.Length == 0) return null;
         List<FloraSource>? sources = null;
         foreach (var (carrierState, carrier) in world.LivingCarriers()) // só vivos, ordem de id
         {
             if (carrierState is not { IsManifested: true }) continue;
             if (!carrier.IsAlive) continue;
 
-            foreach (var descriptor in world.Extraordinary.Descriptors
-                         .Where(item => carrierState.PowerIds.Contains(item.Id, StringComparer.Ordinal))
-                         .OrderBy(item => item.Id, StringComparer.Ordinal))
+            foreach (var (descriptor, multipliers) in floraPowers)
             {
-                if (!ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, carrier))
+                if (!ExtraordinaryStateSystem.Holds(carrierState.PowerIds, descriptor.Id)
+                    || !ExtraordinaryManifestationCondition.IsMet(descriptor.ManifestationCondition, world, carrier))
                     continue;
-                var multipliers = new List<double>();
-                foreach (var effect in descriptor.Effects)
-                    if (TryParseGrowthRate(effect, out double multiplier))
-                        multipliers.Add(multiplier);
-                if (multipliers.Count == 0) continue;
-                (sources ??= []).Add(new FloraSource(carrier, descriptor.Effects, multipliers.ToArray()));
+                (sources ??= []).Add(new FloraSource(carrier, descriptor.Effects, multipliers));
             }
         }
         return sources;

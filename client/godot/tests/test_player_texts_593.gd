@@ -12,7 +12,7 @@ const Designer := preload("res://Scenes/character_designer.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 
 ## Os prefixos de comando que o motor escreve antes do motivo (`"{Conflict} go: ..."`, `PlayerCommands`), como saem do servidor hoje.
-const COMMANDS := ["go", "use", "interact", "social", "visita", "candidatura", "fala", "carry", "goal", "gather", "walk", "move", "aluguel",
+const COMMANDS := ["go", "use", "interact", "social", "visita", "candidatura", "fala", "carry", "goal", "gather", "gather_fuel", "walk", "move", "aluguel",
 	"strike", "start", "fila", "crop", "contas", "action", "interrupt", "jump", "trabalho", "loja", "altura", "ajuda", "dodge", "block"]
 
 
@@ -85,6 +85,25 @@ func test_no_refusal_shows_the_internal_command_name() -> void:
 		eq(Designer._strip("conflict: recusa: %s: não aceita" % command), "não aceita", "criador sem %s:" % command)
 	eq(BodyBusy.human_error("bad request: go: informe o alvo"), "Informe o alvo.")
 	eq(BodyBusy.human_error("Ocupado: comendo"), "Ocupado: comendo.", "o texto humano com dois-pontos fica")
+
+
+## #1244: todo código de conversa recusada do motor (lido do enum dele) tem frase própria; o alvo cru da recusa não chega à tela.
+func test_no_refusal_shows_an_internal_code_or_the_raw_target() -> void:
+	var source := FileAccess.get_file_as_string("res://../../src/LivingWorld.Domain/Llm/LlmRules.cs")
+	var body := source.substr(source.find("enum ConversationStartDecision"))
+	var codes := RegEx.create_from_string("Rejected\\w+").search_all(body.substr(0, body.find("}")))
+	check(codes.size() >= 3, "os códigos do motor")
+	var said := {}
+	for code in codes:
+		check(BodyBusy.TALK_REFUSALS.has(code.get_string()), "%s tem frase" % code.get_string())
+		said[BodyBusy.human_error("conflict: conversa recusada: " + code.get_string())] = true
+	eq(said.size(), codes.size(), "uma frase para cada um: %s" % [said.keys()])
+	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedHostile"), "Essa pessoa não quer falar com você.")
+	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedHostile: tem medo de você"), "Essa pessoa não quer falar com você: tem medo de você.", "#1295: o motivo aparece")
+	eq(BodyBusy.human_error("conflict: conversa recusada: RejectedAmanha"), "Essa pessoa não pode conversar agora.", "código novo não aparece cru")
+	eq(BodyBusy.human_error("conflict: interact: person 12 talk fora do alcance ou indisponível agora"), "Fora do alcance ou indisponível agora.")
+	eq(BodyBusy.human_error("conflict: interact: person 12 social:bate-papo fora do alcance ou indisponível agora"), "Fora do alcance ou indisponível agora.")
+	eq(BodyBusy.human_error("conflict: interact: career quit indisponível agora"), "Indisponível agora.")
 
 
 func test_going_to_a_building_without_a_label_says_the_place_name_never_the_id() -> void:

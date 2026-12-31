@@ -21,8 +21,8 @@ public sealed partial class PlayerCommandGateway
         {
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
-            var names = Names?.For(world.PeriodId);
-            var rules = ScenarioRunner.DefaultSkillsRules;
+            var names = Names?.For(world);
+            var rules = world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
             var main = new
             {
                 playerId,
@@ -69,6 +69,7 @@ public sealed partial class PlayerCommandGateway
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
+            if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
             return new PlayerReply(StatusCodes.Status200OK, result, null);
         }
     }
@@ -160,6 +161,8 @@ public sealed partial class PlayerCommandGateway
         ["return"] = "Devolveu o que levava",
         ["home"] = "Tentou entrar em casa",
         ["make"] = "Escolheu o serviço no trabalho",
+        ["carry"] = "Levou alguém nos braços",
+        ["handover"] = "Entregou a criança em casa",
     };
 
     /// <summary>#272: o nome do uso do catálogo ("Navegar na internet") quando o verbo é <c>use:id</c> (ou na fila); nulo senão.</summary>
@@ -194,7 +197,7 @@ public sealed partial class PlayerCommandGateway
     /// dela (<paramref name="otherSex"/>; <paramref name="selfSex"/> é o do corpo do diário).</summary>
     private static string DiaryText(DiaryEntry e, string other, string? useName = null, LivingWorld.Domain.Population.Sex? otherSex = null, LivingWorld.Domain.Population.Sex selfSex = LivingWorld.Domain.Population.Sex.Male)
     {
-        string text = e.Source == "career" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego diz com as palavras do motor
+        string text = e.Source is "career" or "fact" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego (e o fato que tem um motivo, #691) diz com as palavras do motor
             : e.Source == "fact" && Enum.TryParse<WorldEventKind>(e.Kind, out var kind)
             ? LivingEventPresentationCatalog.Describe(kind)
             : e.Interaction == DialogueOffers.Kind ? "Conversou" // #455: a fala escolhida na conversa (o verbo é o id da fala)

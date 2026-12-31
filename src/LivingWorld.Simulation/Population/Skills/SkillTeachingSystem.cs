@@ -8,6 +8,8 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Production;
+using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Skills;
@@ -32,10 +34,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     /// <summary>Menor distância de habilidade (fração do teto) para alguém virar mestre de outro.</summary>
     private const double MentorMinGapOfCap = 0.15;
 
-    private readonly SkillsRules _rules;
+    private readonly SkillsRules _basis;
+    private SkillsRules _rules; // #96: a base com os ofícios do mundo do tick em curso
     private readonly LifeStageRules _lifeStageRules;
     private readonly RearingRules _rearing;
-    private readonly SkillType[] _workSkills;
+    private SkillType[] _workSkills;
     private readonly List<Personality> _caregivers = [];
     private readonly List<Npc> _caregiverNpcs = [];
 
@@ -46,9 +49,14 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private readonly HashSet<long> _taughtToday = [];
     private readonly Dictionary<LivingWorld.Domain.Geography.CellCoord, Npc?[]> _workersByCell = [];
 
+    // #153: os vetores e índices do dia, reaproveitados no seguinte (a passada é serial e nada deles sai do sistema)
+    private readonly Stack<Npc?[]> _spareWorkers = [];
+    private readonly Dictionary<(WorkplaceId, int), Npc> _bestPerWorkplace = [];
+    private readonly Dictionary<(CityId, int), Npc> _bestPerCity = [];
+
     public SkillTeachingSystem(SkillsRules rules, LifeStageRules lifeStageRules, RearingRules? rearing = null)
     {
-        _rules = rules;
+        _basis = _rules = rules;
         _lifeStageRules = lifeStageRules;
         _rearing = rearing ?? RearingRules.Default;
         _workSkills = rules.WorkSkills();
@@ -59,7 +67,9 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!_rules.Enabled) return; // flag de teste desliga o sistema
+        if (!_basis.Enabled) return; // flag de teste desliga o sistema
+        var trades = world.TradesOf(_basis); // #96, #208: os ofícios que só este mundo tem
+        if (!ReferenceEquals(trades, _rules)) (_rules, _workSkills) = (trades, trades.WorkSkills());
 
         var living = world.AliveNpcIndex.Alive; // vivos em ordem de id; aqui ninguém nasce nem morre
         var calendar = world.CurrentDate.Calendar;
@@ -67,9 +77,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         AssignMentors(world, living);
         AssignApprenticeMasters(world, living);
         _taughtToday.Clear();
+        foreach (var spare in _workersByCell.Values) _spareWorkers.Push(spare);
         _workersByCell.Clear();
 
         var learning = _rules.Learning;
+        var personality = world.NeedsRules.Psyche.PersonalityOrDefault;
         int tradeAge = world.PopulationRules.TradeAge;
         double choiceAge = Math.Max(learning.ApprenticeAgeYears, tradeAge); // #532 (AD-375): a escolha do ofício nunca antes da idade de ofício do período
         for (int i = 0; i < living.Count; i++)
@@ -82,7 +94,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                 SampleRearing(world, npc);
             else if (stage != LifeStage.Child && npc.Rearing is { } record)
             {
-                npc.ConcludeRearing(_rearing.Apply(npc.Personality, record, world.FamilyRules.PersonalityHeritability));
+                LivingWorld.Simulation.Cognition.PersonalityMechanic.GrowUp(world, npc, _rearing, record, ctx.CurrentTick);
                 LivingWorld.Simulation.Population.Naming.Honor.OnChildRaised(world, npc, ctx.CurrentTick); // AD-186: criou um filho
             }
 
@@ -98,7 +110,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                     VocationMechanic.Choose(world, ctx, npc, _rules, _lifeStageRules);
             }
 
-            double aptitude = learning.Aptitude(age);
+            LivingWorld.Simulation.Cognition.PersonalityMechanic.Mature(world, npc, age, personality);
+            double aptitude = learning.Aptitude(age) * PersonalityRules.Lean(personality.ConscientiousLearning, npc.Personality.Conscientiousness); // #150
             if (aptitude > 0)
             {
                 if (stage == LifeStage.Adult) GainFromDeliberateTraining(world, npc, aptitude);
@@ -107,6 +120,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                     GainFromSchool(npc, aptitude);
                     GainFromHousehold(world, npc, aptitude);
                 }
+                else if (npc.Service is not null && world.FamilyRules.Kin is { ServiceTeaches: true })
+                    GainFromHousehold(world, npc, aptitude); // #173: quem serve aprende o que a casa sabe
                 GainFromObservation(world, npc, aptitude);
                 GainFromTutoring(world, npc, aptitude);
             }
@@ -140,23 +155,33 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
             if (StageOf(world, npc) != LifeStage.Adult) continue;
             masters ??= BestPerWorkplace(world, living);
-            if (!masters.TryGetValue((employer, npc.Profession.Id), out var master) || master.Id == npc.Id) continue;
-            if (master.Skills.Get(skill) - npc.Skills.Get(skill) < MentorMinGapOfCap * _rules.Cap) continue;
+            if (Better(masters, employer, npc.Profession.Id, skill, npc) is not { } master)
+            {
+                // #96: quem juntou outra habilidade ao ofício ainda aprende o de origem com quem é melhor nele
+                int root = TradeWork.RootOf(world, npc.Profession.Id);
+                if (root == npc.Profession.Id || !_rules.SkillByProfession.TryGetValue(root, out var source)
+                    || Better(masters, employer, root, source, npc) is not { } elder || elder.Profession.Id != root) continue;
+                master = elder;
+            }
             npc.AssignMentor(master.Id);
         }
     }
 
+    private Npc? Better(Dictionary<(WorkplaceId, int), Npc> masters, WorkplaceId employer, int profession, SkillType skill, Npc npc) =>
+        masters.TryGetValue((employer, profession), out var master) && master.Id != npc.Id
+            && master.Skills.Get(skill) - npc.Skills.Get(skill) >= MentorMinGapOfCap * _rules.Cap ? master : null;
+
     private Dictionary<(WorkplaceId, int), Npc> BestPerWorkplace(WorldState world, IReadOnlyList<Npc> living)
     {
-        var best = new Dictionary<(WorkplaceId, int), Npc>();
+        var best = _bestPerWorkplace;
+        best.Clear();
         foreach (var npc in living)
         {
             if (!npc.IsAlive || npc.Employer is not { } employer) continue;
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
             if (StageOf(world, npc) != LifeStage.Adult) continue;
-            var key = (employer, npc.Profession.Id);
-            if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill))
-                best[key] = npc; // living vem ordenado por Id: empate fica com o menor Id
+            Offer(best, (employer, npc.Profession.Id), npc, skill);
+            if (SourceOf(world, npc) is { } source) Offer(best, (employer, TradeWork.RootOf(world, npc.Profession.Id)), npc, source); // #96: e é mestre do ofício de que o dele nasceu
         }
         return best;
     }
@@ -198,31 +223,56 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     private Dictionary<(CityId, int), Npc> BestPerCity(WorldState world, IReadOnlyList<Npc> living)
     {
-        var best = new Dictionary<(CityId, int), Npc>();
+        var best = _bestPerCity;
+        best.Clear();
         foreach (var npc in living)
         {
             if (!npc.IsAlive || npc.Employer is null || StageOf(world, npc) != LifeStage.Adult) continue;
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
-            var key = (npc.City, skill.Id);
-            if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill))
-                best[key] = npc;
+            Offer(best, (npc.City, skill.Id), npc, skill);
+            if (SourceOf(world, npc) is { } source) Offer(best, (npc.City, source.Id), npc, source);
         }
         return best;
+    }
+
+    /// <summary>O melhor de cada chave; a lista vem em ordem de id, então no empate fica o de menor id.</summary>
+    private static void Offer<TKey>(Dictionary<TKey, Npc> best, TKey key, Npc npc, SkillType skill) where TKey : notnull
+    {
+        if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill)) best[key] = npc;
+    }
+
+    /// <summary>#96: a habilidade do ofício de que o de <paramref name="npc"/> nasceu; nula se ele não exerce um ofício nascido de outro.</summary>
+    private SkillType? SourceOf(WorldState world, Npc npc) =>
+        TradeWork.RootOf(world, npc.Profession.Id) is var root && root != npc.Profession.Id && _rules.SkillByProfession.TryGetValue(root, out var source) ? source : null;
+
+    /// <summary>O que <paramref name="master"/> ensina a este aprendiz, ou a quem o vê trabalhar: a habilidade do ofício dele. #96: se o ofício dele nasceu de outro, a nova é para quem já a
+    /// exerce ou a escolheu; os demais aprendem com ele o ofício de origem.</summary>
+    private SkillType? TaughtBy(WorldState world, Npc master, Npc apprentice)
+    {
+        if (!_rules.SkillByProfession.TryGetValue(master.Profession.Id, out var own)) return null;
+        if (apprentice.Profession == master.Profession || SourceOf(world, master) is not { } source) return own;
+        return !TradeWork.Practises(world, apprentice, TradeWork.RootOf(world, master.Profession.Id)) && Inclination(apprentice) == own ? own : source;
     }
 
     /// <summary>Adulto dedica tempo livre (Idle) e dinheiro (pago ao Treasury do próprio empregador, sem cunhar nem destruir
     /// dinheiro) pra treinar a habilidade da própria profissão. Sem saldo, sem emprego ou sem profissão mapeada — sem-op.</summary>
     private void GainFromDeliberateTraining(WorldState world, Npc npc, double aptitude)
     {
-        if (npc.CurrentAction != ActionType.Idle) return;
+        if (npc.CurrentAction != ActionType.Idle || LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Savings)) return; // #148: quem junta não gasta com isto
         if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) return;
         if (npc.Employer is not { } employerId) return;
         if (world.FindWorkplace(employerId) is not { } workplace) return;
-        if (!npc.TryDebitWallet(new Money(DeliberateTrainingCost)).IsSuccess) return;
-        workplace.CreditTreasury(new Money(DeliberateTrainingCost));
+        double patience = LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc); // #163: treinar é pagar hoje para saber depois
+        if (patience < 1 && world.Rng.DrawFor("patience-training", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours)) >= patience) return;
+        // #150: o ambicioso paga mais treino, o acomodado menos (em média, uma lição)
+        double ambition = PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.AmbitiousTraining, npc.Personality.Ambition);
+        int lessons = ambition == 1 ? 1 : (int)(ambition + world.Rng.DrawFor("ambition-training", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours)));
+        if (lessons == 0 || !npc.TryDebitWallet(new Money(DeliberateTrainingCost * lessons)).IsSuccess) return;
+        workplace.CreditTreasury(new Money(DeliberateTrainingCost * lessons));
+        world.PurchaseTally.Training += lessons;
 
-        double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.DeliberateTraining, npc.RateGene.Value) * aptitude;
-        _pending.Add((skillType, gain));
+        double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.DeliberateTraining, npc.RateGene.Value) * aptitude * lessons;
+        _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>Criança com profissão mapeada ganha pela escola, taxa de <see cref="SkillGainSource.School"/> — sem prédio
@@ -233,7 +283,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         SkillType? target = _rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var own) ? own : Inclination(npc);
         if (target is not { } skillType) return;
         double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.School, npc.RateGene.Value) * aptitude;
-        if (gain > 0) _pending.Add((skillType, gain));
+        if (gain > 0) _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>A criança aprende o que os adultos da casa onde vive sabem (pais biológicos, adotivos, avós, tios, quem a
@@ -243,11 +293,13 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private void GainFromHousehold(WorldState world, Npc child, double aptitude)
     {
         if (child.Household is not { } householdId || world.FindHousehold(householdId) is not { } home) return;
+        double grandparent = HouseholdCare.TeachingGain(world, home, child.Id); // #151: o avô que largou o ofício ensina em casa
         foreach (var skill in _workSkills)
         {
             double teacher = 0;
-            foreach (var memberId in home.Members)
+            for (int m = 0; m < home.Members.Count; m++) // por índice (#153): o foreach pela interface encaixotava um enumerador por ofício e criança
             {
+                var memberId = home.Members[m];
                 if (memberId == child.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
                 double level = adult.Skills.Get(skill);
                 if (level > teacher && IsCaregiverAge(world, adult)) teacher = level;
@@ -255,8 +307,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             double ceiling = teacher * _rules.Learning.HouseholdCeilingFraction;
             if (ceiling <= child.Skills.Get(skill)) continue;
             double rate = _rules.BaseRateBySource.GetValueOrDefault(SkillGainSource.Parental);
-            double gain = SkillCurve.Gain(child.Skills.Get(skill), ceiling, rate) * child.RateGene.Value * aptitude;
-            if (gain > 0) _pending.Add((skill, gain));
+            double gain = SkillCurve.Gain(child.Skills.Get(skill), ceiling, rate) * child.RateGene.Value * aptitude * grandparent;
+            if (gain > 0) _pending.Add((skill, gain * _rules.LearnRateOf(skill)));
         }
     }
 
@@ -275,14 +327,14 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         }
 
         if (observed is null) return;
-        if (!_rules.SkillByProfession.TryGetValue(observed.Profession.Id, out var skillType)) return;
+        if (TaughtBy(world, observed, observer) is not { } skillType) return; // #96: a mesma habilidade que ele lhe ensinaria como mestre
 
         // Vendo, só se aprende o que o outro sabe: a curva tem teto na habilidade do observado.
         double known = Math.Min(observed.Skills.Get(skillType), _rules.Cap);
         if (observer.Skills.Get(skillType) >= known) return;
         double rate = _rules.BaseRateBySource.GetValueOrDefault(SkillGainSource.Observation);
         double gain = SkillCurve.Gain(observer.Skills.Get(skillType), known, rate) * observer.RateGene.Value * aptitude;
-        if (gain > 0) _pending.Add((skillType, gain));
+        if (gain > 0) _pending.Add((skillType, gain * _rules.LearnRateOf(skillType)));
     }
 
     /// <summary>AD-151: os três trabalhando de menor Id em cada célula, calculados uma vez por passada (a varredura da célula por
@@ -291,7 +343,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private Npc?[] WorkersAt(WorldState world, LivingWorld.Domain.Geography.CellCoord cell)
     {
         if (_workersByCell.TryGetValue(cell, out var known)) return known;
-        var lowest = new Npc?[3];
+        var lowest = _spareWorkers.Count > 0 ? _spareWorkers.Pop() : new Npc?[3];
+        Array.Clear(lowest);
         foreach (var other in world.AliveNpcIndex.At(cell))
         {
             if (other.CurrentAction != ActionType.Work) continue;
@@ -320,7 +373,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             return;
         }
 
-        if (!_rules.SkillByProfession.TryGetValue(master.Profession.Id, out var skillType)) return;
+        if (TaughtBy(world, master, apprentice) is not { } skillType) return;
 
         double masterSkill = Math.Min(master.Skills.Get(skillType), _rules.Cap);
         if (apprentice.Skills.Get(skillType) >= masterSkill)
@@ -330,10 +383,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         }
 
         double masterTeaching = master.Skills.Get(_rules.TeachingSkill);
-        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap);
+        double masterFactor = (masterSkill / _rules.Cap) * (1.0 + masterTeaching / _rules.Cap)
+            * LivingWorld.Simulation.Organizations.OrganizationMechanic.TeachingFactor(world, master); // #786: a guilda obriga o mestre a ensinar
 
         double baseGain = _rules.Gain(apprentice.Skills.Get(skillType), SkillGainSource.Tutoring, apprentice.RateGene.Value);
-        _pending.Add((skillType, baseGain * masterFactor * aptitude));
+        _pending.Add((skillType, baseGain * masterFactor * aptitude * _rules.LearnRateOf(skillType)));
 
         // Ensinar também treina o ensino: o mestre ganha em TeachingSkill pela taxa de prática, uma vez por dia de ensino.
         if (!_taughtToday.Add(master.Id.Value)) return;
@@ -355,7 +409,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             double level = npc.Skills.Get(skill);
             if (level <= 0) continue;
             double loss = level * learning.LossFraction(
-                age, practiced == skill, _rules.IsPhysical(skill), learning.MaintenanceEveryDays, daysPerYear);
+                age, _rules.Keeps(practiced, skill), _rules.IsPhysical(skill), learning.MaintenanceEveryDays, daysPerYear);
             if (loss > 0) _pending.Add((skill, -loss));
         }
     }
@@ -371,7 +425,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         {
             if (memberId == child.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
             if (!IsCaregiverAge(world, adult)) continue;
-            _caregivers.Add(adult.Personality);
+            _caregivers.Add(adult.Nature); // #150: a deriva dos pais não vira herança
             _caregiverNpcs.Add(adult);
             if (memberId == child.MotherId || memberId == child.FatherId) biological++;
         }

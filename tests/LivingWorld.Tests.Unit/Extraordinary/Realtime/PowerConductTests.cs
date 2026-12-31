@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
@@ -118,6 +119,45 @@ public class PowerConductTests
         Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
     }
 
+    /// <summary>#659: perto da borda, a mira a toda distância cai fora do mapa e o uso a recusa: quem tinha para onde saltar ficava parado diante de quem
+    /// ataca. Em todo chão aberto do mapa de onde um salto afasta mais de 6 m, a pessoa foge, caia a mira fora do mapa, na água ou num prédio.</summary>
+    [Fact]
+    public void Who_has_somewhere_to_leap_flees_whatever_the_far_aim_falls_on()
+    {
+        var a = Of(3, Power("fuga", "\"movement.leap:20:4\""), "fuga", apart: 1, player: false);
+        var (world, map) = (a.World, a.World.Map);
+        a.Fast(0);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Mechanics.LeapMechanic.Leap.TryParse("movement.leap:20:4", out var leap));
+        var rested = a.State;
+        bool Free(CellCoord c) => map.TryGetCell(c, out _) && PowerMobility.ObstacleM(world, c) <= 0;
+        int far = (int)(leap.RangeM * 0.95 / world.Players.CellM), outside = 0, water = 0, building = 0;
+        foreach (var cell in map.Cells.Select(c => c.Coord))
+        {
+            var beside = new CellCoord(cell.X + 1, cell.Y);
+            if (!Free(cell) || !Free(beside)) continue;
+            Place(world, a.Hero, cell);
+            Place(world, a.Other, beside);
+            var (hx, hy) = PlayerCombat.Where(world, a.Hero);
+            if ((int)hx != cell.X || (int)hy != cell.Y) continue;
+            bool canLeap = new[] { (0, -1), (0, 1), (-1, 0) }.Any(d => Enumerable.Range(4, 5).Any(n =>
+                PowerMobility.PlanLeap(world, a.Hero, "fuga", leap, new CellCoord(cell.X + d.Item1 * n, cell.Y + d.Item2 * n)) is { IsSuccess: true, Value.Landing: { } l }
+                && map.TryGetCell(l, out _) && Math.Max(Math.Abs(l.X - cell.X), Math.Abs(l.Y - cell.Y)) >= 5));
+            if (!canLeap) continue;
+            foreach (var (dx, dy) in new[] { (0, -1), (0, 1), (-1, 0) })
+            {
+                var aim = new CellCoord(cell.X + dx * far, cell.Y + dy * far);
+                if (!map.TryGetCell(aim, out var on)) outside++;
+                else if (on.HasWater) water++;
+                else if (PowerMobility.ObstacleM(world, aim) > 0) building++;
+            }
+            Assert.True(PowerConduct.Escape(world, a.Ctx, a.Hero, a.Other), $"parado em {cell}");
+            var air = PowerMobility.AirOf(world, a.Hero)!;
+            Assert.True(map.TryGetCell(new CellCoord((int)(air.ToX / FinePose.PerCell), (int)(air.ToY / FinePose.PerCell)), out _));
+            world.UpsertExtraordinaryCarrier(rested);
+        }
+        Assert.True(outside > 50 && water > 50 && building > 50, $"miras fora {outside}, na água {water}, em prédio {building}");
+    }
+
     [Theory]
     [InlineData("fear:80")]
     [InlineData("awe:80")]
@@ -144,6 +184,32 @@ public class PowerConductTests
         if (reaction.StartsWith("awe", StringComparison.Ordinal)) Assert.True(after.Joy > before.Joy);
         if (reaction.StartsWith("hostility", StringComparison.Ordinal)) Assert.True(after.Anger > before.Anger && grudge is not null && infamy > 0);
         else Assert.Null(grudge);
+    }
+
+    /// <summary>Fase 16: a mesma semente, o mesmo poder e as mesmas pessoas; só o costume muda, e o sentimento por quem porta o poder vai para lados contrários.</summary>
+    [Fact]
+    public void The_same_power_in_the_same_world_pulls_opposite_cultures_in_opposite_directions()
+    {
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            double admired = Affection(seed, "awe:80"), hated = Affection(seed, "hostility:80");
+            Assert.True(admired > 0 && hated < 0, $"semente {seed}: quem admira {admired:0.###}, quem odeia {hated:0.###}");
+        }
+
+        static double Affection(ulong seed, string reaction)
+        {
+            var a = Of(seed, Power("lume", "\"energy.restore:5\"", extra: "\"Energy\": { \"Max\": 50, \"Start\": 0.5 }, " + Seen), "lume", apart: 6, block: City(reaction));
+            var at = PlayerGround.PoseOf(a.World, a.Hero);
+            var witness = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.Household != a.Hero.Household);
+            Place(a.World, witness, new CellCoord(at.X + 1, at.Y));
+            witness.SetCurrentActionAtMs(ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
+            var key = new RelationshipKey(witness.Id, a.Hero.Id);
+            var known = a.World.GetOrCreateRelationship(key, 0);
+            for (int i = 0; i < 10; i++) known.ApplyEvent(RelationshipEventType.Help, a.World.FamilyRules); // conhecidos de antes: há o que ganhar e o que perder
+            double before = known.Affection;
+            Assert.True(a.Service.UsePower(a.World, "alan", "lume", null, null, null).Value!.Applied);
+            return a.World.Relationships[key].Affection - before;
+        }
     }
 
     [Fact]

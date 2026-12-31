@@ -12,9 +12,18 @@ public sealed record ProductionRecipe(
     int? RequiresCellResource,
     int MaxWorkersPerCycle)
 {
+    /// <summary>O que cada trabalhador gasta por ciclo; o save não escreve a lista vazia, e quem a lê sem ela entende vazia (#1338). Continua a primeira do texto, como antes:
+    /// a ordem dos campos entra no hash.</summary>
+    [System.Text.Json.Serialization.JsonPropertyOrder(-1)]
+    public IReadOnlyDictionary<int, long> Inputs { get; init; } = Inputs ?? new Dictionary<int, long>();
+
     /// <summary>Ferramenta de que o ofício precisa (AD-144); <c>null</c> = ofício sem ferramenta (o modelo de antes).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ToolUse? Tool { get; init; }
+
+    /// <summary>#308: o ofício cava o subsolo do mapa atrás do minério das saídas; <c>null</c> = produz como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MiningRules? Mine { get; init; }
 
     public static Result<ProductionRecipe> Create(
         IReadOnlyDictionary<int, long> inputs, IReadOnlyDictionary<int, long> outputs,

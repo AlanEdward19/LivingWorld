@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const EconomyWindow := preload("res://Scenes/economy_window.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
@@ -181,16 +182,6 @@ func test_resource_names_come_from_the_world_info_period_and_the_catalog() -> vo
 	other.queue_free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func _app_transport() -> Object:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -213,16 +204,17 @@ func test_buttons_open_the_windows_and_the_workplace_button_only_shows_with_an_e
 	await app.start(transport, false)
 
 	await app.select_npc(8)
-	eq(app.npc_panel.trades_button.visible, false, "sem emprego não há o que mostrar")
+	check(not "trades" in ActionMenu.ids(app.inspector.actions_now()), "sem emprego não há o que mostrar")
 	await app.select_npc(7)
-	eq(app.npc_panel.trades_button.visible, true)
-	_find_button(app.npc_panel, "Vendas do local de trabalho").pressed.emit()
+	check(await app.inspector.choose("trades"), "com emprego, as vendas do local")
 	await tree.process_frame
 	eq(app.economy.mode, "trades")
 	check(transport.calls.has("GET /workplaces/4/trades"), "pede o local do empregador")
 
 	app.city_panel.show_city({"id": "city-a", "name": "Alfa", "indicators": {"population": 1, "wealth": 1, "health": 1, "inequality": 0.1, "economy": 1, "housing": 1}})
-	_find_button(app.city_panel, "Tesouro").pressed.emit()
+	app.inspector.current = {"kind": "city", "id": "city-a"}
+	app.inspector.visible = true
+	await app.inspector.choose("treasury")
 	await tree.process_frame
 	eq(app.economy.mode, "treasury")
 	check(transport.calls.has("GET /cities/city-a/treasury"), "pede o tesouro da cidade")

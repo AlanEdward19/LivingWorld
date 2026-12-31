@@ -42,4 +42,20 @@ public static class CausalProvenance
     public static long? ResolveRootCauseEventId(
         IReadOnlyList<WorldEvent> events, long eventId, CausalRules rules) =>
         ResolveRootCauseEventId(events, eventId, rules.MaxCauseChainDepth);
+
+    /// <summary>As causas de <paramref name="evt"/>, da mais próxima até a raiz, sem ele. Para leitura: em vez de lançar, devolve o que
+    /// há e <c>Complete</c> falso quando a causa não está no log, a cadeia se repete ou passa de <paramref name="maxDepth"/>.</summary>
+    public static (IReadOnlyList<WorldEvent> Causes, bool Complete) ChainOf(
+        IReadOnlyDictionary<long, WorldEvent> byId, WorldEvent evt, int maxDepth)
+    {
+        var causes = new List<WorldEvent>();
+        var visited = new HashSet<long> { evt.EventId };
+        while (evt.CauseEventId is long causeId)
+        {
+            if (causes.Count >= maxDepth || !visited.Add(causeId) || !byId.TryGetValue(causeId, out var cause)) return (causes, false);
+            causes.Add(evt = cause);
+        }
+
+        return (causes, true);
+    }
 }

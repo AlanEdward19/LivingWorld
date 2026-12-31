@@ -1,3 +1,5 @@
+using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Invention;
 
@@ -10,16 +12,26 @@ public static class DesignEndpoints
     public static void MapDesignEndpoints(this WebApplication app, WorldHost host)
     {
         app.MapGet("/designs", () => Results.Ok(DesignQuery.All(host.Current)));
-        app.MapGet("/designs/{id:int}", (int id) =>
+        app.MapGet("/designs/{id:int}", (int id, PresentationNameResolver names, SavedWorldLibrary library) =>
         {
-            var result = DesignQuery.Of(host.Current, id);
-            return result.IsSuccess ? Results.Ok(result.Value) : Results.NotFound();
+            lock (library.Gate) // os nomes crescem no laço de tick
+            {
+                var result = DesignQuery.Of(host.Current, id);
+                return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            }
         });
         // AD-143: o fato (e os relatos que nasceram dele) aponta para o design, vivo ou lápide
-        app.MapGet("/designs/by-fact/{factId:long}", (long factId) =>
+        app.MapGet("/designs/by-fact/{factId:long}", (long factId, PresentationNameResolver names, SavedWorldLibrary library) =>
         {
-            var result = DesignQuery.OfFact(host.Current, new LivingWorld.Domain.Shared.FactId(factId));
-            return result.IsSuccess ? Results.Ok(result.Value) : Results.NotFound();
+            lock (library.Gate)
+            {
+                var result = DesignQuery.OfFact(host.Current, new LivingWorld.Domain.Shared.FactId(factId));
+                return result.IsSuccess ? Results.Ok(Named(host.Current, names, result.Value!)) : Results.NotFound();
+            }
         });
     }
+
+    /// <summary>#61: o nome que quem descobriu deu à peça (o texto é daqui; o motor só sabe que ela tem nome).</summary>
+    private static DesignView Named(WorldState world, PresentationNameResolver names, DesignView view) =>
+        view with { Name = EmergentNames.OfDesign(world, names.For(world), view.Id) };
 }

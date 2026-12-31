@@ -100,16 +100,27 @@ public class SocialAndSurvivalRealismTests
     [Fact]
     public void A_faded_bond_between_people_who_are_not_kin_is_forgotten()
     {
-        var (world, clock) = ScenarioRunner.Create(3);
-        clock.Run(world, 2 * Year);
-
-        long now = world.CurrentDate.TotalHours;
+        var (world, clock) = ScenarioRunner.Create(3, familyRules: ScenarioRunner.DefaultFamilyRules with { Kin = null }); // #173 muda os encontros desta semente
         long stale = (Rules.ContactLossThresholdDays + 2L * Bonds.FadeEveryDays) * 24;
-        Assert.All(world.Relationships, kv =>
+        Dictionary<RelationshipKey, long> Faded() => world.Relationships.Where(kv => world.CurrentDate.TotalHours - kv.Value.LastContactTick > stale
+            && kv.Value.IsFaded(Rules.NeutralAxisValue) && !RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To)))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.LastContactTick);
+        int pass = (2 * 360 / Bonds.FadeEveryDays + 1) * Bonds.FadeEveryDays; // o primeiro dia de passada depois de dois anos
+        clock.Run(world, pass * 24);
+        // a passada corre no meio do turno; na hora dela não sobra nenhum (depois dela, no mesmo dia, alguém ainda pode cair em desgraça)
+        int left = int.MaxValue;
+        for (int hour = 0; hour < 24; hour++)
         {
-            if (now - kv.Value.LastContactTick <= stale || !kv.Value.IsFaded(Rules.NeutralAxisValue)) return;
-            Assert.True(RelationshipSystem.IsKin(world.FindNpc(kv.Key.From), world.FindNpc(kv.Key.To)), $"{kv.Key} esfriou e ficou");
-        });
+            clock.Run(world, 1);
+            left = Math.Min(left, Faded().Count);
+        }
+        Assert.Equal(0, left);
+
+        // o que esfria entre duas passadas (quem caiu em desgraça com vários de uma vez) some na seguinte, a não ser que os dois se vejam antes
+        clock.Run(world, (Bonds.FadeEveryDays - 2) * 24);
+        var faded = Faded();
+        clock.Run(world, Bonds.FadeEveryDays * 24);
+        Assert.All(faded, was => Assert.False(world.Relationships.TryGetValue(was.Key, out var kept) && kept.LastContactTick == was.Value, $"{was.Key} esfriou e ficou"));
     }
 
     [Fact]
@@ -219,7 +230,7 @@ public class SocialAndSurvivalRealismTests
     public void Workers_leave_an_employer_that_cannot_pay_and_nobody_is_hired_by_it()
     {
         // AD-144: sem ferramenta (a forja passaria a vender e fechar a folha) e sem retirada (a cidade recompõe a fazenda comum):
-        // é o empregador sem receita nem dono que cubra a falta que este teste precisa
+        // é o empregador sem receita nem dono que cubra a falta que este teste precisa. O pátio de lenha (#189) não serve pela mesma razão: vende às casas e paga
         var noTools = ScenarioRunner.DefaultEconomyCatalog with
         {
             Recipes = ScenarioRunner.DefaultEconomyCatalog.Recipes.ToDictionary(kv => kv.Key, kv => kv.Value with { Tool = null }),
@@ -227,7 +238,7 @@ public class SocialAndSurvivalRealismTests
         var (world, clock) = ScenarioRunner.Create(3, economyCatalog: noTools,
             economyRules: ScenarioRunner.DefaultEconomyRules with { SurplusDrawShare = 0 });
         clock.Run(world, 30 * 24);
-        var broke = world.Workplaces.Where(w => w.Employees.Count > 0).OrderBy(w => w.Employees.Count).First(); // a menor: há vaga na outra
+        var broke = world.Workplaces.Where(w => w.Employees.Count > 0 && w.LocationType.Id != world.HearthRules!.Yard.LocationTypeId).OrderBy(w => w.Employees.Count).First(); // a menor: há vaga na outra
         broke.TryDebitTreasury(broke.Treasury);
         var someone = world.FindNpc(broke.Employees[0])!;
         Assert.True(Payroll.CanPay(world, broke, someone.Profession)); // ainda não falhou folha nenhuma

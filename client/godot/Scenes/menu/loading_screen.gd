@@ -22,7 +22,9 @@ const OPENING := 5
 var heading: Label
 var stage_label: Label
 var bar: ProgressBar
+var notice := "" ## #1188: aviso que fica por cima das etapas (a placa preparando as pessoas) até ser tirado
 var stage := 0
+var _said := ""
 var _dots := 0.0
 
 
@@ -50,7 +52,7 @@ func set_stage(index: int, text: String = "") -> void:
 	stage = clampi(index, 0, STAGES.size() - 1)
 	if stage_label == null:
 		return
-	stage_label.text = text if text != "" else STAGES[stage]
+	_write(text if text != "" else STAGES[stage])
 	bar.max_value = STAGES.size()
 	bar.value = stage + 1
 
@@ -61,7 +63,7 @@ func set_progress(index: int, count: int, text: String) -> void:
 		return
 	bar.max_value = maxi(count, 1)
 	bar.value = clampi(index + 1, 1, maxi(count, 1))
-	stage_label.text = text + ("" if text.ends_with("!") else "…")
+	_write(text + ("" if text.ends_with("!") else "…"))
 
 
 func set_heading(text: String) -> void:
@@ -72,7 +74,19 @@ func set_heading(text: String) -> void:
 ## Mensagem fora das etapas (ex.: sem conexão, nova tentativa).
 func set_message(text: String) -> void:
 	if stage_label != null:
-		stage_label.text = text
+		_write(text)
+
+
+## Vazio devolve a etapa em que a entrada está.
+func set_notice(text: String) -> void:
+	notice = text
+	if stage_label != null:
+		stage_label.text = notice if notice != "" else _said
+
+
+func _write(text: String) -> void:
+	_said = text
+	stage_label.text = notice if notice != "" else text
 
 
 func _process(delta: float) -> void:

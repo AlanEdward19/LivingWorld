@@ -134,8 +134,8 @@ public class LivelinessTallyTests
     [InlineData(ActionType.Work, ActionType.Idle, false, false, "motive_emotion")]
     [InlineData(ActionType.Work, ActionType.Idle, true, false, "motive_self")] // cólica: o corpo, não o humor
     [InlineData(ActionType.Work, ActionType.Work, false, true, "motive_self")]
-    public void A_calm_decision_takes_the_motive_of_what_changed_the_routine(ActionType routine, ActionType mood, bool byBody, bool byBrain, string motive) =>
-        Assert.Equal(1, Of(t => new DecisionProbe(t).Calm(routine, mood, byBody, byBrain))[motive], 12);
+    public void A_calm_decision_takes_the_motive_of_what_changed_the_routine(ActionType routine, ActionType mood, bool byBody, bool bySelf, string motive) =>
+        Assert.Equal(1, Of(t => new DecisionProbe(t).Calm(routine, mood, byBody, bySelf))[motive], 12);
 
     [Fact]
     public void Every_utility_term_has_a_motive() =>

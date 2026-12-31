@@ -38,7 +38,7 @@ internal static class BuildingSizes
         if (world.CityRules.EffectiveLayout().Sizes is not { } rules) return null;
         var use = UseOf(world, buildingTypeId);
         if (occupants < 0) occupants = use == BuildingUse.Dwelling ? 0 : WorkersOf(world, buildingTypeId);
-        ulong roll = StableHash.Mix(unchecked((long)world.Seed * 0x2545F4914F6CDD1DL) ^ id.Value ^ ((long)buildingTypeId << 40));
+        ulong roll = StableHash.Mix(unchecked((long)world.OriginSeed() * 0x2545F4914F6CDD1DL) ^ id.Value ^ ((long)buildingTypeId << 40));
         return BuildingSizing.ShapeFor(new BuildingNeed(use, occupants, poor, rich), BuildingFootprintGenerator.WallMaterialOf(buildingTypeId),
             BuildingLayoutGenerator.DefaultFloors(id, buildingTypeId), roll, rules);
     }
@@ -54,10 +54,13 @@ internal static class BuildingSizes
         return For(world, id, buildingTypeId, profile.Members, poor, rich);
     }
 
-    /// <summary>O prédio menor do mesmo uso (<see cref="BuildingSizing.Compact"/>) quando a forma é do dimensionamento; nulo sem o que encolher.</summary>
-    public static BuildingShape? CompactOf(WorldState world, int buildingTypeId, BuildingShape? shape) =>
-        shape is { } s && world.CityRules.EffectiveLayout().Sizes is { } rules
-            ? BuildingSizing.Compact(s, rules, UseOf(world, buildingTypeId)) : null;
+    /// <summary>O prédio menor do mesmo uso (<see cref="BuildingSizing.Compact"/>) quando a forma é do dimensionamento; nulo sem o que encolher. #694: a casa térrea que o cenário mobília
+    /// (<c>Rooms.shapes</c>), encolhida no lote estreito, ganha um andar: a mobília dela não cabe em 4 × 4, e a família vivia sem fogão nem mesa.</summary>
+    public static BuildingShape? CompactOf(WorldState world, int buildingTypeId, BuildingShape? shape)
+    {
+        if (shape is not { } s || world.CityRules.EffectiveLayout().Sizes is not { } rules || BuildingSizing.Compact(s, rules, UseOf(world, buildingTypeId)) is not { } compact) return null;
+        return compact.Floors == 1 && world.ObjectCatalog?.Rooms?.ShapeFor(buildingTypeId) == s ? new BuildingShape(compact.Width, compact.Depth, 2) : compact;
+    }
 
     /// <summary>As formas que quem constrói tenta, em ordem: a que quer, depois a menor (<see cref="CompactOf"/>) se houver.</summary>
     public static IEnumerable<BuildingShape?> Choices(WorldState world, int buildingTypeId, BuildingShape? shape)

@@ -5,6 +5,7 @@ extends "res://tests/test_base.gd"
 const T := preload("res://tests/test_inspector.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const Describe := preload("res://Scenes/inspector_describe.gd")
 
 const NARRATED := "texto narrado que nunca pode aparecer"
 
@@ -139,6 +140,38 @@ func test_crop_animal_leaving_and_invented_object_are_drawn_and_inspectable() ->
 	var point: Vector3 = app.point_of(Registry.ref(Registry.CROP, 70))
 	check(point != Vector3.INF, "Ir até lá")
 	app.queue_free()
+
+
+func _me() -> String:
+	return "eu"
+
+
+## #179: quem só olha a peça tem a ideia geral; quem joga diz quem é e a ficha traz os números que o motor deu.
+func test_object_sheet_shows_the_idea_to_a_watcher_and_the_numbers_to_its_user() -> void:
+	var fake = O.transport()
+	var sheet := {"kind": "object", "id": "501", "name": "peça", "links": [], "recentEvents": []}
+	fake.on("GET /entities/object/501?playerId=eu", {"status": 200, "body": sheet.merged({"state": {"reading": {"load": "more", "wear": "worn",
+		"massG": 24000, "capacityG": 80000, "lifeLeftPm": 420, "hoursLeft": 9000}}})})
+	fake.on("GET /entities/object/501", {"status": 200, "body": sheet.merged({"state": {"reading": {"load": "more", "wear": "worn"}}})})
+	var app = await T.make_app(tree, fake)
+	await app.enter_scope("City", "city-a")
+	await app.inspect(Registry.ref(Registry.ITEM, 501))
+	check("Leva mais do que uma pessoa carrega · está gasto" in app.inspector.text and not "kg" in app.inspector.text, app.inspector.text)
+	app.api.viewer = _me
+	await app.inspector.refresh()
+	check("Pesa 24 kg · carga máxima 80 kg" in app.inspector.text and "Falta 42% da vida para quebrar" in app.inspector.text, app.inspector.text)
+	app.queue_free()
+
+
+## #178: a peça que voa diz o que ergue com o vento de hoje e o que falta para levar quem olha.
+func test_flying_piece_sheet_tells_what_it_lifts_today_and_what_is_missing_for_a_person() -> void:
+	var idea := Describe.item_reading({"load": "less", "wear": "good", "flies": true})
+	eq(idea, "Hoje sobe, mas não leva uma pessoa · está em bom estado", "quem só olha tem a ideia")
+	var mine := {"load": "less", "wear": "good", "flies": true, "massG": 3000, "capacityG": 2000, "personShortG": 60000, "lifeLeftPm": 900}
+	var text := Describe.item_reading(mine)
+	check("Pesa 3 kg · ergue 2 kg com o vento de hoje" in text and "Falta erguer 60 kg para levar você" in text, text)
+	mine.merge({"load": "more", "personShortG": 0}, true)
+	check("Leva você" in Describe.item_reading(mine), Describe.item_reading(mine))
 
 
 func test_snapshot_outside_the_contract_says_so_instead_of_hanging_on_connecting() -> void:

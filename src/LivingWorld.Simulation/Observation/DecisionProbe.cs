@@ -33,10 +33,10 @@ internal sealed class DecisionProbe(LivelinessTally tally)
             if (_weights[i] > 0) tally.AddMotive((DecisionMotive)i, _weights[i] / total);
     }
 
-    /// <summary>Decisão sem urgência: a rotina, salvo se a despensa baixa, o humor, o corpo ou o cérebro trocou a ação. Vale a última troca,
+    /// <summary>Decisão sem urgência: a rotina, salvo se a despensa baixa, o humor, o corpo, a necessidade de dentro ou o cérebro trocou a ação. Vale a última troca,
     /// a que ficou. Cólica e adolescência são o jeito de ser, como em <see cref="MotiveOf"/>; a ceia antes de dormir é rotina.</summary>
-    public void Calm(ActionType routine, ActionType afterMood, bool byBody, bool byBrain) => tally.AddMotive(
-        byBrain || byBody ? DecisionMotive.Self
+    public void Calm(ActionType routine, ActionType afterMood, bool byBody, bool bySelf) => tally.AddMotive(
+        bySelf || byBody ? DecisionMotive.Self
         : afterMood != routine ? DecisionMotive.Emotion
         : routine == ActionType.Buy ? DecisionMotive.Planning
         : DecisionMotive.Routine, 1);
@@ -46,11 +46,14 @@ internal sealed class DecisionProbe(LivelinessTally tally)
     {
         UtilityTerm.Hunger or UtilityTerm.Thirst or UtilityTerm.Sleep or UtilityTerm.Social or UtilityTerm.EmptyPantry
             or UtilityTerm.Cry or UtilityTerm.BodyOverride => DecisionMotive.Urgency,
-        UtilityTerm.Baseline or UtilityTerm.Continuity => DecisionMotive.Routine,
-        UtilityTerm.Provision or UtilityTerm.IncomeNeed or UtilityTerm.SiteWork or UtilityTerm.Foresight => DecisionMotive.Planning,
-        UtilityTerm.ThreatMemory or UtilityTerm.ScarcityBelief or UtilityTerm.StrongBond or UtilityTerm.FamineMemory => DecisionMotive.Memory,
+        UtilityTerm.Baseline or UtilityTerm.Continuity or UtilityTerm.Habit or UtilityTerm.PeerImitation => DecisionMotive.Routine,
+        UtilityTerm.Provision or UtilityTerm.IncomeNeed or UtilityTerm.SiteWork or UtilityTerm.Foresight
+            or UtilityTerm.FutureDiscount => DecisionMotive.Planning,
+        UtilityTerm.ThreatMemory or UtilityTerm.ScarcityBelief or UtilityTerm.StrongBond or UtilityTerm.FamineMemory
+            or UtilityTerm.Belief => DecisionMotive.Memory,
         UtilityTerm.Grief or UtilityTerm.Fear or UtilityTerm.Joy or UtilityTerm.Shame or UtilityTerm.Solitude => DecisionMotive.Emotion,
-        UtilityTerm.Comfort or UtilityTerm.Personality or UtilityTerm.Menstruation or UtilityTerm.Adolescence => DecisionMotive.Self,
+        UtilityTerm.Comfort or UtilityTerm.Personality or UtilityTerm.Menstruation or UtilityTerm.Adolescence
+            or UtilityTerm.Culture or UtilityTerm.LossAversion or UtilityTerm.InnerNeed => DecisionMotive.Self,
         _ => throw new ArgumentOutOfRangeException(nameof(term), term, "termo da utilidade sem motivo no índice de vivacidade (#143)"),
     };
 }

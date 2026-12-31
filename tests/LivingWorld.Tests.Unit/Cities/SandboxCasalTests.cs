@@ -148,7 +148,11 @@ public class SandboxCasalTests
     [Fact]
     public void Without_shapes_the_house_keeps_the_footprint_of_before()
     {
-        var (world, _) = Load(r => ((JsonObject)r["Rooms"]!).Remove("shapes"));
+        var (world, _) = Load(r =>
+        {
+            ((JsonObject)r["Rooms"]!).Remove("shapes");
+            r["CityLayout"]!["Sizes"] = null; // #468: o cenário mede o prédio em metros; a planta de antes é a de quem não mede
+        });
 
         var house = world.Buildings.Single();
         Assert.Null(house.Shape);

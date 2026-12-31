@@ -233,7 +233,7 @@ func test_the_cadence_follows_the_real_speed_and_stays_calm_at_the_sandbox_walk(
 	check(float(slow.steps) >= 1.0 and float(slow.steps) < float(walk.steps), "mais devagar, menos passos (%.2f)" % float(slow.steps))
 	var run := BodyPose.gait_params(3.0 / cell, scale, "adult", 1.0, cell)
 	check(float(run.steps) > 2.6 and float(run.steps) < 3.8, "3 m/s corre a %.2f passos/s" % float(run.steps))
-	var child := BodyPose.gait_params(1.1 / cell, 0.7, "child", 0.0, cell)
+	var child := BodyPose.gait_params(1.1 / cell, 0.7, "child", 0.0, cell, BodyPose.CHILD_THIGH + BodyPose.CHILD_SHIN)
 	check(float(child.stride) < float(walk.stride), "criança passada curta")
 	for params in [walk, slow, run, child]: # sem deslize: o pé recua `stride` em `duty` do ciclo, na velocidade do corpo
 		var speed_local: float = float(params.mps) / cell / (scale if params != child else 0.7)
@@ -241,13 +241,34 @@ func test_the_cadence_follows_the_real_speed_and_stays_calm_at_the_sandbox_walk(
 		check(absf(foot_speed - speed_local) < 0.001, "pé de apoio na velocidade do corpo (%.3f x %.3f)" % [foot_speed, speed_local])
 
 
+## #592: a passada é a da perna de quem anda e cresce com a velocidade, como em gente (cadência e passo de um adulto de 1,76 m e de um idoso
+## de 1,64 m). Com a amplitude da perna curta o adulto dava 136 passos por minuto de 0,62 m a 1,4 m/s.
+func test_the_step_grows_with_the_leg_and_the_speed_like_a_person() -> void:
+	var cell := 1.5
+	for want in [[0.8, 1.13, "adult", 0.0, 78, 95], [1.1, 1.13, "adult", 0.0, 95, 107], [1.4, 1.13, "adult", 0.0, 107, 120], [1.7, 1.13, "adult", 0.0, 115, 135],
+			[3.0, 1.13, "adult", 1.0, 150, 175], [0.8, 1.05, "elder", 0.0, 90, 105]]:
+		var gait := BodyPose.gait_params(want[0] / cell, want[1], want[2], want[3], cell)
+		var per_minute := float(gait.steps) * 60.0
+		check(per_minute > want[4] and per_minute < want[5], "%s a %.1f m/s: %.0f passos/min de %.2f m" % [want[2], want[0], per_minute, want[0] * 60.0 / per_minute])
+	var leg := BodyPose.CHILD_THIGH + BodyPose.CHILD_SHIN
+	var child := BodyPose.gait_params(1.1 / cell, 0.7, "child", 0.0, cell, leg)
+	check(absf(float(child.stride) - 0.34) < 0.01, "a criança, de perna curta, anda como antes (%.3f)" % float(child.stride))
+	var still := BodyPose.gait_params(0.0, 1.0, "adult", 0.0, cell)
+	check(float(still.stride) > 0.1 and float(still.cycles) == 0.0, "ainda sem velocidade: há passada (os braços dividem por ela) e nenhum passo")
+
+
 ## #256: medido no corpo desenhado andando a 1,1 m/s: passos por segundo e o pé de apoio parado no chão (a distância que ele anda no
 ## mundo no apoio é ~0 em relação ao que o corpo percorre).
 func test_a_body_walking_at_one_point_one_meters_per_second_steps_calmly_and_the_stance_foot_does_not_skate() -> void:
+	_walks_without_skating(1.1, 1.5, 2.1)
+	_walks_without_skating(1.4, 1.75, 2.0)
+
+
+func _walks_without_skating(mps: float, slowest: float, fastest: float) -> void:
 	var actor := _walker()
 	actor.scale = Vector3.ONE * 1.13
 	actor.walk = null
-	var step := 1.1 / 1.5 # unidades de mundo por segundo
+	var step := mps / 1.5 # unidades de mundo por segundo
 	var phase0 := 0.0
 	var frames := 0
 	var stance_drift := 0.0
@@ -272,9 +293,9 @@ func test_a_body_walking_at_one_point_one_meters_per_second_steps_calmly_and_the
 				last_foot = Vector3.INF
 	var seconds: float = frames * 0.02
 	var cycles: float = (actor._rig.phase - phase0) / TAU / seconds
-	check(cycles * 2.0 > 1.5 and cycles * 2.0 < 2.1, "andando a 1,1 m/s: %.2f passos/s" % (cycles * 2.0))
+	check(cycles * 2.0 > slowest and cycles * 2.0 < fastest, "andando a %.1f m/s: %.2f passos/s" % [mps, cycles * 2.0])
 	var body_travel := step * 0.02 * stance_samples
-	check(stance_samples > 10 and stance_drift < body_travel * 0.35, "o pé de apoio não patina: andou %.3f no mundo para %.3f do corpo" % [stance_drift, body_travel])
+	check(stance_samples > 10 and stance_drift < body_travel * 0.35, "o pé de apoio não patina a %.1f m/s: andou %.3f no mundo para %.3f do corpo" % [mps, stance_drift, body_travel])
 	actor.free()
 
 

@@ -19,6 +19,10 @@ public sealed class IllnessCase
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastDoseMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long DoctorMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long NoteUntilMs { get; set; }
+
+    /// <summary>#305: quando um dom aliviou esta doença (uma vez por doença) e a última vez que a pessoa saiu atrás de quem o tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long EasedMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long SoughtMs { get; set; }
 }
 
 /// <summary>#321: a imunidade que a doença deixou (até <c>UntilMs</c>).</summary>

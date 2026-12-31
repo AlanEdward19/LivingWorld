@@ -72,7 +72,13 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         {
             if (!ctx.Target.IsGhost)
                 return Result<PreparedMutation?>.Fail("Effects: mind.commune exige alvo com IsGhost=true");
-            return PrepareReadMemory(ctx, declaration);
+            var read = PrepareReadMemory(ctx, declaration);
+            if (!read.IsSuccess || read.Value is not { } told || ctx.World.Afterlife?.HauntingOf(ctx.Target.Id.Value) is null) return read;
+            return Result<PreparedMutation?>.Ok(new PreparedMutation(declaration, resolution => // #217: quem assombra conta o que viu
+            {
+                told.Apply(resolution);
+                LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Talk(ctx.World, ctx.Tick, ctx.Carrier, ctx.Target);
+            }));
         }
         if (declaration.StartsWith(ErasePrefix, StringComparison.Ordinal))
             return PrepareEraseMemory(ctx, declaration);
@@ -171,12 +177,11 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         var state = world.CarrierOf(target.Id);
         var forgotten = state?.ForgottenFactIds;
         var implanted = state?.ImplantedFactIds;
-        var ids = world.Facts
-            .Where(fact =>
-                (fact.Participants.Contains(target.Id)
-                    || (implanted is not null && implanted.Contains(fact.Id)))
-                && (forgotten is null || !forgotten.Contains(fact.Id)))
-            .Select(fact => fact.Id.Value)
+        var ids = world.HistoryIndex.ByEntity(target.Id)
+            .Concat(implanted is null ? [] : implanted.Where(id => world.FindFact(id) is not null))
+            .Where(id => forgotten is null || !forgotten.Contains(id))
+            .Distinct()
+            .Select(id => id.Value)
             .OrderBy(value => value)
             .ToList();
         return ids.Count == 0
@@ -255,7 +260,7 @@ public sealed class MindMechanic : ExtraordinaryMechanic
         return (npcId, key[(separator + 1)..]);
     }
 
-    private static bool TryCanonicalTrait(string token, out string traitName)
+    internal static bool TryCanonicalTrait(string token, out string traitName)
     {
         string normalized = token.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant();
         traitName = normalized switch
@@ -296,6 +301,29 @@ public sealed class MindMechanic : ExtraordinaryMechanic
 
     private static PersonalityValues WithTraitDelta(Personality personality, string traitName, int delta) =>
         ReplaceTrait(ToValues(personality), traitName, Math.Clamp(ReadTrait(personality, traitName) + delta, 0, 100));
+
+    /// <summary>#1155: desvia o traço sem registro (quem o causa já o tem) e devolve quanto mudou de fato: ele para em 0 e em 100.</summary>
+    internal static int Shift(Npc npc, string traitName, int delta)
+    {
+        var p = npc.Personality;
+        int before = ReadTrait(p, traitName), after = Math.Clamp(before + delta, 0, 100);
+        if (after == before) return 0;
+        npc.RewritePersonality(Personality.Create(Of("extroversion", p.Extroversion), Of("agreeableness", p.Agreeableness),
+            Of("conscientiousness", p.Conscientiousness), Of("emotional-stability", p.EmotionalStability), Of("openness", p.Openness),
+            Of("ambition", p.Ambition), Of("loyalty", p.Loyalty), Of("altruism", p.Altruism), Of("impulsivity", p.Impulsivity),
+            Of("risk-aversion", p.RiskAversion)).Value!);
+        return after - before;
+
+        int Of(string name, int value) => name == traitName ? after : value;
+    }
+
+    /// <summary>Tira o desvio <paramref name="old"/> e põe <paramref name="delta"/> numa vez só; devolve quanto o traço fica desviado do que era.</summary>
+    internal static int Reshift(Npc npc, string traitName, int old, int delta)
+    {
+        int now = ReadTrait(npc.Personality, traitName), was = now - old, next = Math.Clamp(was + delta, 0, 100);
+        Shift(npc, traitName, next - now);
+        return next - was;
+    }
 
     private static PersonalityValues ReplaceTrait(PersonalityValues values, string traitName, int value) =>
         traitName switch

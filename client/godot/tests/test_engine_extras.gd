@@ -93,6 +93,16 @@ func test_city_founder_and_brain_motives() -> void:
 	panel.free()
 
 
+func test_an_invented_item_shows_the_name_its_people_gave_it() -> void:
+	var store := {"objects": {}}
+	var design := {"parts": [1, 2], "function": "crossing", "works": true, "name": "Tarina", "variationOf": 0}
+	eq(Describe.item(store, 3, design).text.split("\n")[0], "Tarina")
+	design["variationOf"] = 77
+	eq(Describe.item(store, 3, design).text.split("\n")[0], "Tarina (uma variação)")
+	design["name"] = null # mundo sem o bloco EmergentNames: a ficha é a de antes
+	check(Describe.item(store, 3, design).text.begins_with("Design: 2 partes"), "sem nome, sem linha vazia")
+
+
 func test_selected_person_gets_a_dashed_line_to_the_engine_target() -> void:
 	var app = await S.city_app(tree)
 	app.world_view.highlight_npc(7)
@@ -123,6 +133,25 @@ func test_building_body_follows_function_and_windows_follow_the_engine_light() -
 	check(is_instance_valid(node) and app.world_view.building_nodes[4] == node, "acender não redesenha o prédio")
 	app.stream.delta_applied.emit(O.delta({"buildingStateUpserts": [O.building_state_lit(4, false)]}))
 	eq(app.world_view.buildings.lit_count(4), 0, "foram dormir: apaga")
+	app.queue_free()
+
+
+func test_animals_show_size_and_activity_from_the_engine() -> void:
+	var app = await S.city_app(tree)
+	var fauna = app.world_view.fauna
+	var animal := func(size: float, activity: String, young: bool) -> Dictionary:
+		return {"id": 90, "species": "rabbit", "position": {"x": 1, "y": 5}, "energy": 60, "carriesDisease": false,
+			"size": size, "young": young, "activity": activity}
+	var shape := func() -> Vector3:
+		return fauna._slots[90][2].get_scale()
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Hunt", false)]}))
+	var adult: Vector3 = shape.call()
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(0.2, "Hunt", true)]}))
+	check(shape.call().z < adult.z * 0.7, "o filhote é menor")
+	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Sleep", false)]}))
+	check(shape.call().y < adult.y * 0.7, "quem dorme deita")
+	var text: String = load("res://Scenes/inspector_describe.gd").animal(app.store, 90).text
+	check(text.contains("Adulto, dormindo"), "a ficha diz idade e atividade: %s" % text)
 	app.queue_free()
 
 

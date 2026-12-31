@@ -1,100 +1,96 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/banner-dark.svg">
-    <img alt="Living World" src="docs/media/banner-light.svg" width="100%">
-  </picture>
-</p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.svg"><img alt="Living World" src="docs/media/cover-light.svg" width="100%"></picture></p><h2 align="center">Any world. Any universe. Endless possibilities.</h2><p align="center"><b>Living World is a persistent life and society simulator with a 3D sandbox client:</b> NPCs with families, jobs and memories, economies, growing towns, planets and a multiverse, all on one deterministic engine.</p><p align="center">Describe a world in data. Press play. People are born in it, work, fall in love, hold grudges and die, and it all keeps going whether you are watching or not.</p>
+<p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/releases/latest"><b>Download</b></a> · <a href="#play">Play</a> · <a href="#build-your-own-world">Build a world</a> · <a href="#how-it-works">How it works</a> · <a href="#whats-next">What's next</a> · <a href="docs/README.md">Docs</a> · <a href="CONTRIBUTING.md">Contributing</a></p><p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/AlanEdward19/LivingWorld/ci.yml?branch=main&style=flat-square&label=CI"></a> <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-2f4577?style=flat-square"> <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-4f86b8?style=flat-square"> <img alt="Simulation: deterministic" src="https://img.shields.io/badge/simulation-deterministic-dd8d62?style=flat-square"> <img alt="LLM: optional" src="https://img.shields.io/badge/LLM-optional-a4553a?style=flat-square"></p>
+<p align="center"><img alt="One continuous camera move: linked universes, a galaxy, a solar system with a comet, a planet, then farmland around a town" src="docs/media/descent.webp" width="100%"><br><sub>From the multiverse to the fields around one town, in a single zoom. Captured in the game.</sub></p>
 
-<h3 align="center">Um mundo que continua vivendo quando ninguém está olhando.</h3>
+## From the multiverse to a front door
+Scroll out from a street and you reach the planet, then its star, the galaxy, and the other universes. Scroll back in and someone is still working the same field, in light that follows the hour and the weather, under drifting cloud shadows, until the lamps come on. The sky is not a backdrop: day length, year, seasons and tides are computed from the planet's size, tilt, orbit and moon. Change the numbers and you change the harvest.
 
-<p align="center">
-  Simulador persistente de sociedades, populações e indivíduos: famílias, economia, cidades, nascimentos,<br>
-  mortes e memória histórica resolvidos por um motor determinístico. A LLM conversa e narra, mas nunca decide o mundo.
-</p>
+| <img alt="A planet with clouds, a night side and an aurora near the pole" src="docs/media/planet.webp"> | <img alt="A black hole with a glowing accretion disk" src="docs/media/black-hole.webp"> |
+|:---:|:---:|
+| <sub>The planet a town lives on, with its own weather and aurora.</sub> | <sub>A black hole in the same universe. The galaxy grows from the world's seed.</sub> |
+| <img alt="An orange sky and a low sun over a village street, with lit windows and people between the houses" src="docs/media/town-dusk.webp"> | <img alt="A blue river reflecting trees, with timber-framed houses on the bank above it" src="docs/media/river.webp"> |
+| <sub>The same sky, seen from a village street.</sub> | <sub>The river below the houses.</sub> |
 
-<p align="center">
-  <a href="#começando"><b>Começando</b></a> · <a href="ROADMAP.md">Roadmap</a> · <a href="docs/README.md">Domínio</a> · <a href="docs/adr/">ADRs</a> · <a href="client/godot/README.md">Cliente Godot</a> · <a href="CONTRIBUTING.md">Contribuir</a>
-</p>
+## People, not props
+Everyone has a body, needs, a temperament, a family, a job and a memory. They learn trades, earn wages, pay rent, marry, pass on their genes and grow old. Each one has a face, a build and hair of their own, drawn from the same seed as the rest of the world. Towns grow, shrink and found new towns. When the last witness dies, the facts turn into stories, and every retelling bends them a little more.
 
-<p align="center">
-  <a href="https://github.com/AlanEdward19/LivingWorld/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/AlanEdward19/LivingWorld/ci.yml?branch=main&style=flat-square&label=CI"></a>
-  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-059669?style=flat-square">
-  <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-0D9488?style=flat-square">
-  <img alt="Determinístico" src="https://img.shields.io/badge/simulação-determinística-0F766E?style=flat-square">
-  <img alt="LLM opcional" src="https://img.shields.io/badge/LLM-opcional-115E59?style=flat-square">
-</p>
+<p align="center"><img alt="People walking and working along a street of timber-framed houses while clouds move above" src="docs/media/town-day.webp" width="100%"><br><sub>An ordinary day in town. Nobody here is following a script. Captured in the game.</sub></p>
 
-## Por quê
+| <img alt="A woman in green, an old man leaning on a tool and a white-haired woman in front of a stone house" src="docs/media/people-close.webp"> | <img alt="A red-haired person and a white-haired person, both in straw hats, between wooden houses" src="docs/media/people-close-2.webp"> | <img alt="Three people with tools under a dark starry sky, with a lamp and a lit window nearby" src="docs/media/night-street.webp"> |
+|:---:|:---:|:---:|
+| <sub>Neighbors, each with a life of their own.</sub> | <sub>Click anyone to meet them, or become them.</sub> | <sub>The lamps are lit, and there is still work to do.</sub> |
 
-Mundos de jogo costumam parar quando o jogador sai da sala, e a história deles é um roteiro. No Living World o mundo
-**avança sozinho**: cada NPC tem corpo, necessidades, personalidade, família, profissão e memória; cidades crescem,
-encolhem e fundam outras; o passado se distorce ao ser recontado. Tudo sai de um motor **determinístico** — mesma
-seed + mesmos ticks = mesmo mundo, provado por hash — e cada transformação relevante tem causa rastreável.
+## Powers are just data
+<p align="center"><img alt="A small golden ship with a child inside flees a planet breaking apart in fire" src="docs/media/origin-escape.webp" width="100%"><br><sub>A world ends. One child gets out.</sub></p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/how-it-works-dark.svg">
-    <img alt="Como funciona: o cenário entra no motor determinístico, que grava estado e eventos; a API projeta para o cliente Godot e para a LLM, que só narra e nunca escreve no mundo" src="docs/media/how-it-works-light.svg" width="100%">
-  </picture>
-</p>
+| <img alt="The ship burning through the upper atmosphere above clouds and continents" src="docs/media/origin-fall.webp"> | <img alt="Two people outside a farmhouse at sunset point at a bright streak in the sky" src="docs/media/origin-farm.webp"> |
+|:---:|:---:|
+| <sub>Falling toward someone else's sky.</sub> | <sub>Two people look up at the right moment.</sub> |
 
-## O que já existe
+An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, a thread that swings, a body that changes shape and a runner's speed.
 
-- **Vida inteira por NPC.** Nascimento sem saber nada (ontogenia), necessidades e rotina por utility AI, habilidades, casamento, genética e herança, morte — 100 NPCs por 100 anos sem LLM.
-- **Economia e cidades.** Produção, preço por oferta e demanda, emprego, salário, aluguel, imposto e tesouro; cidades que constroem, migram, fundam filhas e se fundem.
-- **História degradável.** Fato, relato e distorção por transmissão; cada comunidade acredita na sua versão. Crônicas e biografias ancoradas em eventos reais.
-- **Ver o cérebro.** Painel que mostra estímulo → ponderação → decisão de um NPC, com sandbox "E se…?".
-- **Conversa com LLM sem quebrar o mundo.** O NPC fala via LLM; o motor valida e a LLM nunca escreve no estado ([rules/llm-boundary.md](rules/llm-boundary.md)).
-- **Períodos como dados.** Pré-histórico, medieval, moderno, futurista e criaturas sobre o mesmo motor.
-- **Cliente Godot 3D.** Mapa, cidades, interiores, fichas, economia, crônicas, encarnar um NPC e console de admin.
+| <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
+|:---:|:---:|
+| <sub><b>Vale da Brasa.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Bairro das Horas.</b> A watch with twelve bodies, three minutes each.</sub> |
+| <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
+| <sub><b>Altos do Varal.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Campina do Poente.</b> Raised by a family here, built for another gravity.</sub> |
+| <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |
+| <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
-## Começando
+## Build your own world
+If you can describe it, you can try to live in it. Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
 
-Só jogar: baixe o zip da sua plataforma em [Releases](https://github.com/AlanEdward19/LivingWorld/releases), extraia e abra, sem instalar nada ([ADR-0066](docs/adr/ADR-0066-pacote-distribuivel.md); `bash scripts/package.sh <plataforma>` monta o zip). Desenvolver: [.NET SDK 10](https://dotnet.microsoft.com/download), `bash` (Git Bash no Windows) e, para o cliente, [Godot 4.7](https://godotengine.org/).
+```json
+{
+  "Id": "olhar-de-brasa", "Source": "sangue do poente", "Mode": "Active", "Reliability": "Guaranteed",
+  "Effects": ["combat.beam:calor:70:26"], "Costs": ["energy.spend:12"],
+  "IntrinsicVulnerabilities": ["caco-do-poente:3"], "Manifestations": ["força que não é daqui"],
+  "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
+  "Energy": {"Max": 1, "MasteryPerUse": 1}
+}
+```
+
+It has a cost, a cooldown, practice that improves it, a shard that weakens him, and a visible sign the town can react to. Packs combine the effects the engine already knows; a brand-new kind of effect still needs code. A complete fifth world, ready to paste, is in [hero-packs.md](docs/domain/hero-packs.md), and the file format is in [packs.md](docs/domain/packs.md).
+
+## How it works
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/engine-diagram-dark.svg"><img alt="World data enters a deterministic engine, the only part that writes the world. The Godot client sends orders and shows the result. An optional language model proposes words that the engine checks, and cannot write to the world." src="docs/media/engine-diagram-light.svg" width="100%"></picture></p>
+
+- **Same seed, same world.** Run the same scenario for the same time and you get a byte-identical world, checked by hash. The baseline is 100 people in a village for 100 years.
+- **Everything has a cause.** Prices, marriages, migrations and new towns come out of the simulation, and an event log records why. Nobody writes the plot.
+- **You can open a mind.** Pick a person and see what they noticed, how they weighed it and what they chose.
+- **The language model only talks.** Connect one and people answer in their own words, from what they know. Leave it out and they still talk. Either way, [it never writes to the world](rules/llm-boundary.md).
+
+## Play
+**[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest)** for Windows, Linux or macOS. Unzip it and open the game. The world server is inside and starts by itself, so there is nothing else to install. Your worlds are stored outside the game folder and stay there when you update.
+
+The build is not signed yet, so your system warns you the first time. **Windows:** open `LivingWorld.exe`, then choose *More info* and *Run anyway*. **macOS:** move `LivingWorld.app` to Applications and try to open it. If macOS blocks it, right-click the app and choose *Open*, or allow it in *System Settings › Privacy & Security*. **Linux:** run `LivingWorld.x86_64`.
+
+Click a person to meet them, press **I** to become them, **F1** for every shortcut. The game's interface is in Portuguese for now. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
+
+**Run it from source.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Godot 4.7](https://godotengine.org/download) and, on Windows, [Git](https://git-scm.com/) (for Git Bash).
 
 ```bash
 git clone https://github.com/AlanEdward19/LivingWorld && cd LivingWorld
-bash scripts/verify.sh            # gate: docs + build + lint + testes rápidos (sai 0 = tudo ok)
-bash scripts/play.sh              # jogar: liga o mundo e abre o jogo no menu (dois cliques: Jogar.command no macOS, Jogar.cmd no Windows)
+bash scripts/play.sh      # starts the world and opens the game
 ```
 
-Primeira vez (instalar, abrir, teclas): [client/godot/README.md](client/godot/README.md). Só a API: `bash scripts/play.sh --api-only` (porta 5214 ou a próxima livre) ou `run.cmd` no Windows (o mesmo comando). Servidor e conversa com os NPCs
-pela sua conta Claude: [docs/server.md](docs/server.md). Controles: [client/godot/docs/controles.md](client/godot/docs/controles.md). Cenários: [`scenarios/`](scenarios/).
+Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the code? `bash scripts/verify.sh` is the gate and must exit 0; every other command is in [scripts](scripts/README.md).
 
-<details>
-<summary>Todos os comandos</summary>
+## What's next
+<p align="center"><img alt="The sky splits into glowing violet cracks and another universe's city towers hang through them, above a village house" src="docs/media/colliding-universes.webp" width="100%"><br><sub>In development, not in <code>main</code> yet: two universes collide, seen from the street.</sub></p>
 
-| Comando | O que faz |
-|---|---|
-| `bash scripts/verify.sh [--full\|--nightly]` | Gate: docs, build, lint e testes (`--full` soma cenários, integração e 100 anos) |
-| `bash scripts/test.sh [--filter <p>] [--scenarios] [--project integration\|longrunning]` | Testes por camada |
-| `bash scripts/build.sh` · `bash scripts/lint.sh [--fix]` | Build Release com warnings como erro · formatação |
-| `bash scripts/client-test.sh` · `bash scripts/client-stress.sh` | Testes headless do cliente · FPS com 500 NPCs |
-| `bash scripts/compare-simulation-cost.sh <base>` | Custo por NPC-tick antes/depois (teto +3% CPU, +2% alocação) |
-| `bash scripts/refresh-world-hashes.sh` | Regrava goldens após mudança de comportamento registrada |
+- **Colliding universes.** Another world breaks through the sky, and both sides live with the outcome ([#691](https://github.com/AlanEdward19/LivingWorld/issues/691), [#912](https://github.com/AlanEdward19/LivingWorld/issues/912)).
+- **Time travel you live through.** Today it is a menu command that opens a new branch and leaves the original untouched. It is being redesigned as part of play ([#695](https://github.com/AlanEdward19/LivingWorld/issues/695)).
+- **Deeper civilizations.** Culture, organizations, government, law and diplomacy ([#111](https://github.com/AlanEdward19/LivingWorld/issues/111)).
 
-</details>
+**Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
 
-## Roadmap
+Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Images are captured in the game. The powered worlds and the farmhouse scene were captured before the current character models.
 
-- ✅ Núcleo (fases 0–9): tempo, geografia, população, necessidades, economia, habilidades, família, cidades, escala
-- ✅ Mundo vivo (10–13, 21, 28): história, LLM, narrativa, períodos, ontogenia, cognição
-- 🚧 Emergência, jogadores e console (24–26): [#61](https://github.com/AlanEdward19/LivingWorld/issues/61), [#63](https://github.com/AlanEdward19/LivingWorld/issues/63), [#62](https://github.com/AlanEdward19/LivingWorld/issues/62)
-- 🚧 Interações presenciais: salário, aluguel, namoro e furto só com encontro ([#68](https://github.com/AlanEdward19/LivingWorld/issues/68))
-- 🔜 Sociedades e civilizações: cultura, organizações, governo, lei, diplomacia ([#111](https://github.com/AlanEdward19/LivingWorld/issues/111))
-- 🔜 Imperfeição e intriga (22–23), depois linhas temporais, cinemática e o extraordinário (17–20, 27)
+## Contributing
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), open an issue before a big idea, and report vulnerabilities privately ([SECURITY.md](SECURITY.md)). Internal docs are written in Portuguese: [domain](docs/README.md) · [decisions](docs/adr/) · [engine rules](rules/) · [scripts](scripts/README.md) · [AI agents](AGENTS.md).
 
-Fases, critérios e ordem: [ROADMAP.md](ROADMAP.md). Não é um roteirista nem um chatbot com cenário: o mundo é a fonte da verdade.
+## License
+All rights reserved ([LICENSE](LICENSE)). The code is public to read; copying, modifying or distributing it requires written permission from the author.
 
-## Documentação
-
-[Domínio](docs/README.md) · [ADRs](docs/adr/) · [Roadmap por fase](docs/roadmap/) · [Regras do motor](rules/) · [Harness](HARNESS.md) · [Cliente Godot](client/godot/README.md) · [Scripts](scripts/README.md) · [Agentes de IA](AGENTS.md)
-
-## Contribuindo
-
-Issues e PRs são bem-vindos. Leia o [CONTRIBUTING.md](CONTRIBUTING.md), discuta ideias grandes numa issue antes de
-codar e reporte vulnerabilidades em privado ([SECURITY.md](SECURITY.md)). `bash scripts/verify.sh` precisa sair 0.
-
-## Licença
-
-Todos os direitos reservados ([LICENSE](LICENSE)): o código é público para leitura, mas copiar, modificar ou distribuir exige permissão escrita do autor.
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg"><img alt="Living World" src="docs/media/logo-light.svg" width="260"></picture></p>

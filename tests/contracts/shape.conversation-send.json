@@ -4,6 +4,7 @@
   "ended": "boolean",
   "fallback": "string",
   "intent": "string",
+  "note?": "string",
   "proposedActions": "[]",
   "source": "string",
   "usage?": {

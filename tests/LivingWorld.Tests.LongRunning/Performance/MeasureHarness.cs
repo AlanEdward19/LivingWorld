@@ -51,48 +51,123 @@ public class MeasureHarness
     {
         // AD-160b: o cenário liga o cérebro; LW_MEASURE_BRAIN=0 (ou off) mede sem, uma variante mede com ela
         if (Brain is { } brain) world.UseBrain(brain);
+        // #115: LW_MEASURE_CULTURE=1 liga a cultura do preset (o custo dela na mesma árvore)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CULTURE") == "1") world.UseCultures(new LivingWorld.Domain.Cultures.CultureRules());
+        // #116: LW_MEASURE_ORGANIZATIONS=1 liga as organizações do preset (o custo delas na mesma árvore); "plain", as mesmas sem aval nem ensino (#786)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") is "1" or "plain")
+        {
+            var preset = new LivingWorld.Domain.Organizations.OrganizationRules();
+            world.UseOrganizations(Environment.GetEnvironmentVariable("LW_MEASURE_ORGANIZATIONS") == "1" ? preset
+                : preset with { Types = [.. preset.Types.Select(t => t with { Guarantee = null, Teaching = 0 })] });
+        }
         // LW_MEASURE_NO_INVENTION=1 desliga a invenção (AD-143): mede o custo dela na mesma árvore, com o mesmo código
         if (Environment.GetEnvironmentVariable("LW_MEASURE_NO_INVENTION") == "1") world.UseInvention(null);
+        // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
+        // LW_MEASURE_SIGNALS=1 liga o bloco opcional Invention.Signals (#187): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_SIGNALS") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Signals = LivingWorld.Domain.Invention.SignalRules.Default });
+        // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
+        // LW_MEASURE_AIR=1 liga ir pelo ar (#178) sobre a carga puxada: compare com LW_MEASURE_HAUL=1
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_AIR") == "1" && world.InventionRules is { } flown)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(flown) with { Haul = new LivingWorld.Domain.Invention.HaulRules(), Air = new LivingWorld.Domain.Invention.AirRules() });
+        // LW_MEASURE_HAUL=1 liga a carga puxada (#179) sobre a de cima: compare com LW_MEASURE_CARGO=1
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_HAUL") == "1" && world.InventionRules is { } hauled)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
+        // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=incursions liga também as incursões (#691), sem nenhuma em curso
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "incursions") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
+        // LW_MEASURE_MULTIVERSE=passages declara também uma travessia em etapas (#1166), sem ninguém atravessando
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "passages")
+            world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
+        // LW_MEASURE_IMPACT=1 liga Players.Impact e Players.Fast (#1191, #1163): mede os blocos presentes sem ninguém ser empurrado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_IMPACT") == "1")
+            world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(world.Players)); // #1383: a regra de um mundo novo
+        // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
+        // LW_MEASURE_FIRE=quieto sorteia todo dia as mesmas causas com chance ínfima: o custo de ter o bloco sem ninguém queimando
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "quieto")
+        {
+            var rules = new LivingWorld.Domain.Fire.FireRules();
+            world.UseFire(rules with { Causes = [.. rules.Causes.Select(c => c with { Rate = c.Rate * 1e-9 })] });
+        }
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRADES") == "1") world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        // LW_MEASURE_NAMES=1 liga nomes por cultura, limiar de novidade e linhagens (#61)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_NAMES") == "1")
+        {
+            world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
+            world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
+        }
     }
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
     /// golpe, reação da cidade e origens. Os dois braços comparados separam o custo dos blocos novos do custo de ter poderes. O sufixo
-    /// <c>-none</c> declara o mesmo dado sem ninguém com poder.</summary>
+    /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
+    /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.
+    /// <c>-daily</c> troca o golpe por um efeito que o NPC usa no dia a dia e que cobra; <c>-toll</c> é o mesmo com o preço no corpo (#1158);
+    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
-    private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers()
+    private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
     {
-        if (Powers is not { } mode) return null;
+        if ((asked ?? Powers) is not { } mode) return null;
         bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
         string blocks = real
             ? """
-              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1 },
+              , "Energy": { "Max": 100, "Start": 0.5, "Regen": ["rest:5", "sun:3"], "ChargePerSecond": 1, "MasteryPerUse": 0.1@SUN },
               "Forms": [{ "Id": "alta", "Effects": ["attribute.strength:3"], "Scale": 1.5, "DrainPerSecond": 0.01, "Loss": ["asleep", "weakness"], "Learn": ["training:5"] }],
               "Cast": { "DurationMs": 500, "CooldownMs": 2000 }
+              """.Replace("@SUN", mode.EndsWith("-sun", StringComparison.Ordinal) ? """
+              , "WeakBelow": 40, "Sun": { "Height": 100, "Eclipse": true, "Weather": { "Rain": 40, "Snow": 40, "Storm": 10 }, "PerKm": 10,
+                "Stars": [{ "FromK": 5000, "ToK": 6500, "Percent": 120, "Name": "amarela" }], "Store": { "Max": 200, "Keep": 10, "PerHour": 2 } }
+              """ : "", StringComparison.Ordinal) : "";
+        bool everywhere = mode.EndsWith("-weakness-town", StringComparison.Ordinal), weak = everywhere || mode.EndsWith("-weakness", StringComparison.Ordinal);
+        bool near = weak || mode.EndsWith("-mineral", StringComparison.Ordinal);
+        string mineral = near ? $$""", { "Id": "veio", "Type": "brasa-viva", "Source": "near:town:0", "RadiusM": {{(everywhere ? 200 : 20)}} }""" : "";
+        string rules = weak
+            ? """
+              , "Weaknesses": [{ "Type": "brasa-viva", "CutPercent": 60, "FullWithinM": 10, "FullDoseSeconds": 7200, "AfterSeconds": 3600, "Trait": "agreeableness:-10",
+                "Emotion": "fear:20", "Damage": ["luz"], "BlockedBy": ["wall:stone"] }]
               """ : "";
         string origins = real
-            ? """
-              , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }],
+            ? $$"""
+              , "Origins": { "Emitters": [{ "Id": "pedra", "Type": "brasa", "Source": "place:5:5", "RadiusM": 30, "DosePerHour": 1 }{{mineral}}]{{rules}},
               "Exposures": [{ "Type": "brasa", "Threshold": 1000, "Powers": ["medido"], "DecayPerDay": 10 }] }
               """ : "";
-        string effects = real ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"";
+        bool toll = mode.EndsWith("-toll", StringComparison.Ordinal), daily = toll || mode.EndsWith("-daily", StringComparison.Ordinal);
+        if (toll)
+            blocks += """
+                , "Toll": { "StrainPerUse": 5, "RestPerHour": 1, "CostPercentPerStrain": 1, "HealthPerMissing": 0.1, "WearPerDay": 0.01,
+                  "Harms": [{ "Harm": "sight:1", "Chance": 0.01, "CareDays": 5 }, { "Harm": "wound:5", "Chance": 0.05, "AboveStrain": 20 }] }
+                """;
+        bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
+        if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
+        string effects = (real && !daily ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [], "IntrinsicVulnerabilities": ["brasa"], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value;
     }
 
+    /// <summary>LW_MEASURE_CARRIERS=n dá o poder às n primeiras pessoas, em vez de a 1 em 20 (#825).</summary>
+    private static int? Carriers => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_CARRIERS"), out int count) && count > 0 ? count : null;
+
     private static void GrantPowers(WorldState world)
     {
         if (Powers is null || Powers.EndsWith("-none", StringComparison.Ordinal)) return;
         var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
-        foreach (var npc in world.Npcs.Where((_, i) => i % 20 == 0).ToList())
+        foreach (var npc in (Carriers is { } count ? world.Npcs.Take(count) : world.Npcs.Where((_, i) => i % 20 == 0)).ToList())
             Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "medido").IsSuccess);
     }
 
@@ -116,6 +191,52 @@ public class MeasureHarness
     /// <summary>LW_MEASURE_POP muda a população da medida de escala (padrão 1000); LW_MEASURE_SCALE_ONLY=1 pula vila e mundo ao vivo.</summary>
     private static int Population => int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_POP"), out int pop) && pop > 0 ? pop : 1000;
 
+    /// <summary>LW_MEASURE_AGAINST=&lt;modo&gt; compara, no mesmo processo, o modo de LW_MEASURE_POWERS com este: os dois mundos andam alternados e cada tick vale o
+    /// melhor de LW_MEASURE_ROUNDS (padrão 6). O que a máquina oscila cai nos dois braços; serve para diferenças de poucos por cento (#1155).</summary>
+    [Fact]
+    public void MeasureAgainst()
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_AGAINST") is not { Length: > 0 } other || Powers is not { } mode) return;
+        const int Ticks = 720;
+        int rounds = int.TryParse(Environment.GetEnvironmentVariable("LW_MEASURE_ROUNDS"), out int asked) && asked > 0 ? asked : 6;
+        string[] modes = [other, mode];
+        long[][] best = [new long[Ticks], new long[Ticks]], bytes = [new long[Ticks], new long[Ticks]];
+        foreach (long[] arm in best) Array.Fill(arm, long.MaxValue);
+        for (int round = 0; round < rounds; round++)
+        {
+            var arms = modes.Select(m =>
+            {
+                var made = ScaleScenarioFixture.CreateWorld(42, Population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers(m));
+                MaybeBrain(made.World);
+                GrantPowers(made.World);
+                return made;
+            }).ToArray();
+            GC.Collect();
+            for (int t = 0; t < Ticks; t++)
+                for (int turn = 0; turn < 2; turn++)
+                {
+                    int arm = (t + round + turn) % 2;
+                    long before = GC.GetAllocatedBytesForCurrentThread(), from = Stopwatch.GetTimestamp();
+                    arms[arm].Clock.Tick(arms[arm].World);
+                    best[arm][t] = Math.Min(best[arm][t], Stopwatch.GetTimestamp() - from);
+                    bytes[arm][t] = GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+        }
+        string line = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{mode}/{other} time={(double)best[1].Sum() / best[0].Sum():F4} alloc={(double)bytes[1].Sum() / bytes[0].Sum():F4} microsPerTick={Stopwatch.GetElapsedTime(0, best[0].Sum()).TotalMicroseconds / Ticks:F0}->{Stopwatch.GetElapsedTime(0, best[1].Sum()).TotalMicroseconds / Ticks:F0}");
+        File.WriteAllText(Environment.GetEnvironmentVariable("LW_MEASURE_OUT") ?? Path.Combine(Path.GetTempPath(), "lw-measure.txt"), line + Environment.NewLine);
+    }
+
+    /// <summary>LW_MEASURE_PLAYER=1 põe um personagem próprio de jogador no mundo (#1187, #955): mede a espera, os avisos e as propostas.</summary>
+    private static void MaybePlayer(WorldState world)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_PLAYER") != "1") return;
+        var me = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 40);
+        var service = new LivingWorld.Simulation.Players.PlayerService(new LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink());
+        Assert.True(service.Incarnate(world, me.Id, "p1").IsSuccess);
+        me.MarkPlayerCharacter("p1");
+    }
+
     [Fact]
     public void Measure()
     {
@@ -128,6 +249,7 @@ public class MeasureHarness
             var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers());
             MaybeBrain(world);
             GrantPowers(world);
+            MaybePlayer(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia
@@ -138,7 +260,7 @@ public class MeasureHarness
             bestMicros = Math.Min(bestMicros, sw.Elapsed.TotalMicroseconds / Math.Max(1, alive));
             alloc = (GC.GetTotalAllocatedBytes(true) - before) / 720.0;
             if (run == 2)
-                sb.AppendLine($"scale{population} snapshotBytesPerAlive={Encoding.UTF8.GetByteCount(WorldSnapshot.Serialize(world)) / Math.Max(1, world.Npcs.Count(n => n.IsAlive))} alive={world.Npcs.Count(n => n.IsAlive)}");
+                sb.AppendLine($"scale{population} hash={WorldSnapshot.CanonicalHash(world)} snapshotBytesPerAlive={Encoding.UTF8.GetByteCount(WorldSnapshot.Serialize(world)) / Math.Max(1, world.Npcs.Count(n => n.IsAlive))} alive={world.Npcs.Count(n => n.IsAlive)}");
         }
         sb.AppendLine($"scale{population} microsPerNpcTick={bestMicros:F3} allocPerTick={alloc:F0} cpuMicrosPerNpcTick={bestCpu:F3}");
         if (Environment.GetEnvironmentVariable("LW_MEASURE_SCALE_ONLY") == "1")

@@ -1,5 +1,8 @@
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
@@ -23,6 +26,11 @@ public sealed class EnergyCostMechanic : ExtraordinaryMechanic
 
     public override Result<PreparedMutation> PrepareCost(ExtraordinaryMechanicContext ctx, string declaration, int amount) =>
         Result<PreparedMutation>.Ok(new PreparedMutation(declaration, _ => PowerEnergy.Add(ctx.World, ctx.Tick, ctx.Carrier, -amount)));
+
+    public override void RefundCost(WorldState world, TickContext ctx, Npc carrier, string declaration)
+    {
+        if (Spend.Parse(declaration) is { IsSuccess: true, Value: var (_, amount) }) PowerEnergy.Add(world, ctx, carrier, amount);
+    }
 }
 
 /// <summary>ADR-0073: efeito <c>energy.restore:&lt;±n&gt;</c> na reserva do alvo (negativo suga); alvo sem reserva não sente nada.</summary>

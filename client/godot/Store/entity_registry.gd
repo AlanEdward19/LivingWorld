@@ -18,13 +18,15 @@ const LEAVING := "leaving"
 const ITEM := "item" ## peça inventada (objeto da projeção, id numérico); OBJECT é a mobília do interior (id do catálogo)
 const STREET := "street" ## célula de rua da camada `Roads` (id = "x,y"; AD-177)
 const WORK := "work" ## obra em andamento (AD-193; id da obra do motor)
-const KINDS := [PERSON, BUILDING, CITY, PROCESS, OBJECT, WORKPLACE, HOUSEHOLD, EVENT, CROP, ANIMAL, FAUNA, LEAVING, ITEM, STREET, WORK]
+const WELL := "well" ## poço ou chafariz (#194; id do motor)
+const KINDS := [PERSON, BUILDING, CITY, PROCESS, OBJECT, WORKPLACE, HOUSEHOLD, EVENT, CROP, ANIMAL, FAUNA, LEAVING, ITEM, STREET, WORK, WELL]
 ## Tipo local -> tipo da rota `GET /entities/{kind}/{id}` (AD-170); ausente = sem rota (evento, processo, mobília, bando).
 const SERVER_KINDS := {PERSON: "npc", BUILDING: "building", CITY: "city", CROP: "crop", ANIMAL: "animal", LEAVING: "leaving",
-	ITEM: "object", WORKPLACE: "workplace", HOUSEHOLD: "household", WORK: "work"}
+	ITEM: "object", WORKPLACE: "workplace", HOUSEHOLD: "household", WORK: "work", WELL: "well"}
 const LOCAL_KINDS := {"npc": PERSON, "pessoa": PERSON, "building": BUILDING, "predio": BUILDING, "city": CITY, "cidade": CITY,
 	"crop": CROP, "lavoura": CROP, "animal": ANIMAL, "object": ITEM, "objeto": ITEM, "leaving": LEAVING, "espolio": LEAVING,
-	"household": HOUSEHOLD, "casa": HOUSEHOLD, "workplace": WORKPLACE, "oficina": WORKPLACE, "work": WORK, "obra": WORK}
+	"household": HOUSEHOLD, "casa": HOUSEHOLD, "workplace": WORKPLACE, "oficina": WORKPLACE, "work": WORK, "obra": WORK,
+	"well": WELL, "poco": WELL}
 const STAGE_NAMES := {"unsown": "sem semear", "planted": "plantado", "growing": "crescendo", "mature": "maduro",
 	"harvested": "colhido", "fallow": "pousio"}
 const SPECIES_NAMES := {"rabbit": "Coelho", "wolf": "Lobo", "deer": "Cervo", "fox": "Raposa", "sheep": "Ovelha", "cow": "Vaca",
@@ -84,6 +86,15 @@ func load_catalog(body: Dictionary) -> void:
 	cultures = _names(descriptors.get("culture", []))
 
 
+## #732: os nomes que o cenário deste mundo soma aos do período (`names` de `GET /world/info`, id -> nome); eles valem sobre os do período.
+func add_names(names: Dictionary) -> void:
+	for pair in [["professions", professions], ["skills", skills], ["resources", resources], ["buildingTypes", building_types],
+			["locationTypes", location_types], ["cultures", cultures]]:
+		var own = names.get(pair[0])
+		for id in own if own is Dictionary else {}:
+			pair[1][int(id)] = String(own[id])
+
+
 static func _names(list: Variant) -> Dictionary:
 	var out := {}
 	for descriptor in list if list is Array else []:
@@ -133,6 +144,9 @@ func building_type_name(type_id: int) -> String:
 func building_name(id: int, server_name: String = "") -> String:
 	var state: Dictionary = store.building_states.get(id, {}) if store != null else {}
 	var building = store.buildings.get(id) if store != null else null
+	var use: Dictionary = state.get("use", {})
+	if String(use.get("name", "")) != "": # #186: o nome que o povo deu à casa aberta
+		return String(use.name)
 	if String(state.get("location_type_name", "")) != "":
 		return String(state.location_type_name)
 	var typed := String(state.get("type_name", ""))
@@ -211,6 +225,8 @@ func title_of(entity: Dictionary) -> String:
 			return "Bando de %s (%d)" % [species_name(String(group.species)), int(group.count)] if group != null else "Bando"
 		LEAVING:
 			var leaving = store.leavings.get(int(id)) if store != null else null
+			if leaving != null and float(leaving.get("fell_ms", -1.0)) >= 0.0: # #904
+				return "Caiu do céu"
 			return "Espólio de %s" % person_name(int(leaving.dead_id)) if leaving != null and int(leaving.dead_id) >= 0 else "Espólio"
 		ITEM:
 			return String(entity_names.get(key(entity), "Objeto nº %d" % int(id)))
@@ -219,6 +235,9 @@ func title_of(entity: Dictionary) -> String:
 			if work == null:
 				return String(entity_names.get(key(entity), "Obra nº %d" % int(id)))
 			return "Obra: %s" % preload("res://Store/work_book.gd").what(work)
+		WELL:
+			var well = store.wells.get(int(id)) if store != null else null
+			return String(entity_names.get(key(entity), preload("res://Store/well_book.gd").name_of(well) if well != null else "Poço"))
 		STREET:
 			var road = store.roads.get(street_cell(String(id))) if store != null else null
 			return preload("res://Scenes/render/street_style.gd").title_of(road) if road != null else "Rua"
@@ -338,7 +357,7 @@ func work_kind_text(kind: String) -> String:
 	if kind.begins_with("predio-"):
 		var name := building_type_name(kind.trim_prefix("predio-").to_int())
 		return name.to_lower() if name != "" else "prédio da cidade"
-	return {"casa": "casa", "oficina": "oficina", "calcamento": "calçamento", "desfeita": "obra desfeita",
+	return {"casa": "casa", "oficina": "oficina", "reforma": "reforma", "poco": "poço", "chafariz": "chafariz", "calcamento": "calçamento", "ponte": "ponte", "desfeita": "obra desfeita",
 		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego"}.get(kind, kind.replace("-", " "))
 
 
@@ -373,6 +392,8 @@ func event_links(event: Dictionary) -> Array:
 		links.append(["Espólio", ref(LEAVING, int(involved.leavingId))])
 	if involved.has("workId"):
 		links.append(["Obra", ref(WORK, int(involved.workId))])
+	if involved.has("wellId"):
+		links.append(["Poço", ref(WELL, int(involved.wellId))])
 	if involved.has("cityId"):
 		links.append(["Cidade", ref(CITY, String(involved.cityId))])
 	var seen := {}

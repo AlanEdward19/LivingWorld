@@ -1,10 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Astronomy;
 using LivingWorld.Domain.Atmosphere;
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Map;
+using LivingWorld.Domain.Geography.Relief;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Domain.Tectonics;
 
@@ -85,9 +87,33 @@ public static class MapScenarioLoader
         if (root["Cells"] is JsonArray cellsNode)
             return LoadAuthored(cellsNode, width, height, regionSize, seed, catalog, cost, settlements);
 
-        var relief = TectonicRelief(root, seed);
-        if (!relief.IsSuccess) return Result<WorldMap>.Fail(relief.Error!);
-        return MapGenerator.Generate(seed, width, height, regionSize, catalog, cost, settlements, relief.Value);
+        var site = TectonicSiteOf(root, seed);
+        if (!site.IsSuccess) return Result<WorldMap>.Fail(site.Error!);
+        if (root["Relief"] is { } reliefNode) return LoadRelief(reliefNode, width, height, regionSize, seed, catalog, cost, settlements, site.Value);
+        return MapGenerator.Generate(seed, width, height, regionSize, catalog, cost, settlements, site.Value?.Relief);
+    }
+
+    /// <summary>#308: campo desconhecido no bloco é erro (o nome trocado não vira um padrão calado).</summary>
+    private static readonly JsonSerializerOptions ReliefJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    /// <summary>#308 (ADR-0072): com o bloco <c>Relief</c>, o mapa procedural tem relevo contínuo e subsolo; com tectônica no cenário,
+    /// herda dela a altitude, a aspereza e a rocha do lugar.</summary>
+    private static Result<WorldMap> LoadRelief(
+        JsonNode node, int width, int height, int regionSize, ulong seed, GeographyCatalog catalog, CostWeights cost,
+        IReadOnlyList<SettlementAnchor> settlements, TectonicSite? site)
+    {
+        ReliefRules? rules;
+        try { rules = node.Deserialize<ReliefRules>(ReliefJson); }
+        catch (JsonException e) { return Result<WorldMap>.Fail($"Relief{e.Path?.TrimStart('$')}: {e.Message}"); }
+        if (rules is null) return Result<WorldMap>.Fail("Relief: bloco inválido");
+        if (ReliefRules.Validate(rules, catalog) is { } error) return Result<WorldMap>.Fail($"Relief.{error}");
+        var place = site is null ? GeologySite.Of(rules) : GeologySite.Of(site);
+        return MapGenerator.GenerateRelief(seed, width, height, regionSize, catalog, cost, settlements, rules, place);
     }
 
     private static readonly JsonSerializerOptions PlanetJson = new() { PropertyNameCaseInsensitive = true };
@@ -95,30 +121,30 @@ public static class MapScenarioLoader
     /// <summary>#310 (ADR-0064): com <c>Climate.Weather.Planet.Tectonics</c> no cenário, o mapa procedural fica num lugar do
     /// planeta (latitude do tempo, longitude da tectônica; terra mais próxima se cair no mar) e herda dele a altitude da base e a
     /// amplitude do relevo. Sem tectônica, nulo: o mapa de sempre. A tectônica é do corpo do planeta: vale com o clima desligado.</summary>
-    internal static Result<MapRelief?> TectonicRelief(JsonObject root, ulong seed)
+    internal static Result<TectonicSite?> TectonicSiteOf(JsonObject root, ulong seed)
     {
         if (root["Climate"]?["Weather"] is not JsonObject weatherNode || weatherNode["Planet"]?["Tectonics"] is null)
-            return Result<MapRelief?>.Ok(null);
+            return Result<TectonicSite?>.Ok(null);
         WeatherRules? weather;
         try { weather = weatherNode.Deserialize<WeatherRules>(PlanetJson); }
-        catch (JsonException e) { return Result<MapRelief?>.Fail($"Climate.Weather: {e.Message}"); }
-        if (weather?.Planet is not { Tectonics: { } tectonics } planet) return Result<MapRelief?>.Fail("Climate.Weather.Planet.Tectonics: bloco inválido");
-        if (weather.LatitudeDeg is < -90 or > 90) return Result<MapRelief?>.Fail("Climate.Weather.LatitudeDeg: fora de [-90,90]");
-        if (PlanetAstronomy.Validate(planet) is { } planetError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{planetError}");
-        if (PlanetTectonics.Validate(tectonics) is { } error) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.Tectonics.{error}");
-        if (PlanetClimate.Validate(planet) is { } climateError) return Result<MapRelief?>.Fail($"Climate.Weather.Planet.{climateError}");
+        catch (JsonException e) { return Result<TectonicSite?>.Fail($"Climate.Weather: {e.Message}"); }
+        if (weather?.Planet is not { Tectonics: { } tectonics } planet) return Result<TectonicSite?>.Fail("Climate.Weather.Planet.Tectonics: bloco inválido");
+        if (weather.LatitudeDeg is < -90 or > 90) return Result<TectonicSite?>.Fail("Climate.Weather.LatitudeDeg: fora de [-90,90]");
+        if (PlanetAstronomy.Validate(planet) is { } planetError) return Result<TectonicSite?>.Fail($"Climate.Weather.Planet.{planetError}");
+        if (PlanetTectonics.Validate(tectonics) is { } error) return Result<TectonicSite?>.Fail($"Climate.Weather.Planet.Tectonics.{error}");
+        if (PlanetClimate.Validate(planet) is { } climateError) return Result<TectonicSite?>.Fail($"Climate.Weather.Planet.{climateError}");
         double latitude = weather.LatitudeDeg, longitude = tectonics.SiteLongitudeDeg;
         if (planet.Atmosphere?.Settlement is not null) // #311: a gente escolhe o lugar, e o relevo é o de lá
         {
             var settled = LivingWorld.Simulation.Climate.ScenarioPlanet.Settle(root, weather, seed);
-            if (!settled.IsSuccess) return Result<MapRelief?>.Fail(settled.Error!);
+            if (!settled.IsSuccess) return Result<TectonicSite?>.Fail(settled.Error!);
             (latitude, longitude) = (settled.Value!.LatitudeDeg, settled.Value.LongitudeDeg);
         }
         var map = PlanetTectonics.Generate(tectonics, planet.RadiusKm, seed).WithSeaLevel(planet.Ocean?.SeaLevelM ?? 0); // #312
         var site = PlanetTectonics.Site(map, tectonics, latitude, longitude);
         return site.IsSuccess
-            ? Result<MapRelief?>.Ok(site.Value!.Relief)
-            : Result<MapRelief?>.Fail($"Climate.Weather.Planet.{site.Error}");
+            ? Result<TectonicSite?>.Ok(site.Value)
+            : Result<TectonicSite?>.Fail($"Climate.Weather.Planet.{site.Error}");
     }
 
     private static Result<WorldMap> LoadAuthored(

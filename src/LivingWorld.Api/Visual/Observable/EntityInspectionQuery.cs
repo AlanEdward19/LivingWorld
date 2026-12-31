@@ -7,7 +7,9 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Cities.Queries;
+using LivingWorld.Simulation.Cities.Wells;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History;
 
 namespace LivingWorld.Api.Visual.Observable;
 
@@ -25,12 +27,19 @@ public sealed record NpcEntityState(NpcInspectionDto Npc, NpcObservable? Observa
 public sealed record BuildingEntityState(
     long Id, string CityId, int BuildingTypeId, string? TypeName, long CompletedAtTick, int Floors, BuildingStateVisual Occupancy,
     IReadOnlyList<StockLine> FullStock, long? TreasuryCents);
+/// <summary>#194: estado do poço na ficha: a água que tem, a que cabe e a que mina por dia (unidades), quanto já deu e a moeda que o dono já
+/// recebeu.</summary>
+public sealed record WellEntityState(WellVisual Well, string? HouseholdName, long Level, long Capacity, long InflowPerDay, long Drawn, long Income);
+
 /// <summary>AD-193: a obra em andamento (o mesmo registro do escopo) e os nomes de quem encomenda e de quem está nela.</summary>
 public sealed record WorkEntityState(WorkSiteVisual Work, string? OwnerName, string? HouseholdName, IReadOnlyList<EntityLink> Crew,
     IReadOnlyList<EntityLink> Helpers);
 public sealed record CropEntityState(CropVisual Crop, long Barn, long SeedReserve, long LastHarvest, long WaterRequired, long WaterDelivered);
 public sealed record AnimalEntityState(AnimalVisual Animal, bool IsAlive, long? LastBirthTick, int? RegionId);
-public sealed record ObjectEntityState(ObjectVisual Object, long BuiltTick, long ExpiresTick, long SellerId, long Price);
+/// <summary>#179: <see cref="Reading"/> = quanto a peça leva e o quanto está gasta, com os números só para quem a usa ou possui; ausente no mundo sem o bloco <c>Haul</c>.</summary>
+public sealed record ObjectEntityState(ObjectVisual Object, long BuiltTick, long ExpiresTick, long SellerId, long Price,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LivingWorld.Simulation.Invention.ItemReading? Reading = null);
 public sealed record LeavingEntityState(LeavingVisual Leaving, IReadOnlyList<StockLine> Loads);
 public sealed record HouseholdEntityState(
     long Id, string CityId, CellCoord Location, long HeadId, IReadOnlyList<long> MemberIds, long? DwellingId, bool Homeless,
@@ -75,6 +84,9 @@ public static class EntityInspectionQuery
         ["evento"] = "event",
         ["work"] = "work",
         ["obra"] = "work",
+        ["well"] = "well",
+        ["poco"] = "well",
+        ["poço"] = "well",
     };
 
     private const int RecentTake = 20;
@@ -103,11 +115,12 @@ public static class EntityInspectionQuery
         return dto;
     }
 
-    public static EntityInspection? Inspect(WorldState world, string kind, string id, PresentationNames names, BufferingWorldEventSink? sink)
+    public static EntityInspection? Inspect(WorldState world, string kind, string id, PresentationNames names, BufferingWorldEventSink? sink,
+        string? playerId = null)
     {
         if (!Kinds.TryGetValue(kind, out var canonical)) return null;
         var ctx = new ObservableContext(world, names);
-        var reader = new Reader(world, ctx, sink);
+        var reader = new Reader(world, ctx, sink, playerId is { Length: > 0 } ? LivingWorld.Simulation.Players.PlayerCommands.ControlledBy(world, playerId) : null);
         if (canonical == "city")
             return Guid.TryParse(id, out var guid) ? reader.City(new CityId(guid)) : null;
         if (!long.TryParse(id, out long value)) return null;
@@ -123,11 +136,12 @@ public static class EntityInspectionQuery
             "workplace" => reader.Workplace(value),
             "event" => reader.Event(value),
             "work" => reader.Work(value),
+            "well" => reader.Well(value),
             _ => null,
         };
     }
 
-    private sealed class Reader(WorldState world, ObservableContext ctx, BufferingWorldEventSink? sink)
+    private sealed class Reader(WorldState world, ObservableContext ctx, BufferingWorldEventSink? sink, LivingWorld.Domain.Population.Npc? viewer)
     {
         private string? NpcName(long id) => world.FindNpc(new NpcId(id))?.Name ?? world.ColdArchive.Lookup(id)?.Name;
 
@@ -145,7 +159,7 @@ public static class EntityInspectionQuery
 
         private string BuildingName(Building building)
         {
-            var occupancy = ObservableProjector.BuildingStates(ctx, [building])[0];
+            var occupancy = ObservableProjector.BuildingStates(ctx, [building], windows: false)[0]; // #921: o nome não depende da janela
             var workplace = occupancy.WorkplaceId is { } wid ? world.FindWorkplace(new WorkplaceId(wid)) : null;
             return BuildingName(occupancy, workplace, building.Id.Value);
         }
@@ -159,10 +173,10 @@ public static class EntityInspectionQuery
         {
             var views = new List<EntityEventView>();
             if (sink is not null)
-                foreach (var evt in sink.NewestMatching(evt => match(EventInvolvementReader.Read(world, evt)), RecentTake, ScanLimit))
+                foreach (var evt in sink.NewestMatching(evt => (factParticipant is null || !SignificanceCalculator.IsOfNature(evt.SourceSystem)) && match(EventInvolvementReader.Read(world, evt)), RecentTake, ScanLimit))
                     views.Add(View(evt));
             if (factParticipant is { } person)
-                foreach (var fact in world.Facts.Reverse().Where(f => f.Participants.Contains(new NpcId(person))).Take(RecentTake))
+                foreach (var fact in world.HistoryIndex.ByEntity(new NpcId(person)).Reverse().Select(world.FindFact).OfType<Fact>().Take(RecentTake))
                     views.Add(View(new WorldEvent(fact.Tick, fact.Kind, fact.Payload)));
             return views.DistinctBy(v => (v.Tick, v.Kind, v.Label)).OrderByDescending(v => v.Tick).ThenBy(v => v.Kind).Take(RecentTake).ToList();
         }
@@ -171,7 +185,7 @@ public static class EntityInspectionQuery
         {
             var involved = EventInvolvementReader.Read(world, evt);
             return new EntityEventView(evt.Tick, evt.EventId, evt.Kind,
-                CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
+                CrimeEventNarrator.Describe(world, evt) ?? WildlifeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
                 EventInvolvementReader.LocationOf(world, evt, involved), involved);
         }
 
@@ -181,6 +195,7 @@ public static class EntityInspectionQuery
         /// responsável; só por último a função ("Oficina", "Moradia"). #225: sem o número interno no nome que o jogador lê.</summary>
         private string BuildingName(BuildingStateVisual occupancy, Workplace? workplace, long id)
         {
+            if (occupancy.Use?.Name is { } own) return own; // #186: o nome que o povo deu à casa aberta
             if (occupancy.TypeName is { } typeName) return typeName;
             if (workplace is not null && ctx.Names.LocationType(workplace.LocationType.Id) is { } place) return place;
             if (occupancy.HouseholdIds.Count > 0 && world.FindHousehold(new HouseholdId(occupancy.HouseholdIds[0])) is { } home
@@ -248,6 +263,7 @@ public static class EntityInspectionQuery
             var links = Links(CityLink("city", building.City), Person("owner", occupancy.OwnerId));
             if (building.UnderWork is { } underWork) links.Add(new EntityLink("work", "work", underWork.ToString(), "obra em andamento")); // AD-193
             if (workplace is not null) links.Add(WorkplaceLink("workplace", workplace));
+            if (occupancy.Use?.KeeperId is { } keeper) links.Add(Person("keeper", keeper)); // #186
             foreach (var h in occupancy.HouseholdIds) links.Add(Home("household", h));
             foreach (var r in occupancy.ResidentIds) links.Add(Person("resident", r));
             foreach (var w in occupancy.WorkerIds) links.Add(Person("worker", w));
@@ -266,7 +282,7 @@ public static class EntityInspectionQuery
             var helpers = work.Helpers.Select(n => Person("helper", n)).ToList();
             var links = Links(work.OwnerId is { } owner ? Person("owner", owner) : null,
                 work.HouseholdId is { } h && world.FindHousehold(new HouseholdId(h)) is not null ? Home("household", h) : null,
-                work.BuildingId is { } b ? BuildingLink("site", b) : null,
+                (work.BuildingId ?? work.InsideBuildingId) is { } b ? BuildingLink("site", b) : null,
                 Guid.TryParse(work.CityId, out var city) ? CityLink("city", new CityId(city)) : null);
             links.AddRange(crew);
             links.AddRange(helpers);
@@ -275,12 +291,31 @@ public static class EntityInspectionQuery
             string what = work.Kind switch
             {
                 "casa" => homeName is { } house ? $"obra da {house}" : "obra de uma casa",
+                "poco" => homeName is { } yard ? $"poço no quintal da {yard}" : "poço da cidade", // #194
+                "chafariz" => "chafariz da cidade",
                 "oficina" => ownerName is { } founder ? $"obra da oficina de {founder}" : "obra de uma oficina",
+                "reforma" => homeName is { } inside ? $"reforma da {inside}" : "reforma de uma casa", // #186
                 "reparo" => $"reparo de {work.TypeName ?? "um prédio"}",
                 _ => $"obra da cidade: {work.TypeName ?? work.Kind}",
             };
             return new EntityInspection("work", id.ToString(), what, new WorkEntityState(work, ownerName, homeName, crew, helpers), links,
                 Events(e => e.WorkId == id));
+        }
+
+        /// <summary>#194: ficha do poço: de quem é, quem pode tirar, a água que tem e a que mina por dia, quanto já deu e os eventos dele.</summary>
+        public EntityInspection? Well(long id)
+        {
+            if (WellProjector.Find(world, id) is not { } well) return null;
+            var visual = WellProjector.Of(world, well);
+            var home = visual.HouseholdId is { } h ? world.FindHousehold(new HouseholdId(h)) : null;
+            string? homeName = home is null ? null : HouseName(home.Head.Value);
+            var links = Links(home is null ? null : Person("owner", home.Head.Value), home is null ? null : Home("household", home.Id.Value),
+                visual.BuildingId is { } b ? BuildingLink("yard", b) : null, CityLink("city", new CityId(well.City)));
+            string name = visual.Kind == "chafariz" ? "chafariz da cidade" : homeName is { } yard ? $"poço da {yard}"
+                : well.IsPublic ? "poço da cidade" : "poço de uma casa vazia";
+            return new EntityInspection("well", id.ToString(), name,
+                new WellEntityState(visual, homeName, well.Level, WellProjector.Capacity(world, well), WellView.InflowPerDay(world, well), well.Drawn, well.Income),
+                links, Events(e => e.WellId == id || e.WorkId == id));
         }
 
         public EntityInspection? Crop(long id)
@@ -306,7 +341,7 @@ public static class EntityInspectionQuery
             string? predatorOf = world.AnimalSpeciesRules.FirstOrDefault(r => r.Species == animal.Species)?.PredatorOf;
             int? region = world.Map.TryGetCell(animal.Position, out _) ? world.Map.RegionOf(animal.Position).Value : null;
             return new EntityInspection("animal", id.ToString(), animal.Species,
-                new AnimalEntityState(ObservableProjector.Animal(animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
+                new AnimalEntityState(ObservableProjector.Animal(world, animal, ctx.Tick, predatorOf), animal.IsAlive, animal.LastBirthTick, region),
                 [], []);
         }
 
@@ -318,7 +353,8 @@ public static class EntityInspectionQuery
                 Person("holder", visual.HolderId), item.SellerId > 0 ? Person("maker", item.SellerId) : null, CityLink("city", item.City));
             if (item.MarketId is { } market && world.FindWorkplace(new WorkplaceId(market)) is { } shop) links.Add(WorkplaceLink("market", shop));
             return new EntityInspection("object", id.ToString(), visual.RootShape is { } shape ? $"{shape} #{item.DesignId}" : $"peça {id}",
-                new ObjectEntityState(visual, item.BuiltTick, item.ExpiresTick, item.SellerId, item.Price), links,
+                new ObjectEntityState(visual, item.BuiltTick, item.ExpiresTick, item.SellerId, item.Price,
+                    LivingWorld.Simulation.Invention.ItemReading.Of(world, item, viewer)), links,
                 Events(e => e.DesignId == item.DesignId));
         }
 
@@ -332,7 +368,7 @@ public static class EntityInspectionQuery
                 visual.HeirHouseholdId is { } heir ? Home("heir-household", heir) : null, Person("fetcher", visual.FetcherId),
                 Person("carrier", visual.CarrierId),
                 visual.ItemId is { } item ? new EntityLink("object", "object", item.ToString(), null) : null);
-            return new EntityInspection("leaving", id.ToString(), $"espólio de {NpcName(visual.DeadId)}",
+            return new EntityInspection("leaving", id.ToString(), visual.FellMs is not null ? "caiu do céu" : $"espólio de {NpcName(visual.DeadId)}",
                 new LeavingEntityState(visual, loads), links, Events(e => e.LeavingId == id));
         }
 
@@ -344,7 +380,7 @@ public static class EntityInspectionQuery
             foreach (var member in home.Members) links.Add(Person("member", member.Value));
             return new EntityInspection("household", id.ToString(), HouseName(home.Head.Value) ?? "Casa",
                 new HouseholdEntityState(id, home.City.ToString(), home.Location, home.Head.Value,
-                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.IsHomeless, Stock(home.Stock)),
+                    new ValueList<long>(home.Members.Select(m => m.Value).ToArray()), home.Dwelling?.Value, home.LostHome, Stock(home.Stock)),
                 links, Events(e => e.HouseholdId == id));
         }
 
@@ -363,9 +399,10 @@ public static class EntityInspectionQuery
         {
             if (world.FindCity(id) is not { } city) return null;
             var links = Links(city.FoundedFromCityId is { } from ? CityLink("founded-from", from) : null,
-                city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId));
+                city.MergedIntoCityId is { } into ? CityLink("merged-into", into) : null, Person("founder", city.FounderId),
+                city.FounderHouse is { } house && world.FindBuilding(new BuildingId(house)) is not null ? BuildingLink("founder-house", house) : null); // #195
             var buildings = world.Buildings.Where(b => b.City == id).OrderBy(b => b.Id.Value).ToList();
-            var states = ObservableProjector.BuildingStates(ctx, buildings); // #225: o nome de todos de uma vez (uma passada, não uma por prédio)
+            var states = ObservableProjector.BuildingStates(ctx, buildings, windows: false); // #225: o nome de todos de uma vez (uma passada, não uma por prédio)
             for (int i = 0; i < buildings.Count; i++)
             {
                 var workplace = states[i].WorkplaceId is { } wid ? world.FindWorkplace(new WorkplaceId(wid)) : null;

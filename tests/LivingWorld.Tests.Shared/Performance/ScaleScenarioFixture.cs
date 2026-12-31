@@ -114,23 +114,34 @@ public static class ScaleScenarioFixture
             { Streets = (rules ?? LivingWorld.Domain.Cities.CityLayoutRules.Default).Streets.WithAd192Mode(mode) }
             : rules;
 
+    /// <summary>Ligam a regra no mundo de escala, que tem economia própria; sem elas a medida não passa pelo código novo:
+    /// LW_MEASURE_DAY_LABOUR=1 (#172), LW_MEASURE_CIRCULATION=1 (#168), LW_MEASURE_REACTIVE=1 (#170) e LW_MEASURE_TENURE=1 (#171).</summary>
+    private static EconomyRules MeasuredEconomy => ScaleEconomyRules with
+    {
+        DayLabour = Environment.GetEnvironmentVariable("LW_MEASURE_DAY_LABOUR") == "1" ? DayLabourRules.Default : null,
+        Circulation = Environment.GetEnvironmentVariable("LW_MEASURE_CIRCULATION") == "1" ? CirculationRules.Default : null,
+        Reactive = Environment.GetEnvironmentVariable("LW_MEASURE_REACTIVE") == "1" ? ReactiveRules.Default : null,
+        Tenure = Environment.GetEnvironmentVariable("LW_MEASURE_TENURE") == "1" ? TenureRules.Default : null,
+    };
+
     private static bool Ad185Off => Environment.GetEnvironmentVariable("LW_AD185") == "off";
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
-        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
-        LivingWorld.Domain.Climate.ClimateRules? climateRules = null)
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null,
+        LivingWorld.Domain.Climate.ClimateRules? climateRules = null, LivingWorld.Domain.Behavior.ActionCatalog? actionCatalog = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
         var scenario = ScenarioRunner.Create(
             seed,
             initialPopulation: initialPopulation,
             historyRules: historyRules,
-            economyRules: ScaleEconomyRules,
+            economyRules: MeasuredEconomy,
             familyRules: ScaleFamilyRules,
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,
             workplaceVacancyMultiplier: vacancyMult,
+            actionCatalog: actionCatalog ?? MeasuredActions(),
             // AD-173: LW_CITY_LAYOUT=off mede o custo do código com a colocação de antes (separa custo de código de mundo diferente)
             // AD-176: LW_STREETS=off mede sem a rua de verdade (linha reta, sem pisoteio)
             cityLayout: Ad192((Environment.GetEnvironmentVariable("LW_CITY_LAYOUT") == "off", Environment.GetEnvironmentVariable("LW_STREETS") == "off") switch
@@ -138,14 +149,14 @@ public static class ScaleScenarioFixture
                 // AD-179: LW_AD179=off tira o chão da história e a carga no passo (separa custo de código de mundo com rua desde o dia 0)
                 (false, false) => (Environment.GetEnvironmentVariable("LW_AD179") == "off", Environment.GetEnvironmentVariable("LW_AD184") == "off") switch
                 {
-                    (true, var off184) => LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = (off184 ? LivingWorld.Domain.Cities.StreetRules.Default.WithoutAd184() : LivingWorld.Domain.Cities.StreetRules.Default) with { HistoryRounds = 0, CarryPmPerKg = 0, SiteLoadKg = 0, NearestJob = !Ad185Off } },
+                    (true, var off184) => ScenarioRunner.DefaultCityLayout with { Streets = (off184 ? ScenarioRunner.DefaultCityLayout.Streets.WithoutAd184() : ScenarioRunner.DefaultCityLayout.Streets) with { HistoryRounds = 0, CarryPmPerKg = 0, SiteLoadKg = 0, NearestJob = !Ad185Off } },
                     // AD-184: LW_AD184=off mede a obra como na AD-179 (casa e oficina sem obra)
-                    (false, true) => LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = LivingWorld.Domain.Cities.StreetRules.Default.WithoutAd184() with { NearestJob = !Ad185Off } },
+                    (false, true) => ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.WithoutAd184() with { NearestJob = !Ad185Off } },
                     // AD-185: LW_AD185=off tira a ida de verdade à água e o emprego mais perto de casa
-                    _ => Ad185Off ? LivingWorld.Domain.Cities.CityLayoutRules.Default with { Streets = LivingWorld.Domain.Cities.StreetRules.Default with { NearestJob = false } } : null,
+                    _ => Ad185Off ? ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { NearestJob = false } } : null,
                 },
                 (true, false) => LivingWorld.Domain.Cities.CityLayoutRules.Off,
-                (var off, true) => (off ? LivingWorld.Domain.Cities.CityLayoutRules.Off : LivingWorld.Domain.Cities.CityLayoutRules.Default)
+                (var off, true) => (off ? LivingWorld.Domain.Cities.CityLayoutRules.Off : ScenarioRunner.DefaultCityLayout)
                     with
                 { Streets = LivingWorld.Domain.Cities.StreetRules.Off },
             }),
@@ -153,6 +164,7 @@ public static class ScaleScenarioFixture
             animalSpeciesRules: ScaleAnimalSpeciesRules,
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
+            needsRules: needsRules ?? MeasuredNeeds(),
             extraordinary: extraordinary,
             climateRules: climateRules,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
@@ -173,5 +185,32 @@ public static class ScaleScenarioFixture
         EcologyScenarioSeeder.SeedMass(scenario.World, initialPopulation);
 
         return scenario;
+    }
+
+    /// <summary>Mede com o que os mundos do menu trazem: LW_MEASURE_NEEDS=1 o catálogo de necessidades (#147), LW_MEASURE_ASPIRATIONS=1 as aspirações (#148).</summary>
+    private static LivingWorld.Domain.Behavior.NeedsRules? MeasuredNeeds()
+    {
+        bool needs = Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1", aspirations = Environment.GetEnvironmentVariable("LW_MEASURE_ASPIRATIONS") == "1";
+        if (!needs && !aspirations) return null;
+        var rules = ScenarioRunner.DefaultNeedsRules;
+        if (needs) rules = LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(rules);
+        return aspirations ? LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.ApplyTo(rules) : rules;
+    }
+
+    /// <summary>O ritmo que a medida pede: <c>LW_MEASURE_LIGHT=1</c> (#606), a cama seguindo o sol; <c>LW_MEASURE_YEAR</c> (#149), <c>1</c> para o calendário e o turno que
+    /// segue a luz, <c>luz</c> e <c>calendario</c> para cada parte. Nulo sem nenhum dos dois.</summary>
+    private static LivingWorld.Domain.Behavior.ActionCatalog? MeasuredActions()
+    {
+        string? year = Environment.GetEnvironmentVariable("LW_MEASURE_YEAR");
+        bool light = Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1";
+        if (!light && year is not ("1" or "luz" or "calendario")) return null;
+        var rhythm = year switch
+        {
+            "1" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm),
+            "luz" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) with { Calendar = null },
+            "calendario" => ScenarioRunner.DefaultLivingRhythm with { Calendar = ScenarioRunner.DefaultSocialCalendar },
+            _ => ScenarioRunner.DefaultLivingRhythm,
+        };
+        return ScenarioRunner.DefaultActionCatalog with { Rhythm = light ? rhythm with { Light = ScenarioRunner.DefaultLight } : rhythm };
     }
 }

@@ -17,9 +17,9 @@ public class PowerStopFlightTests
     private static readonly string Wings = Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10:5\"", extra: "\"Energy\": { \"Max\": 1000, \"Start\": 1 }");
 
     /// <summary>A pessoa no meio da viagem, no ponto em que passa por cima de um prédio; ela saiu de uma casa ou da rua (<paramref name="street"/>).</summary>
-    private static (PowerArena A, CellCoord Roof, double Height) OverAHouse(bool street)
+    internal static (PowerArena A, CellCoord Roof, double Height) OverAHouse(bool street, string? wings = null, string block = "")
     {
-        var a = Of(3, Wings, "asas", player: false);
+        var a = Of(3, wings ?? Wings, "asas", player: false, block: block);
         var doors = a.World.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)!.Value.Door).ToList();
         var starts = street ? a.World.Buildings.Where(b => b.Position is not null).Select(b => PlayerGround.DoorOf(b)!.Value.Doorstep).Where(c => PowerMobility.ObstacleM(a.World, c) <= 0).ToList() : doors;
         var (from, to) = starts.SelectMany(f => doors.Select(t => (f, t))).First(p => PowerMobility.FlightPlan(a.World, a.Hero, p.f, p.t) is { } plan
@@ -59,6 +59,23 @@ public class PowerStopFlightTests
         var (a, roof, height) = OverAHouse(street);
         PowerCombat.Grab(a.World, a.Ctx, a.Other, a.Hero, new PowerGrab(1000, 4000));
         Assert.Equal(roof, a.Hero.CurrentLocation);
+        FallsToTheStreet(a, height);
+    }
+
+    [Fact]
+    public void Who_meets_what_weakens_him_over_a_house_falls_to_the_street()
+    {
+        string frail = Power("asas", string.Join(", ", new[] { "movement.flight:4", "movement.ascend:30:10" }.Select(e => $"\"{e}\"")), extra: "\"IntrinsicVulnerabilities\": [\"brasa\"]") + ", " + Power("dom");
+        const string stone = "\"Origins\": { \"Artifacts\": [{ \"Id\": \"aro\", \"Parts\": [{ \"Shape\": \"Cylinder\", \"LengthMm\": 8, \"WidthMm\": 25, \"HeightMm\": 25, \"WallMm\": 3, \"Material\": 1 }], \"Powers\": [\"dom\"], \"LifeHours\": 5000, \"At\": { \"X\": 1, \"Y\": 1 } }], "
+            + "\"Emitters\": [{ \"Id\": \"fonte\", \"Type\": \"brasa\", \"Source\": \"artifact:aro\", \"RadiusM\": 3 }] }";
+        var (a, roof, height) = OverAHouse(false, frail, stone);
+        Assert.Null(a.State.Runtime?.WeakenedBy);
+        var origins = a.World.PowerOrigins!;
+        a.World.Invention!.Leavings!.RemoveAll(l => l.ItemId == origins.Artifacts[0].ItemId);
+        a.World.SetPowerOrigins(origins with { Artifacts = [origins.Artifacts[0] with { BearerId = a.Other.Id.Value }] });
+        Place(a.World, a.Other, roof); // quem porta a pedra está na casa por onde ele passa
+        PowerEmissions.RefreshAll(a.World, a.Ctx, a.World.Extraordinary.Origins!);
+        Assert.Equal("brasa", a.State.Runtime!.WeakenedBy);
         FallsToTheStreet(a, height);
     }
 

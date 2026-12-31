@@ -33,10 +33,11 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
-| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui ou no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) |
+| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui, no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) ou em `NeedCatalog` ([inner-needs](inner-needs.md)) |
 | `UrgencyThreshold`, `MaxActionSelectionSteps` | int | sim |
 | `HysteresisEnabled` | bool | sim |
 | `ContinuityBonus`, `HomelessSleepEfficiency` | double | sim |
+| `SeekCompanyMaxCells` | int, até onde da casa se procura companhia (células de 1,5 m) | não (12) |
 | `MaxDurationHours` | objeto `{ "AçãoConhecida": horas }` | sim |
 | `RoutineSlots[]` | array de `{ ProfessionId?, Stage, HourStart, HourEnd, Action }` | sim |
 | `DefaultAction` | string (nome de ação conhecida do motor) | sim |
@@ -57,7 +58,7 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 | `Recipes` | objeto `{ "locationTypeId": { Inputs, Outputs, MaxWorkersPerCycle, RequiresCellResource? } }` | sim |
 | `MarketLocationTypeIds` | int[] | sim |
 | `LocationTypeByProfession` | objeto `{ "professionId": locationTypeId }` | sim |
-| `Workplaces[]` | array de `{ LocationTypeId, X, Y, Orientation?, MaxVacancies, Treasury, Stock, Prices }` (`Orientation` 0/90/180/270: para onde a porta olha, #258) | sim |
+| `Workplaces[]` | array de `{ LocationTypeId, X, Y, Orientation?, MaxVacancies, Treasury, Stock, Prices }` (`Orientation` 0/90/180/270: para onde a porta olha, #258; `NoBuilding: true` com `MaxVacancies` 0: lugar sem prédio, [#349](meals-out.md)) | sim |
 
 `EconomyEnabled: false` ainda exige todos os campos acima presentes (objetos/arrays vazios
 quando não há dado) — o bloco inteiro é obrigatório, só o comportamento em runtime muda.

@@ -258,16 +258,6 @@ func test_open_brain_panel_refreshes_on_clock_tick_and_dates_use_the_server_cale
 	app.queue_free()
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func test_brain_button_and_b_key_open_and_close_the_panel_with_dated_timeline() -> void:
 	var transport = _transport()
 	transport.on("GET /npcs/7", Fx.npc_inspect([Fx.trace_entry(55, 0)]))
@@ -275,9 +265,9 @@ func test_brain_button_and_b_key_open_and_close_the_panel_with_dated_timeline() 
 	app.day_cycle.set_calendar({"hoursPerDay": 10, "daysPerMonth": 5, "monthsPerYear": 2})
 	await app.select_npc(7)
 
-	_find_button(app.npc_panel, "Cérebro (B)").pressed.emit()
+	await app.inspector.choose("brain")
 	await app.get_tree().process_frame
-	eq(app.brain_panel.is_open, true, "o botão Cérebro abre o painel")
+	eq(app.brain_panel.is_open, true, "o que a pessoa pensa abre o painel")
 	check("Ano 1 · Mês 2 · Dia 1 · 12:00" in app.brain_panel.timeline.get_item_text(0), "a linha do tempo usa a data do calendário: " + app.brain_panel.timeline.get_item_text(0))
 
 	var key := InputEventKey.new()

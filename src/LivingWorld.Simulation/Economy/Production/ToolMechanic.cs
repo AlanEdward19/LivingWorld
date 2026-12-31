@@ -37,6 +37,7 @@ internal static class ToolMechanic
     /// estoque que o artesão mantém pronto; além disso ele não faz (não há comprador).</summary>
     public static long OrderBook(WorldState world, CityId city, int resourceId)
     {
+        if (LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId)) return LivingWorld.Simulation.Hearth.HearthWorkshop.OrderBook(world, city); // #189
         long book = 0;
         var workplaces = world.Workplaces;
         for (int i = 0; i < workplaces.Count; i++) // por índice: sem enumerador alocado (chamado em cada avaliação de emprego)
@@ -49,7 +50,7 @@ internal static class ToolMechanic
                 + (long)Math.Ceiling(workers * tool.WearPerWorkerYear / world.CurrentDate.Calendar.MonthsPerYear);
         }
 
-        return book;
+        return book + LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.OrdersOf(world, city, resourceId); // #168: as casas também encomendam
     }
 
     /// <summary>O artesão por encomenda só toma mais uma mão se a encomenda do dia passa do que a lotação atual faz (AD-144). O
@@ -57,10 +58,11 @@ internal static class ToolMechanic
     public static bool NeedsHands(WorldState world, Workplace workplace)
     {
         if (!world.EconomyCatalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe)) return true;
+        if (recipe.Mine is not null && LivingWorld.Simulation.Economy.Mining.MineWorks.IsSpent(world, workplace)) return false; // #308: mina esgotada
         bool makesTools = false;
         foreach (var (resourceId, perWorker) in recipe.Outputs)
         {
-            if (!world.EconomyCatalog.IsTool(resourceId) || perWorker <= 0) continue;
+            if (!IsMadeToOrder(world, resourceId) || perWorker <= 0) continue;
             makesTools = true;
             double dailyOrders = (double)OrderBook(world, workplace.City, resourceId) / world.CurrentDate.Calendar.DaysPerMonth;
             if (dailyOrders > WorkingHands(world, workplace) * perWorker) return true;
@@ -69,7 +71,7 @@ internal static class ToolMechanic
         return !makesTools;
     }
 
-    /// <summary>Quem da folha ainda trabalha (adulto): o velho continua empregado mas não vai à oficina pela rotina. Contá-lo
+    /// <summary>Quem da folha ainda trabalha (o adulto e, com #151, o idoso cujo corpo dá): o velho continua empregado mas não vai à oficina pela rotina. Contá-lo
     /// como mão fazia a forja de um ferreiro idoso não produzir nem contratar por décadas, e a fazenda ficava sem ferramenta.</summary>
     public static int WorkingHands(WorldState world, Workplace workplace)
     {
@@ -77,7 +79,7 @@ internal static class ToolMechanic
         var employees = workplace.Employees;
         for (int i = 0; i < employees.Count; i++)
             if (world.FindNpc(employees[i]) is { IsAlive: true } npc
-                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
+                && LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate))))
                 hands++;
         return hands;
     }
@@ -86,18 +88,24 @@ internal static class ToolMechanic
     public static bool MakesToOrder(WorldState world, ProductionRecipe recipe)
     {
         foreach (var resourceId in recipe.Outputs.Keys)
-            if (world.EconomyCatalog.IsTool(resourceId)) return true;
+            if (IsMadeToOrder(world, resourceId)) return true;
         return false;
     }
+
+    /// <summary>Feito por encomenda da cidade: a ferramenta de um ofício (AD-144) e a lenha das casas (#189).</summary>
+    public static bool IsMadeToOrder(WorldState world, int resourceId) =>
+        world.EconomyCatalog.IsTool(resourceId) || LivingWorld.Simulation.Hearth.HearthWorkshop.IsFuel(world, resourceId);
 
     /// <summary>Os adultos vivos da folha, em ordem de id.</summary>
     public static IReadOnlyList<LivingWorld.Domain.Population.Npc> Hands(WorldState world, Workplace workplace)
     {
-        var hands = new List<LivingWorld.Domain.Population.Npc>();
-        foreach (var id in workplace.Employees.OrderBy(e => e.Value))
-            if (world.FindNpc(id) is { IsAlive: true } npc
-                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
+        var employees = workplace.Employees;
+        var hands = new List<LivingWorld.Domain.Population.Npc>(employees.Count);
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc
+                && LivingWorld.Simulation.Population.Family.HouseholdCare.HasShift(world, npc, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate))))
                 hands.Add(npc);
+        hands.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
         return hands;
     }
 }

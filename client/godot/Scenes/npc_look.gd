@@ -3,6 +3,7 @@ extends RefCounted
 ## de corpo que o NpcActor aplica. Função pura e testável: nada aqui decide comportamento nem inventa estado; o que o motor
 ## não manda (rosto, roupa exata) é estilização determinística por id de profissão/recurso.
 
+const Pose := preload("res://Scenes/body_pose.gd")
 const Palette := preload("res://Scenes/render/palette.gd") ## #452: a roupa vem da paleta única (pigmento de época, sem cor pura)
 
 const BABY_AGE := 3
@@ -111,7 +112,7 @@ static func aged_hair(base: Color, grey: float) -> Color:
 ## #454: forma do corpo por fase, sexo e idade (do motor), um caminho só para NPC, jogador e prévia. Sutil e sem caricatura: ombro mais
 ## largo que o quadril no homem, quadril mais largo e ombro mais estreito na mulher, membros e mãos mais finos nela; o jovem (até ~20)
 ## ainda não alargou; o idoso perde ombro, curva as costas e a cabeça vai à frente aos poucos (50 a 85 anos). Devolve {torso (malha),
-## shoulder_x, shoulder_y, hip (largura da pelve), leg_x, arm_girth, leg_girth, hand, head, stoop (rad), head_forward (rad), age}.
+## shoulder_x, shoulder_y, hip (largura da pelve), leg_x, arm_girth, leg_girth, hand, head, hip_y, thigh e shin (#592: a perna do adulto), stoop (rad), head_forward (rad), age}.
 static func body_shape(stage: String, female: bool, age: float) -> Dictionary:
 	var young := stage == "baby" or stage == "child"
 	var teen := 0.0 if young else clampf((20.0 - age) / 6.0, 0.0, 1.0) # 14 anos = 1, 20 = 0
@@ -124,7 +125,9 @@ static func body_shape(stage: String, female: bool, age: float) -> Dictionary:
 	var stoop := 0.03 + 0.13 * old if old > 0.0 else 0.0
 	return {"torso": torso, "shoulder_x": shoulder - 0.008 * old, "shoulder_y": 0.82 - 0.022 * old, "hip": hip,
 		"leg_x": 0.08 * (1.0 + 0.5 * (hip - 1.0)), "arm_girth": arm * (1.0 - 0.06 * old), "leg_girth": leg * (1.0 - 0.05 * old),
-		"hand": 0.82 if young else (0.88 if female else 1.0), "head": 1.0 + 0.06 * teen, "stoop": stoop, "head_forward": stoop * 0.75,
+		"hand": 0.82 if young else (0.88 if female else 1.0), "head": 1.0 + 0.06 * teen,
+		"hip_y": Pose.CHILD_HIP_Y if young else Pose.HIP_Y, "thigh": Pose.CHILD_THIGH if young else Pose.THIGH, "shin": Pose.CHILD_SHIN if young else Pose.SHIN,
+		"stoop": stoop, "head_forward": stoop * 0.75,
 		"age": age}
 
 
@@ -236,6 +239,10 @@ static func hint_of(obs: Dictionary) -> String:
 	var sack := sack_of(obs.get("carried", []))
 	if not sack.is_empty():
 		parts.append("carrega %d %s" % [int(sack.total), String(sack.name) if String(sack.name) != "" else "unidades"])
+	var takes: String = {"hold": "leva uma peça na mão", "wear": "leva uma peça nas costas", "pull": "puxa uma peça"}.get(
+		String((obs.get("held", {}) as Dictionary).get("pose", "")), "") # #47: como o motor diz que a pessoa a leva
+	if takes != "":
+		parts.append(takes)
 	return " · ".join(parts.filter(func(p): return p != ""))
 
 
@@ -250,13 +257,23 @@ static func era_for(wardrobe: String) -> String:
 
 
 ## Variação estável por id e sal (mesma pessoa, mesmo traço; nada aleatório): inteiro não negativo.
+## A cor dos olhos quando o motor não a diz (só diz a de quem foi montado no criador): sai dos tons de pele e de cabelo que ele manda. Olho claro é comum
+## em quem tem a pele e o cabelo claros e raro nos demais, sem ser proibido a ninguém.
+static func eyes_for(id: int, skin: Color, hair: Color) -> Color:
+	var light := lerpf(0.01, 0.55, smoothstep(0.40, 0.86, skin.get_luminance())) * lerpf(0.45, 1.25, smoothstep(0.15, 0.65, hair.get_luminance()))
+	var roll := (pick(id, 7) % 10000) / 10000.0
+	if roll < light:
+		return EYE_COLORS[3 if pick(id, 9) % 3 > 0 else 4]
+	return EYE_COLORS[pick(id, 9) % 3]
+
+
 static func pick(id: int, salt: int) -> int:
 	return posmod((id * 73856093) ^ (salt * 19349663 + 83492791), 1000003)
 
 
 ## Estilo gerado pela semente (id): cabelo, barba, roupa e cores que o motor não diz. Nunca contradiz o corpo: sexo, idade e cor de pele
 ## e cabelo vêm do motor; aqui só o corte, a barba e o corte da roupa. Devolve {hair, beard (0 nenhuma, 1 curta, 2 cheia), outfit, skirt,
-## belt, long_sleeves, pants, shoe, boot, eyes}.
+## belt, long_sleeves, pants, shoe, boot}.
 static func style_of(id: int, stage: String, female: bool, the_era: String = "") -> Dictionary:
 	var e := the_era if the_era != "" else era
 	var hair := "short"
@@ -288,4 +305,4 @@ static func style_of(id: int, stage: String, female: bool, the_era: String = "")
 	if stage == "child" or stage == "baby":
 		pants = pants.lightened(0.25)
 	return {"hair": hair, "beard": beard, "outfit": outfit, "skirt": skirt, "belt": belt, "long_sleeves": long_sleeves, "pants": pants,
-		"shoe": SNEAKERS[pick(id, 6) % SNEAKERS.size()] if modern else BOOT, "boot": not modern, "eyes": EYE_COLORS[pick(id, 7) % EYE_COLORS.size()]}
+		"shoe": SNEAKERS[pick(id, 6) % SNEAKERS.size()] if modern else BOOT, "boot": not modern}

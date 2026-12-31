@@ -65,6 +65,13 @@ public sealed partial class BehaviorDecisionSystem
             * (rules.HomeMaxMinutes - rules.HomeMinMinutes)) * 60 * WorldMillis.PerSecond);
         long light = PersonalRhythm.LightFromMs(world, world.ActionCatalog.Rhythm!, nowMs);
         long due = npc.ActionStartedAtMs + stay;
+        if (world.ActionCatalog.Rhythm!.Light is { } bright && bright.StageOf(rules.Stage) is { EveningHomeFactor: < 1 } evening)
+        {
+            // #606: a noite clara chama para fora: do que resta em casa, a parte depois de EveningFromHour encurta
+            long day = world.Calendar.HoursPerDay * WorldMillis.PerHour;
+            long from = Math.Max(npc.ActionStartedAtMs, npc.ActionStartedAtMs / day * day + (long)(bright.EveningFromHour * WorldMillis.PerHour));
+            if (due > from) due = from + (long)((due - from) * evening.EveningHomeFactor);
+        }
         return due >= light ? due : light + (long)(world.Rng.DrawFor("outdoors-dawn", Key(npc, light)) * rules.HomeMinMinutes * 60 * WorldMillis.PerSecond);
     }
 
@@ -110,8 +117,9 @@ public sealed partial class BehaviorDecisionSystem
             int dy = d switch { 1 or 2 or 3 => 1, 5 or 6 or 7 => -1, _ => 0 };
             var cell = new CellCoord(anchor.X + dx * distance, anchor.Y + dy * distance);
             if (cell == npc.CurrentLocation || !world.Map.TryGetCell(cell, out _) || world.IsExtraordinaryConstructCell(cell)) continue;
-            if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell)) continue;
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
+            if (LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) || LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
+            if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
+            if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }
         return null;

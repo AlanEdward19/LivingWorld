@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -47,8 +48,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = InnTypeId,
-            ["X"] = 9,
-            ["Y"] = 9,
+            ["X"] = 69, // vizinha da oficina de (63, 72)
+            ["Y"] = 72,
             ["MaxVacancies"] = 2,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),
@@ -86,6 +87,39 @@ public class LodgingSystemTests
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))
             dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
+    }
+
+    /// <summary>#908, #923: quem é conduzido e não tem teto entra na hospedagem do mês, só ou com um filho pequeno e nenhum outro adulto.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_homeless_person_a_player_conducts_is_taken_in_like_any_other(bool withChild)
+    {
+        var world = WorldWithInn();
+        var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
+        world.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
+        foreach (var other in world.Households.ToList()) world.RemoveHousehold(other.Id); // ninguém mais disputa a vaga
+        foreach (var someone in world.Npcs) someone.LeaveHousehold(world.CurrentDate);
+        LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        if (withChild)
+        {
+            var child = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
+            home.AddMember(child.Id);
+            child.JoinHousehold(home.Id);
+        }
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        Assert.Null(PlayerHome.LodgingOf(world, npc));
+
+        Run(world);
+
+        Assert.Equal(Inn(world).Id, home.Dwelling);
+        Assert.False(home.IsHomeless);
+        var lodging = PlayerHome.LodgingOf(world, npc)!; // o jogador lê onde mora e quanto paga
+        Assert.Equal(Rent, lodging.RentPerMonth);
+        Assert.Contains($"{Rent} moedas por mês", lodging.Text);
+        Assert.Contains(PlayerGoals.Of(world, npc), g => g.Kind == "home.lodging" && g.Reason == lodging.Text);
     }
 
     [Fact]
@@ -251,6 +285,85 @@ public class LodgingSystemTests
         Assert.Equal(before, TotalMoney(world));
     }
 
+    /// <summary>#186: quem levanta no meio da noite que pagou volta à mesma cama, sem moeda nenhuma e sem pagar de novo; a noite seguinte é outra.</summary>
+    [Fact]
+    public void A_paid_bed_stays_paid_until_the_end_of_that_night_and_no_longer()
+    {
+        var world = WorldWithInn(tune: recipe => WithNightly(recipe));
+        var npc = Traveller(world, 0);
+        var home = world.FindHousehold(npc.Household!.Value)!.Location;
+        npc.CreditWallet(new Money(40 - npc.Wallet.Amount)); // só o dinheiro de uma noite
+        var room = GuestLodging.FindRoom(world, npc, home)!.Value;
+        npc.MoveTo(room.Cell, 0);
+        long treasury = Landlord(world).Treasury.Amount, total = TotalMoney(world);
+        int night = world.ActionCatalog.DurationOf(ActionType.Sleep);
+        var clock = new WorldClock([]);
+
+        void Up() => BehaviorDecisionSystem.RestForHoursSlept(world, npc, world.ActionCatalog, world.CurrentDate.TotalHours, world.CurrentDate.TotalMilliseconds);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, night / 2);
+        Up();
+        npc.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+
+        // a cama fica guardada para ele: os quartos que sobram são dois, e o salvo a traz
+        Assert.Equal(npc.PaidNight, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).FindNpc(npc.Id)!.PaidNight);
+        foreach (var family in world.Households.Where(h => h.Id != npc.Household).OrderBy(h => h.Id.Value).Take(2)) family.LiveIn(Inn(world).Id);
+        var late = world.FindNpc(world.Households.Where(h => h.Id != npc.Household && h.Dwelling != Inn(world).Id).OrderBy(h => h.Id.Value).First().Head)!;
+        late.CreditWallet(new Money(500));
+        late.MoveTo(new CellCoord(room.Cell.X, room.Cell.Y + 1), 0);
+        Assert.Null(GuestLodging.FindRoom(world, late, home));
+
+        // volta a deitar e levanta antes da metade: descansa na cama dele, de graça
+        Assert.Equal(RestPlaceKind.Lodging, RestPlaceResolver.Resolve(world, npc).Kind);
+        npc.SetSleep(0, world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, 1);
+        Up();
+        npc.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+
+        // acabada a noite, a cama é de quem pagar
+        clock.Run(world, night);
+        Assert.NotEqual(RestPlaceKind.Lodging, RestPlaceResolver.Resolve(world, npc).Kind);
+        Assert.NotNull(GuestLodging.FindRoom(world, late, home));
+        npc.CreditWallet(new Money(40));
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, night / 2);
+        Up();
+        Assert.Equal((0, treasury + 80), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+        Assert.Equal(total + 40 + 500, TotalMoney(world));
+    }
+
+    /// <summary>#186: deitar no último minuto da noite paga é outra noite: quem tem moeda paga, quem não tem descansa como no chão, e nunca de graça.</summary>
+    [Theory]
+    [InlineData(40, true)]
+    [InlineData(0, false)]
+    public void Lying_down_at_the_very_end_of_the_paid_night_is_another_night(long left, bool pays)
+    {
+        var world = WorldWithInn(tune: recipe => WithNightly(recipe));
+        var npc = Traveller(world, 0);
+        npc.CreditWallet(new Money(40 + left - npc.Wallet.Amount));
+        npc.MoveTo(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location)!.Value.Cell, 0);
+        long treasury = Landlord(world).Treasury.Amount;
+        int night = world.ActionCatalog.DurationOf(ActionType.Sleep);
+        var clock = new WorldClock([]);
+        npc.SetCurrentAction(ActionType.Sleep, 0);
+        clock.Run(world, night - 1);
+        BehaviorDecisionSystem.RestForHoursSlept(world, npc, world.ActionCatalog, world.CurrentDate.TotalHours, world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(treasury + 40, Landlord(world).Treasury.Amount);
+
+        npc.SetSleep(0, world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours); // uma hora antes de a noite acabar
+        clock.Run(world, night);
+        BehaviorDecisionSystem.ApplySleep(world, npc, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40 + left), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+        var rules = world.RestPlaceCatalog;
+        double efficiency = pays ? rules.EfficiencyOf(RestPlaceKind.Lodging) : rules.GroundEfficiency;
+        Assert.Equal((int)(100 * efficiency), npc.SleepAt(world.CurrentDate.TotalHours));
+        Assert.Null(npc.PaidNight);
+    }
+
     [Fact]
     public void Price_formula_includes_exact_centrality_amenity_waterfront_and_demand_terms()
     {
@@ -338,8 +451,9 @@ public class LodgingSystemTests
     public void A_homeless_household_is_treated_as_needing_to_migrate_and_a_housed_one_is_not()
     {
         var root = DefaultRoot();
-        // Só o emprego pesa e a cidade de origem não emprega ninguém no tick 0: a outra sempre pontua melhor, então
-        // o que decide se há mudança é só a necessidade (o despejo), nunca a pontuação.
+        // Só o emprego pesa e a outra cidade tem vagas de sobra nos ofícios das duas casas: ela sempre pontua melhor. Os dois chefes têm
+        // emprego aqui, para a vaga não virar necessidade: o que decide se há mudança é só o despejo, nunca a pontuação. As oficinas daqui
+        // não chamam mais ninguém: com vaga nas duas cidades elas empatam, e vazia e sem vaga a outra não atrai (#141).
         root["MigrationEmploymentWeight"] = 10.0;
         root["MigrationFoodWeight"] = 0.0;
         root["MigrationSecurityWeight"] = 0.0;
@@ -366,7 +480,15 @@ public class LodgingSystemTests
         housed.Deposit(food, 100);
         Assert.True(bounds.Contains(evicted.Location));
         Assert.True(evicted.IsHomeless);
-        Assert.DoesNotContain(world.Workplaces, workplace => workplace.City == elsewhere.Id);
+        int id = 9_000;
+        foreach (var head in new[] { evicted, housed }.Select(h => world.FindNpc(h.Head)!))
+        {
+            head.Hire(world.Workplaces.First(w => w.City == home.Id).Id);
+            world.AddWorkplace(new Workplace(
+                new WorkplaceId(++id), new LocationType(world.EconomyCatalog.LocationTypeByProfession[head.Profession.Id]), elsewhere.Location, maxVacancies: 100, [],
+                new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city: elsewhere.Id));
+        }
+        foreach (var here in world.Workplaces.Where(w => w.City == home.Id)) here.SetClosed(true);
 
         new MigrationSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
 
@@ -530,8 +652,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = 13,
-            ["X"] = 12,
-            ["Y"] = 12,
+            ["X"] = 69,
+            ["Y"] = 72,
             ["MaxVacancies"] = 4,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),
@@ -610,7 +732,7 @@ public class LodgingSystemTests
         var room = GuestLodging.FindRoom(world, npc, home)!.Value;
         long before = TotalMoney(world);
         long treasury = Landlord(world).Treasury.Amount;
-        Assert.True(GuestLodging.TryCharge(npc, room));
+        Assert.True(GuestLodging.TryCharge(world, npc, room));
         Assert.Equal(40, Landlord(world).Treasury.Amount - treasury);
         Assert.Equal(before, TotalMoney(world));
     }

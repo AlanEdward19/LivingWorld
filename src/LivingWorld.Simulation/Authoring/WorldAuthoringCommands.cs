@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Extraordinary.Engine;
@@ -65,9 +66,12 @@ public static class WorldAuthoringCommands
         var loaded = AuthoredHouseholdsLoader.Load(
             root, world.PopulationCatalog, world.PopulationRules.LifeTable.MaxLongevityYears,
             world.Map.Settlements.Select(s => s.Name).ToList(), appearanceEnabled: world.AppearanceRules is not null,
-            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
+            tradeMinAgeYears: world.PopulationRules.TradeAge, // #532 (AD-375)
+            powerIds: world.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!loaded.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(loaded.Error!);
         var family = loaded.Value![0];
+        if (!world.Extraordinary.Enabled && family.Members.Any(m => m.Powers is { Count: > 0 }))
+            return Result<AuthoredHouseholdCreated>.Fail("AuthoredHouseholds[0].Members[].Powers: os poderes deste mundo estão desligados");
 
         var city = family.Settlement is null
             ? world.ActiveCities().OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).FirstOrDefault()
@@ -80,10 +84,12 @@ public static class WorldAuthoringCommands
             .GroupBy(n => n.Culture).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Id)
             .Select(g => g.Key).FirstOrDefault(new CultureId(1));
 
+        var drawnLot = DrawnPlanRules.HomeLot(world, city, family, "AuthoredHouseholds[0]"); // #46: a recusa vem antes de criar qualquer coisa
+        if (!drawnLot.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(drawnLot.Error!);
         long firstNpc = world.NextNpcId, firstHousehold = world.NextHouseholdId;
         try
         {
-            PopulationSeeder.SeedAuthored(world, family, culture, city.Location, city);
+            PopulationSeeder.SeedAuthored(world, family, culture, city.Location, city, drawnLot.Value);
         }
         catch (InvalidOperationException ex)
         {
@@ -101,9 +107,12 @@ public static class WorldAuthoringCommands
         }
 
         var ids = newcomers.Select(n => n.Id.Value).ToList();
-        ctx.LogEvent(
+        long arrived = ctx.LogEvent(
             WorldEventKind.AuthoredImmigration, $"{firstHousehold}|{city.Id.Value}|{string.Join(',', ids)}",
             sourceSystem: "WorldAuthoringCommands");
+        for (int i = 0; i < family.Members.Count; i++) // #825: os ids seguem a ordem da lista
+            foreach (string power in family.Members[i].Powers ?? [])
+                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived);
         return Result<AuthoredHouseholdCreated>.Ok(new AuthoredHouseholdCreated(firstHousehold, city.Id.Value.ToString(), ids));
     }
 
@@ -117,7 +126,7 @@ public static class WorldAuthoringCommands
             return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].LocationTypeId: fora do catálogo do período");
         if (spec.Location.X < 0 || spec.Location.Y < 0 || spec.Location.X >= world.Map.Width || spec.Location.Y >= world.Map.Height)
             return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].X/Y: fora do mapa");
-        if (spec.MaxVacancies < 1) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].MaxVacancies: precisa ser ao menos 1");
+        if (spec.MaxVacancies < 1 && (spec.Plan is null || spec.MaxVacancies < 0)) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].MaxVacancies: precisa ser ao menos 1");
         if (spec.Treasury.Amount < 0) return Result<AuthoredWorkplaceCreated>.Fail("Workplaces[].Treasury: não pode ser negativo");
 
         var placed = WorkplacePlacer.Place(world, spec);
@@ -183,6 +192,14 @@ public sealed class WorldAuthoringService(IWorldEventSink sink)
 
     public Result<AuthoredWorkplaceCreated> CreateWorkplace(WorldState world, JsonObject body) =>
         WorldAuthoringCommands.CreateWorkplace(world, Context(world, sink), body);
+
+    /// <summary>#166: solta uma doença (conhecida ou nova) numa pessoa, cidade ou região. Recusa não escreve nada.</summary>
+    public Result<Health.DiseaseIntroduced> IntroduceDisease(WorldState world, LivingWorld.Domain.Health.DiseaseIntroduction request) =>
+        Health.DiseaseIntroductions.Apply(world, Context(world, sink), request);
+
+    /// <summary>#1179: ordem numa viagem em curso. Recusada não escreve nada no mundo, como a criação ao vivo.</summary>
+    public Result<LivingWorld.Domain.Cosmos.Castaway> OrderVoyage(WorldState world, LivingWorld.Domain.Cosmos.VoyageOrder order) =>
+        LivingWorld.Simulation.Cosmos.VoyageOrders.Give(world, Context(world, sink), order);
 
     public Result<Unit> ForceAction(WorldState world, NpcId npcId, ActionType action) =>
         Run(world, "action", ctx => WorldAuthoringCommands.ForceAction(world, ctx, npcId, action));

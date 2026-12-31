@@ -75,7 +75,8 @@ public static class BuildingFootprintGenerator
 
         bool InBase(int x, int y) => x >= 0 && x < width && y >= 0 && y < height;
         bool InNotch(int x, int y) => isLShape && x >= width / 2 && y >= height / 2;
-        bool InShape(int x, int y) => InBase(x, y) && !InNotch(x, y);
+        var drawn = shape?.Plan; // #46: o contorno e a porta que o jogador desenhou
+        bool InShape(int x, int y) => InBase(x, y) && !InNotch(x, y) && (drawn is null || drawn.Covers(x, y));
 
         // #226: a parede é aresta, não célula: toda célula da planta é piso; a da porta é a entrada (a abertura fica na aresta de fora).
         var cells = new List<(int X, int Y)>();
@@ -84,7 +85,7 @@ public static class BuildingFootprintGenerator
                 if (InShape(x, y)) cells.Add((x, y));
 
         int doorX = isLShape ? width / 4 : width / 2;
-        int doorIndex = cells.FindIndex(c => c.X == doorX && c.Y == height - 1);
+        int doorIndex = drawn is not null ? cells.IndexOf((drawn.Door.X, drawn.Door.Y)) : cells.FindIndex(c => c.X == doorX && c.Y == height - 1);
         if (doorIndex < 0)
             // Fallback determinístico (a porta SEMPRE existe): a primeira célula da borda inferior, em ordem estável (y desc, x asc).
             doorIndex = cells
@@ -118,7 +119,7 @@ public static class BuildingFootprintGenerator
         return normalized is 0 or 90 or 180 or 270 ? normalized : 0;
     }
 
-    private static CellCoord Rotate(int x, int y, int width, int height, int orientation) => orientation switch
+    internal static CellCoord Rotate(int x, int y, int width, int height, int orientation) => orientation switch
     {
         90 => new CellCoord(height - 1 - y, x),
         180 => new CellCoord(width - 1 - x, height - 1 - y),

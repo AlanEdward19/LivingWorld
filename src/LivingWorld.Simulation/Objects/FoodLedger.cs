@@ -53,7 +53,20 @@ public sealed class GroceryTrip
 
     /// <summary>#505: o aperto do dinheiro no balcão (0 a 1, <c>Spoilage.thrift</c>): a cesta da sacola pesou o preço nessa medida (guardada na volta pela mesma cesta).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Tight { get; set; }
+
+    /// <summary>#349: a ida é à feira (<see cref="LivingWorld.Domain.Objects.FairRun"/>), ou é para comer fora (<c>Meal</c>: o motivo, <c>empty</c>, <c>time</c>, <c>tired</c> ou <c>order</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Fair { get; set; }
+
+    /// <summary>#788: a barraca da feira em que a pessoa vai parar (a mais vazia na hora dela, <see cref="FairGround.Pick"/>); nulo fora da feira e na ida gravada antes: vale a conta pelo id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Stall { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Meal { get; set; }
+
+    /// <summary>#349: para quem é a refeição trazida, quando o dinheiro não deu para todos os que ficaram com fome.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? For { get; set; }
 }
+
+/// <summary>#349: uma refeição trazida de fora guardada para <c>Npc</c> até <c>UntilMs</c>.</summary>
+public sealed record MealHeld(long Npc, long UntilMs);
 
 /// <summary>#430 (AD-351): a ida de um morador à loja buscar a peça de reposição antes do conserto: quem foi, a peça quebrada (<c>Object</c>), a loja, a chegada e a volta, e se o balcão já
 /// passou (<c>Done</c>). A peça comprada fica na peça quebrada (<c>BrokenStorage.PartCoins</c>); na volta o conserto começa em casa.</summary>
@@ -161,6 +174,20 @@ public sealed class HouseFood
 
     /// <summary>#382: quando voltou a última ida ao mercado (a grande, a rápida ou a entrega; 0: nunca). A rápida só pelo fresco espera <c>topUp.minGapDays</c> desde ela.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastRunMs { get; set; }
+
+    /// <summary>#349: o dia (+1) da última ida à feira (uma por dia de feira), quantas idas à feira, as refeições que a casa comeu fora (quantas, o que custaram e quando foi a última saída) e o almoço do turno:
+    /// as marmitas levadas, os almoços comprados (o custo entra em <c>MealsOutCoins</c>) e as pausas sem comer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FairDay { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FairRuns { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOut { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOutCoins { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastMealOutMs { get; set; }
+
+    /// <summary>#349: as refeições trazidas de fora guardadas para quem tinha mais fome (nula: nenhuma).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<MealHeld>? Held { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Lunchboxes { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LunchesBought { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LunchesMissed { get; set; }
 
     /// <summary>#298: as peças de guarda quebradas esperando o conserto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BrokenStorage>? Broken { get; set; }

@@ -36,6 +36,8 @@ public sealed class InputSupplySystem : ISimulationSystem
         var cityTargets = world.CityRules.Enabled ? ConstructionTargets(world) : [];
         if (!workplacesNeedInputs && cityTargets.Count == 0) return;
 
+        bool freight = Freight.On(world); // #179: o insumo só chega se alguém o trouxer
+        if (freight) Freight.Day(world);
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
             var workplaces = world.Workplaces.Where(w => w.City == city.Id).OrderBy(w => w.Id.Value).ToList();
@@ -43,12 +45,13 @@ public sealed class InputSupplySystem : ISimulationSystem
 
             if (workplacesNeedInputs)
                 foreach (var buyer in workplaces)
-                    SupplyWorkplace(world, catalog, rules, workplaces, buyer);
+                    SupplyWorkplace(world, catalog, rules, workplaces, buyer, freight ? city : null);
 
             foreach (var (resource, target) in cityTargets.OrderBy(e => e.Key.Id))
             {
                 long missing = target - city.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
+                if (freight) { Freight.Request(world, city, null, resource, missing, workplaces, city.Treasury); continue; }
                 long bought = Buy(rules, workplaces, null, resource, missing,
                     city.Treasury, out var paid);
                 if (bought <= 0) continue;
@@ -71,7 +74,7 @@ public sealed class InputSupplySystem : ISimulationSystem
     }
 
     private static void SupplyWorkplace(
-        WorldState world, EconomyCatalog catalog, EconomyRules rules, List<Workplace> workplaces, Workplace buyer)
+        WorldState world, EconomyCatalog catalog, EconomyRules rules, List<Workplace> workplaces, Workplace buyer, City? freight)
     {
         if (!catalog.Recipes.TryGetValue(buyer.LocationType.Id, out var recipe) || (recipe.Inputs.Count == 0 && recipe.Tool is null)) return;
         int employees = buyer.Employees.Count;
@@ -85,7 +88,9 @@ public sealed class InputSupplySystem : ISimulationSystem
             long toolRoom = rules.CapacityOf(toolResource, buyer.LocationType) - buyer.Stock.GetValueOrDefault(toolResource);
             // quem usa a ferramenta não vende o próprio jogo: só a oficina que a faz
             var makers = workplaces.Where(w => !(catalog.Recipes.TryGetValue(w.LocationType.Id, out var r) && r.Tool?.ResourceId == tool.ResourceId)).ToList();
-            long boughtTools = Buy(rules, makers, buyer, toolResource, Math.Min(lacking, toolRoom), buyer.Treasury, out var paidTools);
+            if (freight is not null) Freight.Request(world, freight, buyer, toolResource, Math.Min(lacking, toolRoom), makers, buyer.Treasury);
+            var paidTools = Money.Zero;
+            long boughtTools = freight is not null ? 0 : Buy(rules, makers, buyer, toolResource, Math.Min(lacking, toolRoom), buyer.Treasury, out paidTools);
             if (boughtTools > 0)
             {
                 buyer.TryDebitTreasury(paidTools);
@@ -101,6 +106,7 @@ public sealed class InputSupplySystem : ISimulationSystem
             if (missing <= 0) continue;
 
             long room = rules.CapacityOf(resource, buyer.LocationType) - buyer.Stock.GetValueOrDefault(resource);
+            if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), workplaces, buyer.Treasury); continue; }
             long bought = Buy(rules, workplaces, buyer, resource, Math.Min(missing, room),
                 buyer.Treasury, out var paid);
             if (bought <= 0) continue;
@@ -143,7 +149,7 @@ public sealed class InputSupplySystem : ISimulationSystem
         return bought;
     }
 
-    private static long PriceOf(EconomyRules rules, Workplace seller, ResourceType resource) =>
+    internal static long PriceOf(EconomyRules rules, Workplace seller, ResourceType resource) =>
         Math.Max(1, seller.Prices.TryGetValue(resource, out var price)
             ? price
             : rules.PriceFloor.GetValueOrDefault(resource.Id, 1));

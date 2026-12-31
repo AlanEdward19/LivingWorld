@@ -15,13 +15,15 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
 - Barreira moral = peso de personalidade da ação Furtar (consciência, altruísmo, impulsividade, aversão a
   risco) contra o piso do cenário, mais o medo da punição. Corpo: agressividade (testosterona por idade e
   sexo, AD-139) ao quadrado — mais em homens jovens. A miséria multiplica a chance.
+- A idade conta uma vez só: onde o corpo entra (furto planejado, briga, violência em casa, sequestro, violência sexual), o temperamento é
+  comparado com o esperado para a idade (`PersonalityRules.AgainstPeers`). A diferença entre pessoas e as marcas da vida (#150) seguem valendo.
 - Furto miúdo (valor < 40) quase não vai à corte. Bens: moeda de quem está ao lado (só se há onde comprar o que falta), moeda guardada em casa, comida da despensa de outra casa, comida da banca
   e do celeiro, caixa e estoque de oficina (o ferro é a ferramenta da lavoura). Animal de criação não existe
   no mundo; peça inventada fica fora (a invenção é de outra fatia).
 - O que foi levado falta à vítima (sai do estoque ou da carteira). Comida vai à despensa do ladrão; moeda à
   carteira; ferramenta é vendida a um receptador (a oficina que a usa) pela metade do valor, senão fica em casa.
   A moeda nunca é criada nem destruída.
-- Guarda: profissão do cenário (nenhuma no padrão); cada guarda tira sucesso e soma medo.
+- Guarda: a da cidade (#165) e, se o cenário tiver, a profissão dele; cada guarda tira sucesso e soma medo.
 
 ## Violência (`CrimeRules.Violence`)
 - Motivos: ofensa (atrito do convívio, mais com raiva), ciúme (o traído contra o amante), traição (furto de
@@ -45,9 +47,9 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
    muito calam; o medo (próprio e a fama violenta do acusado) cala. Sem autoridade, fica a mágoa.
 4. **Corte** a cada três semanas (assembleia ou senhor): condena pela prova (testemunhas que confirmam,
    flagrante) e pelo preconceito (má fama); inocente pode ser condenado. O acusado de homicídio às vezes foge.
-5. **Punição**: furto — restituição e multa (à cidade); sem pagar ou furto grave, açoite no pelourinho
-   (saúde); reincidente grave, banimento. Agressão — compensação à vítima ou castigo. Homicídio — forca ou
-   banimento. O condenado guarda mágoa de quem denunciou; o punido lembra (`Punished`, ou `WronglyPunished`).
+   Quem preside, prisão, fiança, perdão e guarda: [court-and-prison.md](court-and-prison.md) (#165).
+5. **Punição** (#165): proporcional ao dano, à reincidência e à fome — reposição, trabalho, cadeia, açoite, banimento;
+   homicídio, forca ou banimento. Sem `Court`: multa, açoite de quem não paga e banimento do reincidente grave. O condenado guarda mágoa de quem denunciou; o punido lembra (`Punished`, ou `WronglyPunished`).
    **Bens do banido** (#677, `EstateSystem.Forfeit`, sentença ou fuga, também o personagem do jogador): os credores
    recebem primeiro; a moeda fica com quem fica na casa ou com o herdeiro; sem ninguém, vai ao caixa da cidade, menos o
    que cabe na trouxa (`BanishBundleCoin`; nulo = `TheftRules.MaxCoinTaken`). A oficina segue a herança: filho homem mais
@@ -74,3 +76,5 @@ para quem o sorteio cai abaixo do teto da chance. Ato, boato, denúncia e corte 
 ## Números
 Padrões em `TheftRules`, `ViolenceRules`, `JusticeRules`, `InheritanceRules`; fontes e a marca "precisa
 de conferência" no registro AD-150 de `docs/decisions-log.md`.
+
+O alvo do furto de comida na carestia e o peso de furtar de quem acabou de ser socorrido: [dearth-relief.md](dearth-relief.md).

@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
@@ -10,7 +11,7 @@ namespace LivingWorld.Simulation.Careers;
 /// <summary>#263: dono da capacidade CAREERS. De hora em hora, no dado do catálogo <c>Careers</c>: avisa quem o jogador conduz (a hora do trabalho), manda para o turno quem ninguém
 /// conduz, registra a falta de quem não saiu a tempo, emite e cobra as contas da casa e faz quem está sem emprego e é de casa de carreira procurar vaga. A volta do turno é evento
 /// agendado no instante exato (<see cref="HandleEvent"/>). Sem o bloco <c>Careers</c> no cenário ou sem ninguém no livro, nada roda (o hash do mundo não muda).</summary>
-[LivingCapability("CAREERS", Events = [], Consumers = ["economy.wages", "player.career-card"])]
+[LivingCapability("CAREERS", Events = [WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied], Consumers = ["economy.wages", "player.career-card"])]
 // O despejo do locador (#355) reusa WorldEventKind.Evicted, classificado uma vez em LODGING (como Fired, que fica em EMPLOYMENT).
 [RunsAfter(typeof(BehaviorDecisionSystem))]
 public sealed class CareerSystem : ISimulationSystem
@@ -32,6 +33,7 @@ public sealed class CareerSystem : ISimulationSystem
         if (hod == 0 && ledger.Rhythms is { Count: > 0 } rhythms && rhythms.RemoveAll(x => world.FindNpc(new NpcId(x.Npc)) is not { IsAlive: true }) > 0) world.CareersChanged(); // #281: o livro de ritmo de quem morreu (ou saiu do mundo) não fica para sempre
 
         foreach (var job in ledger.Jobs.ToList()) TickJob(world, ctx, ledger, catalog, job, nowMs);
+        LivingWorld.Simulation.Objects.Making.Hourly(world, ctx, ledger, catalog, nowMs); // #304: quem tem oficina e um motivo começa um protótipo
         Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);

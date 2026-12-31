@@ -26,6 +26,14 @@ public sealed class City
     /// no mundo de antes: fora do snapshot e do hash.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? FounderId { get; private set; }
+
+    /// <summary>#195: a casa de quem fundou (id de prédio), de frente para o largo quando o chão deixa. Nula sem fundador ou enquanto ele
+    /// não tem casa na cidade: fora do snapshot e do hash.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? FounderHouse { get; private set; }
+
+    public void MarkFounderHouse(BuildingId house) => FounderHouse = house.Value;
+
     public long? MergeScheduledAtTick { get; private set; }
 
     /// <summary>Nome canônico: autorado no World Creator, ou composto por
@@ -35,10 +43,16 @@ public sealed class City
 
     public AggregatePopulationPool AggregatePool { get; private set; }
 
-    // SPEC_DEVIATION: design.md prometia estes 3 campos como stub vazio. Sempre a mesma
+    // SPEC_DEVIATION: design.md prometia estes 2 campos como stub vazio. Sempre a mesma
     // instância singleton — nenhum estado a carregar, então não afeta round-trip/conservação.
     public CityGovernment Government => CityGovernment.Empty;
-    public CityCulture Culture => CityCulture.Empty;
+
+    /// <summary>#115: perfil de valores e cultura dominante; <see cref="CityCulture.Empty"/> sem o bloco de cultura. Fica entre os dois
+    /// de propósito: a ordem dos campos entra no hash, e o mundo sem cultura guarda o de antes.</summary>
+    public CityCulture Culture { get; private set; }
+
+    public void SetCulture(CityCulture culture) => Culture = culture;
+
     public CityTechnology Technology => CityTechnology.Empty;
 
     // SPEC_DEVIATION: design.md declara City.ConstructionQueue/BuildingIds, mas a foundation
@@ -66,6 +80,14 @@ public sealed class City
             Treasury = result.Value;
         return result;
     }
+
+    /// <summary>#168: encomendas das casas e minério da terra da cidade (<see cref="CityCommons"/>); nulo sem as regras de circulação.</summary>
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CityCommons? Commons { get; private set; }
+
+    /// <summary>O livro para escrever (criado na primeira vez).</summary>
+    public CityCommons OpenCommons() => Commons ??= new CityCommons();
 
     private readonly List<ConstructionProject> _constructionQueue;
 
@@ -110,7 +132,9 @@ public sealed class City
         CityId? mergedIntoCityId = null,
         long? mergeScheduledAtTick = null,
         Money treasury = default,
-        long? founderId = null)
+        long? founderId = null,
+        long? founderHouse = null,
+        CityCulture? culture = null)
     {
         Id = id;
         Location = location;
@@ -127,6 +151,8 @@ public sealed class City
         MergeScheduledAtTick = mergeScheduledAtTick;
         Treasury = treasury;
         FounderId = founderId;
+        FounderHouse = founderHouse;
+        Culture = culture ?? CityCulture.Empty;
     }
 
     public void SetCanonSlots(IReadOnlyList<ReportState> slots)

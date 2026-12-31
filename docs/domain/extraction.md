@@ -1,8 +1,8 @@
 # Extração: um padrão só para toda ação que rende item (#243, épico #228)
 
 Cortar árvore, minerar, colher, trabalhar numa oficina: a ação **rende item aos poucos**, a fonte é **estado do mundo e finita**, e quem
-extrai (o corpo do jogador ou o NPC da obra) usa a **mesma fonte** e a esgota. Hoje o padrão está ligado à árvore; o minério entra no mesmo
-molde quando o mapa tiver veio (o mapa e os cenários de hoje não têm minério nem pedra como recurso; `Rocks` é só enfeite do cliente).
+extrai (o corpo do jogador ou o NPC da obra) usa a **mesma fonte** e a esgota. Hoje o padrão está ligado à árvore; o minério segue o
+mesmo molde num mapa com subsolo: a mina tira do veio finito da célula ([relief-and-subsoil.md](relief-and-subsoil.md), #308); sem subsolo, a receita vale como antes.
 
 ## O padrão
 1. **Rendimento aos poucos.** A unidade `k` sai da fonte e vai para as mãos em `início + k × ritmo`, o ritmo por unidade dos NPCs da obra

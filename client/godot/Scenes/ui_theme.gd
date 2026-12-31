@@ -45,6 +45,7 @@ static func build() -> Theme:
 	theme.set_stylebox("panel", "ItemList", _box(Color(0.1, 0.12, 0.17, 0.6), 6))
 	theme.set_stylebox("selected", "ItemList", _box(Color(0.3, 0.5, 0.8, 0.9), 4))
 	theme.set_stylebox("selected_focus", "ItemList", _box(Color(0.3, 0.5, 0.8, 0.9), 4))
+	_popup_menu(theme)
 	var track := _box(Color(0.22, 0.26, 0.34, 1.0), 4, Color(0, 0, 0, 0))
 	track.content_margin_top = 3
 	track.content_margin_bottom = 3
@@ -58,6 +59,21 @@ static func build() -> Theme:
 	theme.set_stylebox("fill", "ProgressBar", _box(Color("5fb36b"), 4, Color(0, 0, 0, 0)))
 	_check_icons(theme)
 	return theme
+
+
+## #1190: as listas que abrem de um botão (o menu ☰, o "Mais" da ficha, os seletores) no mesmo cartão escuro dos painéis, com linha alta
+## o bastante para o dedo e o controle, e a tecla de cada item apagada à direita.
+static func _popup_menu(theme: Theme) -> void:
+	theme.set_stylebox("panel", "PopupMenu", _box(Color(0.07, 0.09, 0.13, 0.97), 10, Color(1, 1, 1, 0.14)))
+	var hover := _box(Color(0.24, 0.42, 0.66, 1.0), 6, Color(0, 0, 0, 0))
+	theme.set_stylebox("hover", "PopupMenu", hover)
+	theme.set_color("font_color", "PopupMenu", Color("eef2f7"))
+	theme.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+	theme.set_color("font_accelerator_color", "PopupMenu", Color(1, 1, 1, 0.5))
+	theme.set_color("font_disabled_color", "PopupMenu", Color(1, 1, 1, 0.35))
+	theme.set_constant("v_separation", "PopupMenu", 10)
+	theme.set_constant("item_start_padding", "PopupMenu", 10)
+	theme.set_constant("item_end_padding", "PopupMenu", 10)
 
 
 const CHECK_PX := 18 ## lado da caixa de marcar (cabe na linha do texto de 15 px)
@@ -75,6 +91,7 @@ static func _check_icons(theme: Theme) -> void:
 		var texture := ImageTexture.create_from_image(image)
 		texture.set_meta("image", image)
 		theme.set_icon(String(pair[0]), "CheckBox", texture)
+		theme.set_icon(String(pair[0]), "PopupMenu", texture) # #1190: a mesma caixa nas listas (a do Godot, desmarcada, some no escuro)
 
 
 static func check_image(checked: bool, alpha: float) -> Image:

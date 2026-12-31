@@ -49,14 +49,15 @@ casais, tendo filhos e produzindo linhagens rastreáveis que não colapsam em cl
   (negativo) **e** cenário com dois irmãos adultos coabitando e compatíveis em tudo o mais,
   no qual o cortejo é rejeitado com motivo `Incesto` (positivo). Só o negativo passa também
   se irmãos nunca se encontrarem.
-- **Diversidade calibrada contra deriva neutra (FAM-32, ADR-0036)**: em 20 seeds pareadas e
+- **Diversidade calibrada contra deriva neutra (FAM-32, ADR-0036)**: em 100 seeds pareadas e
   10 anos, a média de `CV(Vitality real) − CV(Vitality neutro)` deve ficar na faixa
-  `média baseline ± ConfidenceZ × EP baseline`, calculada de `tests/baselines/family-diversity.json`.
+  `média baseline ± ConfidenceZ × EP da diferença` (erro da gravação e da medida), calculada de `tests/baselines/family-diversity.json`.
   `Openness`, sem seleção direta de mortalidade, é controle negativo: sua diferença média
   deve ficar na faixa medida e seu IC95 pareado deve conter zero.
-  Em checkpoints anuais até 100 anos do cenário completo, o CV de Vitality e a população viva
-  não podem ficar abaixo dos mínimos empíricos das 20 seeds versionadas; o baseline exige
-  CV positivo e mais de um vivo. Seleção de mortalidade amplificada deve reprovar a mesma faixa.
+  Em checkpoints anuais até 100 anos do cenário completo, a população viva não fica abaixo do
+  mínimo das 20 seeds versionadas. O menor CV de Vitality de cada vila (#1338): a média das 20
+  não cai, contra a gravada, mais que dois erros da diferença, e no máximo 3 ficam abaixo do menor
+  valor gravado; a herança por mistura deve reprovar. O baseline exige CV positivo e mais de um vivo. Seleção de mortalidade amplificada deve reprovar a mesma faixa.
   *A seleção direcional pode reduzir variância; o critério antigo contra zero foi substituído
   por decisão explícita do usuário (#65). Preservar a cidade ao nascer e casar corrige o
   bloqueio de emprego da geração seguinte; contato no turno e parceiro compatível são causais.*

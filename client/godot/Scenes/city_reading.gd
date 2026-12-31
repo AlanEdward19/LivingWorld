@@ -102,6 +102,22 @@ func toggle_heat() -> bool:
 	return ground.heat
 
 
+var labels_on := true ## #1190: os nomes dos lugares (placa da cidade, rótulo e placa de cada prédio)
+
+
+## Tira ou devolve os nomes escritos sobre a cidade, para ver só a cena.
+func toggle_labels() -> bool:
+	set_labels(not labels_on)
+	app.toasts.push("Nomes dos lugares: %s" % ("ligados" if labels_on else "desligados"))
+	return labels_on
+
+
+func set_labels(on: bool) -> void:
+	labels_on = on
+	app.world_view.building_labels.set_names(on)
+	app.world_view.cities.set_labels_visible(on and not app.player_mode)
+
+
 func plan_open() -> bool:
 	return plan != null and plan.visible
 

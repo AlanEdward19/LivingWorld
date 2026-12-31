@@ -1,0 +1,15 @@
+{
+  "Why": "#189: os 140 dias medidos começam em janeiro; no frio que a roupa não cobre, quem trabalha ao ar livre falta (sem a regra: 6,42 h de trabalho e 1,549 h de refeição)",
+  "WorkHoursPerDay": {
+    "Min": 5.056,
+    "Max": 5.52
+  },
+  "EatHoursPerDay": {
+    "Min": 1.565,
+    "Max": 1.601
+  },
+  "PantryPerPerson": {
+    "Min": 8.541,
+    "Max": 8.781
+  }
+}

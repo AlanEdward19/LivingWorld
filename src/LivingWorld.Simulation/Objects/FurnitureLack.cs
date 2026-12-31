@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Objects;
 internal static class FurnitureLack
 {
     /// <summary>A falta sentida não espera o intervalo entre compras (<c>goals.wishGapDays</c>): a necessidade, o humor, o momento e a peça quebrada (a geladeira parada estraga a comida hoje).</summary>
-    public static bool Felt(string kind) => kind is "need" or "mood" or "moment" or "broken";
+    public static bool Felt(string kind) => kind is "need" or "mood" or "moment" or "broken" or "walked" or "cramped";
 
     /// <summary>A cláusula vale agora para <paramref name="npc"/> na casa <paramref name="home"/>.</summary>
     public static bool Holds(WorldState world, Npc npc, Building home, ObjectCatalog catalog, PlanClause c)

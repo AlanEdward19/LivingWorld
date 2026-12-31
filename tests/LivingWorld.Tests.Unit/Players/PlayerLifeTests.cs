@@ -156,11 +156,13 @@ public class PlayerLifeTests
         Assert.True(PlayerCommands.Logout(w, arm.Ctx, "alan").IsSuccess);
         Days(arm, 60);
 
-        var elsewhere = new LivingWorld.Domain.Cities.City(w.NextCityId(), new LivingWorld.Domain.Geography.CellCoord(400, 400), 0, null,
+        // o canto do mapa mais longe de onde ele reaparece: dentro do mapa, senão a feira do dia não acha a região de quem ainda está lá
+        var far = w.Map.Cells.Where(c => !c.HasWater).Select(c => c.Coord).OrderByDescending(c => Math.Abs(c.X - me.CurrentLocation.X) + Math.Abs(c.Y - me.CurrentLocation.Y)).ThenBy(c => c.Y).ThenBy(c => c.X).First();
+        var elsewhere = new LivingWorld.Domain.Cities.City(w.NextCityId(), far, 0, null,
             LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
         w.AddCity(elsewhere);
         friend.JoinCity(elsewhere.Id);
-        friend.MoveTo(new LivingWorld.Domain.Geography.CellCoord(400, 400), w.CurrentDate.TotalHours); // longe: não o vê
+        friend.MoveTo(far, w.CurrentDate.TotalHours); // longe: não o vê
         if (friend.Interior is not null) friend.ExitBuilding();
         Beside(spouse, me, w.CurrentDate.TotalHours); // a esposa está onde ele reaparece
         if (me.Interior is null && spouse.Interior is not null) spouse.ExitBuilding();

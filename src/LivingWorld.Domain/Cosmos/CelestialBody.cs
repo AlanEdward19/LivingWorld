@@ -15,7 +15,9 @@ public sealed record CelestialBody(
     public double GravityMs2 => CosmosMath.G * MassKg / (RadiusKm * RadiusKm * 1e6);
 
     /// <summary>Velocidade de escape (km/s).</summary>
-    public double EscapeKmS => Math.Sqrt(2 * CosmosMath.G * MassKg / (RadiusKm * 1000)) / 1000;
+    public double EscapeKmS => EscapeOf(MassKg, RadiusKm);
+
+    internal static double EscapeOf(double massKg, double radiusKm) => Math.Sqrt(2 * CosmosMath.G * massKg / (radiusKm * 1000)) / 1000;
 }
 
 /// <summary>Um sistema inteiro: estrela, corpos (o pai sempre antes do filho) e cinturões.</summary>
@@ -23,8 +25,12 @@ public sealed record PlanetarySystem(
     string Id, string? Name, Star Star, IReadOnlyList<CelestialBody> Bodies, IReadOnlyList<AsteroidBelt> Belts, PlanetaryRules Rules,
     double DiskOuterHorizons)
 {
-    public double HabitableInnerKm => Rules.HabitableInnerAu * Math.Sqrt(Star.LuminositySolar) * CosmosMath.AuKm;
-    public double HabitableOuterKm => Rules.HabitableOuterAu * Math.Sqrt(Star.LuminositySolar) * CosmosMath.AuKm;
+    public double HabitableInnerKm => HabitableKm(Rules, Star).Inner;
+    public double HabitableOuterKm => HabitableKm(Rules, Star).Outer;
+
+    /// <summary>A faixa em que a água fica líquida à volta de uma estrela (km).</summary>
+    internal static (double Inner, double Outer) HabitableKm(PlanetaryRules r, Star star) =>
+        (r.HabitableInnerAu * Math.Sqrt(star.LuminositySolar) * CosmosMath.AuKm, r.HabitableOuterAu * Math.Sqrt(star.LuminositySolar) * CosmosMath.AuKm);
 
     public CelestialBody? Find(string id)
     {

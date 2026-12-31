@@ -17,7 +17,7 @@ public static class RestPresentation
 
         var rest = RestPlaceResolver.Resolve(world, npc);
         bool atPlace = rest.Location == npc.CurrentLocation;
-        bool reachable = RestPlaceResolver.IsReachable(world.Map, npc.CurrentLocation, rest.Location);
+        bool reachable = RestPlaceResolver.IsReachable(world, npc.CurrentLocation, rest.Location);
         long duration = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, world.ActionCatalog);
         long elapsed = Math.Max(0, world.CurrentDate.TotalHours - npc.ActionStartedAtTick);
         long remaining = Math.Max(0, duration - elapsed);

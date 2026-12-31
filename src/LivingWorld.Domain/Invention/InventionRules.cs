@@ -95,6 +95,21 @@ public sealed partial record InventionRules
     public int FreeHoursEmployed { get; init; } = 3;
     public int FreeHoursIdle { get; init; } = 8;
 
+    /// <summary>#196: o protótipo só anda pelas horas de quem está na bancada, com o material colhido onde nasce. Falso (o snapshot antigo)
+    /// = o prazo corre sozinho pelas horas livres, como antes; falso não entra no snapshot. Ligado nos cenários.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PrototypeNeedsPresence { get; init; }
+
+    /// <summary>#196: até que hora se trabalha numa bancada debaixo de teto (à luz do fogo). Escolha sem fonte. Nulo = 21; só o valor
+    /// trocado entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? BenchIndoorEndHourOverride { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int BenchIndoorEndHour => BenchIndoorEndHourOverride ?? 21;
+    /// <summary>#187: a informação à distância (recado, toque, código combinado). Nulo (padrão) = todos sabem de tudo na hora, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SignalRules? Signals { get; init; }
+
     /// <summary>Habilidade de ofício usada para julgar e construir.</summary>
     public int CraftSkillId { get; init; } = 7;
 
@@ -228,6 +243,23 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore]
     public MarketTripRules MarketTrip => MarketTripOverride ?? MarketTripRules.Default;
 
+    /// <summary>#176: a carga como coisa física (<see cref="CargoRules"/>), dado do cenário. Nulo = o mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CargoRules? Cargo { get; init; }
+
+    /// <summary>#179: levar carga como trabalho (<see cref="HaulRules"/>: piso, passo, tração animal, frete, desgaste), dado do cenário. Nulo = o
+    /// mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HaulRules? Haul { get; init; }
+
+    /// <summary>#178: ir pelo ar (<see cref="AirRules"/>), dado do cenário. Nulo = o mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AirRules? Air { get; init; }
+
+    /// <summary>Os materiais da invenção e, com a regra do ar, as lâminas leves dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<MaterialSpec> AllMaterials => Air is { Materials.Count: > 0 } air ? [.. Materials, .. air.Materials] : Materials;
+
     public int UnitGramsOf(int resourceId) => UnitGrams.TryGetValue(resourceId, out int g) && g > 0 ? g : DefaultUnitGrams;
 
     public int UnitMlOf(int resourceId) => UnitMl.TryGetValue(resourceId, out int ml) && ml > 0 ? ml : DefaultUnitMl;
@@ -267,17 +299,23 @@ public sealed partial record InventionRules
     public MaterialSpec? Material(int id)
     {
         foreach (var m in Materials) if (m.Id == id) return m;
+        if (Air is not null) foreach (var m in Air.Materials) if (m.Id == id) return m;
         return null;
     }
 
     public string? Validate()
     {
         foreach (var m in Materials) if (m.Validate() is { } error) return error;
+        if (Chemistry?.Validate() is { } chemistry) return $"Chemistry.{chemistry}"; // #177
         if (Materials.Select(m => m.Id).Distinct().Count() != Materials.Count) return "Materials: ids repetidos";
         if (WaterDensityKgM3 <= 0 || GravityMmS2 <= 0 || HumanPowerW <= 0 || WalkPaceMmS <= 0) return "natureza ou corpo inválidos";
         if (JointEfficiencyPm.Count != 5 || JointMinutes.Count != 5) return "JointEfficiencyPm/JointMinutes: 5 valores";
         if (VariantsPerAttempt <= 0 || FrustrationThresholdMinutes <= 0) return "busca ou limiar inválidos";
         if (HandsVolumeMl < 0 || DefaultUnitMl <= 0) return "HandsVolumeMl/DefaultUnitMl inválidos";
+        if (Cargo?.Validate(this) is { } cargo) return cargo;
+        if (Haul is not null && Cargo is null) return "Haul: pede o bloco Cargo (a peça num lugar só)";
+        if (Haul?.Validate() is { } haul) return haul;
+        if (Air?.Validate(this) is { } air) return air;
         return null;
     }
 }

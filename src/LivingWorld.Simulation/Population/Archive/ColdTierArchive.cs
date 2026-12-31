@@ -33,10 +33,12 @@ public sealed class ColdTierArchive
             if (!deadNpc.TryDebitWallet(wallet).IsSuccess)
                 return false;
             world.BurnCirculatingMoney(ctx, wallet, "cold-archive");
+            world.PurchaseTally.ArchivedCoin += wallet.Amount;
         }
 
         _byId[deadNpc.Id.Value] = NpcSummary.From(deadNpc);
         world.RemoveRelationshipsOf(deadNpc.Id); // quem saiu do mundo não deixa par pendurado (AD-127)
+        world.ForgetBooksOf(deadNpc.Id);
         world.RemoveNpc(deadNpc.Id);
         return true;
     }
@@ -46,7 +48,7 @@ public sealed class ColdTierArchive
         if (dead.IsAlive || dead.DeathTick is not { } deathTick) return false;
 
         long ageYears = (nowTick - deathTick) / world.Calendar.HoursPerYear;
-        if (ageYears < rules.ColdArchiveAfterYears) return false;
+        if (ageYears < (world.WildlifeRules?.DeadKeptYears ?? rules.ColdArchiveAfterYears)) return false;
 
         _animalsById[dead.Id.Value] = AnimalSummary.From(dead);
         world.RemoveAnimal(dead.Id);

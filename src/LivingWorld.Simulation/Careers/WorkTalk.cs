@@ -37,6 +37,12 @@ public static class WorkTalk
         }
     }
 
+    /// <summary>#1027: o freguês e quem vende na barraca da feira trocam umas palavras, pela mesma regra do balcão.</summary>
+    internal static void AtStall(WorldState world, Npc customer, Npc seller, long nowMs)
+    {
+        if (RulesOf(world) is { } rules && SocialInteractions.CatalogOf(world) is { } catalog && customer.IsAlive) Talk(world, catalog, rules, customer, seller, nowMs, "counter");
+    }
+
     /// <summary>A pausa do turno de <paramref name="npc"/> (em <paramref name="atMs"/>) no posto: conversa com o colega do mesmo empregador que está no posto nessa hora.</summary>
     public static void AtBreak(WorldState world, Npc npc, CareerJob job, long atMs, long nowMs)
     {

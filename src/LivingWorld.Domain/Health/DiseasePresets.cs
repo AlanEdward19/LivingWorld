@@ -2,7 +2,7 @@ using LivingWorld.Domain.Population.Body;
 
 namespace LivingWorld.Domain.Health;
 
-/// <summary>Doenças de época como dado (AD-137). O motor não conhece nenhuma delas: são perfis do cenário. Meses 0–2 inverno,
+/// <summary>Doenças de época como dado (AD-137). O motor não conhece nenhuma delas: são perfis do cenário. Meses da estação do lugar (<c>WorldState.SeasonDate()</c>): 0–2 inverno,
 /// 6–8 verão. Letalidade = 1 × curva por idade (a curva é a letalidade do caso). Todos os números são aproximados, no meio das
 /// faixas lembradas para populações pré-industriais, e precisam de conferência.</summary>
 public static class DiseasePresets
@@ -105,5 +105,14 @@ public static class DiseasePresets
         CareWorkShare = 0.5,
         CaregiverExposureMultiplier = 2.0,
         UncaredLethalityMultiplier = 1.3,
+        Evolution = DiseaseEvolutionRules.Default, // #166: doença nova surge por mutação e por salto de bicho
+    };
+
+    /// <summary>#166: a convivência da vila sem nenhum perfil, para o mundo sem doença no cenário em que alguém solta uma.</summary>
+    public static DiseaseRules OnlyIntroduced { get; } = PreIndustrial with
+    {
+        Diseases = [],
+        BaselineShareByAge = null,
+        Evolution = null,
     };
 }

@@ -18,17 +18,23 @@ public static class ObjectUse
     private const double MinimumBonus = -0.99;
 
     /// <summary>Primeiro objeto, na ordem da mobília do tipo de prédio, com ponto de uso que atende à ação e que o NPC pode usar.</summary>
-    public static ObjectDescriptor? Serving(ObjectCatalog catalog, int buildingTypeId, ActionType action, Npc? npc)
+    public static ObjectDescriptor? Serving(WorldState world, ObjectCatalog catalog, int buildingTypeId, ActionType action, Npc? npc) =>
+        Serving(world, catalog, catalog.FurnishingFor(buildingTypeId), action, npc);
+
+    /// <summary>O mesmo pela mobília do prédio (a da planta desenhada, se há uma: #46).</summary>
+    public static ObjectDescriptor? Serving(WorldState world, ObjectCatalog catalog, Domain.Cities.Buildings.Building building, ActionType action, Npc? npc) =>
+        Serving(world, catalog, catalog.FurnishingFor(building), action, npc);
+
+    private static ObjectDescriptor? Serving(WorldState world, ObjectCatalog catalog, IReadOnlyList<string> furnishing, ActionType action, Npc? npc)
     {
         // for e não foreach: enumerar IReadOnlyList pela interface aloca um enumerador por chamada (caminho quente do tick)
-        var furnishing = catalog.FurnishingFor(buildingTypeId);
         for (int i = 0; i < furnishing.Count; i++)
         {
             var descriptor = catalog.Find(furnishing[i]);
             if (descriptor is null) continue;
             var points = descriptor.UsePoints;
             for (int p = 0; p < points.Count; p++)
-                if (points[p].Action == (int)action && Allows(descriptor, action, npc))
+                if (points[p].Action == (int)action && Allows(world, descriptor, action, npc))
                     return descriptor;
         }
 
@@ -36,7 +42,7 @@ public static class ObjectUse
     }
 
     /// <summary>Sem <c>Interactions</c> o objeto serve a quem tem ponto de uso; com elas, só às ações listadas e a quem cumpre os requisitos.</summary>
-    public static bool Allows(ObjectDescriptor descriptor, ActionType action, Npc? npc)
+    public static bool Allows(WorldState world, ObjectDescriptor descriptor, ActionType action, Npc? npc)
     {
         if (descriptor.Interactions is not { Count: > 0 } interactions) return true;
         for (int i = 0; i < interactions.Count; i++)
@@ -44,7 +50,7 @@ public static class ObjectUse
             var interaction = interactions[i];
             if (interaction.Action != (int)action) continue;
             if (npc is null) return true;
-            if (interaction.Profession is int profession && npc.Profession.Id != profession) return false;
+            if (interaction.Profession is int profession && !LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, profession)) return false;
             if (interaction.SkillId is int skill && npc.Skills.Get(new SkillType(skill)) < (interaction.SkillMin ?? 0)) return false;
             return true;
         }
@@ -62,7 +68,7 @@ public static class ObjectUse
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { Dwelling: { } dwelling } household) return 0.0;
         if (mustBeHome && npc.CurrentLocation != household.Location) return 0.0;
         if (world.FindBuilding(dwelling) is not { } building) return 0.0;
-        if (Serving(catalog, building.BuildingTypeId, action, npc) is not { Effects: { } effects }) return 0.0;
+        if (Serving(world, catalog, building, action, npc) is not { Effects: { } effects }) return 0.0;
 
         double sum = 0.0;
         for (int i = 0; i < effects.Count; i++)
@@ -75,7 +81,10 @@ public static class ObjectUse
     /// Agendador e conclusão usam esta mesma função, então concordam sobre quando a ação termina.</summary>
     public static int DurationHours(WorldState world, Npc npc, ActionType action, ActionCatalog catalog)
     {
+        if (action == ActionType.Work && LivingWorld.Simulation.Invention.FishingOuting.HoursFor(world, npc) is { } fishing) return (int)fishing; // #176: a pescaria dura as horas livres
         int baseHours = catalog.DurationOf(action);
+        if (action == ActionType.Work && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.WorkMs(world, npc) is { } shift) return (int)Math.Max(1, LivingWorld.Domain.Shared.WorldMillis.ToHourCeiling(shift)); // #148, #149
+        if (action == ActionType.Idle && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IdleMs(world, npc, baseHours * LivingWorld.Domain.Shared.WorldMillis.PerHour) is { } idle) return (int)LivingWorld.Domain.Shared.WorldMillis.ToHourCeiling(idle); // #149
         if (world.ObjectCatalog is null) return baseHours;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseHours; // playtest 7: o sono recupera dormindo (a cama boa sobe mais, não encurta a noite); termina descansado (Rested) ou na hora da rotina
         double bonus = Bonus(world, npc, action, mustBeHome: true);
@@ -86,7 +95,11 @@ public static class ObjectUse
     /// minutos, não em horas inteiras). Sem objeto, a hora do catálogo.</summary>
     public static long DurationMs(WorldState world, Npc npc, ActionType action, ActionCatalog catalog)
     {
+        if (action == ActionType.Work && LivingWorld.Simulation.Invention.FishingOuting.HoursFor(world, npc) is { } fishing) // #176
+            return fishing * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         long baseMs = (long)catalog.DurationOf(action) * LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        if (action == ActionType.Work && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.WorkMs(world, npc) is { } shift) return Math.Max(LivingWorld.Domain.Shared.WorldMillis.PerSecond, shift); // #148, #149
+        if (action == ActionType.Idle && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IdleMs(world, npc, baseMs) is { } idle) return idle; // #149
         if (world.ObjectCatalog is null) return baseMs;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseMs;
         double bonus = Bonus(world, npc, action, mustBeHome: true);

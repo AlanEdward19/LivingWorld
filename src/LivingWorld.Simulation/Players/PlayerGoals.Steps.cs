@@ -49,11 +49,27 @@ public static partial class PlayerGoals
     private static InteractionOffer? Offered(Scene c, string kind, string verb, Func<InteractionOffer, bool>? where = null) =>
         c.Offers.FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb) && (where?.Invoke(o) ?? true));
 
+    /// <summary>#1065: sem teto: quem está na rua com ele, que a decisão é dele, e o que dá para fazer agora (a casa vazia, a encomenda ou o dinheiro que falta).</summary>
+    private static PlayerGoal Homeless(Scene c)
+    {
+        var (world, npc) = (c.World, c.Npc);
+        var others = c.Household?.Members.Where(m => m != npc.Id).OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive)
+            .Select(n => PossessorLore.NameFor(world, npc, n)).ToList() ?? [];
+        string who = others.Count == 0 ? "Você está sem teto" : $"Você está sem teto com {(others.Count == 1 ? others[0] : $"{string.Join(", ", others.Take(others.Count - 1))} e {others[^1]}")}. A família espera a sua decisão";
+        var life = LifeRequests.ForSelf(world, npc);
+        var vacant = life.Where(u => u.Id.StartsWith("occupy:", StringComparison.Ordinal)).ToList();
+        if (vacant.Count > 0)
+            return new PlayerGoal("home.homeless", $"{who}: há {(vacant.Count == 1 ? "uma casa vazia" : $"{vacant.Count} casas vazias")} para ocupar", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, vacant[0].Id, vacant[0].Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        if (life.Find(u => u.Id == "house-price") is { } price)
+            return new PlayerGoal("home.homeless", $"{who}: não há casa vazia, mas dá para encomendar uma", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, price.Id, price.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        return new PlayerGoal("home.homeless", who, 70, WorkStep(c));
+    }
+
     private static GoalStep? FoodStep(Scene c)
     {
         var (world, npc) = (c.World, c.Npc);
         int food = world.EconomyRules.FoodResourceId;
-        if (npc.IsCarrying && npc.CarriedResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
+        if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && hands.ResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
         if (Offered(c, "stock", "take", o => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0)) is { } pantry)
             return Use(c, pantry, "take", "Pegar comida na despensa", food);
         long wallet = npc.Wallet.Amount;
@@ -63,7 +79,7 @@ public static partial class PlayerGoals
         if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
             return Go(c, "Despensa de casa", home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
-                && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
+                && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
         if (seller is not null) return Go(c, "Banca com comida", seller.Location);
         return c.KnownHome is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");
@@ -93,7 +109,7 @@ public static partial class PlayerGoals
     {
         if (Offered(c, "bed", "sleep") is { } bed) return Use(c, bed, "sleep", "Dormir na sua cama");
         if (c.KnownHome is { IsHomeless: false } home)
-            return Go(c, "Sua cama", c.World.BedOf(home.Id)?.Location ?? home.Location);
+            return Go(c, home.LostHome ? "Seu abrigo" : "Sua cama", c.World.BedOf(home.Id)?.Location ?? home.Location);
         return Act(c, ActionType.Sleep, "Dormir onde der");
     }
 

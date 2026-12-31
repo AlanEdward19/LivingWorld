@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
@@ -115,6 +116,25 @@ public class BuildingOccupancySystemTests
 
         Assert.NotEmpty(first);
         Assert.Equal(first, Run());
+    }
+
+    /// <summary>#1338 (custo): quem chega a um posto usa o registro do posto; o da turma que troca de posto todo dia não é criado de novo.</summary>
+    [Fact]
+    public void Whoever_takes_a_post_shares_the_record_of_that_post()
+    {
+        var world = ScenarioRunner.Create(seed: 41, initialPopulation: 40).World;
+        var shop = world.Workplaces.First(w => w.Building is { } b && world.FindBuilding(b) is { Position: not null });
+        var building = world.FindBuilding(shop.Building!.Value)!;
+        var stand = WorkStands.StandsOf(world, building, shop)[0];
+        var (first, second) = (world.Npcs[0], world.Npcs[1]);
+
+        Assert.True(InteriorEntry.TryStand(world, first, building.Id, stand).IsSuccess);
+        var seen = first.Interior;
+        first.ExitBuilding();
+        Assert.True(InteriorEntry.TryStand(world, second, building.Id, stand).IsSuccess);
+
+        Assert.Equal(new CellCoord(stand.X - building.Position!.Value.X, stand.Y - building.Position.Value.Y), second.Interior!.LocalCell);
+        Assert.Same(seen, second.Interior);
     }
 
     [Fact]

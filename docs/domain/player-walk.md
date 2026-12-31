@@ -19,6 +19,9 @@ O corpo conduzido anda solto, em frações de célula, à velocidade real do cor
   de meia ida e volta atrás e **reaplica** os comandos que o motor ainda não viu, com a mesma regra de chão
   (`_engine_now`); o corpo converge aí aos poucos (`reconcile_to`); erro > 2 células salta (teleporte do motor).
 
+- `GET /players/{id}/pose` (canal: `pose`) devolve a mesma pose sem mandar nada: não anda, não para e não entra no registro. O cliente a
+  usa quando o motor leva o corpo sem ordem (#956).
+
 ## Colisão: uma regra só
 - `GET /players/{id}/ground?r=N` (canal: `ground`) devolve a máscara de passos ao redor do corpo: por célula, um bit por
   vizinha (`(dy+1)*3+(dx+1)`). É `PlayerGround.TerrainRefusal` (a mesma do passo do motor): fora do mapa, parede, só entra e
@@ -28,6 +31,10 @@ O corpo conduzido anda solto, em frações de célula, à velocidade real do cor
   motor mudou: a máscara acompanha ([house-rooms.md](house-rooms.md)).
 - Gente: sem desvio nem lentidão por geometria. Só a célula cheia (`crowdLimit`, `PlayerRules.CellCrowd`) barra, como no motor.
 - Desde o #226 a parede é aresta: o passo é barrado pela aresta (de fora ou de cômodo), não pela célula; motor e painel desenhado concordam.
+
+- **Cerca do quintal** (#684): o passo que cruza a cerca é recusado nos dois sentidos (`PlayerGround.GroundRefusal` = terreno + `StreetRoutes.FenceBetween`,
+  a cerca que o morador contorna), menos no portão de `lot.gates`; a máscara diz o mesmo. A conversa por cima dela segue valendo. No cliente
+  o corpo desliza pela cerca, pelos mourões e pela folha desenhados (`ground_renderer.fence_rects`), sem conta por quadro com a vizinhança parada.
 
 ## #271: a sessão que sobrevive (AD-242)
 Fechar o cliente sem sair não prende o corpo. O hospedeiro (`PlayerPresence`, camada de API, relógio real, fora do motor e do hash) conta canal aberto e qualquer pedido do jogador; sem sinal por `Players.SessionDeadAfterSeconds` (dado, 45 no sandbox; ausente = 120 s, `PlayerRules.DefaultSessionDeadAfterSeconds`, e 0 = nunca solta, #225) o laço manda o comando `Release` (`PlayerService.ReleaseDead`: a pessoa volta à vontade do motor, casa e emprego ficam, nunca some; entra no registro e no replay). `Incarnate` do mesmo jogador no mesmo corpo é idempotente: reconectar com a mesma identidade recupera o corpo; outro jogador segue com 409. O cliente local manda o id que guardou em disco (`POST /sessions {playerId}`, só com o token não exigido; em servidor público a identidade é sempre a do servidor), então a próxima execução volta ao mesmo corpo (provado ao vivo: kill -9 do Godot, 409 de outro jogador, mesma identidade volta, e solto aos ~45 s). Depois de reiniciar a API quem nunca foi visto começa a contar na primeira conferência. O passo de captura `until` conta horas de mundo (limite 72 h, 3º termo muda), nunca tempo real.

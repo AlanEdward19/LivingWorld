@@ -243,6 +243,30 @@ public sealed class WeatherTests
     }
 
     [Fact]
+    public void The_first_frost_warns_the_players_own_homeless_character_and_only_the_next_can_kill()
+    {
+        // #1187: a geada é sorteada e age no mesmo tique; quem espera a ordem do jogador não pode morrer dela sem ter sido avisado
+        var cold = ClimateRules.Default with
+        {
+            Weather = WeatherRules.Default with { RoughSleepDeathPerDegNight = 10, MeanTempC = Enumerable.Repeat(-8.0, 12).ToList() },
+        };
+        var (world, clock) = NewWorld(1, cold);
+        var me = world.AliveNpcIndex.Alive[0];
+        world.FindHousehold(me.Household!.Value)!.RemoveMember(me.Id);
+        me.LeaveHousehold(world.CurrentDate);
+        Assert.True(new LivingWorld.Simulation.Players.PlayerService(new Players.PlayerAbsenceTests.AllEvents()).Incarnate(world, me.Id, "p1").IsSuccess);
+        me.MarkPlayerCharacter("p1");
+        Assert.True(LivingWorld.Simulation.Players.BodyCare.Waits(world, me));
+
+        clock.Run(world, DayHours); // o primeiro dia do tempo entra na hora 24
+        Assert.True(me.IsAlive, "a primeira geada matou sem aviso");
+        Assert.Contains(LivingWorld.Simulation.Players.BodyPeril.Of(world, me)!, d => d.Id == "cold");
+
+        clock.Run(world, DayHours);
+        Assert.False(me.IsAlive);
+    }
+
+    [Fact]
     public void A_rough_sleeper_who_survives_a_freezing_night_wakes_weaker()
     {
         var cold = ClimateRules.Default with

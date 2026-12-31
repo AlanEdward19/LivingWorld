@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Simulation.Packs.Presentation;
 
 /// <summary>#106: os efeitos visuais e as formas que o cenário declara em <c>Presentation.effects</c> e <c>Presentation.forms</c>. Só aparência: o
 /// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
-public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms)
+public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -10,6 +13,12 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
+
+/// <summary>#1361: a passagem de quem corre muito (<c>movement.trail:&lt;id&gt;</c> no poder). <see cref="Form"/> é a forma do rastro; <see cref="Discharge"/>, quanta descarga
+/// salta dele; <see cref="LastsS"/>, os segundos de mundo que ele fica no ar; <see cref="Steps"/>, as quatro velocidades (m/s) em que a corrida muda de degrau.</summary>
+public sealed record PresentationRun(
+    string Id, string Form, IReadOnlyList<string> Colors, double Width, double Jag, double Discharge, double LastsS, double Light, double Intensity, int Bands,
+    IReadOnlyList<double> Steps);
 
 /// <summary>Um efeito. Cores em 6 dígitos hexadecimais (principal, borda, detalhe). <see cref="Width"/> em metros; <see cref="Scale"/> multiplica o
 /// tamanho; <see cref="Noise"/> é a turbulência; <see cref="Light"/> é a luz lançada no lugar.</summary>

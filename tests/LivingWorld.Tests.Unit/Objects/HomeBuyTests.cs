@@ -27,7 +27,7 @@ public class HomeBuyTests
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
         LivingWorld.Tests.Unit.Cities.SandboxFixtures.DropOrphanStarts(root);
-        if (!shop) { var all = root["Workplaces"]!.AsArray(); all.RemoveAt(all.Count - 1); }
+        if (!shop) { var all = root["Workplaces"]!.AsArray(); all.Remove(all.Single(w => (int)w!["LocationTypeId"]! == 4)); }
         root["Seed"] = seed;
         edit?.Invoke(root);
         var result = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
@@ -107,6 +107,7 @@ public class HomeBuyTests
     {
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         root["Seed"] = 1;
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutFaith(root); // #305: o dom vem com o catálogo dele
         var items = root["CatalogExtends"]!.AsArray();
         items.Clear();
         foreach (var name in new[] { "home-life", "social", "moods", "careers" }) items.Add(name);

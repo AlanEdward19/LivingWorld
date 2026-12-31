@@ -13,13 +13,21 @@ public sealed class Household
 {
     private static long s_locationVersion = 1;
 
-    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce ou muda de célula. Serve só para
+    /// <summary>#353: contador monotônico, de todo o processo, incrementado quando uma casa nasce, muda de célula ou de cidade. Serve só para
     /// invalidar caches derivados de onde as casas estão (o índice de células com casa de <c>WorldState</c>), como
     /// <c>Building.LayoutVersion</c>.</summary>
     public static long LocationVersion => Volatile.Read(ref s_locationVersion);
 
     /// <summary>#353: avisa os caches de onde as casas estão (a casa entrou na lista do mundo).</summary>
     public static void TouchLocationVersion() => Interlocked.Increment(ref s_locationVersion);
+
+    private static long s_residentsVersion = 1;
+
+    /// <summary>#182: contador monotônico, de todo o processo, incrementado quando muda quem mora com quem ou o que decide a cama de cada um: alguém entra ou sai de uma casa, casa, morre ou sai do
+    /// mundo. Serve só para invalidar caches derivados, como <see cref="LocationVersion"/>.</summary>
+    public static long ResidentsVersion => Volatile.Read(ref s_residentsVersion);
+
+    public static void TouchResidents() => Interlocked.Increment(ref s_residentsVersion);
 
     public HouseholdId Id { get; }
     public CellCoord Location { get; private set; }
@@ -59,14 +67,35 @@ public sealed class Household
     /// Despejado e sem <see cref="Dwelling"/> = sem teto.</summary>
     public long? EvictedAtTick { get; private set; }
 
+    /// <summary>#831: tick em que a família sem casa levantou o abrigo improvisado, em <see cref="Location"/>; <c>null</c> sem abrigo
+    /// (e fora do snapshot, para o mundo sem ninguém nessa situação seguir igual).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ShelterSinceTick { get; private set; }
+
+    /// <summary>#831: tick em que a família que perdeu a casa foi acolhida na de outra; <c>null</c> fora disso (e fora do snapshot). Enquanto vale, ela procura
+    /// ou ergue a própria casa.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? HostedSinceTick { get; private set; }
+
+    /// <summary>#831: ficou sem casa por conta própria (vendeu, abandonou a família) ou porque o cenário manda à rua: ninguém a acolhe, só o abrigo. <c>null</c> = pode ser
+    /// acolhida (e fora do snapshot).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? OnItsOwn { get; private set; }
+
+    /// <summary>Perdeu a casa e ainda não tem outra, com ou sem abrigo.</summary>
     [JsonIgnore]
-    public bool IsHomeless => EvictedAtTick is not null && Dwelling is null;
+    public bool LostHome => EvictedAtTick is not null && Dwelling is null;
+
+    /// <summary>Sem casa nem abrigo: a família não tem lugar, está onde estiver. No abrigo (#831) ela tem para onde voltar: dorme,
+    /// guarda água e come ali, como em casa.</summary>
+    [JsonIgnore]
+    public bool IsHomeless => LostHome && ShelterSinceTick is null;
 
     public Household(
         HouseholdId id, CellCoord location, NpcId head, IReadOnlyList<NpcId> members,
         IReadOnlyDictionary<ResourceType, long>? stock = null, CityId city = default, CityId? pendingRelocationCity = null,
         BuildingId? dwelling = null, int rentArrearsMonths = 0, long? evictedAtTick = null,
-        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0)
+        long foodStallRetryTick = 0, int foodStallEmptyVisits = 0, long? shelterSinceTick = null, long? hostedSinceTick = null, bool? onItsOwn = null)
     {
         if (!members.Contains(head))
             throw new ArgumentException("Head precisa estar entre os Members", nameof(head));
@@ -81,6 +110,9 @@ public sealed class Household
         Dwelling = dwelling;
         RentArrearsMonths = rentArrearsMonths;
         EvictedAtTick = evictedAtTick;
+        ShelterSinceTick = shelterSinceTick;
+        HostedSinceTick = hostedSinceTick;
+        OnItsOwn = onItsOwn;
         FoodStallRetryTick = foodStallRetryTick;
         FoodStallEmptyVisits = foodStallEmptyVisits;
     }
@@ -108,7 +140,11 @@ public sealed class Household
         FoodStallRetryTick = 0;
     }
 
-    public void LiveIn(BuildingId building) => Dwelling = building;
+    public void LiveIn(BuildingId building)
+    {
+        Dwelling = building;
+        TouchLocationVersion();
+    }
 
     /// <summary>Aluguel pago: zera o atraso.</summary>
     public void PayRent() => RentArrearsMonths = 0;
@@ -116,22 +152,56 @@ public sealed class Household
     /// <summary>Aluguel não pago neste mês; devolve o atraso acumulado.</summary>
     public int RecordUnpaidRent() => ++RentArrearsMonths;
 
-    /// <summary>Perde a moradia por atraso: sem <see cref="Dwelling"/>, marcado como despejado em <paramref name="tick"/>.</summary>
-    public void Evict(long tick)
+    /// <summary>Perde a moradia por atraso: sem <see cref="Dwelling"/>, marcado como despejado em <paramref name="tick"/>; com <paramref name="onItsOwn"/>, ninguém a acolhe
+    /// (<see cref="OnItsOwn"/>).</summary>
+    public void Evict(long tick, bool onItsOwn = false)
     {
         Dwelling = null;
+        TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = tick;
+        OnItsOwn = onItsOwn ? true : null;
+        ShelterSinceTick = null;
+        HostedSinceTick = null;
     }
+
+    /// <summary>#831: sem casa, passa a viver no abrigo levantado em <paramref name="place"/>.</summary>
+    public void TakeShelter(CellCoord place, long tick)
+    {
+        if (!LostHome) return;
+        ShelterSinceTick = tick;
+        if (place == Location) return;
+        Location = place;
+        TouchLocationVersion();
+    }
+
+    /// <summary>#894: o tick em que a família foi morar numa casa em que já havia outra; nulo para quem estava ali primeiro (ou num mundo sem a cama de cada um, onde a ordem não importa).
+    /// Quem chegou depois fica com as camas que sobram.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? JoinedHomeAtTick { get; set; }
 
     /// <summary>Passa a morar em <paramref name="building"/>, dormindo em <paramref name="interior"/>; encerra o despejo.</summary>
     public void MoveIn(BuildingId building, CellCoord interior)
     {
         Dwelling = building;
+        JoinedHomeAtTick = null;
         Location = interior;
         TouchLocationVersion();
         RentArrearsMonths = 0;
         EvictedAtTick = null;
+        OnItsOwn = null;
+        ShelterSinceTick = null;
+        HostedSinceTick = null;
+    }
+
+    /// <summary>#831: a casa em que acabou de entrar é a de quem a acolheu: mora de favor até ter a sua.</summary>
+    public void MarkHosted(long tick) => HostedSinceTick = tick;
+
+    /// <summary>#210: sem teto e sem poder dormir onde morava (a casa queimou): passa a noite em <paramref name="cell"/>.</summary>
+    public void CampAt(CellCoord cell)
+    {
+        Location = cell;
+        TouchLocationVersion();
     }
 
     /// <summary>Sem capacidade declarada nesta fase — devolve sempre 0 de perda
@@ -142,8 +212,9 @@ public sealed class Household
 
     public void AddMember(NpcId npc)
     {
-        if (!_members.Contains(npc))
-            _members.Add(npc);
+        if (_members.Contains(npc)) return;
+        _members.Add(npc);
+        TouchResidents();
     }
 
     /// <summary>Remove o membro; se era o chefe e ainda sobra alguém, promove o próximo por id
@@ -153,24 +224,37 @@ public sealed class Household
         _members.Remove(npc);
         if (Head == npc && _members.Count > 0)
             Head = _members.OrderBy(m => m.Value).First();
+        TouchResidents();
+    }
+
+    /// <summary>Passa a chefia a um membro da casa (#192: a de quem mora nela por família, não a de quem serve).</summary>
+    public void PassHeadTo(NpcId npc)
+    {
+        if (!_members.Contains(npc)) throw new ArgumentException("Head precisa estar entre os Members", nameof(npc));
+        Head = npc;
     }
 
     /// <summary>Muda a cidade do household — mesmo SPEC_DEVIATION de
     /// <see cref="Npc.JoinCity"/>: sem lista de membros a limpar, um único mutador basta.</summary>
-    public void JoinCity(CityId city) => City = city;
+    public void JoinCity(CityId city)
+    {
+        City = city;
+        TouchLocationVersion();
+    }
 
     /// <summary>Muda a cidade e fixa a residência estável do household no novo assentamento.</summary>
     public void JoinCity(CityId city, CellCoord residence)
     {
         City = city;
         Location = residence;
+        ShelterSinceTick = null; // o abrigo ficou para trás
         TouchLocationVersion();
     }
 
     /// <summary>Redireciona origem/destino de migração quando uma cidade é absorvida.</summary>
     public void ReplaceCityReference(CityId from, CityId to)
     {
-        if (City == from) City = to;
+        if (City == from) { City = to; TouchLocationVersion(); }
         if (PendingRelocationCity == from) PendingRelocationCity = to;
         if (PendingRelocationCity == City) PendingRelocationCity = null;
     }
@@ -183,6 +267,7 @@ public sealed class Household
     public void CompleteRelocation(CityId destination)
     {
         City = destination;
+        TouchLocationVersion();
         PendingRelocationCity = null;
     }
 
@@ -191,6 +276,7 @@ public sealed class Household
     {
         City = destination;
         Location = residence;
+        ShelterSinceTick = null;
         TouchLocationVersion();
         PendingRelocationCity = null;
     }

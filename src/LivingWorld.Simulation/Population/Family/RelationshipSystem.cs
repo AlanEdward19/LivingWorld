@@ -98,8 +98,10 @@ public sealed class RelationshipSystem : ISimulationSystem
         _workplaces.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
         foreach (var workplace in _workplaces)
         {
-            CollectAlive(world, workplace.Employees, at: workplace.Location);
-            MeetCoworkers(world, ctx, rules, bonds, now, day, _people);
+            // Com a casa aquecida o frio tira gente da roça por dias: a turma é a da lista da oficina, e quem falta não dá colega novo a ninguém (#189).
+            bool fixedCrew = world.HearthRules is not null;
+            CollectAlive(world, workplace.Employees, at: fixedCrew ? null : workplace.Location);
+            MeetCoworkers(world, ctx, rules, bonds, now, day, _people, fixedCrew ? workplace.Location : null);
         }
 
         // Namoro: quem corteja procura o outro todo dia; é no cortejo que o vínculo do casal se faz.
@@ -118,14 +120,15 @@ public sealed class RelationshipSystem : ISimulationSystem
     private void CollectAlive(WorldState world, IReadOnlyList<NpcId> ids, LivingWorld.Domain.Geography.CellCoord? at)
     {
         _people.Clear();
-        foreach (var id in ids)
-            if (world.FindNpc(id) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
+        for (int i = 0; i < ids.Count; i++) // por índice (#153): o foreach pela interface encaixotava um enumerador por casa e por oficina
+            if (world.FindNpc(ids[i]) is { IsAlive: true } npc && (at is null || npc.CurrentLocation == at.Value))
                 _people.Add(npc);
         _people.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
     }
 
     private static void MeetCoworkers(
-        WorldState world, TickContext ctx, FamilyRules rules, SocialBondRules bonds, long now, long day, List<Npc> present)
+        WorldState world, TickContext ctx, FamilyRules rules, SocialBondRules bonds, long now, long day, List<Npc> present,
+        LivingWorld.Domain.Geography.CellCoord? at = null)
     {
         int others = present.Count - 1;
         if (others <= 0 || bonds.WorkContactsPerDay == 0) return;
@@ -137,16 +140,36 @@ public sealed class RelationshipSystem : ISimulationSystem
         int contacts = Math.Min(bonds.WorkContactsPerDay, encounters);
         Span<int> met = stackalloc int[encounters];
         Span<double> appeal = stackalloc double[encounters];
+        Span<int> here = stackalloc int[at is null ? 0 : crew];
 
         for (int i = 0; i < present.Count; i++)
         {
             var self = present[i];
+            if (at is { } place && self.CurrentLocation != place) continue;
             var rng = ctx.StreamFor("work-contact", unchecked(self.Id.Value * 1_000_003L + day));
 
             // Com quem cruzou hoje: sorteio sem repetição dentro da turma (turma pequena = todos).
             int count = 0;
             int first = i - crew / 2;
-            if (encounters == crew)
+            if (at is { } spot)
+            {
+                int around = 0;
+                for (int step = 0, seen = 0; seen < crew; step++)
+                {
+                    int j = Wrap(first + step, present.Count);
+                    if (j == i) continue;
+                    seen++;
+                    if (present[j].CurrentLocation == spot) here[around++] = j;
+                }
+
+                while (count < encounters && around > 0)
+                {
+                    int pick = Math.Min((int)(rng.NextDouble() * around), around - 1);
+                    met[count++] = here[pick];
+                    here[pick] = here[--around];
+                }
+            }
+            else if (encounters == crew)
             {
                 for (int step = 0; count < crew; step++)
                 {
@@ -170,8 +193,8 @@ public sealed class RelationshipSystem : ISimulationSystem
             for (int k = 0; k < count; k++)
             {
                 var other = present[met[k]];
-                double affection = world.Relationships.TryGetValue(new RelationshipKey(self.Id, other.Id), out var known) ? known.Affection : 0.0;
-                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality) + 20.0 * rng.NextDouble();
+                double affection = world.FindRelationship(self.Id, other.Id)?.Affection ?? 0.0;
+                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale) + 20.0 * rng.NextDouble();
                 if (!leaning.IsInert) appeal[k] = Math.Max(0, appeal[k] + leaning.AppealToward(world, self, other, affection, now));
             }
 
@@ -198,7 +221,7 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         var relationship = world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), now);
         double trustCeiling = bonds.TrustCeiling(to.Personality);
-        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold);
+        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale);
         // mágoa com o cônjuge baixa o que a convivência consegue refazer (AD-136)
         if (from.Spouse == to.Id && from.Union is { Grievance: > 0 } union)
             (affectionCeiling, trustCeiling) = UnionSystem.MaritalCeilings(affectionCeiling, trustCeiling, union.Grievance);
@@ -214,13 +237,17 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         long lossThresholdHours = (long)rules.ContactLossThresholdDays * world.CurrentDate.Calendar.HoursPerDay;
         _forgotten.Clear();
+        double loyal = world.NeedsRules.Psyche.PersonalityOrDefault.LoyalBonds;
         // Cada par só lê e escreve a si mesmo: a ordem de iteração não chega ao estado. As remoções saem ordenadas.
         foreach (var (key, relationship) in world.Relationships)
         {
             if (now - relationship.LastContactTick <= lossThresholdHours) continue;
 
-            bool kin = IsKin(world.FindNpc(key.From), world.FindNpc(key.To));
-            relationship.Fade(rules, bonds.FadeEveryDays, kin ? bonds.KinBondFloor : 0.0);
+            var from = world.FindNpc(key.From);
+            bool kin = IsKin(from, world.FindNpc(key.To));
+            int days = loyal == 0 || from is null ? bonds.FadeEveryDays // #150: o leal guarda por mais tempo quem não vê
+                : (int)Math.Round(bonds.FadeEveryDays * PersonalityRules.Lean(-loyal, from.Personality.Loyalty), MidpointRounding.AwayFromZero);
+            relationship.Fade(rules, days, kin ? bonds.KinBondFloor : 0.0);
             if (!kin && relationship.IsFaded(rules.NeutralAxisValue)) _forgotten.Add(key);
         }
 

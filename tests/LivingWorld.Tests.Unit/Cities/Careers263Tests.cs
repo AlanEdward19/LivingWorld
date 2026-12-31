@@ -52,6 +52,37 @@ public class Careers263Tests
         Assert.Equal(3, world.Careers.Bills.Count(b => b.Household == Rafael(world).Household!.Value.Value)); // as contas da casa abrem com a primeira carreira
     }
 
+    /// <summary>#147: o cargo do livro de carreiras é emprego para o que a pessoa sente, mesmo sem posto no prédio.</summary>
+    [Fact]
+    public void Who_has_a_career_is_employed_for_the_needs()
+    {
+        var (world, _) = Load();
+        var rafael = Rafael(world);
+        Assert.Null(rafael.Employer);
+        Assert.Equal(1, Employed(rafael));
+        Assert.Equal(0, Employed(Marina(world)));
+        double Employed(Npc npc) => LivingWorld.Simulation.Behavior.Needs.InnerNeeds.StateOf(world, npc, LivingWorld.Domain.Behavior.Needs.NeedState.Employed, default, 0);
+    }
+
+    /// <summary>#148: quem parte da cidade larga o cargo: a vaga abre e ninguém segue no livro pago de longe.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_leaves_town_leaves_the_career(bool outOfTheWorld)
+    {
+        var (world, clock) = Load();
+        Hours(world, clock, 3); // no meio do turno
+        var rafael = Rafael(world);
+        long coins = Coins(world);
+        Assert.False(LivingWorld.Simulation.Cities.Migration.EmigrationSystem.MayLeave(world, new() { MinAgeYears = 0, MaxAgeYears = 200 }, rafael, world.CurrentDate, leavesJob: false));
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        if (outOfTheWorld) LivingWorld.Simulation.Cities.Migration.EmigrationSystem.LeaveWorld(world, ctx, rafael);
+        else LivingWorld.Simulation.Cities.Migration.EmigrationSystem.MoveTo(world, ctx, rafael, new LivingWorld.Domain.Shared.CityId(new Guid(9, 9, 9, new byte[8])));
+        Assert.Null(world.Careers!.JobOf(rafael.Id.Value));
+        Assert.False(CareerWork.IsAway(world, rafael));
+        Assert.Equal(coins, Coins(world));
+    }
+
     [Fact]
     public void The_worker_leaves_at_the_hour_vanishes_from_the_map_and_comes_back_paid_by_the_employer_without_creating_coins()
     {
@@ -328,6 +359,7 @@ public class Careers263Tests
 
         var (plain, plainClock) = Load(root =>
         {
+            SandboxFixtures.WithoutFaith(root); // #305: o dom vem com o catálogo dele
             root["CatalogExtends"] = new JsonArray("home-life", "social");
             SandboxFixtures.WithoutClothes(root); // #316: a mobília do guarda-roupa vem com o catálogo da roupa
             root.Remove("CareerStart");

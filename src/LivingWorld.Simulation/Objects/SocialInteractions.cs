@@ -183,7 +183,10 @@ public static partial class SocialInteractions
 
     /// <summary>#261: <paramref name="b"/> aparece para <paramref name="a"/> no menu social: mesma cidade, andar e prédio (ou os dois fora), a até
     /// <see cref="SocialRules.ApproachM"/> metros e sem parede no caminho em linha reta (a regra do chão do passo, <see cref="PlayerGround.TerrainRefusal"/>) ou com uma porta no caminho (rota curta).</summary>
-    public static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b)
+    public static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b) => InSight(world, catalog, a, b, null);
+
+    /// <summary>#583: com <paramref name="ground"/>, o chão já lido no andar de <paramref name="a"/> serve para as outras pessoas que ele olha no mesmo instante.</summary>
+    private static bool InSight(WorldState world, SocialCatalog catalog, Npc a, Npc b, Dictionary<CellCoord, PlayerGround.Spot?>? ground)
     {
         if (a.City != b.City || !PlayerGround.SameLevel(a, b) || PlayerGround.InsideBuilding(world, a) != PlayerGround.InsideBuilding(world, b)) return false;
         var (ax, ay) = FineOf(world, a);
@@ -191,9 +194,10 @@ public static partial class SocialInteractions
         double perM = FinePose.PerCell / Math.Max(0.1, world.Players.CellM);
         double dx = bx - ax, dy = by - ay, len = Math.Sqrt(dx * dx + dy * dy);
         if (len > catalog.Rules.ApproachM * perM) return false;
+        if (!HandReach.Level(world, a, b)) return false; // #1368: não se conversa com quem passa voando
         int floor = PlayerGround.FloorOf(a);
         var own = a.Interior?.Building;
-        var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        var cache = ground ?? [];
         PlayerGround.Spot? At(CellCoord c)
         {
             if (!cache.TryGetValue(c, out var spot)) cache[c] = spot = PlayerGround.At(world, c, floor);
@@ -212,8 +216,7 @@ public static partial class SocialInteractions
                 // parede no meio da reta: ainda aparece se a pessoa está ao alcance POR UMA PORTA (a rota do corpo até ela, em metros, cabe em 1,6× o alcance)
                 var goal = new CellCoord((int)Math.Floor(bx / (double)FinePose.PerCell), (int)Math.Floor(by / (double)FinePose.PerCell));
                 var start = new CellCoord((int)Math.Floor(ax / (double)FinePose.PerCell), (int)Math.Floor(ay / (double)FinePose.PerCell));
-                var route = PlayerWalk.Route(world, a, floor, start, goal, At);
-                return route is not null && route.Count * Math.Max(0.1, world.Players.CellM) <= catalog.Rules.ApproachM * 1.6;
+                return PlayerWalk.Reaches(world, a, floor, start, goal, At, catalog.Rules.ApproachM * 1.6);
             }
 
             prev = cell;
@@ -225,22 +228,38 @@ public static partial class SocialInteractions
     /// <summary>O motivo de a interação não valer agora entre <paramref name="actor"/> e <paramref name="target"/>; nulo se vale. Não sorteia nada.</summary>
     public static string? Unavailable(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs)
     {
-        if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return Text(catalog, "far", actor, target, "indisponível");
-        if (!InSight(world, catalog, actor, target)) return Text(catalog, "far", actor, target, "longe demais");
-        if (Occupied(world, actor, nowMs, starts: true)) return Text(catalog, "actorBusy", actor, target, "você está no meio de outra coisa"); // #534: sem gênero na frase
-        if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return Text(catalog, "targetAsleep", actor, target, "{target} está dormindo");
-        if (Occupied(world, target, nowMs)) return Text(catalog, "targetBusy", actor, target, "{target} não está disponível agora");
+        if ((PairRefusal(world, catalog, actor, target, nowMs) ?? DefRefusal(world, catalog, def, actor, target, nowMs)) is not { } no) return null;
+        return no.Reason ?? Text(catalog, no.Key, actor, target, no.Fallback);
+    }
+
+    /// <summary>Uma recusa sem o texto montado: a frase própria da interação ou a chave do texto do catálogo.</summary>
+    private readonly record struct Refusal(string Key, string Fallback, string? Reason = null);
+
+    /// <summary>#583: o que barra o par em qualquer interação (longe, sem visão, ocupado, dormindo): uma conta por par, não por interação.</summary>
+    private static Refusal? PairRefusal(WorldState world, SocialCatalog catalog, Npc actor, Npc target, long nowMs, Dictionary<CellCoord, PlayerGround.Spot?>? ground = null)
+    {
+        if (!actor.IsAlive || !target.IsAlive || actor.Id == target.Id) return new("far", "indisponível");
+        if (!InSight(world, catalog, actor, target, ground)) return new("far", "longe demais");
+        if (Occupied(world, actor, nowMs, starts: true)) return new("actorBusy", "você está no meio de outra coisa"); // #534: sem gênero na frase
+        if (target.CurrentAction == ActionType.Sleep && PlayerTasks.Of(world, target) is null) return new("targetAsleep", "{target} está dormindo");
+        if (Occupied(world, target, nowMs)) return new("targetBusy", "{target} não está disponível agora");
+        return null;
+    }
+
+    /// <summary>O que barra só esta interação, com o par já livre (<see cref="PairRefusal"/>).</summary>
+    private static Refusal? DefRefusal(WorldState world, SocialCatalog catalog, SocialInteractionDef def, Npc actor, Npc target, long nowMs)
+    {
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
-        if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return Text(catalog, "targetUsing", actor, target, "{target} está usando um móvel agora");
+        if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return new("targetUsing", "{target} está usando um móvel agora");
         var req = def.Requires;
-        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return req.Reason ?? Text(catalog, "adults", actor, target, "só entre adultos");
+        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
         var theirs = Rel(world, target, actor);
         if (req.States is { Count: > 0 } states && (StateOf(world, catalog, target, actor) is not { } state || !states.Contains(state.Id)))
-            return req.Reason ?? Text(catalog, "state", actor, target, "a relação de vocês não chega a isso");
-        if ((theirs?.Affection ?? 0) < req.AffectionMin) return req.Reason ?? Text(catalog, "affection", actor, target, "falta afeição");
-        if ((theirs?.Trust ?? 0) < req.TrustMin) return req.Reason ?? Text(catalog, "trust", actor, target, "falta confiança");
-        if (def.Joint is { } joint && FindJoint(world, catalog, joint, actor, target) is null) return Text(catalog, "noPlace", actor, target, "não há onde");
-        return null;
+            return new("state", "a relação de vocês não chega a isso", req.Reason);
+        if ((theirs?.Affection ?? 0) < req.AffectionMin) return new("affection", "falta afeição", req.Reason);
+        if ((theirs?.Trust ?? 0) < req.TrustMin) return new("trust", "falta confiança", req.Reason);
+        if (def.Joint is { } joint && FindJoint(world, catalog, joint, actor, target) is null) return new("noPlace", "não há onde");
+        return def.Gift is { } gift && SocialGifts.Refusal(world, gift, actor, target, nowMs) is { } no ? new("gift", no, no) : null; // #305: o dom
     }
 
     /// <summary>As interações do catálogo para <paramref name="other"/> ao alcance: as que valem e as que não (com o motivo), na ordem do catálogo.</summary>
@@ -251,6 +270,7 @@ public static partial class SocialInteractions
         var list = new List<SocialOption>(catalog.Interactions.Count);
         foreach (var def in catalog.Interactions)
         {
+            if (!SocialGifts.Fits(world, def, actor, other)) continue; // #305: nenhum dos dois tem o dom
             string? reason = Unavailable(world, catalog, def, actor, other, now);
             int seconds = def.Joint is { } j && JointMinutes(world, j.Use) is { } m ? m * 60 : def.DurationSec;
             bool canCall = reason is not null && catalog.Rules.Call is not null && !def.CompatibleWithUse && Sitting(world, other, now) && reason == Text(catalog, "targetUsing", actor, other, "");
@@ -279,6 +299,7 @@ public static partial class SocialInteractions
                 return parts[1] == "affection" ? mineRel?.Affection ?? 0 : mineRel?.Trust ?? 0;
             case "actor" or "target":
                 var who = parts[0] == "actor" ? actor : target;
+                if (parts[1] == "faith") return FaithMechanic.LevelOf(world, who, nowMs) ?? 0; // #305
                 if (parts[1] == "mood") return Mood(world, catalog, who, nowMs).Score;
                 if (parts[1] == "moment") return MoodMechanic.Lives(who, parts[2], nowMs) ? 1 : 0; // #268: a briga que dura (o momento vive por dias)
                 if (parts[1] == "need") return HomeLife.Value(world, who, parts[2], nowMs) ?? 50;
@@ -392,6 +413,7 @@ public static partial class SocialInteractions
         }
 
         Illness.OnContact(world, ctx, actor, target, "talk", now); // #321: a conversa aceita é contato (o sorteio do contágio é deste evento, não por tick)
+        LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, actor, target); // #1167: quem caiu de outro tempo descobre que dia é
         if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now, jointMs: jointMs); // #393: jointMs > 0 encurta a atividade (o carinho da hora de deitar)
 
         if (def.CompatibleWithUse && actorSits) // #261: sentado, a conversa leve vale na hora e o uso segue (sem andar, sem gesto que tire o corpo do móvel)
@@ -477,7 +499,7 @@ public static partial class SocialInteractions
         if (partner.Interior is { } inside)
         {
             var spot = SideCell(world, npc, partner, inside) ?? inside.LocalCell; // playtest 11: ao lado, numa célula livre (nunca dentro do chuveiro ou em cima do outro); sem lugar, a mesma
-            if (npc.Interior is { } own && own.Building == inside.Building) npc.MoveWithinBuilding(spot);
+            if (npc.Interior is { } own && own.Building == inside.Building) npc.ChangeFloor(inside.Floor, spot); // #600: ao lado é no andar do outro
             else npc.EnterBuilding(inside.Building, inside.Floor, spot);
         }
         else if (npc.Interior is { Floor.Value: 0 } own && world.FindBuilding(own.Building) is { Position: { } origin } && PlayerGround.InsideBuilding(world, partner) == own.Building.Value)
@@ -530,6 +552,12 @@ public static partial class SocialInteractions
         if (CatalogOf(world)?.Find(id) is not { } def || world.FindNpc(new NpcId(task.Partner)) is not { IsAlive: true } partner
             || !(partner.BodyTask is { Action: Action, Partner: var back } && back == actor.Id.Value
                 || def.CompatibleWithUse && Sitting(world, partner, now))) // #261: o alvo que usa um móvel segue nele
+        {
+            Release(world, ctx, actor, now);
+            return;
+        }
+
+        if (!HandReach.Level(world, actor, partner)) // #1368: um dos dois saiu do chão
         {
             Release(world, ctx, actor, now);
             return;
@@ -593,9 +621,12 @@ public static partial class SocialInteractions
 
     private static void Complete(WorldState world, TickContext ctx, SocialInteractionDef def, Npc actor, Npc partner, double fraction, long now)
     {
+        if (fraction >= 1 && !SocialGifts.Give(world, ctx, def, actor, partner)) { Release(world, ctx, actor, now); return; } // #305: o dom que já não valia não dá nada
         ApplyEffects(world, def.Effects, actor, partner, fraction, now, def.Id);
         MarkPair(world, def, actor, partner, now, accepted: true);
         MoodMechanic.OnSocial(world, def, actor, partner, accepted: true, now); // #262
+        FaithMechanic.Practiced(world, actor, def.Id, now, fraction); // #305: rezar junto, a bênção
+        FaithMechanic.Practiced(world, partner, def.Id, now, fraction);
         Release(world, ctx, actor, now);
     }
 
@@ -625,7 +656,7 @@ public static partial class SocialInteractions
         if (actor is not null && partner is not null && task.Doing && CatalogOf(world)?.Find(id) is { } def)
         {
             double fraction = Math.Clamp((now - task.StartedAtMs) / (double)Math.Max(1, task.UntilMs - task.StartedAtMs), 0, 1);
-            if (fraction >= 0.25)
+            if (fraction >= 0.25 && def.Gift is null) // #305: a bênção interrompida não alivia nem conta
             {
                 ApplyEffects(world, def.Effects, actor, partner, fraction, now, def.Id);
                 MarkPair(world, def, actor, partner, now, accepted: true);

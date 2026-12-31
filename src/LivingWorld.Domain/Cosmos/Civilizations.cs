@@ -6,22 +6,31 @@ namespace LivingWorld.Domain.Cosmos;
 public static class Civilizations
 {
     /// <summary>O corpo gerado serve à vida pelas regras do dado: na zona habitável, com o ar, a temperatura e a pressão pedidos.</summary>
-    public static bool Habitable(LifeRules r, PlanetarySystem system, CelestialBody body)
+    public static bool Habitable(LifeRules r, PlanetarySystem system, CelestialBody body) =>
+        body.Atmosphere is { } air && Habitable(r, system.Star, body.Kind, air.PressureKPa, air.SurfaceTempK, air.Composition)
+        && system.PlanetOf(body).Orbit.SemiMajorAxisKm is var at && at >= system.HabitableInnerKm && at <= system.HabitableOuterKm;
+
+    /// <summary>A mesma conta sobre os números de um corpo que já se sabe na zona habitável.</summary>
+    internal static bool Habitable(LifeRules r, Star star, BodyKind kind, double pressureKPa, double surfaceK, IReadOnlyList<GasShare> gases)
     {
-        if (body.Kind is not (BodyKind.Rocky or BodyKind.Moon) || system.Star.Kind != StarKind.Star || system.Star.Giant || system.Star.AgeGyr < r.MinAgeGyr) return false;
-        if (body.Atmosphere is not { } air || air.PressureKPa < r.MinPressureKPa || air.PressureKPa > r.MaxPressureKPa) return false;
-        if (air.SurfaceTempK < r.MinSurfaceTempK || air.SurfaceTempK > r.MaxSurfaceTempK) return false;
+        if (kind is not (BodyKind.Rocky or BodyKind.Moon) || star.Kind != StarKind.Star || star.Giant || star.AgeGyr < r.MinAgeGyr) return false;
+        if (pressureKPa < r.MinPressureKPa || pressureKPa > r.MaxPressureKPa || surfaceK < r.MinSurfaceTempK || surfaceK > r.MaxSurfaceTempK) return false;
         double share = 0;
-        foreach (var gas in air.Composition) if (gas.Gas == r.BreathableGas) share += gas.Share;
-        double at = system.PlanetOf(body).Orbit.SemiMajorAxisKm;
-        return share >= r.MinGasShare && at >= system.HabitableInnerKm && at <= system.HabitableOuterKm;
+        for (int i = 0; i < gases.Count; i++) if (gases[i].Gas == r.BreathableGas) share += gases[i].Share;
+        return share >= r.MinGasShare;
+    }
+
+    /// <summary>A vida deste corpo habitável (o <paramref name="index"/> do sistema) chegou a ter gente?</summary>
+    internal static bool Arose(LifeRules r, Star star, int index, out ulong rng)
+    {
+        rng = CosmosMath.Mix(star.Seed, 0x11FE + index);
+        return r.CivilizationChance > 0 && r.Stages.Count > 0 && WorldRng.NextDouble(ref rng) < r.CivilizationChance;
     }
 
     public static Civilization? Of(LifeRules r, PlanetarySystem system, CelestialBody body, int index)
     {
-        if (r.CivilizationChance <= 0 || r.Stages.Count == 0 || !Habitable(r, system, body)) return null;
-        ulong rng = CosmosMath.Mix(system.Star.Seed, 0x11FE + index), name = CosmosMath.Mix(rng, 0x5BEC);
-        if (WorldRng.NextDouble(ref rng) >= r.CivilizationChance) return null;
+        if (!Habitable(r, system, body) || !Arose(r, system.Star, index, out ulong rng)) return null;
+        ulong name = CosmosMath.Mix(CosmosMath.Mix(system.Star.Seed, 0x11FE + index), 0x5BEC);
         int stage = Math.Min(r.Stages.Count - 1, (int)(WorldRng.NextDouble(ref rng) * r.Stages.Count));
         double size = body.RadiusKm / CosmosMath.EarthRadiusKm;
         return new Civilization($"sp-{name >> 32:x8}", Math.Round(size * size * CosmosMath.LogRange(ref rng, r.Stages[stage].MinPopulation, r.Stages[stage].MaxPopulation)), stage);

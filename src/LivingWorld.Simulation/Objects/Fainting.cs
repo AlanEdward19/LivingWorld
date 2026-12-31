@@ -62,8 +62,41 @@ public static class Fainting
         Faint(world, ctx, npc, rules, faint, now);
     }
 
+    /// <summary>#1361: correu até acabar o que o corpo tinha: cai no instante <paramref name="at"/>, se até lá não comeu.</summary>
+    internal static void Starve(TickContext ctx, Npc npc, long at) =>
+        ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fs");
+
+    /// <summary>#1361: vai apagar neste instante (fora da conta de quem chamou, que pode estar no meio do passo dele).</summary>
+    internal static void Faints(TickContext ctx, Npc npc, long at) => ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fb");
+
+    public static void Starved(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Players.HighSpeed.Spent(world, npc)) Overcome(world, ctx, npc);
+    }
+
+    /// <summary>#1361: o corpo não aguentou: apaga agora, com ou sem o catálogo de sintomas.</summary>
+    internal static void Overcome(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!CanFall(world, npc)) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (BodySymptoms.RulesOf(world) is { Faint: { } faint } rules)
+        {
+            Faint(world, ctx, npc, rules, faint, now);
+            return;
+        }
+        Players.HighSpeed.Collapse(world, ctx, npc);
+        if (!npc.IsAlive) return;
+        Drop(world, ctx, npc, now);
+        long until = now + 5 * 60_000L; // sem o catálogo de sintomas: o tempo de um desmaio comum
+        npc.SetBodyTask(new BodyTask(FaintAction, now, until));
+        npc.Step(until, 0, now);
+        ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|fw");
+    }
+
     private static void Faint(WorldState world, TickContext ctx, Npc npc, SymptomRules rules, FaintRules faint, long now)
     {
+        Players.HighSpeed.Collapse(world, ctx, npc); // #1361: apagou correndo: o embalo o leva
+        if (!npc.IsAlive) return;
         Drop(world, ctx, npc, now);
         var rng = ctx.OneShot($"faint-down-{npc.Id.Value}-{now}");
         long until = now + (faint.DownMin + (long)(rng.NextDouble() * (faint.DownMaxMin - faint.DownMin + 1))) * 60_000L;
@@ -82,7 +115,7 @@ public static class Fainting
         foreach (var other in world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).ToList())
         {
             if (other.Id == npc.Id || !CallingHelp.CanHelp(world, other) || PlayerGround.InsideBuilding(world, other) != building || !PlayerGround.SameLevel(other, npc)) continue; // #320: o vizinho em visita também acode
-            CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
+            if (!Groceries.FetchesFor(world, ctx, other, npc, now)) CallingHelp.Come(world, ctx, other, npc, now, aidUntil);
             Tell(world, npc, now, "aided", faint.Texts?.GetValueOrDefault("aided"), other);
         }
     }
@@ -97,7 +130,7 @@ public static class Fainting
         if (npc.CurrentAction == ActionType.Work) CareerWork.ClosePlain(world, npc, now);
         if (npc.CurrentAction is { } action && action != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, now);
         if (npc.ControllerId is not null && npc.ControlledAction is not null and not ActionType.Idle) npc.SetControlledAction(ActionType.Idle);
-        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
+        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now, Cmps = null, Lean = 0 });
     }
 
     /// <summary>O evento do fim do desmaio: o corpo volta a si, tonto (o episódio <c>after</c>), e decide de novo. Desmaiar de novo no prazo do dado pede médico.</summary>
@@ -131,7 +164,10 @@ public static class Fainting
     /// <summary>A leitura do corpo caído ou de quem acode, para o cliente; nula fora disso.</summary>
     public static BodyView? ViewOf(WorldState world, Npc npc)
     {
-        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
+        if (npc.Combat?.Thrown is not null && Impacts.Down(world, npc) && npc.Combat.Thrown is { How: >= Domain.Population.ThrownHow.Fall } thrown) // #1191
+            return thrown.Out ? new BodyView("fainted", "Sem sentidos", "fallen", null) : new BodyView("down", LivingWorld.Domain.Objects.Gendered.Pick("Caído", "Caída", npc.Sex), "fallen", null);
+        if (PossessionTreatment.ViewOf(world, npc) is { } rite) return rite; // #208
+        if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return npc.BodyTask is { } other && WashWork.ViewOf(world, other) is { } service ? service : PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
         if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;
         string state = task.Action == FaintAction ? "fainted" : "aiding";

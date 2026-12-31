@@ -51,30 +51,36 @@ public class LotTurnsHome154Tests
     [Fact]
     public void A_run_and_the_same_run_saved_and_reopened_after_the_lots_agree()
     {
-        var (seeded, clock) = Village();
-        var json = JsonNode.Parse(WorldSnapshot.Serialize(seeded))!;
-        foreach (var building in json["Buildings"]!.AsArray())
-            foreach (var field in new[] { "Position", "Orientation", "CroftCells" }) building![field] = null;
-        var world = WorldSnapshot.Deserialize(json.ToJsonString());
-        var sides = world.Buildings.ToDictionary(b => b.Id, b => BuildingFootprintGenerator.DerivedOrientation(b.Id, b.BuildingTypeId));
+        int turned = 0;
+        foreach (ulong seed in new ulong[] { 7, 1, 18 }) // poucas casas viram ao ganhar o lote (nenhuma na semente 7 desde o lenheiro, #189): três vilas
+        {
+            var (seeded, clock) = Village(seed);
+            var json = JsonNode.Parse(WorldSnapshot.Serialize(seeded))!;
+            foreach (var building in json["Buildings"]!.AsArray())
+                foreach (var field in new[] { "Position", "Orientation", "CroftCells" }) building![field] = null;
+            var world = WorldSnapshot.Deserialize(json.ToJsonString());
+            var sides = world.Buildings.ToDictionary(b => b.Id, b => BuildingFootprintGenerator.DerivedOrientation(b.Id, b.BuildingTypeId));
 
-        for (int hour = 0; hour < 31 * world.Calendar.HoursPerDay && world.Buildings.Any(b => sides.ContainsKey(b.Id) && b.Position is null); hour++)
-            clock.Run(world, 1); // até a virada do mês: a reabertura é logo depois dela
-        var homes = world.Households.Select(h => h.Dwelling).ToHashSet();
-        Assert.Contains(world.Buildings, b => homes.Contains(b.Id) && sides.TryGetValue(b.Id, out int side) && b.Orientation is { } now && now != side);
+            for (int hour = 0; hour < 31 * world.Calendar.HoursPerDay && world.Buildings.Any(b => sides.ContainsKey(b.Id) && b.Position is null); hour++)
+                clock.Run(world, 1); // até a virada do mês: a reabertura é logo depois dela
+            var homes = world.Households.Select(h => h.Dwelling).ToHashSet();
+            turned += world.Buildings.Count(b => homes.Contains(b.Id) && sides.TryGetValue(b.Id, out int side) && b.Orientation is { } now && now != side);
 
-        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
-        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
-        clock.Run(world, 3 * world.Calendar.HoursPerDay);
-        Village().Clock.Run(reopened, 3 * world.Calendar.HoursPerDay);
-        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+            var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
+            Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+            clock.Run(world, 3 * world.Calendar.HoursPerDay);
+            Village(seed).Clock.Run(reopened, 3 * world.Calendar.HoursPerDay);
+            Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(reopened));
+        }
+
+        Assert.True(turned > 0, "nenhuma casa virou: o teste não mediu nada");
     }
 
     /// <summary>A vila pequena do menu com o catálogo de objetos do jogo.</summary>
-    private static (WorldState World, WorldClock Clock) Village()
+    private static (WorldState World, WorldClock Clock) Village(ulong seed = 7)
     {
         var root = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("vila-pequena"))!.AsObject();
-        root["Seed"] = 7;
+        root["Seed"] = seed;
         DefaultObjects.AddTo(root);
         return Load(root);
     }

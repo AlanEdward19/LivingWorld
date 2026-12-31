@@ -19,7 +19,8 @@ namespace LivingWorld.Simulation.Crime;
 [LivingCapability("CRIME", Events = [WorldEventKind.TheftCommitted, WorldEventKind.Assault, WorldEventKind.Homicide,
     WorldEventKind.CrimeReported, WorldEventKind.Verdict, WorldEventKind.Executed, WorldEventKind.Banished,
     WorldEventKind.InheritanceDisputed, WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded,
-    WorldEventKind.SexualAssault], Consumers = ["timeline.crime"])]
+    WorldEventKind.SexualAssault, WorldEventKind.OfficeTaken, WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned,
+    WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken], Consumers = ["timeline.crime"])]
 public sealed class CrimeSystem : ISimulationSystem
 {
     public const string SystemName = "crime";
@@ -58,13 +59,13 @@ public sealed class CrimeSystem : ISimulationSystem
         double kidnapCeiling = kidnap is null ? 0 : Kidnapping.CeilingPerYear(kidnap, bodyPow) / daysPerYear;
         double sexualCeiling = sexual is null ? 0 : SexualViolence.CeilingPerYear(sexual, bodyPow) / daysPerYear;
         int personMinAge = Math.Min(domestic?.MinAgeYears ?? int.MaxValue, Math.Min(kidnap?.MinAgeYears ?? int.MaxValue, sexual?.MinAgeYears ?? int.MaxValue));
-        bool anyHeld = world.Crime?.Captives is not null;
+        bool anyHeld = world.Crime?.AnyHeld == true;
 
         var alive = world.AliveNpcIndex.Alive;
         for (int i = 0; i < alive.Count; i++)
         {
             var npc = alive[i];
-            if (anyHeld && world.Crime!.CaptivityOf(npc.Id.Value) is not null) continue; // preso não planeja nada
+            if (anyHeld && world.Crime!.Holds(npc.Id.Value)) continue; // preso não planeja nada
             int age = npc.AgeYears(world.CurrentDate);
             if (prng is not null && age >= personMinAge)
                 PlanAgainstPersons(world, ctx, npc, age, domestic, kidnap, sexual, domesticCeiling, kidnapCeiling, sexualCeiling,
@@ -127,7 +128,7 @@ public sealed class CrimeSystem : ISimulationSystem
         }
     }
 
-    private static bool Held(WorldState world, Npc npc) => world.Crime?.CaptivityOf(npc.Id.Value) is not null;
+    private static bool Held(WorldState world, Npc npc) => world.Crime?.Holds(npc.Id.Value) == true;
 
     /// <summary>Maior agressividade do corpo que o cenário permite (testosterona plena); 1 sem hormônios.</summary>
     private static double MaxBody(WorldState world)
@@ -153,17 +154,19 @@ public sealed class CrimeSystem : ISimulationSystem
         if (guardId < 0) return null;
         var guards = new Dictionary<Guid, int>();
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Profession.Id == guardId) guards[npc.City.Value] = guards.GetValueOrDefault(npc.City.Value) + 1;
+            if (LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, guardId)) guards[npc.City.Value] = guards.GetValueOrDefault(npc.City.Value) + 1;
         return guards;
     }
 
     private static double Deterrence(WorldState world, Npc npc, long now, Dictionary<Guid, int>? guards)
     {
         double fromGuards = Math.Min(1.0, (guards?.GetValueOrDefault(npc.City.Value) ?? 0) * world.TheftRules.GuardEffect);
+        fromGuards = Math.Max(fromGuards, CityWatch.TheftEffect(world, npc.City)); // #165: a guarda da cidade
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return 0.5 * fromGuards;
         double city = Justice.CityDeterrence(world, npc.City, now);
         double own = PsycheMechanic.Strongest(world, npc, LifeEventKind.Punished, now) / 100.0;
-        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own), fromGuards);
+        // #163: o medo de ser punido pesa mais em quem sente mais a perda; a guarda na rua estorva qualquer um por igual
+        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own) * BiasMechanic.RulesOf(world, npc).LossRatioOf(npc.Personality), fromGuards);
     }
 
     /// <summary>Furto planejado: só quem o temperamento leva além da barreira moral (mais a dissuasão); a miséria multiplica.</summary>
@@ -186,7 +189,7 @@ public sealed class CrimeSystem : ISimulationSystem
         resource = -1;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return -1;
         var economy = world.EconomyRules;
-        if (home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) >= 1
+        if (economy.FoodIn(home.Stock) >= 1
             && home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1) return -1; // nada falta: sem olhar ninguém
         double worst = -1;
         foreach (var memberId in home.Members)
@@ -217,7 +220,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var rules = world.TheftRules;
         poor = false;
-        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(npc.Personality, ActionType.Steal), rules.PlannedBarrier(deterrence));
+        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(PersonalityMechanic.AgainstPeers(world, npc), ActionType.Steal), rules.PlannedBarrier(deterrence));
         if (inclination <= 0) return 0;
         poor = IsPoor(world, npc);
         double body = LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, npc, now);
@@ -235,7 +238,7 @@ public sealed class CrimeSystem : ISimulationSystem
         var rules = world.TheftRules;
         if (npc.Wallet.Amount >= rules.PoorBelowCoin) return false;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
-        long food = home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId));
+        long food = world.EconomyRules.FoodIn(home.Stock);
         return food < rules.PoorPantryDays * Math.Max(1, home.Members.Count);
     }
 
@@ -295,10 +298,11 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var parts = (evt.Payload ?? "").Split('|');
         if (parts.Length < 3) return;
+        if (Find(world, parts[1]) is { ControllerId: not null }) return; // #923: o crime que o motor sorteou não é cometido por quem é conduzido (parts[1] é sempre o autor)
         var rng = ctx.OneShot($"crime-act-{evt.Id}");
         if (parts[0] == "T" && world.TheftRules.Enabled)
         {
-            if (Find(world, parts[1]) is not { IsAlive: true } thief) return;
+            if (Find(world, parts[1]) is not { IsAlive: true } thief || Held(world, thief) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, thief)) return; // #1368
             var motive = (TheftMotive)int.Parse(parts[2], CultureInfo.InvariantCulture);
             int resource = parts.Length > 3 && int.TryParse(parts[3], CultureInfo.InvariantCulture, out int r) ? r : -1;
             if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target && (motive == TheftMotive.Hunger || !Watched(world, thief, target, rng)))
@@ -307,8 +311,9 @@ public sealed class CrimeSystem : ISimulationSystem
         else if (parts[0] == "F" && parts.Length >= 4 && world.CrimeOn && world.CrimeRules!.Violence.Enabled)
         {
             if (Find(world, parts[1]) is not { IsAlive: true } aggressor || Find(world, parts[2]) is not { IsAlive: true } victim) return;
-            if (aggressor.City != victim.City || Violence.Domestic(aggressor, victim) || Held(world, aggressor) || Held(world, victim)) return;
-            Violence.Fight(world, ctx, aggressor, victim, parts[3], rng);
+            if (aggressor.City != victim.City || Violence.Domestic(aggressor, victim) || Held(world, aggressor) || Held(world, victim) || !Players.HandReach.Level(world, aggressor, victim)) return; // #1368
+            // #165: a ronda que chega na hora aparta (metade do dano) e testemunha
+            Violence.Fight(world, ctx, aggressor, victim, parts[3], rng, CityWatch.OnRound(world, victim.City, aggressor, victim, rng) is null ? 1.0 : 0.5);
         }
         else if (world.CrimeOn)
             HandlePersonCrime(world, ctx, parts, rng);
@@ -320,7 +325,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var rules = world.CrimeRules!;
         if (Find(world, parts[1]) is not { IsAlive: true } offender || Find(world, parts[2]) is not { IsAlive: true } victim) return;
-        if (Held(world, offender) || Held(world, victim)) return;
+        if (Held(world, offender) || Held(world, victim) || !Players.HandReach.Level(world, offender, victim)) return; // #1368
         switch (parts[0])
         {
             case "D" when rules.DomesticOn && Violence.Domestic(offender, victim) && offender.Household == victim.Household:

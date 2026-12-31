@@ -23,16 +23,21 @@ public class WorldRulesWiringTests
     private static readonly HashSet<string> DeclaredByScenarioOrState =
     [
         "PopulationRules", "NeedsRules", "ActionCatalog", "LifeStageRules", "EconomyRules", "EconomyCatalog", "CityRules",
-        "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "EmergenceRules", "OntogenyRules", "AppearanceRules",
+        "CityCatalog", "RestPlaceCatalog", "HistoryRules", "Extraordinary", "PavingRules", "OntogenyRules", "AppearanceRules",
         "ObjectCatalog", "PopulationCatalog", "Map", "Calendar", "ResourceCatalog", "ProcessRecipes", "DiseaseRules",
-        "ClimateRules", "TheftRules",
+        "ClimateRules", "TheftRules", "HearthRules", // #189: o bloco Hearth é opcional; ausente = mundo sem ela
     ];
 
     [Fact]
     public void Json_world_gets_the_same_default_rules_as_ScenarioRunner_Create_rule_by_rule()
     {
-        var json = Load(Default());
-        var created = ScenarioRunner.Create(1).World;
+        var root = Default();
+        Assert.True(root.Remove("Invention")); // o cenário padrão declara Invention.Cargo (#176); sem o bloco, a regra é a do código
+        var json = Load(root);
+        var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default).World; // #167: o JSON não traz os blocos Wildlife e Granary
+        Assert.Null(created.PlayerRules); // #1383: a vila de código é o sensor dos hashes e fica sem a regra do corpo; o mundo de cenário nasce com ela, e só com ela a mais
+        created.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(created.PlayerRules));
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => (p.Name.EndsWith("Rules") || p.Name.EndsWith("Catalog")) && !DeclaredByScenarioOrState.Contains(p.Name))
@@ -43,6 +48,13 @@ public class WorldRulesWiringTests
 
         foreach (var property in rules)
             Assert.True(RuleEquals(property.GetValue(json), property.GetValue(created)), $"{property.Name} difere entre LoadWorld e Create");
+    }
+
+    [Fact]
+    public void Default_scenario_turns_on_only_the_cargo_the_haul_and_the_air_of_the_invention_rules()
+    {
+        var expected = new LivingWorld.Domain.Invention.CargoRules().ApplyTo(ScenarioRunner.DefaultInventionRules) with { Haul = new LivingWorld.Domain.Invention.HaulRules(), Air = new LivingWorld.Domain.Invention.AirRules() };
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(Load(Default()).InventionRules));
     }
 
     private static bool RuleEquals(object? a, object? b)

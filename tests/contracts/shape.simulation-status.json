@@ -1,6 +1,7 @@
 {
   "accelerated?": "boolean",
   "atMs": "number",
+  "incursion?": "boolean",
   "isPaused": "boolean",
   "loopTicksPerSecond?": "number",
   "pauseMaxMs?": "number",

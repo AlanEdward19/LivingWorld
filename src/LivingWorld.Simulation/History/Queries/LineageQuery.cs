@@ -58,17 +58,17 @@ public static class LineageQuery
     }
 
     internal static bool HasPostDeathSkeletonEvent(WorldState world, NpcId npcId, long deathTick) =>
-        world.Facts.Any(f =>
-            f.Tick > deathTick
-            && f.Kind != WorldEventKind.CompensatingCorrection
-            && f.Participants.Any(p => p == npcId));
+        FactsOf(world, npcId).Any(f => f.Tick > deathTick && f.Kind != WorldEventKind.CompensatingCorrection);
+
+    private static IEnumerable<Fact> FactsOf(WorldState world, NpcId npcId) =>
+        world.HistoryIndex.ByEntity(npcId).Select(world.FindFact).OfType<Fact>();
 
     private static long? FindFactTick(WorldState world, NpcId npcId, WorldEventKind kind)
     {
         long? tick = null;
-        foreach (var fact in world.Facts)
+        foreach (var fact in FactsOf(world, npcId))
         {
-            if (fact.Kind != kind || !fact.Participants.Contains(npcId))
+            if (fact.Kind != kind)
                 continue;
             tick = tick is null ? fact.Tick : Math.Min(tick.Value, fact.Tick);
         }
