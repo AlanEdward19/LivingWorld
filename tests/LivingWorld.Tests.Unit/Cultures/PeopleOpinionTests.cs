@@ -65,7 +65,12 @@ public class PeopleOpinionTests
             var thief = world.Npcs.First(n => n.Culture.Id == Other);
             world.Crime!.Cases.Add(new CrimeCase
             {
-                Id = 1, Kind = CrimeKind.Theft, Offender = thief.Id.Value, Victim = person.Id.Value, Tick = world.CurrentDate.TotalHours, Accused = suspect ? thief.Id.Value : -1,
+                Id = 1,
+                Kind = CrimeKind.Theft,
+                Offender = thief.Id.Value,
+                Victim = person.Id.Value,
+                Tick = world.CurrentDate.TotalHours,
+                Accused = suspect ? thief.Id.Value : -1,
             });
         }, taught: 200);
         Assert.Equal(-0.2, Robbed(true), 3);
