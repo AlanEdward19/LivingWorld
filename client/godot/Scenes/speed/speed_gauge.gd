@@ -61,7 +61,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var forced := pace > 100
 	var tint := Color("ff5a4a") if forced else Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
-	var words := "%d m/s · além do limite: o corpo paga" % roundi(mps) if forced else text_of(mps, left_s, gains > 0.0, hungry) + (" · ritmo %d%%" % pace if pace < 100 else "")
+	var words := "%d m/s · além do limite: uma batida agora mata" % roundi(mps) if forced else text_of(mps, left_s, gains > 0.0, hungry) + (" · ritmo %d%%" % pace if pace < 100 else "")
 	if slower_of(slow) > 1:
 		words += " · mundo %d× mais lento" % slower_of(slow)
 	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))

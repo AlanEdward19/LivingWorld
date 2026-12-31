@@ -107,7 +107,8 @@ public static partial class PowerMobility
             var carrier = world.CarrierOf(npc.Id)!;
             PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = air with { FromCm = low, ToCm = low } } });
         }
-        Impacts.Push(world, ctx, npc, wayX, wayY, Impacts.MassKg(world, npc) * Math.Max(mps, rules.FallMps * 2), HighSpeed.Fell, null, defended: false, lifts: !hangs);
+        Impacts.Push(world, ctx, npc, wayX, wayY, Impacts.MassKg(world, npc) * Math.Max(mps, rules.FallMps * 2), HighSpeed.Fell, null, defended: false, lifts: !hangs,
+            eases: Math.Max(1, HighSpeed.Braces(world, npc, mps, npc.Fine?.Pace) * Math.Min(1, rules.MaxMps / Math.Max(1, mps)))); // a folga divide a velocidade dele, não o teto do tombo
         return true;
     }
 

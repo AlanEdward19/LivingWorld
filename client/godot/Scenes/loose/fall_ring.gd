@@ -58,7 +58,7 @@ static func left_text(seconds: float) -> String:
 
 
 func _process(_delta: float) -> void:
-	if not is_instance_valid(actor) or not now_ms.is_valid():
+	if not is_instance_valid(actor) or not now_ms.is_valid() or actor.get("driven") == false or now_ms.call() >= path.get("up", 0.0): # outro corpo, ou já de pé
 		clear()
 		return
 	var halted := Clock.stopped()

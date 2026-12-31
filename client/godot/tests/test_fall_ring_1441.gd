@@ -3,6 +3,8 @@ extends "res://tests/test_base.gd"
 
 const Ring := preload("res://Scenes/loose/fall_ring.gd")
 const Path := preload("res://Scenes/loose/loose_path.gd")
+const People := preload("res://Scenes/loose/loose_people.gd")
+const Wire := preload("res://Scenes/loose/loose_wire.gd")
 
 
 func _fall(opts := {}) -> Dictionary:
@@ -50,6 +52,37 @@ func test_paused_it_says_so_and_does_not_count() -> void:
 	Ring.Clock.halted = was
 	ring.now_ms = func() -> float: return 6000.0
 	ring._process(0.1)
-	check(not ring.visible, "de pé, some")
+	check(not ring.visible and not ring.is_processing(), "de pé, some e para de contar")
 	for node: Node in [ring, body, camera]:
+		node.free()
+
+
+class Fallen:
+	extends Node3D
+	var driven := true
+
+
+func test_it_leaves_with_the_body_the_player_left_or_that_died() -> void:
+	var ring := Ring.new()
+	var mine := Fallen.new()
+	var other := Fallen.new()
+	for node: Node in [mine, other, ring]:
+		tree.root.add_child(node)
+	ring.now_ms = func() -> float: return 2000.0
+	var people := People.new()
+	people.ring = ring
+	people.fell = func(actor, path: Dictionary) -> void: Wire._ring(null, people, actor, path)
+	people._tell_fall(mine, _fall())
+	check(ring.is_processing(), "caiu: conta")
+	people._tell_fall(other, {})
+	check(ring.actor == mine, "outro que se levanta não apaga o meu")
+	mine.driven = false # o app solta o corpo antes de o esquecer
+	people._tell_fall(mine, {})
+	check(ring.actor == null and not ring.is_processing(), "trocou de corpo: o anel sai")
+	mine.driven = true
+	ring.follow(mine, _fall())
+	mine.driven = false
+	ring._process(0.1)
+	check(ring.actor == null and not ring.visible, "nem que ninguém avise")
+	for node: Node in [ring, mine, other]:
 		node.free()
