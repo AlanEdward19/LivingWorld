@@ -446,7 +446,12 @@ public class WorksLabourTests
         city.EnqueueConstruction(house);
         var carrier = AdultOf(world, Homes(world)[0]);
         hall.Crew.Add(carrier.Id.Value);
-        hall.Hauls = [new() { Npc = carrier.Id.Value }];
+        // já com a carga nas mãos, num mundo sem a regra da carga pousada (`Cargo`): sem devolver, ficaria com ela para sempre
+        Assert.Null(world.InventionRules?.Cargo);
+        var load = recipes[hall.BuildingTypeId].Inputs.Keys.OrderBy(r => r.Id).First();
+        Assert.True(LivingWorld.Simulation.Invention.Hands.PickUp(world, carrier, load, 2, 10, LivingWorld.Simulation.Invention.Hands.Work).IsSuccess);
+        hall.Hauls = [new() { Npc = carrier.Id.Value, Resource = load.Id, Units = 2, Stage = 1 }];
+        long square = city.Stock.GetValueOrDefault(load);
         foreach (var b in world.BuildingsIn(city.Id).ToList()) world.RemoveBuilding(b);
         Assert.Equal(1, WorkQueue.Need.Of(world, city).Housing); // ninguém tem casa
         WorkQueue.Choose(world, Ctx(world, sink), city);
@@ -454,6 +459,8 @@ public class WorksLabourTests
         Assert.Same(house, WorkQueue.ForLabour(world, city));
         Assert.Empty(hall.Crew);
         Assert.Null(hall.Hauls);
+        Assert.False(LivingWorld.Simulation.Invention.Hands.Busy(world, carrier));
+        Assert.Equal(square + 2, city.Stock.GetValueOrDefault(load));
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.SiteWorkLeft && e.Payload == $"{carrier.Id.Value}|77|vez");
     }
 

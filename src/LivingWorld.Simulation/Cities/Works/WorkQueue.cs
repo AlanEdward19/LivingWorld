@@ -51,7 +51,7 @@ internal static class WorkQueue
             held.Current = false;
             foreach (long npc in held.Crew)
                 ctx.LogEvent(LivingWorld.Domain.History.WorldEventKind.SiteWorkLeft, $"{npc}|{held.WorkId ?? -1}|vez", sourceSystem: Streets.SiteWork.SourceSystem);
-            QueueHaul.Release(world, city, held);
+            QueueHaul.Release(world, city, held, always: true);
             held.Crew.Clear();
             Streets.SiteWork.Touch(world);
         }
