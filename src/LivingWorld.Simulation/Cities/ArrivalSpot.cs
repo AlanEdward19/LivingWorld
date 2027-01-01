@@ -55,6 +55,34 @@ public static class ArrivalSpot
     /// <summary>A rua livre mais perto de <paramref name="cell"/> (#1166: quem atravessa chega ao mesmo lugar do outro lado); nulo = nenhuma ao alcance.</summary>
     internal static CellCoord? Near(WorldState world, Npc npc, CellCoord cell) => FreeStreetCell(world, npc, cell, default, crowd: null);
 
+    /// <summary>Até quantas células do lugar pedido se procura um com folga em volta; mais longe que isso vale mais o lugar que a folga.</summary>
+    private const int RoomRadius = 4;
+
+    /// <summary>#1453: como <see cref="Near"/>, mas sem ninguém também nas oito células em volta: quem surge de uma passagem não surge em cima de quem já estava ali. Nulo = apertado demais por perto.</summary>
+    internal static CellCoord? Roomy(WorldState world, Npc npc, CellCoord cell)
+    {
+        var taken = new HashSet<CellCoord>();
+        foreach (var other in world.AliveNpcIndex.Alive)
+            if (other.Id != npc.Id && other.City == npc.City && PlayerGround.FloorOf(other) == 0) taken.Add(PlayerGround.PoseOf(world, other));
+        (long Far, int Dy, int Dx) bestKey = (long.MaxValue, 0, 0);
+        CellCoord? best = null;
+        for (int dy = -RoomRadius; dy <= RoomRadius; dy++)
+            for (int dx = -RoomRadius; dx <= RoomRadius; dx++)
+            {
+                var (at, key) = (new CellCoord(cell.X + dx, cell.Y + dy), ((long)dx * dx + (long)dy * dy, dy, dx));
+                if (key.CompareTo(bestKey) < 0 && world.Map.TryGetCell(at, out _) && PlayerGround.BuildingIdAt(world, at) is null && Clear(at)) (best, bestKey) = (at, key);
+            }
+        return best;
+
+        bool Clear(CellCoord at)
+        {
+            for (int y = -1; y <= 1; y++)
+                for (int x = -1; x <= 1; x++)
+                    if (taken.Contains(new CellCoord(at.X + x, at.Y + y))) return false;
+            return true;
+        }
+    }
+
     /// <summary>A soleira do lugar onde a pessoa vai dormir e o rumo para fora da porta; sem prédio, o centro da cidade (rumo zero).</summary>
     public static (CellCoord Doorstep, CellCoord Facing) Anchor(WorldState world, Npc npc)
     {

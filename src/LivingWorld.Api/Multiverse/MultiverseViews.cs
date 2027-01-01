@@ -56,22 +56,26 @@ public sealed record AdminDiffFacts(int Total, IReadOnlyList<TruthFactView> Item
 /// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não
 /// existia. <c>HomeId</c>: o universo de onde é quem viaja, quando está longe dele. Ao perguntar por um universo não há instante nem gente. <c>Full</c>: já não
 /// cabe outra linha (a frase da recusa); nulo = cabe. <c>DiedIn</c> (#1463, omitido se não há): ao olhar para casa, a linha em que ele morreu; quem
-/// pergunta é o que seguia vivo antes disso, e pode voltar.</summary>
+/// pergunta é o que seguia vivo antes disso, e pode voltar. <c>Unbuilt</c> (#1453): os prédios de agora, na cidade de quem viaja, que naquele
+/// instante ainda não estavam de pé; omitido = nenhum.</summary>
 public sealed record PreviewView(
     Guid UniverseId, long? AtMs, long Population, long PopulationNow, int GoneCount, IReadOnlyList<PreviewPerson> Gone,
     int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage, string? Full = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DiedIn = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DiedIn = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Unbuilt = null);
 
 public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool Known);
 
 /// <summary>Com o que o corpo do jogador atravessa e o risco. <c>Means</c>: power, object ou none; <c>Refusal</c>: por que não dá (nulo = dá).
 /// As quatro chances somam 1; <c>MayFizzle</c>: o próprio poder pode falhar antes da passagem. <c>Injury</c> é a saúde que a falha custa (a crítica, o
 /// dobro) e <c>DriftDays</c> o quanto a chegada torta erra. <c>Steps</c>: as etapas que a passagem leva (#1167). <c>Costs</c> e <c>Price</c>
-/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira.</summary>
+/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira. <c>PortalMs</c> (#1453): quanto o portal fica aberto
+/// à espera de quem o abriu; o que se pagou por ele não volta se ninguém o atravessar. Omitido: a passagem leva a pessoa de onde está.</summary>
 public sealed record PassageView(
     string Means, string? Name, bool Consumed, IReadOnlyList<string> Costs, bool MayFizzle, long? ReachMs, string? Refusal,
     int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays, IReadOnlyList<PassageStepView> Steps,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PortalMs = null);
 
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
 /// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
@@ -91,9 +95,11 @@ public sealed record JumpResponse(
 /// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin: quem joga sozinho tem os dois.</param>
 /// <param name="PowerId">O poder com que quem joga vai (#1167); nulo = o melhor que o corpo tem.</param>
 /// <param name="SeenDeathPercent">O <c>price.deathPercent</c> que ele leu (#1158); se o risco já subiu, a recusa é 409.</param>
-public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
+/// <param name="LookX">Para onde quem joga olha, e de onde: do olho dele (a câmera) até o corpo, em centésimos de célula. O portal se abre ali, à vista. Nulo = não se sabe.</param>
+/// <param name="LookY">A outra metade de <paramref name="LookX"/>.</param>
+public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null, int? LookX = null, int? LookY = null);
 
-public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
+public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null, int? LookX = null, int? LookY = null);
 
 public sealed record CreateUniverseRequest(string ScenarioJson, string? Name = null, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
 
@@ -112,13 +118,22 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 
 /// <summary>#1166: as passagens em etapas de quem joga. <c>Mine</c>: a que ele abre (nulo = nenhuma); <c>Near</c>: as que ele percebe; <c>Marks</c>: onde o
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
-/// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
+/// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu; <c>Slowed</c> (#1453): o tempo corria depressa e voltou ao normal por causa dela.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
-    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last,
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last, IReadOnlyList<PortalView> Portals,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WayHomeView? WayHome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Slowed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignatureView? Signature = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianView? Guardian = null);
+
+/// <summary>#1463: ele não tem mais com que voltar para casa: a célula onde chegou, e o instante a partir do qual ela se abre quando ele a pisa.</summary>
+public sealed record WayHomeView(int X, int Y, long FromMs);
+
+/// <summary>#1453: um portal aberto que ele vê (ou o que ele mesmo abriu). <c>Mine</c>: foi ele quem o abriu; <c>Used</c>: já o atravessaram, e fecha-se logo.
+/// <c>ToMs</c>: volta no tempo ainda por fazer; nulo = dá para outra linha.</summary>
+public sealed record PortalView(long Number, int X, int Y, int Floor, long OpenedMs, long ClosesMs, bool Mine, bool Used, long? ToMs);
 
 /// <summary>#1174: quem zela pela história já o alcançou. <c>Step</c>: warn, intercept, charge, capture; <c>AgentId</c> e <c>AgentName</c>: quem veio, se está à vista; <c>Name</c>: em nome de quem, vazio para quem só o pressentiu;
 /// <c>Answers</c>: o que ele pode responder agora (return, mend, serve, leave, refuse); <c>Deal</c>: o que combinou. Antes de ser alcançado, nada disto vem: ele não sabe que o procuram.</summary>

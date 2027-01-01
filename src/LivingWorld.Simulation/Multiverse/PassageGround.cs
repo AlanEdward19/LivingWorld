@@ -44,13 +44,15 @@ internal static class PassageGround
     }
 
     /// <summary>A passagem se fecha atrás de <paramref name="npc"/>: o que vai com ele. Só quem a abriu marca e arrasta.</summary>
-    internal static CapsulePassage? Depart(WorldState world, TickContext ctx, Npc npc, CrossingRequest? request)
+    internal static CapsulePassage? Depart(WorldState world, TickContext ctx, Npc npc, CrossingRequest? request, ulong toSeed)
     {
-        if (request?.Passage is not { } id || Passages.RulesOf(world, id) is not { } rules) return null;
+        var portal = request?.Portal is { } number ? world.Multiverse!.PortalOf(number) : null;
+        if (request?.Passage is not { } id || (portal?.Rules ?? Passages.RulesOf(world, id)) is not { } rules) return null;
         var cell = PlayerGround.PoseOf(world, npc);
         if (request.Npc != npc.Id) return new CapsulePassage(rules, cell);
+        var end = portal is null ? null : Portals.Left(world, ctx, portal.Number, toSeed);
         Mark(world, ctx, rules, cell);
-        return new CapsulePassage(rules, cell, request.Crooked, Leads: true, Drag(world, rules, cell));
+        return new CapsulePassage(rules, cell, request.Crooked, Leads: true, Drag(world, rules, cell), end);
     }
 
     /// <summary>Recolhe do chão, do mais perto para o mais longe, o que cabe; o recipiente fica (é peça da casa, não carga).</summary>
@@ -103,7 +105,15 @@ internal static class PassageGround
             int Off() => (8 + (int)(rng.NextDouble() * 8)) * (rng.NextDouble() < 0.5 ? -1 : 1);
             aim = new CellCoord(aim.X + Off(), aim.Y + Off());
         }
-        return ArrivalSpot.Near(world, body, aim) ?? usual;
+        return ArrivalSpot.Roomy(world, body, aim) ?? ArrivalSpot.Near(world, body, aim) ?? usual;
+    }
+
+    /// <summary>#1453: quem volta para casa pela passagem volta aonde estava; se na rua alguém parou ali enquanto isso, surge ao lado, com folga.</summary>
+    internal static void MakeRoom(WorldState world, TickContext ctx, Npc body)
+    {
+        var at = PlayerGround.PoseOf(world, body);
+        if (body.Interior is not null || PlayerGround.BuildingIdAt(world, at) is not null) return;
+        if (ArrivalSpot.Roomy(world, body, at) is { } free && free != at) body.MoveTo(free, ctx.CurrentTick);
     }
 
     /// <summary>Do outro lado: a marca e o que veio junto. O que aqui não existe ficou para trás (<paramref name="lost"/>).</summary>

@@ -118,7 +118,7 @@ public class PassageTests
     {
         var cases = new TheoryData<int, BreakCause>();
         foreach (int step in new[] { (int)PassageStep.Prepare, (int)PassageStep.Open, (int)PassageStep.Pass })
-            foreach (var cause in Enum.GetValues<BreakCause>()) cases.Add(step, cause);
+            foreach (var cause in Enum.GetValues<BreakCause>().Where(c => c != BreakCause.NoRoom)) cases.Add(step, cause); // a falta de espaço o dado não declara: PortalTravelTests
         return cases;
     }
 
@@ -472,6 +472,30 @@ public class PassageTests
         Assert.Fail("sem rua livre perto do portador");
     }
 
+    /// <summary>#1453: quem sai de uma passagem não surge colado em quem já estava ali: o lugar com folga mais perto, sempre o mesmo, na ida e na volta para casa.</summary>
+    [Fact]
+    public void Who_comes_out_of_a_passage_has_room_around()
+    {
+        var (world, _, carrier) = World(Rules(Passage()));
+        var other = Adult(world, 1);
+        Beside(world, carrier, other, 1);
+        var (from, taken) = (PlayerGround.PoseOf(world, carrier), PlayerGround.PoseOf(world, other));
+        static int Apart(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
+        Assert.Equal(1, Apart(from, taken));
+
+        var capsule = Crossing.Leave(world, Context(world), carrier, world.Seed) with { Passage = new CapsulePassage(Passage(), from) };
+        var there = PassageGround.SpotFor(world, Context(world), carrier, capsule);
+        Assert.Equal(there, PassageGround.SpotFor(world, Context(world), carrier, capsule));
+        var back = Crossing.Arrive(world, Context(world), capsule);
+        Assert.Equal(carrier.Id, back.Id);
+        foreach (var at in new[] { there, PlayerGround.PoseOf(world, back) })
+        {
+            Assert.InRange(Apart(from, at), 1, 4);
+            Assert.All(world.Npcs.Where(n => n.IsAlive && n.Id != carrier.Id && PlayerGround.FloorOf(n) == 0), n => Assert.True(Apart(at, PlayerGround.PoseOf(world, n)) > 1));
+            Assert.Null(PlayerGround.BuildingIdAt(world, at));
+        }
+    }
+
     /// <summary>Quem vê de novo não acumula lembranças para sempre: a decisão lê todas as que marcam, a cada escolha.</summary>
     [Fact]
     public void Seeing_it_again_does_not_pile_up_lasting_memories()
@@ -701,6 +725,7 @@ public class PassageTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
         string gate = File.ReadAllText(Path.Combine(dir!.FullName, "client", "godot", "Scenes", "multiverse", "multiverse_gate.gd"));
         Assert.Contains($"const PASSAGE_STAGE := {(int)WorldEventKind.PassageStage} ", gate, StringComparison.Ordinal);
+        Assert.Contains($"const PORTAL_OPENED := {(int)WorldEventKind.PortalOpened} ", gate, StringComparison.Ordinal);
     }
 
     [Fact]

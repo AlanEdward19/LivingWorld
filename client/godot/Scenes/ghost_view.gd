@@ -88,7 +88,7 @@ func _show(seen: Dictionary) -> void:
 	floor_level = int(seen.get("floor", 0))
 	var cell := Vector2i(int(seen.get("x", 0)), int(seen.get("y", 0)))
 	var dress: Dictionary = context.call() if context.is_valid() else {}
-	figure = NpcFigure.create(self, npc_id, cell, -1, labels, WorldStore.look_of(seen.get("appearance")), {})
+	figure = NpcFigure.create(self, npc_id, cell, -1, labels, WorldStore.with_face(WorldStore.look_of(seen.get("appearance")), Parse.observable(seen.get("observable"))), {})
 	if seen.get("observable") is Dictionary:
 		var obs := Parse.observable(seen.observable)
 		figure.apply_observable(obs, dress.get("catalog"))

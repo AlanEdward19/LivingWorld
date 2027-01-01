@@ -12,6 +12,7 @@ using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Llm;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using Microsoft.Data.Sqlite;
@@ -60,7 +61,16 @@ internal sealed class MultiverseHost : IDisposable
     /// <summary>Uma falha posta de propósito no instante em que o universo aberto ia ser trocado: o disco fica como numa queda ali.</summary>
     public bool FailSwitch { get; set; }
 
-    public WorldClock ClockFor(WorldState world) => FailSwitch ? throw new IOException("queda de teste") : new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
+    /// <summary>Roda quando um mundo ganha relógio; na troca do aberto, quem viaja já saiu de um lado e ainda não está no outro.</summary>
+    public Action? OnClock { get; set; }
+
+    public WorldClock ClockFor(WorldState world)
+    {
+        OnClock?.Invoke();
+        return NewClock(world);
+    }
+
+    private WorldClock NewClock(WorldState world) => FailSwitch ? throw new IOException("queda de teste") : new(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new Witness(_sink, Lived));
 
     /// <summary>Tudo o que o mundo aberto viveu pelo relógio, na ordem (o buffer do save esvazia a cada gravação).</summary>
     public List<WorldEvent> Lived { get; } = [];
@@ -170,11 +180,24 @@ internal sealed class MultiverseHost : IDisposable
         {
             if (until?.Invoke() == true) return;
             Host.Clock.Tick(World, 100);
+            if (PlayerCommands.ControlledBy(World, player) is { } opener && World.Multiverse!.Portals?.FirstOrDefault(p => p.Owner == opener.Id && !p.Used) is { } portal)
+            {
+                StepInto(opener, portal);
+                Host.Clock.Tick(World, 100);
+            }
             if (PlayerCommands.ControlledBy(World, player) is { } npc && World.Multiverse!.OngoingOf(npc.Id) is { Step: not PassageStep.Arrive }) continue;
             Service.Following.GetAwaiter().GetResult();
             return;
         }
         Assert.Fail("a passagem não acabou");
+    }
+
+    /// <summary>#1453: o corpo entra no portal.</summary>
+    public void StepInto(Npc npc, WorldPortal portal)
+    {
+        npc.SetFine(null);
+        npc.MoveTo(portal.Cell, World.CurrentDate.TotalHours);
+        Portals.Stepped(World, new LivingWorld.Simulation.Scheduling.TickContext(World, World.Rng, World.Scheduler), npc, portal.Cell);
     }
 
     /// <summary>O banco deste universo recusa gravar, do instante <paramref name="after"/> (em horas) em diante, até <see cref="Accept"/>.</summary>

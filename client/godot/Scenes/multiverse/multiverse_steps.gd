@@ -7,7 +7,8 @@ extends RefCounted
 ## mvtab:0|1 (régua | as linhas) · mvline:N (escolhe a linha) · mvpin (Fixar para comparar) · mventer (Ir para esta linha) · mvdelete
 ## (Apagar esta linha) · mvyes (confirma apagar) · mvwalk[:rótulo] (Abrir à minha frente, anda até lá e mede como mvgo) ·
 ## mvdoor (só abre a passagem na rua) · #1167, quem joga: mvmeans[:object] (abre a régua do poder que atravessa, ou do objeto nas mãos) ·
-## mvhold[:segundos] (segura até chegar, medindo como mvgo; com segundos, solta antes) · mvdiary (o que o personagem sabe) ·
+## mvnext (o passo seguinte da escolha) · mvto:N (o N-ésimo lugar que ele conhece) · mvhold[:segundos] (vai, medindo como mvgo; com segundos, desiste antes) · mvdiary (o que o personagem sabe) ·
+## mvcross[:rótulo] (anda até o portal que o mvhold deixou aberto, entra e mede como mvgo) ·
 ## mvplace:wall (leva o corpo a encarar a parede mais perto) · mvplace:slope (leva-o à ladeira mais forte em volta, virado para cima) ·
 ## mvother:poder (quem administra dá o poder a quem está mais perto na rua e manda usá-lo; o corpo vai até perto e olha: a passagem dos outros).
 ## mvcollide[:N] (aba Colisão, na ferramenta de quem administra: Fazer colidir com o N-ésimo) · mvmend (Fechar a fenda de vez) ·
@@ -18,7 +19,6 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const ARRIVE_S := 240.0
-const PHOTO_AT := [0.25, 0.5, 0.75, 1.0]
 
 static var _cancel := false
 static var _photos := ""
@@ -42,6 +42,8 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 	if name == "mvother":
 		print("mvother: ", await _other(app, arg))
 		return false
+	if name == "mvcross":
+		return await _cross(app, arg, rest)
 	if name == "mvswept":
 		var until := Time.get_ticks_msec() + 90000
 		while gate.passage == null and Time.get_ticks_msec() < until:
@@ -81,6 +83,12 @@ static func run_step(app: Node, name: String, arg: String, rest: Array) -> bool:
 			await app.get_tree().create_timer(1.0).timeout
 		"mvname":
 			screen.line_name.text = arg
+		"mvnext":
+			screen.next()
+			await app.get_tree().create_timer(0.5).timeout
+		"mvto":
+			screen._pick_place(screen.places[int(arg)])
+			await _settle(app, screen)
 		"mvtab":
 			screen.show_tab(int(arg))
 			await _compared(app, screen)
@@ -242,7 +250,7 @@ static func _open_means(app: Node, which: String) -> String:
 	return "FALHOU, a régua não abriu"
 
 
-## Segura até o mundo se desfazer (e mede a travessia) ou por `seconds`; conta quem é quem em cada etapa e os piores quadros do preparo.
+## Vai até o mundo se desfazer (e mede a travessia), ou desiste aos `seconds`; conta quem é quem em cada etapa e os piores quadros do preparo.
 static func _hold(app: Node, screen, arg: String, rest: Array) -> bool:
 	if screen.go_button.disabled:
 		print("mvhold: FALHOU, ", Kit.all_text(screen.passage_box).replace("\n", " / "))
@@ -250,15 +258,16 @@ static func _hold(app: Node, screen, arg: String, rest: Array) -> bool:
 	var gate = app.multiverse
 	var from := Time.get_ticks_msec()
 	var seconds := float(arg) if arg.is_valid_float() else INF
-	screen.hold(0)
+	screen.go()
 	var stage = gate.stage
-	stage.holding = func(): return (Time.get_ticks_msec() - from) / 1000.0 < seconds
 	var clock: FrameClock = await FrameClock.from_next_frame(app.get_tree())
 	var times: Array[float] = []
 	var said := {}
 	while is_instance_valid(stage) and gate.stage == stage and gate.passage == null:
 		await app.get_tree().process_frame
 		times.append(clock.tick())
+		if is_instance_valid(stage) and (Time.get_ticks_msec() - from) / 1000.0 >= seconds:
+			stage.let_go()
 		if _photos != "" and is_instance_valid(stage) and stage.state.get("mine") is Dictionary and stage.share() > 0.6 and not said.has("foto" + stage.state.mine.step):
 			said["foto" + stage.state.mine.step] = true
 			await RenderingServer.frame_post_draw
@@ -271,11 +280,14 @@ static func _hold(app: Node, screen, arg: String, rest: Array) -> bool:
 					rad_to_deg(Vector2(sin(body.rotation.y), cos(body.rotation.y)).angle_to(gap)), (portal.to.y - body.position.y) / Grid.CELL * Grid.cell_meters, stage.glow.size])
 		if is_instance_valid(stage) and stage.state.get("mine") is Dictionary and not said.has(stage.state.mine.step):
 			said[stage.state.mine.step] = true
-			print("mvhold: aos %.1f s, %s | %s" % [(Time.get_ticks_msec() - from) / 1000.0, stage.step_label.text, Kit.all_text(stage.panel).replace("\n", " / ")])
+			print("mvhold: aos %.1f s, %s | %s" % [(Time.get_ticks_msec() - from) / 1000.0, stage.ring.step_label.text, Kit.all_text(stage.ring).replace("\n", " / ")])
 	var sum: float = times.reduce(func(a, b): return a + b, 0.0)
 	var worst: float = times.max() if not times.is_empty() else 0.0
 	print("mvhold: preparo de %.1f s, %d quadros, média %.1f ms, acima de 100 ms: %d, pior %.1f ms (o %dº)" % [sum, times.size(), sum / maxi(times.size(), 1) * 1000.0,
 		times.filter(func(t): return t > 0.1).size(), worst * 1000.0, times.find(worst) + 1])
+	if gate.portals != null and gate.portals.waiting():
+		print("mvhold: portal aberto: ", gate.portals._say())
+		return false
 	if gate.passage == null:
 		print("mvhold: ficou: ", app.toasts.history.back() if not app.toasts.history.is_empty() else "")
 		return false
@@ -321,23 +333,40 @@ static func _compared(app: Node, screen) -> void:
 
 ## Vira o olhar para a passagem e segura W até entrar.
 static func _walk_in(app: Node, label: String, rest: Array) -> bool:
-	var hud = app.player_hud
+	var gate = app.multiverse
+	return await _step_through(app, "mvwalk", label, rest, func() -> Vector2: return gate.door.at if gate.door != null else Vector2.INF)
+
+
+## O mesmo com o portal que o poder abriu.
+static func _cross(app: Node, label: String, rest: Array) -> bool:
+	var gate = app.multiverse
+	return await _step_through(app, "mvcross", label, rest, func() -> Vector2:
+		var view: Dictionary = gate.portals.nearest() if gate.portals != null else {}
+		return Vector2(int(view.x) + 0.5, int(view.y) + 0.5) if not view.is_empty() else Vector2.INF)
+
+
+static func _step_through(app: Node, name: String, label: String, rest: Array, goal: Callable) -> bool:
 	var press := InputEventKey.new()
 	press.keycode = KEY_W
 	press.physical_keycode = KEY_W
 	press.pressed = true
 	Input.parse_input_event(press)
 	var until := Time.get_ticks_msec() + 30000
-	while app.multiverse.door != null and app.multiverse.passage == null and Time.get_ticks_msec() < until:
-		var way: Vector2 = app.multiverse.door.at - app.multiverse.door.body_at()
-		app.rig.yaw = atan2(-way.x, -way.y)
-		app.rig.view_yaw = app.rig.yaw
+	while app.multiverse.passage == null and Time.get_ticks_msec() < until:
+		var to: Vector2 = goal.call()
+		if to == Vector2.INF:
+			break
+		var me = app.player_actor()
+		var way: Vector2 = to - (app.player_hud.fine if app.player_hud.fine != Vector2.INF else Vector2(me.position.x, me.position.z) / Grid.CELL)
+		if way.length() > 0.2: # em cima dele o rumo não diz nada
+			app.rig.yaw = atan2(-way.x, -way.y)
+			app.rig.view_yaw = app.rig.yaw
 		await app.get_tree().process_frame
 	var release: InputEventKey = press.duplicate()
 	release.pressed = false
 	Input.parse_input_event(release)
 	if app.multiverse.passage == null:
-		print("mvwalk: FALHOU, não chegou à passagem; corpo em ", hud.fine)
+		print("%s: FALHOU, não chegou à passagem; corpo em " % name, app.player_hud.fine, " alvo ", goal.call())
 		return false
 	return await _measure(app, label, rest)
 
@@ -387,18 +416,18 @@ static func _measure(app: Node, label: String, rest: Array) -> bool:
 
 
 static func _photograph(boot: Node, passage, label: String, taken: Dictionary) -> void:
-	if passage.stage == "travessia" and passage._progress > 0.3 and not taken.has("andamento"):
-		taken["andamento"] = true
-		await RenderingServer.frame_post_draw
-		boot.get_viewport().get_texture().get_image().save_png(_photos.path_join("%s_andamento.png" % label))
-	for share in PHOTO_AT:
-		var key := "%s_%s_%d" % [label, "refazer" if passage.stage == "refazer" else "desfazer", int(share * 100.0)]
-		var passed: bool = passage.undone <= share if passage.stage == "refazer" else passage.undone >= share
-		if passed and not taken.has(key):
-			taken[key] = true
-			await RenderingServer.frame_post_draw
-			boot.get_viewport().get_texture().get_image().save_png(_photos.path_join(key + ".png"))
-			return
+	var key := ""
+	if passage.stage == "chegar":
+		key = "chegar_%d" % int((1.0 - passage.picture.modulate.a) * 2.0) if passage.cover.visible else ""
+	elif passage._progress > 0.3 and not taken.has("andamento"):
+		key = "andamento"
+	else:
+		key = "correr_%d" % int(passage.ran)
+	if key == "" or taken.has(key):
+		return
+	taken[key] = true
+	await RenderingServer.frame_post_draw
+	boot.get_viewport().get_texture().get_image().save_png(_photos.path_join("%s_%s.png" % [label, key]))
 
 
 ## O que as etapas medidas (`FrameCost`) gastaram no quadro.

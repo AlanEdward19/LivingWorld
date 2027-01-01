@@ -10,5 +10,8 @@
   "passage": "null",
   "population": "number",
   "populationNow": "number",
+  "unbuilt?": [
+    "number"
+  ],
   "universeId": "string"
 }

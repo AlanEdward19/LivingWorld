@@ -995,6 +995,24 @@
             "default": false,
             "type": "boolean"
           },
+          "lookX": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "lookY": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
           "npcId": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -1290,6 +1308,24 @@
           "enter": {
             "default": true,
             "type": "boolean"
+          },
+          "lookX": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "lookY": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           },
           "name": {
             "type": [

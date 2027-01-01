@@ -15,6 +15,7 @@ namespace LivingWorld.Api.Multiverse;
 public sealed partial class MultiverseService
 {
     private const int PreviewPeople = 12;
+    private const int PreviewBuildings = 200;
 
     /// <summary>O que há no instante a que <paramref name="toMs"/> leva (ou no universo <paramref name="universeId"/>) e o que a passagem custa a quem
     /// <paramref name="playerId"/> conduz. Só lê: nada é sorteado, cobrado nem gravado. Montar o instante do disco fica fora do portão.
@@ -51,7 +52,7 @@ public sealed partial class MultiverseService
             view = new PreviewView(universeId ?? here, at, 0, 0, 0, [], 0, [], home == here ? null : home,
                 npc is null || (toMs is null && universeId is null) ? null : PassageOf(world, voyager!, npc, at, universeId is { } goal ? registry.Find(goal)!.Seed : null),
                 toMs is null ? null : Full(registry, world.Multiverse!.Rules),
-                npc is not null && home is { } house && universeId == house ? DiedIn(registry, house, world.Multiverse!.LinkOf(npc.Id)!) : null);
+                npc is not null && home is { } house && universeId == house ? DiedIn(registry, house, world.Multiverse!.LinkOf(npc.Id)!) : null, at is { } instant ? Unbuilt(world, npc, instant) : null);
         }
         if (then is null) return view;
         var past = LineComparison.Between(then(), now!, oneLine: true);
@@ -64,6 +65,13 @@ public sealed partial class MultiverseService
             NotBornCount = past.OnlyInB.Count(p => p.Elsewhere == "neverBorn"),
             NotBorn = People(past.OnlyInB.Where(p => p.Elsewhere == "neverBorn"), known, strangers),
         };
+    }
+
+    private static List<long>? Unbuilt(WorldState world, Npc? npc, long at)
+    {
+        long tick = at / WorldMillis.PerHour;
+        List<long> later = [.. world.Buildings.Where(b => b.CompletedAtTick > tick && (npc is null || b.City == npc.City)).Select(b => b.Id.Value).Order().Take(PreviewBuildings)];
+        return later.Count == 0 ? null : later;
     }
 
     /// <summary>A linha em que morreu quem saiu de <paramref name="home"/>, quando quem pergunta é o outro ele, de uma linha aberta antes dessa morte (#1463); nulo = ninguém morreu.</summary>
@@ -108,7 +116,8 @@ public sealed partial class MultiverseService
         int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
-            ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
+            ?? (means is null ? CrossingMeans.IsHome(world, npc, toSeed) ? "Você não tem mais com que voltar. O lugar onde chegou guarda a sua marca: o diário diz onde é e quando ela se abre."
+                    : "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
                 : Lacking(world, npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId), [.. power?.Costs ?? [], .. passage?.Prepare.Costs ?? []])); // o mesmo que o motor soma ao começar
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
@@ -116,6 +125,7 @@ public sealed partial class MultiverseService
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
             Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays,
             passage is null ? [] : StepsOf(passage),
-            power is null ? null : PowerPriceView.OfUse(world, ContextOf(world, new BufferingWorldEventSink()), npc, power));
+            power is null ? null : PowerPriceView.OfUse(world, ContextOf(world, new BufferingWorldEventSink()), npc, power),
+            passage is not null && LivingWorld.Simulation.Multiverse.Portals.RuleFor(npc, passage) is { } portal ? LivingWorld.Simulation.Multiverse.Portals.StaysMs(world, npc.Id, portal) : null);
     }
 }

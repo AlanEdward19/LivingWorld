@@ -239,6 +239,11 @@ func setup(id: int, p_cell: Vector2i, p_action: int, labels, p_look: Dictionary 
 		skin = PersonSkin.put_on(self, false)
 
 
+## #1453: o número de que saem o rosto e as cores: o próprio ou, em quem veio de outro universo, o que tinha lá (`NpcObservable.Face`).
+func looks_from() -> int:
+	return int(look.get("seed", npc_id))
+
+
 func _mat(color: Color) -> StandardMaterial3D:
 	return _rim_material(color)
 
@@ -267,7 +272,7 @@ func apply_look(p_look: Dictionary) -> void:
 	look = p_look
 	if skin != null:
 		skin.due = true
-	if look.is_empty() or _skin_mesh == null:
+	if not look.has("skin_tone") or _skin_mesh == null: # só a semente (#1453): mundo sem genes
 		return
 	_skin_color = ramp_color(SKIN_RAMP, int(look.skin_tone))
 	_skin_mesh.material_override = _shared_mat(_skin_color)
@@ -425,7 +430,7 @@ func _limb(parent: Node3D, shoulder: Vector3, mesh: Mesh, material: Material, le
 
 func _build() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = npc_id * 7919 + 17
+	rng.seed = looks_from() * 7919 + 17
 	var hue := rng.randf()
 	_shirt = _mat(Color.from_hsv(hue, 0.55, 0.8))
 	_cloth_base = _shirt.albedo_color
@@ -907,7 +912,7 @@ func _apply_look(before: Dictionary) -> void:
 func _apply_style() -> void:
 	var stage := String(spec.get("stage", "adult"))
 	var female := bool(spec.get("female", false))
-	_style = Look.style_of(npc_id, stage, female, String(spec.get("era", "")))
+	_style = Look.style_of(looks_from(), stage, female, String(spec.get("era", "")))
 	form = Look.body_shape(stage, female, float(spec.get("age", 30)))
 	_fit_hair() # #650: o corte novo, achatado sob o chapéu se houver
 	_hair_mesh.position = Vector3.ZERO
@@ -936,7 +941,7 @@ func _apply_style() -> void:
 func _paint_hair() -> void:
 	if _hair_mesh == null:
 		return
-	var grey := Look.grey_of(float(spec.get("age", 0)), npc_id) if spec.has("age") else 0.0
+	var grey := Look.grey_of(float(spec.get("age", 0)), looks_from()) if spec.has("age") else 0.0
 	var material := _shared_mat(Look.aged_hair(_hair_base, grey))
 	if _hair_mesh.material_override != material:
 		_hair_mesh.material_override = material
@@ -1149,7 +1154,7 @@ func _refresh_face() -> void:
 	if wants and expression != _face_expression:
 		if _face != null:
 			_face.free()
-		var iris: Color = _eye_color if _eye_color != null else Look.eyes_for(npc_id, _skin_color, _hair_base)
+		var iris: Color = _eye_color if _eye_color != null else Look.eyes_for(looks_from(), _skin_color, _hair_base)
 		_face = Props.face(_head, expression, iris, _hair_mesh.material_override.albedo_color.darkened(0.15), String(spec.get("stage", "adult")), _skin_mesh.material_override,
 			float(spec.get("age", 30)))
 		_face_expression = expression

@@ -74,7 +74,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         // #1463: por um dia e por uma linha. Para uma linha não há instante, e o cliente recusava toda prévia de volta para casa (atMs nulo onde a forma pedia número)
         Assert.Null((await Json(await admin.GetAsync($"/multiverse/preview?universeId={universes[1]!["id"]}")))["atMs"]);
         foreach (string where in new[] { "toMs=0", $"universeId={universes[1]!["id"]}" })
-            Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?" + where)), ("atMs", "number"), ("homeId", "string"), ("full", "string"), ("diedIn", "string"));
+            Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?" + where)), ("atMs", "number"), ("homeId", "string"), ("full", "string"), ("diedIn", "string"), ("unbuilt", new JsonArray("number")));
         // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê (#1167: a linha do tempo filtrada por ele, também)
         var me = _factory.CreateClient();
         var session = await Json(await me.PostAsync("/sessions", null));
@@ -308,7 +308,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
     }
 
     /// <param name="optional">O que o servidor pode mandar nulo ou omitir, com o tipo de quando vem.</param>
-    private static void Contract(string name, JsonNode body, params (string Key, string Type)[] optional)
+    private static void Contract(string name, JsonNode body, params (string Key, JsonNode Type)[] optional)
     {
         var shape = ApiContractTests.ShapeOf(body);
         foreach (var (key, type) in optional) ApiContractTests.Optional(shape, key, type);

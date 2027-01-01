@@ -115,7 +115,7 @@ public static class EventPeople
             or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
             or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.CharacterArrived
             or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
-            or WorldEventKind.CrossingWentWrong or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
+            or WorldEventKind.CrossingWentWrong or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.PortalOpened or WorldEventKind.PortalClosed or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.HuntingAccident or WorldEventKind.ServiceEnded

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Multiverse.Incursions;
@@ -21,6 +22,7 @@ public sealed class MultiverseState
     private readonly List<NpcId> _undated;
     private readonly Dictionary<NpcId, PassageEnd> _ends = [];
     private readonly List<StayedBehind> _stays;
+    private readonly List<WorldPortal> _portals;
     private readonly List<PersonSignature> _signatures;
     private List<WorldIncursion>? _incursions;
     private List<IncursionDeed>? _deeds;
@@ -30,6 +32,7 @@ public sealed class MultiverseState
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
         IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0,
+        IReadOnlyList<WorldPortal>? portals = null,
         IReadOnlyList<PersonSignature>? signatures = null, AlterationLedger? alteration = null, GuardianLedger? guardian = null)
     {
         Rules = rules;
@@ -43,6 +46,7 @@ public sealed class MultiverseState
         _marks = [.. marks ?? []];
         _undated = [.. undated ?? []];
         _stays = [.. stays ?? []];
+        _portals = [.. portals ?? []];
         NextCrossing = nextCrossing;
         Acts = acts;
         _signatures = [.. signatures ?? []];
@@ -89,6 +93,12 @@ public sealed class MultiverseState
     /// <summary>Quem abriu ou pegou uma passagem que não levou a lugar nenhum, e por quê (#691); nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<StayedBehind>? Stays => _stays.Count == 0 ? null : _stays;
+
+    /// <summary>Os portais abertos aqui (#1453), na ordem em que se abriram; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WorldPortal>? Portals => _portals.Count == 0 ? null : _portals;
+
+    public WorldPortal? PortalOf(long number) => _portals.Find(p => p.Number == number);
 
     /// <summary>Quem não é inteiramente daqui, ou ainda se cura de ter estado longe (#1172, <see cref="Signatures"/>); nulo = ninguém.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -148,6 +158,14 @@ public sealed class MultiverseState
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
 
+    /// <summary>O número de que o desenho tira o rosto e as cores de quem veio de fora: o que ele tem em casa. Nulo = o do próprio corpo.</summary>
+    public long? FaceOf(NpcId body)
+    {
+        foreach (var traveler in _travelers)
+            if (traveler.Body == body) return traveler.Home == body ? null : traveler.Home.Value;
+        return null;
+    }
+
     /// <summary>O que o corpo <paramref name="body"/> sabe e aqui não existe.</summary>
     public ForeignKnowledge? WaitingOf(NpcId body) => _waiting.Find(w => w.Body == body)?.Knowledge;
 
@@ -199,6 +217,14 @@ public sealed class MultiverseState
         int at = _ongoing.FindIndex(o => o.Npc == crossing.Npc);
         if (at >= 0) _ongoing[at] = crossing; else _ongoing.Add(crossing);
     }
+
+    internal void Put(WorldPortal portal)
+    {
+        int at = _portals.FindIndex(p => p.Number == portal.Number);
+        if (at >= 0) _portals[at] = portal; else _portals.Add(portal);
+    }
+
+    internal void Closed(long portal) => _portals.RemoveAll(p => p.Number == portal);
 
     internal void Tell(NpcId npc, PassageEnd end) => _ends[npc] = end;
     internal void LostTrack(NpcId npc)
@@ -254,12 +280,14 @@ public sealed class MultiverseState
 /// pessoa já existia aqui, quem ela é (<paramref name="Counterpart"/>). Os dois coexistem; o vínculo é explícito. Quando ele parte, o
 /// vínculo fica: se voltar, é o mesmo corpo que o povo daqui conheceu. Ramificar uma linha com um visitante dentro faz
 /// dele dois, com a mesma casa: <paramref name="SplitAt"/> (a seed da linha onde ele se separou; nulo = o original) diz qual é qual.
+/// <paramref name="Spot"/>: onde ele pôs os pés ao chegar (#1463, <see cref="WayHome"/>).
 /// <paramref name="Stranger"/>: veio do céu antes (#1040), e este mundo não tem céu simulado que guarde isso.</summary>
 public sealed record TravelerLink(
     NpcId Body, string CrossingId, ulong HomeSeed, NpcId Home, long ArrivedAtMs,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NpcId? Counterpart = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UniverseLineage? HomeLineage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CellCoord? Spot = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cosmos.Stranger? Stranger = null);
 
 /// <summary>Quem é daqui e saiu para <paramref name="ToSeed"/>. Enquanto a chegada não é confirmada, <paramref name="InTransit"/> guarda
@@ -289,7 +317,7 @@ public sealed record Recollection(long Memory, ulong FromSeed, long FromId);
 /// Os outros só vêm de uma travessia em etapas (#1166): <paramref name="Rolled"/>, o que a história já respondeu; <paramref name="ToSeed"/>, o universo
 /// escolhido; <paramref name="LineName"/>, o nome pedido para a linha; <paramref name="Spent"/>, o objeto que se gastou; <paramref name="Passage"/>, por
 /// onde vai; <paramref name="Crooked"/>, levado à força; <paramref name="With"/>, quem passa junto.
-/// <paramref name="RiftTo"/> não é escolha de ninguém: a fenda de uma incursão (#691) o levou para esse universo, sem meio, sem preço e sem rolagem.</summary>
+/// <paramref name="RiftTo"/> não é escolha de ninguém: a fenda de uma incursão (#691) o levou para esse universo, sem meio, sem preço e sem rolagem. <paramref name="Portal"/>: o portal que atravessou (#1453).</summary>
 public sealed record CrossingRequest(
     NpcId Npc, long AtMs, string Source, long? ToMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Costs = null,
@@ -300,7 +328,8 @@ public sealed record CrossingRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Passage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Crooked = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NpcId>? With = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? RiftTo = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? RiftTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Portal = null)
 {
     /// <summary>O que devolver a quem não foi.</summary>
     [JsonIgnore] public CrossingPrice Paid => new(Costs ?? [], Spent is { } resource ? new Domain.Geography.ResourceType(resource) : null);

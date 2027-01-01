@@ -50,11 +50,12 @@ static func apply_observable(store, delta: Dictionary) -> void:
 
 ## #1188: o corpo de quem morreu {at (células), way (o rumo da queda), died_ms, building (-1 = na rua), look, obs}.
 static func lying(store, raw: Dictionary) -> Dictionary:
+	var obs := Parse.observable(raw.get("observable"))
 	return {"id": int(raw.id), "at": Vector2(float(raw.x), float(raw.y)), "way": Vector2(float(raw.get("wayX", 0.0)), float(raw.get("wayY", 0.0))),
 		"died_ms": float(raw.get("diedAtMs", 0.0)), "building": int(raw.buildingId) if raw.get("buildingId") != null else -1,
 		"stage": String(raw.stage) if raw.get("stage") != null else "", "bearer": int(raw.bearer) if raw.get("bearer") != null else -1,
 		"marker": String(raw.marker) if raw.get("marker") != null else "", # #1461
-		"look": store.look_of(raw.appearance) if raw.get("appearance") is Dictionary else {}, "obs": Parse.observable(raw.get("observable"))}
+		"look": store.with_face(store.look_of(raw.get("appearance")), obs), "obs": obs}
 
 
 static func apply_lying(store, delta: Dictionary) -> void:

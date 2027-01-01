@@ -59,7 +59,7 @@ public static partial class Crossing
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Leaving(world, npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
             link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id),
-            PassageGround.Depart(world, ctx, npc, request), LostInTime.Is(world, npc.Id) ? true : null, FaithMechanic.Pack(world, npc.Id),
+            PassageGround.Depart(world, ctx, npc, request, toSeed), LostInTime.Is(world, npc.Id) ? true : null, FaithMechanic.Pack(world, npc.Id),
             Strangers.Of(world, npc) ?? link?.Stranger, TravelPack.Take(world, npc), Signatures.Pack(world, npc.Id));
 
         var coin = npc.Wallet;
@@ -139,12 +139,13 @@ public static partial class Crossing
         bool atHome = capsule.HomeSeed == world.Seed && capsule.SplitAt is null;
         if (atHome) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui, e ele é, daqui em diante, este corpo
         state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt,
-            world.CosmosRules is null ? origin : null));
+            Stranger: world.CosmosRules is null ? origin : null));
         state.Awaits(body.Id, waiting);
         PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
         LostInTime.Lose(world, ctx, body, capsule);
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (state.LinkOf(body.Id) is { } come && come.HomeSeed != world.Seed) state.Arrived(come with { Spot = PlayerGround.PoseOf(world, body) }); // #1463
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         return body;
     }
 
@@ -175,6 +176,7 @@ public static partial class Crossing
         bool outdoors = PowerMobility.LeftOutdoors(world, own, state.Absent.Any(a => a.Home == own.Id && a.InAddedRoom));
         world.ReplaceAwayNpc(body);
         if (outdoors) PowerMobility.ToTheStreet(world, ctx, body);
+        if (capsule.Passage is not null) PassageGround.MakeRoom(world, ctx, body);
         Remember(world, capsule, body, samePerson, MemoriesOf(world, body.Id).SelectMany(m => new[] { (m.FromSeed, m.FromId), (world.Seed, m.Memory.Id) }).ToHashSet());
         Settled(world, ctx, body, capsule, own, lost);
         state.CameBack(own.Id);
@@ -185,7 +187,8 @@ public static partial class Crossing
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
         LostInTime.Lose(world, ctx, body, capsule);
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (state.LinkOf(body.Id) is { } come && come.HomeSeed != world.Seed) state.Arrived(come with { Spot = PlayerGround.PoseOf(world, body) }); // #1463
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         return body;
     }
 

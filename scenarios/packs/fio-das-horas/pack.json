@@ -26,7 +26,8 @@
           "GiveUpFear": 0.9,
           "Reactions": { "Flee": 1, "Stop": 1, "Follow": 0.6, "HoldMs": 4000, "MaxFollowers": 1 },
           "Mark": { "RadiusM": 2, "Days": 30, "Ease": 3 },
-          "Drag": { "RadiusM": 2, "MaxUnits": 5 }
+          "Drag": { "RadiusM": 2, "MaxUnits": 5 },
+          "Portal": { "StaysMs": 30000, "MasteryMs": 30000, "AfterMs": 8000 }
         }
       ]
     },

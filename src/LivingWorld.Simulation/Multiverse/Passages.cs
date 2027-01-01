@@ -36,8 +36,12 @@ public static class Passages
     /// (<paramref name="price"/>); nulo = pode.</summary>
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, PassageRules passage, string source, IReadOnlyList<string> price) =>
         world.Multiverse!.OngoingOf(npc.Id) is not null || world.Multiverse.Requests.Any(r => r.Npc == npc.Id) ? "Multiverse: já há uma travessia aberta"
+        : Portals.Waiting(world, npc.Id) is not null ? "Multiverse: já há um portal seu aberto: atravesse-o ou espere que se feche"
         : Impacts.Down(world, npc) ? "Multiverse: quem foi derrubado não abre passagem: espere levantar"
         : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
+        : Portals.RuleFor(npc, passage) is not null && world.StepHeld && world.TickDeltaMs > world.Players.Time.WalkMaxStepMs
+            ? "Multiverse: quem administra o mundo fixou o tempo depressa demais para atravessar um portal a pé"
+        : Portals.RuleFor(npc, passage) is not null && !Portals.Fits(world, npc) ? "Multiverse: não há espaço à sua volta para o portal: vá para um lugar aberto"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
     /// <summary>Começa a etapa de preparo de quem <see cref="Refusal"/> deixou. O poder com dois efeitos que atravessam abre uma passagem só, a do primeiro.</summary>
@@ -48,6 +52,7 @@ public static class Passages
         long now = world.CurrentDate.TotalMilliseconds;
         StandStill(world, ctx, npc);
         AtOwnPace(world, npc);
+        world.OwnPaceRequested |= npc.ControllerId is not null;
         var state = world.TouchMultiverse();
         var crossing = new OngoingCrossing(npc.Id, state.TakeCrossingNumber(), passage.Id, source, PassageStep.Prepare, now, now, PlayerGround.PoseOf(world, npc),
             npc.Health, toMs, toSeed, lineName, artifact);
@@ -113,6 +118,7 @@ public static class Passages
             LostInTime.Lived(world, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)));
             return;
         }
+        if (Portals.Handle(world, ctx, parts)) return;
         if (parts[0] == Signatures.DayEvent)
         {
             Signatures.Day(world, ctx, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)), long.Parse(parts[2], CultureInfo.InvariantCulture));
@@ -159,7 +165,20 @@ public static class Passages
                     Enter(world, ctx, npc, crossing, PassageStep.Open, crossing.EndsMs);
                     break;
                 case PassageStep.Open:
-                    if (Cede(world, ctx, npc, crossing) is { } open) Enter(world, ctx, npc, open, PassageStep.Pass, open.EndsMs);
+                    var rule = Portals.RuleFor(npc, RulesOf(world, crossing));
+                    if (rule is not null && !Portals.Fits(world, npc)) // cercaram-no enquanto a abria: nada se abre, e nada se cobra
+                    {
+                        NoRoom(world, ctx, npc, crossing);
+                        break;
+                    }
+                    if (Cede(world, ctx, npc, crossing) is not { } open) break;
+                    if (rule is { } portal)
+                    {
+                        End(world, open);
+                        Portals.Open(world, ctx, npc, open, portal);
+                        break;
+                    }
+                    Enter(world, ctx, npc, open, PassageStep.Pass, open.EndsMs);
                     break;
                 case PassageStep.Pass:
                     Ask(world, npc, crossing, crooked: false, PassageWitnesses.Beside(world, npc, crossing));
@@ -198,6 +217,17 @@ public static class Passages
         PassageWitnesses.Notice(world, ctx, npc, crossing, stage, atMs);
     }
 
+    /// <summary>#1453: <paramref name="npc"/> cruzou <paramref name="portal"/>: a história já cedeu a quem o abriu, e o que falta é passar.</summary>
+    internal static void EnterPortal(WorldState world, TickContext ctx, Npc npc, WorldPortal portal)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        StandStill(world, ctx, npc);
+        Enter(world, ctx, npc, new OngoingCrossing(npc.Id, world.TouchMultiverse().TakeCrossingNumber(), portal.Passage, portal.Source, PassageStep.Pass, now, now,
+            PlayerGround.PoseOf(world, npc), npc.Health, portal.ToMs, portal.ToSeed, portal.LineName, Spent: portal.Spent, Costs: portal.Costs, Rolled: portal.Rolled, Rules: portal.Rules,
+            Portal: portal.Number), PassageStep.Pass, now);
+        Start(world, ctx, npc.Id, now);
+    }
+
     /// <summary>Um evento só por travessia, no próximo instante dela: o passo de quem corre, o fim da etapa ou a próxima olhada. Assim, no passo de uma
     /// hora, quem chegaria antes do fim da etapa chega antes dele.</summary>
     private static void Schedule(WorldState world, TickContext ctx, OngoingCrossing crossing, long atMs)
@@ -211,6 +241,13 @@ public static class Passages
     private static void Start(WorldState world, TickContext ctx, NpcId npc, long atMs)
     {
         if (world.Multiverse!.OngoingOf(npc) is { PausedMs: null } crossing) Schedule(world, ctx, crossing, atMs);
+    }
+
+    private static void NoRoom(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing)
+    {
+        End(world, crossing);
+        world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, BreakCause.NoRoom, 0, true, crossing.Paid));
+        CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], null));
     }
 
     /// <summary>O fim da abertura: a história cede ou não. Nulo = não cedeu, e a travessia acabou ali (o ferimento é o de sempre).</summary>
@@ -232,7 +269,7 @@ public static class Passages
         var rolled = crossing.Rolled!.Value;
         world.TouchMultiverse().Request(new CrossingRequest(npc.Id, crossing.EndsMs, crossing.Source, crossing.ToMs, crossing.Costs,
             crooked ? rolled with { Result = ResolutionResult.PartialSuccess } : rolled, crossing.ToSeed, crossing.LineName, crossing.Spent, crossing.Passage, crooked,
-            with.Count == 0 ? null : with));
+            with.Count == 0 ? null : with, Portal: crossing.Portal));
     }
 
     private static void End(WorldState world, OngoingCrossing crossing)
@@ -322,8 +359,10 @@ public static class Passages
     }
 
     /// <summary>A última etapa, já no universo de destino: a tontura de quem chegou, com quem está em volta percebendo.</summary>
-    internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules)
+    internal static void Land(WorldState world, TickContext ctx, Npc body, CapsulePassage passage)
     {
+        var rules = passage.Rules;
+        Portals.Land(world, ctx, body, passage);
         AtOwnPace(world, body);
         long now = world.CurrentDate.TotalMilliseconds;
         if (rules.Arrive.Ms > 0) Daze(world, body, now + rules.Arrive.Ms);

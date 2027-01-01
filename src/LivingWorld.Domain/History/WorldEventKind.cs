@@ -909,4 +909,10 @@ public enum WorldEventKind
 
     /// <summary>#1461: quem morreu foi enterrado — payload: <c>mortoId|quemId (-1 = a cidade)|1 se era da família|x|y|marca</c>.</summary>
     Buried,
+
+    /// <summary>#1453: um portal se abriu — payload: <c>donoId|passagem|x|y|fecha em (ms do mundo)</c>.</summary>
+    PortalOpened,
+
+    /// <summary>#1453: um portal se fechou — payload: <c>donoId|passagem|x|y|used ou unused</c>.</summary>
+    PortalClosed,
 }

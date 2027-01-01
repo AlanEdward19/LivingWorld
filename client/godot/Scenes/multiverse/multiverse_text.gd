@@ -4,8 +4,8 @@ extends RefCounted
 const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const COSTS := {"carrier.health": "%d de saúde", "carrier.sleep": "%d de sono", "carrier.hunger": "%d de fome", "carrier.thirst": "%d de sede",
 	"energy.spend": "%d de energia"}
-const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Chega torto", Color("ffd27a")],
-	["failure", "Não abre", Color("e89a6a")], ["critical", "Dá muito errado", Color("ff6f61")]]
+const OUTCOMES := [["success", "Dá certo", Color("9fe0a8")], ["partial", "Dá meio certo", Color("ffd27a")],
+	["failure", "Não funciona", Color("e89a6a")], ["critical", "Dá muito errado", Color("ff6f61")]]
 
 ## A passagem de alguém que ele não viu.
 const UNSEEN := {"sound": "Um estrondo veio de perto, e você não sabe explicar.", "tremor": "O chão tremeu, e você não sabe por quê."}
@@ -16,8 +16,24 @@ const DEAD_THEN_ALIVE := "Quem morreu depois daquele dia está vivo lá. Aqui, c
 
 
 ## Quem volta para casa é o de antes da morte: `line` é onde o outro morreu.
-static func other_self(who: String, line: String) -> String:
-	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida, e pode voltar para casa." % [who, line]
+static func other_self(who: String, line: String, can_go: bool) -> String:
+	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida%s." % [who, line, ", e pode voltar para casa" if can_go else ""]
+
+
+const SIDES := {Vector2i(0, -1): "ao norte", Vector2i(0, 1): "ao sul", Vector2i(1, 0): "a leste", Vector2i(-1, 0): "a oeste", Vector2i(1, -1): "a nordeste", Vector2i(-1, -1): "a noroeste",
+	Vector2i(1, 1): "a sudeste", Vector2i(-1, 1): "a sudoeste"}
+
+
+## #1463: onde está a marca de quem não tem mais com que voltar, a partir de onde ele está (em células), e quando ela se abre.
+static func way_home(from: Vector2i, mark: Vector2i, cell_m: float, wait_ms: int, calendar: Dictionary) -> String:
+	var gap := mark - from
+	var meters := roundi(Vector2(gap).length() * cell_m)
+	var where := "bem aqui"
+	if meters > 3:
+		var side := Vector2i(signi(gap.x) if absi(gap.x) * 2 > absi(gap.y) else 0, signi(gap.y) if absi(gap.y) * 2 > absi(gap.x) else 0)
+		where = "a %d m daqui, %s" % [meters, SIDES[side]]
+	var text := "Você não tem mais com que voltar para casa, mas o lugar onde chegou guarda a sua marca: %s. " % where
+	return text + ("Pise nela, e o portal se abre." if wait_ms <= 0 else "Ela se abre daqui a %s, quando você pisar nela." % (span(wait_ms, calendar) if wait_ms >= int(calendar.hours) * 3600000 else plural(ceili(wait_ms / 3600000.0), "hora", "horas")))
 
 
 static func upper(text: String) -> String:
@@ -41,6 +57,19 @@ static func span(ms: int, calendar: Dictionary) -> String:
 	if days % month > 0 and days < year:
 		parts.append(plural(days % month, "dia", "dias"))
 	return "menos de um dia" if parts.is_empty() else " e ".join(parts)
+
+
+## "há 14 horas", "há 3 dias": quanto falta voltar, também dentro do mesmo dia.
+static func ago(ms: int, calendar: Dictionary) -> String:
+	if ms >= int(calendar.hours) * 3600000:
+		return "há " + span(ms, calendar)
+	return "há " + plural(ms / 3600000, "hora", "horas") if ms >= 3600000 else "há menos de uma hora"
+
+
+## "às 8h" (o relógio de parede tem sempre 24 horas).
+static func hour(ms: int, calendar: Dictionary) -> String:
+	var day := int(calendar.hours) * 3600000
+	return "às %dh" % int(float(ms % day) / day * 24.0)
 
 
 ## "dia 4 do mês 2, ano 3" (contados a partir de 1, como o relógio do jogo).
@@ -84,18 +113,22 @@ static func price(passage: Dictionary) -> Array[String]:
 	if String(toll.get("text", "")) != "":
 		lines.append("Para o seu corpo: %s." % toll.text)
 	if bool(passage.get("consumed", false)):
-		lines.append("O objeto se gasta na passagem.")
+		lines.append("O objeto se gasta na viagem.")
 	if int(passage.injury) > 0:
-		lines.append("Se sair torto ou não abrir, tira até %d de saúde; se der muito errado, até %d." % [int(passage.injury), int(passage.injury) * 2])
+		lines.append("Se não der certo, você se machuca: até %d de saúde, ou até %d se der muito errado." % [int(passage.injury), int(passage.injury) * 2])
 	if int(passage.driftDays) > 0:
-		lines.append("Se chegar torto, erra a data em até %s." % plural(int(passage.driftDays), "dia", "dias"))
+		lines.append("Se der meio certo, você também chega até %s fora da data." % plural(int(passage.driftDays), "dia", "dias"))
 	if bool(passage.get("mayFizzle", false)):
-		lines.append("O poder também pode falhar antes de a passagem se abrir.")
+		lines.append("O poder também pode falhar logo no começo.")
+	if passage.get("portalMs") != null:
+		lines.append("Você viaja ao atravessar o portal. Ele fica aberto por %s: se ninguém passar, fecha-se, e o que você pagou se perde." % seconds(float(passage.portalMs)))
 	return lines
 
 
 const STEPS := {"prepare": "Concentração", "open": "A passagem se abre", "pass": "Atravessando", "arrive": "Chegada"}
-const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você soltou"}
+const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você desistiu", "noRoom": "Não há espaço à sua volta para o portal. Vá para um lugar aberto"}
+## O que o corpo faz agora, para quem joga.
+const NOW := {"prepare": "Concentrando-se…", "open": "O caminho se abre…", "pass": "Atravessando…"}
 const DOING := {"watch": ["%s está olhando", "%s estão olhando"], "flee": ["%s foge", "%s fogem"], "approach": ["%s vem na sua direção", "%s vêm na sua direção"]}
 
 
@@ -116,7 +149,7 @@ static func stages(steps: Array) -> Array[String]:
 	return lines
 
 
-## O que soltar agora faz, pelo que o motor declara para esta etapa ("" = já não adianta soltar).
+## O que desistir agora faz, pelo que o motor declara para esta etapa ("" = já não adianta).
 static func letting_go(breaks: Array, paid := true) -> String:
 	for entry in breaks:
 		if String(entry.cause) == "giveUp":
@@ -126,20 +159,20 @@ static func letting_go(breaks: Array, paid := true) -> String:
 			if int(entry.dazeMs) > 0:
 				parts.append("deixa você tonto por %s" % seconds(float(entry.dazeMs)))
 			if bool(entry.swept):
-				parts.append("a passagem leva você assim mesmo, para o lugar errado")
+				parts.append("você vai assim mesmo, para o dia errado")
 			elif paid:
 				parts.append("devolve o que pagou" if bool(entry.refund) else "o que pagou se perde")
 			elif parts.is_empty():
 				parts.append("não custa nada")
-			return "Soltar agora: %s." % " e ".join(PackedStringArray(parts))
+			return "desistir (%s)" % " e ".join(PackedStringArray(parts))
 	return ""
 
 
 ## Como acabou deste lado a última passagem aberta.
 static func ended(last: Dictionary) -> String:
-	var text: String = BROKE.get(last.get("cause"), "") if last.get("cause") != null else "A história não cedeu, e a passagem não se abriu"
+	var text: String = BROKE.get(last.get("cause"), "") if last.get("cause") != null else "Não funcionou desta vez: você continua no mesmo dia"
 	if text == "":
-		text = "A passagem se fechou"
+		text = "A viagem não aconteceu"
 	text += "."
 	if int(last.injury) > 0:
 		text += " Custou %d de saúde." % int(last.injury)
@@ -181,6 +214,20 @@ static func people(list: Array, total: int, shown: int = 5) -> String:
 	if rest > 0:
 		return ", ".join(names) + " e mais %d" % rest
 	return names[0] if names.size() == 1 else ", ".join(names.slice(0, -1)) + " e " + names[-1]
+
+
+## O que mudou no mundo a que se chega, contado por quem ele conhece e pelo que ainda não foi construído.
+static func changed(gone: Array, not_born: Array, unbuilt: int) -> String:
+	var parts: Array[String] = []
+	var alive: Array = gone.filter(func(p): return bool(p.get("known", false))).map(func(p): return String(p.name))
+	var later: Array = not_born.filter(func(p): return bool(p.get("known", false))).map(func(p): return String(p.name))
+	if not alive.is_empty():
+		parts.append(("%s ainda vive." if alive.size() == 1 else "%s ainda vivem.") % names(alive, 3))
+	if not later.is_empty():
+		parts.append(("%s ainda não nasceu." if later.size() == 1 else "%s ainda não nasceram.") % names(later, 3))
+	if unbuilt > 0:
+		parts.append("Um prédio ainda não existe." if unbuilt == 1 else "%d prédios ainda não existem." % unbuilt)
+	return " ".join(parts.slice(0, 2)) if not parts.is_empty() else "O que você mudar aqui não muda o presente de onde veio."
 
 
 ## O fato em poucas palavras, com o nome de quem importa: é o que cabe na régua. O que não está aqui usa a frase do motor.

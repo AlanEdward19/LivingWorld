@@ -45,6 +45,8 @@ public static class SignificanceCalculator
             [WorldEventKind.CrossingWentWrong] = 0.6,
             [WorldEventKind.PassageStage] = 0.1, // #1166: o que marca é a partida, a chegada ou a interrupção
             [WorldEventKind.PassageBroken] = 0.5,
+            [WorldEventKind.PortalOpened] = 0.3,
+            [WorldEventKind.PortalClosed] = 0.1,
             [WorldEventKind.PassageWitnessed] = 0.2,
             [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
             [WorldEventKind.IncursionEnded] = 1.0,

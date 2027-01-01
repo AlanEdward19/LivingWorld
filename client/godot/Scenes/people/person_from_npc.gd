@@ -55,7 +55,7 @@ static func softness(id: int, female: bool) -> float:
 static func of(a) -> Dictionary:
 	var spec: Dictionary = a.spec
 	var style: Dictionary = a._style
-	var id: int = a.npc_id
+	var id: int = a.looks_from()
 	var age := float(spec.get("age", 30))
 	var female := bool(spec.get("female", false))
 	var build := float(a.look.get("build", 50)) / 100.0
@@ -90,7 +90,7 @@ static func of(a) -> Dictionary:
 		cloth = Color.from_hsv(fposmod(cloth.h + (level(id, 141) - 0.5) * 0.07, 1.0), clampf(cloth.s * (0.62 + 0.55 * level(id, 142)), 0.0, 1.0), clampf(cloth.v * (0.78 + 0.62 * level(id, 143)), 0.0, 0.9))
 	var worn: Dictionary = a.worn_outer if not a.worn_outer.is_empty() else a.worn
 	var out := {"sex": "Female" if female else "Male", "age": age, "height_cm": float(spec.get("scale", 1.0)) * 170.0, "pregnancy": float(spec.get("belly", 0.0)),
-		"body": body, "face": face, "skin": a._skin_color, "hair": a._hair_base, "eye": a._eye_color if a._eye_color != null else a.Look.eyes_for(a.npc_id, a._skin_color, a._hair_base),
+		"body": body, "face": face, "skin": a._skin_color, "hair": a._hair_base, "eye": a._eye_color if a._eye_color != null else a.Look.eyes_for(id, a._skin_color, a._hair_base),
 		"grey": Look.grey_of(age, id), "cut": cut, "beard": beard, "bald": 0.95 if cut == "ring" else 0.0, "freckles": maxf(level(id, 137) - 0.62, 0.0) * 2.4, "ill": 1.0 if bool(spec.get("ill", false)) else 0.0,
 		"wear": {"top": top, "sleeve": 2.0 if bool(style.get("long_sleeves", true)) else 0.66, "boots": medieval and not child, "hat": hat, "belt": bool(style.get("belt", true)),
 			"apron": medieval and not child and tool in ["peel", "hammer", "needle"], "dirt": clampf(float(worn.get("dirt", 20)) / 120.0, 0.0, 1.0), "worn": 1.0 - clampf(float(worn.get("condition", 80)) / 100.0, 0.0, 1.0),

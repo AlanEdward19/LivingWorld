@@ -28,6 +28,7 @@ public sealed partial class MultiverseService
         if (voyager.SeenDeathPercent is { } seen && means.PowerId is { } power && PowerEffects.Find(world, power) is { } used
             && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, _library.ContextOf(world), npc, used), seen) is { } risen) return Outcome<Prepared>.Refuse(409, risen);
         var begun = means.Begin(world, _library.ContextOf(world), npc, toMs, toSeed, string.IsNullOrWhiteSpace(name) ? null : name.Trim());
+        if (begun.IsSuccess && voyager.Look is { } look && world.Multiverse!.OngoingOf(npc.Id) is { } opening) world.TouchMultiverse().Put(opening with { Look = look });
         if (begun.IsSuccess && voyager.PlayerId is { } player && _simulation.PlayerPaused(world))
             _players.Execute(player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 1)); // parado por ele mesmo: abrir a passagem é soltar o tempo
         return !begun.IsSuccess ? Outcome<Prepared>.Refuse(409, begun.Error!)
@@ -42,7 +43,9 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             var world = _host.Current;
-            if (world.Multiverse is not { } state || VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc) return null;
+            if (world.Multiverse is not { } state) return null;
+            if (VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc)
+                return _leaving == playerId ? new PassagesView(world.CurrentDate.TotalMilliseconds, null, [], [], _library.CurrentId, -1, Leaving: true, DateKnown: true, null, []) : null; // já saiu daqui, e o corpo de lá ainda é gravado
             var mine = state.OngoingOf(npc.Id);
             var end = mine is null ? state.EndOf(npc.Id) : null;
             return new PassagesView(world.CurrentDate.TotalMilliseconds, mine is null ? null : ViewOf(world, npc, mine, KnownTo(playerId)),
@@ -50,6 +53,9 @@ public sealed partial class MultiverseService
                 [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))],
                 _library.CurrentId, npc.Id.Value, _leaving == playerId || state.Requests.Any(r => r.Npc == npc.Id), !LostInTime.Is(world, npc.Id),
                 end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid),
+                [.. (state.Portals ?? []).Where(p => p.Owner == npc.Id || PowerWitness.SeesGround(world, npc, p.Cell))
+                    .Select(p => new PortalView(p.Number, p.Cell.X, p.Cell.Y, p.Floor, p.OpenedMs, p.ClosesMs, p.Owner == npc.Id, p.Used, p.ToMs))],
+                WayHome.Of(world, npc) is { } way ? new WayHomeView(way.Cell.X, way.Cell.Y, way.FromMs) : null, _simulation.SlowedByPassage,
                 FeltBy(world, npc.Id), ReadBy(world, npc), AlteredBy(world, npc.Id), GuardedBy(world, npc));
         }
     }

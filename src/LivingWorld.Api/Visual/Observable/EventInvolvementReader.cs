@@ -193,7 +193,7 @@ public static class EventInvolvementReader
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu
-            WorldEventKind.RelicFell => (2, 3),
+            WorldEventKind.RelicFell or WorldEventKind.PortalOpened or WorldEventKind.PortalClosed => (2, 3), // #1453: onde o portal está
             _ => (-1, -1),
         };
         return ix >= 0 && f.Length > iy && int.TryParse(f[ix], out int x) && int.TryParse(f[iy], out int y) ? new CellCoord(x, y) : null;

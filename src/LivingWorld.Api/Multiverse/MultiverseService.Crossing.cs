@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -15,7 +16,7 @@ namespace LivingWorld.Api.Multiverse;
 /// precisa de meio nem rola; <paramref name="Paid"/>: o poder já foi invocado dentro do mundo, falta só a história ceder.
 /// <paramref name="PowerId"/>: o poder com que quem joga disse que vai (#1167); nulo = o melhor que tiver. <paramref name="SeenDeathPercent"/>: o risco de morrer que ele leu (#1158).
 /// <paramref name="Request"/>: o pedido que uma travessia em etapas deixou (#1166): a história já respondeu, e ele diz quem vai junto.</summary>
-public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null, string? PowerId = null, double? SeenDeathPercent = null);
+public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null, string? PowerId = null, double? SeenDeathPercent = null, CellCoord? Look = null);
 
 // Parte de MultiverseService: a pessoa que atravessa (o corpo, a cápsula, a chegada) e as travessias que o próprio mundo pediu.
 public sealed partial class MultiverseService
@@ -57,6 +58,7 @@ public sealed partial class MultiverseService
             var registry = _store.Of(_library.CurrentId);
             var why = registry is null ? CrossingRefusal.Held : WhyNot(registry, world, request, CrossingRefusal.Held);
             CrossingRoll.CallOff(world, _library.ContextOf(world), npc, request.Paid, why);
+            LivingWorld.Simulation.Multiverse.Portals.Refuse(world, _library.ContextOf(world), request.Portal);
             _library.Save(world);
             if (registry is null) return;
             Stayed(registry, _library.CurrentId, npc.Name, PersonOf(world, npc.Id, npc.BirthDate), why, world.CurrentDate.TotalMilliseconds);
@@ -295,6 +297,7 @@ public sealed partial class MultiverseService
         if (!opener) CrossingRoll.Stay(world, ctx, npc, why);
         else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, why);
         else CrossingRoll.Fizzle(world, ctx, npc, why);
+        if (opener) LivingWorld.Simulation.Multiverse.Portals.Refuse(world, ctx, request.Portal);
         long now = world.CurrentDate.TotalMilliseconds;
         var who = PersonOf(world, npc.Id, npc.BirthDate);
         known.Add(() => Stayed(registry, id, npc.Name, who, why, now));

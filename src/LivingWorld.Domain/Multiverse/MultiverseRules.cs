@@ -39,6 +39,10 @@ public sealed record MultiverseRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PassageRules>? Passages { get; init; }
 
+    /// <summary>#1463: o caminho de volta de quem não tem mais com que voltar. Nulo = o de sempre (<see cref="WayHomeRules.Default"/>), também em mundo salvo antes dele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public WayHomeRules? WayHome { get; init; }
+
     /// <summary>#1172: a assinatura do universo de origem. Nulo = ninguém estranha o lugar; é o que diz todo mundo salvo antes dela.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SignatureRules? Signature { get; init; }
@@ -75,6 +79,7 @@ public sealed record MultiverseRules
 
     public string? Validate()
     {
+        if (WayHome?.Validate() is { } way) return way;
         if (MaxUniverses is < 1 or > 256) return "Multiverse.MaxUniverses: de 1 a 256";
         if (MaxMegabytes is < 1 or > 1_048_576) return "Multiverse.MaxMegabytes: de 1 a 1048576";
         if (Instants is null) return "Multiverse.Instants: objeto obrigatório quando declarado";

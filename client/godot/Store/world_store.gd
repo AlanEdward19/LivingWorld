@@ -61,6 +61,7 @@ var building_states: Dictionary = {} ## id do prédio -> {function, type_name, o
 var crops: Dictionary = {} ## id -> lavoura (Parse.crop)
 var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
+var faces: Dictionary = {} ## #1453: id -> o número de que sai o rosto de quem veio de outro universo
 var lying: Dictionary = {} ## #1188: id -> o corpo de quem morreu, no chão
 var fires: Dictionary = {} ## #210: id do foco -> Parse.fire
 var leavings: Dictionary = {} ## id -> espólio no chão
@@ -384,6 +385,8 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.obs = before
 	if visual.get("observable") is Dictionary:
 		npc.obs = visual[Ground.READY] if visual.has(Ground.READY) else Parse.observable(visual.observable)
+	_face(npc.id, npc.obs.get("face", -1))
+	npc.look = with_face(npc.look, npc.obs)
 	if previous is Dictionary and visual.get("actionStartedAtMs") == null:
 		# AD-172: sem `actionStartedAtTick` o grupo (início, alvo, intenção) é o de antes
 		npc.target = previous.get("target", {})
@@ -416,6 +419,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 
 func _load_interior(payload: Dictionary) -> void:
 	var layout: Dictionary = payload.layout
+	_indoor_faces(payload.occupants)
 	interior = {
 		"building": id_of(payload.id), "city": id_of(payload.city), "floors": int(layout.floors),
 		"layout": layout.floorLayouts, "occupants": payload.occupants,
@@ -429,6 +433,23 @@ func _npc(id: int, cell: Vector2i, action: Variant, city_id: String, look: Dicti
 	return {"id": id, "cell": cell, "action": NO_ACTION if action == null else int(action), "city": city_id, "look": look,
 		"relocation": cell_of(relocation) if relocation is Dictionary else null, "obs": {}, "target": {}, "intent": -1,
 		"intent_target": "", "started": -1, "route": [], "arrival": -1.0, "departed": -1.0, "route_over": []}
+
+
+func _indoor_faces(occupants: Array) -> void:
+	for occupant in occupants:
+		_face(int(id_of(occupant.npc)), occupant.get("face"))
+
+
+func _face(id: int, face: Variant) -> void:
+	if face != null and int(face) >= 0:
+		faces[id] = int(face)
+	elif not faces.is_empty():
+		faces.erase(id)
+
+
+## A aparência com o rosto que a pessoa tem em casa; quem é daqui, a mesma.
+static func with_face(look: Dictionary, obs: Dictionary) -> Dictionary:
+	return look if int(obs.get("face", -1)) < 0 else look.merged({"seed": int(obs.face)}, true)
 
 
 ## Genes de aparência do motor ({skinTone,...}) no formato do cliente; vazio quando o mundo não os tem.
@@ -644,6 +665,7 @@ func _apply_interior_delta(delta: Dictionary) -> void:
 	for exited in delta.get("exited", []):
 		by_npc.erase(int(id_of(exited)))
 	for key in ["entered", "moved", "changedFloor"]:
+		_indoor_faces(delta.get(key, []))
 		for occupant in delta.get(key, []):
 			by_npc[int(id_of(occupant.npc))] = occupant
 	interior["occupants"] = by_npc.values()
