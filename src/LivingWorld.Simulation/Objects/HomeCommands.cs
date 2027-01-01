@@ -57,6 +57,9 @@ public static class HomeCommands
         var catalog = world.ObjectCatalog!;
         var home = catalog.Home!;
         var parts = verb.Split(':');
+        if (parts[0] is "undo" or "sell" or "wall" or "open" or "door" or "shut" or "extend" or "paint" or "window" or "unwindow" or "line" or "room" or "kind" or "roof" or "storey"
+            && LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, buildingId)) // #754: nada se constrói, vende ou desfaz numa casa em chamas ou perigosa
+            return Refuse(world.Fire?.OfBuilding(buildingId) is not null ? "a casa está pegando fogo" : "a casa está interditada até o conserto acabar");
         if (LivingWorld.Simulation.Phones.LeaseRules.Forbids(world, npc, building, catalog, parts) is { } lease) return Refuse(lease); // #1366
         try
         {
@@ -197,6 +200,20 @@ public static class HomeCommands
         Touched(world, building);
         if (npc.Household is { } hid) FoodSpoilage.Retired(world, hid.Value, pieces[piece].Id, world.CurrentDate.TotalMilliseconds); // #299: a peça quebrada foi embora: o conserto não vem mais
         return Ok(0, refund, sell ? $"Vendeu {name} por {refund}" : $"Descartou {name}");
+    }
+
+    /// <summary>#745: o fogo levou a peça <paramref name="piece"/> (negativa: a do depósito, −1 − o número do pedido): sai da casa como a descartada e entra na lista do que falta.</summary>
+    internal static void Burn(WorldState world, Building building, ObjectCatalog catalog, int piece, string id, long value, IReadOnlyList<LivingWorld.Domain.Population.Family.Household> homes)
+    {
+        var edit = Editable(world, building);
+        int baseCount = HomeFurniture.BaseCount(building, catalog);
+        if (piece < 0) edit.Parcels.RemoveAll(p => p.Seq == -1 - piece);
+        else if (piece >= baseCount) edit.Added[piece - baseCount] = edit.Added[piece - baseCount] with { Gone = true };
+        else if (!edit.Removed.Contains(piece)) edit.Removed.Add(piece);
+        (edit.Burnt ??= []).Add(new BurntPiece(id, value));
+        if (piece >= 0) world.SetLight(building.Id.Value, piece, false);
+        Touched(world, building);
+        foreach (var home in homes) FoodSpoilage.Retired(world, home.Id.Value, id, world.CurrentDate.TotalMilliseconds);
     }
 
     /// <summary>Alguém está usando (ou a caminho de usar) a peça.</summary>

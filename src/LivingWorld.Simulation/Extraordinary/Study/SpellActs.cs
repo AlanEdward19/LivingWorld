@@ -123,10 +123,11 @@ internal static class SpellActs
         return Nearest(world, npc, aim, meters, static b => b.DamagePm > 0, static b => PlayerGround.DoorOf(b)?.Door ?? b.Position!.Value);
     }
 
-    internal static void Mend(WorldState world, Building building, int pm)
+    internal static void Mend(WorldState world, TickContext ctx, Building building, int pm)
     {
         building.Mend(pm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
+        Cities.Works.UnsafeBuildings.Repaired(world, ctx, building); // #754: sem perigo, reabre e quem saiu volta
     }
 
     // --- em comum ---

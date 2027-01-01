@@ -48,6 +48,7 @@ internal static class CityLayoutRanges
 
         if (layout?.Streets?.Shelter?.Problem() is { } wrong) return Result<CityLayoutRules?>.Fail($"CityLayout.{wrong}"); // #831
         if (layout?.Streets?.Crossing?.Problem() is { } problem) return Result<CityLayoutRules?>.Fail($"CityLayout.Streets.Crossing.{problem}");
+        if (layout?.Streets?.Unsafe?.Problem() is { } bad) return Result<CityLayoutRules?>.Fail($"CityLayout.Streets.Unsafe.{bad}"); // #754
         return layout?.Sizes is { } sizes && sizes.HouseMaxLengthMeters < sizes.HouseBaseLengthMeters
             ? Result<CityLayoutRules?>.Fail("CityLayout.Sizes.HouseMaxLengthMeters: não pode ser menor que HouseBaseLengthMeters")
             : Result<CityLayoutRules?>.Ok(layout);

@@ -37,7 +37,7 @@ public static class PowerBreath
         double max = breath.Max * 1000;
         if (carrier.Runtime?.BreathMilli is not { } had) return max;
         if (npc.CurrentAction == ActionType.Travel) stillUntil = Math.Min(stillUntil, npc.ActionStartedAtMs); // o trecho em curso é acertado na chegada
-        else if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) stillUntil = Math.Min(stillUntil, pose.AtMs);
+        else if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0 || pose.Hold is not null)) stillUntil = Math.Min(stillUntil, pose.AtMs);
         long rested = stillUntil - carrier.Runtime.BreathAtMs;
         return rested <= 0 || had >= max ? Math.Min(max, had) : Math.Min(max, had + breath.StillPerSecond * rested * HighSpeed.Vigor(world, npc, Where(npc, leaves)));
     }

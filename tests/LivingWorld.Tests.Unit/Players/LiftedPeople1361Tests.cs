@@ -141,11 +141,14 @@ public class LiftedPeople1361Tests
         Assert.Equal(held, PlayerGround.PoseOf(a.World, a.Other)); // fica ali um instante: não aparece do outro lado da casa
     }
 
-    [Fact]
-    public void Not_letting_go_of_who_asked_to_get_down_is_kidnapping()
+    /// <summary>#1367: onde o dado põe idade mínima na posse, levar quem não a tem é «levou à força», nunca «para ficar com a pessoa» (aqui a idade pedida passa da dos dois).</summary>
+    [Theory]
+    [InlineData(0, "posse")]
+    [InlineData(200, "a-forca")]
+    public void Not_letting_go_of_who_asked_to_get_down_is_kidnapping(int possessionFrom, string motive)
     {
         var a = Arena(60);
-        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default with { Kidnapping = new() { PossessionMinVictimAgeYears = possessionFrom } });
         Lies(a, a.Other, 1000, senseless: true);
         Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
         for (int i = 0; i < 600; i++)
@@ -154,7 +157,7 @@ public class LiftedPeople1361Tests
             a.Clock.Tick(a.World, Fine);
             if (i == 150) { Assert.NotNull(a.Hero.Arms!.AskedDownMs); Assert.Empty(Kidnaps(a)); }
         }
-        Assert.StartsWith($"{a.Hero.Id.Value}|{a.Other.Id.Value}|posse|", Assert.Single(Kidnaps(a)).Payload);
+        Assert.StartsWith($"{a.Hero.Id.Value}|{a.Other.Id.Value}|{motive}|", Assert.Single(Kidnaps(a)).Payload);
         Assert.Contains(a.Other.Psyche!.Memories, m => m.Kind == LivingWorld.Domain.Cognition.LifeEventKind.Kidnapped && m.Other == a.Hero.Id.Value);
         a.Service.Walk(a.World, "alan", 0, 0);
         a.Fast(3000);

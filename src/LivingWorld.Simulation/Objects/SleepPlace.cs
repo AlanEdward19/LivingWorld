@@ -36,15 +36,15 @@ public static class SleepPlace
         bool eachHasOwn = catalog.FamilyBedsFor(home) is not null; // #516: a cama é a da pessoa, e não a primeira com lugar
         var own = eachHasOwn ? FamilyBeds.VacantBedOf(world, npc, household, home) : null; // #894: ou outra, se alguém que não é o cônjuge ainda dorme nela
         pieces = HomeFurniture.Of(home, catalog); // a casa pode ter ganhado uma cama
-        if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed ? !eachHasOwn || here.Piece == own?.Piece : Exhausted(world, npc)))
+        if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed ? eachHasOwn ? here.Piece == own?.Piece : !BesideAnotherFamily(world, home, catalog, pieces, here.Piece, npc) : Exhausted(world, npc)))
             return Put(world, npc, home, here, ctx); // já está na cama (voltou a dormir) ou o sono crítico o pegou no sofá: fica
         if (own is { } bed && Put(world, npc, home, bed, ctx)) return true;
 
         for (int pass = eachHasOwn ? 1 : 0; pass < 2; pass++) // a cama com lugar primeiro; sem ela, onde se cochila
             for (int i = 0; i < pieces.Count; i++)
-                if (SpotOf(catalog, pieces, i) is { } spot && spot.IsBed == (pass == 0) && Taken(world, home, catalog, pieces, i, npc) < spot.Use.SleepPlaces)
+                if (SpotOf(catalog, pieces, i) is { } spot && spot.IsBed == (pass == 0) && Taken(world, home, catalog, pieces, i, npc) < spot.Use.SleepPlaces && !BesideAnotherFamily(world, home, catalog, pieces, i, npc))
                     return Put(world, npc, home, spot, ctx);
-        if (eachHasOwn) // sem leito nem sofá: o pedaço de chão dele, e não a célula do último uso
+        if (eachHasOwn || world.HouseholdsIn(home.Id).Count > 1) // sem leito nem sofá: o pedaço de chão dele, e não a célula do último uso
         {
             var (_, floor, cell) = BuildingOccupancySystem.Place(npc.Id, home, false, catalog, BuildingOccupancySystem.SleeperRank(world, npc, home, false));
             PutAt(world, npc, home, floor, cell, ctx);
@@ -60,6 +60,26 @@ public static class SleepPlace
         foreach (var family in world.HouseholdsIn(home.Id))
             foreach (var id in family.Members)
                 if (world.FindNpc(id) is { IsAlive: true, CurrentAction: ActionType.Sleep, ExtraNeeds: not null } sleeper && Of(world, home, sleeper) is null) Settle(world, sleeper);
+    }
+
+    /// <summary>#1367: o uso conjunto <paramref name="useId"/> é deitar com alguém numa cama (o uso escondido de uma peça em que se dorme).</summary>
+    internal static bool LiesTogether(WorldState world, string useId)
+    {
+        if (world.ObjectCatalog is not { } catalog) return false;
+        for (int o = 0; o < catalog.Objects.Count; o++)
+        {
+            if (catalog.Objects[o].Uses is not { } uses) continue;
+            bool bed = false, here = false;
+            for (int u = 0; u < uses.Count; u++)
+            {
+                bed |= uses[u].Action == (int)ActionType.Sleep;
+                here |= uses[u].Hidden && uses[u].Id == useId;
+            }
+
+            if (bed && here) return true;
+        }
+
+        return false;
     }
 
     /// <summary>A peça de dormir sob quem dorme (a cama ou o sofá), ou nula; para o cliente desenhar o corpo nela e com a pose do uso.</summary>
@@ -140,6 +160,25 @@ public static class SleepPlace
         }
 
         return count;
+    }
+
+    /// <summary>#1367: já dorme na peça alguém de outra família do prédio, que não é o cônjuge: a cama de casal só se divide com a gente de casa.</summary>
+    private static bool BesideAnotherFamily(WorldState world, Building home, ObjectCatalog catalog, IReadOnlyList<HomePiece> pieces, int piece, Npc self)
+    {
+        var families = world.HouseholdsIn(home.Id);
+        if (families.Count < 2) return false;
+        var at = pieces[piece].Spot!.Value;
+        for (int f = 0; f < families.Count; f++)
+        {
+            if (families[f].Id == self.Household) continue;
+            var members = families[f].Members;
+            for (int i = 0; i < members.Count; i++)
+                if (members[i] != self.Spouse && world.FindNpc(members[i]) is { IsAlive: true } other
+                    && (other.BodyTask is { Action: ObjectUsage.Action } task && task.Building == home.Id.Value && task.Piece == piece
+                        || other.CurrentAction == ActionType.Sleep && other.Interior is { } inside && inside.Building == home.Id && inside.Floor.Value == at.Floor && Covers(catalog, pieces, piece, inside.LocalCell))) return true;
+        }
+
+        return false;
     }
 
     /// <summary>O sono abaixo da linha crítica do dado (<c>NeedCritical.below.sleep</c>): quem está assim não levanta do sofá para ir à cama.</summary>
