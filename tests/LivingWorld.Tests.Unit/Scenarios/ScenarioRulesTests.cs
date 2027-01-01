@@ -93,6 +93,7 @@ public sealed class ScenarioRulesTests
         ["Hearth"] = LivingWorld.Domain.Hearth.HearthRules.Default with { FuelPrice = 3, FibreResourceId = 17, Yard = new() { LocationTypeId = 13, ProfessionId = 13 } },
         ["Wildlife"] = LivingWorld.Domain.Ecology.WildlifeRules.Default with { YoungCatchFactor = 2 },
         ["Fire"] = new LivingWorld.Domain.Fire.FireRules { HelperHarm = 12 },
+        ["Emergency"] = new LivingWorld.Domain.Emergencies.EmergencyRules { HoldupPurse = 12, HelpCells = 30 },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 
