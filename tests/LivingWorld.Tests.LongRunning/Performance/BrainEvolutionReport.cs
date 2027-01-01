@@ -2,11 +2,12 @@ using System.Text.Json;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
-/// <summary>#1546. A seleção só vê os mundos de treino. O resultado é um bloco Rules.Brain para outro cenário.</summary>
+/// <summary>#1546. A seleÃ§Ã£o sÃ³ vÃª os mundos de treino. O resultado Ã© um bloco Rules.Brain para outro cenÃ¡rio.</summary>
 public class BrainEvolutionReport
 {
     private sealed record Genome(double LearningPerPoint, int MeanWindow, double RearingPullPerSample, double AdultLearningFloor)
@@ -38,24 +39,16 @@ public class BrainEvolutionReport
         }
     }
 
-    // Coorte fixa: morrer não melhora a média de quem sobrou. Nenhum nome de ação entra na seleção.
-    private static long Score(Genome genome, ulong seed, int days, Action<int>? lessons = null)
+    // Coorte fixa: morrer nÃ£o melhora a mÃ©dia de quem sobrou. Nenhum nome de aÃ§Ã£o entra na seleÃ§Ã£o.
+    private static long Score(Genome genome, ulong seed, int days, Action<long>? lessons = null)
     {
         var (world, clock) = ScenarioRunner.Create(seed);
-        world.UseBrain(genome.Rules());
+        world.UseBrain(genome.Rules() with { LearnFromCaregivers = lessons is not null });
         var cohort = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToArray();
         long sum = 0;
         for (int day = 0; day < days; day++)
         {
-            int hours = world.Calendar.HoursPerDay;
-            int sample = day % hours;
-            if (lessons is not null)
-            {
-                if (sample > 0) clock.Run(world, sample);
-                lessons(FamilyObservationTests.Observe(world));
-            }
-
-            clock.Run(world, lessons is null ? hours : hours - sample);
+            clock.Run(world, world.Calendar.HoursPerDay);
             long tick = world.CurrentDate.TotalHours;
             foreach (var n in cohort)
             {
@@ -66,6 +59,7 @@ public class BrainEvolutionReport
             }
         }
 
+        lessons?.Invoke(clock.Systems.OfType<SkillTeachingSystem>().Single().FamilyLessons);
         return sum;
     }
 
@@ -82,7 +76,7 @@ public class BrainEvolutionReport
         for (int i = 0; i < generations; i++)
         {
             Genome[] candidates = [first, second, first.Cross(second, rng), first.Cross(second, rng), first.Cross(second, rng)];
-            // Ordem estável: em empate prevalece a base. Evita duplicar o campeão entre os pais.
+            // Ordem estÃ¡vel: em empate prevalece a base. Evita duplicar o campeÃ£o entre os pais.
             var ranked = candidates.Distinct().OrderByDescending(Fitness).ToArray();
             first = ranked[0];
             second = ranked.Length > 1 ? ranked[1] : first;
@@ -103,6 +97,20 @@ public class BrainEvolutionReport
         Assert.Equal(start, Evolve(start, 4, new WorldRng(42), _ => 0));
     }
 
+    private static bool Improves(long baseline, long selected, long control, long validation) =>
+        selected > baseline && validation > control;
+
+    [Theory]
+    [InlineData(11, 21, true)]
+    [InlineData(10, 21, false)]
+    [InlineData(9, 21, false)]
+    [InlineData(11, 20, false)]
+    [InlineData(11, 19, false)]
+    public void Export_requires_strict_improvement_in_both_samples(long selected, long validation, bool promote)
+    {
+        Assert.Equal(promote, Improves(10, selected, 20, validation));
+    }
+
     [Fact]
     [Trait("Category", "Report")]
     public void Train()
@@ -116,8 +124,8 @@ public class BrainEvolutionReport
         long baseline = Training(start), selected = Training(winner);
         Assert.True(selected >= baseline);
         long control = Score(start, 44, days), validation = Score(winner, 44, days);
-        var chosen = selected > baseline && validation > control ? winner : start;
-        int lessons = 0;
+        var chosen = Improves(baseline, selected, control, validation) ? winner : start;
+        long lessons = 0;
         long family = Score(chosen, 44, days, count => lessons += count);
         var report = new
         {
