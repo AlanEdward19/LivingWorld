@@ -3,6 +3,7 @@ using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using static LivingWorld.Tests.Unit.Crime.CourtTests;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
@@ -26,7 +27,9 @@ public class Penalties1023Tests
 
     private static CrimeRules RulesOf(string period)
     {
-        var loaded = WorldRulesScenarioLoader.LoadCrime(Json(period));
+        var (json, ids) = PeriodPacks.Split(Json(period)).Value; // o mundo como ele abre: com os pacotes dele somados
+        foreach (var id in ids) json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "packs", id, "pack.json"))).Value!]).Value!.Json;
+        var loaded = WorldRulesScenarioLoader.LoadCrime(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value!;
     }
@@ -67,15 +70,12 @@ public class Penalties1023Tests
         return verdicts;
     }
 
+    /// <summary>Todo mundo do menu de hoje em diante (o guarda-roupa moderno): um cenário novo entra sozinho na cobrança.</summary>
+    public static TheoryData<string> ModernPeriods() => [.. Directory.GetFiles(Path.Combine(Root(), "scenarios", "periods"), "*.json")
+        .Select(f => Path.GetFileNameWithoutExtension(f)!).Where(p => (string?)JsonNode.Parse(Json(p))!["Presentation"]?["Wardrobe"] == "modern").Order(StringComparer.Ordinal)];
+
     [Theory]
-    [InlineData("modern")]
-    [InlineData("futuristic")]
-    [InlineData("bairro")]
-    [InlineData("altos-do-varal")]
-    [InlineData("bairro-das-horas")]
-    [InlineData("campina-do-poente")]
-    [InlineData("vale-da-brasa")]
-    [InlineData("sandbox-casal")]
+    [MemberData(nameof(ModernPeriods))]
     public void From_the_modern_age_on_no_conviction_ends_in_flogging_banishment_or_the_gallows(string period)
     {
         var rules = RulesOf(period);

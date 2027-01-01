@@ -95,6 +95,19 @@ public class FairMemory1122Tests
     }
 
     [Fact]
+    public void Who_found_the_fair_empty_does_not_go_back_to_it_the_same_day()
+    {
+        var world = Saturday(8);
+        var (g, fair, home) = (Groceries.RulesOf(world)!.Groceries!, FairOf(world), Strangers(world));
+        var buyer = world.FindNpc(home.Members.First())!;
+        long now = world.CurrentDate.TotalMilliseconds, today = now / Day + 1;
+        bool Listed(HouseFood house) => Groceries.Ranked(world, g, buyer, house, freshOnly: true, 2, now).Contains(fair);
+        Assert.True(Listed(new HouseFood { FairDay = today })); // foi hoje e achou quem vende
+        Assert.False(Listed(new HouseFood { FairDay = today, FairEmpty = 1 }));
+        Assert.True(Listed(new HouseFood { FairDay = today - 7, FairEmpty = 1 })); // a feira perdida foi a da semana passada
+    }
+
+    [Fact]
     public void Food_at_a_fair_without_sellers_is_not_for_sale()
     {
         var world = Saturday(8);

@@ -1,7 +1,7 @@
 # A ronda da guarda, a hora da corte e a visita ao preso (#1020, #1022)
 
 Dois blocos opcionais dentro de `Crime.Court` ([a corte e a prisão](court-and-prison.md)): `Patrol` e `JailVisits`. Sem o bloco, o mundo é o de antes, com o
-mesmo hash. Os mundos do menu e os cenários de `scenarios/periods/` trazem os dois ligados, com os números padrão. Os números são **escolha de modelo**.
+mesmo hash. Os mundos do menu que têm corte trazem os dois ligados, com os números padrão (ficam fora `acampamento` e `creatures`). Os números são **escolha de modelo**.
 
 ## A ronda (`Patrol`)
 

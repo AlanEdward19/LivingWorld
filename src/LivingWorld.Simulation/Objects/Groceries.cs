@@ -159,8 +159,8 @@ public static class Groceries
     private static long GoMs(WorldState world, GroceryRules g, Npc npc, Workplace store, long units, int stayMin, long ms) => ShopTrip.GoMs(world, npc, WalkMs(world, g, npc, store), units, stayMin, ms);
 
     /// <summary>#349: as lojas com o alimento, da melhor à pior para uma lista de <paramref name="list"/> unidades: o preço da unidade mais o caminho (<c>minuteCost</c>) dividido pelo que ela consegue trazer
-    /// dali. A compra grande não vai a quem só vende o fresco. O mercado do bairro precisa estar aberto agora; as outras, na chegada. Sem <c>stores</c>, só o mercado.</summary>
-    private static IReadOnlyList<Workplace> Ranked(WorldState world, GroceryRules g, Npc npc, bool freshOnly, long list, long ms)
+    /// dali. A compra grande não vai a quem só vende o fresco, e a casa que hoje achou a feira vazia não volta lá hoje (#1122). O mercado do bairro precisa estar aberto agora; as outras, na chegada. Sem <c>stores</c>, só o mercado.</summary>
+    internal static IReadOnlyList<Workplace> Ranked(WorldState world, GroceryRules g, Npc npc, HouseFood house, bool freshOnly, long list, long ms)
     {
         var market = Market(world, g, ms, open: true);
         if (g.Stores is not { } stores) return market is null ? [] : [market];
@@ -170,7 +170,7 @@ public static class Groceries
         var careers = CareerWork.CatalogOf(world);
         foreach (var rule in stores)
         {
-            if (rule.FreshOnly && !freshOnly) continue;
+            if (rule.FreshOnly && !freshOnly || rule.Fair?.Sellers is not null && house.FairEmpty > 0 && house.FairDay == ms / DayMs(world) + 1) continue;
             foreach (var w in world.Workplaces)
                 if (!w.Closed && w.LocationType.Id == rule.LocationType && w.Stock.GetValueOrDefault(resource) >= 1 && w.Prices.GetValueOrDefault(resource) > 0
                     && (careers is null || CareerWork.PlaceIsOpen(world, careers, rule.LocationType, ms + GoMs(world, g, npc, w, list, g.Big.StayMin, ms))))
@@ -292,7 +292,7 @@ public static class Groceries
     {
         if (Due(world, g, household, house, nowMs) is not { } run) return Craving(world, ctx, g, npc, household, house, nowMs, woke);
         if (run.FreshOnly && DaysOf(world, g, household, nowMs) >= EmptyDays && FairSoon(world, g, npc, house, nowMs)) return false;
-        var stores = Ranked(world, g, npc, run.FreshOnly, ListOf(world, g, run, household, house, nowMs), nowMs);
+        var stores = Ranked(world, g, npc, house, run.FreshOnly, ListOf(world, g, run, household, house, nowMs), nowMs);
         if (stores.Count == 0) return false;
         var store = stores[0];
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource));

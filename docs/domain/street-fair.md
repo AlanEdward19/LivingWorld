@@ -25,7 +25,8 @@ Sem `fair.sellers` no dado a feira abre sozinha, como antes, com o mesmo hash.
   tem; sem nenhum, vai na abertura.
 - **Ninguém sabe de longe se há quem venda.** A casa conta com a feira até dar com ela vazia; cada ida perdida seguida corta a
   vontade de ir (`doubt`, ausente: metade), e uma feira com gente a devolve. Quem conhece quem saiu para vender ouviu dele e vai.
-  Quem chega e acha a barraca escolhida vazia procura outra aberta; sem nenhuma, volta sem nada.
+  Quem chega e acha a barraca escolhida vazia procura outra aberta; sem nenhuma, espera um pouco se alguém ainda vem
+  montar ([cuidado de si](self-care.md)) ou volta sem nada, e a casa não tenta a feira outra vez naquele dia.
 - **O passeio** (`fair-stroll`): quem está à toa em casa vai ver gente, mais quem está com pouca companhia. Come algo da banca se
   tem fome.
 - Quem chega vai para a barraca com menos gente e troca umas palavras com quem vende, pela regra do balcão (`Social.rules.work`).
