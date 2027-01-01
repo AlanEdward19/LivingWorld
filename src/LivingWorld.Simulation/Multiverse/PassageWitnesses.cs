@@ -204,7 +204,7 @@ internal static class PassageWitnesses
         return true;
     }
 
-    private static void StepOnto(WorldState world, TickContext ctx, Npc who, CellCoord next)
+    internal static void StepOnto(WorldState world, TickContext ctx, Npc who, CellCoord next)
     {
         var road = Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, who);
         if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);

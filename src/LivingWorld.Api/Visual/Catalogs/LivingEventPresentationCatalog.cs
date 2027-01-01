@@ -276,6 +276,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SonicBoom] = "Um estrondo no ar",
             [WorldEventKind.SnareSet] = "Alguém preparou uma armadilha no chão",
             [WorldEventKind.BodyTaken] = "Alguém levou o corpo de quem morreu",
+            [WorldEventKind.Buried] = "Quem morreu foi enterrado",
             [WorldEventKind.BodyThrown] = "Um impacto derrubou alguém",
             [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
             [WorldEventKind.DistantWorldEnded] = "Um mundo distante acabou, e alguém conseguiu fugir dele",
