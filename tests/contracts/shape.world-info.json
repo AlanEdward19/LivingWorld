@@ -90,5 +90,6 @@
     "windowSillMeters": "number"
   },
   "technologyAxes": "[]",
-  "veil": "null"
+  "veil": "null",
+  "worldId?": "string"
 }

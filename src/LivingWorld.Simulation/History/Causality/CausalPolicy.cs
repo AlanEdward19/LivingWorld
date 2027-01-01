@@ -37,7 +37,7 @@ public static class CausalPolicy
         WorldEventKind.TheftCommitted, WorldEventKind.Assault, WorldEventKind.Homicide, WorldEventKind.CrimeReported,
         WorldEventKind.Verdict, WorldEventKind.Executed, WorldEventKind.Banished, WorldEventKind.InheritanceDisputed,
         WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault,
-        WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, // #165
+        WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.PrisonVisited, // #165, #1022
         // Família
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn, WorldEventKind.ChildFound, // #201
         WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
@@ -142,6 +142,7 @@ public static class CausalPolicy
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
         WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, // #955: a pergunta a quem conduz e a resposta dele
+        WorldEventKind.FavorAsked, WorldEventKind.FavorAnswered, WorldEventKind.FavorEnded, // #1444: a causa é a necessidade, que está no estado de quem pede
         WorldEventKind.RiteSought, WorldEventKind.RiteHeld, // #208: decisão de quem crê
         WorldEventKind.AspirationFormed, // #148: o que ela quer sai do estado dela
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo

@@ -70,6 +70,9 @@ public static class Messages
     /// <summary>As duas casas se sabem pelo contato do dia a dia, sem recado (sempre, sem o bloco).</summary>
     internal static bool Near(WorldState world, CellCoord a, CellCoord b) => Rules(world) is not { } rules || Meters(world, a, b) <= rules.ContactM;
 
+    /// <summary>#1444: até quantas células vai o contato do dia a dia; nulo = sem o bloco, qualquer distância.</summary>
+    internal static int? ContactCells(WorldState world) => Rules(world) is { } rules ? (int)Math.Ceiling((rules.ContactM + 1) / CellMeters(world)) : null;
+
     /// <summary>Quem mora em <paramref name="b"/> nota o que acontece com quem está só em <paramref name="a"/> (sempre, sem o bloco).</summary>
     internal static bool Notices(WorldState world, CellCoord a, CellCoord b) =>
         Rules(world) is not { } rules || Meters(world, a, b) <= Math.Max(rules.ContactM, rules.NoticeRangeM);

@@ -25,6 +25,7 @@ public static class EventPeople
             or WorldEventKind.GuardianActed // #1174: quem se procura e o agente
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.PrisonVisited // #1022: quem visita e quem está preso
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
@@ -127,6 +128,7 @@ public static class EventPeople
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
             or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
+        WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu

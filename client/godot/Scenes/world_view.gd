@@ -169,6 +169,7 @@ func build_next() -> bool:
 			cars = CarLayer.new() # #296
 			cars.name = "CarLayer"
 			cars.people = npcs.nodes
+			cars.indoors = func(at: Vector3) -> bool: return _house_cells().has(Grid.to_cell(at)) # #1418
 			add_child(cars)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
