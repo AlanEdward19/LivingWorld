@@ -72,7 +72,7 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 	var going := _passed(out, waits) < float(last)
 	if last < 1 or not going and _passed(back, rests) > float(last):
 		return {"at": Vector2(car.cell) + Vector2(0.5, 0.5), "head": Vector2(car.head), "moving": false, "away": trip.off}
-	var ease_steps := EASE_S / 3600.0 / trip.cell_h
+	var ease_steps: float = EASE_S / 3600.0 / trip.cell_h
 	var along := clampf(_along(out, waits, ease_steps) if going else _along(back, rests, ease_steps), 0.0, float(last))
 	var front := _on(trip.points, along + trip.axle) # os dois eixos rodam em cima da linha: na curva o carro vira com eles
 	var rear := _on(trip.points, along - trip.axle)

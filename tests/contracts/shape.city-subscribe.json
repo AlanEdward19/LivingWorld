@@ -918,13 +918,13 @@
           },
           "usePoints": [
             {
-              "action": "number",
+              "action?": "number",
               "facing": "number",
               "name": "string",
               "offset": [
                 "number"
               ],
-              "pose": "string"
+              "pose?": "string"
             }
           ]
         }
