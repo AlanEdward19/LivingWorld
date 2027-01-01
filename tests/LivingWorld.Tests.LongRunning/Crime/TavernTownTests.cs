@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.LongRunning.Crime;
 /// lavoura, bebida produzida, vendida e bebida. O par troca só o bloco <c>Crime.Drink</c>: a mesma vila, a mesma semente.</summary>
 public class TavernTownTests
 {
-    private const int Tavern = 3, Brewer = 3, Drink = 5;
+    private const int Tavern = 30, Brewer = 30, Drink = 50; // longe dos ids da vila, que já ganhou lenheiro e curandeiro
 
     private sealed class Log(CrimeTally tally) : IWorldEventSink
     {
