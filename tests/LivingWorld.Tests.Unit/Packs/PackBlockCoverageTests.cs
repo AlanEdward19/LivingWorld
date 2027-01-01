@@ -63,6 +63,7 @@ public class PackBlockCoverageTests
         ["MaxDurationHours"] = new("""{"Eat":1}""", "\"MaxDurationHours.Eat\""),
         ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[],"Season":{"DaylightShare":0.5,"MinHours":5,"MaxHours":9}}],"Calendar":{"Days":[{"Id":"romaria","Name":"Romaria","DaysOfMonth":[3],"Month":5,"Square":100}]}}"""),
         ["NeedCatalog"] = new("""{"Needs":[{"Id":"devocao","DecayPerHour":0.5,"Low":40,"SatisfiedBy":[{"Place":"Square","PerHour":10}],"Places":{"Square":50}}]}"""), // #147
+        ["SelfCare"] = new("""{"MealMinutes":45}"""), // #1390
         ["Aspirations"] = new("""{"Types":[{"Id":"peregrino","Name":"Conhecer o mundo","Goal":"Move","Traits":{"Openness":0.5}}]}"""), // #148
         ["DefaultAction"] = new("\"Socialize\"", "\"DefaultAction\""),
         ["RoutineSlots"] = new("""[{"Stage":"Adult","HourStart":9,"HourEnd":11,"Action":"Socialize"}]""", "\"RoutineSlots\""),
@@ -144,6 +145,7 @@ public class PackBlockCoverageTests
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
         ["Faith"] = new("""{"base":77}""", "\"Faith.base\"", Sandbox: true), // #305
+        ["Phone"] = new("""{"messages":[{"id":"parabens","label":"Dar parabéns","text":"Parabéns, {target}!","accept":{"base":90},"effects":{"actor":{},"target":{"affection":1}},"refused":{"actor":{},"target":{}},"yes":["Valeu!"],"no":["Hum."],"cooldownMin":60}]}""", Sandbox: true), // #1366
         ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),

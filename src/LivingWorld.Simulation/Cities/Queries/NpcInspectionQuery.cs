@@ -101,7 +101,7 @@ public static class NpcInspectionQuery
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, nowMs),
             Career: LivingWorld.Simulation.Careers.CareerViews.Of(world, npc),
             Home: LivingWorld.Simulation.Objects.HomeFreightViews.SheetOf(world, npc),
-            Thought: LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc),
+            Thought: LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc) ?? LivingWorld.Simulation.Behavior.Decision.RoutineWhy.Text(world, npc),
             Symptoms: LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, nowMs),
             Illness: IllnessOf(world, npc, nowMs),
             Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),

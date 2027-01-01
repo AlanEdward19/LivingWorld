@@ -171,12 +171,13 @@ public static class EconomyScenarioLoader
             if (creditNode is not JsonObject credit) return Result<EconomyRules>.Fail("Credit: objeto inválido");
             if (!(credit["Enabled"] is null || credit["Enabled"] is JsonValue cv && cv.TryGetValue<bool>(out _)))
                 return Result<EconomyRules>.Fail("Credit.Enabled: deve ser booleano");
-            // #903: quantos meses da folha nova o caixa paga antes de contratar; ausente = 0, sem olhar o caixa
-            double hiring = 0;
-            if (credit["HiringPayrollMonths"] is { } hiringNode
-                && (hiringNode is not JsonValue hv || !hv.TryGetValue(out hiring) || !double.IsFinite(hiring) || hiring < 0))
-                return Result<EconomyRules>.Fail("Credit.HiringPayrollMonths: deve ser um número >= 0");
-            if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default with { HiringPayrollMonths = hiring } };
+            // #733: juro, multa, prazo e o resto: um campo do bloco troca só esse número. #903: HiringPayrollMonths ausente = 0, sem olhar o caixa
+            if (On(root, "Credit") is JsonObject terms)
+            {
+                if (LivingWorld.Simulation.Scenarios.RuleReader.Merge(typeof(CreditRules), CreditRules.Default, terms, "Credit", out var read, allowNull: false) is { } wrong)
+                    return Result<EconomyRules>.Fail(wrong);
+                rules = rules with { Credit = (CreditRules)read! };
+            }
         }
         // #172: "DayLabour": {} liga o trabalho por dia; um campo dela troca só esse número
         if (On(root, "DayLabour") is { } dayNode)
