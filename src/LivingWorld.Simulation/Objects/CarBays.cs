@@ -25,6 +25,8 @@ internal static class CarBays
         public ulong Yards;
         public long Version; // #1426: a vaga é do tamanho do veículo de cada casa
         public ulong Models;
+        public LandStamp Land;
+        public long AtMs = -1, People; // de quando é a conta da gente de cada cidade, e quanta era
         /// <summary>As células que um carro na vaga cobre (menos as soleiras).</summary>
         public readonly HashSet<CellCoord> Cells = [];
         /// <summary>As soleiras: nunca tapadas.</summary>
@@ -82,7 +84,7 @@ internal static class CarBays
     internal static Lot? Of(WorldState world)
     {
         if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
-        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) && SameModels(world, lot) ? lot : Made(world, cover, haul.CurbReach);
+        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) && SameModels(world, lot) && SameLand(world, lot) ? lot : Made(world, cover, haul.CurbReach);
     }
 
     /// <summary>Os quintais são os que as vagas leram? Sem isto a vaga dependeria de quando alguém perguntou por ela, e o save aberto daria outra.</summary>
@@ -117,6 +119,39 @@ internal static class CarBays
         return stamp;
     }
 
+    /// <summary>O que muda o chão do carro sem mudar prédio nenhum: o calçamento (a obra de rua, o desgaste), os poços, a mina e até onde vai a cidade (nela não há árvore).</summary>
+    internal readonly record struct LandStamp(long Paved, long Wells, long Mines, int Towns);
+
+    private static bool SameLand(WorldState world, Lot lot)
+    {
+        long ms = world.CurrentDate.TotalMilliseconds;
+        int towns = lot.Land.Towns;
+        if (lot.AtMs != ms)
+        {
+            long people = PeopleOf(world);
+            if (people != lot.People) towns = TownsOf(world);
+            if (towns == lot.Land.Towns) (lot.AtMs, lot.People) = (ms, people);
+        }
+        return lot.Land == LandOf(world, towns);
+    }
+
+    private static LandStamp LandOf(WorldState world, int towns) =>
+        new(world.Ground?.PavedStamp ?? 0, world.Ground is { } ground ? ground.WellVersion * 31 + ground.Wells?.Count ?? 0 : 0, world.Mines is null ? 0 : Economy.Mining.MineSpoil.ShapeOf(world), towns);
+
+    private static long PeopleOf(WorldState world)
+    {
+        long sum = 17;
+        foreach (var city in world.ActiveCities()) sum = unchecked(sum * 1_000_003 + Cities.Queries.CityPopulationQuery.Population(world, city.Id));
+        return sum;
+    }
+
+    private static int TownsOf(WorldState world)
+    {
+        int sum = 17;
+        foreach (var city in world.ActiveCities()) sum = unchecked(sum * 31 + CityOccupancy.ResolveGrownBounds(world, city, Cities.Queries.CityPopulationQuery.Population(world, city.Id)).Bounds.GetHashCode());
+        return sum;
+    }
+
     private static Lot Made(WorldState world, object cover, int reach)
     {
         var lot = Build(world, reach);
@@ -144,7 +179,7 @@ internal static class CarBays
 
     private static Lot Build(WorldState world, int reach)
     {
-        var lot = new Lot { Places = world.Workplaces.Count, Tick = world.Ground?.ObstacleTick ?? 0, Yards = StreetRoutes.YardStampOf(world), Version = Building.VehicleVersion, Models = ModelStamp(world) };
+        var lot = new Lot { Places = world.Workplaces.Count, Tick = world.Ground?.ObstacleTick ?? 0, Yards = StreetRoutes.YardStampOf(world), Version = Building.VehicleVersion, Models = ModelStamp(world), Land = LandOf(world, TownsOf(world)), AtMs = world.CurrentDate.TotalMilliseconds, People = PeopleOf(world) };
         var steps = lot.Steps;
         var paths = new HashSet<CellCoord>(); // por onde cada porta e cada portão de quintal chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua

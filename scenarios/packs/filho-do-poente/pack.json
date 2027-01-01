@@ -149,7 +149,8 @@
           {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
         ],
-        "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4,
+          "Sickness": {"From": 30, "HealthPerDay": 2, "Care": {"Skill": 9, "Level": 10, "Fee": 5}}}],
         "Artifacts": [
           {
             "Id": "berco-de-pedra",
@@ -389,5 +390,21 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Filho do Poente", "Child of the Sunset"],
+      ["Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. A supervelocidade gasta o fôlego, que volta com o descanso; quanto mais depressa, mais cansa. Os cacos que caíram junto o enfraquecem.", "A stone cradle fell from the sunset into a local family's yard. The body from another gravity drinks in the sun: strength, speed, heat in the eyes and flight. Super speed uses up breath, which comes back with rest; the faster, the more tiring. The shards that fell with it weaken them."],
+      ["sangue do poente", "sunset blood"],
+      ["força que não é daqui", "a strength that isn't from here"],
+      ["sol inteiro", "full sun"],
+      ["cacos do poente", "sunset shards"],
+      ["veias de caco", "shard veins"],
+      ["a vila inteira olha para cima e se sente segura", "the whole village looks up and feels safe"],
+      ["culpam os cacos por toda desgraça", "they blame the shards for every misfortune"],
+      ["Manto do poente", "Sunset mantle"],
+      ["Sol inteiro", "Full sun"],
+      ["Casca de caco", "Shard shell"]
+    ]
   }
 }

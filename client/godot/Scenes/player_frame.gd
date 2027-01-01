@@ -15,7 +15,7 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 ## #1308: a faixa de teclas: no máximo HINTS_MAX, só do que serve agora, cada uma [ação, o que ela faz]. A ordem é a da importância: o que se
 ## aprende sai e dá lugar à seguinte.
 const HINTS_MAX := 4
-const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["click", "ir até/interagir"], ["person_menu", "você"],
+const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"],
 	["run", "correr"], ["jump", "pular"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
 const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
@@ -114,7 +114,7 @@ var queue_names: Array = [] ## #1308: a fila de ações, pelo nome, para a janel
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
 var goal_label: Label ## #235: a meta mais urgente, numa linha discreta sob o relógio
-var goals: PanelContainer ## #235: "Metas e diário" (aba Metas)
+var goals: PanelContainer ## #235: "Minha história" (e o alto da aba Vida)
 var relation: PanelContainer ## #259: a relação com a pessoa sob a mira (afeição, confiança, estado, humor, último fato)
 var catalog_box: VBoxContainer ## #255
 var catalog_bars: Dictionary = {} ## id da necessidade do catálogo -> {bar, name}
@@ -162,8 +162,7 @@ func place_pause_band() -> void:
 	if pause_band == null or not is_instance_valid(pause_band):
 		return
 	var band_size := pause_band.get_combined_minimum_size()
-	var view_w := get_viewport_rect().size.x if is_inside_tree() else size.x
-	var left := (view_w - band_size.x) / 2.0
+	var left := global_position.x + (size.x - band_size.x) / 2.0
 	var top := PAUSE_BAND_TOP
 	for _pass in 2: # uma janela empurra a faixa para baixo de outra: duas passadas bastam para as que existem
 		for popup in [guide, person]:
@@ -385,6 +384,7 @@ func _init() -> void:
 	goal_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	add_child(goal_label)
 	goals = GoalsPanel.new()
+	goals.pin_changed.connect(_refresh_goal_label)
 	career_panel = CareerPanel.new()
 	guide = PlayerGuide.new()
 	add_child(guide)
@@ -524,8 +524,6 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 	match String(hint[0]):
 		"move":
 			return PlayPrefs.move_label()
-		"click":
-			return PlayPrefs.label("go") if PlayPrefs.on_pad else "Clique"
 		"zoom":
 			return "" if PlayPrefs.on_pad else "Roda do mouse"
 		"time":
@@ -628,8 +626,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo() and not _typing():
 		learn(lessons.pressed(event))
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		learn(lessons.used("click"))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		learn(lessons.used("block"))
 
@@ -703,6 +699,7 @@ static func _label(size: int, color: Color) -> Label:
 func set_body(name: String, action: String, needs: Dictionary) -> void:
 	if name != name_label.text:
 		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.text = name
 	_engine_action = action
 	_show_action()
@@ -925,7 +922,7 @@ func place_toasts() -> void:
 		right = minf(right, power_panel.panel_rect().position.x - GAP)
 	var top := view.y * BELOW_MIDDLE + PROMPT_BAND
 	if return_panel != null and return_panel.visible: # o painel da volta (no alto, centrado) desce até a faixa: os avisos vão para o lado mais largo dele
-		var panel := return_panel.get_global_rect()
+		var panel := Rect2(return_panel.get_global_rect().position - global_position, return_panel.size) # #1442: no lugar da área central, como o resto daqui
 		if panel.end.y > top:
 			if right - (panel.end.x + GAP) >= (panel.position.x - GAP) - left:
 				left = maxf(left, panel.end.x + GAP)
@@ -959,7 +956,7 @@ func hud_layout() -> Dictionary:
 		if node != null and node.is_visible_in_tree() and node.modulate.a * node.self_modulate.a > 0.01 and node.size.x > 0.0 and String(node.get("text") if "text" in node else "x") != "":
 			out[key] = node.get_global_rect()
 	if power_panel != null and power_panel.is_visible_in_tree():
-		out["powers"] = power_panel.panel_rect()
+		out["powers"] = Rect2(power_panel.panel_rect().position + power_panel.global_position, power_panel.panel_size())
 	if toasts != null and is_instance_valid(toasts) and toasts.is_visible_in_tree():
 		var i := 0
 		for child in toasts.get_children():
@@ -1506,6 +1503,9 @@ func inventory_text() -> String:
 
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.
 func set_goals(body: Dictionary) -> void:
+	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
+		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()
 	goals.set_goals(body)
@@ -1513,7 +1513,7 @@ func set_goals(body: Dictionary) -> void:
 
 ## #238: a linha da meta aponta o lado e a distância do passo "andar até" (o motor diz o lugar; a direção é a da câmera, a do WASD).
 func set_goal_where(fine: Vector2, forward: Vector2) -> void:
-	var step: Variant = _goal_body.get("goals", [{}])[0].get("step") if _goal_body.get("goals") is Array and not _goal_body.goals.is_empty() else null
+	var step: Variant = GoalsPanel.shown_goal(_goal_body, goals.pinned).get("step") # #1444: a fixada, senão a mais urgente
 	var next := ""
 	if step is Dictionary and String(step.get("command", "")) == "go" and fine != Vector2.INF:
 		var offset := Vector2(float(step.get("x", 0)) + 0.5, float(step.get("y", 0)) + 0.5) - fine
@@ -1524,7 +1524,7 @@ func set_goal_where(fine: Vector2, forward: Vector2) -> void:
 
 
 func _refresh_goal_label() -> void:
-	var line := GoalsPanel.top_line(_goal_body, _goal_where == "")
+	var line := GoalsPanel.pinned_line(_goal_body, goals.pinned, _goal_where == "")
 	goal_label.text = line if _goal_where == "" or line == "" else "%s (%s)" % [line, _goal_where]
 
 
@@ -1654,7 +1654,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 	var n := texts.size()
 	var circle := true
 	for text in texts:
-		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+		if f.get_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
 			circle = false
 	if circle:
 		var radius := wheel_radius(n)
@@ -1670,7 +1670,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 		var heights: Array[float] = []
 		var total := gap * maxf(n - 1, 0)
 		for text in texts:
-			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var lines := mini(2, ceili(f.get_multiline_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
 			var h := maxf(line_h * lines + 8.0, 28.0)
 			heights.append(h)
 			total += h
@@ -1695,7 +1695,7 @@ func _render_menu() -> void:
 	var texts: Array = []
 	for entry in list:
 		texts.append(prompt_text(String(entry.text)))
-	var vp := menu_viewport if menu_viewport != Vector2.ZERO else (get_viewport().get_visible_rect().size / maxf(get_window().content_scale_factor, 0.01) if is_inside_tree() else Vector2(1280, 720))
+	var vp := menu_viewport if menu_viewport != Vector2.ZERO else (size if is_inside_tree() else Vector2(1280, 720))
 	var layout := menu_layout(texts, vp)
 	var rects: Array[Rect2] = layout.rects
 	var as_list: bool = layout.list

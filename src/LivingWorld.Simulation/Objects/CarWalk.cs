@@ -51,6 +51,9 @@ internal static class CarWalk
         }
     }
 
+    /// <summary>Há algum carro largado fora de vaga?</summary>
+    internal static bool AnyStray(WorldState world) => CarBays.Of(world) is { } lot && StraysOf(world, lot).Cells.Count > 0;
+
     /// <summary>As células com carro parado (ou vaga), para quem pergunta várias de uma vez no passo quente: não aloca nada, e sem carro no mundo responde sempre que não.</summary>
     internal readonly struct Parked(HashSet<CellCoord>? bays, HashSet<CellCoord>? strays)
     {

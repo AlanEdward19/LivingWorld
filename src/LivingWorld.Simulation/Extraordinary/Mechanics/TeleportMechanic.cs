@@ -58,6 +58,8 @@ public sealed class TeleportMechanic : ExtraordinaryMechanic
             return "Effects: npc.teleport não pode mirar em constructo";
         if (world.Npcs.Any(npc => npc.IsAlive && npc != occupantIgnore && npc.CurrentLocation == destination))
             return "Effects: npc.teleport não pode mirar em célula ocupada";
+        if (PowerMobility.ClosedIn(world, destination)) // #1063: por último, só quando o resto serve
+            return "Effects: npc.teleport não pode mirar em vão fechado, de onde não se sai a pé";
         return null;
     }
 
