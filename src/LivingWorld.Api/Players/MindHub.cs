@@ -8,6 +8,9 @@ namespace LivingWorld.Api.Players;
 /// <c>thought</c> (o pensamento dela sobre a ordem que o corpo cumpriu).</summary>
 public sealed record MindMessage(string Kind, long NpcId, string Text, string Emotion, string Source, string Fallback, string? About = null);
 
+/// <summary>#1458: quem põe em palavras a resposta da mente a uma fala do jogador, com o nome que a tela mostra e o prazo.</summary>
+public sealed record MindVoice(ILlmProvider Provider, string Name, TimeSpan Budget);
+
 /// <summary>#207: a conversa de cada jogador com a mente que ele possui. Vive só aqui (some com o processo, com a troca de corpo e com o fim
 /// da posse): não é cânone, não entra no save nem no registro. O que a pessoa diz sai só pelo canal persistente do jogador que a possui.</summary>
 public sealed class MindHub
@@ -15,7 +18,6 @@ public sealed class MindHub
     private sealed class Session
     {
         public long NpcId = -1;
-        public bool Inside; // o painel da mente está aberto: a LLM também põe os pensamentos em palavras
         public bool Asking;
         public int Turn;
         public readonly List<MindMessage> Lines = [];
@@ -24,7 +26,8 @@ public sealed class MindHub
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, Action<MindMessage>>> _channels = new(StringComparer.Ordinal);
 
-    /// <summary>A LLM que põe em palavras; nula com as regras (as frases do motor bastam).</summary>
+    /// <summary>A LLM sem conta do servidor (<c>ollama</c>, <c>fake</c>) que põe a resposta em palavras; nula com as regras. #1458: só a fala do
+    /// jogador chega a ela; o pensamento sozinho é sempre a frase do motor.</summary>
     public ILlmProvider? Provider { get; set; }
     public string ProviderName { get; set; } = "rules";
     public IReadOnlyList<string> Emotions { get; set; } = [];
@@ -36,24 +39,16 @@ public sealed class MindHub
         var mine = _channels.GetOrAdd(playerId, _ => new());
         var id = Guid.NewGuid();
         mine[id] = push;
-        return new Subscription(() =>
-        {
-            mine.TryRemove(id, out _);
-            if (mine.IsEmpty && _sessions.TryGetValue(playerId, out var left)) lock (left) left.Inside = false; // sem canal ninguém está lendo
-        });
+        return new Subscription(() => mine.TryRemove(id, out _));
     }
 
     private sealed class Subscription(Action end) : IDisposable { public void Dispose() => end(); }
 
-    /// <summary>Entra na mente (ou sai): devolve o que já foi dito e pensado nesta posse.</summary>
-    public IReadOnlyList<MindMessage> Enter(string playerId, MindSnapshot mind, bool inside)
+    /// <summary>Entra na mente: devolve o que já foi dito e pensado nesta posse.</summary>
+    public IReadOnlyList<MindMessage> Enter(string playerId, MindSnapshot mind)
     {
         var session = Of(playerId, mind.NpcId);
-        lock (session)
-        {
-            session.Inside = inside;
-            return [.. session.Lines];
-        }
+        lock (session) return [.. session.Lines];
     }
 
     /// <summary>A posse acabou ou o jogador trocou de corpo: a conversa se perde.</summary>
@@ -69,9 +64,11 @@ public sealed class MindHub
 
     private Guid _world;
 
-    /// <summary>Quem possui fala; a resposta chega depois, pelo canal. Falso se a pessoa ainda responde à fala anterior.</summary>
-    public bool Say(string playerId, MindSnapshot mind, string text, Func<bool> stillHeld)
+    /// <summary>Quem possui fala; a resposta chega depois, pelo canal. Falso se a pessoa ainda responde à fala anterior. <paramref name="own"/>:
+    /// #1458: a LLM da conta de quem fala; nula = a do servidor.</summary>
+    public bool Say(string playerId, MindSnapshot mind, string text, Func<bool> stillHeld, MindVoice? own = null)
     {
+        var voice = own ?? (Provider is { } server ? new MindVoice(server, ProviderName, Budget) : null);
         var session = Of(playerId, mind.NpcId);
         int turn;
         List<DialogueLine> transcript;
@@ -83,40 +80,27 @@ public sealed class MindHub
             transcript = session.Lines.Where(l => l.Kind != "thought").TakeLast(12).Select(l => new DialogueLine(l.Kind == "say", l.Text)).ToList();
             Keep(session, mind, new MindMessage("say", mind.NpcId, text, "neutral", "player", "none"));
         }
-        Later(playerId, session, mind, "reply", () => MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), null, stillHeld, text);
+        // fora de quem chama: o comando segura a trava do mundo, e a LLM nunca corre dentro dela
+        _ = Task.Run(() => Answer(playerId, session, mind, voice, MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), stillHeld, text));
         return true;
     }
 
-    /// <summary>O corpo cumpriu uma ordem: a pessoa pensa sobre ela. Fora do painel, ou com a LLM ocupada, valem as frases do motor.</summary>
-    public void Think(string playerId, MindSnapshot mind, string about, Func<bool> stillHeld)
-    {
-        var session = Of(playerId, mind.NpcId);
-        bool words;
-        lock (session)
-        {
-            words = session.Inside && !session.Asking && Provider is not null;
-            if (words) session.Asking = true;
-        }
-        if (words) Later(playerId, session, mind, "thought", () => MindSpeech.Context(mind, MindSpeech.ThoughtPrompt(mind)), () => MindSpeech.Thought(mind), about, stillHeld);
-        else Deliver(playerId, session, mind, "thought", MindSpeech.Thought(mind), about);
-    }
+    /// <summary>O corpo cumpriu uma ordem: a pessoa pensa sobre ela, com a frase do motor. #1458: nenhuma LLM: ninguém falou com ela.</summary>
+    public void Think(string playerId, MindSnapshot mind, string about) =>
+        Deliver(playerId, Of(playerId, mind.NpcId), mind, "thought", MindSpeech.Thought(mind), about);
 
-    /// <summary>Fora de quem chama: o comando do corpo segura a trava do mundo, e a LLM nunca corre dentro dela.</summary>
-    private void Later(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld, string? asked = null) =>
-        _ = Task.Run(() => Speak(playerId, session, mind, kind, context, engine, about, stillHeld, asked));
-
-    private async Task Speak(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld, string? asked)
+    private async Task Answer(string playerId, Session session, MindSnapshot mind, MindVoice? voice, LlmContext context, Func<MindLine> engine, Func<bool> stillHeld, string asked)
     {
         MindLine line;
         try
         {
-            var (said, reason) = Provider is { } provider
-                ? await MindSpeech.Ask(provider, ProviderName, mind, context(), Emotions, Budget, asked: asked)
+            var (said, reason) = voice is not null
+                ? await MindSpeech.Ask(voice.Provider, voice.Name, mind, context, Emotions, voice.Budget, asked: asked)
                 : (null, LlmFallbackReason.None);
             line = said ?? engine() with { Fallback = reason };
         }
         finally { lock (session) session.Asking = false; } // antes de entregar: quem ouve a resposta já pode falar de novo
-        if (stillHeld()) Deliver(playerId, session, mind, kind, line, about); // a posse pode ter acabado enquanto a LLM respondia
+        if (stillHeld()) Deliver(playerId, session, mind, "reply", line, null); // a posse pode ter acabado enquanto a LLM respondia
     }
 
     private void Deliver(string playerId, Session session, MindSnapshot mind, string kind, MindLine line, string? about)

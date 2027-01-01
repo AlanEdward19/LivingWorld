@@ -841,6 +841,13 @@ public enum WorldEventKind
     /// <summary>#1444: alguém ensinou outro a lidar com o poder — payload: <c>npcId|mestreId|poderId</c>.</summary>
     PowerTaught,
 
+    /// <summary>#739: uma oficina ou um prédio público veio abaixo e ficou em ruína no lugar — payload: <c>causa (blast)|prédioId|x|y</c>. Nada se produz ali até o
+    /// conserto, que é de quem trabalha nele.</summary>
+    BuildingWrecked,
+
+    /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
+    GuardianActed,
+
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,
 

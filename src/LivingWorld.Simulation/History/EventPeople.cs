@@ -22,6 +22,7 @@ public static class EventPeople
             or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
             or WorldEventKind.RunnerSeen // #1361: quem corria (-1 = ninguém soube) e quem viu
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
+            or WorldEventKind.GuardianActed // #1174: quem se procura e o agente
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
             or WorldEventKind.UnwantedPregnancy or WorldEventKind.UnwantedChild // #164: a mãe e o autor; a criança e a mãe
@@ -67,7 +68,7 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.OutbreakEnded or WorldEventKind.StreetWorkStarted
             or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
-            or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
+            or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.BuildingWrecked or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
             or WorldEventKind.GranarySale // fazenda (#167)
             or WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut // foco (#210)

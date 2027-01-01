@@ -931,6 +931,27 @@
         ],
         "type": "object"
       },
+      "GuardianAnswerRequest": {
+        "properties": {
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "playerId",
+          "answer"
+        ],
+        "type": "object"
+      },
       "IncarnateRequest": {
         "properties": {
           "playerId": {
@@ -1047,6 +1068,75 @@
         "required": [
           "toMs"
         ],
+        "type": "object"
+      },
+      "LlmLinkRequest": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "accepted"
+        ],
+        "type": "object"
+      },
+      "LlmSettingsRequest": {
+        "properties": {
+          "accepted": {
+            "default": false,
+            "type": "boolean"
+          },
+          "chronicles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
         "type": "object"
       },
       "MendIncursionRequest": {
@@ -4415,6 +4505,74 @@
         ]
       }
     },
+    "/llm/account": {
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/link": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/settings": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/test": {
+      "post": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/llm/status": {
       "get": {
         "responses": {
@@ -4548,6 +4706,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EnterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/guardian/answer": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianAnswerRequest"
               }
             }
           },
@@ -5578,6 +5758,18 @@
         ]
       }
     },
+    "/players/ws": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/players/{npcId}/incarnate": {
       "post": {
         "parameters": [
@@ -6278,6 +6470,28 @@
     },
     "/players/{playerId}/persuade": {
       "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/{playerId}/phone": {
+      "get": {
         "parameters": [
           {
             "in": "path",

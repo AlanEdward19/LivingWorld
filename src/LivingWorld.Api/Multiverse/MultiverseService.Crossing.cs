@@ -454,7 +454,8 @@ public sealed partial class MultiverseService
                 known.Add(() => registry.Incursions!.Seated(record.Id));
                 changed = true;
             }
-        Mourn(registry, id, world);
+        Mourn(registry, id, TravelersOf(world));
+        if (id == _library.CurrentId) _mourned = (new(world), now); // só o aberto tem save que acaba depois
         changed |= Route(place, known);
         return Answer(place, world.Multiverse!.Requests, known) || changed;
     }
@@ -474,16 +475,25 @@ public sealed partial class MultiverseService
     private static bool StillLeaving(MultiverseRegistry registry, string incursion) => registry.Incursions?.Find(incursion) is { Over: false };
 
     /// <summary>Dos viajantes que estão em <paramref name="id"/>, os que morreram; e, dos que tinham morrido, os que um poder trouxe de volta (#217).</summary>
-    private static void Mourn(MultiverseRegistry registry, Guid id, WorldState world)
+    private static void Mourn(MultiverseRegistry registry, Guid id, IReadOnlyList<SavedTraveler> travelers)
     {
         foreach (var lost in registry.Lost.Where(l => l.In == id).ToArray())
             if (registry.Find(lost.Home) is { } home
-                && world.Multiverse!.Travelers.LastOrDefault(t => t.HomeSeed == home.Seed && t.Home == lost.Person && t.SplitAt == lost.SplitAt) is { } back
-                && world.FindNpc(back.Body) is { DeathDate: null } risen)
-                registry.CameBack(lost, back.CrossingId, risen.Name, world.CurrentDate.TotalMilliseconds);
+                && travelers.LastOrDefault(t => t.Link.HomeSeed == home.Seed && t.Link.Home == lost.Person && t.Link.SplitAt == lost.SplitAt) is { DiedMs: null } risen)
+                registry.CameBack(lost, risen.Link.CrossingId, risen.Name, risen.AtMs);
         foreach (var crossing in registry.Crossings.Where(c => c.To == id && c.Waiting is null).ToArray())
-            if (world.Multiverse!.Travelers.LastOrDefault(t => t.CrossingId == crossing.Id) is { } link && world.FindNpc(link.Body) is var body and (null or { DeathDate: not null }))
-                registry.Died(crossing, body?.Name ?? "", body?.DeathDate?.TotalMilliseconds ?? world.CurrentDate.TotalMilliseconds);
+            if (travelers.LastOrDefault(t => t.Link.CrossingId == crossing.Id) is { DiedMs: { } died } dead)
+                registry.Died(crossing, dead.Name, died);
+    }
+
+    /// <summary>Um viajante como estava em <paramref name="AtMs"/>; <paramref name="DiedMs"/> nulo = vivo.</summary>
+    private sealed record SavedTraveler(TravelerLink Link, string Name, long? DiedMs, long AtMs);
+
+    private static IReadOnlyList<SavedTraveler> TravelersOf(WorldState world)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        return [.. (world.Multiverse?.Travelers ?? []).Select(link => world.FindNpc(link.Body) is { } body
+            ? new SavedTraveler(link, body.Name, body.DeathDate?.TotalMilliseconds, now) : new SavedTraveler(link, "", now, now))];
     }
 
     /// <summary>Por que o personagem <paramref name="npc"/> do mundo aberto não volta mais; nulo = nada a dizer.</summary>

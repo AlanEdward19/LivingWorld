@@ -264,6 +264,9 @@ public static class BuildWorks
     {
         world.MoveHousehold(household, house.Id, DwellingCapacity.InteriorCellOf(house, house.Position!.Value));
         Founding.FounderHouse.MovedIn(world, household, house.Id); // #195
+        if (world.Careers?.TenancyOf(household.Id.Value) is null) return;
+        LivingWorld.Simulation.Phones.RentalWork.Drop(world, household.Id.Value); // #1366: o contrato da casa que ficou para trás acaba
+        world.CareersChanged();
     }
 
     /// <summary>#1065: as casas prontas e vazias da cidade que a família pode ocupar, em ordem de id.</summary>
@@ -275,7 +278,7 @@ public static class BuildWorks
     }
 
     private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
-        b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
+        b.City == city.Id && b.UnderWork is null && world.Careers?.Lets(b.Id.Value) != true && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
         && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)
         && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
 
@@ -284,6 +287,7 @@ public static class BuildWorks
     internal static string? Occupy(WorldState world, TickContext ctx, Npc orderer, Household household, long building, long? most = null)
     {
         if (world.FindActiveCity(household.City) is not { } city) return "a cidade já não existe";
+        if (LivingWorld.Simulation.Phones.RentalWork.Owes(world, household.Id.Value) is { } owes) return owes; // #1366
         if (VacantHouses(world, city).Find(b => b.Id.Value == building) is not { } house) return "a casa já não está vazia";
         if (world.TenureOn)
         {

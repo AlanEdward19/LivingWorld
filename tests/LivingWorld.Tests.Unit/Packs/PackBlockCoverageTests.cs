@@ -142,6 +142,7 @@ public class PackBlockCoverageTests
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
         ["Faith"] = new("""{"base":77}""", "\"Faith.base\"", Sandbox: true), // #305
+        ["Phone"] = new("""{"messages":[{"id":"parabens","label":"Dar parabéns","text":"Parabéns, {target}!","accept":{"base":90},"effects":{"actor":{},"target":{"affection":1}},"refused":{"actor":{},"target":{}},"yes":["Valeu!"],"no":["Hum."],"cooldownMin":60}]}""", Sandbox: true), // #1366
         ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
