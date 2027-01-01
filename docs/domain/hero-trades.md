@@ -16,11 +16,19 @@ pública e a beleza existiam na lista de carreiras e no desenho da cidade, mas n
 | Cozinha | Restaurante da Baía | 2 novos | a refeição vendida e, quase tudo, a nota de fora |
 | Lanchonete | Lanchonete da estrada | 2 novos | a refeição vendida e a nota de fora |
 | Supermercado | Mercado da Avenida | 2 que já trabalhavam lá | a comida vendida e a nota de fora |
-| Enfermagem | Hospital Santa Clara | 3 novos | a cidade, 46 por morador por semana, e a consulta |
-| Segurança pública | Delegacia Central | 2 novos e 1 sem emprego | a cidade, 50 por morador por semana |
+| Enfermagem | Hospital Santa Clara | 3 novos | a cidade, 43 por morador por semana, e a consulta |
+| Segurança pública | Delegacia Central | 2 novos e 1 sem emprego | a cidade, 48 por morador por semana |
 | Beleza | Barbearia do Lino | 1 novo | o corte e a nota de fora |
 
 A nota de fora e o serviço público estão em [service-income](service-income.md). Ninguém saiu do trabalho com comida.
+
+## De onde a cidade tira o dinheiro
+Os seis ofícios custam à bolsa de Megalópolis uns 0,3 milhão por ano. Quem cobre é quem guardava lucro pago por ela:
+- a redação recebia 1,5 da folha e recebe 1,0: o caixa dela fica onde começou;
+- a corporação recebia 1,5 e recebe 0,8: banca o resto com os 6 milhões que tem;
+- os bombeiros de `campina-do-poente` recebiam 45 por morador, quase o dobro da folha, e recebem 26.
+
+A bolsa cai por ano o mesmo que caía antes dos ofícios. Ela ainda cai: é o limite de [service-income](service-income.md).
 
 ## O que muda no mundo
 - O doente paga a consulta ao hospital se há alguém de plantão (`consults`). O tratamento é o mesmo com ou sem enfermeiro.
