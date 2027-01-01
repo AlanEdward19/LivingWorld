@@ -3,7 +3,7 @@ extends PanelContainer
 ## candidatar-se usa a interação de trabalho que já existia. Nada aqui calcula preço, chance ou permissão.
 
 const NumText := preload("res://Scenes/num_text.gd")
-const APPS := [["people", "Contatos"], ["bank", "Banco"], ["jobs", "Vagas"], ["homes", "Imóveis"]]
+const APPS := [["people", "Contatos"], ["bank", "Banco\u2060"], ["jobs", "Vagas"], ["homes", "Imóveis"]] ## #1373: "\u2060" não aparece; separa o banco do dinheiro do banco de sentar na tradução
 const DAYS := "%02dh às %02dh"
 const SIZE := Vector2(430, 620)
 const SOFT := Color(0.78, 0.84, 0.95)

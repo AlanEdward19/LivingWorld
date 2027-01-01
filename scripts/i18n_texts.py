@@ -22,6 +22,7 @@ PLACE_GD = re.compile(r"%%|%[-+0]*\d*(?:\.\d+|\.\*)?([sdfcxX])|\{[a-z_]+\}")
 
 
 def slashes(text):
+    text = re.sub(r"(?<!\\)\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
     return text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"').replace("\\'", "'").replace("\\\\", "\\")
 
 
