@@ -227,13 +227,22 @@ public class ChemistryPreparerTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Default_targets_are_refused_where_the_same_number_is_another_disease()
+    public void Default_targets_follow_the_disease_and_never_treat_another_one_with_its_number()
     {
         var other = DiseasePresets.PreIndustrial with { Diseases = [new DiseaseProfile(1, 0.1, 0.1, 5, 5) { Name = "tremor", Route = DiseaseRoute.Contact }] };
-        var refused = ChemistryScenarioBlock.ReadBlock(new JsonObject(), other);
-        Assert.False(refused.IsSuccess);
-        Assert.Contains("Targets", refused.Error);
-        Assert.True(ChemistryScenarioBlock.ReadBlock(new JsonObject(), DiseasePresets.PreIndustrial).IsSuccess);
+        var elsewhere = ChemistryScenarioBlock.ReadBlock(new JsonObject(), other).Value!;
+        Assert.Equal([ChemistryRules.Fertility], elsewhere.Targets.Select(t => t.Id)); // nem o tremor, nem a doença que nascer com um número livre, ganha o remédio de outra
+
+        var swapped = DiseasePresets.PreIndustrial with
+        {
+            Diseases = [other.Diseases[0], new DiseaseProfile(9, 0.1, 0.1, 5, 5) { Name = "diarreia", Route = DiseaseRoute.WaterFood }],
+        };
+        var moved = ChemistryScenarioBlock.ReadBlock(new JsonObject(), swapped).Value!;
+        Assert.Null(moved.Target(1));
+        Assert.Equal(new ChemistryRules().Target(1)!.WeightsPm, moved.Target(9)!.WeightsPm); // o alvo vai com a doença
+
+        var usual = ChemistryScenarioBlock.ReadBlock(new JsonObject(), DiseasePresets.PreIndustrial).Value!;
+        Assert.Equal(new ChemistryRules().Targets.Select(t => t.Id), usual.Targets.Select(t => t.Id));
         var written = JsonNode.Parse("""{"Targets":[{"Id":1,"WeightsPm":[0,1000,0,0,0],"MaxEfficacyPm":300}]}""");
         Assert.True(ChemistryScenarioBlock.ReadBlock(written, other).IsSuccess);
     }
