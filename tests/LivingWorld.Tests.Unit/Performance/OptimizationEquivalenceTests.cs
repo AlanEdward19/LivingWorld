@@ -100,6 +100,7 @@ public class OptimizationEquivalenceTests
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
             needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
+        clock = new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]); // #1444: nem os pedidos entre moradores
         clock.Run(world, 90 * 24);
         LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);
 
