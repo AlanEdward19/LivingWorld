@@ -51,6 +51,8 @@ class Acting extends RefCounted:
 
 
 class FakeHud extends Node:
+	var run = preload("res://Scenes/speed/run_intent.gd").new()
+	var run_ceiling := 0.0
 	var busy = null
 	var api = FakeApi.new()
 	var player_id := "p1"
@@ -242,6 +244,12 @@ func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	play.input(_key(KEY_F, false))
 	eq(hud.api.sent, [["charge", true], ["charge", false]], "segurar concentra, soltar para")
 	hud.api.sent.clear()
+	hud.run_ceiling = 200.0
+	hud.run.full = true
+	check(play.input(_key(KEY_F)), "#1456: com a supervelocidade segurada a tecla é da corrida")
+	play.input(_key(KEY_F, false))
+	eq(hud.api.sent, [], "e não concentra")
+	hud.run.full = false
 	var shown: Array = []
 	play.view.wheel_shown.connect(func(open: bool) -> void: shown.append(open))
 	play.input(_key(KEY_R))

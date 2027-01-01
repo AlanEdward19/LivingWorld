@@ -39,6 +39,7 @@ O corpo conduzido anda solto, em frações de célula, à velocidade real do cor
   No meio do pulo a máscara abre a cerca a quem a alcança (`ReachM`: o que sobe mais as pernas encolhidas, até 0,3 s depois do voo), e o cliente tira essa cerca do desvio; mourão, folha
   do portão, casa e carro continuam barrando. Cansado, ferido ou carregado demais, a cerca barra também no pulo, e a frase da tela manda ao portão.
 - **Quem empurra** (#1448): se o desenho já segura o corpo (cerca, poste, móvel), o cliente manda o rumo pedido com `push`: o corpo não anda, e a pose diz em `barred` o que há ali.
+  No ar, só a cerca do rumo pedido deixa de segurar (`PlayerGround.OverFence`): móvel, poste e folha do portão seguram igual. Soltar a tecla manda parar na hora.
 - **Preso** (#1448): num vão da rua de onde este corpo não sai andando, por uma porta nem pulando (`PlayerGround.WayOut`), empurrar o solta para o ponto mais perto a que se vai por chão
   aberto, por cima de cerca ou rente a carro, com quem leva nos braços; nunca por trás de uma casa nem para fora da cela. O desnível do chão nunca barra o passo.
 
