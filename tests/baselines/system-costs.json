@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 14957.4
+      "BytesPerTick": 14542.6
     },
     "Burials": {
       "BytesPerTick": 0
@@ -21,7 +21,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 3383.4
+      "BytesPerTick": 3363.8
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -332,11 +332,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1259
+      "BytesPerTick": 1079.7
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2174.3
+      "BytesPerTick": 1958.4
     },
     "population-union": {
       "Time": 0.00368,
