@@ -245,6 +245,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SkySign] = "Um sinal apareceu no céu",
             [WorldEventKind.AsteroidImpact] = "Um corpo do espaço caiu no planeta",
             [WorldEventKind.HouseDestroyed] = "Uma casa foi destruída",
+            [WorldEventKind.BuildingWrecked] = "Um prédio veio abaixo e ficou em ruína",
+            [WorldEventKind.GuardianActed] = "Alguém veio cuidar do que foi mudado na história",
             [WorldEventKind.BuildingClosed] = "Um prédio perigoso foi interditado",
             [WorldEventKind.WorldEnded] = "O mundo acabou",
             [WorldEventKind.VisitorArrived] = "Alguém de outra cidade chegou a passeio",

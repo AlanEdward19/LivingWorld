@@ -60,6 +60,7 @@ public static class HomeCommands
         if (parts[0] is "undo" or "sell" or "wall" or "open" or "door" or "shut" or "extend" or "paint" or "window" or "unwindow" or "line" or "room" or "kind" or "roof" or "storey"
             && LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, buildingId)) // #754: nada se constrói, vende ou desfaz numa casa em chamas ou perigosa
             return Refuse(world.Fire?.OfBuilding(buildingId) is not null ? "a casa está pegando fogo" : "a casa está interditada até o conserto acabar");
+        if (LivingWorld.Simulation.Phones.LeaseRules.Forbids(world, npc, building, catalog, parts) is { } lease) return Refuse(lease); // #1366
         try
         {
             return parts[0] switch

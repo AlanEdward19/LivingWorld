@@ -1699,6 +1699,10 @@
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
     "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 30, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
   },
+  "Rentals": [
+    { "Name": "Casa do varal", "X": 28, "Y": 38, "Rent": 260 },
+    { "Name": "Casa do alto", "X": 28, "Y": 38, "Rent": 320 }
+  ],
   "Tenancies": [{"Tenant": "Pilar", "Landlord": "Nair"}],
   "CareerStart": [
     {"Member": "Otávio", "Career": "caixa", "Level": 0, "Employer": 0},
@@ -1776,7 +1780,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

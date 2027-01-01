@@ -136,7 +136,7 @@ public sealed class DecisionSandboxTests
         var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
         var result = DecisionSandbox.Decide(ctx, UrgentRules(), EnabledEconomy());
 
-        Assert.DoesNotContain(result.Trace.KnownOpportunities, o => o.Kind == OpportunityModel.FoodAtMarket);
+        Assert.DoesNotContain(result.Trace.KnownOpportunities, o => o.Kind == "FoodAtMarket");
         if (result.Trace.TopPositiveFactors.Any(f => f.StartsWith("ScarcityBelief", StringComparison.Ordinal)))
             Assert.Equal(ActionType.Buy, result.Trace.Winner);
     }

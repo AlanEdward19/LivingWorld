@@ -9,7 +9,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Cognition;
 
 /// <summary>#145: o conhecimento por tipo, pessoa e lugar que a decisão lê. Junta as memórias de registro (<see cref="NpcMemory"/>: jogador,
-/// conversa, crença assimilada), as lembranças da própria vida e as crenças pessoais que nascem da fusão delas. Só lê, menos
+/// conversa), as lembranças da própria vida e as crenças pessoais que nascem da fusão delas. Só lê, menos
 /// <see cref="Fuse"/>, que é puro sobre as listas. Nenhum caminho aqui olha o texto.</summary>
 public static class KnowledgeMechanic
 {
@@ -45,7 +45,7 @@ public static class KnowledgeMechanic
         if (lowest >= 100) return false;
         return kind switch
         {
-            KnowledgeKind.Scarcity or KnowledgeKind.FoodMarket or KnowledgeKind.JobOpening => needs.Hunger == lowest,
+            KnowledgeKind.Scarcity => needs.Hunger == lowest,
             KnowledgeKind.Betrayal or KnowledgeKind.Aid => needs.Social == lowest,
             _ => false,
         };

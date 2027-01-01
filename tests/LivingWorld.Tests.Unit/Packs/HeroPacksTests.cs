@@ -152,7 +152,9 @@ public class HeroPacksTests
         Assert.Null(scene.State.Runtime?.WeakenedBy);
         var families = world.Households.Where(h => !h.IsEmpty).ToList();
         int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
-        Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
+        int toLet = System.Text.Json.Nodes.JsonNode.Parse(text)!["Rentals"]?.AsArray().Count ?? 0; // #1366: as casas vazias que o mundo oferece para alugar
+        Assert.Equal(families.Count, families.Select(h => h.Dwelling).Distinct().Count());
+        Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
         Assert.Equal(5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748)

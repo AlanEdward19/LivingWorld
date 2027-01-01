@@ -84,6 +84,7 @@ internal static class LifeRequests
             if ((LivingWorld.Simulation.Fire.FireHomes.ClosedHomeOf(world, home) ?? home?.Dwelling) is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
         }
+        LodgingRequests.Offer(world, npc, home, Add); // #941: o quarto da pensão
         foreach (var (building, host) in OpenHouses.AtDoor(world, npc)) // #186: à porta de uma casa que atende
         {
             var house = building.Open!;
@@ -175,6 +176,10 @@ internal static class LifeRequests
                 return LendTo(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture));
             case "occupy":
                 return Done(Occupy(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "Vocês se mudaram para a casa.");
+            case LodgingRequests.RoomVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Take(world, npc, arg)), "O quarto é de vocês. O aluguel sai da carteira de quem chefia a casa, uma vez por mês.");
+            case LodgingRequests.LeaveVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Leave(world, npc)), "Você saiu do quarto. O aluguel parou.");
             case "shelter":
                 return Done(Ordered(world, ctx, npc, "não levanta o abrigo", () => ShelterSystem.Raise(world, ctx, world.FindHousehold(npc.Household!.Value)!)), "O abrigo está de pé: vocês dormem no chão, sem o vento e a chuva.");
             case "table" or "door":

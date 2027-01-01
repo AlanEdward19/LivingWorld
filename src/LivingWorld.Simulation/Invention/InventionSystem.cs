@@ -80,7 +80,7 @@ public sealed class InventionSystem : ISimulationSystem
         else if (f[0] == "B" && f.Length == 4 && world.Invention!.FindDesign(Int(f[2])) is { } design)
             CompleteBuild(world, ctx, npc, design, Int(f[3]));
         else if (f[0] == ChemistryInvention.EventPrefix && f.Length == 6 && Preparation.Decode(f[3]) is { } mix)
-            ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
+            return ChemistryInvention.Complete(world, ctx, npc, Int(f[2]), mix, Int(f[4]), Int(f[5]));
         return 0;
     }
 

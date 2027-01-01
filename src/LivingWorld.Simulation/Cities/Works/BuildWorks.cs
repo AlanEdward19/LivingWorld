@@ -157,8 +157,8 @@ public static class BuildWorks
     /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
     internal static bool CanOrder(WorldState world, Household home, bool elders = false)
     {
-        foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && (IsAdult(world, npc)
+        for (int i = 0; i < home.Members.Count; i++) // por índice: o enumerador da lista aloca, e a pergunta é por casa
+            if (world.FindNpc(home.Members[i]) is { IsAlive: true } npc && (IsAdult(world, npc)
                 || (elders && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder))) return true;
         return false;
     }
@@ -207,7 +207,8 @@ public static class BuildWorks
                     adult |= IsAdult(world, npc);
                 }
             var asked = LivingWorld.Simulation.Players.LifeOfferActs.DeciderOf(world, household); // #1065: quem um jogador conduz
-            if (!adult && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
+            bool elder = !adult && world.NeedsRules.SelfCare is { EldersSeekHouse: true } && CanOrder(world, household, elders: true); // #1068: o idoso só procura teto; a obra não
+            if (!adult && !elder && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
             if (asked is not null && LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) && BestVacant(world, city, household, tenants, members, asked) is { } vacant) // o personagem próprio escolhe
             {
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, vacant.House, vacant.Deal);
@@ -217,6 +218,12 @@ public static class BuildWorks
             // #171: ninguém assina aluguel nem compra pelo corpo possuído; a casa que custa vira proposta
             if (asked is not null && world.TenureOn && BestVacant(world, city, household, tenants, members, asked) is { } priced)
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, priced.House, priced.Deal);
+            if (elder && asked is null)
+            {
+                TakingIn.TryHost(world, ctx, household, elder: true); // sem casa vazia, um parente ou amigo que o queira
+                continue;
+            }
+
             if (!StartHouse(world, ctx, city, household, members, barren: barren)) continue;
             building.Add(household.Id.Value);
             barren.Clear();
@@ -263,6 +270,9 @@ public static class BuildWorks
     {
         world.MoveHousehold(household, house.Id, DwellingCapacity.InteriorCellOf(house, house.Position!.Value));
         Founding.FounderHouse.MovedIn(world, household, house.Id); // #195
+        if (world.Careers?.TenancyOf(household.Id.Value) is null) return;
+        LivingWorld.Simulation.Phones.RentalWork.Drop(world, household.Id.Value); // #1366: o contrato da casa que ficou para trás acaba
+        world.CareersChanged();
     }
 
     /// <summary>#1065: as casas prontas e vazias da cidade que a família pode ocupar, em ordem de id.</summary>
@@ -274,7 +284,7 @@ public static class BuildWorks
     }
 
     private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
-        b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
+        b.City == city.Id && b.UnderWork is null && world.Careers?.Lets(b.Id.Value) != true && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
         && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)
         && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
 
@@ -283,6 +293,7 @@ public static class BuildWorks
     internal static string? Occupy(WorldState world, TickContext ctx, Npc orderer, Household household, long building, long? most = null)
     {
         if (world.FindActiveCity(household.City) is not { } city) return "a cidade já não existe";
+        if (LivingWorld.Simulation.Phones.RentalWork.Owes(world, household.Id.Value) is { } owes) return owes; // #1366
         if (VacantHouses(world, city).Find(b => b.Id.Value == building) is not { } house) return "a casa já não está vazia";
         if (world.TenureOn)
         {
