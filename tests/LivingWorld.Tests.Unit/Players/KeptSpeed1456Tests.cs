@@ -156,6 +156,22 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Braking_is_short_on_the_screen_and_is_not_called_a_fall()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        for (int i = 0; i < 30; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        string? said = a.Service.Walk(a.World, "alan", 1000, 0, true, 0, 100).Error;
+        int realMs = 50;
+        for (; Impacts.Down(a.World, a.Hero) && realMs < 5000; realMs += 50) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
+        output.WriteLine($"parou em {realMs} ms de tela: {said}");
+        Assert.Contains("freando", said);
+        Assert.DoesNotContain("levantar", said);
+        Assert.InRange(realMs, 100, 1800); // o corpo não atende enquanto freia
+    }
+
+    [Fact]
     public void Out_in_the_open_the_speed_shows_bit_by_bit_and_a_house_ahead_takes_it_back()
     {
         var (a, start) = SeenInTime1441Tests.Arena();
