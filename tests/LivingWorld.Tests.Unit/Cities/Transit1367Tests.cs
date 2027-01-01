@@ -147,7 +147,8 @@ public class Transit1367Tests
         var (world, clock) = Open(Map());
         To(world, clock, 3, 9);
         var route = world.Transit!.Routes.Single();
-        var who = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 60 && !CareerWork.IsAway(world, n) && world.Careers!.JobOf(n.Id.Value) is null && n.Wallet.Amount >= 10);
+        var who = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 60 && !CareerWork.IsAway(world, n) && n.Employer is null && n.Wallet.Amount >= 10);
+        world.Careers!.Jobs.RemoveAll(j => j.Npc == who.Id.Value); // de folga: o turno não chama ninguém no meio da viagem
         Assert.True(who.Incarnate("p").IsSuccess);
         who.ExitBuilding();
         who.MoveTo(route.Stops[1].Cell, 0);
