@@ -1,4 +1,5 @@
 {
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {} } },
   "Fire": { "Enabled": true },
   "Presentation": {
     "Name": "Vale da serra",
@@ -488,6 +489,7 @@
   "TownHistory": {},
   "CitiesEnabled": true,
   "CityLayout": {
+    "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}},
     "Sizes": {
       "HouseholdsPerHouse": 1,
       "ChainCellsPerSqrtPerson": 3.5

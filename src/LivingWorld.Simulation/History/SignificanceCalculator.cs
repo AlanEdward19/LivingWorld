@@ -53,6 +53,7 @@ public static class SignificanceCalculator
             [WorldEventKind.FireSpread] = 0.5,
             [WorldEventKind.FireOut] = 0.4,
             [WorldEventKind.BuildingBurned] = 0.8,
+            [WorldEventKind.BuildingClosed] = 0.5, // #754
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
@@ -156,6 +157,7 @@ public static class SignificanceCalculator
             [WorldEventKind.Pardoned] = 0.5,
             [WorldEventKind.OutlawReturned] = 0.6,
             [WorldEventKind.AsylumTaken] = 0.5,
+            [WorldEventKind.PrisonVisited] = 0.2, // #1022
             [WorldEventKind.DomesticViolence] = 0.5,
             [WorldEventKind.Kidnapped] = 0.8,
             [WorldEventKind.KidnappingEnded] = 0.7,
