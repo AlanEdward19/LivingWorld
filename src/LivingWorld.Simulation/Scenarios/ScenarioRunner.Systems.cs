@@ -144,6 +144,7 @@ public static partial class ScenarioRunner
         new LyingBodySystem(), // #1188: o corpo de quem morreu, até alguém o levar (só eventos agendados)
         new ImpactSystem(), // #1191: o corpo que um impacto moveu para, é acudido e se levanta (só eventos agendados)
         new LifeOfferSystem(), // #955: as propostas da vida a quem um jogador conduz (sem jogador, não há livro e nada roda)
+        new LivingWorld.Simulation.Favors.FavorSystem(), // #1444: os pedidos entre moradores, uma vez por dia
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar madeira rende unidade a unidade, no instante em que sai (só eventos agendados)
         chronicles ?? new ChronicleGenerationSystem(),

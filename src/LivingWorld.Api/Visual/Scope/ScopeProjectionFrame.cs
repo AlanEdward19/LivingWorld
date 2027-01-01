@@ -158,7 +158,7 @@ public sealed class ScopeProjectionFrame
         var bounds = BoundsOf(npc.City);
         // #468: quem está numa barraca da feira está no largo, ainda que o motor o tenha posto na saída do mapa, além do limite da cidade
         bool insideCity = bounds is { } known && (NpcScopeResolver.Resolve(npc, known).Kind == NpcScopeKind.City
-            || LivingWorld.Simulation.Objects.FairGround.StallOf(World, npc) is not null);
+            || LivingWorld.Simulation.Objects.FairGround.StallOf(World, npc) is not null || LivingWorld.Simulation.Objects.DailyCar.OnRoad(World, npc)); // #1418: ao volante, até a borda do mapa
         return new ScopedNpc(npc, relocation, bounds is not null, insideCity);
     }
 

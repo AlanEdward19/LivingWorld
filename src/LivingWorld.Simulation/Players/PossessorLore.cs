@@ -16,12 +16,20 @@ public sealed class PossessorMemory
     public List<int> Crafts { get; set; } = [];
 }
 
+/// <summary>#1447: quem possui o corpo ainda não sabe onde ele mora, ou o que ele faz no trabalho.</summary>
+public sealed record BorrowedKnowledge(bool HomeUnknown, bool CraftUnknown);
+
 /// <summary>#209: quem possui não sabe o que a pessoa saberia. A oferta esconde o que falta e traz as escolhas (nomes, portas,
 /// serviços); a escolha certa ensina, a errada é uma lacuna: ensina também (alguém corrige) e quem convive estranha
 /// (<see cref="PossessionWitness.OnGap"/>). Sem sorteio de resultado: a lacuna é sempre escolha de quem possui. Ligada pelo dado
 /// <see cref="PossessionRules.Knowledge"/>; o personagem próprio (não é possuído) sabe tudo.</summary>
 public static class PossessorLore
 {
+    /// <summary>#1447: o que falta a quem possui o corpo para se achar na cidade; nulo no personagem próprio, que sabe tudo o que é dele. É o único lugar que
+    /// decide isso para o mapa: o sucesso da possessão (#1462) entra aqui, e o cliente só lê a resposta.</summary>
+    public static BorrowedKnowledge? Borrowed(WorldState world, Npc body) =>
+        RulesFor(world, body) is null ? null : new(HomeUnknown(world, body), CraftUnknown(world, body));
+
     public const string NameVerb = "name:", HomeVerb = "home", CraftVerb = "make";
 
     /// <summary>A regra que vale para o corpo agora, ou nula (desligada, sem possuidor, personagem próprio).</summary>

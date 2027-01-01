@@ -157,4 +157,10 @@ func test_switching_bodies_frames_the_interior_from_above_until_the_new_body_set
 	for i in 200:
 		app._step_glide(0.016)
 	eq(app.rig.scene_framing, false, "assentado o corpo novo, volta ao olhar de antes")
+	app.rig.set_mode(app.rig.FIRST) # #1443: quem troca a partir de um corpo caído não desliza rente ao chão
+	app.rig._fallen.offset = Vector3.DOWN
+	app.rig._fallen.down = true
+	app.rig.target = Vector3(1, 0, 1)
+	app._on_player_switched(8, 7)
+	eq([app.rig._fallen.offset, app.rig._fallen.down], [Vector3.ZERO, false], "a vista do chão ficou com o corpo de antes")
 	app.queue_free()
