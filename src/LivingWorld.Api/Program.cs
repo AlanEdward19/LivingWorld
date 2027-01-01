@@ -205,6 +205,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
+        veil = LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) ? true : (bool?)null, // #1371: há lugar que nem todos acham: o cliente diz com que corpo olha
         names = resolver.OwnNames(world), // #732: os nomes que o cenário deste mundo soma aos do período, e o da habilidade de obra (#205); nulo sem diferença
         technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
@@ -316,7 +317,7 @@ var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, p
     app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor, app.Services.GetRequiredService<ILogger<MultiverseService>>());
 app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
-LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
+LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary, savedWorlds.Gate);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
 LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
