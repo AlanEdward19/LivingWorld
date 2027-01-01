@@ -2826,9 +2826,9 @@ func _jump_over() -> float:
 	return (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
 
 
-## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta (menos a altura do tornozelo, 0,08).
+## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta.
 func _jump_push(t: float) -> float:
-	return maxf(_jump_over() - hip_y * TUCK_MAX - 0.08, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
+	return maxf(_jump_over() - hip_y * TUCK_MAX, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
 var _strike_until := -1.0

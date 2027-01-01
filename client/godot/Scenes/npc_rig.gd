@@ -651,8 +651,8 @@ func finalize(a, lying: bool) -> void:
 		foot_pitch += _sit_toe * sit_w
 		if _sit_toe != 0.0 and sit_w > 0.0: # #589: ao ajoelhar, o pé que já gira (a ponta para baixo) sobe o que a malha dele pede
 			y = maxf(y, ground + floor_lift + _ankle_for(foot_pitch))
-		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y + _air, hip_z)
-		var sol := Pose.limb(Vector3(0, y - (hip_y + _air), tz), _thigh, _shin, Vector3(0, 0, 1))
+		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y, hip_z) # a altura do pulo já está no corpo: somada de novo, a coxa nascia no peito
+		var sol := Pose.limb(Vector3(0, y - hip_y, tz), _thigh, _shin, Vector3(0, 0, 1))
 		var knee := Basis(Vector3.RIGHT, sol.origin.x)
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = knee

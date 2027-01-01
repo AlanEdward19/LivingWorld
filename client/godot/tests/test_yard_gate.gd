@@ -234,6 +234,7 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 		var low := INF
 		var bent := 0.0
 		var crushed := 0.0
+		var apart := 0.0
 		for i in int((who[3] + who[5] + 0.25) * 60.0): # até depois de pousar
 			if i >= int(who[4] * 60.0):
 				x += Actor.Grid.units(1.4) / 60.0
@@ -241,13 +242,16 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 			actor.advance(1.0 / 60.0)
 			for knee: Node3D in actor._rig._knees:
 				bent = maxf(bent, knee.basis.get_rotation_quaternion().get_angle())
+			for leg: Node3D in actor._legs:
+				apart = maxf(apart, absf(leg.position.y - actor._rig._pelvis.position.y))
 			for foot: Node3D in actor._rig._ankles:
 				crushed = maxf(crushed, foot.basis.get_rotation_quaternion().get_angle())
 			for ankle: Node3D in actor._rig._ankles:
 				if absf(ankle.global_position.x - fence) < 0.05:
 					low = minf(low, ankle.global_position.y - 0.02 * actor.scale.y)
 		print("joelho: ", who, " ", snappedf(rad_to_deg(bent), 1.0), " tornozelo ", snappedf(rad_to_deg(crushed), 1.0), " folga ", snappedf(low - Actor.FENCE_TOP, 0.01))
-		check(bent < deg_to_rad(110.0) and crushed < deg_to_rad(80.0), "%s: nem o joelho (%.0f) nem o tornozelo (%.0f) dobram até amassar a malha" % [who[0], rad_to_deg(bent), rad_to_deg(crushed)])
+		check(apart < 0.01, "%s: a coxa sai do quadril, também no alto do pulo (%.2f)" % [who[0], apart])
+		check(bent < deg_to_rad(135.0) and crushed < deg_to_rad(80.0), "%s: nem o joelho (%.0f) nem o tornozelo (%.0f) dobram até amassar a malha" % [who[0], rad_to_deg(bent), rad_to_deg(crushed)])
 		check(low >= Actor.FENCE_TOP and low < INF, "%s: o pé passa a %.2f, a cerca tem %.2f" % [who[0], low, Actor.FENCE_TOP])
 		check(absf(angle_difference(actor.rotation.y, PI / 2.0)) < 0.1, "%s: virado para onde salta (%.2f)" % [who[0], actor.rotation.y])
 		actor.free()

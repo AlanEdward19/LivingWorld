@@ -192,14 +192,17 @@ public class WayOut1448Tests(ITestOutputHelper output)
         Raise(a, new CellCoord(at.X - 2, at.Y - 4), 3, 3, 1); // de lado: a porta de uma e de outra não dá para ele
         Raise(a, new CellCoord(at.X - 2, at.Y + 1), 3, 3, 1);
         Place(a.World, a.Hero, at);
+        a.Hero.SetFine(new FinePose(at.X * 1000L + 500, at.Y * 1000L + 500, 0, 0, a.World.CurrentDate.TotalMilliseconds));
+        int before = PlayerGround.Searches;
         Assert.False(PlayerGround.LeadsOut(a.World, a.Hero, at, PlayerJump.Clearable(a.World, a.Hero)));
         Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
         int first = PlayerGround.Searches;
+        Assert.Equal(before + 1, first);
         for (int i = 0; i < 20; i++) Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
         Assert.Equal(first, PlayerGround.Searches);
         Raise(a, new CellCoord(at.X + 10, at.Y - 1), 3, 3, 1);
         Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
-        Assert.True(first + 1 == PlayerGround.Searches, $"DBG in {PlayerGround.InsideBuilding(a.World, a.Hero)} cov {BuildingGroundIndex.Covering(a.World, at)?.Id} fine {a.Hero.Fine} at {at} start {start} map {a.World.Map.Width}x{a.World.Map.Height} n {a.World.Buildings.Count} floor {PlayerGround.FloorOf(a.Hero)} out {PlayerGround.LeadsOut(a.World, a.Hero, at, false)} s {PlayerGround.Searches}");
+        Assert.Equal(first + 1, PlayerGround.Searches);
     }
 
     /// <summary>O que barra vai à tela sem o «move: »: cada uma dessas frases tem inglês assim, e não só com o prefixo.</summary>
