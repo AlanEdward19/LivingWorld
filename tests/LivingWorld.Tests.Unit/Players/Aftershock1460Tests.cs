@@ -172,6 +172,40 @@ public class Aftershock1460Tests
         Assert.True(shaken.UntilMs < shaken.OffWorkUntilMs, "o abalo passa antes: come, dorme e fala, só não vai ao posto");
     }
 
+    /// <summary>Passado o abalo, o posto espera enquanto quem bateu está lá; quando ele vai embora, volta-se ao trabalho. Vale para quem apanhou e para quem viu e fugiu.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void They_do_not_go_back_to_the_post_while_the_aggressor_is_still_there(bool onlyWatched)
+    {
+        var (arm, body, target, _) = Scene();
+        var w = arm.World;
+        var worker = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.Id != target.Id && n.City == body.City && n.AgeYears(w.CurrentDate) >= 18
+            && n.Employer is { } job && w.FindWorkplace(job) is not null);
+        var post = w.FindWorkplace(worker.Employer!.Value)!.Location;
+        void Shock(CombatReaction how) => worker.SetCombat(new CombatState
+        {
+            Shaken = new ShakenState(Now(w) - 50_000, Now(w) - 1, body.Id.Value, how) { Victim = onlyWatched ? target.Id.Value : null },
+        });
+
+        Place(w, body, post);
+        Shock(CombatReaction.Wary);
+        Assert.False(Aftershock.Holds(w, arm.Ctx, worker, Now(w)), "o abalo passou: come, fala, vai para casa");
+        Assert.True(Aftershock.KeepsFromWork(w, worker), "quem bateu está no posto");
+
+        Place(w, body, new CellCoord(post.X + 60, post.Y));
+        worker.SetCombat(worker.Combat! with { Shaken = worker.Combat.Shaken! with { OffWorkUntilMs = Now(w) } });
+        Assert.False(Aftershock.Holds(w, arm.Ctx, worker, Now(w)));
+        Assert.False(Aftershock.KeepsFromWork(w, worker), "foi embora: volta ao trabalho");
+        Assert.Null(worker.Combat!.Shaken);
+
+        if (!onlyWatched) return;
+        Place(w, body, post);
+        Shock(CombatReaction.Watch);
+        Aftershock.Holds(w, arm.Ctx, worker, Now(w));
+        Assert.Null(worker.Combat!.Shaken); // viu e não fugiu: segue a vida
+    }
+
     [Fact]
     public void Cornered_indoors_with_nowhere_to_run_they_cower()
     {
@@ -234,6 +268,20 @@ public class Aftershock1460Tests
         double far = PlayerCombat.MetersBetween(w, friend, target);
         Fast(arm, service, 160);
         Assert.True(PlayerCombat.MetersBetween(w, friend, target) < far, "foi até ela");
+    }
+
+    [Fact]
+    public void Who_saw_someone_killed_does_not_work_that_day()
+    {
+        var (arm, body, target, _) = Scene();
+        var w = arm.World;
+        var witness = w.AliveNpcIndex.Alive.First(n => n.Id != body.Id && n.Id != target.Id && n.City == body.City && n.AgeYears(w.CurrentDate) >= 18 && n.ControllerId is null);
+        Place(w, witness, new CellCoord(target.CurrentLocation.X, target.CurrentLocation.Y + 4));
+        witness.SetCurrentActionAtMs(ActionType.Work, Now(w));
+        Aftershock.Seen(w, arm.Ctx, body, target, 5, lethal: false);
+        Assert.False(Aftershock.KeepsFromWork(w, witness));
+        Aftershock.Seen(w, arm.Ctx, body, target, 100, lethal: true);
+        Assert.True(Aftershock.KeepsFromWork(w, witness));
     }
 
     [Fact]

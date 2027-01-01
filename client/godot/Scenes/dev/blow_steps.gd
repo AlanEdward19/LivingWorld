@@ -5,6 +5,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 
 static var target := -1
+static var _eye: Camera3D = null
 
 
 static func run(app: Node, arg: String) -> void:
@@ -25,13 +26,16 @@ static func run(app: Node, arg: String) -> void:
 				await app.get_tree().create_timer(1.1).timeout
 		"diz": _tell(app)
 		"mata": # #1461: até ele cair, indo atrás dele
-			for i in 40:
+			for i in 80:
 				if app.store.lying.has(target) or not app.world_view.npc_nodes.has(target):
 					break
 				var prey = app.person_node(target)
 				await _near(app, false, target if prey.position.distance_to(_own(app).position) < Grid.units(10.0) else -1) # quem já fugiu não se alcança: o mais perto
 				await run(app, "bate")
 			print("golpe: caiu ", target, " -> ", app.store.lying.get(target, {}).get("stage", "não está no chão"), " casa=", app.store.lying.get(target, {}).get("building", "?"))
+			if not app.store.lying.has(target): # sem corpo não há o que mostrar: não segura a máquina à toa
+				print("golpe: ninguém caiu, encerro")
+				app.get_tree().quit()
 		"espera": # `golpe:espera,<etapa>`: até o corpo estar nela
 			for i in 480:
 				if String(app.store.lying.get(target, {}).get("stage", "")) == a[1]:
@@ -42,8 +46,16 @@ static func run(app: Node, arg: String) -> void:
 			var info: Dictionary = app.store.lying.get(target, {})
 			print("golpe: corpo ", target, " etapa='", info.get("stage", "-"), "' em ", info.get("at", "-"), " leva=", info.get("bearer", -1), " marca=", info.get("marker", ""))
 			if not info.is_empty():
-				app.rig.follow(null)
-				app.rig.target = Vector3(info.at.x * Grid.CELL, Grid.lift_at(info.at.x * Grid.CELL, info.at.y * Grid.CELL), info.at.y * Grid.CELL)
+				var spot := Vector3(info.at.x * Grid.CELL, Grid.lift_at(info.at.x * Grid.CELL, info.at.y * Grid.CELL), info.at.y * Grid.CELL)
+				var back: Vector3 = app.rig.camera.global_basis.z
+				back = Vector3(back.x, 0.0, back.z).normalized()
+				if _eye == null or not is_instance_valid(_eye): # a câmera do jogo volta sempre para quem joga: esta é só da foto
+					_eye = Camera3D.new()
+					_eye.fov = 50.0
+					app.add_child(_eye)
+				_eye.global_position = spot + (back * 2.2 + Vector3.UP * 4.0) * Grid.units(1.0)
+				_eye.look_at(spot)
+				_eye.make_current()
 		"olha":
 			app.rig.yaw += deg_to_rad(float(a[1]))
 			app.rig.view_yaw = app.rig.yaw
@@ -88,17 +100,32 @@ static func _near(app: Node, busy: bool, only := -1) -> void:
 			best = far
 			target = id
 	print("golpe: alvo ", target, " ", app.store.names.get(target, "?"), " a ", snappedf(best, 0.1), " pose=", app.person_node(target).pose if target >= 0 else "")
-	for k in 6: # ele pode andar: vai de novo até onde está
+	await _walk_to(app)
+	print("golpe: a ", snappedf(_own(app).position.distance_to(app.person_node(target).position) / Grid.units(1.0), 0.1), " m")
+
+
+## Anda com W até o golpe alcançar a figura que se vê, virando o olhar a cada 0,1 s; desiste em 8 s (parede ou móvel no meio).
+static func _walk_to(app: Node) -> void:
+	var press := InputEventKey.new()
+	press.keycode = KEY_W
+	press.physical_keycode = KEY_W
+	press.pressed = true
+	var walking := false
+	for i in 80:
 		var prey = app.person_node(target)
-		if prey == null:
+		if prey == null or prey.position.distance_to(_own(app).position) < Grid.units(1.6):
 			break
-		var to: Vector3 = prey.position
-		var from := _own(app).position
-		if from.distance_to(to) < Grid.units(1.9):
-			break
-		var side := (from - to).normalized() * 1.0
-		await load("res://Scenes/dev_steps.gd").run(app, ["goto:%d,%d" % [floori(to.x + side.x), floori(to.z + side.z)]])
-	print("golpe: a ", snappedf(_own(app).position.distance_to(app.world_view.npc_nodes[target].position) / Grid.units(1.0), 0.1), " m")
+		var to: Vector3 = prey.position - _own(app).position
+		app.rig.yaw = atan2(-to.x, -to.z) - app.rig.swing()
+		app.rig.view_yaw = app.rig.yaw
+		if not walking:
+			Input.parse_input_event(press)
+			walking = true
+		await app.get_tree().create_timer(0.1).timeout
+	if walking:
+		var release: InputEventKey = press.duplicate()
+		release.pressed = false
+		Input.parse_input_event(release)
 
 
 static func _face(app: Node) -> void:

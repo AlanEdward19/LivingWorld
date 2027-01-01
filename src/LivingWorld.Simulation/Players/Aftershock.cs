@@ -29,7 +29,7 @@ public static class Aftershock
     /// <summary>De quem está perto demais ainda se foge; longe disto, vigia-se.</summary>
     private const double CloseM = 3;
 
-    private const long BeatMs = 1000, OutOfSightMs = 20_000, CalmMs = 8_000;
+    private const long BeatMs = 1000, OutOfSightMs = 20_000, CalmMs = 8_000, LookAgainMs = 300_000;
 
     /// <summary>A pessoa decide por si o que faz com o golpe: quem o jogador conduz é ele quem decide.</summary>
     internal static bool Applies(WorldState world, Npc npc) => world.FineTime && npc.IsAlive && npc.ControllerId is null;
@@ -41,6 +41,20 @@ public static class Aftershock
     /// <summary>Apanhou hoje e não volta ao posto.</summary>
     public static bool KeepsFromWork(WorldState world, Npc npc) =>
         npc.Combat?.Shaken is { OffWorkUntilMs: > 0 } s && world.CurrentDate.TotalMilliseconds < s.OffWorkUntilMs;
+
+    /// <summary>Passado o abalo, quem apanhou ou fugiu não volta ao posto enquanto quem bateu está lá ou por perto: confere de novo de tempos em tempos, e no dia seguinte
+    /// vai trabalhar. O tapa de uma criança não afasta um adulto.</summary>
+    private static bool DreadsThePost(WorldState world, Npc npc, ShakenState s, long now)
+    {
+        if (!world.FineTime || npc.ControllerId is not null || now >= EndOfDay(world, s.SinceMs) || s.Victim == s.By) return false;
+        if (s.Victim is not null && s.How is not (CombatReaction.Flee or CombatReaction.Wary or CombatReaction.Cower)) return false; // viu e não fugiu
+        if (npc.Employer is not { } job || world.FindWorkplace(job) is not { } post) return false;
+        if (world.FindNpc(new NpcId(s.By)) is not { IsAlive: true, IsAway: false } by || by.City != npc.City || IsChild(world, by) && !IsChild(world, npc)) return false;
+        if (post.Building is { } roof && PlayerGround.InsideBuilding(world, by) == roof.Value) return true;
+        var (x, y) = PlayerCombat.Where(world, by);
+        double dx = x - post.Location.X - 0.5, dy = y - post.Location.Y - 0.5;
+        return Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM <= SeeM;
+    }
 
     /// <summary>Dirige, ou vai de carona, agora.</summary>
     internal static bool AtTheWheel(WorldState world, Npc npc) => npc.BodyTask is { } task && HomeHaulTrip.InCar(task) || DailyCar.OnRoad(world, npc);
@@ -112,7 +126,7 @@ public static class Aftershock
                 _ => 0,
             },
             NextMs = now + 250 + (long)(rng.NextDouble() * 500), // ninguém vira a cabeça no mesmo instante
-            OffWorkUntilMs = who.Combat?.Shaken?.OffWorkUntilMs ?? 0,
+            OffWorkUntilMs = lethal ? EndOfDay(world, now) : who.Combat?.Shaken?.OffWorkUntilMs ?? 0, // viu matarem alguém: nesse dia não trabalha
         });
         PlayerCommands.WakeNow(world, who);
         if (again && !lethal) return; // já guardou o que viu
@@ -138,7 +152,7 @@ public static class Aftershock
         var s = npc.Combat!.Shaken!;
         if (!world.FineTime || npc.ControllerId is not null || now >= s.UntilMs || !npc.IsAlive)
         {
-            if (npc.IsAlive && s.OffWorkUntilMs <= now) Put(npc, null);
+            if (npc.IsAlive && s.OffWorkUntilMs <= now) Put(npc, DreadsThePost(world, npc, s, now) ? s with { OffWorkUntilMs = now + LookAgainMs } : null);
             return false;
         }
         if (AtTheWheel(world, npc) || npc.CarriedBy is not null) return false;
