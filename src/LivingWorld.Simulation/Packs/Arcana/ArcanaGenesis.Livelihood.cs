@@ -28,6 +28,13 @@ public static partial class ArcanaGenesis
         }
 
         if (society["Crafts"] is null) society["Crafts"] = Crafts(root, society, life, places);
+        if (society["Gallery"] is null)
+        {
+            var gallery = life["Gallery"]!.DeepClone().AsObject();
+            gallery["Walls"] = new JsonArray([.. gallery["Walls"]!.AsArray().Select(Text).Where(places.ContainsKey).Select(r => (JsonNode)places[r].Type)]);
+            society["Gallery"] = gallery;
+        }
+
         if (society["Journey"] is null) society["Journey"] = life["Journey"]!.DeepClone();
         if (society["Portkeys"] is null) society["Portkeys"] = Portkeys(root, life, layout, bank, draw, names, edits);
     }
@@ -66,7 +73,9 @@ public static partial class ArcanaGenesis
         {
             if (End(Text(pair![0])) is not { } from || End(Text(pair[1])) is not { } to) continue;
             string thing = number == 0 && edits.Say.TryGetValue("things", out var given) ? given : Pop(things);
-            keys.Add(new JsonObject { ["Id"] = $"chave-{++number}", ["Thing"] = thing, ["From"] = Spot(from.X, from.Y), ["FromName"] = from.Name, ["To"] = Spot(to.X, to.Y), ["ToName"] = to.Name });
+            var key = new JsonObject { ["Id"] = $"chave-{++number}", ["Thing"] = thing, ["From"] = Spot(from.X, from.Y), ["FromName"] = from.Name, ["To"] = Spot(to.X, to.Y), ["ToName"] = to.Name };
+            if (rule["Forms"]?[thing] is { } form) key["Form"] = Text(form);
+            keys.Add(key);
         }
 
         return new JsonObject { ["Name"] = edits.Say.GetValueOrDefault("portkeys") ?? draw.Text(bank["portkeys"]), ["Hours"] = rule["Hours"]!.DeepClone(), ["ReachCells"] = Int(rule, "ReachCells"), ["Keys"] = keys };

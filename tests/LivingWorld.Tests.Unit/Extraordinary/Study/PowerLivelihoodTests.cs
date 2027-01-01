@@ -166,8 +166,16 @@ public partial class PowerStudyTests
     {
         var s = new Scene(study: b => b["Society"]!["Journey"] = new JsonObject
         {
-            ["Trust"] = 45, ["RetryDays"] = 28, ["PassPm"] = passes ? 1 : 1000, ["Trait"] = "Openness", ["MasterPerHour"] = 40, ["MasterHour"] = 19,
-            ["TeachFromAgeYears"] = 21, ["TeachPassed"] = 3, ["TeachSkillPm"] = 450, ["MaxMisses"] = 3,
+            ["Trust"] = 45,
+            ["RetryDays"] = 28,
+            ["PassPm"] = passes ? 1 : 1000,
+            ["Trait"] = "Openness",
+            ["MasterPerHour"] = 40,
+            ["MasterHour"] = 19,
+            ["TeachFromAgeYears"] = 21,
+            ["TeachPassed"] = 3,
+            ["TeachSkillPm"] = 450,
+            ["MaxMisses"] = 3,
         });
         var w = s.World;
         var rules = Rules(w);

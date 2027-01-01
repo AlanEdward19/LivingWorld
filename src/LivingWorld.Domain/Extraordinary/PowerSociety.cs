@@ -10,7 +10,7 @@ public sealed record StudySociety(
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
     StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null,
     StudyWardrobe? Robes = null, StudyRelics? Relics = null, StudyFigures? Figures = null,
-    StudyTrades? Trades = null, IReadOnlyList<StudyCraft>? Crafts = null, StudyPortkeys? Portkeys = null, StudyJourney? Journey = null)
+    StudyTrades? Trades = null, IReadOnlyList<StudyCraft>? Crafts = null, StudyPortkeys? Portkeys = null, StudyJourney? Journey = null, StudyGallery? Gallery = null)
 {
     public StudySchool? School(string? id)
     {

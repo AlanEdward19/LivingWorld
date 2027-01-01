@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Scheduling;

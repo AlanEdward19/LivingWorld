@@ -89,7 +89,8 @@ public sealed class StudyCharge
     public long Tick { get; set; }
 }
 
-public sealed record StudyNews(long Tick, string Text);
+/// <summary>Uma notícia e, se é de alguém, quem aparece na foto dela.</summary>
+public sealed record StudyNews(long Tick, string Text, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Who = null);
 
 /// <summary>#1371: o que é do povo inteiro: os pontos das casas, as provas já feitas, as acusações e as notícias.</summary>
 public sealed class StudyCommons

@@ -42,6 +42,14 @@ public static class StudyRobes
         if (page is { Circle: true } && Dark(world, npc, page) && Worn(robes, StudyFigures.Is(world, npc, Who.Lord) ? Who.Lord : Who.Circle) is { } dark) return Cut(dark);
         if (!ground && !Apart(world, rules, npc)) return null;
         if (StudyFigures.Is(world, npc, Who.Head) && Worn(robes, Who.Head) is { } great) return Cut(great);
+        return Dressed(world, society, robes, npc);
+    }
+
+    /// <summary>A da casa para quem estuda, a do ofício para quem tem posto, a do gosto para os outros.</summary>
+    private static StudyGarb Dressed(WorldState world, StudySociety society, StudyWardrobe robes, Npc npc)
+    {
+        int age = npc.AgeYears(world.CurrentDate);
+        var page = StudyPeople.Of(world, npc.Id);
         if (age < AdultYears && society.School(page?.School) is { } school && StudySchools.HouseOf(society, page) is { } house)
         {
             var colors = (house.Colors ?? robes.Palette[Turn(society, house) % robes.Palette.Count]).Split('/');
@@ -51,6 +59,16 @@ public static class StudyRobes
             foreach (var style in robes.Styles) if (style.Places.Contains(post.LocationType.Id)) return Cut(style);
         return Cut(Liked(robes, npc));
     }
+
+    /// <summary>Como sairia numa foto: a veste dele, mesmo que agora esteja de roupa comum; quem é do círculo não posa com a do círculo.</summary>
+    internal static StudyGarb? Portrait(WorldState world, PowerStudyRules rules, Npc npc)
+    {
+        if (rules.Society is not { Robes: { } robes } society || !StudyPeople.Folk(world, rules, npc)) return null;
+        return StudyFigures.Is(world, npc, Who.Head) && Worn(robes, Who.Head) is { } great ? Cut(great) : Dressed(world, society, robes, npc);
+    }
+
+    /// <summary>A roupa de quem tem o rosto coberto: a de quem chefia o círculo.</summary>
+    internal static StudyGarb? Masked(StudySociety society) => society.Robes is { } robes && (Worn(robes, Who.Lord) ?? Worn(robes, Who.Circle)) is { } dark ? Cut(dark) : null;
 
     private static StudyGarb Cut(StudyRobe robe) => new(robe.Name, robe.Cloth, robe.Trim, robe.Hat, robe.Cape);
 

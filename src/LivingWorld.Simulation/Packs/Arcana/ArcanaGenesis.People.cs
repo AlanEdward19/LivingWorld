@@ -73,7 +73,12 @@ public static partial class ArcanaGenesis
                 if (looks)
                     person["Appearance"] = new JsonObject
                     {
-                        ["SkinTone"] = Near(tone), ["HairTone"] = age > 60 ? 88 : Near(hair), ["HairCurl"] = draw.Next(101), ["Build"] = 25 + draw.Next(51), ["EyeTone"] = draw.Next(101), ["FaceShape"] = draw.Next(101),
+                        ["SkinTone"] = Near(tone),
+                        ["HairTone"] = age > 60 ? 88 : Near(hair),
+                        ["HairCurl"] = draw.Next(101),
+                        ["Build"] = 25 + draw.Next(51),
+                        ["EyeTone"] = draw.Next(101),
+                        ["FaceShape"] = draw.Next(101),
                     };
                 return person;
             }

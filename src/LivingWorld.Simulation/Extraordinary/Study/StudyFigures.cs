@@ -34,7 +34,7 @@ internal static class StudyFigures
             bool first = StudySocietyLife.Commons(world).Head is null;
             StudySocietyLife.Commons(world).Head = master.Id.Value;
             Master(world, master, rules.Spells.Where(s => !StudyCouncils.Forbidden(society, s.Power)).Select(s => s.Power), head.Skill, ctx.CurrentTick);
-            StudySocietyLife.Tell(world, ctx, $"{master.Name} {(first ? "é" : "agora é")} {head.Title}.");
+            StudySocietyLife.Tell(world, ctx, $"{master.Name} {(first ? "é" : "agora é")} {head.Title}.", master);
             StudySocietyLife.Notify(world, master, $"O povo agora chama você de {head.Title}.");
         }
         if (figures.Lord is not { } lord || Stays(world, Who.Lord) || society is not { Circle: not null, Council: { } council } || Darkest(world, lord, folk) is not { } dark) return;

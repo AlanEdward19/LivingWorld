@@ -74,8 +74,17 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
             if (train["EveryMinutes"] is { } minutes) every = Whole(minutes, $"{Key}.Train.EveryMinutes", least, MaxEvery);
         }
 
-        return new ArcanaEdits(enabled, names == "own") { Say = say, Shops = shops, Houses = houses, Coin = Money(block["Coin"], $"{Key}.Coin"), Kin = kin, Fare = fare, EveryMinutes = every,
-            Families = block["Families"] is { } count ? Whole(count, $"{Key}.Families", 0, MaxFamilies) : null };
+        return new ArcanaEdits(enabled, names == "own")
+        {
+            Say = say,
+            Shops = shops,
+            Houses = houses,
+            Coin = Money(block["Coin"], $"{Key}.Coin"),
+            Kin = kin,
+            Fare = fare,
+            EveryMinutes = every,
+            Families = block["Families"] is { } count ? Whole(count, $"{Key}.Families", 0, MaxFamilies) : null
+        };
     }
 
     /// <summary>O menor ciclo em que a ida e a volta cabem.</summary>

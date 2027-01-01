@@ -31,8 +31,12 @@ public sealed record StudyPart(string Name, string Beast);
 /// <summary>As chaves de portal: objetos velhos que, em certas horas, levam quem encosta neles de um ponto a outro. <see cref="ReachCells"/>: a que distância se encosta.</summary>
 public sealed record StudyPortkeys(string Name, IReadOnlyList<int> Hours, int ReachCells, IReadOnlyList<StudyPortkey> Keys);
 
-public sealed record StudyPortkey(string Id, string Thing, CellCoord From, string FromName, CellCoord To, string ToName);
+/// <summary><c>Form</c>: o desenho do objeto na tela (`boot`, `kettle`...); sem ele, uma caixa velha.</summary>
+public sealed record StudyPortkey(string Id, string Thing, CellCoord From, string FromName, CellCoord To, string ToName, string? Form = null);
 
 /// <summary>A jornada de quem é de fora: quanta confiança (‰ de 0 a 100) alguém do povo precisa ter nele para lhe abrir a porta, de quantos em quantos dias se pode tentar de novo, a nota (‰) que passa na
 /// prova de entrada, o curioso que a pede por conta própria (<see cref="Trait"/>), quanto ensina uma hora com o mestre a quem já passou da idade da escola, e quantas provas fazem um professor.</summary>
 public sealed record StudyJourney(int Trust, int RetryDays, int PassPm, string Trait, int MasterPerHour, int MasterHour, int TeachFromAgeYears, int TeachPassed, int TeachSkillPm, int MaxMisses);
+
+/// <summary>As fotos que se mexem: o título do cartaz de quem o conselho procura, os tipos de lugar em cuja porta ele é pregado, e quantos retratos de gente do povo se alternam nas molduras.</summary>
+public sealed record StudyGallery(string Wanted, IReadOnlyList<int> Walls, int Portraits);

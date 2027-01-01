@@ -4,8 +4,10 @@ Quem marca **Magia escondida neste mundo** no "Personalizar" (o pacote «Varinha
 pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
 
 ## O que nunca falta
-Loja de varinhas, de livros, de vassouras e de roupas; taverna; banco com cofres; conselho; prisão; duas escolas-castelo; estação;
+Loja de varinhas, de livros, de vassouras e de roupas; taverna; banco com cofres; conselho; prisão; casa das feras; duas escolas-castelo; estação;
 plataforma escondida e o trem até a escola. E mais duas lojas, que a semente escolhe: doces ou ervas, lanternas ou correio. Tudo mobiliado. Só a estação fica à vista de quem não tem magia.
+
+A vila escondida, a reserva das feras e as chaves de portal: [power-hidden-life.md](power-hidden-life.md).
 
 ## O que muda com a semente
 Nomes (escolas, casas, ruas, loja, trem, plataforma, moeda), quantas casas a escola tem (3 a 5), a ordem das lojas, de que lado ficam a rua e a escola, e a
@@ -20,7 +22,7 @@ forma de cada prédio. A mesma semente dá o mesmo mundo.
   não se divide em outra.
 
 ## Móveis
-26 modelos `arcana-*` no catálogo: mesa comprida, cátedra, atril, lousa, caldeirão, estante de livros e de frascos, globo, cama de cortina, lareira verde,
+30 modelos `arcana-*` no catálogo: mesa comprida, cátedra, atril, lousa, caldeirão, estante de livros e de frascos, globo, cama de cortina, lareira verde,
 caixas de varinha, suporte de vassouras, balança, porta de cofre, barril, gaiola, catre, marco de guarda e outros. Cada um tem uso de verdade (comer, dormir,
 ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até um teto: dali em diante, só na aula.
 
@@ -40,7 +42,7 @@ No "Personalizar" do Novo mundo, **Mudar o mundo mágico…**. O que fica vazio 
 | `Shops` | qual loja opcional fica em cada lugar da rua (doces ou ervas, lanternas ou correio) |
 | `Houses` | `{"school": [{Name, Trait, Motto}], "college": [...]}`, de 2 a 8 por escola, um traço para cada |
 | `Coin` · `Kin` | as peças do dinheiro (a menor vale 1) · as quatro palavras da família |
-| `Train` | `Price` e `EveryMinutes` |
+| `Train` · `Families` | `Price` e `EveryMinutes` · quantas famílias vivem na vila escondida (0 a 9) |
 
 ## Trem
 `Society.Line` diz de onde, aonde, o ciclo e o tempo de viagem. A hora vem só do relógio do mundo (`StudyTrains`): meio ciclo ida, meio volta. Quem marcou

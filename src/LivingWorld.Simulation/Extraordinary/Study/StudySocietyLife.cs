@@ -69,11 +69,11 @@ internal static class StudySocietyLife
     internal static int Trait(Npc npc, string trait) => MindMechanic.ReadTrait(npc.Personality, trait);
 
     /// <summary>Um fato que o povo comenta: entra no jornal, se há um.</summary>
-    internal static void Tell(WorldState world, TickContext ctx, string text)
+    internal static void Tell(WorldState world, TickContext ctx, string text, Npc? who = null)
     {
         if (Rules(world)?.Paper is not { } paper) return;
         var news = Commons(world).News;
-        news.Add(new StudyNews(ctx.CurrentTick, text));
+        news.Add(new StudyNews(ctx.CurrentTick, text, who?.Id.Value));
         if (news.Count > paper.Keep) news.RemoveRange(0, news.Count - paper.Keep);
     }
 

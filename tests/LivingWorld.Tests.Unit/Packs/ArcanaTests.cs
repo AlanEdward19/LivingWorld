@@ -186,7 +186,7 @@ public partial class ArcanaTests
             Assert.All(added, type => Assert.Single(root["Workplaces"]!.AsArray(), w => (int)w!["LocationTypeId"]! == type));
             Assert.All(added, type => Assert.Contains(root["Presentation"]!["places"]!.AsArray(), l => (int)l!["type"]! == type));
             Assert.All(added, type => Assert.NotNull(root["Rooms"]!["plans"]![type.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
-            moved += added.Count(type => type > 24 && type != 35); // a casa das feras é 35 em todo mundo
+            moved += added.Count(type => type > 24 && type != 135); // a casa das feras é 135 em todo mundo
         }
 
         Assert.Equal(period == "campina-do-poente", moved > 0); // ali o 24 é o Armazém da Parada; na noite do berço nenhum número se repete

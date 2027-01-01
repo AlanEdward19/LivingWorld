@@ -50,7 +50,7 @@ internal static class StudyJourneys
         StudyFamilies.Settle(world, ctx, rules, society, npc);
         StudySchools.Enroll(world, ctx, rules, society, npc, opening: false);
         if (page.School is null) page.Master = folk.Id.Value;
-        StudySocietyLife.Tell(world, ctx, $"{npc.Name} acordou {NameOf(world, rules)}{(page.School is null ? $" e vai aprender com {folk.Name}" : "")}.");
+        StudySocietyLife.Tell(world, ctx, $"{npc.Name} acordou {NameOf(world, rules)}{(page.School is null ? $" e vai aprender com {folk.Name}" : "")}.", npc);
         return (mark, true);
     }
 
@@ -129,7 +129,7 @@ internal static class StudyJourneys
         var page = StudyPeople.Edit(world, npc.Id);
         (page.Teaches, page.Missed) = (page.School, 0);
         string name = rules.Society!.School(page.School)!.Name;
-        StudySocietyLife.Tell(world, ctx, $"{name} tem professor novo: {npc.Name}.");
+        StudySocietyLife.Tell(world, ctx, $"{name} tem professor novo: {npc.Name}.", npc);
         PsycheMechanic.Feel(world, npc, ctx.CurrentTick, new LifeEventImpact(40, Joy: 0.4));
         return name;
     }
@@ -144,7 +144,7 @@ internal static class StudyJourneys
         (page.Teaches, page.Missed) = (null, 0);
         string name = StudySocietyLife.Rules(world)!.School(school)?.Name ?? "a escola";
         StudySocietyLife.Notify(world, teacher, $"Você faltou a {journey.MaxMisses} aulas seguidas, e {name} deu a sua vaga a outra pessoa.");
-        StudySocietyLife.Tell(world, ctx, $"{teacher.Name} perdeu a vaga de professor em {name}.");
+        StudySocietyLife.Tell(world, ctx, $"{teacher.Name} perdeu a vaga de professor em {name}.", teacher);
     }
 
     /// <summary>Perto de quem está, para o pedido.</summary>

@@ -270,7 +270,7 @@ internal static class StudyFoundations
             Classes = [.. Teaches(world, rules, founder).Select(c => c with { Id = $"{id}:{c.Id}" })],
         });
         world.TouchPowerStudy();
-        StudySocietyLife.Tell(world, ctx, $"{founder.Name} vai abrir uma escola: {name}. A obra leva {terms.BuildDays} dias.");
+        StudySocietyLife.Tell(world, ctx, $"{founder.Name} vai abrir uma escola: {name}. A obra leva {terms.BuildDays} dias.", founder);
         return null;
     }
 
