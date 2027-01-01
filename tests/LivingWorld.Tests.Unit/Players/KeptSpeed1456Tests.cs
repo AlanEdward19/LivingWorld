@@ -70,6 +70,36 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.Equal(100, HighSpeed.ScalePercent(a.World));
     }
 
+    /// <summary>Parado e encostado, sem espaço para tomar velocidade, forçar o corpo de viés contra a parede só o faz raspar nela: o que já raspou não conta como embalo de uma batida.</summary>
+    [Theory]
+    [InlineData(-310, -950)]
+    [InlineData(310, -950)]
+    [InlineData(0, -1000)]
+    public void Forcing_the_body_against_what_he_already_leans_on_is_not_a_crash(int dx, int dy)
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X - 5, start.Y - 3), 11, 3, 1); // a parede começa na célula logo ao norte dele
+        for (int i = 0; i < 200; i++) Play(a.World, a.Clock, a.Service, 0, -1000, false, null); // chega andando e encosta
+        for (int i = 0; i < 10; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 130);
+        int health = a.Hero.Health;
+        for (int i = 0; i < 20 && Math.Abs(a.Hero.Fine!.CellX - start.X) < 4; i++) Play(a.World, a.Clock, a.Service, dx, dy, true, 130);
+        output.WriteLine($"vivo {a.Hero.IsAlive}, saúde {health} → {a.Hero.Health}, {a.Hero.Combat?.Thrown?.Cause}, em {a.Hero.Fine!.CellX - start.X}");
+        Assert.True(a.Hero.IsAlive);
+        Assert.Equal(health, a.Hero.Health);
+        Assert.Null(a.Hero.Combat?.Thrown);
+    }
+
+    /// <summary>E quem vem de longe além do limite continua a bater.</summary>
+    [Fact]
+    public void Beyond_the_limit_a_wall_at_the_end_of_the_run_still_hurts()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X - 5, start.Y - 15), 11, 3, 1);
+        int health = a.Hero.Health;
+        for (int i = 0; i < 400 && a.Hero.IsAlive && a.Hero.Health == health; i++) Play(a.World, a.Clock, a.Service, -310, -950, true, 130);
+        Assert.True(!a.Hero.IsAlive || a.Hero.Health < health);
+    }
+
     /// <summary>Caiu, e a tecla foi solta sem o motor ouvir (caído, ele recusa o comando): de pé, o mundo está no ritmo de todos. Vale também para o jogo salvo no chão e aberto de novo.</summary>
     [Theory]
     [InlineData(false)]
