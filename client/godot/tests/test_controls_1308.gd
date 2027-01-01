@@ -415,7 +415,7 @@ func test_watching_the_wheel_changes_floors_and_right_drag_only_pans() -> void:
 	rig.free()
 
 
-## A contagem que o dono aprovou: no máximo 15 teclas em cada situação, e 9 letras no total.
+## A contagem que o dono aprovou na #1308 (15 teclas em cada situação, 9 letras no total), mais o que ele pediu depois: a barra, o mapa, o celular e construir.
 func test_the_count_of_keys_stays_low() -> void:
 	var letters := {}
 	for where in [PlayPrefs.PLAY, PlayPrefs.WATCH]:
@@ -427,8 +427,9 @@ func test_the_count_of_keys_stays_low() -> void:
 			keys[KEY_0 if code >= KEY_0 and code <= KEY_9 else (KEY_F1 if code >= KEY_F1 and code <= KEY_F12 else code)] = true
 			if code >= KEY_A and code <= KEY_Z:
 				letters[code] = true
-		check(keys.size() <= (18 if where == PlayPrefs.PLAY else 16), "%s: %d teclas" % [where, keys.size()])
-	eq(letters.size(), 10, "letras: W A S D Q E R F C e, #1452, o N do mapa")
+		check(keys.size() <= (20 if where == PlayPrefs.PLAY else 16), "%s: %d teclas" % [where, keys.size()])
+	eq(letters.size(), 12, "letras: W A S D Q E R F C e, abrindo direto, M (mapa), T (celular) e B (construir)")
+	check(not letters.has(KEY_N) and not letters.has(KEY_H), "N e H não são de fábrica: o dono as acha ruins de alcançar")
 
 
 func test_the_floor_has_arrows_on_screen_only_for_who_watches() -> void:
