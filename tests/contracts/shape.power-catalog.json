@@ -21,6 +21,7 @@
     {
       "description": "string",
       "id": "string",
+      "mastery": "string",
       "name": "string"
     }
   ],

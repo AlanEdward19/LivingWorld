@@ -24,7 +24,8 @@ public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOrigi
     IReadOnlyList<PowerType> Types, IReadOnlyList<string> Skipped, IReadOnlyList<PowerMasteryLevel> Mastery,
     bool MayArrive, string MasteryMax); // Mastery (#1444): os níveis de domínio, do mais baixo ao mais alto
 
-public sealed record PowerOriginView(string Id, string Name, string Description);
+/// <summary><see cref="Mastery"/> (#1435): o nível com que o motor começa quem ganha um poder assim; vazio num mundo sem níveis.</summary>
+public sealed record PowerOriginView(string Id, string Name, string Description, string Mastery);
 
 public sealed record InvokePowerRequest(
     string PowerId, long? TargetNpcId = null, CellCoord? TargetCell = null,
@@ -45,7 +46,7 @@ public static class AuthoringEndpoints
             var skipped = new List<string>();
             lock (library.Gate)
                 return Results.Ok(new PowerCatalogResponse(catalog.MayGive(http, config),
-                    [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current, skipped),
+                    [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description, PowerMastery.StartFor(host.Current, o.Born)))], catalog.List(host.Current, skipped),
                     npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : [], PowerCatalogData.Embedded.Types, skipped, PowerMastery.Shown(host.Current).Levels,
                     catalog.MayArrive(http, config, host.Current), catalog.MasteryMax(http, config, host.Current)));
         }).Produces<PowerCatalogResponse>();
@@ -54,7 +55,9 @@ public static class AuthoringEndpoints
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/grant",
             (HttpContext http, IConfiguration config, long id, PowerCommandRequest request, WorldHost host, SimulationHost simulation, SavedWorldLibrary library,
                 WorldAuthoringService commands, PlayerCommandGateway gateway, AdminAuditStore audit) =>
-                Conduct(http, config, simulation, host, library, catalog, audit, "power.give", $"{id}|{request.PowerId}", () => request.Origin is { } origin
+                request is { Mastery: not null, Origin: null } && catalog.MayGive(http, config)
+                    ? Results.BadRequest(new { error = "mastery: só vale com origin; sem ela o poder chega como o mundo o dá" })
+                    : Conduct(http, config, simulation, host, library, catalog, audit, "power.give", $"{id}|{request.PowerId}", () => request.Origin is { } origin
                     ? gateway.GivePower(Actor(http), new NpcId(id), request.PowerId, origin, catalog.ParcelOf(host.Current, request.PowerId), request.Mastery)
                     : commands.Grant(host.Current, new NpcId(id), request.PowerId)));
 

@@ -9,9 +9,9 @@ energia parado treina só isto. **Poder que age sozinho** (passivo, ou que não 
 
 ## Chegar já sabendo (#1435)
 Na criação do personagem e ao dar um poder, escolhe-se o nível de cada um (`mastery`, junto de `id` e `origin`). Os marcos continuam por viver. Sem dizer
-nada, quem nasceu com o poder já o controla e os outros acabam de descobri-lo. O poder que age sozinho não oferece nível (`trains: false` no catálogo).
+nada, quem nasceu com o poder já o controla e os outros acabam de descobri-lo; a tela começa nesse nível (`mastery` de cada origem no catálogo) até o jogador escolher. O poder que age sozinho não oferece nível (`trains: false` no catálogo).
 Num servidor que outras máquinas alcançam, só o administrador dá poderes. `PLAYER_POWERS_MAX=<nível>` (por exemplo `controla`) deixa um personagem novo chegar com
-eles até esse nível; sem isso, ninguém de fora chega com poder. O catálogo diz a cada um `mayArrive` e `masteryMax`.
+eles até esse nível; sem isso, ou com um nível que não existe (o log avisa ao ligar), ninguém de fora chega com poder. Vale igual pela rota e pelo canal `/players/ws`. O catálogo diz a cada um `mayArrive` e `masteryMax`.
 
 ## O dado: um lugar só
 `scenarios/catalog/power-mastery.json` define os níveis, os marcos e como se treina. A tela, a criação do personagem e o motor leem

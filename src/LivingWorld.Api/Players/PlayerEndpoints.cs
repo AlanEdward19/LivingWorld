@@ -97,14 +97,14 @@ public static class PlayerEndpoints
             if (Identify(http, tokens, policy.Required, playerId) is { } refused) return refused;
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
             if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
-            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return mayNot; // #1368: nem a prévia lê o catálogo por ele
+            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return Reply(mayNot); // #1368: nem a prévia lê o catálogo por ele
             return Reply(gateway.Preview(playerId, spec));
         });
         app.MapPost("/players/{playerId}/character", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
             if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
-            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return mayNot; // #1368: visitante não chega com poder
+            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return Reply(mayNot); // #1368: visitante não chega com poder
             return Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
         });
 

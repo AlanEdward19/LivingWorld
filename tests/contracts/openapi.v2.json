@@ -3337,6 +3337,9 @@
           "id": {
             "type": "string"
           },
+          "mastery": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
@@ -3344,7 +3347,8 @@
         "required": [
           "id",
           "name",
-          "description"
+          "description",
+          "mastery"
         ],
         "type": "object"
       },

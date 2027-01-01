@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Catalog;
@@ -61,6 +62,14 @@ public static class PowerGifts
 
         PsycheMechanic.Experience(world, npc, LifeEventKind.GainedPower, npcId.Value, ctx.CurrentTick, 1, new LifeEventImpact(kind.Salience, Joy: kind.Joy, Fear: kind.Fear));
         Seen(world, ctx, npc, power, saw, data.Seen);
+        return Result<ExtraordinaryCarrierState>.Ok(world.CarrierOf(npcId)!);
+    }
+
+    /// <summary>#1435: quem acaba de ser criado chega com este poder. O que já é dele (veio dos pais) não chega de novo, mas o nível que o jogador disse vale.</summary>
+    internal static Result<ExtraordinaryCarrierState> Arrive(WorldState world, TickContext ctx, NpcId npcId, CharacterPower power)
+    {
+        if (world.CarrierOf(npcId)?.PowerIds.Contains(power.Id, StringComparer.Ordinal) != true) return Give(world, ctx, npcId, power.Id, power.Origin, power.Parcel, power.Mastery);
+        if (power.Mastery is { } level) PowerMastery.Begin(world, npcId, power.Id, level); // o que age sozinho não tem nível, e segue como veio
         return Result<ExtraordinaryCarrierState>.Ok(world.CarrierOf(npcId)!);
     }
 

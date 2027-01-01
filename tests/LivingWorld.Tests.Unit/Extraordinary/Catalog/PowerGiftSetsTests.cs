@@ -82,6 +82,35 @@ public class PowerGiftSetsTests
         Assert.Equal(both, LevelsWith("acidente", (Flight, "mestre"), (Beam, "descobriu")));
     }
 
+    /// <summary>#1435: o poder que já era da pessoa ao chegar não entra de novo, e o nível que o jogador disse vale; sem dizer nada, fica como estava.</summary>
+    [Theory]
+    [InlineData("mestre", "mestre")]
+    [InlineData("descobriu", "descobriu")]
+    [InlineData(null, "controla")]
+    public void A_power_already_theirs_takes_the_chosen_mastery_and_does_not_come_twice(string? chosen, string level)
+    {
+        var v = new GiftVillage();
+        Assert.True(v.Give(Beam, "nascenca").IsSuccess);
+        var before = v.World.CarrierOf(v.Hero.Id)!;
+        v.Sink.Events.Clear();
+        Assert.True(PowerGifts.Arrive(v.World, v.Context, v.Hero.Id, new CharacterPower(Beam, "nascenca", Mastery: chosen)).IsSuccess);
+        Assert.Equal(before.PowerIds, v.World.CarrierOf(v.Hero.Id)!.PowerIds);
+        Assert.DoesNotContain(v.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryAcquired);
+        Assert.Equal(level, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
+    /// <summary>O nível que o catálogo diz para cada origem é o que o motor dá a quem não escolhe.</summary>
+    [Theory]
+    [InlineData("nascenca")]
+    [InlineData("acidente")]
+    public void The_start_told_for_an_origin_is_the_one_the_engine_gives(string origin)
+    {
+        var v = new GiftVillage();
+        string told = PowerMastery.StartFor(v.World, PowerCatalogData.Embedded.Origin(origin)!.Born);
+        Assert.True(v.Give(Beam, origin).IsSuccess);
+        Assert.Equal(told, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
     [Fact]
     public void An_unknown_mastery_changes_nothing()
     {
