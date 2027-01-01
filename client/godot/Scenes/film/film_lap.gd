@@ -193,7 +193,7 @@ static func _cloth(y: float, v: float) -> Vector3:
 		var t := y / -0.80
 		var round := sqrt(maxf(1.0 - pow(maxf(t - 0.72, 0.0) / 0.28, 2.0), 0.0)) # fecha redondo nos pés
 		wide = lerpf(0.165, 0.140, t) * round
-		deep = lerpf(0.150, 0.162, t) * round * (1.0 if cos(angle) > 0.0 else 0.80)
+		deep = lerpf(0.150, 0.178, smoothstep(0.0, 0.6, t)) * round * (1.0 if cos(angle) > 0.0 else 0.80)
 	else:
 		var t := y / 0.285
 		var round := sqrt(maxf(1.0 - pow(maxf(t - 0.35, 0.0) / 0.65, 2.0), 0.0))
