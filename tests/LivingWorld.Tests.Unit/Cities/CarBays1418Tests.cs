@@ -12,7 +12,6 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
