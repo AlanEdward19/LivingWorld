@@ -25,7 +25,7 @@ const ACTIONS: Array[Array] = [
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
 	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
-	["buy", "Comprar (em casa)", KEY_NONE, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
+	["buy", "Construir e mobiliar (em casa)", KEY_B, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
 	["shoulder", "Trocar o ombro", KEY_NONE, PLAY], ["switch_body", "Conduzir outra pessoa da casa", KEY_NONE, PLAY],
 	["free_will", "Livre-arbítrio", KEY_NONE, PLAY], ["chat", "Conversar depois do papo", KEY_NONE, PLAY],
 	["mind", "Entrar na mente de quem possui", KEY_NONE, PLAY], # #207
@@ -56,7 +56,8 @@ const ACTIONS: Array[Array] = [
 	["speed_3", "Tempo: 3ª velocidade", KEY_F4, BOTH], ["speed_4", "Tempo: 4ª velocidade", KEY_F5, BOTH], ["speed_5", "Tempo: 5ª velocidade", KEY_F6, BOTH],
 	["speed_6", "Tempo: 6ª velocidade (ou o pulo)", KEY_F7, BOTH], ["speed_7", "Tempo: 7º degrau", KEY_F8, BOTH], ["speed_8", "Tempo: 8º degrau", KEY_F9, BOTH],
 	["speed_9", "Tempo: 9º degrau", KEY_F10, BOTH], ["speed_10", "Tempo: 10º degrau", KEY_F11, BOTH], ["speed_11", "Tempo: 11º degrau", KEY_F12, BOTH],
-	["zoom_hold", "Zoom ao jogar (segure e gire a roda)", KEY_ALT, PLAY], ["map", "Mapa", KEY_N, PLAY],
+	["zoom_hold", "Zoom ao jogar (segure e gire a roda)", KEY_ALT, PLAY], ["map", "Mapa", KEY_M, PLAY], # N e H não são de fábrica: o dono as acha ruins de alcançar
+	["phone", "Celular", KEY_T, PLAY],
 ]
 const SLOTS := 9 ## os espaços da barra de atalhos
 const RUNGS := 12 ## os degraus do tempo que têm tecla
@@ -91,7 +92,8 @@ const PAD: Array[Array] = [
 ]
 ## #1308: como as Opções juntam as ações. As que ficam de fora (sem tecla de fábrica) são os atalhos diretos, à parte.
 const GROUPS: Array[Array] = [
-	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "person_menu", "camera", "cursor", "map"]],
+	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "person_menu", "camera", "cursor"]],
+	["Abrir", ["map", "phone", "buy"]],
 	["Barra de atalhos", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_9", "slot_next", "slot_prev"]],
 	["Tempo", ["speed_0", "speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6", "speed_7", "speed_8", "speed_9", "speed_10", "speed_11", "time_up", "time_down"]],
 	["Briga", ["block", "strike", "dodge"]],
@@ -380,6 +382,9 @@ static func _changed_only(full: Dictionary, base: Dictionary) -> Dictionary:
 	return out
 
 
+const FAR: Array = [KEY_H, KEY_N] ## longe da mão esquerda: só quando não sobra outra
+
+
 ## Quem é do tempo procura antes outra tecla F: uma letra apertada sem querer aceleraria o mundo.
 static func _free_key(full: Dictionary, pad := false, id := "") -> int:
 	if pad:
@@ -387,7 +392,7 @@ static func _free_key(full: Dictionary, pad := false, id := "") -> int:
 			if not full.values().has(action[2]):
 				return int(action[2])
 		return KEY_NONE
-	for keycode in (range(KEY_F1, KEY_F12 + 1) if id.begins_with("speed_") else []) + range(KEY_A, KEY_Z + 1) + [KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON, KEY_APOSTROPHE]:
+	for keycode in (range(KEY_F1, KEY_F12 + 1) if id.begins_with("speed_") else []) + range(KEY_A, KEY_Z + 1).filter(func(letter: int) -> bool: return not letter in FAR) + [KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON, KEY_APOSTROPHE] + FAR:
 		if not full.values().has(keycode):
 			return keycode
 	return KEY_NONE

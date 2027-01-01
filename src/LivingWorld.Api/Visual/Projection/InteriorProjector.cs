@@ -36,7 +36,7 @@ internal static class InteriorOutfit
 /// (<c>{id, name, intensity 0-100}</c>), só os acima de 0. Os dois somem (nulos) quando não há nada.</summary>
 internal static class InteriorBody
 {
-    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
+    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Fire.FireRescue.HeldView(world, npc) ?? LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
 
     public static IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? SymptomsOf(WorldState world, Npc npc) =>
         LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, world.CurrentDate.TotalMilliseconds);
@@ -100,8 +100,8 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
-            .Concat(Dead(world, buildingId))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
     }
 
@@ -113,6 +113,20 @@ public static class InteriorProjector
         where npc is not null
         select new InteriorOccupant(npc.Id, body.Inside!.Floor, body.Inside.LocalCell, null, npc.Appearance,
             Body: new LivingWorld.Simulation.Objects.BodyView("dead", LivingWorld.Domain.Objects.Gendered.Pick("Morto", "Morta", npc.Sex), "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
+
+    /// <summary>#1461: quem está sendo velado aqui dentro.</summary>
+    private static IEnumerable<InteriorOccupant> Waked(WorldState world, BuildingId buildingId) =>
+        from burial in (world.Burials ?? []).Concat(world.Graves ?? [])
+        where burial.Stage != LivingWorld.Domain.Population.BurialStage.Grave && burial.Inside?.Building == buildingId
+        let npc = world.FindNpc(new NpcId(burial.NpcId))
+        where npc is not null
+        select new InteriorOccupant(npc.Id, burial.Inside!.Floor, burial.Inside.LocalCell, null, npc.Appearance,
+            Body: new LivingWorld.Simulation.Objects.BodyView("dead", burial.Stage switch
+            {
+                LivingWorld.Domain.Population.BurialStage.Wake => "No velório",
+                LivingWorld.Domain.Population.BurialStage.Carried => LivingWorld.Domain.Objects.Gendered.Pick("Morto", "Morta", npc.Sex),
+                _ => "Restos",
+            }, "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
 
     /// <summary>#223: quem trabalha no campo em volta do prédio (posto fora da planta) não é ocupante do interior.</summary>
     private static bool IsInside(BuildingLayout layout, LivingWorld.Domain.Population.InteriorOccupancy interior) =>
@@ -127,8 +141,8 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
-            .Concat(Dead(world, buildingId))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
@@ -214,7 +228,15 @@ public static class InteriorProjector
             .Select((piece, i) => piece.Spot is { } spot
                 ? new PlacedObject(piece.Id, piece.Variation, spot.Floor, spot.Cell, spot.Facing, world.LightIsOn(building.Id.Value, i) ? true : null) // #258: a luz ligada, como o motor a guarda
                 : new PlacedObject(piece.Id, piece.Variation))
-            .ToArray();
-        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects), furniture); // #427: a peça que se conserta mostra o uso de consertar
+            .ToList();
+        var served = LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects);
+        if (building.Position is { } origin && world.Households.Any(h => h.Dwelling == building.Id && !h.IsEmpty)
+            && LivingWorld.Simulation.Objects.HomeStorage.Of(world, building) is { Piece: null } sack) // #1451: a casa sem móvel de guardar guarda a comida num saco no chão
+        {
+            furniture.Add(new PlacedObject(sack.Id, 0, sack.Floor, new CellCoord(sack.Cell.X - origin.X, sack.Cell.Y - origin.Y), 0));
+            served = [.. served, LivingWorld.Simulation.Objects.HomeStorage.Sack];
+        }
+
+        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.ObjectLooks.Dressed(served), furniture); // #427: a peça que se conserta mostra o uso de consertar
     }
 }

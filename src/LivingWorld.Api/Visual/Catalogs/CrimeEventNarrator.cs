@@ -48,8 +48,10 @@ public static class CrimeEventNarrator
             WorldEventKind.Pardoned => $"{Who(1)} perdoou {Who(0)}: a pena de {Penalty(At(3))} virou {Penalty(At(4))}{(At(5) is "" or "0" ? "" : $"; a família pagou {At(5)} moedas")}",
             WorldEventKind.OutlawReturned => $"{Who(0)}, {G(0, "banido", "banida")} há {At(3)} dias, voltou às escondidas para a casa dos seus",
             WorldEventKind.AsylumTaken => $"{Who(0)}, {G(0, "acusado", "acusada")} de {At(2)}, buscou asilo",
+            WorldEventKind.PrisonVisited => $"{Who(0)} visitou {Who(1)} na prisão{(At(2) is "" or "0" ? "" : " e levou comida")}", // #1022
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
             WorldEventKind.Homicide when At(1) == "fogo" => $"{Who(0)} morreu num incêndio posto por alguém",
+            WorldEventKind.Homicide when At(1) == "volante" => $"{Who(0)} morreu na batida de um veículo", // #1433
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",
             WorldEventKind.InheritanceDisputed => $"{Who(0)} e {Who(1)} brigaram pela herança de {Who(2)} ({At(3)} moedas)",
             WorldEventKind.TheftDiscovered => $"{Who(1)} soube que {Who(0)} {G(1, "o", "a")} furtou",
@@ -143,6 +145,7 @@ public static class CrimeEventNarrator
         "desemprego" => "sem trabalho",
         "resgate" => "por resgate",
         "posse" => "para ficar com a pessoa",
+        "a-forca" => "levou à força",
         "sequestro" => g(0, "por ter sido sequestrado", "por ter sido sequestrada"),
         "violencia_sexual" => g(0, "por ter sido estuprado", "por ter sido estuprada"),
         "fome" => "por fome",
@@ -154,6 +157,7 @@ public static class CrimeEventNarrator
         "heranca" => "por herança",
         "denuncia" => g(0, "por ter sido denunciado", "por ter sido denunciada"),
         "poder" => "com um poder",
+        "volante" => "com o veículo que dirigia",
         "medo_de_poder" => "por medo do poder que viu",
         "vinganca" => "por vingança",
         "flagrante" => g(1, "pego em flagrante", "pega em flagrante"),

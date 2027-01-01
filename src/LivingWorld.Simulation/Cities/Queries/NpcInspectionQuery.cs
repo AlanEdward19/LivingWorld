@@ -73,7 +73,7 @@ public static class NpcInspectionQuery
             npc.Household, npc.MotherId, npc.FatherId, npc.Spouse,
             npc.Profession, npc.Employer,
             npc.Health, MsRead(npc.HungerNeed, nowMs), MsRead(npc.ThirstNeed, nowMs), MsRead(npc.SleepNeed, nowMs), MsRead(npc.SocialNeed, nowMs), npc.Personality, npc.Skills,
-            npc.CurrentLocation, npc.CurrentAction, npc.ActionStartedAtTick,
+            npc.CurrentLocation, LivingWorld.Simulation.Players.Talks.ShownAction(world, npc), npc.ActionStartedAtTick,
             TargetOf(npc), NpcInspectionLod.Materialized,
             Beliefs: NpcBeliefQuery.BeliefsOf(world, npc.Id),
             Memories: [],

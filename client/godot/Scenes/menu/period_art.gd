@@ -1,5 +1,5 @@
 extends RefCounted
-## Ilustração de cada lugar no Novo mundo, desenhada por código (sem arquivo de imagem): céu, morros e tantas casinhas
+## Cada lugar no menu: a foto dele (`places/<id do período>.webp`) ou, sem ela, um desenho por código: céu, morros e tantas casinhas
 ## quanto o lugar costuma ter. Nome, época, descrição e números vêm do cartão que o servidor manda em `GET /periods`
 ## (AD-175); sem cartão (API antiga), só o nome do cadastro e o tamanho do mapa.
 const NAME_START: Array[String] = ["Al", "Bel", "Cor", "Dra", "El", "Fen", "Gar", "Hel", "Is", "Kor", "Lum", "Mor", "Nor", "Or", "Tar", "Val"]
@@ -11,17 +11,52 @@ static func random_name(rng: RandomNumberGenerator) -> String:
 	return NAME_START[rng.randi() % NAME_START.size()] + NAME_END[rng.randi() % NAME_END.size()]
 
 
-## Texto do cartão: a descrição do servidor e, embaixo, pessoas e o tamanho real do mapa (o do período, em metros).
-static func line_for(period: Dictionary) -> String:
-	var card: Dictionary = period.get("card", {}) if period.get("card") is Dictionary else {}
-	var description := String(card.get("description", ""))
-	var area := map_text(int(period.get("width", 0)), int(period.get("height", 0)))
-	if description == "":
-		description = "Um lugar pronto para ganhar vida."
-	if not card.has("initialPopulation"):
-		return "%s\nMapa de %s" % [description, area]
-	var people := int(card.initialPopulation)
-	return "%s\n%d %s · mapa de %s" % [description, people, "pessoa" if people == 1 else "pessoas", area]
+const PHOTOS := "res://Scenes/menu/places/%s.webp"
+
+
+static func _card(period: Dictionary) -> Dictionary:
+	return period.get("card", {}) if period.get("card") is Dictionary else {}
+
+
+## #1435: onde o período entra no menu, dito pelo servidor (`card.menu`): "career" = Modo carreira, "hidden" = em lugar nenhum, sem nada = Mundo
+## livre. O de início rápido sem lugar declarado (o servidor que ainda não o diz) também é uma vida pronta: carreira.
+static func is_career(period: Dictionary) -> bool:
+	var at := String(_card(period).get("menu", "") if _card(period).get("menu") != null else "")
+	return at == "career" or at == "" and bool(_card(period).get("quickStart", false))
+
+
+static func is_free(period: Dictionary) -> bool:
+	return not is_career(period) and String(_card(period).get("menu", "") if _card(period).get("menu") != null else "") == ""
+
+
+static func description_for(period: Dictionary) -> String:
+	var description := String(_card(period).get("description", ""))
+	return description if description != "" else "Um lugar pronto para ganhar vida."
+
+
+## Os dados do lugar, separados do texto: pessoas, tamanho real do mapa (o do período, em metros) e, com `with_era`, a época.
+static func data_for(period: Dictionary, with_era := false) -> String:
+	var parts: PackedStringArray = []
+	if _card(period).has("initialPopulation"):
+		var people := int(_card(period).initialPopulation)
+		parts.append("%d %s" % [people, "pessoa" if people == 1 else "pessoas"])
+	parts.append("mapa de " + map_text(int(period.get("width", 0)), int(period.get("height", 0))))
+	if with_era and era_for(period) != "":
+		parts.append(era_for(period))
+	return " · ".join(parts)
+
+
+static func starts_with(period: Dictionary) -> String:
+	var known := String(_card(period).get("startingTechnology", ""))
+	return "" if known == "" else "Começa com: " + known
+
+
+## A foto do lugar; sem arquivo (um período novo, um do jogador), o desenho.
+static func photo(period: Dictionary) -> Texture2D:
+	var path := PHOTOS % String(period.get("periodId", ""))
+	if ResourceLoader.exists(path):
+		return load(path)
+	return picture(clampi(int(period.get("width", 10)) / 6, 2, 14), 3)
 
 
 ## #225: o tamanho do mapa numa unidade só, a de gente (metros), pela escala do motor (`Grid.cell_meters`, 1,5 m por célula).
@@ -35,7 +70,7 @@ static func map_text(width: int, height: int) -> String:
 
 
 static func name_for(period: Dictionary) -> String:
-	var card: Dictionary = period.get("card", {}) if period.get("card") is Dictionary else {}
+	var card := _card(period)
 	if String(card.get("name", "")) != "":
 		return String(card.name)
 	var source := String(period.get("source", ""))
@@ -43,25 +78,17 @@ static func name_for(period: Dictionary) -> String:
 
 
 static func era_for(period: Dictionary) -> String:
-	var card: Dictionary = period.get("card", {}) if period.get("card") is Dictionary else {}
+	var card := _card(period)
 	return String(card.get("era", ""))
-
-
-## A época, quando todos os lugares oferecidos são da mesma (hoje: os três tamanhos de aldeia); "" se variam ou faltam.
-static func shared_era(periods: Array) -> String:
-	var eras := {}
-	for period in periods:
-		eras[era_for(period)] = true
-	return String(eras.keys()[0]) if eras.size() == 1 else ""
 
 
 ## Rótulo humano para uma quantidade de pessoas (o número aparece ao lado).
 static func crowd_label(population: int) -> String:
 	if population <= 60:
-		return "Vila pequena"
-	if population <= 250:
 		return "Vila"
-	return "Cidade"
+	if population <= 250:
+		return "Cidade"
+	return "Metrópole"
 
 
 ## Desenho 160x90: céu em degradê, dois morros, chão e `houses` casinhas com telhado (mais casas = lugar maior).

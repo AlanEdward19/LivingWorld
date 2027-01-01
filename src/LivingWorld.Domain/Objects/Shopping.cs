@@ -48,10 +48,12 @@ public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, i
 /// <summary>#1027: quem vende na feira (<c>fair.sellers</c>); nulo: a feira abre sozinha, como antes. Com ele a barraca só abre com alguém nela, e cada casa vai à feira numa hora sua. Na manhã de feira, o adulto que
 /// mora perto e está livre até ela fechar decide vender com a chance <c>Chance</c> mais <c>Jobless</c> (sem emprego), se há freguesia para mais uma barraca (uma a cada <c>HomesPerStall</c> casas que moram perto) e mercadoria (<c>PerStall</c> unidades); chega até <c>SetupMin</c> minutos
 /// antes de abrir, e não vai por menos de <c>MinHours</c> horas. Ganha <c>Cut</c> do que a barraca dele vende, na hora. A cada <c>PauseHours</c> horas faz a pausa (<c>PauseGains</c>) e come uma unidade da banca, paga
-/// (<c>Snack</c>: a fome que ela mata, também a de quem passeia na feira). <c>Effects</c>: o que a hora de barraca dá e tira.</summary>
+/// (<c>Snack</c>: a fome que ela mata, também a de quem passeia na feira). <c>Effects</c>: o que a hora de barraca dá e tira.
+/// <c>Doubt</c> (#1122): quanto a vontade de ir cai a cada vez seguida que a casa deu com a feira vazia (ausente: metade).</summary>
 public sealed record FairSellerRules(
     int MinAgeYears, double Chance, double Jobless, double Cut, int HomesPerStall, int PerStall, int SetupMin, double MinHours, double PauseHours, double Snack,
     IReadOnlyList<NeedGain> PauseGains, IReadOnlyList<UseEffect> Effects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Doubt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Greets = false); // #868: quem chega cumprimenta quem já está na feira
 
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de

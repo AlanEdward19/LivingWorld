@@ -158,9 +158,9 @@ public static class Fires
         return false;
     }
 
-    /// <summary>Ninguém se muda para lá: queima agora ou o fogo o deixou em ruína.</summary>
+    /// <summary>Ninguém se muda para lá: queima agora, o fogo o deixou em ruína ou o dano o interditou (#754).</summary>
     public static bool Uninhabitable(WorldState world, long building) =>
-        world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
+        Cities.Works.UnsafeBuildings.Closed(world, building) || world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
 
     /// <summary>Quem apaga ou foge de um incêndio está fora da rotina até ele acabar.</summary>
     public static bool Holds(Npc npc) => npc.BodyTask is { Action: FireCrew.Action };
@@ -168,6 +168,7 @@ public static class Fires
     /// <summary>Quanto a oficina rende com o estrago do fogo (1 = inteira, 0 = queimando ou em ruína).</summary>
     public static double OutputFactor(WorldState world, Workplace workplace)
     {
+        if (workplace.Building is { } shut && Cities.Works.UnsafeBuildings.Closed(world, shut.Value)) return 0; // #754
         if (world.Fire is not { } ledger || workplace.Building is not { } building || ledger.Active.Count == 0 && ledger.Damage.Count == 0) return 1;
         if (ledger.Active.Count > 0 && ledger.OfBuilding(building.Value) is not null) return 0;
         int damage = ledger.DamageOf(building.Value);

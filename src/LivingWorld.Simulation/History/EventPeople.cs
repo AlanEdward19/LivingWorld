@@ -17,6 +17,7 @@ public static class EventPeople
     {
         WorldEventKind.Birth => [2, 0, 1],
         WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded or WorldEventKind.StillBirth
+            or WorldEventKind.Buried // #1461: o morto e quem o enterrou
             or WorldEventKind.BodyTaken // #1188: o morto e quem o levou
             or WorldEventKind.BodyThrown // #1191: quem foi derrubado e quem empurrou
             or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
@@ -25,6 +26,7 @@ public static class EventPeople
             or WorldEventKind.GuardianActed // #1174: quem se procura e o agente
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.PrisonVisited // #1022: quem visita e quem está preso
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
@@ -56,7 +58,7 @@ public static class EventPeople
         WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
-        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.BuildingBurned => None,
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.BuildingBurned or WorldEventKind.BuildingClosed or WorldEventKind.VehicleMended => None,
 
         // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
@@ -127,7 +129,9 @@ public static class EventPeople
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
             or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
+        WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
+        WorldEventKind.VehicleCrashed => FirstTwo, // #1433: quem bateu e quem levou o prejuízo
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu
             or WorldEventKind.KidnappingEnded or WorldEventKind.ChildAbandoned or WorldEventKind.DisappearedFound => FirstTwo, // a vítima e quem a levou; quem deixou e a criança; quem sumiu e quem achou
@@ -140,7 +144,8 @@ public static class EventPeople
     /// <summary>O campo com o número da casa; -1 = o evento não fala de quem mora numa.</summary>
     private static int HouseFieldOf(WorldEventKind kind) => kind switch
     {
-        WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold => 0,
+        WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.VehicleMended => 0,
+        WorldEventKind.BuildingClosed => 4, // #754: prédio|cidade|x|y|casa
         WorldEventKind.BuildingBurned => 4, // #210: prédio|x|y|foco|casa
         _ => -1,
     };
@@ -150,7 +155,7 @@ public static class EventPeople
     {
         WorldEventKind.SettlementFounded or WorldEventKind.TechnologyDiscovered or WorldEventKind.TechnologyAdopted
             or WorldEventKind.CommonsShared => 0,
-        WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.AuthoredImmigration
+        WorldEventKind.OutbreakEnded or WorldEventKind.StructureDamaged or WorldEventKind.BuildingClosed or WorldEventKind.AuthoredImmigration
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone
             or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled or WorldEventKind.WorkResumed
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost

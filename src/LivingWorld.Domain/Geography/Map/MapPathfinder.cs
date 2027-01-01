@@ -31,6 +31,8 @@ public static class MapPathfinder
     /// rodar um Dijkstra por consulta (a origem muda a cada passo do NPC, então o memo de custo falha muito).</summary>
     public static bool IsReachable(WorldMap map, CellCoord start, CellCoord goal)
     {
+        if (map.Geology is { HasSea: true } g) // #1427: o mar fundo separa: quem está nele sai pela beira mais perto
+            return start == goal || g.SameShore(g.WayAshore(start) is { Count: > 0 } way ? way[^1] : start, goal);
         if (map.ComponentGrid is { } grid) // AD-287 (#245): a grade densa responde o mesmo sem o dicionário do mapa inteiro
         {
             int from = GridLabel(map, grid, start), to = GridLabel(map, grid, goal);
@@ -127,7 +129,7 @@ public static class MapPathfinder
             for (int i = 0; i < Dx.Length; i++)
             {
                 var neighbor = new CellCoord(current.X + Dx[i], current.Y + Dy[i]);
-                if (!map.TryGetCell(neighbor, out _)) continue;
+                if (!map.TryGetCell(neighbor, out _) || map.Geology?.CanWade(current, neighbor) == false) continue;
 
                 double candidate = currentCost + MovementCost.Between(map, current, neighbor);
                 if (candidate < best.GetValueOrDefault(neighbor, double.PositiveInfinity))
@@ -165,7 +167,7 @@ public static class MapPathfinder
             for (int i = 0; i < Dx.Length; i++)
             {
                 var neighbor = new CellCoord(current.X + Dx[i], current.Y + Dy[i]);
-                if (!map.TryGetCell(neighbor, out _)) continue;
+                if (!map.TryGetCell(neighbor, out _) || map.Geology?.CanWade(current, neighbor) == false) continue;
                 double candidate = priority.Cost + MovementCost.Between(map, current, neighbor);
                 if (candidate >= best.GetValueOrDefault(neighbor, double.PositiveInfinity)) continue;
                 best[neighbor] = candidate;

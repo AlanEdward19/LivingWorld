@@ -51,6 +51,8 @@ class Acting extends RefCounted:
 
 
 class FakeHud extends Node:
+	var run = preload("res://Scenes/speed/run_intent.gd").new()
+	var run_ceiling := 0.0
 	var busy = null
 	var api = FakeApi.new()
 	var player_id := "p1"
@@ -125,6 +127,16 @@ func test_a_weakened_body_says_how_much_and_of_what_it_knows() -> void:
 	view.set_view(weak)
 	check(view._foot().begins_with("Fraco 100% (brasa viva)   ") and view._foot().contains("descer"), "voando também: %s" % view._foot())
 	view.free()
+
+
+## #1435: a pedra aparece pelo nome do catálogo, nunca pelo id, nos dois idiomas.
+func test_the_sheet_names_what_weakens_it_as_the_catalog_does() -> void:
+	const Lang := preload("res://lang/lang.gd")
+	var read := PowerHud.weakness([{"strength": 60.0, "type": "caco-do-poente", "name": "pedra de Kriptar"}])
+	eq(read, "Fraco 60% (pedra de Kriptar)")
+	Lang.use("en_US")
+	eq(Lang.say(read), "Weakened 60% (stone from Kriptar)")
+	Lang.use("pt_BR")
 
 
 ## #1156: quem vive do sol lê por que ele rende assim.
@@ -242,6 +254,12 @@ func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	play.input(_key(KEY_F, false))
 	eq(hud.api.sent, [["charge", true], ["charge", false]], "segurar concentra, soltar para")
 	hud.api.sent.clear()
+	hud.run_ceiling = 200.0
+	hud.run.full = true
+	check(play.input(_key(KEY_F)), "#1456: com a supervelocidade segurada a tecla é da corrida")
+	play.input(_key(KEY_F, false))
+	eq(hud.api.sent, [], "e não concentra")
+	hud.run.full = false
 	var shown: Array = []
 	play.view.wheel_shown.connect(func(open: bool) -> void: shown.append(open))
 	play.input(_key(KEY_R))

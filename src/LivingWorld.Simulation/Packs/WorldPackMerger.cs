@@ -94,7 +94,7 @@ public static class WorldPackMerger
     }
 
     /// <summary>A conferência de um pacote já feita: o erro (ou nulo), o que ela gastou e o que tinha para gastar.</summary>
-    private sealed record Answer(string? Error, long Spent, long Given);
+    internal sealed record Answer(string? Error, long Spent, long Given);
 
     /// <summary>As conferências já feitas: a prévia do mapa repete a mesma a cada passo do menu, e pedidos ao mesmo tempo esperam uma só. A resposta é sempre a que a conta
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
@@ -112,15 +112,18 @@ public static class WorldPackMerger
                 for (int i = shape.Count - 1; i > 0; i--) shape.RemoveAt(i);
     }
 
-    internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel)
+    /// <param name="kept">Onde guardar; sem dizer, a guarda de todos, que se esvazia ao encher. Quem confere o que fica guardado traz a sua.</param>
+    internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel,
+        ConcurrentDictionary<string, Lazy<Answer>>? kept = null)
     {
+        kept ??= Answers;
         // semente, tamanho e pessoas mudam a cada prévia e não mudam que campos existem
         var rules = new JsonObject(before.Where(p => !ScenarioPackBlocks.NotForPacks.ContainsKey(p.Key)).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{pack.Blocks.ToJsonString()}\n{string.Join('\n', pack.Replaces)}\n{rules.ToJsonString()}")));
         while (true)
         {
-            if (Answers.Count >= 256) Answers.Clear();
-            var waiting = Answers.GetOrAdd(key, _ => new(() =>
+            if (kept.Count >= 256 && !kept.ContainsKey(key)) kept.Clear(); // a pergunta já guardada não esvazia a guarda
+            var waiting = kept.GetOrAdd(key, _ => new(() =>
             {
                 var own = new PackProbe.Budget(budget.Left);
                 var error = check(own);
@@ -130,11 +133,11 @@ public static class WorldPackMerger
             {
                 var answer = waiting.Value;
                 if (answer.Error != PackProbe.Budget.Over || answer.Given >= budget.Left) return budget.Spend(answer.Spent) ? answer.Error : PackProbe.Budget.Over;
-                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // parou no teto com menos do que este pedido tem: refaz
+                kept.TryRemove(KeyValuePair.Create(key, waiting)); // parou no teto com menos do que este pedido tem: refaz
             }
             catch (Exception e)
             {
-                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // o Lazy guardaria a exceção para todo pedido seguinte
+                kept.TryRemove(KeyValuePair.Create(key, waiting)); // o Lazy guardaria a exceção para todo pedido seguinte
                 if (e is not OperationCanceledException) throw;
                 cancel.ThrowIfCancellationRequested(); // quem fazia a conta desistiu: quem só esperava refaz
             }

@@ -32,6 +32,10 @@ public sealed class Suspicion
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? Untold { get; set; }
 
+    /// <summary>#1462: o que fez <see cref="Observer"/> estranhar por último (as causas de <see cref="PossessionManner"/>). Nulo no mundo salvo antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Why { get; set; }
+
     /// <summary>#1085: o que <see cref="Observer"/> ainda não viu porque dormia: a cama vazia, a noite em claro de quem mora com ele. Repara ao acordar.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public double Overnight { get; set; }

@@ -231,7 +231,7 @@ public static partial class PowerMobility
     /// <summary>As células do caminho de quem viaja: as do voo, se vai voando, ou as do chão.</summary>
     internal static IReadOnlyList<CellCoord> TripCells(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
         FlightPlan(world, npc, from, to)?.Cells
-        ?? (npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772
+        ?? Objects.CarWalk.Round(world, npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772, #1417
 
     /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
     public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>
@@ -246,6 +246,8 @@ public static partial class PowerMobility
         bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
         long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
         if (!toStand && Cities.Streets.Escape.FromTheGale(world, npc, from, to) is { } run && (long)Math.Ceiling(walk * run.Share) is var ms0 && ms0 <= WorldMillis.PerHour) walk = ms0; // #317 e #674: por cima da cerca
+        else if (from != to && FlightPlan(world, npc, from, to) is null) // #1417: a volta comprida nos carros parados leva o tempo dela
+            walk = (long)Math.Ceiling(walk * Objects.CarWalk.Longer(world, toStand ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)));
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
         // #1361: quem corre por poder escolheu o passo na saída: a fome, o frio, a fraqueza e a energia do caminho não mudam a hora da chegada (senão ele mudaria de lugar);
         // quem perde a corrida no meio para e sai de novo de onde está

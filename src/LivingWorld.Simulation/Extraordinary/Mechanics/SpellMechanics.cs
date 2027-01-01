@@ -11,6 +11,10 @@ public abstract class SpellMechanic(string key, string format, int numbers, stri
     public override string Prefix => key;
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
 
+    /// <summary>#1440: age em alguém que o uso mira; os outros agem em quem usa ou no lugar, uma vez por uso.</summary>
+    internal bool OnPerson { get; } = target == "target";
+    public override bool OncePerUse => !OnPerson;
+
     private readonly ExtraordinaryPrimitive<double[]> _token = new(key, format, false, target, PrimitiveSyntax.From<double[]>(
         (string token, out double[] n) => TokenNumbers.TryRead(token, key, numbers, 0, out n), _ => $"Effects: use '{format}'"), allowTyped: false);
 
@@ -90,7 +94,7 @@ public sealed class SpellMendMechanic() : SpellMechanic(Key, "spell.mend:<alcanc
 {
     public const string Key = "spell.mend";
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
-        SpellActs.Broken(ctx.World, ctx.Carrier, ctx.Invocation.TargetCell, n[0]) is { } building ? Do(() => SpellActs.Mend(ctx.World, building, (int)n[1])) : No("x, y: nada quebrado ao alcance");
+        SpellActs.Broken(ctx.World, ctx.Carrier, ctx.Invocation.TargetCell, n[0]) is { } building ? Do(() => SpellActs.Mend(ctx.World, ctx.Tick, building, (int)n[1])) : No("x, y: nada quebrado ao alcance");
 }
 
 /// <summary><c>spell.compel:&lt;alcance m&gt;:&lt;segundos&gt;</c>: dobra a vontade do alvo por esse tempo; ele pode resistir.</summary>

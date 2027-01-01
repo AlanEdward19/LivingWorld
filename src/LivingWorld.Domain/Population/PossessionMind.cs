@@ -58,6 +58,7 @@ public sealed record PossessionMind
         ["parent.any"] = "Ainda tenho a família que me criou.",
         ["housemate.any"] = "Eu não moro só.",
         ["home"] = "A minha casa fica em {place}.",
+        ["secret.love"] = "Gosto muito de {name}, e nunca contei a ninguém.",
         ["want.body"] = "Quero o meu corpo de volta.",
         ["want.stop"] = "Quero que isto pare.",
         ["order.against"] = "Não! {name}, não! Não sou eu que faço isto.",
@@ -104,7 +105,7 @@ public sealed record PossessionMind
         { "=comer", "comida", "beber", "agua", "dormir", "descansar", "companhia", "luto", "saudade", "chor", "culpa" };
 
     /// <summary>Os assuntos de que só a frase exata do motor fala: parentesco, casa e prazo. Uma palavra trocada já é outro fato.</summary>
-    private static readonly HashSet<string> ExactTopics = new(StringComparer.Ordinal) { "spouse", "child", "parent", "housemate", "home", "since" };
+    private static readonly HashSet<string> ExactTopics = new(StringComparer.Ordinal) { "spouse", "child", "parent", "housemate", "home", "since", "secret.love" };
 
     /// <summary>Palavras simples que tocam prazo, lugar, o que ela quer ou a ordem que o corpo cumpriu: com elas, também só a frase exata.</summary>
     private static readonly HashSet<string> ExactWords = Set("""

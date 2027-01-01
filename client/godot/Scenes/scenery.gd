@@ -14,6 +14,7 @@ const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sor
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
 const TRUNK_RADIUS := 0.07 ## a malha do tronco (unidades); a árvore a escala até os metros do motor (#214)
 const TRUNK_HEIGHT := 0.5
+const ROOT_SPREAD := 2.2 ## quanto a raiz do tronco de perto (`tree_shapes.gd`) abre além do raio dele
 const ROCK_RADIUS := 0.16
 const CROWN_RADIUS := 0.34 ## a malha da copa (cone)
 const CROWN_HEIGHT := 0.9
@@ -21,6 +22,7 @@ const BROADLEAF_SPREAD := 0.3 ## raio da copa da folhosa pela altura (copa de ~0
 const CONIFER_SPREAD := 0.18 ## raio da copa da conífera pela altura (cone estreito)
 const STUMP_METERS := 0.5 ## #243/#214: o toco fica a meio metro do chão, qualquer que seja a árvore
 
+var _sunk := PackedFloat32Array() ## #1427: quanto cada árvore desceu na encosta (unidades)
 var _crown_colors: Array = [] ## cor de verão de cada copa (a estação recolore a partir dela)
 var _crown_transforms: Array = [] ## AD-189: a copa cheia de cada árvore (a folhagem do motor encolhe a partir dela)
 var _evergreen: PackedByteArray = PackedByteArray() ## #639: 1 na conífera (a espécie do motor): a agulha fica no inverno, a folhagem não a encolhe
@@ -122,6 +124,15 @@ static func _foot_of(cell: Vector2i, jitter: Vector3) -> Vector3:
 	return Grid.on_ground(at) if Grid.hilly() else at
 
 
+## #1427: quanto a árvore desce na encosta para a raiz não ficar no ar: até o chão mais baixo em volta da base.
+static func _sink(trunk: Transform3D) -> float:
+	var wide := TRUNK_RADIUS * trunk.basis.x.length() * ROOT_SPREAD
+	var low := trunk.origin.y
+	for k in 8:
+		low = minf(low, Grid.lift_at(trunk.origin.x + cos(TAU * k / 8.0) * wide, trunk.origin.z + sin(TAU * k / 8.0) * wide))
+	return trunk.origin.y - low
+
+
 ## `terrain`: Vector2i -> id; `rivers`: Vector2i -> true; `cities`: Array[Rect2i] (sem árvores dentro).
 ## `treeless` (#308): por célula do mapa de `width`, 1 onde o motor diz que a encosta não sustenta árvore; vazio no mundo plano.
 func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := PackedByteArray(), width := 0) -> void:
@@ -132,6 +143,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	var barks: Array = []
 	near = null # saiu com os outros filhos
 	_tree_index = {}
+	_sunk = PackedFloat32Array()
 	_evergreen = PackedByteArray()
 	_stage_of = {}
 	_hidden = {}
@@ -161,6 +173,10 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 			var conifer := bool(tree_species(cell_hash(cell, 7)).get("conifer", false))
 			var color := leaf_color(cell, conifer)
 			var made := tree_transforms(cell, _foot_of(cell, jitter))
+			var sunk := _sink(made[0]) if Grid.hilly() else 0.0
+			made[0].origin.y -= sunk
+			made[1].origin.y -= sunk
+			_sunk.append(sunk)
 			_evergreen.append(1 if conifer else 0)
 			barks.append(Bark.tone(conifer, species_place(cell_hash(cell, 7)), cell_hash(cell, 8)))
 			trunks.append(made[0])
@@ -430,6 +446,7 @@ func trunk_at(i: int, stump: bool) -> Transform3D:
 		var tall := TRUNK_HEIGHT * xf.basis.y.y # a altura do tronco agora, em unidades
 		var shown := minf(STUMP_HEIGHT, Grid.units(STUMP_METERS) / maxf(tall, 0.001)) if stump \
 			else minf(1.0, Grid.units(CUT_TRUNK_METERS) / maxf(tall, 0.001)) # #448: recortada da vista: um metro de tronco
+		shown = minf(1.0, shown + _sunk[i] / maxf(tall, 0.001)) # #1427: na encosta, o que está enterrado não conta na altura do toco
 		xf.basis = xf.basis.scaled(Vector3(1.0, shown, 1.0))
 	xf.origin.y += TRUNK_LIFT * xf.basis.y.y
 	return xf

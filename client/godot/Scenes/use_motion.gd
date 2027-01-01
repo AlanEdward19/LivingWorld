@@ -10,6 +10,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const BedRest := preload("res://Scenes/bed_rest.gd")
+const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 
 const STAND := "stand"
 const SIT := "sit"
@@ -24,7 +25,7 @@ const PELVIS_LOW := 0.075
 const KNEE_CLEAR := 0.07
 const SEAT_COVER := 0.25 ## #600: a parte só é assento se cobre este tanto do quadril (cada metade do sofá cobre 45%; a almofada solta, 8%)
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
-const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
+const BODY_TASKS := ["faint", "aid", "retch", "fire"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
 const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
 const FALLEN_CHEST := Vector3(0.0, 0.2, -0.12) ## o peito de quem caiu no referencial dele (unidades do boneco): onde quem acode põe as mãos
 const KNEEL_KNEE := 0.04 ## ajoelhado, a junta do joelho fica a esta altura do chão (a grossura dele) e a coxa quase em pé por cima
@@ -39,6 +40,9 @@ const MOTIONS := {
 	"eat": {"base": STAND, "builtin": true},
 	"cuddle": {"base": LIE},
 	"sit": {"base": SIT},
+	"steer": {"base": SIT}, # #1426: ao volante, montado na moto e na bicicleta (`VehicleRider`)
+	"straddle": {"base": SIT},
+	"pedal": {"base": SIT},
 	"lounge": {"base": SIT, "recline": 0.24},
 	"sit-talk": {"base": SIT, "recline": 0.06},
 	"pray": {"base": SIT, "recline": -0.12}, # #305: rezando sentado
@@ -158,6 +162,9 @@ static func _at(a, x: float, y: float, z: float) -> Vector3:
 
 ## Desenha o uso `name` no ator `a` (depois do reset de pose do quadro). `w` = peso das mãos no alvo (0..1, sobe ao chegar).
 static func apply(a, name: String, rig_on: bool, w: float) -> void:
+	if VehicleRider.LEAN.has(name) and not a.ride.is_empty():
+		VehicleRider.apply(a, rig_on, w, _aim_hand)
+		return
 	var spec: Dictionary = MOTIONS[name]
 	var t: float = a._clock + float(a.npc_id) * 0.37
 	if rig_on:

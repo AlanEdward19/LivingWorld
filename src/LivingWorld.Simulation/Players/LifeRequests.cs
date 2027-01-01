@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Venture;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Favors;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -54,6 +55,13 @@ internal static class LifeRequests
             foreach (var power in PowerLessons.Teachable(world, other, npc)) Add($"{PowerLessons.Learn}:{power.Id}", $"Pedir que ensine: {PowerLessons.NameOf(power)}");
             foreach (var power in PowerLessons.Teachable(world, npc, other)) Add($"{PowerLessons.Teach}:{power.Id}", $"Oferecer-se para ensinar: {PowerLessons.NameOf(power)}");
         }
+        foreach (var (favor, rule) in FavorBook.Here(world, npc, other)) Add(string.Create(CultureInfo.InvariantCulture, $"{FavorBook.Kind}:{favor.Id}"), $"{rule.Act} (o que você prometeu)"); // #1444
+        foreach (var need in FavorBook.CouldAsk(world, npc, other))
+        {
+            string what = FavorBook.Rules.Find(need.Kind)!.Name.ToLowerInvariant();
+            Add($"{FavorBook.AskFor}:{need.Kind}", $"Pedir ajuda: {what}");
+            if (FavorBook.Offered(FavorBook.Rules, need.Kind, npc) is > 0 and var coins) Add($"{FavorBook.AskFor}:{FavorBook.Paying}{need.Kind}", $"Pedir ajuda: {what}, por {coins} moedas");
+        }
         return uses;
     }
 
@@ -80,7 +88,8 @@ internal static class LifeRequests
                 Add("house-price", "Ver quanto custa uma casa");
                 Add("house-build", $"Encomendar uma casa (cerca de {BuildWorks.PriceOf(world, city)} moedas)");
             }
-            if (home?.Dwelling is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
+            // #754: a casa interditada segue sendo a que ele pode mandar consertar
+            if ((LivingWorld.Simulation.Fire.FireHomes.ClosedHomeOf(world, home) ?? home?.Dwelling) is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
         }
         LodgingRequests.Offer(world, npc, home, Add); // #941: o quarto da pensão
@@ -169,6 +178,10 @@ internal static class LifeRequests
                 if (!learns && !PowerLessons.Willing(world, other!, npc)) return Said("refused", $"{other!.Name} não quer aprender com você.");
                 PowerLessons.Give(world, ctx, learns ? other! : npc, learns ? npc : other!, arg);
                 return Said("done", learns ? $"{other!.Name} mostrou a você como lidar com o poder." : $"Você mostrou a {other!.Name} como lidar com o poder.");
+            case FavorBook.Kind: // #1444: cumprir o que se prometeu, ou pedir o que falta
+                return FavorBook.Act(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture)) is { } did && did.IsSuccess ? Said("done", did.Value!) : did;
+            case FavorBook.AskFor:
+                return FavorBook.PlayerAsks(world, ctx, npc, other!, arg);
             case "takein":
                 return Done(LifeOfferActs.TakeIn(world, ctx, npc, other!), $"{other!.Name} agora mora com você.");
             case "lend":

@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Body := preload("res://Scenes/loose/loose_body.gd")
 const Prop := preload("res://Scenes/loose/loose_prop.gd")
+const BurialSights := preload("res://Scenes/render/burial_sights.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 const SEEN_M := 90.0
@@ -22,8 +23,12 @@ var bodies: Dictionary = {} ## id -> {actor, body, root, hidden, t}
 var _moving: Array = [] ## ids que ainda caem
 
 
+var sights = null ## #1461: `BurialSights`: quem já foi levado do chão; null até o primeiro
+var bearer_of := Callable()
+
+
 func busy() -> bool:
-	return not _moving.is_empty()
+	return not _moving.is_empty() or sights != null and sights.busy()
 
 
 ## O boneco de quem acaba de morrer (já fora da lista dos vivos): cai daqui.
@@ -36,10 +41,22 @@ func take(id: int, info: Dictionary, actor, loose = null) -> void:
 ## A lista do motor mudou: quem saiu dela some, quem entrou sem boneco nasce caído. `alive` = os bonecos da rua (o do jogador fica com ele).
 func sync(lying: Dictionary, alive: Dictionary, labels) -> void:
 	for id in bodies.keys():
-		if not lying.has(id):
+		if not lying.has(id) or lying[id].stage != "":
 			forget(id)
+	if sights != null:
+		for id in sights.sights.keys():
+			if not lying.has(id) or lying[id].stage == "":
+				sights.forget(id)
 	for id in lying:
 		var info: Dictionary = lying[id]
+		if info.stage != "":
+			if sights == null:
+				sights = BurialSights.new()
+				sights.layer = layer
+				sights.ground_of = _ground
+				sights.bearer_of = bearer_of
+			sights.show(id, info)
+			continue
 		if bodies.has(id) or alive.has(id) or int(info.building) >= 0:
 			continue
 		var actor := NpcActor.new()
@@ -70,6 +87,8 @@ func forget(id: int) -> void:
 func clear() -> void:
 	for id in bodies.keys():
 		forget(id)
+	if sights != null:
+		sights.clear()
 
 
 func _root(info: Dictionary) -> Vector3:
@@ -123,6 +142,8 @@ func _drop(actor, loose, way: Vector2) -> Array:
 
 
 func step(dt: float) -> void:
+	if sights != null and sights.busy():
+		sights.step()
 	for id in _moving.duplicate():
 		var state: Dictionary = bodies[id]
 		var body = state.body

@@ -1,11 +1,8 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Cities;
@@ -13,11 +10,20 @@ using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Players;
 
-/// <summary>#209: quem possui não sabe os nomes, a casa nem o ofício da pessoa: a oferta esconde o que falta, a escolha errada é uma
-/// lacuna que quem convive estranha, a certa não, e tudo aprende-se.</summary>
+/// <summary>#209, revista na #1462: quem possui alcança da mente da pessoa o que o êxito e o modo da posse deixam; o que falta é dito como falta de acesso, sem
+/// nomes a adivinhar; o nome errado escrito à mão segue levantando suspeita; o personagem próprio sabe tudo o que ele sabe.</summary>
 public class PossessorLore209Tests
 {
-    private static readonly PlayerRules Lore = PlayerRules.Default with { Possession = PossessionRules.Default with { Knowledge = new PossessionKnowledge() } };
+    /// <summary>A mente fechada em qualquer modo (só a Superfície): o que se testa aqui não depende da vontade de quem foi sorteado.</summary>
+    private static readonly PossessionKnowledge Shut = Reaching(0);
+    private static readonly PlayerRules Lore = With(Shut);
+
+    internal static PossessionKnowledge Reaching(double access) => new()
+    {
+        Access = new MindAccessRules { Modes = new[] { "common", "power", "yielded", "swap", "full" }.ToDictionary(m => m, _ => new MindModeLimits(access, access)) },
+    };
+
+    private static PlayerRules With(PossessionKnowledge? knowledge) => PlayerRules.Default with { Possession = PossessionRules.Default with { Knowledge = knowledge } };
 
     private static (Arm Arm, PlayerService Service, Npc Body) Possessed(ulong seed, PlayerRules? rules = null)
     {
@@ -46,175 +52,255 @@ public class PossessorLore209Tests
 
     private static double Strangeness(WorldState world, Npc body) => world.Possession?.Suspicions.Where(s => s.Body == body.Id.Value).Sum(s => s.Value) ?? 0;
 
-    /// <summary>O dia de quem possui: chama cada um da casa pelo nome, escolhe a porta de casa e o serviço; certo ou errado.</summary>
-    private static (Arm Arm, PlayerService Service, Npc Body) Day(ulong seed, bool errs)
-    {
-        var (arm, service, body) = Possessed(seed);
-        var world = arm.World;
-        foreach (var other in Kin(world, body).Take(3))
-        {
-            Near(other, body, world.CurrentDate.TotalHours);
-            var names = DialogueOffers.For(world, body, other).Where(c => c.Effect == DialogueOffers.Name).ToList();
-            var pick = names.First(c => c.Id == PossessorLore.NameVerb + other.Id.Value == !errs);
-            Assert.True(service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, pick.Id).IsSuccess);
-        }
-        Work(world, service, body, errs);
-        GoHome(world, service, body, errs);
-        return (arm, service, body);
-    }
-
-    private static void Work(WorldState world, PlayerService service, Npc body, bool errs)
-    {
-        var made = world.EconomyCatalog.Recipes[PostOf(world, body).LocationType.Id].Outputs;
-        var offer = PlayerInteractions.Offers(world, body).First(o => o.Verbs.Contains(PossessorLore.CraftVerb));
-        var chosen = offer.Resources.First(r => made.ContainsKey(r.ResourceId) == !errs);
-        Assert.True(service.Interact(world, "alan", offer.Kind, offer.Id, PossessorLore.CraftVerb, chosen.ResourceId).IsSuccess);
-    }
-
-    private static void GoHome(WorldState world, PlayerService service, Npc body, bool errs)
-    {
-        var own = world.FindHousehold(body.Household!.Value)!.Dwelling!.Value;
-        var dwelling = errs ? world.Households.Where(h => !h.IsEmpty && h.Dwelling is { } d && d != own && PlayerGround.DoorOf(world.FindBuilding(d)!) is not null).OrderBy(h => h.Id.Value).First().Dwelling!.Value : own;
-        body.MoveTo(PlayerGround.DoorOf(world.FindBuilding(dwelling)!)!.Value.Doorstep, world.CurrentDate.TotalHours);
-        var tried = service.Interact(world, "alan", "door", dwelling.Value, PossessorLore.HomeVerb);
-        Assert.True(tried.IsSuccess, tried.Error);
-        Assert.Equal(errs ? "refused" : "done", tried.Value!.Outcome ?? "done");
-    }
-
-    [Trait("Speed", "Slow")]
-    [Fact]
-    public void Whoever_errs_the_names_the_home_and_the_craft_is_found_stranger_than_whoever_knows_them_in_at_least_18_of_20_seeds()
-    {
-        int wins = 0, quiet = 0;
-        for (ulong seed = 1; seed <= 20; seed++)
-        {
-            var knows = Day(seed, errs: false);
-            var errs = Day(seed, errs: true);
-            double calm = Strangeness(knows.Arm.World, knows.Body);
-            if (Strangeness(errs.Arm.World, errs.Body) > calm) wins++;
-            if (calm == 0) quiet++;
-        }
-        Assert.True(wins >= 18 && quiet >= 18, $"erra e é mais estranhado {wins}/20; sabe e ninguém suspeita {quiet}/20");
-    }
+    private static InteractionOffer Person(WorldState world, Npc body, Npc other) => PlayerInteractions.Offers(world, body).Single(o => o.Kind == "person" && o.Id == other.Id.Value);
 
     [Fact]
-    public void The_offer_hides_the_name_until_it_is_learned_and_a_stranger_to_the_body_is_shown_as_always()
+    public void Out_of_reach_the_offer_says_so_and_no_name_is_offered_to_guess()
     {
         var (arm, service, body) = Possessed(3);
         var world = arm.World;
         var other = Kin(world, body)[0];
         Near(other, body, world.CurrentDate.TotalHours);
 
-        var hidden = PlayerInteractions.Offers(world, body).Single(o => o.Kind == "person" && o.Id == other.Id.Value);
+        var hidden = Person(world, body, other);
         Assert.True(hidden.Unnamed);
         Assert.DoesNotContain(other.Name, hidden.Label);
+        Assert.DoesNotContain("conhece", hidden.Label); // nunca "alguém que fulano conhece": como se vê a pessoa
+        Assert.StartsWith("Você ainda não alcança esta lembrança", hidden.Unreached);
+        Assert.Contains("Lembranças soltas", hidden.Unreached); // o nível que abre
         var choices = DialogueOffers.For(world, body, other);
-        Assert.Equal(new PossessionKnowledge().NameChoices, choices.Count(c => c.Effect == DialogueOffers.Name));
-        Assert.Contains(choices, c => c.Effect == DialogueOffers.Name && c.Text.Contains(other.Name));
-        Assert.DoesNotContain(choices, c => c.Effect != DialogueOffers.Name && c.Text.Contains(other.Name));
-        Assert.Equal(choices.Select(c => c.Id), DialogueOffers.For(world, body, other).Select(c => c.Id)); // a mesma lista a cada leitura
+        foreach (var npc in world.Npcs.Where(n => n.IsAlive && n.Id != body.Id)) Assert.DoesNotContain(choices, c => c.Text.Contains(npc.Name));
+        Assert.Equal(choices.Count, choices.Select(c => c.Text).Distinct().Count());
 
-        var wrong = choices.First(c => c.Effect == DialogueOffers.Name && !c.Text.Contains(other.Name));
-        var said = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, wrong.Id);
-        Assert.Equal("refused", said.Value!.Outcome);
-        Assert.Contains(other.Name, said.Value.Note); // a pessoa corrige
-        Assert.True(world.Possession!.Suspicions.Single(s => s.Observer == other.Id.Value && s.Body == body.Id.Value).Value >= new PossessionKnowledge().NameDeviation);
-
-        var shown = PlayerInteractions.Offers(world, body).Single(o => o.Kind == "person" && o.Id == other.Id.Value);
-        Assert.Equal(other.Name, shown.Label);
-        Assert.Null(shown.Unnamed);
-        Assert.DoesNotContain(DialogueOffers.For(world, body, other), c => c.Effect == DialogueOffers.Name);
-
-        var stranger = world.Npcs.First(n => n.IsAlive && n.Household != body.Household && !SocialInteractions.Acquainted(world, body, n)
-            && n.MotherId != body.Id && n.FatherId != body.Id && body.MotherId != n.Id && body.FatherId != n.Id && body.Spouse != n.Id);
-        Assert.Equal(stranger.Name, PossessorLore.NameFor(world, body, stranger));
+        var asked = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, choices.Single(c => c.Effect == DialogueOffers.AskName).Id); // perguntar com jeito
+        Assert.Contains(other.Name, asked.Value!.Note);
+        Assert.InRange(Strangeness(world, body), 1, new PossessionKnowledge().NameDeviation - 1); // estranha, menos que o nome errado
+        Assert.Equal(other.Name, Person(world, body, other).Label);
+        Assert.Null(Person(world, body, other).Unreached);
+        Assert.DoesNotContain(DialogueOffers.For(world, body, other), c => c.Effect == DialogueOffers.AskName);
     }
 
-    [Fact]
-    public void Working_without_knowing_the_craft_is_refused_until_the_right_service_is_chosen()
+    /// <summary>Cada nível dá o que diz: a família e a casa; quem ela conhece; os segredos.</summary>
+    [Theory]
+    [InlineData(39, MindLevel.Surface, false, false)]
+    [InlineData(40, MindLevel.Memories, true, false)]
+    [InlineData(60, MindLevel.Most, true, true)]
+    [InlineData(90, MindLevel.Open, true, true)]
+    public void Each_level_of_access_opens_what_it_names(double access, MindLevel level, bool family, bool acquaintances)
     {
-        var (arm, service, body) = Possessed(4);
+        var (arm, _, body) = Possessed(3, With(Reaching(access)));
         var world = arm.World;
-        string before = WorldSnapshot.CanonicalHash(world);
-        var refused = service.Act(world, "alan", ActionType.Work);
-        Assert.False(refused.IsSuccess);
-        Assert.StartsWith(PlayerCommands.Conflict, refused.Error);
-        Assert.Equal(before, WorldSnapshot.CanonicalHash(world)); // a recusa não muda o mundo
-        Assert.DoesNotContain(PlayerInteractions.Offers(world, body), o => o.Id == body.Employer!.Value.Value && o.Verbs.Contains("work"));
+        var kin = Kin(world, body)[0];
+        var friend = world.Npcs.First(n => n.IsAlive && n.Household != body.Household && n.Spouse != body.Id && n.MotherId != body.Id && n.FatherId != body.Id && body.MotherId != n.Id
+            && body.FatherId != n.Id && (body.MotherId is null || n.MotherId != body.MotherId) && (body.FatherId is null || n.FatherId != body.FatherId));
+        world.GetOrCreateRelationship(new(body.Id, friend.Id), 0);
 
-        var mate = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.Employer == body.Employer); // #1085: quem vê o serviço errado é quem está no posto
-        Near(mate, body, world.CurrentDate.TotalHours);
-        mate.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
-        Work(world, service, body, errs: true);
-        Assert.True(PossessorLore.CraftUnknown(world, body));
-        Assert.True(Strangeness(world, body) > 0);
-        Work(world, service, body, errs: false);
-        Assert.False(PossessorLore.CraftUnknown(world, body));
-        Assert.True(service.Act(world, "alan", ActionType.Work).IsSuccess);
+        Assert.Equal(level, PossessorLore.LevelOf(world, body));
+        Assert.Equal(family, !PossessorLore.NameUnknown(world, body, kin));
+        Assert.Equal(family, !PossessorLore.HomeUnknown(world, body));
+        Assert.Equal(family, PlayerStartQuery.Of(world, body).HomeUnreached is null);
+        Assert.Equal(acquaintances, !PossessorLore.NameUnknown(world, body, friend));
+        Assert.Equal(acquaintances, !PossessorLore.Borrowed(world, body)!.CraftUnknown); // #1447: o trabalho no mapa vem com «o que faz»
+        var view = PossessorLore.ViewOf(world, body)!;
+        Assert.Equal(level.ToString().ToLowerInvariant(), view.Level);
+        Assert.Equal(level == MindLevel.Open, view.Next is null && view.How is null);
     }
 
     [Fact]
-    public void Every_home_door_offers_the_same_until_the_home_is_known_and_ringing_at_the_own_door_is_a_gap()
+    public void The_access_rises_as_she_yields_or_tires_and_falls_when_she_resists()
+    {
+        var (arm, service, body) = Possessed(4, PlayerRules.Default);
+        var world = arm.World;
+        double start = PossessorLore.AccessOf(world, body);
+        Assert.InRange(start, 1, 89);
+        Assert.True(service.Persuade(world, "alan").IsSuccess);
+        double yielded = PossessorLore.AccessOf(world, body);
+        Assert.True(yielded > start, $"{yielded} > {start}");
+
+        PossessionContest.Shift(world, body, world.CurrentDate.TotalHours, +40); // alguém a apoia: ela resiste mais
+        Assert.True(PossessorLore.AccessOf(world, body) < start);
+        PossessionContest.Shift(world, body, world.CurrentDate.TotalHours, -100); // cedeu de vez
+        Assert.Equal(MindLevel.Open, PossessorLore.LevelOf(world, body));
+        Assert.Equal(MindAccessRules.Yielded, PossessorLore.ViewOf(world, body)!.Mode);
+    }
+
+    [Fact]
+    public void A_strong_will_hides_more_than_a_weak_one_and_the_full_possession_opens_the_mind()
+    {
+        static double Of(int trait, PossessionMode mode)
+        {
+            var arm = Village(5, PlayerRules.Default);
+            var body = Pick(arm.World);
+            body.SetHealth(100);
+            body.ImprintPersonality(body.Personality with { EmotionalStability = trait, Conscientiousness = trait, Impulsivity = 100 - trait });
+            Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, body.Id, "alan", mode).IsSuccess);
+            return PossessorLore.AccessOf(arm.World, body);
+        }
+
+        Assert.True(Of(20, PossessionMode.Common) > Of(80, PossessionMode.Common));
+        Assert.Equal(100, Of(80, PossessionMode.Full));
+    }
+
+    [Fact]
+    public void Searching_the_memory_brings_back_one_thing_at_a_time_without_a_gap()
     {
         var (arm, service, body) = Possessed(5);
         var world = arm.World;
-        var own = world.FindHousehold(body.Household!.Value)!.Dwelling!.Value;
-        var others = world.Households.First(h => !h.IsEmpty && h.Dwelling is { } d && d != own).Dwelling!.Value;
-        IReadOnlyList<string> VerbsAt(BuildingId id)
-        {
-            body.MoveTo(PlayerGround.DoorOf(world.FindBuilding(id)!)!.Value.Doorstep, world.CurrentDate.TotalHours);
-            return PlayerInteractions.Offers(world, body).Single(o => o.Kind == "door" && o.Id == id.Value).Verbs;
-        }
-
-        Assert.Equal(VerbsAt(others), VerbsAt(own));
-        Assert.Contains(PossessorLore.HomeVerb, VerbsAt(own));
-        Assert.True(PlayerStartQuery.Of(world, body).HomeUnknown);
+        Assert.NotNull(PlayerStartQuery.Of(world, body).HomeUnreached);
+        Assert.True(PossessorLore.Borrowed(world, body)!.HomeUnknown); // #1447: o mapa também não a mostra
         Assert.True(service.Persuade(world, "alan").Value is { } told && told.Contains(body.Name)); // convencida, ela lembra onde mora
-        Assert.DoesNotContain(PossessorLore.HomeVerb, VerbsAt(own));
-        Assert.Equal(0, Strangeness(world, body));
         Assert.NotNull(PlayerStartQuery.Of(world, body).Home);
+        Assert.False(PossessorLore.Borrowed(world, body)!.HomeUnknown);
+        Assert.Equal(0, Strangeness(world, body));
+        arm.Clock.Run(world, 1);
+        Assert.True(service.Persuade(world, "alan").IsSuccess);
+        Assert.Contains(Kin(world, body), k => !PossessorLore.NameUnknown(world, body, k)); // e depois o nome de quem lhe é mais próximo
     }
 
+    /// <summary>A suspeita à vista: o aviso vem antes de escolher, quem estranhou aparece com o porquê, e o nível sobe com o que acontece no próximo.</summary>
     [Fact]
-    public void At_the_own_door_of_a_world_with_visits_ringing_is_the_gap_and_the_body_goes_in()
+    public void What_is_not_her_way_is_said_before_choosing_and_who_noticed_is_shown_with_the_reason()
     {
-        var root = SandboxFixtures.Parse();
-        root["Players"]!["Possession"] = JsonNode.Parse("""{ "Knowledge": { "HomeDeviation": 30 } }""");
-        var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
-        world.ClearOpeningPass();
-        var service = new PlayerService(new AllEvents());
-        Assert.True(service.SetTickDelta(world, "alan", 250).IsSuccess);
-        var body = world.Npcs.Single(n => n.Name == "Marina");
-        var home = world.FindBuilding(world.FindHousehold(body.Household!.Value)!.Dwelling!.Value)!;
-        var door = PlayerGround.DoorOf(home)!.Value;
-        if (body.Interior is not null) body.ExitBuilding();
-        body.MoveTo(door.Doorstep, 0);
-        Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        var (arm, service, body) = Possessed(3, With(Reaching(100)));
+        var world = arm.World;
+        var other = Kin(world, body)[0];
+        body.ImprintPersonality(body.Personality with { Loyalty = 100 }); // ela quer bem a este parente: tratá-lo mal foge do jeito dela
+        Near(other, body, world.CurrentDate.TotalHours);
+        var before = PossessionManner.ViewOf(world, body)!;
+        Assert.Equal("none", before.Level);
+        Assert.Empty(before.Who);
 
-        var offer = PlayerInteractions.Offers(world, body).Single(o => o.Kind == "door" && o.Id == home.Id.Value);
-        Assert.Equal([PlayerInteractions.RingVerb, PossessorLore.HomeVerb], offer.Uses!.Select(u => u.Id));
-        var rang = service.Interact(world, "alan", "door", home.Id.Value, PlayerInteractions.RingVerb);
-        Assert.True(rang.IsSuccess, rang.Error);
-        Assert.Contains("campainha da própria casa", rang.Value!.Note);
-        Assert.Equal(30, Strangeness(world, body));
-        Assert.False(PossessorLore.HomeUnknown(world, body));
+        var choices = DialogueOffers.For(world, body, other);
+        var tease = choices.Single(c => c.Id == "tease");
+        Assert.StartsWith($"Não é do jeito de {body.GivenName}: ", tease.Odd);
+        Assert.Null(choices.Single(c => c.Id == "greet").Odd);
+        var said = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, "tease");
+        Assert.True(said.IsSuccess, said.Error);
+
+        var after = PossessionManner.ViewOf(world, body)!;
+        var noticed = after.Who.Single(w => w.Id == other.Id.Value);
+        Assert.Contains("tratou mal", noticed.Why);
+        Assert.Contains(body.GivenName, noticed.Say);
+        Assert.Equal("noticed", noticed.Level);
+        Assert.Equal("none", after.Level);
+
+        var rules = world.Players.Possession;
+        world.PossessionBook().Of(other.Id.Value, body.Id.Value).Value = rules.RumorAt;
+        Assert.Equal("wary", PossessionManner.ViewOf(world, body)!.Level);
+        Assert.Contains(other.Name, PossessionManner.ViewOf(world, body)!.Next);
+        double belief = PossessionWitness.Belief(world, other);
+        if (belief > 0)
+        {
+            world.PossessionBook().Of(other.Id.Value, body.Id.Value).Value = rules.ConcludeAt / belief - 1;
+            Assert.Equal("almost", PossessionManner.ViewOf(world, body)!.Level);
+        }
+        world.PossessionBook().Of(other.Id.Value, body.Id.Value).Concluded = true;
+        Assert.Equal("sure", PossessionManner.ViewOf(world, body)!.Level);
     }
 
+    /// <summary>Do personagem próprio ninguém suspeita, nem há o que avisar.</summary>
     [Fact]
-    public void The_own_character_knows_everything_and_a_world_without_the_block_is_as_before()
+    public void Nobody_suspects_the_own_character()
     {
         var arm = Village(6, Lore);
         var own = Pick(arm.World);
         own.MarkPlayerCharacter("alan");
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, own.Id, "alan").IsSuccess);
-        Assert.False(PossessorLore.HomeUnknown(arm.World, own) || PossessorLore.CraftUnknown(arm.World, own));
+        var other = Kin(arm.World, own)[0];
+        Near(other, own, arm.World.CurrentDate.TotalHours);
+        Assert.Null(PossessionManner.ViewOf(arm.World, own));
+        Assert.All(DialogueOffers.For(arm.World, own, other), c => Assert.Null(c.Odd));
+        new PlayerService(arm.Sink).Interact(arm.World, "alan", DialogueOffers.Kind, other.Id.Value, "tease");
+        Assert.Equal(0, Strangeness(arm.World, own));
+    }
+
+    [Fact]
+    public void The_own_character_knows_what_it_knows_and_sees_a_stranger_as_he_looks()
+    {
+        var arm = Village(6, Lore);
+        var own = Pick(arm.World);
+        own.MarkPlayerCharacter("alan");
+        Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, own.Id, "alan").IsSuccess);
+        Assert.False(PossessorLore.HomeUnknown(arm.World, own));
+        Assert.Null(PossessorLore.ViewOf(arm.World, own));
+        Assert.Null(PossessorLore.Borrowed(arm.World, own)); // #1447: no mapa, casa e trabalho à vista
         Assert.All(Kin(arm.World, own), k => Assert.False(PossessorLore.NameUnknown(arm.World, own, k)));
 
+        var stranger = arm.World.Npcs.First(n => n.IsAlive && !PossessorLore.Acquainted(arm.World, own, n) && n.Id != own.Id);
+        if (own.Interior is not null) own.ExitBuilding();
+        Near(stranger, own, arm.World.CurrentDate.TotalHours);
+        var shown = Person(arm.World, own, stranger);
+        Assert.True(shown.Unnamed);
+        Assert.Null(shown.Unreached); // não falta acesso: ele não a conhece mesmo
+        Assert.DoesNotContain(stranger.Name, shown.Label);
+
+        var service = new PlayerService(arm.Sink);
+        var meet = DialogueOffers.For(arm.World, own, stranger);
+        Assert.Contains(own.Name, meet[0].Text); // apresenta-se
+        Assert.Contains(stranger.Name, service.Interact(arm.World, "alan", DialogueOffers.Kind, stranger.Id.Value, meet[0].Id).Value!.Note);
+        Assert.Equal(stranger.Name, Person(arm.World, own, stranger).Label);
+        Assert.Equal(0, Strangeness(arm.World, own));
+    }
+
+    /// <summary>Como no jogo: primeiro se puxa a conversa, depois vêm as falas. Conversar não é apresentar-se, e a fala gentil rende uma vez por hora.</summary>
+    [Fact]
+    public void After_opening_the_talk_a_stranger_is_still_met_by_name_and_kind_words_count_once()
+    {
+        var arm = Village(6, Lore);
+        var world = arm.World;
+        var own = Pick(world);
+        own.MarkPlayerCharacter("alan");
+        Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, own.Id, "alan").IsSuccess);
+        if (own.Interior is not null) own.ExitBuilding();
+        var service = new PlayerService(arm.Sink);
+        long tick = world.CurrentDate.TotalHours;
+        var strangers = world.Npcs.Where(n => n.IsAlive && n.Id != own.Id && n.AgeYears(world.CurrentDate) >= 18 && !PossessorLore.Acquainted(world, own, n)).Take(2).ToList();
+        double Felt(Npc who) => world.FindRelationship(who.Id, own.Id)!.Affection;
+        void Open(Npc who)
+        {
+            Near(who, own, tick);
+            var talk = service.Interact(world, "alan", "person", who.Id.Value, "talk");
+            Assert.True(talk.IsSuccess, talk.Error);
+        }
+
+        void Choose(Npc who, string id) => Assert.True(service.Interact(world, "alan", DialogueOffers.Kind, who.Id.Value, id).IsSuccess);
+
+        var stranger = strangers[0];
+        Open(stranger);
+        Open(stranger); // fechar e abrir de novo não dá o nome
+        Assert.True(PossessorLore.NameUnknown(world, own, stranger));
+        Assert.DoesNotContain(stranger.Name, Person(world, own, stranger).Label);
+        Assert.Contains(DialogueOffers.For(world, own, stranger), c => c.Id == "introduce");
+        var saved = System.Text.Json.JsonSerializer.Serialize(world.FindRelationship(own.Id, stranger.Id));
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.Family.Relationship>(saved)!.Nameless); // e o mundo salvo lembra
+        Choose(stranger, "introduce");
+        Assert.Equal(stranger.Name, Person(world, own, stranger).Label);
+        Assert.DoesNotContain(DialogueOffers.For(world, own, stranger), c => c.Id == "introduce");
+
+        var known = strangers[1];
+        world.GetOrCreateRelationship(new(own.Id, known.Id), tick - 5);
+        world.GetOrCreateRelationship(new(known.Id, own.Id), tick - 5);
+        Open(known);
+        double before = Felt(known);
+        var kind = DialogueOffers.For(world, own, known).First(c => c.Effect == DialogueOffers.Talk && c.Id != "tease").Id;
+        Choose(known, kind);
+        double after = Felt(known);
+        Assert.True(after > before, $"{kind}: {before} → {after}");
+        Choose(known, kind);
+        Open(known);
+        double reopened = Felt(known);
+        Choose(known, kind);
+        Assert.Equal(reopened, Felt(known)); // na mesma hora não rende de novo, nem reabrindo
+    }
+
+    [Fact]
+    public void A_world_without_the_block_has_the_levels_and_saves_the_same_bytes()
+    {
         var (plain, service, body) = Possessed(6, PlayerRules.Default);
-        Assert.False(PossessorLore.HomeUnknown(plain.World, body) || PossessorLore.CraftUnknown(plain.World, body));
-        Assert.True(service.Act(plain.World, "alan", ActionType.Work).IsSuccess);
-        Assert.Null(plain.World.Possession?.Lore);
+        Assert.NotNull(PossessorLore.ViewOf(plain.World, body));
+        Assert.True(service.Act(plain.World, "alan", ActionType.Work).IsSuccess); // o trabalho não depende do que ele alcança
         Assert.DoesNotContain("Knowledge", WorldSnapshot.Serialize(plain.World));
+        Assert.DoesNotContain("Access", System.Text.Json.JsonSerializer.Serialize(new PossessionKnowledge())); // o bloco antigo grava o que gravava
     }
 
     [Fact]
@@ -229,11 +315,8 @@ public class PossessorLore209Tests
         string snapshot = WorldSnapshot.Serialize(arm.World);
         var service = new PlayerService(arm.Sink);
         Assert.True(service.Incarnate(arm.World, body.Id, "alan", PossessionMode.Full).IsSuccess);
-        Assert.False(service.Act(arm.World, "alan", ActionType.Work).IsSuccess);
-        var wrong = DialogueOffers.For(arm.World, body, other).First(c => c.Effect == DialogueOffers.Name && !c.Text.Contains(other.Name));
-        Assert.True(service.Interact(arm.World, "alan", DialogueOffers.Kind, other.Id.Value, wrong.Id).IsSuccess);
-        Work(arm.World, service, body, errs: true);
-        Work(arm.World, service, body, errs: false);
+        Assert.True(service.Interact(arm.World, "alan", DialogueOffers.Kind, other.Id.Value, "ask-name").IsSuccess);
+        Assert.True(service.Interact(arm.World, "alan", DialogueOffers.Kind, other.Id.Value, "offer-help").IsSuccess);
         arm.Clock.Run(arm.World, 12);
         Assert.True(service.Act(arm.World, "alan", ActionType.Sleep).IsSuccess);
         arm.Clock.Run(arm.World, 12);
@@ -251,6 +334,9 @@ public class PossessorLore209Tests
     [InlineData("""{ "NameChoices": 1 }""", "Players.Possession.Knowledge.NameChoices")]
     [InlineData("""{ "Greetings": [" "] }""", "Players.Possession.Knowledge.Greetings")]
     [InlineData("""{ "Texts": { "outra": "x" } }""", "Players.Possession.Knowledge.Texts.outra")]
+    [InlineData("""{ "Access": { "MostAt": 30 } }""", "Players.Possession.Knowledge.Access.MemoriesAt")]
+    [InlineData("""{ "Access": { "Modes": { "sonho": { "Floor": 0, "Cap": 50 } } } }""", "Players.Possession.Knowledge.Access.Modes.sonho")]
+    [InlineData("""{ "Access": { "Modes": { "common": { "Floor": 60, "Cap": 50 } } } }""", "Players.Possession.Knowledge.Access.Modes.common")]
     public void A_bad_block_is_refused_at_the_border_naming_the_field(string block, string field)
     {
         var root = SandboxFixtures.Parse();
@@ -270,55 +356,27 @@ public class PossessorLore209Tests
         Assert.StartsWith("Players.Possession:", loaded.Error);
     }
 
-    /// <summary>O jogador cria o mundo pelo menu: ali também quem possui não sabe nada da pessoa.</summary>
+    /// <summary>O mundo criado pelo menu, com qualquer época: o personagem próprio e a posse do administrador sabem tudo o que a pessoa sabe.</summary>
     [Theory]
-    [InlineData("vila-pequena")]
-    [InlineData("cidade-media")]
-    [InlineData("grande-metropole")]
-    public void In_every_world_of_the_menu_the_possessor_does_not_know_the_person(string period)
+    [InlineData("vila-pequena", true)]
+    [InlineData("cidade-media", true)]
+    [InlineData("grande-metropole", true)]
+    [InlineData("grande-metropole", false)]
+    public void In_every_world_of_the_menu_the_owner_and_the_admin_know_the_person(string period, bool own)
     {
         var root = JsonNode.Parse(LivingWorld.Api.Periods.DefaultPeriodSeeder.PayloadFor(period))!;
         root["InitialPopulation"] = 60; // a regra não depende do tamanho; o mundo inteiro só deixaria o teste lento
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
-        clock.Run(world, 24 * 3);
+        clock.Run(world, 24);
         var body = world.Npcs.First(n => n.IsAlive && n.Employer is not null && n.Household is { } h
             && world.FindHousehold(h) is { Dwelling: not null, Members.Count: >= 2 });
-        Assert.True(new PlayerService(new BufferingWorldEventSink()).Incarnate(world, body.Id, "alan").IsSuccess);
+        if (own) body.MarkPlayerCharacter("alan");
+        Assert.True(new PlayerService(new BufferingWorldEventSink()).Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
         var housemate = world.FindNpc(world.FindHousehold(body.Household!.Value)!.Members.First(m => m != body.Id))!;
 
-        Assert.NotEqual(housemate.Name, PossessorLore.NameFor(world, body, housemate));
-        Assert.True(PossessorLore.CraftUnknown(world, body));
-        Assert.StartsWith(PlayerCommands.Conflict, PlayerCommands.Act(world, body.Id, "alan", ActionType.Work).Error);
-    }
-
-    [Fact]
-    public void An_order_the_body_cannot_take_teaches_nothing()
-    {
-        const string power = "possess-power";
-        var (world, _) = ScenarioRunner.Create(4, extraordinary: new ExtraordinaryScenarioData(true,
-            [new PowerDescriptor(power, "test", ["control.possess"], "Active", [], "Guaranteed", [], [], [], [])]));
-        world.UsePlayers(Lore);
-        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary), sink: new BufferingWorldEventSink()).Run(world, 24);
-        var body = Pick(world);
-        if (body.Interior is not null) body.ExitBuilding();
-        body.MoveTo(PostOf(world, body).Location, world.CurrentDate.TotalHours);
-        var service = new PlayerService(new BufferingWorldEventSink());
-        Assert.True(service.Incarnate(world, body.Id, "alan").IsSuccess);
-        var offer = PlayerInteractions.Offers(world, body).First(o => o.Verbs.Contains(PossessorLore.CraftVerb));
-        int right = world.EconomyCatalog.Recipes[PostOf(world, body).LocationType.Id].Outputs.Keys.First();
-
-        // outra vontade toma o corpo, por poder: a ordem não vale, e escolher o serviço certo não pode ensinar nada
-        var owner = world.Npcs.First(n => n.IsAlive && n.Id != body.Id);
-        var look = new ExtraordinaryAppearanceState(1, "", "");
-        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(owner.Id, [power], true, "active", look, null, world.CurrentDate.TotalHours));
-        world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(body.Id, [], false, "dormant", look, null, world.CurrentDate.TotalHours,
-            PossessedBy: owner.Id));
-        string before = WorldSnapshot.CanonicalHash(world);
-        var refused = service.Interact(world, "alan", offer.Kind, offer.Id, PossessorLore.CraftVerb, right);
-        Assert.False(refused.IsSuccess);
-        Assert.True(PossessorLore.CraftUnknown(world, body));
-        Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
-        Assert.True(service.Log.Records[^1].Refused); // vai ao registro como recusado, e o replay confere a recusa
+        Assert.Equal(housemate.Name, PossessorLore.NameFor(world, body, housemate));
+        Assert.True(PlayerCommands.Act(world, body.Id, "alan", ActionType.Work).IsSuccess);
+        Assert.Contains(DialogueOffers.For(world, body, housemate), c => c.Text.Contains(housemate.Name));
     }
 
     // --- #707: o nome dito no texto livre da conversa ---
@@ -363,7 +421,7 @@ public class PossessorLore209Tests
     }
 
     [Fact]
-    public void A_name_said_in_free_text_is_the_same_gap_as_the_chosen_one_and_the_replay_repeats_it()
+    public void A_wrong_name_said_in_free_text_is_a_gap_and_the_replay_repeats_it()
     {
         var arm = Village(7, Lore);
         var world = arm.World;
@@ -373,8 +431,7 @@ public class PossessorLore209Tests
         string snapshot = WorldSnapshot.Serialize(world);
         var service = new PlayerService(arm.Sink);
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
-        var offered = PossessorLore.NameChoices(world, body, other).Select(n => n.GivenName).ToHashSet();
-        var wrong = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.GivenName != body.GivenName && !offered.Contains(n.GivenName)); // fora das falas prontas
+        var wrong = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.GivenName != body.GivenName && n.GivenName != other.GivenName);
 
         var named = SpokenName.Of(world, body, other, $"Oi {wrong.GivenName}!")!;
         var said = service.Interact(world, "alan", DialogueOffers.Kind, other.Id.Value, PossessorLore.NameVerb + named.Id.Value);
@@ -392,7 +449,7 @@ public class PossessorLore209Tests
     [Fact]
     public void A_period_adds_its_own_greetings()
     {
-        var rules = Lore with { Possession = Lore.Possession with { Knowledge = new PossessionKnowledge { Greetings = ["saudações"] } } };
+        var rules = Lore with { Possession = Lore.Possession with { Knowledge = Shut with { Greetings = ["saudações"] } } };
         foreach (var (used, heard) in new[] { (Lore, false), (rules, true) })
         {
             var (arm, _, body) = Possessed(3, used);

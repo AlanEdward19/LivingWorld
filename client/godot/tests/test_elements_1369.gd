@@ -100,6 +100,14 @@ func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
 	play.input(up)
 	await tree.process_frame
 	eq(hud.api.sent[-1], ["focus", false], "e desligou")
+	hud.api.sent.clear()
+	hud.run.full = true
+	hud.run_ceiling = 0.8
+	play.input(key)
+	play.input(up)
+	await tree.process_frame
+	eq(hud.api.sent, [], "#1456: com a supervelocidade segurada a tecla força o corpo, não o tempo")
+	hud.run.full = false
 	play.slow._process(1.0)
 	play.view.charges = true
 	hud.api.sent.clear()

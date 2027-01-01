@@ -43,16 +43,12 @@ public static partial class PlayerInteractions
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
 
         bool steal = CanSteal(world, npc);
-        bool lost = PossessorLore.CraftUnknown(world, npc); // #209: quem possui não sabe o que o corpo faz aqui: escolhe o serviço
-        if (lost && world.FindWorkplace(npc.Employer!.Value) is { } post && Near(at, inside, post.Location, post.Building))
-            offers.Add(Offer(post.LocationType.Id == Economy.Production.CropSystem.DefaultFarmLocationTypeId ? "field" : "workshop", post.Id.Value, "",
-                [PossessorLore.CraftVerb], post.Location, PossessorLore.CraftChoices(world)));
         if (steal)
             foreach (var other in world.Households.OrderBy(h => h.Id.Value))
             {
                 if (other.Id == npc.Household || other.City != npc.City || other.IsEmpty || !Near(at, inside, other.Location, other.Dwelling)) continue;
                 var stock = other.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
-                if (stock.Count > 0) offers.Add(Offer("stock", other.Id.Value, "", ["steal"], other.Location, stock));
+                if (stock.Count > 0 && StockOffer(world, npc, at, inside, other, ["steal"], stock, " de outra família") is { } theirs) offers.Add(theirs);
             }
 
         foreach (var farm in world.Workplaces.OrderBy(w => w.Id.Value))
@@ -61,7 +57,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, farm.Location, farm.Building)) continue;
             var stock = farm.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == farm.Id && !lost) verbs.Add("work");
+            if (npc.Employer == farm.Id) verbs.Add("work");
             if (steal && Outsider(npc, farm) && stock.Count > 0 && farm.Prices.Count == 0) verbs.Add("steal"); // com preço, a banca oferece
             if (verbs.Count > 0) offers.Add(Offer("field", farm.Id.Value, "", verbs, farm.Location, stock));
         }
@@ -73,7 +69,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, shop.Location, shop.Building)) continue;
             var stock = shop.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == shop.Id && !lost) verbs.Add("work");
+            if (npc.Employer == shop.Id) verbs.Add("work");
             if (steal && Outsider(npc, shop) && stock.Count > 0) verbs.Add("steal");
             if (verbs.Count > 0) offers.Add(Offer("workshop", shop.Id.Value, "", verbs, shop.Location, stock));
         }
@@ -141,7 +137,7 @@ public static partial class PlayerInteractions
                 long ddx = spotCell.X - at.X, ddy = spotCell.Y - at.Y;
                 var offerUses = catalogUses.Select(u => new OfferUse(u.Id, Objects.PlacePantry.Label(world, building, u), ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
                     u.Occupies && ObjectUsage.OccupiedBy(world, here.Value, i, npc) is not null)).ToList();
-                found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
+                found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
                     ddx * ddx + ddy * ddy, i));
                 continue;
             }
@@ -155,7 +151,7 @@ public static partial class PlayerInteractions
             if (i < pieces.Count && pieces[i].Id == furnishing[i] && pieces[i].Spot is { } spot && building.Position is { } origin)
                 cell = new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y);
             long dx = cell.X - at.X, dy = cell.Y - at.Y;
-            found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
+            found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
         }
         foreach (var entry in found.OrderBy(f => f.Distance).ThenBy(f => f.Index)) offers.Add(entry.Offer);
     }
@@ -221,7 +217,7 @@ public static partial class PlayerInteractions
 
     /// <summary>A célula d'água ao alcance do corpo agora (a mais perto; empate: menor linha, depois coluna), ou nula.</summary>
     private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at,
-        c => c.HasWater || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
+        c => world.Map.IsFresh(c) || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
 
     /// <summary>#194: o jogador tira do poço de quem deixa: de graça, pago ou o da própria casa.</summary>
     private static bool MayDraw(WorldState world, Npc npc, LivingWorld.Simulation.Cities.Wells.Well well) =>

@@ -1,6 +1,6 @@
-# Como o motor pode montar sozinho uma cidade como Prumo (análise, #1369)
+# Como o motor pode montar sozinho uma cidade como Megalópolis (análise, #1369)
 
-Prumo e a Campina do Poente foram desenhadas por um programa de ~380 linhas, fora do motor. O que esse programa tem de útil não é o desenho: são as **regras** que ele segue. Esta página diz
+Megalópolis e Miudópolis foram desenhadas por um programa de ~380 linhas, fora do motor. O que esse programa tem de útil não é o desenho: são as **regras** que ele segue. Esta página diz
 quais são, o que o motor já faz de cada uma, o que falta, e em que ordem. Nada aqui está feito, salvo a coluna «já existe».
 
 ## O que dá a cara da cidade
@@ -13,7 +13,7 @@ quais são, o que o motor já faz de cada uma, o que falta, e em que ordem. Nada
 | Prédio diferente do vizinho | plantas desenhadas (`Plan`) por tipo, com catálogo | a construção **escolher** entre as plantas do tipo pelo lote e pelo dinheiro |
 | Praça e parque | o largo da fundação | quadra que ninguém constrói, por compra da cidade |
 | Comércio na avenida, indústria longe | oficina e mercado na principal; incômodo por tipo (`Places.NuisanceByLocationType`) | nada na regra; só a escala |
-| Fachada, letreiro, calçada, faixa, sinal, árvore | o cliente desenha pela superfície da rua e pelo tipo do prédio, em qualquer mundo | nada: já não depende de Prumo |
+| Fachada, letreiro, calçada, faixa, sinal, árvore | o cliente desenha pela superfície da rua e pelo tipo do prédio, em qualquer mundo | nada: já não depende de Megalópolis |
 | Fazendas: estradas em malha, sítio a cada tanto, talhões | lavoura e quintal por casa | **gleba**: o campo repartido em talhões por dono |
 | Rodovia e placas entre cidades | `Presentation.highways` desenha a curva que o cenário manda | nascer do caminho mais usado entre duas cidades |
 
@@ -40,7 +40,7 @@ O estilo diz o que é possível, nunca onde fica cada coisa. Um bloco de dado, q
 | `ParkEveryBlocks` | 12 | 0 |
 | `Countryside` (gleba, tamanho do talhão, estrada) | 40×30, cascalho | 12×60, trilha |
 
-O criador mostra «Cidade moderna», «Vila medieval» e assim por diante, com uma prévia do traçado daquela semente. Prumo passa a ser só uma semente com os prédios famosos (`AuthoredBuildings`) por cima.
+O criador mostra «Cidade moderna», «Vila medieval» e assim por diante, com uma prévia do traçado daquela semente. Megalópolis passa a ser só uma semente com os prédios famosos (`AuthoredBuildings`) por cima.
 
 ## Nascer pronta ou crescer
 
@@ -58,7 +58,7 @@ rua, com o RNG semeado do mundo. Depois, o jogo segue pela obra de verdade. O mo
 
 ## O que pode dar errado
 
-- **Vazio.** Prumo tem 205 prédios e pouca gente dentro; gerada, a cidade de 200 prédios pede milhares de pessoas. Quem não é simulado um a um é a população agregada (`AggregatePool`), que já
+- **Vazio.** Megalópolis tem 205 prédios e pouca gente dentro; gerada, a cidade de 200 prédios pede milhares de pessoas. Quem não é simulado um a um é a população agregada (`AggregatePool`), que já
   existe, mas ainda não ocupa janela, rua nem emprego à vista.
 - **Custo.** A busca de lote já foi 97% da criação de um mundo. A quadra ajuda, porque troca a busca célula a célula por uma lista de lotes. O preço só muda uma vez por ano. O limite segue o de sempre:
   até 3% por pessoa.
@@ -66,4 +66,4 @@ rua, com o RNG semeado do mundo. Depois, o jogo segue pela obra de verdade. O mo
 - **Uniformidade.** Malha perfeita parece maquete. A irregularidade vem do terreno, do rio e do caminho que já existia antes da rua, não de um sorteio solto.
 
 Como saber que deu certo: em cinco sementes, medir a altura média por distância do centro, quantos prédios vizinhos são iguais, quanto do chão é rua (em cidade real, na ordem de um quarto; confirmar a fonte), toda porta
-com caminho até a rua, e o tempo de criação do mundo. E, por fim, a foto ao lado da de Prumo.
+com caminho até a rua, e o tempo de criação do mundo. E, por fim, a foto ao lado da de Megalópolis.

@@ -35,6 +35,11 @@ public static partial class PowerMobility
     internal static bool Sinks(WorldState world, Npc npc, CellCoord from, CellCoord to, double mps) =>
         world.Players.Fast is { RampS: > 0 } && (Wet(world, to) || Wet(world, from)) && mps < WaterMps(world, npc);
 
+    /// <summary>#1427: corre agora depressa o bastante para a água o segurar: o mar fundo, que barra quem anda, não o barra. Só o mundo com mar pergunta.</summary>
+    internal static bool Skims(WorldState world, Npc npc) =>
+        world.Map.Geology is { HasSea: true } && world.Players.Fast is { RampS: > 0 } && npc.Fine is { Run: true, Cmps: { } made } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)
+        && made > world.Players.RunMaxMps * 100 && made / 100.0 >= WaterMps(world, npc);
+
     /// <summary>#1361: quanto dura a ida de quem corre a esta velocidade quando o caminho cruza a água: por cima dela, se a velocidade a segura; senão ele a vadeia no passo dele.</summary>
     private static double OverWater(WorldState world, Npc npc, IReadOnlyList<CellCoord>? way, double mps, double ms, double factor, double takes)
     {
@@ -107,7 +112,8 @@ public static partial class PowerMobility
             var carrier = world.CarrierOf(npc.Id)!;
             PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { Air = air with { FromCm = low, ToCm = low } } });
         }
-        Impacts.Push(world, ctx, npc, wayX, wayY, Impacts.MassKg(world, npc) * Math.Max(mps, rules.FallMps * 2), HighSpeed.Fell, null, defended: false, lifts: !hangs, eases: HighSpeed.Braces(world, npc, mps, npc.Fine?.Pace));
+        Impacts.Push(world, ctx, npc, wayX, wayY, Impacts.MassKg(world, npc) * Math.Max(mps, rules.FallMps * 2), HighSpeed.Fell, null, defended: false, lifts: !hangs,
+            eases: Math.Max(1, HighSpeed.Braces(world, npc, mps, npc.Fine?.Pace) * Math.Min(1, rules.MaxMps / Math.Max(1, mps)))); // a folga divide a velocidade dele, não o teto do tombo
         return true;
     }
 

@@ -28,6 +28,7 @@ var settings ## GameSettings (nulo nos testes): volume dos efeitos
 var body_node: Callable = func() -> Node: return null ## o corpo encarnado (npc_actor)
 var node_of: Callable = func(_id: int) -> Node: return null ## NPC por id (alvo do golpe)
 var surface_at: Callable = func(_pos: Vector3) -> String: return "grass" ## chão sob o ponto
+var ground_color: Callable = func(_pos: Vector3) -> Color: return Color("8a6f4e") ## a cor desse chão agora (a estação, a neve): é a da poeira
 var resource_name_of: Callable = func(id: int) -> String: return "recurso %d" % id ## #243: nome do recurso para "+1 Madeira" (o app liga o catálogo)
 var listener_pos: Callable = func() -> Vector3: return Vector3.ZERO
 var shake_cb: Callable = func(_amount: float) -> void: pass
@@ -87,7 +88,7 @@ func _ready() -> void:
 		voice.bus = "SFX"
 		add_child(voice)
 		_voices.append(voice)
-	var puff_mesh := UseFx._puff(0.24) # #1361: disco macio; a placa lisa aparecia como quadrados atrás de quem corre
+	var puff_mesh := dust_mesh()
 	var fade := Gradient.new()
 	fade.set_color(0, Color.WHITE)
 	fade.set_color(1, Color(1, 1, 1, 0))
@@ -100,14 +101,13 @@ func _ready() -> void:
 		puff.explosiveness = 1.0
 		puff.mesh = puff_mesh
 		puff.direction = Vector3.UP
-		puff.spread = 70.0
+		puff.spread = 80.0
+		puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE # espalhada: os oito grãos num ponto só somavam um ponto claro
+		puff.emission_sphere_radius = 0.16
 		puff.initial_velocity_min = 0.3
 		puff.initial_velocity_max = 0.9
 		puff.gravity = Vector3(0, -0.6, 0)
-		puff.color = Color(0.72, 0.66, 0.55, 0.55)
 		puff.color_ramp = fade
-		puff.scale_amount_min = 0.5
-		puff.scale_amount_max = 1.1
 		add_child(puff)
 		_puffs.append(puff)
 	for i in DAMAGE_LABELS:
@@ -232,13 +232,13 @@ func on_acted(verb: String) -> void:
 		play(String(SOUND_BY_VERB[verb]), _body_pos())
 
 
-## O golpe foi aceito pelo motor: impacto no alvo, poeira e um tranco curto (sem número: o dano só vem com a resposta).
+## O golpe foi aceito pelo motor: som no alvo e um tranco curto (sem número: o dano só vem com a resposta). #1460: gente não solta poeira.
 func on_struck_hit(target: int) -> void:
 	on_struck_result(target, {"outcome": "Hit"})
 
 
 ## #234: o resultado que o motor devolveu ao golpe (`outcome`, `damage`, `lethal`). O número de dano sai SOBRE O ALVO só com
-## acerto confirmado e dano real; esquiva e bloqueio têm som e efeito próprios e nenhum número.
+## acerto confirmado e dano real; esquiva e bloqueio têm som próprio e nenhum número.
 func on_struck_result(target: int, body: Dictionary) -> void:
 	_armed = ARM_S
 	var node = node_of.call(target)
@@ -247,13 +247,11 @@ func on_struck_result(target: int, body: Dictionary) -> void:
 	match String(body.get("outcome", "Hit")):
 		"Hit":
 			play("hit", at)
-			puff(at + Vector3(0, 0.6, 0), 1.0)
 			shake_cb.call(0.5 if bool(body.get("lethal", false)) else 0.3)
 			if damage > 0:
 				show_damage(at, damage, Color("ff5a4a") if bool(body.get("lethal", false)) else Color("f2c14e"))
 		"Blocked":
 			play("guard", at)
-			puff(at + Vector3(0, 0.6, 0), 0.4)
 		_: # Dodged, Missed
 			play("swish", at)
 
@@ -316,7 +314,8 @@ func on_jumped(air_s: float) -> void:
 func _land(air_s: float) -> void:
 	var at := _body_pos()
 	play("land", at)
-	puff(at, 0.8)
+	if raises_dust(String(surface_at.call(at))):
+		puff(at, 0.3)
 	if air_s >= STRONG_AIR_S:
 		shake_cb.call(minf(0.25 + air_s * 0.3, 0.6))
 
@@ -409,6 +408,22 @@ func _meters_per_unit() -> float:
 	return float(Grid.cell_meters)
 
 
+## O disco macio (#1361: a placa lisa aparecia como quadrados atrás de quem corre), à luz da cena: sem ela a poeira brilhava no escuro como uma lâmpada (#1441).
+static var _dust: QuadMesh
+static func dust_mesh() -> QuadMesh:
+	if _dust == null:
+		_dust = UseFx._puff(0.24).duplicate()
+		_dust.material = _dust.material.duplicate()
+		_dust.material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		_dust.material.vertex_color_is_srgb = true # sem isto a cor do chão saía bem mais clara do que o chão
+	return _dust
+
+
+## Pousar sem velocidade só levanta poeira de chão solto: a calçada e o piso de casa não têm o que levantar.
+static func raises_dust(surface: String) -> bool:
+	return surface in ["grass", "dirt", "gravel"]
+
+
 func puff(at: Vector3, strength: float) -> void:
 	puff_log += 1
 	if _puffs.is_empty():
@@ -417,6 +432,10 @@ func puff(at: Vector3, strength: float) -> void:
 	_next_puff = (_next_puff + 1) % _puffs.size()
 	p.position = at + Vector3(0, 0.05, 0)
 	p.initial_velocity_max = 0.5 + 0.6 * strength
+	var tone: Color = ground_color.call(at)
+	p.color = Color(tone.r, tone.g, tone.b, 0.15 + 0.3 * strength)
+	p.scale_amount_min = 0.3 + 0.2 * strength
+	p.scale_amount_max = 0.5 + 0.6 * strength
 	p.restart()
 	p.emitting = true
 

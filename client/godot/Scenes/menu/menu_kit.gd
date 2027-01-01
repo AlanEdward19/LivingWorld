@@ -149,7 +149,7 @@ static func spacer(parent: Control, height: float) -> void:
 
 
 ## Cartão escolhível (botão alto com imagem, título e frase). `toggle` marca o escolhido.
-static func card(heading: String, line: String, picture: Texture2D, parent: Control, action: Callable) -> Button:
+static func card(heading: String, line: String, picture: Texture2D, parent: Control, action: Callable, data := "") -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_ALL
@@ -163,6 +163,7 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 8)
 	b.add_child(box)
+	_fits(b, box, 12)
 	if picture != null:
 		var image := TextureRect.new()
 		image.texture = picture
@@ -176,6 +177,55 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	var body := text(line, box, 14)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if data != "": # os números do lugar, no pé do cartão e fora da frase
+		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var facts := text(data, box, 13, GOLD)
+		facts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+## #1405: o cartão cresce com o que tem dentro: um texto maior nunca passa do pé dele.
+static func _fits(card: Button, inside: Control, margin: float) -> void:
+	var least := card.custom_minimum_size.y
+	inside.minimum_size_changed.connect(func(): card.custom_minimum_size.y = maxf(least, inside.get_combined_minimum_size().y + margin * 2.0))
+
+
+## Cartão largo (#1435): a foto à esquerda; à direita o título, a frase e, separados dela, os dados.
+static func wide_card(heading: String, line: String, data: String, picture: Texture2D, parent: Control, action: Callable) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size = Vector2(420, 212)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(action)
+	parent.add_child(b)
+	var box := HBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 12)
+	b.add_child(box)
+	_fits(b, box, 10)
+	var image := TextureRect.new()
+	image.texture = picture
+	image.custom_minimum_size.x = 236
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.clip_contents = true
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(image)
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_theme_constant_override("separation", 6)
+	box.add_child(side)
+	var head := title(heading, 19, side, GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var body := text(line, side, 15, Color(1, 1, 1, 0.92))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var facts := text(data, side, 13)
+	for label in [head, body, facts]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 

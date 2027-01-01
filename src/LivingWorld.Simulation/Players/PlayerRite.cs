@@ -47,7 +47,7 @@ public static class PlayerRite
             var refused = world.PossessionBook().CaseOf(id)!;
             var healer = refused.Stage == RiteStage.Holding ? world.FindNpc(new NpcId(refused.Healer)) : null;
             PossessionTreatment.End(world, ctx, rules, refused, PossessionTreatment.Declined, now);
-            PossessionWitness.OnGap(world, ctx, npc, world.Players.Possession.OffRoutineDeviation, healer);
+            PossessionWitness.OnGap(world, ctx, npc, world.Players.Possession.OffRoutineDeviation, healer, PossessionManner.Order);
             return Say("done", NoteFor(world, npc)!.Text);
         }
 

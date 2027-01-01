@@ -67,6 +67,7 @@ static var _more := {} ## nome -> malha
 var material := ShaderMaterial.new()
 var terrain ## `terrain_renderer.gd`: a cor do chão e as células
 var taken := Callable() ## (célula) -> bool: rua, lote ou prédio
+var given := {} ## #1427: as formas que a flora por dado já planta (`wild_flora.gd`): cada forma vem de uma camada só
 var _chunks := {} ## Vector2i -> {old, tuft, bit, fern, bush, reed, stone}: as listas prontas para a placa
 var _groups := {} ## Vector2i -> Node3D: o desenho de cada grupo de pedaços
 var _rest: Node3D ## o do que é pouco
@@ -246,7 +247,7 @@ func settled() -> bool:
 func season(climate: Dictionary, revision: int) -> void:
 	if terrain == null or terrain.ground_mesh == null:
 		return
-	var key := "%d|%d|%s" % [Levels.of("cover"), terrain.ground_mesh.get_instance_id(), terrain.season_signature(climate)]
+	var key := "%d|%d|%s|%s" % [Levels.of("cover"), terrain.ground_mesh.get_instance_id(), terrain.season_signature(climate), given.keys()]
 	if key == _key and revision != _revision:
 		_revision = revision
 		for spot: Vector2i in _chunks:
@@ -474,10 +475,10 @@ func grow(cell: Vector2i, more: Dictionary, bits: Array) -> void:
 	var bare := 1.0 - Season.leaf_fraction(_climate)
 	var green := Color.from_hsv(0.26 + 0.05 * Scenery.cell_hash(cell, 140), 0.58, 0.58).srgb_to_linear().lerp(DRY[1].srgb_to_linear(), bare * 0.7)
 	var ferns := (drift(cell, 141, 3.5) - 0.42) * shade * 9.0 * dense
-	for k in int(maxf(ferns, 0.0) + Scenery.cell_hash(cell, 142) * 0.6) if not white else 0:
+	for k in int(maxf(ferns, 0.0) + Scenery.cell_hash(cell, 142) * 0.6) if not white and not given.has("fern") else 0:
 		var roll := Scenery.cell_hash(cell, 150 + k)
 		more.fern.append([_at(cell, 160 + k, Vector3.ONE * (0.75 + 0.8 * roll)), green * 0.7, green.lightened(0.04 + 0.12 * roll), 0.5])
-	if drift(cell, 143, 5.0) > 0.52 and Scenery.cell_hash(cell, 144) < 0.45 * shade * dense and bare < 0.6:
+	if not given.has("bush") and drift(cell, 143, 5.0) > 0.52 and Scenery.cell_hash(cell, 144) < 0.45 * shade * dense and bare < 0.6:
 		var roll := Scenery.cell_hash(cell, 145)
 		var place := _at(cell, 146, Vector3(0.9, 0.7, 0.9) * (0.7 + 0.8 * roll))
 		place.origin.y += 0.24 * place.basis.y.length()
@@ -500,7 +501,7 @@ func _bank(cell: Vector2i, way: Vector2i, wet: bool, more: Dictionary, dense: fl
 		var gray := Color(0.23, 0.215, 0.19).lerp(Color(0.33, 0.30, 0.25), Scenery.cell_hash(cell, salt + 25 + k))
 		var place := Vector3(spot.x, _height(spot) + size * 0.10, spot.y)
 		more.stone.append([Transform3D(Basis(Vector3.UP, roll * 40.0).scaled_local(Vector3(1.25, 1.0, 0.95) * size), place), gray, gray.lightened(0.12), 0.0])
-	if drift(cell, 211, 4.0) < 0.40:
+	if given.has("reed") or drift(cell, 211, 4.0) < 0.40:
 		return
 	var reeds := Color.from_hsv(0.21, 0.55, 0.42).srgb_to_linear().lerp(Color("a08a50").srgb_to_linear(), 1.0 - Season.leaf_fraction(_climate))
 	for k in int(3.0 * dense + 2.0 * Scenery.cell_hash(cell, salt + 33)):

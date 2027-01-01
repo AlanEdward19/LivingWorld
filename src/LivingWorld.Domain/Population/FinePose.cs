@@ -7,7 +7,8 @@ namespace LivingWorld.Domain.Population;
 /// some) e <paramref name="PumpMs"/> o instante do próximo passo agendado do motor (um só por corpo; omitidos enquanto zero).
 /// #1361: de quem corre por poder, <paramref name="Cmps"/> é a velocidade (cm/s) que o corpo fez de verdade no último trecho e
 /// <paramref name="Lean"/> a curva (décimos de grau) que o chão ainda não segurou;
-/// <paramref name="Boom"/> é o fato do estrondo desta corrida, nulo enquanto ela não passou do som.</summary>
+/// <paramref name="Boom"/> é o fato do estrondo desta corrida, nulo enquanto ela não passou do som.
+/// #1456: <paramref name="Hold"/> é o ritmo da supervelocidade que a pessoa segura, andando ou parada; nulo = não a segura.</summary>
 public sealed record FinePose(long X, long Y, int HeadingX, int HeadingY, long AtMs,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Run = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int Seq = 0,
@@ -16,7 +17,8 @@ public sealed record FinePose(long X, long Y, int HeadingX, int HeadingY, long A
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Cmps = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int Lean = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Pace = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Boom = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Boom = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Hold = null)
 {
     public const long PerCell = 1000;
 

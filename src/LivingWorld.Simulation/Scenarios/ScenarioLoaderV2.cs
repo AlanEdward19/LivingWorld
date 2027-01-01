@@ -110,6 +110,8 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        if (definition.Rules.Fire?.Brigade?.Station is { } station && definition.Economy.Workplaces.All(w => w.LocationType.Id != station)) // #748
+            return Result<(WorldState, WorldClock)>.Fail($"Fire.Brigade.Station: nenhum lugar de Workplaces é do tipo {station}");
         // #189: lenha, roupa de inverno e luz da casa; bloco opcional Hearth, ausente = o mundo de antes
         var hearth = definition.Hearth;
         var actions = definition.Behavior.ActionCatalog;
@@ -338,6 +340,8 @@ public static class ScenarioLoaderV2
             powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        var rentalsRaised = LivingWorld.Simulation.Phones.RentalSeeding.RaiseLived(world, System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), authoredResult.Value!); // #1367
+        if (!rentalsRaised.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(rentalsRaised.Error!);
         int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
@@ -351,7 +355,11 @@ public static class ScenarioLoaderV2
             var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
             if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
+            var rented = LivingWorld.Simulation.Phones.RentalSeeding.HomeOf(world, rentalsRaised.Value!, family, home); // #1367
+            if (!rented.IsSuccess) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Rental: {rented.Error}");
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value, rented.Value);
+            if (rented.Value is { } flat) LivingWorld.Simulation.Phones.RentalSeeding.Let(world, flat, new NpcId(firstId));
+            if (LivingWorld.Simulation.Objects.Vehicles.Give(world, new NpcId(firstId), family.Vehicle) is { } vehicleError) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Vehicle: {vehicleError}"); // #1426
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
@@ -419,6 +427,8 @@ public static class ScenarioLoaderV2
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.
         if (world.WeatherOn && world.CurrentDate.Hour != 0)
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds); // #1426: cada casa já começa com o veículo dela: escolhido na primeira hora, a vaga pularia de lugar
 
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
     }

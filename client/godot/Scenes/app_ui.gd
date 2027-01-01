@@ -10,11 +10,17 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
+const Registry := preload("res://Store/entity_registry.gd")
 const Minimap := preload("res://Scenes/minimap.gd")
+const PlayMinimap := preload("res://Scenes/minimap_play.gd")
+const MapWindow := preload("res://Scenes/map_window.gd")
+const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const SecretView := preload("res://Scenes/secret_view.gd")
 const EmergencyView := preload("res://Scenes/emergency_view.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
+const StreetStyle := preload("res://Scenes/render/street_style.gd")
+const SeasonPalette := preload("res://Scenes/render/season_palette.gd")
 const Modal := preload("res://Scenes/modal.gd")
 const PopupHold := preload("res://Scenes/popup_hold.gd")
 const InteriorStage := preload("res://Scenes/interior_stage.gd")
@@ -34,6 +40,7 @@ const PlayerMenu := preload("res://Scenes/player_menu.gd") ## #1189
 const KeyLessons := preload("res://Scenes/key_lessons.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
 const AimHighlight := preload("res://Scenes/aim_highlight.gd")
+const GroundSacks := preload("res://Scenes/ground_sacks.gd")
 const ReachRing := preload("res://Scenes/reach_ring.gd")
 const HomeFreightLayer := preload("res://Scenes/home_freight_layer.gd")
 const CharacterCreator := preload("res://Scenes/character_creator.gd")
@@ -368,6 +375,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
 	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
+	Registry.admin_names = app.admin_enabled # #1462: o administrador vê, marcado, o nome que o corpo não sabe
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.wheel.window_open = func() -> bool: return app.player_hud.body_keys_off() or app.player_frame.menu_open() # #1452: a roda tem um dono só (`wheel_turn.gd`)
 	app.player_hud.wheel.super_on = func() -> bool: return app.player_hud.run_ceiling > 0.0 and app.player_hud.run.full
@@ -412,6 +420,11 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.offset_right = -316
 	app.player_hud.offset_top = 60
 	ui.add_child(app.player_hud)
+	var sacks := GroundSacks.new() # #1451
+	app.world_view.add_child(sacks)
+	app.player_hud.offered.connect(func(offers: Array):
+		var own: Node3D = app.player_actor()
+		sacks.sync(offers, own.position.y if own != null else 0.0))
 	# AD-197d/197j: WASD relativo ao olhar da câmera; o passo previsto e corrigido pelo motor; golpe, nomes e mira
 	app.player_hud.heading = app.rig.heading
 	# #633: o aviso de "Sem personagem" (aberto sem o jogador pedir) recolhe quando a cena muda ou uma janela de informação toma a área
@@ -441,6 +454,10 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.glided.connect(app._on_player_fine)
 	app.player_hud.neighborhood = app.player_neighborhood # #229: paredes e gente ao redor do corpo
 	app.player_hud.settled.connect(app._on_player_fine)
+	app.player_hud.stairs_of = func() -> Array: return app.stage.interior_view.stairs if app.stage != null and app.stage.active else [] # #182
+	app.player_hud.camera_swings = func() -> bool: return app.rig.mode == app.rig.THIRD
+	app.player_hud.climbed.connect(func(height: float): app.stage.interior_view.climb_to(height))
+	app.player_hud.stair_turned.connect(func(by: float): app.rig.yaw = wrapf(app.rig.yaw - by, -PI, PI))
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
 	app.player_hud.place_name_of = func(id: int) -> String: return preload("res://Scenes/render/building_labels.gd").place_name(id, app.store, app.registry) # #602
@@ -474,6 +491,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.home_freight.catalog_of = func() -> Array: return app.store.interior.get("objects", {}).get("catalog", []) if app.store.interior.get("objects") is Dictionary else []
 	app.home_freight.set_driver_of(func(id: int) -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active and (id <= 0 or id == app.player_hud.npc_id) else app._actor_by_id(id))
 	app.home_freight.in_street = func(home: int) -> bool: return app.store.cars.has(home)
+	app.player_hud.rides_open = app.home_freight.rides_open
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo
@@ -499,7 +517,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.modal.watch(app.buy_mode) # a pausa de popup vale também aqui: o tempo para enquanto se compra e se constrói
 	app.player_hud.buy_requested.connect(func(): app.toggle_buy_mode())
 	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
-	preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
+	app.player_frame.f6_pressed.connect(func(): Shortcuts.tell_timelines(app))
+	app.phone_button = preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra
@@ -666,6 +685,13 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.closed.connect(func():
 		app._on_player_menu(false) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
 		app._unframe_conversation()) # #631: e a câmera volta a seguir só o corpo
+	app.conversation.walked.connect(func(): # #1450: andar larga o mundo, o olhar e o corpo; a janela fica até o motor encerrar
+		app.modal.close(app.conversation)
+		app._on_player_menu(false)
+		app._unframe_conversation())
+	app.conversation.stayed.connect(func():
+		app.modal.open(app.conversation)
+		app._on_player_menu(true))
 	if app.player_frame != null:
 		app.modal.cover(app.player_frame.hints) # #237/#240: a dica de teclas fica atrás de qualquer popup: some enquanto ele está aberto
 	place_conversation(app)
@@ -714,8 +740,8 @@ const CONVERSATION_W := 440.0 ## #631: px da coluna da conversa no modo jogador 
 const CONVERSATION_TOP := 64.0 ## #631: px do alto até a coluna: abaixo do relógio, da meta e dos botões de tempo
 
 
-## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, do alto
-## (abaixo dos botões de tempo) até a base, como a mochila: o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
+## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, da base
+## para cima até caber o que foi dito (#1462): o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
 ## faixa de 900 px na base cobria o corpo de quem joga e deixava o realce dele vazar pelo painel). Nunca cobre o cartão do corpo.
 static func place_conversation(app) -> void:
 	var talk: Control = app.conversation
@@ -724,12 +750,15 @@ static func place_conversation(app) -> void:
 	talk.offset_top = -262
 	if app.player_mode:
 		talk.anchor_left = 1.0
-		talk.anchor_top = 0.0
 		talk.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
 		talk.offset_right = -PlayerFrame.EDGE
-		talk.offset_top = CONVERSATION_TOP
 		talk.offset_bottom = -PlayerFrame.EDGE
+		talk.offset_top = talk.offset_bottom # #1462: a altura é a do que foi dito, crescendo para cima até CONVERSATION_TOP: sem vão vazio
+		talk.top_room = CONVERSATION_TOP
+		talk.fit()
 	else:
+		talk.top_room = -1.0
+		talk.fit()
 		talk.offset_left = 310
 		talk.offset_right = -430
 		talk.offset_bottom = -34
@@ -746,6 +775,9 @@ static func _bottom(app, ui: Control) -> void:
 	app.minimap.pan_requested.connect(func(point: Vector3): app.rig.focus(point))
 	app.minimap.visible = false # #222: escondido até pedir (K): menos coisa sobre a cena
 	ui.add_child(app.minimap)
+	app.play_map = PlayMinimap.new() # #1447
+	ui.add_child(app.play_map)
+	app.play_map.setup(app)
 	app.timeline = EventTimeline.new()
 	app.timeline.app = app # #1465: quem conduz um corpo lê as notícias dele
 	app.timeline.registry = app.registry
@@ -794,7 +826,9 @@ static func _bottom(app, ui: Control) -> void:
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.
 static func _popups(app) -> void:
-	for popup in [app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
+	app.map_window = MapWindow.new(app.play_map) # #1447
+	app.play_map.get_parent().add_child(app.map_window)
+	for popup in [app.map_window, app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
@@ -984,13 +1018,17 @@ static func _wire_feedback(app) -> void:
 		var node = app.world_view.npc_nodes.get(id)
 		return node if node != null else app.stage.interior_view.occupant_nodes.get(id)
 	fb.body_node = own
-	fb.node_of = func(id: int) -> Node: return app.world_view.npc_nodes.get(id)
+	fb.node_of = app.person_node
 	fb.listener_pos = func() -> Vector3: return app.rig.target
 	fb.surface_at = func(pos: Vector3) -> String:
 		if app.stage.active:
 			return "wood"
 		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
 		return Feedback.surface_name(int(road.get("surface", -1))) if road is Dictionary else "grass"
+	fb.ground_color = func(pos: Vector3) -> Color:
+		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
+		var base: Color = StreetStyle.style_of(road).color if road is Dictionary else StreetStyle.GRASS
+		return SeasonPalette.ground(base, app.store.climate, road is Dictionary)
 	fb.shake_cb = func(amount: float) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)

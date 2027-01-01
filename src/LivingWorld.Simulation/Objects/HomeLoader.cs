@@ -32,7 +32,7 @@ public static class HomeLoader
     {
         if (baseHome["haul"] is not JsonObject baseHaul) return;
         if (own["haul"] is not JsonObject haul) { own["haul"] = baseHaul.DeepClone(); return; }
-        foreach (var key in new[] { "hands", "delivery", "reachM", "fleet" })
+        foreach (var key in new[] { "hands", "delivery", "reachM", "fleet", "pick" })
             if (haul[key] is null && baseHaul[key] is { } value) haul[key] = value.DeepClone();
         if (!haul.ContainsKey("choice") && baseHaul["choice"] is { } choice) haul["choice"] = choice.DeepClone(); // #422: "choice": null no cenário desliga a escolha (o plano sempre pede a entrega)
         MergeList(haul, baseHaul, "vehicles", "id");
@@ -62,6 +62,7 @@ public static class HomeLoader
         try { catalog = node.Deserialize<HomeCatalog>(Options); }
         catch (JsonException e) { return Fail($"Home: {e.Message}"); }
         if (catalog is null) return Fail("Home: precisa ser um objeto");
+        catalog = VehicleLoader.WithReadyModels(catalog);
 
         var rules = catalog.Rules;
         if (rules.ResalePercent is < 0 or > 100 || rules.DeliveryMin < 0 || rules.OrderMarkupPercent < 0 || rules.MaxPieces is < 1 or > 500) return Fail("Home.rules: números fora do limite");
@@ -129,6 +130,7 @@ public static class HomeLoader
             var e = build.Essentials![i];
             if (!Named(e.Id, e.Name) || build.Essentials.Count(x => x.Id == e.Id) > 1 || e.PerResidents is < 0 or > 20 || e.Objects is not { Count: > 0 }) return $"Home.build.essentials[{i}]: {{id único, name (1 a 24), objects, perResidents de 0 a 20}}";
             if (e.Objects.FirstOrDefault(id => objects.All(o => o.Id != id)) is { } missing) return $"Home.build.essentials[{i}].objects: '{missing}' não existe em Objects";
+            if (e.Elsewhere?.FirstOrDefault(k => !Kind(k)) is { } nowhere) return $"Home.build.essentials[{i}].elsewhere: '{nowhere}' não existe em Rooms.kinds";
         }
 
         return null;
@@ -143,6 +145,7 @@ public static class HomeLoader
         if (d.Fee is < 0 or > 1_000_000 || d.PerKg is < 0 or > 1_000_000 || d.PrepMin < 0 || !double.IsFinite(d.Mps) || d.Mps <= 0) return "Home.haul.delivery: {fee, perKg (0 a 1000000), prepMin >= 0, mps > 0}";
         if (!double.IsFinite(haul.ReachM) || haul.ReachM <= 0 || haul.ReachM > 30) return "Home.haul.reachM: de 0 a 30 m";
         if (haul.ParkSearchCells is < 0 or > 12 || !double.IsFinite(haul.ParkMinOverlap) || haul.ParkMinOverlap is <= 0 or > 1) return "Home.haul.parkSearchCells (0 a 12) e parkMinOverlap (de 0 exclusivo a 1)";
+        if (haul.CurbSearchCells is < 0 or > 32) return "Home.haul.curbSearchCells: de 0 (sem vaga na rua) a 32";
         for (int i = 0; i < haul.Vehicles.Count; i++)
         {
             var v = haul.Vehicles[i];
@@ -153,6 +156,11 @@ public static class HomeLoader
             if (v.Style is { } style && style.Any(kv => kv.Value.Length != 6 || !kv.Value.All(Uri.IsHexDigit)))
                 return $"Home.haul.vehicles[{i}].style: cor de 6 dígitos hexadecimais por papel";
         }
+
+        for (int i = 0; i < haul.Vehicles.Count; i++)
+            if (VehicleLoader.Error(haul.Vehicles[i], $"Home.haul.vehicles[{i}]") is { } wrong) return wrong;
+        if (haul.Pick is { } pick && VehicleLoader.Error(pick) is { } odd) return odd;
+        if (haul.Crash is { } crash && VehicleLoader.Error(crash) is { } bad) return bad;
 
         if (haul.Choice is { } c && (c.WalkMaxMin is < 0 or > 240 || !double.IsFinite(c.IdleCoinsPerHour) || c.IdleCoinsPerHour < 0 || c.StayMin is < 0 or > 120 || c.WaitHours is < 0 or > 24 * 14))
             return "Home.haul.choice: {walkMaxMin 0 a 240, idleCoinsPerHour >= 0, stayMin 0 a 120, waitHours 0 a 336}";
@@ -170,7 +178,7 @@ public static class HomeLoader
         }
 
         for (int i = 0; i < haul.Fleet.Count; i++)
-            if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles";
+            if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles nem no catálogo pronto (scenarios/catalog/vehicles.json)";
         for (int i = 0; i < catalog.Items.Count; i++)
             if (haul.HeftOf(catalog.Items[i].Object) is not { } heft || !double.IsFinite(heft.Kg) || heft.Kg <= 0 || !double.IsFinite(heft.Liters) || heft.Liters <= 0)
                 return $"Home.haul.heft.{catalog.Items[i].Object}: o móvel precisa de peso (kg) e volume (litros) maiores que zero";

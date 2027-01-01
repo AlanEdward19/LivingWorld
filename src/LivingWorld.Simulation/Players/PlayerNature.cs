@@ -62,7 +62,7 @@ internal static class PlayerNature
     /// <summary>#308: a cobertura do relevo sustenta árvore nesta célula: a mata cobre a encosta baixa, a rocha nua e o campo de altitude
     /// quase nada (<see cref="CoverRule.Trees"/>). Mundo sem relevo: sempre. O cliente recebe a mesma resposta em <c>/world/relief</c>.</summary>
     public static bool Wooded(MapGeology? relief, CellCoord coord) =>
-        relief is null || relief.CoverOf(coord).Trees is not { } share || CellHash(coord, 11) < share;
+        relief is null || (relief.HoldsTree(coord) && (relief.CoverOf(coord).Trees is not { } share || CellHash(coord, 11) < share));
 
     /// <summary>A árvore da célula, ou nula: seca, fora das cidades e sem prédio, com o sorteio do cliente.</summary>
     public static Tree? TreeAt(WorldState world, CellCoord coord)
@@ -237,7 +237,7 @@ internal static class PlayerNature
     {
         var cache = Caches.GetOrCreateValue(world);
         long ms = world.CurrentDate.TotalMilliseconds;
-        if (cache.Ms == ms) return cache;
+        if (cache.Ms == ms && cache.PavedStamp == (world.Ground?.PavedStamp ?? 0)) return cache; // #1418: a obra que acaba neste mesmo tick também tira a árvore
         long hour = world.CurrentDate.TotalHours, stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
         long paved = world.Ground?.PavedStamp ?? 0;
         bool turned = cache.Hour != hour, sameBuildings = cache.BoxStamp == stamp && cache.BoxLayout == layout && ReferenceEquals(cache.BoxList, world.Buildings);

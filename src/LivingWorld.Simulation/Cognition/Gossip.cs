@@ -189,7 +189,10 @@ internal static class Gossip
         long who = after.Participants.Count > 0 ? after.Participants[0].Value : Knowledge.Nobody;
         long whom = after.Participants.Count > 1 ? after.Participants[1].Value : Knowledge.Nobody;
         if (said.Who < 0) (who, whom) = (Knowledge.Nobody, said.Whom < 0 ? Knowledge.Nobody : who); // #1361: do rastro ninguém sabe o nome
-        if (who >= 0 && who != said.Who && who != said.Whom) who = Testimony.WrongPerson(world, teller.Id, new NpcId(said.Who), [], tick);
+        int adults = Testimony.AdultsFrom(world, said.What);
+        if (adults > 0 && (who != said.Who && Younger(who) || whom != said.Whom && Younger(whom))) (who, whom) = (said.Who, said.Whom); // #1367
+        bool Younger(long id) => id >= 0 && world.FindNpc(new NpcId(id)) is { } one && one.AgeYears(world.CurrentDate) < adults;
+        if (who >= 0 && who != said.Who && who != said.Whom) who = Testimony.WrongPerson(world, teller.Id, new NpcId(said.Who), [], tick, adults);
         return said with
         {
             Who = who,

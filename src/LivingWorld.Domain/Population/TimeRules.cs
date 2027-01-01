@@ -152,7 +152,7 @@ public sealed record TimeRules
     /// quem corre continuar a dirigir o corpo em cada curva.</summary>
     public (int DeltaMs, double TicksPerSecond) SlowPlan(double percent)
     {
-        double share = Math.Clamp(percent, 1, 100) / 100;
+        double share = Math.Clamp(percent, 0.5, 100) / 100;
         int delta = DivisorNear(FineTickRealMs * TimeScale * share, MaxStepMs);
         return (delta, 1000.0 * TimeScale * share / delta);
     }

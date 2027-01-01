@@ -57,6 +57,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WinterGarmentMade] = "Alguém acabou uma roupa de inverno",
             [WorldEventKind.AnimalHunted] = "Alguém voltou da mata com caça",
             [WorldEventKind.HuntingAccident] = "Alguém se feriu caçando",
+            [WorldEventKind.VehicleCrashed] = "Alguém bateu com o veículo",
+            [WorldEventKind.VehicleMended] = "Um veículo voltou do conserto",
             [WorldEventKind.GranarySale] = "O dono do celeiro vendeu a sobra da safra",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",
@@ -112,6 +114,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Pardoned] = "Quem julga concedeu um perdão",
             [WorldEventKind.OutlawReturned] = "Um banido voltou escondido",
             [WorldEventKind.AsylumTaken] = "Um acusado buscou asilo",
+            [WorldEventKind.PrisonVisited] = "Alguém visitou quem está preso",
             [WorldEventKind.InheritanceDisputed] = "Herdeiros brigaram pela herança",
             [WorldEventKind.DomesticViolence] = "Houve uma agressão dentro de casa",
             [WorldEventKind.Kidnapped] = "Houve um sequestro",
@@ -184,6 +187,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
             [WorldEventKind.LifeProposalMade] = "Alguém recebeu uma proposta", // #955
             [WorldEventKind.LifeProposalAnswered] = "Uma proposta teve resposta",
+            [WorldEventKind.FavorAsked] = "Alguém pediu ajuda", // #1444
+            [WorldEventKind.FavorAnswered] = "Um pedido de ajuda teve resposta",
+            [WorldEventKind.FavorEnded] = "Um pedido de ajuda acabou",
             [WorldEventKind.DayJobTaken] = "Alguém sem emprego foi chamado para trabalhar por dia", // #172
             [WorldEventKind.DayJobEnded] = "Um trato de trabalho por dia acabou",
             [WorldEventKind.MovedForWork] = "Uma família partiu atrás de trabalho em outra cidade",
@@ -247,6 +253,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.HouseDestroyed] = "Uma casa foi destruída",
             [WorldEventKind.BuildingWrecked] = "Um prédio veio abaixo e ficou em ruína",
             [WorldEventKind.GuardianActed] = "Alguém veio cuidar do que foi mudado na história",
+            [WorldEventKind.BuildingClosed] = "Um prédio perigoso foi interditado",
             [WorldEventKind.WorldEnded] = "O mundo acabou",
             [WorldEventKind.VisitorArrived] = "Alguém de outra cidade chegou a passeio",
             [WorldEventKind.VisitorLeft] = "Um visitante de outra cidade foi embora",
@@ -271,6 +278,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.SonicBoom] = "Um estrondo no ar",
             [WorldEventKind.SnareSet] = "Alguém preparou uma armadilha no chão",
             [WorldEventKind.BodyTaken] = "Alguém levou o corpo de quem morreu",
+            [WorldEventKind.Buried] = "Quem morreu foi enterrado",
             [WorldEventKind.BodyThrown] = "Um impacto derrubou alguém",
             [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",
             [WorldEventKind.DistantWorldEnded] = "Um mundo distante acabou, e alguém conseguiu fugir dele",

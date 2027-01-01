@@ -1,6 +1,6 @@
 # O mundo mágico sorteado (`Arcana`, #1371)
 
-Quem marca o pacote «Varinha e vassoura» no criador do mundo recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
+Quem marca **Magia escondida neste mundo** no "Personalizar" (o pacote «Varinha e vassoura») recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
 pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
 
 ## O que nunca falta
@@ -25,10 +25,11 @@ caixas de varinha, suporte de vassouras, balança, porta de cofre, barril, gaiol
 ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até um teto: dali em diante, só na aula.
 
 ## Comida e bebida (`PlacePantry`)
-A mesa do salão e o barril da taverna gastam o que **o lugar** tem guardado. O uso do móvel diz como, no campo `place`: `keep` (quanto cada móvel quer ter),
+A mesa do salão (de graça, para a escola) e a mesa e o barril da taverna (pagos) gastam o que **o lugar** tem guardado. O uso do móvel diz como, no campo `place`: `keep` (quanto cada móvel quer ter),
 `price` (moedas; 0 é de graça) e `below` (com fome ou sede abaixo disso, quem foi chamado para a aula se serve). Vazio, o uso é recusado. Uma vez por dia o lugar repõe:
 água do rio perto (menos na seca), ou compra de quem vende na cidade: todos juntos, até um quarto do que há. Paga o caixa dele; a mesa de graça, sem caixa, a cidade paga. Essa comida não conta como comida à venda.
-Limite de hoje: morador não sai de casa para beber na taverna; quem bebe lá é quem joga.
+Nenhum morador tem hora marcada na taverna: ela entra na lista de [passatempos](pastimes-and-outings.md) (`pastime`, na receita) e disputa com a TV, a conversa e a praça. Vai quem tem falta de gente
+e gosta disso, quando está livre; lá pede se o corpo pede e o bolso deixa. O mundo sem `DayPlan` não tem essa lista: lá só quem joga bebe.
 
 ## Mudar à mão
 No "Personalizar" do Novo mundo, **Mudar o mundo mágico…**. O que fica vazio o mundo sorteia, e mudar um nome não desloca o sorteio dos outros. São campos de `Arcana`:

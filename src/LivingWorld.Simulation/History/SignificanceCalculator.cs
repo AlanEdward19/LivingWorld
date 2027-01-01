@@ -39,6 +39,8 @@ public static class SignificanceCalculator
             [WorldEventKind.WinterGarmentMade] = 0.05,
             [WorldEventKind.AnimalHunted] = 0.05, // #167
             [WorldEventKind.HuntingAccident] = 0.3,
+            [WorldEventKind.VehicleCrashed] = 0.45, // #1433
+            [WorldEventKind.VehicleMended] = 0.05,
             [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
@@ -53,6 +55,7 @@ public static class SignificanceCalculator
             [WorldEventKind.FireSpread] = 0.5,
             [WorldEventKind.FireOut] = 0.4,
             [WorldEventKind.BuildingBurned] = 0.8,
+            [WorldEventKind.BuildingClosed] = 0.5, // #754
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
@@ -61,6 +64,7 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.BodyThrown] = 0.2,
+            [WorldEventKind.Buried] = 0.1, // #1461: idem
             [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
             [WorldEventKind.StreakSeen] = 0.2,
             [WorldEventKind.SonicBoom] = 0.6, // #1361: a cidade inteira ouviu, e ninguém precisa saber de onde veio
@@ -156,6 +160,7 @@ public static class SignificanceCalculator
             [WorldEventKind.Pardoned] = 0.5,
             [WorldEventKind.OutlawReturned] = 0.6,
             [WorldEventKind.AsylumTaken] = 0.5,
+            [WorldEventKind.PrisonVisited] = 0.2, // #1022
             [WorldEventKind.DomesticViolence] = 0.5,
             [WorldEventKind.Kidnapped] = 0.8,
             [WorldEventKind.KidnappingEnded] = 0.7,
@@ -181,6 +186,9 @@ public static class SignificanceCalculator
             [WorldEventKind.WageUnpaid] = 0.45,
             [WorldEventKind.LifeProposalMade] = 0.05, // #955: o que aconteceu depois tem o fato próprio (o casamento, a mudança)
             [WorldEventKind.LifeProposalAnswered] = 0.05,
+            [WorldEventKind.FavorAsked] = 0.05, // #1444: o que muda a vida (a ajuda dada, a briga) tem o fato próprio
+            [WorldEventKind.FavorAnswered] = 0.05,
+            [WorldEventKind.FavorEnded] = 0.10,
             [WorldEventKind.DayJobTaken] = 0.15, // #172
             [WorldEventKind.DayJobEnded] = 0.10,
             [WorldEventKind.MovedForWork] = 0.45,

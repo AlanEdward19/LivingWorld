@@ -40,6 +40,7 @@ const Session := preload("res://Scenes/session.gd")
 const Selection := preload("res://Scenes/selection.gd")
 const WindowRouter := preload("res://Scenes/window_router.gd")
 const FollowDirector := preload("res://Scenes/follow_director.gd")
+const FollowIndoors := preload("res://Scenes/follow_indoors.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
@@ -66,12 +67,15 @@ var session
 var selection
 var router
 var director
+var indoors ## #1467: FollowIndoors, a vista entra e sai com quem se segue
 var world_view
 var rig
 var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var play_map ## #1447: o minimapa de quem joga
+var map_window ## #1447: o mapa grande de quem joga
 var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
@@ -138,6 +142,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
 var modal ## #240: Modal, o registro único de popup aberto
@@ -169,6 +174,7 @@ var _environment: Environment
 
 ## #256: veio do botão de início rápido (sandbox): ao abrir, o jogo já está no corpo de uma pessoa da casa, sem passo extra.
 var quick_start := false
+var quick_npc := -1 ## #1435: em quem o Modo carreira entra; -1 = a primeira pessoa da casa
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
@@ -239,6 +245,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	selection = Selection.new(self)
 	router = WindowRouter.new()
 	director = FollowDirector.new(self)
+	indoors = FollowIndoors.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
 	stream.prepare_delta = DeltaPrep.prepare # #1092
@@ -368,6 +375,7 @@ func _load_world_info(mine: int) -> void:
 	if mine != _starts:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
+	world_view.use_nature(identity.get("nature", {}))
 	period_id = identity.period_id
 	VeilSync.watch(self, identity.get("veil", false)) # #1371
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
@@ -435,6 +443,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 	if mine != _starts:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
+	player_hud.world_id = String(identity.get("world_id", ""))
 	_world_named = true
 
 
@@ -795,6 +804,8 @@ func _process(delta: float) -> void:
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
+	if play_map != null:
+		play_map.follow(delta)
 	if minimap != null:
 		minimap.set_camera_target(rig.target)
 		if minimap.visible:
@@ -806,6 +817,7 @@ func _process(delta: float) -> void:
 	if director != null:
 		director.watch_step(delta)
 		director.step(delta)
+		indoors.step(delta)
 		follow_label.text = director.label()
 	selection.keep_name_clear()
 	_hover_clock += delta
@@ -1055,6 +1067,7 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		indoors.begin()
 		if cosmos != null and cosmos.active():
 			cosmos.view.go_world() # #1376: quem se segue está no mapa
 		if player_hud != null:
@@ -1215,7 +1228,7 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
+func toggle_minimap() -> void: # #222: o de quem observa, sob demanda (K)
 	minimap_wanted = not minimap_wanted
 	minimap.visible = minimap_wanted
 
@@ -1461,14 +1474,18 @@ func enter_first_of_family() -> bool:
 	var first := -1
 	var first_name := ""
 	if page.ok and page.body is Dictionary:
-		for item in page.body.get("items", []):
+		for item in page.body.get("items", []) if quick_npc < 0 else []:
 			var id := int(item.id.value)
 			if first < 0 or id < first:
 				first = id
 				first_name = String(item.name)
-	if first >= 0:
+	if quick_npc >= 0:
+		first = quick_npc
+		await _name_of(first)
+	elif first >= 0:
 		store.names[first] = first_name
 		preload("res://lang/lang.gd").person(first_name) # #1373
+	if first >= 0:
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
@@ -1784,6 +1801,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	var old_scale: Vector3 = old_node.scale if old_node != null and is_instance_valid(old_node) else Vector3.ONE
 	_glide_anchor.scale = old_scale
 	add_child(_glide_anchor)
+	rig.stand_up() # #1443: a vista do chão era do corpo que ficou
 	rig.follow(_glide_anchor)
 	_glide_t = 0.0
 	var detail: Dictionary = await api.npc_detail(new_id) # os poderes da pessoa nova viram botões do HUD
@@ -1932,7 +1950,7 @@ func player_neighborhood(center: Vector2) -> Array:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
 	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
-	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	plan.append_array(world_view.ground.fence_rects(base, player_hud.ground)) # #684: e a cerca do quintal, com o portão; #1441: menos a que o motor deixa passar agora, no pulo
 	return [obstacles, people, plan]
 
 
@@ -2060,7 +2078,7 @@ func aim_point() -> Vector2:
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
-	"confess": "talk", "lift": "lift", "putdown": "putdown", "throw": "push", "letlift": "talk", "getdown": "talk", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
+	"confess": "talk", "lift": "lift", "putdown": "putdown", "throw": "push", "letlift": "talk", "getdown": "talk", "douse": "reach", "pour": "give", "bucket": "reach", "rescue": "lift", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo
@@ -2142,7 +2160,7 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
 
 
 func _on_player_struck(_target: int) -> void:
@@ -2151,9 +2169,15 @@ func _on_player_struck(_target: int) -> void:
 		node.play_strike()
 
 
+## #1460: o boneco da pessoa onde ela estiver desenhada: na rua ou na casa aberta (dentro dela o golpe não tinha tranco nem som no lugar).
+func person_node(id: int) -> Node3D:
+	var node = stage.interior_view.occupant_nodes.get(id) if stage != null and stage.interior_view != null else null
+	return node if node != null else world_view.npc_nodes.get(id) # na casa aberta quem se vê é o de dentro; o da rua, da mesma pessoa, espera escondido
+
+
 ## #234: o que o motor respondeu ao golpe vira reação no alvo (ferida, esquiva ou bloqueio distintos) e, num acerto, o alvo olha para quem bateu.
 func _on_player_struck_result(target: int, body: Dictionary) -> void:
-	var node = world_view.npc_nodes.get(target)
+	var node = person_node(target)
 	if node != null:
 		node.play_defense(DEFENSE_BY_OUTCOME.get(String(body.get("outcome", "Hit")), "hurt"))
 
@@ -2313,6 +2337,8 @@ func set_player_mode(on: bool) -> void:
 		world_window.close()
 	if minimap != null:
 		minimap.visible = not on and minimap_wanted
+	if map_window != null and not on:
+		map_window.close()
 	if timeline != null:
 		if on:
 			_timeline_was_visible = timeline.visible
@@ -2489,9 +2515,15 @@ func player_actor() -> Node3D:
 
 ## #237: o corpo cruzou a borda da cidade (ou entrou nela): pede já o escopo certo, sem esperar o boneco sumir. Não mexe dentro de casa.
 func _follow_body_scope() -> void:
-	if _seeking_body or _inside_busy or (stage != null and stage.active) or _inside_by_body >= 0 or not store.kind in ["City", "World"]:
+	if _inside_by_body < 0:
+		await ask_scope(player_hud.fine)
+
+
+## O escopo que esta posição pede: a do corpo do jogador ou, #1467, a de quem se segue.
+func ask_scope(fine: Vector2) -> void:
+	if _seeking_body or _inside_busy or (stage != null and stage.active) or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach)
+	var want: Array = BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2500,18 +2532,24 @@ func _follow_body_scope() -> void:
 
 
 func _seek_body() -> void:
+	await seek_scope_of(player_hud.npc_id, player_hud.fine)
+	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
+
+
+## Quem não está desenhado (o corpo do jogador ou, #1467, quem se segue): a ficha diz em que cidade está, e a vista vai para lá.
+func seek_scope_of(id: int, fine: Vector2) -> void:
 	_seeking_body = true
-	api.invalidate_npc(player_hud.npc_id)
-	var detail: Dictionary = await api.npc_detail(player_hud.npc_id)
-	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active:
+	var driving: bool = player_hud.is_active
+	api.invalidate_npc(id)
+	var detail: Dictionary = await api.npc_detail(id)
+	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active == driving:
 		var scope: Dictionary = detail.body.currentScope
 		var city_id := String(scope.get("cityId", {}).get("value", "")) if scope.get("cityId") is Dictionary else ""
 		if int(scope.get("kind", 0)) == 1 and city_id != "" and (store.kind != "City" or String(store.city.get("id", "")) != city_id):
 			await enter_scope("City", city_id)
-		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (player_hud.fine == Vector2.INF \
-				or not BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
+		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (fine == Vector2.INF \
+				or not BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
 			await enter_scope("World", "")
-	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
 	_seeking_body = false
 
 
@@ -2572,7 +2610,7 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
-	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var talking: bool = conversation != null and conversation.is_open and not conversation.walking # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
 	var partner: int = conversation.npc_id if talking else -1
 	if talking and own != null:
 		_keep_talk_framed(partner)

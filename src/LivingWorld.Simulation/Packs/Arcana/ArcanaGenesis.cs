@@ -18,10 +18,15 @@ public static partial class ArcanaGenesis
     public static Result<string> Expand(string json)
     {
         if (!json.Contains($"\"{ArcanaPackBlock.Key}\"", StringComparison.Ordinal) || JsonNode.Parse(json) is not JsonObject root) return Result<string>.Ok(json);
+        if (root[ArcanaPackBlock.Key] is JsonObject off && (off["Enabled"] is null || (off["Enabled"] is JsonValue on && on.TryGetValue(out bool lit) && !lit)))
+        {
+            root.Remove(ArcanaPackBlock.Key); // desligada: o que ficou editado não pode impedir um mundo sem magia de nascer
+            return Result<string>.Ok(root.ToJsonString());
+        }
         var read = ArcanaEdits.Read(root[ArcanaPackBlock.Key]);
         if (!read.IsSuccess) return Result<string>.Fail(read.Error!);
         root.Remove(ArcanaPackBlock.Key); // uma vez só: o que sai já é o mundo pronto
-        if (!read.Value!.Enabled) return Result<string>.Ok(root.ToJsonString());
+        if (!read.Value!.Enabled) return Result<string>.Ok(root.ToJsonString()); // sem o bloco: «Arcana» era só o nome de alguma coisa do cenário
         if (root["Extraordinary"]?["Study"] is not JsonObject study) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: o mundo mágico precisa do bloco Extraordinary.Study (os feitiços, as turmas e as escolas)");
         var extended = HomeLifeLoader.Extend(root);
         if (!extended.IsSuccess) return Result<string>.Fail(extended.Error!);
@@ -30,6 +35,7 @@ public static partial class ArcanaGenesis
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
         var places = Choose(recipe, draw, read.Value.Shops);
+        if (!read.Value.Own) Renumber(root, recipe, places);
         if (!read.Value.Own && Clash(root, places) is { } clash) return Result<string>.Fail(clash);
         var layout = root["Relief"] is null ? Annex(root, map.Value, recipe, places, draw.Flag()) : Scatter(root, map.Value, recipe, places);
         if (layout is null) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: não há chão plano livre fora da vila para todos os lugares; use um mapa maior ou com menos relevo");
@@ -99,6 +105,23 @@ public static partial class ArcanaGenesis
         }
 
         return places;
+    }
+
+    /// <summary>A loja sorteada cujo número o cenário já usa ganha um livre: nada no pacote a chama pelo número, e sem isto só algumas sementes abririam o mundo. Os lugares obrigatórios
+    /// são chamados pelo número (escola, banco, oficina de varinhas), e deles quem cuida é <see cref="Clash"/>.</summary>
+    private static void Renumber(JsonObject root, JsonObject recipe, List<Place> places)
+    {
+        var labels = root["Descriptors"];
+        IEnumerable<int> Used(JsonNode? list, string field) => (list as JsonArray ?? []).OfType<JsonObject>().Select(e => Int(e, field));
+        var scenario = Used(labels?["LocationType"], "Id").Concat(Used(labels?["BuildingType"], "Id")).Concat(Used(root["Workplaces"], "LocationTypeId")).Concat(Used(root["Buildings"], "BuildingTypeId")).ToHashSet();
+        var taken = scenario.Concat(Used(recipe["Places"], "type")).Concat(Used(root["Careers"]?["careers"], "employerType")).Concat((root["LocationTypeIds"] as JsonArray ?? []).Select(n => Number(n) ?? 0)).ToHashSet();
+        for (int i = 0; i < places.Count; i++)
+        {
+            if (!IsExtra(places[i].Rule) || !scenario.Contains(places[i].Type)) continue;
+            int free = taken.Max() + 1;
+            taken.Add(free);
+            places[i] = places[i] with { Type = free };
+        }
     }
 
     /// <summary>O número de tipo de lugar que a receita usa e que o cenário já deu a outra coisa: trocar o sentido dele estragaria os prédios do cenário.</summary>

@@ -81,7 +81,10 @@ public static class ConversationEndpoints
                 return Results.Conflict("npc-dead");
             }
 
-            if (!session.IsActive) return Results.Conflict("session-ended");
+            // #1450: um dos dois já foi embora: quem diz é o mundo
+            if (session is { IsActive: true, Player: { } speaker } && players?.StillTalks(speaker, npc.Id.Value) == false)
+                sessions.EndConversation(session.SessionId);
+            if (sessions.Find(session.SessionId) is not { IsActive: true }) return Results.Conflict("session-ended");
 
             string? note = playerId is null ? null : players?.CallInText(playerId, npc.Id.Value, request.Message); // antes da resposta: quem foi chamado já reagiu
             var ctx = NewRequestScopedTickContext(world);
@@ -108,6 +111,7 @@ public static class ConversationEndpoints
 
         app.MapPost("/conversations/end", (ConversationEndRequest request) =>
         {
+            if (sessions.Find(request.SessionId) is { IsActive: true, Player: { } speaker } session) players?.SayGoodbye(speaker, session.NpcId.Value); // #1450
             var result = sessions.EndConversation(request.SessionId);
             return result == EndConversationResult.Ok ? Results.Ok(new ConversationEndResponse("Ok")) : Results.NotFound();
         });

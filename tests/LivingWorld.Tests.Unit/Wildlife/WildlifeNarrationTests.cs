@@ -20,6 +20,8 @@ public sealed class WildlifeNarrationTests
         Assert.Contains("6 meses além", Tell(WorldEventKind.GranarySale, "0|500|100|20|30"));
         Assert.Contains("só até a próxima colheita", Tell(WorldEventKind.GranarySale, "0|0|100|20|30"));
         Assert.Null(Tell(WorldEventKind.Birth, "1|2|3"));
+        world.UseWildlife(new LivingWorld.Domain.Ecology.WildlifeRules { Species = [new() { Species = "bicho-x", Title = "uma lebre-do-mato" }] });
+        Assert.Equal($"{npc.Name} caçou uma lebre-do-mato: 1 porção de carne", Tell(WorldEventKind.AnimalHunted, $"9|{npc.Id.Value}|bicho-x|1"));
         Assert.Contains("caçar no que é do senhor", CrimeEventNarrator.Describe(world, new WorldEvent(1, WorldEventKind.Banished, $"{npc.Id.Value}|1|caca_proibida|sentenca")));
     }
 }

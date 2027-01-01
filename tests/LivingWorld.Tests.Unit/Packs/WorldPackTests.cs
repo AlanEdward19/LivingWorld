@@ -23,6 +23,7 @@ public class WorldPackTests
     [InlineData("""{"format":1,"id":"a","version":0,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': version: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': name: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A"}""", "pacote 'a': blocks: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","menu":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': menu:")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","script":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': script: campo desconhecido")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Seed":7}}""", "pacote 'a': blocks.Seed: bloco não suportado (é a escolha de quem cria o mundo")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Theft":null}}""", "pacote 'a': blocks.Theft: vazio")]
@@ -427,12 +428,28 @@ public class WorldPackTests
         var pack = PackFixtures.Pack("memoria", """{"Theft":{"Enabled":true}}""");
         int calls = 0;
         string? Check(PackProbe.Budget budget) => calls++ == 0 ? throw new OutOfMemoryException() : "a resposta de verdade";
-        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None);
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(); // só dele: a de todos se esvazia quando os testes ao lado a enchem
+        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None, kept);
 
         Assert.Throws<OutOfMemoryException>(Ask);
         Assert.Equal("a resposta de verdade", Ask());
         Assert.Equal("a resposta de verdade", Ask());
         Assert.Equal(2, calls); // e a boa, sim, fica guardada
+    }
+
+    /// <summary>#1435: a última vaga da guarda é da própria pergunta: repeti-la não esvazia a guarda nem refaz a conta.</summary>
+    [Fact]
+    public void Asking_again_does_not_empty_a_full_shelf()
+    {
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(StringComparer.Ordinal);
+        for (int i = 0; i < 255; i++) kept[$"outra {i}"] = new(() => new WorldPackMerger.Answer(null, 0, 0));
+        var pack = PackFixtures.Pack("cheia", """{"Theft":{"Enabled":true}}""");
+        int calls = 0;
+        string? Ask() => WorldPackMerger.Unread(pack, _ => { calls++; return "a resposta"; }, [], new PackProbe.Budget(100), CancellationToken.None, kept);
+
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal((1, 256), (calls, kept.Count));
     }
 
     private sealed class UnreadableBlock : IPackBlock

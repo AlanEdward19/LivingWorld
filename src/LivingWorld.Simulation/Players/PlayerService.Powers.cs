@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
@@ -58,7 +59,8 @@ public sealed partial class PlayerService
                     PowerId: powerId, TargetId: target, Dx: x, Dy: y, Verb: HeldOn, Held: held, Pace: paced));
             return more;
         }
-        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused)
+            return Result<PowerUseResult>.Fail(PowerCatalogData.Embedded.Explain(refused, power?.Effects ?? [])!);
         if (seenDeathPercent is not null && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, ctx, npc, PowerEffects.Find(world, powerId)!), seenDeathPercent) is { } risen)
             return Result<PowerUseResult>.Fail(risen);
         // a vontade pesa todos os que o uso machucaria, mire o jogador na pessoa ou no chão ao lado dela
@@ -99,7 +101,8 @@ public sealed partial class PlayerService
             return kept;
         }
         if (!live && manner == PowerHolds.Hold) return null;
-        if ((live ? PowerCommands.BodyRefusal(world, npc, power.Id) : PowerCommands.UseRefusal(world, ctx, npc, power.Id)) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if ((live ? PowerCommands.BodyRefusal(world, npc, power.Id) : PowerCommands.UseRefusal(world, ctx, npc, power.Id)) is { } refused)
+            return Result<PowerUseResult>.Fail(PowerCatalogData.Embedded.Explain(refused, power.Effects)!);
         if (manner == PowerHolds.Charge)
         {
             PowerHolds.Begin(world, npc, power, keep);
@@ -150,7 +153,7 @@ public sealed partial class PlayerService
             Record(world, playerId, PlayerCommandKind.Form, body.Value!.Id.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Form, Interaction: formId));
         }
-        return result;
+        return result.IsSuccess ? result : Result<Unit>.Fail(PowerCatalogData.Embedded.Explain(result.Error, [])!);
     }
 
     private static Result<Npc> BodyFor(WorldState world, string playerId, ActionType action)

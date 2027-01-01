@@ -71,6 +71,53 @@ public class FairMorningTests
         Assert.False(LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other));
     }
 
+    /// <summary>#1450: quem está na barraca conta como fora, mas está ali: a conversa segue enquanto os dois estão, e sair andando a encerra.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_talk_at_the_stall_goes_on_until_the_player_walks_away(bool second)
+    {
+        var run = Couple(body: true, 7, 275);
+        var world = run.World;
+        Npc? other = null;
+        while (other is null)
+        {
+            Assert.True(world.CurrentDate.TotalMilliseconds < 6 * Day, "ninguém foi à feira");
+            run.Host.Cycle(run.Service);
+            if (run.Marina.CurrentAction is not LivingWorld.Domain.Behavior.ActionType.Sleep)
+                other = world.AliveNpcIndex.Alive.FirstOrDefault(n => n != run.Marina && FairGround.StallOf(world, n) is not null);
+        }
+
+        if (second)
+        {
+            var guest = world.AliveNpcIndex.Alive.First(n => n != run.Marina && n != other && n.ControllerId is null && FairGround.StallOf(world, n) is null && n.AgeYears(world.CurrentDate) >= 18);
+            Assert.True(run.Service.Incarnate(world, guest.Id, "bia", PossessionMode.Full).IsSuccess);
+        }
+
+        var stall = FairGround.StallOf(world, other)!.Value.Cell;
+        if (run.Marina.Interior is not null) run.Marina.ExitBuilding();
+        run.Marina.MoveTo(stall, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, run.Marina, false); // o corpo fica com o jogador: com livre-arbítrio ela voltava para casa sozinha, e a conversa acabava com razão
+        run.Marina.SetBodyTask(null);
+        run.Host.SetAccelerated(false);
+        Assert.True(run.Service.SetTickDelta(world, "alan", 1000).IsSuccess); // a 1x: a conversa se confere a cada segundo
+        var said = run.Service.Interact(world, "alan", "person", other.Id.Value, "talk");
+        Assert.True(said.IsSuccess, said.Error);
+        for (int i = 0; i < 10; i++)
+        {
+            run.Clock.Run(world, 1, 1000);
+            Assert.NotNull(FairGround.StallOf(world, other));
+            Assert.True(Talks.PartnerOf(world, run.Marina) == other, $"passo {i}: «{run.Marina.Talk?.Words}»; ela {run.Marina.CurrentAction}/{run.Marina.ControlledAction}, {run.Marina.CurrentLocation}, prédio {PlayerGround.InsideBuilding(world, run.Marina)}; outra {other.CurrentAction}, barraca {FairGround.StallOf(world, other)}");
+        }
+
+        Assert.Null(run.Marina.Talk!.ApartMs);
+        run.Marina.MoveTo(new LivingWorld.Domain.Geography.CellCoord(stall.X + 10, stall.Y), world.CurrentDate.TotalHours);
+        run.Clock.Run(world, 6, 1000);
+        Assert.NotNull(FairGround.StallOf(world, other)); // quem saiu foi o jogador
+        Assert.Null(Talks.PartnerOf(world, run.Marina));
+        Assert.DoesNotContain("teve de ir", Talks.ViewOf(world, run.Marina)!.Words);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -79,16 +126,25 @@ public class FairMorningTests
         var run = Couple(body: false, 7, 275, root => { root["InitialPopulation"] = 52; SellersOf(root)["greets"] = greets; });
         var world = run.World;
         int met = 0;
-        var before = new HashSet<(long, long)>();
+        var counted = new HashSet<RelationshipKey>();
+        var apart = new Dictionary<RelationshipKey, long?>(); // o último contato de cada par enquanto os dois não estavam na feira
+        long? Contact(RelationshipKey key) => world.Relationships.GetValueOrDefault(key)?.LastContactTick;
         while (world.CurrentDate.TotalMilliseconds < 5 * Day + 12 * Hour)
         {
             run.Host.Cycle(run.Service);
-            if (world.CurrentDate.TotalMilliseconds < 5 * Day + 7 * Hour) continue;
-            var there = world.AliveNpcIndex.Alive.Where(n => FairGround.StallOf(world, n) is not null && PastimeOuting.Of(world, n) is not { Place: FairSellers.Selling }).ToList();
-            foreach (var a in there)
-                foreach (var b in there)
-                    if (a.Id.Value < b.Id.Value && a.Household != b.Household && world.Relationships.GetValueOrDefault(new RelationshipKey(a.Id, b.Id)) is { } tie
-                        && tie.LastContactTick >= 5 * 24 + 7 && before.Add((a.Id.Value, b.Id.Value))) met++;
+            if (world.CurrentDate.TotalMilliseconds < 5 * Day) continue;
+            var everyone = world.AliveNpcIndex.Alive.ToList();
+            var there = everyone.Where(n => FairGround.StallOf(world, n) is not null && PastimeOuting.Of(world, n) is not { Place: FairSellers.Selling }).ToHashSet();
+            foreach (var a in everyone)
+                foreach (var b in everyone)
+                {
+                    if (a.Id.Value >= b.Id.Value || a.Household == b.Household) continue;
+                    var pair = new RelationshipKey(a.Id, b.Id);
+                    if (!there.Contains(a) || !there.Contains(b)) apart[pair] = Contact(pair);
+                    // Só conta o que nasce com os dois nas barracas: quem já se falou na rua ou na porta de casa naquela manhã não prova o cumprimento.
+                    else if (world.CurrentDate.TotalMilliseconds >= 5 * Day + 7 * Hour && apart.TryGetValue(pair, out var last) && Contact(pair) is { } now
+                        && (last is null || now > last) && counted.Add(pair)) met++;
+                }
         }
 
         if (greets) Assert.True(met > 0, "ninguém se cumprimentou"); else Assert.Equal(0, met);

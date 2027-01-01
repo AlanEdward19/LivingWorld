@@ -153,6 +153,7 @@ public sealed partial class BehaviorDecisionSystem
         // na passada de hora em hora e ficava lá em pé, a 2 células de casa, até 105 min (nada a mandava de volta: a folga dela era "ficar onde está")
         if (world.IsCaregiver(npc.Id) && LivingWorld.Simulation.Health.SickBehavior.IsCareDay(world, npc.Id, now)) return HomeIfAway(world, npc, home);
         if (LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, now)) return HomeIfAway(world, npc, home); // #151
+        if (LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)) return HomeIfAway(world, npc, home); // #1460: abalado, vai para casa
         if (npc.Psyche is { } psyche && now < psyche.CalmFromTick
             && LivingWorld.Simulation.Cognition.PsycheMechanic.SocialWithdrawal(world, npc, now) > 0) return HomeIfAway(world, npc, home);
 
@@ -304,6 +305,7 @@ public sealed partial class BehaviorDecisionSystem
             if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
+            if (LivingWorld.Simulation.Objects.CarBays.Of(world) is { } lot && lot.Cells.Contains(cell)) continue; // #1417: ninguém passeia até uma vaga de carro
             if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }

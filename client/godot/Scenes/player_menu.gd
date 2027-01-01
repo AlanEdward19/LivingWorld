@@ -8,6 +8,7 @@ const ActionMenu := preload("res://Scenes/action_menu.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const TimeRuler := preload("res://Scenes/time_ruler.gd")
 const LifeMenu := preload("res://Scenes/life_menu.gd")
+const Registry := preload("res://Store/entity_registry.gd")
 const LINE := {"line": true}
 
 var app
@@ -31,7 +32,7 @@ func open() -> void:
 		app.player_hud.toggle_tab()
 
 
-const ON_TOP := ["switch", "free_will", "mind", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
+const ON_TOP := ["phone", "switch", "free_will", "search_memory", "mind", "admin_names", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
 
 
 func actions() -> Array:
@@ -75,10 +76,13 @@ func entries() -> Array:
 		_item("goals", "Minha história", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
+		{"id": "map", "text": "Mapa", "key": PlayPrefs.code("map"), "run": func(): app.map_window.toggle()},
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
 		LINE]
+	if app.phone_button != null and app.phone_button.phone.exists:
+		out.push_front(_item("phone", "Celular", "phone", func(): app.phone_button.phone.toggle()))
 	if frame.is_inside():
-		out.append(_item("buy", "Comprar para a casa", "buy", func(): hud.buy_requested.emit()))
+		out.append(_item("buy", "Construir e mobiliar", "buy", func(): hud.buy_requested.emit()))
 		out.append(_item("walls", "Mudar as paredes", "walls", func(): hud.walls_cycled.emit()))
 	out.append(_item("camera", "Câmera de perto ou de fora", "camera", func(): app.rig.toggle_person()))
 	if app.rig.mode == app.rig.THIRD:
@@ -89,6 +93,10 @@ func entries() -> Array:
 	var next: Dictionary = hud.next_housemate()
 	if not next.is_empty():
 		out.append(_item("switch", "Passar a ser %s" % String(next.get("name", "")), "switch_body", func(): hud.switch_body()))
+	if hud.mind_access.get("next") != null: # #1462: ainda há o que alcançar
+		out.append({"id": "search_memory", "text": "Vasculhar a memória", "run": func(): hud.search_memory()})
+	if app.admin_enabled:
+		out.append({"id": "admin_names", "text": "Nomes que só o administrador sabe", "on": Registry.admin_names, "run": func(): Registry.admin_names = not Registry.admin_names})
 	if hud.can_enter_mind():
 		out.append(_item("mind", "Entrar na mente", "mind", func(): hud.mind_requested.emit()))
 	if app.multiverse != null and app.multiverse.offered:

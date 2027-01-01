@@ -27,12 +27,15 @@ public static class NpcDeath
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
         LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
-        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, killer is { } hand ? world.FindNpc(hand) : null); // #1188
+        var by = killer is { } hand ? world.FindNpc(hand) : null;
+        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, by); // #1188
         bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
         if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
+        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is { } cell) LivingWorld.Simulation.Crime.PrisonVisits.GiveBackFood(world, cell); // #1022: antes das mãos e do espólio, para os herdeiros
         var pocket = PocketReturn.Empty(world, npc); // #853: antes do espólio, para a casa e os herdeiros receberem
         npc.Die(world.CurrentDate);
-        if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
+        if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body, npc, by);
+        if (body is not null && by is not null) LivingWorld.Simulation.Players.Aftershock.Killed(world, ctx, npc, by); // #1461
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);

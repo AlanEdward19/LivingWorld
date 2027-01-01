@@ -86,30 +86,25 @@ func _frames(count: int) -> void:
 
 ## Retângulo na tela de cada botão do título (pelo nome do que ele faz).
 func _layout(title: Control) -> Dictionary:
-	var rects := {"Novo mundo": title.new_world_button.get_global_rect(), "Meus mundos": title.my_worlds_button.get_global_rect(),
+	var rects := {"Mundo livre": title.new_world_button.get_global_rect(), "Modo carreira": title.career_button.get_global_rect(), "Meus mundos": title.my_worlds_button.get_global_rect(),
 		"Opções": title.options_button.get_global_rect(), "Conta Claude": title.account_button.get_global_rect(),
 		"Sair": title.quit_button.get_global_rect(), "vaga do Continuar": title.continue_slot.get_global_rect()}
-	for i in title.quick_rows.size():
-		rects["início rápido %d" % i] = title.quick_buttons[i].get_global_rect()
-		rects["novo %d" % i] = title.quick_new_buttons[i].get_global_rect()
 	return rects
 
 
 func test_no_title_button_moves_after_the_first_frame() -> void:
 	var menu := _menu(_transport([MenuTest.world_item("a", "Aldeia")]))
 	await _frames(2)
-	var first := _layout(menu.title) # o 1º quadro: o servidor ainda não respondeu (sem Continuar, sem nome do início rápido)
-	check(menu.title.quick_buttons[0].disabled, "a vaga do início rápido já está no layout, desligada até a sonda")
+	var first := _layout(menu.title) # o 1º quadro: o servidor ainda não respondeu (sem Continuar)
 
 	await menu.refresh_server()
 	await _frames(3)
 	var later := _layout(menu.title)
 
 	check(menu.title.continue_button.visible, "o Continuar apareceu (há mundo do jogador)")
-	eq(menu.title.quick_buttons[0].text, "Sandbox: casal", "o início rápido ganhou o nome do cartão")
 	for key in first:
 		eq(later[key], first[key], "%s mudou de lugar depois do 1º quadro" % key)
-	for button in [menu.title.new_world_button, menu.title.quick_buttons[0], menu.title.my_worlds_button, menu.title.options_button,
+	for button in [menu.title.new_world_button, menu.title.career_button, menu.title.my_worlds_button, menu.title.options_button,
 			menu.title.account_button, menu.title.quit_button]:
 		eq(button.size.y, 56.0, "altura uniforme (%s)" % button.text)
 	_done(menu)
@@ -138,14 +133,15 @@ func test_a_second_press_while_the_first_is_in_flight_does_nothing() -> void:
 	var transport := _creating_transport(worlds, true)
 	var menu := _menu(transport)
 	await menu.refresh_server()
+	await menu.show_career()
 
 	menu.quick_start("sandbox-casal") # sem esperar: o 2º clique chega com o 1º no servidor
-	check(menu.title.quick_buttons[0].disabled, "o botão trava enquanto o pedido está no servidor")
+	check(menu.career.play_button.disabled, "o botão trava enquanto o pedido está no servidor")
 	await menu.quick_start("sandbox-casal")
 	check(await wait_until(func(): return not menu._quick_busy), "o 1º início rápido termina")
 
 	eq(transport.bodies.get("POST /worlds/create/async", []).size(), 1, "dois cliques no voo criam um mundo só")
-	check(not menu.title.quick_buttons[0].disabled, "o botão volta a valer depois")
+	check(not menu.career.play_button.disabled, "o botão volta a valer depois")
 	_done(menu)
 
 
@@ -161,9 +157,11 @@ func test_the_new_button_starts_a_fresh_world_with_a_numbered_name_and_resuming_
 	check("POST /worlds/old/load" in transport.calls, "o botão abre o Sandbox salvo")
 	eq(transport.bodies.get("POST /worlds/create/async", []).size(), 0, "sem criar outro")
 
-	menu.show_title()
-	menu.title.quick_new_buttons[0].pressed.emit()
-	check(await wait_until(func(): return transport.bodies.has("POST /worlds/create/async") and not menu._quick_busy), "o Novo cria")
+	await menu.show_career()
+	eq(menu.career.play_button.text, "Continuar o mundo salvo ▶", "com mundo salvo, o botão diz que continua nele")
+	check(menu.career.fresh_button.visible, "e dá para começar outro")
+	menu.career.fresh_button.pressed.emit()
+	check(await wait_until(func(): return transport.bodies.has("POST /worlds/create/async") and not menu._quick_busy), "Começar do zero cria")
 	eq(String(transport.bodies["POST /worlds/create/async"][0].name), "Sandbox: casal 2", "nome numerado, sem dois mundos iguais na lista")
 	_done(menu)
 

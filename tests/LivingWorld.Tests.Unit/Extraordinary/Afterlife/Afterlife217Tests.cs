@@ -829,7 +829,7 @@ public sealed partial class Afterlife217Tests
     {
         var arm = Village();
         var world = arm.World;
-        world.UsePlayers(PlayerRules.Default with { Possession = PossessionRules.Default with { Knowledge = new PossessionKnowledge() } });
+        world.UsePlayers(PlayerRules.Default with { Possession = PossessionRules.Default with { Knowledge = new PossessionKnowledge { Access = new MindAccessRules { Modes = new Dictionary<string, MindModeLimits> { ["common"] = new(0, 0), ["full"] = new(0, 0) } } } } });
         var (dead, spouse, _) = Family(world);
         Tie(arm, spouse, dead, 95, 95);
         var viewer = known ? spouse : world.Npcs.First(n => n.IsAlive && Adult(world, n) && !PossessorLore.Acquainted(world, n, dead));

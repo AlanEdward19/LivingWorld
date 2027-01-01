@@ -52,7 +52,9 @@ internal static class CourtCustody
     internal static ResourceType? Feed(WorldState world, Npc npc, Custody held, ResourceType resource, long now)
     {
         bool Take(HouseholdId? id) => id is { } h && world.FindHousehold(h) is { } home && home.Withdraw(resource, 1).IsSuccess;
-        bool fed = Take(npc.Household);
+        bool fed = held.FoodLeft > 0 && resource.Id == world.EconomyRules.FoodResourceId; // #1022: primeiro o que as visitas deixaram
+        if (fed) held.FoodLeft--;
+        else fed = Take(npc.Household);
         if (!fed)
             foreach (var kin in Violence.KinOf(world, npc))
                 if (kin.City == npc.City && Take(kin.Household)) { fed = true; break; }
@@ -89,9 +91,12 @@ internal static class CourtCustody
         return bought;
     }
 
-    public static void Put(WorldState world, Npc npc, CustodyKind kind, long caseId, CellCoord cell, long? until, long now)
+    public static void Put(WorldState world, Npc npc, CustodyKind kind, long caseId, CellCoord cell, long? until, long now, Custody? from = null)
     {
         var court = world.Crime!.Court ??= new CourtLedger();
+        var before = from ?? court.CustodyOf(npc.Id.Value); // #1022: a cesta e a última visita seguem com ele (da espera à pena)
+        var crime = PrisonVisits.Rules(world) is null ? null : world.Crime.Cases.Find(c => c.Id == caseId);
+        var fled = court.OutlawOf(npc.Id.Value); // quem fugiu e voltou: o caso já saiu do livro
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Custody.Add(new Custody
         {
@@ -103,6 +108,10 @@ internal static class CourtCustody
             UntilTick = until,
             X = cell.X,
             Y = cell.Y,
+            FoodLeft = before?.FoodLeft ?? 0,
+            LastVisitTick = before?.LastVisitTick,
+            Victim = crime is { Victim: >= 0 } ? crime.Victim : before?.Victim ?? fled?.Victim,
+            Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : before?.Accuser ?? fled?.Accuser,
         });
         Players.LiftedPeople.Freed(world, npc); // #1361: quem é preso sai dos braços de quem o levava
         Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
@@ -119,10 +128,11 @@ internal static class CourtCustody
         return true;
     }
 
-    public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false)
+    public static void Release(WorldState world, TickContext ctx, Custody held, string how, long bail = 0, bool silent = false, bool onward = false)
     {
         if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
+        if (!onward) PrisonVisits.GiveBackFood(world, held); // #1022: quem vai da espera à pena leva a cesta
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
         npc.SetCurrentAction(ActionType.Idle, ctx.CurrentTick);
@@ -153,7 +163,8 @@ internal static class CourtCustody
         if (crime is not null) crime.Closed = true;
         SettleBond(world, npc.Id.Value, held.CaseId, forfeited: true);
         if (court.OutlawOf(npc.Id.Value) is { } again) again.SinceTick = ctx.CurrentTick;
-        else court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = held.CaseId, Kind = crime?.Kind ?? CrimeKind.Escape, City = held.City, SinceTick = ctx.CurrentTick });
+        else court.Outlaws.Add(new Outlaw { Npc = npc.Id.Value, CaseId = held.CaseId, Kind = crime?.Kind ?? CrimeKind.Escape, City = held.City, SinceTick = ctx.CurrentTick }
+            .Against(crime, held, PrisonVisits.Rules(world) is not null));
     }
 
     /// <summary>Solta quem espera a corte se a família paga a fiança: o próprio ou o parente que mais tem, acima de uma semana de jornal.</summary>

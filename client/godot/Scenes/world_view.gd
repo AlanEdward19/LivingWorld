@@ -153,6 +153,8 @@ func build_next() -> bool:
 			fauna = FaunaRenderer.new()
 			fauna.name = "FaunaRenderer"
 			fauna.ground_at = ground_at
+			fauna.blocked = func(cell: Vector2i) -> bool: return _house_cells().has(cell) # #1427
+			fauna.roof_at = _roof_at
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
@@ -171,6 +173,7 @@ func build_next() -> bool:
 			cars = CarLayer.new() # #296
 			cars.name = "CarLayer"
 			cars.people = npcs.nodes
+			cars.indoors = func(at: Vector3) -> bool: return _house_cells().has(Grid.to_cell(at)) # #1418
 			add_child(cars)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
@@ -401,6 +404,12 @@ func _on_terrain() -> void:
 var _houses = null ## #611: célula -> prédio (para a margem e a névoa); null = mudaram, refaz na próxima
 
 
+## #1427: a natureza que o motor descreve (`nature` de `GET /world/info`).
+func use_nature(nature: Dictionary) -> void:
+	fauna.use_nature(nature.get("animals", []))
+	ground_life.flora.use(nature.get("plants", []))
+
+
 func _house_cells() -> Dictionary:
 	if _houses == null:
 		_houses = {}
@@ -408,6 +417,16 @@ func _house_cells() -> Dictionary:
 			for entry in building.footprint:
 				_houses[building.cell + entry.cell] = int(building.id)
 	return _houses
+
+
+## #1427: a altura do telhado sobre a célula, para a ave passar por cima; sem prédio, -INF.
+func _roof_at(cell: Vector2i) -> float:
+	var id = _house_cells().get(cell)
+	if id == null:
+		return -INF
+	var node = buildings.nodes.get(id)
+	var box: AABB = node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+	return box.end.y if box.size.y > 0.0 else Grid.lift_of(cell) + Grid.units(6.0) # ainda não está de pé no desenho
 
 
 ## #926: a caixa do prédio em volta do ponto (o olho de quem está dentro de casa); vazia na rua.
@@ -455,7 +474,7 @@ func _rebuild_crops() -> void:
 
 
 func _rebuild_fauna() -> void:
-	fauna.bounds_filter = _reach_bounds()
+	fauna.bounds_filter = Rect2i() # #1427: o motor já manda só os bichos em volta da cidade, mais longe que a borda dela
 	fauna.rebuild()
 
 

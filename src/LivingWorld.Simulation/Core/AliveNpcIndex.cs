@@ -863,7 +863,7 @@ public sealed class AliveNpcIndex
         {
             Note(cell, had: false);
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
-            _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
+            _byCell[cell] = info = _crowdCells.Remove(cell, out var mine) ? mine : _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
             var block = new CellCoord(cell.X >> BlockShift, cell.Y >> BlockShift);
             var cells = _occupiedByBlock.GetOrAdd(block.X, block.Y);
@@ -899,7 +899,8 @@ public sealed class AliveNpcIndex
         info.Block = null;
         info.Outside.Clear();
         info.OutsideOffShift.Clear();
-        if (_spareCells.Count < MaxSpareBuckets) _spareCells.Push(info);
+        if (bucket.Capacity >= CrowdCapacity && _crowdCells.Count < MaxCrowdCells) _crowdCells[cell] = info;
+        else if (_spareCells.Count < MaxSpareBuckets) _spareCells.Push(info);
     }
 
     /// <summary>#496 (custo): uma célula com gente (<see cref="LocatedAt"/>), o balde dela e, com o acompanhamento de <see cref="InteriorGroups"/> ligado, quem ali está fora de prédio
@@ -918,6 +919,10 @@ public sealed class AliveNpcIndex
     }
 
     private readonly Stack<OccupiedCell> _spareCells = new();
+
+    // #1444 (custo): o lugar de muita gente que esvazia à noite guarda as próprias listas para a manhã. Na pilha comum elas iam para uma célula qualquer, e o lugar crescia outras do zero todo dia
+    private readonly Dictionary<CellCoord, OccupiedCell> _crowdCells = [];
+    private const int CrowdCapacity = 64, MaxCrowdCells = 256;
 
     // #496 (custo): as células com gente de _byCell, por bloco de 8×8 células: o alcance da conversa de hora em hora (7×7 células em volta) pergunta até 4 blocos, não 49 células
     private const int BlockShift = 3;

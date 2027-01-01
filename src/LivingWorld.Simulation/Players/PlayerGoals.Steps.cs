@@ -81,7 +81,7 @@ public static partial class PlayerGoals
         if (Offered(c, "stall", "buy", CanBuy) is { } stall) return Use(c, stall, "buy", "Comprar comida na banca", food);
 
         if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
-            return Go(c, "Despensa de casa", home.Location);
+            return Go(c, "Despensa de casa", LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
                 && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
@@ -102,7 +102,7 @@ public static partial class PlayerGoals
             {
                 var cell = new CellCoord(c.Pose.X + dx, c.Pose.Y + dy);
                 int d = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                if (d >= bestDistance || !c.World.Map.TryGetCell(cell, out var water) || !water.HasWater) continue;
+                if (d >= bestDistance || !c.World.Map.TryGetCell(cell, out var water) || !c.World.Map.IsFresh(water)) continue;
                 (best, bestDistance) = (cell, d);
             }
         if (best is { } found) return Go(c, "Fonte de água", found);
@@ -129,6 +129,21 @@ public static partial class PlayerGoals
         return target is null ? null : Go(c, PossessorLore.NameFor(world, npc, target), PlayerGround.PoseOf(world, target));
     }
 
+    /// <summary>#1444: cada promessa de pé, com o passo até a pessoa: à vista, ela; mais longe, a casa dela, que é o que se sabe.</summary>
+    private static void FavorGoals(List<PlayerGoal> goals, Scene c)
+    {
+        var (world, npc) = (c.World, c.Npc);
+        foreach (var (favor, rule, from, partner) in Favors.FavorsView.Promised(world, npc))
+        {
+            string name = PossessorLore.NameFor(world, npc, partner), verb = $"{Favors.FavorBook.Kind}:{favor.Id}";
+            var at = PlayerGround.PoseOf(world, partner);
+            GoalStep? step = Offered(c, LifeRequests.Kind, verb, o => o.Id == partner.Id.Value) is { } here ? Use(c, here, verb, rule.Act)
+                : Distance(c.Pose, at) <= Favors.FavorBook.Rules.SightCells ? Go(c, name, at)
+                : partner.Household is { } h && world.FindHousehold(h) is { } home ? Go(c, $"Casa de {name}", home.Location) : null;
+            goals.Add(new PlayerGoal(Favors.FavorsView.GoalOf(favor), $"{PossessorLore.NameFor(world, npc, from)} espera a sua ajuda: {rule.Name.ToLowerInvariant()}", 60, step));
+        }
+    }
+
     private static GoalStep? WorkStep(Scene c)
     {
         var (world, npc) = (c.World, c.Npc);
@@ -140,7 +155,7 @@ public static partial class PlayerGoals
         }
         var work = c.Offers.FirstOrDefault(o => o.Id == w.Id.Value && o.Kind is "workshop" or "field" && o.Verbs.Contains("work"));
         if (work is not null) return Use(c, work, "work", "Trabalhar");
-        if (npc.CurrentLocation == w.Location && !PossessorLore.CraftUnknown(world, npc)) return Act(c, ActionType.Work, "Trabalhar");
+        if (npc.CurrentLocation == w.Location) return Act(c, ActionType.Work, "Trabalhar");
         return Go(c, "Seu posto de trabalho", w.Location);
     }
 }

@@ -24,7 +24,8 @@ public class PackBlockCoverageTests
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Emergencies"] = new("""{"Flights":[{"Id":"linha","Name":"Linha","From":[0,10],"To":[60,10],"HeightM":100,"Mps":60,"Hours":[9]}]}""", Invalid: """{"HelpCells":-1}"""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
-        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}]}"""),
+        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"rabbit","BirthGrams":40,"AdultGrams":1600,"InitialCount":6,"Habitat":{"HomeRangeCells":4},"Look":{"LengthM":0.4}},{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0},{"Species":"rabbit","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}],"Looks":[{"Species":["wolf"],"Look":{"Coat":"222222"}}],"Plants":[{"Id":"cacto","Form":"bush","HeightM":1.5}]}""",
+            Invalid: """{"Enabled":true,"Plants":[{"Id":"cacto","Form":"nuvem"}]}"""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Arcana"] = new("""{"Enabled":true}""", Invalid: """{"Names":"meu"}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
@@ -98,6 +99,7 @@ public class PackBlockCoverageTests
         ["Resources"] = new("""[{"Id":91,"Preparation":"Prepared","Edible":true}]"""),
         ["ProcessRecipes"] = new("""[{"Kind":"CollectWater","OutputResourceId":91,"OutputQuantity":2,"DurationTicks":3}]"""),
         ["Extraordinary"] = new("""{"Enabled":true,"Descriptors":[{"Id":"brisa","Source":"dom","Effects":["npc.thirst:-20"],"Mode":"Active","Reliability":"Guaranteed"}]}"""),
+        ["PowerMaker"] = new("""{"Matters":[{"Id":"vidro","Name":"Vidro","Of":"de vidro","Type":"corte","Colors":["cfe8ff","8fb7d9","ffffff"],"Noise":0.1,"Light":1.5,"Intensity":1.6,"Sound":{"baseHz":900}}],"Cards":[{"Id":"estilhacar","Name":"Estilhaçar","Description":"Lança cacos que cortam.","Icon":"projectile","Effects":["combat.projectile:{materia}:31:{alcance}:9"],"Mode":"Active","Matter":"vidro","Call":"Caco","Price":4,"Cast":{"DurationMs":500},"Camera":{"shake":0.1},"Shapes":[{"Id":"caco","Name":"Caco","Kind":"projectile","Width":0.2,"Scale":1.2}],"Controls":[{"Id":"alcance","Name":"Alcance","Min":2,"Max":20,"Step":1,"Start":8,"Unit":"m","Measure":"distancia"}]}],"Sources":["um espelho partido"]}""", Invalid: """{"Cards":[{"Id":"atirar"}]}"""), // #1440
         ["Paving"] = new("""{"Enabled":true,"MinSkill":77}"""),
         ["Ontogeny"] = new("""{"Enabled":false}"""),
         ["Appearance"] = new("""{"Heritability":0.5}"""),
@@ -162,7 +164,7 @@ public class PackBlockCoverageTests
     }
 
     /// <summary>O que só dá nome ou desenho e nenhum sistema lê: chega ao cenário validado, não ao estado do motor.</summary>
-    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation"];
+    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation", "PowerMaker"];
 
     public static TheoryData<string> Blocks() => [.. PackBlockRegistry.Default.Blocks.Select(b => b.Id).Where(id => id != "Descriptors")];
 
@@ -270,12 +272,12 @@ public class PackBlockCoverageTests
         Assert.Empty(refused);
     }
 
-    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 800 mil letras de comentário a mais, cada tentativa
     /// fica cara e a conta para no teto, em vez de seguir.</summary>
     [Theory]
     [InlineData(true, 0)]
     [InlineData(false, 0)]
-    [InlineData(true, 900_000)]
+    [InlineData(true, 800_000)] // com 900 mil o pacote já passava, por poucas letras, do limite de tamanho, e a recusa era a outra
     [Trait("Speed", "Slow")]
     public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
     {

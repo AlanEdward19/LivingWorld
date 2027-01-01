@@ -29,6 +29,18 @@ public class SnapshotStringInterningTests
         Assert.Equal(hashBefore, WorldSnapshot.CanonicalHash(rehydrated));
     }
 
+    /// <summary>#1444: o ofício guardado como número puro volta igual, mesmo quando o número é a posição de um ofício na tabela.</summary>
+    [Theory]
+    [InlineData("SeekBelief")]
+    [InlineData("SkillId")]
+    [InlineData("FoundedAtTick")]
+    public void A_profession_kept_as_a_plain_number_is_never_taken_for_a_table_position(string owner)
+    {
+        var root = new JsonObject { ["Npc"] = new JsonObject { ["Profession"] = new JsonObject { ["Id"] = 7 } }, ["Other"] = new JsonObject { ["Profession"] = 0, [owner] = 1 } };
+        string before = root.ToJsonString();
+        Assert.Equal(before, SnapshotStringInterning.Resolve(SnapshotStringInterning.Apply(root)).ToJsonString());
+    }
+
     [Fact]
     public void Npcs_with_same_profession_share_intern_reference()
     {

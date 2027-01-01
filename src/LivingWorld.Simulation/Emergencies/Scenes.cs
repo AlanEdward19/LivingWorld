@@ -27,7 +27,8 @@ internal static class Scenes
     /// <summary>Dona do próprio corpo agora: acordada, sem tarefa, sem dono, solta e de pé.</summary>
     internal static bool Free(WorldState world, Npc npc) =>
         npc is { IsAlive: true, ControllerId: null, BodyTask: null, CarriedBy: null, Arms: null, Health: > 40 } && npc.CurrentAction != ActionType.Sleep && !world.IsHeld(npc.Id)
-        && !Impacts.Down(world, npc) && !PowerCombat.IsHeld(world, npc) && world.Emergencies!.Scenes.All(s => s.Who != npc.Id.Value && s.Held?.Contains(npc.Id.Value) != true);
+        && !Impacts.Down(world, npc) && !PowerCombat.IsHeld(world, npc) && Aftershock.Of(world, npc) is null && !Burials.Serves(world, npc.Id.Value) // #1460, #1461: abalado, ou levando um morto
+        && world.Emergencies!.Scenes.All(s => s.Who != npc.Id.Value && s.Held?.Contains(npc.Id.Value) != true);
 
     /// <summary>Fora de combate: caído, preso por alguém, nos braços de alguém, detido ou morto.</summary>
     internal static bool Stopped(WorldState world, Npc? npc) =>

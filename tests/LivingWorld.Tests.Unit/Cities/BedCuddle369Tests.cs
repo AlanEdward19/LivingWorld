@@ -24,6 +24,45 @@ public class BedCuddle369Tests
         return root;
     }
 
+    /// <summary>#1367: deitar juntos é só entre adultos. O mesmo casal, no mesmo instante, com a maioridade do dado acima da idade deles: o motor recusa.</summary>
+    [Theory]
+    [InlineData(18, true)]
+    [InlineData(90, false)]
+    public void Lying_down_together_is_only_for_adults(int adultYears, bool allowed)
+    {
+        var run = Couple(body: false, edit: root =>
+        {
+            var social = JsonNode.Parse(Catalog("social"))!["Social"]!.DeepClone();
+            social["rules"]!["adultYears"] = adultYears;
+            root["Social"] = social;
+        });
+        var option = SocialInteractions.OptionsFor(run.World, run.Marina, run.Rafael)!.Single(o => o.Id == "cuddle");
+        Assert.True(option.Available == allowed, option.Reason);
+        Assert.Equal(18, JsonNode.Parse(Catalog("social"))!["Social"]!["rules"]!["adultYears"]!.GetValue<int>());
+    }
+
+    /// <summary>#1367: sem a trava no dado (o save antigo, o pacote), o motor ainda recusa que um menor se deite com alguém, por mais próximos que sejam.</summary>
+    [Fact]
+    public void The_engine_refuses_a_minor_even_when_the_data_forgets_to()
+    {
+        var social = JsonNode.Parse(Catalog("social"))!["Social"]!.DeepClone();
+        var requires = social["interactions"]!.AsArray().Single(i => i!["id"]!.ToString() == "cuddle")!["requires"]!.AsObject();
+        requires.Remove("adultsOnly");
+        requires.Remove("states");
+        foreach (int age in new[] { 30, 17 })
+        {
+            var run = Couple(body: false, edit: root =>
+            {
+                root["Social"] = social.DeepClone();
+                if (age == 30) return;
+                var members = root["AuthoredHouseholds"]![0]!["Members"]!.AsArray();
+                foreach (var member in members) member!.AsObject().Remove("Spouse");
+                members.Single(m => m!["Name"]!.ToString().StartsWith("Rafael"))!["AgeYears"] = age;
+            });
+            Assert.Equal(age == 30, SocialInteractions.OptionsFor(run.World, run.Marina, run.Rafael)!.Single(o => o.Id == "cuddle").Available);
+        }
+    }
+
     private static long Night(long ms) => (ms - 12 * 3_600_000L) / 86_400_000L;
 
     /// <summary>As noites em que um dos dois deitou com o outro acordado em casa e, delas, as que tiveram o carinho na cama; o carinho da hora de deitar mais longo (min) e o pior sono às 6 h.</summary>

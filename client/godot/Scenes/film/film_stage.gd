@@ -4,6 +4,12 @@ extends CanvasLayer
 
 const Book := preload("res://Scenes/film/film_book.gd")
 const FilmSet := preload("res://Scenes/film/film_set.gd")
+const TEXT_SIZE := 36
+const TEXT_MIN := 24 ## a frase comprida encolhe até aqui antes de pedir a terceira linha
+const LINE_MAX := 1180.0 ## largura de uma linha: na tela larga o olho não atravessa a sala
+const BREATH_S := 0.9 ## a imagem primeiro, a frase depois
+const SOFT_S := 0.7 ## entrada e saída da frase
+const LETTERS_S := 17.0 ## letras que se leem por segundo
 const SEEN := "user://filmes_vistos.cfg"
 
 signal ended
@@ -20,6 +26,7 @@ var _veil := ColorRect.new()
 var _text := Label.new()
 var _title := Label.new()
 var _over := false
+var _wait := 0.0
 
 
 static func was_seen(world: String, id: String) -> bool:
@@ -62,15 +69,21 @@ func play(p_film: Dictionary) -> void:
 		bar.color = Color.BLACK
 		bar.set_anchors_preset(Control.PRESET_TOP_WIDE if edge == 0 else Control.PRESET_BOTTOM_WIDE)
 		bar.anchor_bottom = 0.09 if edge == 0 else 1.0
-		bar.anchor_top = 0.0 if edge == 0 else 0.87
+		bar.anchor_top = 0.0 if edge == 0 else 0.86
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(bar)
 	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_veil.color = Color.BLACK
 	add_child(_veil)
-	_label(_text, 22, 0.87, 1.0)
-	_label(_title, 40, 0.42, 0.58)
+	_label(_text, TEXT_SIZE, 0.86, 0.995)
+	_text.autowrap_mode = TextServer.AUTOWRAP_OFF # as linhas saem de `lines`
+	_text.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # `_say` já traduz a frase inteira, antes de quebrar
+	_text.add_theme_color_override("font_color", Color("f6efe0"))
+	_text.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	_text.add_theme_constant_override("shadow_offset_y", 3)
+	_text.add_theme_constant_override("line_spacing", 2)
+	_label(_title, 54, 0.13, 0.31) # no alto: embaixo está quem o filme mostra
 	_title.text = film.title
 	var skip := Button.new()
 	skip.text = "Pular (Espaço)"
@@ -117,8 +130,61 @@ func _next() -> void:
 		_set.fire_effect = func(id: String, from: Vector3, to: Vector3) -> void: effect.call(id, from, to, stage)
 	_view.add_child(_set)
 	_set.build(film.shots[index])
-	_text.text = film.shots[index].text
+	_say(film.shots[index])
 	_dress()
+
+
+## A frase do plano, no idioma da tela, em até duas linhas equilibradas; encolhe só se não couber.
+func _say(shot: Dictionary) -> void:
+	var said := tr(shot.text)
+	var font := _text.get_theme_font("font")
+	var room := minf(LINE_MAX, (_text.size.x if _text.size.x > 0.0 else LINE_MAX))
+	var size := TEXT_SIZE
+	_text.text = lines(said, font, size, room)
+	var high := _text.size.y if _text.size.y > 0.0 else INF # com a interface ampliada a faixa é mais baixa
+	while size > TEXT_MIN and (_widest(_text.text, font, size) > room or _text.text.count("\n") * 2.0 + _text.text.split("\n").size() * font.get_height(size) > high):
+		size -= 2
+		_text.text = lines(said, font, size, room)
+	_text.add_theme_font_size_override("font_size", size)
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _widest(_text.text, font, size) > room else TextServer.AUTOWRAP_OFF
+	_wait = wait_of(said, shot.seconds)
+
+
+static func _widest(text: String, font: Font, size: int) -> float:
+	var most := 0.0
+	for line in text.split("\n"):
+		most = maxf(most, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	return most
+
+
+## Quebra em duas linhas quando a frase é longa, de preferência no fim de uma oração, e perto do meio.
+static func lines(text: String, font: Font, size: int, room: float) -> String:
+	var whole := _widest(text, font, size)
+	if whole <= minf(room, size * 21.0) or "\n" in text:
+		return text
+	var best := text
+	var least := INF
+	for i in text.length():
+		if text[i] != " " or text[i - 1] in ["—", "–"]:
+			continue
+		var head := _widest(text.left(i), font, size)
+		var tail := _widest(text.substr(i + 1), font, size)
+		var cost := absf(head - tail) / whole
+		if text[i - 1] in [".", "!", "?", "…", "”"]:
+			cost -= 0.42
+		elif text[i - 1] in [",", ";", ":"]:
+			cost -= 0.16
+		if maxf(head, tail) > room:
+			cost += maxf(head, tail) / room * 4.0
+		if cost < least:
+			least = cost
+			best = text.left(i) + "\n" + text.substr(i + 1)
+	return best
+
+
+## Quanto a frase espera depois da imagem: o respiro encolhe quando o plano é curto para o texto dele.
+static func wait_of(text: String, seconds: float) -> float:
+	return clampf(seconds - SOFT_S * 2.0 - text.length() / LETTERS_S, 0.0, BREATH_S)
 
 
 func _process(delta: float) -> void:
@@ -139,7 +205,7 @@ func _dress() -> void:
 	var white: float = _set.flash(time)
 	_veil.color = Color(1, 1, 1, white) if white > dark else Color(0, 0, 0, clampf(dark, 0.0, 1.0))
 	_title.modulate.a = clampf(minf(time - 0.6, 4.0 - time), 0.0, 1.0) if index == 0 else 0.0
-	_text.modulate.a = clampf(minf(time * 2.0, (float(shot.seconds) - time) * 2.0), 0.0, 1.0)
+	_text.modulate.a = smoothstep(0.0, 1.0, clampf(minf(time - _wait, float(shot.seconds) - 0.15 - time) / SOFT_S, 0.0, 1.0))
 
 
 func _input(event: InputEvent) -> void:
