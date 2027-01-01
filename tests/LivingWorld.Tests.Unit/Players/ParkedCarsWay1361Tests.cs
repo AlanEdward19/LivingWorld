@@ -232,6 +232,11 @@ public class ParkedCarsWay1361Tests
         var (world, marina) = (game.World, game.Marina);
         var lot = ParkedCars.Of(world, marina);
         var (home, car, _, _, _) = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell));
+        var owner = world.FindBuilding(new BuildingId(home))!;
+        (owner.Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, owner, car); // largado ali: não sai dali como a vaga, que foge do poço (#1418)
+        world.CarsStray = null;
+        lot = ParkedCars.Of(world, marina);
+        Assert.True(lot.At(car));
         var side = car;
         while (lot.At(side)) side = new(side.X, side.Y + 1);
         if (!Free(world, lot, side)) for (side = car; lot.At(side);) side = new(side.X, side.Y - 1);
@@ -247,9 +252,10 @@ public class ParkedCarsWay1361Tests
         }
         if (heap)
         {
-            Assert.True(ParkedCars.Of(world, marina).At(DailyCar.InCity(world, marina.City).Single(c => c.Home == home).Cell)); // ainda sem monte nenhum; #1418: a vaga sai de perto do poço, como no mundo reaberto
+            Assert.True(ParkedCars.Of(world, marina).At(car)); // ainda sem monte nenhum
             foreach (var cut in cuts) cut.SpoilLitres = 1;
         }
+        Assert.Equal(car, HomeFreight.CarCell(world, owner)); // o carro não saiu do lugar: deixou de barrar
         Assert.True(Reach(world, ParkedCars.Of(world, marina).At, side, 300) >= 300, $"preso em {side}");
     }
 }

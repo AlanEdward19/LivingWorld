@@ -67,11 +67,29 @@ public static class DailyCar
     /// <summary>O carro está na vaga de casa, vazio e sem ninguém ao volante. #1233: casa sem frente não tem vaga, e quem mora nela vai a pé.</summary>
     private static bool AtHome(WorldState world, Npc npc, Building home)
     {
-        if (TripOf(world, npc) is not null || HomeFreight.FrontOf(world, home) is null || home.Edit is { } edit && (edit is not { Trip: null, Car: null } || edit.Parcels.Any(p => p.Where == "car"))) return false;
+        if (TripOf(world, npc) is not null || HomeFreight.FrontOf(world, home) is null || home.Edit is { } edit && (edit.Trip is not null || edit.Car is not null && !ByBay(world, home) || edit.Parcels.Any(p => p.Where == "car"))) return false;
         if (HouseOf(world, npc) is not { } house) return true;
         for (int i = 0; i < house.Members.Count; i++) // só quem mora na casa dirige o carro dela, também sem encomenda (o jogador que vai à loja de carro vazio)
             if (world.FindNpc(house.Members[i])?.BodyTask is { } task && HomeHaulTrip.UsesCar(task) && task.Building == home.Id.Value) return false;
         return true;
+    }
+
+    /// <summary>#1418: o carro está na vaga de casa ou ao lado dela, e ela está livre? Quem volta e acha a vaga tomada para ali perto; ele continua sendo o carro da casa, e a próxima ida sai da vaga.</summary>
+    internal static bool ByBay(WorldState world, Building home)
+    {
+        if (home.Edit?.Trip is not null || HomeFreight.FrontOf(world, home) is not { } front) return false;
+        if (home.Edit?.Car is not { } car) return true;
+        return HomeFreight.HaulOf(world) is { } haul && Far(new CellCoord(car.X, car.Y), front.Park) <= 2 * HomeFreight.ReachCells(world, haul) && !Parked(world, home).Contains(front.Park);
+    }
+
+    /// <summary>Quem vai usar o carro parado ao lado da vaga o põe nela (<see cref="ByBay"/>).</summary>
+    internal static void ToBay(WorldState world, Building home)
+    {
+        if (home.Edit is not { Car: not null } edit) return;
+        edit.Car = null;
+        world.CarsStray = null;
+        edit.Touch();
+        world.TouchBuildings();
     }
 
     private static Household? HouseOf(WorldState world, Npc npc) => npc.Household is { } id ? world.FindHousehold(id) : null;
@@ -324,11 +342,12 @@ public static class DailyCar
         Schedule(ctx, home, next, trip.OutMs);
     }
 
-    /// <summary>A rua por onde o carro veio ainda serve para voltar? Não, se ergueram algo nela enquanto a pessoa estava fora, ou se a vaga da casa mudou de lugar.</summary>
+    /// <summary>A rua por onde o carro veio ainda serve para voltar? Não, se ergueram algo nela enquanto a pessoa estava fora, se largaram um carro nela, ou se a vaga da casa mudou de lugar.</summary>
     private static bool Open(WorldState world, Building home, CarTrip trip)
     {
         if (CarBays.Of(world) is not { } lot || trip.Line is not { Count: > 1 } points) return !trip.Route.Skip(1).Any(c => Cities.BuildingGroundIndex.Covered(world, c));
         if (HomeFreight.FrontOf(world, home)?.Park != trip.Route[0]) return false;
+        if (CarWalk.AnyStray(world) && Parked(world, home) is var left && trip.Route.SkipLast(1).Any(left.Contains)) return false; // alguém largou um carro nela
         List<(double X, double Y)> line = [.. points.Select(p => (p.X / 2.0, p.Y / 2.0))];
         lock (lot.Room)
             for (double at = 0; at <= line.Count - 1; at += 0.5)
@@ -340,8 +359,9 @@ public static class DailyCar
     private static CarTrip? Turn(WorldState world, Npc driver, Building home, CarTrip trip, long now)
     {
         if (HomeFreight.FrontOf(world, home) is not { } front || front.Park == trip.Route[^1]) return null;
-        var way = Road(world, driver, front.Park, trip.Route[^1], Parked(world, home));
-        if (way is null && ShortPath(world, driver, front.Park, trip.Route[^1], null) is { Count: > 0 } path) way = new Way([front.Park, .. path], null);
+        var parked = Parked(world, home);
+        var way = Road(world, driver, front.Park, trip.Route[^1], parked);
+        if (way is null && (ShortPath(world, driver, front.Park, trip.Route[^1], parked) ?? ShortPath(world, driver, front.Park, trip.Route[^1], null)) is { Count: > 0 } path) way = new Way([front.Park, .. path], null);
         if (way is not { Cells.Count: > 1 }) return null;
         long cellMs = Math.Max(1, Math.Min(trip.CellMs, (trip.HomeMs - now) / (way.Cells.Count - 1)));
         var (foot, stepMs) = (trip.Foot, trip.FootCellMs);
@@ -376,6 +396,7 @@ public static class DailyCar
         var edit = home.Edit ??= new HomeEdit();
         if (edit.Trip is { } old && index.TryGetValue(old.Driver, out var at) && at == home.Id) index.Remove(old.Driver);
         edit.Trip = trip;
+        if (trip is not null) edit.Car = null; // saiu de ao lado da vaga
         world.CarsStray = null;
         if (trip is { Lost: false }) index[trip.Driver] = home.Id;
     }

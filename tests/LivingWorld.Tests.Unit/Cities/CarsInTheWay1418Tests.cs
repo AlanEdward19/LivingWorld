@@ -3,11 +3,13 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
@@ -100,6 +102,88 @@ public class CarsInTheWay1418Tests
         var mine = DailyCar.InCity(world, home.City).Single(c => c.Home == home.Id.Value);
         Assert.NotEqual(start, mine.Cell);
         Assert.All(DailyCar.InCity(world, home.City).Where(c => c.Home != home.Id.Value && c.Trip is null), o => Assert.False(Cross(CarAt(mine.Cell, mine.HeadX), CarAt(o.Cell, o.HeadX)), $"parou em cima do carro da casa {o.Home}"));
+    }
+
+    /// <summary>Alguém da casa foi buscar a poltrona de carro e chegou a <paramref name="use"/>.</summary>
+    private static (Run Run, Npc Who, Building Home, int Seq) Fetching(string use)
+    {
+        var run = Couple(body: false, startHour: 16, seed: 4226);
+        var world = run.World;
+        int seq = NpcFetchesFurniture422Tests.BuyAsPlan(world, run.Marina, "armchair").Seq;
+        var couple = new[] { run.Marina, run.Rafael };
+        Npc? who = null;
+        for (int i = 0; (who = couple.FirstOrDefault(n => n.BodyTask is { Action: HomeFreight.DriveAction } task && task.Use == use)) is null; i++)
+        {
+            Assert.True(i < 60_000, $"ninguém chegou a {use}");
+            if (couple.Any(HomeHaulTrip.IsAway)) { run.Host.SetAccelerated(false); run.Host.SetManualDelta(250); }
+            run.Host.Cycle(run.Service);
+        }
+        return (run, who, NpcFetchesFurniture422Tests.HomeOf(world, who), seq);
+    }
+
+    /// <summary>A rua fecha em volta de quem dirige até a loja: ele pede a entrega e a poltrona chega. Antes, desistia e saía de novo a cada olhada do plano, para sempre.</summary>
+    [Fact]
+    public void Who_finds_the_street_shut_on_the_way_to_the_shop_asks_for_delivery()
+    {
+        var (run, who, home, seq) = Fetching("drive-go");
+        var world = run.World;
+        who.CreditWallet(new Money(100)); // a taxa da entrega
+        var ledger = world.MineBook();
+        for (bool shut = false; !shut;)
+        {
+            Assert.True(who.BodyTask is { Use: "drive-go" }, "chegou à loja antes de a rua fechar");
+            var (at, goal) = (who.CurrentLocation, new CellCoord(who.BodyTask!.CellX, who.BodyTask.CellY));
+            if (Math.Max(Math.Abs(at.X - goal.X), Math.Abs(at.Y - goal.Y)) > 3 && at != HomeFreight.FrontOf(world, home)!.Value.Park)
+            {
+                for (int k = 0; k < 9; k++)
+                    if (k != 4) ledger.Add(ledger.Open(1), new MineCut { X = at.X + k % 3 - 1, Y = at.Y + k / 3 - 1, Shaft = true });
+                shut = true;
+                Assert.Null(PlayerWalk.Route(world, who, 0, at, goal, c => PlayerGround.At(world, c)));
+            }
+            run.Host.Cycle(run.Service);
+        }
+        for (int i = 0; HomeHaulTrip.IsAway(who); i++)
+        {
+            Assert.True(i < 200, "ainda na ida");
+            run.Host.Cycle(run.Service);
+        }
+        var parcel = HomeFreight.Find(home, seq);
+        Assert.Equal(("courier", null), (parcel?.Where, parcel?.Fetcher));
+    }
+
+    /// <summary>Largaram um carro na vaga de casa enquanto alguém buscava a poltrona: o da casa para ao lado, e volta a servir assim que ela abre. Antes, ninguém mais o usava.</summary>
+    [Fact]
+    public void The_car_that_stopped_beside_its_taken_bay_is_still_the_car_of_the_house()
+    {
+        var (run, who, home, seq) = Fetching("drive-back");
+        var world = run.World;
+        var park = HomeFreight.FrontOf(world, home)!.Value.Park;
+        var other = world.FindBuilding(new(DailyCar.InCity(world, home.City).First(c => c.Home != home.Id.Value && c.Trip is null).Home))!;
+        void Leave(CarSpot? spot)
+        {
+            (other.Edit ??= new HomeEdit()).Car = spot;
+            world.CarsStray = null;
+            other.Edit.Touch();
+            world.TouchBuildings();
+        }
+        Leave(CarBays.SpotAt(world, other, park));
+        for (int i = 0; HomeHaulTrip.IsAway(who); i++)
+        {
+            Assert.True(i < 20_000, "não voltou");
+            run.Host.Cycle(run.Service);
+        }
+        Assert.NotNull(home.Edit!.Car);
+        Assert.NotEqual(park, HomeFreight.CarCell(world, home));
+        home.Edit.Parcels.RemoveAll(p => p.Seq == seq); // só o carro está em questão
+        long? Go() => DailyCar.GoMs(world, who, 120 * Minute, 0, 30, Now(world));
+        Assert.Null(Go()); // a vaga está tomada
+
+        Leave(null);
+        Assert.NotNull(Go());
+        DailyCar.Depart(world, Ctx(world), who, null, Go()!.Value, Now(world) + 120 * Minute, Now(world));
+        Assert.NotNull(home.Edit.Trip);
+        Assert.Null(home.Edit.Car);
+        Assert.Equal(park, home.Edit.Trip!.Route[0]);
     }
 
     /// <summary>Troca o calçamento de todo o chão fora da rua: o que uma obra acaba e o desgaste come, de uma vez.</summary>
@@ -208,9 +292,8 @@ public class CarsInTheWay1418Tests
         Assert.True(shut > 0, "nenhuma rua fechou: nada foi medido");
     }
 
-    /// <summary>Ergueram um prédio na rua por onde o carro veio: ele volta por outra, à vaga e na hora, sem passar por dentro da parede.</summary>
-    [Fact]
-    public void The_way_back_goes_around_what_was_built_on_it_meanwhile()
+    /// <summary>Marina saiu de carro a passeio e já chegou onde ia.</summary>
+    private static (Run Run, Building Home, CarTrip Trip) DayTrip()
     {
         var run = Couple(body: false, 18, 275);
         run.Host.Cycle(run.Service);
@@ -226,6 +309,15 @@ public class CarsInTheWay1418Tests
         var trip = home.Edit!.Trip!;
         long leg = (trip.Route.Count - 1) * trip.CellMs;
         while (Now(world) < trip.OutMs + leg) run.Host.Cycle(run.Service);
+        return (run, home, trip);
+    }
+
+    /// <summary>Ergueram um prédio na rua por onde o carro veio: ele volta por outra, à vaga e na hora, sem passar por dentro da parede.</summary>
+    [Fact]
+    public void The_way_back_goes_around_what_was_built_on_it_meanwhile()
+    {
+        var (run, home, trip) = DayTrip();
+        var world = run.World;
         var middle = trip.Route[trip.Route.Count / 2];
         var moved = world.Buildings.Last(b => b.Id != home.Id && b.Position is not null && world.Workplaces.All(w => w.Building != b.Id));
         typeof(Building).GetProperty(nameof(Building.Position))!.SetValue(moved, new CellCoord(middle.X - 1, middle.Y - 1));
@@ -244,6 +336,37 @@ public class CarsInTheWay1418Tests
                 seen++;
                 Assert.False(BuildingGroundIndex.Covered(world, at), $"o carro volta por dentro do prédio em {at}");
                 Assert.Equal(HomeFreight.FrontOf(world, home)!.Value.Park, back.Route[0]);
+                Assert.Equal(trip.HomeMs, back.HomeMs);
+            }
+            run.Host.Cycle(run.Service);
+        }
+        Assert.True(seen > 0, "a volta não foi vista");
+    }
+
+    /// <summary>Largaram um carro na rua por onde ela veio: a volta faz outro caminho, à vaga e na hora, sem passar por cima dele.</summary>
+    [Fact]
+    public void The_way_back_goes_around_a_car_left_on_the_way_back()
+    {
+        var (run, home, trip) = DayTrip();
+        var world = run.World;
+        var other = world.FindBuilding(new(DailyCar.InCity(world, home.City).First(c => c.Home != home.Id.Value && c.Trip is null).Home))!;
+        (other.Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, other, trip.Route[trip.Route.Count / 2]);
+        world.CarsStray = null;
+        other.Edit.Touch();
+        world.TouchBuildings();
+        var left = HomeFreight.Covered(world, new(other.Edit.Car!.X, other.Edit.Car.Y), HomeFreight.HeadingAt(other), (HomeFreight.HeadingAt(other).Y, HomeFreight.HeadingAt(other).X)).ToHashSet();
+        Assert.Contains(trip.Route, left.Contains);
+
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(250);
+        int seen = 0;
+        while (home.Edit!.Trip is { } back)
+        {
+            Assert.True(Now(world) < trip.HomeMs + 10 * Minute, "não voltou");
+            if (Now(world) >= back.HomeMs - (back.Route.Count - 1) * back.CellMs && DailyCar.Spot(back, Now(world)) is { } at)
+            {
+                seen++;
+                Assert.DoesNotContain(at, left);
                 Assert.Equal(trip.HomeMs, back.HomeMs);
             }
             run.Host.Cycle(run.Service);
