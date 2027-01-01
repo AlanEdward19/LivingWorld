@@ -172,6 +172,14 @@ public static class HomeHaulTrip
     public static bool Dispatch(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, long nowMs)
     {
         if (parcel.Where != "shop" || parcel.ReadyAtMs > nowMs || parcel.Fetcher is not null) return false;
+        if (parcel.ShutMs is { } shut) // #1418: a rua estava fechada e faltou o dinheiro da entrega: espera o dinheiro, a rua abrir ou o dia seguinte
+        {
+            if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcel.Seq}") is { IsSuccess: true }) return true;
+            long day = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
+            if (shut / day == nowMs / day && !StreetOpen(world, npc, home)) return false;
+            HomeFreight.Update(world, home, parcel, parcel = parcel with { ShutMs = null });
+        }
+
         if (ChoiceOf(world) is { } rule)
         {
             if (parcel.SinceMs == 0) { HomeFreight.Update(world, home, parcel, parcel = parcel with { SinceMs = nowMs }); }
@@ -187,6 +195,17 @@ public static class HomeHaulTrip
         return HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcel.Seq}") is { IsSuccess: true };
     }
 
+    /// <summary>#1418: da casa se chega à loja agora, a pé e de carro, com os carros que estão parados?</summary>
+    private static bool StreetOpen(WorldState world, Npc npc, Building home)
+    {
+        if (world.ObjectCatalog?.Home is not { } catalog || HomeCommands.Shop(world, catalog) is not { } shop || HomeFreight.FrontOf(world, home) is not { } front
+            || HomeFreight.ShopBuilding(world, shop) is not { } building || PlayerGround.DoorOf(building) is not { } door) return false;
+        PlayerGround.Spot? At(CellCoord c) => PlayerGround.At(world, c);
+        var bay = DailyCar.BayAt(world, home, shop) ?? HomeFreight.ShopFront(world, shop).Park;
+        return PlayerWalk.Route(world, npc, 0, front.Front, door.Doorstep, At, blocked: null) is not null
+            && PlayerWalk.Route(world, npc, 0, front.Park, bay, At, DailyCar.Parked(world, home, front.Park, tight: true)) is not null;
+    }
+
     /// <summary>Sai de casa para a loja: a pé até a soleira dela, ou de carro até a vaga em frente. As guardas comuns da ida (<see cref="ShopTrip.Plan"/>: acordado, a loja aberta na chegada, a volta antes
     /// do próximo compromisso, a refeição da casa primeiro). Falso se não deu para sair agora.</summary>
     private static bool Begin(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, Way way, long? helperId, HomeHaulChoice rule, long nowMs)
@@ -200,7 +219,7 @@ public static class HomeHaulTrip
         long goMs = way == Way.Car && car is not null ? DriveMs(world, home, shop, car) ?? 0 : ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin);
         if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is not { } plan) return false;
         if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
-        if (way == Way.Car && (DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park)) return false; // o carro não está em frente de casa (#296: ou saiu com alguém)
+        if (way == Way.Car && (DailyCar.Out(world, home) is not null || !DailyCar.ByBay(world, home))) return false; // o carro não está em frente de casa (#296: ou saiu com alguém)
         Npc? companion = null;
         if (helperId is { } helper) // #503: a peça pesada: quem ajuda a erguer precisa poder sair agora também; senão a ida espera
         {
@@ -208,6 +227,7 @@ public static class HomeHaulTrip
             companion = c;
         }
 
+        if (way == Way.Car) DailyCar.ToBay(world, home);
         HomeFreight.Update(world, home, parcel, parcel with { Fetcher = npc.Id.Value });
         Wardrobe.Outing(world, npc, nowMs, shopDoor.Doorstep); // a roupa de sair (no frio, o agasalho), como para o mercado
         CareerWork.LeaveHome(world, ctx, npc, nowMs); // sai pela porta: a soleira, o barulho da porta
@@ -299,7 +319,15 @@ public static class HomeHaulTrip
 
         var hopped = HighSpeed.Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task));
         if (!npc.IsAlive) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // #1397: caiu correndo
-        if (hopped.Lost) { Cut(world, ctx, npc); npc.Step(now, 0, now); return; } // #1361: não há caminho: a ida acaba onde ele está
+        if (hopped.Lost) // #1361: não há caminho: a ida acaba onde ele está
+        {
+            Cut(world, ctx, npc);
+            if (HomeFreight.Find(home, seq) is { Where: "shop" } left && HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}") is not { IsSuccess: true }) // #1418: com a rua fechada, a loja entrega
+                HomeFreight.Update(world, home, left, left with { ShutMs = now }); // sem como pagar, a casa desiste por hoje (Dispatch)
+            npc.Step(now, 0, now);
+            return;
+        }
+
         bool arrived = hopped.Arrived && (task.Use != Board || npc.CurrentLocation == from); // #296: quem chega ao lado do carro ainda é visto ali antes de entrar
         Ride(world, ctx, npc, partner, task, now);
         if (!arrived)
@@ -386,12 +414,13 @@ public static class HomeHaulTrip
     internal static bool UnloadAtHome(WorldState world, TickContext ctx, Npc npc, Building home, int seq)
     {
         if (npc.ControllerId is not null || npc.BodyTask is { Auto: false } || !CriticalNeeds.AtHomeNow(world, npc) || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.Find(home, seq) is not { Where: "car" } parcel
-            || HomeFreight.FrontOf(world, home) is not { } front || DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park || HomeFreight.DriverOf(world, home) is not null) return false;
+            || HomeFreight.FrontOf(world, home) is not { } front || DailyCar.Out(world, home) is not null || !DailyCar.ByBay(world, home) || HomeFreight.DriverOf(world, home) is not null) return false;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         bool alone = haul.Hands.LiftKg <= 0 || (haul.HeftOf(parcel.Id)?.Kg ?? 0) <= haul.Hands.LiftKg;
         if (!alone && (world.FindHousehold(npc.Household!.Value) is not { } household
             || !household.Members.Any(m => world.FindNpc(m) is { } o && Adult(world, o, npc, nowMs) && CriticalNeeds.AtHomeNow(world, o) && o.CurrentAction != ActionType.Sleep))) return false;
         if (ObjectUsage.Active(npc)) ObjectUsage.Stop(world, ctx, npc); // larga o passatempo, como quem é chamado
+        DailyCar.ToBay(world, home);
         CareerWork.LeaveHome(world, ctx, npc, nowMs);
         npc.MoveTo(front.Park, ctx.CurrentTick);
         bool done = HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"{(alone ? "unload" : "unloadhelp")}:{seq}") is { IsSuccess: true };
