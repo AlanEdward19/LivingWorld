@@ -1,8 +1,8 @@
 title: Controls
 nav: Controls
-desc: The keys and gamepad buttons for watching the world, for living in it and for using powers. Every one except Esc can be changed in Opções > Controles.
+desc: The keys and gamepad buttons for watching the world, for living in it and for using powers. Every one except Esc can be changed in Options > Controls.
 ---
-Three keys carry the same idea everywhere. **E** acts on what is in front of you, **Tab** opens who you are (or the world, when you are watching), and **Esc** is the game menu. **F1** lists what works right now, with your own keys.
+Three keys carry the same idea everywhere. **E** acts on what is in front of you, **Tab** opens who you are (or the world, when you are watching), and **Esc** is the game menu. **?** lists what works right now, with your own keys.
 
 ## Watching from above
 
@@ -19,7 +19,8 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | C | Map layers: see-through buildings, floor plan, footfall, names, minimap |
 | Tab | The world: people, stories, town and timelines |
 | Shift and wheel | Change floors inside a building |
-| 0 to 5 | Pause and speeds |
+| F1; F2 to F7 | Pause; speeds |
+| F8 to F12 | A day, a week, a month, a year per second, and the maximum |
 
 ## Playing a person
 
@@ -29,11 +30,15 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | Hold Shift | Run |
 | Space | Jump, or stop what you are doing |
 | E; hold E | Use what you are aiming at; everything you can do there, including buying and walls at home |
-| Click | Walk to it, or use it from afar |
-| Tab | You: backpack, goals, career, life and card, in one window |
+| 1 to 9, or the wheel | Pick from the shortcut bar; the same number puts it away |
+| Click | Use what is in your hand: a power, a form or an item |
+| M | Map |
+| T | Phone, in worlds that have one |
+| B, inside your home | Build and furnish, in worlds with a furniture store |
+| Tab | You: backpack, story, career, life and profile, in one window |
 | C; hold C | First or third person; swap shoulder |
-| Wheel; press the wheel | Zoom; free the cursor |
-| 0 to 9 | Pause and speeds, when you are alone in the world |
+| Alt and wheel; press the wheel | Zoom; free the cursor |
+| F1; F2 to F7 | Pause; speeds, when you are alone in the world |
 | Esc | Close the front window, or open the menu |
 
 In a fight:
@@ -50,12 +55,13 @@ These keys only work when the body you are in has a power.
 
 | Key | What it does |
 |---|---|
-| R | Use the selected power |
-| Hold R | Wheel with the powers and forms of this body; pick with the mouse or 1 to 8 |
-| Hold F | Concentrate energy, if the power has that |
+| Click | Use the power in your hand; hold it for powers that charge or keep going |
+| R | Wheel with the powers and forms of this body, to put one in your hand |
+| F | Slow motion, for powers that have it; press again to return |
+| Hold F | Concentrate energy, if the power has that; in super speed at full pace, push past your limit |
 | Space twice | Take off, for those who can fly |
 | Hold Space, hold Ctrl | Climb and descend while flying; reach the ground to land |
-| Shift twice, holding the second | Super speed; the mouse wheel holds a slower pace |
+| Shift twice, holding the second | Super speed, until you let go of Shift; the wheel changes the pace |
 
 ## On a gamepad
 
@@ -65,22 +71,22 @@ These keys only work when the body you are in has a power.
 | A | Jump; twice to fly | See; again to enter |
 | B | Dodge; descend while flying | Back |
 | X; hold X | Use; everything you can do there | Main action; all actions |
-| Y | Walk to it | Follow |
-| LT, RT | Guard, strike | Zoom |
-| LB | Hold to concentrate energy | Map layers |
-| RB; hold RB | Use the power; open the wheel | Next event; just watch |
+| Y | Map | Follow |
+| LT, RT | Guard; strike, or use what is in your hand | Zoom |
+| LB | Hold to concentrate energy; tap for slow motion | Map layers |
+| RB; hold RB | Power wheel | Next event; just watch |
 | L3; twice, holding the second | Run; super speed | |
 | R3; hold R3 | Change view; swap shoulder | |
-| D-pad left and right | Speed of time | |
-| D-pad up and down | Super speed pace | Change floors |
+| D-pad left and right | Shortcut bar | |
+| D-pad up and down | Speed of time, or super speed pace | Change floors |
 | Select, Start | You, menu | The world, menu |
 
 In menus, the D-pad moves, A picks, B goes back, and LB and RB change tabs.
 
 ## Your own keys
 
-Under **Opções > Controles** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle.
+Under **Options > Controls** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle; then two taps start super speed and one more stops it.
 
-If you played before these controls, the keys you had chosen still work. The game tells you once what moved, and **Voltar às minhas teclas antigas** brings the old keys back.
+If you played before these controls, the keys you had chosen still work. The game tells you once what moved, and **Go back to my old keys** brings the old keys back.
 
-If flashes bother you, turn on **Reduzir clarões** (reduce flashes) in the video options.
+If flashes bother you, turn on **Reduce flashes** in the video options.
