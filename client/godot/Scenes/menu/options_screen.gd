@@ -24,6 +24,7 @@ const APPLYING := "Aplicando…"
 const FULLSCREEN_NOTE := "Em tela cheia o jogo usa a resolução do monitor; para mais FPS, baixe a escala 3D."
 const LISTEN_TEXT := "Aperte… (Esc cancela)"
 const WIDTH := 720.0
+const CAPTION_W := 270.0 ## a coluna dos nomes
 const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
@@ -45,6 +46,8 @@ var flash_check: CheckButton ## #692
 var loose_check: CheckButton ## #1192
 var speed_lines_slider: Range ## #1164
 var speed_view_slider: Range
+var speed_lines_label: Label
+var speed_view_label: Label
 var fight_check: CheckButton ## #929
 var fullscreen_check: CheckButton
 var vsync_check: CheckButton
@@ -152,9 +155,11 @@ func _build_general(page: VBoxContainer) -> void:
 	_line(page, "Reduzir clarões", flash_check)
 	var lines := _slider(round(settings.speed_lines * 100), 0, 100, func(v: float): settings.speed_lines = v / 100.0; _changed())
 	speed_lines_slider = lines[0]
+	speed_lines_label = lines[1]
 	_line(page, "Linhas de vento ao correr muito", lines[2])
 	var opening := _slider(round(settings.speed_view * 100), 0, 100, func(v: float): settings.speed_view = v / 100.0; _changed())
 	speed_view_slider = opening[0]
+	speed_view_label = opening[1]
 	_line(page, "Movimento da câmera ao correr muito", opening[2])
 	loose_check = _check(settings.loose_bodies, func(on: bool): settings.loose_bodies = on; _changed())
 	loose_check.tooltip_text = "Quem um golpe ou uma explosão derruba cai com o corpo solto; desligado, a queda é uma pose só (mais leve)"
@@ -326,7 +331,7 @@ func _build_controls(page: VBoxContainer) -> void:
 		if not grouped.has(id) or PlayPrefs.defaults()[id] == KEY_NONE and not PlayPrefs.MOUSE.has(id):
 			_key_row(direct_box, id, true, false)
 	_direct_text()
-	Kit.text("As setas também andam. Esc e Start abrem o menu; os números escolhem e mudam o tempo. No controle, os analógicos andam e olham.", page, 14)
+	Kit.text("As setas também andam. Esc e Start abrem o menu. Jogando, os números escolhem na barra e as teclas do grupo Tempo mudam a velocidade; observando, os números também mudam. No controle, os analógicos andam e olham.", page, 14)
 	restore_keys_button = Kit.button("Restaurar teclas padrão", page, restore_keys)
 
 
@@ -376,7 +381,8 @@ func _line(parent: Control, caption: String, control: Control) -> void:
 	var row := Kit.row(parent)
 	var label := Label.new()
 	label.text = caption
-	label.custom_minimum_size.x = 250
+	label.custom_minimum_size.x = CAPTION_W
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # o nome comprido quebra, e os controles ficam na mesma coluna
 	label.add_theme_font_size_override("font_size", 17)
 	row.add_child(label)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -392,6 +398,7 @@ func _slider(value: float, low: float, high: float, action: Callable) -> Array:
 	slider.step = 5
 	slider.value = value
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.focus_mode = Control.FOCUS_ALL
 	slider.value_changed.connect(action)
 	line.add_child(slider)
@@ -470,6 +477,8 @@ func _refresh_labels() -> void:
 	volume_label.text = "%d%%" % int(round(settings.volume * 100))
 	music_label.text = "%d%%" % int(round(settings.music_volume * 100))
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
+	speed_lines_label.text = "%d%%" % int(round(settings.speed_lines * 100))
+	speed_view_label.text = "%d%%" % int(round(settings.speed_view * 100))
 	sensitivity_label.text = "%d%%" % int(round(settings.mouse_sensitivity * 100))
 	zoom_label.text = "%d%%" % int(round(settings.zoom_sensitivity * 100))
 	tap_label.text = "%d ms" % settings.tap_ms

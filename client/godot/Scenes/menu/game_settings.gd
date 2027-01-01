@@ -213,12 +213,12 @@ func tell_keys() -> String:
 	return "\n".join(said)
 
 
-## #1308: vale dizer onde foi parar o que esta tecla fazia? Até RETIRED_TIMES vezes por tecla.
-func tell_moved(keycode: int) -> bool:
-	var times := int(retired_told.get(keycode, 0))
-	if times >= RETIRED_TIMES:
+## #1308: vale dizer onde foi parar o que esta tecla fazia? Até `limit` vezes por tecla (ou por assunto).
+func tell_moved(what: Variant, limit := RETIRED_TIMES) -> bool:
+	var times := int(retired_told.get(what, 0))
+	if times >= limit:
 		return false
-	retired_told[keycode] = times + 1
+	retired_told[what] = times + 1
 	save()
 	return true
 

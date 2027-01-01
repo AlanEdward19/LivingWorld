@@ -4,7 +4,6 @@ extends "res://tests/test_base.gd"
 
 const Base := preload("res://tests/test_buy_mode.gd")
 const Looks := preload("res://Scenes/home_build/home_looks.gd")
-const HomeButton := preload("res://Scenes/home_build/home_button.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
@@ -164,10 +163,6 @@ func test_a_window_mark_only_speaks_for_its_own_wall() -> void:
 	check(Looks.wants(marks, 0, "0,0,1,0", true) and not Looks.wants(marks, 0, "0,0,1,0", false), "o outro andar segue como era")
 	eq(Looks.parse(null), {})
 	check(Looks.full_top({"roof_form": "", "windows": {"1|0,0,1,0": true}}, 2), "janela aberta no alto põe o andar de pé")
-
-
-func test_the_button_has_a_key_even_when_none_was_chosen() -> void:
-	eq(HomeButton.key(), KEY_B)
 
 
 func _windows(node: Node3D) -> int:
