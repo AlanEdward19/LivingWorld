@@ -106,4 +106,27 @@ public sealed class FarWays1369Tests
             Assert.Equal(GroundSurface.Stone, now.Ground!.SurfaceAt(new CellCoord(131, 45)));
         }
     }
+
+    /// <summary>Quem foge de uma cidade à outra contorna o prédio que a rua de sempre atravessa, célula a célula e sem voltar atrás.</summary>
+    [Fact]
+    public void Who_runs_between_cities_goes_around_the_building_on_the_way()
+    {
+        var (world, npc) = OnFoot();
+        var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
+        int through = 0, clear = 0;
+        foreach (var from in doors.Where(d => d.X < 200).Where((_, i) => i % 6 == 0))
+            foreach (var to in doors.Where(d => d.X > 1500).Where((_, i) => i % 12 == 0))
+            {
+                if (!StreetRoutes.PathOf(world, from, to).Skip(1).Any(Built)) continue;
+                through++;
+                var path = LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to);
+                Assert.Equal((from, to), (path[0], path[^1]));
+                for (int i = 1; i < path.Count; i++) Assert.Equal(1, Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y)));
+                if (!path.Any(Built)) clear++;
+            }
+        Assert.True(through > 0, "nenhuma rota passava por um prédio: nada foi medido");
+        Assert.Equal(through, clear);
+
+        bool Built(CellCoord cell) => BuildingGroundIndex.Covering(world, cell) is not null;
+    }
 }

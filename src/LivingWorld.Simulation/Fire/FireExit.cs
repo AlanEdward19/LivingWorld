@@ -176,7 +176,7 @@ internal static class FireExit
 
     /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>
     private const int Margin = 48;
-    private const int RunCells = 384; // #1369: quem corre de um perigo pula a cerca do bairro; de uma cidade a outra, a rota é a de sempre
+    private const int RunCells = 384, EndCells = 96; // #1369: até onde se procura a corrida inteira de uma vez; além disso, só o começo e o fim dela
 
     /// <summary>Pela rua: a rota de sempre; se ela passa por cima de algum prédio (casa colada, ou o outro lado da própria casa), o contorno.</summary>
     private static IReadOnlyList<CellCoord> Outdoors(WorldState world, CellCoord from, CellCoord to)
@@ -210,7 +210,15 @@ internal static class FireExit
         if (!StreetRoutes.AnyYard(world)) return null;
         double steps = Escape.Steps(world, usual);
         int dx = Math.Abs(from.X - to.X), dy = Math.Abs(from.Y - to.Y);
-        if (Math.Max(dx, dy) > RunCells) return null;
+        if (Math.Max(dx, dy) > RunCells) // #1369: de uma cidade a outra, a cerca que se pula é a da saída ou a da chegada
+        {
+            int cut = usual.Count - 1 - EndCells;
+            var leaving = OverFences(world, from, usual[EndCells], [.. usual.Take(EndCells + 1)]);
+            var arriving = OverFences(world, usual[cut], to, [.. usual.Skip(cut)]);
+            return leaving is null && arriving is null ? null
+                : [.. leaving ?? usual.Take(EndCells + 1), .. usual.Skip(EndCells + 1).Take(cut - EndCells - 1), .. arriving ?? usual.Skip(cut)];
+        }
+
         if (steps <= Math.Max(dx, dy) + (Math.Sqrt(2) - 1) * Math.Min(dx, dy) + Escape.HopCells(world)) return null;
         return Around(world, from, to) is { } over && Escape.Fences(world, over) > 0 && Escape.Steps(world, over) < steps ? over : null;
     }
