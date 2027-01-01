@@ -160,9 +160,9 @@
     "closeHour": 19,
     "days": [1, 2, 3, 4, 5]
    },
-   {"locationType": 175, "name": "Mercado", "openHour": 6, "closeHour": 22},
-   {"locationType": 180, "name": "Mercado", "openHour": 6, "closeHour": 22},
-   {"locationType": 181, "name": "Mercado", "openHour": 6, "closeHour": 22},
+   {"locationType": 175, "name": "Mercado Central", "openHour": 6, "closeHour": 22},
+   {"locationType": 180, "name": "Mercado da Ladeira", "openHour": 6, "closeHour": 22},
+   {"locationType": 181, "name": "Mercado dos Operários", "openHour": 6, "closeHour": 22},
    {"locationType": 176, "name": "Lanchonete", "openHour": 6, "closeHour": 23},
    {"locationType": 186, "name": "Bar", "openHour": 10, "closeHour": 23},
    {"locationType": 177, "name": "Restaurante", "openHour": 10, "closeHour": 22, "days": [1, 2, 3, 4, 5, 6]}
