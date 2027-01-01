@@ -17,8 +17,9 @@ public sealed partial class MultiverseService
     private const int PreviewPeople = 12;
 
     /// <summary>O que há no instante a que <paramref name="toMs"/> leva (ou no universo <paramref name="universeId"/>) e o que a passagem custa a quem
-    /// <paramref name="playerId"/> conduz. Só lê: nada é sorteado, cobrado nem gravado. Montar o instante do disco fica fora do portão.</summary>
-    public Outcome<PreviewView> Preview(long? toMs, Guid? universeId, string? playerId, string? powerId = null)
+    /// <paramref name="playerId"/> conduz. Só lê: nada é sorteado, cobrado nem gravado. Montar o instante do disco fica fora do portão.
+    /// Sem <paramref name="strangers"/>, quem ele não conhece só entra nas contas (#1064).</summary>
+    public Outcome<PreviewView> Preview(long? toMs, Guid? universeId, string? playerId, string? powerId = null, bool strangers = true)
     {
         Guid here;
         long? at = null;
@@ -59,9 +60,9 @@ public sealed partial class MultiverseService
             Population = past.A.Population,
             PopulationNow = past.B.Population,
             GoneCount = past.OnlyInA.Count(p => p.Elsewhere == "dead"),
-            Gone = People(past.OnlyInA.Where(p => p.Elsewhere == "dead"), known),
+            Gone = People(past.OnlyInA.Where(p => p.Elsewhere == "dead"), known, strangers),
             NotBornCount = past.OnlyInB.Count(p => p.Elsewhere == "neverBorn"),
-            NotBorn = People(past.OnlyInB.Where(p => p.Elsewhere == "neverBorn"), known),
+            NotBorn = People(past.OnlyInB.Where(p => p.Elsewhere == "neverBorn"), known, strangers),
         };
     }
 
@@ -69,8 +70,8 @@ public sealed partial class MultiverseService
     private static string? DiedIn(MultiverseRegistry registry, Guid home, TravelerLink link) =>
         registry.Lost.LastOrDefault(l => l.Home == home && l.Person == link.Home && l.SplitAt != link.SplitAt) is { } lost ? registry.Find(lost.In)?.Name ?? LineNames.Modern(lost.InName) : null;
 
-    private static List<PreviewPerson> People(IEnumerable<OnlyHere> people, HashSet<long> known) =>
-        [.. people.Select(p => new PreviewPerson(p.Id.Value, p.Name, p.AgeYears, known.Contains(p.Id.Value))).OrderByDescending(p => p.Known).ThenBy(p => p.NpcId).Take(PreviewPeople)];
+    private static List<PreviewPerson> People(IEnumerable<OnlyHere> people, HashSet<long> known, bool strangers) =>
+        [.. people.Select(p => new PreviewPerson(p.Id.Value, p.Name, p.AgeYears, known.Contains(p.Id.Value))).Where(p => strangers || p.Known).OrderByDescending(p => p.Known).ThenBy(p => p.NpcId).Take(PreviewPeople)];
 
     /// <summary>O que o poder cobra agora, já com o cansaço, somadas as etapas se a travessia leva tempo (#1166).</summary>
     private IReadOnlyList<string> CostsOf(WorldState world, Npc npc, PowerDescriptor power, PassageRules? passage)

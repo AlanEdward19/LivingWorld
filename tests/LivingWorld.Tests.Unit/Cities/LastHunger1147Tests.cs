@@ -25,9 +25,10 @@ public class LastHunger1147Tests
         return (world, marina, rafael, home);
     }
 
-    private static (WorldState World, WorldClock Clock, Npc Marina, Npc Rafael, Household Home) Week(int hour)
+    private static (WorldState World, WorldClock Clock, Npc Marina, Npc Rafael, Household Home) Week(int hour, bool floor = true)
     {
         var root = SandboxFixtures.Parse();
+        if (!floor) root["Symptoms"] = NoFloor();
         root["Seed"] = 275;
         root["StartHour"] = hour;
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
@@ -43,6 +44,14 @@ public class LastHunger1147Tests
         var home = world.FindHousehold(marina.Household!.Value)!;
         Assert.NotNull(FoodSpoilage.Open(world, home, Now(world)));
         return (world, clock, marina, rafael, home);
+    }
+
+    /// <summary>Os sintomas do catálogo sem o piso da fome no enjoo (#837): o enjoo forte recusa tudo.</summary>
+    private static System.Text.Json.Nodes.JsonNode NoFloor()
+    {
+        var symptoms = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["Symptoms"]!.DeepClone();
+        Assert.True(symptoms["defs"]!.AsArray().Single(d => (string?)d!["id"] == "nausea")!.AsObject().Remove("floor"));
+        return symptoms;
     }
 
     private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
@@ -117,11 +126,30 @@ public class LastHunger1147Tests
         Assert.Null(world.Food!.Of(home.Id.Value)!.Trip!.Meal);
     }
 
-    /// <summary>Enquanto o enjoo é forte (80 ou mais) nada desce, com a fome a zero e a despensa cheia; quando ele passa, a pessoa come nas horas seguintes, com a comida de casa.</summary>
+    /// <summary>#837, #971: com o piso do dado, o enjoo forte recusa a comida só até a fome crítica; dali em diante a pessoa come um pouco, enjoada mesmo.</summary>
+    [Fact]
+    public void Strong_nausea_gives_way_below_the_floor_of_the_data()
+    {
+        foreach (bool floor in new[] { true, false })
+        {
+            var (world, clock, _, rafael, home) = Week(8, floor);
+            Empty(home);
+            home.Deposit(Food, 60);
+            Assert.True(BodySymptoms.Start(world, rafael, new SymptomCause("test-nausea", [new SymptomPeak("nausea", 90)], RiseMin: 0, HoldMin: 240, FallMin: 60), Now(world)));
+            Set(world, rafael, "hunger", 30);
+            Assert.NotNull(BodySymptoms.Refusing(world, rafael, "hunger", Now(world))); // com fome, mas não crítica: recusa como antes
+            Set(world, rafael, "hunger", 3);
+            Assert.Equal(floor, BodySymptoms.Refusing(world, rafael, "hunger", Now(world)) is null);
+            clock.Tick(world);
+            if (floor) Assert.True(Level(world, rafael, "hunger") > 20, $"a fome ficou em {Level(world, rafael, "hunger"):F0}"); // sem o piso, o teste abaixo
+        }
+    }
+
+    /// <summary>Sem o piso, enquanto o enjoo é forte (80 ou mais) nada desce, com a fome a zero e a despensa cheia; quando ele passa, a pessoa come nas horas seguintes, com a comida de casa.</summary>
     [Fact]
     public void Who_gets_over_strong_nausea_eats_in_the_next_hours()
     {
-        var (world, clock, _, rafael, home) = Week(8);
+        var (world, clock, _, rafael, home) = Week(8, floor: false);
         Empty(home);
         home.Deposit(Food, 60);
         Assert.True(BodySymptoms.Start(world, rafael, new SymptomCause("test-nausea", [new SymptomPeak("nausea", 90)], RiseMin: 0, HoldMin: 240, FallMin: 60), Now(world)));

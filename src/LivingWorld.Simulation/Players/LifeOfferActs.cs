@@ -192,7 +192,11 @@ internal static class LifeOfferActs
 
     /// <summary>Quem responde pela casa quando um jogador conduz alguém dela: o adulto conduzido de menor id; nulo se não há.</summary>
     internal static Npc? DeciderOf(WorldState world, Household household) =>
-        world.AliveNpcIndex.Driven.Count == 0 ? null : Adults(world, household).Where(n => !LeavesToFamily(world, household, n)).OrderBy(n => n.Id.Value).FirstOrDefault();
+        world.AliveNpcIndex.Driven.Count == 0 ? null : DrivenDecider(world, household);
+
+    // separado (custo): a captura de quem procura nasce na entrada do método, e a pergunta acima se faz a cada decisão, quase sempre sem jogador
+    private static Npc? DrivenDecider(WorldState world, Household household) =>
+        Adults(world, household).Where(n => !LeavesToFamily(world, household, n)).OrderBy(n => n.Id.Value).FirstOrDefault();
 
     /// <summary>#171: quem deve ao jogador deu calote: ele cobra (a garantia, a corte) ou perdoa. Falso se não há o que cobrar: a dívida se perde.</summary>
     internal static bool AskDebt(WorldState world, Loan loan)

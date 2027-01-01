@@ -115,6 +115,69 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
     }
 
+    /// <summary>#1064: quem só vive numa das linhas. O servidor diz o nome a quem administra; a quem joga, só o de quem ele conhece; a quem não diz quem é, quantos são.</summary>
+    [Fact]
+    public async Task Strangers_are_named_to_the_admin_and_only_counted_to_players_and_anonymous()
+    {
+        using var own = new LivingWorldApiFactory(); // mundo próprio: a linha e as mortes não pesam nos outros testes
+        var admin = own.CreateAdminClient();
+        var world = own.Services.GetRequiredService<WorldHost>().Current;
+        if (world.Multiverse is null) world.UseMultiverse(new MultiverseRules());
+        var library = own.Services.GetRequiredService<SavedWorldLibrary>();
+        var gateway = own.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        var jumped = await Json(await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false }));
+        string line = jumped["universe"]!["id"]!.GetValue<string>();
+
+        var player = own.CreateClient();
+        var session = await Json(await player.PostAsync("/sessions", null));
+        string mine = session["playerId"]!.GetValue<string>();
+        player.DefaultRequestHeaders.Authorization = new("Bearer", session["sessionToken"]!.GetValue<string>());
+        string friend, stranger;
+        lock (library.Gate)
+        {
+            var alive = world.Npcs.Where(n => n.IsAlive).ToList();
+            var me = alive.First(n => alive.Count(o => o != n && !Knows(n, o)) > 1 && n.AgeYears(world.CurrentDate) > 20);
+            var (one, other) = (alive.First(o => o != me && !Knows(me, o)), alive.Last(o => o != me && !Knows(me, o)));
+            world.GetOrCreateRelationship(new(me.Id, one.Id), world.CurrentDate.TotalHours);
+            me.MarkPlayerCharacter(mine);
+            Assert.True(gateway.Embody(mine, me.Id, LivingWorld.Domain.Population.PossessionMode.Common));
+            foreach (var gone in new[] { one, other }) gone.Die(world.CurrentDate);
+            (friend, stranger) = (one.Name, other.Name);
+        }
+        try
+        {
+            foreach (string path in new[] { $"/multiverse/diff?b={line}", "/multiverse/preview?toMs=0" })
+            {
+                async Task<(List<string> People, int Count, bool Fact)> Ask(HttpClient who, string more = "")
+                {
+                    var answer = await who.GetAsync(path + more);
+                    Assert.True(answer.IsSuccessStatusCode, $"{path}{more}: {(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");
+                    var node = await Json(answer);
+                    var side = node["inB"] ?? node;
+                    var people = (side["onlyHere"] ?? side["gone"])!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToList();
+                    return (people, (side["onlyHereCount"] ?? side["goneCount"])!.GetValue<int>(), node["inA"]?["firstDivergence"] is not null);
+                }
+                var whole = await Ask(admin);
+                Assert.Contains(friend, whole.People);
+                Assert.Contains(stranger, whole.People);
+                var known = await Ask(player, $"&playerId={mine}");
+                Assert.Equal([friend], known.People);
+                var asPlayer = await Ask(admin, "&playerId=ninguem"); // o dono jogando pergunta como o personagem
+                var anonymous = await Ask(own.CreateClient());
+                foreach (var (people, _, fact) in new[] { asPlayer, anonymous })
+                {
+                    Assert.Empty(people);
+                    Assert.False(fact);
+                }
+                Assert.True(whole.Count >= 2);
+                Assert.Equal((whole.Count, whole.Count), (known.Count, anonymous.Count)); // o número é de todos
+            }
+        }
+        finally { gateway.ReleaseBodiesOnOpen(); }
+
+        bool Knows(LivingWorld.Domain.Population.Npc from, LivingWorld.Domain.Population.Npc to) => world.Relationships.ContainsKey(new(from.Id, to.Id));
+    }
+
     /// <summary>#691: as rotas da incursão: quem pode, o que respondem e a forma que a tela do multiverso (#695) lê.</summary>
     [Fact]
     public async Task Incursions_start_mend_and_list_in_the_agreed_shape()
