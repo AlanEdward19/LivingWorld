@@ -12,6 +12,21 @@ public sealed partial class WorldState
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BrainRules? BrainRules { get; private set; }
 
+    // #1554: sonda opcional, exclusiva desta vila. Nenhuma referência a pessoas ou à trajetória.
+    internal ForecastErrors? ForecastProbe { get; set; }
+
+    internal sealed class ForecastErrors
+    {
+        internal long Samples { get; private set; }
+        internal double Total { get; private set; }
+
+        internal void Observe(double surprise)
+        {
+            Samples++;
+            Total += Math.Abs(surprise);
+        }
+    }
+
     /// <summary>Cérebro ligado neste mundo.</summary>
     internal bool BrainOn => BrainRules is { Enabled: true };
 

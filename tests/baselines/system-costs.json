@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 15810.2
+      "BytesPerTick": 15413.2
     },
     "Burials": {
       "BytesPerTick": 0
@@ -332,11 +332,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1266
+      "BytesPerTick": 1085.9
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2184.1
+      "BytesPerTick": 1967.2
     },
     "population-union": {
       "Time": 0.00368,
