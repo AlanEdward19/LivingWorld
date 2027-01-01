@@ -19,7 +19,7 @@ const REVOKE := "POST /authoring/npcs/7/extraordinary/revoke"
 
 static func power(id: String, name: String, kind: String = "pack") -> Dictionary:
 	return {"id": id, "name": name, "description": "Frase de %s." % name, "kind": kind, "from": "Pacote A", "passive": false, "does": ["faz %s" % id], "costs": ["12 de energia"],
-		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"], "facts": [], "sameAs": ""}
+		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"], "facts": [], "sameAs": "", "trains": true}
 
 
 static func catalog(has: Array = [], may: bool = true, extra: Array = []) -> Dictionary:
@@ -564,7 +564,7 @@ func test_the_same_name_is_not_offered_to_who_has_its_twin() -> void:
 
 
 func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
-	var body := catalog([], true, [power("c", "Couro").merged({"trains": false})]).merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
+	var body := catalog([], true, [power("c", "Couro").merged({"trains": false}, true)]).merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
 	var shelf := await _shelf(body)
 	shelf.pick("a", "acidente")
 	check(shelf.level_box.visible, "o servidor deixa escolher")

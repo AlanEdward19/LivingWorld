@@ -428,7 +428,8 @@ public class WorldPackTests
         var pack = PackFixtures.Pack("memoria", """{"Theft":{"Enabled":true}}""");
         int calls = 0;
         string? Check(PackProbe.Budget budget) => calls++ == 0 ? throw new OutOfMemoryException() : "a resposta de verdade";
-        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None);
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(); // só dele: a de todos se esvazia quando os testes ao lado a enchem
+        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None, kept);
 
         Assert.Throws<OutOfMemoryException>(Ask);
         Assert.Equal("a resposta de verdade", Ask());
