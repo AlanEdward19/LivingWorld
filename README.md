@@ -4,11 +4,11 @@
 
 ## New in v0.2.0
 - **A world of magic.** A street half the town cannot see, a wand that chooses its owner, two schools and a secret to keep. Add it to any setting, and the seed draws different schools and shops.
-- **A modern life.** A phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street.
+- **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street.
 - **People who ask for help.** They come to you with a real need, and remember whether you kept your word. Guards walk their rounds, and families visit prisoners.
 - **Powers for anyone.** Give a power to any person, in any world, and learn to master it.
 - **Years in seconds.** Ask for a year per second and the world runs as close to that as your computer can manage, or skip ahead to a date, a wedding or an epidemic and read what happened on the way.
-- **Winter and fire.** In new village and city worlds, homes need firewood and warm clothes. A lamp, lightning or a grudge can burn a house down while neighbors line up with buckets.
+- **Winter and fire.** In new village and city worlds, homes need firewood and warm clothes. A lamp, lightning or a grudge can burn a house down while neighbors line up with buckets, and you can join them.
 - **In English and Portuguese, on a keyboard or a gamepad,** with maps, a shortcut bar and a full home builder. [Everything new](https://alanedward19.github.io/LivingWorld/whats-new/) · [release notes](docs/release-notes/v0.2.0.md). The download button always gives the last published version.
 
 ## From the multiverse to a front door

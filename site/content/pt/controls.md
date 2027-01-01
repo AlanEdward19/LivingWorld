@@ -60,7 +60,7 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 | Segurar F | Concentra energia, se o poder tiver isso |
 | Espaço duas vezes | Levanta voo, para quem sabe voar |
 | Segurar Espaço, segurar Ctrl | Sobe e desce no voo; chegar ao chão é pousar |
-| Shift duas vezes, segurando a segunda | Supervelocidade; a roda do mouse segura um ritmo menor |
+| Shift duas vezes, segurando a segunda | Supervelocidade, até soltar o Shift; a roda muda o ritmo |
 
 ## No controle
 

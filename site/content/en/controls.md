@@ -60,7 +60,7 @@ These keys only work when the body you are in has a power.
 | Hold F | Concentrate energy, if the power has that |
 | Space twice | Take off, for those who can fly |
 | Hold Space, hold Ctrl | Climb and descend while flying; reach the ground to land |
-| Shift twice, holding the second | Super speed; the mouse wheel holds a slower pace |
+| Shift twice, holding the second | Super speed, until you let go of Shift; the wheel changes the pace |
 
 ## On a gamepad
 

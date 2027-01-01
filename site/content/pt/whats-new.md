@@ -17,9 +17,11 @@ Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para t
 - **Um segredo para guardar.** Se alguém de fora vê magia, há multa, e a testemunha pode contar.
 - **Em qualquer época, do seu jeito.** Marque o pacote **Varinha e vassoura** ao criar um mundo, e a semente sorteia as escolas, as lojas e o trem dele. Para dar os nomes, personalize o mundo e escolha **Mudar o mundo mágico…**.
 
-## Celular, quarto e carreira
+## Vida na cidade: celular, quarto e carreira
 
-No **Sandbox: casal**, no Vale da Brasa, no Bairro das Horas, na Campina do Poente e nos Altos do Varal, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
+**Porto Aurora**, à beira-mar, e **Serra Clara**, no pé da serra, são duas cidades grandes novas. Cada uma abre com 62 famílias em prédios, casas e cortiços, com hospital, delegacia e supermercado.
+
+Nas duas cidades, no Sandbox: casal, no Vale da Brasa, no Bairro das Horas, na Campina do Poente e nos Altos do Varal, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
 - As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
@@ -57,14 +59,14 @@ Nos mundos com loja de móveis, como o **Sandbox: casal**, entre na sua casa e e
 ## Crime, guarda e prisão
 
 - A guarda faz a ronda e só vê o que acontece perto dela. A corte tem hora marcada.
-- Parentes e amigos visitam quem está preso e levam comida de casa. Quem ninguém visita sai mais só.
+- Parentes e amigos visitam quem está preso e levam comida de casa. Quem ninguém visita sai mais só, e um preso com o poder certo pode tentar fugir.
 - As penas seguem a época. Mundos modernos e do futuro não têm açoite, banimento nem forca.
 
 ## Inverno e fogo
 
 Nos mundos novos criados a partir de **Vila pequena**, **Vila** ou **Cidade**, as casas compram ou catam lenha, fazem roupa de inverno e acendem candeias à noite. Casa fria aumenta o risco de doença e de morte, mais ainda para bebês e idosos. As famílias caçam, e todo ano a cidade decide quanto grão guardar.
 
-Uma lareira, uma candeia, um raio ou uma mágoa podem começar um incêndio. Ele se espalha com o vento. As pessoas gritam, correm para fora e fazem fila com baldes no poço, e um adulto pode voltar para buscar uma criança. Depois, a família procura teto até a casa ficar de pé outra vez.
+Uma lareira, uma candeia, um raio ou uma mágoa podem começar um incêndio. Ele se espalha com o vento. As pessoas gritam, correm para fora e fazem fila com baldes no poço, e um adulto pode voltar para buscar uma criança. Perto do fogo, você pode ajudar a apagar, buscar água ou tirar alguém de dentro. Os móveis também queimam, e quatro bairros têm quartel com bombeiros. Depois, a família procura teto até a casa ficar de pé outra vez.
 
 ## Controles novos
 
@@ -85,11 +87,9 @@ Todas as teclas e botões estão na [página de controles](page:controls).
 - Dá para pular a cerca do quintal, se o corpo aguentar. A câmera balança menos perto dos prédios.
 - As pessoas comem, dormem e cuidam de uma criança ou de um doente mais a tempo.
 - A lista de acontecimentos diz quem, o quê e onde. Jogando, ela mostra só as notícias que o seu personagem ouviu.
-- A supervelocidade não derruba mais você em terreno livre, e criança também corre. Você desvia de quem está à vista e freia mais forte antes de uma parede. Bater machuca e, se você forçar além do limite, pode matar.
+- Em supervelocidade o mundo fica lento em volta, e você dirige no ritmo de uma corrida comum. Dentro do seu limite, encostar na parede só para você; além dele, bater pode matar. Gelo e neve funda ainda derrubam.
 - Em **Campina do Poente** e **Altos do Varal**, morar perto de certos lugares pode adoecer as pessoas. A família pode culpar a coisa errada antes de descobrir a causa.
-- Quem está preso e tem o poder certo pode tentar fugir.
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
-- A interface cabe em telas grandes e ultrawide.
 - A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
 
 ## Problemas conhecidos

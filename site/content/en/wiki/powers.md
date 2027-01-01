@@ -41,7 +41,7 @@ A power does not have to come with the world. On someone's card, open **More** a
 - **Fire you charge** runs out, and grows with practice, anger or grief.
 - **A borrowed body** lasts a few minutes and then leaves you as you were.
 - **A strong thread** does not make you tough: you still fall, and you still get hurt.
-- **Speed** slows the world around the runner when you play alone. It burns breath and food, needs wide turns on mud and ice, and hurts both sides in a crash. To try it, become Elias in Sunset Meadow, tap Shift twice and hold the second tap.
+- **Speed** slows the world around the runner when you play alone. It burns breath and food, still slips on ice and deep snow, and past the limit of the body a crash can kill. To try it, become Elias in Sunset Meadow, tap Shift twice and hold the second tap.
 - **A weak point** comes with some powers. Someone who learns yours can use it against you.
 
 ## Using them

@@ -17,9 +17,11 @@ The game asks for English or Portuguese the first time it opens. You can change 
 - **A secret to keep.** If an outsider sees magic, there is a fine, and the witness may talk.
 - **Any setting, your own way.** Add the **Wand and Broom** pack when you create a world and the seed draws its own schools, shops and train. To name them yourself, customize the world and choose **Change the magic world…**.
 
-## A phone, a room and a career
+## City life: a phone, a room and a career
 
-In **Sandbox: couple**, Ember Vale, Hours Quarter, Sunset Meadow and Clothesline Heights, press **T** for the phone. Your character must be at least 12.
+**Porto Aurora**, by the sea, and **Serra Clara**, at the foot of the mountains, are two new big cities. Each opens with 62 families in apartment buildings, houses and crowded tenements, with a hospital, a police station and a supermarket.
+
+In both cities, and in Sandbox: couple, Ember Vale, Hours Quarter, Sunset Meadow and Clothesline Heights, press **T** for the phone. Your character must be at least 12.
 
 - Message people you know, send money, see the bills, look for a job and find a place to rent.
 - Careers have ranks you climb by doing the job well. There is an opening only where the employer exists.
@@ -57,14 +59,14 @@ In worlds with a furniture store, such as **Sandbox: couple**, go inside your ho
 ## Crime, guards and prison
 
 - Guards walk their rounds and only see what happens near them. Court meets at a set hour.
-- Family and friends visit prisoners and bring food from home. Someone nobody visits comes out lonelier.
+- Family and friends visit prisoners and bring food from home. Someone nobody visits comes out lonelier, and a prisoner with the right power may try to escape.
 - Punishments follow the era. Modern and future worlds have no flogging, banishment or gallows.
 
 ## Winter and fire
 
 In new worlds started from **Small village**, **Village** or **City**, homes buy or gather firewood, make winter clothes and burn lamps after dark. A cold house raises the risk of illness and death, most of all for babies and the old. Families hunt, and the town decides each year how much grain to keep.
 
-A hearth, a lamp, lightning or a grudge can start a fire. It spreads with the wind. People shout, run out and line up with buckets at the well, and an adult may go back for a child. The family then looks for a roof until the house stands again.
+A hearth, a lamp, lightning or a grudge can start a fire. It spreads with the wind. People shout, run out and line up with buckets at the well, and an adult may go back for a child. Near a fire you can help put it out, fetch water or get someone out. Furniture burns too, and four neighborhoods have a fire station with its own crew. The family then looks for a roof until the house stands again.
 
 ## New controls
 
@@ -85,11 +87,9 @@ Every key and button is on the [controls page](page:controls).
 - You can jump a garden fence, if you are fit enough. The camera holds steadier near buildings.
 - People are better at eating, sleeping and looking after a child or someone ill in time.
 - The list of events says who, what and where. While you play, it shows only the news your character has heard.
-- Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall. Hitting one hurts, and if you push past your limit it can kill.
+- With super speed the world slows down around you, so you can steer at the pace of an ordinary run. Within your limit, touching a wall only stops you; push past it and a crash can kill. Ice and deep snow still bring you down.
 - In **Sunset Meadow** and **Clothesline Heights**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
-- Someone in jail with the right power may try to escape.
 - You can connect your own Claude account from the title screen, with a daily spending limit, so people answer you in their own words. It is optional. [How it works](page:wiki/engine).
-- The interface fits large and ultrawide screens.
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.
 
 ## Known problems

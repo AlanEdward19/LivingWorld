@@ -41,7 +41,7 @@ Um poder não precisa vir com o mundo. Na ficha de alguém, abra **Mais** e esco
 - **O fogo que se carrega** acaba, e cresce com treino, raiva ou luto.
 - **Um corpo emprestado** dura poucos minutos e depois devolve você a como era.
 - **Um fio forte** não faz de você alguém resistente: ainda dá para cair e se ferir.
-- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, pede curvas abertas na lama e no gelo, e a batida fere os dois lados. Para experimentar, entre no Elias, na Campina do Poente, toque duas vezes em Shift e segure a segunda.
+- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, ainda escorrega no gelo e na neve funda, e além do limite do corpo uma batida pode matar. Para experimentar, entre no Elias, na Campina do Poente, toque duas vezes em Shift e segure a segunda.
 - **Um ponto fraco** vem com alguns poderes. Quem descobre o seu pode usá-lo contra você.
 
 ## Como usar
