@@ -172,6 +172,18 @@ public class Transit1367Tests
         Assert.Contains(says, loaded.Error);
     }
 
+    /// <summary>Na metrópole mais comprida, o trajeto feito no primeiro dia continua valendo nos outros: nenhuma parada cai no quintal de alguém, e ele não é refeito a cada manhã.</summary>
+    [Fact]
+    public void The_route_made_on_the_first_day_is_still_good_on_the_next()
+    {
+        var (world, clock) = Open(Map("campina-do-poente"));
+        To(world, clock, 0, 23);
+        var first = world.Transit!.Routes.Where(r => r.Points.Count > 0).ToList();
+        Assert.True(first.Count >= 2, $"{first.Count} trajetos");
+        To(world, clock, 2, 23);
+        foreach (var route in first) Assert.Same(route.Points, world.Transit!.RouteOf(route.Line, route.City)!.Points);
+    }
+
     [Fact]
     public void A_world_without_the_block_has_no_bus_in_its_state()
     {

@@ -35,6 +35,14 @@ internal static class TransitBuses
                 if (d * DayMs(world) + minute * MinuteMs is var at && at >= fromMs) yield return at;
     }
 
+    /// <summary>O minuto da última saída do dia até <paramref name="ms"/> (contados da meia-noite); -1 sem nenhuma.</summary>
+    internal static int LastBy(TransitLine line, long ms)
+    {
+        int first = line.FromHour * 60 + line.FromMin;
+        long by = Math.Min(ms / MinuteMs, line.ToHour * 60 - 1);
+        return ms < 0 || by < first ? -1 : first + (int)((by - first) / line.EveryMin) * line.EveryMin;
+    }
+
     internal static long HomeMs(TransitLine line, CarTrip shape, long outMs) => outMs + shape.LegMs(false) + line.AwayMin * MinuteMs + shape.LegMs(true);
 
     /// <summary>A garagem da linha nesta cidade: um lugar fora do mapa. Nula sem ela, ou fechada.</summary>
@@ -70,17 +78,13 @@ internal static class TransitBuses
 
     // ---------------- o veículo ----------------
 
-    private static readonly ConditionalWeakTable<TransitRules, Dictionary<(string Line, Guid City), Building>> Bodies = new();
+    private static readonly ConditionalWeakTable<TransitRules, System.Collections.Concurrent.ConcurrentDictionary<(string Line, Guid City), Building>> Bodies = new();
 
     /// <summary>O ônibus como os carros o veem: um "dono" sem casa, de id negativo, fora do mundo e do snapshot.</summary>
     internal static Building BodyOf(WorldState world, TransitLine line, Guid city)
     {
         var known = Bodies.GetValue(world.TransitRules!, static _ => []);
-        lock (known)
-        {
-            if (known.TryGetValue((line.Id, city), out var body)) return body;
-            return known[(line.Id, city)] = new Building(new BuildingId(IdOf(world, line, city)), new CityId(city), 0, 0) { Vehicle = new OwnedVehicle(line.Vehicle, line.Color ?? TransitRoutes.VehicleOf(world, line)?.Color ?? "5b7fa6", 0) };
-        }
+        return known.TryGetValue((line.Id, city), out var body) ? body : known.GetOrAdd((line.Id, city), new Building(new BuildingId(IdOf(world, line, city)), new CityId(city), 0, 0) { Vehicle = new OwnedVehicle(line.Vehicle, line.Color ?? TransitRoutes.VehicleOf(world, line)?.Color ?? "5b7fa6", 0) });
     }
 
     /// <summary>O número do ônibus para quem o desenha: negativo, para não ser o de casa nenhuma.</summary>

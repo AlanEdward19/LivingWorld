@@ -111,7 +111,11 @@ public sealed record HomeHaul(
     /// <summary>#1418: até tantas células da porta o carro procura vaga no meio-fio (<c>CurbSearchCells</c>); sem o campo, 14; 0 = sem vaga na rua, em frente à porta como antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int CurbReach => CurbSearchCells ?? 14;
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
-    public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
+    public HomeVehicle? Vehicle(string id)
+    {
+        for (int i = 0; i < Vehicles.Count; i++) if (Vehicles[i].Id == id) return Vehicles[i]; // perguntado a cada plano de ida: sem alocar
+        return null;
+    }
 }
 
 /// <summary>#422: como a casa que o motor conduz traz o pedido do plano, a mesma escolha do jogador (buscar nas mãos, de carro ou pedir a entrega) pesada por dado: a ida a pé só se a volta carregada

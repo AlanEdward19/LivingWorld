@@ -105,8 +105,12 @@ internal static class TransitRides
         if (price.Amount > 0 && npc.TryDebitWallet(price).IsSuccess) city.CreditTreasury(price);
     }
 
-    private static bool Reaches(WorldState world, long employer) =>
-        world.TransitRules is { } rules && world.FindWorkplace(new WorkplaceId(employer)) is { Building: null } place && !rules.Lines.Any(l => l.EmployerType == place.LocationType.Id);
+    private static bool Reaches(WorldState world, long employer)
+    {
+        if (world.TransitRules is not { } rules || world.FindWorkplace(new WorkplaceId(employer)) is not { Building: null } place) return false;
+        for (int i = 0; i < rules.Lines.Count; i++) if (rules.Lines[i].EmployerType == place.LocationType.Id) return false;
+        return true;
+    }
 
     /// <summary>Quanto antes do turno (que começa em <paramref name="startMs"/>, de um dia qualquer) ela sai de casa para pegar o ônibus que chega a tempo; nulo: vai de outro jeito.</summary>
     internal static long? LeadMs(WorldState world, Npc npc, long employer, long startMs, long walkMs)
@@ -115,14 +119,13 @@ internal static class TransitRides
         var shape = TransitRoutes.ShapeOf(world, line, route);
         long ride = shape.LegMs(false) + line.RideMin * MinuteMs;
         if (ride + walk >= walkMs) return null; // a pé chega antes
-        long day = TransitBuses.DayMs(world);
         long? lead = null;
-        foreach (long at in TransitBuses.Departures(world, line, day))
-        {
-            if (at - day + ride > startMs) break;
-            if (!TransitBuses.Staffed(world, garage, at - day, TransitBuses.HomeMs(line, shape, at - day))) continue;
-            lead = startMs - (at - day + shape.LeaveMs(route.Stops[stop].At, false) - walk - world.TransitRules!.EarlyMin * MinuteMs);
-        }
+        for (int minute = TransitBuses.LastBy(line, startMs - ride); minute >= line.FromHour * 60 + line.FromMin; minute -= line.EveryMin) // a última que chega a tempo e tem motorista
+            if (minute * MinuteMs is var at && TransitBuses.Staffed(world, garage, at, TransitBuses.HomeMs(line, shape, at)))
+            {
+                lead = startMs - (at + shape.LeaveMs(route.Stops[stop].At, false) - walk - world.TransitRules!.EarlyMin * MinuteMs);
+                break;
+            }
 
         return lead < walkMs + line.EveryMin * MinuteMs ? lead : null;
     }

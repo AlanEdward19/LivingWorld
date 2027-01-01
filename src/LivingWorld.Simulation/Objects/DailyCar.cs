@@ -411,7 +411,7 @@ public static class DailyCar
         if (HomeFreight.FrontOf(world, home)?.Park != trip.Route[0]) return false;
         if (CarWalk.AnyStray(world) && Parked(world, home) is var left && trip.Route.SkipLast(1).Any(left.Contains)) return false; // alguém largou um carro nela
         List<(double X, double Y)> line = [.. points.Select(p => (p.X / 2.0, p.Y / 2.0))];
-        lock (lot)
+        lock (lot.Gate)
         {
             var ground = lot.FitOf(body).Ground;
             for (double at = 0; at <= line.Count - 1; at += 0.5)
@@ -524,7 +524,7 @@ public static class DailyCar
         {
             if (Road(world, npc, park, ends[i], parked, home) is { } way) return way;
             if (i == 0 && ends.Length > 2 && CarBays.Of(world) is { } lot && Array.TrueForAll(ends, e => lot.BayAt(e) < 0)) // a busca que não acha olha a cidade inteira: uma pergunta por todas as saídas diz se vale procurar cada uma
-                lock (lot) if (CarRoad.Find(world, CityStreets.Of(world, town), lot, CarGround.BodyOf(world, home)!.Value, park, AxisOf(lot, park), ends, null, parked) is null) return null;
+                lock (lot.Gate) if (CarRoad.Find(world, CityStreets.Of(world, town), lot, CarGround.BodyOf(world, home)!.Value, park, AxisOf(lot, park), ends, null, parked) is null) return null;
         }
         return null;
     }
@@ -566,7 +566,7 @@ public static class DailyCar
     {
         if (CarBays.Of(world) is not { } lot || world.FindCity(npc.City) is not { } city) return ShortPath(world, npc, from, to, parked) is { Count: > 0 } path ? new Way([from, .. path], null) : null;
         List<CellCoord>? line;
-        lock (lot) line = CarRoad.Find(world, CityStreets.Of(world, city), lot, CarGround.BodyOf(world, home)!.Value, from, AxisOf(lot, from), [to], AxisOf(lot, to), parked);
+        lock (lot.Gate) line = CarRoad.Find(world, CityStreets.Of(world, city), lot, CarGround.BodyOf(world, home)!.Value, from, AxisOf(lot, from), [to], AxisOf(lot, to), parked);
         return line is null ? null : new Way([.. line.Select(p => CarRoad.CellOf(world, p.X, p.Y))], line);
     }
 
@@ -658,7 +658,7 @@ public static class DailyCar
     internal static List<CellCoord>? Resume(WorldState world, Npc npc, Building home, (CellCoord Point, int X, int Y) facing, CellCoord from, CellCoord goal, bool off, HashSet<CellCoord> blocked)
     {
         if (CarBays.Of(world) is not { } lot || world.FindCity(npc.City) is not { } city || CarGround.BodyOf(world, home) is not { } body) return null;
-        lock (lot) return CarRoad.Find(world, CityStreets.Of(world, city), lot, body, from, null, [goal], off ? null : AxisOf(lot, goal), blocked, resume: facing);
+        lock (lot.Gate) return CarRoad.Find(world, CityStreets.Of(world, city), lot, body, from, null, [goal], off ? null : AxisOf(lot, goal), blocked, resume: facing);
     }
 
     /// <summary>Quando o carro que anda chega ao ponto seguinte, ou acaba de esperar neste.</summary>

@@ -23,7 +23,7 @@ internal sealed class CachedRooms
     public HashSet<WallEdge>[] Blocked { get; }
 
     /// <summary>#325: o caminho de portas entre dois cômodos do andar (chave: andar e índices dos cômodos), calculado uma vez por planta: andar pela casa e o som que contorna pela porta não alocam.</summary>
-    internal Dictionary<int, WallSegment[]> DoorPaths { get; } = new();
+    internal System.Collections.Concurrent.ConcurrentDictionary<int, WallSegment[]> DoorPaths { get; } = new(); // perguntado a cada passo de som: lido sem tranca
 
     /// <summary>O cômodo da célula no andar, ou nulo se a célula não é da planta.</summary>
     public Room? RoomAt(int floor, CellCoord cell)

@@ -29,22 +29,37 @@ public sealed class DoorLedger
 
     public DoorMark? Find(long building, int floor, int ax, int ay, int bx, int by)
     {
-        foreach (var mark in Marks)
-            if (mark.Is(building, floor, ax, ay, bx, by)) return mark;
-        return null;
+        int i = First(building, floor, ax, ay, bx, by);
+        return i < Marks.Count && Marks[i].Is(building, floor, ax, ay, bx, by) ? Marks[i] : null;
     }
 
-    public bool AnyIn(long building)
+    public bool AnyIn(long building) => First(building, int.MinValue, 0, 0, 0, 0) is var i && i < Marks.Count && Marks[i].Building == building;
+
+    /// <summary>A primeira marca que não vem antes desta porta na ordem do livro: a lista está sempre ordenada, e procura-se pelo meio.</summary>
+    private int First(long building, int floor, int ax, int ay, int bx, int by)
     {
-        foreach (var mark in Marks)
-            if (mark.Building == building) return true;
-        return false;
+        int low = 0, high = Marks.Count;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            var m = Marks[middle];
+            int c = m.Building.CompareTo(building);
+            if (c == 0) c = m.Floor.CompareTo(floor);
+            if (c == 0) c = m.Ax.CompareTo(ax);
+            if (c == 0) c = m.Ay.CompareTo(ay);
+            if (c == 0) c = m.Bx.CompareTo(bx);
+            if (c == 0) c = m.By.CompareTo(by);
+            if (c < 0) low = middle + 1; else high = middle;
+        }
+
+        return low;
     }
 
     /// <summary>Grava o estado (ou tira a marca quando ele volta ao de partida); devolve se mudou.</summary>
     public bool Set(DoorMark mark, int start)
     {
-        int i = Marks.FindIndex(m => m.Is(mark.Building, mark.Floor, mark.Ax, mark.Ay, mark.Bx, mark.By));
+        int at = First(mark.Building, mark.Floor, mark.Ax, mark.Ay, mark.Bx, mark.By);
+        int i = at < Marks.Count && Marks[at].Is(mark.Building, mark.Floor, mark.Ax, mark.Ay, mark.Bx, mark.By) ? at : -1;
         if (mark.State == start)
         {
             if (i < 0) return false;
@@ -63,24 +78,7 @@ public sealed class DoorLedger
             return changed;
         }
 
-        int at = Marks.BinarySearch(mark, Order.Instance);
-        Marks.Insert(at < 0 ? ~at : at, mark);
+        Marks.Insert(at, mark);
         return true;
-    }
-
-    private sealed class Order : IComparer<DoorMark>
-    {
-        public static readonly Order Instance = new();
-
-        public int Compare(DoorMark? a, DoorMark? b)
-        {
-            int c = a!.Building.CompareTo(b!.Building);
-            if (c == 0) c = a.Floor.CompareTo(b.Floor);
-            if (c == 0) c = a.Ax.CompareTo(b.Ax);
-            if (c == 0) c = a.Ay.CompareTo(b.Ay);
-            if (c == 0) c = a.Bx.CompareTo(b.Bx);
-            if (c == 0) c = a.By.CompareTo(b.By);
-            return c;
-        }
     }
 }

@@ -8012,11 +8012,11 @@
             "effects": [
               {
                 "need": "thirst",
-                "perHour": 50
+                "perHour": 14
               },
               {
                 "need": "fun",
-                "perHour": 34
+                "perHour": 46
               },
               {
                 "need": "social",
@@ -8428,7 +8428,7 @@
             "effects": [
               {
                 "need": "fun",
-                "perHour": 70
+                "perHour": 44
               },
               {
                 "need": "social",

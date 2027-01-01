@@ -883,6 +883,7 @@ public static class Wardrobe
         IEnumerable<Npc> people = [npc];
         if (household is not null && !household.Members.Any(m => m != npc.Id && world.FindNpc(m) is { Wardrobe.Trip: not null }))
             people = people.Concat(household.Members.OrderBy(m => m.Value).Select(m => world.FindNpc(m)).OfType<Npc>().Where(c => c.IsAlive && c.Id != npc.Id && c.AgeYears(world.CurrentDate) < shop.MinAgeYears));
+        bool ordered = household is not null && household.Members.Any(m => world.FindNpc(m) is { Wardrobe.Orders.Count: > 0 });
         foreach (var person in people)
         {
             if (person.Wardrobe is not { } w) continue;
@@ -893,8 +894,8 @@ public static class Wardrobe
                 int have = 0;
                 foreach (var g in w.Items)
                     if (g.Kind == kind.Id && Usable(rules, g, age)) have++;
-                if (household is not null)
-                    foreach (var m in household.Members)
+                if (ordered)
+                    foreach (var m in household!.Members)
                         if (world.FindNpc(m) is { Wardrobe.Orders: { } orders })
                             foreach (var o in orders)
                                 if (o.For == person.Id.Value && o.Kind == kind.Id) have++;

@@ -37,7 +37,7 @@ internal static class TransitRoutes
     /// <summary>Nada que não sai do lugar fechou o caminho, e as paradas continuam de pé na rua.</summary>
     private static bool Passes(CarBays.Lot lot, CarGround.Body body, TransitRoute route)
     {
-        lock (lot)
+        lock (lot.Gate)
         {
             var ground = lot.FitOf(body).Ground;
             foreach (var (x, y, cos, sin) in PosesOf(route, body))
@@ -67,7 +67,7 @@ internal static class TransitRoutes
                                 select (a, b)).Take(Tries).ToList())
         {
             List<CellCoord>? points;
-            lock (lot) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, NoCars);
+            lock (lot.Gate) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, NoCars);
             if (points is null || points.Count < 4) continue;
             var route = new TransitRoute(line.Id, city.Id.Value, points, []);
             var stops = StopsOn(world, line, net, lot, body, route);
@@ -81,10 +81,11 @@ internal static class TransitRoutes
 
     private static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    /// <summary>As paradas, espaçadas pelo trajeto: cada uma na calçada mais perto do ponto dela, sem ninguém ali ficar no caminho do ônibus nem de uma vaga.</summary>
+    /// <summary>As paradas, espaçadas pelo trajeto: cada uma na calçada mais perto do ponto dela, fora do quintal dos outros, sem ninguém ali ficar no caminho do ônibus nem de uma vaga.</summary>
     private static List<TransitStop> StopsOn(WorldState world, TransitLine line, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, TransitRoute route)
     {
         var poses = PosesOf(route, body);
+        var ground = lot.FitOf(body).Ground;
         int count = Math.Clamp(route.Points.Count / (2 * line.StopEveryCells), 1, MostStops);
         var stops = new List<TransitStop>();
         for (int k = 0; k < count; k++)
@@ -112,7 +113,7 @@ internal static class TransitRoutes
                     var cell = new CellCoord(x, y);
                     double dx = x + 0.5 - pose.X, dy = y + 0.5 - pose.Y;
                     if (Math.Abs(dx * pose.Cos + dy * pose.Sin) > body.Half * 0.6) continue; // ao lado do ônibus, e não à frente nem atrás
-                    if (!HomeFreight.Free(world, cell) || lot.Cells.Contains(cell) || lot.Steps.Contains(cell) || stops.Exists(s => s.Cell == cell)) continue;
+                    if (!HomeFreight.Free(world, cell) || !ground.Open(x, y) || lot.Cells.Contains(cell) || lot.Steps.Contains(cell) || stops.Exists(s => s.Cell == cell)) continue;
                     if (poses.Any(p => Math.Abs(p.X - x) < body.Half + 2 && Math.Abs(p.Y - y) < body.Half + 2 && CarGround.Touch((x + 0.5, y + 0.5, 1, 0), Person, p, body))) continue;
                     var found = (net.Contains(cell) ? 1 : 0, Math.Abs(dx) + Math.Abs(dy), cell);
                     if (best is not { } was || (found.Item1, found.Item2).CompareTo((was.Street, was.Away)) < 0) best = found;

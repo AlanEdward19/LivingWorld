@@ -29,16 +29,16 @@ public sealed record CrossingMeans(string? PowerId, TravelArtifact? Artifact, lo
         CrossingMeans? best = null, back = null;
         bool byObject = powerId?.StartsWith(ObjectPrefix, StringComparison.Ordinal) == true;
         if (!byObject) foreach (var opportunity in PowerOpportunityProvider.ApplicableTo(world, npc, world.CurrentDate.TotalHours))
+        {
+            if (powerId is not null && opportunity.PowerId != powerId) continue;
+            if (jump && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out int days))
             {
-                if (powerId is not null && opportunity.PowerId != powerId) continue;
-                if (jump && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out int days))
-                {
-                    long reach = days * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
-                    if (best is null || reach > best.ReachMs) best = new CrossingMeans(opportunity.PowerId, null, reach);
-                }
-                else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
-                else if (!jump && home && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out _)) back ??= new CrossingMeans(opportunity.PowerId, null, null);
+                long reach = days * (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
+                if (best is null || reach > best.ReachMs) best = new CrossingMeans(opportunity.PowerId, null, reach);
             }
+            else if (!jump && MultiverseMechanic.Cross.Accepts(opportunity.MechanicToken)) best ??= new CrossingMeans(opportunity.PowerId, null, null);
+            else if (!jump && home && MultiverseMechanic.Jump.TryParse(opportunity.MechanicToken, out _)) back ??= new CrossingMeans(opportunity.PowerId, null, null);
+        }
         best ??= back; // o feito para atravessar vem antes
         if (best is not null || (powerId is not null && !byObject) || Hands.Of(world, npc) is not { Quantity: > 0 } held) return best;
         return state.Rules.Artifacts.FirstOrDefault(a => a.ResourceId == held.ResourceId && (jump ? a.Jump : a.Cross || home && a.Jump)) is { } artifact

@@ -137,15 +137,28 @@ internal sealed class CarGround
     public Foot[] FeetOf(double fx, double fy, IReadOnlyList<(double X, double Y, double Cos, double Sin)> poses)
     {
         double half = Car.Half + Gap, side = Car.Side + Gap;
-        var feet = new SortedDictionary<(int Y, int X), bool>();
-        foreach (var p in poses)
+        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+        for (int pass = 0, width = 0; ; pass++)
         {
-            double x = fx + p.X, y = fy + p.Y, ex = Math.Abs(p.Cos) * half + Math.Abs(p.Sin) * side, ey = Math.Abs(p.Sin) * half + Math.Abs(p.Cos) * side;
-            for (int cy = (int)Math.Floor(y - ey); cy <= y + ey; cy++)
-                for (int cx = (int)Math.Floor(x - ex); cx <= x + ex; cx++)
-                    feet[(cy, cx)] = feet.GetValueOrDefault((cy, cx)) || Cross(x, y, p.Cos, p.Sin, half, side, cx + 0.5, cy + 0.5, 1, 0, 0.5, 0.5);
+            byte[] touched = pass == 0 ? [] : new byte[(width = right - left + 1) * (bottom - top + 1)]; // 1: tocada; 2: a parede ali fecha a manobra
+            foreach (var p in poses)
+            {
+                double x = fx + p.X, y = fy + p.Y, ex = Math.Abs(p.Cos) * half + Math.Abs(p.Sin) * side, ey = Math.Abs(p.Sin) * half + Math.Abs(p.Cos) * side;
+                int x0 = (int)Math.Floor(x - ex), x1 = (int)Math.Floor(x + ex), y0 = (int)Math.Floor(y - ey), y1 = (int)Math.Floor(y + ey);
+                if (pass == 0) { (left, right, top, bottom) = (Math.Min(left, x0), Math.Max(right, x1), Math.Min(top, y0), Math.Max(bottom, y1)); continue; }
+                for (int cy = y0; cy <= y1; cy++)
+                    for (int cx = x0; cx <= x1; cx++)
+                    {
+                        ref byte cell = ref touched[(cy - top) * width + cx - left];
+                        if (cell < 2) cell = Cross(x, y, p.Cos, p.Sin, half, side, cx + 0.5, cy + 0.5, 1, 0, 0.5, 0.5) ? (byte)2 : (byte)1;
+                    }
+            }
+
+            if (pass == 0) continue;
+            var feet = new Foot[touched.Count(c => c > 0)];
+            for (int i = 0, n = 0; i < touched.Length; i++) if (touched[i] > 0) feet[n++] = new Foot(left + i % width, top + i / width, touched[i] == 2);
+            return feet;
         }
-        return [.. feet.Select(f => new Foot(f.Key.X, f.Key.Y, f.Value))];
     }
 
     /// <summary>O mesmo que <see cref="Clear"/> em cada ponto da manobra, mas olhando cada célula dela uma vez só; só o tronco e o poste, mais finos que a célula, se conferem ponto por ponto.</summary>

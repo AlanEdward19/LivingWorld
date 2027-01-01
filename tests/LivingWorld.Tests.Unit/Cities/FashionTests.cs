@@ -58,7 +58,7 @@ public class FashionTests
         Assert.NotEmpty(Racks(110));
         Assert.All(Racks(113), r => Assert.Equal("calcado", r.Piece.Tag));
         Assert.All(Racks(112), r => Assert.InRange(r.Condition, 40, 75)); // o brechó vende usada
-        Assert.Equal((long)Math.Round(rules.Find("camiseta")!.Price * 2.2), Racks(111).First(r => r.Piece.Id == "camiseta").Price);
+        Assert.Equal((long)Math.Round(rules.Find("camiseta")!.Price * 2.2 * (world.Neighborhoods?.At(Store(111).Location)?.Prices ?? 1)), Racks(111).First(r => r.Piece.Id == "camiseta").Price); // a loja cara, com a etiqueta do bairro dela (#1367)
         Assert.Equal(Racks(110).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(110, 3).Select(r => (r.Piece.Id, r.Color, r.Print)));
         Assert.NotEqual(Racks(110).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(110, 8).Select(r => (r.Piece.Id, r.Color, r.Print)));
         Store(110).Withdraw(Cloth, Store(110).Stock[Cloth] - 3);

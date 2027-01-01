@@ -25,6 +25,9 @@ internal static class CarRoad
     /// <summary>As manobras de cada rumo, com a lataria de um tamanho de carro: feitas uma vez por tamanho.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(double Axle, int Settled), Move[][]> Made = new();
 
+    /// <summary>As células que cada manobra toca, por tamanho de carro: é só geometria, igual em qualquer mundo.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<CarGround.Body, CarGround.Foot[]?[]> Feet = new();
+
     private static int Settle(double axle) => (int)Math.Ceiling(axle); // os passos retos da saída da vaga e da chegada a ela: os dois eixos ao comprido
 
     private static Move[][] MovesOf(double axle, bool settled) => Made.GetOrAdd((axle, settled ? 1 : 0), _ =>
@@ -86,7 +89,7 @@ internal static class CarRoad
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
         int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1, pages = w / Page + 1; // #1369: num mapa de quilômetros, a linha inteira custaria quase 1 MB
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h * pages][], new short[h * pages][], new CarGround.Foot[8 * Moves.Length * 4][]);
+        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h * pages][], new short[h * pages][], Feet.GetOrAdd(body, static _ => new CarGround.Foot[8 * Moves.Length * 4][]));
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
@@ -324,7 +327,11 @@ internal static class CarRoad
     internal static CellCoord CellOf(WorldState world, int x, int y) => new(Math.Min(x / 2, world.Map.Width - 1), Math.Min(y / 2, world.Map.Height - 1));
 
     /// <summary>Por onde se deixa o mapa: cada rua que chega à borda dele, no meio da largura dela. Sem nenhuma, as duas pontas da rua principal.</summary>
-    internal static CellCoord[] Exits(StreetNetwork net, int width, int height)
+    internal static CellCoord[] Exits(StreetNetwork net, int width, int height) => Borders.GetValue(net, n => ExitsOf(n, width, height)); // a rede é de um mundo só, e não muda
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<StreetNetwork, CellCoord[]> Borders = new();
+
+    private static CellCoord[] ExitsOf(StreetNetwork net, int width, int height)
     {
         var exits = new List<CellCoord>();
         Side(height, i => new CellCoord(0, i));

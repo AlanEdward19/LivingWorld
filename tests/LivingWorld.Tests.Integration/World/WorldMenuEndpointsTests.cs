@@ -157,7 +157,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(world.Npcs[0].Spouse, world.Npcs[1].Id);
         Assert.Equal(13, world.Buildings.Count); // o mercado, as cinco casas (#272: duas dos vizinhos), o escritório e a escola (#263), a loja de móveis (#264), as duas moradias para alugar (#1366), a loja de roupas (#1534) e o bar (#1281)
         Assert.All(world.Buildings.Where(b => b.BuildingTypeId == -1), house => Assert.Equal(new LivingWorld.Domain.Cities.Buildings.BuildingShape(7, 6, 1), house.Shape));
-        Assert.Equal(10, world.Workplaces.Count); // o mercado, o escritório e a escola (#263), a loja de móveis (#264), a loja de roupas (#1534), o bar (#1281) e os quatro sem prédio (#349)
+        Assert.Equal(11, world.Workplaces.Count); // o mercado, o escritório e a escola (#263), a loja de móveis (#264), a loja de roupas (#1534), o bar (#1281), a garagem de ônibus (#1541) e os quatro sem prédio (#349)
         Assert.Equal("sandbox-casal", world.PeriodId);
     }
 

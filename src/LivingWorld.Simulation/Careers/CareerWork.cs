@@ -80,9 +80,17 @@ public static class CareerWork
         if (world.FindBuilding(dwelling) is not { } home || world.FindWorkplace(new WorkplaceId(employerId)) is not { Building: { } workBuilding } || world.FindBuilding(workBuilding) is not { } work
             || PlayerGround.DoorOf(home) is not { } from || PlayerGround.DoorOf(work) is not { } to) return fallback;
         if (StepsBetween(world, npc, from.Doorstep, to.Doorstep) is not (>= 0 and var steps)) return fallback;
+        return StepsMs(world, steps);
+    }
+
+    private static long StepsMs(WorldState world, int steps)
+    {
         double seconds = Math.Max(1, steps) * world.Players.CellM / Math.Max(0.3, world.Players.WalkMps);
         return Math.Max(60_000L, (long)Math.Ceiling(seconds / 60.0) * 60_000L);
     }
+
+    /// <summary>A ida em linha reta: nenhum caminho leva menos.</summary>
+    private static long StraightMs(WorldState world, CellCoord from, CellCoord to) => StepsMs(world, Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y)));
 
     /// <summary>#468 (custo): os passos da rota de uma soleira a outra (<see cref="HomeFreight.Path"/>), ou -1 sem caminho. A busca varre o bairro inteiro, e cada empregado a refazia todo dia: com os
     /// mesmos prédios de pé (a foto <see cref="WorldState.GroundCover"/>) a resposta é a mesma, seja quem for que anda. Com mina no mundo o poço e o monte crescem fora da foto: ali a busca é refeita.</summary>
@@ -1130,17 +1138,31 @@ public static class CareerWork
     public static Vacancy? BestVacancy(WorldState world, Npc npc, IReadOnlyList<Vacancy> list)
     {
         if (CatalogOf(world) is not { } catalog) return null;
-        Vacancy? best = null;
-        double bestScore = double.MinValue;
-        foreach (var v in list)
+        // #1367 (custo): a ida em linha reta dá o melhor que a vaga pode valer. Começa pela mais promissora e para quando nenhuma das que faltam ganha: o caminho até a cidade vizinha quase nunca se traça
+        var door = npc.Household is { } h && world.FindHousehold(h)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home ? PlayerGround.DoorOf(home) : null;
+        Span<double> most = list.Count <= 128 ? stackalloc double[list.Count] : new double[list.Count];
+        for (int i = 0; i < most.Length; i++)
         {
-            if (v.Entry.WagePerHour * v.Entry.Hours * v.Chance <= bestScore) continue; // #1367 (custo): nem colada em casa ela ganharia da melhor até aqui; não se traça o caminho até lá
-            double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
-            double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
-            if (score > bestScore) (best, bestScore) = (v, score);
+            long least = door is { } from && list[i].Employer.Building is { } at && world.FindBuilding(at) is { } work && PlayerGround.DoorOf(work) is { } to
+                ? Math.Min(StraightMs(world, from.Doorstep, to.Doorstep), list[i].Career.CommuteMin * 60_000L) : 0; // sem caminho a pé vale o tempo do dado, que pode ser menor
+            most[i] = Worth(list[i], least);
         }
 
-        return best;
+        int best = -1;
+        double bestScore = double.MinValue;
+        while (true)
+        {
+            int next = -1;
+            for (int i = 0; i < most.Length; i++) if (!double.IsNaN(most[i]) && (next < 0 || most[i] > most[next])) next = i;
+            if (next < 0 || most[next] < bestScore) break;
+            most[next] = double.NaN;
+            double score = Worth(list[next], CommuteMsOf(world, npc, list[next].Career, list[next].Employer.Id.Value));
+            if (score > bestScore || score == bestScore && next < best) (best, bestScore) = (next, score); // no empate, a primeira da lista
+        }
+
+        return best < 0 ? null : list[best];
+
+        double Worth(Vacancy v, long commuteMs) => v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * (commuteMs / (double)WorldMillis.PerHour));
     }
 
     /// <summary>#281: o lugar do tipo <paramref name="locationType"/> atende em <paramref name="atMs"/>? Cada tipo tem o seu horário e os seus dias (<c>Careers.places</c>); sem horário no dado, está sempre aberto. O horário que atravessa a meia-noite

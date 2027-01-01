@@ -169,15 +169,13 @@ internal static class Noise
     /// <summary>A sensibilidade de quem dorme ao barulho (±<c>sensitivityDb</c>, sorteio semeado e fixo da pessoa): negativa é o sono leve.</summary>
     internal static double Sensitivity(WorldState world, Npc n, PlanNoise nz)
     {
-        var drawn = SensitivityDraws.GetValue(world, static _ => new Dictionary<long, double>());
-        double unit;
-        lock (drawn)
-            if (!drawn.TryGetValue(n.Id.Value, out unit)) drawn[n.Id.Value] = unit = world.Rng.OneShot($"noise-sens-{n.Id.Value}").NextDouble() * 2 - 1;
+        var drawn = SensitivityDraws.GetValue(world, static _ => new());
+        if (!drawn.TryGetValue(n.Id.Value, out double unit)) drawn[n.Id.Value] = unit = world.Rng.OneShot($"noise-sens-{n.Id.Value}").NextDouble() * 2 - 1;
         return unit * nz.SensitivityDb;
     }
 
     /// <summary>#325: o sorteio fixo da sensibilidade de cada pessoa (o mesmo OneShot de sempre), guardado por mundo: derivado da semente, nunca salvo; os passos sorteiam muito mais que os usos e não alocam a cada vez.</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Dictionary<long, double>> SensitivityDraws = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, System.Collections.Concurrent.ConcurrentDictionary<long, double>> SensitivityDraws = new();
 
     /// <summary>#325: quanto as fronteiras de cômodo entre as duas células abafam, em paredes: na linha reta, cada troca de cômodo vale a porta que há entre os dois (aberta: <c>doors.openShare</c>; fechada ou sem porta: uma parede);
     /// e o som contorna pelo caminho de portas da planta quando ele abafa menos que a reta (a TV da sala chega ao quarto pela porta aberta, não pela parede da cozinha). Sem o bloco <c>doors</c> no dado, cada troca é uma parede (<see cref="Walls"/>). Andares diferentes contam o andar.</summary>

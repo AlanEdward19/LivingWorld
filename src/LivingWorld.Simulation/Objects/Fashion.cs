@@ -67,16 +67,17 @@ public static class Fashion
         var careers = CareerWork.CatalogOf(world);
         double fits = Math.Clamp(Means(world, npc) / rules.WeeklyMeans, 0.4, 2.5), best = double.MaxValue;
         Workplace? chosen = null;
-        foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
+        foreach (var w in world.Workplaces)
         {
+            if (w.Closed || w.City != npc.City) continue;
             var kind = rules.StoreOf(w.LocationType.Id);
-            if (w.Closed || kind is null && w.LocationType.Id != shop.LocationType || w.City != npc.City || w.Stock.GetValueOrDefault(resource) < 1) continue;
+            if (kind is null && w.LocationType.Id != shop.LocationType || w.Stock.GetValueOrDefault(resource) < 1) continue;
             if (open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, w.LocationType.Id, nowMs)) continue;
             if (!Dresses(rules, kind, garment)) continue;
             double factor = FactorAt(world, kind, w);
             double off = Math.Max(factor / fits, fits / factor) * (0.8 + 0.4 * world.Rng.DrawFor("fashion-store", npc.Id.Value * 1000 + w.Id.Value % 1000));
             if (kind is null) off *= 1.5; // o mercado do bairro vende o básico: com loja de roupa, é a segunda escolha
-            if (off < best) (best, chosen) = (off, w);
+            if (off < best || off == best && w.Id.Value < chosen!.Id.Value) (best, chosen) = (off, w); // no empate, a mais antiga
         }
 
         return chosen;
