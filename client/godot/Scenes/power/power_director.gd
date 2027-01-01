@@ -181,7 +181,7 @@ static func _when(cast: Dictionary, kind: String) -> float:
 	var release: float = cast.get("release", 0.0)
 	if kind in AT_HIT and cast.get("hit", 0.0) > 0.0:
 		return cast.hit
-	return release if kind in TWO_HANDS or kind in ONE_HAND or kind == "tether" else 0.0
+	return release if kind in TWO_HANDS or kind in ONE_HAND or kind in ["tether", "breath"] else 0.0
 
 
 ## Chegou a hora? A pose do disparo entra um pouco antes dele; o golpe que estoura longe já sai com a mão estendida.

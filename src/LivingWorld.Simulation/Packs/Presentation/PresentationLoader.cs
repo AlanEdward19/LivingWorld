@@ -14,7 +14,7 @@ public static partial class PresentationLoader
     public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3, MaxRuns = 100;
 
     public static readonly IReadOnlyList<string> Kinds =
-        ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"];
+        ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal", "breath"];
     public static readonly IReadOnlyList<string> Waves = ["sine", "square", "saw", "triangle", "noise"];
     public static readonly IReadOnlyList<string> Anchors =
         ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"];

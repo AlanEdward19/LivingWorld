@@ -77,7 +77,7 @@ static func rise_of(span: Dictionary) -> float:
 
 ## Acha as pontes do escopo, soma às já conhecidas do mundo e diz à grade a altura delas.
 static func learn(store) -> void:
-	var world = [store.map_size, store.rivers.size(), store.rivers.keys().front()]
+	var world = [store.map_size, store.rivers.size(), store.rivers.keys().slice(0, 1)]
 	if world != _world:
 		_world = world
 		_known = {}
