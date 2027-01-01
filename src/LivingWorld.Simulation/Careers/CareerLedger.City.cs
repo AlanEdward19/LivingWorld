@@ -33,8 +33,19 @@ public sealed class PhoneNote
     public long ReplyMs { get; set; }
 }
 
+/// <summary>#1426: o aperto do imposto de uma cidade (0 a 1000 milésimos do teto do dado).</summary>
+public sealed class CityTax
+{
+    public Guid City { get; set; }
+    public int Pm { get; set; }
+}
+
 public sealed partial class CareerLedger
 {
+    /// <summary>#1426: o aperto de cada cidade com a prefeitura que se ajusta, em ordem de cidade. Nulo enquanto nenhuma apertou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<CityTax>? CityTaxes { get; set; }
+
     /// <summary>#1366: as moradias para alugar, em ordem de prédio. Nulo sem nenhuma.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Rental>? Rentals { get; set; }

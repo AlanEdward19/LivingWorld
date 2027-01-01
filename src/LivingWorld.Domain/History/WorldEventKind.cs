@@ -916,4 +916,7 @@ public enum WorldEventKind
 
     /// <summary>#1433: o veículo da casa voltou do conserto — payload: <c>casaId|x|y|moedas|estrago que sobrou (milésimos)</c>.</summary>
     VehicleMended,
+
+    /// <summary>#1426: a prefeitura mudou o aperto do imposto — payload: <c>cidadeId|aperto antes (milésimos)|aperto agora|bolsa|reserva pretendida|subiu ou baixou</c>.</summary>
+    CityTaxChanged,
 }

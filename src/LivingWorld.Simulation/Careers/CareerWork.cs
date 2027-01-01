@@ -882,7 +882,7 @@ public static class CareerWork
     }
 
     /// <summary>#694: a folha de uma semana do empregador, pelo salário, as horas e os dias do nível de cada um.</summary>
-    private static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
+    internal static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
     {
         long sum = 0;
         foreach (var job in ledger.Jobs)
@@ -1067,10 +1067,12 @@ public static class CareerWork
                 int used = ledger is null ? 0 : ledger.Jobs.Count(j => j.Employer == workplace.Id.Value);
                 if (used >= workplace.MaxVacancies || workplace.Treasury.Amount < entry.WagePerHour * entry.Hours * 3) continue;
                 if (catalog.Rules.CashReserveDays > 0 && workplace.Treasury.Amount < (EarnsItsWage(def) ? 2 * WeeklyWage(entry) : CashReserve(catalog, WeeklyWage(entry) + (ledger is null ? 0 : WeeklyWages(ledger, catalog, workplace.Id.Value))))) continue; // #694: o caixa segura a folha com mais um
-                if (def.OnSite && ledger is not null && ledger.Jobs.Exists(j => j.Employer == workplace.Id.Value && j.Career == def.Id)) continue; // #285: o posto no local é de uma pessoa (o comerciante do mercado): ocupado, não é vaga
+                int posts = def.OnSite ? catalog.Rules.Posts?.GetValueOrDefault(def.Id, 1) ?? 1 : int.MaxValue; // #285: o posto no local é de uma pessoa (o comerciante do mercado); #1426: ou de quantas o dado diz
+                int taken = def.OnSite && ledger is not null ? ledger.Jobs.Count(j => j.Employer == workplace.Id.Value && j.Career == def.Id) : 0;
+                if (taken >= posts) continue; // ocupado, não é vaga
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
-                list.Add(new Vacancy(def, workplace, workplace.MaxVacancies - used, entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1)));
+                list.Add(new Vacancy(def, workplace, posts is 1 or int.MaxValue ? workplace.MaxVacancies - used : Math.Min(workplace.MaxVacancies - used, posts - taken), entry, Math.Clamp(def.Search.BaseChance + def.Search.PerSkill * skill, 0, 1)));
             }
         }
 
@@ -1421,8 +1423,9 @@ public static class CareerWork
         }
         else if (world.FindCity(household.City) is { } city)
         {
-            city.CreditTreasury(new Money(total));
-            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: total, spending: 0);
+            long forCity = total - SpareMoney.PayOut(world, bill, household, city, total, nowMs); // #1426
+            city.CreditTreasury(new Money(forCity));
+            world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: forCity, spending: 0);
         }
 
         state.EvictWarned = false;
@@ -1447,6 +1450,7 @@ public static class CareerWork
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
         ServiceIncome.PayPublicServices(world, ctx, catalog, day); // #694
+        CityBudget.Tick(world, ctx, catalog, day); // #1426
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
         HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
@@ -1460,7 +1464,8 @@ public static class CareerWork
             bool human = members.Any(n => n.ControllerId is not null);
             if (state.Open == 0 && day >= state.NextIssueDay)
             {
-                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
+                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero)
+                    + CityBudget.HouseTax(world, catalog, bill, household, members) + (human ? 0 : SpareMoney.Due(bill, members)); // #1426: quem é jogado gasta a própria folga
                 state.Usage = 0;
                 state.NextIssueDay += bill.EveryDays;
                 if (amount > 0)
@@ -1482,6 +1487,7 @@ public static class CareerWork
             }
 
             if (nowMs < state.DueMs) continue;
+            if (bill.Surplus is not null) { state.Open = 0; continue; } // #1426: o passeio que não coube no mês não vira dívida
             if (state.Fee == 0 && bill.LateFeeRate > 0)
             {
                 state.Fee = (long)Math.Ceiling(state.Open * bill.LateFeeRate);

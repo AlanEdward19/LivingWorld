@@ -20,7 +20,7 @@ public static class ServiceIncome
         foreach (var sale in sales)
         {
             if (sale.Career != job.Career || world.FindCity(employer.City) is not { } city) continue;
-            long due = Math.Min((long)Math.Floor(wages * sale.Markup), (long)Math.Floor(CareerWork.OutsideFunds(world, city) * sale.FundsShare));
+            long due = Math.Min((long)Math.Floor(wages * sale.Markup * CityBudget.ContractShare(world, catalog, city)), (long)Math.Floor(CareerWork.OutsideFunds(world, city) * sale.FundsShare));
             Transfer(world, ctx, city, employer, due);
             return;
         }
