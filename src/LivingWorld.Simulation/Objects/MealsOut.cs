@@ -188,11 +188,7 @@ public static class MealsOut
         house.LastMealOutMs = nowMs;
         if (m.Takeaway && Groceries.RulesOf(world)?.Groceries is { } g)
         {
-            var hungry = new List<(bool Child, double Level, long Id)>();
-            foreach (var id in household.Members)
-                if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && CriticalNeeds.AtHomeNow(world, mate) && (HomeLife.Value(world, mate, Hunger, nowMs) ?? 100) is var level && level < m.HungerBelow
-                    && BodySymptoms.Refusing(world, mate, Hunger, nowMs) is null) // quem está enjoado não pede: a refeição estragaria
-                    hungry.Add((mate.AgeYears(world.CurrentDate) < g.MinAgeYears, level, id.Value));
+            var hungry = HungryAtHome(world, g, m, npc, household, nowMs);
             long price = store.Prices.GetValueOrDefault(new ResourceType(m.Resource));
             long carried = Math.Min(hungry.Count, Math.Min(store.Stock.GetValueOrDefault(new ResourceType(m.Resource)), // o dinheiro da comida até a renda e o das contas ficam: leva as que dá
                 Math.Max(0, trip.Meal == Ordered ? npc.Wallet.Amount : Affordable(world, g, npc, household, trip.Meal!, nowMs)) / price));
@@ -205,6 +201,28 @@ public static class MealsOut
 
         Groceries.Say(world, npc, nowMs, "ateOut", 1 + trip.Carried, coins + trip.CarriedCoins, Groceries.PlaceName(world, store));
         return true;
+    }
+
+    /// <summary>Quem ficou em casa com fome e ganha uma refeição na volta.</summary>
+    private static List<(bool Child, double Level, long Id)> HungryAtHome(WorldState world, GroceryRules g, MealsOutRules m, Npc npc, Household household, long nowMs)
+    {
+        var hungry = new List<(bool Child, double Level, long Id)>();
+        foreach (var id in household.Members)
+            if (id != npc.Id && world.FindNpc(id) is { IsAlive: true } mate && CriticalNeeds.AtHomeNow(world, mate) && (HomeLife.Value(world, mate, Hunger, nowMs) ?? 100) is var level && level < m.HungerBelow
+                && BodySymptoms.Refusing(world, mate, Hunger, nowMs) is null) // quem está enjoado não pede: a refeição estragaria
+                hungry.Add((mate.AgeYears(world.CurrentDate) < g.MinAgeYears, level, id.Value));
+        return hungry;
+    }
+
+    /// <summary>#836: o que o jogador lê antes de sair, com os textos do dado: o custo previsto (a dele e a de quem ficou com fome, até onde a carteira paga) e o aviso de que o que sobra não paga a comida
+    /// da casa até a próxima renda, a conta que segura quem ninguém conduz. Só lê.</summary>
+    public static string CostText(WorldState world, Npc npc, long price, long nowMs)
+    {
+        string cost = $"{price} moedas";
+        if (RulesOf(world) is not { } m || Groceries.RulesOf(world) is not { Groceries: { } g, Texts: { } texts } || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || price <= 0) return cost;
+        long meals = m.Takeaway ? Math.Max(1, Math.Min(1 + HungryAtHome(world, g, m, npc, household, nowMs).Count, npc.Wallet.Amount / price)) : 1;
+        if (meals > 1 && texts.TryGetValue("eatOutCost", out var many)) cost = Groceries.Fill(many, "", "", meals, meals * price);
+        return texts.TryGetValue("eatOutTight", out var tight) && meals * price > Affordable(world, g, npc, household, Empty, nowMs) ? $"{cost}; {tight}" : cost;
     }
 
     /// <summary>A venda no balcão: a moeda da carteira ao caixa, a refeição sai do estoque. Devolve o que custou, ou nulo se não há dinheiro ou estoque.</summary>

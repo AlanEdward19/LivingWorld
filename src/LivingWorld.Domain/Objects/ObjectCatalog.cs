@@ -120,6 +120,10 @@ public sealed record ObjectCatalog(
 {
     public const int CurrentFormat = 1;
 
+    /// <summary>#1366: o celular do mundo; nulo = não há.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PhoneCatalog? Phone { get; init; }
+
     public ObjectDescriptor? Find(string id) => IndexOf(this).ById.GetValueOrDefault(id);
 
     /// <summary>Descritor do recurso do cenário (objeto com <c>ResourceId</c>), ou nulo se o recurso não tem descritor.</summary>

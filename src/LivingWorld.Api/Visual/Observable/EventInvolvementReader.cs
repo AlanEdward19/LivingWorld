@@ -142,6 +142,7 @@ public static class EventInvolvementReader
             // #210: o foco não é pessoa; o prédio (quando é um) e a causa
             WorldEventKind.FireStarted or WorldEventKind.FireSpread => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5)),
             WorldEventKind.FireOut => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5), Outcome: S(10)),
+            WorldEventKind.BuildingWrecked => new(BuildingId: L(1), Motive: S(0)), // #739
             WorldEventKind.BuildingBurned => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var home ? home : null, WorkId: L(5) is >= 0 and var site ? site : null, Motive: S(6)),
             WorldEventKind.VehicleCrashed => new(SubjectId: L(0), OtherId: L(1) is >= 0 and var hit ? hit : null, BuildingId: S(4) == "building" ? L(5) : null, Motive: S(6), Outcome: S(9)), // #1433
             WorldEventKind.VehicleMended => new(HouseholdId: L(0)),
@@ -185,6 +186,7 @@ public static class EventInvolvementReader
                 or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
                 or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
+            WorldEventKind.BuildingWrecked => (2, 3), // #739
             WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut or WorldEventKind.BuildingBurned or WorldEventKind.VehicleMended => (1, 2), // #210
             WorldEventKind.VehicleCrashed => (2, 3), // #1433
             WorldEventKind.StreetWorkStarted => (7, 8),

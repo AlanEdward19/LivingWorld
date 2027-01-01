@@ -10,6 +10,7 @@ using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Phones;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -1456,7 +1457,7 @@ public static class CareerWork
             bool human = members.Any(n => n.ControllerId is not null);
             if (state.Open == 0 && day >= state.NextIssueDay)
             {
-                long amount = bill.Fixed + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
+                long amount = Phones.RentalWork.FixedOf(ledger, state.Household, bill) + (long)Math.Round(state.Usage * bill.PerHour, MidpointRounding.AwayFromZero);
                 state.Usage = 0;
                 state.NextIssueDay += bill.EveryDays;
                 if (amount > 0)
@@ -1539,7 +1540,7 @@ public static class CareerWork
     {
         if (ledger is null || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling }) return false;
         foreach (var other in world.Households)
-            if (other.Id.Value != household && other.Dwelling == dwelling && ledger.BillOf(other.Id.Value, bill) is not null) return true;
+            if (other.Id.Value != household && other.Dwelling == dwelling && ledger.BillOf(other.Id.Value, bill) is not null && !SharedMeters.Apart(ledger, household, other.Id.Value)) return true;
         return false;
     }
 
@@ -1620,7 +1621,7 @@ public static class CareerWork
     /// <summary>#271: o corte da luz (conta com <c>light:on</c> em <c>blocks</c>) apaga as lâmpadas ligadas da casa; devolve quantas apagou.</summary>
     internal static int CutLights(WorldState world, long household)
     {
-        if (world.Lights is not { On.Count: > 0 } lights || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling }) return 0;
+        if (world.Lights is not { On.Count: > 0 } lights || world.FindHousehold(new HouseholdId(household)) is not { Dwelling: { } dwelling } || SharedMeters.HasNeighbour(world, household)) return 0;
         int dark = 0;
         foreach (var light in lights.On.Where(l => l.Building == dwelling.Value).ToList())
             if (world.SetLight(light.Building, light.Piece, false)) dark++;
@@ -1647,8 +1648,8 @@ public static class CareerWork
         {
             if (bill.PerHour <= 0 || !bill.MeterUses.Contains(ObjectToggles.LightOn)) continue;
             foreach (var state in ledger.Bills)
-                if (state.Bill == bill.Id && world.FindHousehold(new HouseholdId(state.Household)) is { Dwelling: { } dwelling })
-                    state.Usage += lights.On.Count(l => l.Building == dwelling.Value);
+                if (state.Bill == bill.Id && world.FindHousehold(new HouseholdId(state.Household)) is { Dwelling: { } dwelling } home)
+                    state.Usage += SharedMeters.ShareOfLights(world, ledger, home, lights.On.Count(l => l.Building == dwelling.Value));
         }
     }
 

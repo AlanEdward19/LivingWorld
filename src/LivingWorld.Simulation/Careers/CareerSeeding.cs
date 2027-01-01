@@ -13,6 +13,8 @@ public static class CareerSeeding
     {
         var rented = SeedTenancies(world, root);
         if (!rented.IsSuccess) return rented;
+        var toLet = Phones.RentalSeeding.Seed(world, root); // #1366: as moradias para alugar
+        if (!toLet.IsSuccess) return toLet;
         if (root["CareerStart"] is not { } node) return Result<Unit>.Ok(Unit.Value);
         if (node is not JsonArray list) return Result<Unit>.Fail("CareerStart: precisa ser uma lista");
         if (CareerWork.CatalogOf(world) is null) return Result<Unit>.Fail("CareerStart: o cenário não tem catálogo de carreiras (CatalogExtends: careers)");
