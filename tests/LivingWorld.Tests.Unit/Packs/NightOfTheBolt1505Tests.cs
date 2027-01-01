@@ -36,6 +36,10 @@ public class NightOfTheBolt1505Tests
         Assert.True(PowerMobility.SprintOf(world, Who(world, "Elias")) is { Mps: >= 20 });
         Assert.NotNull(world.CarrierOf(Who(world, "Haroldo Poços").Id));
         Assert.NotNull(world.CarrierOf(Who(world, "Valter Oeste").Id));
+        var veteran = Who(world, "Jair Garrido"); // o da geração anterior: mais lento que Beto, na mesma perícia, com casa e família
+        Assert.True(PowerMobility.SprintOf(world, veteran) is { Mps: >= 150 and < 300 });
+        Assert.Equal(runner.Employer, veteran.Employer);
+        Assert.Equal(3, world.Npcs.Count(n => n.Household == veteran.Household));
         foreach (var (who, mask) in Gang)
         {
             var one = Who(world, who);
