@@ -110,8 +110,8 @@ public static class PlayerOrders
 
     /// <summary>O preço que o cenário dá à casa, pela parte dela que está de pé (#1434); 0 se ele não dá preço.</summary>
     internal static long ListedPrice(WorldState world, Building house, LivingWorld.Domain.Cities.BuildingRecipe? recipe) =>
-        recipe?.Pricing is not null && world.FindCity(house.City) is { } city
-            ? (long)Math.Round(BuildingValuation.ValueOf(new ValuationContext(world, city), house, recipe) * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house)) : 0;
+        recipe?.Pricing is not null && world.FindCity(house.City) is { } city && BuildingValuation.ValueOf(new ValuationContext(world, city), house, recipe) is > 0 and var whole
+            ? Math.Max(1, (long)Math.Round(whole * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house))) : 0; // casa com preço nunca cai na conta da carteira
 
     /// <summary>A casa da mesma cidade, sem teto próprio, que pode pagar o preço; a de chefe mais rico, depois a de menor id.</summary>
     private static Household? BuyerFor(WorldState world, Household seller, Building house, out long price)
@@ -120,6 +120,7 @@ public static class PlayerOrders
         if (world.TenureOn) // #171: o preço do mundo (obra, tamanho, estado e procura), o mesmo de quem não é jogador
             listed = LivingWorld.Simulation.Economy.Tenure.HousePricing.Of(world, house,
                 LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, house.City, LivingWorld.Simulation.Economy.Tenure.HousePricing.Tenants(world)));
+        double share = world.Players.Possession.OfferShare * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house); // sem preço, a carteira de quem compra, pela parte de pé
         Household? best = null;
         long bestWallet = 0;
         price = 0;
@@ -128,7 +129,7 @@ public static class PlayerOrders
             if (candidate.Id == seller.Id || candidate.City != seller.City || candidate.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, candidate)) continue;
             if (candidate.Dwelling is { } d && !Rented(world, d)) continue;
             if (world.FindNpc(candidate.Head) is not { IsAlive: true } head) continue;
-            long offer = listed > 0 ? listed : (long)(head.Wallet.Amount * world.Players.Possession.OfferShare);
+            long offer = listed > 0 ? listed : (long)(head.Wallet.Amount * share);
             if (offer <= 0 || head.Wallet.Amount < offer || head.Wallet.Amount <= bestWallet) continue;
             best = candidate;
             bestWallet = head.Wallet.Amount;

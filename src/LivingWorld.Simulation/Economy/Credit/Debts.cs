@@ -104,7 +104,13 @@ internal static class Debts
     /// (traição, confiança a zero) e, com a justiça ligada, guarda mágoa (a dívida vira motivo de briga).</summary>
     public static void WriteOff(WorldState world, TickContext ctx, Loan loan, long seized, string how, bool markDebtor = true, bool? lenderWill = null, long maxBack = long.MaxValue)
     {
-        if (lenderWill != false && Tenure.Pledges.Waits(world, loan)) return; // #1434: a dívida fica de pé, e o mês seguinte pergunta de novo
+        if (lenderWill != false && Tenure.Pledges.Waits(world, loan)) // #1434: a dívida fica de pé, e o mês seguinte tenta de novo
+        {
+            if (world.FindNpc(new NpcId(loan.Borrower)) is { IsAlive: true }) return;
+            // do morto ninguém cobra a parcela: o prazo anda aqui, e começa de onde o credor já podia executar, mesmo que ele estivesse em dia
+            loan.Missed = Math.Max(loan.Missed + 1, world.EconomyRules.Credit!.DefaultAfterMissedMonths);
+            if (Tenure.Pledges.Waits(world, loan)) return;
+        }
         // #1187: quando um jogador conduz o credor, tomar a garantia ou ir à corte é escolha dele (true cobra, false perdoa); até lá a dívida espera
         bool driven = !loan.FromCity && world.FindNpc(new NpcId(loan.Lender)) is { IsAlive: true, ControllerId: not null };
         if (driven && markDebtor && lenderWill is null && Players.LifeOfferActs.AskDebt(world, loan)) return;
