@@ -12,7 +12,7 @@ internal static class StudyWands
     private const int Tries = 3, FullTrust = 1000, LostInDuel = 250, PerCast = 5;
 
     /// <summary>Quem tem a peça e ainda não foi escolhido experimenta algumas, e fica com a que mais combina.</summary>
-    internal static void Choose(WorldState world, TickContext ctx, StudySociety society, Npc npc)
+    internal static void Choose(WorldState world, TickContext ctx, StudySociety society, Npc npc, string? made = null)
     {
         if (society.Wands is not { } wands || StudyPeople.Of(world, npc.Id)?.Wand is not null || !PowerArtifacts.Bears(world, npc.Id, wands.Artifact)) return;
         var draw = ctx.OneShot($"study-wand-{npc.Id.Value}-{ctx.CurrentTick}");
@@ -22,7 +22,7 @@ internal static class StudyWands
             var wood = wands.Woods[(int)(draw.NextDouble() * wands.Woods.Count)];
             if (best is null || StudySocietyLife.Trait(npc, wood.Trait) > StudySocietyLife.Trait(npc, best.Trait)) best = wood;
         }
-        string core = wands.Cores[(int)(draw.NextDouble() * wands.Cores.Count)];
+        string core = made is { Length: > 0 } ? made : wands.Cores[(int)(draw.NextDouble() * wands.Cores.Count)];
         StudyPeople.Edit(world, npc.Id).Wand = new StudyWand { Wood = best!.Name, Core = core, Fit = Math.Clamp(StudySocietyLife.Trait(npc, best.Trait) * 10, 0, 1000), Trust = FullTrust };
         StudySocietyLife.Notify(world, npc, $"{wands.Artifact[..1].ToUpperInvariant()}{wands.Artifact[1..]} de {best.Name}, miolo de {core}: das {Tries} que você experimentou, foi esta que escolheu você.");
     }

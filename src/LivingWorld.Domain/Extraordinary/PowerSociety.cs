@@ -9,7 +9,8 @@ public sealed record StudySociety(
     IReadOnlyList<StudySchool> Schools, IReadOnlyList<StudyCurse> Curses,
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
     StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null,
-    StudyWardrobe? Robes = null, StudyRelics? Relics = null, StudyFigures? Figures = null)
+    StudyWardrobe? Robes = null, StudyRelics? Relics = null, StudyFigures? Figures = null,
+    StudyTrades? Trades = null, IReadOnlyList<StudyCraft>? Crafts = null, StudyPortkeys? Portkeys = null, StudyJourney? Journey = null)
 {
     public StudySchool? School(string? id)
     {
@@ -20,6 +21,12 @@ public sealed record StudySociety(
     public StudyCurse? Curse(string? id)
     {
         for (int i = 0; id is not null && i < Curses.Count; i++) if (Curses[i].Id == id) return Curses[i];
+        return null;
+    }
+
+    public StudyCraft? Craft(string artifact)
+    {
+        for (int i = 0; Crafts is not null && i < Crafts.Count; i++) if (Crafts[i].Artifact == artifact) return Crafts[i];
         return null;
     }
 

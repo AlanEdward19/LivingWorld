@@ -239,6 +239,29 @@
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
+          "Id": "chave-de-volta",
+          "Name": "Chave de volta",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.portkey:3"],
+          "Costs": ["energy.spend:30"],
+          "Manifestations": ["gente sumindo"],
+          "Cast": {"EffectId": "nevoa", "WindupMs": 1500, "CooldownMs": 600000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "bolso-sem-fundo",
+          "Name": "Bolso sem fundo",
+          "Source": "maleta sem fundo",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["dimension.pocket-store:20"],
+          "Costs": ["energy.spend:4"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "casca", "WindupMs": 500, "CooldownMs": 3000}
+        },
+        {
           "Id": "faisca",
           "Name": "Faísca",
           "Source": "varinha",
@@ -316,6 +339,15 @@
             "LifeHours": 262800,
             "WearHoursPerUse": 5,
             "Value": 3000
+          },
+          {
+            "Id": "maleta-sem-fundo",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 460, "WidthMm": 340, "HeightMm": 340, "Material": 1, "ZMm": 0}],
+            "Powers": ["bolso-sem-fundo"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 20,
+            "Value": 400
           },
           {
             "Id": "vara-primeira",
@@ -429,6 +461,15 @@
             "FromAgeYears": 14
           },
           {
+            "Power": "chave-de-volta",
+            "Conduit": "varinha",
+            "Word": "me leva para casa",
+            "Gesture": "três toques num objeto velho",
+            "Difficulty": 850,
+            "Floor": 25,
+            "FromAgeYears": 15
+          },
+          {
             "Power": "fio-de-marionete",
             "Conduit": "varinha",
             "Word": "a minha vontade",
@@ -472,7 +513,8 @@
             "Price": 3000,
             "Look": "no-carro-alado",
             "Ride": true
-          }
+          },
+          {"Artifact": "maleta-sem-fundo", "FromAgeYears": 18, "PerHome": true, "SharePm": 150, "Shop": 135, "Price": 400}
         ],
         "Classes": [
           {
@@ -495,7 +537,7 @@
             "Hour": 16,
             "Hours": 2,
             "Place": 11,
-            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco", "ferrao", "bicho-de-luz"],
+            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco", "ferrao", "bicho-de-luz", "chave-de-volta"],
             "FromAgeYears": 13,
             "ToAgeYears": 24,
             "Size": 14,
@@ -508,7 +550,7 @@
             "Hour": 10,
             "Hours": 2,
             "Place": 11,
-            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte", "cha-de-lua-mansa"],
+            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte", "cha-de-lua-mansa", "sono-engarrafado"],
             "FromAgeYears": 11,
             "ToAgeYears": 24,
             "Size": 14,
@@ -534,7 +576,7 @@
             "Hour": 16,
             "Hours": 2,
             "Place": 15,
-            "Teaches": ["casca-de-ar", "mao-vazia", "ferrao", "bicho-de-luz"],
+            "Teaches": ["casca-de-ar", "mao-vazia", "ferrao", "bicho-de-luz", "chave-de-volta"],
             "FromAgeYears": 13,
             "ToAgeYears": 24,
             "Size": 14,
@@ -547,7 +589,7 @@
             "Hour": 10,
             "Hours": 2,
             "Place": 15,
-            "Teaches": ["xarope-de-peito", "cha-de-lua-mansa", "tinta-de-sumir"],
+            "Teaches": ["xarope-de-peito", "cha-de-lua-mansa", "tinta-de-sumir", "riso-engarrafado"],
             "FromAgeYears": 11,
             "ToAgeYears": 24,
             "Size": 14,
@@ -610,6 +652,28 @@
             "PerBrew": 80,
             "FromAgeYears": 16,
             "Effects": ["spell.veil:300"]
+          },
+          {
+            "Id": "sono-engarrafado",
+            "Name": "sono engarrafado",
+            "Axis": "dor",
+            "Substances": [{"Substance": 2, "Doses": 3}, {"Substance": 5, "Doses": 1}],
+            "Minutes": 120,
+            "Difficulty": 600,
+            "PerBrew": 75,
+            "FromAgeYears": 13,
+            "Effects": ["npc.sleep:+45"]
+          },
+          {
+            "Id": "riso-engarrafado",
+            "Name": "riso engarrafado",
+            "Axis": "febre",
+            "Substances": [{"Substance": 1, "Doses": 3}, {"Substance": 6, "Doses": 1}],
+            "Minutes": 90,
+            "Difficulty": 550,
+            "PerBrew": 75,
+            "FromAgeYears": 13,
+            "Effects": ["npc.social:+40"]
           }
         ],
         "Society": {
@@ -1064,7 +1128,15 @@
       ["veste de festa", "party robe"],
       ["veste de estudo", "study robe"],
       ["veste de andarilho", "wanderer's robe"],
-      ["veste de lua", "moon robe"]
+      ["veste de lua", "moon robe"],
+      ["Chave de volta", "Homeward Key"],
+      ["Bolso sem fundo", "Bottomless Pocket"],
+      ["maleta sem fundo", "bottomless suitcase"],
+      ["maleta-sem-fundo", "bottomless-suitcase"],
+      ["me leva para casa", "take me home"],
+      ["três toques num objeto velho", "three taps on an old object"],
+      ["sono engarrafado", "bottled sleep"],
+      ["riso engarrafado", "bottled laughter"]
     ]
   }
 }

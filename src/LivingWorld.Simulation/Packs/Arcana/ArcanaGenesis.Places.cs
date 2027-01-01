@@ -51,6 +51,7 @@ public static partial class ArcanaGenesis
         Hide(study, layout, bank, draw, edits);
         if (society is not null) Rails(society, recipe, layout, bank, draw);
         if (society is not null) edits.Apply(society, places.ToDictionary(p => p.Role, p => p.Type));
+        if (society is not null) Livelihood(root, society, recipe, layout, bank, draw.Late, names, edits);
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
         Look(root, layout, society);
         Beasts(root, recipe, layout);
@@ -219,6 +220,7 @@ public static partial class ArcanaGenesis
             }
 
             hidden.Add(new JsonObject { ["Name"] = name, ["X"] = at.X, ["Y"] = at.Y, ["Width"] = at.Width, ["Height"] = at.Height });
+            if (key == "hamlet" && layout.Meet is { } meet) hidden[^1]!["Meet"] = new JsonArray(meet.X, meet.Y);
         }
     }
 

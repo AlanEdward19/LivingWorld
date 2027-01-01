@@ -102,6 +102,8 @@
       {"Id": "voz-do-eco", "Name": "Ouvir quem se foi", "Description": "A voz de quem a pessoa perdeu volta por um instante, e o luto pesa menos.", "Origins": ["objeto"]},
       {"Id": "primeiro-raio", "Name": "Raio da vara antiga", "Description": "Um raio azul, mais forte que o de qualquer varinha comum.", "Origins": ["objeto"]},
       {"Id": "some-na-nevoa", "Name": "Sumir na névoa", "Description": "Por um tempo ninguém vê quem veste o manto.", "Origins": ["objeto"]},
+      {"Id": "chave-de-volta", "Name": "Chave de volta", "Description": "Faz de um objeto qualquer uma chave de portal para casa, com quem encostar.", "Origins": ["treino", "nascenca"]},
+      {"Id": "bolso-sem-fundo", "Name": "Bolso sem fundo", "Description": "Guarda a despensa inteira dentro de uma maleta, e a devolve depois.", "Origins": ["objeto"]},
       {"Id": "voo-de-carro", "Name": "Voo de carro", "Description": "Voa num carro encantado.", "Origins": ["objeto"]},
       {"Id": "faisca", "Name": "Faísca", "Description": "Um pontinho de luz na ponta da varinha.", "Origins": ["objeto"]},
       {"Id": "voo-de-vassoura", "Name": "Voo de vassoura", "Description": "Voa montado numa vassoura.", "Origins": ["objeto"]}

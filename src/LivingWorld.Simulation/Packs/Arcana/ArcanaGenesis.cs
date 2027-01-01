@@ -154,6 +154,7 @@ public static partial class ArcanaGenesis
     {
         /// <summary>O chão das feras, e as casas de quem só vive aqui.</summary>
         public Rect? Reserve { get; init; }
+        public (int X, int Y)? Meet { get; init; } // o largo da vila escondida
         public IReadOnlyList<Place> Homes { get; init; } = [];
     }
 
@@ -184,10 +185,19 @@ public static partial class ArcanaGenesis
             }
 
         (root["Cells"], root["Width"], root["Height"]) = (cells, map.Width + width, tall);
+        // o que se abre aqui é em metros: no mapa esquemático, em que cada célula custa horas, ninguém chegaria ao trabalho nem à escola
+        double pace = recipe["CellHours"]?.GetValue<double>() ?? 0;
+        if (pace > 0 && map.Cost.Base > pace * 100)
+        {
+            var cost = Child(root, "CostWeights", () => new JsonObject());
+            (cost["Base"], cost["AltitudeWeight"]) = (pace, pace);
+        }
+
         return new Layout([.. places.Select(p => p with { X = map.Width + p.X, Y = Top(p.Y, p.Depth), Turn = flipped ? 180 - p.Turn : p.Turn })], [.. recipe["Hidden"]!.AsArray().Select(h => (Text(h!["Key"]), At(Area(h))))],
             Point("From"), Point("To"), Point("Track"), Point("Track", 2), water)
         {
             Reserve = recipe["Beasts"] is null ? null : At(Area(recipe["Hidden"]!.AsArray().First(h => Text(h!["Key"]) == "reserve")!)),
+            Meet = recipe["Hamlet"]?["Meet"] is { } meet ? (map.Width + Int(meet, 0), Top(Int(meet, 1), 1)) : null,
             Homes = [.. Cottages(recipe).Select(p => p with { X = map.Width + p.X, Y = Top(p.Y, p.Depth), Turn = flipped ? 180 - p.Turn : p.Turn })],
         };
 

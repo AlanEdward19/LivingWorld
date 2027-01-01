@@ -11,7 +11,7 @@ namespace LivingWorld.Tests.Unit.Packs;
 public partial class ArcanaTests
 {
     /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna, estação e a casa das feras.</summary>
-    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 35];
+    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 135];
 
     public static TheoryData<string> Periods()
     {

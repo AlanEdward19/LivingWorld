@@ -102,8 +102,11 @@ internal static class PowerStudyLoader
 
         StudyHidden Hidden(JsonNode? entry, string at)
         {
-            var o = Object(entry, at, "Name", "X", "Y", "Width", "Height");
-            return new StudyHidden(Need(o, at, "Name"), Int(o, at, "X", 0, 0, 100_000), Int(o, at, "Y", 0, 0, 100_000), Int(o, at, "Width", 1, 1, 100_000), Int(o, at, "Height", 1, 1, 100_000));
+            var o = Object(entry, at, "Name", "X", "Y", "Width", "Height", "Meet");
+            var area = new StudyHidden(Need(o, at, "Name"), Int(o, at, "X", 0, 0, 100_000), Int(o, at, "Y", 0, 0, 100_000), Int(o, at, "Width", 1, 1, 100_000), Int(o, at, "Height", 1, 1, 100_000));
+            if (o["Meet"] is not JsonArray meet) return o["Meet"] is null ? area : throw new FieldError($"{at}.Meet: use [x, y]");
+            if (meet.Count != 2 || meet[0] is not JsonValue mx || meet[1] is not JsonValue my || !mx.TryGetValue(out int x) || !my.TryGetValue(out int y) || !area.Has(new(x, y))) throw new FieldError($"{at}.Meet: [x, y] dentro da própria área");
+            return area with { Meet = new(x, y) };
         }
 
         StudyDesk Desk(JsonNode? entry, string at)

@@ -45,6 +45,7 @@ public partial class PowerStudyTests
         foreach (var npc in w.Npcs) if (npc.CurrentAction == ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, w.CurrentDate.TotalMilliseconds);
         var robes = Society(w).Robes!;
         Assert.Null(StudyRobes.Of(w, s.Outsider));
+        Place(w, StudyFigures.Of(w, Who.Head)!, new CellCoord(w.Extraordinary.Study!.Hidden[0].X + 1, w.Extraordinary.Study.Hidden[0].Y + 1)); // entre os seus: na rua da cidade ele anda de roupa comum
         Assert.Equal(robes.Styles.First(x => x.Who == Who.Head).Cloth, StudyRobes.Of(w, StudyFigures.Of(w, Who.Head)!)!.Cloth);
         var page = StudyPeople.Edit(w, s.Hero.Id);
         var school = Society(w).Schools[0];

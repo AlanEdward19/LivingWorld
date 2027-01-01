@@ -19,6 +19,7 @@ internal static class CareerRoutine
         if (CareerWork.OnSiteOf(world, npc) is { } on) return OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour);
         int hpd = world.Calendar.HoursPerDay;
         return catalog.Rhythm is { } rhythm ? PersonalRhythm.At(world, npc, rhythm, profession, stage, absHour) // #282: o dia da pessoa
+            : Extraordinary.Study.StudyShift.Works(world, npc, absHour) ? ActionType.Work // #1371: o posto num lugar do povo mágico
             : RoutineBoundaries.RoutineAt(catalog, profession, stage, (int)(absHour % hpd), hpd);
     }
 
@@ -89,7 +90,7 @@ internal static class CareerRoutine
         int hpd = world.Calendar.HoursPerDay;
         if (CareerWork.OnSiteOf(world, npc) is not { } on)
             return catalog.Rhythm is { } rhythm ? PersonalRhythm.HoursUntilChange(world, npc, rhythm, profession, stage, absHour) // #282
-                : RoutineBoundaries.HoursUntilChange(catalog, profession, stage, (int)(absHour % hpd), hpd);
+                : Extraordinary.Study.StudyShift.Until(world, npc, absHour, RoutineBoundaries.HoursUntilChange(catalog, profession, stage, (int)(absHour % hpd), hpd));
         var now = OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour);
         for (int ahead = 1; ahead < hpd; ahead++)
             if (OnSiteAt(world, on.Catalog, on.Level, catalog, stage, absHour + ahead) != now) return ahead;

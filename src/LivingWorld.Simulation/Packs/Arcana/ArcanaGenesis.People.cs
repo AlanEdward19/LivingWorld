@@ -21,7 +21,7 @@ public static partial class ArcanaGenesis
         int trade = professions.Find(p => root["WageByProfession"]?[p.ToString(System.Globalization.CultureInfo.InvariantCulture)] is null) is var unpaid and not 0 ? unpaid : professions[0];
         int learn = Int(root, "TradeMinAgeYears");
         var posts = Posts(root, layout);
-        string? town = (root["Settlements"] as JsonArray)?.FirstOrDefault()?["Name"] is { } place ? Text(place) : null;
+        var towns = (root["Settlements"] as JsonArray ?? []).OfType<JsonObject>().Where(t => t["Name"] is not null).ToList();
         bool looks = root["Appearance"] is JsonObject;
         var kinds = draw.Shuffled(hamlet["Families"]!.AsArray().Select(f => f!.AsObject()));
         for (int h = 0; h < Math.Min(most, layout.Homes.Count); h++)
@@ -58,7 +58,8 @@ public static partial class ArcanaGenesis
                 ["Home"] = new JsonObject { ["X"] = home.X, ["Y"] = home.Y, ["Orientation"] = home.Turn, ["OrAnyLot"] = true, ["Plan"] = Cottage(root, hamlet) },
                 ["Members"] = members,
             };
-            if (town is not null) family["Settlement"] = town;
+            // a cidade mais perto, a mesma das lojas: casa de uma cidade no chão de outra atropela o limite das duas
+            if (towns.MinBy(t => Math.Abs(Int(t, "X") - home.X) + Math.Abs(Int(t, "Y") - home.Y)) is { } near) family["Settlement"] = Text(near["Name"]);
             families.Add(family);
 
             JsonObject? Person(string sex, int age)

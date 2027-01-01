@@ -111,6 +111,7 @@ internal static class StudyKits
     internal static string? Buy(WorldState world, TickContext ctx, Npc npc, StudyKit kit)
     {
         if (npc.Household is null) return "sem casa, não há onde guardar"; // a peça é da casa (como todo objeto), e quem a leva é a pessoa
+        if (StudyCrafts.Missing(world, kit.Artifact) is { } none) return none;
         if (kit.Price > 0)
         {
             var shop = ShopOf(world, kit);
@@ -124,13 +125,14 @@ internal static class StudyKits
             else if (shop is not null) shop.CreditTreasury(price);
             else world.FindActiveCity(npc.City)?.CreditTreasury(price); // sem loja no mundo, a encomenda vem de fora
         }
+        string? part = StudyCrafts.Take(world, ctx, kit.Artifact, npc.Id.Value);
         if (StudyPeople.Rules(world) is { Society.Robes: { } robes } rules && StudyRobes.Is(rules, kit))
         {
             StudyRobes.Hand(world, ctx, robes, npc, opening: false);
             return null;
         }
         PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: false);
-        if (StudySocietyLife.Rules(world) is { } society) StudyWands.Choose(world, ctx, society, npc); // é na loja que ela escolhe o dono
+        if (StudySocietyLife.Rules(world) is { } society) StudyWands.Choose(world, ctx, society, npc, kit.Artifact == society.Wands?.Artifact ? part : null); // é na loja que ela escolhe o dono
         return null;
     }
 
