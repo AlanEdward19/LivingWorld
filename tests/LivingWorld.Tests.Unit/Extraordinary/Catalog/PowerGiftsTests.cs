@@ -43,7 +43,7 @@ public class PowerGiftsTests
             Assert.All(e.Origins, o => Assert.NotNull(PowerCatalogData.Embedded.Origin(o)));
             Assert.DoesNotContain(e.Does.Concat(e.Costs), line => line.Contains(':') || line.Contains('{'));
         });
-        Assert.Contains("caco do poente (pedra)", entries.Single(e => e.Id == Speed).WeakTo);
+        Assert.Contains("pedra de Kriptar", entries.Single(e => e.Id == Speed).WeakTo);
     }
 
     [Fact]
