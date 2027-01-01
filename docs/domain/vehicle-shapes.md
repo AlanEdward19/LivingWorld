@@ -47,8 +47,8 @@ Em `drive` e `ride`, `offset` é o alto do assento; em `hands`, a pegada; em `fe
 
 ## Quem usa
 - Cenário: a frota vale **só onde o cenário a pede** (`Home.haul.fleet` e `Home.haul.pick`); os outros mundos seguem com o
-  carro único do catálogo (`car`). Hoje pedem: Campina do Poente e Noite do Berço. O jogo salvo desses dois ganha a frota ao
-  abrir, pela lista `SavedWorlds` de `vehicles.json`.
+  carro único do catálogo (`car`). Hoje pedem: Campina do Poente e Noite do Berço.
+  O mundo salvo antes disso segue com o carro único: a frota é de mundo novo, para o hash do que foi salvo continuar valendo.
 - Motor: `VehicleLoader` confere e diz a peça errada (`Home.haul.vehicles[2].shape[7].size: ...`);
   `Vehicles` escolhe o de cada casa por `Home.haul.pick` (bolso, família, ofício, gosto) e o grava na casa.
 - Cliente: `vehicle_shape.gd` faz uma malha por modelo (cor, desgaste e giro são por carro, sem malha nova);

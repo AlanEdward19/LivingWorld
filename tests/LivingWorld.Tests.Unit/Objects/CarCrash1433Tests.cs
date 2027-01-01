@@ -176,6 +176,7 @@ public class CarCrash1433Tests
         var kin = LivingWorld.Simulation.Crime.Violence.KinOf(world, marcos);
         Assert.NotEmpty(kin);
         CarCrash.Hit(world, ctx, home, run.Marina, trip.Route[cell - 1], trip.Route[cell], 12, byPlayer: false);
+        LivingWorld.Simulation.Players.Impacts.CutShort(world, ctx, marcos); // ele foi lançado: o ferimento vem quando cai
         Assert.False(marcos.IsAlive);
         Assert.Equal($"{marcos.Id.Value}|{CarCrash.Motive}", log.Events.Single(e => e.Kind == WorldEventKind.Homicide).Payload);
         long marina = run.Marina.Id.Value;
@@ -214,6 +215,7 @@ public class CarCrash1433Tests
     private static void Put(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord cell)
     {
         npc.SetBodyTask(null);
+        npc.ExitBuilding();
         npc.MoveTo(cell, world.CurrentDate.TotalHours);
         npc.SetCurrentActionAtMs(ActionType.Idle, Now(world));
         PlayerCommands.WakeNow(world, npc);

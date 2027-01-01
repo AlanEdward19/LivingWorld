@@ -1,9 +1,4 @@
 {
- "SavedWorlds": {
-  "periods": ["campina-do-poente", "noite-do-berco"],
-  "fleet": ["sedan", "compact", "wagon", "pickup", "van", "truck", "bus", "motorcycle", "scooter", "bicycle", "cart"],
-  "pick": {"incomeMonths": 6, "seat": 3, "spare": 0.25, "trade": 2.5, "price": 1.5, "taste": 2.5, "usedYears": 12}
- },
  "VehicleCatalog": [
     {"id": "sedan", "name": "Sedã", "trunkKg": 250, "trunkLiters": 1400, "mps": 8, "color": "5b7fa6", "sizeM": [4.2, 1.8, 1.5], "style": {"glass": "34495c", "tire": "17181a", "rim": "b9bfc7", "trim": "2a2d31", "headlight": "fff3c4", "taillight": "c0262d", "plate": "e9e4d0"}, "colors": ["5b7fa6", "b8bcc2", "2f3338", "e8e6e0", "8c2f2b", "3f5a45", "c79a3e", "4a4f7a"], "wheels": 4, "seats": 5, "massKg": 1150, "turnRadiusM": 5.2, "litersPer100": 8.5, "price": 2600, "lifeYears": 18, "weight": 1.0,
      "usePoints": [{"name": "drive", "offset": [0.1, 0.38, -0.38], "facing": 0, "pose": "steer"}, {"name": "hands", "offset": [0.55, 0.97, -0.36], "facing": 0}, {"name": "feet", "offset": [0.8, 0.3, -0.36], "facing": 0}, {"name": "ride", "offset": [0.1, 0.62, 0.38], "facing": 0, "pose": "sit"}, {"name": "ride", "offset": [-0.7, 0.62, -0.38], "facing": 0, "pose": "sit"}, {"name": "ride", "offset": [-0.7, 0.62, 0.38], "facing": 0, "pose": "sit"}],

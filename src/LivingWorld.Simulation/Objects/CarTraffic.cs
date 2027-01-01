@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Objects;
 /// que ninguém previa (<see cref="Look"/>): o carro que um corpo dirige e o largado na rua. Ninguém fica parado para sempre: passada a espera, dá a volta e, sem por onde, deixa o carro ali e segue a pé.</summary>
 internal static class CarTraffic
 {
-    private const double Pad = 0.05; // células a mais em volta da lataria, na conta da partida
+    private const double Pad = 0.15; // células a mais em volta da lataria, na conta da partida: ela olha ponto a ponto, e na curva o canto passa um pouco disso entre dois pontos
     private const double Brake = 6; // m/s²: o freio de um carro comum
     private const int LookSteps = 12; // até quantos pontos adiante quem dirige olha
     private const int LaterTimes = 10; // na vaga de casa se espera até tantas vezes o máximo da rua

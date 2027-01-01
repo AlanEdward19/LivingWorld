@@ -139,15 +139,4 @@ public static class Vehicles
         foreach (char c in about) hash = StableHash.Mix(unchecked((long)hash) ^ c);
         return (hash >> 11) * (1.0 / (1UL << 53));
     }
-
-    /// <summary>O mundo salvo quando o cenário dele só tinha um carro (<paramref name="period"/>, na lista de <c>vehicles.json</c>) abre com a frota que o cenário pede hoje; os outros ficam como estão.</summary>
-    internal static ObjectCatalog? Modern(ObjectCatalog? catalog, string? period)
-    {
-        if (catalog?.Home is not { Haul: { Pick: null, Daily: not null, Fleet: [Plain] } haul } home || Saved.Value is not { } saved || !saved.Periods.Contains(period)) return catalog;
-        return catalog with { Home = VehicleLoader.WithReadyModels(home with { Haul = haul with { Pick = saved.Pick, Fleet = saved.Fleet } }) };
-    }
-
-    private sealed record SavedWorlds(IReadOnlyList<string?> Periods, IReadOnlyList<string> Fleet, HomeVehiclePick Pick);
-
-    private static readonly Lazy<SavedWorlds?> Saved = new(() => HomeLifeLoader.Embedded("vehicles")?["SavedWorlds"].Deserialize<SavedWorlds>(new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 }

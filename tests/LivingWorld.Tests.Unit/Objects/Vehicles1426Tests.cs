@@ -125,20 +125,9 @@ public class Vehicles1426Tests
     }
 
     [Fact]
-    public void A_world_saved_with_one_car_opens_with_every_model_and_the_choice_survives_the_save()
+    public void The_choice_of_each_home_survives_the_save()
     {
         var world = World();
-        var catalog = world.ObjectCatalog!;
-        var old = catalog with { Home = catalog.Home! with { Haul = Haul(world) with { Pick = null, Fleet = ["car"], Vehicles = [.. Haul(world).Vehicles.Where(v => v.Id == "car")] } } };
-        Assert.Single(old.Home!.Haul!.Vehicles);
-        var now = Vehicles.Modern(old, "campina-do-poente")!.Home!.Haul!;
-        Assert.Equal(Haul(world).Fleet, now.Fleet);
-        Assert.Equal(Haul(world).Pick, now.Pick);
-        Assert.All(now.Fleet, id => Assert.NotNull(now.Vehicle(id)!.Shape));
-        Assert.Same(catalog, Vehicles.Modern(catalog, "campina-do-poente")); // quem já tem a frota fica como está
-        Assert.Same(old, Vehicles.Modern(old, "altos-do-varal")); // e o mundo que não a pede também
-        Assert.Same(old, Vehicles.Modern(old, null));
-
         Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds);
         var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
         Assert.Equal(Owned(world), Owned(opened));

@@ -335,7 +335,7 @@ public static class WorldSnapshot
                 : LivingWorld.Domain.Ontogeny.OntogenyRules.Disabled;
         var objectCatalog =
             node.TryGetPropertyValue("ObjectCatalog", out var objectCatalogNode) && objectCatalogNode is not null
-                ? LivingWorld.Simulation.Objects.Vehicles.Modern(objectCatalogNode.Deserialize<LivingWorld.Domain.Objects.ObjectCatalog>(JsonOptions), node["PeriodId"]?.GetValue<string>())
+                ? objectCatalogNode.Deserialize<LivingWorld.Domain.Objects.ObjectCatalog>(JsonOptions)
                 : null;
         var appearanceRules =
             node.TryGetPropertyValue("AppearanceRules", out var appearanceRulesNode) && appearanceRulesNode is not null

@@ -62,7 +62,7 @@ public class CarTraffic1433Tests
             var bodies = trips.Select(t => (t.Home, Body: BodyAt(world, t.Home, t.Trip, ms, waits))).Where(t => t.Body is not null).ToList();
             for (int i = 0; i < bodies.Count; i++)
                 for (int j = i + 1; j < bodies.Count; j++)
-                    if (Cross(bodies[i].Body!.Value, bodies[j].Body!.Value)) bad.Add($"{bodies[i].Home.Id.Value} e {bodies[j].Home.Id.Value} aos {(ms - trips[0].Trip.OutMs) / 1000.0:F1} s");
+                    if (Cross(bodies[i].Body!.Value, bodies[j].Body!.Value)) bad.Add($"{bodies[i].Home.Id.Value} e {bodies[j].Home.Id.Value} aos {(ms - trips[0].Trip.OutMs) / 1000.0:F1} s (em {bodies[i].Body} e {bodies[j].Body})");
         }
 
         return bad;
