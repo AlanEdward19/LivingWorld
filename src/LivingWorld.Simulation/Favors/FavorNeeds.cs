@@ -119,6 +119,10 @@ internal static class FavorNeeds
     /// <summary>Maior de 18, seja qual for a idade em que a vila trata alguém como adulto: na vingança ninguém pede, aceita ou apanha antes disso.</summary>
     internal static bool OfAge(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) >= ChemistryRules.LegalAdultYears;
 
+    /// <summary>O pedido cabe a quem pede, a <paramref name="helper"/> e a quem ele atinge? A idade se confere a cada passo: um poder pode devolver anos a alguém com o pedido já de pé.</summary>
+    internal static bool Fits(WorldState world, Favor favor, Npc helper) => favor.Kind != FavorKinds.Revenge || OfAge(world, helper)
+        && world.FindNpc(new NpcId(favor.From)) is { } from && OfAge(world, from) && world.FindNpc(new NpcId(favor.Subject)) is { } target && OfAge(world, target);
+
     internal static long UnitPrice(WorldState world) => Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
 
     internal static Loan? Loan(WorldState world, long id) => world.CreditOn ? world.CreditBook.Loans.Find(l => l.Id == id) : null;

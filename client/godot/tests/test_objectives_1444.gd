@@ -57,9 +57,9 @@ func test_a_request_shows_who_what_how_long_and_the_answers_go_to_the_engine() -
 		check(line in text, "%s em:\n%s" % [line, text])
 	check(warned == ["Ana"], "o pedido novo avisa uma vez só")
 	var elsewhere := _favors()
-	elsewhere["favors"]["cards"][0]["who"] = "Caio"
+	elsewhere.npcId = 8
 	frame.set_goals(elsewhere)
-	check(warned == ["Ana", "Caio"], "noutro mundo o número se repete, e o pedido de outra pessoa avisa")
+	check(warned == ["Ana", "Ana"], "com outro corpo os avisos começam do zero")
 	frame.set_goals(_favors())
 	warned.clear()
 	check(frame.person.tab_buttons["favors"].text == "Pedidos (1)", "a aba diz quantos esperam resposta")

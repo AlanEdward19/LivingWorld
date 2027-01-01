@@ -86,7 +86,7 @@ internal static class FavorDeeds
                 DeathNews.HeardOf(world, ctx, favor.Subject, waiter, helper.Id.Value);
                 return null;
             default: // vingança: o golpe em si é a luta de sempre (Favors.Struck vê quem bateu)
-                if (!FavorNeeds.OfAge(world, helper)) return "isso não é para quem tem menos de 18 anos";
+                if (!FavorNeeds.Fits(world, favor, helper)) return "isso não é para quem tem menos de 18 anos";
                 if (world.FindNpc(new NpcId(favor.Subject)) is not { IsAlive: true } target || !Invention.Messages.Near(world, target.CurrentLocation, helper.CurrentLocation)) return "a pessoa não está aqui";
                 Violence.Fight(world, ctx, helper, target, "vinganca", ctx.OneShot($"favor-fight-{favor.Id}-{helper.Id.Value}-{ctx.CurrentTick}"));
                 return null;

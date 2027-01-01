@@ -213,17 +213,48 @@ public class Favors1444Tests
         FavorBook.Daily(w, arm.Ctx);
         Assert.DoesNotContain(w.Favors?.Entries ?? [], f => f.Kind == FavorKinds.Revenge && (who != "helper" || f.Of(me.Id.Value) is not null));
 
-        // uma promessa que já estivesse de pé também não vira golpe
-        Aged(w, young, 30);
-        w.RestoreFavors(null);
-        var favor = Asked(arm, friend, FavorKinds.Revenge);
-        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
-        target.MoveTo(me.CurrentLocation, w.CurrentDate.TotalHours);
-        Aged(w, young, age);
-        arm.Sink.Events.Clear();
-        Assert.NotNull(FavorBook.Fulfil(w, arm.Ctx, Rules, favor, favor.Of(me.Id.Value)!, friend, me));
-        Assert.DoesNotContain(arm.Sink.Events, e => e.Kind is WorldEventKind.Assault);
-        Assert.NotEqual(OathState.Kept, favor.Of(me.Id.Value)!.State);
+    }
+
+    /// <summary>Um poder pode devolver anos a alguém com o pedido já de pé: daí em diante ninguém aceita, mente, bate ou recebe por ele, e quem prometeu fica livre sem culpa.</summary>
+    [Theory]
+    [InlineData("from", 15)]
+    [InlineData("from", 17)]
+    [InlineData("helper", 15)]
+    [InlineData("helper", 17)]
+    [InlineData("target", 15)]
+    [InlineData("target", 17)]
+    public void A_standing_revenge_falls_when_any_of_the_three_is_under_eighteen_again(string who, int age)
+    {
+        foreach (bool promised in new[] { false, true })
+        {
+            var (arm, me, friend, _) = Pair();
+            var w = arm.World;
+            w.Crime!.Grudges.Clear();
+            var target = Stranger(w, friend, me);
+            foreach (var npc in new[] { me, friend, target }) Aged(w, npc, 30);
+            friend.CreditWallet(new Money(1000));
+            Violence.AddGrudge(w, friend.Id.Value, target.Id.Value, "vinganca", 90, arm.Ctx.CurrentTick);
+            var favor = Asked(arm, friend, FavorKinds.Revenge);
+            var oath = favor.Of(me.Id.Value)!;
+            if (promised) Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
+            target.MoveTo(me.CurrentLocation, w.CurrentDate.TotalHours);
+            Aged(w, who switch { "from" => friend, "helper" => me, _ => target }, age);
+            long wallet = me.Wallet.Amount;
+            var before = oath.State;
+
+            Assert.Empty(Assert.Single(FavorsView.For(w, me).Cards).Choices);
+            foreach (string verb in new[] { FavorBook.Accept, FavorBook.Haggle, FavorBook.Claim }) Assert.False(Say(arm, me, favor.Id, verb).IsSuccess);
+            Assert.DoesNotContain(LifeRequests.WithPerson(w, me, target), u => u.Id == $"favor:{favor.Id}");
+            Strike(arm, me, target);
+            Assert.Equal(before, oath.State);
+            Assert.NotNull(FavorBook.Fulfil(w, arm.Ctx, Rules, favor, oath, friend, me));
+
+            oath.ByTick = arm.Ctx.CurrentTick; // venceu: não é promessa quebrada
+            FavorBook.Daily(w, arm.Ctx);
+            Assert.Equal(OathState.Freed, oath.State);
+            Assert.Equal(wallet, me.Wallet.Amount);
+            Assert.Null(w.Crime.Grudges.Find(g => g.Holder == friend.Id.Value && g.Target == me.Id.Value && g.Motive == "promessa"));
+        }
     }
 
     /// <summary>Dois jogadores: o pedido espera a resposta do outro, e só o dono da carteira sobe a própria oferta.</summary>

@@ -460,7 +460,7 @@ func test_requests_and_life_story_are_read_in_english() -> void:
 		["Você é filho de Ana.", "You are the son of Ana."],
 		["Tem um filho ou filha.", "You have a child."],
 		["Tem 3 filhos.", "You have 3 children."],
-		["Além de Ana, você já se despediu de mais uma pessoa.", "Besides Ana, you have also lost a person."],
+		["Além de Ana, você já se despediu de mais uma pessoa.", "Besides Ana, you have also lost one more person."],
 		["Além de Ana, você já se despediu de mais 2 pessoas.", "Besides Ana, you have also lost 2 people."],
 		["Davi: fez mal à sua família.", "Davi: harmed your family."],
 		["Você furtou o que não era seu. Ninguém ligou você ao que aconteceu.", "You stole what wasn't yours. Nobody has linked you to what happened."],

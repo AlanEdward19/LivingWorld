@@ -118,7 +118,7 @@ internal static class FavorBook
     }
 
     internal static bool CanAsk(WorldState world, Favor favor, Npc from, Npc other) =>
-        other.IsAlive && !other.IsAway && other.Id != from.Id && other.City == from.City && !world.IsHeld(other.Id) && FavorNeeds.Grown(world, other) && (favor.Kind != FavorKinds.Revenge || FavorNeeds.OfAge(world, other))
+        other.IsAlive && !other.IsAway && other.Id != from.Id && other.City == from.City && !world.IsHeld(other.Id) && FavorNeeds.Grown(world, other) && FavorNeeds.Fits(world, favor, other)
         && (from.Household is null || other.Household != from.Household) && !(favor.Kind is FavorKinds.Fear or FavorKinds.Revenge && other.Id.Value == favor.Subject) && other.Id.Value != FavorDeeds.Partner(favor)
         && !(favor.Kind is FavorKinds.News or FavorKinds.Loss && Unheard(world, favor.Subject, other)) // quem também espera a notícia não a recebe por um pedido
         && favor.Of(other.Id.Value) is null && Messages.Near(world, from.CurrentLocation, other.CurrentLocation);
@@ -213,7 +213,7 @@ internal static class FavorBook
         {
             if (!favor.Open) return;
             var helper = world.FindNpc(new NpcId(oath.Npc));
-            if (helper is not { IsAlive: true } || oath.State != OathState.Claimed && (helper.IsAway || world.IsHeld(helper.Id)))
+            if (helper is not { IsAlive: true } || !FavorNeeds.Fits(world, favor, helper) || oath.State != OathState.Claimed && (helper.IsAway || world.IsHeld(helper.Id)))
             { // ir embora ou preso não esconde a mentira
                 if (Waiting(oath)) oath.State = OathState.Freed;
                 continue;
@@ -311,7 +311,7 @@ internal static class FavorBook
         if (world.Favors is not { Entries.Count: > 0 } book) return;
         for (int i = 0; i < book.Entries.Count; i++)
             if (book.Entries[i] is { Open: true } favor && favor.Kind == kind && favor.Subject == subject && favor.Of(doer) is { State: OathState.Promised or OathState.Claimed } oath
-                && world.FindNpc(new NpcId(favor.From)) is { IsAlive: true } from && world.FindNpc(new NpcId(doer)) is { } helper) Kept(world, ctx, favor, oath, from, helper);
+                && world.FindNpc(new NpcId(favor.From)) is { IsAlive: true } from && world.FindNpc(new NpcId(doer)) is { } helper && FavorNeeds.Fits(world, favor, helper)) Kept(world, ctx, favor, oath, from, helper);
     }
 
     private static void Log(TickContext ctx, WorldEventKind kind, Favor favor, long helper, string how) => ctx.LogEvent(kind,
@@ -354,18 +354,19 @@ internal static class FavorBook
     }
 
     /// <summary>O que dá para responder. A carteira de quem outro jogador conduz só ele abre: a ela não se pede mais.</summary>
-    internal static IReadOnlyList<string> Choices(WorldState world, FavorRules rules, Favor favor, FavorOath oath) => !favor.Open ? [] : oath.State switch
-    {
-        OathState.Asked => !rules.Find(favor.Kind)!.Pays || oath.Haggled || world.FindNpc(new NpcId(favor.From)) is { ControllerId: not null } ? [Accept, Refuse, Excuse] : [Accept, Haggle, Refuse, Excuse],
-        OathState.Promised => rules.Find(favor.Kind)!.CanClaim ? [Quit, Claim] : [Quit],
-        _ => [],
-    };
+    internal static IReadOnlyList<string> Choices(WorldState world, FavorRules rules, Favor favor, FavorOath oath) =>
+        !favor.Open || world.FindNpc(new NpcId(oath.Npc)) is not { } helper || !FavorNeeds.Fits(world, favor, helper) ? [] : oath.State switch
+        {
+            OathState.Asked => !rules.Find(favor.Kind)!.Pays || oath.Haggled || world.FindNpc(new NpcId(favor.From)) is { ControllerId: not null } ? [Accept, Refuse, Excuse] : [Accept, Haggle, Refuse, Excuse],
+            OathState.Promised => rules.Find(favor.Kind)!.CanClaim ? [Quit, Claim] : [Quit],
+            _ => [],
+        };
 
     /// <summary>O pedido que dá para cumprir com <paramref name="other"/> ao lado.</summary>
     internal static IEnumerable<(Favor Favor, FavorKindRule Rule)> Here(WorldState world, Npc npc, Npc other)
     {
         foreach (var favor in world.Favors?.Entries ?? [])
-            if (favor.Open && favor.Of(npc.Id.Value) is { State: OathState.Promised } && FavorDeeds.Partner(favor) == other.Id.Value && Rules.Find(favor.Kind) is { Act: not "" } rule) yield return (favor, rule);
+            if (favor.Open && favor.Of(npc.Id.Value) is { State: OathState.Promised } && FavorDeeds.Partner(favor) == other.Id.Value && FavorNeeds.Fits(world, favor, npc) && Rules.Find(favor.Kind) is { Act: not "" } rule) yield return (favor, rule);
     }
 
     internal static Result<string> Act(WorldState world, TickContext ctx, Npc npc, Npc other, long id)
