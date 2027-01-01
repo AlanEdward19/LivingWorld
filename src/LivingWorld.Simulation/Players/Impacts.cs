@@ -39,6 +39,7 @@ public static class Impacts
     /// <summary>Por que o corpo não atende agora, ou nulo.</summary>
     internal static string? Refusal(WorldState world, Npc npc) => !Down(world, npc) ? null
         : npc.Combat!.Thrown is { Landed: false, Cause: HighSpeed.Climbed } ? $"{PlayerCommands.Conflict} {npc.Name} sobe a parede no embalo: espere chegar"
+        : npc.Combat.Thrown is { How: ThrownHow.Step, Cause: HighSpeed.Brake } ? $"{PlayerCommands.Conflict} {npc.Name} está freando: espere parar" // #1456: não caiu
         : $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("caído", "caída", npc.Sex)}: espere levantar";
 
     internal static bool CanBeMoved(WorldState world, Npc npc) =>

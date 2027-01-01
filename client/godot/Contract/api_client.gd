@@ -561,6 +561,12 @@ func player_wake(player_id: String) -> Dictionary:
 	return _checked("/players/wake", {"status": response.status, "body": response.body}, "player-time")
 
 
+## #1462: vasculhar a memória da pessoa possuída: ela cede um pouco e lembra uma coisa (`told`), uma vez por hora do mundo.
+func player_persuade(player_id: String) -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "persuade"}, "POST", "/players/%s/persuade" % player_id.uri_encode(), null)
+	return {"ok": response.status == 200, "status": response.status, "body": response.body}
+
+
 func player_logout(player_id: String) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "logout"}, "POST", "/players/%s/logout" % player_id.uri_encode(), null)
 	# #63 (AD-366): o carimbo do sumiço é opcional na forma (a pessoa possuída retoma a vida e não some); `away` e `dazed` dizem o que houve

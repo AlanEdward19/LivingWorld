@@ -1,7 +1,6 @@
 # docs/ — contexto de domínio (para HUMANOS)
 
-Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelos que os
-sistemas implementam. O `AGENTS.md` só aponta para cá.
+Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelos que os sistemas implementam. O `AGENTS.md` só aponta para cá.
 
 > **Progressive loading**: abra **só** o doc que a tarefa exige. Não leia a pasta inteira.
 
@@ -13,7 +12,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md); dias, meses e anos por segundo (#1466): [long-time.md](domain/long-time.md), e «avançar até»: [advance-until.md](domain/advance-until.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
 | Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164) | [impact-and-speed.md](domain/impact-and-speed.md); o abalo depois do golpe e o corpo de quem morre, até o túmulo (#1188, #1460, #1461): [blow-and-burial.md](domain/blow-and-burial.md); o teto e os pontos fracos de quem corre (#1361): [speed-limits.md](domain/speed-limits.md); estrondo, alguém nos braços, além do limite e armadilhas: [speed-consequences.md](domain/speed-consequences.md) |
-| Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md) |
+| Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955); o que quem possui alcança da mente da pessoa (#209, #1462) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md), [possession-mind.md](domain/possession-mind.md) |
+| Mar, bichos e flora por dado: praia e costão, lugar e atividade do bicho por hora, plantas de chão (#1427) | [nature-by-data.md](domain/nature-by-data.md) |
 | Casa de verdade: parede em aresta, cômodos por função como catálogo do cenário, portas e móveis no cômodo certo (#226) | [house-rooms.md](domain/house-rooms.md) |
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |
@@ -21,8 +21,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264); erguer a peça pesada com ajudante (#503) | [buy-and-build.md](domain/buy-and-build.md), [lift-helper.md](domain/lift-helper.md); janela, telhado, andar, cômodo pronto, desfazer e a conta (#1365): [build-mode.md](domain/build-mode.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
-| O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
-| Deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
+| O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376); deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-layers.md](domain/clothes-layers.md), [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md); validade, saciedade, dieta e a lista pelo gosto (#505): [food-nutrition.md](domain/food-nutrition.md) | [food-spoilage.md](domain/food-spoilage.md) |
 | Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
 | Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
@@ -92,9 +91,5 @@ Uma decisão por arquivo em [adr/](adr/). Nova dependência ou escolha estrutura
 Fases e critérios de aceite: [`../ROADMAP.md`](../ROADMAP.md) → `roadmap/phase-NN-*.md`.
 
 ## Os 12 princípios do projeto
-1. O mundo continua sem o jogador. 2. A LLM não simula o cotidiano. 3. A simulação é a
-fonte da verdade. 4. NPCs têm conhecimento limitado. 5. Eventos geram consequências.
-6. A história é emergente. 7. A escala determina o nível de detalhe. 8. O sistema suporta
-milhares de habitantes. 9. Jogadores influenciam, não controlam. 10. A arquitetura permite
-web, Unreal e outros clientes. 11. Sistemas simples produzem comportamento complexo.
-12. A LLM enriquece a experiência, não sustenta a simulação.
+1. O mundo continua sem o jogador. 2. A LLM não simula o cotidiano. 3. A simulação é a fonte da verdade. 4. NPCs têm conhecimento limitado. 5. Eventos geram consequências. 6. A história é emergente.
+7. A escala determina o nível de detalhe. 8. O sistema suporta milhares de habitantes. 9. Jogadores influenciam, não controlam. 10. A arquitetura permite web, Unreal e outros clientes. 11. Sistemas simples produzem comportamento complexo. 12. A LLM enriquece a experiência, não sustenta a simulação.

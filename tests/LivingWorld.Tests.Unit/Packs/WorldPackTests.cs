@@ -437,6 +437,21 @@ public class WorldPackTests
         Assert.Equal(2, calls); // e a boa, sim, fica guardada
     }
 
+    /// <summary>#1435: a última vaga da guarda é da própria pergunta: repeti-la não esvazia a guarda nem refaz a conta.</summary>
+    [Fact]
+    public void Asking_again_does_not_empty_a_full_shelf()
+    {
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(StringComparer.Ordinal);
+        for (int i = 0; i < 255; i++) kept[$"outra {i}"] = new(() => new WorldPackMerger.Answer(null, 0, 0));
+        var pack = PackFixtures.Pack("cheia", """{"Theft":{"Enabled":true}}""");
+        int calls = 0;
+        string? Ask() => WorldPackMerger.Unread(pack, _ => { calls++; return "a resposta"; }, [], new PackProbe.Budget(100), CancellationToken.None, kept);
+
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal((1, 256), (calls, kept.Count));
+    }
+
     private sealed class UnreadableBlock : IPackBlock
     {
         public string Id => "StandIn";

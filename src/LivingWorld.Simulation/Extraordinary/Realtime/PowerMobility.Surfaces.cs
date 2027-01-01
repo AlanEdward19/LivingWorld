@@ -35,6 +35,11 @@ public static partial class PowerMobility
     internal static bool Sinks(WorldState world, Npc npc, CellCoord from, CellCoord to, double mps) =>
         world.Players.Fast is { RampS: > 0 } && (Wet(world, to) || Wet(world, from)) && mps < WaterMps(world, npc);
 
+    /// <summary>#1427: corre agora depressa o bastante para a água o segurar: o mar fundo, que barra quem anda, não o barra. Só o mundo com mar pergunta.</summary>
+    internal static bool Skims(WorldState world, Npc npc) =>
+        world.Map.Geology is { HasSea: true } && world.Players.Fast is { RampS: > 0 } && npc.Fine is { Run: true, Cmps: { } made } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)
+        && made > world.Players.RunMaxMps * 100 && made / 100.0 >= WaterMps(world, npc);
+
     /// <summary>#1361: quanto dura a ida de quem corre a esta velocidade quando o caminho cruza a água: por cima dela, se a velocidade a segura; senão ele a vadeia no passo dele.</summary>
     private static double OverWater(WorldState world, Npc npc, IReadOnlyList<CellCoord>? way, double mps, double ms, double factor, double takes)
     {

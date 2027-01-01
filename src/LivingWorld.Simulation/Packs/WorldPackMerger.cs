@@ -122,7 +122,7 @@ public static class WorldPackMerger
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{pack.Blocks.ToJsonString()}\n{string.Join('\n', pack.Replaces)}\n{rules.ToJsonString()}")));
         while (true)
         {
-            if (kept.Count >= 256) kept.Clear();
+            if (kept.Count >= 256 && !kept.ContainsKey(key)) kept.Clear(); // a pergunta já guardada não esvazia a guarda
             var waiting = kept.GetOrAdd(key, _ => new(() =>
             {
                 var own = new PackProbe.Budget(budget.Left);

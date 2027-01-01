@@ -5968,6 +5968,7 @@
       {
         "Species": "lebre-de-lume",
         "Title": "uma lebre-de-lume",
+        "Look": {"LengthM": 0.5, "HeightM": 0.24, "Girth": 0.36, "Head": 0.25, "Snout": 0.08, "Neck": 0.08, "NeckUp": 0.7, "Ears": 0.42, "Tail": 0.12, "TailWidth": 0.12, "Leg": 0.07, "WalkMps": 0.9, "RunMps": 12, "Hops": true, "Coat": "e9b45a", "Belly": "fff0c4", "Mark": "fff8e0"},
         "BirthGrams": 60,
         "AdultGrams": 2400,
         "GrowthDays": 150,
@@ -5985,6 +5986,7 @@
       {
         "Species": "potro-de-neblina",
         "Title": "um potro-de-neblina",
+        "Look": {"LengthM": 1.75, "HeightM": 1.35, "Girth": 0.24, "Head": 0.19, "Snout": 0.14, "Neck": 0.36, "NeckUp": 0.75, "Ears": 0.07, "Tail": 0.5, "TailWidth": 0.08, "Leg": 0.032, "WalkMps": 1.5, "RunMps": 14, "Coat": "c3ccd2", "Belly": "e6ebee", "Mark": "8f9ca6"},
         "BirthGrams": 30000,
         "AdultGrams": 260000,
         "GrowthDays": 900,
@@ -5998,6 +6000,7 @@
       {
         "Species": "serpe-do-telhado",
         "Title": "uma serpe-do-telhado",
+        "Look": {"Body": "serpent", "LengthM": 1.1, "HeightM": 0.24, "Girth": 0.15, "Head": 0.15, "Snout": 0.07, "Neck": 0.3, "NeckUp": 0.6, "Ears": 0, "Tail": 1.1, "Leg": 0.028, "Horns": "curved", "HornSize": 0.09, "WingspanM": 0.9, "WalkMps": 0.8, "RunMps": 6, "Coat": "3f6a4c", "Belly": "c9b877", "Mark": "9a4a34"},
         "BirthGrams": 400,
         "AdultGrams": 14000,
         "GrowthDays": 700,

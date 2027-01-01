@@ -102,9 +102,40 @@ public static partial class SocialLoader
             finalRules = finalRules with { Outing = outing.Value };
         }
 
+        if (block["rules"] is JsonObject rl && rl["leave"] is { } leaveNode) // #1450: quando afastar-se encerra a conversa
+        {
+            var leave = ParseLeave(leaveNode, categories, KnownNeed);
+            if (!leave.IsSuccess) return Fail(leave.Error!);
+            finalRules = finalRules with { Leave = leave.Value };
+        }
+
         var dialogue = ParseDialogue(block["dialogue"], interactions, states); // #455: as falas da conversa do jogador
         if (!dialogue.IsSuccess) return Fail(dialogue.Error!);
         return Result<SocialCatalog?>.Ok(interactions.Count == 0 ? null : new SocialCatalog(finalRules, categories, interactions, states, mood.Value!, dialogue.Value));
+    }
+
+    private static Result<LeaveRules> ParseLeave(JsonNode node, List<SocialCategory> categories, Func<string, bool> knownNeed)
+    {
+        const string at = "Social.rules.leave";
+        if (node is not JsonObject o) return Result<LeaveRules>.Fail($"{at}: {{distanceM, seconds, minds, effects, reactions}}");
+        if (!Number(o["distanceM"], out var distance) || distance is < 2 or > 30) return Result<LeaveRules>.Fail($"{at}.distanceM: de 2 a 30 (metros entre os dois a partir dos quais já não conversam)");
+        if (!Number(o["seconds"], out var seconds) || seconds is < 0 or > 60) return Result<LeaveRules>.Fail($"{at}.seconds: de 0 a 60 (segundos longe até a conversa acabar)");
+        double stay = LeaveRules.Default.StayMin;
+        if (o["stayMin"] is { } stayNode && (!Number(stayNode, out stay) || stay is < 0 or > 240)) return Result<LeaveRules>.Fail($"{at}.stayMin: de 0 a 240 (minutos que quem aceitou conversar fica parado ali)");
+        var minds = ParseAccept(o["minds"], $"{at}.minds", categories, knownNeed);
+        if (!minds.IsSuccess) return Result<LeaveRules>.Fail(minds.Error!);
+        var effects = ParseSide(o["effects"], $"{at}.effects", knownNeed);
+        if (!effects.IsSuccess) return Result<LeaveRules>.Fail(effects.Error!);
+        if (o["reactions"] is not JsonArray { Count: > 0 } list) return Result<LeaveRules>.Fail($"{at}.reactions: ao menos uma {{below, text, hurts}}");
+        var reactions = new List<LeaveReaction>();
+        foreach (var item in list)
+        {
+            if (item is not JsonObject r || !Number(r["below"], out var below) || !Text(r["text"], out var text) || text.Length == 0 || reactions.Count > 0 && below <= reactions[^1].Below)
+                return Result<LeaveRules>.Fail($"{at}.reactions[{reactions.Count}]: {{below (crescente), text, hurts}}");
+            reactions.Add(new LeaveReaction(below, text, Flag(r["hurts"])));
+        }
+
+        return Result<LeaveRules>.Ok(new LeaveRules(distance, (int)seconds, minds.Value, effects.Value, reactions, (int)stay));
     }
 
     private static Result<OutingRules> ParseOuting(JsonNode node)

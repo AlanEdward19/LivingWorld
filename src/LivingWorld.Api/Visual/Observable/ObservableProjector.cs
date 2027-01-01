@@ -562,17 +562,25 @@ public static class ObservableProjector
     public static IReadOnlyList<AnimalVisual> Animals(ObservableContext ctx, Func<CellCoord, bool> inScope)
     {
         var predators = ctx.World.AnimalSpeciesRules.GroupBy(r => r.Species).ToDictionary(g => g.Key, g => g.First().PredatorOf);
-        return ctx.World.Fauna.Where(a => a.IsAlive && inScope(a.Position)).OrderBy(a => a.Id.Value)
-            .Select(a => Animal(ctx.World, a, ctx.Tick, predators.GetValueOrDefault(a.Species))).ToList();
+        // #1427: o lugar da hora (o escopo é o de onde ele está agora, não o da toca), e quem está na rua para ele perceber
+        var people = AroundAnimals(ctx.World);
+        return ctx.World.Fauna.Where(a => a.IsAlive).Select(a => Animal(ctx.World, a, ctx.Tick, predators.GetValueOrDefault(a.Species), people))
+            .Where(a => inScope(a.Position)).OrderBy(a => a.Id).ToList();
     }
 
-    public static AnimalVisual Animal(WorldState world, LivingWorld.Domain.Fauna.Animal a, long tick, string? predatorOf)
+    /// <summary>#1427: quem os bichos percebem; a cena e a ficha perguntam com o mesmo (nulo = mundo sem bicho com vida própria).</summary>
+    public static LivingWorld.Simulation.Wildlife.PeopleNearby? AroundAnimals(WorldState world) =>
+        world.WildlifeRules is null || world.Fauna.Count == 0 ? null : new LivingWorld.Simulation.Wildlife.PeopleNearby(world);
+
+    public static AnimalVisual Animal(
+        WorldState world, LivingWorld.Domain.Fauna.Animal a, long tick, string? predatorOf, LivingWorld.Simulation.Wildlife.PeopleNearby? people)
     {
+        var (cell, activity) = LivingWorld.Simulation.Wildlife.FleeMemory.Of(world).Now(world, a, tick, people);
         var body = LivingWorld.Simulation.Wildlife.AnimalBody.BodyOf(world, a.Species); // #167
-        return new(a.Id.Value, a.Species, a.Position, (int)(Math.Round(a.Energy.ValueAt(tick) / 10) * 10), a.VectorDisease is not null, predatorOf,
+        return new(a.Id.Value, a.Species, cell, (int)(Math.Round(a.Energy.ValueAt(tick) / 10) * 10), a.VectorDisease is not null, predatorOf,
             body is null ? null : Math.Round(LivingWorld.Simulation.Wildlife.AnimalBody.Grams(world, body, a, tick) / (double)body.AdultGrams, 1),
             body is null ? null : LivingWorld.Simulation.Wildlife.AnimalBody.AgeDays(world, a, tick) < body.BreedAgeDays,
-            LivingWorld.Simulation.Wildlife.AnimalBody.ActivityOf(world, a, tick)?.ToString());
+            activity?.ToString());
     }
 
     public static IReadOnlyList<FaunaGroupVisual> FaunaGroups(WorldState world)

@@ -196,29 +196,34 @@ func test_a_sleeping_body_gets_no_e_prompt_and_waking_brings_it_back() -> void: 
 	_free(made)
 
 
-## #209: a oferta diz de quem o nome falta: ele some da mira, do rótulo e da conversa até ser aprendido, e volta ao soltar o corpo.
+## #209: a oferta diz de quem o nome falta: ele some da mira, do rótulo e da conversa até ser aprendido, e volta ao soltar o corpo. #1462: o administrador o lê marcado.
 func test_an_unnamed_person_is_shown_as_the_engine_calls_them_until_learned() -> void:
 	var registry = PlayerHud.Registry.new(null)
 	registry.details[7] = {"name": "Ana"}
 	var made: Array = await _hud()
 	var hud = made[0]
-	hud.offers = [{"kind": "person", "id": 7, "label": "Alguém que Marina conhece", "verbs": ["talk"], "unnamed": true}]
-	eq(registry.person_name(7), "Alguém que Marina conhece")
+	hud.offers = [{"kind": "person", "id": 7, "label": "A padeira", "verbs": ["talk"], "unnamed": true}]
+	eq(registry.person_name(7), "A padeira")
+	registry.admin_names = true
+	eq(registry.person_name(7), "A padeira [admin: Ana]", "o que só o administrador sabe vem marcado")
+	registry.admin_names = false
+	registry.learn_strangers([{"id": 8, "label": "Uma mulher alta"}])
+	eq(registry.person_name(8), "Uma mulher alta", "quem está à vista e ainda não foi oferecido")
 	hud.offers = [{"kind": "person", "id": 7, "label": "Ana", "verbs": ["talk"]}]
 	eq(registry.person_name(7), "Ana", "aprendido")
-	hud.offers = [{"kind": "person", "id": 7, "label": "Alguém que Marina conhece", "verbs": ["talk"], "unnamed": true}]
+	hud.offers = [{"kind": "person", "id": 7, "label": "A padeira", "verbs": ["talk"], "unnamed": true}]
 	hud._lost("fim")
 	eq(registry.person_name(7), "Ana", "sem corpo, o nome é o do mundo")
 	_free(made)
 
 
-## #209: a porta e o trabalho de quem não sabe a vida da pessoa viram linhas da roda, com os textos do motor e o produto do catálogo.
-func test_the_door_and_the_craft_of_an_unknown_life_are_wheel_lines() -> void:
+## Os usos de uma porta e os produtos de uma oficina viram linhas da roda, com os textos do motor e o produto do catálogo.
+func test_the_door_uses_and_the_workshop_products_are_wheel_lines() -> void:
 	var offers := [{"kind": "door", "id": 5, "label": "", "verbs": ["ring", "home"], "x": 1, "y": 1, "resources": [],
-			"uses": [{"id": "ring", "name": "Tocar a campainha", "minutes": 0, "busy": false}, {"id": "home", "name": "Entrar como quem mora aqui", "minutes": 0, "busy": false}]},
+			"uses": [{"id": "ring", "name": "Tocar a campainha", "minutes": 0, "busy": false}, {"id": "home", "name": "Entrar", "minutes": 0, "busy": false}]},
 		{"kind": "workshop", "id": 3, "label": "", "verbs": ["make"], "x": 2, "y": 1, "resources": [{"resourceId": 3, "quantity": 1, "price": 0}, {"resourceId": 5, "quantity": 1, "price": 0}]}]
 	var entries := PlayerHud.menu_entries(offers, func(id: int): return {3: "Tecido", 5: "Madeira"}[id])
-	eq(entries.map(func(e): return e.text), ["Tocar a campainha", "Entrar como quem mora aqui", "Oficina: Fazer Tecido", "Oficina: Fazer Madeira"])
+	eq(entries.map(func(e): return e.text), ["Tocar a campainha", "Entrar", "Oficina: Fazer Tecido", "Oficina: Fazer Madeira"])
 	eq([entries[1].verb, entries[3].verb, entries[3].resource], ["home", "make", 5])
 
 

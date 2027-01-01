@@ -64,6 +64,7 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] TalkView? Talk = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Barred = null);
 
 /// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
@@ -474,7 +475,7 @@ public sealed partial class PlayerCommandGateway(
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
         var bearer = LiftedPeople.BearerOf(world, npc); // #1361: vai onde vai quem o leva, e não anda por si
         var fine = PlayerWalk.FineOf(world, bearer ?? npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
-        double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = running ? HighSpeed.MpsOf(world, npc) : bearer is null && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
+        double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = bearer is null && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
         var hold = HighSpeed.HoldOf(world, npc);
         bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
@@ -511,7 +512,21 @@ public sealed partial class PlayerCommandGateway(
             LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null, // #1361: o fôlego da corrida (0 a 1)
             HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
             bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null),
+            Talks.ViewOf(world, npc), // #1450: a conversa do corpo, ou como ela acabou
             bearer is null ? PlayerGround.Barrier(world, npc) : null); // #1448
+    }
+
+    /// <summary>#1450: o mundo ainda tem <paramref name="npcId"/> em conversa com o corpo deste jogador.</summary>
+    public bool StillTalks(string playerId, long npcId)
+    {
+        lock (library.Gate)
+            return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && Talks.PartnerOf(host.Current, me)?.Id.Value == npcId;
+    }
+
+    /// <summary>#1450: a janela foi fechada (ou a fala de despedida dita): é o jogador se despedindo. Sem conversa em curso, nada.</summary>
+    public void SayGoodbye(string playerId, long npcId)
+    {
+        if (StillTalks(playerId, npcId)) Execute(playerId, new PlayerCommandRequest(PlayerCommandKind.Interact, Interaction: "person", TargetId: npcId, Verb: Talks.GoodbyeVerb));
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -557,7 +572,7 @@ public sealed partial class PlayerCommandGateway(
             var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, new WorldRngRegistry(world.Seed),
                 new LivingWorld.Simulation.Scheduling.EventScheduler());
             session = conversations.StartConversation(other, world.NeedsRules, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
-                null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks).Session?.SessionId;
+                null, ctx, LivingWorld.Api.Conversation.ConversationEndpoints.ExpireAfterTicks, playerId).Session?.SessionId;
         }
         return new InteractedView(done.Kind, done.Id, done.Verb, done.Quantity, done.Value, session, PoseOf(world, playerId), done.Outcome, done.Note);
     }

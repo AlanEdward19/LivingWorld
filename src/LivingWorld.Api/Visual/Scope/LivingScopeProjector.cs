@@ -20,6 +20,9 @@ namespace LivingWorld.Api.Visual.Scope;
 
 public static class LivingScopeProjector
 {
+    /// <summary>#1427: até quantas células além da borda da cidade o retrato dela mostra os bichos (96 m), o alcance da vista.</summary>
+    public const int NatureReach = 64;
+
     public static LivingScopeState Build(
         WorldState world,
         VisualScope scope,
@@ -136,6 +139,10 @@ public static class LivingScopeProjector
         // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
         bool InScope(CellCoord cell) => (focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell)))
             || BodyReach.Near(bodies, cell);
+        // #1427: o bicho vive fora da rua: a cidade vê também os da mata e da água em volta
+        bool InNature(CellCoord cell) => InScope(cell) || (focusedBounds is { } mine
+            && cell.X >= mine.Origin.X - NatureReach && cell.X < mine.Origin.X + mine.Width + NatureReach
+            && cell.Y >= mine.Origin.Y - NatureReach && cell.Y < mine.Origin.Y + mine.Height + NatureReach);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
@@ -144,7 +151,7 @@ public static class LivingScopeProjector
             BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
-            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
+            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InNature) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
             Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
@@ -165,6 +172,7 @@ public static class LivingScopeProjector
     private static NpcVisual NpcVisualOf(ScopeProjectionFrame frame, ScopedNpc scoped, NpcVisual? previous)
     {
         var npc = scoped.Npc;
+        var shown = LivingWorld.Simulation.Players.Talks.ShownAction(frame.World, npc); // #1450: «Conversando» só com alguém ali
         var observable = ObservableProjector.Npc(frame.Observable, npc, previous?.Observable);
         var target = TargetOf(frame.World, npc, previous);
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
@@ -174,7 +182,7 @@ public static class LivingScopeProjector
         var carrier = npc.CarriedBy is null ? LivingWorld.Simulation.Fire.FireRescue.BearerOf(frame.World, npc) : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
         if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == shown && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
@@ -182,7 +190,7 @@ public static class LivingScopeProjector
             return previous; // AD-172: nada visível mudou desde o tick anterior
         var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
-            npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
+            npc.Id, stand, shown, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,

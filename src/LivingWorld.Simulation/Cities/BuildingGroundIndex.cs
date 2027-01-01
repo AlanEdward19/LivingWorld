@@ -97,7 +97,7 @@ internal static class BuildingGroundIndex
         for (int i = 0; i < count; i++)
         {
             var building = buildings[i];
-            (items[i], positions[i], completed[i], edits[i]) = (building, building.Position, building.CompletedAtTick, building.Edit?.Version ?? -1);
+            (items[i], positions[i], completed[i], edits[i]) = (building, building.Position, building.CompletedAtTick, building.Edit?.Version ?? 0);
             if (positions[i] is not { } origin) continue;
             if (completed[i] > now) { until = Math.Min(until, completed[i]); continue; }
             foreach (var cell in BuildingLayoutCache.Of(building).GroundCells)
@@ -150,7 +150,7 @@ internal static class BuildingGroundIndex
         {
             var building = buildings[i];
             if (!ReferenceEquals(building, items[i]) || building.Position != old.Positions[i] || building.CompletedAtTick != old.Completed[i]
-                || (building.Edit?.Version ?? -1) != old.Edits[i]) return false;
+                || (building.Edit?.Version ?? 0) != old.Edits[i]) return false;
         }
         return true;
     }

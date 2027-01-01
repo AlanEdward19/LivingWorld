@@ -305,6 +305,11 @@ public class ApiContractTests
             Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
+            // #1427: o servidor sempre manda a natureza; opcional porque o cliente novo abre um servidor de antes dela. Sem limite de distância, nulo
+            // e a flora do catálogo só vai no mundo que a pede (Wildlife.CatalogPlants); neste a lista vem vazia, e a forma é a de uma planta do catálogo
+            shape!["nature"]!["plants"] = ShapeOf(JsonNode.Parse(JsonSerializer.Serialize(LivingWorld.Simulation.Wildlife.NatureCatalog.DefaultPlants, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            foreach (var far in new[] { "maxSeaDistanceM", "maxWaterDistanceM", "minSeaDistanceM" }) Optional(shape!["nature"]!["plants"]![0]!, far, "number");
+            Optional(shape!, "nature", shape!["nature"]!.DeepClone());
         }
         if (name == "llm-status") // #1458: só o jogador que abriu o servidor, no mesmo computador, recebe a conta
             Optional(shape!, "account", new JsonObject

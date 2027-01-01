@@ -238,6 +238,7 @@ app.MapGet("/world/info", () =>
                 }).ToList(),
             },
         },
+        nature = LivingWorld.Api.World.NatureView.Of(world), // #1427: que cara têm os bichos e a flora de chão deste mundo
     });
 }).WithDescription("`technologyAxes` está obsoleto: vem sempre vazio desde a #175 e só fica para não quebrar quem o lê.");
 
