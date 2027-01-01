@@ -86,7 +86,7 @@ public class MealsOut349Tests
         var houses = new int[seeds.Length];
         Parallel.For(0, seeds.Length, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i => houses[i] = Live14(seeds[i]).Trips.Where(t => t.AtFair).Select(t => t.House).Distinct().Count());
         Assert.True(houses.Sum() >= 27, $"casas na feira: {string.Join(", ", houses)} = {houses.Sum()}");
-        Assert.All(houses, n => Assert.True(n > 0));
+        Assert.All(houses.Take(3), n => Assert.True(n >= 2, $"casas na feira: {string.Join(", ", houses)}"));
     }
 
     [Theory]

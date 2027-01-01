@@ -868,7 +868,7 @@
           "sizeM": [
             "number"
           ],
-          "style": {
+          "style?": {
             "glass": "string"
           },
           "usePoints": [

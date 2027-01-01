@@ -7,11 +7,20 @@ const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 const VehicleShape := preload("res://Scenes/render/vehicle_shape.gd")
 const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Shapes := preload("res://Contract/shape_validator.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 
 
 func _models() -> Array:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://../../scenarios/catalog/vehicles.json")).VehicleCatalog
+
+
+func test_every_model_of_the_catalog_keeps_the_contract_of_the_opening_of_the_world() -> void:
+	for name in ["city-subscribe", "world-subscribe"]:
+		var shape: Variant = Shapes.load_shape(name).payload.livingState["vehicleModels?"]
+		var sent := _models().map(func(m): return {"id": m.id, "name": m.name, "sizeM": m.sizeM, "style": m.get("style"), "usePoints": m.usePoints, "shape": m.shape, "open": m.get("open", false)})
+		var errors := Shapes.validate(sent, shape)
+		check(errors.is_empty(), "%s: %s" % [name, str(errors.slice(0, 4))])
 
 
 func test_every_model_is_drawn_at_its_own_size_on_the_ground_and_one_mesh_serves_all_the_cars_of_it() -> void:
