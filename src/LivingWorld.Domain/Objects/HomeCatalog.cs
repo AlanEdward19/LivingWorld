@@ -94,8 +94,9 @@ public sealed record HomeRoof(string Id, string Name, string Form, string Color,
 public sealed record HomeRoomPlan(string Id, string Name, string Kind, int Width, int Depth, string? Floor = null, string? Wall = null);
 
 /// <summary>#1365: algo sem o que não se mora bem: qualquer um destes objetos serve (<c>Objects</c>, também embutido em peça inventada). Com <c>Sleeps</c>, contam-se os lugares de dormir e é preciso um
-/// por morador; senão basta um, ou um a cada <c>PerResidents</c> moradores.</summary>
-public sealed record HomeEssential(string Id, string Name, IReadOnlyList<string> Objects, int PerResidents = 0, bool Sleeps = false);
+/// por morador; senão basta um, ou um a cada <c>PerResidents</c> moradores. <c>Elsewhere</c> (#1234): os cômodos aonde a peça vai quando não coube no dela (a pia, na cozinha).</summary>
+public sealed record HomeEssential(string Id, string Name, IReadOnlyList<string> Objects, int PerResidents = 0, bool Sleeps = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Elsewhere = null);
 
 /// <summary>#265: como o móvel comprado chega em casa, tudo em dado (<c>Home.haul</c>). <c>Heft</c> diz o peso e o volume de cada móvel (por objeto); <c>Hands</c> o que o corpo leva andando e
 /// quanto isso o atrasa; <c>ParkSearchCells</c> e <c>ParkMinOverlap</c> (#279): o carro só para onde a pegada dele (<c>sizeM</c>, paralelo à calçada) cabe em células livres da rua, procurando até tantas células da porta; uma célula só conta se o carro cobre ao menos essa fração dela; <c>Vehicles</c> e <c>Fleet</c> os veículos (capacidade do porta-malas, velocidade) e quais a casa própria tem estacionados; <c>Delivery</c> o preço e o prazo de quem entrega;
