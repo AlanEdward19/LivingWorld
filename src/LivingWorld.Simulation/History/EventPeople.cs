@@ -60,7 +60,7 @@ public static class EventPeople
         WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
-        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.BuildingBurned or WorldEventKind.BuildingClosed => None,
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.BuildingBurned or WorldEventKind.BuildingClosed or WorldEventKind.VehicleMended => None,
 
         // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
@@ -133,6 +133,7 @@ public static class EventPeople
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.PowerCurseCaught => [0, 2], // #1371: quem pegou o mal e de quem
+        WorldEventKind.VehicleCrashed => FirstTwo, // #1433: quem bateu e quem levou o prejuízo
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu
             or WorldEventKind.KidnappingEnded or WorldEventKind.ChildAbandoned or WorldEventKind.DisappearedFound => FirstTwo, // a vítima e quem a levou; quem deixou e a criança; quem sumiu e quem achou
@@ -145,7 +146,7 @@ public static class EventPeople
     /// <summary>O campo com o número da casa; -1 = o evento não fala de quem mora numa.</summary>
     private static int HouseFieldOf(WorldEventKind kind) => kind switch
     {
-        WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold => 0,
+        WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.VehicleMended => 0,
         WorldEventKind.BuildingClosed => 4, // #754: prédio|cidade|x|y|casa
         WorldEventKind.BuildingBurned => 4, // #210: prédio|x|y|foco|casa
         _ => -1,

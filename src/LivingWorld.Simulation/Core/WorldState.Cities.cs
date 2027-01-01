@@ -55,6 +55,9 @@ public sealed partial class WorldState
     /// <summary>#1417: os carros largados fora de vaga (<see cref="LivingWorld.Simulation.Objects.CarWalk"/>); nulo quando algum mudou de lugar. Derivado dos prédios, fora do hash.</summary>
     internal LivingWorld.Simulation.Objects.CarWalk.Strays? CarsStray;
 
+    /// <summary>#1433: os carros que um corpo dirige neste tick (<see cref="LivingWorld.Simulation.Objects.CarTraffic"/>). Derivado, fora do hash.</summary>
+    internal (long Tick, List<(LivingWorld.Domain.Population.Npc Driver, LivingWorld.Domain.Cities.Buildings.Building Home)> Cars)? CarsDriven;
+
     /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
     internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
 

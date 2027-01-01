@@ -146,7 +146,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Near_houses_he_sees_himself_run_like_anyone_and_the_wheel_only_slows_the_world()
+    public void Near_houses_he_sees_himself_run_a_bit_faster_than_anyone_and_the_wheel_only_slows_the_world()
     {
         var (a, start) = SeenInTime1441Tests.Arena();
         Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
@@ -159,6 +159,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             double seen = Seen(a.World, a.Hero), scale = HighSpeed.ScalePercent(a.World);
             output.WriteLine($"ritmo {pace}: {HighSpeed.MpsOf(a.World, a.Hero):0} m/s, mundo a {scale:0.0}%, na tela {seen:0.0} m/s");
             Assert.InRange(seen, 2, a.World.Players.RunMaxMps * 1.02);
+            Assert.True(seen > Math.Min(a.World.Players.RunMaxMps, PlayerWalk.PersonMps(a.World, a.Hero)) * 1.2, $"{seen:0.0}"); // o dono pediu: um pouco mais rápido
             Assert.True(scale < last);
             last = scale;
         }

@@ -911,6 +911,13 @@ public enum WorldEventKind
     /// <summary>#1461: quem morreu foi enterrado — payload: <c>mortoId|quemId (-1 = a cidade)|1 se era da família|x|y|marca</c>.</summary>
     Buried,
 
+    /// <summary>#1433: um veículo bateu — payload: <c>quemId|donoId (ou quem foi atingido; -1 = ninguém)|x|y|em quê (person, vehicle, tree, building, none)|alvoId|causa (sono, chuva, noite, pressa, impericia, distracao)|estrago do veículo (milésimos)|saúde perdida
+    /// por quem dirigia|desfecho (pagou, deve, fugiu, nada)</c>.</summary>
+    VehicleCrashed,
+
+    /// <summary>#1433: o veículo da casa voltou do conserto — payload: <c>casaId|x|y|moedas|estrago que sobrou (milésimos)</c>.</summary>
+    VehicleMended,
+
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,
 

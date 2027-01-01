@@ -107,6 +107,7 @@ var _planted: Array[Vector2] = [Vector2.INF, Vector2.INF] ## #592: onde cada pé
 var _lift := 0.05
 var _duty := 0.6
 var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
+var splay := Vector2.ZERO ## #1426: montado (moto, bicicleta): quanto cada perna abre para o lado dela (rad): em volta do quadril para a frente, e para fora
 var _sit_on := false
 var _sit_foot := Vector2(Pose.ANKLE_H, 0.0) ## altura e avanço do tornozelo sentado (o último pedido, para o levantar)
 var _sit_toe := 0.0 ## #320: giro do pé no assento (rad): ajoelhado, o peito do pé deita no chão com os dedos para trás
@@ -507,6 +508,7 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 	_sit_on = true
 	_sit_foot = Vector2(foot_y, foot_z)
 	_sit_toe = toe
+	splay = Vector2.ZERO
 
 
 ## `tuck`: quanto o pé sobe além do corpo (unidades do boneco).
@@ -662,6 +664,8 @@ func finalize(a, lying: bool) -> void:
 		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y, hip_z) # a altura do pulo já está no corpo: somada de novo, a coxa nascia no peito
 		var sol := Pose.limb(Vector3(0, y - hip_y, tz), _thigh, _shin, Vector3(0, 0, 1))
 		var knee := Basis(Vector3.RIGHT, sol.origin.x)
+		if splay != Vector2.ZERO and sit_w > 0.0:
+			sol.basis = Basis.from_euler(Vector3(0.0, splay.x, splay.y) * (-sit_w if i == 0 else sit_w)) * sol.basis
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = knee
 		_ankles[i].basis = (sol.basis * knee).inverse() * Basis(Vector3.RIGHT, foot_pitch)

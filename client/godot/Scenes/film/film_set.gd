@@ -9,6 +9,11 @@ const MATTER := preload("res://shaders/film/matter.gdshader")
 const HEAVEN := preload("res://shaders/film/heaven.gdshader")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Book := preload("res://Scenes/film/film_book.gd")
+const Rig := preload("res://Scenes/people/person_rig.gd")
+const Lap := preload("res://Scenes/film/film_lap.gd")
+
+const ORDER := ["carried", "cradle"] ## de trás para a frente: quem segura, a criança, os outros
+const NEAR_M := 1.2 ## até onde quem está no colo ou ao lado acha quem segura a criança
 
 var shot: Dictionary
 var camera := Camera3D.new()
@@ -64,6 +69,15 @@ func build(p_shot: Dictionary) -> void:
 		_piece(data)
 	for i in shot.people.size():
 		_person(shot.people[i], i)
+	_family()
+	if shot.camera.blur > 0.0: # o fundo fora de foco: o plano é do rosto
+		var lens := CameraAttributesPractical.new()
+		var focus: float = (shot.camera.to as Vector3).distance_to(shot.camera.lookTo)
+		lens.dof_blur_far_enabled = true
+		lens.dof_blur_far_distance = focus + 0.6
+		lens.dof_blur_far_transition = focus * 1.5
+		lens.dof_blur_amount = 0.16 * float(shot.camera.blur)
+		camera.attributes = lens
 	at(0.0)
 
 
@@ -212,6 +226,25 @@ func _person(data: Dictionary, i: int) -> void:
 	_people.append({"data": data, "fig": fig, "salt": float(i) * 0.37})
 
 
+## Quem está no colo ou junto de alguém se liga a quem segura a criança mais perto dele; quem segura se mexe primeiro.
+func _family() -> void:
+	var holders := _people.filter(func(p: Dictionary) -> bool: return p.data.pose == "cradle")
+	for person in _people:
+		if person.data.pose == "carried":
+			person.fig.add_child(Lap.blanket(float(person.fig.form.size.tall), person.data.top))
+		if not person.data.pose in ["carried", "beside"]:
+			continue
+		var here: Vector3 = person.data.at
+		if person.data.pose == "beside":
+			for one in _people:
+				if one.data.pose == "carried" and Vector2(here.x - one.data.at.x, here.z - one.data.at.z).length() < NEAR_M:
+					person.child = one
+		for one in holders:
+			if here.distance_to(one.data.at) < minf(NEAR_M, here.distance_to(person.with.data.at) if person.has("with") else INF):
+				person.with = one
+	_people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ORDER.find(a.data.pose) > ORDER.find(b.data.pose))
+
+
 func _act(person: Dictionary, t: float, u: float) -> void:
 	var data: Dictionary = person.data
 	var fig = person.fig
@@ -231,6 +264,27 @@ func _act(person: Dictionary, t: float, u: float) -> void:
 				Poses.baby_sit(r, fig.form, breath)
 			else:
 				Poses.sit(r, fig.form)
+		"cradle":
+			Lap.cradle(r, fig.form, breath, sin((t + person.salt) * 0.9))
+		"carried":
+			if person.has("with"):
+				fig.transform = person.with.fig.transform * Lap.seat(person.with.fig.form, sin((t + person.with.salt) * 0.9))
+			else:
+				fig.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(data.yaw)), here) * Lap.bed(float(fig.form.size.tall)).scaled(Vector3.ONE * float(data.size))
+			r.hip = Lap.tuck(r, fig.form, breath, 0.0)
+		"ground":
+			Lap.ground(r, fig.form, breath)
+		"beside":
+			if person.has("with"):
+				var hers = person.with.fig
+				var mine: Transform3D = fig.transform.affine_inverse() * hers.transform
+				var arms := [mine * hers.rig.at[Rig.ARM_L], mine * hers.rig.at[Rig.ARM_R]]
+				arms.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.length() < b.length())
+				Lap.beside(r, fig.form, breath, arms[0], arms[1], mine * (Lap.seat(hers.form) * (Vector3(0, 0.10, 0.05) * Lap.scale_of(hers.form))))
+			elif person.has("child"):
+				Lap.farewell(r, fig.form, breath, fig.transform.affine_inverse() * (person.child.fig.transform * (Vector3(0, 0.13, 0.05) * float(person.child.fig.form.size.tall))))
+			else:
+				Poses.stand(r, fig.form, 0.4, breath)
 		"lie":
 			Poses.baby_lie(r, fig.form, breath)
 		"hold":
@@ -239,7 +293,7 @@ func _act(person: Dictionary, t: float, u: float) -> void:
 		"point":
 			Poses.stand(r, fig.form, 0.4, breath)
 			r.apply(false)
-			r.reach(preload("res://Scenes/people/person_rig.gd").ARM_R, Vector3(-0.25, float(fig.form.size.tall) * 1.05, 0.55), Vector3(-0.6, -0.8, 0))
+			r.reach(Rig.ARM_R, Vector3(-0.25, float(fig.form.size.tall) * 1.05, 0.55), Vector3(-0.6, -0.8, 0))
 		_:
 			Poses.stand(r, fig.form, sin(person.salt * 9.0), breath)
 	fig.draw()

@@ -56,6 +56,22 @@ func test_the_bar_says_what_the_body_is_doing_and_how_far_along() -> void:
 	check(absf(fast.seconds_left(0.0) - 30.0) < 0.01, "a escala do relógio converte o tempo de mundo em real")
 
 
+func test_taking_the_wheel_of_a_motorcycle_or_a_bicycle_says_why_not_and_never_reaches_the_engine() -> void:
+	var made: Array = await _hud({"POST /players/p-1/interact": {"status": 200, "body": {"kind": "home"}}})
+	var hud = made[0]
+	var told: Array = []
+	hud.held_warning.connect(func(text: String): told.append(text))
+	var before: int = made[1].calls.size()
+	hud.rides_open = func() -> bool: return true
+	await hud.interact({"kind": "freight", "id": 3, "verb": "drive:shop", "text": "Dirigir até a loja: moto"})
+	eq(made[1].calls.size(), before, "o motor não foi chamado")
+	check(told.size() == 1 and "moto e bicicleta" in String(told[0]), "o aviso: %s" % str(told))
+	hud.rides_open = func() -> bool: return false
+	await hud.interact({"kind": "freight", "id": 3, "verb": "drive:shop", "text": "Dirigir até a loja: carro"})
+	check(made[1].calls.size() > before, "o carro segue como antes")
+	_free(made)
+
+
 func test_the_hud_shows_the_bar_above_the_card_and_hides_it_when_free() -> void:
 	var made: Array = await _hud()
 	var hud = made[0]

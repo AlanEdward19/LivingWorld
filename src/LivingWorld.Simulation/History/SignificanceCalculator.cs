@@ -39,6 +39,8 @@ public static class SignificanceCalculator
             [WorldEventKind.WinterGarmentMade] = 0.05,
             [WorldEventKind.AnimalHunted] = 0.05, // #167
             [WorldEventKind.HuntingAccident] = 0.3,
+            [WorldEventKind.VehicleCrashed] = 0.45, // #1433
+            [WorldEventKind.VehicleMended] = 0.05,
             [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,

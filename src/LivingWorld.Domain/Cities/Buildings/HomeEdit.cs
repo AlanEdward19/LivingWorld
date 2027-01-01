@@ -81,6 +81,9 @@ public sealed record BurntPiece(string Id, long Value);
 public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? By = null);
 
+/// <summary>#1433: quem dirige freia e espera <c>Ms</c> no ponto <c>At</c> da rota, para outro carro passar.</summary>
+public sealed record CarWait(int At, long Ms);
+
 /// <summary>#296: o carro da casa na rua numa ida do dia a dia. <c>Route</c>: da vaga de casa até onde ele para ou, com <c>Off</c>, até onde deixa o mapa; anda uma célula a cada <c>CellMs</c>, de <c>OutMs</c> em
 /// diante na ida e chegando à vaga em <c>HomeMs</c> na volta (a posição é conta do relógio). <c>RestX</c>, <c>RestY</c>: onde o corpo de quem dirige fica enquanto está fora, como em toda ida fora do mapa.
 /// <c>Foot</c>: o que quem dirige anda a pé antes de <c>OutMs</c> e, ao contrário, depois de <c>HomeMs</c> (da porta de casa, ou do posto no chamado, até o carro na vaga), uma célula a cada <c>FootCellMs</c>; nulo: sem caminho a pé até ele.
@@ -94,6 +97,39 @@ public sealed record CarTrip(long Driver, long OutMs, long HomeMs, long CellMs, 
 {
     /// <summary>#1432: os pontos exatos de <c>Route</c>, um para cada célula dela, em meias células (o meio da célula 3 é 7): o carro passa também na divisa de duas. Nulo no save antigo: o meio de cada célula.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CellCoord>? Line { get; init; }
+
+    /// <summary>#1433: onde ele espera na ida e na volta, em ordem de ponto; nulo: não espera.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CarWait>? Waits { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CarWait>? WaitsBack { get; init; }
+
+    /// <summary>Quanto depois de <c>OutMs</c> ele chega ao ponto <paramref name="i"/> ou, em <paramref name="back"/>, quanto antes de <c>HomeMs</c> ele o deixa.</summary>
+    public long ArriveMs(int i, bool back) => i * CellMs + Waited(back ? WaitsBack : Waits, i - 1);
+
+    /// <summary>... e o deixa, ou nele chega em <paramref name="back"/>.</summary>
+    public long LeaveMs(int i, bool back) => i * CellMs + Waited(back ? WaitsBack : Waits, i);
+
+    /// <summary>Quanto dura a ida ou a volta, com as esperas.</summary>
+    public long LegMs(bool back) => ArriveMs(Route.Count - 1, back);
+
+    /// <summary>Quantos pontos ele já andou, com fração, <paramref name="ms"/> depois de sair ou, em <paramref name="back"/>, antes de chegar em casa.</summary>
+    public double Along(long ms, bool back)
+    {
+        long passed = Math.Max(0, ms);
+        foreach (var wait in (back ? WaitsBack : Waits) ?? [])
+        {
+            if (passed <= wait.At * CellMs) break;
+            passed = Math.Max(wait.At * CellMs, passed - wait.Ms);
+        }
+
+        return Math.Min(Route.Count - 1, passed / (double)CellMs);
+    }
+
+    private static long Waited(IReadOnlyList<CarWait>? waits, int last)
+    {
+        long ms = 0;
+        for (int i = 0; waits is not null && i < waits.Count && waits[i].At <= last; i++) ms += waits[i].Ms;
+        return ms;
+    }
 
     /// <summary>O ponto <paramref name="i"/> da rota, em células.</summary>
     public (double X, double Y) PointAt(int i) => Line is { } line ? (line[i].X / 2.0, line[i].Y / 2.0) : (Route[i].X + 0.5, Route[i].Y + 0.5);

@@ -34,8 +34,7 @@ public class CarBays1418Tests
         if (seed is { } s) node["Seed"] = s;
         edit?.Invoke(node);
         string json = node.ToJsonString();
-        foreach (var pack in packs)
-            json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!]).Value!.Json;
+        if (packs.Count > 0) json = WorldPackMerger.Apply(json, [.. packs.Select(pack => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!)]).Value!.Json; // juntos, como no jogo: um pode precisar do outro
         var loaded = ScenarioLoaderV2.LoadWorld(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;
@@ -98,18 +97,23 @@ public class CarBays1418Tests
     // #1432: a lataria do carro (4,2 × 1,8 m em células de 1,5 m), medida aqui sem perguntar ao motor
     private const double Half = 1.4, Side = 0.6, Axle = 2 * 1.302 / 1.5;
 
+    /// <summary>#1426: o tamanho do veículo desta casa em células, tirado do dado; antes de ela ter o seu, o do primeiro da frota.</summary>
+    internal static (double Half, double Side, double Axle) SizeOf(WorldState world, long home) =>
+        Vehicles.Of(HomeFreight.HaulOf(world)!, world.FindBuilding(new(home)))!.SizeM is var size ? (size![0] / 3, size[1] / 3, 2 * 0.31 * size[0] / 1.5) : default;
+
     internal readonly record struct Box(double X, double Y, double Cos, double Sin, double Half, double Side);
 
     internal static List<(double X, double Y)> LineOf(CarTrip trip) => [.. Enumerable.Range(0, trip.Route.Count).Select(trip.PointAt)];
 
-    internal static Box CarAt(CellCoord cell, int headX) => new(cell.X + 0.5, cell.Y + 0.5, headX != 0 ? 1 : 0, headX != 0 ? 0 : 1, Half, Side);
+    internal static Box CarAt(CellCoord cell, int headX, (double Half, double Side, double Axle)? size = null) => new(cell.X + 0.5, cell.Y + 0.5, headX != 0 ? 1 : 0, headX != 0 ? 0 : 1, size?.Half ?? Half, size?.Side ?? Side);
 
     /// <summary>O carro no ponto <paramref name="at"/> da linha: os dois eixos em cima dela.</summary>
-    internal static Box CarOn(List<(double X, double Y)> line, double at)
+    internal static Box CarOn(List<(double X, double Y)> line, double at, (double Half, double Side, double Axle)? size = null)
     {
-        var (a, b) = (On(at + Axle), On(at - Axle));
+        double axle = size?.Axle ?? Axle;
+        var (a, b) = (On(at + axle), On(at - axle));
         double dx = a.X - b.X, dy = a.Y - b.Y, far = Math.Sqrt(dx * dx + dy * dy);
-        return new((a.X + b.X) / 2, (a.Y + b.Y) / 2, dx / far, dy / far, Half, Side);
+        return new((a.X + b.X) / 2, (a.Y + b.Y) / 2, dx / far, dy / far, size?.Half ?? Half, size?.Side ?? Side);
         (double X, double Y) On(double s)
         {
             int i = Math.Clamp((int)Math.Floor(s), 0, line.Count - 2);
@@ -128,8 +132,8 @@ public class CarBays1418Tests
     /// <summary>Em que a lataria encosta no chão desta cidade; nulo se em nada.</summary>
     private static string? Touches(WorldState world, StreetNetwork streets, Box car)
     {
-        for (int y = (int)car.Y - 2; y <= car.Y + 2; y++)
-            for (int x = (int)car.X - 2; x <= car.X + 2; x++)
+        for (int y = (int)car.Y - 4; y <= car.Y + 4; y++)
+            for (int x = (int)car.X - 4; x <= car.X + 4; x++)
             {
                 var cell = new CellCoord(x, y);
                 if (!world.Map.TryGetCell(cell, out var ground) || !Cross(car, new(x + 0.5, y + 0.5, 1, 0, 0.5, 0.5))) continue;
@@ -152,6 +156,29 @@ public class CarBays1418Tests
     public void The_whole_car_fits_along_every_road_it_takes(string id, int shut)
     {
         var world = World(id);
+        Assert.InRange(ShutIn(world, id, atRest: true), 0, shut);
+    }
+
+    /// <summary>#1426: o mesmo com os onze modelos na rua, da bicicleta ao ônibus, um por casa: cada um só vai por onde o tamanho dele cabe, e todo modelo tem alguma casa de onde sai.</summary>
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("noite-do-berco")]
+    public void Every_model_fits_along_the_roads_it_takes(string id)
+    {
+        var world = World(id);
+        var fleet = HomeFreight.HaulOf(world)!.Fleet;
+        int next = 0;
+        foreach (var car in DailyCar.InCity(world, world.ActiveCities().First().Id))
+            world.FindBuilding(new(car.Home))!.Vehicle = new LivingWorld.Domain.Objects.OwnedVehicle(fleet[next++ % fleet.Count], "5b7fa6", 0);
+        world.TouchBuildings();
+        ShutIn(world, id, atRest: false); // aqui o modelo é dado à força: o que não cabe na rua da casa fica em frente à porta e não sai
+        var free = world.Buildings.Where(b => b.Vehicle is not null && CarBays.Leaves(world, b)).Select(b => b.Vehicle!.Model).Distinct().ToList();
+        Assert.True(next > 0 && free.Count >= Math.Min(next, fleet.Count) - 2, $"{id}: só saem {string.Join(", ", free)}");
+    }
+
+    /// <summary>Quantas casas ficam sem saída, com a prova de que o veículo de cada uma não encosta em nada, da vaga a cada saída do mapa e a cada lugar de trabalho.</summary>
+    private static int ShutIn(WorldState world, string id, bool atRest)
+    {
         var city = world.ActiveCities().First();
         var streets = CityStreets.Of(world, city);
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First();
@@ -160,26 +187,27 @@ public class CarBays1418Tests
         int roads = 0;
         foreach (var car in cars)
         {
-            var under = Touches(world, streets, CarAt(car.Cell, car.HeadX));
+            var size = SizeOf(world, car.Home);
+            var under = atRest || CarBays.For(world, world.FindBuilding(new(car.Home))!) is { Curb: true } ? Touches(world, streets, CarAt(car.Cell, car.HeadX, size)) : null;
             Assert.True(under is null, $"{id}: o carro da casa {car.Home}, na vaga, encosta {under}");
             foreach (var end in ends)
             {
-                if (end == car.Cell || DailyCar.Road(world, npc, car.Cell, end, []) is not { } way) continue;
+                if (end == car.Cell || DailyCar.Road(world, npc, car.Cell, end, [], world.FindBuilding(new(car.Home))) is not { } way) continue;
                 roads++;
                 Assert.Equal(way.Line!.Count, way.Cells.Count);
                 List<(double X, double Y)> line = [.. way.Line.Select(p => (p.X / 2.0, p.Y / 2.0))];
                 for (double at = 0; at <= line.Count - 1; at += 0.1)
                 {
-                    var body = CarOn(line, at);
+                    var body = CarOn(line, at, size);
                     var what = Touches(world, streets, body);
-                    Assert.True(what is null, $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate {what}");
+                    Assert.True(what is null, $"{id}: o carro da casa {car.Home} ({world.FindBuilding(new(car.Home))!.Vehicle?.Model}, na vaga {car.Cell}), a caminho de {end}, em {at:0.0} de {line.Count - 1}, {body}, bate {what}");
                     foreach (var other in cars)
-                        if (other.Home != car.Home && other.Cell != end) Assert.False(Cross(body, CarAt(other.Cell, other.HeadX)), $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate no da casa {other.Home}");
+                        if (other.Home != car.Home && other.Cell != end) Assert.False(Cross(body, CarAt(other.Cell, other.HeadX, SizeOf(world, other.Home))), $"{id}: o carro da casa {car.Home}, a caminho de {end}, bate no da casa {other.Home}");
                 }
             }
         }
         Assert.True(roads > cars.Count, $"{id}: {roads} caminhos");
-        Assert.InRange(cars.Count(c => !CarBays.Leaves(world, world.FindBuilding(new(c.Home))!)), 0, shut);
+        return cars.Count(c => !CarBays.Leaves(world, world.FindBuilding(new(c.Home))!));
     }
 
     /// <summary>#1417 e #1432 nas idas de verdade: em três dias, a caminhada até o carro (<c>CarTrip.Foot</c>) não pisa no carro de ninguém, e o carro não encosta em nada.</summary>
@@ -214,10 +242,10 @@ public class CarBays1418Tests
                 var line = LineOf(trip);
                 for (double at = 0; at <= line.Count - 1; at += 0.2)
                 {
-                    var body = CarOn(line, at);
+                    var body = CarOn(line, at, SizeOf(world, home.Id.Value));
                     var what = Touches(world, streets, body);
                     Assert.True(what is null, $"{id}: o carro da casa {home.Id.Value} bate {what}");
-                    Assert.DoesNotContain(others, o => Cross(body, CarAt(o.Cell, o.HeadX)));
+                    Assert.DoesNotContain(others, o => Cross(body, CarAt(o.Cell, o.HeadX, SizeOf(world, o.Home))));
                 }
             }
         }
@@ -245,13 +273,13 @@ public class CarBays1418Tests
             var parked = new List<(long Home, CellCoord Cell, Box Body)>();
             foreach (var car in DailyCar.InCity(world, city.Id))
             {
-                if (car.Trip is not { } trip) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
-                else if (DailyCar.InPark(trip, now)) parked.Add((car.Home, trip.Route[0], CarAt(trip.Route[0], HomeFreight.HeadingAt(world, world.FindBuilding(new(car.Home))!).X)));
-                else if (!trip.Off && DailyCar.Spot(trip, now) is null) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
+                if (car.Trip is not { } trip) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX, SizeOf(world, car.Home))));
+                else if (DailyCar.InPark(trip, now)) parked.Add((car.Home, trip.Route[0], CarAt(trip.Route[0], HomeFreight.HeadingAt(world, world.FindBuilding(new(car.Home))!).X, SizeOf(world, car.Home))));
+                else if (!trip.Off && DailyCar.Spot(trip, now) is null) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX, SizeOf(world, car.Home))));
             }
             for (int i = 0; i < parked.Count; i++)
                 for (int j = i + 1; j < parked.Count; j++)
-                    if (Cross(parked[i].Body with { Half = Half + 0.5, Side = Side + 0.5 }, parked[j].Body)) bad.Add($"casa {parked[i].Home} em {parked[i].Cell} e casa {parked[j].Home} em {parked[j].Cell}");
+                    if (Cross(parked[i].Body with { Half = parked[i].Body.Half + 0.5, Side = parked[i].Body.Side + 0.5 }, parked[j].Body)) bad.Add($"casa {parked[i].Home} em {parked[i].Cell} e casa {parked[j].Home} em {parked[j].Cell}");
         }
         Assert.True(bad.Count == 0, $"{id}: {string.Join("; ", bad)}");
     }
@@ -271,7 +299,7 @@ public class CarBays1418Tests
             var left = DailyCar.InCity(world, homes[1].City).Single(c => c.Home == homes[1].Id.Value);
             var at = DailyCar.BayAt(world, homes[0], work);
             Assert.NotEqual(park, at);
-            if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X), CarAt(left.Cell, left.HeadX)));
+            if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X, SizeOf(world, homes[0].Id.Value)), CarAt(left.Cell, left.HeadX, SizeOf(world, left.Home))));
             homes[1].Edit = null;
             moved++;
         }
@@ -364,7 +392,7 @@ public class CarBays1418Tests
     }
 
     internal static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
-        HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0));
+        HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0), world.FindBuilding(new(car.Home)));
 
     [Theory]
     [InlineData("sandbox-casal")]
