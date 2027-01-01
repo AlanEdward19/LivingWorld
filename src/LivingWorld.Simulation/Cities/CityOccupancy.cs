@@ -351,8 +351,11 @@ public static class CityOccupancy
     }
 
     /// <summary>AD-192: sem regras de cidade (nenhum aglomerado funda filha), o limite da cidade vai até todo prédio dela (a casa de
-    /// lote longe continua da cidade e no escopo dela).</summary>
-    private static bool AbsorbAll(WorldState world) => world.StreetRules.CityHoldsItsBuildings && !world.CityRules.Enabled;
+    /// lote longe continua da cidade e no escopo dela).
+    /// #1371: onde há lugar escondido (<c>Extraordinary.Study.Hidden</c>) o limite também vai até todo prédio: a rua e a escola ficam longe da vila de propósito, e o que
+    /// fica fora do limite não entra em cena nem para quem está na porta.</summary>
+    private static bool AbsorbAll(WorldState world) =>
+        world.StreetRules.CityHoldsItsBuildings && (!world.CityRules.Enabled || Extraordinary.Study.StudyVeil.Any(world));
 
     /// <summary>AD-192 (08d 165): com o traçado ligado, a cidade-filha (a nova) sem prédio perto do miolo encadeia o limite a partir do
     /// mais perto. A mãe não: o prédio dela longe do miolo é aglomerado à parte, que pode fundar outra filha.</summary>

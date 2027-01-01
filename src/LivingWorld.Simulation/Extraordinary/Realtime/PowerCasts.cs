@@ -29,7 +29,7 @@ public static class PowerCasts
 
     /// <summary>#825: usar é que ensina, e estar ligado não: o uso que gasta a reserva (no custo, ou no ar por este poder) treina quem a tem, seja de
     /// que poder for; o passivo, que age sozinho, nunca. Quanto ensina, diz o próprio poder; se ele não diz, a reserva que ele gasta.</summary>
-    private static double Practiced(WorldState world, PowerDescriptor power, ExtraordinaryCarrierState carrier, bool paid)
+    internal static double Practiced(WorldState world, PowerDescriptor power, ExtraordinaryCarrierState carrier, bool paid)
     {
         if (power.Mode == "Passive" || !paid && carrier.Runtime?.Air is not { EnergyPerSecond: > 0 }) return 0;
         bool flies = carrier.Runtime?.Air is { EnergyPerSecond: > 0 } air && air.PowerId == power.Id && air.StartMs == world.CurrentDate.TotalMilliseconds;
@@ -58,8 +58,10 @@ public static class PowerCasts
         if (practiced > 0) runtime = PowerMastery.Practiced(world, runtime, power.Id, practiced);
         if (power.Cast is { } cast)
         {
-            runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
-            long lasts = cast.WindupMs + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
+            long windup = PowerHolds.WindupMs(world, carrierId, power); // #1452: o que já carregou segurando não se prepara de novo
+            if (runtime.Held?.PowerId == power.Id) runtime = runtime with { Held = null };
+            runtime = WithTimer(runtime, TimerKey(power.Id), now + windup + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
+            long lasts = windup + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
             var casts = (runtime.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now).ToList();
             if (cast.EffectId is { } effect && lasts > 0)
                 casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y, strike));
@@ -78,7 +80,8 @@ public static class PowerCasts
         var runtime = PowerEnergy.Settled(world, carrier);
         double learned = Practiced(world, power, carrier, paid: true) * part;
         runtime = PowerMastery.Practiced(world, runtime with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, learned) }, power.Id, learned);
-        if (power.Cast is { } cast) runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
+        if (power.Cast is { } cast) runtime = WithTimer(runtime, TimerKey(power.Id), now + PowerHolds.WindupMs(world, npc.Id, power) + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
+        if (runtime.Held?.PowerId == power.Id) runtime = runtime with { Held = null }; // #1452: a carga acabou, e o preparo já feito não vale outra vez
         PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });
         PowerForms.Notice(world, npc, PowerForms.Training);
     }
