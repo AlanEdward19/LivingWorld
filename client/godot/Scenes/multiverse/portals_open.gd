@@ -17,6 +17,7 @@ const MIDDLE := 1.2 ## a altura do meio do portal
 var app
 var data
 var player := ""
+var universe := "" ## o mundo em que eles estão: a resposta de outro quer dizer que o corpo já passou
 var open := {} ## número -> {view, effect}
 var line: Label
 var mark: Control ## na borda da tela, aponta para o portal que ele abriu e não vê
@@ -32,6 +33,7 @@ func setup(p_app, p_data, p_player: String) -> void:
 	app = p_app
 	data = p_data
 	player = p_player
+	universe = String(data.current().get("id", ""))
 	var layer := CanvasLayer.new()
 	layer.layer = 39
 	add_child(layer)
@@ -73,7 +75,10 @@ func hear(body: Dictionary) -> void:
 	_at_ms = float(body.get("atMs", 0))
 	_heard_ms = Time.get_ticks_msec()
 	var mine: Variant = body.get("mine")
-	if bool(body.get("leaving", false)) or mine is Dictionary and String(mine.step) == "pass":
+	var there := String(body.get("universeId", ""))
+	if universe == "":
+		universe = there
+	if bool(body.get("leaving", false)) or mine is Dictionary and String(mine.step) == "pass" or there != "" and there != universe:
 		_gone = true
 		var through := nearest()
 		for number in open:

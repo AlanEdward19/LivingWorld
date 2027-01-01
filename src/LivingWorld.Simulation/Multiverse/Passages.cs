@@ -39,8 +39,9 @@ public static class Passages
         : Portals.Waiting(world, npc.Id) is not null ? "Multiverse: já há um portal seu aberto: atravesse-o ou espere que se feche"
         : Impacts.Down(world, npc) ? "Multiverse: quem foi derrubado não abre passagem: espere levantar"
         : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
-        : npc.ControllerId is not null && passage.Portal is not null && world.StepHeld && world.TickDeltaMs > world.Players.Time.WalkMaxStepMs
+        : Portals.RuleFor(npc, passage) is not null && world.StepHeld && world.TickDeltaMs > world.Players.Time.WalkMaxStepMs
             ? "Multiverse: quem administra o mundo fixou o tempo depressa demais para atravessar um portal a pé"
+        : Portals.RuleFor(npc, passage) is not null && !Portals.Fits(world, npc) ? "Multiverse: não há espaço à sua volta para o portal: vá para um lugar aberto"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
     /// <summary>Começa a etapa de preparo de quem <see cref="Refusal"/> deixou. O poder com dois efeitos que atravessam abre uma passagem só, a do primeiro.</summary>
@@ -164,8 +165,14 @@ public static class Passages
                     Enter(world, ctx, npc, crossing, PassageStep.Open, crossing.EndsMs);
                     break;
                 case PassageStep.Open:
+                    var rule = Portals.RuleFor(npc, RulesOf(world, crossing));
+                    if (rule is not null && !Portals.Fits(world, npc)) // cercaram-no enquanto a abria: nada se abre, e nada se cobra
+                    {
+                        NoRoom(world, ctx, npc, crossing);
+                        break;
+                    }
                     if (Cede(world, ctx, npc, crossing) is not { } open) break;
-                    if (npc.ControllerId is not null && RulesOf(world, open).Portal is { } portal)
+                    if (rule is { } portal)
                     {
                         End(world, open);
                         Portals.Open(world, ctx, npc, open, portal);
@@ -234,6 +241,13 @@ public static class Passages
     private static void Start(WorldState world, TickContext ctx, NpcId npc, long atMs)
     {
         if (world.Multiverse!.OngoingOf(npc) is { PausedMs: null } crossing) Schedule(world, ctx, crossing, atMs);
+    }
+
+    private static void NoRoom(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing)
+    {
+        End(world, crossing);
+        world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, BreakCause.NoRoom, 0, true, crossing.Paid));
+        CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], null));
     }
 
     /// <summary>O fim da abertura: a história cede ou não. Nulo = não cedeu, e a travessia acabou ali (o ferimento é o de sempre).</summary>

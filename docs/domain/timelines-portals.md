@@ -1,6 +1,6 @@
 # O portal que se atravessa
 
-> Issue #1453 · parte de [timelines-passages.md](timelines-passages.md). Só na passagem que declara `Portal`; nas outras, quem abre vai no fim de `Open`.
+> Issue #1453 · parte de [timelines-passages.md](timelines-passages.md). Quem joga sempre abre um portal; a passagem que não declara `Portal` (um mundo salvo antes dele) usa o comum.
 
 Usar o poder não leva ninguém: abre um **portal**, uma coisa do mundo, com lugar, destino, dono e prazo. Só viaja quem o atravessa com o corpo.
 
@@ -21,6 +21,7 @@ Usar o poder não leva ninguém: abre um **portal**, uma coisa do mundo, com lug
    Se o tempo corria depressa (velocidade, pulo ou acelerado), volta ao normal quando quem joga começa a passagem, e a tela diz isso (`slowed`): o prazo é
    todo em tempo normal. Se o administrador fixou um passo em que ninguém anda, a passagem é recusada antes do preço. Quem ninguém conduz não abre portal: vai no fim de `Open`.
    Do outro lado o corpo tem outro número e o mesmo rosto: o desenho o tira do número que ele tem em casa (`MultiverseState.FaceOf`).
+   Sem célula livre em volta, recusa-se antes do preço; se o cercam enquanto abre, o preço volta (`noRoom`). Partida recusada: o preço volta e o portal se fecha.
 2. O que se pagou está pago. Se ninguém passa, o portal se fecha no prazo e nada volta. Um portal por pessoa: com um à espera, não abre outro.
 3. Quem o jogador conduz entra ao pisar a célula dele. Daí em diante é a etapa `Pass`, com tudo o que ela já tem (luz, quem segura, quem vai junto).
 4. Do outro lado ele chega num ponto livre, nunca sobre alguém, e o portal está ao pé dele, pelo que resta de `AfterMs`. Enquanto está aberto, por

@@ -58,6 +58,7 @@ public sealed partial class MultiverseService
             var registry = _store.Of(_library.CurrentId);
             var why = registry is null ? CrossingRefusal.Held : WhyNot(registry, world, request, CrossingRefusal.Held);
             CrossingRoll.CallOff(world, _library.ContextOf(world), npc, request.Paid, why);
+            LivingWorld.Simulation.Multiverse.Portals.Refuse(world, _library.ContextOf(world), request.Portal);
             _library.Save(world);
             if (registry is null) return;
             Stayed(registry, _library.CurrentId, npc.Name, PersonOf(world, npc.Id, npc.BirthDate), why, world.CurrentDate.TotalMilliseconds);
@@ -296,6 +297,7 @@ public sealed partial class MultiverseService
         if (!opener) CrossingRoll.Stay(world, ctx, npc, why);
         else if (why == CrossingRefusal.Gone) CrossingRoll.CallOff(world, ctx, npc, request.Paid, why);
         else CrossingRoll.Fizzle(world, ctx, npc, why);
+        if (opener) LivingWorld.Simulation.Multiverse.Portals.Refuse(world, ctx, request.Portal);
         long now = world.CurrentDate.TotalMilliseconds;
         var who = PersonOf(world, npc.Id, npc.BirthDate);
         known.Add(() => Stayed(registry, id, npc.Name, who, why, now));

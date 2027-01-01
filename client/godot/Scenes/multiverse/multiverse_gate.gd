@@ -362,10 +362,13 @@ var _told_portal := -1 ## o último portal seu de que se avisou
 ## O corpo passou por um portal: o que ele mesmo abriu leva aonde escolheu; qualquer outro, aonde o motor disser.
 func _through(portal: Dictionary) -> void:
 	var trip := _trip
+	var before: String = portals.universe # o de onde saiu: a resposta que trouxe a notícia já pode ser do outro
 	_trip = {}
+	portals.queue_free() # o que sobrar aberto, ou o próximo, é outro nó que mostra
+	portals = null
 	if trip.is_empty() or bool(portal.get("used", false)):
 		trip = {"kind": "jump" if portal.get("toMs") != null else "enter", "asPlayer": true, "meansName": "o mesmo poder"}
-	_carry(trip, String(data.current().get("id", "")), app.player_hud.player_id)
+	_carry(trip, before, app.player_hud.player_id)
 
 
 ## A passagem acabou: o tempo volta a correr como quem joga tinha escolhido.
@@ -762,6 +765,9 @@ func _stay(why: String) -> void:
 	passage = null
 	await old.clear()
 	_speed_up()
+	var heard: Dictionary = await data.crossing(app.player_hud.player_id) if app.player_hud.is_active else {"ok": false}
+	if heard.ok and passage == null and is_instance_valid(app): # o portal pode ainda estar aberto
+		hear_portals(heard.body)
 
 
 ## Para onde a câmera olhava (a cidade vazia é o mapa inteiro).

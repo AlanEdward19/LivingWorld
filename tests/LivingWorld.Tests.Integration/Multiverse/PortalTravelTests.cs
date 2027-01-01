@@ -22,13 +22,13 @@ public class PortalTravelTests
     private const long DayMs = MultiverseHost.DayMs;
     private static readonly PassageBreaks Safe = new() { Energy = new PassageBreak { Refund = true }, GiveUp = new PassageBreak { Refund = true } };
 
-    private static MultiverseHost Host() => new(rules: new MultiverseRules
+    private static MultiverseHost Host(bool portal = true, int population = 12) => new(population: population, rules: new MultiverseRules
     {
         Travel = new TravelRules { BaseDifficulty = 0, PerDecade = 0, FactWeight = 0, DriftDays = 0, Injury = 0 },
         Passages = [new PassageRules
         {
             Id = "porta", Prepare = new() { Ms = 1000, Breaks = Safe }, Open = new() { Ms = 1000, Breaks = Safe }, Pass = new() { Ms = 300 }, Arrive = new() { Ms = 1000 },
-            Reactions = new() { Flee = 0, Stop = 0, Follow = 0 }, Portal = new() { StaysMs = StaysMs, MasteryMs = 20_000, AfterMs = AfterMs },
+            Reactions = new() { Flee = 0, Stop = 0, Follow = 0 }, Portal = portal ? new() { StaysMs = StaysMs, MasteryMs = 20_000, AfterMs = AfterMs } : null,
         }],
     }, powers: new(true, [new PowerDescriptor(Power, "test", ["multiverse.jump:3600"], "Active", ["carrier.health:5"], "Guaranteed", [], [], [], [])]));
 
@@ -319,6 +319,128 @@ public class PortalTravelTests
         host.Simulation.SetManualDelta(null);
         host.Simulation.Cycle(host.Players);
         Assert.True(host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Ok);
+    }
+
+    /// <summary>Um mundo salvo antes de haver portais guarda a passagem sem ele: quem joga também ali só viaja atravessando, pelo portal comum.</summary>
+    [Fact]
+    public void A_passage_saved_before_there_were_portals_still_has_to_be_walked_through()
+    {
+        using var host = Host(portal: false);
+        var me = Embodied(host);
+        var home = host.World;
+        Assert.DoesNotContain("\"Portal\"", WorldSnapshot.Serialize(home), StringComparison.Ordinal); // a regra guardada é a de então
+        Assert.NotNull(host.Service.Preview(2 * DayMs, null, Player).Value!.Passage!.PortalMs);
+        var portal = OpenPortal(host, me);
+        Assert.Equal(PassageRules.Plain.Portal!.StaysMs, portal.ClosesMs - portal.OpenedMs);
+        Go(host, 3000);
+        Assert.Same(home, host.World);
+        host.StepInto(me, portal);
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
+        Assert.Single(host.World.Multiverse!.Portals!); // e por ele ainda se volta
+    }
+
+    private static void Fly(WorldState world, Npc npc, int cm, long due = 0)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        var carrier = world.CarrierOf(npc.Id)!;
+        world.UpsertExtraordinaryCarrier(carrier with { Runtime = carrier.Runtime! with { Air = cm < 0 ? null : new PowerAir(Power, PowerAir.Flight, now, now, cm, cm) { DueMs = due } } });
+    }
+
+    /// <summary>A altura conta: quem passa voando por cima não o toca; quem desce nele, ou passa rente ao chão, vai.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void Who_flies_over_it_is_not_taken(bool lands)
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        var portal = OpenPortal(host, me);
+        Fly(home, me, 5000);
+        host.StepInto(me, portal);
+        Go(host, 1000);
+        Assert.Same(home, host.World);
+        Assert.Null(home.Multiverse!.OngoingOf(me.Id));
+        Assert.False(home.Multiverse.PortalOf(portal.Number)!.Used);
+        if (lands)
+        {
+            long due = home.CurrentDate.TotalMilliseconds;
+            Fly(home, me, 0, due);
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.OnDue(home, Context(home), me, due);
+            Assert.Equal(portal.Cell, PlayerGround.PoseOf(home, me));
+        }
+        else
+        {
+            Fly(home, me, 100);
+            host.StepInto(me, portal);
+        }
+        Go(host, 2000, () => !ReferenceEquals(home, host.World));
+        Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
+    }
+
+    /// <summary>Gente em todas as células a que ele chegaria em três passos.</summary>
+    private static List<Npc> Surround(WorldState world, Npc me)
+    {
+        var at = PlayerGround.PoseOf(world, me);
+        var cells = Enumerable.Range(-3, 7).SelectMany(x => Enumerable.Range(-3, 7).Select(y => (X: x, Y: y))).Where(c => Math.Abs(c.X) + Math.Abs(c.Y) is > 0 and <= 3)
+            .Select(c => new CellCoord(at.X + c.X, at.Y + c.Y)).ToList();
+        var crowd = world.Npcs.Where(n => n.IsAlive && n.Id != me.Id && n.City == me.City).Take(cells.Count).ToList();
+        Assert.Equal(cells.Count, crowd.Count);
+        foreach (var (npc, cell) in crowd.Zip(cells))
+        {
+            npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            if (npc.Interior is not null) npc.ExitBuilding();
+            npc.SetFine(null);
+            npc.MoveTo(cell, world.CurrentDate.TotalHours);
+            world.ReplaceNpcWakeAtMs(npc.Id.Value, world.CurrentDate.TotalMilliseconds + LivingWorld.Domain.Shared.WorldMillis.PerHour);
+        }
+        return crowd;
+    }
+
+    /// <summary>Sem onde o portal caiba, nada se cobra e quem joga sabe por quê, antes de começar ou com a abertura já em curso.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void With_no_room_around_him_nothing_opens_and_nothing_is_paid(bool midway)
+    {
+        using var host = Host(population: 40);
+        var me = Embodied(host);
+        var home = host.World;
+        Outcome<JumpResponse> Jump() => host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player));
+        if (midway)
+        {
+            Assert.True(Jump().Ok);
+            Go(host, 1500, () => home.Multiverse!.OngoingOf(me.Id) is { Step: PassageStep.Open });
+            Assert.Equal(85, me.Health);
+        }
+        Surround(home, me);
+        if (!midway)
+        {
+            var refused = Jump();
+            Assert.Contains("não há espaço", refused.Error, StringComparison.Ordinal);
+            Assert.Null(home.Multiverse!.OngoingOf(me.Id));
+        }
+        else
+        {
+            Go(host, 2000, () => home.Multiverse!.OngoingOf(me.Id) is null);
+            Assert.Equal(("noRoom", true, 0), (host.Service.Passages(Player)!.Last!.Cause, host.Service.Passages(Player)!.Last!.Refund, host.Service.Passages(Player)!.Last!.Injury));
+        }
+        Assert.Null(home.Multiverse!.Portals);
+        Assert.Equal(90, me.Health);
+    }
+
+    /// <summary>Ele entrou e o mundo não o pôde levar: o preço volta, e o portal não fica ali de graça.</summary>
+    [Fact]
+    public void A_departure_that_is_refused_gives_the_price_back_and_closes_the_portal()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        var portal = OpenPortal(host, me);
+        Assert.Equal(85, me.Health);
+        Assert.True(host.Gateway.Embody("outro", home.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(home.CurrentDate) > 20).Id, PossessionMode.Common));
+        host.StepInto(me, portal);
+        Go(host, 1000, () => host.Service.CurrentJob is { Done: true });
+        Assert.Equal("refused", host.Service.CurrentJob!.Stage);
+        Assert.Same(home, host.World);
+        Assert.Equal((90, null), (me.Health, home.Multiverse!.Portals));
     }
 
     /// <summary>Quem ninguém conduz não abre portal nem muda o passo do tempo: vai no fim da abertura.</summary>

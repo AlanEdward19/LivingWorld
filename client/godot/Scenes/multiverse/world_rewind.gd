@@ -139,6 +139,11 @@ func hush(on: bool) -> void:
 			actor._refresh_thought()
 
 
+## Quem sai do jogo no meio da viagem (menu, outro mundo) não leva o silêncio consigo: ele vale para todas as pessoas, de qualquer mundo.
+func _exit_tree() -> void:
+	NpcActor.labels_muted = false
+
+
 ## Desacelera e para na hora `hour`.
 func settle(hour: float) -> void:
 	if _rest.is_empty():

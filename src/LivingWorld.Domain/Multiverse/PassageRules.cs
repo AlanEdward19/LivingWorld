@@ -7,7 +7,7 @@ namespace LivingWorld.Domain.Multiverse;
 public enum PassageStep { Prepare, Open, Pass, Arrive }
 
 /// <summary>#1166: o que interrompe uma etapa: ferimento, alguém que segura a pessoa, falta de energia (ou do próprio meio) e desistência.</summary>
-public enum BreakCause { Injury, Held, Energy, GiveUp }
+public enum BreakCause { Injury, Held, Energy, GiveUp, NoRoom }
 
 /// <summary>#1166: uma travessia que leva tempo (item de <c>Multiverse.Passages</c>): vale para os poderes e objetos que nomeia, ou para qualquer meio se não
 /// nomeia nenhum. O meio sem passagem declarada atravessa na hora, como antes. Tudo é dado, validado aqui com o campo no erro.</summary>
@@ -46,7 +46,7 @@ public sealed record PassageRules
 
     public PassageReactions Reactions { get; init; } = new();
 
-    /// <summary>#1453: a passagem aberta por quem alguém conduz fica no mundo como um portal, e só viaja quem o atravessa; nulo = leva quem a abriu, de onde está.</summary>
+    /// <summary>#1453: a passagem aberta por quem alguém conduz fica no mundo como um portal, e só viaja quem o atravessa; nulo = o comum (<see cref="Plain"/>). Quem ninguém conduz vai de onde está.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PassagePortal? Portal { get; init; }
 
     /// <summary>A marca no chão dos dois lados; nulo = nenhuma.</summary>
@@ -132,7 +132,8 @@ public sealed record PassageBreaks
         BreakCause.Injury => Injury,
         BreakCause.Held => Held,
         BreakCause.Energy => Energy,
-        _ => GiveUp,
+        BreakCause.GiveUp => GiveUp,
+        _ => null, // sem espaço para o portal: não é o dado que decide, o preço volta sempre
     };
 }
 

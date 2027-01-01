@@ -320,6 +320,7 @@ public static partial class PowerMobility
             // quem desceu a parede por vontade escolheu onde pisa, e sobe de novo por ela
             var spot = air.Kind == PowerAir.Climb && OpenGround(world, here) ? here : new LandingGround(world, here).Spot;
             if (arc || spot != here) Place(world, ctx, npc, spot, arc && spot == here ? (air.ToX, air.ToY) : null);
+            LivingWorld.Simulation.Multiverse.Portals.Stepped(world, ctx, npc, spot); // #1453: pousou num portal
             PowerForms.Reschedule(world, ctx, npc);
             if (npc.ControllerId is null) PlayerCommands.WakeNow(world, npc); // pousou: decide dali
         }

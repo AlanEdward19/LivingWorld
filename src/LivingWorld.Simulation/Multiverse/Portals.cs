@@ -27,6 +27,15 @@ public static class Portals
     /// <summary>De mais longe que isto do corpo (em células) olha-se por cima das casas, e nenhuma tapa o portal.</summary>
     private const double EyeReach = 6;
 
+    /// <summary>Até que altura do chão ele leva: quem passa voando mais alto não o toca.</summary>
+    private const double TallM = 2.5;
+
+    /// <summary>A regra do portal de <paramref name="npc"/>; nulo = ele vai sem portal. Para quem joga sempre há um: a passagem que não o declara (um mundo salvo antes de haver portais guarda a regra de então) usa o comum.</summary>
+    public static PassagePortal? RuleFor(Npc npc, PassageRules passage) => npc.ControllerId is null ? null : passage.Portal ?? PassageRules.Plain.Portal;
+
+    /// <summary>Há onde abri-lo? Sem uma célula livre em volta, ninguém conseguiria atravessá-lo.</summary>
+    internal static bool Fits(WorldState world, Npc npc) => SpotFor(world, npc) != PlayerGround.PoseOf(world, npc);
+
     internal static PassageRules RulesOf(WorldState world, WorldPortal portal) =>
         portal.Rules ?? Passages.RulesOf(world, portal.Passage) ?? new PassageRules { Id = portal.Passage };
 
@@ -78,7 +87,7 @@ public static class Portals
     /// <summary>Um corpo acabou de pôr o pé em <paramref name="cell"/>. Se há um portal ali, ele entra no instante seguinte: o passo em curso acaba antes.</summary>
     internal static void Stepped(WorldState world, TickContext ctx, Npc npc, CellCoord cell)
     {
-        if (world.Multiverse is null || npc.ControllerId is null) return;
+        if (world.Multiverse is null || npc.ControllerId is null || PowerMobility.HeightM(world, npc) > TallM) return;
         WayHome.Stepped(world, ctx, npc, cell);
         if (world.Multiverse.Portals is not { } portals) return;
         foreach (var portal in portals)
@@ -120,6 +129,12 @@ public static class Portals
         Log(ctx, WorldEventKind.PortalClosed, portal, portal.Used ? "used" : "unused");
     }
 
+    /// <summary>Quem entrou nele não pôde partir: ele já não leva a lugar nenhum e se fecha. O preço, quem o devolve é quem recusou.</summary>
+    public static void Refuse(WorldState world, TickContext ctx, long? number)
+    {
+        if (number is { } known && world.Multiverse?.PortalOf(known) is { } portal) Close(world, ctx, portal);
+    }
+
     /// <summary>O lugar aonde ele levava acabou: fecha-se, e quem o abriu sem o usar recebe de volta o que pagou.</summary>
     public static void Unmake(WorldState world, TickContext ctx, WorldPortal portal)
     {
@@ -132,7 +147,7 @@ public static class Portals
     internal static PortalEnd? Left(WorldState world, TickContext ctx, long number, ulong toSeed)
     {
         if (world.Multiverse!.PortalOf(number) is not { } portal) return null;
-        long now = world.CurrentDate.TotalMilliseconds, closes = Math.Min(portal.ClosesMs, now + (RulesOf(world, portal).Portal?.AfterMs ?? 0));
+        long now = world.CurrentDate.TotalMilliseconds, closes = Math.Min(portal.ClosesMs, now + (RulesOf(world, portal).Portal ?? PassageRules.Plain.Portal!).AfterMs);
         portal = portal with { ToMs = null, LineName = null, Rolled = portal.Rolled with { ToMs = null }, ToSeed = toSeed == 0 ? portal.ToSeed : toSeed, ClosesMs = closes };
         world.TouchMultiverse().Put(portal);
         ScheduleClose(ctx, portal);

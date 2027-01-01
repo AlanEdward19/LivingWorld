@@ -20,18 +20,18 @@ static func other_self(who: String, line: String, can_go: bool) -> String:
 	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida%s." % [who, line, ", e pode voltar para casa" if can_go else ""]
 
 
+const SIDES := {Vector2i(0, -1): "ao norte", Vector2i(0, 1): "ao sul", Vector2i(1, 0): "a leste", Vector2i(-1, 0): "a oeste", Vector2i(1, -1): "a nordeste", Vector2i(-1, -1): "a noroeste",
+	Vector2i(1, 1): "a sudeste", Vector2i(-1, 1): "a sudoeste"}
+
+
 ## #1463: onde está a marca de quem não tem mais com que voltar, a partir de onde ele está (em células), e quando ela se abre.
 static func way_home(from: Vector2i, mark: Vector2i, cell_m: float, wait_ms: int, calendar: Dictionary) -> String:
 	var gap := mark - from
 	var meters := roundi(Vector2(gap).length() * cell_m)
 	var where := "bem aqui"
 	if meters > 3:
-		var side: Array[String] = []
-		if absi(gap.y) * 2 > absi(gap.x):
-			side.append("norte" if gap.y < 0 else "sul")
-		if absi(gap.x) * 2 > absi(gap.y):
-			side.append("leste" if gap.x > 0 else "oeste")
-		where = "a %d m daqui, para o %s" % [meters, " e o ".join(side)]
+		var side := Vector2i(signi(gap.x) if absi(gap.x) * 2 > absi(gap.y) else 0, signi(gap.y) if absi(gap.y) * 2 > absi(gap.x) else 0)
+		where = "a %d m daqui, %s" % [meters, SIDES[side]]
 	var text := "Você não tem mais com que voltar para casa, mas o lugar onde chegou guarda a sua marca: %s. " % where
 	return text + ("Pise nela, e o portal se abre." if wait_ms <= 0 else "Ela se abre daqui a %s, quando você pisar nela." % (span(wait_ms, calendar) if wait_ms >= int(calendar.hours) * 3600000 else plural(ceili(wait_ms / 3600000.0), "hora", "horas")))
 
@@ -126,7 +126,7 @@ static func price(passage: Dictionary) -> Array[String]:
 
 
 const STEPS := {"prepare": "Concentração", "open": "A passagem se abre", "pass": "Atravessando", "arrive": "Chegada"}
-const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você desistiu"}
+const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você desistiu", "noRoom": "Não há espaço à sua volta para o portal. Vá para um lugar aberto"}
 ## O que o corpo faz agora, para quem joga.
 const NOW := {"prepare": "Concentrando-se…", "open": "O caminho se abre…", "pass": "Atravessando…"}
 const DOING := {"watch": ["%s está olhando", "%s estão olhando"], "flee": ["%s foge", "%s fogem"], "approach": ["%s vem na sua direção", "%s vêm na sua direção"]}
@@ -222,9 +222,9 @@ static func changed(gone: Array, not_born: Array, unbuilt: int) -> String:
 	var alive: Array = gone.filter(func(p): return bool(p.get("known", false))).map(func(p): return String(p.name))
 	var later: Array = not_born.filter(func(p): return bool(p.get("known", false))).map(func(p): return String(p.name))
 	if not alive.is_empty():
-		parts.append("%s ainda %s." % [names(alive, 3), "vive" if alive.size() == 1 else "vivem"])
+		parts.append(("%s ainda vive." if alive.size() == 1 else "%s ainda vivem.") % names(alive, 3))
 	if not later.is_empty():
-		parts.append("%s ainda não %s." % [names(later, 3), "nasceu" if later.size() == 1 else "nasceram"])
+		parts.append(("%s ainda não nasceu." if later.size() == 1 else "%s ainda não nasceram.") % names(later, 3))
 	if unbuilt > 0:
 		parts.append("Um prédio ainda não existe." if unbuilt == 1 else "%d prédios ainda não existem." % unbuilt)
 	return " ".join(parts.slice(0, 2)) if not parts.is_empty() else "O que você mudar aqui não muda o presente de onde veio."

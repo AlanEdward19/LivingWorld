@@ -192,7 +192,7 @@ func test_no_refusal_shows_an_error_number() -> void:
 func test_the_way_home_is_told_with_place_and_time() -> void:
 	var cal := {"hours": 24, "days": 30, "months": 12}
 	var soon: String = Words.way_home(Vector2i(0, 0), Vector2i(0, -100), 1.0, 2 * 24 * 3600000, cal)
-	check("a 100 m daqui, para o norte" in soon and "2 dias" in soon, soon)
+	check("a 100 m daqui, ao norte" in soon and "2 dias" in soon, soon)
 	var here: String = Words.way_home(Vector2i(5, 5), Vector2i(5, 6), 1.0, 0, cal)
 	check("bem aqui" in here and "Pise nela" in here, here)
 	check(not "voltar para casa" in Words.other_self("Ana", "Vila", false) and "voltar para casa" in Words.other_self("Ana", "Vila", true), "só diz que pode a quem pode")
@@ -428,6 +428,34 @@ func test_only_a_long_silence_says_the_world_does_not_answer() -> void:
 	check(await wait_until(func(): return not "não responde" in passage.detail.text), "e some quando ele volta")
 	transport.on("GET /multiverse/crossing", _heard(null, {"universeId": "nova"}))
 	await tree.create_timer(0.5).timeout
+	app.queue_free()
+
+
+## #1453: atravessou e não foi (desistiu, ou o mundo recusou): o portal seguinte tem de aparecer, e a resposta que já vem do outro mundo também é travessia.
+func test_after_a_trip_that_failed_the_next_portal_is_seen_and_crossed() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/jobs/current", {"status": 200, "body": {"jobId": "j", "universeId": "mae", "stage": "cancelled", "fromMs": 0, "atMs": 0, "toMs": 0, "progress": 0,
+		"done": true, "failed": false, "entered": false, "partial": false, "error": null, "npcId": 7}})
+	var app = await _play(transport)
+	var gate = app.multiverse
+	gate._trip = {"kind": "jump", "atMs": 60 * DAY, "asPlayer": true}
+	gate.hear_portals(_heard(null, {"portals": [_portal()]}).body)
+	transport.on("GET /multiverse/crossing", _heard(null))
+	gate.hear_portals(_heard(_mine("pass"), {"portals": [_portal({"used": true})]}).body)
+	check(gate.passage != null, "passou")
+	gate.passage.skip()
+	check(await wait_until(func(): return gate.passage == null and not gate._still), "e ficou onde estava")
+	check(app.toasts.history.any(func(text): return "Você desistiu e ficou" in text), str(app.toasts.history))
+	transport.on("GET /multiverse/crossing", _heard(null, {"portals": [_portal({"number": 4})]}))
+	gate.hear_portals(_heard(null, {"portals": [_portal({"number": 4})]}).body)
+	check(gate.portals != null and gate.portals.waiting() and gate.portals.open.has(4), "o portal seguinte aparece")
+	gate.portals._process(0.0)
+	check(gate.portals.line.visible and "Ande até o portal" in gate.portals.line.text, "e diz o que fazer")
+	var crossings := []
+	gate.portals.crossed.connect(func(view): crossings.append(view))
+	gate.hear_portals(_heard(_mine("arrive"), {"universeId": "mae", "portals": [_portal({"number": 9, "used": true})]}).body)
+	check(crossings.size() == 1 and int(crossings[0].number) == 4 and gate.passage != null, "a resposta atrasada, já do outro mundo, é travessia: %s" % [crossings])
+	gate.passage.queue_free()
 	app.queue_free()
 
 
@@ -1008,6 +1036,18 @@ func test_times_and_changes_are_said_plainly() -> void:
 	eq(Words.hour(DAY + 8 * 3600000, CAL), "às 8h")
 	eq(Words.changed([{"name": "Ana", "known": true}, {"name": "X", "known": false}], [{"name": "Rui", "known": true}], 2), "Ana ainda vive. Rui ainda não nasceu.")
 	eq(Words.changed([], [], 1), "Um prédio ainda não existe.")
+
+
+func test_leaving_the_game_midway_does_not_silence_the_next_world() -> void:
+	var app = await _play(_transport())
+	app.multiverse._cover_up()
+	app.multiverse._leave_world(-1.0, {"asPlayer": true})
+	check(NpcActor.labels_muted, "enquanto corre, ninguém diz o nome")
+	app.multiverse.passage.queue_free()
+	app.queue_free()
+	await tree.process_frame
+	await tree.process_frame
+	check(not NpcActor.labels_muted, "e o mundo seguinte fala")
 
 
 func test_a_trip_that_failed_puts_the_world_back() -> void:
