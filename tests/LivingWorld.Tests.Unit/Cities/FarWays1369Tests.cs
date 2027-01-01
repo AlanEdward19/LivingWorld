@@ -74,18 +74,20 @@ public sealed class FarWays1369Tests
         var city = world.ActiveCities().First();
         var net = CityStreets.Of(world, city);
         var lot = CarBays.Of(world)!;
+        var body = CarGround.BodyOf(world, null)!.Value;
+        var ground = lot.FitOf(body).Ground;
         var exits = CarRoad.Exits(net, world.Map.Width, world.Map.Height);
-        var inside = Enumerable.Range(0, world.Map.Width * world.Map.Height).Select(i => new CellCoord(i % world.Map.Width, i / world.Map.Width)).First(c => c.X > 3 && c.Y > 3 && !lot.Ground.Open(c.X, c.Y) && !lot.Ground.Open(c.X + 1, c.Y) && !lot.Ground.Open(c.X, c.Y + 1)); // ninguém estaciona dentro de um prédio
+        var inside = Enumerable.Range(0, world.Map.Width * world.Map.Height).Select(i => new CellCoord(i % world.Map.Width, i / world.Map.Width)).First(c => c.X > 3 && c.Y > 3 && !ground.Open(c.X, c.Y) && !ground.Open(c.X + 1, c.Y) && !ground.Open(c.X, c.Y + 1)); // ninguém estaciona dentro de um prédio
         int asked = 0;
         foreach (var ends in new[] { exits, [inside] })
         {
-            var away = CarRoad.Away(world, lot.Ground, ends);
+            var away = CarRoad.Away(world, ground, ends);
             foreach (var bays in DailyCar.InCity(world, city.Id).Select(c => lot.Of[c.Home]).Chunk(4))
             {
-                var slow = bays.Select(b => CarRoad.Find(world, net, lot, b.At, b.Axis, ends, null, new HashSet<CellCoord>()) is not null).ToList();
-                Assert.Equal(slow, bays.Select(b => CarRoad.Find(world, net, lot, b.At, b.Axis, ends, null, new HashSet<CellCoord>(), away: away) is not null));
+                var slow = bays.Select(b => CarRoad.Find(world, net, lot, body, b.At, b.Axis, ends, null, new HashSet<CellCoord>()) is not null).ToList();
+                Assert.Equal(slow, bays.Select(b => CarRoad.Find(world, net, lot, body, b.At, b.Axis, ends, null, new HashSet<CellCoord>(), away: away) is not null));
                 int series = CarRoad.Series;
-                Assert.Equal(slow.Any(out_ => out_), bays.Any(b => CarRoad.Find(world, net, lot, b.At, b.Axis, ends, null, new HashSet<CellCoord>(), series, away) is not null));
+                Assert.Equal(slow.Any(out_ => out_), bays.Any(b => CarRoad.Find(world, net, lot, body, b.At, b.Axis, ends, null, new HashSet<CellCoord>(), series, away: away) is not null));
                 asked += bays.Length;
             }
         }

@@ -5,7 +5,7 @@ extends RefCounted
 const SHAPES: Array[String] = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome", "model"]
 const MODELS: Array[String] = ["farmhouse", "barn", "silo", "windmill", "tractor", "pickup", "fence", "church", "water", "store", "cottage", "corn"] ## as peças de `country_front.gd`: a fazenda do filme é a do jogo
 const SKINS: Array[String] = ["plain", "metal", "planet", "rock", "windows", "cloud"]
-const POSES: Array[String] = ["stand", "walk", "run", "hold", "sit", "lie", "point"]
+const POSES: Array[String] = ["stand", "walk", "run", "hold", "sit", "lie", "point", "cradle", "carried", "beside", "ground"]
 const SHOTS_MAX := 16
 const PIECES_MAX := 60
 const PEOPLE_MAX := 14
@@ -56,7 +56,7 @@ static func _shot(raw: Dictionary) -> Dictionary:
 		"light": {"color": color(light.get("color"), Color.WHITE), "energy": number(light, "energy", 1.2, 0.0, 6.0), "from": vector(light.get("from"), Vector3(4, 8, 5)),
 			"ambient": number(light, "ambient", 0.5, 0.0, 3.0)},
 		"camera": {"from": from, "to": vector(camera.get("to"), from), "look": look, "lookTo": vector(camera.get("lookTo"), look),
-			"fov": number(camera, "fov", 50.0, 15.0, 100.0), "shake": number(camera, "shake", 0.0, 0.0, 2.0)},
+			"fov": number(camera, "fov", 50.0, 15.0, 100.0), "shake": number(camera, "shake", 0.0, 0.0, 2.0), "blur": number(camera, "blur", 0.0, 0.0, 1.0)},
 		"fade": number(raw, "fade", 0.5, 0.0, 3.0), "flash": number(raw, "flash", -1.0, -1.0, 30.0), "fog": number(raw, "fog", 0.0, 0.0, 0.2)}
 	for piece in _list(raw.get("pieces"), PIECES_MAX):
 		out.pieces.append(_piece(piece))

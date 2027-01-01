@@ -22,10 +22,21 @@ sua origem. Sem os dois, passa para todos.
 | `fade`, `flash`, `fog` | escurecer nas pontas, instante do clarão, névoa |
 | `sky` | `top`, `low`, `stars`, `sun`, `sunSize`, `sunAt` |
 | `light` | `color`, `energy`, `from`, `ambient` |
-| `camera` | `from`→`to`, `look`→`lookTo`, `fov`, `shake` |
+| `camera` | `from`→`to`, `look`→`lookTo`, `fov`, `shake`, `blur` (0 a 1: o fundo fora de foco) |
 | `pieces` | até 60 peças |
 | `people` | até 14 pessoas, com o corpo do jogo: `age`, `sex`, `pose`, `at`→`to`, `yaw`, cores, `cut`, `dress` |
 | `fx` | até 12 efeitos de `Presentation.effects`, no segundo `t` |
+
+### Poses
+- `stand`, `walk`, `run`, `hold` (as duas mãos à frente), `sit` (numa cadeira), `lie` (bebê), `point`, `ground` (caído sentado no chão).
+- A criança no colo são três pessoas do mesmo plano, a até 1,2 m: quem segura (`cradle`), a criança (`carried`, na manta da cor
+  do `top`) e quem fica junto (`beside`: a mão no ombro dela, o rosto na criança). O desenho acha o lugar de cada um pelos
+  ossos de quem segura. `carried` sem ninguém por perto dorme deitada onde foi posta, como na nave; `beside` perto dela se
+  inclina e leva a mão até ela: a despedida.
+
+### A legenda
+Entra um pouco depois da imagem, em até duas linhas, quebrada no fim de uma oração quando dá. Conte 17 letras por segundo e mais
+2 s de plano. A tradução fica no `texts` do pacote ou em `worlds.json`, pela frase inteira.
 
 ## Uma peça
 - `shape`: `box`, `sphere`, `cylinder`, `cone`, `capsule`, `ring`, `dome` ou `model` (um desenho pronto do jogo). `skin`: `plain`, `metal`, `planet`, `rock`,

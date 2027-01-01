@@ -1631,6 +1631,18 @@ public static class CareerWork
         return dark;
     }
 
+    /// <summary>#1426: <paramref name="amount"/> do serviço <paramref name="use"/> (os litros que o veículo gastou) entra no medidor da conta da casa que o cita.</summary>
+    internal static void Meter(WorldState world, long household, string use, double amount)
+    {
+        if (amount <= 0 || world.Careers is not { Bills.Count: > 0 } ledger || CatalogOf(world) is not { } catalog) return;
+        foreach (var state in ledger.Bills)
+        {
+            if (state.Household != household || catalog.FindBill(state.Bill) is not { PerHour: > 0 } bill || !bill.MeterUses.Contains(use)) continue;
+            state.Usage += amount;
+            world.CareersChanged();
+        }
+    }
+
     /// <summary>A luz acesa na casa mede as contas que citam <c>light:on</c>: uma hora de cada lâmpada ligada (amostra horária).</summary>
     public static void MeterLights(WorldState world)
     {

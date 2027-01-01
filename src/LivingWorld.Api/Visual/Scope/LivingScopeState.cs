@@ -172,6 +172,9 @@ public sealed record LivingScopeState(
     /// <summary>#296: o carro de cada casa da cidade em foco: parado na vaga ou numa ida (rota e horários). Sem o carro do dia a dia no dado, e no mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> Cars { get; init; } = [];
 
+    /// <summary>#1426: os modelos de veículo do mundo (a forma, o tamanho, onde se senta), que <see cref="Cars"/> cita por id. Constante do dado: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.VehicleModelVisual> VehicleModels { get; init; } = [];
+
     /// <summary>#956: até quantas células da borda o corpo conduzido ainda é desenhado nesta cidade (ver <see cref="Scope.BodyReach"/>).
     /// Constante: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
     public int BodyReach { get; init; }

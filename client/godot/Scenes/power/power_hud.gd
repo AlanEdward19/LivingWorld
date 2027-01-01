@@ -350,7 +350,10 @@ static func weakness(raw: Variant) -> String:
 			most = item
 	if most.is_empty():
 		return ""
-	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), " (%s)" % label_of({"id": most.type}).to_lower() if most.get("type") is String else ""]
+	var what := ""
+	if most.get("type") is String: # #1435: o nome que o catálogo dá ao tipo; sem nome, o id por extenso
+		what = " (%s)" % (most.name if most.get("name") is String else label_of({"id": most.type}).to_lower())
+	return "Fraco %d%%%s" % [roundi(float(most.get("strength", 0.0))), what]
 
 
 const SKY := {"indoors": "dentro de casa", "night": "noite", "low": "sol baixo", "eclipse": "eclipse", "rain": "chuva", "snow": "neve", "storm": "tempestade"}

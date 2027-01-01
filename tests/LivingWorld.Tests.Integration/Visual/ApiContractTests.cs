@@ -77,6 +77,12 @@ public class ApiContractTests
         // #1432: a ida com os pontos exatos da rota (a guardada antes não os tem)
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual FittedCar = Car with { Id = 21, Trip = Car.Trip! with { Line = [new(9, 9), new(10, 9)] } };
 
+        // #1426: o modelo da casa e o desgaste, e a forma que o cliente monta uma vez por modelo
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual OwnCar = Car with { Id = 22, Model = "car", Wear = 12, Dent = 30 };
+        public static readonly LivingWorld.Api.Visual.Observable.VehicleModelVisual VehicleModel = new("car", "Carro", [4.2, 1.8, 1.5], new Dictionary<string, string> { ["glass"] = "34495c" },
+            [new("drive", [0.1, 0.4, 0.3], 0, 1, "sit"), new("hands", [0.5, 0.9, 0.3], 0)],
+            [new("box", [1, 1, 1], [0, 0, 0], "5b7fa6", "porta", "paint", "x", [0, 0, 0], [0, 0, 0], "glass", 5, 2, new("spin", [0, 0], 3, 1, 1), "dent", 900), new("sphere", [1], [0, 0, 0], "5b7fa6")], true);
+
         // #194: poço de casa com todo campo preenchido
         public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
         { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
@@ -225,7 +231,8 @@ public class ApiContractTests
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
-            Cars = [ObservableSample.Car, ObservableSample.FittedCar], // #296
+            Cars = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar], // #296
+            VehicleModels = [ObservableSample.VehicleModel],
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -579,7 +586,7 @@ public class ApiContractTests
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
-            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar],
+            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar],
             FairRemoved = [17L],
             CarRemoved = [17L],
             FireUpserts = [ObservableSample.Fire],

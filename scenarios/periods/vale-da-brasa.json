@@ -21,10 +21,10 @@
   "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia"], "Jail": [{ "From": 1.6, "Days": 90 }, { "From": 2.6, "Days": 500 }, { "From": 3.8, "Days": 630 }], "Gravest": { "homicidio": { "Execution": 0, "Banishment": 0, "JailDays": 6300 }, "violencia_sexual": { "Execution": 0, "Banishment": 0, "JailDays": 2590 }, "sequestro": { "Execution": 0, "Banishment": 0, "JailDays": 1150 }, "incendio": { "Execution": 0, "Banishment": 0, "JailDays": 630 } } } } },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "Caio, o guerreiro de energia",
+    "Name": "Brasa Z",
     "Menu": "career",
     "Era": "Dias de hoje",
-    "Description": "Você é Caio, 20 anos, e guarda energia no próprio corpo. Dá para voar, disparar calor e treinar até mudar de forma.",
+    "Description": "Você é Caio, um guerreiro que carrega energia no corpo. Voe, lute, solte a rajada de energia e treine até se transformar. O cabelo muda junto.",
     "Technology": "Uma pedra de família, de onde vem a sua energia."
   },
   "Descriptors": {

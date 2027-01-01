@@ -11,9 +11,9 @@ case "$world" in
     show="form:barro-antigo;wait:1.4;power:punho-de-barro;wait:1.6;form:lume-errante;wait:1.2;power:bola-de-lume;wait:1.2;form:trovao-oco;wait:1.2;power:trovoada;wait:1.8;form:asa-de-ardosia;wait:1.2;power:voo-de-ardosia;key:SPACE=2;orbit:50,1.5" ;;
   altos-do-varal) market="Mercado do Varal"
     show="form:traje-de-telhado;wait:1.2;power:salto-de-telhado;wait:2.6;power:balanco-no-fio;wait:2.6;orbit:90,0.6;power:balanco-no-fio;wait:2.6;power:novelo-de-impacto;wait:1.2;orbit:60,1.5" ;;
-  campina-do-poente) market="Venda da Campina"
+  campina-do-poente) market="Venda de Miudópolis"
     show="orbit:40,1;power:olhar-de-brasa;wait:1.8;power:sopro-de-inverno;wait:1.6;form:manto-do-poente;wait:1.4;power:voo-do-poente;key:SPACE=3;orbit:100,3" ;;
-  noite-do-berco) market="Venda da Campina"
+  noite-do-berco) market="Venda de Miudópolis"
     show="skip:18;orbit:60,3" ;; # a primeira noite: o berço cai e a vila vai olhar
   *) echo "período desconhecido: $world" >&2; exit 2 ;;
 esac

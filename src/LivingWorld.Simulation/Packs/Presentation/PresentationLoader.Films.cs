@@ -13,7 +13,7 @@ public static partial class PresentationLoader
     public static readonly IReadOnlyList<string> FilmShapes = ["box", "sphere", "cylinder", "cone", "capsule", "ring", "dome", "model"];
     public static readonly IReadOnlyList<string> FilmModels = ["farmhouse", "barn", "silo", "windmill", "tractor", "pickup", "fence", "church", "water", "store", "cottage", "corn"];
     public static readonly IReadOnlyList<string> FilmSkins = ["plain", "metal", "planet", "rock", "windows", "cloud"];
-    public static readonly IReadOnlyList<string> FilmPoses = ["stand", "walk", "run", "hold", "sit", "lie", "point"];
+    public static readonly IReadOnlyList<string> FilmPoses = ["stand", "walk", "run", "hold", "sit", "lie", "point", "cradle", "carried", "beside", "ground"];
 
     private static List<JsonObject>? Films(JsonNode? node, IReadOnlyList<PresentationEffect> effects)
     {
@@ -55,8 +55,8 @@ public static partial class PresentationLoader
         });
         Part(o, "camera", at, (camera, path) =>
         {
-            Only(camera, path, "from", "to", "look", "lookTo", "fov", "shake");
-            Numbers(camera, path, ("fov", 15, 100), ("shake", 0, 2));
+            Only(camera, path, "from", "to", "look", "lookTo", "fov", "shake", "blur");
+            Numbers(camera, path, ("fov", 15, 100), ("shake", 0, 2), ("blur", 0, 1));
             Places(camera, path, Far, "from", "to", "look", "lookTo");
         });
         List(o["pieces"], $"{at}.pieces", MaxPieces, Piece);

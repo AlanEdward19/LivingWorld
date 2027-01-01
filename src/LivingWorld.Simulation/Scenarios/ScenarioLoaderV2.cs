@@ -361,6 +361,7 @@ public static class ScenarioLoaderV2
             if (!rented.IsSuccess) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Rental: {rented.Error}");
             PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value, rented.Value);
             if (rented.Value is { } flat) LivingWorld.Simulation.Phones.RentalSeeding.Let(world, flat, new NpcId(firstId));
+            if (LivingWorld.Simulation.Objects.Vehicles.Give(world, new NpcId(firstId), family.Vehicle) is { } vehicleError) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Vehicle: {vehicleError}"); // #1426
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
             {
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
@@ -435,6 +436,8 @@ public static class ScenarioLoaderV2
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.
         if (world.WeatherOn && world.CurrentDate.Hour != 0)
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds); // #1426: cada casa já começa com o veículo dela: escolhido na primeira hora, a vaga pularia de lugar
 
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
     }

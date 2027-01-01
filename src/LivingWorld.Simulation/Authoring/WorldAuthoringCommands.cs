@@ -86,6 +86,7 @@ public static class WorldAuthoringCommands
 
         var drawnLot = DrawnPlanRules.HomeLot(world, city, family, "AuthoredHouseholds[0]"); // #46: a recusa vem antes de criar qualquer coisa
         if (!drawnLot.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(drawnLot.Error!);
+        if (Objects.Vehicles.Unknown(world, family.Vehicle) is { } unknown) return Result<AuthoredHouseholdCreated>.Fail($"AuthoredHouseholds[0].Vehicle: {unknown}"); // #1426
         long firstNpc = world.NextNpcId, firstHousehold = world.NextHouseholdId;
         try
         {
@@ -96,6 +97,7 @@ public static class WorldAuthoringCommands
             return Result<AuthoredHouseholdCreated>.Fail($"AuthoredHouseholds: {ex.Message}");
         }
 
+        Objects.Vehicles.Give(world, new NpcId(firstNpc), family.Vehicle);
         var newcomers = world.Npcs.Where(n => n.Id.Value >= firstNpc).ToList();
         if (world.EconomyRules.Enabled)
         {

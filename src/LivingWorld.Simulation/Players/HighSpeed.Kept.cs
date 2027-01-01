@@ -11,6 +11,8 @@ public static partial class HighSpeed
 {
     private const double KeptStopM = 2; // no tempo dele é a parada de quem corre, e não pode demorar: enquanto freia, o corpo não atende
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
+    internal const double Brisk = 1.3; // perto das casas ele se vê mais ligeiro que o próprio corpo correndo: dá para sentir, e ainda para virar na porta
+    internal const double BriskMost = 0.97; // e nunca além desta parte da corrida mais rápida de uma pessoa: quanto mais depressa ele se vê, mais a meia-volta brusca solta o corpo da posição do motor
     private const double TownM = 12, FarM = 60; // de uma casa, a cidade acaba ali; e o mais longe que se olha
     private const double StopsSoftly = 1000; // no ritmo de uma pessoa, a parede em que ele para não o fere
     private const double Slick = 0.4; // gelo, neve funda, lama grossa: aí nem quem sente o pé fugir se segura
@@ -40,11 +42,12 @@ public static partial class HighSpeed
         return PowerMobility.SprintOf(world, npc, pushes: Beyond(world, pose.Hold)) is { } sprint ? Math.Max(run, PowerMobility.Wanted(world, sprint.Mps, pose.Hold)) : run;
     }
 
-    /// <summary>A velocidade (m/s) a que ele se vê ir: a corrida comum do corpo dele e, longe das casas, um tanto mais, na medida do espaço livre em volta e à frente.</summary>
+    /// <summary>A velocidade (m/s) a que ele se vê ir: um pouco mais que a corrida comum do corpo dele e, longe das casas, um tanto mais, na medida do espaço livre em volta e à frente.</summary>
     internal static double SeemsMps(WorldState world, Npc npc, double mps)
     {
         var pose = npc.Fine!;
         double ordinary = Math.Min(world.Players.RunMaxMps, PlayerWalk.PersonMps(world, npc));
+        ordinary = Math.Max(ordinary, Math.Min(ordinary * Brisk, world.Players.RunMaxMps * BriskMost));
         if (mps <= ordinary) return mps;
         double most = mps * ScaleAt(world, npc, mps) / 100;
         return most <= ordinary ? ordinary : Math.Clamp(RoomM(world, npc, pose, most * ReactS) / ReactS, ordinary, most);
@@ -75,7 +78,7 @@ public static partial class HighSpeed
     /// <summary>A velocidade que conta para a curva e o tropeço: a que ele vê, se o chão é firme; no gelo e na lama, a de verdade.</summary>
     private static double Felt(WorldState world, Npc npc, double mps) => Minds(world, npc) && Grip(world, npc) >= Firm ? Math.Min(mps, SeemsMps(world, npc, mps)) : mps;
 
-    /// <summary>Encostou numa parede no ritmo de uma pessoa: para nela, não bate.</summary>
+    /// <summary>Encostou numa parede no ritmo que se vê na cidade: para nela, não bate.</summary>
     internal static bool Rests(WorldState world, Npc npc, double mps) => Minds(world, npc) && SeemsMps(world, npc, mps) <= world.Players.RunMaxMps;
 
     /// <summary>Parado, segurar o mundo devagar cansa como correr: o fôlego (ou a energia) é o da velocidade que ele segura.</summary>

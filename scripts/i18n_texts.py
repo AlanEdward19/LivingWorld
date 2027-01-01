@@ -261,10 +261,10 @@ def visible_server(path, text, before):
 DATA_SKIP = re.compile(
     r"(^|\.)(id|Id|colors?|Color|Shape|shape|Effects|effects|Member|Find|kind|Kind|Mode|icon|on|format|version|anchor|Sex|Preset|Stage|Gas|Goal|Authority|careDuring|"
     r"Lineage|DaughterCity|Emotion|Action|Company|Place|State|actions|action|life|Hosts|Setting|Rock|Route|Reliability|Sidewalk|Street|DefaultAction|StartHour|rare|requires|replaces|"
-    r"Landlord|Tenant|Holds)$|Members\.Name$|(^|\.)_|^FurnishingsLeftOut|^texts\.")
+    r"Landlord|Tenant)$|Members\.Name$|(^|\.)_|^FurnishingsLeftOut|^texts\.")
 
 
 def visible_data(trail, text):
     if not LETTER.search(text) or (DATA_SKIP.search(trail) and trail != "Multiverse.Incursions.Causes.Goal"):
         return False
-    return not re.fullmatch(r"[a-z0-9_.:|/#-]+|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None
+    return not re.fullmatch(r"[a-z0-9_.:|/#-]+\??|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None
