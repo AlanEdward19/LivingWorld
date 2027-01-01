@@ -15,6 +15,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd") ## #1371: os lugares e o trem do mundo mágico
 
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
@@ -27,6 +28,8 @@ static func load_into(app, mine: int) -> void:
 	var response: Dictionary = await app.api.power_presentation()
 	if mine != app._starts:
 		return
+	if app.get_node_or_null("VeilSync") == null: # com lugar escondido, é ele quem pede, dizendo com que corpo se olha
+		ArcaneWire.learn(app, response.body if response.ok else null)
 	var catalog = Presentation.parse(response.body if response.ok else null)
 	for line in catalog.errors:
 		push_warning("Presentation: " + line)

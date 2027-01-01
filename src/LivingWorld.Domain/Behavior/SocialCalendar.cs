@@ -55,7 +55,7 @@ public sealed record SocialDay(string Id, string Name)
     }
 }
 
-public enum CustomKind { Wedding, Funeral, Christening }
+public enum CustomKind { Wedding, Funeral, Christening, Lesson }
 
 public enum CustomPlace { Home, Square }
 

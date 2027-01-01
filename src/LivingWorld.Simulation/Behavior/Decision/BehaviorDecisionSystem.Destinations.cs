@@ -79,6 +79,9 @@ public sealed partial class BehaviorDecisionSystem
     internal static CellCoord? TravelDestinationFor(WorldState world, Npc npc, MarketIndex marketIndex) => TravelDestinationOf(world, npc, marketIndex);
 
     internal static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
+        AnyDestinationOf(world, npc, marketIndex) is { } to && !LivingWorld.Simulation.Extraordinary.Study.StudySecrets.Hidden(world, npc, to) ? to : null; // #1371: o bairro que quem é de fora não acha
+
+    private static CellCoord? AnyDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
         // #317: no vendaval, o abrigo vem antes de tudo
         LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge ? refuge
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro

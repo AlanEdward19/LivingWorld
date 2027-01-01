@@ -464,6 +464,9 @@ public static class WorldSnapshot
         rehydrated.SetPowerOrigins( // ADR-0073: ausente = nenhuma origem declarada
             node.TryGetPropertyValue("PowerOrigins", out var originsNode) && originsNode is not null
                 ? originsNode.Deserialize<LivingWorld.Domain.Extraordinary.PowerOriginState>(JsonOptions) : null);
+        rehydrated.SetPowerStudy( // #1371: ausente = ninguém estuda poder
+            node.TryGetPropertyValue("PowerStudy", out var studyNode) && studyNode is not null
+                ? studyNode.Deserialize<LivingWorld.Simulation.Extraordinary.Study.StudyLedger>(JsonOptions) : null);
         rehydrated.RestoreLights( // #258: ausente = nenhuma luz de catálogo ligada
             node.TryGetPropertyValue("Lights", out var lightsNode) && lightsNode is not null
                 ? lightsNode.Deserialize<LivingWorld.Simulation.Objects.LightLedger>(JsonOptions) : null);

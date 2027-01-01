@@ -1,0 +1,59 @@
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
+
+namespace LivingWorld.Simulation.Extraordinary.Study;
+
+/// <summary>#1371: o que se faz com a vontade e o medo de alguém, a luz que guarda e o manto que esconde.</summary>
+internal static class SpellDark
+{
+    private const int HandsOverPercent = 25;
+
+    /// <summary>A chance (0 a 1) de a vontade do alvo resistir.</summary>
+    internal static double Will(Npc target) => Math.Clamp((target.Personality.EmotionalStability + target.Personality.Loyalty) / 400.0, 0, 0.5);
+
+    /// <summary>Dobra a vontade: o alvo larga o que tem na mão, fica onde está e entrega parte do que leva. Quem resiste sabe quem tentou.</summary>
+    internal static void Compel(WorldState world, TickContext ctx, Npc npc, Npc target, long lastsMs)
+    {
+        if (ctx.OneShot($"spell-will-{npc.Id.Value}-{target.Id.Value}-{ctx.CurrentMs}").NextDouble() < Will(target))
+        {
+            PowerCombat.NoteAttack(world, npc, target, ctx.CurrentMs);
+            PsycheMechanic.Experience(world, target, LifeEventKind.Betrayed, npc.Id.Value, ctx.CurrentTick, 1, new LifeEventImpact(50, Fear: 0.3, Anger: 0.4));
+            return;
+        }
+        if (SpellActs.Armed(world, target)) SpellActs.Disarm(world, npc, target, lastsMs);
+        PowerCombat.Grab(world, ctx, npc, target, new PowerGrab(double.MaxValue, lastsMs));
+        long hands = target.Wallet.Amount * HandsOverPercent / 100;
+        if (hands > 0 && PowerCombat.IsHeld(world, target) && target.TryDebitWallet(new Money(hands)).IsSuccess) npc.CreditWallet(new Money(hands));
+    }
+
+    /// <summary>Dor sem ferida grande: o corpo sofre um pouco, a cabeça sofre muito.</summary>
+    internal static void Torment(WorldState world, TickContext ctx, Npc npc, Npc target, int damage)
+    {
+        PowerCombat.Hit(world, ctx, npc, target, "dor", damage, ctx.CurrentMs, impact: null);
+        if (target.IsAlive) PsycheMechanic.Experience(world, target, LifeEventKind.Violence, npc.Id.Value, ctx.CurrentTick, 1.5, new LifeEventImpact(80, Grief: 0.3, Fear: 0.7));
+    }
+
+    /// <summary>Uma luz com forma de bicho: quem está perto e é amigo se solta de quem o prende, perde o medo e fica guardado do que ronda.</summary>
+    internal static void Guard(WorldState world, TickContext ctx, Npc npc, double meters, long lastsMs)
+    {
+        foreach (var near in PowerWitness.Around(world, PlayerGround.PoseOf(world, npc), (int)Math.Ceiling(meters / world.Players.CellM)).Append(npc).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value).ToList())
+        {
+            if (!near.IsAlive || near.Id != npc.Id && (PlayerCombat.MetersBetween(world, npc, near) > meters || !PowerShots.InSight(world, npc, near))) continue;
+            StudyPeople.Edit(world, near.Id).GuardUntilMs = ctx.CurrentMs + lastsMs;
+            if (PowerCombat.IsHeld(world, near)) near.SetCombat(near.Combat! with { HeldUntilMs = 0, HeldBy = 0 });
+            PsycheMechanic.Calm(world, near, ctx.CurrentTick);
+        }
+    }
+
+    internal static void Veil(WorldState world, Npc npc, long lastsMs) => StudyPeople.Edit(world, npc.Id).VeilUntilMs = world.CurrentDate.TotalMilliseconds + lastsMs;
+
+    /// <summary>Está coberto pelo manto: quem olha não o vê.</summary>
+    internal static bool Veiled(WorldState world, Npc npc) => world.PowerStudy is not null && StudyPeople.Of(world, npc.Id)?.VeilUntilMs > world.CurrentDate.TotalMilliseconds;
+}

@@ -205,6 +205,8 @@ func open_channel(path: String, extra_headers: Dictionary = {}):
 	var channel := WsChannel.new()
 	if not extra_headers.is_empty():
 		var handshake := PackedStringArray()
+		if OS.get_environment("LW_ADMIN_TOKEN") != "": # #1458: a mente possuída só responde pela conta de quem abriu o servidor
+			handshake.append("X-Admin-Token: " + OS.get_environment("LW_ADMIN_TOKEN"))
 		for name in extra_headers:
 			handshake.append("%s: %s" % [name, extra_headers[name]])
 		channel.peer.handshake_headers = handshake

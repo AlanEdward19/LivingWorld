@@ -23,7 +23,9 @@ public class PackBlockCoverageTests
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
+        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}]}"""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Arcana"] = new("""{"Enabled":true}""", Invalid: """{"Names":"meu"}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["CultureValues"] = new("""{"Axes":[{"Id":"apego"}],"Cultures":[{"Culture":1,"Values":{"apego":70}}],"Effects":[{"Target":"belief.possession","Axis":"apego","Weight":0.1}],"Experiences":[]}"""),
@@ -232,7 +234,11 @@ public class PackBlockCoverageTests
 
     private static string ScenarioFor(string id) => Samples[id].Sandbox ? PackFixtures.Sandbox
         : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
+        : id == "Arcana" ? WithSpells.Value // o mundo mágico precisa de feitiços e escolas
         : PackFixtures.Village;
+
+    private static readonly Lazy<string> WithSpells = new(() => WorldPackMerger.Apply(PackFixtures.Village,
+        [WorldPack.Parse(PackFixtures.Edit(PackFixtures.Read("packs", "varinha-e-vassoura", "pack.json"), r => r["blocks"]!.AsObject().Remove("Arcana"))).Value!]).Value!.Json);
 
     /// <summary>A vila, o sandbox e, #183, todo período que se declara inteiro (<c>Epoch</c>): cada campo que uma época escreve tem de ter leitor.</summary>
     public static TheoryData<string> ShippedScenarios() => ["default.json", "periods/sandbox-casal.json",
