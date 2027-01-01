@@ -1,8 +1,8 @@
 # A batida do veículo (#1433)
 
 O veículo da casa bate, amassa, fere, custa e vira história. A regra é uma só (`CarCrash`) para quem o motor decide e
-para o corpo do jogador, e os números moram no dado (`Home.haul.crash`). Sem o bloco, nada bate: o mundo salvo antes
-continua como era.
+para o corpo do jogador, e os números moram no dado (`Home.haul.crash`). Sem o bloco, nada bate. O mundo salvo quando
+só havia um carro ganha a frota e a batida ao abrir (`Vehicles.Modern`); o que traz a frota dele fica como está.
 
 ## Quando bate
 
@@ -21,7 +21,7 @@ ali, o veículo sai da pista sozinho.
   e a **cerca** do quintal são da casa: a cerca pesa um quarto disso nela.
 - **Árvore**: perde uma unidade de madeira a cada `treeJ`; sem nenhuma, vira toco. Volta a crescer como a cortada.
 - **Quem dirigia o outro veículo** também se fere, pelo tranco que o dele leva.
-- **Gente**: a regra do impacto (`Impacts.Rammed`): cai, se fere e pode morrer.
+- **Gente**: a regra do impacto (`Impacts.Rammed`): cai, se fere e pode morrer. Quem está dentro de um veículo não conta como pedestre.
 - **Quem dirige**: perde `harmPerMps` de saúde por m/s acima de `safeMps`, mais em veículo aberto (`openFactor`), e não
   quer dirigir por `shyDays`.
 
@@ -29,9 +29,12 @@ ali, o veículo sai da pista sozinho.
 
 - Quem bateu paga o prejuízo com o dinheiro da casa. O que falta vira mágoa de quem perdeu. Quem é pouco consciencioso e
   pouco altruísta foge, e aí o dano à parede é crime para quem viu.
+- Quem mata alguém com o veículo, a pé ou no outro volante, responde por homicídio com o motivo `volante`: quem viu aponta,
+  os parentes guardam mágoa, a casa de quem bateu paga à família, e a pena é cadeia (ou multa, sem corte), nunca a forca.
 - O conserto custa `costShare` do preço pelo tamanho do estrago, pago à loja do bairro, e leva `fullHours` por perda
   total. Sem dinheiro, a casa remenda em `patchHours` só o bastante para andar.
-- A casa do jogador espera a ordem dele: `drive` com `to: "repair"`.
+  Outra batida durante o conserto não perde o que foi pago: só o amassado novo fica para depois.
+- A casa do jogador espera a ordem dele: `drive:repair`, na roda do Transporte, com o preço ou o remendo de graça.
 - Eventos: `VehicleCrashed` e `VehicleMended`.
 
 ## O que ainda não faz

@@ -32,6 +32,9 @@ internal static class CarCrash
 
     private const string Death = "batida";
 
+    /// <summary>O motivo do caso de quem feriu ou matou alguém com o veículo: foi sem querer, e a pena não é a de quem quis matar.</summary>
+    internal const string Motive = "volante";
+
     public static HomeCrash? RulesOf(WorldState world) => HomeFreight.HaulOf(world)?.Crash;
 
     // ---------------- o veículo batido ----------------
@@ -69,7 +72,7 @@ internal static class CarCrash
                 continue;
             }
 
-            if (HouseOf(world, home) is not { } house || DailyCar.TripUnderWay(home)) continue;
+            if (HouseOf(world, home) is not { } house || InUse(world, home)) continue;
             if (house.Members.Select(world.FindNpc).OfType<Npc>().All(n => !n.IsAlive || n.ControllerId is not null || n.AgeYears(world.CurrentDate) < 16)) continue; // gastar é de quem conduz
             Mend(world, haul, rules, home, house, own, pm, nowMs);
         }
@@ -81,14 +84,24 @@ internal static class CarCrash
         if (RulesOf(world) is not { } rules || home.Vehicle is not { DamagePm: { } pm and > 0 } own) return "o veículo está inteiro";
         if (own.MendMs is not null) return "o veículo já está no conserto";
         if (HouseOf(world, home) is not { } house || npc.Household != house.Id) return "o veículo não é da sua casa";
+        if (InUse(world, home)) return "alguém está com o veículo";
+        if (pm < rules.BrokenPm && !Affords(world, house, CostOf(rules, Vehicles.Of(haul, home)!, pm))) return "a casa não tem dinheiro para o conserto";
         if (commit) Mend(world, haul, rules, home, house, own, pm, world.CurrentDate.TotalMilliseconds);
         return null;
     }
 
+    /// <summary>O que o conserto desta casa custa agora: nulo quando ela não pode pagar e só cabe o remendo de casa.</summary>
+    public static long? Price(WorldState world, HomeHaul haul, Building home) =>
+        RulesOf(world) is { } rules && HouseOf(world, home) is { } house && CostOf(rules, Vehicles.Of(haul, home)!, home.Vehicle?.DamagePm ?? 0) is var cost && Affords(world, house, cost) ? cost : null;
+
+    private static bool Affords(WorldState world, Household house, long cost) => HomeRepair.Wallets(world, house) >= cost && HomeCommands.Shop(world, world.ObjectCatalog!.Home!) is not null;
+
+    private static bool InUse(WorldState world, Building home) => DailyCar.TripUnderWay(home) || HomeFreight.DriverOf(world, home) is not null;
+
     private static void Mend(WorldState world, HomeHaul haul, HomeCrash rules, Building home, Household house, OwnedVehicle own, int pm, long nowMs)
     {
         long cost = CostOf(rules, Vehicles.Of(haul, home)!, pm);
-        if (HomeRepair.Wallets(world, house) >= cost && HomeCommands.Shop(world, world.ObjectCatalog!.Home!) is { } shop)
+        if (Affords(world, house, cost) && HomeCommands.Shop(world, world.ObjectCatalog!.Home!) is { } shop)
         {
             shop.CreditTreasury(new Money(HomeRepair.Charge(world, house, cost)));
             home.Vehicle = own with { MendMs = nowMs + (long)(Math.Max(1, rules.FullHours * pm / 1000) * WorldMillis.PerHour), MendTo = 0 };
@@ -223,7 +236,7 @@ internal static class CarCrash
         Noise.Outside(world, ctx, home, at, driver.Id.Value, Noise.EventCar, now);
         if (harm > 0) Hurt(world, ctx, driver, harm);
         int theirHarm = (int)Math.Round(Math.Max(0, theirMps - rules.SafeMps) * rules.HarmPerMps * share);
-        if (struck is { IsAlive: true } hurt && theirHarm > 0) Hurt(world, ctx, hurt, theirHarm);
+        if (struck is { IsAlive: true } hurt && theirHarm > 0) Hurt(world, ctx, hurt, theirHarm, driver);
         if (!driver.IsAlive || Fainting.Down(driver) || Stuck(world, home) is not null) // ali ele fica
         {
             if (byPlayer) HomeFreight.StopAt(world, ctx, driver, home, at);
@@ -240,14 +253,21 @@ internal static class CarCrash
         double strength = model.Shape?.Sum(p => p.StrengthJ ?? 0) is > 0 and var parts ? parts : (model.MassKg ?? 1200) * rules.BodyJPerKg;
         int pm = (int)Math.Clamp(Math.Round(1000 * joules / strength), 1, 1000);
         var own = home.Vehicle ?? new OwnedVehicle(model.Id, model.Color, nowMs);
-        home.Vehicle = own with { DamagePm = Math.Min(1000, (own.DamagePm ?? 0) + pm), MendMs = null, MendTo = null };
+        home.Vehicle = own with { DamagePm = Math.Min(1000, (own.DamagePm ?? 0) + pm), MendTo = own.MendMs is null ? null : Math.Min(1000, (own.MendTo ?? 0) + pm) }; // no conserto, o que já foi pago vale: só o amassado novo fica para depois
         return pm;
     }
 
-    private static void Hurt(WorldState world, TickContext ctx, Npc npc, int harm)
+    /// <summary>O tranco em quem está no volante; <paramref name="by"/>: quem bateu nele, que responde se ele morrer.</summary>
+    private static void Hurt(WorldState world, TickContext ctx, Npc npc, int harm, Npc? by = null)
     {
         if (npc.Health - harm <= AliveNpcIndex.EndangeredHealth)
         {
+            if (by is not null && world.CrimeOn)
+            {
+                Violence.Wound(world, ctx, by, npc, Motive, harm, lethal: true, ctx.OneShot($"crash-death-{npc.Id.Value}-{world.CurrentDate.TotalMilliseconds}"), defense: false);
+                return;
+            }
+
             NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, Death);
             return;
         }
@@ -259,10 +279,11 @@ internal static class CarCrash
     /// <summary>Quem pouco se importa com a regra e com os outros vai embora sem responder. O corpo do jogador nunca foge sozinho.</summary>
     private static bool Flees(Npc driver) => driver.ControllerId is null && driver.Personality.Conscientiousness + driver.Personality.Altruism < 70;
 
-    /// <summary>O prejuízo de quem foi atingido: a casa de quem bateu paga o que tem; o que falta, ou a fuga, vira mágoa.</summary>
+    /// <summary>O prejuízo de quem foi atingido: a casa de quem bateu paga o que tem; o que falta, ou a fuga, vira mágoa. De quem morreu na hora, recebe a família.</summary>
     private static string Settle(WorldState world, TickContext ctx, Npc driver, Npc? wronged, long due)
     {
-        if (wronged is not { IsAlive: true } || wronged.Household is { } same && same == driver.Household) return "nada";
+        if (wronged is { IsAlive: false }) wronged = Violence.KinOf(world, wronged).Find(k => k.Id != driver.Id && (k.Household is null || k.Household != driver.Household));
+        if (wronged is null || wronged.Household is { } same && same == driver.Household) return "nada";
         bool flees = Flees(driver);
         long paid = flees || driver.Household is not { } id || world.FindHousehold(id) is not { } house ? 0 : HomeRepair.Charge(world, house, due);
         if (paid > 0) wronged.CreditWallet(new Money(paid));
@@ -275,11 +296,11 @@ internal static class CarCrash
 
     private static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    private static Npc? Walker(WorldState world, Npc driver, CellCoord at)
+    internal static Npc? Walker(WorldState world, Npc driver, CellCoord at)
     {
         Npc? best = null;
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Id != driver.Id && npc is { IsAway: false, Interior: null } && npc.City == driver.City && DailyCar.TripOf(world, npc) is null && Far(PlayerGround.PoseOf(world, npc), at) <= 1
+            if (npc.Id != driver.Id && npc is { IsAway: false, Interior: null } && npc.City == driver.City && DailyCar.TripOf(world, npc) is null && !(npc.BodyTask is { } task && HomeHaulTrip.InCar(task)) && Far(PlayerGround.PoseOf(world, npc), at) <= 1
                 && PlayerGround.InsideBuilding(world, npc) is null && (best is null || npc.Id.Value < best.Id.Value)) best = npc;
         return best;
     }

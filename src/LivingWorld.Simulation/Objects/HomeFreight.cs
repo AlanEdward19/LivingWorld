@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#265: o móvel pago não aparece em casa: fica reservado no estoque da loja em nome da casa e vem de verdade (<see cref="Parcel"/>). Três jeitos, todos em dado (<c>Home.haul</c>):
 /// <b>nas mãos</b> (<c>fetch</c>: o corpo anda da loja até a casa com a carga, mais devagar; só o que cabe nas mãos, ou nas de duas pessoas, <c>fetchhelp</c>), <b>de carro</b> (<c>load</c> no
-/// porta-malas, <c>drive:shop|home</c> pelo corpo que dirige, <c>unload</c> em casa) ou <b>entrega</b> (<c>deliver</c>: um empregado da loja leva até a porta num trajeto real, a partir do
+/// porta-malas, <c>drive:shop|home</c> pelo corpo que dirige (<c>drive:repair</c> manda consertar o batido), <c>unload</c> em casa) ou <b>entrega</b> (<c>deliver</c>: um empregado da loja leva até a porta num trajeto real, a partir do
 /// próximo horário de entrega). Em casa o móvel vai para o depósito (<c>drop</c>, <c>unload</c> ou a chegada do entregador) e de lá o jogador o põe no lugar (<c>place</c>) ou guarda de volta
 /// (<c>stash</c>). Moeda só muda de mão; nada nasce nem se teletransporta.</summary>
 public static class HomeFreight
@@ -356,9 +356,10 @@ public static class HomeFreight
         if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
         if (to == "repair") // #1433
         {
+            if (building.Vehicle?.DamagePm is not > 0) return HomeCommands.Refuse("o veículo está inteiro");
+            var price = CarCrash.Price(world, haul, building);
             if (CarCrash.Order(world, haul, building, npc, commit) is { } no) return HomeCommands.Refuse(no);
-            long cost = CarCrash.RulesOf(world) is { } crash ? CarCrash.CostOf(crash, car, building.Vehicle?.DamagePm ?? 0) : 0;
-            return HomeCommands.Ok(cost, 0, commit ? "Veículo no conserto" : $"Consertar o veículo: {cost}");
+            return HomeCommands.Ok(price ?? 0, 0, price is null ? commit ? "Remendando o veículo em casa" : "Remendar o veículo em casa, sem gastar" : commit ? "Veículo no conserto" : $"Consertar o veículo: {price}");
         }
 
         if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);

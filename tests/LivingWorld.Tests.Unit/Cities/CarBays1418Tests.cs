@@ -157,7 +157,7 @@ public class CarBays1418Tests
     public void The_whole_car_fits_along_every_road_it_takes(string id, int shut)
     {
         var world = World(id);
-        Assert.InRange(ShutIn(world, id), 0, shut);
+        Assert.InRange(ShutIn(world, id, atRest: true), 0, shut);
     }
 
     /// <summary>#1426: o mesmo com os onze modelos na rua, da bicicleta ao ônibus, um por casa: cada um só vai por onde o tamanho dele cabe, e todo modelo tem alguma casa de onde sai.</summary>
@@ -173,13 +173,13 @@ public class CarBays1418Tests
         foreach (var car in DailyCar.InCity(world, world.ActiveCities().First().Id))
             world.FindBuilding(new(car.Home))!.Vehicle = new LivingWorld.Domain.Objects.OwnedVehicle(fleet[next++ % fleet.Count], "5b7fa6", 0);
         world.TouchBuildings();
-        ShutIn(world, id);
+        ShutIn(world, id, atRest: false); // aqui o modelo é dado à força: o que não cabe na rua da casa fica em frente à porta e não sai
         var free = world.Buildings.Where(b => b.Vehicle is not null && CarBays.Leaves(world, b)).Select(b => b.Vehicle!.Model).Distinct().ToList();
-        Assert.True(next < fleet.Count || free.Count >= 9, $"{id}: só saem {string.Join(", ", free)}");
+        Assert.True(next > 0 && free.Count >= Math.Min(next, fleet.Count) - 2, $"{id}: só saem {string.Join(", ", free)}");
     }
 
     /// <summary>Quantas casas ficam sem saída, com a prova de que o veículo de cada uma não encosta em nada, da vaga a cada saída do mapa e a cada lugar de trabalho.</summary>
-    private static int ShutIn(WorldState world, string id)
+    private static int ShutIn(WorldState world, string id, bool atRest)
     {
         var city = world.ActiveCities().First();
         var streets = CityStreets.Of(world, city);
@@ -190,7 +190,7 @@ public class CarBays1418Tests
         foreach (var car in cars)
         {
             var size = SizeOf(world, car.Home);
-            var under = CarBays.For(world, world.FindBuilding(new(car.Home))!) is { Curb: true } ? Touches(world, streets, CarAt(car.Cell, car.HeadX, size)) : null; // sem lugar para ele na rua, fica em frente à porta e não sai
+            var under = atRest || CarBays.For(world, world.FindBuilding(new(car.Home))!) is { Curb: true } ? Touches(world, streets, CarAt(car.Cell, car.HeadX, size)) : null;
             Assert.True(under is null, $"{id}: o carro da casa {car.Home}, na vaga, encosta {under}");
             foreach (var end in ends)
             {

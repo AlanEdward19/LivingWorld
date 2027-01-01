@@ -104,7 +104,7 @@ func _apply_car(data: Variant) -> void:
 			car.queue_free()
 		car = null
 		return
-	var look := JSON.stringify([data.get("color"), data.get("sizeM"), data.get("style")]) # o desenho só muda se o dado do veículo mudar
+	var look := JSON.stringify([data.get("color"), data.get("sizeM"), data.get("style"), data.get("model"), data.get("dent")]) # o desenho só muda se o dado do veículo mudar
 	if car != null and is_instance_valid(car) and car.get_meta("look", "") != look:
 		car.queue_free()
 		car = null

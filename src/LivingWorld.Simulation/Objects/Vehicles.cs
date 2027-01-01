@@ -108,16 +108,19 @@ public static class Vehicles
         return Used(world, rule, best ?? cheapest ?? HomeFreight.VehicleOf(haul)!, home, nowMs);
     }
 
-    /// <summary>O motivo de o autor não poder dar o modelo <paramref name="id"/> a uma casa; nulo se pode, ou se não pediu nenhum.</summary>
+    /// <summary>O nome do carro único de antes da frota: num mundo que não o tem, vale o primeiro da frota dele.</summary>
+    private const string Plain = "car";
+
+    /// <summary>O motivo de o autor não poder dar o modelo <paramref name="id"/> a uma casa; nulo se pode, se não pediu nenhum ou se o mundo não tem veículo (o pedido fica sem efeito).</summary>
     internal static string? Unknown(WorldState world, string? id) =>
-        id is null || HomeFreight.HaulOf(world) is { Pick: not null } haul && haul.Fleet.Contains(id) ? null : $"'{id}' não está na frota deste mundo (Home.haul.fleet)";
+        id is null or Plain || HomeFreight.HaulOf(world) is not { Fleet.Count: > 0 } haul || haul.Fleet.Contains(id) ? null : $"'{id}' não está na frota deste mundo (Home.haul.fleet)";
 
     /// <summary>A casa de <paramref name="who"/> começa com o modelo que o autor deu a ela; devolve a recusa, se há.</summary>
     internal static string? Give(WorldState world, NpcId who, string? id)
     {
         if (id is null) return null;
         if (Unknown(world, id) is { } no) return no;
-        if (world.FindNpc(who)?.Household is { } family && world.FindHousehold(family)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home && HomeFreight.HaulOf(world) is { Pick: { } rule } haul)
+        if (world.FindNpc(who)?.Household is { } family && world.FindHousehold(family)?.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } home && HomeFreight.HaulOf(world) is { Pick: { } rule } haul && haul.Fleet.Contains(id))
             home.Vehicle = Used(world, rule, haul.Vehicle(id)!, home, world.CurrentDate.TotalMilliseconds);
         return null;
     }

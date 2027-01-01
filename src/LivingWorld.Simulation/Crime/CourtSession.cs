@@ -207,6 +207,7 @@ internal static class CourtSession
     private static SentenceDegree Usual(WorldState world, CrimeCase crime, int priors, double gravity, WorldRng rng)
     {
         var crimes = world.CrimeRules!;
+        if (crime.Kind == CrimeKind.Homicide && crime.Motive == Objects.CarCrash.Motive) return SentenceDegree.Jail; // #1433: matou sem querer, ao volante
         if (GraveOf(world, crime.Kind) is { } grave)
         {
             double at = rng.NextDouble();

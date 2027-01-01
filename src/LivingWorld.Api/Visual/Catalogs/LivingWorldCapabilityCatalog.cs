@@ -35,6 +35,7 @@ public static class LivingWorldCapabilityCatalog
         Living("AUTHORING", events: [WorldEventKind.AuthoringCommandApplied, WorldEventKind.AuthoringCommandRejected, WorldEventKind.AuthoredImmigration, WorldEventKind.AuthoredWorkplaceFounded], consumers: ["inspector.npc.authoring", "timeline.family"]),
         Living("MULTIVERSE", events: [WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong], consumers: ["timeline.multiverse"]), // #690: o hospedeiro atravessa, não um sistema
         Living("ASPIRATIONS", events: [WorldEventKind.AspirationFormed, WorldEventKind.AspirationEnded], consumers: ["timeline.aspirations"]), // #148: quem forma e encerra é o despertar da decisão
+        Living("VEHICLE_CRASH", events: [WorldEventKind.VehicleCrashed, WorldEventKind.VehicleMended], consumers: ["household.vehicle", "population.health", "economy.wallet", "crime.cases", "map.cars"]), // #1433: a batida vem da viagem marcada
         Living("CUSTOMS", events: [WorldEventKind.CustomCalled], consumers: ["timeline.customs"]), // #149: quem chama é o despertar da decisão
     ];
 

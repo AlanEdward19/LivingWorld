@@ -43,6 +43,21 @@ func test_every_model_is_drawn_at_its_own_size_on_the_ground_and_one_mesh_serves
 		check(not VehicleRider.ride_of(data).is_empty(), "%s: diz onde se senta" % data.id)
 
 
+func test_the_car_the_player_drives_shows_the_dent_as_soon_as_the_engine_says_it() -> void: # #1433
+	_models()
+	var holder := Node3D.new()
+	var layer = preload("res://Scenes/home_freight_layer.gd").new()
+	tree.root.add_child(holder)
+	holder.add_child(layer)
+	var data := {"id": "car", "name": "Sedã", "color": "5b7fa6", "x": 7.5, "y": 6.5, "driving": true, "driver": 1, "sizeM": [4.2, 1.8, 1.5], "model": "car", "wear": 0}
+	layer.apply({"haul": {"couriers": [], "car": data, "parcels": []}})
+	var dent := func() -> float: return layer.car.get_node("Body/Shape").get_instance_shader_parameter("dent")
+	eq(dent.call(), 0.0, "inteiro")
+	layer.apply({"haul": {"couriers": [], "car": data.merged({"dent": 40}), "parcels": []}})
+	check(is_equal_approx(dent.call(), 0.4), "o amassado que o motor diz, ainda ao volante")
+	holder.queue_free()
+
+
 func test_the_car_of_the_street_wears_the_model_the_engine_sends_and_an_unknown_one_keeps_the_old_car() -> void:
 	var before := VehicleModels.catalog.duplicate()
 	VehicleModels.catalog.clear()

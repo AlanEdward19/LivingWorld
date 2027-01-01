@@ -65,6 +65,10 @@ static func course_from_engine(data: Dictionary, current: float) -> float:
 	return atan2(-cy, cx)
 
 
+static func _dent(data: Dictionary) -> float: # #1433: nulo é lataria inteira
+	return float(data.dent) if data.get("dent") != null else 0.0
+
+
 ## O nó do carro: origem no chão, no centro; frente para +x; em unidades da grade (uma célula = 1).
 static func build(data: Dictionary) -> Node3D:
 	var size := size_m(data)
@@ -79,7 +83,7 @@ static func build(data: Dictionary) -> Node3D:
 		var shaped := MeshInstance3D.new()
 		shaped.name = "Shape"
 		shaped.mesh = VehicleShape.mesh_of(model_of(data))
-		VehicleShape.dress(shaped, String(data.get("color", "5b7fa6")), float(data.get("wear", 0)) * 0.01)
+		VehicleShape.dress(shaped, String(data.get("color", "5b7fa6")), float(data.get("wear", 0)) * 0.01, _dent(data) * 0.01)
 		body.add_child(shaped)
 		return root
 	_sedan(body, size, Color(String(data.get("color", "5b7fa6"))), style)

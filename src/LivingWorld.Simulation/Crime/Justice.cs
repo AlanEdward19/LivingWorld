@@ -485,7 +485,7 @@ internal static class Justice
         long now = ctx.CurrentTick;
         var record = Mark(world, convict, crime, now);
 
-        if (crime.Kind == CrimeKind.Homicide)
+        if (crime.Kind == CrimeKind.Homicide && crime.Motive != Objects.CarCrash.Motive) // #1433: quem matou sem querer, ao volante, paga a multa
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);

@@ -1,11 +1,14 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
@@ -93,6 +96,93 @@ public class CarCrash1433Tests
         Assert.Equal(home.Vehicle, copy.FindBuilding(home.Id)!.Vehicle); // gravado no meio do conserto
         CarCrash.Hourly(world, Ctx(world), before);
         Assert.Null(CarCrash.Stuck(world, home));
+    }
+
+    /// <summary>O conserto pago vale: a batida do meio dele só deixa o amassado novo.</summary>
+    [Fact]
+    public void A_second_crash_does_not_throw_away_the_mending_already_paid()
+    {
+        var (run, home, trip, cell) = OnTheRoad();
+        var world = run.World;
+        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("car", "5b7fa6", 0)) with { DamagePm = 400, MendMs = Now(world) + WorldMillis.PerHour, MendTo = 0 };
+        long done = home.Vehicle.MendMs!.Value;
+        CarCrash.OnEvent(world, Ctx(world), home, trip.OutMs, cell);
+        int fresh = home.Vehicle!.DamagePm!.Value - 400;
+        Assert.True(fresh > 0);
+        Assert.Equal((done, fresh), (home.Vehicle.MendMs, home.Vehicle.MendTo));
+        CarCrash.Hourly(world, Ctx(world), done);
+        Assert.Equal((fresh, null), (home.Vehicle!.DamagePm, home.Vehicle.MendMs));
+    }
+
+    /// <summary>Quem está dentro de um veículo não é pedestre, nem dirigindo nem de carona.</summary>
+    [Theory]
+    [InlineData(HomeFreight.DriveAction)]
+    [InlineData(HomeHaulTrip.RideAction)]
+    public void Who_is_inside_a_car_is_not_run_over(string action)
+    {
+        var (run, home, trip, cell) = OnTheRoad();
+        var (world, marcos) = (run.World, run.World.Npcs.Single(n => n.Name == "Marcos"));
+        Put(world, marcos, trip.Route[cell]);
+        Assert.Equal(marcos.Id, CarCrash.Walker(world, run.Marina, trip.Route[cell])!.Id);
+        marcos.SetBodyTask(new BodyTask(action, Now(world), Now(world) + WorldMillis.PerHour) { Building = home.Id.Value, LastMs = Now(world) });
+        Assert.NotEqual(marcos.Id, CarCrash.Walker(world, run.Marina, trip.Route[cell])?.Id);
+    }
+
+    /// <summary>Matar alguém com o veículo é homicídio sem querer: o caso diz que foi ao volante e a família guarda mágoa, na hora ou quando souber.</summary>
+    [Fact]
+    public void Killing_someone_with_the_car_has_consequences()
+    {
+        var (run, home, trip, cell) = OnTheRoad();
+        var (world, marcos) = (run.World, run.World.Npcs.Single(n => n.Name == "Marcos"));
+        Assert.True(world.CrimeOn);
+        Put(world, marcos, trip.Route[cell]);
+        marcos.SetHealth(2);
+        var log = new Log();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, log);
+        var kin = LivingWorld.Simulation.Crime.Violence.KinOf(world, marcos);
+        Assert.NotEmpty(kin);
+        CarCrash.Hit(world, ctx, home, run.Marina, trip.Route[cell - 1], trip.Route[cell], 12, byPlayer: false);
+        Assert.False(marcos.IsAlive);
+        Assert.Equal($"{marcos.Id.Value}|{CarCrash.Motive}", log.Events.Single(e => e.Kind == WorldEventKind.Homicide).Payload);
+        long marina = run.Marina.Id.Value;
+        Assert.All(kin, k => Assert.True(world.Crime!.GrudgeOf(k.Id.Value, marina) is not null || world.DeathNews?.Of(marcos.Id.Value)?.Waiting.Exists(w => w.Id == k.Id.Value && w.Killer == marina) == true, k.Name));
+        Assert.All(world.Crime!.Cases.Where(c => c.Victim == marcos.Id.Value), c => Assert.Equal(CarCrash.Motive, c.Motive));
+    }
+
+    /// <summary>O jogador que mora sozinho com o carro quebrado acha o conserto na roda, e a ordem começa o conserto.</summary>
+    [Fact]
+    public void The_player_is_offered_the_repair_of_a_broken_car()
+    {
+        var run = Couple(body: true, 10, 275);
+        run.Host.Cycle(run.Service);
+        var (world, marina) = (run.World, run.Marina);
+        var home = HomeLife.HomeOf(world, marina)!;
+        bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == PlayerInteractions.FreightKind && o.Uses!.Any(u => u.Id == "drive:repair"));
+        Assert.False(Offered()); // inteiro
+        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("car", "5b7fa6", 0)) with { DamagePm = 800 };
+        Assert.True(Offered());
+        Assert.True(HomeCommands.Apply(world, Ctx(world), marina, home.Id.Value, "drive:repair").IsSuccess);
+        Assert.NotNull(home.Vehicle!.MendMs);
+        Assert.False(Offered()); // já no conserto
+    }
+
+    /// <summary>O nome do carro único de antes vale em qualquer mundo, com frota ou sem; outro nome, só se a frota o tem.</summary>
+    [Fact]
+    public void The_old_name_of_the_car_is_always_accepted()
+    {
+        var bare = Couple(body: false, edit: root => root["Home"] = null).World;
+        Assert.Null(Vehicles.Unknown(bare, "car"));
+        var world = Couple(body: false).World;
+        Assert.Null(Vehicles.Unknown(world, "car"));
+        Assert.NotNull(Vehicles.Unknown(world, "submarino"));
+    }
+
+    private static void Put(WorldState world, Npc npc, LivingWorld.Domain.Geography.CellCoord cell)
+    {
+        npc.SetBodyTask(null);
+        npc.MoveTo(cell, world.CurrentDate.TotalHours);
+        npc.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+        PlayerCommands.WakeNow(world, npc);
     }
 
     [Fact]
