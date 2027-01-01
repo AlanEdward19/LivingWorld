@@ -93,6 +93,43 @@ public class PowerStealth1504Tests
     }
 
     [Fact]
+    public void From_roof_to_roof_he_only_goes_down()
+    {
+        var a = Of(3, Power("capa", "\"movement.glide:3:10\", \"movement.climb:2\""), "capa");
+        OnARoof(a);
+        double high = PowerMobility.HeightM(a.World, a.Hero);
+        int level = 0, lower = 0;
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        for (int dx = -12; dx <= 12; dx++)
+            for (int dy = -12; dy <= 12; dy++)
+            {
+                var plan = PowerMobility.PlanGlide(a.World, a.Hero, "capa", new(3, 10), new CellCoord(at.X + dx, at.Y + dy));
+                if (!plan.IsSuccess) { level++; continue; }
+                lower++;
+                Assert.True(plan.Value!.Air.ToCm <= plan.Value.Air.FromCm - 300, $"{dx},{dy}");
+            }
+        Assert.True(high >= 3 && level > 0 && lower > 0, $"{high} {level} {lower}");
+    }
+
+    [Fact]
+    public void The_smoke_stays_where_it_fell_and_does_not_shorten_the_shadow()
+    {
+        var a = Night(Power("sombra", "\"stealth.shadow:30\", \"stealth.smoke:3:2\""), "sombra", dark: true);
+        Assert.True(Use(a, "sombra").Applied);
+        a.Fast(2500); // a fumaça acabou, a sombra não
+        Assert.False(PowerWitness.InView(a.World, a.Other, a.Hero));
+
+        var b = Night(Power("fumaca", "\"stealth.smoke:3:5\""), "fumaca", dark: false);
+        var start = PlayerGround.PoseOf(b.World, b.Hero);
+        Assert.True(Use(b, "fumaca").Applied);
+        Assert.False(PowerWitness.InView(b.World, b.Other, b.Hero));
+        Place(b.World, b.Hero, new CellCoord(start.X, start.Y + 4)); // saiu da nuvem
+        Assert.True(PowerWitness.InView(b.World, b.Other, b.Hero));
+        Place(b.World, b.Hero, start); // voltou para dentro
+        Assert.False(PowerWitness.InView(b.World, b.Other, b.Hero));
+    }
+
+    [Fact]
     public void The_smoke_covers_everyone_in_it_and_clears()
     {
         var a = Night(Power("fumaca", "\"stealth.smoke:6:2\""), "fumaca", dark: false);

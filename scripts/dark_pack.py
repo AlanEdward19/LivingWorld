@@ -152,11 +152,11 @@ def rogues():
         ident = power(name[0], t(name[1], en[0]), source, tokens, cost, cast, suit("roupa-" + tool, t(known, known_en), sobe), reserve=True)
         return [ident, *also]
 
-    item("flor-de-gas", [solid("Sphere", 70, 70, 50, 2, 3), solid("Cylinder", 20, 20, 90, 2, 3, z=-60)], *own("flor-de-gas", ("gas-da-gargalhada", "Gás da gargalhada"), ("Laughing gas", "gas flower"), ["combat.burst:veneno:4:12:9"], 10, (gas, 300, 1400, 3500), "o Engraçadão", "the Funny Man",
+    item("flor-de-gas", [solid("Sphere", 70, 70, 50, 2, 3), solid("Cylinder", 20, 20, 90, 2, 3, z=-60)], *own("flor-de-gas", ("gas-da-gargalhada", "Gás da gargalhada"), ("Laughing gas", "gas flower"), ["combat.burst:veneno:4:12:9"], 10, (gas, 300, 1400, 3500), "o Engraçadão", "the Funnyman",
          [power("carta-de-aco", t("Carta de aço", "Steel card"), "flor de gas", ["combat.projectile:impact:40:22:9"], 4, (tiro, 120, 400, 700))]))
-    item("guarda-chuva-de-tiro", [solid("Cylinder", 30, 30, 820, 2, 1), solid("Sphere", 60, 60, 60, 3, 3, z=430)], *own("guarda-chuva-de-tiro", ("tiro-de-guarda-chuva", "Tiro de guarda-chuva"), ("Umbrella shot", "gun umbrella"), ["combat.projectile:impact:60:40:16"], 8, (tiro, 250, 400, 1500), "o Pinguço", "the Sozzled Bird",
+    item("guarda-chuva-de-tiro", [solid("Cylinder", 30, 30, 820, 2, 1), solid("Sphere", 60, 60, 60, 3, 3, z=430)], *own("guarda-chuva-de-tiro", ("tiro-de-guarda-chuva", "Tiro de guarda-chuva"), ("Umbrella shot", "gun umbrella"), ["combat.projectile:impact:60:40:16"], 8, (tiro, 250, 400, 1500), "o Pinguço", "the Tippler",
          [power("descer-de-guarda-chuva", t("Descer de guarda-chuva", "Umbrella drop"), "guarda chuva de tiro", ["movement.glide:2:6"], 2, (capa, 150, 900, 800))]))
-    item("bengala-da-pergunta", [solid("Cylinder", 26, 26, 900, 3, 1), solid("Sphere", 70, 70, 70, 3, 3, z=470)], *own("bengala-da-pergunta", ("raio-da-pergunta", "Raio da pergunta"), ("Question ray", "question cane"), ["combat.beam:choque:30:13"], 9, (raio, 250, 500, 1800), "o Adivinha", "the Riddle Man",
+    item("bengala-da-pergunta", [solid("Cylinder", 26, 26, 900, 3, 1), solid("Sphere", 70, 70, 70, 3, 3, z=470)], *own("bengala-da-pergunta", ("raio-da-pergunta", "Raio da pergunta"), ("Question ray", "question cane"), ["combat.beam:choque:30:13"], 9, (raio, 250, 500, 1800), "o Adivinha", "the Guesser",
          [power("enigma-que-prende", t("Enigma que prende", "Riddle trap"), "bengala da pergunta", ["combat.grab:12:6000"], 10, (prende, 300, 900, 5000))]))
     item("garras-da-gatuna", [solid("Cylinder", 90, 90, 110, 2, 3), solid("Capsule", 20, 20, 60, 0, 1, z=80)], *own("garras-da-gatuna", ("garras-na-parede", "Garras na parede"), ("Claws on the wall", "cat thief claws"), ["movement.climb:5"], 2, (prende, 80, 500, 400), "a Gatuna", "the Cat Thief",
          [power("chicote-que-enrola", t("Chicote que enrola", "Coiling whip"), "garras da gatuna", ["combat.grab:7:4000"], 7, (prende, 200, 900, 3000)),
@@ -168,10 +168,10 @@ def rogues():
     item("lamina-da-liga", [solid("Box", 50, 8, 780, 0, 1), solid("Cylinder", 34, 34, 180, 0, 3, z=-480)], *own("lamina-da-liga", ("adaga-da-liga", "Adaga da liga"), ("League dagger", "league blade"), ["combat.projectile:corte:22:32:13"], 6, (tiro, 120, 400, 900), "a Cabeça da Liga", "the Head of the League",
          [power("manto-da-liga", t("Manto da liga", "League shroud"), "lamina da liga", ["stealth.shadow:60"], 8, (some, 250, 600, 4000), seen=None)]))
     veneno = power("veneno-nas-veias", t("Veneno nas veias", "Venom in the veins"), t("bomba de veneno", "venom pump"), ["attribute.strength:1.5"], reserve=True, form={
-        "Id": "corpo-de-veneno", "EffectId": cresce, "Persona": t("o Quebra-Costas", "the Back Breaker"), "Effects": ["attribute.strength:5", "combat.resist:all:45"], "Costs": ["energy.spend:30"], "Loss": ["asleep"], "Scale": 1.25, "DurationMs": 240000, "CooldownMs": 120000})
+        "Id": "corpo-de-veneno", "EffectId": cresce, "Persona": t("o Quebra-Costas", "the Backsnapper"), "Effects": ["attribute.strength:5", "combat.resist:all:45"], "Costs": ["energy.spend:30"], "Loss": ["asleep"], "Scale": 1.25, "DurationMs": 240000, "CooldownMs": 120000})
     item("bomba-de-veneno", [solid("Box", 200, 90, 260, 3, 1), solid("Cylinder", 24, 24, 420, 2, 3, x=90)], veneno)
-    power("pele-de-jacare", t("Pele de jacaré", "Alligator hide"), t("doença de pele", "skin disease"), ["attribute.strength:2.5", "combat.resist:all:40"], form=suit("corpo-de-jacare", t("o Jacaré", "the Alligator"), cresce, "combat.resist:all:50", Scale=1.15), reserve=True)
-    power("corpo-de-tanque", t("Corpo de tanque", "Tank body"), t("soro de quartel", "barracks serum"), ["attribute.strength:3", "combat.resist:impact:50"], form=suit("terno-do-arrasa-quarteirao", t("o Arrasa-Quarteirão", "the Blockbuster"), sobe, "combat.resist:all:40"), reserve=True)
+    power("pele-de-jacare", t("Pele de jacaré", "Alligator hide"), t("doença de pele", "skin disease"), ["attribute.strength:2.5", "combat.resist:all:40"], form=suit("corpo-de-jacare", t("o Jacaré", "the Gator"), cresce, "combat.resist:all:50", Scale=1.15), reserve=True)
+    power("corpo-de-tanque", t("Corpo de tanque", "Tank body"), t("soro de quartel", "barracks serum"), ["attribute.strength:3", "combat.resist:impact:50"], form=suit("terno-do-arrasa-quarteirao", t("o Arrasa-Quarteirão", "the Block Wrecker"), sobe, "combat.resist:all:40"), reserve=True)
 
     wear("roupa-flor-de-gas", "o Engraçadão", "5a2a78", part("box", "head", [0.13, 0.03, 0.04], [0, -0.035, 0.11], "c8202a"), part("sphere", "head", [0.26, 0.16, 0.26], [0, 0.13, -0.02], "4aa83a"), part("sphere", "torso", [0.07, 0.07, 0.05], [0.1, 0.13, 0.12], "f0d030", glow=0.4),
          part("box", "torso", [0.14, 0.24, 0.03], [0, 0.04, 0.115], "e88a2a"), part("box", "torso", [0.05, 0.16, 0.03], [0, 0.07, 0.135], "3a8a3a"), gloves("e8e4f0"), boots("241a2a"))
@@ -216,7 +216,7 @@ def film():
              box([-2.6, 0.6, -3], [1, 1.2, 1.8], "2c4438"), {"shape": "cylinder", "at": [2.7, 1.9, 1], "size": [0.09, 3.8, 0.09], "color": "1c1e22"}, {"shape": "sphere", "at": [2.5, 3.9, 1], "size": [0.35, 0.35, 0.35], "color": "ffe0a8", "glow": 2.6}]
     skyline = [{"shape": "box", "skin": "windows", "at": [0, 9, -60], "size": [7, 30, 7], "color": "181b24", "second": "ffcf80", "copies": {"count": 46, "area": [130, 6, 36], "vary": 0.6, "seed": 15}}, box([0, -6, -60], [300, 2, 200], "0e1016")]
     shots = [
-        {"seconds": 6, "fade": 1, "text": t("Goteira City. Naquela noite, a família Uéine saiu do cinema pela porta dos fundos.", "Goteira City. That night the Uéine family left the movies through the back door."), "sky": dusk, "light": lamp, "fog": 0.02,
+        {"seconds": 6, "fade": 1, "text": t("Goteira City. Naquela noite, a família Uéine saiu do cinema pela porta dos fundos.", "Dripham City. That night the Uéine family left the movies through the back door."), "sky": dusk, "light": lamp, "fog": 0.02,
          "camera": {"from": [0, 2.3, 9], "to": [0, 1.7, 6.4], "look": [0, 1.2, 0], "lookTo": [0, 1.1, -1], "fov": 48}, "pieces": [*alley, rain([7, 5, 16], 3)],
          "people": [{**father, "at": [-0.7, 0, -5], "to": [-0.7, 0, -0.6], "pose": "walk"}, {**boy, "at": [0, 0, -5], "to": [0, 0, -0.6], "pose": "walk"}, {**mother, "at": [0.7, 0, -5], "to": [0.7, 0, -0.6], "pose": "walk"}]},
         {"seconds": 5, "text": t("Alguém esperava no escuro. Queria o colar.", "Someone was waiting in the dark. He wanted the necklace."), "sky": dusk, "light": {**lamp, "energy": 0.5}, "fog": 0.03,
@@ -258,7 +258,7 @@ def film():
          "pieces": [*skyline, box([0, -0.4, 0], [5, 0.8, 5], "3a3c42"), box([0, 0.3, -2.3], [5, 0.6, 0.4], "4a4c54"), {"shape": "cone", "at": [2, 1.1, -2.4], "size": [0.6, 1.2, 0.9], "color": "54565e"}, {"shape": "capsule", "at": [0, 1, -1.2], "size": [0.55, 1.9, 0.42], "color": "15171d"}, {"shape": "sphere", "at": [0, 1.98, -1.2], "size": [0.28, 0.3, 0.28], "color": "15171d"},
                     {"shape": "cone", "at": [-0.1, 2.2, -1.2], "size": [0.08, 0.2, 0.08], "color": "15171d"}, {"shape": "cone", "at": [0.1, 2.2, -1.2], "size": [0.08, 0.2, 0.08], "color": "15171d"}, {"shape": "cone", "at": [0, 0.85, -1.05], "size": [1.5, 1.8, 0.5], "color": "0c0e14"}, rain([16, 6, 14], 8)]},
     ]
-    return [{"id": "a-noite-de-goteira", "title": t("A noite de Goteira", "The night of Goteira City"), "order": 0, "people": ["Breno Uéine"], "shots": shots}]
+    return [{"id": "a-noite-de-goteira", "title": t("A noite de Goteira", "The night of Dripham City"), "order": 0, "people": ["Breno Uéine"], "shots": shots}]
 
 
 def build():
@@ -270,7 +270,7 @@ def build():
             {"CultureId": 1, "Manifestation": NIGHT, "Response": t("olham para os telhados e falam baixo", "look up at the rooftops and lower their voices"), "Reaction": "awe:35"},
             {"CultureId": 1, "Manifestation": TOOL, "Response": t("correm para dentro e trancam a porta", "run inside and lock the door"), "Reaction": "hostility:55"}], "Origins": {"Artifacts": artifacts}},
         "Presentation": {"effects": effects, "forms": forms, "films": films}}
-    name = t("A noite de Goteira", "The night of Goteira City")
+    name = t("A noite de Goteira", "The night of Dripham City")
     about = t("Ninguém tem poder: há quem tenha um cinto, uma capa e uma promessa. E há quem domine a noite, cada um com a sua ferramenta.", "Nobody has powers: some have a belt, a cape and a promise. Others rule the night, each with a tool of their own.")
     return {"format": 1, "id": "noite-de-goteira", "version": 1, "name": name, "description": about, "blocks": blocks, "texts": {"en_US": [[pt, TEXTS[pt]] for pt in sorted(TEXTS)]}}
 

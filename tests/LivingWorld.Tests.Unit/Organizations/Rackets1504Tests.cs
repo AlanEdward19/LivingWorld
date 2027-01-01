@@ -115,6 +115,59 @@ public class Rackets1504Tests
         var well = AddPerson(world, city, wallet: 100_000);
         well.Hire(Shop(world, city, 6, 10).Id);
         Assert.NotNull(Rackets.Ineligible(world, new RacketRules(), well));
+        Assert.NotNull(Rackets.Ineligible(world, new RacketRules(), AddPerson(world, city, wallet: 100_000))); // sem emprego, mas sem falta de nada
+    }
+
+    [Fact]
+    public void Nobody_young_and_nobody_on_the_laws_side_enters_by_any_door()
+    {
+        var type = Family("a");
+        var (world, city) = Town(type);
+        var family = Form(world, city, "a", 5);
+        var teen = AddPerson(world, city, age: 16);
+        Assert.Contains("jovem", OrganizationMechanic.Ineligible(world, type, city.Id, null, teen));
+        Assert.False(OrganizationMechanic.Admit(world, Ctx(world), family.Id, teen).IsSuccess);
+        Assert.Contains("MinAge", new RacketRules { MinAge = 15 }.Validate());
+    }
+
+    [Fact]
+    public void A_shop_with_nothing_to_break_is_threatened_and_no_crime_is_made_up()
+    {
+        var (world, city) = Town(Family("a", Defied));
+        Form(world, city, "a", 5);
+        var owner = AddPerson(world, city);
+        owner.RewritePersonality(owner.Personality with { RiskAversion = 0 });
+        var shop = Shop(world, city, 6, 1000, owner.Id);
+        Assert.True(shop.Withdraw(new ResourceType(1), 100).IsSuccess);
+        Month(world);
+        Assert.Equal(1000, Spare(world, shop));
+        Assert.Empty(world.Crime!.Cases);
+    }
+
+    [Fact]
+    public void The_places_the_scenario_spares_pay_nothing()
+    {
+        var (world, city) = Town(Family("a", Feared with { Spares = [77] }));
+        Form(world, city, "a", 5);
+        var hall = Shop(world, city, 6, 1_800_000);
+        Month(world);
+        Assert.Equal(1_800_000, Spare(world, hall));
+    }
+
+    [Fact]
+    public void The_players_shop_pays_by_the_same_rule_and_the_player_who_belongs_gets_a_share()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        var family = Form(world, city, "a", 5);
+        var owner = AddPerson(world, city);
+        var shop = Shop(world, city, 6, 1000, owner.Id);
+        owner.Incarnate("alan");
+        var member = world.FindNpc(new NpcId(family.Members.First(m => m.Npc != family.CurrentLeader).Npc))!;
+        member.Incarnate("outro");
+        long before = member.Wallet.Amount;
+        Month(world);
+        Assert.Equal((880, 100), (Spare(world, shop), shop.Stock.Values.Single()));
+        Assert.Equal(10, member.Wallet.Amount - before); // uma parte das seis
     }
 
     [Theory]
@@ -142,6 +195,14 @@ public class Rackets1504Tests
         Assert.Contains("'Um' não existe", Rackets.Open(world));
         AddPerson(world, city).Rename("Um");
         AddPerson(world, city).Rename("Dois");
+        AddPerson(world, city, age: 15).Rename("Novo");
+        foreach (var (members, says) in new (IReadOnlyList<string>, string)[] { (["Um", "Um"], "repetido"), (["Um", "Novo"], "jovem"), (null!, "MinMembers"), (["Um", null!], "não existe") })
+        {
+            var bad = Empty(rules: new OrganizationRules { Types = rules.Types, Founded = [new FoundedOrganization { Type = "a", Members = members }] }).World;
+            AddPerson(bad, bad.Cities.First()).Rename("Um");
+            AddPerson(bad, bad.Cities.First(), age: 15).Rename("Novo");
+            Assert.Contains(says, Rackets.Open(bad));
+        }
         Assert.Null(Rackets.Open(world));
         var family = Assert.Single(world.Organizations!.All);
         Assert.Equal((2, 300, world.Npcs.First().Id.Value), (family.Members.Count, family.Treasury.Amount, family.CurrentLeader!.Value));

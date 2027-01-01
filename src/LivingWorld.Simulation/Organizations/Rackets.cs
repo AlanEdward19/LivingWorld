@@ -40,9 +40,12 @@ internal static class Rackets
 
     /// <summary>Quem sai à rua pela família: vivo, na cidade, solto e fora das mãos de um jogador.</summary>
     private static Npc? Works(WorldState world, long id) =>
-        world.FindNpc(new NpcId(id)) is { IsAlive: true, IsAway: false, ControllerId: null } npc && world.Crime?.Holds(id) != true ? npc : null;
+        Free(world, id) is { ControllerId: null } npc ? npc : null;
 
-    /// <summary>A família que manda na porta desta loja: a força (os soltos) contra a distância da casa do chefe. Nulo para loja de membro, da cidade ou que vive do cofre dela.</summary>
+    private static Npc? Free(WorldState world, long id) =>
+        world.FindNpc(new NpcId(id)) is { IsAlive: true, IsAway: false } npc && world.Crime?.Holds(id) != true ? npc : null;
+
+    /// <summary>A família que manda na porta desta loja: a força (os soltos) contra a distância da casa do chefe. Nulo para loja de membro ou que vive do cofre da cidade.</summary>
     internal static Organization? Holder(WorldState world, IReadOnlyList<Organization> families, Workplace shop)
     {
         if (shop.Owner is null && PublicPlace(world, shop)) return null;
@@ -66,7 +69,8 @@ internal static class Rackets
 
     private static void Charge(WorldState world, TickContext ctx, Organization family, RacketRules rules, Workplace shop)
     {
-        long spare = shop.Treasury.Amount - Payroll.WorkingReserve(world, shop);
+        if (rules.Spares?.Contains(shop.LocationType.Id) == true) return;
+        long spare = shop.Treasury.Amount - Payroll.WorkingReserve(world, shop) - Careers.CareerWork.MonthOfWages(world, shop);
         long due = (long)Math.Floor(spare * rules.ProtectionShare);
         if (spare < rules.MinTill || due <= 0) return;
         var rng = ctx.OneShot($"racket-{family.Id}-{shop.Id.Value}-{ctx.CurrentTick}");
@@ -76,7 +80,7 @@ internal static class Rackets
         var owner = shop.Owner is { } id && world.FindNpc(id) is { IsAlive: true } alive ? alive : null;
         // sem dono vivo, quem decide é o gerente: o risco é do patrão de fora, então a coragem é a média
         double fear = owner is null ? 0.5 : Math.Max(owner.Personality.RiskAversion / 100.0, PsycheMechanic.EmotionOf(world, owner, Emotion.Fear, ctx.CurrentTick));
-        if (owner?.ControllerId is null && rng.NextDouble() >= rules.RefuseChance * (1 - fear))
+        if (rng.NextDouble() >= rules.RefuseChance * (1 - fear))
         {
             if (shop.TryDebitTreasury(new Money(due)).IsSuccess) family.Credit(new Money(due));
             return;
@@ -94,15 +98,16 @@ internal static class Rackets
             if (broken <= 0 || !shop.Withdraw(good, broken).IsSuccess) continue;
             worth += broken * Math.Max(1, shop.Prices.GetValueOrDefault(good, 1));
         }
+        if (worth == 0) return; // não havia o que quebrar: ficou na ameaça
         if (owner is not null) PsycheMechanic.Experience(world, owner, LifeEventKind.Robbed, collector.Id.Value, ctx.CurrentTick, place: shop.Location);
-        if (world.CrimeOn) Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner?.Id.Value ?? -1, shop.Location, Math.Max(1, worth), "moeda", Motive, caught: false, rng, victimKnows: owner is not null);
+        if (world.CrimeOn) Justice.OnCrime(world, ctx, CrimeKind.Damage, collector, owner, owner?.Id.Value ?? -1, shop.Location, worth, "moeda", Motive, caught: false, rng, victimKnows: owner is not null);
     }
 
     /// <summary>A caixa paga os soltos e os guardas que aceitam; o resto fica para o mês ruim.</summary>
     private static void Share(WorldState world, Organization family, RacketRules rules)
     {
         long cash = family.Treasury.Amount;
-        var crew = family.Members.Select(m => Works(world, m.Npc)).OfType<Npc>().OrderBy(n => n.Id.Value).ToList();
+        var crew = family.Members.Select(m => Free(world, m.Npc)).OfType<Npc>().OrderBy(n => n.Id.Value).ToList();
         int parts = crew.Sum(n => n.Id.Value == family.CurrentLeader ? rules.LeaderParts : 1);
         if (parts > 0)
         {
@@ -139,12 +144,20 @@ internal static class Rackets
         return 1;
     }
 
-    /// <summary>Por que esta pessoa não entraria na família, ou nulo: entra quem precisa ou já vive fora da lei.</summary>
+    /// <summary>Por que a família não aceita esta pessoa, ou nulo: gente adulta que não anda do lado da lei. Vale também para o personagem do jogador.</summary>
+    internal static string? Barred(WorldState world, RacketRules rules, Npc npc)
+    {
+        if (npc.AgeYears(world.CurrentDate) < rules.MinAge) return "Npc: ainda é jovem demais";
+        return world.DoubleLifeOf(npc.Id.Value) is { Side: not "outlaw" } ? "Npc: não vive fora da lei" : null;
+    }
+
+    /// <summary>Por que esta pessoa não procuraria a família, ou nulo: procura quem já vive fora da lei ou está sem emprego e sem moeda.</summary>
     internal static string? Ineligible(WorldState world, RacketRules rules, Npc npc)
     {
-        if (world.DoubleLifeOf(npc.Id.Value) is { } life) return life.Side == "outlaw" ? null : "Npc: não vive fora da lei";
+        if (Barred(world, rules, npc) is { } barred) return barred;
+        if (world.DoubleLifeOf(npc.Id.Value) is not null) return null;
         long daily = 2 * Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
-        return !world.HasWork(npc) || npc.Wallet.Amount < daily * rules.RecruitWalletDays ? null : "Npc: não precisa disto";
+        return !world.HasWork(npc) && npc.Wallet.Amount < daily * rules.RecruitWalletDays ? null : "Npc: não precisa disto";
     }
 
     /// <summary>As organizações que o dado já traz prontas; erro com o caminho do campo, ou nulo.</summary>
@@ -156,10 +169,12 @@ internal static class Rackets
             string at = $"Organizations.Founded[{i}]";
             if (rules.Find(founded[i].Type) is not { } type) return $"{at}.Type: o cenário não declara '{founded[i].Type}'";
             var people = new List<Npc>();
-            foreach (string name in founded[i].Members)
+            foreach (string? name in founded[i].Members ?? [])
             {
                 if (world.Npcs.FirstOrDefault(n => n.Name == name) is not { } npc) return $"{at}.Members: '{name}' não existe no cenário";
                 if (people.Count > 0 && npc.City != people[0].City) return $"{at}.Members: '{name}' mora em outra cidade";
+                if (people.Contains(npc)) return $"{at}.Members: '{name}' repetido";
+                if (OrganizationMechanic.Ineligible(world, type, npc.City, null, npc) is { } why) return $"{at}.Members: '{name}' {why[(why.IndexOf(' ') + 1)..]}";
                 people.Add(npc);
             }
             if (people.Count < type.MinMembers) return $"{at}.Members: menos que MinMembers";

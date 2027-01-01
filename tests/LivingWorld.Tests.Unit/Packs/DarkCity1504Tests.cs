@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -58,5 +59,16 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
         Assert.Equal(Who("Breno Uéine").Household, tito.Household);
         Assert.Null(seen.World.Careers?.JobOf(tito.Id.Value));
         Assert.True(Who("Ricardo Graúna").AgeYears(seen.World.CurrentDate) >= 18 && Who("Bárbara Jordão").AgeYears(seen.World.CurrentDate) >= 18);
+    }
+
+    /// <summary>O pacote e o jogo traduzem cada um os seus textos: o que está nos dois tem o mesmo nome em inglês.</summary>
+    [Fact]
+    public void In_english_everyone_has_a_single_name()
+    {
+        var game = JsonNode.Parse(PackFixtures.Read("..", "client", "godot", "lang", "en_US", "worlds.json"))!.AsObject();
+        var pack = JsonNode.Parse(PackFixtures.Read("packs", "noite-de-goteira", "pack.json"))!;
+        var both = pack["texts"]!["en_US"]!.AsArray().Select(p => (Text: p![0]!.GetValue<string>(), English: p[1]!.GetValue<string>())).Where(p => game.ContainsKey(p.Text)).ToList();
+        Assert.NotEmpty(both);
+        Assert.All(both, p => Assert.Equal(game[p.Text]!.GetValue<string>(), p.English));
     }
 }

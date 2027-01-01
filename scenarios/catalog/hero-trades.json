@@ -167,7 +167,7 @@
    {"locationType": 186, "name": "Bar", "openHour": 10, "closeHour": 23},
    {"locationType": 177, "name": "Restaurante", "openHour": 10, "closeHour": 22, "days": [1, 2, 3, 4, 5, 6]},
    {"locationType": 204, "name": "Mercado da Garoa", "openHour": 6, "closeHour": 22},
-   {"locationType": 205, "name": "Mercado do Beco do Crime", "openHour": 6, "closeHour": 22},
+   {"locationType": 205, "name": "Mercado do Beco das Pérolas", "openHour": 6, "closeHour": 22},
    {"locationType": 222, "name": "Mercado do Cais Velho", "openHour": 6, "closeHour": 22},
    {"locationType": 208, "name": "Cantina do Falcão", "openHour": 10, "closeHour": 23},
    {"locationType": 212, "name": "Bar Meia-Noite", "openHour": 12, "closeHour": 23}

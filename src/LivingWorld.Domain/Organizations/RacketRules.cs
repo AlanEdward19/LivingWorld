@@ -8,6 +8,9 @@ public sealed record RacketRules
     public double ProtectionShare { get; init; } = 0.12;
     public long MinTill { get; init; } = 50;
 
+    /// <summary>Os tipos de lugar de trabalho que não se cobra (<c>Workplaces[].LocationTypeId</c>): a prefeitura, o presídio, o hospital.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Spares { get; init; }
+
     /// <summary>A chance de o dono mais corajoso recusar; a de quem tem medo cai até zero. Recusou: esta parte do estoque é quebrada e a cobrança do mês se perde.</summary>
     public double RefuseChance { get; init; } = 0.35;
     public double SmashShare { get; init; } = 0.3;
@@ -23,8 +26,9 @@ public sealed record RacketRules
     /// <summary>Um guarda aceita quando a retidão dele (média de Conscientiousness e Altruism, 0 a 100) fica abaixo disto.</summary>
     public double BribeBelow { get; init; } = 50;
 
-    /// <summary>Entra quem está sem emprego ou com menos moeda que tantos dias do próprio gasto, ou já vive fora da lei.</summary>
+    /// <summary>Procura a família quem está sem emprego e com menos moeda que tantos dias do próprio gasto, ou já vive fora da lei. Nunca antes de <see cref="MinAge"/>.</summary>
     public int RecruitWalletDays { get; init; } = 20;
+    public int MinAge { get; init; } = 18;
 
     public string? Validate()
     {
@@ -32,6 +36,7 @@ public sealed record RacketRules
             if (!(value >= 0 && value <= 1)) return $"{name}: fora de [0,1]";
         if (!(WageShare >= 0 && BribeShare >= 0 && WageShare + BribeShare <= 1)) return "WageShare/BribeShare: somam mais que 1 ou são negativos";
         if (!(BribeBelow >= 0 && BribeBelow <= 100)) return "BribeBelow: fora de [0,100]";
+        if (MinAge < 18) return "MinAge: menor que 18";
         return MinTill < 0 || RecruitWalletDays < 0 || LeaderParts < 1 ? "MinTill/RecruitWalletDays/LeaderParts: valor inválido" : null;
     }
 }

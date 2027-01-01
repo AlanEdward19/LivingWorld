@@ -12,7 +12,7 @@ JOBS = {
     "policia-goteira": ("seguranca-publica", 201, "Polícia de Goteira", [("Guarda", "Guarda"), ("Detetive", "Detetive"), ("Comissário", "Comissária")], 0),
     "hospital-goteira": ("enfermagem", 202, "Hospital Geral de Goteira", None, 0),
     "ensino-goteira": ("ensino", 203, "Colégio das Gárgulas", None, 1.2),
-    "mercado-goteira": ("comercio", 204, "Mercado da Garoa", None, 0), "beco-goteira": ("comercio", 205, "Mercado do Beco do Crime", None, 0),
+    "mercado-goteira": ("comercio", 204, "Mercado da Garoa", None, 0), "beco-goteira": ("comercio", 205, "Mercado do Beco das Pérolas", None, 0),
     "gazeta-goteira": ("redacao", 206, "Gazeta de Goteira", None, 1.3), "ueine-goteira": ("corporacao", 207, "Indústrias Uéine", None, 1.5),
     "cantina-goteira": ("cozinha", 208, "Cantina do Falcão", None, 1.1),
     "salao-goteira": ("vendas", 209, "Salão Geleira", [("Crupiê", "Crupiê")], 1.4),
@@ -21,7 +21,7 @@ JOBS = {
     "bar-goteira": ("lanchonete", 212, "Bar Meia-Noite", None, 1.0),
     "quimica-goteira": ("corporacao", 213, "Química Ás de Espadas", [("Operador de tanque", "Operadora de tanque"), ("Químico", "Química"), ("Mestre de produção", "Mestra de produção")], 1.3),
     "asilo-goteira": ("corporacao", 214, "Asilo Arcano", [("Atendente do asilo", "Atendente do asilo"), ("Psiquiatra", "Psiquiatra"), ("Diretor do asilo", "Diretora do asilo")], 1.4),
-    "presidio-goteira": ("seguranca-publica", 215, "Presídio Portão Negro", [("Carcereiro", "Carcereira"), ("Chefe de ala", "Chefe de ala"), ("Diretor do presídio", "Diretora do presídio")], 1.4),
+    "presidio-goteira": ("seguranca-publica", 215, "Presídio Tranca Dupla", [("Carcereiro", "Carcereira"), ("Chefe de ala", "Chefe de ala"), ("Diretor do presídio", "Diretora do presídio")], 1.4),
     "prefeitura-blefaven": ("escritorio", 220, "Prefeitura de Blefaven", None, 1.5), "policia-blefaven": ("seguranca-publica", 221, "Delegacia de Blefaven", None, 0),
     "mercado-blefaven": ("comercio", 222, "Mercado do Cais Velho", None, 0),
     "estaleiro-blefaven": ("corporacao", 223, "Estaleiro Blefaven", [("Soldador naval", "Soldadora naval"), ("Carpinteiro naval", "Carpinteira naval"), ("Mestre de estaleiro", "Mestra de estaleiro")], 1.3),
@@ -108,7 +108,7 @@ FAMILIES = (
     ("liga-da-meia-noite", ["Razal Gulão", "Tália Gulão", "Otaviano Lâmina", "Micaela Dune"], 60000, []),
     ("familia-do-crime", ["Rolando Demonte", "Gílson Roldão", "Nádia Vesga"], 28000, [224]),
 )
-RACKET = {"ProtectionShare": 0.12, "MinTill": 400, "RefuseChance": 0.35, "SmashShare": 0.25, "WageShare": 0.5, "LeaderParts": 3, "BribeShare": 0.2, "HushPower": 0.8, "BribeBelow": 40, "RecruitWalletDays": 15}
+RACKET = {"ProtectionShare": 0.12, "MinTill": 400, "RefuseChance": 0.35, "SmashShare": 0.25, "WageShare": 0.5, "LeaderParts": 3, "BribeShare": 0.2, "HushPower": 0.8, "BribeBelow": 40, "RecruitWalletDays": 15, "Spares": [200, 214, 215, 220]}
 TYPES = [
     {"Id": "familia-do-crime", "Name": "Família do crime", "FoundingMembers": 4, "FoundingTrust": 70, "MinMembers": 2, "AdmissionTrust": 30, "JoinPerMonth": 0.15, "Succession": "trusted", "Racket": RACKET},
     {"Id": "liga-da-meia-noite", "Name": "Liga da Meia-Noite", "FoundingMembers": 4, "FoundingTrust": 90, "MinMembers": 2, "AdmissionTrust": 70, "JoinPerMonth": 0.02, "Succession": "trusted"},

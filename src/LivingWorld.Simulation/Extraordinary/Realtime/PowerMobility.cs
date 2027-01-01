@@ -109,11 +109,11 @@ public static partial class PowerMobility
     /// <summary>Até onde as pernas levantam o corpo ao saltar da beirada para planar (m).</summary>
     internal const double GlidePushM = 1.2;
 
-    /// <summary>O ápice do arco que sai de <paramref name="heightM"/>, sobe só <paramref name="pushM"/> e desce até o chão (sem impulso, sai reto).</summary>
-    private static double GlideApexM(double heightM, double pushM)
+    /// <summary>O ápice do arco que sobe só <paramref name="pushM"/> e desce <paramref name="dropM"/> até o pouso (sem impulso, sai reto).</summary>
+    private static double GlideApexM(double dropM, double pushM)
     {
-        double b = heightM + 2 * pushM;
-        return (b + Math.Sqrt(b * b - heightM * heightM)) / 4;
+        double b = dropM + 2 * pushM;
+        return (b + Math.Sqrt(b * b - dropM * dropM)) / 4;
     }
 
     internal static Result<PowerLaunch> PlanGlide(WorldState world, Npc npc, string powerId, PowerGlide glide, CellCoord? target)
@@ -124,7 +124,8 @@ public static partial class PowerMobility
         // quem está longe da beirada raspa no próprio telhado: as pernas dão o impulso que falta, e não mais que isso
         var tried = Result<PowerLaunch>.Fail("");
         for (double push = 0; push <= GlidePushM && !tried.IsSuccess; push += GlidePushM / 4)
-            tried = Arc(world, npc, powerId, PowerAir.Leap, target!.Value, GlideApexM(height, push), meters => Math.Max(meters, height) / glide.Mps, null);
+            tried = Arc(world, npc, powerId, PowerAir.Leap, target!.Value, 0, meters => Math.Max(meters, height) / glide.Mps, null,
+                (endM, meters) => height - endM >= GlideFromM && meters <= glide.Ratio * (height - endM) ? GlideApexM(height - endM, push) : null); // num telhado, só o que se desceu conta
         return tried;
     }
 
@@ -155,9 +156,9 @@ public static partial class PowerMobility
     }
 
     /// <summary>O arco até o alvo. Se o corpo tocaria em algo no caminho (parede, beiral, telhado; o prédio do fio também), ele pousa antes, na célula
-    /// segura mais perto do alvo cujo arco passa livre; sem nenhuma, não sai.</summary>
+    /// segura mais perto do alvo cujo arco passa livre; sem nenhuma, não sai. <paramref name="apexTo"/>: o ápice que serve à altura e à distância do pouso, ou nulo se não chega lá.</summary>
     private static Result<PowerLaunch> Arc(WorldState world, Npc npc, string powerId, string kind, CellCoord target, double apexM,
-        Func<double, double> seconds, ThreadHold? hold)
+        Func<double, double> seconds, ThreadHold? hold, Func<double, double, double?>? apexTo = null)
     {
         var (wx, wy) = PlayerCombat.Where(world, npc);
         double startM = HeightM(world, npc);
@@ -179,6 +180,12 @@ public static partial class PowerMobility
             tried = landing;
             var roof = roofs ? RoofAt(world, landing) : null;
             double endM = roof is null ? 0 : HeightM(roof);
+            double lx = landing.X + 0.5 - from.X, ly = landing.Y + 0.5 - from.Y, meters = Math.Sqrt(lx * lx + ly * ly) * world.Players.CellM;
+            if (apexTo is not null)
+            {
+                if (apexTo(endM, meters) is not { } peak) continue;
+                apexM = peak;
+            }
             if (roof is null && !OpenGround(world, landing) || !Swept(world, npc, from, (landing.X + 0.5, landing.Y + 0.5), startM, endM, apexM, off, roof?.Id.Value)
                 || hold is { } held && !ThreadClears(world, held, from, (landing.X + 0.5, landing.Y + 0.5), startM, endM, apexM)) continue;
             if (roof is null && !ground.Safe(landing) && (startM > 0 || ground.Safe(start))) // quem já está na água ou no vão salta de lá para onde der
@@ -186,8 +193,7 @@ public static partial class PowerMobility
                 unsafeOnly = true;
                 continue;
             }
-            double lx = landing.X + 0.5 - from.X, ly = landing.Y + 0.5 - from.Y;
-            long ms = (long)Math.Round(seconds(Math.Sqrt(lx * lx + ly * ly) * world.Players.CellM) * 1000);
+            long ms = (long)Math.Round(seconds(meters) * 1000);
             var air = ArcAir(powerId, kind, world.CurrentDate.TotalMilliseconds, ms, from, landing, startM, endM, apexM);
             return Result<PowerLaunch>.Ok(new(hold is not { } at ? air : air with
             {

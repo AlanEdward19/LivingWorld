@@ -899,6 +899,10 @@ public static class CareerWork
     /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
     private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
 
+    /// <summary>#1504: quatro semanas dos turnos de quem tem cargo aqui: a parte do caixa que já tem dono.</summary>
+    internal static long MonthOfWages(WorldState world, Workplace shop) =>
+        world.Careers is { } ledger && CatalogOf(world) is { } catalog ? 4 * WeeklyWages(ledger, catalog, shop.Id.Value) : 0;
+
     /// <summary>#694: o que a loja não gasta com o fornecedor: o salário de duas semanas do posto que paga o próprio salário, o mesmo caixa que a deixa contratá-lo. Sem isto a loja punha a última moeda em
     /// estoque, ficava sem quem fizesse as encomendas e não saía do zero.</summary>
     internal static long WorkingCash(WorldState world, Workplace shop)

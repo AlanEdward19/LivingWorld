@@ -60,9 +60,14 @@ internal static class SpellDark
         person.Shadow = false;
     }
 
-    /// <summary>Está coberto pelo manto, pela fumaça ou pela sombra: quem olha não o vê.</summary>
-    internal static bool Veiled(WorldState world, Npc npc) =>
-        world.PowerStudy is not null && StudyPeople.Of(world, npc.Id) is { } person && person.VeilUntilMs > world.CurrentDate.TotalMilliseconds && (!person.Shadow || InShadow(world, npc));
+    /// <summary>Está coberto pelo manto, pela sombra ou dentro de uma nuvem de fumaça: quem olha não o vê.</summary>
+    internal static bool Veiled(WorldState world, Npc npc)
+    {
+        if (world.PowerStudy is not { } study) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (StudyPeople.Of(world, npc.Id) is { } person && person.VeilUntilMs > now && (!person.Shadow || InShadow(world, npc))) return true;
+        return study.Smokes is { Count: > 0 } smokes && InSmoke(world, smokes, npc, now);
+    }
 
     // --- #1504: a sombra e a fumaça ---
 
@@ -79,16 +84,33 @@ internal static class SpellDark
 
     internal static void Hide(WorldState world, Npc npc, long lastsMs)
     {
+        if (StudyPeople.Of(world, npc.Id) is { Shadow: false } person && person.VeilUntilMs > world.CurrentDate.TotalMilliseconds) return; // o manto já o cobre, com luz e tudo
         Veil(world, npc, lastsMs);
         StudyPeople.Edit(world, npc.Id).Shadow = true;
     }
 
-    /// <summary>A fumaça não escolhe lado: cobre quem usa e quem mais está ali, solto ou preso.</summary>
+    /// <summary>A fumaça é do lugar e não escolhe lado: cobre quem está nela, solto ou preso, e quem sai aparece. Dentro dela, bater não mostra ninguém.</summary>
     internal static void Smoke(WorldState world, Npc npc, double meters, long lastsMs)
     {
-        long inside = PlayerGround.InsideBuilding(world, npc) ?? 0;
-        foreach (var near in PowerWitness.Around(world, PlayerGround.PoseOf(world, npc), (int)Math.Ceiling(meters / world.Players.CellM)).Append(npc).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value))
-            if (near.IsAlive && (near.Id == npc.Id || PlayerCombat.MetersBetween(world, npc, near) <= meters && (PlayerGround.InsideBuilding(world, near) ?? 0) == inside)) Veil(world, near, lastsMs);
+        StudyPeople.Edit(world, npc.Id); // abre o livro, se ainda não há
+        long now = world.CurrentDate.TotalMilliseconds;
+        var (x, y) = PlayerCombat.Where(world, npc);
+        var smokes = world.PowerStudy!.Smokes ??= [];
+        smokes.RemoveAll(s => s.UntilMs <= now);
+        smokes.Add(new StudySmoke(x, y, meters, PlayerGround.InsideBuilding(world, npc) ?? 0, npc.Interior?.Floor.Value ?? 0, PowerMobility.HeightM(world, npc), now + lastsMs));
+    }
+
+    private static bool InSmoke(WorldState world, List<StudySmoke> smokes, Npc npc, long now)
+    {
+        foreach (var smoke in smokes)
+        {
+            if (smoke.UntilMs <= now || smoke.Building != (PlayerGround.InsideBuilding(world, npc) ?? 0) || smoke.Floor != (npc.Interior?.Floor.Value ?? 0)
+                || Math.Abs(PowerMobility.HeightM(world, npc) - smoke.HeightM) > smoke.RadiusM) continue;
+            var (x, y) = PlayerCombat.Where(world, npc);
+            double dx = x - smoke.X, dy = y - smoke.Y, reach = smoke.RadiusM / world.Players.CellM;
+            if (dx * dx + dy * dy <= reach * reach) return true;
+        }
+        return false;
     }
 
     /// <summary>Atacou: a sombra não o esconde mais.</summary>

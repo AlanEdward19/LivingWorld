@@ -23,18 +23,18 @@ AVENUE, STREET, ALLEY = WIDTHS["avenue"], WIDTHS["street"], WIDTHS["alley"]
 KINDS = {
     # onde se trabalha em Goteira
     200: ("Prefeitura de Goteira City", 20, 13, 6, 41), 201: ("Central de Polícia de Goteira", 18, 13, 8, 43), 202: ("Hospital Geral de Goteira", 18, 13, 9, 40), 203: ("Colégio das Gárgulas", 18, 12, 4, 3),
-    204: ("Mercado da Garoa", 13, 9, 3, 27), 205: ("Mercado do Beco do Crime", 11, 9, 2, 27), 206: ("Gazeta de Goteira", 13, 12, 16, 26), 207: ("Indústrias Uéine", 17, 16, 34, 25),
+    204: ("Mercado da Garoa", 13, 9, 3, 27), 205: ("Mercado do Beco das Pérolas", 11, 9, 2, 27), 206: ("Gazeta de Goteira", 13, 12, 16, 26), 207: ("Indústrias Uéine", 17, 16, 34, 25),
     208: ("Cantina do Falcão", 11, 9, 4, 50), 209: ("Salão Geleira", 18, 12, 3, 42), 210: ("Docas do Pinguço", 22, 12, 2, 54), 211: ("Construtora Maronita", 13, 12, 9, 35),
-    212: ("Bar Meia-Noite", 9, 9, 3, 50), 213: ("Química Ás de Espadas", 20, 15, 3, 87), 214: ("Asilo Arcano", 22, 14, 4, 40), 215: ("Presídio Portão Negro", 24, 16, 4, 43),
+    212: ("Bar Meia-Noite", 9, 9, 3, 50), 213: ("Química Ás de Espadas", 20, 15, 3, 87), 214: ("Asilo Arcano", 22, 14, 4, 40), 215: ("Presídio Tranca Dupla", 24, 16, 4, 43),
     # onde se trabalha em Blefaven
     220: ("Prefeitura de Blefaven", 14, 11, 4, 41), 221: ("Delegacia de Blefaven", 12, 9, 4, 43), 222: ("Mercado do Cais Velho", 11, 9, 2, 27), 223: ("Estaleiro Blefaven", 24, 14, 2, 87),
     224: ("Cassino Blefe Alto", 16, 12, 5, 42), 225: ("Ginásio do Trapézio", 14, 12, 2, 91),
     # a cidade velha: pedra, tijolo escuro, escada de incêndio
     230: ("Torre das Gárgulas", 14, 13, 22, 32), 231: ("Edifício Corvo", 13, 13, 18, 34), 232: ("Edifício Campanário", 13, 12, 14, 35), 233: ("Torre do Sino", 12, 13, 26, 33),
     234: ("Cortiço da Rua do Beco", 11, 9, 6, 36), 235: ("Cortiço dos Imigrantes", 13, 9, 7, 57), 236: ("Sobrado de pedra", 9, 9, 4, 37), 237: ("Casa de penhores", 8, 9, 3, 60),
-    238: ("Farmácia da Madrugada", 8, 9, 3, 52), 239: ("Lanchonete 24 horas", 9, 9, 2, 62), 240: ("Hotel Decadência", 11, 9, 8, 39), 241: ("Cinema Monarca", 13, 9, 3, 49),
+    238: ("Farmácia da Madrugada", 8, 9, 3, 52), 239: ("Lanchonete 24 horas", 9, 9, 2, 62), 240: ("Hotel Decadência", 11, 9, 8, 39), 241: ("Cinema Cortina Velha", 13, 9, 3, 49),
     242: ("Loja fechada com tábuas", 9, 9, 3, 88), 243: ("Oficina do beco", 9, 9, 2, 53), 244: ("Armazém do cais 13", 18, 9, 2, 54), 245: ("Galpão abandonado", 18, 9, 2, 88),
-    246: ("Catedral de Goteira", 14, 20, 9, 73), 247: ("Tribunal de Goteira", 20, 13, 5, 41), 248: ("Banco Nacional de Goteira", 14, 13, 10, 38), 249: ("Teatro Monarca", 16, 13, 4, 42),
+    246: ("Catedral de Goteira", 14, 20, 9, 73), 247: ("Tribunal de Goteira", 20, 13, 5, 41), 248: ("Banco Nacional de Goteira", 14, 13, 10, 38), 249: ("Teatro Cortina Velha", 16, 13, 4, 42),
     250: ("Museu de Goteira", 18, 13, 4, 45), 251: ("Estação Central da Névoa", 22, 12, 4, 46), 252: ("Biblioteca da Torre do Relógio", 14, 13, 9, 44), 253: ("Faculdade de Goteira", 18, 13, 5, 47),
     254: ("Edifício dos Advogados", 13, 9, 11, 35), 255: ("Residencial Diamante", 13, 12, 19, 55), 256: ("Joalheria Diamante", 10, 9, 5, 60), 257: ("Restaurante Lua Alta", 11, 9, 5, 50),
     258: ("Parque de diversões fechado", 18, 12, 1, 91), 259: ("Usina do Narigão", 18, 13, 5, 87), 260: ("Igreja do lado leste", 9, 13, 3, 73), 261: ("Clínica da Doutora Lúcia", 9, 9, 3, 71),
@@ -107,7 +107,7 @@ HIGH = Island("Cidade Alta", 1712, 222, 1978, 326)
 MID = Island("Centro", 1690, 354, 1990, 462)
 OLDTOWN = Island("Cidade Velha", 1706, 490, 1948, 598)
 ASYLUM = Island("Ilha Arcana", 1662, 248, 1704, 312, 3.5, 1.5)
-JAIL = Island("Ilha do Portão Negro", 1954, 520, 1997, 582, 3.5, 1.5)
+JAIL = Island("Ilha da Tranca", 1954, 520, 1997, 582, 3.5, 1.5)
 BIG = (HIGH, MID, OLDTOWN)
 coast = lambda y: 1648 + 7 * math.sin(y * .06) + 3 * math.sin(y * .19)
 shore = lambda x: 604 + 3 * math.sin(x * .07) if x < 1150 else 586 + 3 * math.sin(x * .11) if x < 1452 else 540 + 6 * math.sin(x * .08)
@@ -448,7 +448,7 @@ LIVES = [
      "Secret": "a Corujinha janta com o comissário todos os dias.", "Dilemmas": ["Contar ao seu pai?", "Entregar o que achou no arquivo da prefeitura, e perder o emprego?"]},
     {"Id": "ricardo", "Person": "Ricardo Graúna", "Phase": "25 anos, sozinho em Blefaven", "Text": "Você cresceu na mansão Uéine e saiu para ter a própria cidade. De dia, é guarda numa delegacia que se vende. De noite, resolve o que ela não resolve.",
      "Secret": "o Graúna usa a mesma farda que persegue.", "Dilemmas": ["Denunciar os colegas, ou usar o que eles sabem?", "Voltar a Goteira quando Breno chamar?"]},
-    {"Id": "celina", "Person": "Celina Quilha", "Phase": "30 anos, a ladra do Beco do Crime", "Text": "Você serve mesas no Bar Meia-Noite e conhece cada telhado da cidade. Rouba de quem tem demais.",
+    {"Id": "celina", "Person": "Celina Quilha", "Phase": "30 anos, a ladra do Beco das Pérolas", "Text": "Você serve mesas no Bar Meia-Noite e conhece cada telhado da cidade. Rouba de quem tem demais.",
      "Secret": "de máscara, você é a Gatuna.", "Dilemmas": ["Mais um cofre, ou ajudar o Corujão uma vez?", "Dividir o que levou com o beco?"]},
 ]
 def district(ident, box, walls, glass, grime, gargoyles):
@@ -462,7 +462,7 @@ DISTRICTS = [
     district("centro", (1684, 348, 1996, 468), "4c4f53 5d564d 3e4246 675f57 53595c 494440", "27323a", 0.4, True),
     district("cidade-velha", (1700, 484, 1952, 604), "4a3f39 3b3a38 5a4638 443c3a 4f4a40", "2a2c2a", 0.85, True),
     district("ilha-arcana", (1656, 242, 1708, 316), "56595a 484c4b", "2c3a36", 0.7, True),
-    district("portao-negro", (1950, 516, 1999, 588), "3c3e40 4b4b48", "20262a", 0.7, False),
+    district("tranca-dupla", (1950, 516, 1999, 588), "3c3e40 4b4b48", "20262a", 0.7, False),
     district("blefaven", (min(q.x for k, q in Q.items() if k[0] == "Blefaven") - 12, B_ROWS[0][0] - 12, 1480, B_BOTTOM + 8), "8a5a48 7b6a58 9c8a6c 5f6f74 86705f 6d4d46 a08f7c", "33424a", 0.45, False),
 ]
 FLIGHTS = [
