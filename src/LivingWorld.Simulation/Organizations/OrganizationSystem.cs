@@ -64,12 +64,11 @@ public sealed class OrganizationSystem : ISimulationSystem
     private static void CollectDues(WorldState world, OrganizationType type, Organization organization)
     {
         if (type.DuesShare <= 0) return;
-        long unitPrice = Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
-        long daily = 2 * unitPrice; // comida e água, uma unidade de cada por dia (como a ajuda mútua)
-        long missing = daily * type.TreasuryTargetDays * organization.Members.Count - organization.Treasury.Amount;
+        long daily = DailyCost(world);
+        long missing = Missing(type, organization, daily);
         if (missing <= 0) return;
 
-        double Share(Npc npc) => Math.Max(0, npc.Wallet.Amount - daily * type.DuesReserveDays) * type.DuesShare;
+        double Share(Npc npc) => ShareOf(type, npc, daily);
         double total = 0;
         foreach (var member in organization.Members)
             if (world.FindNpc(new NpcId(member.Npc)) is { IsAlive: true, ControllerId: null } npc) total += Share(npc);
@@ -80,6 +79,21 @@ public sealed class OrganizationSystem : ISimulationSystem
             long due = (long)Math.Floor(Share(npc) * scale);
             if (due > 0 && npc.TryDebitWallet(new Money(due)).IsSuccess) organization.Credit(new Money(due));
         }
+    }
+
+    /// <summary>Comida e água, uma unidade de cada por dia (como a ajuda mútua).</summary>
+    private static long DailyCost(WorldState world) => 2 * Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
+
+    private static long Missing(OrganizationType type, Organization organization, long daily) =>
+        daily * type.TreasuryTargetDays * organization.Members.Count - organization.Treasury.Amount;
+
+    private static double ShareOf(OrganizationType type, Npc npc, long daily) => Math.Max(0, npc.Wallet.Amount - daily * type.DuesReserveDays) * type.DuesShare;
+
+    /// <summary>#813: a cota que este membro pagaria agora, pela conta dos moradores; 0 = nada a pagar.</summary>
+    internal static long DuesOf(WorldState world, OrganizationType type, Organization organization, Npc npc)
+    {
+        long daily = DailyCost(world);
+        return (long)Math.Floor(Math.Min(ShareOf(type, npc, daily), Math.Max(0, Missing(type, organization, daily))));
     }
 
     /// <summary>Reputação: quanto os de fora da organização, na cidade-sede, confiam nos membros que conhecem, contra quanto confiam nos
@@ -161,9 +175,7 @@ public sealed class OrganizationSystem : ISimulationSystem
     /// <summary>Bate à porta quem quer entrar (mais gente quer a de bom nome), e os membros que o conhecem decidem.</summary>
     private static void Knock(WorldState world, TickContext ctx, OrganizationType type, Organization organization, Npc npc, long month)
     {
-        if (OrganizationMechanic.TrustOfAcquaintances(world, organization, npc.Id) is not { } trust || trust < type.AdmissionTrust) return;
-        if (type.Guarantee is not null && world.Credit?.DefaultedSince(npc.Id.Value, ctx.CurrentTick
-                - (long)world.EconomyRules.Credit!.DefaultMemoryYears * world.Calendar.HoursPerYear) == true) return; // quem avaliza não aceita mau pagador
+        if (OrganizationMechanic.Refusal(world, ctx, type, organization, npc) is not null) return;
         double chance = type.JoinPerMonth * organization.Reputation / Organization.NeutralReputation;
         if (ctx.DrawFor("organization-join", unchecked((npc.Id.Value * 1_000_003L + organization.Id) * 1_000_003L + month)) >= chance) return;
         OrganizationMechanic.Admit(world, ctx, organization.Id, npc);

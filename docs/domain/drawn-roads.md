@@ -32,7 +32,7 @@ letras) e `arrow` (`none`, `ahead`, `left`, `right`, `curve-left`, `curve-right`
 e `billboard` (anúncio).
 
 ## As plantações: `Presentation.fields[]`
-`crop` (`corn`, `wheat`, `soy`, `sunflower`, `hay`), `x`, `y`, `width`, `depth`, `along` (o sentido das linhas) e `soil` (o terreno em que a planta pode nascer: fora dele nada é desenhado). A lavoura da oficina continua sendo a do motor.
+`crop` (`corn`, `grain`, `soy`, `sunflower`, `hay`), `x`, `y`, `width`, `depth`, `along` (o sentido das linhas) e `soil` (o terreno em que a planta pode nascer: fora dele nada é desenhado). A lavoura da oficina continua sendo a do motor.
 
 ## Limites e recusas
 - Ponto fora do mapa, linha de um ponto só, texto comprido ou placa de tipo desconhecido: o mundo não abre, e o erro diz o campo.

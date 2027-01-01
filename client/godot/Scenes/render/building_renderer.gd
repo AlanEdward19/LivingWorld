@@ -17,6 +17,7 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
+const Arcane := preload("res://Scenes/render/arcane_look.gd") ## #1371: castelo, loja torta, cofre... do mundo mágico
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Urban := preload("res://Scenes/render/urban_front.gd") ## #1369
@@ -59,9 +60,14 @@ func _init() -> void:
 	add_child(glow)
 
 
+## #1369: as ruas de quem este desenhista desenha; sem cidade (prévia, cena solta), nenhuma: não as da última cidade aberta.
+func _use_roads() -> void:
+	Urban.roads = _store.roads if _store != null and _store.kind == "City" else {}
+
+
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
-	Urban.roads = store.roads if store.kind == "City" else {}
+	_use_roads()
 	Country.learn(store.buildings)
 	_pending.clear()
 	_unplotted.clear()
@@ -344,6 +350,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
+	Arcane.dress(node, info)
 	return node
 
 
@@ -964,7 +971,7 @@ func _make_window_material() -> StandardMaterial3D:
 
 
 func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
-	return raise(_assemble(info, state), info)
+	return raise(Arcane.strip(_assemble(info, state), info), info)
 
 
 ## #308: o prédio pronto (montado no plano) sobe para o patamar do lote dele: as peças, o corpo que o clique acerta e as caixas que a câmera
@@ -998,6 +1005,7 @@ static func raise(root: Node3D, info: Dictionary) -> Node3D:
 
 
 func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
+	_use_roads()
 	var root := Node3D.new()
 	root.name = "Building_%d" % info.id
 	root.set_meta("building_id", info.id)

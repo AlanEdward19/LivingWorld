@@ -14,7 +14,6 @@ var known := {} ## id -> porcentagem já avisada
 var _left := 1.0
 var _asking := false
 var _whose := -1
-var _sky := ""
 
 
 const TOP := 64.0
@@ -67,10 +66,11 @@ func _ask() -> void:
 		return
 	_asking = false
 	if response.ok and response.body is Dictionary: # o sol do painel de poderes muda ao entrar e sair de casa, e ele só relê depois de um uso
-		var sky := str(response.body.get("sun", {}).get("why", "")) if response.body.get("sun") is Dictionary else ""
-		if sky != _sky and app.player_hud.power_play != null:
-			app.player_hud.power_play.refresh()
-		_sky = sky
+		var play = app.player_hud.power_play
+		if play != null and play.view.sun.get_slice(" · ", 0) != play.view.sunlight(response.body.get("sun")).get_slice(" · ", 0): # compara com o que está escrito; o guardado muda a toda hora e não conta
+			play.refresh()
+		if app.player_hud.fine == Vector2.INF: # quem ia andando quando foi assumido está onde o motor diz, não onde a tela o desenhou por último
+			app.player_hud._read_pose()
 	var secret: Variant = response.body.get("secret") if response.ok and response.body is Dictionary else null
 	_left = ASK_S if secret is Dictionary else RARE_S
 	tell(id, secret if secret is Dictionary else {})

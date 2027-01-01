@@ -2,6 +2,7 @@ extends VBoxContainer
 ## #1369: os pedidos de socorro que quem joga ouve ou vê (`alerts`, em `GET /players/{id}/powers`): o que é, a que distância, para que lado e quanto falta. Quem ouve de longe por um poder recebe
 ## mais. O motor decide quem percebe; aqui só se mostra. Pergunta só enquanto há emergência na cena (`store.emergencies`).
 
+const NumText := preload("res://Scenes/num_text.gd")
 const ASK_S := 1.5
 const MANY := 3
 const TONES := {"ledge": Color("ffd27a"), "plane": Color("ff8a4a")}
@@ -95,7 +96,7 @@ func _draw_rows() -> void:
 
 static func far_text(one: Dictionary) -> String:
 	var meters := int(one.get("meters", 0))
-	var out := "aqui" if meters < 4 else ("%d m" % meters if meters < 1000 else ("%.1f km" % (meters / 1000.0)).replace(".", ","))
+	var out := "aqui" if meters < 4 else ("%d m" % meters if meters < 1000 else NumText.decimal(meters / 1000.0, 1, false) + " km")
 	var high := int(one.get("heightM", 0))
 	return out + (" · %d m de altura" % high if high >= 6 else "")
 

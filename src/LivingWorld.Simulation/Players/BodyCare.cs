@@ -121,7 +121,7 @@ public static class BodyCare
         PlayerCommandKind.Walk => with is { } step && (step.Dx is not (null or 0) || step.Dy is not (null or 0)),
         PlayerCommandKind.Incarnate or PlayerCommandKind.Switch or PlayerCommandKind.Act or PlayerCommandKind.Move or PlayerCommandKind.Go or PlayerCommandKind.Jump
             or PlayerCommandKind.Strike or PlayerCommandKind.Dodge or PlayerCommandKind.Block or PlayerCommandKind.Interact or PlayerCommandKind.Interrupt
-            or PlayerCommandKind.UsePower or PlayerCommandKind.Charge or PlayerCommandKind.Form => true,
+            or PlayerCommandKind.UsePower or PlayerCommandKind.Charge or PlayerCommandKind.Form or PlayerCommandKind.Hand => true,
         _ => false,
     };
 

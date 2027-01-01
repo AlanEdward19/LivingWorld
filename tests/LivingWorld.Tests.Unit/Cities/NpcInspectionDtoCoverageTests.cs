@@ -83,7 +83,7 @@ public class NpcInspectionDtoCoverageTests
         [nameof(NpcInspectionDto.Mood)] = (dto, _, world) => dto.Mood is null && world.ObjectCatalog?.Moods is null, // #262: só com catálogo de humor
         [nameof(NpcInspectionDto.Career)] = (dto, _, world) => dto.Career is null && world.Careers is null, // #263: só com o livro de carreiras no mundo
         [nameof(NpcInspectionDto.Home)] = (dto, _, world) => dto.Home is null, // #265: só com móvel nas mãos ou entrega (o mundo sem modo comprar nunca tem)
-        [nameof(NpcInspectionDto.Thought)] = (dto, npc, world) => dto.Thought == LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc), // #271: o que o motor diz que a pessoa faz (nulo sem tarefa)
+        [nameof(NpcInspectionDto.Thought)] = (dto, npc, world) => dto.Thought == (LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, npc) ?? LivingWorld.Simulation.Behavior.Decision.RoutineWhy.Text(world, npc)), // #1198; #271: o que o motor diz que a pessoa faz (nulo sem tarefa)
         [nameof(NpcInspectionDto.Symptoms)] = (dto, npc, _) => dto.Symptoms is null && npc.Symptoms is null, // #320: só com o corpo do catálogo (o mundo de 100 NPCs não tem)
         [nameof(NpcInspectionDto.Illness)] = (dto, _, world) => dto.Illness is null && world.Illness is null, // #321: só com caso em curso
         [nameof(NpcInspectionDto.Faith)] = (dto, _, world) => dto.Faith is null && world.ObjectCatalog?.Needs is null, // #305: só com o catálogo da fé

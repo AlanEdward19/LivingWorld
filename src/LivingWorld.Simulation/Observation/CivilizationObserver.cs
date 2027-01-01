@@ -81,6 +81,26 @@ public sealed class CivilizationObserver
         return new WorldYearSample(++_year, tick, worldMetrics, cities);
     }
 
+    /// <summary>Como cada cidade está agora, sem o que só a contagem do ano diz (nascimentos, mortes, expectativa de vida). <c>food</c>: a comida guardada nas casas.
+    /// Os números vão arredondados: são para a tela e ficam guardados (#1195).</summary>
+    public static IEnumerable<(CityId City, IReadOnlyDictionary<string, double> Metrics)> StandingOf(WorldState world)
+    {
+        var alive = world.Npcs.Where(n => n.IsAlive).GroupBy(n => n.City).ToDictionary(g => g.Key, g => g.ToList());
+        var food = new Dictionary<CityId, long>();
+        foreach (var home in world.Households) food[home.City] = food.GetValueOrDefault(home.City) + world.EconomyRules.FoodIn(home.Stock);
+        var designs = Invention.DesignAdoption.ByCity(world);
+        foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
+        {
+            var all = Group.Of(world, city, designs.GetValueOrDefault(city.Id)?.Count ?? 0, alive.GetValueOrDefault(city.Id) ?? [], null, YearEventTally.DefaultAgeBandYears)
+                .ToMetrics(YearEventTally.DefaultAgeBandYears);
+            var kept = new Dictionary<string, double>(StringComparer.Ordinal) { ["food"] = food.GetValueOrDefault(city.Id) };
+            foreach (string key in StandingKeys) kept[key] = Math.Round(all[key], 3);
+            yield return (city.Id, kept);
+        }
+    }
+
+    private static readonly string[] StandingKeys = ["population", "unemployment_rate", "age_median", "gini", "treasury", "workshops", "buildings", "technologies"];
+
     /// <summary>#115: a cultura da maioria, a distância à referência dela e a média até as outras cidades (pontos), e o perfil, um
     /// valor por eixo do cenário. Sem o bloco de cultura (ou antes da primeira virada de ano) nenhuma chave aparece.</summary>
     private static void AddCulture(WorldState world, List<City> active, City city, Dictionary<string, double> metrics)

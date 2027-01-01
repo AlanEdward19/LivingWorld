@@ -1729,6 +1729,10 @@
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
     "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
   },
+  "Rentals": [
+    { "Name": "Casa do vale", "X": 32, "Y": 35, "Rent": 250 },
+    { "Name": "Casa da colina", "X": 32, "Y": 35, "Rent": 310 }
+  ],
   "Tenancies": [{"Tenant": "Zuleide", "Landlord": "Anselmo"}],
   "CareerStart": [
     {"Member": "Rute", "Career": "ensino", "Level": 0, "Employer": 2},
@@ -1807,7 +1811,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

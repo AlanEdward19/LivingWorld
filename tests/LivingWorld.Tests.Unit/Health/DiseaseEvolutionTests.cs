@@ -764,6 +764,7 @@ public class DiseaseEvolutionTests
         var rules = DiseasePresets.PreIndustrial with
         {
             CareLevel = 0.25,
+            Evolution = new() { HouseholdFlightFear = 0.4 },
             Introductions = [new DiseaseIntroduction { DiseaseId = 1, City = "Vila", Cases = 2, Day = 40 }, new DiseaseIntroduction { Region = new(3, 4, 5), Profile = DiseasePresets.PreIndustrial.Diseases[4] }],
         };
         var block = DiseaseScenarioJson.Write(rules);

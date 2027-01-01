@@ -99,8 +99,8 @@ public class HeroCampaign1435Tests
     {
         var world = World("campina-do-poente", "filho-do-poente");
         world.UsePlayers(world.PlayerRules! with { Campaign = Rules(new("dorme", "Descanse", "did:Sleep|idle|rest"), new("anda", "Ande", "did:Walk")) });
-        var service = new PlayerService(new AllEvents());
-        Assert.True(service.Incarnate(world, "ana", new(0)).IsSuccess);
+        var service = new PlayerService(new BufferlessSink());
+        Assert.True(service.Incarnate(world, new(0), "ana").IsSuccess);
 
         Assert.True(service.Walk(world, "ana", 1000, 0).IsSuccess);
 
@@ -150,5 +150,10 @@ public class HeroCampaign1435Tests
 
         world.UsePlayers(world.PlayerRules! with { Campaign = null });
         Assert.DoesNotContain("Campaign", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+    }
+
+    private sealed class BufferlessSink : IWorldEventSink
+    {
+        public void Record(WorldEvent evt) { }
     }
 }

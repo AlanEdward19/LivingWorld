@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1369: a mobília do trabalho por dado: o prédio alto com elevador e andares iguais, a gente na mesa dela, e o mundo salvo que reabre com tudo isso.</summary>
 public sealed class WorkPlaces1369Tests
 {
-    private const int Newspaper = 20;
+    private const int Newspaper = 26;
 
     private static WorldState Town(Func<WorldState, bool>? until = null)
     {

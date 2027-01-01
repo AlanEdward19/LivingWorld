@@ -160,6 +160,7 @@ public class PositionalSnapshotTests
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.SetTownYear([new(world.Npcs[0].City, "famine", LivingWorld.Domain.History.WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
+        world.SetCityYears([new(world.Npcs[0].City, 1, 8760, new Dictionary<string, double> { ["population"] = 3 })]); // #1195
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules()); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
@@ -176,7 +177,10 @@ public class PositionalSnapshotTests
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201
         world.SetCampaignDeed(new(0, "did:talk", 1)); // #1435: sem nada feito some do snapshot
         world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
+        world.SetGroundMarks([new LivingWorld.Simulation.Extraordinary.Realtime.ElementMark(1, "ice", 2, 3, 4, 5)]); // #1369: sem marca de poder no chão some do snapshot
+        LivingWorld.Simulation.Extraordinary.Study.StudyPeople.Edit(world, new(1)).Skill["x"] = 5; // #1371: sem quem estude poder some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361: sem armadilha no chão some do snapshot
+        world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
         world.RestoreMines(new LivingWorld.Simulation.Economy.Mining.MineLedger { Mines = [new() { Workplace = 1, Cuts = [new() { X = 1, Y = 2, DepthCm = 300, Ore = 6, Left = 5 }] }] }); // #308: sem mina aberta o livro some do snapshot

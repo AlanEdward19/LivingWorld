@@ -9,6 +9,7 @@ using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -130,6 +131,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
         ["bond.oath:"] = ("", "Health"),
+        ["spell.move"] = ("", "Combat,CurrentLocation"), // #1371: empurra, e quem é empurrado sabe por quem
+        ["spell.torment"] = ("", "Combat,CurrentLocation,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
+        ["spell.compel"] = ("Wallet", "Combat,Wallet"),
         ["bond.share:health"] = ("", "Health"),
         ["bond.share:hunger"] = ("", "HungerNeed"),
         ["bond.share:sleep"] = ("", "SleepNeed"),
@@ -192,6 +196,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["body.native"] = ("PowerBody: o corpo de outra gravidade ou estrela", typeof(PowerOriginsTests)),
         ["combat.danger-sense"] = ("PowerCombat: esquiva do que vem", typeof(PowerCombatTests)),
         ["combat.resist"] = ("PowerCombat: a parte do dano que não entra", typeof(PowerCombatTests)),
+        ["combat.weak"] = ("PowerCombat: o que entra a mais do dano a que o corpo é fraco", typeof(LivingWorld.Tests.Unit.Packs.HeroPacksTests)),
         ["perception.see-through"] = ("PowerWitness: quem enxerga o poder e o crime por trás da parede", typeof(PowerSightTests)),
         ["fauna.dominate:"] = ("FaunaPowerSystem: o animal que segue", typeof(FaunaMechanicTests)),
         ["fauna.infect-vector:"] = ("FaunaPowerSystem: o animal que leva a doença", typeof(FaunaMechanicTests)),
@@ -201,6 +206,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
         ["movement.trail"] = ("ObservableProjector: a aparência da corrida, só para a tela", typeof(LivingWorld.Tests.Unit.Packs.PresentationLoaderTests)),
+        ["time.focus"] = ("PlayerService.Focus: o ritmo do relógio enquanto quem joga sozinho quer", typeof(PowerFocusTests)),
         ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
@@ -259,6 +265,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             TeleportMechanic.Move(world, ctx, carrier, field);
             TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
             if (token.StartsWith("bond.oath:", StringComparison.Ordinal)) carrier.SetCurrentAction(ActionType.Idle, tick); // a condição dele é lida quando o poder chega, a qualquer hora do dia
+            if (Catalog[i].Prefix is "spell.open" or "spell.mend") AtABrokenHome(world, ctx, carrier, target); // #1371: abrir pede porta fechada, e consertar pede obra machucada
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {
@@ -286,6 +293,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             string? error = null;
             bool used = false;
             var (carrierBefore, targetBefore) = (Traits(carrier), Traits(target));
+            bool scared = PsycheMechanic.AffectOf(world, target, tick) is { Fear: > 0 };
             string worldBefore = Rest(world);
             long energyBefore = Energy(world);
             var told = new Heard();
@@ -303,6 +311,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 continue;
             }
 
+            if (Catalog[i].Prefix == "spell.disarm") // #1371: nesta vila ninguém lança com uma peça na mão; o desarme de fato é de PowerStudyTests
+            {
+                if (used || error?.Contains("não tem na mão", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem está de mãos vazias: {(used ? "foi usado" : error)}");
+                continue;
+            }
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
             if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");
@@ -335,6 +348,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // #147: e quem volta sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
                 onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
+            // #1371: a vontade dobrada pode resistir: não perde nada, e se sente traída; a luz guardiã tira o medo de quem o tem
+            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", "Combat,InnerNeeds,Personality,Psyche,TraitDrift");
+            if (Catalog[i].Prefix == SpellGuardMechanic.Key && scared) onTarget = "Psyche";
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
@@ -343,6 +359,18 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             Assert.NotEmpty(WorldSnapshot.CanonicalHash(world));
         }
         Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+    }
+
+    /// <summary>Os dois à porta trancada de uma casa machucada.</summary>
+    private static void AtABrokenHome(WorldState world, TickContext ctx, Npc carrier, Npc target)
+    {
+        var home = world.Buildings.First(b => LivingWorld.Simulation.Objects.Doors.FrontOf(b) is not null && b.UnderWork is null);
+        var front = LivingWorld.Simulation.Objects.Doors.FrontOf(home)!.Value;
+        home.TakeDamage(300);
+        world.SetDoor(new LivingWorld.Simulation.Objects.DoorMark { Building = home.Id.Value, Ax = front.A.X, Ay = front.A.Y, Bx = front.B.X, By = front.B.Y, State = LivingWorld.Simulation.Objects.Doors.Locked, Who = -1, Why = LivingWorld.Simulation.Objects.Doors.WhyNight }, LivingWorld.Simulation.Objects.Doors.Open);
+        var step = LivingWorld.Simulation.Players.PlayerGround.DoorOf(home)!.Value.Doorstep;
+        TeleportMechanic.Move(world, ctx, carrier, step);
+        TeleportMechanic.Move(world, ctx, target, step);
     }
 
     /// <summary>A quem a volta de <paramref name="dead"/> diz respeito: a família, a casa, quem lhe queria bem e quem ele conhecia (os que <c>ReturnNews</c> avisa).</summary>

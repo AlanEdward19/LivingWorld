@@ -5,6 +5,7 @@ const WorldTime := preload("res://Contract/world_time.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo recebe balão (o visitante)
 
+const Hotbar := preload("res://Scenes/hotbar.gd") ## #1452
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
@@ -368,6 +369,10 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
+	app.player_hud.wheel.window_open = func() -> bool: return app.player_hud.body_keys_off() or app.player_frame.menu_open() # #1452: a roda tem um dono só (`wheel_turn.gd`)
+	app.player_hud.wheel.super_on = func() -> bool: return app.player_hud.run_ceiling > 0.0 and app.player_hud.run.full
+	app.player_hud.wheel.super_turn = func(clicks: int) -> void: app.player_hud.hold_pace(clicks)
+	app.player_hud.wheel.bar_turn = func(clicks: int) -> void: app.player_hud.hotbar.step(clicks)
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
@@ -449,6 +454,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.stage.slot_sources.append(app.player_frame)
 	ui.add_child(app.player_frame)
 	app.player_hud.frame = app.player_frame
+	Hotbar.attach(app) # #1452
 	app.player_frame.focus.wanted = func() -> bool: return app.settings == null or app.settings.fight_focus # #929
 	if app.settings != null:
 		quiet_player(app, app.settings)
@@ -493,6 +499,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.modal.watch(app.buy_mode) # a pausa de popup vale também aqui: o tempo para enquanto se compra e se constrói
 	app.player_hud.buy_requested.connect(func(): app.toggle_buy_mode())
 	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
+	preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra
@@ -626,6 +633,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.society = SocietyWindow.new()
 	app.society.api = app.api
 	app.society.date_of = app._date_text
+	app.society.watching = func() -> bool: return app.spectating
 	app.society.actor_of = func() -> String: return app.admin_window.actor
 	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)
@@ -790,8 +798,20 @@ static func _popups(app) -> void:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
-		for popup in [app.player_frame.person, app.player_frame.menu_panel, app.player_frame.guide, app.player_frame.return_panel]:
+		var person: Control = app.player_frame.person
+		var back: Control = app.player_frame.return_panel
+		var waiting := [false] # #1452: a janela da pessoa não abre por cima do aviso da volta: ele espera e reaparece quando ela fecha
+		person.visibility_changed.connect(func():
+			if waiting[0] and not person.visible: # antes do registro: sem um instante de "nada aberto" entre os dois
+				waiting[0] = false
+				back.visible = true)
+		for popup in [person, app.player_frame.menu_panel, app.player_frame.guide, back]:
 			app.modal.watch(popup)
+		person.visibility_changed.connect(func():
+			if person.visible and back.visible:
+				waiting[0] = true
+				back.visible = false)
+		app.player_hud.released.connect(func(): waiting[0] = false)
 	app.modal.changed.connect(app._on_modal)
 	app.popup_hold = PopupHold.new()
 	app.popup_hold.api = app.api
@@ -864,7 +884,6 @@ static func build_scene(app) -> void:
 	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
 	app.rig.window_open = func() -> bool: return app.modal.active
-	app.rig.pace_wheel = func(clicks: int) -> bool: return app.player_hud != null and app.player_hud.hold_pace(clicks) # #1361
 	app.rig.floor_wheel = func(step: int) -> bool:
 		if not app.stage.active:
 			return false

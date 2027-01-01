@@ -22,18 +22,28 @@ public sealed record PowerUseResult(
 public static class PowerCommands
 {
     /// <summary>Por que o poder não sai agora, ou nulo. Só lê.</summary>
-    public static string? UseRefusal(WorldState world, TickContext ctx, Npc npc, string powerId)
+    public static string? UseRefusal(WorldState world, TickContext ctx, Npc npc, string powerId) =>
+        BodyRefusal(world, npc, powerId) ?? ReadyRefusal(world, ctx, npc, powerId);
+
+    /// <summary>O corpo não pode este poder agora, esteja ele pronto ou não. Só lê.</summary>
+    internal static string? BodyRefusal(WorldState world, Npc npc, string powerId)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier || !PowerEffects.Has(world, carrier, powerId)
             || PowerEffects.Find(world, powerId) is not { } power)
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
+        if (Study.SpellCasting.Refusal(world, npc, powerId) is { } wandless) return wandless; // #1371
         if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         if (PowerSun.CutPm(world, carrier, power) >= 1000) return $"{PlayerCommands.Conflict} powerId: sem energia, ou sob esta estrela, o poder não faz nada"; // #1156
-        long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
+        return null;
+    }
+
+    private static string? ReadyRefusal(WorldState world, TickContext ctx, Npc npc, string powerId)
+    {
+        long wait = PowerCasts.ReadyInMs(world, world.CarrierOf(npc.Id)!, PowerCasts.TimerKey(powerId));
         if (wait > 0) return string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} powerId: o poder ainda se recupera (faltam {wait} ms)");
-        return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, power.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
+        return ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, powerId, PowerEffects.Find(world, powerId)!.Costs) is { } cost ? $"{PlayerCommands.Conflict} {cost}" : null;
     }
 
     /// <summary>O poder fere quem é alvo dele: de perto, com um disparo ou prendendo?</summary>
@@ -89,6 +99,7 @@ public static class PowerCommands
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
+        Study.SpellCasting.After(world, ctx, npc, powerId, done.IsSuccess, done.Error); // #1371
         if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));
@@ -132,6 +143,46 @@ public static class PowerCommands
         if (npc.ControllerId is not null && FullAtMs(world, npc) is { } full) PlayerStance.LookBy(world, npc, full); // #958
         return Result<Unit>.Ok(Unit.Value);
     }
+
+    /// <summary>#1369: liga ou desliga a câmera lenta. Só quem joga sozinho segura o relógio de todos.</summary>
+    public static Result<Unit> Focus(WorldState world, TickContext ctx, Npc npc, bool on)
+    {
+        if (TimeFocusMechanic.Of(world, world.CarrierOf(npc.Id)) is not { } focus && on) return Result<Unit>.Fail($"{PlayerCommands.NotFound} focus: {npc.Name} não sabe fazer o mundo andar devagar");
+        if (world.CarrierOf(npc.Id) is not { } carrier || on == carrier.Runtime?.FocusFromMs is not null) return Result<Unit>.Ok(Unit.Value);
+        if (on && PlayerService.PlayersPresent(world) > 1) return Result<Unit>.Fail($"{PlayerCommands.Conflict} focus: com outra pessoa jogando, o relógio é de todos");
+        if (on && Spent(world, carrier)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: falta energia para segurar o tempo");
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { FocusFromMs = on ? world.CurrentDate.TotalMilliseconds : null } });
+        PowerForms.Reschedule(world, ctx, npc);
+        if (on) NextFocus(world, ctx, npc, world.CurrentDate.TotalMilliseconds);
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    internal const string FocusEvent = "focus";
+
+    /// <summary>A próxima conferida: quando a energia acaba no saldo de agora, ou em um segundo.</summary>
+    private static void NextFocus(WorldState world, TickContext ctx, Npc npc, long from)
+    {
+        long wait = WorldMillis.PerSecond;
+        if (world.CarrierOf(npc.Id) is { Runtime.EnergyPerHour: < 0 and var rate } carrier && PowerEnergy.DescriptorOf(world, carrier) is not null)
+            wait = Math.Clamp((long)Math.Ceiling(PowerEnergy.NowMilli(world, carrier) / 1000.0 / -rate * WorldMillis.PerHour), 1, wait);
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + wait, PowerRealtimeSystem.SystemName, $"{FocusEvent}|{npc.Id.Value}|{from}");
+    }
+
+    /// <summary>#1369: sem energia, sem quem jogue no corpo ou com outra pessoa no mundo, a câmera lenta se desliga sozinha e para de gastar.</summary>
+    internal static void OnFocus(WorldState world, TickContext ctx, Npc npc, long from)
+    {
+        if (world.CarrierOf(npc.Id)?.Runtime?.FocusFromMs != from) return; // desligada, ou outra mais nova tem a conferida dela
+        if (npc.ControllerId is null || PlayerService.PlayersPresent(world) > 1 || FocusOf(world, npc) is null) Focus(world, ctx, npc, false);
+        else NextFocus(world, ctx, npc, from);
+    }
+
+    /// <summary>A câmera lenta que ele segura agora; nulo = nenhuma, ou acabou a energia dela.</summary>
+    internal static PowerFocus? FocusOf(WorldState world, Npc npc) =>
+        world.CarrierOf(npc.Id) is { Runtime.FocusFromMs: not null } carrier && TimeFocusMechanic.Of(world, carrier) is { } focus
+            && (focus.EnergyPerSecond <= 0 || !Spent(world, carrier)) ? focus : null;
+
+    private static bool Spent(WorldState world, ExtraordinaryCarrierState carrier) =>
+        PowerEnergy.DescriptorOf(world, carrier) is not null && PowerEnergy.NowMilli(world, carrier) <= 0;
 
     /// <summary>#958: quando a reserva que ele carrega enche, no saldo de agora; nulo se não carrega ou se o gasto vence a carga.</summary>
     internal static long? FullAtMs(WorldState world, Npc npc)

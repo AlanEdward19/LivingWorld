@@ -29,11 +29,11 @@ public sealed class EmergencySystem : ISimulationSystem
         double days = world.Calendar.HoursPerYear / (double)hpd;
         var rng = ctx.OneShot($"emergency-day-{now / hpd}");
         var means = Means(world);
-        double crime = world.CrimeOn ? Math.Max(rules.HoldupPerYear, rules.RobberyPerYear) * Ceiling / days : 0, ledge = rules.LedgePerYear / days;
+        double crime = world.CrimeOn ? Math.Max(rules.HoldupPerYear, rules.RobberyPerYear) * Ceiling / days : 0, ledge = rules.LedgePerYear / days, shaken = ledge * 1.5; // o teto de quem é menos estável
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             double u = rng.NextDouble(), v = rng.NextDouble();
-            if (u >= crime && v >= ledge || npc.ControllerId is not null || npc.AgeYears(world.CurrentDate) < 18 || world.IsHeld(npc.Id)) continue;
+            if (u >= crime && v >= shaken || npc.ControllerId is not null || npc.AgeYears(world.CurrentDate) < 18 || world.IsHeld(npc.Id)) continue;
             if (u < crime && Need(world, npc, now, npc.City is { } home ? means.GetValueOrDefault(home.Value) * rules.FarBelowMean : 0) is var (press, cause) && press > 0)
             {
                 bool debt = cause == Debt;
@@ -47,7 +47,7 @@ public sealed class EmergencySystem : ISimulationSystem
                     continue;
                 }
             }
-            if (v >= ledge) continue;
+            if (v >= shaken) continue;
             double grief = PsycheMechanic.AffectOf(world, npc, now).Grief;
             if (grief < rules.LedgeGrief || v >= ledge * (grief - rules.LedgeGrief) / Math.Max(0.01, 1 - rules.LedgeGrief) * (1.5 - npc.Personality.EmotionalStability / 100.0)) continue;
             ctx.ScheduleEvent(now + 1 + (long)(rng.NextDouble() * (hpd - 1)), SystemName, $"{Go}|{EmergencyScene.Ledge}|{npc.Id.Value}|{Grief}");

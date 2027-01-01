@@ -31,6 +31,69 @@ public class PowerMasteryTests
         a.World.UpsertExtraordinaryCarrier(state with { Runtime = (state.Runtime ?? new()) with { MasteryMilli = points * 1000, Paths = path is null ? null : [path with { PowerId = "faisca", Milli = points * 1000 }], Timers = null } });
     }
 
+    private static readonly string HeldRay = Power("faisca", "\"combat.beam:luz:40:5\"", costs: "\"energy.spend:20\"",
+        extra: "\"Energy\": { \"Max\": 1000, \"Start\": 1 }, \"Cast\": { \"DurationMs\": 1000, \"CooldownMs\": 1000, \"Manner\": \"hold\" }");
+
+    private static PowerUseResult Held(PowerArena a, bool on) => a.Service.UsePower(a.World, "alan", "faisca", a.Other.Id.Value, null, null, held: on).Value!;
+
+    /// <summary>#1452: segurar por três durações rende como três usos: gasta, espera e ensina pelo nível daquele poder.</summary>
+    [Theory]
+    [InlineData("controla", 20, 1000)]
+    [InlineData("mestre", 14, 700)]
+    public void Holding_the_power_costs_waits_and_teaches_by_its_own_mastery(string level, int spent, int cooldown)
+    {
+        var a = Of(3, HeldRay, "faisca", block: Block());
+        Assert.True(PowerMastery.Begin(a.World, a.Hero.Id, "faisca", level).IsSuccess);
+        a.Fast(50);
+        double before = a.Energy;
+        Held(a, true);
+        int one = Path(a)!.Milli;
+        for (int i = 0; i < 12; i++)
+        {
+            a.Fast(250);
+            a.Other.SetHealth(100);
+            Assert.True(Held(a, true).Applied);
+        }
+        Assert.Equal(spent * 3, before - a.Energy, 1);
+        Assert.True(Path(a)!.Milli > one);
+        Held(a, false);
+        Assert.Equal(cooldown, PowerCasts.ReadyInMs(a.World, a.State, "power:faisca"));
+    }
+
+    /// <summary>#1452: quem ainda não o controla pode perdê-lo no meio: ele para, não fere mais, cansa, assusta e entra em recarga.</summary>
+    [Fact]
+    public void A_held_power_may_slip_midway()
+    {
+        var a = Of(3, HeldRay, "faisca", block: Block(100));
+        Set(a, 100, new PowerPath { New = false });
+        a.Fast(50);
+        Assert.True(Held(a, true).Applied);
+        Set(a, 0, new PowerPath { New = true });
+        a.Fast(500);
+        Assert.True(Held(a, true).Applied); // ainda é o primeiro uso
+        a.Fast(1000);
+        a.Other.SetHealth(100);
+        var last = Held(a, true);
+        Assert.Equal((false, PowerMastery.SlipReason, 1), (last.Applied, last.Reason, Path(a)!.Scares));
+        Assert.True(last.ReadyInMs > 0);
+        Assert.Null(a.State.Runtime!.Held);
+        Assert.Equal(100, a.Other.Health);
+    }
+
+    /// <summary>#1452: a carga que escapou acabou: a próxima se prepara do começo.</summary>
+    [Fact]
+    public void A_charge_that_slips_is_spent()
+    {
+        var a = Of(3, HeldRay.Replace("\"Manner\": \"hold\"", "\"WindupMs\": 1500, \"Manner\": \"charge\""), "faisca", block: Block(100));
+        Set(a, 0, new PowerPath { New = true });
+        a.Fast(50);
+        Held(a, true);
+        a.Fast(1500);
+        Assert.Equal(PowerMastery.SlipReason, Held(a, false).Reason);
+        Assert.Null(a.State.Runtime!.Held);
+        Assert.Equal((1000, 100), ((int)PowerCasts.ReadyInMs(a.World, a.State, "power:faisca"), a.Other.Health));
+    }
+
     private static PowerPath? Path(PowerArena a, string power = "faisca") => PowerMastery.PathOf(a.State.Runtime, power);
 
     private static PowerMasteryView View(PowerArena a) => PowerMasteryView.For(a.World, a.Hero)!.Powers.Single();

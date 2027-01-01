@@ -44,7 +44,7 @@ public class PresentationLoaderTests
         Assert.True(PresentationLoader.Load(Root($$"""[{"id":"x","kind":"{{kind}}","colors":["ffffff"]}]""")).IsSuccess);
 
     public static TheoryData<string> KindNames() =>
-        ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"];
+        ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal", "breath"];
 
     [Theory]
     [InlineData("""{"id":"X y","kind":"aura","colors":["ffffff"]}""", "effects[0].id")]

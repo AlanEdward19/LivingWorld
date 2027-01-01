@@ -30,7 +30,7 @@ public sealed partial class SavedWorldLibrary
     private readonly HashSet<Guid> _lostCards = []; // o cartão ({id}.json) não se lê: o que está em _info foi feito do nome do arquivo e nunca é gravado
     private readonly List<SavedWorldSummary> _loose = [];
     private bool _keepMark; // o último mundo jogado estava ocupado ao ligar: "current" segue nele até o jogador escolher outro
-    private readonly List<(Guid Id, Exception Error)> _untold = []; // antes de haver registro
+    private readonly List<(Guid Id, Exception Error, bool Opened)> _untold = []; // antes de haver registro
     private ILogger? _log;
 
     /// <summary>Onde fica o detalhe técnico do que não abriu (o jogador só vê a frase).</summary>
@@ -41,15 +41,16 @@ public sealed partial class SavedWorldLibrary
             lock (Gate)
             {
                 _log = value;
-                foreach (var (id, error) in _untold) Tell(id, error);
+                foreach (var (id, error, opened) in _untold) Tell(id, error, opened);
                 _untold.Clear();
             }
         }
     }
 
-    private void Tell(Guid id, Exception error)
+    private void Tell(Guid id, Exception error, bool opened = false)
     {
-        if (_log is null) _untold.Add((id, error));
+        if (_log is null) _untold.Add((id, error, opened));
+        else if (opened) _log.LogWarning(error, "O mundo {WorldId} abriu, mas ler a história dele pode atrasar o save", id);
         else _log.LogError(error, "O mundo salvo {WorldId} não abre; o arquivo fica como está", id);
     }
 
@@ -131,8 +132,10 @@ public sealed partial class SavedWorldLibrary
         }
         try
         {
-            var world = Open(id).Runner.LoadLatest() ?? throw new InvalidDataException("Mundo salvo sem snapshot.");
+            var entry = Open(id);
+            var world = entry.Runner.LoadLatest() ?? throw new InvalidDataException("Mundo salvo sem snapshot.");
             if (_lostCards.Contains(id)) RemakeCard(id, world);
+            LetReadWhileWriting(id, entry); // só agora: o que não abre fica byte a byte como estava, e o cartão refeito leva a data do arquivo
             _busy.Remove(id);
             if (_unopenable.Remove(id) && _directory is not null) Guarded(id, () => File.Delete(MarkPath(id)));
             return world;
