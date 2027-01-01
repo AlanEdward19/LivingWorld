@@ -892,7 +892,6 @@ public enum WorldEventKind
 
     /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
     GuardianActed,
-
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,
 

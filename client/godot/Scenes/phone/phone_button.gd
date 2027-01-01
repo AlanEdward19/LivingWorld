@@ -1,9 +1,9 @@
 extends Button
-## #1366: o botão "Celular" na tela de quem joga, e a tecla N (se nenhuma outra ação de quem joga a usa). Some no mundo sem celular: quem diz é o motor.
+## #1366: o botão "Celular" na tela de quem joga, e a tecla T (se nenhuma outra ação de quem joga a usa). Some no mundo sem celular: quem diz é o motor.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
-const FALLBACK := KEY_N
+const FALLBACK := KEY_T ## N é o mapa (#1452)
 const ASK_AGAIN := 60.0 ## segundos até perguntar de novo a quem não tem (a criança faz 12 anos, a rede volta)
 
 var app
@@ -84,6 +84,7 @@ func _learn() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
-	if phone.is_open and event.keycode in [KEY_ESCAPE, key()] or visible and event.keycode == key() and key() != KEY_NONE:
+	var mine: bool = key() != KEY_NONE and event.keycode == key() # a tecla sem código (o teclado ABNT manda 0) não é de ninguém
+	if phone.is_open and (mine or event.keycode == KEY_ESCAPE) or visible and mine:
 		phone.toggle()
 		get_viewport().set_input_as_handled()

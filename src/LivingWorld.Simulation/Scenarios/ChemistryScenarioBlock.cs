@@ -35,11 +35,17 @@ public static class ChemistryScenarioBlock
                 if (rules.Targets[i].Id != ChemistryRules.Fertility && diseases.Find(rules.Targets[i].Id) is null)
                     return Result<ChemistryRules?>.Fail($"{Path}.Targets[{i}].Id: doença {rules.Targets[i].Id} não existe no cenário");
         }
-        else // #1120: os alvos padrão falam das doenças do padrão; onde o mesmo número é outra doença, o remédio trataria a errada
-            foreach (var target in rules.Targets)
-                if (target.Id != ChemistryRules.Fertility && diseases.Find(target.Id) is { } here && DiseasePresets.PreIndustrial.Find(target.Id) is { } known
-                    && (here.Route, here.Name) != (known.Route, known.Name))
-                    return Result<ChemistryRules?>.Fail($"{Path}.Targets: a doença {target.Id} deste cenário não é a do padrão; escreva os alvos dela");
+        else rules = rules with { Targets = [.. rules.Targets.Select(t => Here(t, diseases)).OfType<ChemistryTarget>()] };
         return Result<ChemistryRules?>.Ok(rules);
+    }
+
+    /// <summary>#1120: o alvo padrão fala de uma doença do padrão, e a doença se reconhece pelo que ela é (a via e o nome), não pelo número: ele segue a doença para o
+    /// número que ela tem neste cenário. Nulo = ela não existe aqui: o número pode ser de outra doença, agora ou quando uma nova nascer, e o remédio trataria a errada.</summary>
+    private static ChemistryTarget? Here(ChemistryTarget target, DiseaseRules diseases)
+    {
+        if (target.Id == ChemistryRules.Fertility || DiseasePresets.PreIndustrial.Find(target.Id) is not { } known) return target;
+        bool Same(DiseaseProfile d) => (d.Route, d.Name) == (known.Route, known.Name);
+        if (diseases.Find(target.Id) is { } here && Same(here)) return target;
+        return diseases.Diseases.FirstOrDefault(Same) is { } moved ? target with { Id = moved.Id } : null;
     }
 }
