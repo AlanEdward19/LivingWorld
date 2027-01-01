@@ -112,7 +112,13 @@ public class CaptiveRoom1123Tests
         var house = rightHouse ? home : world.Households.First(h => !h.IsEmpty && h.Id != home.Id && h.Id != run.Rafael.Household && h.Location != home.Location);
         var errand = new Errand
         {
-            Npc = run.Rafael.Id.Value, Kind = ErrandKind.Search, Captive = victim.Id.Value, TargetId = house.Id.Value, ToX = house.Location.X, ToY = house.Location.Y, There = true,
+            Npc = run.Rafael.Id.Value,
+            Kind = ErrandKind.Search,
+            Captive = victim.Id.Value,
+            TargetId = house.Id.Value,
+            ToX = house.Location.X,
+            ToY = house.Location.Y,
+            There = true,
         };
         world.Crime.PutErrand(errand);
         SearchTrip.Step(world, Ctx(world), run.Rafael, errand, world.Rng.OneShot("busca"));
