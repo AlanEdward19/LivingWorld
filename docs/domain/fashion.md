@@ -9,8 +9,8 @@ Mundo sem ele (aldeia, pré-história) fica idêntico, e save antigo abre igual 
 - `pieces`: `id`, `name`, `slot` (`full`, `top`, `bottom`, `over`, `feet`, `head`), `kinds` (em que tipo de conjunto entra; vazio: só por
   uniforme ou por compra do jogador, como a roupa de banho: o jogo ainda não tem onde nadar), `shape` (o corte que o cliente desenha), `price`, `colors`, `prints`, `warmthC`, `hotC`/`coldC`, `formal`,
   `ages`, `sex` (peso), `traits` (personalidade), `tag` (que loja vende).
-- `stores`: tipo de lugar → `priceFactor`, `tags`, `used` (brechó). `newShoes`: a chance de levar também um par novo. São lojas do mapa: tipos 110 (popular), 111 (butique),
-  112 (brechó), 113 (calçados), 114 (esportes), com atendente no balcão (`Careers.moda`…, `onSite`; `places[].staffed`: só vende com ele lá;
+- `stores`: tipo de lugar → `priceFactor`, `tags`, `used` (brechó). `newShoes`: a chance de levar também um par novo. São lojas do mapa: tipos 210 (popular), 211 (butique),
+  212 (brechó), 213 (calçados), 214 (esportes), com atendente no balcão (`Careers.moda`…, `onSite`; `places[].staffed`: só vende com ele lá;
   `ownerServes`: sem empregado nenhum, o dono atende), horário, móveis e estoque que o fornecedor repõe.
 - `uniforms`: carreira → peças e cores (enfermagem, polícia, cozinha, obra, entrega, bombeiro, balcão…).
 - `effects`: `formalInterview` (formalidade na entrevista), `niceBond`/`niceFrom`/`niceUntil` (boa impressão de quem ainda mal se conhece), `hotAboveC`

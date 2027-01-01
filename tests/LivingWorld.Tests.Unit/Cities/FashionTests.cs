@@ -56,16 +56,16 @@ public class FashionTests
         var rules = Fashion.Rules(world)!;
         Workplace Store(int type) => world.Workplaces.Single(w => w.LocationType.Id == type);
         IReadOnlyList<RackItem> Racks(int type, long day = 0) => Fashion.Racks(world, rules, Store(type), 47, day * 24 * WorldMillis.PerHour);
-        Assert.NotEmpty(Racks(110));
-        Assert.All(Racks(113), r => Assert.Equal("calcado", r.Piece.Tag));
-        Assert.All(Racks(112), r => Assert.InRange(r.Condition, 40, 75)); // o brechó vende usada
-        Assert.Equal((long)Math.Round(rules.Find("camiseta")!.Price * 2.2 * (world.Neighborhoods?.At(Store(111).Location)?.Prices ?? 1)), Racks(111).First(r => r.Piece.Id == "camiseta").Price); // a loja cara, com a etiqueta do bairro dela (#1367)
-        Assert.Equal(Racks(110).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(110, 3).Select(r => (r.Piece.Id, r.Color, r.Print)));
-        Assert.NotEqual(Racks(110).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(110, 8).Select(r => (r.Piece.Id, r.Color, r.Print)));
-        Store(110).Withdraw(Cloth, Store(110).Stock[Cloth] - 3);
-        Assert.Equal(3, Racks(110).Count);
-        Store(110).Withdraw(Cloth, 3);
-        Assert.Empty(Racks(110));
+        Assert.NotEmpty(Racks(210));
+        Assert.All(Racks(213), r => Assert.Equal("calcado", r.Piece.Tag));
+        Assert.All(Racks(212), r => Assert.InRange(r.Condition, 40, 75)); // o brechó vende usada
+        Assert.Equal((long)Math.Round(rules.Find("camiseta")!.Price * 2.2 * (world.Neighborhoods?.At(Store(211).Location)?.Prices ?? 1)), Racks(211).First(r => r.Piece.Id == "camiseta").Price); // a loja cara, com a etiqueta do bairro dela (#1367)
+        Assert.Equal(Racks(210).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(210, 3).Select(r => (r.Piece.Id, r.Color, r.Print)));
+        Assert.NotEqual(Racks(210).Select(r => (r.Piece.Id, r.Color, r.Print)), Racks(210, 8).Select(r => (r.Piece.Id, r.Color, r.Print)));
+        Store(210).Withdraw(Cloth, Store(210).Stock[Cloth] - 3);
+        Assert.Equal(3, Racks(210).Count);
+        Store(210).Withdraw(Cloth, 3);
+        Assert.Empty(Racks(210));
     }
 
     /// <summary>Duas semanas de cidade, sem comando nenhum: gente compra nas lojas, a roupa comprada vai ao guarda-roupa, o estoque cai e volta, e cada ofício com uniforme o recebe.</summary>
@@ -84,7 +84,7 @@ public class FashionTests
             foreach (var w in stores)
             {
                 long now = w.Stock.GetValueOrDefault(Cloth);
-                if (now < last[w.Id]) (sold, shoes) = (sold + 1, shoes + (w.LocationType.Id == 113 ? 1 : 0));
+                if (now < last[w.Id]) (sold, shoes) = (sold + 1, shoes + (w.LocationType.Id == 213 ? 1 : 0));
                 seen |= PlacePantry.Attended(world, w) && world.Npcs.Any(n => n.IsAlive && n.CurrentLocation == w.Location && world.Careers!.JobOf(n.Id.Value)?.Employer == w.Id.Value);
                 if (now > last[w.Id]) filled++;
                 last[w.Id] = now;
@@ -149,7 +149,7 @@ public class FashionTests
     {
         var run = Couple(body: false, 11, 275);
         var (world, marina) = (run.World, run.Marina);
-        var store = world.Workplaces.Single(w => w.LocationType.Id == 110);
+        var store = world.Workplaces.Single(w => w.LocationType.Id == 210);
         Assert.NotNull(FashionShop.PanelFor(world, marina, store.Building, "Loja")); // sem empregado, o dono atende
         world.Careers!.Jobs.RemoveAll(j => j.Npc == run.Rafael.Id.Value);
         var hired = CareerWork.Hire(world, run.Rafael, "moda", 0, store, world.CurrentDate.TotalMilliseconds);

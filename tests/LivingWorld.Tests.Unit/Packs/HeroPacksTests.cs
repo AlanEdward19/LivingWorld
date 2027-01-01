@@ -162,11 +162,11 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 17 : 5, staffed.Count(w => w.LocationType.Id < 110)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426
-        Assert.Contains(staffed, w => w.LocationType.Id == 110); // loja de roupa
-        Assert.Contains(staffed, w => w.LocationType.Id == 115); // bar
+        Assert.Equal(big ? 17 : 5, staffed.Count(w => w.LocationType.Id < 210)); // sem as lojas de roupa e o bar (#1534, #1281): os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426
+        Assert.Contains(staffed, w => w.LocationType.Id == 210); // loja de roupa
+        Assert.Contains(staffed, w => w.LocationType.Id == 215); // bar
         Assert.Equal(big ? 2 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
-        Assert.All(staffed.Where(w => w.LocationType.Id != 116), w => Assert.NotNull(w.Building)); // #1367: a garagem de ônibus fica fora do mapa
+        Assert.All(staffed.Where(w => w.LocationType.Id != 216), w => Assert.NotNull(w.Building)); // #1367: a garagem de ônibus fica fora do mapa
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
         var square = world.ActiveCities().First().Location; // o largo de 11 × 11 células fica livre: nenhum prédio dentro dele

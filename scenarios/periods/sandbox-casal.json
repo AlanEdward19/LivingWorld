@@ -182,16 +182,16 @@
       { "Id": 7, "Name": "Feira" },
       { "Id": 8, "Name": "Lanchonete" },
       { "Id": 9, "Name": "Restaurante" },
-      {"Id": 110, "Name": "Loja de roupas"},
-      {"Id": 115, "Name": "Bar"}, {"Id": 116, "Name": "Garagem de ônibus"}
+      {"Id": 210, "Name": "Loja de roupas"},
+      {"Id": 215, "Name": "Bar"}, {"Id": 216, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [
       { "Id": 1, "Name": "Mercado" },
       { "Id": 2, "Name": "Escritório" },
       { "Id": 3, "Name": "Escola" },
       { "Id": 4, "Name": "Loja de móveis" },
-      {"Id": 110, "Name": "Loja de roupas"},
-      {"Id": 115, "Name": "Bar"}
+      {"Id": 210, "Name": "Loja de roupas"},
+      {"Id": 215, "Name": "Bar"}
     ]
   },
   "Climate": {
@@ -682,9 +682,9 @@
       "Stock": { "3": 30 },
       "Prices": { "3": 15 }
     },
-    {"LocationTypeId": 110, "X": 18, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}},
-    {"LocationTypeId": 115, "X": 30, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
-    {"LocationTypeId": 116, "NoBuilding": true, "OffMap": true, "X": 24, "Y": 30, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 210, "X": 18, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}},
+    {"LocationTypeId": 215, "X": 30, "Y": 5, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 216, "NoBuilding": true, "OffMap": true, "X": 24, "Y": 30, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "Rentals": [
     { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },

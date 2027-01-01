@@ -29,7 +29,7 @@ public class LateShops1534Tests
             var loaded = ScenarioLoaderV2.LoadWorld(open.Value!);
             Assert.True(loaded.IsSuccess, loaded.Error);
             var world = loaded.Value.World;
-            return world.Buildings.Where(b => b.BuildingTypeId < 110).OrderBy(b => b.Id.Value)
+            return world.Buildings.Where(b => b.BuildingTypeId < 210).OrderBy(b => b.Id.Value)
                 .Select(b => $"{b.Id.Value} {b.BuildingTypeId} {b.Position} {b.Orientation} {string.Join(",", HomeFurniture.Of(b, world.ObjectCatalog!).Select(p => $"{p.Id}@{p.Spot}"))}").ToList();
         }
     }

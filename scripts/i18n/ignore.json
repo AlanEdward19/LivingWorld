@@ -17,7 +17,7 @@
 "\"ProfessionId\":%d",
 "\"Settlement\":%s,%s",
 "\"Sex\":\"%s\"",
-"#1367/#1541: o ônibus da cidade: a linha, a garagem (tipo de lugar 116, fora do mapa), os motoristas da manhã e da tarde e o passeio ao centro. O mapa só precisa de um Workplace do tipo 116 com NoBuilding e OffMap; trajeto e paradas saem das ruas dele. docs/domain/transit.md",
+"#1367/#1541: o ônibus da cidade: a linha, a garagem (tipo de lugar 216, fora do mapa), os motoristas da manhã e da tarde e o passeio ao centro. O mapa só precisa de um Workplace do tipo 216 com NoBuilding e OffMap; trajeto e paradas saem das ruas dele. docs/domain/transit.md",
 "$.state.npc",
 "%d efeitos vivos, %d desenhos (orçamento %d), %d nós criados",
 "%d m × %d m",

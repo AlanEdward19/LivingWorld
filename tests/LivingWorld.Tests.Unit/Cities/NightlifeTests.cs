@@ -12,7 +12,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1281: o bar dos mundos de hoje. É do dado (<c>nightlife.json</c>): gente de folga vai lá à noite, pede o que quer e paga; o estoque acaba e volta; menor de idade não vai nem é servido.</summary>
 public class NightlifeTests
 {
-    private const int Bar = 115;
+    private const int Bar = 215;
     private static readonly ResourceType Drink = new(120), Snack = new(121);
 
     private static (WorldState World, WorldClock Clock) City()
@@ -97,7 +97,7 @@ public class NightlifeTests
 
     /// <summary>O dado torto é recusado com o lugar do erro.</summary>
     [Theory]
-    [InlineData("""{"place": "venue", "store": 115, "stayMin": [10, 20], "minAge": 400}""", "minAge")]
+    [InlineData("""{"place": "venue", "store": 215, "stayMin": [10, 20], "minAge": 400}""", "minAge")]
     [InlineData("""{"place": "venue", "stayMin": [10, 20]}""", "store")]
     public void A_wrong_outing_is_told(string outing, string where)
     {

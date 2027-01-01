@@ -10,7 +10,7 @@ namespace LivingWorld.Tests.Integration.Periods;
 /// <summary>As lojas de rua dos mundos de hoje (#1534 e #1281) ficam no lote delas: nem em cima da rua, nem de outro prédio, e com a rua diante da porta.</summary>
 public class StorefrontTests
 {
-    private const int FirstStoreType = 110;
+    private const int FirstStoreType = 210;
 
     [Theory]
     [MemberData(nameof(MenuScenarioTests.Careers), MemberType = typeof(MenuScenarioTests))]

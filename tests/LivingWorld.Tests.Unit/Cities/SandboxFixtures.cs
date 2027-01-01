@@ -300,7 +300,7 @@ public static class SandboxFixtures
     }
 
     /// <summary>O mundo sem a loja de roupa (#1534) e o bar (#1281): chão das medidas de antes deles.</summary>
-    public static JsonObject WithoutNewShops(JsonObject root) => WithoutPlacesFrom(root, 110);
+    public static JsonObject WithoutNewShops(JsonObject root) => WithoutPlacesFrom(root, 210);
 
     /// <summary>#1534: sem o catálogo de roupas em peças (e as lojas e o bar, que dependem dos cargos dele).</summary>
     public static JsonObject WithoutFashion(JsonObject root)
@@ -311,7 +311,7 @@ public static class SandboxFixtures
     }
 
     /// <summary>#1367: sem a garagem de ônibus (o último lugar da lista): sem ela não há vaga de motorista fora do mapa nem ônibus.</summary>
-    public static JsonObject WithoutBus(JsonObject root) => WithoutPlacesFrom(root, 116);
+    public static JsonObject WithoutBus(JsonObject root) => WithoutPlacesFrom(root, 216);
 
     private static JsonObject WithoutPlacesFrom(JsonObject root, int type)
     {
