@@ -135,7 +135,7 @@
       {"shape": "box", "size": [0.02, 0.62, 0.012], "offset": [-0.35, 0.67, 0.95], "color": "23262a", "material": "plastic", "symmetry": "z"},
       {"shape": "box", "size": [0.1, 0.12, 0.16], "offset": [1.5, 1.16, 1.01], "color": "5b7fa6", "material": "paint", "symmetry": "z", "name": "mirror", "breaks": "loose", "strengthJ": 80}
      ]},
-    {"id": "truck", "name": "Caminhão", "trunkKg": 4000, "trunkLiters": 16000, "mps": 6, "color": "3d5a80", "sizeM": [6.6, 2.2, 2.9], "colors": ["3d5a80", "8c2f2b", "e8e6e0", "4b6b50", "c79a3e"], "wheels": 6, "seats": 3, "massKg": 4200, "turnRadiusM": 8.2, "litersPer100": 22, "price": 9500, "lifeYears": 25, "weight": -1.4, "trades": ["vendas", "marcenaria", "mudanca", "obra", "entrega"], "tradeOnly": true,
+    {"id": "truck", "name": "Caminhão", "trunkKg": 4000, "trunkLiters": 16000, "mps": 6, "color": "3d5a80", "sizeM": [6.6, 2.2, 2.9], "colors": ["3d5a80", "8c2f2b", "e8e6e0", "4b6b50", "c79a3e"], "wheels": 6, "seats": 3, "massKg": 4200, "turnRadiusM": 8.2, "litersPer100": 22, "price": 9500, "lifeYears": 25, "weight": -1.4, "trades": ["mudanca", "obra", "entrega"], "tradeOnly": true,
      "usePoints": [{"name": "drive", "offset": [2.2, 1.2, -0.48], "facing": 0, "pose": "steer"}, {"name": "hands", "offset": [2.7, 1.58, -0.44], "facing": 0}, {"name": "feet", "offset": [2.85, 0.86, -0.44], "facing": 0}, {"name": "ride", "offset": [2.1, 1.22, 0.48], "facing": 0, "pose": "sit"}],
      "shape": [
       {"shape": "box", "size": [6.4, 0.22, 1.0], "offset": [-0.05, 0.61, 0.0], "color": "2b2e33", "material": "metal", "name": "frame"},
@@ -164,7 +164,7 @@
       {"shape": "box", "size": [0.1, 0.12, 0.16], "offset": [2.95, 1.66, 1.16], "color": "5b7fa6", "material": "paint", "symmetry": "z", "name": "mirror", "breaks": "loose", "strengthJ": 80},
       {"shape": "cylinder", "size": [0.24, 0.9], "offset": [0.45, 0.62, 0.78], "color": "8d939b", "material": "metal", "symmetry": "z", "rotation": [0.0, 0.0, 90.0]}
      ]},
-    {"id": "bus", "name": "Micro-ônibus", "trunkKg": 900, "trunkLiters": 4000, "mps": 6, "color": "c9a227", "sizeM": [7.4, 2.2, 2.75], "colors": ["c9a227", "3f7a6b", "e8e6e0", "3d5a80", "a8452f"], "wheels": 4, "seats": 20, "massKg": 5200, "turnRadiusM": 8.6, "litersPer100": 24, "price": 12000, "lifeYears": 25, "weight": -1.9, "trades": ["ensino", "transporte"], "tradeOnly": true,
+    {"id": "bus", "name": "Micro-ônibus", "trunkKg": 900, "trunkLiters": 4000, "mps": 6, "color": "c9a227", "sizeM": [7.4, 2.2, 2.75], "colors": ["c9a227", "3f7a6b", "e8e6e0", "3d5a80", "a8452f"], "wheels": 4, "seats": 20, "massKg": 5200, "turnRadiusM": 8.6, "litersPer100": 24, "price": 12000, "lifeYears": 25, "weight": -1.9, "trades": ["transporte"], "tradeOnly": true,
      "usePoints": [{"name": "drive", "offset": [2.5, 1.28, -0.55], "facing": 0, "pose": "steer"}, {"name": "hands", "offset": [2.96, 1.55, -0.55], "facing": 0}, {"name": "feet", "offset": [3.1, 0.9, -0.55], "facing": 0}, {"name": "ride", "offset": [1.35, 1.1, -0.5], "facing": 0, "pose": "sit"}, {"name": "ride", "offset": [1.35, 1.1, 0.5], "facing": 0, "pose": "sit"}],
      "shape": [
       {"shape": "box", "size": [7.36, 0.92, 2.2], "offset": [0.0, 0.82, 0.0], "color": "5b7fa6", "material": "paint", "name": "body", "breaks": "dent", "strengthJ": 6000},

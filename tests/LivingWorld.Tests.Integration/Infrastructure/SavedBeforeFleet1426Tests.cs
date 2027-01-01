@@ -7,7 +7,6 @@ using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Tests.Shared.Snapshot;
 using Microsoft.EntityFrameworkCore;
 
 namespace LivingWorld.Tests.Integration.Infrastructure;

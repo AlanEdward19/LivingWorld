@@ -25,7 +25,12 @@ public class CarCrash1433Tests
     /// <summary>A Marina sai para o passeio com o carro da casa, e o relógio anda até ele estar no meio da rua.</summary>
     private static (Run Run, Building Home, CarTrip Trip, int Cell) OnTheRoad()
     {
-        var run = Couple(body: false, 18, 275, SandboxFixtures.WithCrash);
+        var run = Couple(body: false, 18, 275, root =>
+        {
+            SandboxFixtures.WithCrash(root);
+            var players = root["Players"] as JsonObject ?? (JsonObject)(root["Players"] = new JsonObject());
+            players["Impact"] ??= new JsonObject(); // como na Campina: quem é atingido é lançado e se fere
+        });
         run.Host.Cycle(run.Service);
         var (world, marina) = (run.World, run.Marina);
         var item = HomePlan.Of(world)!.Pastimes!.Items.Single(i => i.Id == "day-trip");

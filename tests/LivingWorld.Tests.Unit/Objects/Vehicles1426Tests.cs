@@ -81,6 +81,10 @@ public class Vehicles1426Tests
         var haul = Haul(world);
         var owned = Owned(world).OfType<OwnedVehicle>().ToList();
         int big = owned.Count(v => haul.Vehicle(v.Model)!.TradeOnly == true);
+        string[] carriers = ["mudanca", "obra", "entrega", "transporte"]; // dar aula ou atender no balcão não põe um ônibus ou um caminhão em frente de casa
+        foreach (var house in world.Households.Where(h => h.Dwelling is not null))
+            if (world.FindBuilding(house.Dwelling!.Value)?.Vehicle?.Model is "bus" or "truck")
+                Assert.Contains(house.Members, m => world.Careers?.JobOf(m.Value) is { } job && carriers.Contains(job.Career));
         Assert.True(owned.Count >= 10 && big * 5 <= owned.Count, $"{big} de {owned.Count}: {string.Join(", ", owned.Select(v => v.Model))}");
     }
 
