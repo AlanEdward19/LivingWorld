@@ -2235,6 +2235,8 @@ static func run(app: Node, steps: Array) -> void:
 				await load("res://Scenes/dev/scale_probe.gd").run(app, arg)
 			"scaleshot": # #214: `scaleshot:<foto>,<prédio>[,<veículo>[,<distância>]]`: a pessoa de 1,70 m à porta, para ver a escala
 				await load("res://Scenes/dev/scale_probe.gd").shot(app, arg)
+			"lensshot": # #214: `lensshot:<prefixo>,<still|walk|run|fast>,<s>[,<giro>]`: a câmera do jogo atrás de quem se joga
+				await load("res://Scenes/dev/scale_probe.gd").lens(app, arg)
 			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
 			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`

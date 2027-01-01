@@ -24,7 +24,11 @@ const ISO := "iso"
 const HILL_TREE_M := 15.0 ## #308: a mata em cima do morro mais alto
 const THIRD := "third"
 const FIRST := "first"
-const THIRD_DISTANCE_M := 5.6 ## metros atrás do personagem (#214: com a lente de 59 graus, o corpo ocupa a tela como ocupava a 4,5 m com a de 70, e o que está atrás dele fica no tamanho de verdade; AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
+const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
+const OPEN_M := 1.1 ## #214: e mais isto com o caminho de trás livre, na rua: quanto mais longe a câmera, menos o corpo cresce diante do prédio atrás dele
+const OPEN_LENS := 11.0 ## a lente fecha o mesmo tanto: o corpo ocupa a tela como antes, e a cidade atrás dele fica perto do tamanho de verdade
+const OPEN_BACK := 0.5 ## por segundo: a câmera se afasta sem se notar
+const OPEN_IN := 8.0 ## por segundo: e chega logo (o deslize e o encurtar de sempre começam dos 4,5 m)
 ## AD-197r: a altura dos olhos sai do corpo (a altura em cm que o motor dá vira a escala do boneco), não de constante:
 ## olhos a 94% da altura, na escala do motor (adulto mediano de 1,70 m -> 1,6 m -> ~1,07 unidade; criança fica mais baixa).
 const ADULT_HEIGHT_CM := 170.0
@@ -48,7 +52,6 @@ const INDOOR_SHOULDER := 0.3 ## #227: em casa a câmera fica na altura da cabeç
 const INDOOR_ARM_OMEGA := 4.0 ## #250: o braço de dentro de casa (entrar, sair, girar) muda suave nos dois sentidos, sem salto
 const INDOOR_ARM_SPEED := 5.0 ## #268: unidades/s: o enquadramento do cômodo muda sem arranco, mesmo ao passar de um cômodo pequeno a um grande
 const INDOOR_TRANSITION_S := 0.8 ## depois de entrar ou sair, o braço segue a mola (não o encurtar rápido de quem bate na parede)
-const INDOOR_LENS := 11.0 ## #214: dentro de casa a lente é a de antes (70 graus): o braço é curto e o cômodo precisa caber na vista
 const INDOOR_FOV_BONUS := 12.0 ## graus a mais em cômodo apertado (a vista abre sem recuar a câmera)
 const INDOOR_OMEGA := 3.5 ## rad/s: altura, FOV e inclinação de dentro de casa mudam suave (~0,8 s, sem salto)
 ## Distâncias em metros do motor viram unidades da grade (a escala do mundo muda): nada fixo na escala de hoje.
@@ -128,7 +131,7 @@ const STREET_RETURN := 0.9 ## por segundo, na rua: a volta não se nota
 const STREET_SHORTEN := 5.0 ## por segundo, na rua (`_street_arm`)
 const ARM_HOLD_S := 0.5 ## s que o braço espera depois de bater antes de voltar (evita pulsar rente à quina)
 const OTS_M := 0.45 ## mira por cima do ombro: deslocamento lateral da câmera, metros do corpo
-const BASE_FOV := 59.0 ## graus na vertical (90 na horizontal em 16:9; eram 70 e 102: a lente larga encolhia o prédio e a rua atrás do corpo)
+const BASE_FOV := 59.0 ## #214: graus na vertical com o caminho livre (90 na horizontal em 16:9); perto de parede e dentro de casa a 3ª pessoa abre `OPEN_LENS`, até os 70 de antes
 const RUN_FOV_BONUS := 5.0 ## graus a mais correndo
 const BLEND_S := 0.3 ## transição 3ª↔1ª (C)
 const REVEAL_S := 0.9 ## chegada em outro lugar (cidade↔mundo): a câmera desce de uma vista recuada
@@ -168,6 +171,8 @@ var _v_swing := 0.0
 const SWING_OMEGA := 3.0 ## rad/s da mola do giro (~1 s, sem arranco)
 var _indoor_k := 1.0 ## 1 = ombro de rua; INDOOR_SHOULDER dentro de casa (suave)
 var _indoor_fov := 0.0
+var _open := 1.0 ## #214: 0 a 1: quanto do recuo de rua aberta (`OPEN_M`) a câmera tem agora
+var _lens := 1.0 ## e a lente, que o segue suave
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
 var scene_framing := false ## #246: o corpo está num uso/interação (o app liga); só vale dentro de casa
 var _talk_from := NAN ## #665: o rumo de antes da conversa, que volta quando ela fecha (NAN = sem conversa)
@@ -261,7 +266,7 @@ func _apply() -> void:
 		var up := lift if following != null and is_instance_valid(following) else maxf(lift, await_lift())
 		var k := _reach # #641/#655: a câmera nunca passa do primeiro prédio na linha da cabeça até ela (mesma direção, mais perto)
 		_pivot.position = Vector3(_ots * k, eye_height() + shoulder_height() + up * k, 0)
-		camera.position = Vector3(shoulder * k, 0, arm * k)
+		camera.position = Vector3(shoulder * k, 0, arm * k + open_arm())
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical
 		_aim_from_the_slide(k)
 		if _hop != Vector3.ZERO:
@@ -273,7 +278,7 @@ func _apply() -> void:
 	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
 		var at := _world_xf().origin
 		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
-	camera.fov = BASE_FOV + _run_fov + _indoor_fov + fx_fov + speed_fov
+	camera.fov = BASE_FOV + (OPEN_LENS * (1.0 - _lens) if mode == THIRD else 0.0) + _run_fov + _indoor_fov + fx_fov + speed_fov
 	if speed_lean != 0.0:
 		camera.rotation.z += speed_lean
 	_last_xf = _world_xf()
@@ -291,7 +296,7 @@ func _apply() -> void:
 ## caminho girou e, entre CLOSE_FAR_M e CLOSE_NEAR_M da cabeça, desce até o corpo (a direção do braço inteiro passava por cima dele).
 const CLOSE_FAR_M := 1.7
 const CLOSE_NEAR_M := 0.7
-const CHEST_EDGE := deg_to_rad(21.5) ## a cabeça e o peito do corpo não passam disto do centro da vista, para cima e para baixo (a borda fica a 29,5°)
+const CHEST_EDGE := deg_to_rad(27.0) ## a cabeça e o peito do corpo não passam disto do centro da vista, para cima e para baixo (a borda fica a 35°)
 
 
 func _aim_from_the_slide(k: float) -> void:
@@ -417,7 +422,8 @@ func _advance_view(delta: float) -> void:
 	var blend_in := 1.0 - exp(-INDOOR_OMEGA * delta)
 	_indoor_k = lerpf(_indoor_k, INDOOR_SHOULDER if _indoor else 1.0, blend_in)
 	var tight := clampf(1.0 - arm / (third_distance() * arm_scale() * COMFORT), 0.0, 1.0) if _indoor else 0.0
-	_indoor_fov = lerpf(_indoor_fov, INDOOR_LENS + INDOOR_FOV_BONUS * tight if _indoor else 0.0, blend_in)
+	_indoor_fov = lerpf(_indoor_fov, INDOOR_FOV_BONUS * tight, blend_in)
+	_lens = lerpf(_lens, _open, 1.0 - exp(-4.0 * delta))
 	if _blend_t < 1.0:
 		_blend_t = minf(1.0, _blend_t + delta / (REVEAL_S if _reveal else _blend_dur))
 		if _blend_t >= 1.0: # #655: ainda encurtada no fim da transição: a volta é a do braço (devagar), sem degrau
@@ -1032,7 +1038,7 @@ func _spring_arm(delta: float) -> void:
 		elif not inside:
 			_solve_street(eye, _boxes)
 			cap *= _talk_share
-	var boxes := within_arm(target, view_target, maxf(cap, arm) + Grid.units(ARM_AROUND_M), _boxes)
+	var boxes := within_arm(target, view_target, maxf(cap, arm) + Grid.units(OPEN_M) * arm_scale() + Grid.units(ARM_AROUND_M), _boxes)
 	var full := {"arm": cap, "lift": 0.0, "shoulder": 0.0}
 	var street := not inside and roof_lift(eye, boxes) <= 0.0
 	var row := _filled(eye, boxes, delta) if street else boxes # #1443: para escolher o enquadramento, o vão entre duas casas é parede
@@ -1071,7 +1077,6 @@ func _spring_arm(delta: float) -> void:
 		_snap = false
 		_indoor_k = INDOOR_SHOULDER if _indoor else 1.0
 		_int_k = 1.0 if _indoor else 0.0
-		_indoor_fov = INDOOR_LENS if _indoor else 0.0
 		_trans = 0.0
 		if _indoor:
 			view_pitch = _indoor_pitch
@@ -1112,6 +1117,7 @@ func _spring_arm(delta: float) -> void:
 	# própria casa colava a câmera nela (e a volta devagar passava pela verga da porta)
 	var ahead := boxes.filter(func(entry): return not (entry[1] as AABB).has_point(eye)) if not within.is_empty() or _indoor else boxes
 	_reach = _next_reach(ahead, row if street else ahead, 0.0 if was_snap else delta)
+	_next_open(row if street else boxes, street and _talk_step < 0 and arm > cap * 0.995 and _reach > 0.999 and _slide == Vector3.ZERO and _swing_goal == 0.0 and lift < 0.01, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var spot := head + (third_offset() + _slide) * _reach
 	_hop = _past_walls(spot, body_center, boxes) if (_entering > 0.0 or _trans > 0.0) and not was_snap else Vector3.ZERO
@@ -1598,6 +1604,43 @@ static func _past_walls(spot: Vector3, body: Vector3, boxes: Array) -> Vector3:
 ## #641: o caminho da cabeça à câmera da 3ª pessoa no mundo (giro, inclinação, ombro, subida e braço de agora, sem o encurtar).
 func third_offset() -> Vector3:
 	return Basis(Vector3.UP, view_yaw + _swing) * (Vector3(_ots, lift, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(shoulder, 0, arm))
+
+
+## #214: o recuo de rua aberta, em unidades.
+func open_arm() -> float:
+	return Grid.units(OPEN_M) * arm_scale() * _open if _open > 0.0 else 0.0
+
+
+## Quanto do recuo cabe (0 a 1) atrás de onde a câmera está, sem tocar em prédio.
+func _open_room(row: Array) -> float:
+	var more := Grid.units(OPEN_M) * arm_scale()
+	var from := view_target + Vector3(0, eye_height() + shoulder_height(), 0) + (third_offset() + _slide) * _reach
+	var back := Basis(Vector3.UP, view_yaw + _swing) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, 1)
+	var far := from + back * (more + arm_margin())
+	var free := more
+	for entry in row:
+		var hit = shell_of(entry).intersects_segment(from, far)
+		if hit != null:
+			free = minf(free, from.distance_to(hit) - arm_margin())
+	while free > 0.01 and in_solid(from + back * free, row, Grid.units(REACH_PAD_M)):
+		free -= more * 0.25
+	return clampf(free / more, 0.0, 1.0)
+
+
+## A câmera só se afasta com o braço cheio, sem giro, subida, deslize nem encurtar; perde o recuo suave, e nunca fica além do que cabe.
+func _next_open(row: Array, steady: bool, delta: float) -> void:
+	if not steady and _open <= 0.0 and delta > 0.0:
+		return
+	var room := _open_room(row)
+	var goal := room if steady else 0.0
+	if delta <= 0.0:
+		_open = goal
+		_lens = goal
+	elif goal < _open:
+		_open = minf(room, goal + (_open - goal) * exp(-OPEN_IN * delta))
+		_open = _open if _open > 0.002 else 0.0
+	else:
+		_open = minf(goal, _open + OPEN_BACK * delta)
 
 
 ## #641/#655: a fração do caminho de agora (`_reach`). A conta é na distância desenhada (da cabeça à câmera): encurta com mola rápida até

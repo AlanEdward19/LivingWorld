@@ -169,6 +169,31 @@ func test_vehicles_have_real_sizes() -> void:
 			_inside(size.y, real[2][0], real[2][1], data.id + ": altura")
 
 
+## Com a rua livre a câmera está a 5,6 m com lente de 90 graus na horizontal; encostada numa parede, no braço e na lente de antes. O corpo não muda de tamanho na tela.
 func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
 	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) * 16.0 / 9.0))
 	_inside(across, 75.0, 92.0, "graus na horizontal em 16:9")
+	var open := _camera([])
+	var near := _camera([[1, AABB(Vector3(-20, 0, Grid.units(5.2)), Vector3(40, 20, 4))]])
+	check(open[0] > near[0] + Grid.units(0.8), "livre, mais longe que com a parede atrás (%.2f e %.2f)" % [open[0], near[0]])
+	check(absf(open[1] / near[1] - 1.0) < 0.12, "o corpo ocupa o mesmo tanto da tela (%.3f e %.3f)" % [open[1], near[1]])
+	check(near[2] < Grid.units(5.2) - 0.05, "e a câmera não entra na parede (%.2f)" % near[2])
+
+
+## [da câmera à cabeça, quanto 1 unidade na altura da cabeça ocupa da tela, z da câmera]
+func _camera(boxes: Array) -> Array:
+	var rig := CameraRig.new()
+	var body := Node3D.new()
+	rig.add_child(body)
+	rig.blockers = func() -> Array: return boxes
+	rig.pitch = 0.0
+	rig.yaw = 0.0
+	rig.set_mode(rig.THIRD)
+	rig.follow(body)
+	for i in 400:
+		rig._process(0.016)
+	var at: Vector3 = rig._last_xf.origin
+	var away := at.distance_to(Vector3(0, at.y, 0))
+	var out := [away, 1.0 / (2.0 * away * tan(deg_to_rad(rig.camera.fov) / 2.0)), at.z]
+	rig.free()
+	return out

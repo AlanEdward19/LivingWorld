@@ -297,3 +297,34 @@ static func shot(app: Node, arg: String) -> void:
 	who.queue_free()
 	if car != null:
 		car.queue_free()
+
+
+## `lensshot:<prefixo>,<still|walk|run|fast>,<segundos>[,<giro em graus>]`: a câmera do jogo atrás de quem se joga: duas fotos no caminho, a lente, o braço e quanto
+## da altura da tela o corpo ocupa. `still` só espera; `fast` são os dois toques da supervelocidade.
+static func lens(app: Node, arg: String) -> void:
+	var parts := arg.split(",")
+	var rig = app.rig
+	rig.set_mode(rig.THIRD)
+	if parts.size() > 3:
+		rig.yaw = deg_to_rad(float(parts[3]))
+	var seconds := float(parts[2])
+	if parts[1] != "still":
+		load("res://Scenes/dev/camera_trail.gd").run(app, "go,%s,%s" % [parts[1], parts[2]])
+	for take in 2:
+		await app.get_tree().create_timer(maxf(0.1, seconds * 0.45) + (0.7 if take == 0 and parts[1] != "still" else 0.0)).timeout
+		await RenderingServer.frame_post_draw
+		app.get_viewport().get_texture().get_image().save_png("%s-%d.png" % [parts[0], take + 1])
+		print("lens: %s-%d fov=%.1f %s" % [parts[0].get_file(), take + 1, rig.camera.fov, lens_of(rig)])
+	await app.get_tree().create_timer(seconds * 0.2 + 1.5).timeout
+
+
+static func lens_of(rig) -> String:
+	var body = rig.following
+	if body == null or not is_instance_valid(body):
+		return "sem corpo"
+	var feet: Vector3 = body.global_position
+	var head := feet + Vector3(0, Grid.units(1.7) * rig.body_scale(), 0)
+	var eye: Vector3 = rig.camera.global_position
+	var tall: float = rig.camera.get_viewport().get_visible_rect().size.y
+	return "braço=%.2f m corpo=%.1f%% da tela (cabeça a %.0f%%, pés a %.0f%%) dentro=%s" % [eye.distance_to(head) * Grid.cell_meters, (rig.camera.unproject_position(feet).y - rig.camera.unproject_position(head).y) / tall * 100.0,
+		rig.camera.unproject_position(head).y / tall * 100.0, rig.camera.unproject_position(feet).y / tall * 100.0, rig._indoor]

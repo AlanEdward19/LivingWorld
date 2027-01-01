@@ -325,6 +325,7 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 		scene.doors = [{"a": Vector2i(2, 3), "b": Vector2i(2, 4)}]
 		scene.build(tree, form[0], form[1], Vector2i(6, 4))
 		var pole: Vector3 = (scene.house.get_node("LampPost") as Node3D).position
+		var bulb: Vector3 = (scene.house.get_node("Lamp") as Node3D).position # #214: a altura é a do poste desenhado (ele cresceu)
 		var worst := [0.0, ""]
 		var seen := [0]
 		scene.play(Vector2(pole.x, 14), Vector2(0, 1), Vector2(pole.x, 11.5), func(name: String, i: int, k: int) -> bool:
@@ -333,8 +334,8 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 				for part in ClipProbe.body_meshes(scene.actor):
 					for p in ClipProbe.mesh_points(part.mesh):
 						var q: Vector3 = part.global_transform * p
-						var deep := 0.07 - q.distance_to(pole + Vector3(0, 0.475, 0)) # a lâmpada
-						if q.y < 0.85:
+						var deep := 0.07 - q.distance_to(bulb)
+						if q.y < bulb.y - 0.05:
 							deep = maxf(deep, 0.03 - Vector2(q.x - pole.x, q.z - pole.z).length())
 						if deep > worst[0]:
 							worst[0] = deep
