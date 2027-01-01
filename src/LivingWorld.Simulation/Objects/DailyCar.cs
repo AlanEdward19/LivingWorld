@@ -513,7 +513,7 @@ public static class DailyCar
         var taken = new List<(CellCoord At, (int X, int Y) Axis)>();
         foreach (var car in InCity(world, home.City))
         {
-            if (car.Home == home.Id.Value) continue;
+            if (car.Home == home.Id.Value || InHands(world, car.Home)) continue;
             if (car.Trip is null || !car.Trip.Off) taken.Add((car.Cell, Along(car.HeadX)));
             if (car.Trip is { } trip) taken.Add((trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? Along(HomeFreight.HeadingAt(world, other).X) : (1, 0)));
         }
@@ -527,6 +527,9 @@ public static class DailyCar
         bool Free(CellCoord at, (int X, int Y) axis) => !taken.Exists(t => lot.Ground.Meet((at, axis), t));
         static (int X, int Y) Along(int headX) => headX != 0 ? (1, 0) : (0, 1);
     }
+
+    /// <summary>#1369: erguido por alguém, o carro não está no chão para barrar os outros.</summary>
+    private static bool InHands(WorldState world, long home) => world.FindBuilding(new BuildingId(home))?.Edit?.Car?.By is not null;
 
     private const int NextBayCells = 24; // até onde se anda da vaga de outro prédio à porta
 
@@ -546,7 +549,7 @@ public static class DailyCar
         long now = world.CurrentDate.TotalMilliseconds;
         foreach (var car in InCity(world, home.City))
         {
-            if (car.Home == home.Id.Value) continue;
+            if (car.Home == home.Id.Value || InHands(world, car.Home)) continue;
             if (car.Trip is not { } trip) { Cover(car.Cell, car.HeadX); continue; }
             Cover(trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? HomeFreight.HeadingAt(world, other).X : 1); // a vaga dele: ele pode voltar antes
             if (!trip.Off && Spot(trip, now) is null) Cover(car.Cell, car.HeadX); // parado no destino

@@ -74,6 +74,8 @@ public sealed class CarLift1369Tests
         Assert.Equal([CarLift.ThrowVerb, CarLift.PutVerb], Offer(v)!.Verbs);
         Assert.InRange(CarLift.Share(v.World, v.Hero), 0.5, 0.99);
         Assert.False(ParkedCars.Of(v.World, v.Hero).At(car));
+        Assert.False(DailyCar.ByBay(v.World, v.World.FindBuilding(new(home))!)); // #1418: a casa não sai nele
+        Assert.False(CarWalk.AnyStray(v.World)); // nem há quem dê a volta num carro que não está no chão
         Assert.NotNull(DailyCar.Out(v.World, v.World.FindBuilding(new(home))!));
 
         var back = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(v.World, out _));
