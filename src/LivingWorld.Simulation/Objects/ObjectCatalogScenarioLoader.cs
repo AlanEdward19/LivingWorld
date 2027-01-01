@@ -88,6 +88,7 @@ public static class ObjectCatalogScenarioLoader
                     if (node is not JsonValue v || !v.TryGetValue(out string? id) || objects.FirstOrDefault(o => o.Id == id) is not { } other) return Fail($"FurnishingSwaps.{key}: objeto '{node}' não existe em Objects");
                     var (fits, wants) = (ObjectFootprint.SizeOf(objects.First(o => o.Id == key)), ObjectFootprint.SizeOf(other));
                     if (wants.Item1 > fits.Item1 || wants.Item2 > fits.Item2) return Fail($"FurnishingSwaps.{key}: '{id}' é maior que o móvel que ele troca");
+                    if (objects.First(o => o.Id == key).Uses?.FirstOrDefault(u => other.Uses?.Any(has => has.Id == u.Id) != true) is { } lost) return Fail($"FurnishingSwaps.{key}: '{id}' não tem o uso '{lost.Id}' do móvel que ele troca"); // a casa não perde o que se faz nela
                     list.Add(id);
                 }
                 swaps[key] = list;
@@ -138,7 +139,8 @@ public static class ObjectCatalogScenarioLoader
                 if (rooms.Value is not { } known || has.Any(r => known.Kinds.All(k => k.Id != r))) continue; // o mundo não tem esse tipo de cômodo: a regra não fala dele
                 if (more.FirstOrDefault(r => known.Kinds.All(k => k.Id != r)) is { } noRoom) return Fail($"{at}.rooms: cômodo '{noRoom}' não existe em Rooms.kinds");
                 if (pieces.FirstOrDefault(id => objects.All(o => o.Id != id)) is { } noPiece) return Fail($"{at}.furniture: objeto '{noPiece}' não existe em Objects");
-                growth.Add(new HomeGrowth(has, from, more, pieces, every));
+                if (rule["id"] is not JsonValue named || !named.TryGetValue(out string? ruleId) || string.IsNullOrWhiteSpace(ruleId)) return Fail($"{at}.id: obrigatório");
+                growth.Add(new HomeGrowth(ruleId, has, from, more, pieces, every));
             }
         }
         var social = SocialLoader.Parse(root["Social"], needs.Value, objects);

@@ -67,9 +67,9 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - O lugar de cada peça é o mesmo em dois processos (`furniture-digest <arquivo do cenário>` nos Workers) e continua dentro da planta depois de dez anos (`FurnitureTenYears182Tests`).
 
 ## Cada casa do seu jeito (#1505)
-- `FurnishingSwaps: {"sofa": ["sofa", "armchair"], ...}` (ao lado de `Furnishings`): o que pode vir no lugar de cada móvel da lista. Entra uma opção a mais, que é o próprio móvel; repetir um
+- `FurnishingSwaps: {"rug": ["rug", "pouf"], ...}` (ao lado de `Furnishings`): o que pode vir no lugar de cada móvel da lista. Entra uma opção a mais, que é o próprio móvel; repetir um
   id pesa mais. A escolha sai do id do prédio (`HouseChoice`), sem sorteio e sem nada gravado: a mesma semente dá a mesma casa. Num prédio de andares iguais (`@each`) há três plantas mobiliadas
-  que se revezam. A troca fica no lugar que o plano deu ao móvel da lista (por isso não pode ser maior que ele), e o índice das peças não muda. Sem o campo, a mobília e o hash de antes; o mundo já criado fica como estava.
+  que se revezam. A troca fica no lugar que o plano deu ao móvel da lista (por isso não pode ser maior que ele) e tem de ter todos os usos dele, e o índice das peças não muda. Sem o campo, a mobília e o hash de antes; o mundo já criado fica como estava.
 - `Rooms.kinds[].ownOnly: true`: a mobília de partida sem cômodo certo não vem para este (o abajur no banheiro). O morador continua livre para pôr o que quiser.
 - `HomesBySize[]` (até 40 regras): `id` (o cenário troca a do catálogo com o mesmo id), `has` (os cômodos que o andar já tem), `fromCells` (a partir de quantas células), `rooms` e `furniture` (o que entra a mais), `every` (os móveis entram outra vez a cada tantas células, até 8 vezes). As regras que valem somam: o andar
   pequeno fica com a lista do tipo, o grande ganha quartos, banheiro e móveis. Só cresce o prédio com medida declarada. A regra de um cômodo que o mundo não tem não conta.

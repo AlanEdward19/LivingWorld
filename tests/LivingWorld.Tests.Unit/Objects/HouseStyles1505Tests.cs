@@ -64,6 +64,14 @@ public class HouseStyles1505Tests
         Assert.Contains(where, read.Error);
     }
 
+    /// <summary>A troca é de gosto, não de uso: quem perde o sofá por uma poltrona deixaria de poder sentar junto.</summary>
+    [Fact]
+    public void A_swap_that_takes_a_use_away_from_the_house_is_refused()
+    {
+        var wrong = PackFixtures.Edit(Map, root => root["FurnishingSwaps"] = JsonNode.Parse("""{"sofa":["armchair"]}"""));
+        Assert.Contains("'armchair' não tem o uso", LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(WorldPackMerger.Apply(wrong, []).Value!.Json).Error);
+    }
+
     [Fact]
     public void The_scenario_brings_its_own_styles_and_a_swap_must_exist()
     {
@@ -120,7 +128,7 @@ public class HouseStyles1505Tests
     {
         var world = PackFixtures.World(Map).World;
         var catalog = world.ObjectCatalog!;
-        var rule = new HomeGrowth(["salao"], 100, [], ["a", "b"], 50);
+        var rule = new HomeGrowth("salao-grande", ["salao"], 100, [], ["a", "b"], 50);
         Assert.Equal([2, 4, 6, 16], new[] { 100, 150, 249, 9_000 }.Select(c => rule.FurnitureFor(c).Count()));
 
         var museum = world.Buildings.First(b => catalog.RepeatedFurnishingFor(b, false).Contains("gang-case-cold"));

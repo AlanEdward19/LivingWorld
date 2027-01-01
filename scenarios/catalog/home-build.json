@@ -13,11 +13,8 @@
   {"id": "suite-280", "has": ["quarto", "banheiro"], "fromCells": 280, "rooms": ["quarto", "banheiro"], "furniture": ["bed", "bedside", "toilet", "sink", "shower", "rug", "armchair", "floorlamp"]}
  ],
  "FurnishingSwaps": {
-  "sofa": ["sofa", "sofa", "armchair"],
-  "lamp": ["lamp", "floorlamp"],
-  "rug": ["rug", "pouf", "plant"],
-  "painting": ["bigpainting", "plant", "bookshelf", "palm", "computer"],
-  "bookshelf": ["bookshelf", "bookshelf", "computer"],
+  "rug": ["rug", "pouf", "plant", "armchair"],
+  "painting": ["bigpainting", "plant", "bookshelf", "palm", "computer", "armchair", "floorlamp"],
   "plant": ["cactus", "palm", "plant"]
  },
  "Objects": [

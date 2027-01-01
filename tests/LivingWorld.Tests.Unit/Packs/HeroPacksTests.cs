@@ -641,6 +641,9 @@ public class HeroPacksTests
         Assert.True(world.FineTime);
         Sky(scene, -5, 0);
         hero.SetBuiltinNeedAtMs("hunger", world.Players.Fast!.WeakHunger * 0.7, world.CurrentDate.TotalMilliseconds);
+        var house = hero.CurrentLocation; // quem joga o deixou longe de casa: a primeira ida é a volta, e não depende de ele ter vontade de sair
+        Place(world, hero, world.Buildings.Where(b => b.City == hero.City).Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>()
+            .First(c => Math.Abs(c.X - house.X) + Math.Abs(c.Y - house.Y) is > 25 and < 90 && PlayerGround.Walkable(world, c)));
         Assert.True(new PlayerService(scene.Sink).Logout(world, "alan").IsSuccess); // daqui em diante ele vive sozinho
         int trips = 0, runs = 0;
         (long Started, CellCoord To, long End)? leg = null;
