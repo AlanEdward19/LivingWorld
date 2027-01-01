@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Cities;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
