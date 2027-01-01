@@ -29,7 +29,7 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 30, 31, 32, 40, 41  # de 10 a 20 são do pacote de magia
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 30, 31, 32, 40, 41  # de 10 a 24 são do pacote de magia
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 
@@ -256,7 +256,7 @@ def main():
     out = parser.parse_args().out
     for city in CITIES:
         world = build(city)
-        (out / f"{city['id']}.json").write_text(dump(world), "utf-8", newline="\n")
+        (out / f"{city['id']}.json").write_text(dump(world), encoding="utf-8", newline="\n")
         print(city["id"], len(world["AuthoredHouseholds"]), "famílias,", sum(len(h["Members"]) for h in world["AuthoredHouseholds"]), "pessoas,", len(world["CareerStart"]), "empregadas")
 
 

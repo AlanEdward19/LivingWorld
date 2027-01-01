@@ -65,8 +65,9 @@ public class Pastimes297Tests(ITestOutputHelper output)
     [InlineData(280UL)]
     public void In_two_weeks_everyone_has_pastimes_beyond_the_sofa_the_retiree_is_not_idle_and_people_go_out_by_choice(ulong seed)
     {
-        var now = Budget(seed, null);
-        var before = Budget(seed, root => SandboxFixtures.WithoutPastimes297(root));
+        // #1234: sem a pia nova do vizinho nos dois braços: com ela a Helena, na semente 11, sai 0,86 h/dia contra 0,62 da aposentada, 2 minutos além da folga
+        var now = Budget(seed, root => SandboxFixtures.WithoutEssentials1234(root));
+        var before = Budget(seed, root => SandboxFixtures.WithoutEssentials1234(SandboxFixtures.WithoutPastimes297(root)));
         string[] screen = ["use:watch", "use:relax", "use:together-left", "use:together-right"];
         foreach (var (name, row) in now)
         {

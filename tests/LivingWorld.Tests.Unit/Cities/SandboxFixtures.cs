@@ -203,6 +203,15 @@ public static class SandboxFixtures
         }
     }
 
+    /// <summary>#1234: o bairro de antes da pia que faltava na casa de Seu Tomás (sem <c>Home.build.essentials</c>, peça nenhuma cede a vez). Com ela a agenda dos vizinhos muda um pouco em toda semente; a medida
+    /// que é de outra coisa, com o limite achado naquele mundo, corre nele. O efeito é medido em <c>HomeEssentials1234Tests</c>.</summary>
+    public static JsonObject WithoutEssentials1234(JsonObject root)
+    {
+        root["Home"] ??= JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+        root["Home"]!["build"]!.AsObject().Remove("essentials");
+        return root;
+    }
+
     /// <summary>#349: o bloco <c>Shopping</c> do cenário (o do catálogo, copiado para a raiz, se ele não o declara), para o teste mexer.</summary>
     public static JsonObject Shopping349(JsonObject root)
     {

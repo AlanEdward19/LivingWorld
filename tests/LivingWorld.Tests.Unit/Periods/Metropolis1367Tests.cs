@@ -1,9 +1,11 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cities;
 
 namespace LivingWorld.Tests.Unit.Periods;
@@ -114,6 +116,27 @@ public class Metropolis1367Tests
         string crowded = root["AuthoredHouseholds"]![0]!["Rental"]!.GetValue<string>();
         foreach (var family in root["AuthoredHouseholds"]!.AsArray()) family!["Rental"] = crowded;
         Assert.Contains("já está cheia", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    /// <summary>Numa cidade com apartamentos, a família que constrói encomenda a casa do cenário, não um prédio de seis famílias.</summary>
+    [Theory]
+    [InlineData("porto-aurora")]
+    [InlineData("serra-clara")]
+    public void A_family_that_builds_orders_a_house_and_not_a_block_of_flats(string id) =>
+        Assert.Equal(House, BuildWorks.HouseTypeOf(Open(City(id)).World));
+
+    [Fact]
+    public void The_new_house_gets_the_size_the_scenario_draws()
+    {
+        var world = Open(City("serra-clara")).World; // em Porto Aurora não sobra lote no começo: quem precisa aluga uma vaga
+        var home = world.Households.First(h => h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) >= 18));
+        var members = home.Members.Select(m => world.FindNpc(m)!).ToList();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        Assert.True(BuildWorks.StartHouse(world, ctx, world.FindActiveCity(home.City)!, home, members, by: home.Head.Value));
+        var site = world.Buildings.Single(b => b.UnderWork is not null);
+        Assert.Equal(House, site.BuildingTypeId);
+        Assert.Equal(1, DwellingCapacity.Of(world, site));
+        Assert.Contains(site.Shape, BuildingSizes.Choices(world, House, world.ObjectCatalog!.Rooms!.ShapeFor(House))); // a do cenário, ou a menor dela
     }
 
     [Theory]

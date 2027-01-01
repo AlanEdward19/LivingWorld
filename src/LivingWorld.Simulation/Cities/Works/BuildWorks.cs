@@ -352,12 +352,20 @@ public static class BuildWorks
         || (world.CityCatalog.BuildingRecipes.TryGetValue(typeId, out var r) && r.HousingCapacityProvided > 0 && r.Workplace is null
             && r.Lodging is null);
 
-    private static int HouseTypeOf(WorldState world)
+    /// <summary>A casa que a família constrói: a que o cenário desenha em <c>Rooms.shapes</c> (#1367: com apartamentos no mundo, ela não
+    /// encomenda um prédio inteiro), senão a primeira receita só de moradia, senão a casa comum.</summary>
+    internal static int HouseTypeOf(WorldState world)
     {
+        const int house = LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
+        if (world.ObjectCatalog?.Rooms?.ShapeFor(house) is not null) return house;
         foreach (var (id, recipe) in world.CityCatalog.BuildingRecipes.OrderBy(kv => kv.Key))
             if (recipe.HousingCapacityProvided > 0 && recipe.Workplace is null && recipe.Lodging is null) return id;
-        return LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
+        return house;
     }
+
+    /// <summary>A planta da casa nova: a que o cenário declara, como a das casas do começo; sem ela, no tamanho da família (#214).</summary>
+    private static BuildingShape? HouseShapeOf(WorldState world, int typeId, LotProfile profile) =>
+        world.ObjectCatalog?.Rooms?.ShapeFor(typeId) ?? BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile);
 
     /// <summary>Quem encomenda a casa: o chefe. #923: na família de um adulto conduzido por um jogador, um adulto que ninguém conduz (o chefe, ou o de menor id); nulo se não há, e a obra espera o jogador.</summary>
     private static long? OrdererOf(WorldState world, Household household, List<Npc> members)
@@ -387,7 +395,7 @@ public static class BuildWorks
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
         var profile = LotProfiles.ForHousehold(world, city.Id, members);
-        var wanted = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile); // #214: a casa no tamanho da família
+        var wanted = HouseShapeOf(world, typeId, profile);
         var shape = wanted;
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, now, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
@@ -481,7 +489,7 @@ public static class BuildWorks
         var rules = world.StreetRules;
         int typeId = HouseTypeOf(world);
         var profile = LotProfiles.ForHousehold(world, city.Id, members);
-        var shape = BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile);
+        var shape = HouseShapeOf(world, typeId, profile);
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, typeId, world.CurrentDate.TotalHours, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         long dayWage = PavingDecision.DayWage(world);
@@ -490,7 +498,7 @@ public static class BuildWorks
         double best = double.MaxValue;
         long bestFee = 0;
         int lots = 0;
-        foreach (var option in BuildingSizes.Choices(world, typeId, BuildingSizes.For(world, new BuildingId(world.NextBuildingId), typeId, profile)))
+        foreach (var option in BuildingSizes.Choices(world, typeId, shape))
         {
             if (best != double.MaxValue) break; // #214: a mesma ordem de StartHouse (a casa que quer, depois a menor)
             shape = option;
