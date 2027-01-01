@@ -3475,7 +3475,7 @@ func interact(entry: Dictionary) -> void:
 			return
 	if String(entry.get("verb", "")) in ["drive:shop", "drive:home"] and rides_open.is_valid() and rides_open.call(): # #1426
 		close_menu()
-		held_warning.emit("Nesta versão, só os moradores dirigem moto e bicicleta.")
+		held_warning.emit("Nesta versão, moto e bicicleta só levam você ao trabalho e aos passeios.")
 		refused.emit()
 		return
 	if String(entry.get("verb", "")) == "wait_use": # #268: esperar o outro terminar com o móvel: o corpo vai até ele e fica por perto (a hora vem do motor)

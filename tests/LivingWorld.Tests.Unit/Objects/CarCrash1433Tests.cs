@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
@@ -25,12 +24,7 @@ public class CarCrash1433Tests
     /// <summary>A Marina sai para o passeio com o carro da casa, e o relógio anda até ele estar no meio da rua.</summary>
     private static (Run Run, Building Home, CarTrip Trip, int Cell) OnTheRoad()
     {
-        var run = Couple(body: false, 18, 275, root =>
-        {
-            SandboxFixtures.WithCrash(root);
-            var players = root["Players"] as JsonObject ?? (JsonObject)(root["Players"] = new JsonObject());
-            players["Impact"] ??= new JsonObject(); // como na Campina: quem é atingido é lançado e se fere
-        });
+        var run = Couple(body: false, 18, 275, SandboxFixtures.WithCrash);
         run.Host.Cycle(run.Service);
         var (world, marina) = (run.World, run.Marina);
         var item = HomePlan.Of(world)!.Pastimes!.Items.Single(i => i.Id == "day-trip");
@@ -174,7 +168,10 @@ public class CarCrash1433Tests
         var (run, home, trip, cell) = OnTheRoad();
         var (world, marcos) = (run.World, run.World.Npcs.Single(n => n.Name == "Marcos"));
         Assert.True(world.CrimeOn);
+        world.UsePlayers(world.Players with { Impact = new LivingWorld.Domain.Population.BodyImpactRules().ForNewWorld() }); // como na Campina: quem é atingido é lançado e se fere (`Couple` zera a regra)
+        if (CareerWork.IsAway(world, marcos)) CareerWork.Return(world, Ctx(world), marcos, Now(world)); // sai do turno: está na rua
         Put(world, marcos, trip.Route[cell]);
+        Assert.True(LivingWorld.Simulation.Players.Impacts.CanBeMoved(world, marcos));
         marcos.SetHealth(2);
         var log = new Log();
         var ctx = new TickContext(world, world.Rng, world.Scheduler, log);
