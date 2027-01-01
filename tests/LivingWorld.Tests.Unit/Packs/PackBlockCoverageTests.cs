@@ -269,23 +269,24 @@ public class PackBlockCoverageTests
         Assert.Empty(refused);
     }
 
-    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
-    /// fica cara e a conta para no teto, em vez de seguir.</summary>
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com um comentário que enche o pacote até
+    /// perto do limite de tamanho, cada tentativa fica cara e a conta para no teto, em vez de seguir.</summary>
     [Theory]
-    [InlineData(true, 0)]
-    [InlineData(false, 0)]
-    [InlineData(true, 900_000)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
     [Trait("Speed", "Slow")]
-    public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
+    public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, bool full)
     {
         var root = JsonNode.Parse(sandbox ? PackFixtures.Sandbox : PackFixtures.Village)!.AsObject();
         Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
         var blocks = new JsonObject(root.Where(p => p.Key != "Presentation" && PackBlockRegistry.Default.Find(p.Key) is { Shape.Replaceable: true }).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
 
-        if (comment > 0) blocks["Social"]!["_nota"] = new string('n', comment);
+        // o que sobra até o limite do arquivo, menos uma folga para a capa do pacote: o catálogo cresce, e um tamanho fixo passaria do limite antes da conferência
+        if (full) blocks["Social"]!["_nota"] = new string('n', WorldPack.MaxBytes - System.Text.Encoding.UTF8.GetByteCount(blocks.ToJsonString()) - 16 * 1024);
         var pack = PackFixtures.Pack("tudo", blocks.ToJsonString(), string.Join(",", blocks.Select(b => $"\"{b.Key}\"")));
 
-        if (comment > 0) Assert.Contains("são grandes demais para conferir", PackFixtures.Refusal(root.ToJsonString(), pack));
+        if (full) Assert.Contains("são grandes demais para conferir", PackFixtures.Refusal(root.ToJsonString(), pack));
         else Assert.True(JsonNode.DeepEquals(root, PackFixtures.Merged(root.ToJsonString(), pack)));
     }
 
