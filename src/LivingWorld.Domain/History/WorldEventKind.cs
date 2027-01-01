@@ -901,6 +901,9 @@ public enum WorldEventKind
     /// <summary>#1444: um pedido acabou — payload: <c>quemPede|ajudanteId|tipo|pedidoId|cumprido, resolvido ou prazo</c> (ajudante -1 = ninguém).</summary>
     FavorEnded,
 
+    /// <summary>#1022: alguém visitou quem está preso — payload: <c>visitanteId|presoId|porções de comida que deixou|casoId</c>.</summary>
+    PrisonVisited,
+
     /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
     BuildingClosed,
 }

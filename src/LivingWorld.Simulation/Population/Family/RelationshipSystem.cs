@@ -89,7 +89,8 @@ public sealed class RelationshipSystem : ISimulationSystem
             var people = _people;
             for (int i = 0; i < people.Count; i++)
                 for (int j = 0; j < people.Count; j++)
-                    if (i != j) Bond(world, rules, bonds, now, people[i], people[j], sameHousehold: true);
+                    if (i != j && !LivingWorld.Simulation.Crime.PrisonVisits.Apart(world, people[i], people[j])) // #1022: com quem está preso só convive quem o visita
+                        Bond(world, rules, bonds, now, people[i], people[j], sameHousehold: true);
         }
 
         // Trabalho: cada um cruza com alguns colegas no dia e passa o tempo com os poucos de quem mais gosta.
@@ -107,7 +108,8 @@ public sealed class RelationshipSystem : ISimulationSystem
         // Namoro: quem corteja procura o outro todo dia; é no cortejo que o vínculo do casal se faz.
         foreach (var suitor in world.AliveNpcIndex.Alive)
             if (suitor.CourtingWith is { } courtedId && suitor.Id.Value < courtedId.Value
-                && world.FindNpc(courtedId) is { IsAlive: true } courted && courted.CourtingWith == suitor.Id)
+                && world.FindNpc(courtedId) is { IsAlive: true } courted && courted.CourtingWith == suitor.Id
+                && !LivingWorld.Simulation.Crime.PrisonVisits.Apart(world, suitor, courted)) // #1022
             {
                 Bond(world, rules, bonds, now, suitor, courted, sameHousehold: false);
                 Bond(world, rules, bonds, now, courted, suitor, sameHousehold: false);
@@ -311,6 +313,7 @@ public sealed class RelationshipSystem : ISimulationSystem
 
     private static void ApplyCohabitationPair(WorldState world, FamilyRules rules, long now, NpcId from, NpcId to)
     {
+        if (world.Crime is { AnyHeld: true } && world.FindNpc(from) is { } a && world.FindNpc(to) is { } b && LivingWorld.Simulation.Crime.PrisonVisits.Apart(world, a, b)) return; // #1022
         var relationship = world.GetOrCreateRelationship(new RelationshipKey(from, to), now);
         relationship.ApplyEvent(RelationshipEventType.Cohabitation, rules);
         relationship.MarkContact(now);

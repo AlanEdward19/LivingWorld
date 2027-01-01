@@ -44,7 +44,7 @@ internal static class JailBreak
         var crime = world.Crime!.Cases.Find(c => c.Id == held.CaseId);
         if (crime is not null) crime.Closed = true;
         CourtCustody.SettleBond(world, npc.Id.Value, held.CaseId, forfeited: true);
-        Justice.Banish(world, ctx, npc, crime ?? new CrimeCase { Id = held.CaseId, Kind = CrimeKind.Escape, Accused = npc.Id.Value, City = held.City }, "fuga");
+        Justice.Banish(world, ctx, npc, crime ?? new CrimeCase { Id = held.CaseId, Kind = CrimeKind.Escape, Accused = npc.Id.Value, City = held.City, Victim = held.Victim ?? -1, ReportedBy = held.Accuser ?? -1 }, "fuga");
         return true;
     }
 
@@ -54,9 +54,9 @@ internal static class JailBreak
         if (before is not { Attempts: > 0 and var times } || world.FindActiveCity(npc.City) is not { } city) return;
         long more = (long)times * (world.CrimeRules!.CourtOn!.Breakout ?? JailBreakRules.Default).CaughtDays * world.Calendar.HoursPerDay;
         if (world.Crime!.Court!.CustodyOf(npc.Id.Value) is { UntilTick: { } until } held) held.UntilTick = until + more;
-        else
+        else if (world.CrimeRules!.CourtOn!.Penalties?.Has((int)SentenceDegree.Jail) != false) // #1023: a época sem cadeia não prende por isso
         {
-            CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + more, ctx.CurrentTick);
+            CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + more, ctx.CurrentTick, before);
             ctx.LogEvent(WorldEventKind.ExtraordinaryEffectApplied, $"{npc.Id.Value}|custody.breakout||preso", Theft.SourceName);
             CourtSession.LeavesBehind(world, ctx, npc);
         }
@@ -69,7 +69,8 @@ internal static class JailBreak
         if (!pays) return 0;
         double nerve = (100 - npc.Personality.RiskAversion) / 100.0;
         double days = held.UntilTick is { } until ? (until - world.CurrentDate.TotalHours) / (double)world.Calendar.HoursPerDay
-            : world.Crime!.Cases.Find(c => c.Id == held.CaseId)?.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? rules.LongDays : world.CrimeRules!.CourtOn!.JailDaysMin;
+            : world.Crime!.Cases.Find(c => c.Id == held.CaseId)?.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? rules.LongDays
+            : world.CrimeRules!.CourtOn!.Penalties?.DaysFor(world.CrimeRules.CourtOn.JailFrom) ?? world.CrimeRules.CourtOn.JailDaysMin; // #1023: a cadeia mais leve da época
         double stake = Math.Clamp(days / Math.Max(1, rules.LongDays), 0, 1);
         bool leaves = npc.Household is { } id && world.FindHousehold(id) is { } home && home.Members.Any(m => m != npc.Id && world.FindNpc(m) is { IsAlive: true });
         return rules.ChancePerDay * nerve * nerve * stake * (leaves ? 1 - rules.FamilyHolds * npc.Personality.Loyalty / 100.0 : 1) * (1 - Math.Clamp(danger, 0, 1));
@@ -114,6 +115,7 @@ internal static class JailBreak
         long hours = WorldMillis.ToHourFloor(world.CurrentDate.TotalMilliseconds) - WorldMillis.ToHourFloor(world.CurrentDate.TotalMilliseconds - awayMs);
         held.StartTick += hours;
         if (held.UntilTick is { } until) held.UntilTick = until + hours;
+        if (held.LastVisitTick is { } seen) held.LastVisitTick = seen + hours; // #1022: o tempo fora não conta como tempo sem visita
         if (npc.CurrentLocation != new CellCoord(held.X, held.Y)) CourtCustody.StayPut(world, npc, new CellCoord(held.X, held.Y), world.CurrentDate.TotalHours);
     }
 
@@ -125,7 +127,7 @@ internal static class JailBreak
         crime.Closed = true;
         CourtCustody.SettleBond(world, crime.Accused, crime.Id, forfeited: true);
         if (court.OutlawOf(crime.Accused) is { } again) again.SinceTick = now;
-        else court.Outlaws.Add(new Outlaw { Npc = crime.Accused, CaseId = crime.Id, Kind = crime.Kind, City = crime.City, SinceTick = now });
+        else court.Outlaws.Add(new Outlaw { Npc = crime.Accused, CaseId = crime.Id, Kind = crime.Kind, City = crime.City, SinceTick = now }.Against(crime, null, PrisonVisits.Rules(world) is not null));
         return true;
     }
 }

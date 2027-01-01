@@ -6,6 +6,9 @@ public enum EncounterKind : byte
 {
     /// <summary>#202: levar água a uma casa (ou a quem está de cama fora dela).</summary>
     WaterAid = 1,
+
+    /// <summary>#1022: visitar quem está preso.</summary>
+    PrisonVisit = 2,
 }
 
 /// <summary>Em que pé está a ida: marcada, a caminho de pegar o que vai levar, ou levando.</summary>
