@@ -20,13 +20,13 @@ public static class PlayerJump
     private const int VaultMs = 300; // as mãos apoiadas seguram o corpo por cima da cerca um pouco além do voo
 
     /// <summary>#1441: a que altura (m) este corpo sobe agora: a do adulto médio (a do <see cref="PlayerRules.JumpAirMs"/>), pelo músculo, pelo tamanho, pelo peso que move, pelo sono e pelo
-    /// embalo de quem vem correndo, que sobe um pouco mais. Quem ainda não fez chão correndo não tem embalo (e a velocidade do passo, por sua vez, pergunta pelo pulo).</summary>
+    /// embalo de quem vem correndo, que sobe um pouco mais. O embalo do poder só conta depois do primeiro trecho feito: antes dele a velocidade sai do passo, que por sua vez pergunta pelo pulo.</summary>
     public static double RiseM(WorldState world, Npc npc)
     {
         double seconds = world.Players.JumpAirMs / 1000.0, grown = Gravity * seconds * seconds / 8;
         bool body = world.BodyRules.Enabled && npc.Weight > 0 && npc.Height > 0;
         double strength = body ? Math.Clamp(npc.MuscleMass / npc.Weight / FitMuscleShare, 0.65, 1.3) : 1, size = body ? Math.Clamp(npc.Height / GrownM, 0.5, 1.15) : 1; // o músculo pelo peso que ele move
-        double sprung = npc.Fine is { Run: true, Cmps: not null } and not { HeadingX: 0, HeadingY: 0 } ? 1.25 * Math.Clamp(Math.Sqrt(HighSpeed.MpsOf(world, npc) / world.Players.RunMaxMps), 1, 3) : 1; // em supervelocidade, até o triplo
+        double sprung = npc.Fine is { Run: true } pose and not { HeadingX: 0, HeadingY: 0 } ? 1.25 * Math.Clamp(Math.Sqrt(pose.Cmps is null ? 1 : HighSpeed.MpsOf(world, npc) / world.Players.RunMaxMps), 1, 3) : 1; // em supervelocidade, até o triplo
         return grown * strength * size * sprung * Able(world, npc);
     }
 
