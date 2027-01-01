@@ -334,7 +334,7 @@ func test_projection_parses_the_optional_combat_field_and_the_reach_ring_follows
 func test_the_hint_line_tells_how_to_block_and_dodge() -> void:
 	var fight := PlayerFrame.hint_text(0, true)
 	check("Botão direito bloquear" in fight and "Ctrl esquivar" in fight, "a dica diz como defender")
-	check("Guarda + clique golpe" in fight and not "Clique" in PlayerFrame.hint_text(), "o clique só aparece na briga, onde é o golpe") # #1446: ele não anda mais
+	check("Guarda + clique golpe" in fight and PlayerFrame.hint_list().any(func(hint): return hint[0] == "use" and PlayerFrame.key_of(hint) == "Clique"), "o golpe na briga; fora dela o clique usa o que está na mão") # #1446: ele não anda mais; #1452
 
 
 ## #1460: quem apanhou, ou viu, fica assim enquanto o motor disser, virado para quem ele diz, e larga a postura quando passa.

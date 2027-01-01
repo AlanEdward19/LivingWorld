@@ -276,6 +276,19 @@ public static class PersonalCarry
         }
     }
 
+    /// <summary>#1452: de que linha sai o que se come ou bebe: o que ela leva primeiro e, no corpo que um jogador conduz, o que ele pôs na mão. Nulo = não tem.
+    /// Quem o motor conduz não come da mão: o que vai nela é carga de um trabalho.</summary>
+    private static byte? From(InventionLedger ledger, Npc npc, int resource) =>
+        ledger.CarriedQuantity(npc.Id.Value, resource) > 0 ? Hands.Pack
+        : npc.ControllerId is not null && ledger.Carried.Count > 0 && ledger.CarriedIndex(npc.Id.Value, resource, Hands.Own) >= 0 ? Hands.Own : null;
+
+    /// <summary>#1452: o corpo conduzido tem na mão algo de comer ou beber.</summary>
+    internal static bool InHand(WorldState world, Npc npc) =>
+        npc.ControllerId is not null && world.Invention is { Carried.Count: > 0 } ledger && ledger.HandsIndex(npc.Id.Value) is >= 0 and var i
+        && ledger.Carried[i].Owner == Hands.Own && world.EconomyRules is var econ
+        && (ledger.Carried[i].ResourceId == econ.WaterResourceId || ledger.Carried[i].ResourceId == econ.FoodResourceId
+            || econ.FreshFoodResourceId > 0 && ledger.Carried[i].ResourceId == econ.FreshFoodResourceId);
+
     /// <summary>Come e bebe do que leva: uma unidade de cada recurso cuja necessidade passou do <paramref name="deficit"/>.</summary>
     public static bool ConsumeFromPack(WorldState world, Npc npc, long tick, double deficit)
     {
@@ -283,19 +296,19 @@ public static class PersonalCarry
         var ledger = world.Invention!;
         bool any = false;
         var water = new ResourceType(econ.WaterResourceId);
-        if (100 - npc.ThirstAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, water.Id) > 0)
+        if (100 - npc.ThirstAt(tick) > deficit && From(ledger, npc, water.Id) is { } drinkFrom)
         {
-            ledger.Carry(npc.Id.Value, water.Id, -1);
+            ledger.Carry(npc.Id.Value, water.Id, -1, drinkFrom);
             npc.SetThirst(Math.Max(npc.ThirstAt(tick), ObjectUse.ConsumeLevel(world, water, ObjectEffectTargets.Thirst)), tick);
             world.RecordResourceConsumed(water, 1);
             world.InventionTally.PackDrunk++;
             any = true;
         }
         var food = new ResourceType(econ.FoodResourceId);
-        if (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0) food = new ResourceType(econ.FreshFoodResourceId); // #176: o fresco primeiro
-        if (100 - npc.HungerAt(tick) > deficit && ledger.CarriedQuantity(npc.Id.Value, food.Id) > 0 && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, food.Id)) // #191: o da panela é de quem espera
+        if (econ.FreshFoodResourceId > 0 && From(ledger, npc, econ.FreshFoodResourceId) is not null) food = new ResourceType(econ.FreshFoodResourceId); // #176: o fresco primeiro
+        if (100 - npc.HungerAt(tick) > deficit && From(ledger, npc, food.Id) is { } eatFrom && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, food.Id)) // #191: o da panela é de quem espera
         {
-            ledger.Carry(npc.Id.Value, food.Id, -1);
+            ledger.Carry(npc.Id.Value, food.Id, -1, eatFrom);
             npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, food, ObjectEffectTargets.Hunger)), tick);
             world.RecordResourceConsumed(food, 1);
             world.InventionTally.PackEaten++;
@@ -308,12 +321,12 @@ public static class PersonalCarry
     public static bool PackServes(WorldState world, Npc npc, long tick, double urgencyThreshold)
     {
         var ledger = world.Invention!;
-        if (!ledger.CarriesAnything(npc.Id.Value)) return false;
+        if (!ledger.CarriesAnything(npc.Id.Value) && !InHand(world, npc)) return false;
         var econ = world.EconomyRules;
-        return (100 - npc.ThirstAt(tick) > urgencyThreshold && ledger.CarriedQuantity(npc.Id.Value, econ.WaterResourceId) > 0)
-            || (100 - npc.HungerAt(tick) > urgencyThreshold && ((ledger.CarriedQuantity(npc.Id.Value, econ.FoodResourceId) > 0
+        return (100 - npc.ThirstAt(tick) > urgencyThreshold && From(ledger, npc, econ.WaterResourceId) is not null)
+            || (100 - npc.HungerAt(tick) > urgencyThreshold && ((From(ledger, npc, econ.FoodResourceId) is not null
                     && !LivingWorld.Simulation.Economy.Relief.DearthKitchen.Spoken(world, npc.Id.Value, econ.FoodResourceId))
-                || (econ.FreshFoodResourceId > 0 && ledger.CarriedQuantity(npc.Id.Value, econ.FreshFoodResourceId) > 0)));
+                || (econ.FreshFoodResourceId > 0 && From(ledger, npc, econ.FreshFoodResourceId) is not null)));
     }
 
     /// <summary>Sede ou fome urgente longe de casa sem nada no que leva: o tempo de voltar vira frustração do problema de carregar.</summary>
