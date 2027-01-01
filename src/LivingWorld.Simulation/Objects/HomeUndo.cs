@@ -89,6 +89,14 @@ public static class HomeUndo
 
     private static bool Expired(WorldState world, WorkUndo entry) => world.CurrentDate.TotalMilliseconds - entry.AtMs > (world.ObjectCatalog?.Home?.Build.UndoMin ?? 0) * MinuteMs;
 
+    /// <summary>#745, #754: o fogo ou o dano levou parte da casa: o que se fez antes já não volta inteiro, e desfazê-lo devolveria dinheiro pelo que se perdeu.</summary>
+    internal static void Forget(WorldState world, Building building)
+    {
+        if (building.Edit is not { Undo: not null } edit) return;
+        edit.Undo = null;
+        HomeCommands.Touched(world, building);
+    }
+
     /// <summary>A última mudança que esta pessoa ainda pode desfazer, ou nulo. A compra que já saiu da loja não volta por aqui (vende-se), a que a loja ainda faz espera ficar pronta, e a obra que
     /// outra pessoa já mudou por cima não é mais desta: nos três casos a de antes fica à vista.</summary>
     public static WorkUndo? Last(WorldState world, Npc npc, Building building)

@@ -78,6 +78,7 @@ public static class CausalPolicy
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.DeathNewsHeard, // #144: vem da morte (ver, ouvir ou procurar)
         WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco
+        WorldEventKind.BuildingClosed, // #754: vem do dano
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,

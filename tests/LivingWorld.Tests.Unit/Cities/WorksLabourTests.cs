@@ -670,6 +670,7 @@ public class WorksLabourTests
         Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillName: null, WorkSkillPerHour: null, WorkSkillGain: null });
         // com as regras desligadas nada novo entra no estado: um ano depois o retrato ainda é o de antes
         var (off, clock) = MenuWorlds.Load("vila-pequena", 1, streets: r => r.With205Mode("off"));
+        clock = new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]); // #1444: o livro dos pedidos também se chama Favors
         clock.Run(off, off.Calendar.HoursPerYear);
         var (extra, unchanged, _) = SavedBefore.Reopen(off, "ToolWear", "MudPm", "Favors", "EarlyMinutes", "ToolHome", "ToolShop", "ToolX", "ToolY",
             "ToolBuy", "ToolShort", "CutBegun", "WorthPm", "Current", "SinceMeal");

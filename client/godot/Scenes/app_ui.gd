@@ -16,6 +16,8 @@ const MapWindow := preload("res://Scenes/map_window.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
+const StreetStyle := preload("res://Scenes/render/street_style.gd")
+const SeasonPalette := preload("res://Scenes/render/season_palette.gd")
 const Modal := preload("res://Scenes/modal.gd")
 const PopupHold := preload("res://Scenes/popup_hold.gd")
 const InteriorStage := preload("res://Scenes/interior_stage.gd")
@@ -996,6 +998,10 @@ static func _wire_feedback(app) -> void:
 			return "wood"
 		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
 		return Feedback.surface_name(int(road.get("surface", -1))) if road is Dictionary else "grass"
+	fb.ground_color = func(pos: Vector3) -> Color:
+		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
+		var base: Color = StreetStyle.style_of(road).color if road is Dictionary else StreetStyle.GRASS
+		return SeasonPalette.ground(base, app.store.climate, road is Dictionary)
 	fb.shake_cb = func(amount: float) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)

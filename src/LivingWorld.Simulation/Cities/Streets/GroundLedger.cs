@@ -158,6 +158,10 @@ public sealed class GroundLedger
     public int BuildsDone { get; set; }
     public int BuildsAbandoned { get; set; }
 
+    /// <summary>#754: prédios interditados pelo dano, por id, até o reparo acabar; nulo sem nenhum.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Closed { get; set; }
+
     /// <summary>#194: poços e chafarizes prontos, por id (o da obra que os ergueu); nulo enquanto nenhum foi feito.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<LivingWorld.Simulation.Cities.Wells.Well>? Wells { get; set; }

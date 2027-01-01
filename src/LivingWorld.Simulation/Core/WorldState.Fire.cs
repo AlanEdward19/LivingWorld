@@ -12,7 +12,7 @@ public sealed partial class WorldState
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FireRules? FireRules { get; private set; }
 
-    /// <summary>O que queima agora e o que ainda não foi consertado. Nulo com o incêndio desligado.</summary>
+    /// <summary>O que queima agora e o que ainda não foi consertado. Nulo com o incêndio desligado, até um dano (#754) tirar alguém de casa.</summary>
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FireLedger? Fire { get; private set; }
 
@@ -20,10 +20,13 @@ public sealed partial class WorldState
     public void UseFire(FireRules? rules, FireLedger? ledger = null)
     {
         FireRules = rules is { Enabled: true } ? rules : null;
-        Fire = FireRules is null ? null : ledger ?? new FireLedger();
+        Fire = FireRules is null ? ledger : ledger ?? new FireLedger();
         TouchFire();
         CanonicalHashCache.MarkPropertyDirty(nameof(FireRules));
     }
+
+    /// <summary>#754: o livro de quem está fora de casa, que o desabamento também usa, num mundo que não pega fogo.</summary>
+    internal FireLedger FireBook() => Fire ??= new FireLedger();
 
     internal void TouchFire() => CanonicalHashCache.MarkPropertyDirty(nameof(Fire));
 }

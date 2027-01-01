@@ -579,7 +579,7 @@ public class Favors1444Tests
     {
         var (arm, me, friend, theirs) = Pair();
         string older = WorldSnapshot.Serialize(arm.World);
-        Assert.DoesNotContain("\"Favors\"", older, StringComparison.Ordinal);
+        Assert.False(System.Text.Json.Nodes.JsonNode.Parse(older)!.AsObject().ContainsKey("Favors")); // o do mundo: as regras de obra (#205) têm um bloco com o mesmo nome
         Assert.Null(WorldSnapshot.Deserialize(older).Favors);
         Starve(arm.World, theirs);
         var favor = Asked(arm, friend, FavorKinds.Food);

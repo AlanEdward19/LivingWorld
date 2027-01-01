@@ -15,10 +15,11 @@ const ACTIONS := {
 	"drink": {"doing": "Bebendo", "gesture": "drink", "stopped": "Parou de beber."},
 	"sleep": {"doing": "Dormindo", "gesture": "rest", "stopped": "Parou de dormir."},
 	"use": {"doing": "Usando", "gesture": "reach", "stopped": "Parou de usar."},
+	"fire": {"doing": "No incêndio", "gesture": "", "stopped": "Você largou o balde."}, ## #746
 	"social": {"doing": "Interagindo", "gesture": "talk", "stopped": "Parou."},
 }
 
-const BODY_LABELED := ["faint", "aid", "retch"] ## #320/#322: tarefas do corpo (caído, acudindo, vomitando na rua) cujo nome é o rótulo do motor (`busy.label`), não "Ocupado"
+const BODY_LABELED := ["faint", "aid", "retch", "fire"] ## #746 (o incêndio) e #320/#322: tarefas do corpo (caído, acudindo, vomitando na rua) cujo nome é o rótulo do motor (`busy.label`), não "Ocupado"
 
 var sex: Variant = null ## #593: o sexo do corpo (a ficha do motor; o HUD põe): "Ocupada" para a mulher
 var action := ""
