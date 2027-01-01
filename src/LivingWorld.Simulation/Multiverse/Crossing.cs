@@ -139,7 +139,7 @@ public static partial class Crossing
         bool atHome = capsule.HomeSeed == world.Seed && capsule.SplitAt is null;
         if (atHome) state.CameBack(capsule.Home); // o corpo de casa foi retomado sem ele: a ausência acabou aqui, e ele é, daqui em diante, este corpo
         state.Arrived(new TravelerLink(body.Id, capsule.CrossingId, capsule.HomeSeed, atHome ? body.Id : capsule.Home, world.CurrentDate.TotalMilliseconds, counterpart, capsule.HomeLineage, capsule.SplitAt,
-            world.CosmosRules is null ? origin : null));
+            Stranger: world.CosmosRules is null ? origin : null));
         state.Awaits(body.Id, waiting);
         PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
