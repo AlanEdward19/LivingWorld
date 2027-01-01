@@ -42,6 +42,7 @@ public static partial class PlayerInteractions
                 Try($"{verb}:{p.Seq}");
         Try("drive:shop");
         Try("drive:home");
+        Try("drive:repair"); // #1433
         if (ShopDoorstep(world) is { } doorstep && Chebyshev(PlayerGround.PoseOf(world, npc), doorstep) > 3)
             uses.Add(new OfferUse(GoShopVerb, "Ir à loja de móveis", 0, null, false)); // #268: de qualquer lugar da cidade, o corpo vai até a porta da loja
         if (uses.Count > 0) offers.Add(Offer(FreightKind, building.Id.Value, "Transporte", uses.Select(u => u.Id).ToList(), at) with { Uses = uses });

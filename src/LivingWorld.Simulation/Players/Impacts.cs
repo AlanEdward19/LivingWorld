@@ -408,7 +408,7 @@ public static class Impacts
         if (by is not null && !t.Unseen && world.CrimeOn && (lethal || t.Cause is Body or Dropped or HighSpeed.Snared or HighSpeed.Slipped))
         {
             bool snare = t.Cause is HighSpeed.Snared or HighSpeed.Slipped; // #1361: a armadilha é o golpe, e ele sabe de quem
-            Violence.Wound(world, ctx, by, npc, snare ? SnareNews.Motive : PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended, victimKnows: snare);
+            Violence.Wound(world, ctx, by, npc, snare ? SnareNews.Motive : t.Cause == Vehicle ? Objects.CarCrash.Motive : PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended, victimKnows: snare);
             return;
         }
         if (lethal) NpcDeath.Apply(world, ctx, npc, by is null ? WorldEventKind.Death : WorldEventKind.Homicide, by is null ? DeathOf(t) : "", killer: by?.Id);

@@ -9,6 +9,7 @@ const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a régua do te
 const ClockState := preload("res://Scenes/clock_state.gd") ## #634: um estado do relógio só (pausa, janela, pulo, tempo correndo)
 const Toasts := preload("res://Scenes/toasts.gd")
 const PlayerBody := preload("res://Scenes/player_body.gd")
+const StairClimb := preload("res://Scenes/stairs/stair_climb.gd")
 const CombatView := preload("res://Scenes/combat_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
@@ -782,7 +783,7 @@ static func aimed_only(entries: Array) -> Array:
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
-	var entries := [] if body_asleep else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance
+	var entries := [] if body_asleep or climb.active() else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance; #182: nem quem está no lance
 	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
 	_hint_offer = {}
 	if not entries.is_empty():
@@ -900,6 +901,7 @@ func incarnate(id: int, name: String) -> bool:
 
 
 func _became(id: int, name: String, own := false) -> void:
+	_reset_local_body() # #1243: o lugar e o rumo eram do corpo de antes, também para quem saiu e entrou em outra pessoa
 	_close_guide()
 	own_body = own
 	_offer_guide.call_deferred(false)
@@ -1016,7 +1018,6 @@ func switch_body() -> bool:
 		warning.emit(_incarnate_error(response))
 		return false
 	var old := npc_id
-	_reset_local_body()
 	_became(int(next.id), String(next.name))
 	if frame != null:
 		frame.set_body(String(next.name), "", {}) # o cartão já diz quem é; as barras vêm da ficha dele logo em seguida
@@ -1028,6 +1029,7 @@ func switch_body() -> bool:
 
 ## O controlador local (posição prevista, chão, comandos de andar) era do corpo de antes: o do novo começa da pose do motor.
 func _reset_local_body() -> void:
+	_off_stairs() # #182: o corpo novo não está no degrau do anterior
 	body_asleep = false
 	body.pos = Vector2.INF
 	body.stop()
@@ -1239,6 +1241,7 @@ func _process(delta: float) -> void:
 		run.drop(PlayPrefs.run_toggles)
 	_refresh_busy(way != Vector2.ZERO, delta)
 	_follow_engine(delta)
+	climb.keys = (Vector2(keys) if keys != Vector2i.ZERO else pad.walk) if camera_swings.is_valid() and camera_swings.call() and way != Vector2.ZERO else Vector2.ZERO # #182
 	glide(way, delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
@@ -1889,7 +1892,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
-	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+	if fine != Vector2.INF and not climb.active(): # #182: na escada quem guia é a linha dela. #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		var asked := direction
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 		pushing = asked if direction == Vector2.ZERO else Vector2.ZERO
@@ -1900,12 +1903,17 @@ func glide(direction: Vector2, delta: float) -> void:
 		_blocked = false # #222: outro rumo: volta a prever
 	if fine != Vector2.INF:
 		_ensure_ground(delta)
-	if fine != Vector2.INF and (speed_cells > 0.0 or body.settling()):
+	if fine != Vector2.INF and (speed_cells > 0.0 or body.settling() or climb.active()):
 		if body.pos != fine:
 			body.place(fine) # a posição fina foi posta de fora (ex.: o app): o corpo parte dela
 		_refresh_neighborhood(delta)
 		var before := body.pos
 		var on_ground: bool = body.ground != null and body.ground.is_valid()
+		if _on_stairs(direction, delta): # #182
+			if frame != null:
+				frame.set_motion("Na escada" if climb.moved > 0.0 else "")
+			_tell_engine(climb.lead(_last_server), false, delta)
+			return
 		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO and speed_cells > 0.0 # parado contra a parede é já
 		_pace_cells = lerpf(_pace_cells, speed_cells, 1.0 - exp(-PACE_EASE * delta)) if eases else speed_cells
 		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, _pace_cells, delta)
@@ -1915,9 +1923,14 @@ func glide(direction: Vector2, delta: float) -> void:
 			glided.emit(fine)
 	if frame != null: # #228: o cartão diz como o corpo se move agora (previsão local); parado, volta à ação do motor
 		frame.set_motion(("Correndo" if run_now else "Andando") if body.velocity.length() > MOVING_SPEED else "")
+	_tell_engine(direction, run.on, delta)
+
+
+## O rumo de agora ao motor: na hora se mudou, a cada WALK_SEND se segura, uma vez ao parar.
+func _tell_engine(direction: Vector2, run_on: bool, delta: float) -> void:
 	_walk_clock += delta
 	var keeps := run.full # #1456: parado, segurar a tecla mantém o mundo devagar
-	var runs := run.on and (direction != Vector2.ZERO or keeps)
+	var runs := run_on and (direction != Vector2.ZERO or keeps)
 	var pace := run.asked()
 	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
@@ -1929,6 +1942,87 @@ func glide(direction: Vector2, delta: float) -> void:
 		_walk_run = runs
 		_walk_pace = pace
 		send_walk(direction, runs, pace)
+
+
+signal climbed(height: float) ## #182: a altura do corpo na escada, acima do piso do térreo (unidades); NAN = saiu dela
+signal stair_turned(by: float) ## a escada faz a volta: a câmera vai junto (radianos, do eixo x para o z)
+var climb := StairClimb.new() ## #182: o corpo na escada da casa
+var camera_swings: Callable = Callable() ## o app liga: a câmera gira sozinha em volta do corpo (3ª pessoa)?
+var _stairs_house := -1 ## o prédio da escada em que se entrou
+var _stair_pace := 0.93 ## células/s: o último passo que o motor deu
+var stairs_of: Callable = Callable() ## o app liga: () -> os lances da casa em foco (`stair_plan.gd`)
+
+
+## #182: o corpo está na escada, ou entra nela agora? Anda pela linha dos degraus e o motor só ouve onde ela começa e acaba.
+func _on_stairs(direction: Vector2, delta: float) -> bool:
+	if _off_the_ground(): # o golpe, o tombo ou o voo levam o corpo de onde ele está
+		_off_stairs()
+		return false
+	if climb.active() and (busy.active() and busy.action != "social" or building_id != _stairs_house or _following):
+		_off_stairs()
+		if _last_server != Vector2.INF:
+			body.place(_last_server) # o motor leva o corpo a outro lugar: quem manda é a pose dele
+			fine = body.pos
+		return false
+	if not climb.active():
+		if not stairs_of.is_valid() or building_id < 0 or direction == Vector2.ZERO or _jumping or body.ground == null or _walk_refused:
+			return false
+		if not climb.enter(stairs_of.call(), body.pos, direction, floor_level):
+			return false
+		_stairs_house = building_id
+	if speed_cells > 0.0: # parado, a pose do motor diz 0; o degrau seguinte não espera a resposta dele
+		_stair_pace = minf(speed_cells, StairClimb.FASTEST)
+	var ask := climb.advance(direction, _stair_pace, delta, climb.engine_out(_last_server))
+	if climb.turned != 0.0:
+		stair_turned.emit(climb.turned)
+	if not climb.active():
+		climbed.emit(NAN)
+		return false
+	_place_on_stairs(delta)
+	if ask != "":
+		_ask_floor(ask)
+	return true
+
+
+func _off_the_ground() -> bool:
+	return power_play != null and power_play.view.flying or led_until_ms > _world_ms and led_until_ms < _world_ms + LED_MOST_MS
+
+
+func _place_on_stairs(delta: float) -> void:
+	var on := climb.place(delta)
+	var before := body.pos
+	body.place(Vector2(on.x, on.z))
+	fine = body.pos
+	if fine != before:
+		glided.emit(fine)
+	climbed.emit(on.y)
+
+
+func _off_stairs() -> void:
+	if climb.active():
+		climb.leave()
+		climbed.emit(NAN)
+
+
+## O corpo chegou ao patamar: o motor troca o andar, pela mesma interação da tecla E.
+func _ask_floor(verb: String) -> void:
+	var response: Dictionary = await api.player_interact(player_id, "stairs", building_id, verb, -1, -1)
+	if not is_active or not climb.active():
+		return
+	var pose = response.body.get("pose") if response.ok and response.body is Dictionary else null
+	if pose is Dictionary:
+		apply_pose(pose)
+		climb.asking = false
+		acted.emit(verb)
+		return
+	climb.refused()
+	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
+	if error != "":
+		warning.emit(_upper_first(error.trim_prefix("move: ").trim_prefix("interact: ")))
+
+
+static func _upper_first(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1)
 
 
 var _pushed := false ## o último comando mandado dizia que ele empurra
@@ -2543,8 +2637,16 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		frame.set_queue(pose.get("queue", [])) # #255: a fila de ações do corpo, como o motor guarda
 	_note_arms(pose.get("inArms"))
 	building_id = int(pose.buildingId) if pose.get("buildingId") != null else -1
+	var floor_was := floor_level
 	floor_level = int(pose.get("floor", 0))
 	placed.emit(building_id, int(pose.get("floor", 0)))
+	if climb.active():
+		climb.heard(floor_level)
+		if not climb.active():
+			climbed.emit(NAN)
+	elif floor_level != floor_was and not from_walk and stairs_of.is_valid() and not _following and climb.ride(stairs_of.call(), body.pos, floor_was, floor_level):
+		_stairs_house = building_id
+		_place_on_stairs(0.0) # #182: a tecla E: o corpo vai pelos degraus
 	if frame != null:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz
 	if pose.has("fx") and pose.get("atMs") != null and float(pose.atMs) < led_until_ms and float(pose.atMs) > led_until_ms - LED_MOST_MS and body.pos != Vector2.INF:
@@ -2581,6 +2683,10 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 			walk_stats.gap_worst_m = maxf(float(walk_stats.gap_worst_m), gap_m)
 			walk_stats.gap_mean_m += (gap_m - float(walk_stats.gap_mean_m)) / float(walk_stats.replies + 1)
 		walk_stats.replies += 1
+		if climb.active(): # #182: na escada o corpo é da linha dela
+			_last_server = server
+			_last_server_at = now
+			return
 		if on_ground:
 			# #248: o motor anda o corpo sozinho pelo rumo mantido; a pose dele (mais o que ele ainda não viu, reaplicado com as mesmas regras de
 			# chão) diz onde ele está agora, e o corpo converge aí. Resposta de outro comando (não de andar) só vale se o corpo está parado.
@@ -3291,6 +3397,9 @@ func close_menu() -> void:
 
 
 ## Pede a interação ao motor; a recusa da pessoa possuída (409 com o motivo) vira aviso, e a conversa aceita abre o chat.
+var rides_open := Callable() ## #1426: () -> bool: o veículo da casa é moto ou bicicleta (`home_freight_layer.gd`)
+
+
 func interact(entry: Dictionary) -> void:
 	if not is_active or _busy:
 		return
@@ -3364,6 +3473,11 @@ func interact(entry: Dictionary) -> void:
 			if frame != null:
 				frame.show_menu(_root_entries)
 			return
+	if String(entry.get("verb", "")) in ["drive:shop", "drive:home"] and rides_open.is_valid() and rides_open.call(): # #1426
+		close_menu()
+		held_warning.emit("Nesta versão, moto e bicicleta só levam você ao trabalho e aos passeios.")
+		refused.emit()
+		return
 	if String(entry.get("verb", "")) == "wait_use": # #268: esperar o outro terminar com o móvel: o corpo vai até ele e fica por perto (a hora vem do motor)
 		close_menu()
 		warning.emit(String(entry.get("text", "Esperando…")))

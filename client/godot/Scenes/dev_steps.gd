@@ -150,6 +150,8 @@ static func run(app: Node, steps: Array) -> void:
 					app.get_node("FrameMeter").ignore(3) # o PNG custa ~130 ms: não é quadro do jogo
 			"gente": # #1188: `gente:espera`, `gente:cena,<pasta>,<rótulo>` e `gente:perto,<pasta>,<rótulo>` (`Scenes/dev/people_steps.gd`)
 				await load("res://Scenes/dev/people_steps.gd").run(app, arg)
+			"escada": # #182: `escada:entra`, `escada:prova,<pasta>,<rótulo>[,first|third]` e `escada:olha,<pasta>,<rótulo>` (`Scenes/dev/stair_steps.gd`)
+				await load("res://Scenes/dev/stair_steps.gd").run(app, arg)
 			"golpe": # #1460: `golpe:perto`, `golpe:bate[,n]`, `golpe:diz` (`Scenes/dev/blow_steps.gd`)
 				await load("res://Scenes/dev/blow_steps.gd").run(app, arg)
 			"hudrects": # #543: `hudrects[:rótulo]` conta, no HUD do jogador de agora, as sobreposições entre os elementos, com os popups e com o miolo (40% x 40%)
@@ -339,7 +341,7 @@ static func run(app: Node, steps: Array) -> void:
 					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
 					for id in app.store.cars:
 						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
-						print("streetcar: casa %d em %s andando=%s fora=%s ida=%s" % [id, spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
+						print("streetcar: casa %d (%s) em %s andando=%s fora=%s ida=%s" % [id, app.store.cars[id].look.get("model", ""), spot.at, spot.moving, spot.away, app.store.cars[id].trip.get("driver", "-")])
 						if picked < 0 and spot.moving:
 							picked = id
 					var car: Node3D = layer.get_node_or_null("Car%d" % picked)

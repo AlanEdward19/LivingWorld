@@ -2,7 +2,7 @@ title: Controles
 nav: Controles
 desc: As teclas e os botões do controle para observar o mundo, viver nele e usar poderes. Todos, menos o Esc, podem ser trocados em Opções > Controles.
 ---
-Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua frente, **Tab** abre quem você é (ou o mundo, quando você observa), e **Esc** é o menu do jogo. **F1** lista o que funciona agora, com as suas teclas.
+Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua frente, **Tab** abre quem você é (ou o mundo, quando você observa), e **Esc** é o menu do jogo. **?** lista o que funciona agora, com as suas teclas.
 
 ## Observando de cima
 
@@ -19,7 +19,8 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | C | Camadas do mapa: raio-x, planta, pisoteio, nomes, minimapa |
 | Tab | O mundo: pessoas, histórias, cidade e linhas do tempo |
 | Shift e roda | Troca o andar dentro de um prédio |
-| 0 a 5 | Pausa e velocidades |
+| F1; F2 a F7 | Pausa; velocidades |
+| F8 a F12 | Um dia, uma semana, um mês, um ano por segundo, e o máximo |
 
 ## Controlando uma pessoa
 
@@ -29,11 +30,15 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | Segurar Shift | Corre |
 | Espaço | Pula, ou para o que está fazendo |
 | E; segurar E | Usa o que está na mira; tudo o que dá para fazer ali, com comprar e paredes em casa |
-| Clique | Vai até lá, ou usa de longe |
-| Tab | Você: mochila, metas, carreira, vida e ficha, numa janela só |
+| 1 a 9, ou a roda | Escolhe na barra de atalhos; o mesmo número guarda |
+| Clique | Usa o que está na sua mão: um poder, uma forma ou uma coisa |
+| M | Mapa |
+| T | Celular, nos mundos que têm |
+| B, dentro da sua casa | Construir e mobiliar, nos mundos com loja de móveis |
+| Tab | Você: mochila, minha história, carreira, vida e ficha, numa janela só |
 | C; segurar C | Primeira ou terceira pessoa; troca de ombro |
-| Roda; apertar a roda | Zoom; solta o cursor |
-| 0 a 9 | Pausa e velocidades, quando você está sozinho no mundo |
+| Alt e roda; apertar a roda | Zoom; solta o cursor |
+| F1; F2 a F7 | Pausa; velocidades, quando você está sozinho no mundo |
 | Esc | Fecha a janela da frente, ou abre o menu |
 
 Numa briga:
@@ -50,12 +55,13 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 
 | Tecla | O que faz |
 |---|---|
-| R | Usa o poder escolhido |
-| Segurar R | Roda com os poderes e as formas desse corpo; mouse ou 1 a 8 escolhem |
-| Segurar F | Concentra energia, se o poder tiver isso |
+| Clique | Usa o poder que está na sua mão; segure nos que carregam ou continuam |
+| R | Roda com os poderes e as formas desse corpo, para pôr um na mão |
+| F | Câmera lenta, nos poderes que têm isso; de novo, volta |
+| Segurar F | Concentra energia, se o poder tiver isso; em supervelocidade no ritmo máximo, força além do limite |
 | Espaço duas vezes | Levanta voo, para quem sabe voar |
 | Segurar Espaço, segurar Ctrl | Sobe e desce no voo; chegar ao chão é pousar |
-| Shift duas vezes, segurando a segunda | Supervelocidade; a roda do mouse segura um ritmo menor |
+| Shift duas vezes, segurando a segunda | Supervelocidade, até soltar o Shift; a roda muda o ritmo |
 
 ## No controle
 
@@ -65,21 +71,21 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 | A | Pula; duas vezes, voa | Vê; de novo, entra |
 | B | Esquiva; no voo, desce | Volta |
 | X; segurar X | Usa; tudo o que dá para fazer ali | Ação principal; todas as ações |
-| Y | Vai até lá | Segue |
-| LT, RT | Guarda, golpe | Zoom |
-| LB | Segurar concentra energia | Camadas do mapa |
-| RB; segurar RB | Usa o poder; abre a roda | Próximo acontecimento; só assistir |
+| Y | Mapa | Segue |
+| LT, RT | Guarda; golpe, ou usa o que está na mão | Zoom |
+| LB | Segurar concentra energia; um toque liga a câmera lenta | Camadas do mapa |
+| RB; segurar RB | Roda de poderes | Próximo acontecimento; só assistir |
 | L3; duas vezes, segurando a segunda | Corre; supervelocidade | |
 | R3; segurar R3 | Troca a câmera; troca de ombro | |
-| Direcional para os lados | Velocidade do tempo | |
-| Direcional para cima e para baixo | Ritmo da supervelocidade | Troca o andar |
+| Direcional para os lados | Barra de atalhos | |
+| Direcional para cima e para baixo | Velocidade do tempo, ou ritmo da supervelocidade | Troca o andar |
 | Select, Start | Você, menu | O mundo, menu |
 
 Nos menus, o direcional anda, A escolhe, B volta, e LB e RB trocam de aba.
 
 ## Do seu jeito
 
-Em **Opções > Controles** você troca qualquer tecla, botão do mouse ou do controle, menos o Esc. Também pode dar uma tecla direta ao que fica dentro de uma janela, como a mochila. A mesma página ajusta o tempo entre os dois toques e liga a corrida sem precisar segurar.
+Em **Opções > Controles** você troca qualquer tecla, botão do mouse ou do controle, menos o Esc. Também pode dar uma tecla direta ao que fica dentro de uma janela, como a mochila. A mesma página ajusta o tempo entre os dois toques e liga a corrida sem precisar segurar; aí, dois toques começam a supervelocidade e mais um termina.
 
 Se você já jogava antes destes controles, as teclas que tinha escolhido continuam valendo. O jogo avisa uma vez o que mudou de lugar, e **Voltar às minhas teclas antigas** traz as antigas de volta.
 

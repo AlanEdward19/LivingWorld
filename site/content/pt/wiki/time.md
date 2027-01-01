@@ -4,15 +4,19 @@ desc: Voltar não reescreve o passado. Abre uma linha nova a partir daquele dia,
 ---
 ## Como ligar
 
-As linhas do tempo são opcionais. No último passo de **Novo mundo**, marque **Linhas do tempo**. Você também pode somar o pacote **Fio das Horas**, em que algumas pessoas nascem com o poder de voltar.
+As linhas do tempo são opcionais. No último passo de **Mundo livre**, marque **Linhas do tempo** e depois dê a alguém o poder **Viagem no tempo**.
 
 ## Voltar
 
-1. Aperte **Tab**, depois **Tempo** e **Linhas do tempo**, para abrir a régua dos dias gravados. Os fatos marcantes aparecem nela.
-2. Escolha um dia. A tela diz quem estava vivo, quanto a viagem custa e o risco.
-3. Confirme, e uma linha nova começa naquele dia.
+É preciso ter um meio: um poder que volta no tempo, ou um objeto que permita.
 
-Quem criou o mundo viaja sem custo e sem risco. Os outros precisam de um poder ou de um objeto que permita, e a viagem pode dar errado.
+1. Use o poder, ou, com o objeto nas mãos, aperte **E** e escolha **Concentrar-se em…**. O tempo para e uma régua mostra os dias que esse meio alcança.
+2. Escolha um dia. O custo, o risco e quanto dura cada etapa ficam à vista.
+3. Segure **Enter** ou a tecla dos poderes para abrir a passagem. Soltar desiste, até o mundo começar a se desfazer.
+
+Você chega tonto, e ninguém diz que dia é: leia um jornal, converse ou viva um dia ali. A viagem pode dar errado.
+
+Se você criou o mundo e não está jogando com ninguém, **Menu** e depois **Linhas do tempo** abre a árvore inteira das linhas, sem custo e sem risco.
 
 ## Duas linhas, lado a lado
 
@@ -24,9 +28,13 @@ Só um universo roda por vez. Os outros esperam e vivem o tempo que faltou quand
 
 Você chega num corpo novo, com vínculo com quem você é naquela linha. Em casa, consta como sumido. Suas lembranças vão junto, mas ninguém lá as compartilha. Se você morre longe, não volta.
 
-## O que vai mudar
+## Quando universos colidem
 
-Hoje a viagem é escolhida numa tela. Ela está sendo [refeita](https://github.com/AlanEdward19/LivingWorld/issues/695) para acontecer dentro do mundo, por um poder, uma máquina ou um acontecimento.
+Travessias demais, uma morte ou um poder podem juntar dois universos. O outro mundo aparece por fendas no céu, parte de uma cidade se sobrepõe, e as pessoas têm alguns dias para impedir. Se não conseguem, um mundo pode se fundir ao outro ou acabar.
+
+## O que vem depois
+
+[Uma máquina que se constrói e uma fenda que se abre no mundo](https://github.com/AlanEdward19/LivingWorld/issues/1168), como outros jeitos de atravessar.
 
 ## Mais
 

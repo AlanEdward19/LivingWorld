@@ -9,11 +9,11 @@ const Layer := preload("res://Scenes/home_freight_layer.gd")
 
 ## O veículo como o motor o manda (`haul.car`): a cor, o tamanho e o estilo vêm do catálogo do cenário.
 func _car() -> Dictionary:
-	var file := FileAccess.open("res://../../scenarios/catalog/home-build.json", FileAccess.READ)
+	var file := FileAccess.open("res://../../scenarios/catalog/vehicles.json", FileAccess.READ)
 	if file == null:
-		failures.append("home-build.json não encontrado")
+		failures.append("vehicles.json não encontrado")
 		return {}
-	var vehicle: Dictionary = JSON.parse_string(file.get_as_text()).Home.haul.vehicles[0]
+	var vehicle: Dictionary = JSON.parse_string(file.get_as_text()).VehicleCatalog[0]
 	return {"id": vehicle.id, "color": vehicle.color, "sizeM": vehicle.get("sizeM"), "style": vehicle.get("style"), "x": 8.5, "y": 12.5}
 
 

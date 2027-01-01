@@ -53,7 +53,7 @@ public static class CareerLoader
                 careers.Add(parsed.Value!);
             }
 
-        var useIds = objects.SelectMany(o => o.Uses ?? []).SelectMany(u => new[] { u.Id, u.Toggle ?? "" }).ToHashSet();
+        var useIds = objects.SelectMany(o => o.Uses ?? []).SelectMany(u => new[] { u.Id, u.Toggle ?? "" }).Append(Vehicles.Fuel).ToHashSet(); // #1426: o veículo da casa também gasta
         var bills = new List<BillDef>();
         if (block["bills"] is JsonArray billList)
             for (int i = 0; i < billList.Count; i++)

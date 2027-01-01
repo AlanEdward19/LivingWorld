@@ -136,7 +136,7 @@ internal static class Violence
 
         if (lethal)
         {
-            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
+            NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, motive == Objects.CarCrash.Motive ? motive : "", killer: aggressor.Id); // #1433
             foreach (var kin in KinOf(world, victim))
                 DeathNews.KinMurdered(world, kin, victim, LivingWorld.Simulation.Players.DoubleLife.Fools(world, kin, aggressor) ? -1 : aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber; #1369: do mascarado não se sabe quem é
             return;
