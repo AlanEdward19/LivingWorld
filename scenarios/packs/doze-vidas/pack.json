@@ -813,7 +813,23 @@
       ["Trovão oco", "Hollow thunder"],
       ["Noite líquida", "Liquid night"],
       ["Vidro lido", "Glass read"],
-      ["Caçador de vidro", "Glass hunter"]
+      ["Caçador de vidro", "Glass hunter"],
+      ["Dez Vidas", "Ten Lives"],
+      ["Um relógio que não é daqui prende no braço de quem o acha e guarda dez corpos de outros mundos: o que queima, o que corre, o de quatro braços, o que voa e outros. Cada corpo dura três minutos; o décimo só se aprende com quem o caça.", "A watch that isn't from here clasps the arm of whoever finds it and holds ten bodies from other worlds: the one that burns, the one that runs, the four-armed one, the one that flies and others. Each body lasts three minutes; the tenth can only be learned from whoever hunts it."],
+      ["relógio das dez vidas", "watch of ten lives"],
+      ["zás-trás", "zip-zap"],
+      ["moscão", "bigfly"],
+      ["fogaréu", "bonfire"],
+      ["Quatro-Muques", "Quad-Muscle"],
+      ["Zás-Trás", "Zip-Zap"],
+      ["Moscão", "Bigfly"],
+      ["Bocarra", "Bigmouth"],
+      ["Fogaréu", "Bonfire"],
+      ["Faro-Cego", "Blindsnout"],
+      ["Miolinho", "Littlebrain"],
+      ["Gambiarra", "Patchwork"],
+      ["Assombrado", "Spooked"],
+      ["Vidraça", "Windowpane"]
     ]
   }
 }
