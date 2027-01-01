@@ -84,6 +84,8 @@ Guards walk their rounds and only see what happens near them. Family and friends
 ## Known problems
 
 - You cannot drive a motorcycle or bicycle to the shop or home yet: they only take you to work and on outings.
+- You cannot finish going down the stairs while someone stands at the bottom.
+- A few labels and street signs are still in Portuguese when you play in English.
 - Turning around sharply at super speed can jolt the picture.
 - With the game in English, the search in the power catalog only understands Portuguese words.
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
