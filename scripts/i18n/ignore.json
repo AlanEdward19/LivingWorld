@@ -222,6 +222,7 @@
 "Cargo.Materials[%s]",
 "Cast",
 "CatalogExtends objectsFormat BillUses ObjectUses Epoch",
+"Cells.Patches[%s]",
 "Center",
 "Char",
 "Chemistry.%s",

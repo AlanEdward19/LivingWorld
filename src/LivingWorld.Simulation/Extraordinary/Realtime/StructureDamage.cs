@@ -58,12 +58,13 @@ internal static class StructureDamage
     /// <summary>O dano no prédio e o registro dele, seja qual for a causa. Devolve o evento.</summary>
     internal static long Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
     {
-        bool stood = building.DamagePm < 1000;
+        int before = building.DamagePm;
         building.TakeDamage(pm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
         long hurt = ctx.LogEvent(WorldEventKind.StructureDamaged,
             $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author}|{building.Position?.X}|{building.Position?.Y}", source, cause);
-        if (stood && building.DamagePm >= 1000 && world.Players.Impact is not null)
+        UnsafeBuildings.Struck(world, ctx, building, before, hurt); // #754
+        if (before < 1000 && building.DamagePm >= 1000 && world.Players.Impact is not null)
             Impacts.Collapse(world, ctx, building, author == NoAuthor ? null : world.FindNpc(new NpcId(author))); // #1191: veio abaixo com gente dentro
         return hurt;
     }

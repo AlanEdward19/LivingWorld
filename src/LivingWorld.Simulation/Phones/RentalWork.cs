@@ -143,7 +143,7 @@ public static class RentalWork
         foreach (var home in world.Households.Where(h => h.Dwelling is null && h.PendingRelocationCity is null && !h.IsEmpty).OrderBy(h => h.Id.Value).ToList())
         {
             if (world.FindNpc(home.Head) is not { IsAlive: true } head || home.Members.Any(m => world.FindNpc(m)?.ControllerId is not null)
-                || world.Fire?.Displaced.Exists(d => d.Household == home.Id.Value) == true) continue; // quem perdeu a casa no fogo espera a obra dela
+                || world.Fire?.Displaced.Exists(d => d.Household == home.Id.Value && !d.Released) == true) continue; // quem perdeu a casa no fogo espera a obra dela
             var offers = Offers(world, home.City, lived ??= DwellingCapacity.TenantsByBuilding(world));
             if (offers.Count > 0 && Payers(world, head, home).Sum(n => n.Wallet.Amount) >= 2 * offers[0].Rental.Rent
                 && Sign(world, head, offers[0].Rental.Building, nowMs) is null) lived = null;

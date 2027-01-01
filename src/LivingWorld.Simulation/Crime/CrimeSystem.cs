@@ -331,10 +331,10 @@ public sealed class CrimeSystem : ISimulationSystem
             case "D" when rules.DomesticOn && Violence.Domestic(offender, victim) && offender.Household == victim.Household:
                 DomesticViolence.Assault(world, ctx, offender, victim, parts[3], rng);
                 return;
-            case "K" when rules.KidnappingOn && parts.Length >= 5:
+            case "K" when rules.KidnappingOn && parts.Length >= 5 && (parts[3] != "posse" || victim.AgeYears(world.CurrentDate) >= rules.Kidnapping!.PossessionMinVictimAgeYears):
                 Kidnapping.Abduct(world, ctx, offender, victim, parts[3], long.Parse(parts[4], CultureInfo.InvariantCulture), rng);
                 return;
-            case "S" when rules.SexualViolenceOn && offender.City == victim.City && !SexualViolence.Watched(world, offender, victim):
+            case "S" when rules.SexualViolenceOn && offender.AgeYears(world.CurrentDate) >= rules.SexualViolence!.MinAgeYears && victim.AgeYears(world.CurrentDate) >= rules.SexualViolence.MinVictimAgeYears && offender.City == victim.City && !SexualViolence.Watched(world, offender, victim):
                 SexualViolence.Commit(world, ctx, offender, victim, rng);
                 return;
         }

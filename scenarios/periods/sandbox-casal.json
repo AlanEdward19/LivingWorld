@@ -719,6 +719,7 @@
     "PathLotsKeepFrontYard": true,
     "SidewalkCells": 1,
     "Streets": {
+      "Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20},
       "Pavement": { "Street": "Stone", "Sidewalk": "Gravel", "SidewalkWidth": 1 },
       "ClearAroundBuildingsCells": 4
     }

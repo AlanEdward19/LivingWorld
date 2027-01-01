@@ -9,7 +9,7 @@
       {"Id": "criminoso", "Kind": "arson", "Rate": 0.0005, "HeatPm": 160}
     ],
     "PipedLitresPerMinute": 15,
-    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000}
+    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000, "Station": 30, "Crew": 2, "TurnoutSeconds": 60}
   },
   "Players": {
     "LogoutKeepsLife": true,
@@ -92,9 +92,10 @@
       {"Id": 6, "Name": "Armazém da Estrada"},
       {"Id": 7, "Name": "Feira da Roça"},
       {"Id": 8, "Name": "Lanchonete da Parada"},
-      {"Id": 9, "Name": "Fogão de Lenha"}
+      {"Id": 9, "Name": "Fogão de Lenha"},
+      {"Id": 30, "Name": "Quartel da Campina"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Venda da Campina"}, {"Id": 2, "Name": "Cooperativa do Campo"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Marcenaria"}]
+    "BuildingType": [{"Id": 5, "Name": "Venda da Campina"}, {"Id": 2, "Name": "Cooperativa do Campo"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Marcenaria"}, {"Id": 30, "Name": "Quartel da Campina"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1733,7 +1734,8 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 37, "Y": 31, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 39, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 31, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 41, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 41, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
+    {"LocationTypeId": 30, "X": 50, "Y": 48, "Orientation": 0, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1741,7 +1743,7 @@
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28},
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
-    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
+    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 30, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
   },
   "Rentals": [
     { "Name": "Casa da campina", "X": 32, "Y": 36, "Rent": 250 },
@@ -1760,30 +1762,30 @@
     {"Member": "Inês", "Career": "vendas", "Level": 0, "Employer": 3},
     {"Member": "Alzira", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Firmino", "Career": "vendas", "Level": 0, "Employer": 3},
-    {"Member": "Alcides", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Alcides", "Career": "bombeiro-noite-b", "Level": 0, "Employer": 8},
     {"Member": "Creusa", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Sebastião", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Ester", "Career": "vendas", "Level": 0, "Employer": 3},
-    {"Member": "Vilma", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Vilma", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Rosália", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Gaspar", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Bernadete", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Manoel", "Career": "vigia", "Level": 0, "Employer": 1},
     {"Member": "Tibério", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Divina", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Ondina", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Ondina", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Mirtes", "Career": "caixa", "Level": 0, "Employer": 0},
     {"Member": "Nestor", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Umbelina", "Career": "vendas", "Level": 0, "Employer": 3},
-    {"Member": "Delfino", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Delfino", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Josefa", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Honório", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Ivanir", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Ismael", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Ismael", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Germano", "Career": "caixa", "Level": 0, "Employer": 0},
     {"Member": "Zózimo", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Cleonice", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Isidoro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Isidoro", "Career": "bombeiro-noite-a", "Level": 0, "Employer": 8},
     {"Member": "Fausta", "Career": "ensino", "Level": 0, "Employer": 2}
   ],
   "Cities": [{"Name": "Campina do Poente", "X": 32, "Y": 36, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
@@ -1801,7 +1803,7 @@
     "FarmerCroftCells": 3,
     "CentralDepthCells": 0,
     "SidewalkCells": 1,
-    "Streets": {"Pavement": {"Street": "Gravel", "Sidewalk": null, "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
+    "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}, "Pavement": {"Street": "Gravel", "Sidewalk": null, "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
   },
   "Paving": {"Enabled": true},
   "Presence": {"Water": {}},
@@ -1825,7 +1827,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]
