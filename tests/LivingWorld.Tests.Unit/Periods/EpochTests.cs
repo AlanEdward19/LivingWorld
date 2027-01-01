@@ -106,12 +106,38 @@ public class EpochTests
             var root = Root(id);
             if (!known) root["Known"] = new JsonArray();
             var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
-            var young = world.AliveNpcIndex.Alive.Where(n => n.Sex == Sex.Female && n.AgeYears(world.CurrentDate) is >= 15 and < 25).ToList();
+            var young = world.AliveNpcIndex.Alive.Where(n => n.Sex == Sex.Female && n.AgeYears(world.CurrentDate) is >= 18 and < 25).ToList(); // #992: só adultas
             Assert.NotEmpty(young);
             return young.Average(n => NatalitySystem.ContraceptiveProtection(world, n));
         }
         Assert.True(Protected(known: true) > 0.7);
         Assert.Equal(0, Protected(known: false));
+    }
+
+    /// <summary>#992: a técnica conhecida só protege adultas, e a idade é dado do cenário, nunca abaixo de 18.</summary>
+    [Fact]
+    public void Known_contraception_protects_only_adults_and_the_age_is_validated_at_the_border()
+    {
+        string id = DefaultPeriodSeeder.DataPeriodIds.First(i => Root(i)["Known"] is JsonArray { Count: > 0 });
+        double At(int age, int? from = null)
+        {
+            var own = Root(id);
+            own["Reproduction"]!["Contraception"]!["UseShare"] = 1;
+            if (from is { } years) own["Reproduction"]!["Contraception"]!["AdultAgeYears"] = years;
+            var world = ScenarioLoaderV2.LoadWorld(own.ToJsonString()).Value.World;
+            return world.AliveNpcIndex.Alive.Where(n => n.Sex == Sex.Female && n.AgeYears(world.CurrentDate) == age).Select(n => NatalitySystem.ContraceptiveProtection(world, n)).DefaultIfEmpty(-1).Max();
+        }
+        int[] ages = [.. Enumerable.Range(15, 11).Where(a => At(a) >= 0)]; // as idades que o bairro tem
+        Assert.Contains(ages, a => a < 18);
+        Assert.All(ages, a => Assert.Equal(a >= 18, At(a) > 0));
+        int adult = ages.First(a => a >= 18);
+        Assert.Equal(0, At(adult, from: adult + 1));
+
+        var root = Root(id);
+        root["Reproduction"]!["Contraception"]!["AdultAgeYears"] = 17;
+        var refused = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.False(refused.IsSuccess);
+        Assert.Contains("Contraception.AdultAgeYears", refused.Error);
     }
 
     [Theory]

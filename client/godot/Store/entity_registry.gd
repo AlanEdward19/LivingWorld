@@ -32,7 +32,8 @@ const STAGE_NAMES := {"unsown": "sem semear", "planted": "plantado", "growing": 
 const SPECIES_NAMES := {"rabbit": "Coelho", "wolf": "Lobo", "deer": "Cervo", "fox": "Raposa", "sheep": "Ovelha", "cow": "Vaca",
 	"pig": "Porco", "chicken": "Galinha", "boar": "Javali", "bear": "Urso", "horse": "Cavalo", "dog": "Cão", "goat": "Cabra",
 	"cat": "Gato", "squirrel": "Esquilo", "turtle": "Tartaruga", "beaver": "Castor", "seagull": "Gaivota", "songbird": "Passarinho", "crow": "Corvo",
-	"hawk": "Gavião", "duck": "Pato", "heron": "Garça", "parrot": "Arara", "fish": "Peixe", "dolphin": "Golfinho"}
+	"hawk": "Gavião", "duck": "Pato", "heron": "Garça", "parrot": "Arara", "fish": "Peixe", "dolphin": "Golfinho",
+	"lebre-de-lume": "Lebre-de-lume", "potro-de-neblina": "Potro-de-neblina", "serpe-do-telhado": "Serpe-do-telhado"}
 
 const PROCESS_NAMES := {
 	"rest": "Descanso", "food": "Refeição", "cook-food": "Cozinhar", "collect-water": "Buscar água",

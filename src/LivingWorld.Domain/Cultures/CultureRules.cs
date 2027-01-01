@@ -84,6 +84,10 @@ public sealed record CultureRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IdeologyRules? Ideologies { get; init; }
 
+    /// <summary>A opinião sobre os outros povos (#1226). Nulo = ninguém tem, e o campo fica fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PeopleOpinionRules? Opinions { get; init; }
+
     /// <summary>Preset medieval: os 11 eixos de <c>docs/domain/society.md</c>.</summary>
     public static CultureRules Medieval { get; } = new();
 }

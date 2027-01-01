@@ -66,6 +66,9 @@ public sealed class HistoryIndex
         return ids;
     }
 
+    /// <summary>O fato já virou relato em alguma cidade?</summary>
+    internal bool HasReport(FactId id) => _reportByOriginFact.ContainsKey(id);
+
     public IReadOnlyList<ReportId> ReportsByYear(int year)
     {
         _lastQueryReads = 0;

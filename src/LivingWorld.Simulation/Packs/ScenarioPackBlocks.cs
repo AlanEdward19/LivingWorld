@@ -31,7 +31,7 @@ public static class ScenarioPackBlocks
     public static readonly IReadOnlyDictionary<string, string> NotForPacks = Reasons(
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
-            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
+            + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies Rentals StartHour"),
         ("saiu com a tecnologia por eixos (#175): use Paving", "Emergence"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),
@@ -46,7 +46,7 @@ public static class ScenarioPackBlocks
             + "AnnualConceptionChance# GestationDays# ConditionalInitialMortality? Reproduction TradeMinAgeYears#"),
         .. Group(BehaviorScenarioLoader.Load, "HungerDecayPerHour# ThirstDecayPerHour# SleepDecayPerHour# SocialDecayPerHour# UrgencyThreshold# HysteresisEnabled? "
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# SeekCompanyMaxCells# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
-            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] NeedCatalog Aspirations"),
+            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] SelfCare NeedCatalog Aspirations"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
             + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Circulation DayLabour InitialCoin Reactive Tenure Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),
@@ -82,7 +82,7 @@ public static class ScenarioPackBlocks
         .. Group(json => EngagementScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Engagement"),
         .. Group(json => AppearanceScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Appearance"),
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
-            + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Faith Pregnancy Wear Repair Making"),
+            + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Faith Pregnancy Wear Repair Making Phone"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
         .. Group(json => PeriodCustoms.Load(JsonNode.Parse(json)!, ScenarioRunner.DefaultFamilyRules), "Family Unions CropYear"), // #183
         .. Names("Brain NaturalWater").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),

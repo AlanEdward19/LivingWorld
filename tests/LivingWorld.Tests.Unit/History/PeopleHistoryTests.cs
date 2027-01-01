@@ -104,6 +104,21 @@ public class PeopleHistoryTests
         Assert.Equal((1L, (long?)null), line.Value!.Generations[0] is var self ? (self.BirthTick!.Value, self.DeathTick) : default);
     }
 
+    /// <summary>#1096: voltar no tempo num mundo salvo antes da #856 custa o que custaria sem os bichos na história.</summary>
+    [Fact]
+    public void Going_back_in_time_weighs_only_the_facts_of_people()
+    {
+        var old = OldWorld().World;
+        old.UseMultiverse(new() { Travel = new() { FactWeight = 10, MaxDifficulty = 40 } });
+        var tree = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(old))!.AsObject();
+        var facts = tree["Facts"]!.AsArray();
+        while (facts.Count > 1) facts.RemoveAt(1); // só o nascimento da pessoa
+        var (world, clean) = (WorldSnapshot.Deserialize(WorldSnapshot.Serialize(old)), WorldSnapshot.Deserialize(tree.ToJsonString()));
+        Assert.Equal((6, 1), (world.Facts.Count, clean.Facts.Count));
+        Assert.Equal(LivingWorld.Simulation.Multiverse.CrossingRoll.Difficulty(clean, 0), LivingWorld.Simulation.Multiverse.CrossingRoll.Difficulty(world, 0));
+        Assert.True(LivingWorld.Simulation.Multiverse.CrossingRoll.Difficulty(clean, 0) > 6);
+    }
+
     /// <summary>Relato antigo sobre uma ninhada: a cidade não o conta mais; e a morte da pessoa de mesmo número não cria outro.</summary>
     [Fact]
     public void No_town_tells_the_birth_of_an_animal_as_if_it_were_of_a_person()

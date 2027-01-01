@@ -193,7 +193,8 @@ public class ShiftMeal1147Tests
     [InlineData(60, 60, true)]
     [InlineData(60, 30, false)] // a linha do dado (yields)
     [InlineData(60, 5, false)]
-    [InlineData(85, 5, true)] // o enjoo forte recusa tudo
+    [InlineData(85, 25, true)] // o enjoo forte recusa mesmo com fome
+    [InlineData(85, 5, false)] // mas não de barriga vazia (#971, #837: o floor do dado)
     public void Hunger_beats_moderate_nausea_only(double nausea, double hunger, bool refuses)
     {
         var (world, _, _, rafael, _) = Hourly(10);
