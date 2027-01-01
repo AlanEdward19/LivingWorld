@@ -94,11 +94,73 @@ internal static class PlacePantry
         foreach (string piece in HomeFurniture.Of(building, catalog).Where(p => p.Spot is not null && serving.Contains(p.Id)).Select(p => p.Id).Distinct())
             foreach (var use in catalog.Find(piece)!.Uses!)
             {
-                if (use.Place is not { Below: > 0 and var below } || Of(world, building, use) is null) continue;
-                if (!use.Effects.Any(e => e.PerHour > 0 && e.Need is "hunger" or "thirst" && HomeLife.Value(world, npc, e.Need, now) < below) || Shortage(world, npc, use, shop) is not null) continue;
-                Serve(world, npc, use, shop);
-                foreach (var effect in use.Effects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * use.DurationMin / 60.0, now);
+                if (Of(world, building, use) is not null && Lacks(world, npc, use, now) && Shortage(world, npc, use, shop) is null) Give(world, npc, use, shop, now);
             }
+    }
+
+    /// <summary>Quem está no lugar por gosto escolhe o que pedir: o uso que mais lhe faz falta agora, menos o que ele pesa no bolso dela. Nada, se não lhe cabe, não vale o preço ou não há peça livre.</summary>
+    internal static bool Order(WorldState world, TickContext ctx, Npc npc, Workplace shop)
+    {
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return false;
+        long now = world.CurrentDate.TotalMilliseconds, purse = Purse(world, npc, now);
+        var choices = new List<(double Worth, int Piece, string Use)>();
+        var furniture = HomeFurniture.Of(building, catalog);
+        for (int i = 0; i < furniture.Count; i++)
+        {
+            if (furniture[i].Spot is null || !serving.Contains(furniture[i].Id)) continue;
+            foreach (var use in catalog.Find(furniture[i].Id)!.Uses!)
+                if (use.Place is { } place && place.Price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
+                    && Worth(world, npc, use, now) - (place.Price > 0 ? 100.0 * place.Price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
+        }
+
+        foreach (var (_, piece, use) in choices.OrderByDescending(c => c.Worth).ThenBy(c => c.Piece)) // a peça ocupada, quebrada ou que enjoa: a próxima
+            if (ObjectUsage.Begin(world, ctx, npc, id.Value, piece, use).IsSuccess) return true;
+        return false;
+    }
+
+    /// <summary>O bolso dela cobre alguma coisa do que o lugar serve (ou ele não cobra nada)?</summary>
+    internal static bool Affords(WorldState world, Npc npc, Workplace shop, long now)
+    {
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return true;
+        long? cheapest = null;
+        foreach (var piece in HomeFurniture.Of(building, catalog))
+            if (serving.Contains(piece.Id))
+                foreach (var use in catalog.Find(piece.Id)!.Uses!)
+                    if (use.Place is { } place && Of(world, building, use) is not null && !(place.Price >= cheapest)) cheapest = place.Price;
+        return cheapest is not > 0 || cheapest <= Purse(world, npc, now);
+    }
+
+    /// <summary>O que ela pode gastar por gosto: o que passa das contas da casa e da comida que ainda falta na despensa.</summary>
+    internal static long Purse(WorldState world, Npc npc, long now)
+    {
+        long kept = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, now) : 0;
+        if (Groceries.RulesOf(world)?.Groceries is { } g && npc.Household is { } h && world.FindHousehold(h) is { } home)
+            kept += (long)Math.Ceiling(Math.Max(0, g.Big.BelowDays - Groceries.DaysOf(world, g, home, now)) * Groceries.PerDay(g, home) * Groceries.FreshPrice(world, g));
+        return HomePlan.AboveReserve(world, npc, kept);
+    }
+
+    /// <summary>Quantos pontos o uso daria a ela agora. Zero se o corpo não pede: de barriga cheia, ninguém come nem bebe só por comer.</summary>
+    private static double Worth(WorldState world, Npc npc, ObjectUseDef use, long now)
+    {
+        double sum = 0;
+        foreach (var effect in use.Effects)
+        {
+            double gives = effect.PerHour * use.DurationMin / 60.0, lacks = 100 - (HomeLife.Value(world, npc, effect.Need, now) ?? 100);
+            if (gives <= 0) continue;
+            if (effect.Need is "hunger" or "thirst" && lacks < gives / 2) return 0;
+            sum += Math.Min(gives, lacks);
+        }
+
+        return sum;
+    }
+
+    private static bool Lacks(WorldState world, Npc npc, ObjectUseDef use, long now) =>
+        use.Place is { Below: > 0 and var below } && use.Effects.Any(e => e.PerHour > 0 && e.Need is "hunger" or "thirst" && HomeLife.Value(world, npc, e.Need, now) < below);
+
+    private static void Give(WorldState world, Npc npc, ObjectUseDef use, Workplace shop, long now)
+    {
+        Serve(world, npc, use, shop);
+        foreach (var effect in use.Effects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * use.DurationMin / 60.0, now);
     }
 
     // --- o lugar ---

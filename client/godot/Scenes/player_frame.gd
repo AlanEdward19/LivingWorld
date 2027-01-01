@@ -1551,7 +1551,7 @@ func inventory_text() -> String:
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.
 func set_goals(body: Dictionary) -> void:
 	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
-		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.start_clean() # #1444: outro corpo, outra vida
 		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()
