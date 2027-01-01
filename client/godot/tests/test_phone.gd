@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneButton := preload("res://Scenes/phone/phone_button.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 
@@ -153,5 +154,16 @@ func test_no_phone_in_this_world_says_why_and_the_key_is_t() -> void:
 	eq(PhoneButton.key(), KEY_T, "a de fábrica")
 	PlayPrefs.use(1.0, false, 1.0, {"phone": KEY_L})
 	eq(PhoneButton.key(), KEY_L, "a que o jogador pôs nas Opções")
+	PlayPrefs.use(1.0, false, 1.0, PlayPrefs.clear({}, "phone")) # quem joga tirou a tecla: o celular fica só com o botão
+	eq(PhoneButton.key(), KEY_NONE)
+	var button := PhoneButton.new()
+	button.phone = phone
+	phone.is_open = true
+	var unknown := InputEventKey.new()
+	unknown.pressed = true
+	button._unhandled_key_input(unknown)
+	check(phone.is_open, "a tecla sem código não fecha o celular")
+	phone.is_open = false
+	button.free()
 	PlayPrefs.reset()
 	phone.queue_free()

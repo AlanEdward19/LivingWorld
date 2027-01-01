@@ -80,6 +80,7 @@ func _learn() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
-	if phone.is_open and event.keycode in [KEY_ESCAPE, key()] or visible and event.keycode == key() and key() != KEY_NONE:
+	var mine: bool = key() != KEY_NONE and event.keycode == key() # a tecla sem código (o teclado ABNT manda 0) não é de ninguém
+	if phone.is_open and (mine or event.keycode == KEY_ESCAPE) or visible and mine:
 		phone.toggle()
 		get_viewport().set_input_as_handled()
