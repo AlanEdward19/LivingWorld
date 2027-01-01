@@ -26,7 +26,7 @@ public static class PlayerGo
         if (person is { } who)
         {
             if (world.FindNpc(new NpcId(who)) is not { IsAlive: true } other || other.Id == npc.Id) return Result<Target>.Fail($"{PlayerCommands.NotFound} go: pessoa ausente");
-            if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {PossessorLore.NameFor(world, npc, other)} está no trabalho");
+            if (LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {PossessorLore.NameFor(world, npc, other)} {AwayWords.Of(world, other)}");
             if (PlayerGround.FloorOf(other) != PlayerGround.FloorOf(npc)) return Result<Target>.Fail($"{PlayerCommands.Conflict} go: {PossessorLore.NameFor(world, npc, other)} está em outro andar");
             return Result<Target>.Ok(new Target(PlayerGround.PoseOf(world, other), who));
         }

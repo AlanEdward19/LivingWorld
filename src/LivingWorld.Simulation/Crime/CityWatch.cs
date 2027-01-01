@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -8,8 +9,8 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Crime;
 
-/// <summary>A guarda da cidade (#165): vizinhos pagos pelo caixa dela para fazer a ronda. A ronda é uma chance de passar na hora do
-/// crime (não anda pelo mapa): quem passa vê, aparta a briga e prende. Sem caixa, não há guarda.</summary>
+/// <summary>A guarda da cidade (#165): vizinhos pagos pelo caixa dela para fazer a ronda. Quem passa na hora do crime
+/// vê, aparta a briga e prende: com <see cref="CourtRules.Patrol"/>, quem anda por perto (<see cref="CivicDuty"/>); sem ela, uma chance. Sem caixa, não há guarda.</summary>
 internal static class CityWatch
 {
     private const int MinHealth = 60;
@@ -30,12 +31,17 @@ internal static class CityWatch
     public static double TheftEffect(WorldState world, CityId city) =>
         world.CrimeRules?.CourtOn is { } rules ? Scaled(rules, rules.GuardTheftEffect, Density(world, city)) : 0;
 
+    /// <summary>#1020: no ato, com a guarda andando pelo mapa, só atrapalha o guarda que está à vista.</summary>
+    public static double TheftEffect(WorldState world, Npc thief, CellCoord where) => CivicDuty.Rules(world) is not { } patrol ? TheftEffect(world, thief.City)
+        : CivicDuty.GuardInSight(world, patrol, thief.City, where, thief.Id.Value, -1) is null ? 0 : patrol.NearEffect;
+
     public static double ArrestChance(WorldState world, CityId city) =>
         world.CrimeRules?.CourtOn is { } rules ? Scaled(rules, rules.GuardArrestChance, Density(world, city)) : 0;
 
     /// <summary>O guarda que passou na hora (fora o autor e a vítima), ou nulo. Sem guarda na cidade não gasta sorteio.</summary>
-    public static Npc? OnRound(WorldState world, CityId city, Npc offender, Npc? victim, WorldRng rng)
+    public static Npc? OnRound(WorldState world, CityId city, CellCoord where, Npc offender, Npc? victim, WorldRng rng)
     {
+        if (CivicDuty.Rules(world) is { } patrol) return CivicDuty.GuardInSight(world, patrol, city, where, offender.Id.Value, victim?.Id.Value ?? -1); // #1020
         if (world.CrimeRules?.CourtOn is not { } rules || world.Crime?.Court?.CityOf(city.Value) is not { Guards.Count: > 0 } court) return null;
         if (rng.NextDouble() >= Scaled(rules, rules.RoundChance, Density(world, city))) return null;
         int first = Math.Min(court.Guards.Count - 1, (int)(rng.NextDouble() * court.Guards.Count));

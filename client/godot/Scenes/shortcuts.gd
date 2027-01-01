@@ -19,6 +19,9 @@ static func escape(app, menu := false) -> void:
 		return
 	if app.player_mode and app.player_hud.close_top_panel(): # #436: com a janela da pessoa aberta, Esc a fecha, não abre a pausa
 		return
+	if app.map_window != null and app.map_window.is_open: # #1447
+		app.map_window.close()
+		return
 	if app.player_mode and app.conversation.is_open:
 		app.conversation.end_conversation()
 		return
@@ -72,8 +75,11 @@ static func unclaimed(app, button: InputEventJoypadButton) -> void:
 ## #1446: o clique de quem anda com o corpo é a ação do momento: o golpe em quem está na mira, com a guarda erguida ou já na briga, ou usar o que
 ## se leva nas mãos. Fora disso não faz nada: não manda andar nem interage (isso é o E). `strikes`: o gatilho do controle, que golpeia sem guarda. O que mexe no
 ## mundo e não se desfaz fica no E, que pergunta antes.
+## #1452: com um poder ou uma coisa escolhida na barra, o clique a usa; a guarda erguida vem antes, porque é a mão que bate.
 static func click(app, at: Vector2, strikes := false) -> void:
 	var hud = app.player_hud
+	if not hud.guard_up() and hud.hotbar != null and hud.hotbar.press():
+		return
 	var hit: Dictionary = app.selection.hit_at(at)
 	if String(hit.get("kind", "")) == app.Registry.PERSON and (strikes or hud.click_strikes(int(hit.id))):
 		if not strikes and app.player_frame != null and app.player_frame.lessons != null:
@@ -129,6 +135,12 @@ static func _play(app, event: InputEvent) -> void:
 	elif PlayPrefs.down(event, "person_menu"):
 		if hud.is_active and not hud.typing() and not app.modal.active:
 			hud.toggle_tab()
+	elif PlayPrefs.down(event, "map"):
+		if hud.is_active and not hud.typing() and (app.map_window.is_open or not app.modal.active):
+			app.map_window.toggle()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if hud.hotbar != null:
+			hud.hotbar.let_go() # #1452: o poder que se segura para, e o carregado sai
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not hud.is_active or app.rig.mode == app.rig.ISO:
 			app._pick(event.position, event.double_click)
@@ -203,6 +215,15 @@ static func _as_escape(app) -> void:
 	key.keycode = KEY_ESCAPE
 	key.pressed = true
 	app.get_viewport().push_input.call_deferred(key)
+
+
+## #1452: F6 abria as linhas do tempo e agora é do tempo: quem a aperta lê, uma vez só, onde elas estão.
+static func tell_timelines(app) -> void:
+	if app.modal.active or app.player_hud.typing() or app.settings == null or app.multiverse == null or not app.multiverse.offered \
+			or PlayPrefs.code("timeline") == KEY_F6 or not app.settings.tell_moved("linhas", 1):
+		return
+	app.toasts.push(PlayPrefs.fill("F6 agora muda o tempo. Viajar no tempo: {person_menu}. As linhas do tempo: Esc.") if app.player_mode
+		else "F6 agora muda o tempo. As linhas do tempo ficam no menu do Esc.")
 
 
 ## #1308: a tecla que fazia algo e já não faz: onde aquilo está agora, até três vezes por tecla.

@@ -142,6 +142,8 @@ var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder
 var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o corpo não tem um
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
 const PadPlay := preload("res://Scenes/pad_play.gd")
+const WheelTurn := preload("res://Scenes/wheel_turn.gd")
+const Hotbar := preload("res://Scenes/hotbar.gd")
 var run := RunIntent.new() ## #1361: corrida comum ou por poder, do que a pessoa segura
 var pad := PadPlay.new() ## #1361: o controle conduzindo o corpo
 var run_left_s := INF ## #1361: segundos de quem joga até a fome derrubar
@@ -578,7 +580,7 @@ static func speed_refusal(error: String, status: int, view: Dictionary) -> Strin
 
 
 static func speed_note(speed: int) -> String:
-	return "Tempo pausado (1 continua)." if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
+	return "Tempo pausado (%s continua)." % TimeRuler.key_text(1) if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
 
 
 ## #535: o aviso de tempo real ("agora o tempo corre em tempo real…") só na 1ª entrada em cada mundo, guardado nas preferências desta
@@ -1106,6 +1108,8 @@ func set_powers(power_ids: Array) -> void:
 
 
 var powers_changed := Callable() ## #692: (porta: bool); o app liga
+var hotbar: Node = null ## #1452: hotbar.gd: os 9 espaços e o que está na mão
+var wheel := WheelTurn.new() ## #1452: de quem é a roda do mouse agora
 var power_play = null ## #692: `Scenes/power/power_play.gd` enquanto o corpo porta poder
 
 
@@ -1239,6 +1243,7 @@ func _process(delta: float) -> void:
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
 var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
+var world_id := "" ## #1447: o número do mundo aberto; cada linha do tempo tem o seu
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
 
@@ -1284,6 +1289,7 @@ func _refresh_goal_where(delta: float) -> void:
 ## #235: a meta mais urgente do motor na linha do HUD (a cada GOALS_EVERY s) e, com o painel J aberto, a lista e o diário.
 const GOALS_EVERY := 5.0
 var _goals_clock := GOALS_EVERY
+var body_lore := {} ## #1447: {npc, borrowed}: o que falta saber a quem possui o corpo ({} em `borrowed` = é o personagem próprio, sabe tudo)
 var _goals_pending := false
 
 
@@ -1297,10 +1303,14 @@ func _refresh_goals(delta: float) -> void:
 
 ## Pede metas e (com o painel aberto) o diário ao motor; resposta ruim não mexe na tela.
 func load_goals() -> void:
+	var mine := npc_id
 	if api == null or not api.has_method("player_goals"):
 		return
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
+	if goals.ok and goals.body is Dictionary and mine == npc_id:
+		var lacks = goals.body.get("borrowed")
+		body_lore = {"npc": mine, "borrowed": lacks if lacks is Dictionary else {}}
 	if rpg and goals.ok and goals.body is Dictionary:
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():
@@ -1458,10 +1468,17 @@ func _refresh_body(delta: float) -> void:
 		wallet = int(body.money) if body.get("money") != null else -1
 		frame.set_purse(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack")) # #456: a mochila de verdade
 		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack"))
+		if hotbar != null:
+			hotbar.body_read(body) # #1452
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
 		_note_career(body.get("career"))
 		if body.get("currentLocation") is Dictionary: # #956: a ficha também diz onde o motor tem o corpo
 			engine_at(Vector2i(int(body.currentLocation.get("x", 0)), int(body.currentLocation.get("y", 0))))
+
+
+## Lê a ficha já, sem esperar a vez dela: algo mudou no que o corpo leva.
+func reread_body() -> void:
+	_body_clock = BODY_EVERY
 
 
 ## #289: a ficha do motor diz que o corpo dorme (a ação Sleep).
@@ -1820,7 +1837,11 @@ func glide(direction: Vector2, delta: float) -> void:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
 	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+		var asked := direction
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
+		pushing = asked if direction == Vector2.ZERO else Vector2.ZERO
+	else:
+		pushing = Vector2.ZERO
 	var run_now := run.on and running
 	if direction != _walk_dir:
 		_blocked = false # #222: outro rumo: volta a prever
@@ -1846,12 +1867,15 @@ func glide(direction: Vector2, delta: float) -> void:
 	var pace := run.asked()
 	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
-	if (changed or stop_again or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
+	if (changed or stop_again or (direction != Vector2.ZERO or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
 		_walk_run = runs
 		_walk_pace = pace
 		send_walk(direction, runs, pace)
+
+
+var pushing := Vector2.ZERO ## #1448: para onde a pessoa anda quando a cerca, o móvel ou o poste já a seguram: o corpo fica, e o motor sabe que ela tenta
 
 
 ## #248: o relógio (ms) das respostas e dos comandos; os testes põem um relógio simulado.
@@ -1913,6 +1937,7 @@ func _fetch_ground() -> void:
 		if grid.is_valid():
 			ground = grid
 			body.ground = grid
+			_near_clock = NEIGHBORHOOD_EVERY # #1441: a cerca que o pulo deixa passar sai do rumo já, e volta quando ele acaba
 			scale_house(_house, _on_top)
 
 
@@ -2062,7 +2087,9 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	_inputs.append({"seq": seq, "dir": direction, "at": _now()})
 	while _inputs.size() > 32:
 		_inputs.pop_front()
-	var response: Dictionary = await api.player_walk(player_id, roundi(direction.x * 1000.0), roundi(direction.y * 1000.0), runs, seq, pace)
+	var pushed := pushing if direction == Vector2.ZERO else Vector2.ZERO
+	var sent := direction + pushed
+	var response: Dictionary = await api.player_walk(player_id, roundi(sent.x * 1000.0), roundi(sent.y * 1000.0), runs, seq, pace, pushed != Vector2.ZERO)
 	_note_latency(started)
 	_walk_busy = false
 	if not is_active:
@@ -2070,6 +2097,8 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	if response.ok and response.body is Dictionary:
 		_walk_refused = false
 		apply_pose(response.body, true)
+		var barred: String = String(response.body.barred) if response.body.get("barred") != null else ""
+		_note_barred(barred if barred != "" or pushed == Vector2.ZERO else "Há algo na frente: contorne")
 		running = bool(response.body.get("running", false))
 	elif response.status == 404:
 		_lost_control()
@@ -2113,19 +2142,29 @@ func jump() -> void:
 		interrupt() # #241: ocupado, Espaço para a ação (o motor decide o que ficou feito)
 		return
 	_jumping = true
+	_walk_clock = WALK_SEND # #1441: o rumo de quem já empurrava a cerca vai logo atrás do pulo: o tempo no ar é curto
 	var response: Dictionary = await api.player_jump(player_id)
 	_jumping = false
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
 		var scale := _time_scale()
-		jumped.emit(float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001))
+		var air := float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001)
+		jumped.emit(air)
+		_fetch_ground() # #1441: no ar ele passa por cima da cerca; no chão, volta a valer
+		get_tree().create_timer(air + VAULT_S / maxf(scale, 0.001)).timeout.connect(_fetch_ground)
 	elif response.status == 404:
 		_lost_control()
 	else:
 		_refused_step(response)
 
 
+## #1441: encostado numa cerca ele salta parado e as mãos o seguram no alto até passar (s reais); 0 = salto comum.
+func vault_hold(yards) -> float:
+	return 0.2 / maxf(_time_scale(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
+
+
+const VAULT_S := 0.35 ## o motor segura o corpo por cima da cerca um pouco além do voo (`PlayerJump.VaultMs`): a grade só se relê depois
 var _jumping := false
 var _interrupting := false
 
@@ -2399,6 +2438,21 @@ func _note_arms(told: Variant) -> void:
 	in_arms = now
 
 
+const BARRED_MS := 500 ## empurrando algo há tanto tempo, a tela diz o que é
+var _barred := ""
+var _barred_from := 0
+
+
+## #1448: o que barra o corpo no rumo em que se anda, como o motor diz, uma vez por obstáculo.
+func _note_barred(what: String) -> void:
+	if what != _barred:
+		_barred = what
+		_barred_from = Time.get_ticks_msec()
+	elif what != "" and _barred_from >= 0 and Time.get_ticks_msec() - _barred_from > BARRED_MS:
+		_barred_from = -1
+		warning.emit(what)
+
+
 const LED_MOST_MS := 60000.0 ## ... e nenhum impacto dura mais que isto: a hora de outro mundo não prende o corpo
 var led_until_ms := -INF ## #1361: até esta hora do mundo um impacto leva o corpo, e o motor ainda o tem onde ele começou: a pose de antes dela o puxava de volta por um instante
 
@@ -2518,6 +2572,8 @@ func _body_input(event: InputEvent) -> bool:
 		return true
 	if power_play != null and rpg and not popup_open() and not typing() and power_play.input(event): # #692: atalhos, carga e roda de formas
 		return true
+	if rpg and wheel.input(event):
+		return true
 	if combat_input(event):
 		return true
 	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
@@ -2529,7 +2585,7 @@ func _body_input(event: InputEvent) -> bool:
 	if PlayPrefs.down(event, "jump") and not body_keys_off():
 		jump()
 		return true
-	return false if typing() else _time_key(event) or _shortcut(event)
+	return false if typing() else _slot_key(event) or _time_key(event) or _shortcut(event)
 
 
 ## A roda do E aberta: 1–9 escolhem; a tecla de interagir ou Esc fecham.
@@ -2571,16 +2627,33 @@ func _interact_key(pressed: bool) -> bool:
 	return true
 
 
-## #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha). Com o Shift da corrida é a mesma coisa.
+## #1452: o número escolhe o espaço da barra; de novo, solta. Com a roda do E ou a dos poderes aberta, os números são dela (vêm antes daqui).
+func _slot_key(event: InputEvent) -> bool:
+	if hotbar == null or popup_open() or event.is_echo() or not event.is_pressed():
+		return false
+	var slot := Hotbar.slot_of(event)
+	if slot < 0:
+		return false
+	hotbar.choose(slot)
+	return true
+
+
+## #260/#261, #1452: as teclas F: a pausa e, na ordem da régua do motor, as velocidades e o pulo. Com o Shift da corrida é a mesma coisa.
 func _time_key(event: InputEvent) -> bool:
-	if not event is InputEventKey or not event.pressed or event.echo or event.keycode < KEY_0 or event.keycode > KEY_9 or popup_open():
+	if not event is InputEventKey or not event.pressed or event.echo or popup_open():
 		return false
-	if event.keycode == KEY_1 and paused and can_resume.call():
-		unpause() # #942: 1 solta a pausa do admin, com ou sem a régua do tempo à vista
+	var rung := -1
+	for i in PlayPrefs.RUNGS:
+		if PlayPrefs.is_key(event, "speed_%d" % i):
+			rung = i
+	if rung < 0:
+		return false
+	if rung == 1 and paused and can_resume.call():
+		unpause() # #942: a do tempo real solta a pausa do admin, com ou sem a régua do tempo à vista
 		return true
-	if frame == null or not frame.speed_box.visible or frame.speed_for_key(event.keycode - KEY_0) == PlayerFrame.NO_KEY:
+	if frame == null or not frame.speed_box.visible or frame.speed_for_key(rung) == PlayerFrame.NO_KEY:
 		return false
-	set_speed(frame.speed_for_key(event.keycode - KEY_0))
+	set_speed(frame.speed_for_key(rung))
 	return true
 
 
@@ -2976,7 +3049,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "organization"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
@@ -3612,9 +3685,9 @@ var resume_world: Callable = func() -> void: pass ## #942: o app liga: solta a p
 var _pause_why := ""
 
 
-## O que faz o tempo andar mais (+1) ou menos (-1): os números no teclado, o direcional no controle.
+## O que faz o tempo andar mais (+1) ou menos (-1): as teclas F no teclado, o direcional no controle.
 static func time_key(way: int) -> String:
-	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else "1"
+	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else TimeRuler.key_text(1)
 
 
 ## #942: só para quem tem o relógio (`can_resume`).

@@ -305,7 +305,7 @@ public static partial class HighSpeed
         if (world.Snares is not { } all) return null;
         foreach (var snare in all.Snares)
             if (snare.Grip is null && snare.By != npc.Id.Value && !(snare.Seen && snare.Against == npc.Id.Value) && Covers(snare, cell))
-                return (PowerSun.IsNight(world, world.CurrentDate.TotalMilliseconds) ? NightSightM : DaySightM) / mps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) >= DodgeS ? null : snare;
+                return (PowerSun.IsNight(world, world.CurrentDate.TotalMilliseconds) && !LivingWorld.Simulation.Extraordinary.Study.SpellActs.Lit(world, npc) ? NightSightM : DaySightM) / mps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) >= DodgeS ? null : snare;
         return null;
     }
 
@@ -313,7 +313,7 @@ public static partial class HighSpeed
     /// <returns>Se caiu.</returns>
     internal static bool Trips(WorldState world, TickContext ctx, Npc npc, long fromX, long fromY, long toX, long toY, double mps)
     {
-        if (world.Snares is null || !Fast(world, mps)) return false;
+        if (world.Snares is null || !Fast(world, mps) || PlayerJump.InAir(world, npc)) return false; // #1441: pulou a corda
         double dx = toX - fromX, dy = toY - fromY;
         int steps = Math.Max(1, (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) / FinePose.PerCell));
         for (int i = 0; i <= steps; i++)

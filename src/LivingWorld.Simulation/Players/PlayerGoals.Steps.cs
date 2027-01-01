@@ -60,6 +60,10 @@ public static partial class PlayerGoals
         var vacant = life.Where(u => u.Id.StartsWith("occupy:", StringComparison.Ordinal)).ToList();
         if (vacant.Count > 0)
             return new PlayerGoal("home.homeless", $"{who}: há {(vacant.Count == 1 ? "uma casa vazia" : $"{vacant.Count} casas vazias")} para ocupar", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, vacant[0].Id, vacant[0].Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        if (life.Find(u => u.Id.StartsWith(LodgingRequests.RoomVerb + ":", StringComparison.Ordinal)) is { } room)
+            return new PlayerGoal("home.homeless", $"{who}: esta pensão tem vaga", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, room.Id, room.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        if (LodgingRequests.Nearest(world, npc) is { } inn) // #941
+            return new PlayerGoal("home.homeless", $"{who}: há pensão com vaga por {inn.Rent} moedas por mês", 70, Go(c, "Pensão com vaga", inn.Door));
         if (life.Find(u => u.Id == "house-price") is { } price)
             return new PlayerGoal("home.homeless", $"{who}: não há casa vazia, mas dá para encomendar uma", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, price.Id, price.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
         return new PlayerGoal("home.homeless", who, 70, WorkStep(c));
@@ -123,6 +127,21 @@ public static partial class PlayerGoals
         var target = who ?? FamilyOf(c).Concat(world.AliveNpcIndex.Alive.Where(o => o.City == npc.City && o.Id != npc.Id))
             .OrderBy(o => Distance(c.Pose, PlayerGround.PoseOf(world, o))).ThenBy(o => o.Id.Value).FirstOrDefault();
         return target is null ? null : Go(c, PossessorLore.NameFor(world, npc, target), PlayerGround.PoseOf(world, target));
+    }
+
+    /// <summary>#1444: cada promessa de pé, com o passo até a pessoa: à vista, ela; mais longe, a casa dela, que é o que se sabe.</summary>
+    private static void FavorGoals(List<PlayerGoal> goals, Scene c)
+    {
+        var (world, npc) = (c.World, c.Npc);
+        foreach (var (favor, rule, from, partner) in Favors.FavorsView.Promised(world, npc))
+        {
+            string name = PossessorLore.NameFor(world, npc, partner), verb = $"{Favors.FavorBook.Kind}:{favor.Id}";
+            var at = PlayerGround.PoseOf(world, partner);
+            GoalStep? step = Offered(c, LifeRequests.Kind, verb, o => o.Id == partner.Id.Value) is { } here ? Use(c, here, verb, rule.Act)
+                : Distance(c.Pose, at) <= Favors.FavorBook.Rules.SightCells ? Go(c, name, at)
+                : partner.Household is { } h && world.FindHousehold(h) is { } home ? Go(c, $"Casa de {name}", home.Location) : null;
+            goals.Add(new PlayerGoal(Favors.FavorsView.GoalOf(favor), $"{PossessorLore.NameFor(world, npc, from)} espera a sua ajuda: {rule.Name.ToLowerInvariant()}", 60, step));
+        }
     }
 
     private static GoalStep? WorkStep(Scene c)

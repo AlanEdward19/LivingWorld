@@ -225,7 +225,7 @@ public sealed partial class PossessionPursuit954Tests
         var a = Scene(7);
         var s = React(a);
         a.Fast(500);
-        var hold = a.Other.CurrentLocation;
+        var hold = LivingWorld.Simulation.Crime.CaptiveRoom.CellIn(a.World, a.World.FindHousehold(a.Hero.Household!.Value)!); // #1123: num cômodo da casa de quem o levou
         a.World.Crime!.AddCaptivity(new LivingWorld.Simulation.Crime.Captivity { Victim = a.Other.Id.Value, Offender = a.Hero.Id.Value, HoldX = hold.X, HoldY = hold.Y });
         a.Fast(20_000);
         Assert.Equal(["vigilia"], Ends(a));

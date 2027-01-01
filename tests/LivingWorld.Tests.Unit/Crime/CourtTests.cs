@@ -270,6 +270,26 @@ public class CourtTests
 
     // --- a pena proporcional ---
 
+    /// <summary>#733: a pena é do cenário. O mesmo furto, com a cadeia mais perto no JSON, deixa de ser só reposição.</summary>
+    [Fact]
+    public void The_scenario_writes_the_penalty_and_the_same_theft_ends_in_jail()
+    {
+        string Degree(string court)
+        {
+            var rules = WorldRulesScenarioLoader.LoadCrime("{\"Crime\":{\"Justice\":{\"ConvictBase\":1},\"Court\":" + court + "}}");
+            Assert.True(rules.IsSuccess, rules.Error);
+            var (world, city) = Town(rules.Value!.Court, rules.Value.Justice, treasury: 10_000);
+            Resident(world, city, age: 70);
+            var sink = new Sink();
+            var thief = Resident(world, city);
+            CourtSession.Try(world, Ctx(world, sink), Case(world, city, thief, Resident(world, city), value: 16), world.Rng.OneShot("b"));
+            return $"{LastVerdict(sink)[5]} {world.Crime!.Court!.CustodyOf(thief.Id.Value) is not null}";
+        }
+
+        Assert.Equal("reposicao False", Degree("{}"));
+        Assert.Equal("cadeia True", Degree("""{"LabourFrom":0.01,"JailFrom":0.02}"""));
+    }
+
     /// <summary>Os dois extremos que a #200 reprova: o faminto reincidente sem consequência nenhuma e o banido no segundo furto de pão.</summary>
     [Fact]
     public void Repeated_bread_theft_always_has_a_consequence_that_grows_and_never_is_banishment()

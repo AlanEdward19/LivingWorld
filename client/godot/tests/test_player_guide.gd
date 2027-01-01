@@ -99,8 +99,8 @@ func _hud(settings, world: String, start: Dictionary = FAMILY) -> Array:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("GET /players/p-1/goals?start=true", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70,
-		"goals": [], "skills": [], "start": start}})
-	transport.on("GET /players/p-1/goals", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "goals": [], "skills": []}})
+		"favors": {"cards": [], "needs": [], "hint": ""}, "goals": [], "skills": [], "start": start}})
+	transport.on("GET /players/p-1/goals", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "favors": {"cards": [], "needs": [], "hint": ""}, "goals": [], "skills": []}})
 	transport.on("GET /players/p-1/diary", {"status": 200, "body": {"entries": []}})
 	var hud := PlayerHud.new()
 	hud.api = ApiClient.new(transport)

@@ -52,6 +52,9 @@ public sealed partial class WorldState
     /// <summary>#296: de quem dirige à casa do carro (<see cref="LivingWorld.Simulation.Objects.DailyCar"/>); fora do estado salvo, refeito dos prédios.</summary>
     internal Dictionary<long, LivingWorld.Domain.Shared.BuildingId>? CarsOut;
 
+    /// <summary>#1417: os carros largados fora de vaga (<see cref="LivingWorld.Simulation.Objects.CarWalk"/>); nulo quando algum mudou de lugar. Derivado dos prédios, fora do hash.</summary>
+    internal LivingWorld.Simulation.Objects.CarWalk.Strays? CarsStray;
+
     /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
     internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
 
@@ -122,6 +125,7 @@ public sealed partial class WorldState
         }
         foreach (var building in _buildings.Where(building => building.City == daughter.Id).OrderBy(building => building.Id.Value))
             building.JoinCity(mother.Id);
+        ForgetWatchRounds(); // #1020
         foreach (var workplace in _workplaces.Where(workplace => workplace.City == daughter.Id).OrderBy(workplace => workplace.Id.Value))
             workplace.JoinCity(mother.Id);
         foreach (var household in _households.OrderBy(household => household.Id.Value))

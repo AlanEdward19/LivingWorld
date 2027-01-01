@@ -89,6 +89,18 @@ internal static class Violence
         return (harm, lethal);
     }
 
+    /// <summary>#1452: a agressão que ele já responde e que não parou de ferir: o caso que este uso abriu fica mais grave. Falso = não há caso
+    /// dele (um soco de há pouco é outra agressão).</summary>
+    /// <param name="firstCase">O primeiro número de caso que o uso poderia abrir.</param>
+    internal static bool Goes(WorldState world, Npc aggressor, Npc victim, int harm, long? firstCase)
+    {
+        var known = world.Crime!.Cases.FindLast(c => c.Id >= firstCase && c.Kind == CrimeKind.Assault && c.Offender == aggressor.Id.Value && c.Victim == victim.Id.Value);
+        if (known is null) return false;
+        known.Value += harm;
+        foreach (var knower in known.Knowers) knower.Value += harm;
+        return true;
+    }
+
     /// <summary>O ferimento já medido (pela briga ou por um poder, ADR-0073) e as consequências dele: caso, mágoa, vingança, morte.</summary>
     internal static void Wound(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, int harm, bool lethal, WorldRng rng,
         bool defense, bool victimKnows = false)
@@ -107,6 +119,8 @@ internal static class Violence
             $"{aggressor.Id.Value}|{victim.Id.Value}|{motive}|{harm}|{(lethal ? "morto" : "ferido")}|{outcome.Seers}|{outcome.CaseId}",
             Theft.SourceName);
 
+        LivingWorld.Simulation.Favors.FavorBook.Struck(world, ctx, aggressor.Id.Value, victim.Id.Value); // #1444: alguém pediu esta vingança
+
         // quem bateu desabafou: a mágoa dele cai à metade
         if (world.Crime!.GrudgeOf(aggressor.Id.Value, victim.Id.Value) is { } vented)
         {
@@ -123,6 +137,7 @@ internal static class Violence
         }
 
         victim.SetHealth(victim.Health - harm);
+        LivingWorld.Simulation.Extraordinary.Study.StudyCurses.Bitten(world, ctx, aggressor, victim); // #1371
         var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
         bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         bond.MarkContact(now);

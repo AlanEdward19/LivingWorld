@@ -149,6 +149,7 @@ public class WorldSnapshotTests
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
         world.SetTownYear([new(world.Npcs[0].City, "famine", WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
+        world.SetCityYears([new(world.Npcs[0].City, 1, 8760, new Dictionary<string, double> { ["population"] = 3 })]); // #1195
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
         world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules { UniverseId = "u" }); // #688: sem o bloco some do snapshot
         world.RestoreSky(new LivingWorld.Simulation.Cosmos.SkyLedger { ScannedToMs = 9, Agenda = [new(7, "a")], BlackoutUntilMs = 5, Dust = [new() { Id = "d", StartMs = 3, PeakCenti = 200 }] }); // #688: só existe com o bloco Cosmos
@@ -254,7 +255,14 @@ public class WorldSnapshotTests
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
+        world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
+        world.SetPowerStudy(new LivingWorld.Simulation.Extraordinary.Study.StudyLedger // #1371
+        {
+            People = new() { [1] = new() { Id = 1, Skill = new() { ["x"] = 5 } } },
+            Rosters = [new() { Class = "a", City = "b", Teacher = 1, Students = [2] }],
+            Secrets = [new() { Witness = 2, About = 1, SinceTick = 3 }],
+        });
         world.OweOpeningPass(); // #290: o mundo que ainda não andou deve a passada da hora em que começa; depois do primeiro tick some do snapshot
         // força ao menos um evento pendente e um stream de RNG usado, para o snapshot não ficar vazio
         var ctx = new TickContext(world, world.Rng, world.Scheduler);

@@ -17,6 +17,7 @@
     "WalkMetersPerSecond": 1.1,
     "Time": {"TimeScale": 1, "IdleRhythm": "RealTime", "Speeds": [1, 3, 10, 60, 300], "AcceleratedStepMsValue": 300000}
   },
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia"], "Jail": [{ "From": 1.6, "Days": 90 }, { "From": 2.6, "Days": 500 }, { "From": 3.8, "Days": 630 }], "Gravest": { "homicidio": { "Execution": 0, "Banishment": 0, "JailDays": 6300 }, "violencia_sexual": { "Execution": 0, "Banishment": 0, "JailDays": 2590 }, "sequestro": { "Execution": 0, "Banishment": 0, "JailDays": 1150 }, "incendio": { "Execution": 0, "Banishment": 0, "JailDays": 630 } } } } },
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Campina do Poente",
@@ -1723,6 +1724,10 @@
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
     "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
   },
+  "Rentals": [
+    { "Name": "Casa da campina", "X": 32, "Y": 36, "Rent": 250 },
+    { "Name": "Casa do poente", "X": 32, "Y": 36, "Rent": 310 }
+  ],
   "Tenancies": [{"Tenant": "Belmiro", "Landlord": "Jacira"}],
   "CareerStart": [
     {"Member": "Teodoro", "Career": "escritorio", "Level": 0, "Employer": 1},
@@ -1802,7 +1807,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

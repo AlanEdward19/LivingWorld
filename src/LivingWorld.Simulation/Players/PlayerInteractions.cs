@@ -107,7 +107,7 @@ public static partial class PlayerInteractions
             if (verbs.Count > 0) offers.Add(Offer("stock", household.Id.Value, home?.Pantry ?? "", verbs, household.Location, stock));
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
             if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling)) offers.Add(Offer("bed", household.Id.Value, "", ["sleep"], bed));
-            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && world.FindBuilding(dwelling) is { Position: { } spot })
+            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && !LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, dwelling.Value) && world.FindBuilding(dwelling) is { Position: { } spot })
                 sale = Offer("house", dwelling.Value, "", ["sell"], spot);
         }
 
@@ -131,7 +131,8 @@ public static partial class PlayerInteractions
         int approachCells = socialCatalog is null ? 1 : Math.Max(1, (int)Math.Ceiling(socialCatalog.Rules.ApproachM / Math.Max(0.1, world.Players.CellM)) + 1); // #261: o menu social vale ao alcance da vista
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Id == npc.Id || other.City != npc.City || (world.Careers is not null && CareerWork.IsAway(world, other))) continue; // #263: quem está no trabalho não está aqui
+            if (other.Id == npc.Id || other.City != npc.City) continue;
+            if (world.Careers is not null && CareerWork.IsAway(world, other)) { AtFairStall(world, npc, other, at, offers); continue; } // #868: na barraca da feira ela está à vista; // #263: quem está no trabalho não está aqui
             if (other.CurrentAction != ActionType.Travel && other.Interior is null && Chebyshev(other.CurrentLocation, at) > approachCells) continue;
             var pose = PlayerGround.PoseOf(world, other);
             if (Chebyshev(pose, at) > approachCells || !PlayerGround.SameLevel(npc, other)) continue;
@@ -159,6 +160,7 @@ public static partial class PlayerInteractions
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
         CareerOffers(world, npc, at, inside, household, offers); // #263
+        GuildOffers(world, npc, at, offers); // #813
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
@@ -206,10 +208,12 @@ public static partial class PlayerInteractions
         if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
+        if (kind == Phones.PhoneWork.Kind) return PhoneInteract(world, ctx, npc, id, verb); // #1366
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
         if (kind == LifeOffers.Kind) return LifeAnswered(LifeOffers.Answer(world, ctx, npc, id, verb), kind, id, verb); // #955
         if (kind == LifeRequests.Kind) return LifeAsked(world, ctx, npc, id, verb);
+        if (kind == Favors.FavorBook.Kind) return LifeAnswered(Favors.FavorBook.Answer(world, ctx, npc, id, verb), kind, id, verb); // #1444
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -225,6 +229,7 @@ public static partial class PlayerInteractions
         return (kind, verb) switch
         {
             ("visit", _) => VisitAnswer(world, ctx, npc, offer, verb),
+            (GuildKind, _) => GuildInteract(world, ctx, npc, offer, verb), // #813
             ("door", PossessorLore.HomeVerb) => EnterAsHome(world, ctx, npc, offer),
             ("door", RingVerb) when PossessorLore.UnsureDoor(world, npc, new BuildingId(id)) && OwnDwelling(world, npc, id) => RingOwnDoor(world, ctx, npc, offer),
             (_, PossessorLore.CraftVerb) => ChooseCraft(world, ctx, npc, offer, resourceId),
@@ -422,6 +427,7 @@ public static partial class PlayerInteractions
         }
         // #255: quem está com higiene baixa (ou outra necessidade do catálogo com peso nos laços) piora a conversa: o laço de quem ouve cai
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Crime.PrisonVisits.Seen(world, npc, other, hours); // #1022: conversar com quem está preso é visita
         LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
         return Done(offer, "talk", 0, 0);

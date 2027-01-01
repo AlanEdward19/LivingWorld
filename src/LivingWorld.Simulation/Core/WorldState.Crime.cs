@@ -27,6 +27,20 @@ public sealed partial class WorldState
 
     internal bool CrimeOn => CrimeRules is { Enabled: true } && Crime is not null;
 
+    private readonly Dictionary<CityId, WatchRound> _watchRounds = [];
+
+    /// <summary>#1020: os lugares da ronda de <paramref name="city"/>, em ordem. Refeito quando uma casa nasce ou muda, quando muda quem mora nela, quando abre uma
+    /// banca ou duas cidades se juntam. Volátil, como <see cref="MayBeHomeAt"/>: sai do estado canônico.</summary>
+    internal WatchRound WatchRoundOf(CityId city, int stride)
+    {
+        if (!_watchRounds.TryGetValue(city, out var round) || round.Stride != stride) _watchRounds[city] = round = new WatchRound(stride);
+        return round.UpTo((LivingWorld.Domain.Population.Family.Household.LocationVersion, LivingWorld.Domain.Population.Family.Household.ResidentsVersion, _workplaces.Count),
+            _households, _workplaces, city);
+    }
+
+    /// <summary>As bancas mudaram de cidade (fundação, fusão): a ronda se refaz na próxima pergunta.</summary>
+    internal void ForgetWatchRounds() => _watchRounds.Clear();
+
     /// <summary>Liga violência, justiça e herança (criação do mundo) ou restaura o estado guardado (snapshot).</summary>
     public void UseCrime(CrimeRules? rules, CrimeLedger? ledger = null)
     {

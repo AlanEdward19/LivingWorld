@@ -115,7 +115,7 @@ public static partial class PlayerInteractions
     {
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
-        if (!mine) return;
+        if (!mine && !Objects.PlacePantry.Open(world, building)) return; // #1371: o lugar com peças de quem chega
         var baseFurnishing = catalog.FurnishingFor(building);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
@@ -130,19 +130,20 @@ public static partial class PlayerInteractions
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
-                var catalogUses = allUses.Where(u => !u.Hidden && !NoToggle(world, here, i, u) && !Running(npc, here, i, u)).ToList(); // #258: ligar o que já está ligado não é oferta; #259: os usos de convite (atividade conjunta) não entram na roda do objeto
+                var catalogUses = allUses.Where(u => !u.Hidden && (mine || u.Place is not null) && !NoToggle(world, here, i, u) && !Running(npc, here, i, u)).ToList(); // #258: ligar o que já está ligado não é oferta; #259: os usos de convite (atividade conjunta) não entram na roda do objeto
                 if (catalogUses.Count == 0) continue;
                 // #255: os usos vêm do catálogo; cada um com o nome, os minutos e o que mais sobe. Só peças com lugar na planta (o corpo anda até elas).
                 if (i >= pieces.Count || pieces[i].Id != furnishing[i] || pieces[i].Spot is not { } placed || building.Position is not { } where) continue;
                 var spotCell = new CellCoord(where.X + placed.Cell.X, where.Y + placed.Cell.Y);
                 long ddx = spotCell.X - at.X, ddy = spotCell.Y - at.Y;
-                var offerUses = catalogUses.Select(u => new OfferUse(u.Id, u.Name, ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
+                var offerUses = catalogUses.Select(u => new OfferUse(u.Id, Objects.PlacePantry.Label(world, building, u), ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
                     u.Occupies && ObjectUsage.OccupiedBy(world, here.Value, i, npc) is not null)).ToList();
                 found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
                     ddx * ddx + ddy * ddy, i));
                 continue;
             }
 
+            if (!mine) continue; // #1371
             var verbs = descriptor.UsePoints.Where(p => p.Action is int a && PlayerCommands.Choosable.Contains((ActionType)a)
                     && (ActionType)a != ActionType.UsePower && Objects.ObjectUse.Allows(world, descriptor, (ActionType)a, npc))
                 .Select(p => ((ActionType)p.Action!.Value).ToString().ToLowerInvariant()).Distinct().ToList();
@@ -203,7 +204,7 @@ public static partial class PlayerInteractions
     /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
     private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
     {
-        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LivingWorld.Simulation.Objects.ObjectUsage.GivesWay(npc)) return false; // #830: a ida até um móvel também cede, como a do "ir até"
         if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
         return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
     }
@@ -279,7 +280,7 @@ public static partial class PlayerInteractions
     {
         if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} gather_fuel: o corpo ainda está ocupado");
         if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} gather_fuel: não dá para catar lenha agora");
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, new ResourceType(offer.Resources[0].ResourceId), new CellCoord(offer.X, offer.Y), session.Units, session.PerUnitMs, PlayerFirewood.Verb);
         return Done(offer, PlayerFirewood.Verb, session.Units, 0);
@@ -303,7 +304,7 @@ public static partial class PlayerInteractions
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);

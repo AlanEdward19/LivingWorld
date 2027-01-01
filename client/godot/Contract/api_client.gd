@@ -290,7 +290,7 @@ func player_mind(inside: bool = true) -> Dictionary:
 
 ## Fala com ela; a resposta chega depois por `mind_said`.
 func player_mind_say(text: String) -> Dictionary:
-	return await _channel_only({"command": "mindSay", "text": text})
+	return await _channel_only(preload("res://lang/lang.gd").tagged({"command": "mindSay", "text": text}))
 
 
 func _channel_only(command: Dictionary) -> Dictionary:
@@ -382,8 +382,10 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100, push: bool = false) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
+	if push:
+		body["push"] = true # #1448: já encostado, só quer ir para lá: o corpo fica, e a pose diz o que barra
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:
@@ -486,6 +488,12 @@ func player_interact(player_id: String, kind: String, id: int, verb: String, res
 func player_home(player_id: String) -> Dictionary:
 	var response: Dictionary = await transport.request("GET", "/players/%s/home" % player_id.uri_encode(), null, _player_headers())
 	return _checked("/players/home", {"status": response.status, "body": response.body}, "")
+
+
+## #1366: o celular de quem se joga: contatos, mensagens, banco, vagas e imóveis. Só leitura; tudo se faz por `interact {kind:"phone"}`.
+func player_phone(player_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/phone" % player_id.uri_encode(), null, _player_headers())
+	return _checked("/players/phone", {"status": response.status, "body": response.body}, "")
 
 
 ## #264: o motor diz se o verbo de casa (`buy:objeto:andar:x:y:giro`, `wall:...`) vale agora e por quê, sem mudar nada (o fantasma verde ou vermelho).
@@ -650,8 +658,8 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
-func world_snapshot() -> Dictionary:
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator", "world-subscribe")
+func world_snapshot(viewer := -1) -> Dictionary: # viewer: #1371, o corpo com que se olha (-1 = nenhum)
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:
@@ -723,7 +731,7 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-## #46: os modelos do criador (`kind`: family, plan, power, building), guardados no servidor.
+## #46: os modelos do criador (`kind`: family, plan, power, building, magic), guardados no servidor.
 func creator_templates(kind: String) -> Dictionary:
 	return await _fetch("/creator/templates?kind=%s" % kind, "creator-templates")
 
@@ -739,6 +747,11 @@ func delete_creator_template(id: String) -> Dictionary:
 ## Se um bloco serve (`body.error` nulo) e, de uma planta, os leitos, as vagas e os pontos de uso dela. Não guarda nada.
 func check_creator_block(kind: String, block: String, scenario: String = "") -> Dictionary:
 	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
+
+
+## #1371: o que se pode mudar no mundo mágico, com nomes de exemplo.
+func creator_magic() -> Dictionary:
+	return await _fetch("/creator/magic")
 
 
 ## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).
@@ -813,8 +826,9 @@ func power_catalog() -> Dictionary:
 
 
 ## #692: o bloco `Presentation` do cenário (efeitos e formas por dado); 404 ou sem resposta = o mundo não tem.
-func power_presentation() -> Dictionary:
-	return await _fetch("/extraordinary/presentation")
+## `viewer` (#1371): o corpo com que se olha, -1 = só assistindo; sem dizer, vem sem os lugares escondidos.
+func power_presentation(viewer: Variant = null) -> Dictionary:
+	return await _fetch("/extraordinary/presentation" + ("" if viewer == null else "?playerNpcId=%d" % int(viewer)))
 
 
 ## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.
@@ -823,8 +837,12 @@ func player_powers(player_id: String) -> Dictionary:
 	return _checked("/players/powers", await transport.request("GET", "/players/%s/powers" % player_id.uri_encode(), null, _player_headers()), "")
 
 
-func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+func player_power_use(player_id: String, power_id: String, npc_id: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, held: Variant = null, cancel := false) -> Dictionary:
 	var body := {"powerId": power_id}
+	if cancel:
+		body["cancel"] = true # #1452: desistiu do que segurava: acaba sem sair
+	if held is bool:
+		body["held"] = held # #1452: verdadeiro enquanto se segura, falso ao soltar
 	if risk >= 0.0:
 		body["seenDeathPercent"] = risk # #1158: o risco que o jogador leu; se já subiu, o motor recusa
 	if height >= 0.0:
@@ -843,6 +861,23 @@ func player_power_steer(player_id: String, power_id: String, height: float = -1.
 	if height >= 0.0:
 		body["z"] = height
 	return await _power_command("power", "use", player_id, body)
+
+
+## #1452: a barra de atalhos do personagem: `slots` são 9 espaços ("power:id", "form:id", "item:recurso" ou nulo); nulo = ele ainda não tem a sua.
+func player_hotbar(player_id: String) -> Dictionary:
+	return _checked("/players/hotbar", await transport.request("GET", "/players/%s/hotbar" % player_id.uri_encode(), null, _player_headers()), "")
+
+
+func player_set_hotbar(player_id: String, slots: Array) -> Dictionary:
+	return _checked("/players/hotbar", await _player_command({"command": "hotbar", "slots": slots}, "POST", "/players/%s/hotbar" % player_id.uri_encode(), {"slots": slots}), "")
+
+
+## `verb`: "hold" leva o recurso da mochila na mão, "stow" guarda o que está nela, "use" come ou bebe uma unidade.
+func player_hand(player_id: String, verb: String, resource_id: int = -1) -> Dictionary:
+	var body := {"verb": verb}
+	if resource_id >= 0:
+		body["resourceId"] = resource_id
+	return _checked("/players/hand", await _player_command({"command": "hand"}.merged(body), "POST", "/players/%s/hand" % player_id.uri_encode(), body), "")
 
 
 func player_power_charge(player_id: String, on: bool) -> Dictionary:

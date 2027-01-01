@@ -108,6 +108,9 @@ public static partial class StreetRoutes
         return i >= 0 && state.Kind[i] == Fenced ? state.OwnerId[state.YardOwner[i]] : null;
     }
 
+    /// <summary>O carimbo dos prédios de que os quintais e os portões de agora saíram: igual, são os mesmos.</summary>
+    internal static ulong YardStampOf(WorldState world) => world.StreetsOn ? StateOf(world).YardStamp : 0;
+
     /// <summary>A célula é quintal cercado de uma casa que não é a da pessoa.</summary>
     internal static bool OthersYard(WorldState world, Npc npc, CellCoord cell) =>
         YardOwnerAt(world, cell) is { } owner && !(npc.Household is { } h && world.FindHousehold(h)?.Dwelling?.Value == owner);

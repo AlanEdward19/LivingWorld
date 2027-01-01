@@ -281,7 +281,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             // AD-178: o xará socorre a casa do homenageado (e o homenageado a do xará) com mais vontade
             if (names.NamesakeAidGain > 0 && Naming.NameBonds.NamesakeOfAny(world, helper, members))
                 (chance, why) = (chance * (1 + names.NamesakeAidGain), "xara");
-            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, helper, recipient); // #115
             // Uma rolagem por (ajudante, dia): o mesmo fluxo atende, em ordem de id, as casas que precisam.
             var rng = ctx.StreamFor("mutual-aid", helper.Id.Value * 1_000_003L + day);
             if (rng.NextDouble() >= chance) continue;
@@ -356,7 +356,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             double altruism = helper.Personality.Altruism / 100.0;
             double chance = altruism * 0.4 * (1 + world.NeedsRules.Psyche.ReciprocityGain
                 * LivingWorld.Simulation.Cognition.PsycheMechanic.Gratitude(world, helper, [recipient], ctx.CurrentTick));
-            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #115
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, helper, recipient); // #115
             if (ctx.StreamFor("neighbour-aid", helper.Id.Value * 1_000_003L + day).NextDouble() >= chance) continue;
             long sent = Math.Min(foodNeed, (long)Math.Ceiling(spare * (0.3 + 0.5 * altruism)));
             if (sent <= 0 || !house.Withdraw(food, sent).IsSuccess) continue;
@@ -388,7 +388,7 @@ public sealed class MutualAidSystem : ISimulationSystem
                 || world.FindHousehold(origin) is not { IsHomeless: false } from) continue;
             double closeness = IsKinOf(world, helper, members) ? 1.0 : ClosenessTo(world, helper, members);
             double chance = closeness <= 0 ? 0 : helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness) * WaterErrand.Nearness(world, from, household);
-            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #1262: a cultura pesa na água como na comida
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, helper, members[0]); // #1262: a cultura pesa na água como na comida
             if (chance <= 0 || !LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, AsksFor(world, household, members), helper, out _)) continue; // #187: quem mora longe só acode se soube
             if (ctx.OneShot($"presence-water:{helper.Id.Value}:{household.Id.Value}:{day}").NextDouble() >= chance) continue;
             asked.Add(origin);
@@ -432,7 +432,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             double closeness = IsKinOf(world, helper, members) ? 1.0 : ClosenessTo(world, helper, members);
             long? heard = null; // #187: quem mora longe só manda água se soube
             if (closeness <= 0 || !LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, AsksFor(world, household, members), helper, out heard) || spare <= 0) { sentFrom.Remove(origin); continue; }
-            double chance = helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness) * LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #1262
+            double chance = helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness) * LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, helper, members[0]); // #1262
             var rng = ctx.StreamFor("water-aid", helper.Id.Value * 1_000_003L + day);
             if (rng.NextDouble() >= chance) { sentFrom.Remove(origin); continue; }
             long sent = Math.Min(need, spare);

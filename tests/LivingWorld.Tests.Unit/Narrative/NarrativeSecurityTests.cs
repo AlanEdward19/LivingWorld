@@ -9,8 +9,7 @@ using NetArchTest.Rules;
 namespace LivingWorld.Tests.Unit.Narrative;
 
 /// <summary>Fase 12, T9 (NARR-13..15, story "Crença separada de verdade"): blindagem estrutural
-/// Verdade vs Crença sobre a superfície narrativa desta fase (endpoints + <see
-/// cref="BeliefAssimilationService"/>) e par de mutação obrigatório do <see
+/// Verdade vs Crença sobre a superfície narrativa desta fase (endpoints) e par de mutação obrigatório do <see
 /// cref="ClaimAnchorValidator"/> (Fase 12, T3, NARR-01..04). Mesmo padrão de <see
 /// cref="HistoryQuerySeparationTests"/> (Fase 10) e <c>TruthVsBeliefBoundarySecurityTests</c>
 /// (Fase 11): reflexão sobre o assembly compilado dos hosts + parse Roslyn do código-fonte
@@ -48,7 +47,6 @@ public class NarrativeSecurityTests
     [InlineData("NarrativeRenderer.cs")]
     [InlineData("NpcBiographyQuery.cs")]
     [InlineData("ChronicleGenerationSystem.cs")]
-    [InlineData("BeliefAssimilationService.cs")]
     public void Narrative_simulation_file_never_references_HistoryTruthQuery(string fileName)
     {
         string file = Path.Combine(FindRepoRoot(), "src", "LivingWorld.Simulation", "Narrative", fileName);

@@ -743,7 +743,7 @@ public static class HomePlan
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, use)) continue;
-            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use, home) is not null) continue;
             if (FurnitureWear.Refusal(world, home.Id.Value, i, use) is not null) continue; // #428: a peça quebrada que recusa o uso (a máquina parada: lava-se à mão; a TV queimada) não é oferecida
             return (i, target);
         }
@@ -1182,8 +1182,9 @@ public static class HomePlan
 
                 if (HomeCommands.Busy(world, home, at)) continue;
                 bool broken = npc.Household is { } hid && FoodSpoilage.RepairCostOf(world, hid.Value, old) is not null; // #299: a loja não compra a peça quebrada: vai para o lixo
-                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, broken ? $"discard:{at}" : $"sell:{at}") is not { IsSuccess: true }) continue;
-                oldNote = Phrase(plan, broken ? "oldBroken" : "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
+                bool rented = LivingWorld.Simulation.Phones.LeaseRules.IsFixture(home, catalog, at) && LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, home.Id.Value); // #1366: a do locador não rende nada
+                if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, broken || rented ? $"discard:{at}" : $"sell:{at}") is not { IsSuccess: true }) continue;
+                oldNote = rented && !broken ? "" : Phrase(plan, broken ? "oldBroken" : "oldSold", old: catalog.Find(old)?.Name ?? old) ?? "";
                 did = true;
             }
 

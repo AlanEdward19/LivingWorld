@@ -72,7 +72,7 @@ func test_tab_opens_one_window_with_everything_about_who_i_am() -> void:
 	var window = app.player_frame.person
 	await _tap(app, KEY_TAB)
 	eq([window.visible, window.tab], [true, "backpack"], "Tab abre")
-	for id in ["goals", "career", "life", "card", "backpack"]:
+	for id in ["goals", "favors", "career", "life", "card", "backpack"]:
 		await _tap(app, KEY_E)
 		eq(window.tab, id, "E passa à aba seguinte")
 		check(window.pages[id].is_visible_in_tree(), "%s à vista" % id)
@@ -227,7 +227,7 @@ func test_the_strip_never_shows_more_than_four_and_follows_the_moment_and_the_de
 		frame.set_hint_context(state[0], state[1], state[2])
 		check(frame.hints.text.split("   ").size() <= 4, frame.hints.text)
 	frame.set_hint_context(false, false, "fly")
-	eq(frame.hints.text, "WASD andar   Espaço subir   Ctrl descer   F1 ajuda")
+	eq(frame.hints.text, "WASD andar   Espaço subir   Ctrl descer   ? ajuda")
 	frame._input(_event(PlayPrefs.PAD_CODE + JOY_BUTTON_A))
 	eq(frame.hints.text, "Analógico andar   A subir   B descer   Start ajuda", "o controle foi o último usado")
 	frame._input(_event(KEY_W))
@@ -267,7 +267,7 @@ func test_going_back_to_the_old_keys_brings_them_all_and_respects_the_swaps() ->
 	PlayPrefs.use(1.0, false, 1.0, back)
 	for id in PlayPrefs.OLD_KEYS:
 		if id != "goals" and id != "career":
-			eq(PlayPrefs.code(id), PlayPrefs.OLD_KEYS[id], id)
+			eq(PlayPrefs.code(id), KEY_NONE if PlayPrefs.OLD_KEYS[id] in PlayPrefs.TIME_KEYS else PlayPrefs.OLD_KEYS[id], id) # #1452: F1 a F7 são do tempo
 	for a in PlayPrefs.ACTIONS:
 		for b in PlayPrefs.ACTIONS:
 			check(PlayPrefs.code(a[0]) == KEY_NONE or PlayPrefs.code(a[0]) != PlayPrefs.code(b[0]) or not PlayPrefs.clash(a[0], b[0]), "%s e %s disputam" % [a[0], b[0]])
@@ -348,7 +348,7 @@ func test_the_controller_does_what_the_keyboard_does() -> void:
 	var mode: String = app.rig.mode
 	await _tap(app, pad.call(JOY_BUTTON_RIGHT_STICK))
 	check(app.rig.mode != mode, "R3 troca a câmera")
-	await _tap(app, pad.call(JOY_BUTTON_DPAD_RIGHT))
+	await _tap(app, pad.call(JOY_BUTTON_DPAD_UP))
 	eq(transport.count_calls("POST /players/p-1/speed"), 1, "o direcional muda o tempo")
 	await _tap(app, pad.call(JOY_BUTTON_START))
 	eq(app.pause_menu.is_open(), true, "Start abre o menu")
@@ -415,20 +415,21 @@ func test_watching_the_wheel_changes_floors_and_right_drag_only_pans() -> void:
 	rig.free()
 
 
-## A contagem que o dono aprovou: no máximo 15 teclas em cada situação, e 9 letras no total.
+## A contagem que o dono aprovou na #1308 (15 teclas em cada situação, 9 letras no total), mais o que ele pediu depois: a barra, o mapa, o celular e construir.
 func test_the_count_of_keys_stays_low() -> void:
 	var letters := {}
 	for where in [PlayPrefs.PLAY, PlayPrefs.WATCH]:
-		var keys := {KEY_ESCAPE: true, KEY_0: true} # o menu, e os números como uma só
+		var keys := {KEY_ESCAPE: true, KEY_0: true} # o menu, e os números como uma só; #1452: as teclas F do tempo também
 		for action in PlayPrefs.ACTIONS:
 			var code := int(action[2])
 			if code == KEY_NONE or code >= PlayPrefs.MOUSE_CODE or not action[3] in [where, PlayPrefs.BOTH]:
 				continue
-			keys[code] = true
+			keys[KEY_0 if code >= KEY_0 and code <= KEY_9 else (KEY_F1 if code >= KEY_F1 and code <= KEY_F12 else code)] = true
 			if code >= KEY_A and code <= KEY_Z:
 				letters[code] = true
-		check(keys.size() <= 15, "%s: %d teclas" % [where, keys.size()])
-	eq(letters.size(), 9, "letras: W A S D Q E R F C")
+		check(keys.size() <= (20 if where == PlayPrefs.PLAY else 16), "%s: %d teclas" % [where, keys.size()])
+	eq(letters.size(), 12, "letras: W A S D Q E R F C e, abrindo direto, M (mapa), T (celular) e B (construir)")
+	check(not letters.has(KEY_N) and not letters.has(KEY_H), "N e H não são de fábrica: o dono as acha ruins de alcançar")
 
 
 func test_the_floor_has_arrows_on_screen_only_for_who_watches() -> void:
@@ -558,6 +559,6 @@ func test_after_going_back_no_old_key_says_it_moved() -> void:
 
 func test_texts_name_the_key_of_now() -> void:
 	const Hud := preload("res://Scenes/player_hud.gd")
-	eq(Hud.resume_note(), "Aperte 1 para o tempo voltar a correr.")
+	eq(Hud.resume_note(), "Aperte F2 para o tempo voltar a correr.")
 	PlayPrefs.on_pad = true
-	eq(Hud.resume_note(), "Aperte Direcional → para o tempo voltar a correr.")
+	eq(Hud.resume_note(), "Aperte Direcional ↑ para o tempo voltar a correr.")

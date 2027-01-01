@@ -25,6 +25,7 @@ public static class PlayerAway
         var rules = world.Players;
         Impacts.CutShort(world, ctx, npc);
         if (!npc.IsAlive) return; // a queda o matou: é a morte de sempre, com quem responde por ela, e não um sumiço
+        PlayerService.PutAway(world, npc); // #1452
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);

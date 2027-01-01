@@ -128,7 +128,7 @@ static func load_from(p_path: String = ""):
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
-	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	settings.bindings = PlayPrefs.sanitize(PlayPrefs.off_time(keys)) if keys is Dictionary else {}
 	var pad = file.get_value("controls", "pad_bindings", {})
 	settings.pad_bindings = PlayPrefs.sanitize(pad, true) if pad is Dictionary else {}
 	settings.tap_dodge = bool(file.get_value("controls", "tap_dodge", false))
@@ -213,12 +213,12 @@ func tell_keys() -> String:
 	return "\n".join(said)
 
 
-## #1308: vale dizer onde foi parar o que esta tecla fazia? Até RETIRED_TIMES vezes por tecla.
-func tell_moved(keycode: int) -> bool:
-	var times := int(retired_told.get(keycode, 0))
-	if times >= RETIRED_TIMES:
+## #1308: vale dizer onde foi parar o que esta tecla fazia? Até `limit` vezes por tecla (ou por assunto).
+func tell_moved(what: Variant, limit := RETIRED_TIMES) -> bool:
+	var times := int(retired_told.get(what, 0))
+	if times >= limit:
 		return false
-	retired_told[keycode] = times + 1
+	retired_told[what] = times + 1
 	save()
 	return true
 
