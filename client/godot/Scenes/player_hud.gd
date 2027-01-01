@@ -902,6 +902,7 @@ func incarnate(id: int, name: String) -> bool:
 
 
 func _became(id: int, name: String, own := false) -> void:
+	_reset_local_body() # #1243: o lugar e o rumo eram do corpo de antes, também para quem saiu e entrou em outra pessoa
 	_close_guide()
 	own_body = own
 	_offer_guide.call_deferred(false)
@@ -1018,7 +1019,6 @@ func switch_body() -> bool:
 		warning.emit(_incarnate_error(response))
 		return false
 	var old := npc_id
-	_reset_local_body()
 	_became(int(next.id), String(next.name))
 	if frame != null:
 		frame.set_body(String(next.name), "", {}) # o cartão já diz quem é; as barras vêm da ficha dele logo em seguida

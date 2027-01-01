@@ -4,15 +4,19 @@ desc: Going back does not rewrite the past. It opens a new line from that day on
 ---
 ## Turning it on
 
-Timelines are optional. In the last step of **Novo mundo** (new world), mark **Linhas do tempo** (timelines). You can also add the pack **Fio das Horas**, in which some people are born with the power to go back.
+Timelines are optional. In the last step of **Free world**, mark **Timelines**, and then give someone the power **Time travel**.
 
 ## Going back
 
-1. Press **Tab**, then **Tempo** (time) and **Linhas do tempo**, to open the ruler of recorded days. Notable events are marked on it.
-2. Choose a day. The screen tells you who was alive then, what the trip costs and the risk.
-3. Confirm, and a new line begins on that day.
+You need a way through: a power that goes back, or an object that allows it.
 
-The world's creator travels free of cost and risk. Anyone else needs a power or an object that allows it, and the trip can go wrong.
+1. Use the power, or hold the object, press **E** and choose **Focus on…**. Time stops and a ruler shows the days it can reach.
+2. Choose a day. The cost, the risk and the length of each step stay in view.
+3. Hold **Enter** or the powers key to open the passage. Letting go gives up, until the world starts to come apart.
+
+You arrive dizzy, and nobody tells you the date: read a newspaper, talk to someone or live a day there. The trip can go wrong.
+
+If you created the world and are not playing anyone, **Menu** and then **Timelines** opens the whole tree of lines, free of cost and risk.
 
 ## Two lines, side by side
 
@@ -24,9 +28,13 @@ Only one universe runs at a time. The others wait and catch up on the missing ti
 
 You arrive as a new body, connected to whoever you are in that line. At home you are missing. Your memories travel with you, but nobody there shares them. If you die away from home, you do not come back.
 
-## What is changing
+## When universes collide
 
-Today the trip is chosen from a screen. It is being [redesigned](https://github.com/AlanEdward19/LivingWorld/issues/695) to happen inside the world, through a power, a machine or an event.
+Too many crossings, a death or a power can bring two universes together. The other world appears through cracks in the sky, part of a town overlaps, and people have some days to stop it. If they fail, one world may merge into the other or end.
+
+## What comes next
+
+[A machine you build and a rift that opens in the world](https://github.com/AlanEdward19/LivingWorld/issues/1168), as other ways to cross.
 
 ## More
 
