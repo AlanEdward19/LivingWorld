@@ -1134,6 +1134,7 @@ public static class CareerWork
         double bestScore = double.MinValue;
         foreach (var v in list)
         {
+            if (v.Entry.WagePerHour * v.Entry.Hours * v.Chance <= bestScore) continue; // #1367 (custo): nem colada em casa ela ganharia da melhor até aqui; não se traça o caminho até lá
             double hours = CommuteMsOf(world, npc, v.Career, v.Employer.Id.Value) / (double)WorldMillis.PerHour;
             double score = v.Entry.WagePerHour * v.Entry.Hours * v.Chance / (1 + catalog.Rules.PickCommuteWeight * hours);
             if (score > bestScore) (best, bestScore) = (v, score);
