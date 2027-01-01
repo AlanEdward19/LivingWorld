@@ -168,6 +168,61 @@
         },
         {"Id": "cuspe-de-mosca", "Source": "moscão", "Effects": ["combat.projectile:acido:22:20:14"], "Mode": "Active", "Costs": ["energy.spend:6"], "Reliability": "Guaranteed", "Manifestations": ["corpo que não é o seu"], "Cast": {"EffectId": "mosca-cuspe", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 900}, "Energy": {"Max": 1, "MasteryPerUse": 1}},
         {
+          "Id": "casulo-de-seda",
+          "Source": "fiandeira lunar",
+          "Effects": ["combat.grab:14:9000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:9"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "seda-casulo", "WindupMs": 300, "DurationMs": 900, "CooldownMs": 5000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "balanco-de-seda",
+          "Source": "fiandeira lunar",
+          "Effects": ["movement.tether:45:5:15"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:3"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "raio-de-quartzo",
+          "Source": "geodo rosa",
+          "Effects": ["combat.beam:luz:50:28"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:14"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "seiva",
+          "Source": "raiz mansa",
+          "Effects": ["npc.health:+25"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:15"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["mão que cura"],
+          "Cast": {"EffectId": "raiz-seiva", "WindupMs": 500, "DurationMs": 1200, "CooldownMs": 8000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "abraco-de-raiz",
+          "Source": "raiz mansa",
+          "Effects": ["combat.grab:12:10000"],
+          "Mode": "Active",
+          "Costs": ["energy.spend:8"],
+          "Reliability": "Guaranteed",
+          "Manifestations": ["corpo que não é o seu"],
+          "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
           "Id": "jato-de-mare",
           "Source": "bocarra",
           "Effects": ["combat.beam:agua:22:16"],
