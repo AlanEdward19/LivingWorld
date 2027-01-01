@@ -5963,7 +5963,7 @@
   "Wildlife": {
     "Enabled": true,
     "InitialPasture": 60,
-    "Hunting": {"Enabled": true, "MinAgeYears": 18},
+    "Hunting": {"Enabled": true, "Right": "Free", "MinAgeYears": 18, "IdleBelowDays": 2},
     "Species": [
       {
         "Species": "lebre-de-lume",
