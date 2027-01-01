@@ -197,3 +197,19 @@ func _camera(boxes: Array) -> Array:
 	var out := [away, 1.0 / (2.0 * away * tan(deg_to_rad(rig.camera.fov) / 2.0)), at.z]
 	rig.free()
 	return out
+
+
+## O recuo da câmera pode deixar um poste ou uma placa diante do olho: eles se abrem, como a árvore (`arm_veil.gd`).
+func test_the_pole_between_the_lens_and_the_body_opens() -> void:
+	var layer := Avenue.new()
+	tree.root.add_child(layer)
+	for glowing in [false, true]:
+		layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY]], glowing)
+	var seen := 0
+	for child in layer.get_children():
+		if child is MultiMeshInstance3D:
+			seen += 1
+			var paint = child.material_override
+			check(paint is ShaderMaterial and paint.shader.code.contains(Avenue.Veil.CUT), "o mobiliário da rua se abre diante do olho")
+	eq(seen, 2, "o aceso e o apagado")
+	layer.free()

@@ -286,7 +286,14 @@ static func shot(app: Node, arg: String) -> void:
 	var far := Nature._num(parts, 3, 8.5)
 	var at := door + out * Grid.units(far) + side * Grid.units(1.2)
 	Nature._look(app, Grid.on_ground(at, Grid.units(1.65)), atan2(out.x, out.z), deg_to_rad(6.0))
-	for i in 90:
+	var hold := preload("res://Scenes/dev/photo_steps.gd").Hold.new() # o olho fica parado no mesmo ponto em qualquer versão, e não no meio do voo até lá
+	hold.rig = app.rig
+	hold.process_priority = 1000
+	hold.spot = Grid.on_ground(at, Grid.units(1.65))
+	hold.aim = hold.spot - out * 4.0 + Vector3(0, 0.42, 0)
+	app.add_child(hold)
+	var until := Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < until:
 		who.position = Grid.on_ground(door + out * Grid.units(0.9) - side * Grid.units(1.3), 0.0)
 		who.rotation.y = atan2(out.x, out.z)
 		who.animate(0.05)
@@ -294,6 +301,7 @@ static func shot(app: Node, arg: String) -> void:
 	await RenderingServer.frame_post_draw
 	app.get_viewport().get_texture().get_image().save_png(parts[0])
 	print("shot: ", parts[0], " prédio=", id, " régua(m)=", person_m(who.skin.fig) if who.skin != null and who.skin.fig != null else "sem corpo")
+	hold.queue_free()
 	who.queue_free()
 	if car != null:
 		car.queue_free()
@@ -328,5 +336,7 @@ static func lens_of(rig) -> String:
 	var head := feet + Vector3(0, Grid.units(1.7) * rig.body_scale(), 0)
 	var eye: Vector3 = rig.camera.global_position
 	var tall: float = rig.camera.get_viewport().get_visible_rect().size.y
+	if rig.camera.is_position_behind(head) or not body.is_visible_in_tree() or body.get("blurred") == true:
+		return "corpo fora da vista: atrás da câmera=%s visível=%s borrado=%s corpo=%s câmera=%s alvo=%s" % [rig.camera.is_position_behind(head), body.is_visible_in_tree(), body.get("blurred"), feet, eye, rig.view_target]
 	return "braço=%.2f m corpo=%.1f%% da tela (cabeça a %.0f%%, pés a %.0f%%) dentro=%s" % [eye.distance_to(head) * Grid.cell_meters, (rig.camera.unproject_position(feet).y - rig.camera.unproject_position(head).y) / tall * 100.0,
 		rig.camera.unproject_position(head).y / tall * 100.0, rig.camera.unproject_position(feet).y / tall * 100.0, rig._indoor]

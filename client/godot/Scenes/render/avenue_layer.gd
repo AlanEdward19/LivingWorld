@@ -3,6 +3,8 @@ extends Node3D
 ## velocidade, árvore e lixeira). O traçado sai das células do motor: nada aqui decide rua. O chão inteiro é uma malha só, pintada no shader por uma imagem de um ponto por
 ## célula; o mobiliário são poucas `MultiMesh`. Filho do `ground_renderer.gd`, que diz a loja e onde há prédio.
 
+const Veil := preload("res://Scenes/render/arm_veil.gd")
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
@@ -336,6 +338,20 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 			(plates.red if on else boxes).append([_facing(head + Vector3(0, 0.19 - i * 0.19, 0) + face * 0.075, face, Vector3(0.13, 0.13, 0.02)), tone if on else tone.darkened(0.75)])
 
 
+## #214: o poste, a placa e a árvore de rua entre a câmera e quem se joga se abrem, como as outras árvores (`arm_veil.gd`).
+static func _street_paint(glowing: bool) -> ShaderMaterial:
+	return Shared.once("street_lit" if glowing else "street", func() -> ShaderMaterial:
+		var shader := Shader.new()
+		shader.code = "shader_type spatial;\n" + ("render_mode unshaded;\n" if glowing else "") + Veil.CHUNK + "void fragment() {\n" + Veil.CUT + """
+	ALBEDO = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	ROUGHNESS = 0.75;
+}
+"""
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		return material)
+
+
 func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> void:
 	if pieces.is_empty():
 		return
@@ -343,12 +359,7 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 	for piece in pieces:
 		var key := Vector2i((Vector2(piece[0].origin.x, piece[0].origin.z) / 32.0).floor())
 		(chunks.get_or_add(key, []) as Array).append(piece)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = 0.75
-	if glowing:
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var material := _street_paint(glowing)
 	for key in chunks:
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
