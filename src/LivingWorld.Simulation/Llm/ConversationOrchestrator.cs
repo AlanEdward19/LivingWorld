@@ -64,7 +64,8 @@ public sealed class ConversationOrchestrator
                 return FallbackResponder.Respond(npc);
 
             context = LlmContextAssembler.Assemble(world, npc, session, playerUtterance, allowedIntents, allowedActions,
-                tick: ctx.CurrentTick, transcript: transcript) with { Language = language };
+                tick: ctx.CurrentTick, transcript: transcript);
+            if (language is not null) context = context with { Language = language }; // #1373
         }
 
         var (turn, reason) = await AskAsync(own ?? _provider, context, ownBudget ?? _budgetPerInteraction);
