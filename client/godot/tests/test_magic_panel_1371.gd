@@ -64,6 +64,28 @@ func test_the_magic_that_comes_with_the_game_is_turned_on_right_here() -> void: 
 	wizard.free()
 
 
+func test_turning_the_magic_off_and_on_again_keeps_what_was_changed_and_says_what_is_wrong() -> void:
+	var wizard := _wizard(false)
+	wizard.api.transport.on("POST /creator/check", {"status": 200, "body": {"error": "Arcana.Coin: a menor peça vale 1"}})
+	wizard.pack_picker.fill([{"id": "da-casa", "name": "Da casa", "description": "", "blocks": ["Arcana"], "requires": [], "builtIn": true}])
+	wizard.custom.sync()
+	var panel = wizard.custom.magic
+	panel.join.button_pressed = true
+	await panel._open(true)
+	panel.set_money([{"Name": "sol", "Worth": 2}])
+	var edited := _arcana(wizard)
+	check(edited.contains("sol"), "a edição está no rascunho")
+	panel.join.button_pressed = false
+	eq([_arcana(wizard), panel.body.visible], [edited, false], "desligar fecha a edição e não a apaga")
+	panel.verdict.text = ""
+	panel.join.button_pressed = true
+	await panel._open(true)
+	eq(_arcana(wizard), edited, "ligar de novo acha a edição no lugar")
+	await tree.create_timer(panel.ASK_AFTER + 0.3).timeout
+	check(panel.verdict.text.contains("a menor peça vale 1"), "e o aviso do que falta acertar volta")
+	wizard.free()
+
+
 func test_names_houses_money_and_train_go_to_the_scenario_and_empty_goes_back_to_the_draw() -> void:
 	var wizard := _wizard(true)
 	var panel = wizard.custom.magic

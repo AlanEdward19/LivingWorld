@@ -109,8 +109,24 @@ public class ArcanaTests
     {
         string plain = PackFixtures.Read("periods", "medieval.json");
         Assert.Same(plain, ArcanaGenesis.Expand(plain).Value);
-        Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Castelo": 1}}""").Error);
+        Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true, "Castelo": 1}}""").Error);
         Assert.Contains("Extraordinary.Study", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true}}""").Error);
+    }
+
+    /// <summary>#1440: quem editou, errou e desligou a magia não fica com um mundo que não nasce; ligar de novo mostra o que falta acertar.</summary>
+    [Theory]
+    [InlineData("""{"Coin": [{"Name": "sol", "Worth": 2}]}""", "a menor peça vale 1")]
+    [InlineData("""{"Enabled": false, "Houses": {"school": [{"Name": "A", "Trait": "Loyalty"}, {"Name": "B", "Trait": "Loyalty"}]}}""", "lealdade")]
+    public void A_wrong_edit_does_not_stop_a_world_with_the_magic_off(string edits, string warning)
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", "campina-do-poente.json"))!.AsObject();
+        root.Remove(PeriodPacks.Key);
+        root["Arcana"] = JsonNode.Parse(edits);
+        var off = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(off.IsSuccess, off.Error);
+
+        root["Arcana"]!["Enabled"] = true;
+        Assert.Contains(warning, ArcanaGenesis.Expand(root.ToJsonString()).Error);
     }
 
     [Fact]

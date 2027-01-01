@@ -63,7 +63,7 @@ static func run(boot: Node, name: String, arg: String) -> void:
 			if magic.join.visible: # #1435: o pacote do jogo se liga aqui
 				magic.join.button_pressed = true
 			await magic._open(true)
-			magic.set_houses("school", magic._first_houses())
+			magic.set_houses("school", magic._first_houses("school"))
 			magic.say_name("wands", "Varetas da Nair")
 			magic._rebuild()
 		"scroll":
