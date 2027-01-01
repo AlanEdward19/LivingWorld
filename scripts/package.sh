@@ -127,9 +127,15 @@ echo "== zip"
 if [ "$PLATFORM" = macos ] && command -v ditto >/dev/null 2>&1; then
   (cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent LivingWorld "$ZIP")
 elif command -v zip >/dev/null 2>&1; then
-  (cd "$WORK" && zip -qry "$ZIP" LivingWorld)
+  (cd "$WORK" && zip -9qry "$ZIP" LivingWorld)
 else
   PY="$(command -v python3 || command -v python)"
-  "$PY" -c 'import shutil,sys; shutil.make_archive(sys.argv[1][:-4], "zip", sys.argv[2], "LivingWorld")' "$(native "$ZIP")" "$(native "$WORK")"
+  "$PY" -c '
+import pathlib, sys, zipfile
+root = pathlib.Path(sys.argv[2])
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    for path in sorted((root / "LivingWorld").rglob("*")):
+        archive.write(path, path.relative_to(root))
+' "$(native "$ZIP")" "$(native "$WORK")"
 fi
 echo "pronto: $ZIP ($(du -h "$ZIP" | cut -f1))"
