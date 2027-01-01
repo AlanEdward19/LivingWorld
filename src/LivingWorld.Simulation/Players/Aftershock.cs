@@ -185,6 +185,12 @@ public static class Aftershock
             return false;
         }
         if (AtTheWheel(world, npc) || npc.CarriedBy is not null) return false;
+        if (PowerMobility.DownAtMs(world, npc) is var down && down > now) // ainda cai: só anda quando chega ao chão
+        {
+            if (s.NextMs < down) Put(npc, s with { NextMs = down });
+            world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Min(s.UntilMs, down));
+            return true;
+        }
         if (s.Victim == s.By) return BesideTheDead(world, ctx, npc, s, now);
         var by = world.FindNpc(new NpcId(s.By)) is { IsAlive: true, IsAway: false } alive ? alive : null;
         bool inView = by is not null && PowerWitness.InView(world, npc, by);

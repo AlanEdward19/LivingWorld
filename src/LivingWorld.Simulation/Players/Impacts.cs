@@ -214,7 +214,7 @@ public static class Impacts
         var start = from is { } let ? (let.X, let.Y) : PlayerCombat.Where(world, npc);
         long senseless = Math.Max(npc.BodyTask is { Action: Fainting.FaintAction } faint ? faint.UntilMs : 0, was is { Out: true } ? was.UpMs : 0);
         long lying = was is { Landed: true, How: not ThrownHow.Stagger } ? was.UpMs : 0;
-        LetGo(world, ctx, npc, now);
+        LetGo(world, ctx, npc, now, snatched: true);
         var course = PowerMobility.Course(world, npc, start, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps, passed, eases);
         double worst = shockMps, harm = 0;
         long? building = null;
@@ -275,17 +275,20 @@ public static class Impacts
 
     private const int HeldCells = 12;
 
-    /// <summary>Larga o que fazia, seja o que for: o sono, a conversa, a mão que segurava, o uso, a tarefa, a viagem, o voo, a parede.</summary>
-    internal static void LetGo(WorldState world, TickContext ctx, Npc npc, long now)
+    /// <summary>Larga o que fazia, seja o que for: o sono, a conversa, a mão que segurava, o uso, a tarefa, a viagem, a parede.</summary>
+    /// <param name="snatched">Um impacto o arranca do ar: o trajeto dele começa dali. Falso: só se assustou; quem viajava voando cai de onde está e quem já
+    /// estava no ar continua nele (ADR-0073), nunca aparece no chão.</param>
+    internal static void LetGo(WorldState world, TickContext ctx, Npc npc, long now, bool snatched = false)
     {
         var road = BehaviorDecisionSystem.RoadOf(world, npc);
         var here = PlayerGround.PoseOf(world, npc);
-        bool travels = npc.CurrentAction == ActionType.Travel;
+        bool falls = !snatched && PowerMobility.StopFlight(world, ctx, npc), travels = npc.CurrentAction == ActionType.Travel;
         Fainting.Drop(world, ctx, npc, now);
-        PowerMobility.Snatch(world, ctx, npc);
+        if (snatched) PowerMobility.Snatch(world, ctx, npc);
+        else if (world.Extraordinary.Enabled) PowerCommands.StopCharge(world, ctx, npc);
         if (npc.Interior is not null && PlayerGround.InsideBuilding(world, npc) is null) npc.ExitBuilding(); // no canteiro, a pessoa está onde o corpo está
         var left = npc.CurrentLocation;
-        if (npc.Interior is null && (travels || here != left)) npc.MoveTo(here, ctx.CurrentTick);
+        if (!falls && npc.Interior is null && (travels || here != left)) npc.MoveTo(here, ctx.CurrentTick);
         Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         BehaviorDecisionSystem.PayRoad(world, ctx, npc, road);
         // quem não tem poder só segura quem está ao lado; com poder, a presa pode estar longe

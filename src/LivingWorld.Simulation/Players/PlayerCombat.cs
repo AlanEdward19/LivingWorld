@@ -284,7 +284,7 @@ public static class PlayerCombat
                     FightMemories.Remember(world, victim, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
                         ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, aggressor);
                 }
-                else if (stays && PlayerGround.PoseOf(world, victim) == stood) reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
+                else if (stays && PlayerGround.PoseOf(world, victim) == stood && !LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, victim)) reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
                 break;
             default:
                 StepAway(world, ctx, victim, aggressor, 1);
