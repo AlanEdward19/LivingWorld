@@ -219,6 +219,7 @@ func test_the_walking_position_does_not_pull_the_driver_off_the_seat() -> void:
 	body.sit_in(seat, 0.0)
 	app._on_player_fine(Vector2(1.5, 1.5))
 	eq(body.position, seat, "segue no banco")
+	eq(body.cell, Vector2i(1, 1), "e a célula do motor chega ao carro, que sabe por ela quando ele desceu")
 	body.leave_seat()
 	app._on_player_fine(Vector2(1.5, 1.5))
 	check(body.position != seat, "a pé, volta a seguir a posição do motor")
