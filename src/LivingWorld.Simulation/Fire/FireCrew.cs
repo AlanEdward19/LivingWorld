@@ -247,8 +247,8 @@ internal static class FireCrew
         long arrives = now + 1 + delayMs + (dash?.Ms ?? RunMs(world, mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, path));
         if (FireExit.Breaks(world, path) is > 0 and var walls) // #1018: a parede não cai de graça: leva tempo e machuca
         {
-            arrives += walls * rules.BreachSeconds * 1000L;
-            npc.SetHealth(Math.Max(Math.Min(1, npc.Health), npc.Health - walls * rules.BreachHarm));
+            arrives += walls * rules.BreachTime * 1000L;
+            npc.SetHealth(Math.Max(Math.Min(1, npc.Health), npc.Health - walls * rules.BreachHurt));
         }
 
         return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner, delayMs > 0 ? null : dash?.Mps);

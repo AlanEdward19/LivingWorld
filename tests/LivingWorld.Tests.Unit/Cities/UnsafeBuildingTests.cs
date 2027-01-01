@@ -222,6 +222,54 @@ public class UnsafeBuildingTests
         else Assert.Empty(works); // sozinho, a casa fica como ele quis
     }
 
+    /// <summary>O jogador é o senhorio: dizer não ao conserto é direito dele, mas o inquilino não espera para sempre.</summary>
+    [Fact]
+    public void The_tenant_of_a_player_who_refuses_the_repair_stops_waiting_and_finds_another_home()
+    {
+        var v = Town();
+        var world = v.World;
+        var (house, home) = Lived(world);
+        var player = world.AliveNpcIndex.Alive.First(n => n.City == house.City && n.Household is { } h && h != home.Id && BuildWorks.IsAdult(world, n) && world.FindHousehold(h)!.Dwelling != house.Id);
+        world.CareersLedger().SetTenancy(home.Id.Value, player.Id.Value);
+        Assert.True(player.Incarnate("p1").IsSuccess);
+        player.MarkPlayerCharacter("p1");
+        Hit(v, house, 600);
+        RepairWorks.Start(world, v.Ctx);
+        Assert.True(FireHomes.IsAwaiting(world, home.Id.Value)); // enquanto o dono decide, a família espera
+        var offer = Assert.Single(world.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
+        Assert.Equal(player.Id.Value, offer.To);
+
+        Assert.True(LifeOffers.Answer(world, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        RepairWorks.Start(world, v.Ctx);
+        Assert.DoesNotContain(world.Ground!.Builds, w => w.Building == house.Id.Value); // ninguém conserta por ele
+        Assert.False(FireHomes.IsAwaiting(world, home.Id.Value));
+        Assert.DoesNotContain(world.Fire!.Displaced, d => d.Household == home.Id.Value);
+
+        bool Housed() => home.IsEmpty || home.HostedSinceTick is null && home.Dwelling is not null || world.Ground.Builds.Any(w => w.Kind == BuildKind.House && w.Household == home.Id.Value);
+        for (int day = 0; day < 60 && !Housed(); day++) v.Clock.Run(world, 24);
+        Assert.True(Housed(), "sessenta dias e a família ainda está de favor, sem casa nem obra");
+        Assert.NotEqual(house.Id, home.Dwelling);
+    }
+
+    /// <summary>A interdição abre o livro dos desabrigados num mundo que não pega fogo: a pedra que cai do céu não pode tomá-lo por incêndio.</summary>
+    [Fact]
+    public void A_blast_from_the_sky_passes_over_a_world_without_fire_that_has_a_closed_house()
+    {
+        var v = Town(burns: false);
+        var world = v.World;
+        Hit(v, Lived(world).House, 600);
+        Assert.NotNull(world.Fire);
+        Assert.Null(world.FireRules);
+        var shops = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToList();
+        Assert.NotEmpty(shops);
+
+        LivingWorld.Simulation.Cosmos.SkyDamage.Ruin(world, v.Ctx, "pedra", 0, _ => (1, 1));
+        Assert.All(shops, id => Assert.NotNull(world.FindBuilding(id))); // sem o bloco Fire, a oficina fica de pé
+        Assert.Contains(v.Log.Events, e => e.Kind == WorldEventKind.HouseDestroyed);
+        Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.BuildingWrecked);
+        v.Clock.Run(world, 48);
+    }
+
     [Fact]
     public void Nobody_is_paid_or_counted_absent_for_a_shift_in_a_closed_shop()
     {

@@ -109,6 +109,18 @@ internal static class FireHomes
     internal static List<Household> AllAwaiting(WorldState world, Building building) =>
         [.. (world.Fire?.Displaced ?? []).Where(d => d.Building == building.Id.Value).Select(d => world.FindHousehold(new HouseholdId(d.Household))).OfType<Household>().Where(h => !h.IsEmpty)];
 
+    /// <summary>#754: o senhorio não vai consertar a casa interditada: quem morava nela de aluguel deixa de esperar e passa a procurar outra. A família do próprio dono fica.</summary>
+    internal static void GiveUp(WorldState world, TickContext ctx, Building building, LivingWorld.Domain.Population.Npc owner)
+    {
+        foreach (var home in AllAwaiting(world, building))
+        {
+            if (home.Id == owner.Household) continue;
+            world.Fire!.Displaced.RemoveAll(d => d.Household == home.Id.Value);
+            FireLosses.Tell(world, ctx, home, "house-given-up", "O dono não vai consertar a casa interditada. Vocês vão procurar outra.");
+            world.TouchFire();
+        }
+    }
+
     /// <summary>#754: a casa interditada para onde esta família espera voltar.</summary>
     internal static BuildingId? ClosedHomeOf(WorldState world, Household? home) =>
         home is not null && world.Fire?.Displaced.Find(d => d.Household == home.Id.Value) is { } gone && UnsafeBuildings.Closed(world, gone.Building) ? new BuildingId(gone.Building) : null;

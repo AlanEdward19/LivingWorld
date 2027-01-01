@@ -51,7 +51,8 @@
 ## Prédio perigoso, seja qual for a causa (#754)
 `CityLayout.Streets.Unsafe` (`UnsafeBuildings`): a partir de `ClosedPm` de dano (vento, golpe, explosão) o prédio é interditado: a família vai para
 onde vai quem o fogo desaloja, a oficina para, e os dois voltam quando o reparo pago acaba. Com 1000 ele desaba: fere quem está dentro pelos andares
-(`HurtPerFloor`, ou a física do impacto), leva `LostPm` do que havia e a casa vira obra no mesmo lote. Sem o bloco, tudo segue como antes.
+(`HurtPerFloor`, ou a física do impacto), leva `LostPm` do que havia e a casa vira obra no mesmo lote. Se o dono é um personagem
+jogado que recusa o conserto, o inquilino deixa de esperar e procura outra casa. Sem o bloco, tudo segue como antes.
 
 ## Tempo e custo
 - Os passos são eventos agendados só enquanto há foco; sem fogo sobra uma conta por dia para sortear as causas. `MaxActive` é o teto.

@@ -135,9 +135,12 @@ public sealed record FireRules
     public int RescueBelowPm { get; init; } = 850;
     /// <summary>O passo de quem sai com alguém no colo ou nos ombros.</summary>
     public double CarryMps { get; init; } = 1.4;
-    /// <summary>#1018: quanto leva arrombar cada parede de dentro para quem ficou sem passagem, e a saúde que o esforço tira (nunca a última).</summary>
-    public int BreachSeconds { get; init; } = 60;
-    public int BreachHarm { get; init; } = 6;
+    /// <summary>#1018: quanto leva arrombar cada parede de dentro para quem ficou sem passagem, e a saúde que o esforço tira (nunca a última). Nulos = o de costume,
+    /// e fora do save: o mundo gravado antes deles reabre com o mesmo hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? BreachSeconds { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? BreachHarm { get; init; }
+    [JsonIgnore] public int BreachTime => BreachSeconds ?? 60;
+    [JsonIgnore] public int BreachHurt => BreachHarm ?? 6;
     /// <summary>Calor (milésimos) a partir do qual ficar dentro fere, e o dano à saúde por passo.</summary>
     public int DangerPm { get; init; } = 450;
     public int HarmMin { get; init; } = 15;
@@ -251,7 +254,7 @@ public sealed record FireRules
             if (value is not (>= 0 and <= 1000)) return $"Fire.{name}: fora de [0,1000]";
         if (HarmMin < 0 || HarmMax < HarmMin || HarmMax > 100) return "Fire.HarmMax: HarmMin e HarmMax em [0,100], em ordem";
         foreach (var (name, value) in new[] { ("NoticeCells", NoticeCells), ("AlarmCells", AlarmCells), ("ShoutCells", ShoutCells), ("MaxCrew", MaxCrew), ("WaterCells", WaterCells),
-            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("BreachSeconds", BreachSeconds), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
+            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("BreachSeconds", BreachTime), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (HelperHarm is < 0 or > 100) return "Fire.HelperHarm: fora de [0,100]";
         if (BreachHarm is < 0 or > 100) return "Fire.BreachHarm: fora de [0,100]";

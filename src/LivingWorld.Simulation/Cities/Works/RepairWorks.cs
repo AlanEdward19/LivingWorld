@@ -25,6 +25,7 @@ internal static class RepairWorks
                 {
                     LivingWorld.Simulation.Players.LifeOfferActs.AskRepair(world, conducted, building, CostOf(world, building.DamagePm));
                     if (Stranded(world, building, conducted)) Open(world, ctx, city, building, BuildWork.CityPays, BuildWork.CityPays);
+                    else if (Refused(world, building, conducted)) LivingWorld.Simulation.Fire.FireHomes.GiveUp(world, ctx, building, conducted);
                     continue;
                 }
                 owner = other.Id.Value;
@@ -35,9 +36,12 @@ internal static class RepairWorks
 
     /// <summary>#754: a casa está interditada, quem a conserta recusou (ou deixou vencer a proposta) e há com ele quem não pode encomendar: a cidade conserta, para não esperarem sem prazo.</summary>
     private static bool Stranded(WorldState world, Building building, Npc conducted) =>
-        UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Players.LifeOffers.Declined(world, conducted, LivingWorld.Simulation.Players.LifeOfferActs.Repair, subject: building.Id.Value)
-        && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) is { } home && home.Id == conducted.Household
+        Refused(world, building, conducted) && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) is { } home && home.Id == conducted.Household
         && home.Members.Any(id => id != conducted.Id && world.FindNpc(id) is { IsAlive: true });
+
+    /// <summary>A casa está interditada e quem a conserta disse não, ou deixou vencer a proposta.</summary>
+    private static bool Refused(WorldState world, Building building, Npc conducted) =>
+        UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Players.LifeOffers.Declined(world, conducted, LivingWorld.Simulation.Players.LifeOfferActs.Repair, subject: building.Id.Value);
 
     private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
         conducted.Household is { } h && world.FindHousehold(h) is { } home

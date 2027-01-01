@@ -90,8 +90,8 @@ public class FireSealedRoomTests
         Assert.Equal((cell, to), (path[0], path[^1]));
         Assert.Equal(outer ? (1, 0) : (0, 1), Walls(v.World, house, path));
         Assert.Equal(label, FireCrew.ViewOf(v.World, npc)!.Label);
-        Assert.Equal(outer ? health : health - Rules.BreachHarm, npc.Health);
-        Assert.Equal(!outer, npc.TravelLegEndMs - v.Ctx.CurrentMs >= Rules.BreachSeconds * 1000L);
+        Assert.Equal(outer ? health : health - Rules.BreachHurt, npc.Health);
+        Assert.Equal(!outer, npc.TravelLegEndMs - v.Ctx.CurrentMs >= Rules.BreachTime * 1000L);
     }
 
     /// <summary>As células com móvel do térreo, do mundo.</summary>
