@@ -18,25 +18,29 @@ public static partial class ArcanaGenesis
     public static Result<string> Expand(string json)
     {
         if (!json.Contains($"\"{ArcanaPackBlock.Key}\"", StringComparison.Ordinal) || JsonNode.Parse(json) is not JsonObject root) return Result<string>.Ok(json);
-        var read = ArcanaPackBlock.Read(root[ArcanaPackBlock.Key]);
+        var read = ArcanaEdits.Read(root[ArcanaPackBlock.Key]);
         if (!read.IsSuccess) return Result<string>.Fail(read.Error!);
         root.Remove(ArcanaPackBlock.Key); // uma vez só: o que sai já é o mundo pronto
-        if (!read.Value.Enabled) return Result<string>.Ok(root.ToJsonString());
+        if (!read.Value!.Enabled) return Result<string>.Ok(root.ToJsonString());
         if (root["Extraordinary"]?["Study"] is not JsonObject study) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: o mundo mágico precisa do bloco Extraordinary.Study (os feitiços, as turmas e as escolas)");
         var extended = HomeLifeLoader.Extend(root);
         if (!extended.IsSuccess) return Result<string>.Fail(extended.Error!);
-        var recipe = HomeLifeLoader.Embedded(Catalog)?[ArcanaPackBlock.Key]?.AsObject() ?? throw new InvalidOperationException($"catálogo {Catalog} ausente");
+        var recipe = Recipe();
         var map = MapScenarioLoader.Load(root.ToJsonString());
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
-        var places = Choose(recipe, draw);
+        var places = Choose(recipe, draw, read.Value.Shops);
         if (!read.Value.Own && Clash(root, places) is { } clash) return Result<string>.Fail(clash);
         var layout = root["Relief"] is null ? Annex(root, map.Value, recipe, places, draw.Flag()) : Scatter(root, map.Value, recipe, places);
         if (layout is null) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: não há chão plano livre fora da vila para todos os lugares; use um mapa maior ou com menos relevo");
         Settle(root, map.Value);
-        Build(root, study, recipe, layout, draw, read.Value.Own);
+        Build(root, study, recipe, layout, draw, read.Value);
         return Result<string>.Ok(root.ToJsonString());
     }
+
+    internal static JsonObject Recipe() => HomeLifeLoader.Embedded(Catalog)?[ArcanaPackBlock.Key]?.AsObject() ?? throw new InvalidOperationException($"catálogo {Catalog} ausente");
+
+    internal static bool IsExtra(JsonNode? place) => place!["extra"]?.GetValue<bool>() == true;
 
     /// <summary>Os sorteios deste mundo: um fluxo próprio da semente, para não deslocar nenhum outro.</summary>
     private sealed class Draw(ulong seed)
@@ -64,10 +68,15 @@ public static partial class ArcanaGenesis
     private sealed record Place(JsonObject Rule, string Role, int Type, int X, int Y, int Turn, int Width, int Depth, int Floors);
 
     /// <summary>Todo papel obrigatório da receita, mais alguns dos opcionais; a ordem das lojas na rua e o tamanho de cada prédio são deste mundo.</summary>
-    private static List<Place> Choose(JsonObject recipe, Draw draw)
+    private static List<Place> Choose(JsonObject recipe, Draw draw, IReadOnlyList<string> wanted)
     {
         var all = recipe["Places"]!.AsArray().Select(p => p!.AsObject()).ToList();
         var extras = draw.Shuffled(all.Where(IsExtra)).DistinctBy(p => (Int(p["at"]!, 0), Int(p["at"]!, 1))).Take(Int(recipe, "Extras")).ToHashSet();
+        foreach (var shop in all.Where(p => IsExtra(p) && wanted.Contains(Text(p["role"]))))
+        {
+            extras.RemoveWhere(e => Int(e["at"]!, 0) == Int(shop["at"]!, 0) && Int(e["at"]!, 1) == Int(shop["at"]!, 1)); // a pedida toma o lugar da sorteada
+            extras.Add(shop);
+        }
         var places = all.Where(p => !IsExtra(p) || extras.Contains(p)).Select(p =>
         {
             int cut = draw.Next(2), width = Math.Max(5, Int(p["shape"]!, 0) - cut), depth = Int(p["shape"]!, 1);
@@ -90,8 +99,6 @@ public static partial class ArcanaGenesis
         }
 
         return places;
-
-        static bool IsExtra(JsonObject place) => place["extra"]?.GetValue<bool>() == true;
     }
 
     /// <summary>O número de tipo de lugar que a receita usa e que o cenário já deu a outra coisa: trocar o sentido dele estragaria os prédios do cenário.</summary>
