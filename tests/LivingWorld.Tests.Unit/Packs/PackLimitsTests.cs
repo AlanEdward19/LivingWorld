@@ -183,4 +183,26 @@ public class PackLimitsTests
             }
         }
     }
+
+    /// <summary>#1371: quem diz que só lê a si mesmo lê o mesmo sozinho e no cenário inteiro, em todo período com os pacotes dele. Um loader que passe a olhar outro bloco cai aqui.</summary>
+    [Fact]
+    public void A_block_that_reads_only_itself_reads_the_same_alone()
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in Directory.GetFiles(Path.Combine(Cities.SandboxFixtures.RepoRoot(), "scenarios", "periods"), "*.json").Order(StringComparer.Ordinal))
+        {
+            var root = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            var packs = (root[PeriodPacks.Key]?.AsArray() ?? []).Select(p => WorldPack.Parse(PackFixtures.Read("packs", (string)p!, "pack.json")).Value!).ToList();
+            root.Remove(PeriodPacks.Key);
+            var whole = JsonNode.Parse(WorldPackMerger.Sum(root.ToJsonString(), packs)!)!.AsObject();
+            foreach (var block in PackBlockRegistry.Default.Blocks.Where(b => b.ReadsItself && whole.ContainsKey(b.Id)))
+            {
+                seen.Add(block.Id);
+                var alone = new JsonObject { [block.Id] = whole[block.Id]!.DeepClone() };
+                Assert.True(PackProbe.Portrait(block.Read(whole)) == PackProbe.Portrait(block.Read(alone)), $"{Path.GetFileName(file)}: {block.Id} lê outro bloco");
+            }
+        }
+
+        Assert.Equal(["Extraordinary", "Presentation"], seen.Order(StringComparer.Ordinal));
+    }
 }

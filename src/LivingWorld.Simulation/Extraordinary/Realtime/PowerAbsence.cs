@@ -38,6 +38,7 @@ internal static class PowerAbsence
                 Timers = runtime.Timers?.Select(t => t with { ReadyAtMs = t.ReadyAtMs + awayMs }).ToList(),
                 Strain = runtime.Strain?.Select(t => t with { AtMs = t.AtMs + awayMs }).ToList(), // #1158: fora do mundo o corpo não descansa
                 Casts = casts is { Count: > 0 } ? casts : null,
+                Held = null, // #1452
                 Air = runtime.Air is { } air ? air with { StartMs = air.StartMs + awayMs, EndMs = air.EndMs + awayMs, DueMs = 0 } : null,
                 Weakened = PowerWeakness.Resumed(runtime, awayMs),
                 WeakDueMs = 0,
