@@ -31,7 +31,18 @@ public static class PacksEndpoints
     }
 
     /// <summary>#1369: a pedra aparece onde o motor a tem; o tipo sem lugar fixo (a que alguém carrega) fica só com a aparência.</summary>
-    private static WorldPresentation Shown(WorldState world, WorldPresentation shown) => shown.Stones is not { } stones ? shown
+    private static WorldPresentation Shown(WorldState world, WorldPresentation shown) => Stones(world, shown) with { Trains = Trains(world) };
+
+    /// <summary>#1505: as linhas de trem, com os pilares fora das ruas.</summary>
+    private static IReadOnlyList<LivingWorld.Domain.Railways.RailLine>? Trains(WorldState world)
+    {
+        if (world.RailRules is not { Lines.Count: > 0 } rules) return null;
+        var roads = world.Map.Settlements.SelectMany(s => s.Streets).Select(c => (c.X, c.Y)).ToHashSet();
+        return [.. rules.Lines.Select(l => l with { Pillars = new LivingWorld.Domain.Railways.RailTimes(l, LivingWorld.Domain.Geography.WorldScale.CellMeters).Pillars((x, y) => roads.Contains((x, y))) })];
+    }
+
+
+    private static WorldPresentation Stones(WorldState world, WorldPresentation shown) => shown.Stones is not { } stones ? shown
         : shown with { Stones = [.. stones.Select(s => PowerEmissions.StonesOf(world, s.Type) is { Count: > 0 } at ? s with { At = at } : s)] };
 
     private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack

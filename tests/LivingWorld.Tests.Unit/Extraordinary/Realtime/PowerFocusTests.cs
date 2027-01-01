@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
@@ -25,6 +26,24 @@ public class PowerFocusTests
         Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, 120).Value!.Applied);
         a.Fast(1000);
         Assert.Equal(top, PowerMobility.SprintOf(a.World, a.Hero)!.Value.Mps);
+    }
+
+    /// <summary>#1505: a gravação fixa o Δ; pedindo para seguir quem corre, o mundo desacelera nela como no jogo, no mesmo ritmo fixado.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_recording_slows_the_world_like_the_game_when_it_asks_to(bool follow)
+    {
+        var a = Scene(Slow, "calma");
+        var host = new SimulationHost(new WorldHost(a.World, new WorldClock([])));
+        double Rate() => host.Plan(a.World, a.Service) is var p ? p.DeltaMs * p.TicksPerSecond : 0;
+        host.SetSpeed(0.6);
+        host.SetManualDelta(50, follow);
+        Assert.Equal(30, Rate(), 6);
+        Assert.Null(host.WorldScale(a.World, a.Service));
+        Assert.True(a.Service.Focus(a.World, "alan", true).IsSuccess);
+        Assert.Equal(follow ? 0.12 : null, host.WorldScale(a.World, a.Service));
+        Assert.Equal(follow ? 30 * 0.12 : 30, Rate(), 6);
     }
 
     [Fact]

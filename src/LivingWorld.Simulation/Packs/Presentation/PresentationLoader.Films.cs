@@ -20,10 +20,13 @@ public static partial class PresentationLoader
         if (node is null) return null;
         var films = List(node, $"{Block}.films", MaxFilms, (o, at) =>
         {
-            Only(o, at, "id", "title", "order", "shots");
+            Only(o, at, "id", "title", "order", "shots", "power", "people");
             Id(o, at);
             Line(o, "title", at, 80);
             Whole(o, "order", at, 0, 99, 0);
+            Line(o, "power", at, 64); // #1505: só passa para quem tem este poder
+            foreach (var who in o["people"] is null ? [] : o["people"] as JsonArray ?? throw new Invalid($"{at}.people: precisa ser uma lista de nomes"))
+                if (who is not JsonValue name || !name.TryGetValue(out string? called) || called.Length is 0 or > 60) throw new Invalid($"{at}.people: cada nome tem de 1 a 60 letras");
             if (List(o["shots"], $"{at}.shots", MaxShots, (shot, path) => Shot(shot, path, effects)).Count == 0) throw new Invalid($"{at}.shots: de 1 a {MaxShots} planos");
             return (JsonObject)o.DeepClone();
         });

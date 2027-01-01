@@ -35,7 +35,17 @@ func _init() -> void:
 var _highway # o roteiro da rodovia, lido uma vez
 
 
-func _process(_delta: float) -> void:
+const QUIET_S := 0.5 ## a cidade que chega muda a rua e os prédios em vários quadros: espera assentar e refaz uma vez só
+const SLICE_US := 3000 ## por quadro, enquanto se refaz
+var _stale := false
+var _quiet := 0.0
+var _busy := false
+var _twin: Node3D ## o par em que se refaz
+static var bare: Dictionary = {} ## células em que a calçada não leva árvore (embaixo do trilho e em volta das estações)
+var _until := 0 ## µs: até quando este quadro trabalha; 0 = tudo de uma vez
+
+
+func _process(delta: float) -> void:
 	_veil_near()
 	var ground = get_parent()
 	var store = ground.get("store")
@@ -44,16 +54,66 @@ func _process(_delta: float) -> void:
 	if _highway == null:
 		_highway = load("res://Scenes/render/highway_layer.gd") # `load`: ela estende esta
 	if not is_same(store.roads, _roads) or _highway.version != _highways or _taken != ground.walls.size() or _spans != Grid.spans.size():
+		var fresh: bool = kinds.is_empty() or _highway.version != _highways or _spans != Grid.spans.size() # outro mundo, ou o primeiro desenho: já
 		_roads = store.roads
 		_highways = _highway.version
 		_taken = ground.walls.size()
 		_spans = Grid.spans.size()
-		rebuild(store.roads, ground.walls, func(cell: Vector2i) -> bool: return store.rivers.has(cell))
+		_stale = not fresh
+		_quiet = QUIET_S
+		if fresh:
+			rebuild(store.roads, ground.walls, func(cell: Vector2i) -> bool: return store.rivers.has(cell))
+	elif _stale and not _busy:
+		_quiet -= delta
+		if _quiet <= 0.0:
+			_stale = false
+			_renew(store.roads.duplicate(), ground.walls.duplicate(), store.rivers)
 	if _floor != null:
 		var weather: Dictionary = Season.weather_of(store.climate) if not store.climate.is_empty() else {}
 		var chao := String(weather.get("ground", "dry"))
 		_paint.set_shader_parameter("wet", 1.0 if chao in ["wet", "mud", "heavy-mud"] else 0.0)
 		_paint.set_shader_parameter("snow", clampf(float(weather.get("snow_cm", 0.0)) / 6.0, 0.0, 0.85))
+
+
+## #1505: refaz aos poucos, num par fora da cena; a rua de antes fica na tela até a nova estar pronta. De uma vez, a cidade grande parava o jogo por segundos.
+func _renew(roads: Dictionary, walls: Dictionary, rivers: Dictionary) -> void:
+	_busy = true
+	var drawn := [_highways, _spans]
+	var spans := Grid.spans.size()
+	var twin: Node3D = get_script().new()
+	_twin = twin
+	twin._until = Time.get_ticks_usec() + SLICE_US
+	await twin.rebuild(roads, walls, func(cell: Vector2i) -> bool: return rivers.has(cell))
+	_busy = false
+	_twin = null
+	if drawn != [_highways, _spans] or Grid.spans.size() != spans: # no meio disso mudou a rodovia ou a ponte, e a rua já foi desenhada de uma vez
+		twin.free()
+		return
+	for child in get_children():
+		child.queue_free()
+	for child in twin.get_children():
+		twin.remove_child(child)
+		add_child(child, true)
+	kinds = twin.kinds
+	plan = twin.plan
+	_paint = twin._paint
+	_floor = twin._floor
+	_eye = Vector3i.MIN
+	twin.free()
+
+
+func _exit_tree() -> void:
+	if _twin != null: # o mundo fechou no meio
+		_twin.free()
+		_twin = null
+		_busy = false
+
+
+## Larga o quadro quando a fatia dele acabou.
+func _breathe() -> void:
+	if _until > 0 and Time.get_ticks_usec() > _until:
+		await Engine.get_main_loop().process_frame
+		_until = Time.get_ticks_usec() + SLICE_US
 
 
 func rebuild(roads: Dictionary, walls: Dictionary, wet := Callable()) -> void:
@@ -62,16 +122,20 @@ func rebuild(roads: Dictionary, walls: Dictionary, wet := Callable()) -> void:
 	_floor = null
 	kinds = {}
 	var highway: Dictionary = load("res://Scenes/render/highway_layer.gd").covered
+	var done := 0
 	for cell in roads:
+		done += 1
+		if done & 255 == 0:
+			await _breathe()
 		var kind := String(roads[cell].get("avenue", ""))
 		if kind != "" and not highway.has(cell):
 			kinds[cell] = kind
 	if kinds.is_empty():
 		return
-	_fill(walls, wet)
-	plan = plan_of(kinds)
-	_lay()
-	_furnish(walls)
+	await _fill(walls, wet)
+	plan = await plan_of(kinds, _breathe if _until > 0 else Callable())
+	await _lay()
+	await _furnish(walls)
 
 
 ## O miolo da quadra: o chão livre até `APRON` células depois da calçada é cimento também, e não capim na porta da loja.
@@ -79,8 +143,11 @@ func _fill(walls: Dictionary, wet: Callable) -> void:
 	var highway: Dictionary = load("res://Scenes/render/highway_layer.gd").covered
 	var edge: Array = kinds.keys().filter(func(cell: Vector2i) -> bool: return kinds[cell] == "c")
 	for _step in APRON:
+		await _breathe()
 		var next: Array = []
 		for cell: Vector2i in edge:
+			if next.size() & 63 == 63:
+				await _breathe()
 			for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 				var near: Vector2i = cell + dir
 				if not kinds.has(near) and not highway.has(near) and not walls.has(near) and not (wet.is_valid() and wet.call(near)):
@@ -91,11 +158,15 @@ func _fill(walls: Dictionary, wet: Callable) -> void:
 
 ## Cada célula da pista: o rumo da rua (`down` = norte-sul), a posição na largura, a largura, e a quantas células está o cruzamento à frente e atrás
 ## (15 = longe). No cruzamento, `wide` é 0. Pura.
-static func plan_of(cells: Dictionary) -> Dictionary:
-	var across := _runs(cells, Vector2i.RIGHT)
-	var along := _runs(cells, Vector2i.DOWN)
+static func plan_of(cells: Dictionary, rest := Callable()) -> Dictionary:
+	var across: Dictionary = await _runs(cells, Vector2i.RIGHT, rest)
+	var along: Dictionary = await _runs(cells, Vector2i.DOWN, rest)
 	var out := {}
+	var done := 0
 	for cell in across:
+		done += 1
+		if done & 127 == 0 and rest.is_valid():
+			await rest.call()
 		var row: Vector2i = across[cell] # x = posição no trecho, y = comprimento
 		var column: Vector2i = along[cell]
 		if row.y > BROAD and column.y > BROAD:
@@ -105,6 +176,9 @@ static func plan_of(cells: Dictionary) -> Dictionary:
 		else:
 			out[cell] = {"down": false, "side": column.x, "wide": column.y, "ahead": 15, "behind": 15}
 	for cell: Vector2i in out:
+		done += 1
+		if done & 127 == 0 and rest.is_valid():
+			await rest.call()
 		if out[cell].wide != 0:
 			continue
 		for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
@@ -117,9 +191,13 @@ static func plan_of(cells: Dictionary) -> Dictionary:
 	return out
 
 
-static func _runs(cells: Dictionary, dir: Vector2i) -> Dictionary:
+static func _runs(cells: Dictionary, dir: Vector2i, rest: Callable) -> Dictionary:
 	var out := {}
+	var done := 0
 	for cell: Vector2i in cells:
+		done += 1
+		if done & 255 == 0 and rest.is_valid():
+			await rest.call()
 		if cells[cell] != "a" or cells.get(cell - dir, "") == "a":
 			continue
 		var length := 1
@@ -137,7 +215,11 @@ func _lay() -> void:
 	box = box.grow(1)
 	var data := PackedByteArray()
 	data.resize(box.size.x * box.size.y * 4)
+	var done := 0
 	for cell: Vector2i in kinds:
+		done += 1
+		if done & 127 == 0:
+			await _breathe()
 		var at := ((cell.y - box.position.y) * box.size.x + cell.x - box.position.x) * 4
 		var street: Dictionary = plan.get(cell, {})
 		data[at] = int(KIND[kinds[cell]]) + (8 if street.get("down", false) else 0)
@@ -153,7 +235,11 @@ func _lay() -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_normal(Vector3.UP)
-	for run: Rect2i in _strips(box):
+	var strips: Array[Rect2i] = await _strips(box)
+	for run: Rect2i in strips:
+		done += 1
+		if done & 63 == 0:
+			await _breathe()
 		var a := Vector2(run.position) * Grid.CELL
 		var b := Vector2(run.end) * Grid.CELL
 		var corners := [_at(a.x, a.y), _at(b.x, a.y), _at(b.x, b.y), _at(a.x, b.y)]
@@ -174,6 +260,7 @@ func _strips(box: Rect2i) -> Array[Rect2i]:
 	var open := {}
 	var most := 8 if Grid.hill_nx > 0 else 1 << 20
 	for y in range(box.position.y, box.end.y):
+		await _breathe()
 		var now := {}
 		var x := box.position.x
 		while x < box.end.x:
@@ -214,25 +301,31 @@ const SIGNAL_LOW_M := 5.0 ## da pista à caixa do semáforo que pende sobre ela
 const SIGNAL_SIDE_M := 2.4 ## e da calçada à caixa do poste
 const SIGNAL_HEAD_M := 0.93
 const BIN_M := Vector3(0.45, 1.0, 0.45)
+const BACK := Color("7d8285")
 const LEAF := [Color("5d7f3f"), Color("6d8c46"), Color("4f7239")]
 
 
 func _furnish(walls: Dictionary) -> void:
-	for kind: Array in furniture(walls):
-		_scatter(kind[0], kind[1], kind[2], kind[0] == "Lamps")
+	for kind: Array in await furniture(walls):
+		await _scatter(kind[0], kind[1], kind[2], kind[0] == "Lamps")
 
 
 ## O mobiliário da rua: [nome, malha, [[Transform3D, cor], ...]] de cada espécie.
 func furniture(walls: Dictionary) -> Array:
 	var boxes: Array = [] # [Transform3D, Color]
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
+	await _breathe()
 	var corners := _corners()
 	for spot in corners:
 		if int(spot.street.wide) >= 4 and int(spot.cross) >= 4 and Scenery.cell_hash(spot.block, 71) < (0.12 if Country.small else 0.45):
 			_signal(boxes, plates, spot)
 		else:
 			_stop(boxes, plates, spot)
+	var done := 0
 	for cell: Vector2i in kinds:
+		done += 1
+		if done & 127 == 0:
+			await _breathe()
 		if kinds[cell] != "c" or walls.has(cell) or Grid.spans.has(cell):
 			continue
 		var curb := _curb_of(cell)
@@ -242,6 +335,8 @@ func furniture(walls: Dictionary) -> Array:
 		var step := cell.y if curb.x != 0 else cell.x
 		var luck := Scenery.cell_hash(cell, 72)
 		if step % 6 == 0 and luck < 0.8:
+			if bare.has(cell):
+				continue
 			var share := luck / 0.8
 			var trunk := Grid.units(lerpf(TREE_TRUNK_M.x, TREE_TRUNK_M.y, share))
 			var half := Grid.units(lerpf(TREE_CROWN_M.x, TREE_CROWN_M.y, share))
@@ -257,6 +352,7 @@ func furniture(walls: Dictionary) -> Array:
 			var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + round, 0)
 			_pole(boxes, at, Grid.units(PLATE_LOW_M) + round * 1.8)
 			var face := Vector3(0, 0, 1) if curb.x != 0 else Vector3(1, 0, 0)
+			_back(boxes, plates.round, plate, face, round)
 			plates.round.append([_facing(plate, face, Vector3(round, round, 0.03)), Color("c22a22")])
 			plates.round.append([_facing(plate + face * 0.012, face, Vector3(round * 0.8, round * 0.8, 0.03)), Color("f2f2ee")])
 			plates.speed.append([_facing(plate + face * 0.032, face, Vector3.ONE), Color("15181b")])
@@ -317,12 +413,20 @@ func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var wide := Grid.units(STOP_M)
 	var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + wide, 0)
 	_pole(boxes, at, Grid.units(PLATE_LOW_M) + wide * 1.8)
+	_back(boxes, plates.stop, plate, face, wide)
 	plates.stop.append([_facing(plate, face, Vector3(wide, wide, 0.03)), Color("f2f2ee")])
 	plates.stop.append([_facing(plate + face * 0.01, face, Vector3(wide * 0.88, wide * 0.88, 0.03)), Color("b3221c")])
 	plates.word.append([_facing(plate + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
 ## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
+## O verso da placa: chapa cinza fosca, com as duas travessas que a prendem ao poste.
+func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: float) -> void:
+	pieces.append([_facing(at - face * 0.008, face, Vector3(radius, radius, 0.03)), BACK])
+	for up in [-0.4, 0.4]:
+		boxes.append([_facing(at - face * 0.03 + Vector3(0, radius * up, 0), face, Vector3(radius * 1.3, 0.025, 0.02)), BACK.darkened(0.25)])
+
+
 func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
@@ -387,6 +491,7 @@ func _scatter(label: String, mesh: Mesh, pieces: Array, glowing := false) -> voi
 	var material := _street_paint(glowing, false)
 	_eye = Vector3i.MIN
 	for key in chunks:
+		await _breathe()
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.use_colors = true

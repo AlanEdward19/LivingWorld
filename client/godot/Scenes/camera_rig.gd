@@ -278,7 +278,7 @@ func _apply() -> void:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
 		camera.rotation = Vector3(0, 0, _fallen.roll)
-	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
+	if Grid.hilly() and not riding: # #308: a câmera do jogador nunca entra na encosta atrás dele
 		var at := _world_xf().origin
 		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
 	camera.fov = BASE_FOV + open_lens() + _run_fov + _indoor_fov + fx_fov + speed_fov
@@ -393,6 +393,75 @@ func _snap_view() -> void:
 	_v_target = Vector3.ZERO
 	_v_yaw = 0.0
 	_v_pitch = 0.0
+
+
+var riding := false ## #1505: o corpo seguido viaja num vagão: a câmera vai dentro dele, sem mola (a 90 m/s a mola ficaria vários metros para trás)
+var _ride_way := 0.0
+const CABIN_MARGIN_M := 0.2
+
+
+## #1505: a câmera dentro do vagão. `feet` = onde o corpo pisa (mundo), `cabin` = o vagão (mundo), `room` = o vão livre dele, `way` = o rumo da viagem em radianos.
+## O olhar é de quem joga e vira junto com o trem; o braço acaba na parede do vagão.
+func ride(feet: Vector3, cabin: Transform3D, room: AABB, way: float, delta: float) -> void:
+	if mode == ISO:
+		stop_riding()
+		return
+	if not riding:
+		riding = true
+		yaw = way
+		view_yaw = way
+		_ride_way = way
+		if not _see_through.is_empty():
+			_see_through = {}
+			see_through.emit(_see_through)
+	var turned := wrapf(way - _ride_way, -PI, PI)
+	if absf(turned) < PI * 0.5: # a volta do trem na ponta da linha não vira a vista
+		yaw = wrapf(yaw + turned, -PI, PI)
+		view_yaw = wrapf(view_yaw + turned, -PI, PI)
+	_ride_way = way
+	target = feet
+	view_target = feet
+	_v_target = Vector3.ZERO
+	_tracked = true
+	_advance_view(delta)
+	lift = 0.0
+	shoulder = 0.0
+	_ots = 0.0
+	_swing = 0.0
+	_slide = Vector3.ZERO
+	_hop = Vector3.ZERO
+	_street_k = 0.0
+	_reach = 1.0
+	_wide = 0.0 # #214: o recuo de rua aberta é da rua: no vagão, o braço e a lente de sempre
+	_lens = 0.0
+	_open_wait = OPEN_WAIT_S
+	eye_push = Vector3.ZERO
+	if mode == THIRD:
+		var head := feet + Vector3(0, eye_height() + shoulder_height(), 0)
+		var back := Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch) * Vector3.BACK
+		arm = cabin_arm(cabin, room, head, back, third_distance() * arm_scale())
+	_apply()
+
+
+func stop_riding() -> void:
+	if riding:
+		riding = false
+		_street_k = 1.0
+		_snap = true
+		_snap_view()
+
+
+## Até onde o braço vai sem sair do vão do vagão.
+static func cabin_arm(cabin: Transform3D, room: AABB, head: Vector3, back: Vector3, most: float) -> float:
+	var inverse := cabin.affine_inverse()
+	var from := inverse * head
+	var way := (inverse.basis * back).normalized()
+	var out := most
+	var free := room.grow(-Grid.units(CABIN_MARGIN_M))
+	for k in 3:
+		if absf(way[k]) > 0.0001:
+			out = minf(out, maxf(0.0, ((free.end[k] if way[k] > 0.0 else free.position[k]) - from[k]) / way[k]))
+	return out
 
 
 ## Avança o seguir do corpo e o olhar pelo tempo do quadro (molas exatas); corpo longe demais (outro lugar) vai direto, com chegada animada.
@@ -976,7 +1045,9 @@ func _process(delta: float) -> void:
 		if target.distance_to(_goal) < 0.02:
 			_goal_active = false
 	_step_turn(delta)
-	if following != null and is_instance_valid(following):
+	if riding:
+		pass # #1505: quem viaja num vagão tem a câmera posta por `ride`, depois que o trem andou neste quadro
+	elif following != null and is_instance_valid(following):
 		# no modo do jogador a câmera cola no corpo (o corpo já anda suave pela previsão); na isométrica, segue devagar
 		var aim := _spot(following)
 		if fx_lifts and following.get("power") != null: # #692: quem voa leva a câmera junto

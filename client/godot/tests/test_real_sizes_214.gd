@@ -51,9 +51,9 @@ func test_the_street_furniture_has_real_sizes() -> void:
 	for x in range(28, 60): # fachada colada na calçada de um lado
 		walls[Vector2i(x, 19)] = true
 	var street := Avenue.new()
-	street.rebuild(cells, walls)
+	await street.rebuild(cells, walls)
 	var seen := {}
-	for kind: Array in street.furniture(walls):
+	for kind: Array in await street.furniture(walls):
 		for piece: Array in kind[2]:
 			var box: AABB = piece[0] * (kind[1] as Mesh).get_aabb()
 			seen.get_or_add(kind[0], []).append([box.size * Grid.cell_meters, box.position.y * Grid.cell_meters, box])
@@ -211,7 +211,7 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 	var layer := Avenue.new()
 	tree.root.add_child(layer)
 	for glowing in [false, true]:
-		layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY]], glowing)
+		await layer._scatter("Poles", BoxMesh.new(), [[Transform3D.IDENTITY, Color.GRAY]], glowing)
 	for child in layer.get_children():
 		if child.has_meta("glowing"):
 			check(child.material_override is StandardMaterial3D, "longe do olho, o material de sempre: nada se recorta")
@@ -373,7 +373,7 @@ func test_the_traffic_light_hangs_above_the_truck() -> void:
 				layer.kinds[Vector2i(x, z)] = "a"
 			elif z in [-1, 4] or x in [-1, 4]:
 				layer.kinds[Vector2i(x, z)] = "c"
-	layer.plan = Avenue.plan_of(layer.kinds)
+	layer.plan = await Avenue.plan_of(layer.kinds)
 	var boxes: Array = []
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
 	for spot in layer._corners():
@@ -389,3 +389,27 @@ func test_the_traffic_light_hangs_above_the_truck() -> void:
 		_inside(low, 4.5 if over else 2.1, 5.8 if over else 3.0, "a caixa do semáforo %s" % ("sobre a pista" if over else "no poste"))
 	eq(heads, 8, "quatro chegadas, duas caixas cada")
 	layer.free()
+
+
+## #1505: dentro do vagão a câmera tem o braço e a lente de sempre: o recuo da rua a poria fora dele.
+func test_the_camera_in_the_train_does_not_step_back() -> void:
+	var rig := CameraRig.new()
+	var body := Node3D.new()
+	rig.add_child(body)
+	rig.blockers = func() -> Array: return []
+	rig.set_mode(rig.THIRD)
+	rig.follow(body)
+	for i in 100:
+		rig._process(0.016)
+	check(rig.open_arm() > 0.0, "na rua, recua")
+	var room := AABB(Vector3(-1, 0, -4), Vector3(2, 1.6, 8))
+	for i in 10:
+		rig.ride(Vector3(0, 0.1, 0), Transform3D.IDENTITY, room, 0.0, 0.016)
+	eq(rig.open_arm(), 0.0, "no vagão, não")
+	check(is_equal_approx(rig.camera.fov, 70.0) or rig.blending(), "a lente de sempre (%.1f)" % rig.camera.fov)
+	for turn in 8:
+		rig.yaw = turn * PI / 4.0
+		for i in 60:
+			rig.ride(Vector3(0, 0.1, 0), Transform3D.IDENTITY, room, 0.0, 0.016)
+		check(room.has_point(rig._last_xf.origin), "olhar a %d°: a câmera está no vagão (%s)" % [turn * 45, rig._last_xf.origin])
+	rig.free()
