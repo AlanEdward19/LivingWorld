@@ -29,7 +29,7 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 21
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 30, 31, 32, 40, 41  # de 10 a 20 são do pacote de magia
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 
@@ -169,8 +169,9 @@ def build(city):
         base.pop(gone, None)
     for key in ("LifeTableBrackets", "MaxLongevityYears", "ConditionalInitialMortality", "Reproduction", "Family", "Unions", "Crime", "Theft", "Naming", "HouseholdCare", "Cosmos", "Known", "Invention", "Dearth", "NaturalWater"):
         base[key] = today[key]
-    # nestas cidades não há violência sexual, só casal adulto tem filho e ninguém é levado a casar
-    base["Crime"]["SexualViolence"] = dict(Enabled=False)
+    # nestas cidades não há violência sexual, violência em casa nem sequestro (o «por posse» pega quem tem 15 anos); só casal adulto tem filho e ninguém é levado a casar
+    for harm in ("SexualViolence", "Domestic", "Kidnapping"):
+        base["Crime"][harm] = dict(Enabled=False)
     base["Unions"]["Intimacy"] = dict(Enabled=False)
     base["FertilityMinAge"] = 18
     base["Dynamics"]["ProfessionBiases"].append(dict(ProfessionId=3, Weight=0.01, Name="Marceneiro", NameFemale="Marceneira"))

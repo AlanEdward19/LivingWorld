@@ -9,11 +9,12 @@ Duas cidades grandes de hoje abrem no menu já com gente morando e trabalhando: 
 - Moradia de quatro tipos: prédios de três andares pela cidade, a **área rica** (o prédio caro e uma casa grande vaga), o **subúrbio** (casas
   vagas) e a **periferia** (cortiços e uma casa vaga). O aluguel ocupado vai de 120 a 720 por período; a casa vaga mais cara pede 900. Os melhores
   cargos do começo ficam mais com quem mora bem. As casas próprias são iguais e o motor escolhe o lote delas: não formam bairro.
+- Violência em casa, sequestro e violência sexual vêm desligados nas duas cidades (`Crime`); furto e briga seguem ligados.
 - Cada pessoa tem a sua cama, e só o casal divide a dele, também no prédio com várias famílias (`FamilyBeds`).
 - Dois mercados, supermercado, lanchonete, restaurante, feira, dois escritórios, escola, hospital, delegacia, loja de móveis e salão de beleza,
   todos com prédio, mobília, vagas e gente na folha, menos a feira, que é só a banca na praça.
 - Parque, lago ou mar, ruas calçadas, moradia vaga para alugar pelo celular ([celular e aluguel](phone-and-renting.md)).
-- Crime, furto, incêndio, doença, casamento, separação e nascimento ligados. Violência sexual desligada.
+- Crime, furto, incêndio, doença, casamento, separação e nascimento ligados.
 
 ## Peças novas de dado (valem em qualquer mundo ou pacote)
 

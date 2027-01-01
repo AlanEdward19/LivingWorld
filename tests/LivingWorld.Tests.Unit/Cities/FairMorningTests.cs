@@ -82,13 +82,14 @@ public class FairMorningTests
         var before = new HashSet<(long, long)>();
         while (world.CurrentDate.TotalMilliseconds < 5 * Day + 12 * Hour)
         {
+            long since = world.CurrentDate.TotalHours; // o contato de antes (dois amigos que se falaram em casa às 8h e chegaram às 10h) não é cumprimento na feira
             run.Host.Cycle(run.Service);
             if (world.CurrentDate.TotalMilliseconds < 5 * Day + 7 * Hour) continue;
             var there = world.AliveNpcIndex.Alive.Where(n => FairGround.StallOf(world, n) is not null && PastimeOuting.Of(world, n) is not { Place: FairSellers.Selling }).ToList();
             foreach (var a in there)
                 foreach (var b in there)
                     if (a.Id.Value < b.Id.Value && a.Household != b.Household && world.Relationships.GetValueOrDefault(new RelationshipKey(a.Id, b.Id)) is { } tie
-                        && tie.LastContactTick >= 5 * 24 + 7 && before.Add((a.Id.Value, b.Id.Value))) met++;
+                        && tie.LastContactTick >= since && before.Add((a.Id.Value, b.Id.Value))) met++;
         }
 
         if (greets) Assert.True(met > 0, "ninguém se cumprimentou"); else Assert.Equal(0, met);

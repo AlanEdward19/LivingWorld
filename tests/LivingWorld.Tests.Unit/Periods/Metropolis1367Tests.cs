@@ -11,7 +11,7 @@ namespace LivingWorld.Tests.Unit.Periods;
 /// <summary>#1367: as metrópoles prontas do menu são só dado: gente morando em prédio de vários andares, empregada nos lugares da cidade, com aluguel diferente em cada bairro.</summary>
 public class Metropolis1367Tests
 {
-    private const int House = -1, Hospital = 10, Police = 11;
+    private const int House = -1, Hospital = 30, Police = 31;
 
     private static JsonObject City(string id) =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", $"{id}.json")))!.AsObject();
@@ -114,6 +114,16 @@ public class Metropolis1367Tests
         string crowded = root["AuthoredHouseholds"]![0]!["Rental"]!.GetValue<string>();
         foreach (var family in root["AuthoredHouseholds"]!.AsArray()) family!["Rental"] = crowded;
         Assert.Contains("já está cheia", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    [Theory]
+    [InlineData("porto-aurora")]
+    [InlineData("serra-clara")]
+    public void Nobody_is_hurt_at_home_taken_away_or_forced(string id)
+    {
+        var rules = Open(City(id)).World.CrimeRules!;
+        Assert.True(rules.Enabled);
+        Assert.False(rules.SexualViolenceOn || rules.DomesticOn || rules.KidnappingOn);
     }
 
     [Fact]
