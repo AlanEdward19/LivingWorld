@@ -8,10 +8,10 @@ using LivingWorld.Simulation.Scenarios;
 namespace LivingWorld.Tests.Unit.Packs;
 
 /// <summary>#1371: ligar a magia no criador (escolher o pacote) dá, em qualquer período, um mundo mágico inteiro: parecido entre os mundos, nunca igual, sem faltar lugar nenhum.</summary>
-public class ArcanaTests
+public partial class ArcanaTests
 {
-    /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna e estação.</summary>
-    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna, estação e a casa das feras.</summary>
+    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 35];
 
     public static TheoryData<string> Periods()
     {
@@ -186,7 +186,7 @@ public class ArcanaTests
             Assert.All(added, type => Assert.Single(root["Workplaces"]!.AsArray(), w => (int)w!["LocationTypeId"]! == type));
             Assert.All(added, type => Assert.Contains(root["Presentation"]!["places"]!.AsArray(), l => (int)l!["type"]! == type));
             Assert.All(added, type => Assert.NotNull(root["Rooms"]!["plans"]![type.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
-            moved += added.Count(type => type > 24);
+            moved += added.Count(type => type > 24 && type != 35); // a casa das feras é 35 em todo mundo
         }
 
         Assert.Equal(period == "campina-do-poente", moved > 0); // ali o 24 é o Armazém da Parada; na noite do berço nenhum número se repete

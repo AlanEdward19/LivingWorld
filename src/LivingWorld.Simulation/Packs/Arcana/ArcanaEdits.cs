@@ -6,9 +6,9 @@ namespace LivingWorld.Simulation.Packs.Arcana;
 /// <summary>#1371: o que quem cria o mundo mudou no mundo mágico (os campos do bloco <c>Arcana</c>). O que ele não disse continua sendo sorteado, e mudar uma coisa não desloca o sorteio das outras.</summary>
 internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
 {
-    internal const int MaxName = 40, MaxMotto = 80, MinHouses = 2, MaxHouses = 8, MaxPieces = 5, MaxWorth = 100_000, MaxFare = 1000, MaxEvery = 120;
+    internal const int MaxName = 40, MaxMotto = 80, MinHouses = 2, MaxHouses = 8, MaxPieces = 5, MaxWorth = 100_000, MaxFare = 1000, MaxEvery = 120, MaxFamilies = 9;
     internal static readonly string[] KinFields = ["Old", "Mixed", "First", "Outside"];
-    private static readonly string[] Fields = ["Enabled", "Names", "Say", "Shops", "Houses", "Coin", "Kin", "Train"];
+    private static readonly string[] Fields = ["Enabled", "Names", "Say", "Shops", "Houses", "Coin", "Kin", "Train", "Families"];
 
     /// <summary>O nome de cada coisa, pela chave da receita (<c>wands</c>, <c>street</c>, <c>line</c>).</summary>
     public IReadOnlyDictionary<string, string> Say { get; init; } = new Dictionary<string, string>();
@@ -21,6 +21,8 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
     public IReadOnlyDictionary<string, string> Kin { get; init; } = new Dictionary<string, string>();
     public int? Fare { get; init; }
     public int? EveryMinutes { get; init; }
+    /// <summary>Quantas famílias vivem só no mundo mágico; nulo: as da receita.</summary>
+    public int? Families { get; init; }
 
     private sealed class Wrong(string message) : Exception(message);
 
@@ -72,7 +74,8 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
             if (train["EveryMinutes"] is { } minutes) every = Whole(minutes, $"{Key}.Train.EveryMinutes", least, MaxEvery);
         }
 
-        return new ArcanaEdits(enabled, names == "own") { Say = say, Shops = shops, Houses = houses, Coin = Money(block["Coin"], $"{Key}.Coin"), Kin = kin, Fare = fare, EveryMinutes = every };
+        return new ArcanaEdits(enabled, names == "own") { Say = say, Shops = shops, Houses = houses, Coin = Money(block["Coin"], $"{Key}.Coin"), Kin = kin, Fare = fare, EveryMinutes = every,
+            Families = block["Families"] is { } count ? Whole(count, $"{Key}.Families", 0, MaxFamilies) : null };
     }
 
     /// <summary>O menor ciclo em que a ida e a volta cabem.</summary>

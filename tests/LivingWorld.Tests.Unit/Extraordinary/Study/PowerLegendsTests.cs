@@ -3,7 +3,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cognition;
-using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Packs;

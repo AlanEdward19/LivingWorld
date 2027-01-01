@@ -59,7 +59,16 @@ public static class AuthoredHouseholdsLoader
                     if (!shape.Value.IsValid || shape.Value.Floors > Domain.Cities.Buildings.BuildingShape.MaxFloors)
                         return Fail($"{at}.Home: Width e Depth de 3 a {Domain.Cities.Buildings.BuildingShape.MaxSide} e Floors de 1 a {Domain.Cities.Buildings.BuildingShape.MaxFloors}");
                 }
-                home = new AuthoredHome(new Domain.Geography.CellCoord(x, y), turn, shape);
+                if (h["Plan"] is { } inside) // #1371: a casa desenhada num lugar certo
+                {
+                    if (shape is not null) return Fail($"{at}.Home.Plan: a planta já diz o tamanho; tire Width, Depth e Floors");
+                    var drawn = Cities.DrawnPlanRules.Read(inside, $"{at}.Home.Plan");
+                    if (!drawn.IsSuccess) return Fail(drawn.Error!);
+                    shape = drawn.Value!.Shape;
+                }
+                bool any = false;
+                if (h["OrAnyLot"] is { } loose && !(loose is JsonValue yes && yes.TryGetValue(out any))) return Fail($"{at}.Home.OrAnyLot: verdadeiro ou falso");
+                home = new AuthoredHome(new Domain.Geography.CellCoord(x, y), turn, shape, any);
             }
             string? rental = null;
             if (family["Rental"] is { } lived && (lived is not JsonValue text || !text.TryGetValue(out rental) || string.IsNullOrWhiteSpace(rental) || plan.Value is not null || home is not null))

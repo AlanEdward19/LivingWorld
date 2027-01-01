@@ -27,7 +27,7 @@ public static partial class ArcanaGenesis
                 ["X"] = place.X,
                 ["Y"] = place.Y,
                 ["Orientation"] = place.Turn,
-                ["MaxVacancies"] = 0,
+                ["MaxVacancies"] = Int(place.Rule, "hands"),
                 ["Treasury"] = place.Rule["treasury"]!.DeepClone(),
                 ["Stock"] = Larder(root, recipe, place),
                 ["Prices"] = new JsonObject(),
@@ -53,6 +53,8 @@ public static partial class ArcanaGenesis
         if (society is not null) edits.Apply(society, places.ToDictionary(p => p.Role, p => p.Type));
         if (study["Desks"] is null) study["Desks"] = recipe["Desks"]!.DeepClone();
         Look(root, layout, society);
+        Beasts(root, recipe, layout);
+        People(root, study, recipe, layout, draw.Late, edits.Families ?? Int(recipe, "Families"));
     }
 
     /// <summary>O nome de cada lugar: o que o cenário já lhe dá, com <c>Names: own</c>; senão um do banco, sem repetir.</summary>
@@ -63,7 +65,7 @@ public static partial class ArcanaGenesis
         var tails = draw.Shuffled(bank["schoolTail"]!.AsArray().Select(Text));
         foreach (var place in places)
             names[place.Role] = own && known.TryGetValue(place.Type, out var given) ? given
-                : bank[place.Role] is { } list ? draw.Text(list) : $"{draw.Text(bank["schoolHead"])} {Pop(tails)}";
+                : bank[place.Role] is { } list ? (IsLate(place.Rule) ? draw.Late : draw).Text(list) : $"{draw.Text(bank["schoolHead"])} {Pop(tails)}";
         return names;
     }
 
@@ -178,6 +180,10 @@ public static partial class ArcanaGenesis
 
             objects.Add(piece);
         }
+
+        if (root["Spoilage"]?["storage"] is JsonArray cold)
+            foreach (var store in recipe["Storage"] as JsonArray ?? [])
+                if (cold.All(s => Text(s!["object"]) != Text(store!["object"]))) cold.Add(store!.DeepClone());
     }
 
     /// <summary>As necessidades deste mundo: o efeito numa que ele não tem sai.</summary>
@@ -208,7 +214,7 @@ public static partial class ArcanaGenesis
         {
             if (!names.TryGetValue(key, out var name))
             {
-                name = edits.Own ? Text(bank[key]!.AsArray()[0]) : draw.Text(bank[key]);
+                name = edits.Own ? Text(bank[key]!.AsArray()[0]) : (key is "hamlet" or "reserve" ? draw.Late : draw).Text(bank[key]);
                 names[key] = name = edits.Say.GetValueOrDefault(key, name);
             }
 
