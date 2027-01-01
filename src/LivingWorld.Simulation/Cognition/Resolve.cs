@@ -4,7 +4,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Cognition;
 
 /// <summary>A firmeza com que cada um segura o plano do dia (#1428): a disciplina menos o impulso, sem sorteio nem estado. A disciplina decide
-/// a hora de largar; o impulso, sair do posto no meio por falta de gente.</summary>
+/// a hora de largar; as duas juntas, quanto a falta de gente espera no posto.</summary>
 internal static class Resolve
 {
     /// <summary>As pessoas deste mundo seguem o plano do dia (<c>PsycheRules.KeepsDayPlan</c>).</summary>

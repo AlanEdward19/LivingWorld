@@ -53,7 +53,7 @@ internal static class FreeHands
         for (int i = 0; i < members.Count; i++)
         {
             if (members[i] == npc.Id || world.FindNpc(members[i]) is not { IsAlive: true } other || other.CurrentLocation != npc.CurrentLocation
-                || other.CurrentAction == ActionType.Sleep || other.AgeYears(world.CurrentDate) is not (>= ChildFromYears and <= ChildToYears)) continue;
+                || other.CurrentAction == ActionType.Sleep || other.ControllerId is not null || other.AgeYears(world.CurrentDate) is not (>= ChildFromYears and <= ChildToYears)) continue;
             if (best is null || other.BirthDate.TotalHours > best.BirthDate.TotalHours) best = other;
         }
         return best;
@@ -77,12 +77,15 @@ internal static class FreeHands
                 npc.GainSkill(skill, SkillPracticeSystem.PracticeGain(world, rules, npc, skill) * CraftEvery * CraftShare * hours / world.ActionCatalog.DurationOf(ActionType.Work), rules.Cap);
                 break;
             case Task.Sew:
-                world.Hearth!.House(npc.Household!.Value.Value)!.SewnCentiHours += (int)Math.Round(hours * 100);
+                if (world.HearthRules is not { } hearth || world.Hearth!.House(npc.Household!.Value.Value) is not { } house) return;
+                house.SewnCentiHours = Math.Max(house.SewnCentiHours, Math.Min(house.SewnCentiHours + (int)Math.Round(hours * 100), (int)(hearth.GarmentWorkHours * 100))); // o serão dá o último ponto: o que passasse da peça se perdia
                 break;
             case Task.Child:
-                child!.SetSocial(100, now);
-                if (npc.SocialAt(now) < SocialAfterPlay) npc.SetSocial(SocialAfterPlay, now);
-                if (world.FamilyRules.Bonds is not { } bonds) break;
+                double share = Math.Min(1, hours); // no passo fino, minutos de brincadeira valem a parte deles na hora
+                int childNow = child!.SocialAt(now), adultNow = npc.SocialAt(now);
+                child.SetSocial(childNow + (int)Math.Round((100 - childNow) * share), now);
+                if (adultNow < SocialAfterPlay) npc.SetSocial(adultNow + (int)Math.Round((SocialAfterPlay - adultNow) * share), now);
+                if (world.FamilyRules.Bonds is not { } bonds || world.Rng.DrawFor("free-hands-bond", unchecked(npc.Id.Value * 1_000_003L + nowMs)) >= share) break;
                 RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, npc, child, sameHousehold: true, RelationshipEventType.Conversation);
                 RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, child, npc, sameHousehold: true, RelationshipEventType.Conversation);
                 break;

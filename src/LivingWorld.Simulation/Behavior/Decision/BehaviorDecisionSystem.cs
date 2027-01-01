@@ -326,7 +326,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
                         && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work)
                         candidate = ActionType.Sleep;
-                    if (waits && candidate != ActionType.UsePower) candidate = PlanNow(world, npc, routineNow!.Value, waits, now); // #1428: quem tem um poder pesa usá-lo; se não usa, segue o plano
+                    if (waits && candidate != ActionType.UsePower) candidate = NonUrgentCandidate(world, npc, PlanNow(world, npc, routineNow!.Value, waits, now), stage, marketIndex); // #1428: quem tem um poder pesa usá-lo; se não usa, segue o plano como os outros (a despensa, o choro da criança)
                     if (candidate == ActionType.Work) candidate = WorkOutsideTheShift(world, npc, rules, catalog, stage, now, ref routineNow); // #1428
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
                     // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho

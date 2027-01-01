@@ -61,6 +61,22 @@ public class PersonalRhythmTests
     private static LivingWorld.Domain.Economy.Workplace Farm(WorldState world) => world.Workplaces.First(w => w.LocationType.Id == 1);
     private static LivingWorld.Domain.Economy.Workplace Forge(WorldState world) => world.Workplaces.First(w => w.LocationType.Id == 2);
 
+    /// <summary>#1428: o temperamento anda o fim do turno, menos no corpo a que um jogador deu uma ordem. Soltar o corpo no meio do dia refaz o plano, como faria o mundo reaberto do save.</summary>
+    [Fact]
+    public void Releasing_a_body_rebuilds_the_plan_of_the_day()
+    {
+        var world = World();
+        var npc = Person(world, 1, Traits(conscientiousness: 0, impulsivity: 50, extroversion: 50), new ProfessionType(2));
+        npc.Hire(Forge(world).Id);
+        int free = Count(world, npc, ActionType.Work, 1);
+        Assert.True(free > 0);
+        npc.SetControlledAction(ActionType.Idle);
+        int ordered = Count(world, npc, ActionType.Work, 1);
+        Assert.Equal(free + 2, ordered);
+        npc.ReleaseController();
+        Assert.Equal(free, Count(world, npc, ActionType.Work, 1));
+    }
+
     [Fact]
     public void Large_world_scenarios_have_no_global_hour_table_and_carry_the_rhythm_in_data()
     {

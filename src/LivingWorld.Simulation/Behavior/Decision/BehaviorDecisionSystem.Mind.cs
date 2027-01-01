@@ -29,7 +29,7 @@ public sealed partial class BehaviorDecisionSystem
 
     internal static bool LeavesThePost(Npc npc, long now) => npc.SocialAt(now) <= LeavesThePostAt - Resolve.Of(npc) * ByTemper;
 
-    /// <summary>No posto a falta de gente espera até este fundo (0 a 100), uns pontos antes para o impulsivo e depois para o disciplinado. Números do modelo.</summary>
+    /// <summary>No posto, a falta de gente que já aperta (<see cref="SocialCriticalNeed"/>, 20 de 100) faz largar; quem é bem mais disciplinado que impulsivo aguenta até o fundo desta conta (15). Números do modelo.</summary>
     private const double LeavesThePostAt = 25, ByTemper = 10;
 
     /// <summary>Quem tem um poder pesa usá-lo a qualquer hora, mesmo quando a falta de gente espera: só a utilidade conhece essa escolha.</summary>

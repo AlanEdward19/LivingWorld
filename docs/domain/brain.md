@@ -33,12 +33,12 @@
 
 ## O plano do dia (#1428, `PsycheRules.KeepsDayPlan`; ausente = desligado, o save antigo segue como era)
 A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e só o larga com motivo:
-- **Falta de gente, sozinha, espera** o fim da noite; no turno, espera até um fundo (25 de 100, dez pontos a mais ou a
-  menos pelo temperamento). Fome, sede e sono não esperam. Antes, com o convívio no zero, trabalhar vencia conversar e
+- **Falta de gente, sozinha, espera** o fim da noite; no turno, só até apertar (20 de 100; 15 em quem é bem mais
+  disciplinado que impulsivo). Fome, sede e sono não esperam. Antes, com o convívio no zero, trabalhar vencia conversar e
   dormir a cada hora (58 h seguidas no posto).
-- **O temperamento segura ou larga** (`Resolve`): disciplina menos impulso anda o fim do turno em até 2 h, para mais ou
-  para menos; na média, zero. O salário não muda com essas horas.
-- **Trabalhar fora do turno** cede ao sono e à falta de gente; com fome ou sede fica (é de onde sai o pão).
+- **O temperamento segura ou larga** (`Resolve`): a disciplina anda o fim do turno em até 2 h, para mais ou para menos; na
+  média, zero, e o salário não muda. O impulso não entra nessa conta: nela ele imitava a extroversão.
+- **Trabalhar fora do turno** cede ao sono (mesmo com fome) e à falta de gente; só com fome ou sede, fica (é de onde sai o pão).
 - **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
   (`OpenHouseDecision`) lê essa mesma falta.
 - **Quem tem um poder** ainda pesa usá-lo a qualquer hora; se não usa, segue o plano.

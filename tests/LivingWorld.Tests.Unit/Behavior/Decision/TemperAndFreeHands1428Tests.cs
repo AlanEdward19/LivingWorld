@@ -52,12 +52,13 @@ public class TemperAndFreeHands1428Tests
     }
 
     [Theory]
-    [InlineData(100, 0, 2)]
-    [InlineData(70, 40, 1)]
-    [InlineData(50, 50, 0)]
-    [InlineData(30, 60, -1)]
-    [InlineData(0, 100, -2)]
-    public void The_disciplined_stay_and_the_impulsive_leave_the_shift_early(int discipline, int impulse, int hours)
+    [InlineData(100, 50, 1)]
+    [InlineData(80, 50, 1)]
+    [InlineData(50, 0, 0)]
+    [InlineData(50, 100, 0)] // o impulso não conta aqui: imitaria a extroversão
+    [InlineData(30, 50, -1)]
+    [InlineData(0, 50, -2)]
+    public void The_disciplined_stay_and_the_undisciplined_leave_the_shift_early(int discipline, int impulse, int hours)
     {
         var world = World();
         Assert.Equal(hours, Resolve.ShiftHours(world, Home(world, 1, discipline, impulse).Adult));
@@ -136,6 +137,26 @@ public class TemperAndFreeHands1428Tests
             }
         }
         Assert.True(crafted && played);
+    }
+
+    /// <summary>Um quarto de hora de brincadeira vale um quarto da hora, e a criança que um jogador conduz não entra nela.</summary>
+    [Fact]
+    public void Minutes_of_play_count_as_minutes_and_a_players_child_is_left_alone()
+    {
+        var world = AtNoon();
+        long nowMs = world.CurrentDate.TotalMilliseconds, now = world.CurrentDate.TotalHours;
+        for (int i = 0; i < 200; i++)
+        {
+            var (adult, child) = Home(world, 10 + i * 2, child: true);
+            if (FreeHands.Of(world, adult, out _) != FreeHands.Task.Child) continue;
+            child!.SetSocial(20, now);
+            FreeHands.Spend(world, adult, ScenarioRunner.DefaultSkillsRules, nowMs + WorldMillis.PerHour / 4); // à toa desde a hora cheia
+            Assert.Equal(40, child.SocialAt(now));
+            Assert.True(child.Incarnate("jogador").IsSuccess);
+            Assert.NotEqual(FreeHands.Task.Child, FreeHands.Of(world, adult, out _));
+            return;
+        }
+        Assert.Fail("ninguém brincou com a criança");
     }
 
     [Fact]
