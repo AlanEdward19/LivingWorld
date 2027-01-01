@@ -2,7 +2,6 @@ extends "res://tests/test_base.gd"
 ## #1366: o celular só mostra o que o motor diz e devolve o verbo de cada botão; sair do emprego e entregar as chaves pedem confirmação.
 
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
-const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneButton := preload("res://Scenes/phone/phone_button.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const ApiClient := preload("res://Contract/api_client.gd")

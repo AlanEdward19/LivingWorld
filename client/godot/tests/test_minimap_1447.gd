@@ -156,6 +156,7 @@ func test_a_family_house_where_someone_works_is_no_place_to_go() -> void:
 
 func test_marks_never_pile_up_and_his_own_always_show() -> void:
 	var app = await _play()
+	_add(app, FORGE, Vector2i(200, 10), {"workers": [ME], "workplace_id": 1, "location_type_name": "Forja"})
 	for i in 12:
 		_add(app, 950 + i, Vector2i(18 + i * 2, 16), {"workplace_id": 50 + i, "location_type_name": "Loja %d" % i})
 	var map: Play = app.play_map
@@ -204,7 +205,7 @@ func test_the_map_turns_with_the_camera_and_the_ground_is_painted_once() -> void
 
 func test_roads_and_houses_are_in_the_picture() -> void:
 	var app = await _play()
-	app.store.roads[Vector2i(3, 2)] = {"cell": Vector2i(3, 2), "surface": 1, "users": 3}
+	app.store.roads[Vector2i(3, 2)] = {"cell": Vector2i(3, 2), "city": "city-a", "surface": 1, "users": 3}
 	app.store.rivers[Vector2i(5, 2)] = true
 	var picture: Image = app.play_map.tiles._paint(Vector2i.ZERO)
 	var at := func(cell: Vector2i) -> String: return picture.get_pixelv(cell * Tiles.PX + Vector2i.ONE).to_html(false)

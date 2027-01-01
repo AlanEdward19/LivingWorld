@@ -1,4 +1,4 @@
-extends "res://tests/test_case.gd"
+extends "res://tests/test_base.gd"
 ## #1452: as teclas que abrem direto (mapa, celular, construir), o aviso do F6 e o que as fotos mostraram nas Opções e no guia.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
