@@ -83,7 +83,7 @@ func play(p_film: Dictionary) -> void:
 	_text.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
 	_text.add_theme_constant_override("shadow_offset_y", 3)
 	_text.add_theme_constant_override("line_spacing", 2)
-	_label(_title, 54, 0.42, 0.58)
+	_label(_title, 54, 0.13, 0.31) # no alto: embaixo está quem o filme mostra
 	_title.text = film.title
 	var skip := Button.new()
 	skip.text = "Pular (Espaço)"
@@ -141,7 +141,8 @@ func _say(shot: Dictionary) -> void:
 	var room := minf(LINE_MAX, (_text.size.x if _text.size.x > 0.0 else LINE_MAX))
 	var size := TEXT_SIZE
 	_text.text = lines(said, font, size, room)
-	while size > TEXT_MIN and _widest(_text.text, font, size) > room:
+	var high := _text.size.y if _text.size.y > 0.0 else INF # com a interface ampliada a faixa é mais baixa
+	while size > TEXT_MIN and (_widest(_text.text, font, size) > room or _text.text.count("\n") * 2.0 + _text.text.split("\n").size() * font.get_height(size) > high):
 		size -= 2
 		_text.text = lines(said, font, size, room)
 	_text.add_theme_font_size_override("font_size", size)

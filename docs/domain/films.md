@@ -29,7 +29,8 @@ nada; nenhum filme entra no save nem muda a simulação.
 - `stand`, `walk`, `run`, `hold` (as duas mãos à frente), `sit` (numa cadeira), `lie` (bebê), `point`, `ground` (caído sentado no chão).
 - A criança no colo são três pessoas do mesmo plano, a até 1,2 m: quem segura (`cradle`), a criança (`carried`, na manta da cor
   do `top`) e quem fica junto (`beside`: a mão no ombro dela, o rosto na criança). O desenho acha o lugar de cada um pelos
-  ossos de quem segura. `carried` sem ninguém por perto dorme deitada onde foi posta, como na nave.
+  ossos de quem segura. `carried` sem ninguém por perto dorme deitada onde foi posta, como na nave; `beside` perto dela se
+  inclina e leva a mão até ela: a despedida.
 
 ### A legenda
 Entra um pouco depois da imagem, em até duas linhas, quebrada no fim de uma oração quando dá. Conte 17 letras por segundo e mais

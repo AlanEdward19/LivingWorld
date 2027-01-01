@@ -136,6 +136,18 @@ func test_a_child_alone_sleeps_where_it_was_put() -> void:
 	stage.free()
 
 
+func test_who_says_goodbye_leans_and_reaches_for_the_sleeping_child() -> void:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 0.6, "pose": "carried", "at": [0, 1.2, 0.2]}, {"pose": "beside", "at": [-1, 0, 0.1], "yaw": 86}]}]}]})[0].shots[0])
+	stage.at(1.0)
+	var fig: Node3D = _who(stage, "beside").fig
+	var head: Vector3 = fig.transform.affine_inverse() * (_who(stage, "carried").fig.transform * Vector3(0, 0.1, 0))
+	var gap := minf(fig.rig.at[fig.rig.HAND_L].distance_to(head), fig.rig.at[fig.rig.HAND_R].distance_to(head))
+	check(gap < 0.62, "a mão vai até ela: %.2f m" % gap)
+	stage.free()
+
+
 func test_the_line_breaks_in_two_near_a_full_stop_and_gives_time_to_read() -> void:
 	var font := ThemeDB.fallback_font
 	eq(FilmStage.lines("Uma frase curta.", font, 36, 1180.0), "Uma frase curta.")

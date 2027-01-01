@@ -28,7 +28,7 @@ static func seat(form: Dictionary, sway := 0.0) -> Transform3D:
 
 ## Sem ninguém que a segure, a criança na manta dorme deitada, a cabeça um pouco mais alta: a da nave. `at` é onde as costas tocam.
 static func bed(height: float) -> Transform3D:
-	var y := Vector3(0, 0.30, -1.0).normalized()
+	var y := Vector3(0, 0.62, -1.0).normalized()
 	var z := (Vector3.UP - y * y.y).normalized()
 	return Transform3D(Basis(y.cross(z), y, z), y * height * 0.24 + Vector3(0, height * 0.15, 0))
 
@@ -81,12 +81,28 @@ static func beside(r: Rig, form: Dictionary, breath: float, near: Vector3, far: 
 	var root := Rig.ARM_L if s > 0.0 else Rig.ARM_R
 	var across := (far - near).normalized()
 	var front := across.cross(Vector3.UP) * (1.0 if across.cross(Vector3.UP).dot(child - near) > 0.0 else -1.0)
-	var spot := far + across * 0.045 - front * 0.075 + Vector3(0, 0.005, 0)
+	var spot := far + across * 0.085 - front * 0.060 + Vector3(0, -0.005, 0)
 	if spot.distance_to(r.at[root]) < (r.upper + r.fore) * 0.985:
 		hand(r, root, spot, Vector3(0.1 * s, -0.5, -1.0), front * 0.85 + Vector3(0, -0.45, 0), -across, 0.20)
 	else:
 		hand(r, root, near - across * 0.03 - front * 0.06 + Vector3(0, 0.055, 0), Vector3(-0.2 * s, -1.0, -0.4), front * 0.8 + across * 0.4, Vector3.DOWN, 0.24)
 	r.face.smile = 0.34
+
+
+## A despedida: junto de uma criança que dorme sozinha (a da nave), inclinado para ela, com a mão no vidro.
+static func farewell(r: Rig, form: Dictionary, breath: float, child: Vector3) -> void:
+	var s := 1.0 if child.x > 0.0 else -1.0
+	Poses.stand(r, form, 0.3 * s, breath)
+	r.rot[Rig.WAIST] *= Poses.e(0.10, 0.0, 0.0)
+	r.rot[Rig.CHEST] *= Poses.e(0.12, 0.10 * s, 0.0)
+	r.trunk()
+	look(r, child, 0.95, 0.95)
+	r.apply(false)
+	var root := Rig.ARM_L if s > 0.0 else Rig.ARM_R
+	var away := Vector3(r.at[root].x - child.x, 0, -child.z).normalized()
+	hand(r, root, child + away * 0.47 + Vector3(0, -0.03, 0), Vector3(0.7 * s, -1.0, -0.2), -away + Vector3(0, 0.45, 0), Vector3(0, -0.8, 0) - away * 0.6, 0.08)
+	r.face.sad = 0.45
+	r.face.brow = 0.20
 
 
 ## Vira o pescoço e a cabeça para `to` (referencial da pessoa), até onde um pescoço vai; depois disso vão os olhos.
@@ -122,7 +138,7 @@ static func tuck(r: Rig, form: Dictionary, breath: float, awake: float) -> Vecto
 		var s := 1.0 if side == 0 else -1.0
 		var leg := Rig.THIGH_L if side == 0 else Rig.THIGH_R
 		var long := r.thigh + r.shin
-		r.reach(leg, r.at[leg] + Vector3(-s * 0.02, -long * 0.66, long * 0.02), Vector3(s * 0.9, 0, 0.5))
+		r.reach(leg, r.at[leg] + Vector3(-s * 0.02, -long * 0.80, long * 0.02), Vector3(s * 0.15, 0, 1))
 		var arm := Rig.ARM_L if side == 0 else Rig.ARM_R
 		r.reach(arm, r.at[Rig.CHEST] + Vector3(s * 0.055, -0.10, 0.035) * (float(form.size.tall) / 0.71), Vector3(s, -1, 0))
 		Poses.grip(r, arm + 2, 0.6)
@@ -135,7 +151,7 @@ static func tuck(r: Rig, form: Dictionary, breath: float, awake: float) -> Vecto
 ## A manta: um casulo em volta do corpo, com dobras de pano, que abre na altura do rosto e sobe como capuz atrás da cabeça. `h` = altura da criança (m).
 static func blanket(h: float, color: Color) -> MeshInstance3D:
 	var points := PackedVector3Array(); var uvs := PackedVector2Array(); var index := PackedInt32Array()
-	var low := -0.66 * h
+	var low := -0.80 * h
 	var high := 0.285 * h
 	for i in RINGS + 1:
 		var u := float(i) / RINGS
@@ -167,17 +183,17 @@ static func blanket(h: float, color: Color) -> MeshInstance3D:
 	return node
 
 
-## Um ponto do pano, em alturas da criança: `y` do pé (−0,66) ao alto da cabeça (0,285), `v` dá a volta a partir do meio da frente.
+## Um ponto do pano, em alturas da criança: `y` do pé (−0,8) ao alto da cabeça (0,285), `v` dá a volta a partir do meio da frente.
 static func _cloth(y: float, v: float) -> Vector3:
 	var open := smoothstep(-0.015, 0.065, y) * 0.27 # o quanto a frente se abre, de cada lado
 	var angle := lerpf(open, 1.0 - open, v) * TAU
 	var wide: float
 	var deep: float
 	if y < 0.0:
-		var t := y / -0.66
-		var round := sqrt(maxf(1.0 - pow(maxf(t - 0.55, 0.0) / 0.45, 2.0), 0.0)) # fecha redondo nos pés
+		var t := y / -0.80
+		var round := sqrt(maxf(1.0 - pow(maxf(t - 0.72, 0.0) / 0.28, 2.0), 0.0)) # fecha redondo nos pés
 		wide = lerpf(0.165, 0.140, t) * round
-		deep = lerpf(0.150, 0.150, t) * round * (1.0 if cos(angle) > 0.0 else 0.80)
+		deep = lerpf(0.150, 0.162, t) * round * (1.0 if cos(angle) > 0.0 else 0.80)
 	else:
 		var t := y / 0.285
 		var round := sqrt(maxf(1.0 - pow(maxf(t - 0.35, 0.0) / 0.65, 2.0), 0.0))

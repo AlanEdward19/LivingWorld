@@ -12,6 +12,7 @@ const Book := preload("res://Scenes/film/film_book.gd")
 const Rig := preload("res://Scenes/people/person_rig.gd")
 const Lap := preload("res://Scenes/film/film_lap.gd")
 
+const ORDER := ["carried", "cradle"] ## de trás para a frente: quem segura, a criança, os outros
 const NEAR_M := 1.2 ## até onde quem está no colo ou ao lado acha quem segura a criança
 
 var shot: Dictionary
@@ -234,10 +235,14 @@ func _family() -> void:
 		if not person.data.pose in ["carried", "beside"]:
 			continue
 		var here: Vector3 = person.data.at
+		if person.data.pose == "beside":
+			for one in _people:
+				if one.data.pose == "carried" and Vector2(here.x - one.data.at.x, here.z - one.data.at.z).length() < NEAR_M:
+					person.child = one
 		for one in holders:
 			if here.distance_to(one.data.at) < minf(NEAR_M, here.distance_to(person.with.data.at) if person.has("with") else INF):
 				person.with = one
-	_people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.data.pose == "cradle" and b.data.pose != "cradle")
+	_people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ORDER.find(a.data.pose) > ORDER.find(b.data.pose))
 
 
 func _act(person: Dictionary, t: float, u: float) -> void:
@@ -276,6 +281,8 @@ func _act(person: Dictionary, t: float, u: float) -> void:
 				var arms := [mine * hers.rig.at[Rig.ARM_L], mine * hers.rig.at[Rig.ARM_R]]
 				arms.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.length() < b.length())
 				Lap.beside(r, fig.form, breath, arms[0], arms[1], mine * (Lap.seat(hers.form) * (Vector3(0, 0.10, 0.05) * Lap.scale_of(hers.form))))
+			elif person.has("child"):
+				Lap.farewell(r, fig.form, breath, fig.transform.affine_inverse() * (person.child.fig.transform * (Vector3(0, 0.13, 0.05) * float(person.child.fig.form.size.tall))))
 			else:
 				Poses.stand(r, fig.form, 0.4, breath)
 		"lie":
