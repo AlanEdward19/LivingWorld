@@ -743,7 +743,7 @@ public static class HomePlan
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses } || !HasUse(uses, use)) continue;
-            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use) is not null) continue;
+            if (ObjectUsage.Resolve(world, home.Id.Value, i, use).Value is not { } target || target.Use.Occupies && ObjectUsage.OccupiedBy(world, home.Id.Value, i, npc) is not null || ObjectUsage.Shortage(world, npc, target.Use, home) is not null) continue;
             if (FurnitureWear.Refusal(world, home.Id.Value, i, use) is not null) continue; // #428: a peça quebrada que recusa o uso (a máquina parada: lava-se à mão; a TV queimada) não é oferecida
             return (i, target);
         }

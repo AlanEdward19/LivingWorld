@@ -123,8 +123,10 @@ public static class ObjectUsage
         && Doors.Occupied(world, target.Building, target.Floor, new CellCoord(target.Cell.X - origin.X, target.Cell.Y - origin.Y), npc) is not null;
 
     /// <summary>A despensa da casa tem o que o uso gasta? Texto da falta, ou nulo.</summary>
-    public static string? Shortage(WorldState world, Npc npc, ObjectUseDef use)
+    /// <param name="at">O prédio da peça: um lugar que serve (#1371) gasta o estoque dele, não a despensa de quem usa.</param>
+    public static string? Shortage(WorldState world, Npc npc, ObjectUseDef use, Building? at = null)
     {
+        if (PlacePantry.Of(world, at, use) is { } shop) return PlacePantry.Shortage(world, npc, use, shop);
         if (use.Consumes is not { Count: > 0 }) return null;
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -154,7 +156,7 @@ public static class ObjectUsage
         if (PlayerGround.FloorOf(npc) != target.Floor && npc.ControllerId is not null) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: está em outro andar");
         if (target.Use.Occupies && OccupiedBy(world, buildingId, piece, npc) is { } who) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {who.Name} está usando");
         if (Privacy(world, ctx, npc, target) is { } privacy) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {privacy}"); // #325: o banheiro trancado (bate e espera) ou alguém no cômodo do banho
-        if (!leftover && Shortage(world, npc, target.Use) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); // #407: o resto do prato já está na mesa
+        if (!leftover && Shortage(world, npc, target.Use, target.Building) is { } missing) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); // #407: o resto do prato já está na mesa
         if (LivingWorld.Simulation.Careers.CareerWork.BlockedUse(world, npc, target.Use) is { } cut) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {cut}"); // #263: serviço cortado
         if (FurnitureWear.Refusal(world, buildingId, piece, useId) is { } broken) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {broken}"); // #424: o fogão quebrado não cozinha (espera o conserto ou a troca)
         if (BodySymptoms.Refusal(world, npc, target.Use, now) is { } sick) return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {sick}"); // #320: a náusea tira a vontade de comer (o jogador e o NPC)
@@ -308,12 +310,14 @@ public static class ObjectUsage
     private static Result<Unit> Arrive(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
     {
         bool leftover = npc.BodyTask is { Leftover: true }; // #407: o resto do prato que ficou na mesa: já foi servido, inspecionado e tirado da despensa
-        var use = leftover ? target.Use : FoodSpoilage.Served(world, npc, target.Use, now); // #362: quem come sem cozinhar (a cadeira ao lado da mesa) leva a refeição pronta da casa, se há, no lugar da comida crua
-        if (!leftover) FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
-        if (!leftover && Shortage(world, npc, use) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
+        var shop = PlacePantry.Of(world, target.Building, target.Use); // #1371
+        var use = leftover || shop is not null ? target.Use : FoodSpoilage.Served(world, npc, target.Use, now); // #362: quem come sem cozinhar (a cadeira ao lado da mesa) leva a refeição pronta da casa, se há, no lugar da comida crua
+        if (!leftover && shop is null) FoodSpoilage.Inspect(world, npc, use, now); // #322: olha e cheira antes: o que viu estragado vai ao lixo (a não ser que coma mesmo assim)
+        if (!leftover && Shortage(world, npc, use, target.Building) is { } missing) { Finish(world, ctx, npc, now, startNext: true); return Result<Unit>.Fail($"{PlayerCommands.Conflict} use: {missing}"); }
         Doors.BeginPrivate(world, npc, target); // #325: o banho e o vaso fecham (e trancam) a porta do cômodo antes de o barulho sair
         Noise.FromUse(world, ctx, npc, target, now); // #281 (17c): o uso faz barulho, que pode acordar quem dorme na casa
-        if (!leftover) Serve(world, ctx, npc, use, now);
+        if (!leftover && shop is not null) PlacePantry.Serve(world, npc, use, shop);
+        else if (!leftover) Serve(world, ctx, npc, use, now);
         if (use.Toggle is { } toggle && toggle != ObjectToggles.JobSearch)
         {
             // #258: ligar ou desligar a luz do objeto: o estado é do motor, a ação é instantânea (o corpo já está ao lado da peça)
