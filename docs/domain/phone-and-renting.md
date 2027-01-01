@@ -11,7 +11,7 @@ e moradia de aluguel. Ele não tem regra própria de trabalho nem de conta. Cód
 - **`habit`**: na hora `hour`, quem ninguém conduz e está com a necessidade `need` abaixo de `below` escreve a quem mais gosta fora de casa e
   não vê há `quietHours`.
 - **`Rentals`** (bloco do cenário): `[{ Name, X, Y, Rent, Orientation?, BuildingTypeId?, Width?, Depth?, Floors?, Landlord? }]`. O motor ergue o
-  prédio perto da posição. Sem `Landlord`, o dono é a cidade.
+  prédio perto da posição. Sem `Landlord`, o dono é a cidade. Uma família autorada com `Rental: "<nome>"` já começa morando lá (#1367).
 - **`Careers`**: 14 carreiras; o cargo sobe por `promoteAt`/`promoteAfter`. Só há vaga onde existe o `employerType` da carreira.
 
 Sem o bloco, o mundo não tem celular nem moradia de aluguel, e nada é gravado.

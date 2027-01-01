@@ -170,7 +170,7 @@ public static class LivingScopeProjector
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
-        var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
+        var carrier = npc.CarriedBy is null ? LivingWorld.Simulation.Fire.FireRescue.BearerOf(frame.World, npc) : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
         if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
             && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City

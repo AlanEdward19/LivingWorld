@@ -1062,7 +1062,7 @@
     {"id": "sleep", "name": "Lugar para dormir", "objects": ["bed", "bed-deluxe"], "sleeps": true},
     {"id": "toilet", "name": "Vaso sanitário", "objects": ["toilet"]},
     {"id": "wash", "name": "Banho", "objects": ["shower", "bathtub"]},
-    {"id": "sink", "name": "Pia", "objects": ["sink"]},
+    {"id": "sink", "name": "Pia", "objects": ["sink"], "elsewhere": ["cozinha"]},
     {"id": "food", "name": "Geladeira", "objects": ["fridge"]},
     {"id": "cook", "name": "Fogão", "objects": ["stove", "stove-pro"]},
     {"id": "light", "name": "Luz", "objects": ["lamp", "bedside", "floorlamp"]}

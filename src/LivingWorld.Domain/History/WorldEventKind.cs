@@ -428,7 +428,7 @@ public enum WorldEventKind
     /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
     AsteroidImpact,
 
-    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire; #754: collapse)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
     HouseDestroyed,
 
     /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
@@ -903,6 +903,9 @@ public enum WorldEventKind
 
     /// <summary>#1022: alguém visitou quem está preso — payload: <c>visitanteId|presoId|porções de comida que deixou|casoId</c>.</summary>
     PrisonVisited,
+
+    /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
+    BuildingClosed,
 
     /// <summary>#1433: um veículo bateu — payload: <c>quemId|donoId (ou quem foi atingido; -1 = ninguém)|x|y|em quê (person, vehicle, tree, building, none)|alvoId|causa (sono, chuva, noite, pressa, impericia, distracao)|estrago do veículo (milésimos)|saúde perdida
     /// por quem dirigia|desfecho (pagou, deve, fugiu, nada)</c>.</summary>

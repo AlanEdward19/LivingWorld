@@ -63,7 +63,7 @@ public sealed class CareerSystem : ISimulationSystem
         CareerWork.RefreshCommute(world, npc, job, def); // #278: o tempo de ida do emprego é do livro (renovado uma vez por dia), não conta a cada leitura
         if (def.OnSite) { CareerWork.TickOnSite(world, ctx, npc, job, def, level, catalog, nowMs); return; } // #285: o posto no bairro: o corpo vai a pé e trabalha no mapa
         if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); return; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
-        if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) return;
+        if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day || LivingWorld.Simulation.Cities.Works.UnsafeBuildings.ShutOut(world, npc)) return; // #754: com o prédio fechado não há turno nem falta
         int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);
         long leaveMs = CareerWork.LeaveMs(world, npc, def, level, job.Employer, day);
         if (world.FineTime && nowMs < leaveMs && leaveMs - nowMs < WorldMillis.PerHour) ctx.ScheduleEventAtMs(leaveMs, SystemName, $"w|{npc.Id.Value}|{leaveMs}"); // #263: sai no minuto da caminhada

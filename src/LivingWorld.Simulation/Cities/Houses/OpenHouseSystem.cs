@@ -129,11 +129,11 @@ public sealed class OpenHouseSystem : ISimulationSystem
     }
 
     /// <summary>#1338: o fogo levou a casa: ela fecha na hora, e quem alugava cama nela sai (a família dona a ergue de novo e decide outra vez se a abre).</summary>
-    internal static void Burned(WorldState world, TickContext ctx, Building building)
+    internal static void Burned(WorldState world, TickContext ctx, Building building, string why = "fogo")
     {
         if (building.Open is not { } house) return;
-        foreach (long guest in house.Guests.ToList()) Leave(world, ctx, building, house, guest, "fogo");
-        Close(world, ctx, building, "fogo");
+        foreach (long guest in house.Guests.ToList()) Leave(world, ctx, building, house, guest, why);
+        Close(world, ctx, building, why);
         world.TouchBuildings();
     }
 

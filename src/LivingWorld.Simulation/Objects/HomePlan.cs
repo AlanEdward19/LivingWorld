@@ -905,7 +905,7 @@ public static class HomePlan
             "outerDue" => Wardrobe.OuterDue(world, npc, nowMs) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #359: o agasalho sujo de vez no cesto, com a lavagem cabendo antes de o dono precisar
             "needed" => (PregnancyBody.LeavesToPartner(world, npc, nowMs) ? 0 : Wardrobe.Needed(world, npc, nowMs)) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #389: a peça de que alguém da casa precisa está no cesto (o único agasalho no frio, a roupa do turno), com a lavagem cabendo; #323: a gestante poupada a deixa ao marido em casa
             "spared" => (PregnancyBody.Spared(world, npc, nowMs) ? 1 : 0) is var sp && (c.Max is null || sp <= c.Max) && (c.Min is null || sp >= c.Min), // #323: a gestante poupada dos afazeres (fim da gravidez, enjoo forte): fica com o parceiro
-            "broken" or "beauty" or "aspiration" or "worn" => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração; #424: a peça gasta
+            "broken" or "beauty" or "aspiration" or "worn" or FurnitureLack.Burnt => FurnitureLack.Holds(world, npc, home, catalog, c), // #299: a peça quebrada, o cômodo sem graça, a aspiração; #424: a peça gasta
             "walked" => Band(Making.WalkedHours(world, npc, nowMs)), // #304: as horas que a casa andou na semana, ao trabalho e às lojas
             "cramped" => npc.Household is { } hid && Making.Cramped(world, hid.Value, c.Id, nowMs), // #304: a peça que a casa quis e não coube
             _ => false,
@@ -983,7 +983,7 @@ public static class HomePlan
     public static void NoteBoughtBy(WorldState world, Npc npc, string objectId)
     {
         if (Of(world) is not { Goals: { } goals } || npc.Household is not { } hid || world.CareersLedger() is not { } ledger || ledger.SavingOf(hid.Value) is not { } saving) return;
-        if (goals.Items.FirstOrDefault(g => g.Id == saving.Goal)?.Buy != objectId) return;
+        if ((HomeLife.HomeOf(world, npc) is { } home ? FurnitureLack.Wishes(goals, home) : goals.Items).FirstOrDefault(g => g.Id == saving.Goal)?.Buy != objectId) return;
         ledger.ClearSaving(hid.Value);
         world.CareersChanged();
     }
@@ -1010,13 +1010,14 @@ public static class HomePlan
         long reserve = IncomeBudget.SpendingReserve(world, npc, goals, nowMs); // #350: a reserva dos desejos conta a comida até a renda e a poupança de quem vive de renda fixa
         var ledger = world.CareersLedger();
         var saving = ledger.SavingOf(hid.Value);
-        if (saving is not null && (day - saving.SinceDay > goals.SaveDays || goals.Items.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
+        var wishes = FurnitureLack.Wishes(goals, home); // #745: com o que o fogo levou
+        if (saving is not null && (day - saving.SinceDay > goals.SaveDays || wishes.All(g => g.Id != saving.Goal))) { ledger.ClearSaving(hid.Value); saving = null; world.CareersChanged(); } // a meta venceu ou saiu do dado
         var partner = goals.HelpShare > 0 ? HelpingSpouse(world, npc) : null; // #279: o cônjuge em casa ajuda (o mesmo caminho do jogador: HelpWith)
         long helpAvailable = partner is null ? 0 : (long)Math.Floor(partner.Wallet.Amount * goals.HelpShare);
         long house = HouseMoney(world, npc); // #362: a reserva é da casa, guardada uma vez (não uma em cada carteira)
-        for (int gi = 0; gi < goals.Items.Count; gi++)
+        for (int gi = 0; gi < wishes.Count; gi++)
         {
-            var goal = goals.Items[gi];
+            var goal = wishes[gi];
             bool mine = saving?.Goal == goal.Id; // a meta que a casa guarda dinheiro para comprar
             if (homeCatalog.Item(goal.Buy) is not { } item || !AllHold(world, npc, home, catalog, goal.When, nowMs, structuralOnly: mine)) // o desejo nascido de um momento (necessidade, humor, momento) dura até saveDays; só o que mudou de verdade (já tem, sem cônjuge, outro emprego) o apaga
             {
