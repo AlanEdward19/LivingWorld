@@ -37,6 +37,7 @@ public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> C
 public sealed record PlaceHours(int LocationType, string Name, int OpenHour, int CloseHour, IReadOnlyList<int>? Days = null)
 {
     /// <summary>#1281: o lugar só atende com alguém dele no turno (o bar sem ninguém no balcão não serve). Sem o dado, atende sempre no horário.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Staffed { get; init; }
 }
 
