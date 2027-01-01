@@ -160,6 +160,7 @@ public static partial class PlayerInteractions
             });
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
+        FireOffers(world, npc, at, inside, offers); // #746
         CareerOffers(world, npc, at, inside, household, offers); // #263
         GuildOffers(world, npc, at, offers); // #813
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
@@ -260,6 +261,8 @@ public static partial class PlayerInteractions
             ("elevator", _) => Ride(world, npc, offer, resourceId),
             (CarLift.Kind, _) => CarLift.Apply(world, ctx, npc, id, verb, resourceId) is { IsSuccess: false } heavy ? Fail(heavy.Error!) : Done(offer, verb, 0, 0),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
+            (FireKind, _) => FightFire(world, ctx, npc, offer, verb), // #746
+            ("person", RescueVerb) => RescueFrom(world, ctx, npc, offer),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),
             ("item", _) => Carry(world, npc, offer, verb),

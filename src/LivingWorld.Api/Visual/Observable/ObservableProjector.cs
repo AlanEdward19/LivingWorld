@@ -147,7 +147,7 @@ public static class ObservableProjector
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
     /// (a leitura sai na hora para quem não tem a tarefa do corpo). Reaproveita o registro anterior quando igual (o delta compara por referência).</summary>
     private static LivingWorld.Simulation.Objects.BodyView? BodyOf(WorldState world, Npc npc, LivingWorld.Simulation.Objects.BodyView? previous) =>
-        (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc)) is { } view ? (view == previous ? previous : view) : null;
+        (LivingWorld.Simulation.Fire.FireRescue.HeldView(world, npc) ?? LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) ?? LivingWorld.Simulation.Emergencies.EmergencyOffers.BodyOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc)) is { } view ? (view == previous ? previous : view) : null;
 
     /// <summary>#316: a roupa vestida de quem está na rua ou fora da casa em foco (a mesma do ocupante do interior), com a sujeira e a conservação em degraus de
     /// <see cref="OutfitStep"/>: a figura muda de tom aos poucos e o delta não manda o NPC a cada minuto de uso. Reaproveita o registro anterior quando nada mudou (sem alocar).</summary>

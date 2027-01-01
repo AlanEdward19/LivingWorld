@@ -364,6 +364,7 @@
  ],
  "CitiesEnabled": true,
  "CityLayout": {
+  "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}},
   "Sizes": { "HouseholdsPerHouse": 1, "ChainCellsPerSqrtPerson": 3.5 }
  },
  "FoodShortageThreshold": 0.1,

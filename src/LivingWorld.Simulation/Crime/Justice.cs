@@ -87,6 +87,14 @@ internal static class Justice
         record.InfamyTick = now;
     }
 
+    /// <summary>#1367: onde o dado diz que o crime é só entre adultos (a violência sexual, o sequestro por posse), ninguém mais novo é apontado por engano. Zero = qualquer um, como antes.</summary>
+    private static int AccusedFrom(WorldState world, CrimeKind kind, string motive) => kind switch
+    {
+        CrimeKind.SexualAssault when world.CrimeRules!.SexualViolence is { MinVictimAgeYears: >= 18 } rules => rules.MinAgeYears,
+        CrimeKind.Kidnapping when motive == "posse" => world.CrimeRules!.Kidnapping?.PossessionMinVictimAgeYears ?? 0,
+        _ => 0,
+    };
+
     /// <summary>O crime aconteceu: quem estava na célula vê (acordado ou dormindo) e aponta alguém (às vezes a pessoa errada);
     /// sem ninguém, a vítima suspeita de quem tem má fama; sem acusado, impunidade. Com acusado, o caso abre, o boato começa
     /// com quem viu e a má fama do apontado sobe.</summary>
@@ -98,6 +106,7 @@ internal static class Justice
         long now = ctx.CurrentTick;
         victimKnows = LivingWorld.Simulation.Players.DoubleLife.Crime(world, ctx, offender, victim, caught, victimKnows); // #1369: mascarado
         var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
+        int minAge = AccusedFrom(world, kind, motive);
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();
         int seers = 0;
@@ -111,7 +120,7 @@ internal static class Justice
             seers++;
             long pointed = offender.Id.Value;
             if (!caught && rng.NextDouble() < rules.MisidentifyChance)
-                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now);
+                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now, minAge);
             named[pointed] = named.GetValueOrDefault(pointed) + 1;
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
@@ -136,7 +145,7 @@ internal static class Justice
         // sem testemunha: a vítima (ou, na morte, a família) desconfia de quem tem má fama
         var suspector = victim is { IsAlive: true } ? victim : kind == CrimeKind.Homicide && victim is not null ? Violence.KinOf(world, victim).FirstOrDefault() : null;
         string? why = null;
-        if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now) is { } suspect
+        if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now, minAge) is { } suspect
             && rng.NextDouble() < rules.SuspicionPerInfamy * ReputationOf(world, suspect, now))
         {
             accused = suspect;
@@ -253,13 +262,13 @@ internal static class Justice
         AddInfamy(world, accused.Id.Value, Math.Max(1, world.CrimeRules.Justice.InfamyPerCrime / 10), !IsProperty(kind), ctx.CurrentTick); // ouvi dizer, como em todo boato
     }
 
-    private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
+    private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now, int minAge)
     {
         long? best = null;
         double worst = 0;
         foreach (var id in world.RelationshipTargetsOf(suspector.Id))
         {
-            if (world.FindNpc(id) is not { IsAlive: true }) continue;
+            if (world.FindNpc(id) is not { IsAlive: true } known || minAge > 0 && known.AgeYears(world.CurrentDate) < minAge) continue;
             double infamy = ReputationOf(world, id.Value, now);
             if (infamy > worst) { worst = infamy; best = id.Value; }
         }
@@ -319,7 +328,7 @@ internal static class Justice
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now);
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive));
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });

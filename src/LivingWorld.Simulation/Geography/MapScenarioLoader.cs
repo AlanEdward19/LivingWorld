@@ -116,6 +116,13 @@ public static class MapScenarioLoader
             return cells.IsSuccess ? CreateAuthored(cells.Value!, width, height, regionSize, seed, catalog, cost, settlements) : Result<WorldMap>.Fail(cells.Error!);
         }
 
+        if (root["Cells"] is JsonObject ground) // #1367: o chão pintado por manchas
+        {
+            var painted = PaintedGround.Paint(ground, width, height);
+            if (!painted.IsSuccess) return Result<WorldMap>.Fail(painted.Error!);
+            return WorldMap.Create(width, height, seed, catalog, cost, painted.Value!, RegionGrid.Partition(width, height, regionSize), settlements);
+        }
+
         var site = TectonicSiteOf(root, seed);
         if (!site.IsSuccess) return Result<WorldMap>.Fail(site.Error!);
         if (root["Relief"] is { } reliefNode) return LoadRelief(reliefNode, width, height, regionSize, seed, catalog, cost, settlements, site.Value);

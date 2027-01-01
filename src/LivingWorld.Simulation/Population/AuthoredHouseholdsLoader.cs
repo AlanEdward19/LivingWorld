@@ -61,7 +61,10 @@ public static class AuthoredHouseholdsLoader
                 }
                 home = new AuthoredHome(new Domain.Geography.CellCoord(x, y), turn, shape);
             }
-            families.Add(new AuthoredHousehold(settlement, members, plan.Value, home));
+            string? rental = null;
+            if (family["Rental"] is { } lived && (lived is not JsonValue text || !text.TryGetValue(out rental) || string.IsNullOrWhiteSpace(rental) || plan.Value is not null || home is not null))
+                return Fail($"{at}.Rental: o nome de uma moradia de Rentals[], numa família sem Plan nem Home"); // #1367
+            families.Add(new AuthoredHousehold(settlement, members, plan.Value, rental, home));
         }
         return Result<IReadOnlyList<AuthoredHousehold>>.Ok(families);
     }

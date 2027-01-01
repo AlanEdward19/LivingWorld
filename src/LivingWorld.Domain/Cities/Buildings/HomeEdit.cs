@@ -73,6 +73,9 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
     public bool CarriedBy(long npc) => CarrierId == npc || HelperId == npc;
 }
 
+/// <summary>#745: uma peça que o fogo levou e a casa ainda não repôs, com o que valia.</summary>
+public sealed record BurntPiece(string Id, long Value);
+
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado e, em <c>AcrossY</c>, se o comprimento está no eixo Y (nulo no save antigo: paralelo à fachada da casa). Nulo = no lugar de partida, em frente à porta.
 /// #1369: <c>By</c>, quem o leva erguido nas mãos: enquanto dura, o carro está onde está essa pessoa.</summary>
 public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null,
@@ -121,6 +124,17 @@ public sealed class HomeEdit
     /// <summary>#296: a ida em curso com o carro da casa (<see cref="CarTrip"/>); nula com ele parado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CarTrip? Trip { get; set; }
 
+    /// <summary>#745: o que o fogo levou da casa e falta repor, na ordem em que queimou; nulo sem nada (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<BurntPiece>? Burnt { get; set; }
+
+    /// <summary>A casa pôs no lugar uma peça <paramref name="id"/>: se era falta do fogo, deixou de ser.</summary>
+    public void Restore(string id)
+    {
+        if (Burnt?.FindIndex(b => b.Id == id) is not (>= 0 and var at)) return;
+        Burnt.RemoveAt(at);
+        if (Burnt.Count == 0) Burnt = null;
+    }
+
     /// <summary>#1365: janelas abertas ou fechadas pelo morador; nulo = as de sempre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<WindowEdit>? Windows { get; set; }
 
@@ -161,6 +175,7 @@ public sealed class HomeEdit
         Storeys = Storeys,
         Stair = Stair,
         WorkPaid = WorkPaid,
+        Burnt = Burnt is null ? null : [.. Burnt],
     };
 
     /// <summary>Contador de execução (fora do snapshot): invalida os caches derivados da planta e dos cômodos.</summary>
@@ -169,6 +184,6 @@ public sealed class HomeEdit
     public void Touch() => Version++;
 
     [JsonIgnore]
-    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null
+    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null && Burnt is null
         && Windows is not { Count: > 0 } && Kinds is not { Count: > 0 } && Roof is null && Storeys == 0 && Undo is not { Count: > 0 };
 }

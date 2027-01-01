@@ -10,7 +10,7 @@
       {"Id": "criminoso", "Kind": "arson", "Rate": 0.0005, "HeatPm": 160}
     ],
     "PipedLitresPerMinute": 15,
-    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000}
+    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000, "Station": 30, "Crew": 2, "TurnoutSeconds": 60}
   },
   "Players": {
     "LogoutKeepsLife": true,
@@ -74,9 +74,10 @@
       {"Id": 6, "Name": "Atacado da Praia"},
       {"Id": 7, "Name": "Feira da Ladeira"},
       {"Id": 8, "Name": "Lanchonete do Beiral"},
-      {"Id": 9, "Name": "Peixaria da Orla"}
+      {"Id": 9, "Name": "Peixaria da Orla"},
+      {"Id": 30, "Name": "Quartel da Ladeira"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}]
+    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Ladeira"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1689,7 +1690,8 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 33, "Y": 33, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 28, "Y": 41, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 23, "Y": 33, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 23, "Y": 43, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 23, "Y": 43, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
+    {"LocationTypeId": 30, "X": 24, "Y": 56, "Orientation": 180, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1697,7 +1699,7 @@
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28},
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
-    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
+    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 30, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
   },
   "Rentals": [
     { "Name": "Casa do varal", "X": 28, "Y": 38, "Rent": 260 },
@@ -1706,8 +1708,8 @@
   "Tenancies": [{"Tenant": "Pilar", "Landlord": "Nair"}],
   "CareerStart": [
     {"Member": "Otávio", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Mauro", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Vera", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Mauro", "Career": "bombeiro-noite-a", "Level": 0, "Employer": 8},
+    {"Member": "Vera", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Nair", "Career": "comercio", "Level": 0, "Employer": 0},
     {"Member": "Rosa", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Davi", "Career": "vigia", "Level": 0, "Employer": 1},
@@ -1721,22 +1723,22 @@
     {"Member": "Zuleica", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Valquíria", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Flaviano", "Career": "vigia", "Level": 0, "Employer": 1},
-    {"Member": "Yan", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Yan", "Career": "bombeiro-noite-b", "Level": 0, "Employer": 8},
     {"Member": "Kátia", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Luana", "Career": "caixa", "Level": 0, "Employer": 0},
     {"Member": "Diego", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Cecília", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Bárbara", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Josué", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Josué", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Caio", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Ofélia", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Anita", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Anita", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Urbano", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Eliane", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Graça", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Tadeu", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Marina", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Felipe", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Felipe", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Joice", "Career": "vendas", "Level": 0, "Employer": 3},
     {"Member": "Gonçalo", "Career": "escritorio", "Level": 0, "Employer": 1}
   ],
@@ -1756,7 +1758,7 @@
     "FarmerCroftCells": 3,
     "CentralDepthCells": 0,
     "SidewalkCells": 1,
-    "Streets": {"Pavement": {"Street": "Stone", "Sidewalk": "Stone", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4}
+    "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}, "Pavement": {"Street": "Stone", "Sidewalk": "Stone", "SidewalkWidth": 1}, "ClearAroundBuildingsCells": 4}
   },
   "Paving": {"Enabled": true},
   "Presence": {"Water": {}},
@@ -1780,7 +1782,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]
