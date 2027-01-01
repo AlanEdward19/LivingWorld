@@ -41,6 +41,7 @@ var _driver_actor: Callable ## (id) -> Node3D: a figura de quem dirige, o corpo 
 
 func _process(delta: float) -> void:
 	if api == null or not id_of.is_valid() or String(id_of.call()) == "" or not (active.is_valid() and active.call()):
+		_step_out()
 		return
 	_clock += delta
 	if _clock >= (POLL_S if enabled or view.is_empty() else IDLE_POLL_S) and not _busy:
@@ -77,6 +78,7 @@ func apply(home: Dictionary) -> void:
 
 
 func _clear() -> void:
+	_step_out()
 	if car != null and is_instance_valid(car):
 		car.queue_free()
 	car = null
@@ -134,11 +136,61 @@ static func _box(size: Vector3, color: Color, at: Vector3) -> MeshInstance3D:
 	return node
 
 
+## O motor acabou de pôr o corpo ao volante (ou de tirá-lo): relê já, sem esperar a vez.
+func read_soon() -> void:
+	_clock = POLL_S
+
+
+const SEAT_LEFT_M := 1.2 ## parado, quem dirigiu segue no banco até se afastar isto de onde parou: o motor o deixa no meio do carro
+var _at_wheel ## a figura do jogador sentada no carro que ela dirige
+
+
+## #1426: o jogador ao volante: no banco do modelo, com o carro preso a ele. Parado, ele só se levanta quando anda.
+func _seat_player(driving: bool) -> void:
+	var who = actor_of.call() if actor_of.is_valid() else null
+	if _at_wheel != null and (not is_instance_valid(_at_wheel) or _at_wheel != who):
+		_step_out()
+	if who == null or not is_instance_valid(who) or not who.has_method("sit_in") or not driving and _at_wheel == null:
+		return
+	if _at_wheel == null:
+		if who.seated:
+			return # já vai num carro da rua (`CarLayer`)
+		who.set_meta("at_wheel", Vector2(who.position.x, who.position.z) / Grid.CELL)
+		_at_wheel = who
+	var at := _wheel_at()
+	if driving:
+		car.position = at
+	elif Vector2(at.x - car.position.x, at.z - car.position.z).length() > Grid.units(SEAT_LEFT_M):
+		_step_out()
+		return
+	var body: Node3D = car.get_node("Body")
+	var inside := car.transform * body.transform
+	var ride: Dictionary = VehicleRider.ride_of(VehicleModels.model_of(car.get_meta("data", {})))
+	who.sit_in(inside * (VehicleModels.DRIVER_SEAT_M if ride.is_empty() else ride.at), car.rotation.y + PI / 2.0, 0.0, ride)
+	who.set_use_motion(String(ride.get("pose", "sit"))) # a ordem de dirigir, que chega depois, não o põe de pé
+
+
+func _wheel_at() -> Vector3:
+	var at: Vector2 = _at_wheel.get_meta("at_wheel")
+	return Grid.on_ground(Vector3(at.x * Grid.CELL, 0.0, at.y * Grid.CELL))
+
+
+func _step_out() -> void:
+	if _at_wheel != null and is_instance_valid(_at_wheel):
+		var at := _wheel_at()
+		_at_wheel.leave_seat()
+		_at_wheel.position = at
+	_at_wheel = null
+
+
 func _step_car() -> void:
 	if car == null or not is_instance_valid(car):
+		_step_out()
 		return
-	car.visible = not bool(car.get_meta("away", false)) and not (in_street.is_valid() and in_street.call(home_id)) # #296: fora do bairro com alguém da casa, ou já desenhado com os outros da rua
-	if not car.visible:
+	var in_road: bool = in_street.is_valid() and in_street.call(home_id)
+	car.visible = not bool(car.get_meta("away", false)) and not in_road # #296: fora do bairro com alguém da casa, ou já desenhado com os outros da rua
+	if not car.visible and (_at_wheel == null or not in_road): # parado, o carro volta a ser um dos da rua, com quem dirigiu ainda no banco
+		_step_out()
 		return
 	var target: Vector2 = car.get_meta("target", Vector2.ZERO)
 	var driver_node: Node3D = _driver_actor.call(int(car.get_meta("driver", -1))) if _driver_actor.is_valid() and bool(car.get_meta("driving", false)) else null
@@ -146,7 +198,7 @@ func _step_car() -> void:
 	if bool(car.get_meta("driving", false)) and driver_node != null and is_instance_valid(driver_node):
 		at = Grid.on_ground(driver_node.global_position) # dirigindo, o carro anda com a figura do corpo
 	var move := at - car.position
-	car.position = at if move.length() > 6.0 else car.position.lerp(at, clampf(get_process_delta_time() * 8.0, 0.0, 1.0))
+	car.position = at if in_road or move.length() > 6.0 else car.position.lerp(at, clampf(get_process_delta_time() * 8.0, 0.0, 1.0))
 	var blend := clampf(get_process_delta_time() * 6.0, 0.0, 1.0)
 	var data: Dictionary = car.get_meta("data", {})
 	var want: float
@@ -157,7 +209,8 @@ func _step_car() -> void:
 		want = VehicleModels.heading_from_engine(data, car.rotation.y) # parado: o rumo é o que o motor deu (paralelo à fachada)
 		car.set_meta("parked", want)
 	if absf(wrapf(want - car.rotation.y, -PI, PI)) > 0.002:
-		car.rotation.y = lerp_angle(car.rotation.y, want, blend)
+		car.rotation.y = want if in_road else lerp_angle(car.rotation.y, want, blend)
+	_seat_player(bool(car.get_meta("driving", false)) and driver_node != null and actor_of.is_valid() and driver_node == actor_of.call())
 
 
 ## #1426: o veículo da casa é desses em que se monta: moto ou bicicleta.

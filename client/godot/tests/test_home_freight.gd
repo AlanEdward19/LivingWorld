@@ -81,3 +81,50 @@ func test_the_carried_furniture_goes_to_the_body_the_engine_names_and_leaves_whe
 	await tree.process_frame
 	check(layer.carry_item == "" and actor.get_child_count() == 0, "largou: o motor já não diz a carga")
 	made[1].queue_free()
+
+
+class Body extends Node3D:
+	var seated := false
+	var pose := ""
+	func sit_in(at: Vector3, yaw: float, _pitch := 0.0, _ride: Dictionary = {}) -> void:
+		seated = true
+		position = at
+		rotation.y = yaw
+	func set_use_motion(name: String) -> void:
+		pose = name
+	func leave_seat() -> void:
+		seated = false
+		pose = ""
+
+
+## #1426: quem dirige é o jogador: vai no banco, com o carro preso a ele (antes o carro o perseguia e ele ia sobre o capô, ou a pé ao lado). Parado, fica no banco até
+## andar: o motor o deixa no meio do carro, e de pé ali a cabeça furava o teto.
+func test_the_player_rides_in_the_seat_and_gets_up_only_when_they_walk_away() -> void:
+	var made := _layer()
+	var layer = made[0]
+	var body := Body.new()
+	made[1].add_child(body)
+	body.position = Vector3(7.5, 0, 6.5)
+	layer.actor_of = func() -> Node3D: return body
+	layer.set_driver_of(func(_id: int) -> Node3D: return body)
+	var haul := HAUL.duplicate(true)
+	haul.car.driving = true
+	layer.apply({"haul": haul})
+	layer._step_car()
+	check(body.seated and body.pose != "", "sentou ao volante")
+	var seat: Vector3 = body.position - layer.car.position
+	check(seat.length() < 1.0, "dentro do carro: %s" % str(seat))
+	body.set_meta("at_wheel", Vector2(20.5, 6.5))
+	body.pose = ""
+	layer._step_car()
+	check(layer.car.position.distance_to(Vector3(20.5, layer.car.position.y, 6.5)) < 0.01, "o carro está onde o motor tem o corpo, sem atraso: %s" % str(layer.car.position))
+	check((body.position - layer.car.position).distance_to(seat) < 0.01 and body.pose != "", "e ele no mesmo lugar do banco, sentado")
+	var parked := HAUL.duplicate(true)
+	parked.car.x = 20.5
+	layer.apply({"haul": parked})
+	layer._step_car()
+	check(body.seated, "parou: segue no banco")
+	body.set_meta("at_wheel", Vector2(22.5, 6.5))
+	layer._step_car()
+	check(not body.seated and absf(body.position.x - 22.5) < 0.01, "andou: desceu, já fora do carro")
+	made[1].queue_free()
