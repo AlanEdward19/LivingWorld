@@ -38,6 +38,7 @@ var _said := {} ## pedaços já vistos nesta frase
 var _word := RegEx.create_from_string("[A-Za-zÀ-ÿ]+(?:_[a-z]+)*")
 var _hole := RegEx.create_from_string("%[sd]")
 var _number := RegEx.create_from_string("^[-−+±×]?\\d[\\d.,]*[%×]?$")
+var _protocol := RegEx.create_from_string("^(%s )?[a-z][A-Za-z]*: ") ## "npcId: ", "%s powerId: "
 var _edges := RegEx.create_from_string("^([^A-Za-zÀ-ÿ0-9]*)(.*?)([^A-Za-zÀ-ÿ0-9%]*)$") ## "🎲 Sortear", "◀ Voltar", "«Rua»"
 var _aside := RegEx.create_from_string("^([^()]+) \\((.+)\\)([.:!?]?)$") ## "Correr (segure; dois toques)"
 var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*(?:%|/h| kg| km| m)?)$") ## "2 vilas", "Didática 22"
@@ -68,6 +69,16 @@ func learn(catalog: Dictionary, override := true) -> void:
 			var core_said := _edges.search(said) if core != null and core.get_string(2) != "" else null
 			if core_said != null and core.get_string(2) != key and not pairs.has(core.get_string(2)):
 				pairs[core.get_string(2)] = core_said.get_string(2)
+	for key: String in fresh.keys(): # "%s npcId: há uma parede…": a tela tira o que vem antes, que é do protocolo, e mostra só o resto
+		var front := _protocol.search(key) if key.contains(": ") else null
+		var front_said := _protocol.search(fresh[key]) if front != null else null
+		if front_said == null or front.get_string() != front_said.get_string():
+			continue
+		var bare := key.substr(front.get_end())
+		if pairs.has(bare) or bare.replace("%s", "").replace("%d", "").strip_edges().length() < 8 or fresh[key].contains("{"):
+			continue
+		pairs[bare] = fresh[key].substr(front_said.get_end())
+		fresh[bare] = pairs[bare]
 	if not old.is_empty(): # a correção toma o lugar do modelo: com os dois guardados, valeria o de antes
 		for word in _models:
 			_models[word] = _models[word].filter(func(model: Array) -> bool: return not old.has(model[5]))
@@ -164,7 +175,7 @@ func whole(text: String) -> Array:
 	_said.clear()
 	_held.clear()
 	if pairs.is_empty() or not (text.contains(FREE) or text.contains("“")):
-		return _say(text, 0) if not pairs.is_empty() else [text, 0]
+		return _told(text) if not pairs.is_empty() else [text, 0]
 	var out := ""
 	var at := 0
 	for hit in _speech.search_all(text):
@@ -175,10 +186,38 @@ func whole(text: String) -> Array:
 		_held.append(_spoken(inner) if free or inner.contains(" ") else String(_say(inner, 1)[0]))
 		out += text.substr(at, hit.get_start() - at) + ("" if free else "“") + char(0xE000 + _held.size() - 1) + ("" if free else "”")
 		at = hit.get_end()
-	var said := _say(out + text.substr(at), 0)
+	var said := _told(out + text.substr(at))
 	for i in _held.size():
 		said[0] = String(said[0]).replace(char(0xE000 + i), _held[i])
 	return said
+
+
+## O texto inteiro; o de muitas frases que não coube no limite vai de novo, uma frase por vez, cada uma com o limite dela.
+func _told(text: String) -> Array:
+	var said := _sentence(text)
+	if said[1] == 0 or _is_late or text.count(". ") < 3:
+		return said
+	var out := PackedStringArray()
+	var left := 0
+	var parts := text.split(". ")
+	for i in parts.size():
+		var ends := "." if i < parts.size() - 1 else ""
+		var one := _sentence(parts[i] + ends)
+		out.append(String(one[0]).trim_suffix(ends) if ends != "" else String(one[0]))
+		left += one[1]
+	return [". ".join(out), left] if left < said[1] else said
+
+
+## A frase como veio e, se ficou algo em português, sem o ponto final: a chave pode não o ter.
+func _sentence(text: String) -> Array:
+	_work = 0
+	_said.clear()
+	var said := _say(text, 0)
+	if (said[1] < LOWER and said[0] != text) or _is_late or not text.ends_with(".") or text.ends_with(".."): # só um nome ficou: está dita
+		return said
+	_work = 0
+	var bare := _say(text.left(-1), 0)
+	return [bare[0] + ".", bare[1]] if bare[1] < said[1] else said
 
 
 ## Quem fala é gente (ou a IA): ou a fala é do jogo e sai inteira traduzida, ou fica como foi dita.

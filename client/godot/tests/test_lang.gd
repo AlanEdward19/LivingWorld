@@ -68,6 +68,21 @@ func test_the_server_hears_the_language_only_when_it_is_not_portuguese() -> void
 	Lang.off()
 
 
+func test_a_refusal_is_known_without_the_protocol_before_it() -> void:
+	Lang.use(Lang.EN)
+	eq(tr("Há uma parede no caminho"), "There's a wall in the way")
+	eq(tr("Lia está longe demais"), "Lia is too far away")
+	Lang.off()
+
+
+func test_a_long_report_is_said_to_the_last_sentence() -> void:
+	Lang.use(Lang.EN)
+	var said := tr("Última prova: 7 (3 vencidas). Você leva 120 moedas. Aulas: 4 h. Você ainda não aprendeu nada. Próxima aula: Caldeirão, agora, desde as 8 h.")
+	check(said.begins_with("Last exam: 7 (3 passed). You're carrying 120 coins. Classes: 4 h. You haven't learned anything yet."), said)
+	check(said.ends_with("on now since 8:00."), said)
+	Lang.off()
+
+
 func test_a_key_is_not_a_word() -> void:
 	var made := _with({"e": "and", "Aperte %s": "Press %s", "interagir": "interact", "mais": "more", "segurado": "held"})
 	_is(made, "Aperte E", "Press E")
