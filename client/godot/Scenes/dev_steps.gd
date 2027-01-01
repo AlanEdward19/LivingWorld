@@ -1110,6 +1110,8 @@ static func run(app: Node, steps: Array) -> void:
 				await app.creator.designer.go_to(int(arg) - 1)
 			"account": # #1458: `account:linked+cronicas` (Scenes/dev/account_steps.gd)
 				load("res://Scenes/dev/account_steps.gd").run(app, arg)
+			"camtrail": # #1443: grava e mede o balanço da câmera da 3ª pessoa num trajeto
+				await preload("res://Scenes/dev/camera_trail.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
