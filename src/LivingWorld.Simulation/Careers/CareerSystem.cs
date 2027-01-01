@@ -150,6 +150,7 @@ public sealed class CareerSystem : ISimulationSystem
 
         if (parts is not { Length: 3 } || parts[0] != "r" || !long.TryParse(parts[1], out long npcId) || !long.TryParse(parts[2], out long returnMs)) return;
         if (world.Careers?.JobOf(npcId) is not { } job || job.ReturnMs != returnMs || world.FindNpc(new NpcId(npcId)) is not { IsAlive: true } npc) return;
+        if (Transit.TransitRides.Missed(world, ctx, npc, world.CurrentDate.TotalMilliseconds)) return; // #1541: o ônibus da volta não veio
         CareerWork.Return(world, ctx, npc, world.CurrentDate.TotalMilliseconds);
     }
 }

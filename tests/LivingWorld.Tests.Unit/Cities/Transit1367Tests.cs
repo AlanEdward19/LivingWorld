@@ -91,6 +91,41 @@ public class Transit1367Tests
         Assert.Contains(world.Careers!.Jobs, j => j.Employer == town.Id.Value && j.ReturnMs > 0);
     }
 
+    /// <summary>Foi trabalhar de ônibus, e os motoristas morrem à tarde: a volta não é de graça nem na hora. Ela vem a pé, mais tarde, sem pagar passagem.</summary>
+    [Fact]
+    public void When_the_bus_back_does_not_come_the_resident_walks_home_late_and_pays_nothing()
+    {
+        var (world, clock) = Open(Map());
+        To(world, clock, 3, 7);
+        Assert.True(Until(world, clock, 240, () => world.Transit!.Seats.Any(s => s.Phase == TransitSeat.Out && world.Careers!.JobOf(s.Who) is { ReturnMs: > 0 })), "ninguém chegou ao centro de ônibus");
+        var seat = world.Transit!.Seats.First(s => s.Phase == TransitSeat.Out && world.Careers!.JobOf(s.Who) is { ReturnMs: > 0 });
+        var who = world.FindNpc(new NpcId(seat.Who))!;
+        long planned = world.Careers!.JobOf(seat.Who)!.ReturnMs, fares = world.Transit.Fares;
+        var garage = world.Workplaces.Single(w => w.LocationType.Id == Garage);
+        foreach (var driver in world.Careers.Jobs.Where(j => j.Employer == garage.Id.Value).Select(j => world.FindNpc(new NpcId(j.Npc))!).ToList()) driver.Die(world.CurrentDate);
+        Assert.True(Until(world, clock, 16 * 60, () => !CareerWork.IsAway(world, who)), "não voltou");
+        Assert.True(world.CurrentDate.TotalMilliseconds >= planned + 10 * Minute, $"voltou às {CareerWork.Clock(world, world.CurrentDate.TotalMilliseconds)}, na hora do ônibus que não veio");
+        Assert.Equal(fares, world.Transit!.Fares);
+        Assert.Null(world.Transit.Of(seat.Who));
+        Assert.Empty(world.Transit.Runs);
+    }
+
+    /// <summary>Com a quebra certa no dado, dali até a noite nenhuma viagem sai; de manhã ele volta. Sem ela no dado, nunca quebra.</summary>
+    [Fact]
+    public void A_broken_bus_stays_in_the_garage_until_the_next_day()
+    {
+        var (whole, _) = Open(Map());
+        var line = whole.TransitRules!.Lines[0] with { Breakdown = 1 };
+        var city = whole.ActiveCities().Single().Id.Value;
+        long day = TransitBuses.DayMs(whole);
+        for (int d = 0; d < 5; d++)
+        {
+            Assert.False(TransitBuses.Broken(whole, line, city, d * day)); // de madrugada já está consertado
+            Assert.True(TransitBuses.Broken(whole, line, city, d * day + line.ToHour * WorldMillis.PerHour));
+            Assert.False(TransitBuses.Broken(whole, line with { Breakdown = 0 }, city, d * day + line.ToHour * WorldMillis.PerHour));
+        }
+    }
+
     [Fact]
     public void The_same_seed_gives_the_same_trips_and_a_save_in_the_middle_of_one_goes_on()
     {

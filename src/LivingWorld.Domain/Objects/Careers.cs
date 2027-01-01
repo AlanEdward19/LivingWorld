@@ -39,6 +39,10 @@ public sealed record PlaceHours(int LocationType, string Name, int OpenHour, int
     /// <summary>#1281: o lugar só atende com alguém dele no turno (o bar sem ninguém no balcão não serve). Sem o dado, atende sempre no horário.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Staffed { get; init; }
+
+    /// <summary>#1534: sem nenhum empregado na folha, quem é dono do lugar fica no balcão no horário dele (só com <see cref="Staffed"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OwnerServes { get; init; }
 }
 
 /// <summary>#279: o turno de quem trabalha sem carreira (o comerciante do mercado, o marceneiro: <c>Work</c> da rotina do motor, sem <see cref="CareerJob"/>) também tem vida enquanto dura: os <c>AwayEffects</c> correm hora a hora e as

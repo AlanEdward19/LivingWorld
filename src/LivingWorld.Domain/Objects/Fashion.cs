@@ -18,15 +18,16 @@ public sealed record FashionStore(int LocationType, double PriceFactor = 1, IRea
 public sealed record UniformPart(string Piece, string Color);
 
 /// <summary>#1534: o que a roupa escolhida faz. <c>FormalInterview</c>: quanto a roupa arrumada soma à chance da entrevista (e a de praia tira). <c>NiceBond</c>: a boa impressão numa conversa de quem está limpo e
-/// bem-vestido (formalidade acima de <c>NiceFrom</c>, conservação acima de 60).</summary>
-public sealed record FashionEffects(double FormalInterview = 0, double NiceBond = 0, double NiceFrom = 0.6);
+/// bem-vestido (formalidade acima de <c>NiceFrom</c>, conservação acima de 60).
+/// <c>NiceUntil</c>: só na primeira impressão, enquanto quem ouve gosta menos do que isso de quem fala. <c>HotAboveC</c>: a sensação, com o calor das peças somado, acima da qual a roupa incomoda; nula, o calor não conta.</summary>
+public sealed record FashionEffects(double FormalInterview = 0, double NiceBond = 0, double NiceFrom = 0.6, double NiceUntil = 25, double? HotAboveC = null);
 
 /// <summary>#1534: a moda de um mundo (<c>Clothes.fashion</c>): as peças, as lojas, o uniforme por ofício e os tamanhos por idade (<c>Sizes</c>: nome e idade até onde vai; no adulto, o corpo escolhe entre <c>AdultSizes</c>).
-/// <c>WeeklyMeans</c>: a renda por semana e por pessoa da casa em que a loja de preço 1 é a dela. <c>ReturnDays</c>: o prazo de devolver a peça sem uso. Ausente, a roupa é só um tipo e uma cor, como antes.</summary>
+/// <c>WeeklyMeans</c>: a renda por semana e por pessoa da casa em que a loja de preço 1 é a dela. <c>ReturnDays</c>: o prazo de devolver a peça sem uso. <c>NewShoes</c>: a chance (0 a 1) de levar também um par novo quando já há calçado que serve. Ausente, a roupa é só um tipo e uma cor, como antes.</summary>
 public sealed record FashionRules(
     IReadOnlyList<FashionPiece> Pieces, [property: JsonPropertyName("stores")] IReadOnlyList<FashionStore> Stores, IReadOnlyList<string> AdultSizes,
     IReadOnlyList<ChildSize>? ChildSizes = null, IReadOnlyDictionary<string, IReadOnlyList<UniformPart>>? Uniforms = null, FashionEffects? Effects = null,
-    double WeeklyMeans = 300, int RackDays = 7, int ReturnDays = 7)
+    double WeeklyMeans = 300, int RackDays = 7, int ReturnDays = 7, double NewShoes = 0)
 {
     public FashionPiece? Find(string id)
     {

@@ -69,11 +69,27 @@ internal static class TransitBuses
         return false;
     }
 
-    private static Npc? DriverOf(WorldState world, Workplace garage, long outMs, long homeMs)
+    internal static Npc? DriverOf(WorldState world, Workplace garage, long outMs, long homeMs)
     {
         foreach (var job in world.Careers?.Jobs ?? [])
-            if (job.Employer == garage.Id.Value && job.ReturnMs > 0 && job.ArriveMs <= outMs && job.WorkEndMs >= homeMs && world.FindNpc(new NpcId(job.Npc)) is { IsAlive: true } npc && !world.IsHeld(npc.Id)) return npc;
+            if (job.Employer == garage.Id.Value && job.ReturnMs > 0 && job.ArriveMs <= outMs && job.WorkEndMs >= homeMs && world.FindNpc(new NpcId(job.Npc)) is { IsAlive: true } npc && !world.IsHeld(npc.Id) && !Busy(world, job.Npc, outMs)) return npc;
         return null;
+    }
+
+    /// <summary>Já está ao volante de outra linha?</summary>
+    private static bool Busy(WorldState world, long driver, long atMs)
+    {
+        foreach (var run in world.Transit!.Runs) if (run.Driver == driver && run.HomeMs > atMs) return true;
+        return false;
+    }
+
+    /// <summary>#1541: o ônibus quebrou hoje? A chance é por dia de serviço (<c>Breakdown</c>), a hora é do sorteio, e dali até a noite nenhuma viagem sai: quem está na parada espera, desiste e vai a pé.</summary>
+    internal static bool Broken(WorldState world, TransitLine line, Guid city, long ms)
+    {
+        if (line.Breakdown <= 0) return false;
+        long day = ms / DayMs(world);
+        double draw = world.Rng.DrawFor("transit-breakdown", day * 4096 - IdOf(world, line, city));
+        return draw < line.Breakdown && ms - day * DayMs(world) >= (line.FromHour + draw / line.Breakdown * (line.ToHour - line.FromHour)) * WorldMillis.PerHour;
     }
 
     // ---------------- o veículo ----------------
@@ -126,6 +142,7 @@ internal static class TransitBuses
         var shape = TransitRoutes.ShapeOf(world, line, route);
         long home = HomeMs(line, shape, nowMs);
         if (!Scheduled(world, garage, dueMs, HomeMs(line, shape, dueMs))) return; // fora do turno de todos: não está na tabela
+        if (Broken(world, line, city.Id.Value, nowMs)) { world.SetTransit(world.Transit! with { Missed = world.Transit!.Missed + 1 }); return; }
         var driver = DriverOf(world, garage, nowMs, home);
         var body = BodyOf(world, line, city.Id.Value);
         if (driver is null || !CarTraffic.Clear(world, body, shape with { Driver = driver.Id.Value, OutMs = nowMs, HomeMs = home }))
@@ -164,6 +181,13 @@ internal static class TransitBuses
     internal static void Beat(WorldState world, TickContext ctx, TransitLine line, City city, TransitRun run, string kind, int stop, bool back, long nowMs)
     {
         if (world.Transit!.RouteOf(line.Id, city.Id.Value) is not { } route || stop >= route.Stops.Count) return;
+        if (world.FindNpc(new NpcId(run.Driver)) is not { IsAlive: true } wheel || world.IsHeld(wheel.Id)) // sem quem dirija, a viagem acaba ali: todos descem
+        {
+            world.SetTransit(world.Transit!.Drop(run));
+            TransitRides.Leftover(world, ctx, line, route, nowMs);
+            return;
+        }
+
         Carry(world, ctx, run, nowMs);
         switch (kind)
         {

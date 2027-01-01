@@ -20,7 +20,7 @@ public sealed class TransitSystem : ISimulationSystem
         foreach (var seat in world.Transit!.Seats) // quem foi pego, morreu ou voltou de outro jeito já não espera ônibus
         {
             if (seat.Own || world.FindNpc(new NpcId(seat.Who)) is { IsAlive: true } npc && Careers.CareerWork.IsAway(world, npc)) continue;
-            TransitRides.Gone(world, seat);
+            TransitRides.Drop(world, seat.Who);
         }
         long hour = ctx.CurrentTick * WorldMillis.PerHour;
         foreach (var line in rules.Lines)

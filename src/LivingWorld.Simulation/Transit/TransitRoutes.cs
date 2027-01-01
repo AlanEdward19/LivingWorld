@@ -28,7 +28,7 @@ internal static class TransitRoutes
     internal static TransitRoute? Of(WorldState world, TransitLine line, Domain.Cities.City city, long day)
     {
         var known = world.Transit!.RouteOf(line.Id, city.Id.Value);
-        if (known is not null && known.Day == day) return known.Points.Count > 0 ? known : null;
+        if (known is not null && (known.Day == day || known.Points.Count > 0 && world.Transit.RunOf(line.Id, city.Id.Value) is not null)) return known.Points.Count > 0 ? known : null;
         if (CarBays.Of(world) is not { } lot || BodyOf(world, line) is not { } body) return null;
         var route = known is { Points.Count: > 0 } && Passes(lot, body, known) ? known with { Day = day } : Make(world, line, city, lot, body) with { Day = day };
         world.SetTransit(world.Transit!.Put(route));

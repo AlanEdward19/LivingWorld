@@ -33,6 +33,10 @@ public static class Fashion
     internal static double FactorAt(WorldState world, FashionStore? kind, Workplace store) => (kind?.PriceFactor ?? 1) * (world.Neighborhoods?.At(store.Location)?.Prices ?? 1);
 
     /// <summary>O que está nas araras da loja nesta semana: as peças que ela vende, no máximo o estoque de roupa dela, cada uma em até duas cores.</summary>
+    public static IReadOnlyList<RackItem> Racks(WorldState world, FashionRules rules, Workplace store, int resource, long nowMs, Workplace? shoes) => shoes is null ? Racks(world, rules, store, resource, nowMs)
+        : [.. Racks(world, rules, store, resource, nowMs).Where(r => r.Piece.Slot != Feet), .. Racks(world, rules, shoes, resource, nowMs).Where(r => r.Piece.Slot == Feet)];
+
+    /// <summary>O que está nas araras de uma loja só.</summary>
     public static IReadOnlyList<RackItem> Racks(WorldState world, FashionRules rules, Workplace store, int resource, long nowMs)
     {
         long stock = store.Stock.GetValueOrDefault(new ResourceType(resource));
@@ -44,7 +48,7 @@ public static class Fashion
         for (int i = 0; i < rules.Pieces.Count; i++)
         {
             var piece = rules.Pieces[i];
-            if (piece.Kinds.Count == 0 || kind?.Tags is { } tags && (piece.Tag is null || !tags.Contains(piece.Tag))) continue;
+            if (piece.Price <= 0 || kind?.Tags is { } tags && (piece.Tag is null || !tags.Contains(piece.Tag))) continue;
             var rng = world.Rng.OneShot($"rack-{store.Id.Value}-{week}-{piece.Id}");
             double order = rng.NextDouble();
             int first = Draw(rng, piece.Colors.Count);
@@ -64,7 +68,6 @@ public static class Fashion
     public static Workplace? StoreFor(WorldState world, Npc npc, FashionRules rules, ClothesShop shop, long nowMs, bool open, string garment)
     {
         var resource = new ResourceType(shop.Resource);
-        var careers = CareerWork.CatalogOf(world);
         double fits = Math.Clamp(Means(world, npc) / rules.WeeklyMeans, 0.4, 2.5), best = double.MaxValue;
         Workplace? chosen = null;
         foreach (var w in world.Workplaces)
@@ -72,7 +75,7 @@ public static class Fashion
             if (w.Closed || w.City != npc.City) continue;
             var kind = rules.StoreOf(w.LocationType.Id);
             if (kind is null && w.LocationType.Id != shop.LocationType || w.Stock.GetValueOrDefault(resource) < 1) continue;
-            if (open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, w.LocationType.Id, nowMs)) continue;
+            if (open && !PlacePantry.OpenAt(world, w, nowMs)) continue;
             if (!Dresses(rules, kind, garment)) continue;
             double factor = FactorAt(world, kind, w);
             double off = Math.Max(factor / fits, fits / factor) * (0.8 + 0.4 * world.Rng.DrawFor("fashion-store", npc.Id.Value * 1000 + w.Id.Value % 1000));
@@ -81,6 +84,19 @@ public static class Fashion
         }
 
         return chosen;
+    }
+
+    /// <summary>A sapataria em que ela passa na mesma ida (aberta e atendida, se <paramref name="open"/>; a encomenda não depende disso): com estoque e com calçado para a ocasião, e que não veste o resto (a mais antiga da cidade). Nula sem nenhuma.</summary>
+    internal static Workplace? ShoeStoreFor(WorldState world, Npc npc, FashionRules rules, ClothesShop shop, Workplace store, string garment, long nowMs, bool open)
+    {
+        foreach (var w in world.Workplaces)
+        {
+            if (w.Closed || w.Id == store.Id || w.City != npc.City || rules.StoreOf(w.LocationType.Id) is not { Tags: { } tags } kind || w.Stock.GetValueOrDefault(new ResourceType(shop.Resource)) < 1) continue;
+            if (Dresses(rules, kind, garment) || open && !(PlacePantry.OpenAt(world, w, nowMs) && PlacePantry.Attended(world, w))) continue;
+            foreach (var p in rules.Pieces) if (p.Slot == Feet && p.Tag is { } tag && tags.Contains(tag) && p.Kinds.Contains(garment)) return w;
+        }
+
+        return null;
     }
 
     /// <summary>A loja tem com que vestir este tipo de roupa (o de baixo e o de cima, o inteiro ou o agasalho)?</summary>
@@ -202,8 +218,12 @@ public static class Fashion
             if (!Take(Top, keep: Cheapest(Bottom)) || !Take(Bottom)) return null;
         }
 
-        if (OwnShoes(npc, rules, garment) is { } shoes) parts.Add(shoes with { Paid = 0 });
-        else Take(Feet);
+        if (!(racks is not null && rules.NewShoes > 0 && rng.NextDouble() < rules.NewShoes && Take(Feet))) // #1534: aproveita a ida e leva um par novo
+        {
+            if (OwnShoes(npc, rules, garment) is { } shoes) parts.Add(shoes with { Paid = 0 });
+            else Take(Feet);
+        }
+
         if (rng.NextDouble() < 0.15) Take(Head);
         return (parts, spent, condition);
     }

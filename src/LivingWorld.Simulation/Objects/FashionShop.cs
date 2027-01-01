@@ -33,7 +33,7 @@ public static class FashionShop
         if (inside is not { } building) return null;
         foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
             if (w.Building == building && !w.Closed && rules.StoreOf(w.LocationType.Id) is not null)
-                return CareerWork.CatalogOf(world) is { } careers && !CareerWork.PlaceIsOpen(world, careers, w.LocationType.Id, world.CurrentDate.TotalMilliseconds) ? null : w;
+                return PlacePantry.OpenAt(world, w, world.CurrentDate.TotalMilliseconds) && PlacePantry.Attended(world, w) ? w : null; // #1534: sem quem atenda, não se compra
         return null;
     }
 

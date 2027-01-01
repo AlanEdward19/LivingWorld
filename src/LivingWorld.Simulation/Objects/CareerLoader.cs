@@ -169,7 +169,9 @@ public static class CareerLoader
 
             bool staffed = false;
             if (o["staffed"] is not null && (o["staffed"] is not JsonValue sv || !sv.TryGetValue(out staffed))) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.staffed: true ou false");
-            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days) { Staffed = staffed });
+            bool owner = false;
+            if (o["ownerServes"] is not null && (o["ownerServes"] is not JsonValue ov || !ov.TryGetValue(out owner))) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.ownerServes: true ou false");
+            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days) { Staffed = staffed, OwnerServes = owner });
         }
 
         return Result<IReadOnlyList<PlaceHours>?>.Ok(places);

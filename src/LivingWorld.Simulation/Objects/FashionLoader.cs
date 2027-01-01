@@ -43,7 +43,7 @@ public static partial class FashionLoader
             foreach (var part in parts)
                 if (r.Find(part.Piece) is null || !Hex().IsMatch(part.Color)) return $"{Root}.uniforms.{career}: {{piece de pieces, color de 6 dígitos}}";
         if (!double.IsFinite(r.WeeklyMeans) || r.WeeklyMeans <= 0) return $"{Root}.weeklyMeans: acima de 0";
-        if (r.RackDays is < 1 or > 365 || r.ReturnDays is < 0 or > 365) return $"{Root}: rackDays 1-365, returnDays 0-365";
+        if (r.RackDays is < 1 or > 365 || r.ReturnDays is < 0 or > 365 || r.NewShoes is not (>= 0 and <= 1)) return $"{Root}: rackDays 1-365, returnDays 0-365, newShoes 0-1";
         return null;
     }
 

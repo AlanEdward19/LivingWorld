@@ -123,7 +123,7 @@ public static class PastimeOuting
     {
         if (Of(world, npc) is not { Stage: Away } trip) return;
         if (stage != "ob") { FairSellers.Event(world, npc, trip, atMs, stage); return; }
-        if (trip.BackMs != atMs) return;
+        if (trip.BackMs != atMs || npc.IsAlive && Transit.TransitRides.Missed(world, ctx, npc, atMs)) return; // #1541: o ônibus da volta não veio
         Remove(world, trip);
         if (!npc.IsAlive) return;
         ShopTrip.Return(world, ctx, npc);

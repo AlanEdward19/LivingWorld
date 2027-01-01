@@ -8,7 +8,7 @@ já têm a linha (`scenarios/catalog/transit.json`); nas épocas sem motor não 
 
 - `Transit.Lines[]`: `Id`, `Name`, `Toward` (aonde vai), `EmployerType` (o tipo de lugar da garagem), `Vehicle` (modelo do catálogo de veículos), `Price`,
   `FromHour`/`FromMin`/`EveryMin`/`ToHour` (a tabela), `RideMin` (da borda do mapa ao centro), `AwayMin` (quanto fica fora), `StopEveryCells`, `DwellSec`,
-  `Crowd`/`Rush`/`RushHours` (os lugares que gente de outros bairros já ocupa) e `FareShare`.
+  `Crowd`/`Rush`/`RushHours` (os lugares que gente de outros bairros já ocupa), `FareShare` e `Breakdown` (a chance de quebrar num dia de serviço: dali até a noite não sai mais).
 - Uma garagem na cidade: um `Workplaces[]` do tipo de `EmployerType`. Com `NoBuilding` e `OffMap`, ela fica fora do mapa e mesmo assim emprega (só cargo
   que não é `onSite`). O mesmo par serve para o escritório do centro, aonde se vai de ônibus.
 - Motorista com turno (`Careers`). `posts` no cargo limita quantas pessoas cada lugar contrata nele: uma de manhã e uma de tarde.
@@ -33,7 +33,8 @@ Cada morador compara o que tem:
 - **No tempo livre**, pode ir passear no centro (passatempo `outing` com `place: "town"`).
 
 Sai de casa a tempo, anda até a parada, espera, sobe, paga e vai sentado. Cheio, sem dinheiro ou se o ônibus não vem em `PatienceMin`, segue a pé e chega
-tarde, e o desempenho do dia conta isso. No mundo que anda de hora em hora ninguém vê o meio do caminho: a volta se paga no fim do turno.
+tarde, e o desempenho do dia conta isso. Na volta é igual: sem motorista, quebrado ou com a rua fechada, vem a pé, mais tarde, e não paga. Se quem
+dirige morre ou é preso no meio da viagem, todos descem ali. No mundo que anda de hora em hora ninguém vê o meio do caminho: a volta se acerta e se paga no fim do turno.
 
 ## Quem joga
 

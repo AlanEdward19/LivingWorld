@@ -52,9 +52,9 @@ public static class Wardrobe
     /// <summary>A peça do tipo <paramref name="kind"/> que a pessoa veste agora: das guardadas e limpas, a que já foi vestida e ainda não vai ao cesto (como quem veste de novo o pijama de ontem), senão a mais limpa.
     /// #359: a peça de cima (<c>outer</c>, o agasalho) sem nenhuma guardada sai do cesto, a menos suja: no frio quem só tem o agasalho sujo o veste assim mesmo (a sujeira cobra o que o dado já cobra).
     /// #384: o tipo com <c>rewearUpTo</c> (o pijama) também sai do cesto, o menos usado, abaixo dessa sujeira: ninguém deita de roupa do dia por falta do pijama lavado.</summary>
-    private static Garment? Pick(ClothesRules rules, WardrobeState state, string kind, long nowMs, int age)
+    private static Garment? Pick(ClothesRules rules, WardrobeState state, string kind, long nowMs, int age, bool hot = false)
     {
-        Garment? reuse = null, fresh = null, hamper = null;
+        Garment? reuse = null, fresh = null, hamper = null, light = null;
         double reuseDirt = -1, freshDirt = double.MaxValue;
         var def = rules.Find(kind);
         bool outer = def?.Outer == true;
@@ -70,23 +70,29 @@ public static class Wardrobe
 
             double d = Dirt(rules, state, g, nowMs);
             if (d >= 1) continue;
+            if (hot) // #1534: no calor, a mais leve das limpas
+            {
+                if (light is null || Fashion.WarmthC(rules.Fashion, g) < Fashion.WarmthC(rules.Fashion, light)) light = g;
+                continue;
+            }
+
             if (d > 0 && d < rules.HamperAt && d > reuseDirt) { reuse = g; reuseDirt = d; }
             if (d < freshDirt) { fresh = g; freshDirt = d; }
         }
 
-        return reuse ?? fresh ?? hamper;
+        return light ?? reuse ?? fresh ?? hamper;
     }
 
     /// <summary>#359: o tipo é de cima (<c>outer</c> no dado, o agasalho)?</summary>
     private static bool Outer(ClothesRules rules, string kind) => rules.Find(kind)?.Outer == true;
 
     /// <summary>O que vestir para <paramref name="want"/>: uma peça dele ou, faltando, do que o dado manda no lugar (<c>fallback</c>), na ordem.</summary>
-    private static Garment? Choice(ClothesRules rules, WardrobeState state, string want, long nowMs, int age)
+    private static Garment? Choice(ClothesRules rules, WardrobeState state, string want, long nowMs, int age, bool hot = false)
     {
-        if (Pick(rules, state, want, nowMs, age) is { } g) return g;
+        if (Pick(rules, state, want, nowMs, age, hot) is { } g) return g;
         if (rules.Fallback is { } fb && fb.TryGetValue(want, out var others))
             foreach (var other in others)
-                if (Pick(rules, state, other, nowMs, age) is { } alt) return alt;
+                if (Pick(rules, state, other, nowMs, age, hot) is { } alt) return alt;
         return null;
     }
 
@@ -147,6 +153,9 @@ public static class Wardrobe
     /// <summary>#341: a sensação do tempo no corpo agora: na rua, a da célula; dentro de um prédio, a da casa (o tempo da soleira mais <c>indoorC</c>), a mesma em todo cômodo. Nula sem clima.</summary>
     public static double? FeltC(WorldState world, Npc npc) => Rules(world) is { } rules ? Felt(world, npc, rules) : null;
 
+    /// <summary>#1534: faz calor para quem escolhe a roupa (<c>fashion.effects.hotAboveC</c>, com a folga de uma roupa comum)?</summary>
+    private static bool Hot(WorldState world, Npc npc, ClothesRules rules) => rules.Fashion?.Effects?.HotAboveC is { } line && Felt(world, npc, rules) is { } feel && feel > line - 4;
+
     private static double? Felt(WorldState world, Npc npc, ClothesRules rules)
     {
         if (world.Weather is null) return null;
@@ -201,7 +210,7 @@ public static class Wardrobe
         if (!fresh && worn is not null && worn.Kind == want && Dirt(rules, state, worn, nowMs) < 1) return false;
         if (!fresh && !forBed && want == rules.Moments.Sleep && ShowerFirst(world, npc, rules, nowMs)) return false; // #397: o banho de antes da cama vem antes do pijama (o banho pede a peça limpa depois)
         int age = npc.AgeYears(world.CurrentDate);
-        if (Choice(rules, state, want, nowMs, age) is not { } choice) return false;
+        if (Choice(rules, state, want, nowMs, age, Hot(world, npc, rules)) is not { } choice) return false;
         if (KeepsOuter(rules, state, worn, want, choice)) return false;
         if (!fresh && worn is not null && worn.Kind == want && rules.Find(want) is { RewearUpTo: > 0 and var upTo } && Dirt(rules, state, worn, nowMs) < upTo && (choice.Kind != want || choice.Place == GarmentPlace.Hamper))
             return false; // #384: o pijama sujo que ainda se veste fica no corpo enquanto não há um limpo (antes ia para a roupa de casa e voltava do cesto, sem fim)
@@ -548,7 +557,7 @@ public static class Wardrobe
         if (outgrown > 0) Say(world, npc, rules, nowMs, "outgrown", npc.GivenName, null);
         var picked = wanted is null && state.Chosen is { } asked ? items.Find(g => g.Id == asked && g.Place == GarmentPlace.Closet) : null; // #1534: a roupa que o jogador escolheu
         state = state with { Items = items, Chosen = null };
-        if ((picked ?? Choice(rules, state, want, nowMs, age) ?? (hamperToo ? FromHamper(rules, state, want, age) : null)) is not { } choice || KeepsOuter(rules, state, state.WornGarment, want, choice)) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir (ou o único agasalho no frio): fica com o que tem
+        if ((picked ?? Choice(rules, state, want, nowMs, age, Hot(world, npc, rules)) ?? (hamperToo ? FromHamper(rules, state, want, age) : null)) is not { } choice || KeepsOuter(rules, state, state.WornGarment, want, choice)) { npc.SetWardrobe(state with { Fresh = false }); return; } // nada para vestir (ou o único agasalho no frio): fica com o que tem
         if (state.WornGarment is { } worn)
         {
             double dirt = Dirt(rules, state, worn, nowMs);
@@ -972,9 +981,16 @@ public static class Wardrobe
     }
 
     /// <summary>#1534: a roupa escolhida na loja para quem precisa, com o dinheiro acima da reserva de quem compra (menos o frete). Nula se a loja não tem com que vestir ou o dinheiro não dá.</summary>
-    private static (IReadOnlyList<GarmentPart> Parts, long Price, double Condition)? Outfit(WorldState world, Npc npc, FashionRules fashion, ClothesShop shop, Workplace store, (Npc For, ClothesKind Kind) missing, long fee, long nowMs) =>
-        Fashion.Choose(world, missing.For, fashion, missing.Kind.Id, Fashion.Racks(world, fashion, store, shop.Resource, nowMs),
+    private static (IReadOnlyList<GarmentPart> Parts, long Price, double Condition)? Outfit(WorldState world, Npc npc, FashionRules fashion, ClothesShop shop, Workplace store, (Npc For, ClothesKind Kind) missing, long fee, long nowMs, Workplace? shoes = null) =>
+        Fashion.Choose(world, missing.For, fashion, missing.Kind.Id, Fashion.Racks(world, fashion, store, shop.Resource, nowMs, shoes),
             HomePlan.AboveReserve(world, npc, ReserveOf(world, npc, shop, nowMs)) - fee, $"fashion-buy-{missing.For.Id.Value}-{nowMs}");
+
+    /// <summary>#1534: a roupa no caixa da loja e o calçado no da sapataria, quando ele veio de lá.</summary>
+    private static bool PayBoth(WorldState world, Npc npc, ClothesRules rules, ClothesShop shop, Workplace store, Workplace? shoes, long fee, long nowMs, (IReadOnlyList<GarmentPart> Parts, long Price, double Condition)? outfit)
+    {
+        long atShoes = shoes is null || outfit is not { } look ? 0 : look.Parts.Where(p => rules.Fashion!.Find(p.Piece)?.Slot == Fashion.Feet).Sum(p => p.Paid);
+        return Pay(world, npc, shop, store, fee, nowMs, outfit?.Price - atShoes) && (atShoes == 0 || Pay(world, npc, shop, shoes!, 0, nowMs, atShoes));
+    }
 
     private static void Give(WorldState world, Npc person, string kind, long nowMs, IReadOnlyList<GarmentPart>? parts = null, double condition = 100)
     {
@@ -986,8 +1002,9 @@ public static class Wardrobe
     private static bool Buy(WorldState world, Npc npc, ClothesRules rules, ClothesShop shop, Workplace store, (Npc For, ClothesKind Kind) missing, long nowMs)
     {
         var (person, kind) = missing;
-        var outfit = rules.Fashion is { } fashion ? Outfit(world, npc, fashion, shop, store, missing, 0, nowMs) : null;
-        if (rules.Fashion is not null && outfit is null || !Pay(world, npc, shop, store, 0, nowMs, outfit?.Price)) return false;
+        var shoes = rules.Fashion is { } look ? Fashion.ShoeStoreFor(world, npc, look, shop, store, kind.Id, nowMs, open: true) : null; // #1534: o calçado, na sapataria, se há uma aberta
+        var outfit = rules.Fashion is { } fashion ? Outfit(world, npc, fashion, shop, store, missing, 0, nowMs, shoes) : null;
+        if (rules.Fashion is not null && outfit is null || !PayBoth(world, npc, rules, shop, store, shoes, 0, nowMs, outfit)) return false;
         Give(world, person, kind.Id, nowMs, outfit?.Parts, outfit?.Condition ?? 100);
         string what = outfit is { } bought ? $"{kind.Name} ({Fashion.Words(rules.Fashion!, bought.Parts)})" : kind.Name;
         npc.SetWardrobe(npc.Wardrobe! with { LastBuyDay = nowMs / DayMs(world) });
@@ -1001,8 +1018,9 @@ public static class Wardrobe
     {
         var (person, kind) = missing;
         if (shop.Online is not { } web) return false;
-        var outfit = rules.Fashion is { } fashion ? Outfit(world, npc, fashion, shop, store, missing, web.Fee, nowMs) : null;
-        if (rules.Fashion is not null && outfit is null || !Pay(world, npc, shop, store, web.Fee, nowMs, outfit?.Price)) return false;
+        var shoes = rules.Fashion is { } look ? Fashion.ShoeStoreFor(world, npc, look, shop, store, kind.Id, nowMs, open: false) : null;
+        var outfit = rules.Fashion is { } fashion ? Outfit(world, npc, fashion, shop, store, missing, web.Fee, nowMs, shoes) : null;
+        if (rules.Fashion is not null && outfit is null || !PayBoth(world, npc, rules, shop, store, shoes, web.Fee, nowMs, outfit)) return false;
         var w = npc.Wardrobe!;
         npc.SetWardrobe(w with { LastBuyDay = nowMs / DayMs(world), Orders = [.. w.Orders ?? [], new ClothesOrder(kind.Id, person.Id.Value, nowMs + (long)(web.DeliveryHours * WorldMillis.PerHour), outfit?.Parts, outfit?.Condition ?? 0)] });
         if (person == npc) Say(world, npc, rules, nowMs, "ordered", npc.GivenName, kind.Name);
@@ -1051,7 +1069,7 @@ public static class Wardrobe
         {
             if (world.FindWorkplace(new WorkplaceId(trip.Store)) is { Closed: false } counter) LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, counter, nowMs); // #357: a conversa do balcão
             bool bought = npc.IsAlive && rules.Shop is { } shop && world.FindWorkplace(new WorkplaceId(trip.Store)) is { Closed: false } store && store.Stock.GetValueOrDefault(new ResourceType(shop.Resource)) >= 1
-                && Missing(world, npc, rules, shop) is { } missing && Buy(world, npc, rules, shop, store, missing, nowMs);
+                && PlacePantry.Attended(world, store) && Missing(world, npc, rules, shop) is { } missing && Buy(world, npc, rules, shop, store, missing, nowMs);
             if (!bought && npc.IsAlive)
             {
                 Say(world, npc, rules, nowMs, "noBuy", npc.GivenName, null);
@@ -1122,8 +1140,15 @@ public static class Wardrobe
         double sum = 0;
         if (Dirt(rules, state, worn, nowMs) >= 1) sum += rules.Effects.DirtyBond;
         if (worn.Condition < rules.Effects.ShabbyBelow) sum += rules.Effects.ShabbyBond;
-        if (rules.Fashion is { Effects: { NiceBond: not 0 } nice } fashion && worn.Condition >= 60 && sum == 0 && Fashion.Formality(fashion, worn) >= nice.NiceFrom) sum += nice.NiceBond; // #1534: a boa impressão
         return sum;
+    }
+
+    /// <summary>#1534: a boa impressão: o quanto <paramref name="speaker"/>, bem-vestido, limpo e inteiro, sobe na estima de quem ainda mal o conhece (<paramref name="heard"/> abaixo de <c>niceUntil</c>). 0 sem moda no dado.</summary>
+    internal static double FirstImpression(WorldState world, Npc speaker, LivingWorld.Domain.Population.Family.Relationship heard, long nowMs)
+    {
+        if (Rules(world) is not { Fashion: { Effects: { NiceBond: not 0 } nice } fashion } rules || heard.Affection >= nice.NiceUntil || speaker.Wardrobe is not { WornGarment: { } under } state) return 0;
+        var worn = state.OverGarment ?? under;
+        return worn.Condition >= 60 && Dirt(rules, state, worn, nowMs) < 1 && Fashion.Formality(fashion, worn) >= nice.NiceFrom ? nice.NiceBond : 0;
     }
 
     /// <summary>O quanto a roupa pesa na chance da entrevista de emprego (1 = nada; a suja e a surrada tiram).</summary>
@@ -1146,6 +1171,9 @@ public static class Wardrobe
         if (what == "chill") // dormindo (a coberta) ou fora do mapa (o turno, a loja: lá dentro) não sente; dentro de casa a casa abriga indoorC graus; #296: a cabine do carro também
             return npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc) ? 0
                 : Felt(world, npc, rules) is { } feel ? Math.Max(0, rules.Moments.ColdBelowC - feel - Warmth(rules, state, worn)) : null; // #341: o frio da casa, o mesmo em todo cômodo
+        if (what == "heat") // #1534: as peças quentes demais para o tempo, na rua ou em casa; sem a linha no dado, nada
+            return rules.Fashion?.Effects?.HotAboveC is not { } line || npc.CurrentAction == ActionType.Sleep || CareerWork.IsAway(world, npc) ? 0
+                : Felt(world, npc, rules) is { } air ? Math.Max(0, air + Fashion.WarmthC(rules.Fashion, worn) + (state.OverGarment is { } coat ? (rules.Find(coat.Kind)?.WarmthC ?? 0) + Fashion.WarmthC(rules.Fashion, coat) : 0) - line) : null;
         if (state.OverGarment is { } over) // #361: duas camadas: a mais suja e a mais surrada pesam
             return what == "dirt" ? Math.Max(Dirt(rules, state, worn, nowMs), Dirt(rules, state, over, nowMs)) * 100 : Math.Min(worn.Condition, over.Condition);
         return what == "dirt" ? Dirt(rules, state, worn, nowMs) * 100 : worn.Condition;

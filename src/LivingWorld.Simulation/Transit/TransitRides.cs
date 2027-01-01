@@ -184,7 +184,7 @@ internal static class TransitRides
         world.CareersChanged();
     }
 
-    private static void Drop(WorldState world, long who)
+    internal static void Drop(WorldState world, long who)
     {
         world.SetTransit(world.Transit!.Drop(who));
         world.CareersChanged();
@@ -239,11 +239,17 @@ internal static class TransitRides
     /// <summary>Ficou sem ônibus: segue a pé. Da parada, para o trabalho (chega tarde) ou de volta para casa (o passeio acabou); de lá, para casa.</summary>
     private static void Strand(WorldState world, TickContext ctx, Npc npc, TransitSeat seat, long nowMs)
     {
-        Drop(world, npc.Id.Value);
-        if (seat.Own || world.Careers is not { } ledger) return;
+        if (seat.Own || world.Careers is not { } ledger) { Drop(world, npc.Id.Value); return; }
         long walk = TransitBuses.LineOf(world, seat.Line) is { } line ? line.RideMin * 4 * MinuteMs : 60 * MinuteMs; // a pé, umas quatro vezes o tempo do ônibus
-        if (seat.Phase != TransitSeat.Out && ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job && nowMs + walk < job.WorkEndMs) CareerWork.ArriveLate(world, job, nowMs + walk);
-        else SetReturn(world, ctx, npc, nowMs + walk);
+        if (seat.Phase != TransitSeat.Out && ledger.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job && nowMs + walk < job.WorkEndMs)
+        {
+            CareerWork.ArriveLate(world, job, nowMs + walk);
+            Put(world, ctx, seat with { Phase = TransitSeat.Out, Foot = null, SinceMs = nowMs, DueMs = long.MaxValue }); // a volta ainda é de ônibus
+            return;
+        }
+
+        Drop(world, npc.Id.Value);
+        SetReturn(world, ctx, npc, nowMs + walk);
     }
 
     /// <summary>A volta mudou de hora: o turno ou a saída em curso acaba em <paramref name="backMs"/>.</summary>
@@ -346,12 +352,20 @@ internal static class TransitRides
         }
     }
 
-    /// <summary>Quem já não está fora não espera ônibus nenhum. No mundo de hora em hora a volta do turno se acerta antes dos eventos da mesma hora: quem voltou no fim dele veio no ônibus, e a passagem se paga aqui.</summary>
-    internal static void Gone(WorldState world, TransitSeat seat)
+    /// <summary>É a hora de estar em casa, e o ônibus da volta não a trouxe (sem motorista, rua fechada, quebrado)? Vem a pé, mais tarde. No mundo de hora em hora a volta se acerta antes dos eventos da mesma
+    /// hora: havendo ônibus na rua, ou motorista no posto, ela veio nele e a passagem se paga aqui.</summary>
+    internal static bool Missed(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {
-        if (!world.FineTime && seat.Phase == TransitSeat.Out && seat.ReadyMs <= world.CurrentDate.TotalMilliseconds && TransitBuses.LineOf(world, seat.Line) is { } line && world.Transit!.RouteOf(seat.Line, seat.City) is { } route
-            && TransitBuses.GarageOf(world, line, new CityId(seat.City)) is not null && world.FindNpc(new NpcId(seat.Who)) is { IsAlive: true } npc && !world.IsHeld(npc.Id)) Pays(world, line, route, npc);
-        Drop(world, seat.Who);
+        if (world.Transit?.Of(npc.Id.Value) is not { Own: false, Phase: TransitSeat.Out } seat || seat.ReadyMs > nowMs) return false;
+        if (!world.FineTime && TransitBuses.LineOf(world, seat.Line) is { } line && world.Transit.RouteOf(seat.Line, seat.City) is { } route && TransitBuses.GarageOf(world, line, new CityId(seat.City)) is { } garage
+            && (world.Transit.RunOf(seat.Line, seat.City) is { } run ? run.HomeMs >= seat.ReadyMs : !TransitBuses.Broken(world, line, seat.City, nowMs) && TransitBuses.DriverOf(world, garage, nowMs, nowMs) is not null) && Pays(world, line, route, npc))
+        {
+            Drop(world, seat.Who);
+            return false;
+        }
+
+        Strand(world, ctx, npc, seat, nowMs);
+        return true;
     }
 
     /// <summary>A viagem acabou: ninguém fica dentro.</summary>

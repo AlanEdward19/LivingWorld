@@ -7,16 +7,18 @@ Mundo sem ele (aldeia, pré-história) fica idêntico, e save antigo abre igual 
 
 ## O dado (`Clothes.fashion`)
 - `pieces`: `id`, `name`, `slot` (`full`, `top`, `bottom`, `over`, `feet`, `head`), `kinds` (em que tipo de conjunto entra; vazio: só por
-  uniforme ou compra), `shape` (o corte que o cliente desenha), `price`, `colors`, `prints`, `warmthC`, `hotC`/`coldC`, `formal`,
+  uniforme ou por compra do jogador, como a roupa de banho: o jogo ainda não tem onde nadar), `shape` (o corte que o cliente desenha), `price`, `colors`, `prints`, `warmthC`, `hotC`/`coldC`, `formal`,
   `ages`, `sex` (peso), `traits` (personalidade), `tag` (que loja vende).
-- `stores`: tipo de lugar → `priceFactor`, `tags`, `used` (brechó). São lojas do mapa: tipos 110 (popular), 111 (butique),
-  112 (brechó), 113 (calçados), 114 (esportes), com emprego próprio (`Careers.moda`…), horário, móveis e estoque que o fornecedor repõe.
+- `stores`: tipo de lugar → `priceFactor`, `tags`, `used` (brechó). `newShoes`: a chance de levar também um par novo. São lojas do mapa: tipos 110 (popular), 111 (butique),
+  112 (brechó), 113 (calçados), 114 (esportes), com atendente no balcão (`Careers.moda`…, `onSite`; `places[].staffed`: só vende com ele lá;
+  `ownerServes`: sem empregado nenhum, o dono atende), horário, móveis e estoque que o fornecedor repõe.
 - `uniforms`: carreira → peças e cores (enfermagem, polícia, cozinha, obra, entrega, bombeiro, balcão…).
-- `effects`: `formalInterview` (formalidade na entrevista), `niceBond`/`niceFrom` (boa impressão na conversa).
+- `effects`: `formalInterview` (formalidade na entrevista), `niceBond`/`niceFrom`/`niceUntil` (boa impressão de quem ainda mal se conhece), `hotAboveC`
+  (a sensação, com o calor das peças, em que a roupa incomoda).
 
 ## Como cada um se veste (`Fashion`)
 A escolha é sorteio semeado pesado por idade, sexo, personalidade, clima (a tarde típica do mês), ocasião e dinheiro
-(`weeklyMeans`): quem tem pouco foge do preço, compra no brechó e repete roupa gasta. Loja: `Fashion.StoreFor` (bolso e distância
+(`weeklyMeans`): quem tem pouco foge do preço, compra no brechó e repete roupa gasta. No calor, veste a mais leve das limpas. O calçado vem da sapataria da cidade, quando há uma. Loja: `Fashion.StoreFor` (bolso e distância
 entre as que têm estoque). A ida, o pagamento e o provador são os da #316; na volta a pessoa veste o que comprou.
 
 ## O jogador (`FashionShop`)
@@ -31,8 +33,8 @@ desenhados no shader, na posição do corpo parado; a saia corta a malha no joel
 textura, material ou nó por pessoa; a túnica de aldeia não leva dado a mais. O boneco simples recebe as mesmas cores e cortes.
 
 ## Consequências
-Calor vestido (soma das peças) no frio do corpo; entrevista (terno ajuda, regata atrapalha); conversa com quem está bem vestido
-aproxima um pouco; uniforme do empregador. **Fora daqui:** ser reconhecido ou se disfarçar pela roupa é a #882.
+Calor vestido (soma das peças): ajuda no frio e, demais para o tempo, deixa a pessoa incomodada (humor); entrevista (terno ajuda, regata atrapalha); conversa com quem está bem vestido
+aproxima um pouco no começo; uniforme do empregador. **Fora daqui:** ser reconhecido ou se disfarçar pela roupa é a #882.
 
 ## Onde está ligado
 Os nove mundos de hoje com catálogo de carreiras. Cidade grande tem as cinco lojas; bairro pequeno, a popular ou o brechó.

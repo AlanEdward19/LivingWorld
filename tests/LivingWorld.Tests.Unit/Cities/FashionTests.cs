@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
@@ -75,20 +76,23 @@ public class FashionTests
         var rules = Fashion.Rules(world)!;
         var stores = world.Workplaces.Where(w => rules.StoreOf(w.LocationType.Id) is not null).ToList();
         var last = stores.ToDictionary(w => w.Id, w => w.Stock.GetValueOrDefault(Cloth));
-        int sold = 0, filled = 0;
+        int sold = 0, filled = 0, shoes = 0;
+        bool seen = false;
         for (int h = 0; h < 14 * 24; h++)
         {
             clock.Run(world, 1);
             foreach (var w in stores)
             {
                 long now = w.Stock.GetValueOrDefault(Cloth);
-                if (now < last[w.Id]) sold++;
+                if (now < last[w.Id]) (sold, shoes) = (sold + 1, shoes + (w.LocationType.Id == 113 ? 1 : 0));
+                seen |= PlacePantry.Attended(world, w) && world.Npcs.Any(n => n.IsAlive && n.CurrentLocation == w.Location && world.Careers!.JobOf(n.Id.Value)?.Employer == w.Id.Value);
                 if (now > last[w.Id]) filled++;
                 last[w.Id] = now;
             }
         }
 
-        Assert.True(sold > 5 && filled > 0, $"vendas {sold}, reposições {filled}");
+        Assert.True(sold > 5 && filled > 0 && shoes > 0, $"vendas {sold} (calçados {shoes}), reposições {filled}");
+        Assert.True(seen, "nenhum atendente na loja");
         var bought = world.Npcs.Where(n => n.Wardrobe is not null).SelectMany(n => n.Wardrobe!.Items).Where(g => g.Parts?.Any(p => p.Paid > 0) == true).ToList();
         Assert.NotEmpty(bought);
         foreach (var n in world.Npcs.Where(n => n.IsAlive && n.Wardrobe is not null))
@@ -106,12 +110,31 @@ public class FashionTests
         double suit = Factor("terno", "sapato-social"), beach = Factor("regata", "bermuda", "chinelo");
         Assert.True(suit > 1 && beach < 1, $"terno {suit:0.00}, praia {beach:0.00}");
         Wear(run.Rafael, now, "terno", "sapato-social");
-        Assert.True(Wardrobe.BondPenalty(run.World, run.Rafael, now) > 0); // a boa impressão na conversa
+        // a boa impressão: o laço de quem ouve sobe na conversa, só enquanto mal se conhecem
+        var heard = run.World.Relationships[new LivingWorld.Domain.Population.Family.RelationshipKey(run.Marina.Id, run.Rafael.Id)];
+        heard.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Affection, -heard.Affection);
+        foreach (var need in run.Rafael.ExtraNeeds!.Keys.ToList()) LivingWorld.Simulation.Objects.HomeLife.Add(run.World, run.Rafael, need, 100, now); // de banho tomado: só a roupa pesa
+        HomeLife.WeighBond(run.World, run.Rafael, run.Marina, now);
+        Assert.Equal(0.4, heard.Affection, 6);
+        Wear(run.Rafael, now, "regata", "bermuda", "chinelo");
+        HomeLife.WeighBond(run.World, run.Rafael, run.Marina, now);
+        Assert.Equal(0.4, heard.Affection, 6);
+        Wear(run.Rafael, now, "terno", "sapato-social");
+        heard.Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Affection, 40);
+        HomeLife.WeighBond(run.World, run.Rafael, run.Marina, now);
+        Assert.Equal(40.4, heard.Affection, 6);
         var rules = Fashion.Rules(run.World)!;
         Wear(run.Rafael, now, "camiseta", "calca-jeans");
         double thin = Fashion.WarmthC(rules, run.Rafael.Wardrobe!.WornGarment!);
         Wear(run.Rafael, now, "sueter", "calca-jeans");
         Assert.Equal(thin + 5, Fashion.WarmthC(rules, run.Rafael.Wardrobe!.WornGarment!), 6);
+        // agasalhada demais, incomoda; cada suéter são cinco graus
+        string[] piled = ["sueter", "sueter", "sueter", "sueter", "sueter", "sueter", "sueter", "sueter"];
+        Wear(run.Rafael, now, piled);
+        double stuffy = Wardrobe.Measure(run.World, run.Rafael, "heat", now)!.Value;
+        Assert.True(stuffy > 5, $"{stuffy}");
+        Wear(run.Rafael, now, piled[1..]);
+        Assert.Equal(stuffy - 5, Wardrobe.Measure(run.World, run.Rafael, "heat", now)!.Value, 6);
     }
 
     private static void Wear(Npc npc, long now, params string[] pieces)
@@ -127,6 +150,13 @@ public class FashionTests
         var run = Couple(body: false, 11, 275);
         var (world, marina) = (run.World, run.Marina);
         var store = world.Workplaces.Single(w => w.LocationType.Id == 110);
+        Assert.NotNull(FashionShop.PanelFor(world, marina, store.Building, "Loja")); // sem empregado, o dono atende
+        world.Careers!.Jobs.RemoveAll(j => j.Npc == run.Rafael.Id.Value);
+        var hired = CareerWork.Hire(world, run.Rafael, "moda", 0, store, world.CurrentDate.TotalMilliseconds);
+        Assert.True(hired.IsSuccess, hired.Error);
+        Assert.Null(FashionShop.PanelFor(world, marina, store.Building, "Loja")); // com empregado que ainda não chegou, não se compra
+        for (int i = 0; i < 48 && !PlacePantry.Attended(world, store); i++) run.Clock.Run(world, 1);
+        Assert.Equal(store.Location, run.Rafael.CurrentLocation); // o atendente está na loja, à vista
         marina.CreditWallet(new Money(500));
         Wear(marina, world.CurrentDate.TotalMilliseconds, "camiseta", "calca-jeans", "tenis");
         var ctx = new TickContext(world, world.Rng, world.Scheduler);

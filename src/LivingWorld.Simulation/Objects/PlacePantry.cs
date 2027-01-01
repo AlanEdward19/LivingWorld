@@ -91,22 +91,35 @@ internal static class PlacePantry
     private static bool OnRota(WorldState world, Workplace shop, long ms)
     {
         long day = Careers.CareerWork.DayOf(world, ms);
+        bool hired = false;
         foreach (var job in world.Careers?.Jobs ?? [])
             if (job.Employer == shop.Id.Value)
+            {
+                hired = true;
                 for (long d = day - 1; d <= day; d++)
                     if (Careers.CareerWork.ShiftOn(world, job, d) is var (start, end) && start <= ms && ms < end) return true;
-        return false;
+            }
+
+        return !hired && OwnerServes(world, shop);
     }
 
-    /// <summary>Quem está na escala veio mesmo? Só se sabe chegando lá: quem faltou ou ainda não chegou deixa o balcão vazio.</summary>
+    /// <summary>Quem está na escala veio mesmo? Só se sabe chegando lá: quem faltou ou ainda não chegou deixa o balcão vazio. Sem empregado nenhum, o dono atende, se o dado diz (<c>ownerServes</c>).</summary>
     internal static bool Attended(WorldState world, Workplace shop)
     {
         if (Careers.CareerWork.CatalogOf(world)?.PlaceOf(shop.LocationType.Id) is not { Staffed: true }) return true;
         long now = world.CurrentDate.TotalMilliseconds;
+        bool hired = false;
         foreach (var job in world.Careers?.Jobs ?? [])
-            if (job.Employer == shop.Id.Value && job.ArriveMs > 0 && job.ArriveMs <= now && now < job.WorkEndMs) return true;
-        return false;
+            if (job.Employer == shop.Id.Value)
+            {
+                hired = true;
+                if (job.ArriveMs > 0 && job.ArriveMs <= now && now < job.WorkEndMs) return true;
+            }
+
+        return !hired && OwnerServes(world, shop);
     }
+
+    private static bool OwnerServes(WorldState world, Workplace shop) => Careers.CareerWork.CatalogOf(world)?.PlaceOf(shop.LocationType.Id) is { OwnerServes: true };
 
     /// <summary>Serve: o estoque baixa e quem usou paga.</summary>
     internal static void Serve(WorldState world, Npc npc, ObjectUseDef use, Workplace shop)
