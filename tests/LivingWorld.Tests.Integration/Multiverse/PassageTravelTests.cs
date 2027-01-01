@@ -135,12 +135,6 @@ public class PassageTravelTests
         host.Live(6);
         var me = Embodied(host);
         var (mother, home) = (host.World, host.Library.CurrentId);
-        const int resource = 1;
-        var ledger = mother.Invention!;
-        long pile = ++ledger.LastLeavingId;
-        ledger.PutLeaving(new Leaving(pile, me.CurrentLocation.X, me.CurrentLocation.Y, -1, -1, -1, mother.CurrentDate.TotalHours, 0));
-        ledger.Leave(pile, resource, 6);
-        int before = OnTheGround(mother, resource);
 
         var asked = host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Value!;
         Assert.Equal((MultiverseService.Preparing, me.Id.Value), (asked.Outcome, asked.NpcId!.Value));
@@ -156,6 +150,13 @@ public class PassageTravelTests
         Go(host, 8500);
         Assert.Equal("pass", host.Service.Passages(Player)!.Mine!.Step);
         Assert.Null(host.Service.Passages(Player)!.Mine!.Risk);
+        // arrasta-se o que está ao pé do portal, que é onde ele passa
+        const int resource = 1;
+        var ledger = mother.Invention!;
+        long pile = ++ledger.LastLeavingId;
+        ledger.PutLeaving(new Leaving(pile, me.CurrentLocation.X, me.CurrentLocation.Y, -1, -1, -1, mother.CurrentDate.TotalHours, 0));
+        ledger.Leave(pile, resource, 6);
+        int before = OnTheGround(mother, resource);
         Go(host, 5000);
         Assert.NotEqual(home, host.Library.CurrentId);
         Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
