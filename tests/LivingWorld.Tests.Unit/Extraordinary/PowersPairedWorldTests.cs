@@ -349,7 +349,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
                 onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
             // #1371: a vontade dobrada pode resistir: não perde nada, e se sente traída; a luz guardiã tira o medo de quem o tem
-            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", "Combat,InnerNeeds,Personality,Psyche,TraitDrift");
+            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", target.InnerNeeds is null ? "Combat,Personality,Psyche,TraitDrift" : "Combat,InnerNeeds,Personality,Psyche,TraitDrift"); // como acima: sem necessidades de dentro, nada a reler
             if (Catalog[i].Prefix == SpellGuardMechanic.Key && scared) onTarget = "Psyche";
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
