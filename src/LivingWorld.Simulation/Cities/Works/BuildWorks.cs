@@ -22,7 +22,7 @@ namespace LivingWorld.Simulation.Cities.Works;
 /// ser livre.</summary>
 [LivingCapability("BUILD_WORKS", Events = [WorldEventKind.BuildWorkStarted, WorldEventKind.BuildWorkDone, WorldEventKind.WorkStalled,
     WorldEventKind.WorkResumed, WorldEventKind.WorkAbandoned, WorldEventKind.WorkMaterialArrived, WorldEventKind.WorkWeatherLost,
-    WorldEventKind.WorkMaterialShort], Consumers = ["population.dwelling", "economy.wallet", "economy.venture",
+    WorldEventKind.WorkMaterialShort, WorldEventKind.BuildingClosed], Consumers = ["population.dwelling", "economy.wallet", "economy.venture",
     "behavior.work-destination"])]
 public sealed class BuildWorksSystem : ISimulationSystem
 {
@@ -35,6 +35,12 @@ public sealed class BuildWorksSystem : ISimulationSystem
     {
         if (!world.StreetsOn) return;
         BuildWorks.Tick(world, ctx);
+        UnsafeBuildings.Daily(world); // #754
+    }
+
+    public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
+    {
+        if (evt.Payload is { } payload) UnsafeBuildings.Handle(world, ctx, payload); // #754: a interdição ou o desabamento
     }
 }
 
@@ -73,7 +79,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
-        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio
+        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null || ground.Closed is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio; #754: e o interditado por qualquer causa
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -600,9 +606,9 @@ public static class BuildWorks
 
     /// <summary>#210: a casa que o fogo levou volta a ser canteiro no mesmo lote (a mesma planta e o mesmo dono): as horas são as da casa na
     /// parte que queimou mais o dano que ela já tinha (vento, golpe), e o material, o mutirão e o fim são os de toda obra.</summary>
-    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, (long Household, long Owner) payer, int burntPm, long cause)
+    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, (long Household, long Owner) payer, int burntPm, long cause, string why = "fogo")
     {
-        foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, "fogo"); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
+        foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, why); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
         long lostPm = Math.Min(1000, burntPm + ruin.DamagePm);
         ruin.Mend(ruin.DamagePm);
         ruin.UnderWork = world.Ground!.NextWorkId++;
@@ -879,8 +885,12 @@ public static class BuildWorks
             LogDone(world, ctx, work, building, now);
             return;
         }
-        if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
-        else if (work.Fit is null) building.Complete(now);
+        if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, ctx, building, work);
+        else if (work.Fit is null)
+        {
+            building.Complete(now);
+            if (building.DamagePm > 0) UnsafeBuildings.Struck(world, ctx, building, 0, work.StartEventId); // #754: o que a obra levou de dano conta quando fica pronta
+        }
         if (work.Fit is null) Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {

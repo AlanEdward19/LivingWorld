@@ -73,8 +73,11 @@ public class FireRevisitTests
         foreach (var cell in rooms.Append(behind))
         {
             var path = FireExit.Path(a, owner, cell, street);
-            for (int i = 1; i < path.Count; i++)
-                Assert.Null(PlayerGround.TerrainRefusal(a, 0, null, path[i - 1], path[i], c => PlayerGround.At(a, c)));
+            int walls = Enumerable.Range(1, path.Count - 1).Count(i => PlayerGround.TerrainRefusal(a, 0, null, path[i - 1], path[i], c => PlayerGround.At(a, c)) is not null);
+            Assert.All(path.Zip(path.Skip(1)), p => Assert.True(Math.Abs(p.First.X - p.Second.X) <= 1 && Math.Abs(p.First.Y - p.Second.Y) <= 1, $"salto de {p.First} a {p.Second}"));
+            // #1018: só quem ficou sem passagem até a porta atravessa uma parede, e uma só: a janela, ou a que arromba
+            bool shut = PlayerWalk.Route(a, owner, 0, cell, street, c => PlayerGround.At(a, c), blocked: null, hops: false) is null;
+            Assert.Equal(shut ? 1 : 0, walls);
         }
 
         while (a.CurrentDate.TotalMilliseconds % WorldMillis.PerHour != 0) // na hora cheia: o livro de trocas guarda os contatos da hora fora do snapshot
