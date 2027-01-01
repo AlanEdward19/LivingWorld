@@ -34,7 +34,10 @@ public sealed class CirculationTests
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
         var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family, needsRules: needs,
             hearthRules: before189 ? LivingWorld.Domain.Hearth.HearthRules.Disabled : null, wildlifeRules: before189 ? LivingWorld.Domain.Ecology.WildlifeRules.Disabled : null,
-            agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null);
+            agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null,
+            // a vila de antes também não tinha o trabalho de obra (#205) nem as regras novas do crime (#164); a de hoje roda com tudo ligado
+            cityLayout: before189 ? ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") } : null,
+            crimeRules: before189 ? LivingWorld.Tests.Unit.Cognition.WorldWithout.CrimeBeforeConduct : null);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
