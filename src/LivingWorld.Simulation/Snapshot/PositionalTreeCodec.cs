@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Snapshot;
 /// valores aparecem uma vez), inteiros em varint com sinal zigzag, doubles em 8 bytes, array de objetos de mesmas chaves
 /// vira tabela (as chaves uma vez, depois os valores coluna a coluna, #522) e array de listas de inteiros também vai por
 /// coluna (#1338). Determinístico: mesma árvore, mesmos bytes; decodificar e recodificar devolve os mesmos bytes.</summary>
-internal static class PositionalTreeCodec
+internal static partial class PositionalTreeCodec
 {
     private const byte TagNull = 0, TagFalse = 1, TagTrue = 2, TagInt = 3, TagUInt = 4, TagDouble = 5, TagString = 6,
         TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10, TagRows = 11;

@@ -46,6 +46,28 @@ public class PowerFocusTests
         Assert.True(a.Service.Focus(a.World, "alan", true).IsSuccess);
         a.Fast(12_000);
         Assert.Equal(100, HighSpeed.ScalePercent(a.World)); // acabou a energia, acabou a câmera lenta
+        Assert.Null(a.World.CarrierOf(a.Hero.Id)!.Runtime!.FocusFromMs); // e ela se desligou: o que entrar de energia fica
+        a.World.UpsertExtraordinaryCarrier(a.World.CarrierOf(a.Hero.Id)! with { Runtime = a.World.CarrierOf(a.Hero.Id)!.Runtime! with { EnergyMilli = 30_000, EnergyAtMs = a.World.CurrentDate.TotalMilliseconds } });
+        a.Fast(1000);
+        Assert.Equal(30, a.Energy, 0);
+        Assert.True(a.Service.Focus(a.World, "alan", true).IsSuccess);
+        Assert.Equal(12, HighSpeed.ScalePercent(a.World)); // e liga de novo
+    }
+
+    [Fact]
+    public void Left_alone_in_the_body_or_with_company_it_lets_time_go()
+    {
+        var left = Scene(Slow, "calma");
+        Assert.True(left.Service.Focus(left.World, "alan", true).IsSuccess);
+        Assert.True(left.Service.Logout(left.World, "alan").IsSuccess);
+        left.Fast(1100);
+        Assert.Null(left.World.CarrierOf(left.Hero.Id)!.Runtime!.FocusFromMs);
+
+        var two = Scene(Slow, "calma");
+        Assert.True(two.Service.Focus(two.World, "alan", true).IsSuccess);
+        Assert.True(two.Service.Incarnate(two.World, two.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+        two.Fast(1100);
+        Assert.Null(two.World.CarrierOf(two.Hero.Id)!.Runtime!.FocusFromMs);
     }
 
     [Fact]

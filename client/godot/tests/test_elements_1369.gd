@@ -48,6 +48,7 @@ class SlowApi extends Hud.FakeApi:
 		sent.append(["focus", on])
 		var view: Dictionary = Hud.VIEW.duplicate(true)
 		view["focus"] = on
+		view["charges"] = false
 		return {"ok": true, "status": 200, "body": {"powers": view}}
 
 
@@ -62,22 +63,33 @@ func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
 	hud.add_child(play)
 	play.process_mode = Node.PROCESS_MODE_DISABLED
 	var key := InputEventKey.new()
-	key.keycode = KEY_Q
+	key.keycode = KEY_F
 	key.pressed = true
 	play.view.set_view(Hud.VIEW)
 	play.view.visible = true
-	check(not play.input(key), "sem o poder a tecla é de outro")
+	eq(play.view.slowing, null, "sem o poder não há o que ligar")
 	var able: Dictionary = Hud.VIEW.duplicate(true)
 	able["focus"] = false
+	able["charges"] = false
 	play.view.set_view(able)
 	hud.api.sent.clear()
+	var up: InputEventKey = key.duplicate()
+	up.pressed = false
 	check(play.input(key), "com o poder, é dele")
+	play._slow_at -= 5000
+	play.input(up)
+	await tree.process_frame
+	check(not ["focus", true] in hud.api.sent, "segurar é concentrar, não é o tempo")
+	hud.api.sent.clear()
+	play.input(key)
+	play.input(up)
 	await tree.process_frame
 	eq([hud.api.sent, play.view.slowing], [[["focus", true]], true], "ligou")
 	check(play.view._keys().contains("volta o tempo"), "a dica diz como voltar")
 	check(play.slow != null and play.slow.visible, "a tela diz que o tempo cedeu")
 	eq(told.size(), 1, "e o relógio é relido na hora")
 	play.input(key)
+	play.input(up)
 	await tree.process_frame
 	eq(hud.api.sent[-1], ["focus", false], "e desligou")
 	play.slow._process(1.0)

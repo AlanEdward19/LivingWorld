@@ -79,6 +79,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
         else if (kind == DoubleLife.Event) DoubleLife.OnDue(world, ctx, npc, due, parts); // #1369
+        else if (kind == PowerCommands.FocusEvent) PowerCommands.OnFocus(world, ctx, npc, due); // #1369
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "cease") Systems.ExtraordinaryStateSystem.CeaseOnTheGround(world, ctx, npc);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);

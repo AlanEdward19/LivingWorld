@@ -54,7 +54,9 @@ incuba e quem morreu noutra cidade não contam. Nas doenças do cenário vale `A
   cama depois entra na mesma quarentena. Ordem de autoridade é da #117.
 - **Abrir**: quando todos os de cama saram ou morrem, no prazo (`QuarantineMaxDays`, 40 dias) ou quando a fome alcança o medo (pior
   desnutrição × `QuarantineHungerWeight`). Na casa de personagem criado ou conduzido por jogador, o motor não fecha.
-- **Fugir**: quem já podia emigrar parte mesmo havendo vaga, com chance × (1 + `FlightPerFear` × medo).
+- **Fugir**: quem já podia emigrar parte mesmo havendo vaga, com chance × (1 + `FlightPerFear` × medo). Com duas cidades ou mais (#764),
+  a família parte quando o medo da cidade dela passa de `HouseholdFlightFear` (nulo = não olha), e cada cidade vale a nota ÷ (1 + `FlightPerFear` ×
+  medo de lá); a casa fechada espera nela. O doente leva a doença junto.
 - **Cuidar**: igual às outras doenças.
 
 ## Soltar uma doença

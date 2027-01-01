@@ -21,6 +21,7 @@ public sealed class PlayerLogStore(string? directory)
     private Task<string>? _text; // a cópia do mundo de antes do primeiro comando, já em texto
     private Task<string>? _base; // a mesma, no disco
     private readonly List<PlayerCommandRecord> _records = [];
+    private readonly Dictionary<string, long?> _lastConducted = []; // #1196: por mundo, lido do disco uma vez
 
     public string? BaseSnapshot => _base?.GetAwaiter().GetResult();
 
@@ -44,6 +45,11 @@ public sealed class PlayerLogStore(string? directory)
                 _base = Write(_text, path!);
                 return;
             }
+        }
+        if (LastConductedMs(worldKey) is { } last && directory is not null) // o registro recomeça; isto não
+        {
+            File.WriteAllText(LastPath(worldKey) + ".tmp", last.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(LastPath(worldKey) + ".tmp", LastPath(worldKey), overwrite: true);
         }
         Settle(); // a do mundo anterior, se ainda se escreve
         _worldKey = worldKey;
@@ -73,6 +79,7 @@ public sealed class PlayerLogStore(string? directory)
     public void Append(PlayerCommandRecord record)
     {
         _records.Add(record);
+        if (_worldKey is not null && IsConducted(record)) _lastConducted[_worldKey] = Math.Max(LastConductedMs(_worldKey) ?? long.MinValue, record.AtMs);
         if (directory is null || _worldKey is null) return;
         using var stream = new FileStream(LogPath(_worldKey), FileMode.Append, FileAccess.Write, FileShare.Read);
         using var writer = new StreamWriter(stream);
@@ -103,6 +110,32 @@ public sealed class PlayerLogStore(string? directory)
         node.Remove("DeltaSeconds");
         return node.Deserialize<PlayerCommandRecord>(Json)!;
     }
+
+    /// <summary>#1196: o último instante do mundo em que alguém conduziu uma pessoa dele; nulo = nunca. Vale também para o que foi jogado antes de reabrir o mundo.</summary>
+    public long? LastConductedMs(string worldKey)
+    {
+        if (_lastConducted.TryGetValue(worldKey, out var last)) return last;
+        if (directory is not null)
+        {
+            if (File.Exists(LastPath(worldKey)) && long.TryParse(File.ReadAllText(LastPath(worldKey)), System.Globalization.CultureInfo.InvariantCulture, out long before)) last = before;
+            if (File.Exists(LogPath(worldKey)))
+                foreach (string line in File.ReadLines(LogPath(worldKey)))
+                    if (TryReadRecord(line) is { } record && IsConducted(record)) last = Math.Max(last ?? long.MinValue, record.AtMs);
+        }
+        return _lastConducted[worldKey] = last;
+    }
+
+    /// <summary>Nulo na linha que a queda do servidor deixou pela metade: ela não pode impedir o próximo comando.</summary>
+    private static PlayerCommandRecord? TryReadRecord(string line)
+    {
+        try { return line.Length == 0 ? null : ReadRecord(line); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
+    }
+
+    private static bool IsConducted(PlayerCommandRecord record) =>
+        record.NpcId is not null || record.Kind is PlayerCommandKind.Logout or PlayerCommandKind.Release or PlayerCommandKind.Character or PlayerCommandKind.Create;
+
+    private string LastPath(string worldKey) => Path.Combine(directory!, $"{worldKey}.players.last");
 
     private string BasePath(string worldKey) => Path.Combine(directory!, $"{worldKey}.players.base.json");
 

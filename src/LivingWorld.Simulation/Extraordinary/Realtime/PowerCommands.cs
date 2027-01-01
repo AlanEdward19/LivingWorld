@@ -153,7 +153,27 @@ public static class PowerCommands
         if (on && Spent(world, carrier)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: falta energia para segurar o tempo");
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { FocusFromMs = on ? world.CurrentDate.TotalMilliseconds : null } });
         PowerForms.Reschedule(world, ctx, npc);
+        if (on) NextFocus(world, ctx, npc, world.CurrentDate.TotalMilliseconds);
         return Result<Unit>.Ok(Unit.Value);
+    }
+
+    internal const string FocusEvent = "focus";
+
+    /// <summary>A próxima conferida: quando a energia acaba no saldo de agora, ou em um segundo.</summary>
+    private static void NextFocus(WorldState world, TickContext ctx, Npc npc, long from)
+    {
+        long wait = WorldMillis.PerSecond;
+        if (world.CarrierOf(npc.Id) is { Runtime.EnergyPerHour: < 0 and var rate } carrier && PowerEnergy.DescriptorOf(world, carrier) is not null)
+            wait = Math.Clamp((long)Math.Ceiling(PowerEnergy.NowMilli(world, carrier) / 1000.0 / -rate * WorldMillis.PerHour), 1, wait);
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + wait, PowerRealtimeSystem.SystemName, $"{FocusEvent}|{npc.Id.Value}|{from}");
+    }
+
+    /// <summary>#1369: sem energia, sem quem jogue no corpo ou com outra pessoa no mundo, a câmera lenta se desliga sozinha e para de gastar.</summary>
+    internal static void OnFocus(WorldState world, TickContext ctx, Npc npc, long from)
+    {
+        if (world.CarrierOf(npc.Id)?.Runtime?.FocusFromMs != from) return; // desligada, ou outra mais nova tem a conferida dela
+        if (npc.ControllerId is null || PlayerService.PlayersPresent(world) > 1 || FocusOf(world, npc) is null) Focus(world, ctx, npc, false);
+        else NextFocus(world, ctx, npc, from);
     }
 
     /// <summary>A câmera lenta que ele segura agora; nulo = nenhuma, ou acabou a energia dela.</summary>

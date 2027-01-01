@@ -54,14 +54,13 @@ public static class DiseaseIntroductions
 
         string name = world.DiseaseName(id);
         ctx.LogEvent(WorldEventKind.DiseaseIntroduced, $"{id}|{name}|{chosen[0].City.Value}|{string.Join(',', chosen.Select(n => n.Id.Value))}", sourceSystem: OutbreakSystem.SystemName);
-        CityId? opened = null;
+        var opened = new HashSet<CityId>(); // #1274: um começo por cidade, em qualquer ordem dos doentes
         foreach (var npc in chosen)
         {
             var infection = OutbreakSystem.NewInfection(world, world.DiseaseRulesNow, profile, npc.Id, now, rng, now, npc.City);
             world.AddInfection(infection);
             DiseaseEvolution.CountCase(world, infection, now);
-            if (opened == npc.City) continue;
-            opened = npc.City;
+            if (!opened.Add(npc.City)) continue;
             ctx.LogEvent(WorldEventKind.OutbreakStarted, $"{id}|{npc.Id.Value}|{npc.City.Value}", sourceSystem: OutbreakSystem.SystemName);
         }
 

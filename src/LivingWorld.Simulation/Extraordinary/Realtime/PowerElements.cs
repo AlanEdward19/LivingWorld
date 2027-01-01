@@ -123,7 +123,7 @@ internal static class PowerElements
         var near = had.FirstOrDefault(m => m.Kind == kind && m.Covers(at.X, at.Y, world.Players.CellM * 2));
         if (near is not null)
         {
-            world.SetGroundMarks([.. had.Select(m => m == near ? m with { UntilMs = kind == ElementMark.Ice ? Math.Min(now + WorldMillis.PerHour, Math.Max(m.UntilMs, now) + (long)lastsMs) : Math.Max(m.UntilMs, until), RadiusCm = Math.Max(m.RadiusCm, (int)(radiusM * 100)) } : m)]);
+            world.SetGroundMarks([.. had.Select(m => m == near ? m with { UntilMs = kind == ElementMark.Ice ? Math.Max(m.UntilMs, Math.Min(now + WorldMillis.PerHour, Math.Max(m.UntilMs, now) + (long)lastsMs)) : Math.Max(m.UntilMs, until), RadiusCm = Math.Max(m.RadiusCm, (int)(radiusM * 100)) } : m)]);
             return;
         }
         long id = had.Count == 0 ? 1 : had.Max(m => m.Id) + 1;

@@ -2,7 +2,7 @@
 
 Todo disparo tem um tipo de dano, que é uma palavra livre do dado (`combat.beam:calor:…`, `combat.burst:frio:…`). Além de ferir, alguns tipos
 mudam o mundo. A regra está em `ElementRules` (`PlayerRules.Elements`) e vale para qualquer poder de qualquer pessoa, criado no criador ou num
-pacote, em qualquer mundo. Quem a pessoa é não entra na conta.
+pacote, em qualquer mundo, inclusive nos já salvos: sem `Elements` no dado valem os números padrão. Quem a pessoa é não entra na conta.
 
 | Tipo | Onde toca | O que acontece |
 |---|---|---|
@@ -31,8 +31,8 @@ que venceu. Um mundo salvo antes disto abre sem marcas. Para o cliente elas vêm
 
 ## Câmera lenta: `time.focus:<% do mundo>[:<energia/s>]`
 
-Quem tem o poder aperta **Q** (a tecla muda nas opções) e o mundo passa a andar àquela porcentagem; a mesma tecla devolve o tempo. Gasta energia enquanto
-dura e acaba com ela. É o mesmo relógio da corrida ([impact-and-speed.md](impact-and-speed.md), ADR-0089): vale o mais lento dos dois pedidos, e com mais
+Quem tem o poder dá um toque em **F** (segurar F concentra energia; a tecla muda nas opções) e o mundo passa a andar àquela porcentagem; a mesma tecla devolve o tempo. Gasta energia enquanto
+dura e se desliga sozinha sem ela, quando o jogador larga o corpo ou quando entra outra pessoa. É o mesmo relógio da corrida ([impact-and-speed.md](impact-and-speed.md), ADR-0089): vale o mais lento dos dois pedidos, e com mais
 de um jogador no mundo o tempo é o de todos, sem câmera lenta. Voando sem ela o mundo não desce de 40%, para o voo se sentir rápido.
 
 ## A ponta do voo: `movement.ascend:<m>:<m/s>:<energia/s>:<ponta m/s>`

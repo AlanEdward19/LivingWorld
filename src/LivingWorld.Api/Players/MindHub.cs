@@ -81,7 +81,7 @@ public sealed class MindHub
             Keep(session, mind, new MindMessage("say", mind.NpcId, text, "neutral", "player", "none"));
         }
         // fora de quem chama: o comando segura a trava do mundo, e a LLM nunca corre dentro dela
-        _ = Task.Run(() => Answer(playerId, session, mind, voice, MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), stillHeld));
+        _ = Task.Run(() => Answer(playerId, session, mind, voice, MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), stillHeld, text));
         return true;
     }
 
@@ -89,13 +89,13 @@ public sealed class MindHub
     public void Think(string playerId, MindSnapshot mind, string about) =>
         Deliver(playerId, Of(playerId, mind.NpcId), mind, "thought", MindSpeech.Thought(mind), about);
 
-    private async Task Answer(string playerId, Session session, MindSnapshot mind, MindVoice? voice, LlmContext context, Func<MindLine> engine, Func<bool> stillHeld)
+    private async Task Answer(string playerId, Session session, MindSnapshot mind, MindVoice? voice, LlmContext context, Func<MindLine> engine, Func<bool> stillHeld, string asked)
     {
         MindLine line;
         try
         {
             var (said, reason) = voice is not null
-                ? await MindSpeech.Ask(voice.Provider, voice.Name, mind, context, Emotions, voice.Budget)
+                ? await MindSpeech.Ask(voice.Provider, voice.Name, mind, context, Emotions, voice.Budget, asked: asked)
                 : (null, LlmFallbackReason.None);
             line = said ?? engine() with { Fallback = reason };
         }

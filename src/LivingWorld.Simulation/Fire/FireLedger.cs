@@ -65,6 +65,8 @@ public sealed class FireDisplaced
     public long? Landlord { get; set; }
     /// <summary>O aluguel era conta do livro das carreiras: volta a correr com a casa de pé. O do registro das posses (#171) se refaz sozinho.</summary>
     public bool Leased { get; set; }
+    /// <summary>#1366: o contrato por anúncio (aluguel e prédio), que volta inteiro. Nulo sem um.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LivingWorld.Simulation.Careers.Tenancy? Lease { get; set; }
     public long SinceMs { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }

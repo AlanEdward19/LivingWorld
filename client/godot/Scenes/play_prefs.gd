@@ -21,7 +21,7 @@ const ACTIONS: Array[Array] = [
 	["strike", "Golpe", KEY_NONE, PLAY], ["block", "Bloquear (segurar)", KEY_NONE, PLAY], # #1361: do mouse; a tecla é de quem quiser pôr uma
 	["dodge", "Esquivar", KEY_CTRL, PLAY],
 	["power", "Roda de poderes", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
-	["slow_time", "Câmera lenta (quem tem esse poder)", KEY_Q, PLAY], # #1369
+	["slow_time", "Câmera lenta (sem tecla: um toque na de concentrar)", KEY_NONE, PLAY], # #1369
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
 	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
@@ -179,6 +179,11 @@ static func code(id: String) -> int:
 
 static func pad_code(id: String) -> int:
 	return int(_pad_bound.get(id, _pad_map().get(id, KEY_NONE)))
+
+
+## #1369: a tecla da câmera lenta: a dela, se a pessoa pôs uma, ou a de concentrar.
+static func slow_key() -> String:
+	return "charge" if code("slow_time") == KEY_NONE else "slow_time"
 
 
 ## O que foi apertado, no número que as ações usam (tecla, botão do mouse ou do controle); KEY_NONE = nada disso.

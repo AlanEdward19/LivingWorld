@@ -116,6 +116,8 @@ func _process(delta: float) -> void:
 			_dirty = true
 		_last_live = now
 		view.set_live(now.energy, now.energy_max, now.charge > 0.0, now.form)
+	if view.slowing == true and not now.is_empty() and float(now.energy) <= 0.0:
+		_dirty = true # #1369: sem energia o motor solta o tempo; a tela pergunta
 	view.rate = hud.world_rate if hud.world_rate > 0.0 else 1.0
 	if _dirty and _since >= REREAD_S and hud.is_active and not _busy:
 		refresh()
@@ -194,21 +196,25 @@ func input(event: InputEvent) -> bool:
 		return true
 	if PlayPrefs.is_key(event, "power"):
 		return power_key(event.pressed)
+	if PlayPrefs.is_key(event, PlayPrefs.slow_key()) and view.slowing != null: # #1369: na mesma tecla de concentrar, o toque curto é o do tempo
+		if event.pressed:
+			_slow_at = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _slow_at <= PlayPrefs.tap_ms:
+			slow_motion(not view.slowing)
+		if not (PlayPrefs.is_key(event, "charge") and (charges or _charging)):
+			return true
 	if PlayPrefs.is_key(event, "charge") and (charges or _charging):
 		if event.pressed or _charging:
 			charge(event.pressed)
 		return true
 	if PlayPrefs.is_key(event, "forms"):
 		return power_key(event.pressed)
-	if PlayPrefs.is_key(event, "slow_time") and view.slowing != null:
-		if event.pressed:
-			slow_motion(not view.slowing)
-		return true
 	return false
 
 
 const HOVER_M := 2.5 ## #1308: a altura da decolagem: fora do chão e ainda perto dele; segurar sobe o resto
 const NEVER := -100000
+var _slow_at := NEVER ## quando a tecla da câmera lenta desceu
 var _jump_at := NEVER ## quando o pulo saiu do chão: o segundo toque dentro de `PlayPrefs.tap_ms` decola
 const LAUNCH_MS := 3000 ## quanto a decolagem espera aparecer no corpo
 var _launching := false ## da decolagem até o motor dizer que o corpo voa: as teclas do voo já são dele, mas só dirigem depois

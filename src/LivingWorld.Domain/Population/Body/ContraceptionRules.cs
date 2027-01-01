@@ -21,5 +21,15 @@ public sealed record ContraceptionRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? PostponeUntilAgeYears { get; init; }
 
+    /// <summary>#992: idade a partir da qual alguém usa: só adultos (nunca menos de <see cref="LegalAdultYears"/>). Nulo = esse mínimo, também no mundo gravado sem o campo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? AdultAgeYears { get; init; }
+
+    public const int LegalAdultYears = 18;
+
+    /// <summary>Nulo = coerente; senão o campo e o motivo.</summary>
+    public string? Validate() =>
+        AdultAgeYears is < LegalAdultYears ? $"Contraception.AdultAgeYears: deve ser >= {LegalAdultYears}" : null;
+
     public static ContraceptionRules Default { get; } = new();
 }

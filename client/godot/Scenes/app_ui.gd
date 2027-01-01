@@ -499,6 +499,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.modal.watch(app.buy_mode) # a pausa de popup vale também aqui: o tempo para enquanto se compra e se constrói
 	app.player_hud.buy_requested.connect(func(): app.toggle_buy_mode())
 	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
+	preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra
@@ -632,6 +633,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.society = SocietyWindow.new()
 	app.society.api = app.api
 	app.society.date_of = app._date_text
+	app.society.watching = func() -> bool: return app.spectating
 	app.society.actor_of = func() -> String: return app.admin_window.actor
 	app.society.city_name_of = func(id: String) -> String: return app.registry.title_of(app.registry.ref(app.registry.CITY, id))
 	FrameCost.add("app.build_ui", started) # #561: cada janela pesada num quadro (eram 100–160 ms sem rótulo, a tela de entrada parava)

@@ -272,6 +272,7 @@ public static class CityOccupancy
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
         if (newcomer is { } box) boxes = [.. boxes, box];
+        else if (IsOnlyCity(world, city)) return GrowthAlone(world, city, population, boxes, absorbAll); // sem vizinha que a aperte, a conta guardada (o passeio a pede a cada hora)
 
         // Post-ship fix (cross-city bounds clamp): each other city's OWN un-clamped growth
         // (population box unioned with ITS OWN overflow boxes only, via OwnGrowthBoundsIgnoringOtherCities
@@ -323,15 +324,29 @@ public static class CityOccupancy
         long population = CityPopulationQuery.Population(world, city.Id);
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
+        return GrowthAlone(world, city, population, boxes, AbsorbAll(world, city));
+    }
+
+    private static bool IsOnlyCity(WorldState world, City city)
+    {
+        for (int i = 0; i < world.Cities.Count; i++)
+            if (world.Cities[i] is { MergedIntoCityId: null } other && other.Id != city.Id) return false;
+        return true;
+    }
+
+    /// <summary>O limite da cidade sem olhar as outras, guardado enquanto nada de que ele depende muda.</summary>
+    private static (CityBounds Bounds, bool IsDerived) GrowthAlone(WorldState world, City city, long population, IReadOnlyList<CityBounds> boxes, bool absorbAll)
+    {
         int ring = Ring(world), reach = ChainReach(world, population, city);
-        bool anchor = AnchorLone(world, city), absorbAll = AbsorbAll(world, city);
+        bool anchor = AnchorLone(world, city);
         // #921: a conta só depende disto, e as caixas são a mesma lista enquanto nenhum prédio da cidade muda
         var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.BoxesAlone, boxes) ? known : null;
         var key = (city.Location, population, world.Map.Width, world.Map.Height, ring, reach, anchor, absorbAll);
-        if (plan?.OwnGrowth is { } same && ReferenceEquals(same.Boxes, boxes) && same.Key == key) return same.Grown;
+        if ((absorbAll ? plan?.WholeGrowth : plan?.OwnGrowth) is { } same && ReferenceEquals(same.Boxes, boxes) && same.Key == key) return same.Grown;
         var grown = SpatialBoundsResolver.ResolveCity(
             city, population, world.Map.Width, world.Map.Height, boxes, ring, chainReachCells: reach, anchorLoneBuilding: anchor, absorbAll: absorbAll);
-        if (plan is not null) plan.OwnGrowth = new GrowthMemo(boxes, key, grown);
+        if (plan is not null && absorbAll) plan.WholeGrowth = new GrowthMemo(boxes, key, grown);
+        else if (plan is not null) plan.OwnGrowth = new GrowthMemo(boxes, key, grown);
         return grown;
     }
 
@@ -701,7 +716,7 @@ public static class CityOccupancy
 
     private sealed class PlacementPlan
     {
-        public GrowthMemo? OwnGrowth;
+        public GrowthMemo? OwnGrowth, WholeGrowth; // só o miolo; até todo prédio dela (AbsorbAll)
         public CityBounds Bounds;
         public int MapWidth, MapHeight;
         public long[] Ids = [];

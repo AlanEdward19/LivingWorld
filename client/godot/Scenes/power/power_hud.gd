@@ -684,7 +684,7 @@ func _keys() -> String:
 			if state != "":
 				out.push_front(state)
 	if slowing != null:
-		out.append("%s %s" % [PlayPrefs.label("slow_time"), "volta o tempo" if slowing else "câmera lenta"])
+		out.append("%s %s" % [PlayPrefs.label(PlayPrefs.slow_key()), "volta o tempo" if slowing else "câmera lenta"])
 	return "   ".join(out)
 
 
