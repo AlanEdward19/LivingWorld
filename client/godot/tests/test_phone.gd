@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 ## #1366: o celular só mostra o que o motor diz e devolve o verbo de cada botão; sair do emprego e entregar as chaves pedem confirmação.
 
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneButton := preload("res://Scenes/phone/phone_button.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
@@ -149,5 +150,8 @@ func test_no_phone_in_this_world_says_why_and_the_key_is_t() -> void:
 	eq(said.size(), 1, "perguntar para o botão não avisa nada")
 	phone.forget()
 	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
-	eq(PhoneButton.key(), KEY_T, "nenhuma ação de fábrica a usa (N é o mapa)")
+	eq(PhoneButton.key(), KEY_T, "a de fábrica")
+	PlayPrefs.use(1.0, false, 1.0, {"phone": KEY_L})
+	eq(PhoneButton.key(), KEY_L, "a que o jogador pôs nas Opções")
+	PlayPrefs.reset()
 	phone.queue_free()

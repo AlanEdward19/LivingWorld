@@ -1,9 +1,8 @@
 extends Button
-## #1366: o botão "Celular" na tela de quem joga, e a tecla T (se nenhuma outra ação de quem joga a usa). Some no mundo sem celular: quem diz é o motor.
+## #1366: o botão "Celular" na tela de quem joga, e a tecla dele, a das Opções (T de fábrica). Some no mundo sem celular: quem diz é o motor.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
-const FALLBACK := KEY_T ## N é o mapa (#1452)
 const ASK_AGAIN := 60.0 ## segundos até perguntar de novo a quem não tem (a criança faz 12 anos, a rede volta)
 
 var app
@@ -38,10 +37,7 @@ static func attach(p_app, parent: Node) -> Button:
 
 
 static func key() -> int:
-	for action in PlayPrefs.ACTIONS:
-		if action[3] != PlayPrefs.WATCH and PlayPrefs.code(action[0]) == FALLBACK:
-			return KEY_NONE
-	return FALLBACK
+	return PlayPrefs.code("phone")
 
 
 func wanted() -> bool:

@@ -137,6 +137,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
 var modal ## #240: Modal, o registro único de popup aberto
@@ -1213,8 +1214,9 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
-	minimap_wanted = not minimap_wanted
+func toggle_minimap() -> void: # #222: minimapa sob demanda (jogando, a tecla «Mapa»)
+	minimap_wanted = not minimap.visible
+	minimap.playing = player_mode
 	minimap.visible = minimap_wanted
 
 
@@ -2310,6 +2312,7 @@ func set_player_mode(on: bool) -> void:
 	if world_window != null and on:
 		world_window.close()
 	if minimap != null:
+		minimap.playing = on
 		minimap.visible = not on and minimap_wanted
 	if timeline != null:
 		if on:
