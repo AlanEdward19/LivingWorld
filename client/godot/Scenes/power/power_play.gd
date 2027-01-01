@@ -189,6 +189,8 @@ func input(event: InputEvent) -> bool:
 		return true
 	if PlayPrefs.is_key(event, "power"):
 		return power_key(event.pressed)
+	if event.pressed and PlayPrefs.is_key(event, "charge") and hud.run.full and hud.run_ceiling > 0.0:
+		return true # #1456: com a supervelocidade segurada, esta tecla força o corpo (`run_intent.gd`), e mais nada
 	if PlayPrefs.is_key(event, "charge") and (charges or _charging):
 		if event.pressed or _charging:
 			charge(event.pressed)
