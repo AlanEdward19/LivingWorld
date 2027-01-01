@@ -201,6 +201,34 @@ public class PersonCrimeTests
         Assert.Equal((taken ? "posse" : "", taken ? wanted.Id : (NpcId?)null), (motive, victim?.Id));
     }
 
+    /// <summary>#1367: no crime que o dado diz ser só entre adultos, quem viu mal não aponta um menor, nem o de pior fama.</summary>
+    [Theory]
+    [InlineData(15, false)]
+    [InlineData(18, true)]
+    public void A_mistaken_witness_never_points_at_a_minor_where_it_is_adults_only(int from, bool spared)
+    {
+        var world = New(crime: Rules(new JusticeRules { WitnessSeeChance = 1, MisidentifyChance = 1 }) with
+        {
+            SexualViolence = new SexualViolenceRules { MinAgeYears = from, MinVictimAgeYears = from == 18 ? 18 : 4 },
+            Kidnapping = new KidnappingRules { PossessionMinVictimAgeYears = from == 18 ? 18 : 0 },
+        });
+        var offender = Add(world, Hot);
+        var victim = Add(world, Average, sex: Sex.Female);
+        var witness = Add(world, Average);
+        var teen = Add(world, Average, age: 16, at: Away);
+        var grown = Add(world, Average, age: 40, at: Away);
+        world.GetOrCreateRelationship(new RelationshipKey(witness.Id, teen.Id), 0);
+        world.GetOrCreateRelationship(new RelationshipKey(witness.Id, grown.Id), 0);
+        Justice.AddInfamy(world, teen.Id.Value, 80, violent: true, world.CurrentDate.TotalHours);
+
+        foreach (var (kind, motive) in new[] { (CrimeKind.SexualAssault, "temperamento"), (CrimeKind.Kidnapping, "posse") })
+        {
+            var seen = Justice.OnCrime(world, Ctx(world), kind, offender, victim, victim.Id.Value, Here, 0, "adulto", motive, caught: false, world.Rng.OneShot("t"));
+            var told = world.Crime!.Cases.Single(c => c.Id == seen.CaseId).Knowers.Single(k => k.Npc == witness.Id.Value);
+            Assert.Equal(spared ? grown.Id.Value : teen.Id.Value, told.Accused);
+        }
+    }
+
     [Fact]
     public void A_ransom_kidnapping_holds_the_child_at_the_captor_s_house_fed_from_his_pantry_and_the_paid_ransom_moves_coin_without_creating_it()
     {

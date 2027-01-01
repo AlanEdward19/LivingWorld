@@ -169,9 +169,9 @@ def build(city):
         base.pop(gone, None)
     for key in ("LifeTableBrackets", "MaxLongevityYears", "ConditionalInitialMortality", "Reproduction", "Family", "Unions", "Crime", "Theft", "Naming", "HouseholdCare", "Cosmos", "Known", "Invention", "Dearth", "NaturalWater"):
         base[key] = today[key]
-    # os crimes contra a pessoa valem como nos outros mundos, mas a violência sexual e o sequestro «por posse» são só entre adultos; só casal adulto tem filho e ninguém é levado a casar
-    base["Crime"] |= dict(Domestic=dict(Enabled=True), Kidnapping=dict(Enabled=True, PossessionMinVictimAgeYears=18),
-                          SexualViolence=dict(Enabled=True, MinAgeYears=18, MinVictimAgeYears=18))
+    # os crimes contra a pessoa valem como nos outros mundos, mas a violência sexual e o sequestro «por posse» são só entre adultos; sem pena de morte; só casal adulto tem filho e ninguém é levado a casar
+    base["Crime"] |= dict(Domestic=dict(Enabled=True), Kidnapping=dict(Enabled=True, PossessionMinVictimAgeYears=18, ExecutionShare=0),
+                          SexualViolence=dict(Enabled=True, MinAgeYears=18, MinVictimAgeYears=18, ExecutionShare=0))
     base["Unions"]["Intimacy"] = dict(Enabled=False)
     base["FertilityMinAge"] = 18
     base["Dynamics"]["ProfessionBiases"].append(dict(ProfessionId=3, Weight=0.01, Name="Marceneiro", NameFemale="Marceneira"))

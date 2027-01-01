@@ -151,6 +151,7 @@ public class Metropolis1367Tests
         var rules = world.CrimeRules!;
         Assert.True(rules.Enabled && rules.SexualViolenceOn && rules.DomesticOn && rules.KidnappingOn);
         Assert.Equal((18, 18, 18, 18), (rules.SexualViolence!.MinAgeYears, rules.SexualViolence.MinVictimAgeYears, rules.Kidnapping!.MinAgeYears, rules.Kidnapping.PossessionMinVictimAgeYears));
+        Assert.Equal((0.0, 0.0, 0.0), (rules.Justice.ExecutionShare, rules.SexualViolence.ExecutionShare, rules.Kidnapping.ExecutionShare)); // hoje não há pena de morte
 
         int Age(Npc npc) => npc.AgeYears(world.CurrentDate);
         var rng = world.Rng.OneShot("t");
