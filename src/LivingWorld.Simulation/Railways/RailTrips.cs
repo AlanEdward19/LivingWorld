@@ -136,8 +136,17 @@ internal static class RailTrips
 
     internal static void Step(WorldState world, TickContext ctx, RailRules rules, Npc npc, RailSeat seat)
     {
+        bool own = Holds(npc) && npc.ControllerId is null, aboard = seat.Phase == RailSeat.Ride; // do passeio do morador, só enquanto o corpo é dele e da viagem
+        if (!npc.IsAlive || rules.Lines.FirstOrDefault(l => l.Id == seat.Line) is not { } line) { Drop(world, npc); return; }
+        if (aboard && world.IsHeld(npc.Id) && PlayerGround.InsideBuilding(world, npc) is null) Scenes.Stand(world, ctx, npc, At(line, seat.To)); // ninguém é solto entre duas paradas
+        if (world.IsHeld(npc.Id) || !aboard && (seat.Outing ? !own : npc.ControllerId is null || Impacts.Down(world, npc))) { Drop(world, npc); return; }
+        if (aboard && seat.Outing && !own) // assumido no vagão: o passeio acaba, e a pessoa segue até a parada, como quem joga
+        {
+            if (Holds(npc)) FireCrew.Free(world, npc);
+            seat = seat with { KinPlus = 0, ShopPlus = 0 };
+        }
+
         bool folk = seat.Outing;
-        if (!npc.IsAlive || world.IsHeld(npc.Id) || rules.Lines.FirstOrDefault(l => l.Id == seat.Line) is not { } line || folk && (!Holds(npc) || npc.ControllerId is not null) || Impacts.Down(world, npc)) { Drop(world, npc); return; }
         long now = seat.DueMs;
         switch (seat.Phase)
         {
@@ -167,8 +176,15 @@ internal static class RailTrips
                 Put(world, ctx, seat with { Phase = RailSeat.Call, DueMs = Scenes.Send(world, ctx, npc, RailSeat.Call, 0, goal, now, action: Action) });
                 break;
             case RailSeat.Call:
-                if (Goal(world, seat) is { } reached) Scenes.Stand(world, ctx, npc, reached);
-                Put(world, ctx, seat with { Phase = RailSeat.Stay, DueMs = now + (long)rules.StayHours * WorldMillis.PerHour });
+                long leaves = now + (long)rules.StayHours * WorldMillis.PerHour;
+                if (Goal(world, seat) is { } reached)
+                {
+                    Scenes.Stand(world, ctx, npc, reached);
+                    Scenes.Keep(npc, RailSeat.Stay, 0, reached, ctx.CurrentMs, leaves + WorldMillis.PerHour, Action); // a visita dura o que durar
+                }
+
+                HomeLife.Add(world, npc, "bladder", 100, now); // usa o banheiro de lá
+                Put(world, ctx, seat with { Phase = RailSeat.Stay, DueMs = leaves });
                 break;
             default:
                 Enjoy(world, ctx, rules, npc, line, seat, now);
@@ -219,6 +235,7 @@ internal static class RailTrips
             HomeLife.Add(world, npc, "hunger", 45, now);
         }
 
+        HomeLife.Add(world, npc, "bladder", 100, now);
         HomeLife.Add(world, npc, "fun", 12.0 * rules.StayHours, now);
         world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, text, 45, ctx.CurrentTick, others, PlayerGround.PoseOf(world, npc), LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, null);
     }

@@ -788,11 +788,11 @@ def put_in_the_world(d):
     d["Buildings"] += [down(b) | {"CityIndex": b["CityIndex"] + first_city} for b in buildings]
     d["Rentals"] += [down(q) for q in rentals]
 
-    known = {c["id"]: c for f in ("careers", "firefighters") for c in json.loads((ROOT / "catalog" / f"{f}.json").read_text())["Careers"]["careers"]} | {c["id"]: c for c in d["Careers"]["careers"]}
+    known = {c["id"]: c for f in ("careers", "firefighters") for c in json.loads((ROOT / "catalog" / f"{f}.json").read_text(encoding="utf-8"))["Careers"]["careers"]} | {c["id"]: c for c in d["Careers"]["careers"]}
     own = lambda c: c if c.startswith("bombeiro") else c + TAG
     jobs, sells = d["Careers"], {}
     for period in ("porto-aurora",):
-        sells = {c["career"]: c for c in json.loads((ROOT / "periods" / f"{period}.json").read_text())["Careers"]["outsideSales"]}
+        sells = {c["career"]: c for c in json.loads((ROOT / "periods" / f"{period}.json").read_text(encoding="utf-8"))["Careers"]["outsideSales"]}
     sells |= {c["career"]: c for c in jobs["outsideSales"]}
     for career, kind in sorted(set(NEED)):
         if career.startswith("bombeiro"):
@@ -855,11 +855,11 @@ def lay(v, pad="  "):
 EX, EY = Q["b", 2, 3].x + 11, ys[4] - 6
 
 if __name__ == "__main__":
-    before = BASE.read_text()
+    before = BASE.read_text(encoding="utf-8")
     world = json.loads(before)
     put_in_the_world(world)
     done = write(before, world)
     if "--check" in sys.argv:  # o arquivo do repositório é mesmo o que este programa escreve
         sys.exit(0 if before == done else f"{BASE.name} está diferente do que scripts/twin_cities.py escreve")
-    BASE.write_text(done)
+    BASE.write_text(done, encoding="utf-8")
     print(BASE.name, len(done) // 1024, "KB,", world["Width"] * world["Height"], "células; aqui:", len(buildings), "prédios,", sum(len(h["Members"]) for h in households), "pessoas em", len(households), "casas,", len(fields), "talhões e", len(plots), "terrenos")

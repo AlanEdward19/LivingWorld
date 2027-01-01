@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Emergencies;
 internal static class Holdups
 {
     private const double SightCells = 60, TouchCells = 3, LostCells = 8;
-    private const long MaskedMs = 20 * 60_000;
+    internal const long MaskedMs = 20 * 60_000;
 
     /// <summary>O caixa mais cheio da cidade que não é dele nem de onde trabalha.</summary>
     internal static Workplace? Till(WorldState world, EmergencyRules rules, Npc npc)

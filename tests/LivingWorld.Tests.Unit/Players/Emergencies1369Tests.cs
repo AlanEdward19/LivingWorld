@@ -237,6 +237,21 @@ public class Emergencies1369Tests
         Assert.Equal(a.World.Emergencies!.Scenes[0].Id, again.Emergencies!.Scenes[0].Id);
     }
 
+    [Fact]
+    public void Who_was_taken_over_with_the_mask_on_takes_it_off_when_left_alone_again()
+    {
+        var (a, robber, _, _) = Street();
+        DoubleLife.Begin(a.World, robber, HiddenLife.Outlaw, "Vulto");
+        Begin(a, robber, EmergencyScene.Holdup);
+        a.Fast(40_000);
+        robber.Incarnate("outro");
+        a.Clock.Run(a.World, 2);
+        Assert.True(DoubleLife.Masked(a.World, robber)); // a máscara de quem joga é de quem joga
+        robber.ReleaseController();
+        a.Clock.Run(a.World, 2);
+        Assert.False(DoubleLife.Masked(a.World, robber));
+    }
+
     /// <summary>#1505: o vilão com identidade dupla assalta por ofício, sem fome nem dívida, e mascarado; longe dali tira a máscara.</summary>
     [Fact]
     public void An_outlaw_robs_by_trade_with_the_mask_on_and_takes_it_off_afterwards()

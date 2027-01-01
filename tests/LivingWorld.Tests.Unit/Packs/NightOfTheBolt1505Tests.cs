@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
@@ -6,6 +7,7 @@ using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Packs;
 
@@ -56,6 +58,40 @@ public class NightOfTheBolt1505Tests
             DoubleLife.Disguise(world, ctx, one, false);
             Assert.False(DoubleLife.Masked(world, one), who);
         }
+    }
+
+    /// <summary>Com a tecla de correr apertada do começo ao fim, de uma cidade à outra pela rua do mapa: chega vivo, sem cair e sem ficar preso.</summary>
+    [Theory]
+    [InlineData("Rodovia do Ferro", false)] // de Pedra-Chave a Megalópolis
+    [InlineData("Rodovia dos Ventos", true)] // de Centrolândia à estrada de Miudópolis
+    public void He_runs_from_one_city_to_the_next_and_gets_there_whole(string road, bool back)
+    {
+        var (world, clock) = PackFixtures.World(Map(), HeroPacksTests.Read("filho-do-poente"), HeroPacksTests.Read("noite-do-raio"));
+        var hero = Who(world, "Beto Alencar");
+        var service = new PlayerService(new LivingWorld.Tests.Unit.Players.PlayerAbsenceTests.AllEvents());
+        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.True(service.SetTickDelta(world, "admin", 1).IsSuccess);
+        var path = world.Presentation!.Highways!.Single(h => h.Name == road).Path.Select(p => (X: p[0], Y: p[1])).ToList();
+        if (back) path.Reverse();
+        Place(world, hero, new CellCoord((int)path[0].X, (int)path[0].Y));
+        double health = hero.Health, top = 0;
+        int next = 1, ms = 0;
+        for (; ms < 15_000 && next < path.Count; ms++)
+        {
+            var at = PlayerWalk.FineOf(world, hero, world.CurrentDate.TotalMilliseconds);
+            double x = at.X / (double)FinePose.PerCell, y = at.Y / (double)FinePose.PerCell;
+            while (next < path.Count && Math.Abs(path[next].X - x) + Math.Abs(path[next].Y - y) < 5) next++;
+            if (next == path.Count) break;
+            double dx = path[next].X - x, dy = path[next].Y - y, far = Math.Sqrt(dx * dx + dy * dy);
+            var step = service.Walk(world, "alan", (int)(dx / far * 1000), (int)(dy / far * 1000), run: true);
+            Assert.True(step.IsSuccess, step.Error);
+            top = Math.Max(top, HighSpeed.MpsOf(world, hero));
+            Assert.Null(hero.Combat?.Thrown);
+            clock.Tick(world, 1);
+        }
+
+        string all = $"{road}: {ms} ms, ponto {next} de {path.Count}, em {hero.CurrentLocation}, até {top:0} m/s, saúde {health} -> {hero.Health}";
+        Assert.True(next == path.Count && hero.IsAlive && hero.Health >= health - 1 && top > 100, all);
     }
 
     [Fact]

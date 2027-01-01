@@ -1,7 +1,10 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Railways;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Emergencies;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Railways;
 using LivingWorld.Simulation.Scheduling;
@@ -116,6 +119,57 @@ public class RailwayTests
         clock.Run(w, 200, 1000);
         Assert.Equal((home, money), (hero.CurrentLocation, hero.Wallet.Amount));
         Assert.Null(w.Railways!.Of(hero.Id.Value));
+    }
+
+    /// <summary>Assumido ou desmaiado no vagão, o corpo segue até a parada: ninguém é solto sobre os trilhos.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_is_taken_over_or_faints_aboard_still_gets_off_at_a_station(bool taken)
+    {
+        var (w, clock) = World();
+        clock.Run(w, 1);
+        clock.Run(w, 1, 1000);
+        var npc = w.AliveNpcIndex.Alive.First(n => n.AgeYears(w.CurrentDate) >= 18);
+        var ctx = new TickContext(w, w.Rng, w.Scheduler, new AllEvents());
+        Place(w, npc, new CellCoord(West, Row));
+        npc.CreditWallet(new Money(10));
+        Scenes.Keep(npc, RailSeat.Go, 0, npc.CurrentLocation, ctx.CurrentMs, ctx.CurrentMs + 6 * WorldMillis.PerHour, RailTrips.Action);
+        w.SetRailways(w.Railways!.Put(new RailSeat(npc.Id.Value, "expresso", 0, 1, RailSeat.Wait, ctx.CurrentMs + 1000) { ShopPlus = 1 }));
+        ctx.ScheduleEventAtMs(ctx.CurrentMs + 1000, RailSystem.SystemName, $"{RailSystem.Step}|{npc.Id.Value}|{ctx.CurrentMs + 1000}");
+        for (int s = 0; s < 60 && !(RailTrips.Aboard(w, npc.Id) is not null && npc.CurrentLocation.X > West + 3); s++) clock.Run(w, 1, 1000);
+        Assert.NotNull(RailTrips.Aboard(w, npc.Id));
+
+        if (taken) Assert.True(new PlayerService(new AllEvents()).Incarnate(w, npc.Id, "jogo", PossessionMode.Full).IsSuccess);
+        else npc.SetBodyTask(null);
+        for (int s = 0; s < 200 && w.Railways!.Of(npc.Id.Value) is not null; s++)
+        {
+            Assert.NotNull(RailTrips.Aboard(w, npc.Id));
+            clock.Run(w, 1, 1000);
+        }
+
+        Assert.Equal(new CellCoord(East, Row), npc.CurrentLocation);
+        Assert.False(RailTrips.Holds(npc));
+    }
+
+    [Fact]
+    public void The_routine_never_takes_a_traveller_home_in_the_middle_of_the_trip()
+    {
+        var (w, clock) = World(300);
+        int looked = 0;
+        for (int h = 0; h < 24 * 6; h++)
+        {
+            clock.Run(w, 1);
+            foreach (var seat in w.Railways!.Seats.Where(s => s.Phase is RailSeat.Stay))
+            {
+                var npc = w.FindNpc(new NpcId(seat.Who))!;
+                Assert.True(RailTrips.Holds(npc));
+                Assert.Equal((ActionType.Idle, npc.BodyTask!.CellX, npc.BodyTask.CellY), (npc.CurrentAction, npc.CurrentLocation.X, npc.CurrentLocation.Y));
+                looked++;
+            }
+        }
+
+        Assert.True(looked > 0, "ninguém ficou de visita");
     }
 
     [Fact]

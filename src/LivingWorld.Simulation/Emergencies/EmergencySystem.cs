@@ -107,8 +107,9 @@ public sealed class EmergencySystem : ISimulationSystem
             case Help when p.Length == 3 && world.Emergencies!.Find(long.Parse(p[1])) is { } scene && world.FindNpc(new NpcId(long.Parse(p[2]))) is { IsAlive: true } helper:
                 Helpers.Arrived(world, ctx, rules, scene, helper, now);
                 break;
-            case Unmask when world.FindNpc(new NpcId(long.Parse(p[1]))) is { IsAlive: true, ControllerId: null } robber:
-                DoubleLife.Disguise(world, ctx, robber, false);
+            case Unmask when world.FindNpc(new NpcId(long.Parse(p[1]))) is { IsAlive: true } robber && DoubleLife.Masked(world, robber):
+                if (robber.ControllerId is null) DoubleLife.Disguise(world, ctx, robber, false);
+                if (DoubleLife.Masked(world, robber)) ctx.ScheduleEventAtMs(now + Holdups.MaskedMs, SystemName, $"{Unmask}|{robber.Id.Value}"); // conduzido, ou preso à forma: tenta de novo depois
                 break;
             case Plane:
                 Flights.TakeOff(world, ctx, rules, p[1], now);
