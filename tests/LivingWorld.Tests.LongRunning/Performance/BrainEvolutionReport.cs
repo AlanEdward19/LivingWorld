@@ -7,7 +7,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
-/// <summary>#1546. A seleÃ§Ã£o sÃ³ vÃª os mundos de treino. O resultado Ã© um bloco Rules.Brain para outro cenÃ¡rio.</summary>
+/// <summary>#1546. A seleção só vê os mundos de treino. O resultado é um bloco Rules.Brain para outro cenário.</summary>
 public class BrainEvolutionReport
 {
     private sealed record Genome(double LearningPerPoint, int MeanWindow, double RearingPullPerSample, double AdultLearningFloor)
@@ -39,7 +39,7 @@ public class BrainEvolutionReport
         }
     }
 
-    // Coorte fixa: morrer nÃ£o melhora a mÃ©dia de quem sobrou. Nenhum nome de aÃ§Ã£o entra na seleÃ§Ã£o.
+    // Coorte fixa: morrer não melhora a média de quem sobrou. Nenhum nome de ação entra na seleção.
     private static long Score(Genome genome, ulong seed, int days, Action<long>? lessons = null)
     {
         var (world, clock) = ScenarioRunner.Create(seed);
@@ -76,7 +76,7 @@ public class BrainEvolutionReport
         for (int i = 0; i < generations; i++)
         {
             Genome[] candidates = [first, second, first.Cross(second, rng), first.Cross(second, rng), first.Cross(second, rng)];
-            // Ordem estÃ¡vel: em empate prevalece a base. Evita duplicar o campeÃ£o entre os pais.
+            // Ordem estável: em empate prevalece a base. Evita duplicar o campeão entre os pais.
             var ranked = candidates.Distinct().OrderByDescending(Fitness).ToArray();
             first = ranked[0];
             second = ranked.Length > 1 ? ranked[1] : first;

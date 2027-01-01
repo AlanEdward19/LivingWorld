@@ -30,3 +30,10 @@ A revisão usou um worktree isolado no commit final.
   criança dormindo, acordada e longe do cuidador.
 - As medições de custo, FPS, tamanho do ZIP e evolução de 360 dias são as
   registradas pelo autor. Esta revisão não as repetiu nem certifica o CI.
+
+## Nova verificação até `2e0f756ea`
+
+A segunda rodada usou a opção de cenário no sistema diário.
+Os dez testes passaram. As três mutações em uma cópia isolada produziram
+quatro falhas esperadas, cobrindo empate no treino e na validação, ensino
+desligado e criança dormindo. A cópia foi removida após a verificação.
