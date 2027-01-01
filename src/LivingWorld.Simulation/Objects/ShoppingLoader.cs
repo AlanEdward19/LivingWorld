@@ -10,7 +10,7 @@ public static partial class ShoppingLoader
 {
     private const string Root = "Shopping";
     private static readonly string[] TextKeys = ["goSell", "sold", "goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse",
-        "goFair", "goStore", "storedFrom", "eatOutEmpty", "eatOutTime", "eatOutTired", "ateOut", "noMeal", "lunchbox", "lunchBought", "lunchMissed"];
+        "goFair", "goStore", "storedFrom", "eatOutEmpty", "eatOutTime", "eatOutTired", "eatOutCost", "eatOutTight", "ateOut", "noMeal", "lunchbox", "lunchBought", "lunchMissed"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
     /// <param name="spoilage">o bloco <c>Spoilage</c> (as compras de comida guardam na geladeira e no freezer: sem ele, não há conta da comida)</param>

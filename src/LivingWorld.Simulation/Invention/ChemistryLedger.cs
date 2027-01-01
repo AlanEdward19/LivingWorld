@@ -24,6 +24,9 @@ public readonly record struct KnownPreparation(long NpcId, int DesignId, short F
     [JsonIgnore] public int WorthPm => PerceivedPm * FidelityPm / 1000 - HarmPm;
 }
 
+/// <summary>#936: quem prepara para alguém: desde quando contam os minutos livres que já deu, quantos foram, e as doses colhidas que guarda (e de quando são).</summary>
+public sealed record Preparer(long NpcId, long SinceTick, int Minutes, IReadOnlyList<Ingredient> Stock, long StockTick);
+
 /// <summary>O que a química guarda no mundo (#177, canônico): preparados em que alguém acredita, quem sabe fazer (por pessoa e preparado),
 /// quem busca solução (por pessoa e problema), quem usa (por pessoa) e os que se perderam. Nasce com o primeiro problema vivido: sem
 /// bloco de química o campo não existe. Só muda por aqui, para a versão do livro andar junto.</summary>
@@ -34,6 +37,16 @@ public sealed class ChemistryLedger
     public List<ChemistryMind> Minds { get; init; } = [];
     public List<PreparationUse> Users { get; init; } = [];
     public List<DesignTombstone> Lost { get; init; } = [];
+
+    /// <summary>#936, por pessoa; nulo até alguém preparar algo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<long, Preparer>? Preparers { get; set; }
+
+    internal void PutPreparer(Preparer preparer)
+    {
+        (Preparers ??= [])[preparer.NpcId] = preparer;
+        Version++;
+    }
 
     [JsonIgnore] internal long Version { get; private set; }
 
@@ -211,6 +224,7 @@ public sealed class ChemistryLedger
         bool minds = m < Minds.Count && Minds[m].NpcId == npcId;
         while (m < Minds.Count && Minds[m].NpcId == npcId) Minds.RemoveAt(m);
         if (forgotten.Count > 0 || minds) Version++;
+        if (Preparers?.Remove(npcId) == true) Version++;
         StopUse(npcId);
         return forgotten;
     }
@@ -220,6 +234,7 @@ public sealed class ChemistryLedger
 public sealed class ChemistryTally
 {
     public long Attempts, IdeasDiscarded, Suspicions, NoEffect, Poisonous, Inventions, Taught, Lost;
+    public long GestationsLost, NewbornsHarmed, Prepared, PreparerMinutes, NoHandsFree;
     public long Treated, FreeSupplies, Sales, SaleCoins, CouldNotPay;
     public long PoisonDeaths, HealthLost;
     public long UseStarts, UseMonths, UseFailures, UseStopsNoSupply, UseStopsIllness, UseStopsOther;

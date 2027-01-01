@@ -375,6 +375,30 @@ public sealed partial class CreditTests
         Assert.Equal(1, probe.RefusalCount[0, LendRefusal.NoMoney]);
     }
 
+    /// <summary>#733: juro, multa e prazo escritos no cenário mudam o contrato e o que o atraso custa.</summary>
+    [Fact]
+    public void The_terms_written_in_the_scenario_change_the_loan()
+    {
+        (long Balance, long Penalty, long Installment) Owed(string credit)
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(EconomyScenarioLoaderTests.Minimal())!.AsObject();
+            root["Credit"] = System.Text.Json.Nodes.JsonNode.Parse(credit);
+            var v = Make(credit: LivingWorld.Simulation.Economy.EconomyScenarioLoader.Load(root.ToJsonString()).Value!.Rules.Credit);
+            var lender = Person(v.World, "credor", 50);
+            lender.CreditWallet(new Money(10_000));
+            var debtor = Person(v.World, "devedor", 30);
+            var loan = Lend(v, lender, debtor, 1_000, shop: null, term: v.Credit.WorkingTermMonths, charge: v.Credit.AnnualCharge);
+            debtor.TryDebitWallet(debtor.Wallet);
+            long balance = loan.Balance;
+            new CreditSystem().Tick(v.World, v.Ctx);
+            return (balance, loan.Balance - balance, loan.Installment);
+        }
+
+        var usual = Owed("{}");
+        var harsh = Owed("""{"AnnualCharge":0.3,"MaxAnnualCharge":0.9,"LatePenaltyShare":0.4}""");
+        Assert.True(harsh.Balance > usual.Balance && harsh.Penalty > usual.Penalty, $"{usual} → {harsh}");
+    }
+
     [Fact]
     public void A_missed_installment_adds_the_late_penalty_but_never_past_the_usury_cap()
     {

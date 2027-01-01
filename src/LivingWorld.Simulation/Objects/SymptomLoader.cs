@@ -65,7 +65,19 @@ public static partial class SymptomLoader
                 }
             }
 
-            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work, drain, yields));
+            SortedDictionary<string, double>? floor = null;
+            if (d["floor"] is { } fn) // #837, #971: a fome abaixo da qual nenhum enjoo recusa a comida
+            {
+                if (fn is not JsonObject fo) return Fail($"{at}.floor: {{necessidade: nível 0-100}}");
+                floor = new SortedDictionary<string, double>(StringComparer.Ordinal);
+                foreach (var (need, v) in fo.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (refuse?.ContainsKey(need) != true || !Number(v, out var least) || least is < 0 or > 100) return Fail($"{at}.floor.{need}: necessidade de refuse com nível 0-100");
+                    floor[need] = least;
+                }
+            }
+
+            defs.Add(new SymptomDef(id, name, refuse, rest, skip, walk, work, drain, yields, floor));
         }
 
         if (o["causes"] is not JsonArray causesNode) return Fail($"{Root}.causes: lista de causas obrigatória");
