@@ -19,6 +19,9 @@ static func escape(app, menu := false) -> void:
 		return
 	if app.player_mode and app.player_hud.close_top_panel(): # #436: com a janela da pessoa aberta, Esc a fecha, não abre a pausa
 		return
+	if app.map_window != null and app.map_window.is_open: # #1447
+		app.map_window.close()
+		return
 	if app.player_mode and app.conversation.is_open:
 		app.conversation.end_conversation()
 		return
@@ -133,8 +136,8 @@ static func _play(app, event: InputEvent) -> void:
 		if hud.is_active and not hud.typing() and not app.modal.active:
 			hud.toggle_tab()
 	elif PlayPrefs.down(event, "map"):
-		if hud.is_active and not hud.typing() and not app.modal.active:
-			app.toggle_minimap()
+		if hud.is_active and not hud.typing() and (app.map_window.is_open or not app.modal.active):
+			app.map_window.toggle()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 		if hud.hotbar != null:
 			hud.hotbar.let_go() # #1452: o poder que se segura para, e o carregado sai

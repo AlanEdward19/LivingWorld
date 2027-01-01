@@ -1,13 +1,24 @@
 extends "res://tests/test_base.gd"
-## #1447: o minimapa de quem joga: casa, trabalho, lojas e quem ele segue, com nome e distância; gira com a câmera e não refaz o chão por quadro.
+## #1447: os mapas de quem joga: a casa, o trabalho, os lugares que o corpo conhece e o destino, com nome e distância; o que ele não conhece não aparece, e andar
+## não refaz o chão.
 
 const T := preload("res://tests/test_inspector.gd")
-const PlayMinimap := preload("res://Scenes/minimap_play.gd")
+const Play := preload("res://Scenes/minimap_play.gd")
+const Places := preload("res://Scenes/map_places.gd")
+const Tiles := preload("res://Scenes/map_tiles.gd")
+const Rows := preload("res://Scenes/minimap_rows.gd")
+const Sign := preload("res://Scenes/map_sign.gd")
+const MapWindow := preload("res://Scenes/map_window.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Grid := preload("res://Scenes/grid.gd")
-const Registry := preload("res://Store/entity_registry.gd")
-const FILE := "user://test_minimapa_1447.cfg"
+const FILE := "user://test_mapa_1447.cfg"
 const ME := 7
+const HOME := 900
+const FORGE := 901
+const BAKERY := 902
+const INN := 903
+const NEIGHBOUR := 904
+const FAR_SHOP := 905
 
 
 func _house(id: int, cell: Vector2i) -> Dictionary:
@@ -19,150 +30,239 @@ func _state(extra: Dictionary) -> Dictionary:
 	return {"residents": [], "workers": [], "function": "", "workplace_id": null, "use": {}, "location_type_name": "", "type_name": ""}.merged(extra, true)
 
 
-## A cidade: a casa (900), o trabalho (901), duas padarias (902 perto, 903 longe) e uma casa alheia (904).
-func _play() -> Node:
+func _add(app, id: int, cell: Vector2i, state: Dictionary) -> void:
+	app.store.buildings[id] = _house(id, cell)
+	app.store.building_states[id] = _state(state)
+	app.store.buildings_changed.emit([id])
+	app.store.building_states_changed.emit([id])
+
+
+## A cidade: a casa, a forja onde trabalha, a padaria e a taverna na vizinhança, uma casa alheia e uma loja do outro lado da cidade.
+func _play(mine := true) -> Node:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	var app = await T.make_app(tree, T.transport())
 	await app.enter_scope("City", "city-a")
+	app.set_process(false)
 	app.store.buildings.clear()
 	app.store.building_states.clear()
-	for entry in [[900, Vector2i(10, 10), {"residents": [ME]}], [901, Vector2i(40, 10), {"workers": [ME], "workplace_id": 1, "location_type_name": "Forja"}],
-			[902, Vector2i(20, 14), {"workplace_id": 2, "location_type_name": "Padaria"}], [903, Vector2i(90, 90), {"workplace_id": 3, "location_type_name": "Padaria"}], [904, Vector2i(14, 20), {"residents": [55]}]]:
-		app.store.buildings[entry[0]] = _house(entry[0], entry[1])
-		app.store.building_states[entry[0]] = _state(entry[2])
-	var body := NpcActor.new()
-	app.world_view.add_child(body)
-	body.setup(ME, Vector2i(12, 12), 5, app.labels)
-	app.world_view.npc_nodes[ME] = body
+	app.store.roads.clear()
+	app.play_map.tiles.reset()
 	app.player_hud.is_active = true
 	app.player_hud.npc_id = ME
 	app.player_hud.home_building = -1
 	app.play_map.file = FILE
+	app.play_map.places.file = FILE
 	app.play_map.level = 0
 	app.play_map.north_up = false
-	app.set_process(false)
+	_add(app, HOME, Vector2i(10, 10), {"residents": [ME] if mine else []})
+	_add(app, FORGE, Vector2i(60, 10), {"workers": [ME] if mine else [], "workplace_id": 1, "location_type_name": "Forja"})
+	_add(app, BAKERY, Vector2i(20, 14), {"workplace_id": 2, "location_type_name": "Padaria"})
+	_add(app, INN, Vector2i(30, 30), {"residents": [56], "use": {"name": "Taverna do Poço", "seats": 8, "beds": 2}})
+	_add(app, NEIGHBOUR, Vector2i(14, 20), {"residents": [55]})
+	_add(app, FAR_SHOP, Vector2i(900, 900), {"workplace_id": 3, "location_type_name": "Oficina"})
+	var body := NpcActor.new()
+	app.world_view.add_child(body)
+	body.setup(ME, Vector2i(12, 12), 5, app.labels)
+	app.world_view.npc_nodes[ME] = body
 	return app
 
 
-func _kinds(rows: Array) -> Array:
-	return rows.map(func(row): return row.kind)
+func _ids(marks: Array) -> Array:
+	return marks.map(func(mark): return mark.id)
 
 
-func test_home_work_and_shops_come_with_name_and_distance() -> void:
+func _end(app) -> void:
+	app.queue_free()
+	await tree.process_frame
+
+
+func test_home_work_and_known_places_come_with_name_and_distance() -> void:
 	var app = await _play()
-	var map = app.play_map
+	var map: Play = app.play_map
 	map.follow(1.0)
 	check(map.visible, "jogando na cidade, o minimapa aparece")
-	var rows: Array = map.list()
-	eq(_kinds(rows), ["home", "work", "shop", "shop"], "casa, trabalho e as duas padarias; a casa alheia não é loja")
-	eq(rows[0].name, "Casa")
-	eq(rows[1].name, "Trabalho: Forja")
-	eq(rows[2].name, "Padaria")
-	check(absf(rows[1].meters - map.body.distance_to(Vector2(42, 12)) * Grid.cell_meters) < 0.01, "a distância é até o meio do prédio, em metros")
-	check(rows[2].meters < rows[3].meters, "a loja mais perto primeiro")
-	eq(_kinds(PlayMinimap.shown_rows(rows)), ["home", "work", "shop"], "a lista diz só a mais perto de cada tipo")
-	app.queue_free()
+	var marks: Array = map.list()
+	eq(_ids(marks), [HOME, FORGE, BAKERY, INN], "casa, trabalho e os lugares por perto; a casa alheia não é lugar de ir")
+	eq(marks.map(func(mark): return mark.kind), ["home", "work", "trade", "meal"])
+	eq([marks[0].name, marks[1].name, marks[3].name], ["Casa", "Trabalho: Forja", "Taverna do Poço"])
+	check(absf(marks[1].meters - map.body.distance_to(Vector2(62, 12)) * Grid.cell_meters) < 0.01, "a distância é até o meio do prédio, em metros")
+	eq(map.rows.rows.size(), 4, "a lista embaixo diz os quatro")
+	await _end(app)
 
 
-## Quem trabalha na própria casa não faz dela uma loja: só entra o lugar que o motor diz o que é.
-func test_a_family_house_where_someone_works_is_no_shop() -> void:
+func test_what_he_does_not_know_is_not_there_until_he_sees_it() -> void:
 	var app = await _play()
-	app.store.building_states[904] = _state({"residents": [55], "workplace_id": 9})
-	check(not app.play_map.is_shop(904), "a casa dos outros não vira loja")
-	app.store.building_states[904] = _state({"residents": [55], "workplace_id": 9, "use": {"name": "Taverna do Poço"}})
-	check(app.play_map.is_shop(904), "com nome de casa aberta, vira")
-	app.queue_free()
+	var places: Places = app.play_map.places
+	app.play_map.follow(1.0)
+	check(not places.knows_place(FAR_SHOP), "do outro lado da cidade, onde nunca foi")
+	check(not places.knows_block(Tiles.block_at(Vector2(900, 900))), "nem as ruas de lá")
+	places.learn(Vector2(905, 902), 0.5)
+	check(places.knows_place(FAR_SHOP) and places.knows_block(Tiles.block_at(Vector2(900, 900))), "passando por lá, aprende")
+	places.save()
+	var later := Places.new()
+	later.setup(app, app.play_map.tiles, FILE)
+	later.learn(Vector2(12, 12), 0.5)
+	check(later.knows_place(FAR_SHOP), "e não esquece na próxima vez que joga")
+	app.player_hud.npc_id = 99
+	later.learn(Vector2(12, 12), 0.5)
+	check(not later.knows_place(FAR_SHOP), "outro corpo não sabe o que este viu")
+	await _end(app)
 
 
-## De longe, as marcas não se empilham: a mais perto fica, e o que é dele aparece sempre.
-func test_marks_never_pile_up() -> void:
+func test_a_stranger_only_knows_what_is_beside_him() -> void:
+	var app = await _play(false)
+	app.play_map.follow(1.0)
+	eq(_ids(app.play_map.list()), [BAKERY], "quem é de fora só leu a placa da padaria ao lado")
+	await _end(app)
+
+
+func test_the_phone_brings_the_whole_city() -> void:
+	var app = await _play(false)
+	app.phone_button.phone.exists = true
+	check(app.play_map.places.knows_place(FAR_SHOP), "com celular, a cidade inteira")
+	app.phone_button.phone.exists = false
+	await _end(app)
+
+
+func test_a_family_house_where_someone_works_is_no_place_to_go() -> void:
+	var app = await _play()
+	_add(app, NEIGHBOUR, Vector2i(14, 20), {"residents": [55], "workplace_id": 9})
+	eq(app.play_map.places.kind_of(NEIGHBOUR), "")
+	_add(app, NEIGHBOUR, Vector2i(14, 20), {"residents": [55], "use": {"name": "Pouso da Ponte", "beds": 2}})
+	eq(app.play_map.places.kind_of(NEIGHBOUR), "bed", "com cama de aluguel, é")
+	app.store.buildings.erase(NEIGHBOUR)
+	app.store.building_removed.emit(NEIGHBOUR)
+	check(not app.play_map.places.shops.has(NEIGHBOUR), "o prédio que caiu sai do mapa")
+	await _end(app)
+
+
+func test_marks_never_pile_up_and_his_own_always_show() -> void:
 	var app = await _play()
 	for i in 12:
-		app.store.buildings[950 + i] = _house(950 + i, Vector2i(18 + i * 2, 16))
-		app.store.building_states[950 + i] = _state({"workplace_id": 50 + i, "location_type_name": "Loja %d" % i})
-	var map = app.play_map
-	map.level = 2
+		_add(app, 950 + i, Vector2i(18 + i * 2, 16), {"workplace_id": 50 + i, "location_type_name": "Loja %d" % i})
+	var map: Play = app.play_map
+	map.level = 0
 	map.follow(1.0)
 	var drawn: Array = map.marks.layout()
 	for i in drawn.size():
 		for j in i:
-			check(drawn[i].mark.kind != "shop" or drawn[i].at.distance_to(drawn[j].at) >= map.marks.APART, "%s sobre %s" % [drawn[i].mark.name, drawn[j].mark.name])
-	eq(drawn.filter(func(entry): return entry.mark.kind in ["home", "work"]).size(), 2, "casa e trabalho sempre")
+			check(drawn[i].mark.kind in map.marks.ALWAYS or drawn[i].at.distance_to(drawn[j].at) >= map.marks.APART, "%s sobre %s" % [drawn[i].mark.name, drawn[j].mark.name])
+	var forge: Array = drawn.filter(func(entry): return entry.mark.id == FORGE)
+	check(forge.size() == 1 and forge[0].has("way"), "o trabalho, fora do quadro, vira seta na borda")
 	var font: Font = map.marks.get_theme_default_font()
-	var short: String = map.marks.fit("Armazém dos Siltoranes de Baixo", font, 90.0)
-	check(short.ends_with("…") and font.get_string_size(short, HORIZONTAL_ALIGNMENT_LEFT, -1, map.marks.FONT).x <= 90.0, "nome longo acaba em reticências: %s" % short)
-	eq(map.marks.fit("Forja", font, 90.0), "Forja")
-	app.queue_free()
+	var short := Sign.fit("Armazém dos Siltoranes de Baixo", font, 90.0, 14)
+	check(short.ends_with("…") and font.get_string_size(short, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x <= 90.0, "nome longo acaba em reticências: %s" % short)
+	await _end(app)
 
 
-func test_who_you_follow_is_on_the_map() -> void:
+func test_the_map_turns_with_the_camera_and_the_ground_is_painted_once() -> void:
 	var app = await _play()
-	app.director.target = {"kind": Registry.PERSON, "id": 55}
-	app.director.last_point = Vector3(30.0 * Grid.CELL, 0, 12.0 * Grid.CELL)
-	app.play_map.follow(1.0)
-	var rows: Array = app.play_map.list().filter(func(row): return row.kind == "person")
-	eq(rows.size(), 1, "quem você segue tem marca")
-	eq(rows[0].name, app.registry.person_name(55))
-	app.director.target = {"kind": Registry.PERSON, "id": ME}
-	check(not _kinds(app.play_map.list()).has("person"), "o próprio corpo não é alguém que se segue")
-	app.queue_free()
-
-
-func test_the_map_turns_with_the_camera_and_the_ground_is_drawn_once() -> void:
-	var app = await _play()
-	var map = app.play_map
-	map.follow(1.0)
-	await tree.process_frame
-	await tree.process_frame
-	var before: int = map.ground.draws
-	check(before > 0, "o chão foi desenhado")
+	var map: Play = app.play_map
+	for i in 200:
+		map.follow(0.1)
+		await tree.process_frame
+		if i > 3 and not map.tiles.waiting():
+			break
+	check(not map.tiles.waiting() and map.tiles.paints > 0, "o chão à vista ficou pronto")
+	var before: int = map.tiles.paints
 	for i in 8:
 		app.rig.yaw = i * 0.4
 		map.follow(0.1)
 		var ahead: Vector2 = map.body + Vector2(app.rig.heading()) * 5.0
-		var shown: Vector2 = map.on_map(ahead) - map.size / 2.0
-		check(absf(shown.x) < 0.01 and shown.y < 0.0, "o que está à frente da câmera fica para cima: %s" % shown)
+		var on: Vector2 = map.on_map(ahead) - map.size / 2.0
+		check(absf(on.x) < 0.01 and on.y < 0.0, "o que está à frente da câmera fica para cima: %s" % on)
 		check((map.ground.transform * ahead).distance_to(map.on_map(ahead)) < 0.01, "o chão e as marcas andam juntos")
 		await tree.process_frame
-	eq(map.ground.draws, before, "girar e andar não refaz o chão")
-	map.turn_north()
+	eq(map.tiles.paints, before, "girar não repinta o chão")
+	_add(app, BAKERY, Vector2i(20, 14), {"workplace_id": 2, "location_type_name": "Padaria"})
 	map.follow(0.1)
-	check(map.on_map(map.body + Vector2(0, -5)).y < map.size.y / 2.0 and absf(map.on_map(map.body + Vector2(0, -5)).x - map.size.x / 2.0) < 0.01, "com o norte fixo, o norte fica em cima")
-	app.queue_free()
+	check(map.tiles.paints - before in [1, 2], "um prédio que muda repinta só o quadrado dele")
+	map.set_north(true)
+	map.follow(0.1)
+	var north: Vector2 = map.on_map(map.body + Vector2(0, -5))
+	check(north.y < map.size.y / 2.0 and absf(north.x - map.size.x / 2.0) < 0.01, "com o norte fixo, o norte fica em cima")
+	await _end(app)
 
 
-func test_the_key_changes_the_distance_and_hides_and_it_is_kept() -> void:
+func test_roads_and_houses_are_in_the_picture() -> void:
 	var app = await _play()
-	var map = app.play_map
+	app.store.roads[Vector2i(3, 2)] = {"cell": Vector2i(3, 2), "surface": 1, "users": 3}
+	app.store.rivers[Vector2i(5, 2)] = true
+	var picture: Image = app.play_map.tiles._paint(Vector2i.ZERO)
+	var at := func(cell: Vector2i) -> String: return picture.get_pixelv(cell * Tiles.PX + Vector2i.ONE).to_html(false)
+	eq([at.call(Vector2i(3, 2)), at.call(Vector2i(5, 2)), at.call(Vector2i(11, 11)), at.call(Vector2i(0, 0))],
+		[Tiles.ROAD.to_html(false), Tiles.WATER.to_html(false), Tiles.HOUSE.to_html(false), Tiles.LAND.to_html(false)])
+	app.store.rivers.erase(Vector2i(5, 2))
+	await _end(app)
+
+
+func test_the_size_is_kept_and_hides() -> void:
+	var app = await _play()
+	var map: Play = app.play_map
 	map.follow(1.0)
-	var near: float = map.scale_px()
-	map.turn_level()
+	var near := map.scale_px()
+	map.set_level(1)
 	map.follow(0.1)
-	check(map.scale_px() < near, "a segunda distância mostra mais chão")
-	map.turn_level()
-	map.turn_level()
+	check(map.visible and map.scale_px() < near, "a segunda distância mostra mais chão")
+	map.set_level(Play.HIDDEN)
 	map.follow(0.1)
-	check(not map.visible, "depois da mais longe, esconde")
+	check(not map.visible, "escondido")
 	var kept := ConfigFile.new()
 	eq(kept.load(FILE), OK)
-	eq(int(kept.get_value("map", "level", -1)), PlayMinimap.REACH_M.size(), "a escolha fica guardada")
-	map.turn_level()
-	map.follow(0.1)
-	check(map.visible, "e volta")
-	app.queue_free()
+	eq(int(kept.get_value("map", "level", -1)), Play.HIDDEN, "a escolha fica guardada")
+	app.map_window.toggle()
+	check(app.map_window.visible, "o mapa grande abre mesmo com o pequeno escondido")
+	await _end(app)
 
 
-func test_a_stranger_only_knows_the_shops_seen_up_close() -> void:
+func test_the_big_map_finds_filters_and_marks_where_to_go() -> void:
 	var app = await _play()
-	app.store.building_states[900].residents = []
-	app.store.building_states[901].workers = []
-	var map = app.play_map
+	var map: Play = app.play_map
+	var window: MapWindow = app.map_window
 	map.follow(1.0)
-	var shops: Array = map.list()
-	eq(shops.size(), 1, "quem é de fora só sabe da padaria que está ao lado: %s" % [shops])
-	map.body = Vector2(400, 400)
-	eq(map.list().size(), 1, "e não a esquece ao se afastar")
-	app.queue_free()
+	window.toggle()
+	await tree.process_frame
+	check(app.modal.active, "é uma janela como as outras: o corpo não anda com ela aberta")
+	eq(_ids(window.shown), [HOME, FORGE, BAKERY, INN])
+	window.filter.select(2)
+	window.refresh()
+	eq(_ids(window.shown), [INN], "comer e beber")
+	window.filter.select(0)
+	window.search.text = "poco"
+	window.refresh()
+	eq(_ids(window.shown), [INN], "acha sem o acento")
+	window.pick(window.shown[0], true)
+	check("Taverna do Poço" in window.chosen.text and "a sudeste" in window.chosen.text, window.chosen.text)
+	check(window.to_map(window.picked.at).distance_to(window.canvas.size / 2.0) < 0.01, "e o mapa vai até ele")
+	window.goal_button.pressed.emit()
+	eq(window.goal_button.text, "Tirar o destino")
+	window.toggle()
+	map.follow(1.0)
+	eq(map.list()[0].kind, "goal", "o destino está no minimapa")
+	app.world_view.npc_nodes[ME].global_position = Vector3(32.0 * Grid.CELL, 0, 32.0 * Grid.CELL)
+	map.follow(1.0)
+	eq(map.goal, {}, "chegou: a marca sai")
+	await _end(app)
+
+
+func test_the_wheel_zooms_around_the_pointer_and_the_click_picks() -> void:
+	var app = await _play()
+	app.play_map.follow(1.0)
+	var window: MapWindow = app.map_window
+	window.toggle()
+	await tree.process_frame
+	var spot := Vector2(80, 60)
+	var cell := window.to_cell(spot)
+	window.zoom_by(1, spot)
+	check(window.to_cell(spot).distance_to(cell) < 0.01, "o ponto sob o cursor fica sob o cursor")
+	window.pick_at(window.to_map(app.play_map.places.middle(BAKERY)) + Vector2(3, 3))
+	eq(window.picked.id, BAKERY, "o clique escolhe a padaria")
+	window.pick_at(window.to_map(Vector2(40, 12)))
+	eq(window.picked.name, "Ponto no mapa", "e o chão conhecido também vale")
+	var before: Dictionary = window.picked
+	window.pick_at(window.to_map(Vector2(2000, 2000)))
+	eq(window.picked, before, "o que ele não conhece, não")
+	await _end(app)
 
 
 func test_out_of_play_or_under_a_window_there_is_no_minimap() -> void:
@@ -170,10 +270,11 @@ func test_out_of_play_or_under_a_window_there_is_no_minimap() -> void:
 	app.player_hud.is_active = false
 	app.play_map.follow(1.0)
 	check(not app.play_map.visible, "quem observa não tem o minimapa de quem joga")
-	app.queue_free()
+	await _end(app)
 
 
-func test_distances_read_short() -> void:
-	eq(PlayMinimap.distance_text(3.0), "aqui")
-	eq(PlayMinimap.distance_text(42.0), "40 m")
-	eq(PlayMinimap.distance_text(1540.0), "1,5 km")
+func test_distances_and_directions_read_short() -> void:
+	eq([Places.distance_text(3.0), Places.distance_text(42.0), Places.distance_text(1540.0)], ["aqui", "40 m", "1,5 km"])
+	eq([Vector2(0, -9), Vector2(9, 0), Vector2(0, 9), Vector2(-9, -9)].map(func(to): return Places.way_text(Vector2.ZERO, to)), ["ao norte", "a leste", "ao sul", "a noroeste"])
+	var marks: Array = [["home", "Casa"], ["trade", "Padaria"], ["trade", "Padaria"], ["meal", "Taverna"]].map(func(entry): return {"kind": entry[0], "name": entry[1]})
+	eq(Rows.shown(marks).map(func(mark): return mark.name), ["Casa", "Padaria", "Taverna"], "a lista diz só o mais perto de cada nome")

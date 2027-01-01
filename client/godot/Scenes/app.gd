@@ -72,6 +72,7 @@ var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
 var play_map ## #1447: o minimapa de quem joga
+var map_window ## #1447: o mapa grande de quem joga
 var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
@@ -1217,9 +1218,8 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (jogando, a tecla «Mapa»)
-	minimap_wanted = not minimap.visible
-	minimap.playing = player_mode
+func toggle_minimap() -> void: # #222: o de quem observa, sob demanda (K)
+	minimap_wanted = not minimap_wanted
 	minimap.visible = minimap_wanted
 
 
@@ -2315,8 +2315,9 @@ func set_player_mode(on: bool) -> void:
 	if world_window != null and on:
 		world_window.close()
 	if minimap != null:
-		minimap.playing = on
 		minimap.visible = not on and minimap_wanted
+	if map_window != null and not on:
+		map_window.close()
 	if timeline != null:
 		if on:
 			_timeline_was_visible = timeline.visible

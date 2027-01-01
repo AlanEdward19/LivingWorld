@@ -32,33 +32,22 @@ func _end(made: Array) -> void:
 	await tree.process_frame
 
 
-func test_the_map_key_opens_the_map_while_playing_and_shows_nobody_else() -> void:
+func test_the_map_key_opens_and_closes_the_big_map() -> void:
 	var made := await _play()
 	var app = made[0]
-	check(not app.minimap.visible, "escondido até pedir")
+	app.store.kind = "City"
+	app.play_map.body = Vector2(5, 5)
 	_press(app, _key(KEY_M))
-	eq([app.minimap.visible, app.minimap.playing], [true, true], "M abre")
-	eq(app.minimap.mouse_filter, Control.MOUSE_FILTER_IGNORE, "clicar nele não leva a câmera para longe do corpo")
+	eq(app.map_window.visible, true, "M abre")
+	eq(app.minimap.visible, false, "o de quem observa, com todo mundo marcado, não aparece para quem joga")
 	_press(app, _key(KEY_M))
-	eq(app.minimap.visible, false, "e fecha")
+	eq(app.map_window.visible, false, "e fecha")
 	var pad := InputEventJoypadButton.new()
 	pad.button_index = JOY_BUTTON_Y
 	_press(app, pad)
-	eq(app.minimap.visible, true, "Y no controle")
-	app.set_player_mode(false)
-	eq([app.minimap.visible, app.minimap.playing], [true, false], "de volta a observar, com as pessoas")
-	await _end(made)
-
-
-func test_who_had_watched_with_the_map_open_opens_it_at_the_first_press() -> void:
-	var made := await _play()
-	var app = made[0]
-	app.set_player_mode(false)
-	app.toggle_minimap()
-	app.set_player_mode(true)
-	eq(app.minimap.visible, false)
-	_press(app, _key(KEY_M))
-	eq(app.minimap.visible, true)
+	eq(app.map_window.visible, true, "Y no controle")
+	_press(app, _key(KEY_ESCAPE))
+	eq([app.map_window.visible, app.pause_menu.is_open()], [false, false], "Esc só fecha o mapa")
 	await _end(made)
 
 

@@ -12,6 +12,7 @@ const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
 const PlayMinimap := preload("res://Scenes/minimap_play.gd")
+const MapWindow := preload("res://Scenes/map_window.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const Modal := preload("res://Scenes/modal.gd")
@@ -795,7 +796,9 @@ static func _bottom(app, ui: Control) -> void:
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.
 static func _popups(app) -> void:
-	for popup in [app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
+	app.map_window = MapWindow.new(app.play_map) # #1447
+	app.play_map.get_parent().add_child(app.map_window)
+	for popup in [app.map_window, app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
