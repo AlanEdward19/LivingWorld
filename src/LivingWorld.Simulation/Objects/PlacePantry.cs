@@ -94,11 +94,39 @@ internal static class PlacePantry
         foreach (string piece in HomeFurniture.Of(building, catalog).Where(p => p.Spot is not null && serving.Contains(p.Id)).Select(p => p.Id).Distinct())
             foreach (var use in catalog.Find(piece)!.Uses!)
             {
-                if (use.Place is not { Below: > 0 and var below } || Of(world, building, use) is null) continue;
-                if (!use.Effects.Any(e => e.PerHour > 0 && e.Need is "hunger" or "thirst" && HomeLife.Value(world, npc, e.Need, now) < below) || Shortage(world, npc, use, shop) is not null) continue;
-                Serve(world, npc, use, shop);
-                foreach (var effect in use.Effects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * use.DurationMin / 60.0, now);
+                if (Of(world, building, use) is not null && Lacks(world, npc, use, now) && Shortage(world, npc, use, shop) is null) Give(world, npc, use, shop, now);
             }
+    }
+
+    /// <summary>A visita que veio pela companhia: senta numa peça livre e usa-a como quem joga usaria (a caneca paga, ou a mesa se há fome). Sem peça livre, é servida de pé. Nunca gasta das últimas <paramref name="keep"/> moedas.</summary>
+    internal static void Host(WorldState world, TickContext ctx, Npc npc, Workplace shop, long keep)
+    {
+        if (npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var furniture = HomeFurniture.Of(building, catalog);
+        ObjectUseDef? standing = null;
+        for (int i = 0; i < furniture.Count; i++)
+        {
+            if (furniture[i].Spot is null || !serving.Contains(furniture[i].Id)) continue;
+            foreach (var use in catalog.Find(furniture[i].Id)!.Uses!)
+            {
+                if (use.Place is not { } place || Of(world, building, use) is null || Shortage(world, npc, use, shop) is not null) continue;
+                if (place.Price > 0 ? npc.Wallet.Amount - place.Price < keep : !Lacks(world, npc, use, now)) continue;
+                if (ObjectUsage.Begin(world, ctx, npc, id.Value, i, use.Id).IsSuccess) return;
+                standing ??= use;
+            }
+        }
+
+        if (standing is not null) Give(world, npc, standing, shop, now);
+    }
+
+    private static bool Lacks(WorldState world, Npc npc, ObjectUseDef use, long now) =>
+        use.Place is { Below: > 0 and var below } && use.Effects.Any(e => e.PerHour > 0 && e.Need is "hunger" or "thirst" && HomeLife.Value(world, npc, e.Need, now) < below);
+
+    private static void Give(WorldState world, Npc npc, ObjectUseDef use, Workplace shop, long now)
+    {
+        Serve(world, npc, use, shop);
+        foreach (var effect in use.Effects) HomeLife.Add(world, npc, effect.Need, effect.PerHour * use.DurationMin / 60.0, now);
     }
 
     // --- o lugar ---

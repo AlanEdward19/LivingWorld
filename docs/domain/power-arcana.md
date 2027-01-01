@@ -28,7 +28,7 @@ ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até u
 A mesa do salão e o barril da taverna gastam o que **o lugar** tem guardado. O uso do móvel diz como, no campo `place`: `keep` (quanto cada móvel quer ter),
 `price` (moedas; 0 é de graça) e `below` (com fome ou sede abaixo disso, quem foi chamado para a aula se serve). Vazio, o uso é recusado. Uma vez por dia o lugar repõe:
 água do rio perto (menos na seca), ou compra de quem vende na cidade: todos juntos, até um quarto do que há. Paga o caixa dele; a mesa de graça, sem caixa, a cidade paga. Essa comida não conta como comida à venda.
-Limite de hoje: morador não sai de casa para beber na taverna; quem bebe lá é quem joga.
+O morador também vai: nas noites da taverna (`Society.Night`, em [A sociedade](power-society.md)), quem sente falta de gente sai depois do trabalho, senta ao barril, bebe e paga.
 
 ## Mudar à mão
 No "Personalizar" do Novo mundo, **Mudar o mundo mágico…**. O que fica vazio o mundo sorteia, e mudar um nome não desloca o sorteio dos outros. São campos de `Arcana`:

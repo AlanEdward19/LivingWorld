@@ -88,6 +88,62 @@ public partial class PowerStudyTests
         Assert.Equal(40, there.HungerAt(now)); // mesa vazia não alimenta
     }
 
+    [Fact]
+    public void Residents_go_out_to_the_tavern_at_night_drink_from_the_barrel_and_pay()
+    {
+        var (w, clock) = PackFixtures.World(Period(), Pack());
+        var night = w.Extraordinary.Study!.Society!.Night!;
+        clock.Run(w, 1);
+        var tavern = Of(w, TavernType);
+        int drinks = 0, nights = 0;
+        var guests = new HashSet<long>();
+        for (int day = 0; day < 14; day++)
+        {
+            while (w.CurrentDate.TotalHours % 24 != night.Hour - 1) clock.Run(w, 1);
+            long till = tavern.Treasury.Amount;
+            clock.Run(w, night.Hours + 1);
+            long earned = tavern.Treasury.Amount - till;
+            if (w.PowerStudy!.Rosters.Find(r => r.Class == "night:19") is not { } roster || roster.Day != w.CurrentDate.TotalHours / 24) { Assert.True(earned <= 0); continue; }
+            nights++;
+            drinks += (int)Math.Max(0, earned) / 2;
+            guests.UnionWith(roster.Students);
+            Assert.All(roster.Students, id =>
+            {
+                var npc = w.FindNpc(new(id))!;
+                Assert.True(npc.AgeYears(w.CurrentDate) >= 18 && w.CarrierOf(npc.Id) is not null, $"{npc.Name} não é do povo ou é menor");
+            });
+        }
+
+        Assert.True(nights >= 3 && drinks >= 5 && guests.Count >= 3, $"{nights} noites, {drinks} canecas, {guests.Count} pessoas");
+    }
+
+    [Fact]
+    public void A_guest_sits_at_a_free_piece_never_spends_the_last_coins_and_an_empty_barrel_serves_no_one()
+    {
+        var s = new Scene();
+        var (w, tavern) = (s.World, Of(s.World, TavernType));
+        long now = w.CurrentDate.TotalHours;
+        Beside(w, s.Folk, tavern, "arcana-mug");
+        s.Folk.SetHunger(90, now);
+        s.Folk.TryDebitWallet(s.Folk.Wallet);
+        s.Folk.CreditWallet(new Money(21));
+        long held = tavern.Stock[Water];
+        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
+        Assert.Equal((21, held), (s.Folk.Wallet.Amount, tavern.Stock[Water]));
+
+        s.Folk.CreditWallet(new Money(1));
+        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
+        Assert.Equal((20, held - 1), (s.Folk.Wallet.Amount, tavern.Stock[Water]));
+        Assert.Equal("arcana-mug", s.Folk.BodyTask?.Use);
+
+        s.Folk.SetBodyTask(null);
+        s.Folk.CreditWallet(new Money(50));
+        tavern.Withdraw(Water, tavern.Stock[Water]);
+        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
+        Assert.Equal(70, s.Folk.Wallet.Amount);
+        Assert.Null(s.Folk.BodyTask);
+    }
+
     private static void StudyLessonsTeach(Scene s) => LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);
 
     [Fact]

@@ -605,6 +605,7 @@
               {"Name": "apagado", "FromPm": 0}
             ]
           },
+          "Night": {"Place": 19, "Days": [3, 4, 5], "Hour": 20, "Hours": 2},
           "Match": {"Name": "arco-e-vento", "Kit": "vassoura", "Days": [6], "Hour": 15},
           "Council": {"Name": "Conselho de Dentro", "Forbidden": ["fio-de-marionete", "espinho-fundo", "apaga-lume"], "Prison": 16, "PrisonName": "Casa Calada"},
           "Circle": {"Name": "Círculo da Cinza"},

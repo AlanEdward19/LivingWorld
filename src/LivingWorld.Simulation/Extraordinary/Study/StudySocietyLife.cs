@@ -39,6 +39,7 @@ internal static class StudySocietyLife
     {
         if (rules.Society is not { } society) return;
         StudyMatches.Play(world, ctx, rules, society);
+        if (society.Night is { } night) StudyNights.Hourly(world, ctx, night, folk, hour);
         StudyCurses.Hourly(world, ctx, society, hour);
         StudyCircles.Hourly(world, ctx, rules, society, folk);
         if (society.Council is { } council && hour == council.TrialHour) StudyCouncils.Judge(world, ctx, council);
