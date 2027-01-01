@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
@@ -155,6 +154,17 @@ public partial class PowerStudyTests
         Assert.False(PastimeOuting.LeavesSmall(w, grown[0]));
         foreach (var other in grown[1..]) Place(w, other, new CellCoord(1, 1));
         Assert.True(PastimeOuting.LeavesSmall(w, grown[0]));
+    }
+
+    [Fact]
+    public void A_class_ahead_keeps_the_teacher_from_the_tavern()
+    {
+        var s = new Scene();
+        long now = s.World.CurrentDate.TotalHours, hour = LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        s.Folk.Invite(new Invitation(CustomKind.Lesson, 1, 1, now + 2, now + 4, 0));
+        Assert.True(PastimeOuting.Expected(s.World, s.Folk, now * hour, (now + 3) * hour));
+        Assert.False(PastimeOuting.Expected(s.World, s.Folk, now * hour, (now + 2) * hour));
+        Assert.False(PastimeOuting.Expected(s.World, s.Folk, (now + 4) * hour, (now + 9) * hour));
     }
 
     private static void StudyLessonsTeach(Scene s) => LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);

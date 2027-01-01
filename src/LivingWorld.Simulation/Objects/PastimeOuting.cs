@@ -59,7 +59,7 @@ public static class PastimeOuting
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
             Venue => VenueOf(world, npc, o) is { } venue && !StudySecrets.Hidden(world, npc, venue.Location) && !BodySymptoms.WantsRest(world, npc, nowMs)
-                && Fits(world, npc, (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin), nowMs) && !LeavesSmall(world, npc),
+                && (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var takes && Fits(world, npc, takes, nowMs) && !Expected(world, npc, nowMs, nowMs + takes) && !LeavesSmall(world, npc),
             Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
@@ -183,6 +183,14 @@ public static class PastimeOuting
         foreach (var w in world.Workplaces)
             if (!w.Closed && w.LocationType.Id == o.Store && w.City == npc.City && w.Building is { } id && world.FindBuilding(id) is not null && (world.Fire?.DamageOf(id.Value) ?? 0) < 1000 && (best is null || w.Id.Value < best.Id.Value)) best = w;
         return best;
+    }
+
+    /// <summary>A aula, o jogo ou a festa a que foi chamada começa (ou ainda corre) enquanto ela estaria fora: quem ensina não deixa a turma esperando.</summary>
+    internal static bool Expected(WorldState world, Npc npc, long fromMs, long toMs)
+    {
+        for (var at = npc.Invitation; at is not null; at = at.Next)
+            if (at.FromTick * WorldMillis.PerHour < toMs && at.ToTick * WorldMillis.PerHour > fromMs) return true;
+        return false;
     }
 
     /// <summary>Há em casa quem é novo demais para ficar só, e ninguém de idade fica com ele: nem quem está fora, nem quem está de saída.</summary>
