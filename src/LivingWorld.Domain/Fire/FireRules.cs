@@ -44,8 +44,28 @@ public sealed record FireFuels
     public int FirewoodMaxPm { get; init; } = 300;
 }
 
-/// <summary>#210: quem vem de fora apagar (bombeiros): chega depois de tantos minutos do aviso e joga tantos litros por minuto.</summary>
-public sealed record FireBrigade(int ArrivesMinutes, int LitresPerMinute);
+/// <summary>#210: os bombeiros. Sem <see cref="Station"/>, vêm de fora: chegam depois de tantos minutos do aviso e jogam tantos litros por minuto. #748: com ela, são quem está de turno no
+/// quartel da cidade: saem de lá, vão pela rua até o foco e a água só começa quando chegam; a cidade sem quartel (ou sem ninguém de turno) depende dos vizinhos.</summary>
+public sealed record FireBrigade(int ArrivesMinutes, int LitresPerMinute)
+{
+    /// <summary>O tipo de lugar do quartel (o mesmo id de <c>Workplaces</c>); nulo = os bombeiros vêm de fora da cidade.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Station { get; init; }
+
+    /// <summary>Quantos vão a um foco: a água por minuto é a dos que chegaram, em partes iguais.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Crew { get; init; }
+
+    /// <summary>O tempo de se vestir e sair, em segundos.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int TurnoutSeconds { get; init; }
+
+    internal string? Problem() =>
+        ArrivesMinutes is < 0 or > 1440 || LitresPerMinute is < 0 or > 100000 ? "ArrivesMinutes em [0,1440] e LitresPerMinute em [0,100000]"
+        : Station is < 1 ? "Station: tipo de lugar a partir de 1"
+        : Crew is < 0 or > 100 || Station is not null && Crew == 0 ? "Crew em [1,100] com Station"
+        : TurnoutSeconds is < 0 or > 3600 ? "TurnoutSeconds em [0,3600]" : null;
+}
 
 /// <summary>#210: incêndio do cenário (bloco opcional <c>Fire</c>; ausente = o mundo não pega fogo e nada muda no hash). Tudo por passo de
 /// <see cref="StepMinutes"/> e só com fogo aceso. Fontes e confiança em <c>docs/domain/fire.md</c>.</summary>
@@ -115,6 +135,12 @@ public sealed record FireRules
     public int RescueBelowPm { get; init; } = 850;
     /// <summary>O passo de quem sai com alguém no colo ou nos ombros.</summary>
     public double CarryMps { get; init; } = 1.4;
+    /// <summary>#1018: quanto leva arrombar cada parede de dentro para quem ficou sem passagem, e a saúde que o esforço tira (nunca a última). Nulos = o de costume,
+    /// e fora do save: o mundo gravado antes deles reabre com o mesmo hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? BreachSeconds { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? BreachHarm { get; init; }
+    [JsonIgnore] public int BreachTime => BreachSeconds ?? 60;
+    [JsonIgnore] public int BreachHurt => BreachHarm ?? 6;
     /// <summary>Calor (milésimos) a partir do qual ficar dentro fere, e o dano à saúde por passo.</summary>
     public int DangerPm { get; init; } = 450;
     public int HarmMin { get; init; } = 15;
@@ -228,13 +254,14 @@ public sealed record FireRules
             if (value is not (>= 0 and <= 1000)) return $"Fire.{name}: fora de [0,1000]";
         if (HarmMin < 0 || HarmMax < HarmMin || HarmMax > 100) return "Fire.HarmMax: HarmMin e HarmMax em [0,100], em ordem";
         foreach (var (name, value) in new[] { ("NoticeCells", NoticeCells), ("AlarmCells", AlarmCells), ("ShoutCells", ShoutCells), ("MaxCrew", MaxCrew), ("WaterCells", WaterCells),
-            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
+            ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("BreachSeconds", BreachTime), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (HelperHarm is < 0 or > 100) return "Fire.HelperHarm: fora de [0,100]";
+        if (BreachHarm is < 0 or > 100) return "Fire.BreachHarm: fora de [0,100]";
         if (HelperMaxAge < HelperMinAge) return "Fire.HelperMaxAge: menor que HelperMinAge";
         if (MaxHoldMinutes is < 1 or > 1440) return "Fire.MaxHoldMinutes: fora de [1,1440]";
         if (RepairHours is < 1 or > 100000) return "Fire.RepairHours: fora de [1,100000]";
-        if (Brigade is { } b && (b.ArrivesMinutes is < 0 or > 1440 || b.LitresPerMinute is < 0 or > 100000)) return "Fire.Brigade: ArrivesMinutes em [0,1440] e LitresPerMinute em [0,100000]";
+        if (Brigade?.Problem() is { } brigade) return $"Fire.Brigade: {brigade}";
         return null;
     }
 }

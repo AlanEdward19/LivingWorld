@@ -168,6 +168,14 @@ public static partial class HomePlanLoader
                 income = new GoalIncome(food, keep, fixedTraits, perYear);
             }
 
+            GoalBurnt? burnt = null;
+            if (go["burnt"] is { } buNode) // #745: repor o que o fogo levou
+            {
+                if (buNode is not JsonObject bo || !Number(bo["chance"], out var often) || often is < 0 or > 100 || !Text(bo["reason"], out var because) || because.Length is 0 or > 160)
+                    return Fail($"{Root}.goals.burnt: {{chance 0-100, reason (até 160)}}");
+                burnt = new GoalBurnt(often, because);
+            }
+
             var items = new List<PlanGoal>();
             for (int i = 0; i < ia.Count; i++)
             {
@@ -190,7 +198,7 @@ public static partial class HomePlanLoader
                 items.Add(new PlanGoal(id, buy, reason, chance, clauses, traits, replaces, gift, room, save));
             }
 
-            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small, income, (int)wishGap);
+            goals = new PlanGoals(reserve, (int)pending, items, (int)recheck, (int)shopRecheck, (int)place, (int)placeRetry, (int)minAge, scale, (int)ahead, help, (int)saveDays, small, income, (int)wishGap, burnt);
         }
 
         PlanPastimes? pastimes = null;
