@@ -24,6 +24,7 @@ public class LiftHelper503Tests(ITestOutputHelper output)
         long now = world.CurrentDate.TotalMilliseconds;
         var lucia = Lucia(world);
         Assert.Single(world.FindHousehold(lucia.Household!.Value)!.Members);
+        HomeOf(world, lucia).Vehicle = new LivingWorld.Domain.Objects.OwnedVehicle("car", "5b7fa6", 0); // #1426: a regra medida é a de erguer; no veículo de quem mora só a poltrona não iria
 
         var alone = HomeHaulTrip.Choose(world, lucia, HomeOf(world, lucia), BuyAsPlan(world, lucia, "sofa"), now);
         var couple = HomeHaulTrip.Choose(world, run.Marina, HomeOf(world, run.Marina), BuyAsPlan(world, run.Marina, "sofa"), now);
@@ -40,6 +41,7 @@ public class LiftHelper503Tests(ITestOutputHelper output)
         var cheap = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => h["hands"]!["liftKg"] = 0));
         var solo = HomeHaulTrip.Choose(cheap.World, cheap.Marina, HomeOf(cheap.World, cheap.Marina), BuyAsPlan(cheap.World, cheap.Marina, "sofa"), cheap.World.CurrentDate.TotalMilliseconds);
         Assert.Equal((HomeHaulTrip.Way.Car, (long?)null), (solo.Way, solo.Helper)); // sem o limite no dado: o mundo de antes, sozinho
+        HomeOf(cheap.World, Lucia(cheap.World)).Vehicle = new LivingWorld.Domain.Objects.OwnedVehicle("car", "5b7fa6", 0);
         Assert.True(couple.TimeCost > solo.TimeCost, $"{couple.TimeCost} > {solo.TimeCost}");
         Assert.Equal(HomeHaulTrip.Way.Car, HomeHaulTrip.Choose(cheap.World, Lucia(cheap.World), HomeOf(cheap.World, Lucia(cheap.World)), BuyAsPlan(cheap.World, Lucia(cheap.World), "sofa"), cheap.World.CurrentDate.TotalMilliseconds).Way);
     }

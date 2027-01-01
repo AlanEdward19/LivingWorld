@@ -30,6 +30,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         var home = JsonNode.Parse(all["Home"]!.ToJsonString())!.AsObject();
         change(home["haul"]!.AsObject());
         root["Home"] = home;
+        if (home["haul"]!["fleet"] is JsonArray { Count: 0 }) foreach (var family in root["AuthoredHouseholds"]!.AsArray()) family!.AsObject().Remove("Vehicle"); // #1426: num mundo sem carro ninguém começa com um
     };
 
     private static Action<JsonObject> Both(params Action<JsonObject>?[] edits) => root => { foreach (var e in edits) e?.Invoke(root); };

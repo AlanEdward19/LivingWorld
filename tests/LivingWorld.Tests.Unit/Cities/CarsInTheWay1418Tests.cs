@@ -466,10 +466,10 @@ public class CarsInTheWay1418Tests
                 var path = FireExit.RouteOf(world, npc, to)!;
                 Assert.Equal((from, to), (path[0], path[^1]));
                 Assert.Equal(CarWalk.Round(world, run.Cells), path); // o que a tela já mostrava
-                if (path.Skip(1).SkipLast(1).Any(parked.Contains)) held++; // o carro tapa a única saída do quintal: quem corre passa, como na tela
+                if (path.Skip(1).SkipLast(1).Any(parked.Contains)) held++;
             }
         }
-        Assert.True(held * 10 <= crossed, $"{held} de {crossed} corridas ainda passam por cima de um carro");
+        Assert.True(held == 0, $"{held} de {crossed} corridas ainda passam por cima de um carro");
         Assert.True(crossed > 0, $"nenhuma das {ran} corridas passaria por cima de um carro: nada foi medido");
     }
 }
