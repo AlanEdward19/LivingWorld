@@ -43,6 +43,8 @@ public static partial class PlayerGoals
         FavorGoals(goals, c); // #1444: o que ele prometeu fazer por alguém
         WishGoals(goals, world, npc); // #262: os desejos curtos da pessoa entram nas metas (nunca à frente de uma necessidade urgente)
 
+        Extraordinary.Study.StudyGoals.Add(goals, world, npc); // #1371: a carta, a peça que falta e a aula
+
         return goals.GroupBy(g => g.Kind).Select(g => g.First())
             .OrderByDescending(g => g.Urgency).ThenBy(g => g.Kind, StringComparer.Ordinal).Take(MaxGoals).ToList();
     }

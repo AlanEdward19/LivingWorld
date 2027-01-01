@@ -139,6 +139,7 @@ public static class PowerMastery
     internal static double SlipChance(WorldState world, ExtraordinaryCarrierState carrier, PowerDescriptor power)
     {
         if (world.Extraordinary.Mastery is not { } rules || PathOf(carrier.Runtime, power.Id) is not { New: true } path || !Teaches(power) || !Steady(world, carrier.CarrierId)) return 0;
+        if (Study.StudyPeople.Rules(world)?.Spell(power.Id) is not null) return 0; // #1371: o feitiço tem o erro dele (o que se estudou dele), um sorteio só
         int level = LevelOf(rules, path);
         if (rules.Levels[level].SlipPercent <= 0 || level + 1 >= rules.Levels.Count) return 0;
         var (from, to) = (rules.Levels[level].From, rules.Levels[level + 1].From);

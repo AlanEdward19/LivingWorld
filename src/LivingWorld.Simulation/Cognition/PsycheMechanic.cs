@@ -109,6 +109,13 @@ public static class PsycheMechanic
         Store(world, npc, tick, emotion == Emotion.Grief ? now.Grief * left : now.Grief, emotion == Emotion.Fear ? now.Fear * left : now.Fear, now.Anger, now.Joy, now.Shame, now.Loneliness * left);
     }
 
+    /// <summary>#1371: o medo passa de vez; o resto do que sente fica.</summary>
+    internal static void Calm(WorldState world, Npc npc, long tick)
+    {
+        if (!world.NeedsRules.Psyche.Enabled || AffectOf(world, npc, tick) is not { Fear: > 0 } now) return;
+        Store(world, npc, tick, now.Grief, 0, now.Anger, now.Joy, now.Shame, now.Loneliness);
+    }
+
     private static double Add(double current, double amount) =>
         amount <= 0 ? current : Math.Clamp(current + amount * (1 - current), 0, 1);
 

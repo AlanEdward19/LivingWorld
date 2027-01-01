@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -255,10 +256,25 @@ public class PowerGiftSetsTests
                 break;
             }
         if (power.Mode == "Passive") return;
+        if (power.Effects.Any(e => e.StartsWith(SpellOpenMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellMendMechanic.Key, StringComparison.Ordinal))) // #1371: porta trancada e parede machucada ao alcance
+        {
+            var house = a.World.Buildings.First(b => Doors.FrontOf(b) is not null && b.UnderWork is null);
+            var front = Doors.FrontOf(house)!.Value;
+            house.TakeDamage(300);
+            a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = front.A.X, Ay = front.A.Y, Bx = front.B.X, By = front.B.Y, State = Doors.Locked, Who = -1, Why = Doors.WhyNight }, Doors.Open);
+            Players.PlayerControlTests.Place(a.World, a.Hero, PlayerGround.DoorOf(house)!.Value.Doorstep);
+            here = PlayerGround.PoseOf(a.World, a.Hero);
+        }
         double before = a.Energy;
-        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _));
+        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)
+            || e.StartsWith(SpellCompelMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellTormentMechanic.Key, StringComparison.Ordinal));
         bool moves = power.Effects.Any(e => e.StartsWith("movement.", StringComparison.Ordinal));
         var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
+        if (power.Effects.Any(e => e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal))) // #1371: de mãos vazias não há o que tirar; o desarme de fato é de PowerStudyTests
+        {
+            Assert.Contains("não tem na mão", used.Error ?? used.Value!.Reason);
+            return;
+        }
         Assert.True(used.IsSuccess, used.Error);
         Assert.True(used.Value!.Applied, used.Value.Reason);
         if (power.Costs.Any(c => c.StartsWith("energy.spend", StringComparison.Ordinal))) Assert.True(a.Energy < before, "não cobrou");
