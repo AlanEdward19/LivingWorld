@@ -36,6 +36,10 @@ public sealed record BrainRules(
     bool LeisureLearns = false,
     bool LeisureMayIdle = true)
 {
+    /// <summary>#1554. Uma surpresa grande revê a previsão mais depressa, sem trocar a memória inteira por um episódio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AdaptiveExpectations { get; init; }
+
     /// <summary>#1546. Quando ligado, a criança pode aprender em casa o que esperar de uma atividade que presencia.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool LearnFromCaregivers { get; init; }
@@ -85,6 +89,7 @@ public sealed record BrainRules(
         null or "" or "1" or "default" => Default,
         "0" or "off" => Off,
         "frozen" => Default with { LearningPerPoint = 0, InheritedNoiseMilli = 0, RearingPullPerSample = 0 },
+        "adaptive" => Default with { AdaptiveExpectations = true },
         "caregivers" => Default with { LearnFromCaregivers = true },
         "ad142" => Ad142,
         "ad160" => Ad142 with { CriticalNeed = 20, FirstExperienceSetsExpectation = true },

@@ -156,5 +156,7 @@ public sealed record PensionDef(string Name, int MinAgeYears, long Amount, int E
 /// economia de fora tem no dia (ela tem outros a pagar).</summary>
 public sealed record OutsideSale(string Career, double Markup, double FundsShare);
 
-/// <summary>#694 (ADR-0090): o serviço público do tipo de local <c>EmployerType</c>: a cada <c>EveryDays</c> dias a cidade paga <c>PerPerson</c> por morador de <c>MinAgeYears</c> a <c>MaxAgeYears</c> anos.</summary>
-public sealed record PublicServiceDef(int EmployerType, long PerPerson, int EveryDays, int FirstDay, int MinAgeYears, int MaxAgeYears);
+/// <summary>#694 (ADR-0090): o serviço público do tipo de local <c>EmployerType</c>: a cada <c>EveryDays</c> dias a cidade paga <c>PerPerson</c> por morador de <c>MinAgeYears</c> a <c>MaxAgeYears</c> anos.
+/// #1426: <c>Consults</c>: é também onde o doente da cidade se consulta: com alguém de plantão, a taxa é do local e não da cidade (<see cref="IllnessDoctor"/>).</summary>
+public sealed record PublicServiceDef(int EmployerType, long PerPerson, int EveryDays, int FirstDay, int MinAgeYears, int MaxAgeYears,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Consults = false);

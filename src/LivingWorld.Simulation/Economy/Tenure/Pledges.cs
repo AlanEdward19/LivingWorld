@@ -45,9 +45,10 @@ internal static class Pledges
         return best;
     }
 
-    /// <summary>#1434: a casa dada em garantia está em chamas, em ruína, interditada ou sendo refeita: o credor espera que ela volte a valer.</summary>
+    /// <summary>#1434: a casa dada em garantia está em chamas, em ruína, interditada ou sendo refeita: o credor espera que ela volte a valer, no máximo
+    /// outro prazo de cobrança inteiro (<see cref="CreditRules.DefaultAfterMissedMonths"/>). Depois fica com ela pelo valor do dia.</summary>
     internal static bool Waits(WorldState world, Loan loan) =>
-        loan is { House: > 0, Balance: > 0 } && world.TenureOn && world.Titles?.HomeOf(loan.House) is { Owner: not HomeTitle.Commune } title && title.Owner != loan.Lender
+        loan is { House: > 0, Balance: > 0 } && world.TenureOn && world.EconomyRules.Credit is { } rules && loan.Missed < 2 * rules.DefaultAfterMissedMonths && world.Titles?.HomeOf(loan.House) is { Owner: not HomeTitle.Commune } title && title.Owner != loan.Lender
         && world.FindBuilding(new BuildingId(loan.House)) is { } house && (house.UnderWork is not null || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, loan.House));
 
     /// <summary>Executa a garantia do contrato; devolve quanto ela abateu. A posse só passa se ainda é de alguém que não o credor.</summary>
