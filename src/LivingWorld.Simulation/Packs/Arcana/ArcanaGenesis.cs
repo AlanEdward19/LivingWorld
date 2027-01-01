@@ -33,7 +33,7 @@ public static partial class ArcanaGenesis
         var map = MapScenarioLoader.Load(root.ToJsonString());
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
-        var places = Choose(recipe, draw, read.Value.Shops);
+        var places = Choose(recipe, draw, read.Value!.Shops);
         if (!read.Value.Own && Clash(root, places) is { } clash) return Result<string>.Fail(clash);
         var layout = root["Relief"] is null ? Annex(root, map.Value, recipe, places, draw.Flag()) : Scatter(root, map.Value, recipe, places);
         if (layout is null) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: não há chão plano livre fora da vila para todos os lugares; use um mapa maior ou com menos relevo");
