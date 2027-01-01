@@ -224,7 +224,12 @@ internal static class Kidnapping
             int days = (int)((now - held.StartTick) / hpd);
             if (victim is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "morte", 0, null, days, rng); continue; }
             if (offender is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "autor_saiu", 0, null, days, rng); continue; }
-            if (held.Motive == "posse" && !BothAdults(world, offender, victim)) { End(world, ctx, held, victim, offender, "soltura", 0, null, days, rng); continue; } // #164: o cativeiro que veio de um mundo salvo antigo
+            if (held.Motive == "posse" && !BothAdults(world, offender, victim)) // #164: o cativeiro que veio de um mundo salvo antigo acaba, e o caso que se abre não fala em posse
+            {
+                held.Motive = "a-forca";
+                End(world, ctx, held, victim, offender, "soltura", 0, null, days, rng);
+                continue;
+            }
             bool child = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child;
             double escape = rules.EscapePerDay * (1.5 - victim.Personality.RiskAversion / 100.0) * (child ? rules.ChildEscapeFactor : 1.0);
             if (rng.NextDouble() < escape) { End(world, ctx, held, victim, offender, "fuga", 0, null, days, rng); continue; }

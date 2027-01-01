@@ -39,6 +39,7 @@ internal static class Errands
         && !LivingWorld.Simulation.Objects.Visits.Holds(world, npc) && !LivingWorld.Simulation.Objects.HomeHaulTrip.Holds(world, npc)
         && LivingWorld.Simulation.Cities.Visits.CityVisits.Of(world, npc.Id.Value) is null && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)
         && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
+        && npc.Combat?.Shaken is null && !LivingWorld.Simulation.Players.Burials.Serves(world, npc.Id.Value) // #1461: abalado com o que viu, ou a caminho de um corpo
         && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours)
         && !(world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc));
 
