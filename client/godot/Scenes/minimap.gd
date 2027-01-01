@@ -18,6 +18,11 @@ var store
 var camera_target := Vector3.ZERO
 var focus_point := Vector3.INF ## #225: onde está quem você controla ou segue (INF = ninguém)
 var focus_is_player := false
+var playing := false: ## quem joga não vê onde cada um está, e clicar aqui não leva a câmera para longe do corpo
+	set(on):
+		playing = on
+		mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+		queue_redraw()
 var _texture_rect: TextureRect
 var _scale := 1.0
 var _origin := Vector2.ZERO
@@ -187,7 +192,7 @@ func _draw() -> void:
 	for id in store.cities:
 		var rect: Rect2i = store.cities[id].bounds
 		draw_rect(Rect2(_origin + Vector2(rect.position) * _scale, Vector2(rect.size) * _scale), CITY_COLOR, false, 1.5)
-	for id in store.npcs:
+	for id in store.npcs if not playing else {}:
 		var cell: Vector2i = store.npcs[id].cell
 		draw_rect(Rect2(_origin + (Vector2(cell) + Vector2(0.5, 0.5)) * _scale - Vector2(1.5, 1.5), Vector2(3, 3)), Color("ffffff"))
 	var font := ThemeDB.fallback_font
@@ -196,8 +201,8 @@ func _draw() -> void:
 		_diamond(at, 5.0, CITY_COLOR)
 		if String(mark.name) != "":
 			var text_at := Vector2(clampf(at.x + 7.0, 2.0, SIZE.x - 60.0), clampf(at.y - 6.0, 12.0, SIZE.y - 4.0))
-			draw_string_outline(font, text_at, String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.85))
-			draw_string(font, text_at, String(mark.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+			draw_string_outline(font, text_at, tr(String(mark.name)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0, 0, 0, 0.85))
+			draw_string(font, text_at, tr(String(mark.name)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	var marker := to_minimap(camera_target)
 	draw_rect(Rect2(marker - Vector2(9, 9), Vector2(18, 18)), CAMERA_COLOR, false, 2.0)
 	if focus_point != Vector3.INF:
@@ -219,6 +224,8 @@ func _draw_legend() -> void:
 	var x := 6.0
 	var y := SIZE.y + LEGEND_H / 2.0
 	for entry in LEGEND:
+		if playing and entry[0] == "npc":
+			continue
 		var at := Vector2(x + 4.0, y)
 		match String(entry[0]):
 			"focus":
@@ -229,5 +236,5 @@ func _draw_legend() -> void:
 				draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), CAMERA_COLOR, false, 1.5)
 			"npc":
 				draw_rect(Rect2(at - Vector2(1.5, 1.5), Vector2(3, 3)), Color.WHITE)
-		draw_string(font, Vector2(x + 11.0, y + 4.0), String(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.9))
-		x += 11.0 + font.get_string_size(String(entry[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0
+		draw_string(font, Vector2(x + 11.0, y + 4.0), tr(String(entry[1])), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.9))
+		x += 11.0 + font.get_string_size(tr(String(entry[1])), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0

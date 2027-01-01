@@ -105,7 +105,7 @@ public static class DiseasePresets
         CareWorkShare = 0.5,
         CaregiverExposureMultiplier = 2.0,
         UncaredLethalityMultiplier = 1.3,
-        Evolution = DiseaseEvolutionRules.Default, // #166: doença nova surge por mutação e por salto de bicho
+        Evolution = DiseaseEvolutionRules.Default with { HouseholdFlightFear = 0.3 }, // #166: doença nova surge por mutação e por salto de bicho; #764: a família foge do surto
     };
 
     /// <summary>#166: a convivência da vila sem nenhum perfil, para o mundo sem doença no cenário em que alguém solta uma.</summary>

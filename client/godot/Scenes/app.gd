@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const VeilSync := preload("res://Scenes/veil_sync.gd")
 const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -137,6 +138,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
 var modal ## #240: Modal, o registro único de popup aberto
@@ -367,6 +369,7 @@ func _load_world_info(mine: int) -> void:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
 	period_id = identity.period_id
+	VeilSync.watch(self, identity.get("veil", false)) # #1371
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
 	_on_world_named(identity, mine)
 
@@ -454,6 +457,7 @@ func note_home_food(sheet: Dictionary) -> void:
 
 
 const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
+var advance_window = null ## #1466: «Avançar até» (Scenes/advance_window.gd)
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -466,6 +470,9 @@ func _on_clock_status(status: Dictionary) -> void:
 		status.get("speed") != null and preload("res://Scenes/time_ruler.gd").is_long(int(status.speed)))
 	store.lapse.set_on(store, day_cycle.steady) # #1466
 	world_view.set_steady(day_cycle.steady)
+	world_view.npcs.visible = not day_cycle.steady or player_hud.is_active # #1466: com os dias correndo, ninguém dá um passo que se veja
+	if advance_window != null:
+		advance_window.heard(status.get("advance"))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
@@ -508,7 +515,7 @@ static func player_suffix(status: Dictionary, state: String) -> String:
 static func realtime_notice(status: Dictionary) -> String:
 	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
 	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % preload("res://Scenes/num_text.gd").decimal(scale)
-	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
+	return "Agora o tempo corre em tempo real (%s). As teclas F mudam a velocidade." % pace
 
 
 ## #260: o relógio parado: a pausa do admin ou a do jogador (velocidade 0, ele sozinho no mundo).
@@ -706,7 +713,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 		return 0.0
 	var font: Font = label.get_theme_font("font")
 	var size := label.get_theme_font_size("font_size")
-	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
+	return ceilf(font.get_string_size(label.tr(WeatherLook.state_text(weather) + " · …"), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:
@@ -1210,8 +1217,9 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
-	minimap_wanted = not minimap_wanted
+func toggle_minimap() -> void: # #222: minimapa sob demanda (jogando, a tecla «Mapa»)
+	minimap_wanted = not minimap.visible
+	minimap.playing = player_mode
 	minimap.visible = minimap_wanted
 
 
@@ -1429,7 +1437,7 @@ func _resume_early() -> void:
 				job.city = await _body_city(id)
 				mark_entry("cidade_do_corpo")
 				if job.city != "" and not _city_drawn(job.city):
-					stream.prefetch("City", job.city)
+					stream.prefetch("City", job.city, id if has_node("VeilSync") else -1) # #1371
 					job.asked = true
 			else:
 				_seeking_body = false
@@ -1440,6 +1448,7 @@ func _name_of(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id)
 	if detail.ok and detail.body is Dictionary and String(detail.body.get("name", "")) != "":
 		store.names[id] = String(detail.body.name)
+		preload("res://lang/lang.gd").person(store.names[id]) # #1373
 
 
 func _clock_for_play() -> void:
@@ -1462,6 +1471,7 @@ func enter_first_of_family() -> bool:
 				first_name = String(item.name)
 	if first >= 0:
 		store.names[first] = first_name
+		preload("res://lang/lang.gd").person(first_name) # #1373
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
@@ -1566,6 +1576,7 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
+	preload("res://lang/lang.gd").person(name) # #1373
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)
@@ -1827,6 +1838,8 @@ func player_released() -> void:
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):
 			_glide_anchor.queue_free()
 		_glide_anchor = null
+	inspector.left_body = player_hud.npc_id
+	inspector.refresh(true)
 	if stage != null:
 		stage.interior_view.release_guided() # #227: o corpo guiado da casa não fica como fantasma
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
@@ -2257,7 +2270,7 @@ var minimap_wanted := false ## #222: o minimapa só aparece quando pedido (K)
 var _timeline_was_visible := false
 
 
-const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (F1 e o guia seguem explicando)
+const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (a ajuda e o guia seguem explicando)
 
 
 ## #246: a faixa de teclas do rodapé (13 atalhos) poluía a tela para sempre; depois de alguns segundos de jogo ela esmaece e deixa de competir com a cena.
@@ -2302,6 +2315,7 @@ func set_player_mode(on: bool) -> void:
 	if world_window != null and on:
 		world_window.close()
 	if minimap != null:
+		minimap.playing = on
 		minimap.visible = not on and minimap_wanted
 	if timeline != null:
 		if on:

@@ -46,6 +46,8 @@ public sealed record DecisionContext(
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
+    /// <summary>#1358: a comida que há em casa fica para a criança com fome: para esta pessoa, a despensa está vazia.</summary>
+    public bool LeavesMeal { get; internal set; }
     public NpcId NpcId { get; internal set; } = NpcId;
     public long Tick { get; internal set; } = Tick;
     public NeedsSnapshot Needs { get; internal set; } = Needs;

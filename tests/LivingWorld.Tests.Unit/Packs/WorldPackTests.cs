@@ -46,6 +46,21 @@ public class WorldPackTests
         Assert.Contains(expected, parsed.Error);
     }
 
+    /// <summary>#1373: a tradução do pacote é só tela: é lida e conferida, e o mundo montado com ou sem ela é o mesmo.</summary>
+    [Fact]
+    public void Translations_are_read_checked_and_never_reach_the_world()
+    {
+        const string body = """{"format":1,"id":"a","version":1,"name":"Lume","blocks":{"Theft":{"Enabled":false}},"replaces":["Theft.Enabled"]""";
+        var plain = WorldPack.Parse(body + "}").Value!;
+        var translated = WorldPack.Parse(body + ""","texts":{"en_US":[["Lume","Glow"],["Lume de %s","%s's glow"]]}}""").Value!;
+
+        Assert.Equal("Glow", translated.Translated["en_US"]["Lume"]);
+        Assert.Empty(plain.Translated);
+        Assert.Equal(PackFixtures.Merged(PackFixtures.Village, plain).ToJsonString(), PackFixtures.Merged(PackFixtures.Village, translated).ToJsonString());
+        foreach (var wrong in new[] { "[]", """{"en_US":{}}""", """{"en_US":[["Lume"]]}""", """{"en_US":[["Lume",""]]}""", """{"en_US":[["Lume","A"],["Lume","B"]]}""", """{"../x":[]}""" })
+            Assert.Contains("texts: ", WorldPack.Parse(body + ",\"texts\":" + wrong + "}").Error);
+    }
+
     [Fact]
     public void Size_items_and_packs_per_world_have_a_ceiling()
     {
@@ -277,7 +292,8 @@ public class WorldPackTests
     [InlineData("""{"Presentation":{"effects":[{"id":"x","kind":"explosao","colors":["112233"]}]}}""", "blocks.Presentation.effects[0].kind: use aura|")]
     [InlineData("""{"Presentation":{"Titulo":"Outro menu"}}""", "blocks.Presentation.Titulo: campo desconhecido")]
     [InlineData("""{"Dynamics":{"ProfessionBiases":[{"ProfessionId":77,"Weight":1}]}}""", "ProfessionId 77 não existe")]
-    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "blocks.Credit.AnnualCharge: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"Juro":0.5}}""", "blocks.Credit.Juro: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "MaxAnnualCharge: o teto é menor")]
     [InlineData("""{"Climate":{"Weather":{"Planet":{"DayHour":30}}}}""", "blocks.Climate.Weather.Planet.DayHour: campo desconhecido")]
     [InlineData("""{"UrgencyThreshold":"alto"}""", "blocks.UrgencyThreshold: precisa ser um número")]
     public void An_invalid_field_is_refused_naming_the_pack_and_the_path_inside_it(string blocks, string expected)

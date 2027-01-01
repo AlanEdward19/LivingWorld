@@ -32,7 +32,7 @@ public static class PowerParcel
         var powers = chosen.Select(id => all[id]).ToList();
         var words = new HashSet<string>(powers.SelectMany(Texts), StringComparer.Ordinal);
         var weak = new HashSet<string>(words.Select(PowerCatalogData.Head), StringComparer.Ordinal); // "tipo:fator" nas fraquezas; o nome do tipo nas estrelas que adoecem
-        var cut = new JsonObject { ["Enabled"] = true, ["Descriptors"] = Clone(powers.Select(p => Teachable(p, powers))) };
+        var cut = new JsonObject { ["Enabled"] = true, ["Descriptors"] = Clone(powers.Select(p => Teachable(p, powers))), ["Mastery"] = PowerMasteryLoader.Node() }; // #1444: num mundo sem poderes, o treino chega com o primeiro
         Put(cut, "CulturalResponses", Items(extra["CulturalResponses"]).Where(r => words.Contains(Text(r["Manifestation"]) ?? "")));
         if (extra["Origins"] is JsonObject origins)
         {
@@ -62,7 +62,7 @@ public static class PowerParcel
     }
 
     /// <summary>Um poder solto (o que o jogador criou): já é o recorte inteiro.</summary>
-    public static JsonObject Of(JsonObject power) => new() { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(power.DeepClone()) } };
+    public static JsonObject Of(JsonObject power) => new() { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(power.DeepClone()), ["Mastery"] = PowerMasteryLoader.Node() } };
 
     /// <summary>O id de um poder ainda não lido; nulo se não é um texto.</summary>
     internal static string? IdOf(JsonNode? power) => Text((power as JsonObject)?["Id"]) is { Length: > 0 } id ? id : null;
@@ -114,7 +114,7 @@ public static class PowerParcel
         var own = (laws.InheritanceRules?.PerPower ?? new Dictionary<string, PowerGenetics>()).Where(g => ids.Contains(g.Key)).ToDictionary(StringComparer.Ordinal);
         return new CarriedPowers(new ExtraordinaryScenarioData(true, chosen, [.. laws.CulturalResponses.Where(r => words.Contains(r.Manifestation))], 0,
             own.Count > 0 ? new PowerInheritanceRules(null, own) : null)
-        { Origins = origins }, Looks());
+        { Origins = origins, Mastery = laws.Mastery }, Looks());
 
         void Take(string id)
         {
@@ -146,7 +146,7 @@ public static class PowerParcel
             world.UseExtraordinary(new ExtraordinaryScenarioData(true, [.. had.Descriptors, .. news],
                 [.. had.CulturalResponses, .. more.CulturalResponses.Where(r => !had.CulturalResponses.Any(h => h.CultureId == r.CultureId && h.Manifestation == r.Manifestation))],
                 had.Enabled ? had.Prevalence : 0, Quiet(had, more, news))
-            { Origins = origins, Afterlife = had.Afterlife, Conduct = had.Conduct });
+            { Origins = origins, Afterlife = had.Afterlife, Conduct = had.Conduct, Mastery = had.Enabled ? had.Mastery : more.Mastery ?? had.Mastery });
         if (carried.Looks is { } look) world.UsePresentation(Join(world.Presentation, look));
     }
 

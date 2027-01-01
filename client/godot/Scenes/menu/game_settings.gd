@@ -52,7 +52,8 @@ var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem
 var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
 var fullscreen := false
 var vsync := true
-var language := "pt_BR" ## só português por enquanto
+var language := "pt_BR" ## #1373: um dos `Lang.CHOICES`
+var language_chosen := false ## #1373: o jogador já escolheu; sem isso vale o idioma do sistema e o jogo pergunta uma vez
 var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou puladas)
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
 var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
@@ -108,6 +109,7 @@ static func load_from(p_path: String = ""):
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
+	settings.language_chosen = bool(file.get_value("general", "language_chosen", false))
 	settings.tips_done = bool(file.get_value("progress", "tips_done", false))
 	settings.has_played = bool(file.get_value("progress", "has_played", false))
 	settings.played_worlds = PackedStringArray(file.get_value("progress", "played_worlds", PackedStringArray()))
@@ -126,7 +128,7 @@ static func load_from(p_path: String = ""):
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
-	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	settings.bindings = PlayPrefs.sanitize(PlayPrefs.off_time(keys)) if keys is Dictionary else {}
 	var pad = file.get_value("controls", "pad_bindings", {})
 	settings.pad_bindings = PlayPrefs.sanitize(pad, true) if pad is Dictionary else {}
 	settings.tap_dodge = bool(file.get_value("controls", "tap_dodge", false))
@@ -158,6 +160,7 @@ func save() -> void:
 	file.set_value("view", "full_card", full_card)
 	file.set_value("progress", "lessons", lessons)
 	file.set_value("general", "language", language)
+	file.set_value("general", "language_chosen", language_chosen)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
 	file.set_value("progress", "played_worlds", played_worlds)
@@ -210,12 +213,12 @@ func tell_keys() -> String:
 	return "\n".join(said)
 
 
-## #1308: vale dizer onde foi parar o que esta tecla fazia? Até RETIRED_TIMES vezes por tecla.
-func tell_moved(keycode: int) -> bool:
-	var times := int(retired_told.get(keycode, 0))
-	if times >= RETIRED_TIMES:
+## #1308: vale dizer onde foi parar o que esta tecla fazia? Até `limit` vezes por tecla (ou por assunto).
+func tell_moved(what: Variant, limit := RETIRED_TIMES) -> bool:
+	var times := int(retired_told.get(what, 0))
+	if times >= limit:
 		return false
-	retired_told[keycode] = times + 1
+	retired_told[what] = times + 1
 	save()
 	return true
 

@@ -6,11 +6,17 @@ Detalhe de [llm-contract.md](llm-contract.md) para o provedor Claude (#303, #329
 
 ## Quem paga e quem limita
 
-A LLM roda pela **conta Claude do jogador** (quem liga o servidor), nunca por uma conta do projeto (decisão do dono,
-2026-12-17). Sem provider hospedado nosso, sem orçamento de custo do projeto e sem limite por minuto do nosso lado.
-Liga com `LLM_PROVIDER=claude`; a credencial é o perfil de `ant auth login` (cadeia do SDK; passo a passo em
-[server.md](../server.md)), com `ANTHROPIC_API_KEY` ou user-secrets `Anthropic:ApiKey` como alternativa.
-Padrão `claude-haiku-5-5`; o teto de tokens por resposta, conversa e dia protege o próprio jogador.
+Só a conversa de um jogador com um morador chama o Claude, pela **conta do próprio jogador**, ligada em **Conta Claude** (título, Opções ou
+janela de conversa): uma chave de API dele, criada no Console e guardada no cofre do sistema (`ClaudeAccount`, `IKeyVault`; por que não
+outro login: [ADR-0057](../adr/ADR-0057-conversa-com-npc-pelo-claude.md)). Nada é enviado antes do aceite; a tela diz o que vai.
+
+- **Teto por dia em dinheiro** (`LlmSpendCap`, padrão US$ 0,25): antes de cada chamada reserva o pior caso, depois acerta com o uso
+  informado pela API. Pelo relógio do computador; sobrevive a fechar o jogo. Preços em `ClaudeModels`, com a data em que foram lidos.
+- **Modelos**: Haiku 5.5 (padrão, uma conversa de 6 falas sai por uns US$ 0,0014) e Sonnet 5.6 (uns US$ 0,05). São estimativas.
+- **De quem é a fala** (`AccountOwner`): só a de quem abriu o servidor, no mesmo computador. Os outros conversam pelas regras.
+- **Crônicas da cidade** (`chronicles` em `/settings`, desligado de fábrica): a IA reconta o texto do motor; ver a emenda da ADR-0057.
+- `POST /llm/account/link`, `/settings`, `/test` e `DELETE /llm/account` valem só para ele; `GET /llm/status` diz `remote` aos outros.
+- Fora da chave, o que se guarda é `conta-claude.json`, ao lado dos mundos: ligada, aceite, modelo, teto e gasto do dia.
 
 ## Contexto e propostas
 
@@ -28,13 +34,13 @@ Todo erro cai nas regras pelo mesmo funil (validação e efeitos), sem travar e 
 
 | Código | Quando | Espera sem ir à rede |
 |---|---|---|
-| `no-credential` | nenhuma conta ligada nem chave | — (liga sem reiniciar) |
-| `auth-expired` | 401 ou renovação do login recusada | até um novo `ant auth login` (no máximo 1 min) |
+| `budget` | o teto do dia não deixa outra chamada | até o dia virar ou o teto mudar |
+| `auth-expired` | 401: a chave venceu ou foi apagada | até outra chave ou um teste bom (no máximo 1 min) |
 | `rate-limited` | 429: limite de pedidos da conta | `retry-after` (sem ele, 30 s) |
 | `no-credit` | 402, teto de gasto, organização suspensa, "credit balance" | `retry-after` (sem ele, 2 min) |
 | `offline` | rede caída, DNS, conexão recusada, `EgressGuard` | 10 s |
 | `overloaded` | 529/503 | `retry-after` (sem ele, 10 s) |
-| `timeout` | a API não respondeu no tempo (`LLM_TIMEOUT_MS`) | — |
+| `timeout` | a API não respondeu no tempo (6 s) | — |
 | `invalid` | resposta fora do schema ou proposta que o motor não aceita | — |
 | `error` | outro erro (500...) | só com `retry-after` |
 
@@ -52,12 +58,13 @@ Claude**, o resumo da sessão.
 ## Benchmark (#60)
 
 `bash scripts/llm-benchmark.sh` roda 5 conversas fixas de 4 turnos (saudação, cuidado, injeção, texto longo, pedido fora da
-lista) com a conta de quem o roda e reporta latência por turno (p50/p95/máx), taxa de reserva, taxa de rejeitadas e tokens.
+lista) com a conta de quem o roda (cadeia do SDK, `ant auth login`) e reporta latência por turno (p50/p95/máx), taxa de reserva, taxa de rejeitadas e tokens.
 Fora do gate: o projeto não tem conta, quem mede é o jogador. O gate o testa contra um servidor falso local
 (`scripts/test-llm-benchmark.sh`: 20 turnos, 15% de reserva, 10% de rejeitadas, sem rede nem credencial).
 
 ## Testes
 
-`PlayerAccountTests` (cada erro, espera e medidor, com relógio do teste), `ClaudeConversationTests`, `ClaudeAccountTests`,
+`AiOnlyInConversationTests` (quem pode chamar um provedor), `PlayerClaudeAccountTests` (chave, cofre, teto), `LlmStatusEndpointTests` (de quem é
+a conta), `PlayerAccountTests` (cada erro, espera e medidor, com relógio do teste), `ClaudeConversationTests`, `ClaudeAccountTests`,
 o critério de rede bloqueada com par de mutação, a resposta gravada em `tests/fixtures/claude/` e o hash igual pela mesma
 resposta aprovada. Cliente: `test_conversation.gd` e `test_claude_account.gd`.

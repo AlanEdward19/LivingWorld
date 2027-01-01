@@ -142,6 +142,9 @@ public class PossessorLore209Tests
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world)); // a recusa não muda o mundo
         Assert.DoesNotContain(PlayerInteractions.Offers(world, body), o => o.Id == body.Employer!.Value.Value && o.Verbs.Contains("work"));
 
+        var mate = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.Employer == body.Employer); // #1085: quem vê o serviço errado é quem está no posto
+        Near(mate, body, world.CurrentDate.TotalHours);
+        mate.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
         Work(world, service, body, errs: true);
         Assert.True(PossessorLore.CraftUnknown(world, body));
         Assert.True(Strangeness(world, body) > 0);
@@ -334,6 +337,14 @@ public class PossessorLore209Tests
     [InlineData("Encontrei a {wrong} na praça.", "-")]
     [InlineData("Minha irmã, {wrong}, chegou", "-")]
     [InlineData("{wrong} e {right} chegaram", "-")]
+    [InlineData("Cadê sua mãe, {wrong}?", "W")] // #1001: no fim da frase também se chama
+    [InlineData("Cadê sua mãe, {right}?", "R")]
+    [InlineData("Onde deixou a minha bolsa, {wrong}.", "W")]
+    [InlineData("Guarde o seu casaco, {wrong}, que está frio", "W")]
+    [InlineData("Perdi a minha irmã mais nova, {wrong}.", "-")]
+    [InlineData("O seu irmão, {wrong}, já chegou?", "-")]
+    [InlineData("Cadê a {wrong}?", "-")]
+    [InlineData("Você viu a minha mãe e a {wrong}?", "-")]
     [InlineData("{wrong} está em casa?", "-")]
     [InlineData("Sou eu, {me}", "-")]
     [InlineData("Oi! Tudo bem?", "-")]

@@ -445,6 +445,30 @@ public class Doors325Tests
         Assert.True(ObjectUsage.Begin(world, Ctx(world), run.Marina, home.Id.Value, PieceOf(world, home, "sink"), "wash").IsSuccess);
     }
 
+    /// <summary>#830: a privacidade se confere na chegada também: entre a escolha e o fim do passo, outra pessoa fechou a porta.</summary>
+    [Fact]
+    public void Who_arrives_after_someone_locked_the_bathroom_does_not_go_in()
+    {
+        var run = Couple(body: false, startHour: 10, seed: 325);
+        var world = run.World;
+        var home = HomeLife.HomeOf(world, run.Rafael)!;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        run.Clock.Tick(world, 30_000); // o passo fino
+        long now = world.CurrentDate.TotalMilliseconds;
+        foreach (var n in new[] { run.Marina, run.Rafael }) { n.SetBodyTask(null); n.SetCurrentActionAtMs(ActionType.Idle, now); n.Step(now, 0, now); }
+        run.Marina.Step(now + 60_000, 0, now); // o passo em curso
+        Assert.True(ObjectUsage.Begin(world, Ctx(world), run.Marina, home.Id.Value, PieceOf(world, home, "sink"), "wash").IsSuccess);
+        Assert.False(run.Marina.BodyTask!.Doing);
+        Assert.True(ObjectUsage.Begin(world, Ctx(world), run.Rafael, home.Id.Value, PieceOf(world, home, "shower"), "shower").IsSuccess);
+
+        for (int i = 0; i < 6; i++)
+        {
+            run.Clock.Tick(world, 30_000);
+            Assert.Equal("shower", run.Rafael.BodyTask?.Use);
+            Assert.False(run.Marina.BodyTask is { Doing: true, Use: "wash" }, "entrou no banheiro trancado");
+        }
+    }
+
     [Fact]
     public void The_player_body_is_barred_at_the_locked_bathroom_like_the_npc_and_without_privacy_in_the_data_both_go_in()
     {

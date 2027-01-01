@@ -31,7 +31,7 @@ func open() -> void:
 		app.player_hud.toggle_tab()
 
 
-const ON_TOP := ["switch", "free_will", "mind", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
+const ON_TOP := ["phone", "switch", "free_will", "mind", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
 
 
 func actions() -> Array:
@@ -72,13 +72,16 @@ func entries() -> Array:
 	var out: Array = [
 		_item("backpack", "Mochila", "backpack", func(): hud.toggle_inventory()),
 		{"id": "life", "text": "Sua vida e propostas%s" % LifeMenu.count_text(hud.proposal_count), "run": func(): hud.open_life()},
-		_item("goals", "Metas e diário", "goals", func(): hud.toggle_goals()),
+		_item("goals", "Minha história", "goals", func(): hud.toggle_goals()),
 		_item("career", "Carreira e contas", "career", func(): hud.toggle_career()),
 		_item("card", "Ficha completa na tela", "show_all", func(): frame.focus.toggle()).merged({"on": frame.focus.card_open()}),
+		{"id": "map", "text": "Mapa", "key": PlayPrefs.code("map"), "run": func(): app.toggle_minimap()},
 		{"id": "powers", "text": "Ganhar ou perder um poder…", "run": func(): app.open_powers(hud.npc_id, hud.npc_name)}, # #1368
 		LINE]
+	if app.phone_button != null and app.phone_button.phone.exists:
+		out.push_front(_item("phone", "Celular", "phone", func(): app.phone_button.phone.toggle()))
 	if frame.is_inside():
-		out.append(_item("buy", "Comprar para a casa", "buy", func(): hud.buy_requested.emit()))
+		out.append(_item("buy", "Construir e mobiliar", "buy", func(): hud.buy_requested.emit()))
 		out.append(_item("walls", "Mudar as paredes", "walls", func(): hud.walls_cycled.emit()))
 	out.append(_item("camera", "Câmera de perto ou de fora", "camera", func(): app.rig.toggle_person()))
 	if app.rig.mode == app.rig.THIRD:
@@ -121,6 +124,8 @@ func time_entries() -> Array:
 		if growth is Dictionary and bool(growth.get("canGrow", false)):
 			for pair in [["birthday", hud.growth_row.birthday_button.text], ["playable", hud.growth_row.playable_button.text]]:
 				out.append({"id": "grow_%s" % pair[0], "text": pair[1], "run": func(): hud.grow(pair[0])})
+	out.append(LINE)
+	out.append({"id": "advance", "text": "Avançar anos, até…", "tip": "Você larga o corpo, que envelhece e vive sozinho", "run": func(): app.advance_window.open()}) # #1466
 	return out
 
 

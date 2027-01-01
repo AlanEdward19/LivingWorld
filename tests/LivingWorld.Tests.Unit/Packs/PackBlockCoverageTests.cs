@@ -23,7 +23,9 @@ public class PackBlockCoverageTests
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
+        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}]}"""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Arcana"] = new("""{"Enabled":true}""", Invalid: """{"Names":"meu"}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["CultureValues"] = new("""{"Axes":[{"Id":"apego"}],"Cultures":[{"Culture":1,"Values":{"apego":70}}],"Effects":[{"Target":"belief.possession","Axis":"apego","Weight":0.1}],"Experiences":[]}"""),
@@ -61,6 +63,7 @@ public class PackBlockCoverageTests
         ["MaxDurationHours"] = new("""{"Eat":1}""", "\"MaxDurationHours.Eat\""),
         ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[],"Season":{"DaylightShare":0.5,"MinHours":5,"MaxHours":9}}],"Calendar":{"Days":[{"Id":"romaria","Name":"Romaria","DaysOfMonth":[3],"Month":5,"Square":100}]}}"""),
         ["NeedCatalog"] = new("""{"Needs":[{"Id":"devocao","DecayPerHour":0.5,"Low":40,"SatisfiedBy":[{"Place":"Square","PerHour":10}],"Places":{"Square":50}}]}"""), // #147
+        ["SelfCare"] = new("""{"MealMinutes":45}"""), // #1390
         ["Aspirations"] = new("""{"Types":[{"Id":"peregrino","Name":"Conhecer o mundo","Goal":"Move","Traits":{"Openness":0.5}}]}"""), // #148
         ["DefaultAction"] = new("\"Socialize\"", "\"DefaultAction\""),
         ["RoutineSlots"] = new("""[{"Stage":"Adult","HourStart":9,"HourEnd":11,"Action":"Socialize"}]""", "\"RoutineSlots\""),
@@ -141,6 +144,7 @@ public class PackBlockCoverageTests
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
         ["Faith"] = new("""{"base":77}""", "\"Faith.base\"", Sandbox: true), // #305
+        ["Phone"] = new("""{"messages":[{"id":"parabens","label":"Dar parabéns","text":"Parabéns, {target}!","accept":{"base":90},"effects":{"actor":{},"target":{"affection":1}},"refused":{"actor":{},"target":{}},"yes":["Valeu!"],"no":["Hum."],"cooldownMin":60}]}""", Sandbox: true), // #1366
         ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
@@ -232,7 +236,11 @@ public class PackBlockCoverageTests
 
     private static string ScenarioFor(string id) => Samples[id].Sandbox ? PackFixtures.Sandbox
         : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
+        : id == "Arcana" ? WithSpells.Value // o mundo mágico precisa de feitiços e escolas
         : PackFixtures.Village;
+
+    private static readonly Lazy<string> WithSpells = new(() => WorldPackMerger.Apply(PackFixtures.Village,
+        [WorldPack.Parse(PackFixtures.Edit(PackFixtures.Read("packs", "varinha-e-vassoura", "pack.json"), r => r["blocks"]!.AsObject().Remove("Arcana"))).Value!]).Value!.Json);
 
     /// <summary>A vila, o sandbox e, #183, todo período que se declara inteiro (<c>Epoch</c>): cada campo que uma época escreve tem de ter leitor.</summary>
     public static TheoryData<string> ShippedScenarios() => ["default.json", "periods/sandbox-casal.json",

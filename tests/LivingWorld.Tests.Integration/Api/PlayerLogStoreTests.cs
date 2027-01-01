@@ -56,6 +56,37 @@ public class PlayerLogStoreTests
         }
     }
 
+    /// <summary>#1196: reabrir o mundo recomeça o registro no primeiro comando, mesmo recusado; quando alguém o conduziu pela última vez continua sabido.</summary>
+    [Fact]
+    public void Who_played_last_is_still_known_after_the_log_starts_over()
+    {
+        string dir = Directory.CreateTempSubdirectory("lw-players-ultimo-").FullName;
+        try
+        {
+            var (world, _) = ScenarioRunner.Create(31, initialPopulation: 20);
+            var store = new PlayerLogStore(dir);
+            store.BeforeCommand("mundo", world);
+            store.Append(new PlayerCommandRecord(5000, 0, "ana", PlayerCommandKind.Release, world.Npcs[0].Id.Value));
+            store.Settle();
+            File.AppendAllText(Path.Combine(dir, "mundo.players.log"), "{\"Tick\":12,\"Seq"); // o servidor caiu no meio da linha
+
+            for (int restart = 0; restart < 2; restart++)
+            {
+                var again = new PlayerLogStore(dir);
+                again.BeforeCommand("mundo", world); // o comando recusado não deixa linha
+                again.Settle();
+                Assert.Empty(again.Records);
+                Assert.Equal(5000, again.LastConductedMs("mundo"));
+                Assert.Equal(5000, new PlayerLogStore(dir).LastConductedMs("mundo"));
+            }
+            Assert.Null(new PlayerLogStore(dir).LastConductedMs("outro"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     /// <summary>O disco recusou a base uma vez: o comando seguinte a grava, com o mundo de antes do primeiro, e base e registro reproduzem o hash.</summary>
     [Fact]
     public void A_base_the_disk_refused_is_written_at_the_next_command()

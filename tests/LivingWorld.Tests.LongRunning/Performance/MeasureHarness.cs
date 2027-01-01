@@ -112,10 +112,10 @@ public class MeasureHarness
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
     /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.
     /// <c>-daily</c> troca o golpe por um efeito que o NPC usa no dia a dia e que cobra; <c>-toll</c> é o mesmo com o preço no corpo (#1158);
-    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156).</summary>
+    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156); <c>-mastery-daily</c> soma a <c>-daily</c> o domínio do poder e as lições (#1444).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
-    private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
+    internal static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
     {
         if ((asked ?? Powers) is not { } mode) return null;
         bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
@@ -150,10 +150,11 @@ public class MeasureHarness
         bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
         if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
         string effects = (real && !daily ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
+        string mastery = mode.Contains("-mastery", StringComparison.Ordinal) ? $", \"Mastery\": {LivingWorld.Simulation.Extraordinary.Culture.PowerMasteryLoader.Node().ToJsonString()}" : "";
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }]{{mastery}},
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);
@@ -237,6 +238,22 @@ public class MeasureHarness
         me.MarkPlayerCharacter("p1");
     }
 
+    /// <summary>LW_MEASURE_TRAVELER=1 liga o multiverso e traz dez pessoas de outro universo: o custo com viajante presente. Com <c>all</c>, também a assinatura, o rastro e o guardião (#1172, #1173, #1174).</summary>
+    private static void MaybeTravelers(WorldState world)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRAVELER") is not ("1" or "all")) return;
+        var rules = new LivingWorld.Domain.Multiverse.MultiverseRules();
+        world.UseMultiverse(rules);
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRAVELER") == "all") WatchHistory(world, rules);
+        var (home, _) = ScaleScenarioFixture.CreateWorld(43, 100);
+        home.UseMultiverse(rules);
+        foreach (var npc in home.Npcs.Where(n => n.IsAlive && n.AgeYears(home.CurrentDate) is >= 20 and <= 45).Take(10).ToList())
+            LivingWorld.Simulation.Multiverse.Crossing.Arrive(world, new(world, world.Rng, world.Scheduler), LivingWorld.Simulation.Multiverse.Crossing.Leave(home, new(home, home.Rng, home.Scheduler), npc, world.Seed));
+    }
+
+    private static void WatchHistory(WorldState world, LivingWorld.Domain.Multiverse.MultiverseRules rules) =>
+        world.UseMultiverse(rules with { Signature = new(), Alteration = new(), Guardian = new() });
+
     [Fact]
     public void Measure()
     {
@@ -250,6 +267,7 @@ public class MeasureHarness
             MaybeBrain(world);
             GrantPowers(world);
             MaybePlayer(world);
+            MaybeTravelers(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia

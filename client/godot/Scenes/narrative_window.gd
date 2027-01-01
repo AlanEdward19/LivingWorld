@@ -3,6 +3,7 @@ extends PanelContainer
 ## O texto é o que o servidor escreveu a partir das crenças da comunidade; o cliente só o mostra, com as
 ## afirmações (`claims`) e os eventos que as sustentam. Datas dos períodos vêm do calendário do servidor.
 const WorldTime := preload("res://Contract/world_time.gd")
+const ConversationWindow := preload("res://Scenes/conversation_window.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal closed()
@@ -11,6 +12,10 @@ signal warning(text: String)
 const PERIODS := [["month", "Último mês"], ["year", "Último ano"], ["decade", "Última década"]]
 const MEDIA := {"LivingMemory": "memória viva", "OralTradition": "tradição oral", "Book": "livro", "Monument": "monumento", "Song": "canção"}
 const TOP_K := 5
+const WRITERS := {"ai": "Contada pela IA, a partir dos fatos do mundo.", "writing": "A IA está recontando esta crônica…"} ## #1458: só com a opção ligada
+const AGAIN := [2.0, 4.0, 8.0] ## segundos até perguntar de novo se a IA terminou; depois disso fica o texto do jogo
+const WHY := "A IA não recontou esta crônica: %s. Fica o texto do jogo; abra de novo mais tarde para ela tentar outra vez."
+const DAY_LIMIT := "ela já recontou todas as que cabem num dia"
 
 var api
 var calendar_of: Callable = func() -> Dictionary: return {"hoursPerDay": 24, "daysPerMonth": 30, "monthsPerYear": 12}
@@ -31,9 +36,12 @@ var period_option: OptionButton
 var report_rows: Array = [] ## [{text, confidence, bar}]
 var _title: Label
 var _prose: Label
+var _writer: Label
+var _asked := 0 ## quantas vezes já se perguntou pela mesma crônica
 var _list: VBoxContainer
 var _empty: Label
 var _request := 0
+var _period: Array = [0, 0]
 
 
 func _init() -> void:
@@ -68,6 +76,12 @@ func _init() -> void:
 	_prose.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prose.custom_minimum_size.x = 560
 	body.add_child(_prose)
+	_writer = Label.new()
+	_writer.modulate = Color(1, 1, 1, 0.65)
+	_writer.add_theme_font_size_override("font_size", 13)
+	_writer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_writer.visible = false
+	body.add_child(_writer)
 	_empty = Label.new()
 	_empty.modulate = Color(1, 1, 1, 0.8)
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -100,6 +114,7 @@ func set_period(kind: String) -> void:
 		if PERIODS[i][0] == kind:
 			period_option.select(i)
 	if is_open and mode == "chronicle":
+		_asked = 0
 		await refresh()
 
 
@@ -125,13 +140,24 @@ func period_ticks(kind: String) -> Array:
 func refresh() -> void:
 	_request += 1
 	var mine := _request
+	_period = period_ticks(period_kind)
+	await _load(mine)
+	while mine == _request and is_open and _writer.text == WRITERS.writing and _asked < AGAIN.size() and is_inside_tree():
+		_asked += 1
+		await get_tree().create_timer(AGAIN[_asked - 1], true, false, true).timeout
+		if mine == _request and is_open:
+			await _load(mine) # o mesmo período: os mesmos fatos
+	if mine == _request and _writer.text == WRITERS.writing:
+		_writer.visible = false
+
+
+func _load(mine: int) -> void:
 	var response: Dictionary
 	match mode:
 		"biography":
 			response = await api.biography(int(subject_id))
 		"chronicle":
-			var period := period_ticks(period_kind)
-			response = await api.chronicle(subject_id, period[0], period[1], TOP_K)
+			response = await api.chronicle(subject_id, _period[0], _period[1], TOP_K)
 		"beliefs":
 			response = await api.beliefs(subject_id)
 		_:
@@ -145,6 +171,7 @@ func _open(p_mode: String, id: String, name: String) -> void:
 	mode = p_mode
 	subject_id = id
 	subject_name = name
+	_asked = 0
 	is_open = true
 	visible = true
 	period_option.visible = mode == "chronicle"
@@ -162,6 +189,8 @@ func _clear() -> void:
 	belief_rows = []
 	empty_text = ""
 	_prose.text = ""
+	_writer.text = ""
+	_writer.visible = false
 	_empty.text = ""
 	for child in _list.get_children():
 		_list.remove_child(child)
@@ -191,6 +220,11 @@ func _render(response: Dictionary) -> void:
 		prose = "%s é %s." % [subject_name, trade] + ("\n\n" + prose if prose != "" else "")
 	claims = response.body.get("claims", [])
 	_prose.text = prose
+	_writer.text = String(WRITERS.get(response.body.get("writer"), "")) if mode == "chronicle" else ""
+	var why := String(response.body.get("writerWhy", "")) if mode == "chronicle" else ""
+	if why != "": # rede, limite, crédito ou teto: o motivo à vista, e o texto do jogo no lugar
+		_writer.text = WHY % (DAY_LIMIT if why == "day-limit" else String(ConversationWindow.FALLBACKS.get(why, ConversationWindow.FALLBACKS.error)))
+	_writer.visible = _writer.text != ""
 	if claims.is_empty():
 		_say("Nada foi registrado ainda sobre %s." % subject_name if mode == "biography" else "Nada de notável aconteceu neste período.")
 		return

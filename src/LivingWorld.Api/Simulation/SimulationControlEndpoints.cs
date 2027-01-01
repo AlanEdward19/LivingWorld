@@ -32,6 +32,7 @@ public sealed record SetObserverSpeedRequest(int? Speed);
 /// vigor <see cref="Speed"/> (−1 = o pulo, em horas por segundo) e quantas horas por segundo o pulo corre (<see cref="SkipHoursPerSecond"/>).
 /// #1466: <see cref="LongPaces"/> são os degraus depois do pulo e <see cref="AchievedHoursPerSecond"/>, as horas de mundo por segundo que o laço está
 /// conseguindo de fato (nulo antes da primeira medida ou parado). Num ritmo longo, <see cref="LoopTicksPerSecond"/> é o conseguido, não o pedido.
+/// <see cref="Advance"/>: a fase do «avançar até» (waiting, running, paused, done), nula sem nenhum.
 /// #912: <see cref="Incursion"/> é verdadeiro enquanto este mundo colide com outro, e nulo fora disso.
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
@@ -39,7 +40,8 @@ public sealed record SimulationStatusResponse(
     string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
     IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null,
-    IReadOnlyList<LongPaceView>? LongPaces = null, double? AchievedHoursPerSecond = null);
+    IReadOnlyList<LongPaceView>? LongPaces = null, double? AchievedHoursPerSecond = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Advance = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -136,19 +138,21 @@ public static class SimulationControlEndpoints
                 // #695: com linhas do tempo, o ano vai mês a mês e cada virada fica gravada: dá para voltar a ela
                 var calendar = worldHost.Current.Calendar;
                 bool lines = worldHost.Current.Multiverse is not null;
-                long left = calendar.HoursPerYear;
-                while (left > 0)
+                long left = calendar.HoursPerYear, started = worldHost.Current.CurrentDate.TotalHours;
+                bool byDay = lines && worldHost.Current.AliveNpcIndex.Alive.Any(n => n.ControllerId is not null); // #870: quem é conduzido pode partir numa virada de dia
+                while (left > 0 && library.Leaving?.Invoke() != true)
                 {
                     long now = worldHost.Current.CurrentDate.TotalHours; // até a virada, e não um mês contado de agora: só a virada a poda guarda
                     long stretch = lines ? Math.Min(left, calendar.HoursPerMonth - now % calendar.HoursPerMonth) : left;
+                    if (byDay) stretch = Math.Min(stretch, calendar.HoursPerDay - now % calendar.HoursPerDay);
                     var reply = gateway.Advance(access.Actor, stretch, LivingWorld.Domain.Shared.WorldMillis.HourTick);
                     if (!reply.Ok) return Results.BadRequest(reply.Error);
-                    if (lines) library.Save(worldHost.Current);
+                    if (lines && (stretch == left || (now + stretch) % calendar.HoursPerMonth == 0)) library.Save(worldHost.Current);
                     left -= stretch;
                 }
                 loop.PublishDeltas();
-                audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", "");
-                return Results.Ok();
+                audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", left > 0 ? $"hours={calendar.HoursPerYear - left}" : "");
+                return Results.Ok(new { hours = worldHost.Current.CurrentDate.TotalHours - started, leaving = left > 0 });
             }
         });
 
@@ -180,7 +184,8 @@ public static class SimulationControlEndpoints
             return Results.Ok(new { speed = request.Speed });
         });
 
-        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players, TickLoopService loop) =>
+        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players, TickLoopService loop,
+            LivingWorld.Api.Advance.AdvanceService advance) =>
         {
             if (host.IsPaused && AdminEndpoints.Authorize(http, config) is not null) host.SignalPause(); // #1033: o cliente que tem o relógio segue lá
             // #256: o ritmo é o que o motor adotaria AGORA (quem possui, troca ou entra muda o ritmo antes do próximo ciclo do laço): o
@@ -212,7 +217,7 @@ public static class SimulationControlEndpoints
                 host.WorldScale(world, players),
                 InCollision(world) ? true : null,
                 [.. world.Players.Time.LongPacesOn(world.Calendar).Select(p => new LongPaceView(p.Rung, p.Label, p.HoursPerSecond))],
-                achieved));
+                achieved, advance.Phase is "none" ? null : advance.Phase));
         });
     }
 

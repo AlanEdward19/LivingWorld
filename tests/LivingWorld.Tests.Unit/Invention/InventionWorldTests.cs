@@ -108,6 +108,21 @@ public class InventionWorldTests
         Assert.Equal(Run(1, Eager).Hash, Runs.Value[0].Hash);
     }
 
+    /// <summary>#733: um material escrito só no cenário vira parte de uma invenção.</summary>
+    [Fact]
+    public void A_material_written_in_the_scenario_ends_in_an_invention()
+    {
+        var read = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse("""
+            {"BaseAttemptChancePm":1000,"FrustrationThresholdMinutes":30,"Materials":[{"Id":90,"DensityKgM3":300,"TensileMPa":40,"ImpermeabilityPm":900,"NaturalShape":"Cylinder",
+              "MaxPieceMm":6000,"MaxThicknessMm":600,"MinWallMm":20,"GatherMinutesPerKg":2,"WorkMinutesPerKg":2,"LifetimeMonths":60}]}
+            """), Domain.Health.DiseaseRules.Disabled);
+        Assert.True(read.IsSuccess, read.Error);
+
+        var run = Run(1, read.Value!);
+
+        Assert.Contains(run.Designs, d => d.Origin == DesignOrigin.Invented && d.Parts.Any(p => p.Material == 90));
+    }
+
     [Fact]
     public void With_wood_denser_than_water_the_world_accepts_no_solid_wooden_design()
     {

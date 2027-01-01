@@ -1,7 +1,7 @@
 extends PanelContainer
 ## #238: o guia da primeira posse. Na primeira vez que o jogador toma alguém num mundo, passos curtos dizem o que fazer e com que
 ## tecla, montados só com o que o motor diz (`GET /players/{id}/goals?start=true`): casa e família, despensa, emprego ou vaga, a mata
-## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. F1 (ajuda) reabre.
+## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. A ajuda reabre.
 
 signal closed()
 
@@ -44,6 +44,7 @@ func _init() -> void:
 	_title = _label("", 20, Color("ffe9a6"))
 	_text = _label("", 16, Color.WHITE)
 	_text.custom_minimum_size.x = WIDTH - 32.0
+	minimum_size_changed.connect(func() -> void: reset_size.call_deferred()) # o texto que quebra só sabe a altura depois de desenhado: sem isso o painel ficava até o pé da tela
 	for label in [_counter, _title, _text]:
 		box.add_child(label)
 	var row := HBoxContainer.new()

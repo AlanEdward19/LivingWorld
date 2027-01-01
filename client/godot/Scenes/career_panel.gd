@@ -2,8 +2,10 @@ extends PanelContainer
 ## #263: "Carreira" (aba Carreira da janela da pessoa): cargo, salário, horário, próximo turno, desempenho do último turno, o que falta para subir, as contas abertas da casa e as vagas
 ## que a última busca de emprego achou. Só mostra o que o motor diz (`career` da ficha do corpo): nada aqui é escrito à mão, calculado nem inventado pelo cliente.
 
+const Cards := preload("res://Scenes/objective_cards.gd") ## #1444
 
 var box: VBoxContainer
+var home: VBoxContainer ## #1444: contas, casa e saúde: a aba Vida a adota; o painel fica só com o trabalho
 var career: Dictionary = {}
 
 
@@ -17,9 +19,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	box = VBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 10)
 	add_child(box)
+	home = VBoxContainer.new()
+	home.add_theme_constant_override("separation", 10)
+	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rebuild()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(home) and home.get_parent() == null:
+		home.free() # ninguém a adotou
 
 
 static func _style(color: Color, radius: int) -> StyleBoxFlat:
@@ -31,17 +41,6 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 	style.content_margin_top = 8
 	style.content_margin_bottom = 8
 	return style
-
-
-static func _label(text: String, size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = 372
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return label
 
 
 ## Os dias da semana do emprego em texto ("Seg–Sex", "Seg, Qua"): sequência vira faixa. Os nomes dos dias são do cenário (`dayNames`); sem eles, "dia 1".
@@ -270,48 +269,61 @@ func is_open() -> bool:
 
 
 func _rebuild() -> void:
-	for child in box.get_children():
-		box.remove_child(child)
-		child.queue_free()
-	box.add_child(_label("Carreira", 18, Color("ffe9a6")))
+	for part: Control in [box, home]:
+		for child in part.get_children():
+			part.remove_child(child)
+			child.queue_free()
 	var job = career.get("job")
 	if job is Dictionary:
-		box.add_child(_label("%s · %s" % [String(job.title), String(job.careerName)], 15, Color.WHITE))
-		box.add_child(_label("Salário: %d por hora · Nível %d de %d" % [int(job.wagePerHour), int(job.levelIndex) + 1, int(job.levels)], 14, Color(1, 1, 1, 0.85)))
-		box.add_child(_label("Horário: %s · %s" % [hours_text(job), days_text(job.get("days"), career.get("dayNames"))], 14, Color(1, 1, 1, 0.85)))
-		if bool(job.get("away", false)):
-			box.add_child(_label("No trabalho até %s" % String(job.get("returnText", "")), 14, Color("9ad0ff")))
-		elif job.get("nextShiftText") != null:
-			box.add_child(_label("Próximo turno: %s" % String(job.nextShiftText), 14, Color("9ad0ff")))
-		box.add_child(_label(score_text(job), 14, Color("a8e6a1") if int(job.get("score", -1)) >= int(round(float(job.get("promoteAt", 100)))) else Color.WHITE))
-		box.add_child(_label(promotion_text(job), 13, Color(1, 1, 1, 0.7)))
-		if int(job.get("absences", 0)) > 0:
-			box.add_child(_label("Faltas seguidas: %d de %d (a última demite)" % [int(job.absences), int(job.get("absencesToFire", 3))], 13, Color("ff9a8a")))
-		if job.get("skillName") != null:
-			box.add_child(_label("%s: %d" % [String(job.skillName), int(round(float(job.get("skill", 0))))], 13, Color(1, 1, 1, 0.7)))
-		box.add_child(_label("Turnos: %d · Ganhos: %d" % [int(job.get("shifts", 0)), int(job.get("earned", 0))], 13, Color(1, 1, 1, 0.7)))
-		if bool(job.get("canGo", false)):
-			box.add_child(_label("E: Ir ao trabalho", 13, Color("ffd27a")))
+		_fill_job(job)
 	else:
-		box.add_child(_label("Sem emprego. Procure vagas no jornal da sala e candidate-se (%s)." % preload("res://Scenes/play_prefs.gd").label("interact"), 14, Color(1, 1, 1, 0.8)))
+		var none := Cards.card(box, Color("7cc4ff"))
+		Cards.text(none, "Sem emprego", 22, Cards.GOLD)
+		Cards.text(none, "Procure vagas no jornal da sala e candidate-se (%s)." % preload("res://Scenes/play_prefs.gd").label("interact"), 15)
 	var listings = career.get("listings")
 	if listings is Array and not listings.is_empty():
-		box.add_child(_label("Vagas abertas", 15, Color("ffe9a6")))
+		Cards.heading(box, "Vagas abertas")
 		for vacancy in listings:
-			box.add_child(_label("%s · %s · %d/h · %02d:00, %dh · chance %d%%" % [String(vacancy.title), String(vacancy.careerName), int(vacancy.wagePerHour), int(vacancy.startHour), int(vacancy.hours), int(round(float(vacancy.chance) * 100.0))], 13, Color.WHITE))
+			var chance := float(vacancy.chance)
+			var side := Cards.ringed(Cards.card(box), chance, "%d%%" % int(round(chance * 100.0)), false, 50.0, Color("7cc4ff"))
+			Cards.text(side, "%s · %s" % [String(vacancy.title), String(vacancy.careerName)], 16)
+			Cards.text(side, "%d/h · %02d:00, %dh · chance %d%%" % [int(vacancy.wagePerHour), int(vacancy.startHour), int(vacancy.hours), int(round(chance * 100.0))], 14, Cards.SOFT)
 	var bills = career.get("bills")
 	if bills is Array and not bills.is_empty():
-		box.add_child(_label("Contas da casa (E em casa: Contas)", 15, Color("ffe9a6")))
+		var owed := Cards.card(home)
+		Cards.heading(owed, "Contas da casa (E em casa: Contas)")
 		for bill in bills:
 			var tail := " · cortada" if bool(bill.get("cut", false)) else (" · atrasada" if bool(bill.get("late", false)) else "")
-			box.add_child(_label("%s: %d%s · vence %s" % [String(bill.name), int(bill.open) + int(bill.get("fee", 0)), tail, String(bill.get("dueText", ""))], 13, Color("ff9a8a") if tail != "" else Color.WHITE))
-	var house := pantry_lines(career) + home_lines(career)
-	if not house.is_empty():
-		box.add_child(_label("Casa e compras", 15, Color("ffe9a6")))
-		for line in house:
-			box.add_child(_label(line, 13, Color("ff9a8a") if line.begins_with("⚠") else Color(1, 1, 1, 0.85)))
-	var health := health_lines(career)
-	if not health.is_empty():
-		box.add_child(_label("Saúde e comida da casa", 15, Color("ffe9a6")))
-		for line in health:
-			box.add_child(_label(line, 13, Color(1, 1, 1, 0.85)))
+			Cards.text(owed, "%s: %d%s · vence %s" % [String(bill.name), int(bill.open) + int(bill.get("fee", 0)), tail, String(bill.get("dueText", ""))], 15, Cards.BAD if tail != "" else Color.WHITE)
+	Cards.notes(home, "Casa e compras", pantry_lines(career) + home_lines(career))
+	Cards.notes(home, "Saúde e comida da casa", health_lines(career))
+
+
+## O emprego: o cargo e o próximo turno no alto; depois o caminho até o cargo seguinte; e o resto, miúdo.
+func _fill_job(job: Dictionary) -> void:
+	var top := Cards.card(box, Color("ffd27a"))
+	Cards.text(top, String(job.careerName), 14, Cards.SOFT)
+	Cards.text(top, String(job.title), 24, Cards.GOLD)
+	if bool(job.get("away", false)):
+		Cards.text(top, "No trabalho até %s" % String(job.get("returnText", "")), 17, Color("9ad0ff"))
+	elif job.get("nextShiftText") != null:
+		Cards.text(top, "Próximo turno: %s" % String(job.nextShiftText), 17, Color("9ad0ff"))
+	if bool(job.get("canGo", false)):
+		Cards.text(top, "%s: Ir ao trabalho" % preload("res://Scenes/play_prefs.gd").label("interact"), 15, Color("ffd27a"))
+	Cards.text(top, "Salário: %d por hora · Nível %d de %d" % [int(job.wagePerHour), int(job.levelIndex) + 1, int(job.levels)], 15)
+	Cards.text(top, "Horário: %s · %s" % [hours_text(job), days_text(job.get("days"), career.get("dayNames"))], 15)
+	if int(job.get("absences", 0)) > 0:
+		Cards.text(top, "⚠ Faltas seguidas: %d de %d (a última demite)" % [int(job.absences), int(job.get("absencesToFire", 3))], 15, Cards.BAD)
+	Cards.heading(box, "Para subir")
+	var cells := Cards.grid(box)
+	var last := job.get("nextTitle") == null
+	var good := int(job.get("good", 0))
+	var after := maxi(1, int(job.get("promoteAfter", 1)))
+	Cards.text(Cards.ringed(Cards.card(cells), float(good) / after, "%d/%d" % [good, after], last, 54.0), promotion_text(job), 14)
+	var score := int(job.get("score", -1))
+	var enough := score >= int(round(float(job.get("promoteAt", 100))))
+	var turn := Cards.ringed(Cards.card(cells), score / 100.0, "%d%%" % score if score >= 0 else "–", false, 54.0, Cards.OK if enough else Color("ffd27a"))
+	Cards.text(turn, score_text(job), 14)
+	if job.get("skillName") != null:
+		Cards.text(turn, "%s: %d" % [String(job.skillName), int(round(float(job.get("skill", 0))))], 13, Cards.SOFT)
+	Cards.text(box, "Turnos: %d · Ganhos: %d" % [int(job.get("shifts", 0)), int(job.get("earned", 0))], 13, Cards.SOFT)

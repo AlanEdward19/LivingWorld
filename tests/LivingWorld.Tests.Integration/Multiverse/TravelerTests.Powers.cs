@@ -229,6 +229,26 @@ public partial class TravelerTests
         Assert.Empty(host.Service.Registry()!.Crossings);
     }
 
+    /// <summary>#985: o save do dia em que ele estava morto só acaba depois da virada que já o viu vivo: a morte não se conta duas vezes.</summary>
+    [Fact]
+    public void Save_that_ends_after_the_next_turn_does_not_kill_again_who_came_back()
+    {
+        using var host = new MultiverseHost(rules: Easy, powers: Powers("soul.restore:40", "soul.restore-within:720"));
+        var t = AwayWithCargo(host);
+        Assert.True(host.Enter(t.Line).Entered);
+        Assert.True(host.Gateway.Embody(Player, t.Body, PossessionMode.Common));
+        var abroad = Body(host);
+        NpcDeath.Apply(host.World, Context(host.World), abroad, WorldEventKind.Death, "teste");
+        host.Live(1); // a virada o deu por morto, e o save desse dia segue por confirmar
+        var healer = host.World.Npcs.First(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20);
+        Give(host.World, healer);
+        Assert.True(ExtraordinaryInvocationEngine.Invoke(host.World, Context(host.World), new ExtraordinaryInvocation(host.World.NextEventId, healer.Id, JumpPower, abroad.Id)).IsSuccess);
+        for (int h = 0; h < MultiverseHost.Day; h++) host.Host.Clock.Tick(host.World); // ninguém o confirma até a virada seguinte
+        host.Library.FinishDailySave(wait: true);
+        host.Library.Save(host.World);
+        Assert.Equal(["died", "returned"], host.Service.Registry()!.Journal.Where(e => e.Kind is "died" or "returned").Select(e => e.Kind));
+    }
+
     /// <summary>#217: trazido de volta e já de partida, sem gravação no meio: sai de lá vivo, não perdido.</summary>
     [Fact]
     public void Who_was_brought_back_and_leaves_at_once_is_not_lost()

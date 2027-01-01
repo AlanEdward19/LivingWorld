@@ -12,6 +12,14 @@ public sealed class DustVeil
     public int PeakCenti { get; set; }
 }
 
+/// <summary>#739: o ozônio que uma supernova perto levou: quando a luz chegou e a fração perdida no começo (décimos de milésimo).</summary>
+public sealed class OzoneLoss
+{
+    public string Id { get; set; } = "";
+    public long StartMs { get; set; }
+    public int Peak { get; set; }
+}
+
 /// <summary>#688: uma data marcada no céu, ainda por vir: o instante e o que <see cref="CosmosSystem"/> aplica nele.</summary>
 public sealed record SkyDate(long AtMs, string Payload);
 
@@ -58,6 +66,9 @@ public sealed class SkyLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<SkyDate>? Agenda { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<DustVeil>? Dust { get; set; }
+
+    /// <summary>#739: a radiação que ainda passa.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<OzoneLoss>? Ozone { get; set; }
 
     /// <summary>#697: quem veio de outro mundo, e os filhos.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Stranger>? Strangers { get; set; }

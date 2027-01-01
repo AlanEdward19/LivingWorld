@@ -10,7 +10,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 |---|---|
 | Relógio do mundo, ticks, agendamento de eventos | [time-and-ticks.md](domain/time-and-ticks.md) |
 | Tempo em milissegundos, Δ variável, contrato v2 (ADR-0050) | [time-in-milliseconds.md](domain/time-in-milliseconds.md) |
-| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md); dias, meses e anos por segundo (#1466): [long-time.md](domain/long-time.md) |
+| Tempo real com jogador, ritmo por mundo, passo fino dos NPCs, dormir e acelerar (AD-197c) | [real-time-rhythm.md](domain/real-time-rhythm.md); dias, meses e anos por segundo (#1466): [long-time.md](domain/long-time.md), e «avançar até»: [advance-until.md](domain/advance-until.md) |
 | Combate do jogador (alcance, recarga, esquiva, bloqueio; #234) e andar (rumo mantido, reconciliação, máscara de chão; #248) | [player-combat.md](domain/player-combat.md) · [player-walk.md](domain/player-walk.md) |
 | Impulso único (golpe, estouro, batida, vento), corpo lançado e solto, corrida extrema e o tempo de quem corre (#1191, #1192, #1163, #1164); o corpo de quem morreu (#1188) | [impact-and-speed.md](domain/impact-and-speed.md); o teto e os pontos fracos de quem corre (#1361): [speed-limits.md](domain/speed-limits.md); estrondo, alguém nos braços, além do limite e armadilhas: [speed-consequences.md](domain/speed-consequences.md) |
 | Personagem próprio sai do mundo e volta sem envelhecer; vida tomada retoma a vida; espectador; volta tardia (#63); quem decide pela pessoa, avisos, propostas e pedidos (#1187, #955) | [player-life.md](domain/player-life.md), [player-choices.md](domain/player-choices.md) |
@@ -18,7 +18,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Necessidades e objetos da casa como dado: catálogo embutido, usos que andam até a peça, fila, parceiro que se cuida (#255) | [needs-and-objects.md](domain/needs-and-objects.md) |
 | Interações sociais como catálogo em dados: aceitação por termos, efeitos, par que lembra, iniciativa dos NPCs, relação visível (#259) | [social-interactions.md](domain/social-interactions.md) |
 | Humor: momentos com causa e duração, emoção dominante, aspirações e desejos como catálogo; efeitos na aceitação, nos usos e na iniciativa (#262) | [moods-and-aspirations.md](domain/moods-and-aspirations.md) |
-| Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264); erguer a peça pesada com ajudante (#503) | [buy-and-build.md](domain/buy-and-build.md), [lift-helper.md](domain/lift-helper.md) |
+| Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264); erguer a peça pesada com ajudante (#503) | [buy-and-build.md](domain/buy-and-build.md), [lift-helper.md](domain/lift-helper.md); janela, telhado, andar, cômodo pronto, desfazer e a conta (#1365): [build-mode.md](domain/build-mode.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
 | O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
@@ -35,7 +35,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Passatempos pelo caráter (arrumar, cozinhar com capricho, plantas) e saídas de casa (caminhada, praça, olhar a loja) (#297) | [pastimes-and-outings.md](domain/pastimes-and-outings.md) |
 | Portas abertas, fechadas e trancadas como estado; o barulho pela porta e os passos (#325) | [doors-and-footsteps.md](domain/doors-and-footsteps.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
-| Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |
+| Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263); celular, aluguel e quarto de pensão (#1366, #941) | [careers-and-bills.md](domain/careers-and-bills.md) · [phone-and-renting.md](domain/phone-and-renting.md) |
 | Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) |
 | Acabamento visual do sandbox: luz, materiais procedurais, efeitos de uso pelo motor (`inUse`), rumo do carro (#306) | [sandbox-look.md](domain/sandbox-look.md) |
 | Animação de cada uso da casa (sentar, deitar, banheira, mãos no móvel), casal na cama, corpo caído e quem acode (#315) | [use-animations.md](domain/use-animations.md) |
@@ -60,14 +60,14 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Depois do turno: casa, largo, conhecido, passeio; moradores em células distintas; "na cidade · na rua" (#242) | [after-work-outings.md](domain/after-work-outings.md) |
 | Custo dos despertares de NPC: fração sem efeito com catraca, tabela "antes → depois", o que os dados decidiram (#152) | [wake-cost.md](domain/wake-cost.md) |
 | Onde cada trabalhador fica ao trabalhar: posto, campo da lavoura, canteiro por lavrador, lotação por célula (#223, #253) | [work-stands.md](domain/work-stands.md) |
-| O ritmo pessoal do mundo grande: acordar, turno do lugar, cama e companhia pelo estado, sem tabela de horas (#282); em 1× no minuto e a rua perto de casa (#594) | [large-world-rhythm.md](domain/large-world-rhythm.md), [street-through-the-hour.md](domain/street-through-the-hour.md) |
+| O ritmo pessoal do mundo grande: acordar, turno do lugar, cama e companhia pelo estado, sem tabela de horas (#282); em 1× no minuto e a rua perto de casa (#594); a refeição, a ceia, o sono da criança e o cuidado de quem depende | [self-care.md](domain/self-care.md), [large-world-rhythm.md](domain/large-world-rhythm.md), [street-through-the-hour.md](domain/street-through-the-hour.md) |
 | A viagem no passo de hora cheia: tempo real do caminho, chegada no mesmo tick, pose de quem viaja horas (#353) | [hourly-travel.md](domain/hourly-travel.md) |
 | Mapa, regiões, biomas, terreno, camadas de visualização | [world-map.md](domain/world-map.md) |
 | Estações, temperatura, tempo do dia (chuva, neve, lama, seca, luz) e o que ele muda | [climate.md](domain/climate.md) |
 | Event log, linha do tempo, dinastias, crônicas | [history.md](domain/history.md) |
 | Degradação do passado, relatos, livros, mito, cânone limitado | [historical-memory.md](domain/historical-memory.md) |
 | Montagem de contexto, prompt, DTO de saída, validação; o Claude pela conta do jogador (erros, gasto, benchmark) | [llm-contract.md](domain/llm-contract.md), [llm-claude.md](domain/llm-claude.md) |
-| Subir um servidor e ligar a conta Claude dele (`ant auth login`, crédito de API) | [server.md](server.md) |
+| Subir um servidor e ligar a sua conta Claude pelo jogo | [server.md](server.md) |
 | Cultura, conhecimento, tecnologia, política | [society.md](domain/society.md) |
 | Invenção por composição física: materiais, design, avaliador, difusão | [invention.md](domain/invention.md) |
 | Espólio de quem morre longe de casa: busca pela casa, furto, estrago | [leavings.md](domain/leavings.md) |
@@ -78,7 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-mastery.md](domain/power-mastery.md) (níveis e treino) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) · [power-study.md](domain/power-study.md) (estudar: feitiço, aula, segredo, poção) · [power-society.md](domain/power-society.md) (casas, provas, conselho, maldições, dinheiro) · [power-arcana.md](domain/power-arcana.md) (o mundo mágico sorteado: rua, escolas, trem) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |

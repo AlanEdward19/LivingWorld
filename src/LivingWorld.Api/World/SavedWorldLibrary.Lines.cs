@@ -14,11 +14,17 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Avisado, com o <see cref="Gate"/> preso, depois de o mundo aberto ser gravado (o relógio do multiverso acompanha).</summary>
     public Action<Guid, WorldState>? Saved { get; set; }
 
+    /// <summary>#985: o save do dia deste mundo começou, e ele ainda está no instante que se grava. Quando <see cref="Saved"/> avisar, já terá andado.</summary>
+    public Action<Guid, WorldState>? Saving { get; set; }
+
     /// <summary>Por que o mundo aberto não pode ser trocado agora (há travessia ou simulação sob demanda em curso); nulo = pode.</summary>
     public Func<string?>? Moving { get; set; }
 
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
+
+    /// <summary>#870: quem joga está de partida deste mundo, que não anda mais até ele ir. Quem avança muitos dias de uma vez para aqui.</summary>
+    public Func<bool>? Leaving { get; set; }
 
     /// <summary>#1466: o mundo aberto tem de ser gravado a cada dia, em qualquer ritmo: há outro universo no registro, que aprende (quem morreu longe, quem
     /// voltou) no dia de cada gravação. Sozinho, ele pode gravar mais espaçado.</summary>
@@ -54,6 +60,7 @@ public sealed partial class SavedWorldLibrary
         var file = Open(at.FileId); // abre a raiz e, com ela, todas as linhas do arquivo
         if (_entries.TryGetValue(id, out var opened)) return opened;
         var line = Open(at.ParentId).Line.Child(new BranchId(at.Branch), at.DivergeTick, ColdOf(id));
+        line.Kept = _info.GetValueOrDefault(id)?.Kept ?? [];
         var cold = ColdOf(id);
         var entry = new Entry(file.Connection, file.Context, file.Repository, new PersistentWorldRunner(file.Repository, line.Branch, 24, cold, line), cold, line);
         _entries.Add(id, entry);
@@ -70,6 +77,26 @@ public sealed partial class SavedWorldLibrary
             var line = Open(id).Line;
             var owners = _entries.ToDictionary(e => e.Value.Line, e => e.Key);
             return [.. line.Instants().Select(i => (i.Tick, owners[i.Owner]))];
+        }
+    }
+
+    /// <summary>#1466: quantos instantes pedidos (<see cref="SaveToReturn"/>) um mundo guarda; o mais velho cede a vez.</summary>
+    public const int KeptInstants = 5;
+
+    /// <summary>#1466: grava o mundo aberto agora e guarda este instante da poda, para dar para voltar a ele quantos anos depois for. Devolve o instante;
+    /// nulo se este mundo não tem linhas do tempo, e portanto a que voltar.</summary>
+    public long? SaveToReturn(WorldState world)
+    {
+        lock (Gate)
+        {
+            Save(world);
+            if (world.Multiverse is null) return null;
+            long tick = world.CurrentDate.TotalHours;
+            var info = _info[_current];
+            long[] kept = [.. (info.Kept ?? []).Where(t => t != tick).TakeLast(KeptInstants - 1), tick];
+            Open(_current).Line.Kept = kept;
+            Store(info with { Kept = kept });
+            return tick;
         }
     }
 
@@ -126,7 +153,7 @@ public sealed partial class SavedWorldLibrary
             {
                 built.Runner.Commit(first);
                 _entries.Add(id, new Entry(mother.Connection, mother.Context, mother.Repository, built.Runner, built.Cold, built.Line));
-                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null });
+                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null, Kept = null });
                 Weigh(id, first.EventBytes);
                 return _info[id];
             }
@@ -229,7 +256,7 @@ public sealed partial class SavedWorldLibrary
                 foreach (var evt in _sink.DrainAll().Concat(since)) leaving.Record(evt);
             }
             foreach (var evt in news?.DrainAll() ?? []) _sink.Record(evt);
-            Open(id);
+            LetReadWhileWriting(id, Open(id)); // a travessia não passa por Restore
             _current = id;
             host.Replace(world, clock);
             RecordInfo(world);
@@ -327,7 +354,7 @@ public sealed partial class SavedWorldLibrary
     private SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
         WorldIdentity.WorldIdFor(world.Seed), world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
         world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), _time.GetUtcNow(), world.PeriodId, world.CurrentDate.Year,
-        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe);
+        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe, Kept: previous?.Kept);
 
     /// <summary>Grava a ficha sem marcar o mundo como o aberto (<see cref="Write"/> marca).</summary>
     private void Store(SavedWorldInfo info)
