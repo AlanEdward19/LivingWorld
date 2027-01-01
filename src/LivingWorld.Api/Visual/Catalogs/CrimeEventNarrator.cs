@@ -90,8 +90,8 @@ public static class CrimeEventNarrator
             _ => $"da caixa da oficina de {who(1)}",
         };
         string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "animal" => "um animal de tração", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };
-        string way = at(11) is "" or "0" ? "" : $"; {at(11)} {(at(11) == "1" ? "pessoa notou" : "pessoas notaram")} a passagem dele"; // #164
-        if (way.Length > 0) way = way.Replace("dele", g(0, "dele", "dela"), StringComparison.Ordinal);
+        string noticed = at(11) == "1" ? "pessoa notou" : "pessoas notaram";
+        string way = at(11) is "" or "0" ? "" : g(0, $"; {at(11)} {noticed} a passagem dele", $"; {at(11)} {noticed} a passagem dela"); // #164: a frase inteira em cada gênero, para a tradução
         return at(7) == "levou"
             ? $"{who(0)} furtou {what} {from} ({Motive(at(3), g)}, valor {at(6)}); {Seen(at(8))}{way}"
             : $"{who(0)} tentou furtar {from} ({Motive(at(3), g)}) e falhou; {Seen(at(8))}{way}";
