@@ -44,9 +44,22 @@ No ensaio de 360 dias o treino passou de 27.751.573 para 27.842.302 e a validaç
 empatou em 14.383.281. O bloco recomendado permaneceu o original. Uma única seed
 reservada não dá evidência suficiente para generalizar ou ajustar o padrão do jogo.
 
-Um braço separado amostra uma hora diferente por dia. Crianças acordadas em casa
-podem formar uma expectativa para a atividade atual dos adultos da casa presentes.
-A média ignora desconhecimento, preserva experiências anteriores e permite que
-o próprio resultado depois contrarie o ensinamento. A presença é uma aproximação
-da comunicação. Em 360 dias houve 39 expectativas novas e empate na pontuação.
-Essa experiência só roda no sandbox e não muda saves, contratos ou o tick normal.
+## Ativar o ensino em casa
+
+No bloco `Rules.Brain` do cenário, use `"LearnFromCaregivers": true`. A opção exige
+o cérebro, o ensino de habilidades e a criação ativos. Desligada por padrão, é
+omitida ao salvar. Ligada, continua ativa depois de salvar e reabrir o mundo.
+
+Na rotina diária de ensino, crianças acordadas em casa podem formar uma expectativa
+para a atividade atual dos adultos da casa presentes. A média ignora desconhecimento,
+preserva expectativas anteriores e permite que o próprio resultado depois contrarie
+o ensinamento. A presença é uma aproximação da comunicação entre os dois.
+O braço separado do sandbox usa essa mesma opção na seed 44. Em 360 dias houve
+32 expectativas novas e empate na pontuação, por isso a ativação segue opcional.
+
+Com `LW_AFTER_ENV=LW_MEASURE_BRAIN=caregivers` contra a mesma base e três pares
+por população, os tempos medianos em µs/NPC-tick foram de 1,094 para 1,111
+com 500 (+1,6%) e de 1,080 para 1,102 com 1.000 (+2,0%). Ambos dentro dos 3%
+do comparador. As alocações por tick caíram de 21.701 para 21.167 e de 35.390
+para 34.350 bytes. O teto de 1.000 no teste de custo com JIT sem camadas
+e opção desligada caiu de 16.831,1 para 15.810,2 bytes por tick.
