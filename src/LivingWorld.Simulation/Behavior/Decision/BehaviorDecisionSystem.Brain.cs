@@ -127,6 +127,7 @@ public sealed partial class BehaviorDecisionSystem
             if (score <= bestScore) continue;
             bestScore = score;
             best = action;
+            if (!rules.LeisureLearns) continue;
             bestGroups.Clear();
             bestGroups[(int)UtilityGroup.Base] = b;
             bestGroups[(int)UtilityGroup.Personality] = p;
