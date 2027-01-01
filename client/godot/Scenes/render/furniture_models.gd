@@ -7,6 +7,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const FurnitureFootprint := preload("res://Scenes/furniture_footprint.gd")
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
+const Arcane := preload("res://Scenes/render/arcane_furniture.gd") ## #1371: caldeirão, lareira verde, estante de varinhas...
 
 const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd THICKNESS 0.22): a face de dentro da parede
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
@@ -23,7 +24,7 @@ static var meshes_built := 0 ## quantas malhas distintas existem (o teste confer
 ## O descritor traz um modelo que sabemos desenhar.
 static func supports(descriptor: Dictionary) -> bool:
 	var model: Variant = descriptor.get("model")
-	return model is Dictionary and String(model.get("kind", "")) in KINDS and model.get("sizeM") is Array and model.sizeM.size() >= 3
+	return model is Dictionary and (String(model.get("kind", "")) in KINDS or Arcane.has(String(model.get("kind", "")))) and model.get("sizeM") is Array and model.sizeM.size() >= 3
 
 
 ## O nó do móvel: origem no chão, no centro da pegada; o fundo para -z. Em unidades da grade (uma célula = 1).
@@ -95,6 +96,7 @@ static func _generate(body: Node3D, model: Dictionary, size: Vector3, descriptor
 		"hearth": _hearth(body, size, style)
 		"log": _log(body, size, style)
 		"stone": _ball(body, 0.5, Vector3(0, size.y * 0.5, 0), _mat("ceramic", _color(style, "stone", "7d7a74")), size)
+		_: Arcane.add(body, String(model.kind), size, style, variation)
 
 
 ## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a

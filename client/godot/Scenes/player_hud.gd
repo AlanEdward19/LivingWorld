@@ -144,6 +144,8 @@ var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder
 var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o corpo não tem um
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
 const PadPlay := preload("res://Scenes/pad_play.gd")
+const WheelTurn := preload("res://Scenes/wheel_turn.gd")
+const Hotbar := preload("res://Scenes/hotbar.gd")
 var run := RunIntent.new() ## #1361: corrida comum ou por poder, do que a pessoa segura
 var pad := PadPlay.new() ## #1361: o controle conduzindo o corpo
 var run_left_s := INF ## #1361: segundos de quem joga até a fome derrubar
@@ -580,7 +582,7 @@ static func speed_refusal(error: String, status: int, view: Dictionary) -> Strin
 
 
 static func speed_note(speed: int) -> String:
-	return "Tempo pausado (1 continua)." if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
+	return "Tempo pausado (%s continua)." % TimeRuler.key_text(1) if speed == 0 else "Velocidade %s." % PlayerFrame.speed_text(speed)
 
 
 ## #535: o aviso de tempo real ("agora o tempo corre em tempo real…") só na 1ª entrada em cada mundo, guardado nas preferências desta
@@ -1110,6 +1112,8 @@ func set_powers(power_ids: Array) -> void:
 
 
 var powers_changed := Callable() ## #692: (porta: bool); o app liga
+var hotbar: Node = null ## #1452: hotbar.gd: os 9 espaços e o que está na mão
+var wheel := WheelTurn.new() ## #1452: de quem é a roda do mouse agora
 var power_play = null ## #692: `Scenes/power/power_play.gd` enquanto o corpo porta poder
 
 
@@ -1505,10 +1509,17 @@ func _refresh_body(delta: float) -> void:
 		wallet = int(body.money) if body.get("money") != null else -1
 		frame.set_purse(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack")) # #456: a mochila de verdade
 		frame.set_inventory(body.get("money"), body.get("carrying"), resource_name_of, body.get("pack"))
+		if hotbar != null:
+			hotbar.body_read(body) # #1452
 		frame.set_career(body.get("career")) # #263: o cargo, o próximo turno e a conta mais urgente
 		_note_career(body.get("career"))
 		if body.get("currentLocation") is Dictionary: # #956: a ficha também diz onde o motor tem o corpo
 			engine_at(Vector2i(int(body.currentLocation.get("x", 0)), int(body.currentLocation.get("y", 0))))
+
+
+## Lê a ficha já, sem esperar a vez dela: algo mudou no que o corpo leva.
+func reread_body() -> void:
+	_body_clock = BODY_EVERY
 
 
 ## #289: a ficha do motor diz que o corpo dorme (a ação Sleep).
@@ -2565,6 +2576,8 @@ func _body_input(event: InputEvent) -> bool:
 		return true
 	if power_play != null and rpg and not popup_open() and not typing() and power_play.input(event): # #692: atalhos, carga e roda de formas
 		return true
+	if rpg and wheel.input(event):
+		return true
 	if combat_input(event):
 		return true
 	if event is InputEventKey and PlayPrefs.step_keys().has(event.keycode):
@@ -2576,7 +2589,7 @@ func _body_input(event: InputEvent) -> bool:
 	if PlayPrefs.down(event, "jump") and not body_keys_off():
 		jump()
 		return true
-	return false if typing() else _time_key(event) or _shortcut(event)
+	return false if typing() else _slot_key(event) or _time_key(event) or _shortcut(event)
 
 
 ## A roda do E aberta: 1–9 escolhem; a tecla de interagir ou Esc fecham.
@@ -2618,16 +2631,33 @@ func _interact_key(pressed: bool) -> bool:
 	return true
 
 
-## #260/#261: 0 pausa, 1–9 as velocidades da lista do cenário (com a roda aberta, 1–9 escolhem a linha). Com o Shift da corrida é a mesma coisa.
+## #1452: o número escolhe o espaço da barra; de novo, solta. Com a roda do E ou a dos poderes aberta, os números são dela (vêm antes daqui).
+func _slot_key(event: InputEvent) -> bool:
+	if hotbar == null or popup_open() or event.is_echo() or not event.is_pressed():
+		return false
+	var slot := Hotbar.slot_of(event)
+	if slot < 0:
+		return false
+	hotbar.choose(slot)
+	return true
+
+
+## #260/#261, #1452: as teclas F: a pausa e, na ordem da régua do motor, as velocidades e o pulo. Com o Shift da corrida é a mesma coisa.
 func _time_key(event: InputEvent) -> bool:
-	if not event is InputEventKey or not event.pressed or event.echo or event.keycode < KEY_0 or event.keycode > KEY_9 or popup_open():
+	if not event is InputEventKey or not event.pressed or event.echo or popup_open():
 		return false
-	if event.keycode == KEY_1 and paused and can_resume.call():
-		unpause() # #942: 1 solta a pausa do admin, com ou sem a régua do tempo à vista
+	var rung := -1
+	for i in PlayPrefs.RUNGS:
+		if PlayPrefs.is_key(event, "speed_%d" % i):
+			rung = i
+	if rung < 0:
+		return false
+	if rung == 1 and paused and can_resume.call():
+		unpause() # #942: a do tempo real solta a pausa do admin, com ou sem a régua do tempo à vista
 		return true
-	if frame == null or not frame.speed_box.visible or frame.speed_for_key(event.keycode - KEY_0) == PlayerFrame.NO_KEY:
+	if frame == null or not frame.speed_box.visible or frame.speed_for_key(rung) == PlayerFrame.NO_KEY:
 		return false
-	set_speed(frame.speed_for_key(event.keycode - KEY_0))
+	set_speed(frame.speed_for_key(rung))
 	return true
 
 
@@ -3661,9 +3691,9 @@ var resume_world: Callable = func() -> void: pass ## #942: o app liga: solta a p
 var _pause_why := ""
 
 
-## O que faz o tempo andar mais (+1) ou menos (-1): os números no teclado, o direcional no controle.
+## O que faz o tempo andar mais (+1) ou menos (-1): as teclas F no teclado, o direcional no controle.
 static func time_key(way: int) -> String:
-	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else "1"
+	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else TimeRuler.key_text(1)
 
 
 ## #942: só para quem tem o relógio (`can_resume`).

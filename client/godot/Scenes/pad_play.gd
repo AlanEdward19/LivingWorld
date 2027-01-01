@@ -31,6 +31,14 @@ func input(event: InputEvent, hud) -> bool:
 	for way in [["time_up", 1], ["time_down", -1]]:
 		if PlayPrefs.down(event, way[0]) and hud.step_speed(way[1]):
 			return true
+	for way in [["slot_next", 1], ["slot_prev", -1]]: # #1452: com uma janela ou roda aberta o direcional é dela
+		if PlayPrefs.down(event, way[0]) and hud.hotbar != null and not hud.body_keys_off() and not (hud.frame != null and hud.frame.menu_open()) \
+				and not (hud.power_play != null and hud.power_play.view.wheel_open):
+			hud.hotbar.step(way[1])
+			return true
+	if PlayPrefs.up(event, "strike") and hud.hotbar != null:
+		hud.hotbar.let_go()
+		return true
 	if PlayPrefs.down(event, "strike") and not hud.body_keys_off():
 		hud.strike_wanted.emit()
 		return true
