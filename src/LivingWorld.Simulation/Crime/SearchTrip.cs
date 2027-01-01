@@ -56,7 +56,7 @@ internal static class SearchTrip
             Errands.Stay(world, ctx, kin, errand, ActionType.Idle, ctx.CurrentMs + (long)(rules.SearchMinutesPerHouse * WorldMillis.PerHour / 60));
             return;
         }
-        if (errand.ToX == held.HoldX && errand.ToY == held.HoldY && world.FindNpc(new NpcId(held.Offender)) is { } offender)
+        if (world.FindHousehold(new HouseholdId(errand.TargetId)) is { } house && CaptiveRoom.IsIn(world, held, house) && world.FindNpc(new NpcId(held.Offender)) is { } offender)
         {
             double spot = rules.SpotChance * (Suspects(world, kin, offender.Id.Value, ctx.CurrentTick) ? world.CrimeRules.Kidnapping!.SuspectSearchFactor : 1.0);
             if (rng.NextDouble() < spot)

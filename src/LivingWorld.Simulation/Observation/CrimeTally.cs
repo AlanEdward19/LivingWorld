@@ -28,7 +28,7 @@ public sealed class CrimeTally
         InnocentConvicted, Executions, Banished, Fled, Disputes;
 
     // #165: prisões, solturas (por como), perdões, banidos que voltaram, asilos, ofícios e denúncias tardias
-    public long Arrests, Pardons, OutlawReturns, Asylums, LateReports, Appeals, ReliefFood;
+    public long Arrests, Pardons, OutlawReturns, Asylums, LateReports, Appeals, ReliefFood, Visits, VisitFood;
     public SortedDictionary<string, long> Releases { get; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, long> Offices { get; } = new(StringComparer.Ordinal);
 
@@ -109,6 +109,7 @@ public sealed class CrimeTally
             case WorldEventKind.Pardoned: Pardons++; return;
             case WorldEventKind.OutlawReturned: OutlawReturns++; return;
             case WorldEventKind.AsylumTaken: Asylums++; return;
+            case WorldEventKind.PrisonVisited: Visits++; VisitFood += long.Parse(At(2), CultureInfo.InvariantCulture); return; // #1022
             case WorldEventKind.OfficeTaken: Offices[At(2)] = Offices.GetValueOrDefault(At(2)) + 1; return;
         }
     }
@@ -131,7 +132,7 @@ public sealed class CrimeTally
         sb.AppendLine(inv, $"pessoa_por_seed_ano domestica={PerYear(t => t.Domestic)} (mortes={PerYear(t => t.DomesticDeaths)}) vinculo[{Dict(t => t.DomesticByBond)}] motivo[{Dict(t => t.DomesticByMotive)}] sequestros={PerYear(t => t.Kidnaps)} (criancas={PerYear(t => t.KidnapChildren)}) motivo[{Dict(t => t.KidnapsByMotive)}] desfecho[{Dict(t => t.KidnapOutcomes)}] resgate_pago={PerYear(t => t.RansomPaid)} sexual={PerYear(t => t.Sexual)} ({1e5 * Sum(t => t.Sexual) / Math.Max(1e-9, py):F1}/100mil/ano) categoria[{Dict(t => t.SexualByCategory)}] concepcoes={PerYear(t => t.SexualConceptions)}");
         sb.AppendLine(inv, $"justica_por_crime denuncias[{Dict(t => t.ReportsByKind)}] condenados[{Dict(t => t.ConvictedByKind)}] inocentes[{Dict(t => t.InnocentByKind)}]");
         sb.AppendLine(inv, $"justica_por_seed_ano denuncias={PerYear(t => t.Reports)} (falsas={PerYear(t => t.FalseReports)}) julgamentos={PerYear(t => t.Verdicts)} condenados={PerYear(t => t.Convicted)} (inocentes={PerYear(t => t.InnocentConvicted)}) punicoes[{Dict(t => t.Punishments)}] forcas={PerYear(t => t.Executions)} banidos={PerYear(t => t.Banished)} fugas={PerYear(t => t.Fled)} disputas_heranca={PerYear(t => t.Disputes)}");
-        sb.AppendLine(inv, $"corte_por_seed_ano prisoes={PerYear(t => t.Arrests)} solturas[{Dict(t => t.Releases)}] perdoes={PerYear(t => t.Pardons)} apelacoes={PerYear(t => t.Appeals)} asilos={PerYear(t => t.Asylums)} banidos_que_voltaram={PerYear(t => t.OutlawReturns)} oficios[{Dict(t => t.Offices)}] socorro_comida={PerYear(t => t.ReliefFood)}");
+        sb.AppendLine(inv, $"corte_por_seed_ano prisoes={PerYear(t => t.Arrests)} solturas[{Dict(t => t.Releases)}] perdoes={PerYear(t => t.Pardons)} apelacoes={PerYear(t => t.Appeals)} asilos={PerYear(t => t.Asylums)} banidos_que_voltaram={PerYear(t => t.OutlawReturns)} oficios[{Dict(t => t.Offices)}] socorro_comida={PerYear(t => t.ReliefFood)} visitas={PerYear(t => t.Visits)} comida_das_visitas={PerYear(t => t.VisitFood)}");
         sb.AppendLine(inv, $"conduta_por_seed_ano furtos_a_pe={PerYear(t => t.TheftWalks)} (min_por_ida={Sum(t => t.TheftWalkMs) / 60000.0 / Math.Max(1, Sum(t => t.TheftWalks)):F1} vistos_no_caminho={PerYear(t => t.TheftsSeenOnTheWay)}) fugas_de_casa[{Dict(t => t.Flights)}] ({100.0 * Sum(t => t.Flights.Values.Sum()) / Math.Max(1, Sum(t => t.Domestic)):F1}% das domésticas) gravidez_de_violencia[{Dict(t => t.UnwantedReactions)}] crianca[{Dict(t => t.UnwantedDecisions)}]");
         long personal = Sum(t => t.Domestic + t.Kidnaps + t.Sexual);
         sb.AppendLine(inv, $"corte_taxas inocentes_condenados={1e5 * Sum(t => t.InnocentConvicted) / Math.Max(1e-9, py):F1}/100mil/ano denuncias_tardias={Sum(t => t.LateReports)} de {personal} crimes contra a pessoa ({100.0 * Sum(t => t.LateReports) / Math.Max(1, personal):F2}%)");

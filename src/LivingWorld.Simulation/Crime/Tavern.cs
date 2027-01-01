@@ -93,7 +93,7 @@ internal static class Tavern
             double affection = world.Relationships.TryGetValue(new LivingWorld.Domain.Population.Family.RelationshipKey(npc.Id, mate.Id), out var tie) ? tie.Affection : 50;
             if (affection < least) (other, least) = (mate, affection);
         }
-        if (other is not null) Violence.Fight(world, ctx, npc, other, "bebida", rng, CityWatch.OnRound(world, npc.City, npc, other, rng) is null ? 1.0 : 0.5);
+        if (other is not null) Violence.Fight(world, ctx, npc, other, "bebida", rng, CityWatch.OnRound(world, npc.City, npc.CurrentLocation, npc, other, rng) is null ? 1.0 : 0.5);
     }
 
     /// <summary>Paga e bebe: a moeda vai ao caixa do local, a bebida sai do estoque e conta como consumida.</summary>

@@ -295,7 +295,13 @@ public class MindEncountersTests
     {
         long now = world.CurrentDate.TotalHours;
         if (how == "preso") CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, npc.CurrentLocation, now + 2000, now);
-        else if (how == "cativo") world.Crime!.AddCaptivity(new Captivity { Victim = npc.Id.Value, Offender = Living(world).First(n => n.Id != npc.Id && !world.IsHeld(n.Id)).Id.Value, Motive = "resgate", StartTick = now, HoldX = npc.CurrentLocation.X, HoldY = npc.CurrentLocation.Y });
+        else if (how == "cativo")
+        {
+            var captor = Living(world).First(n => n.Id != npc.Id && n.Household is not null && n.Household != npc.Household && !world.IsHeld(n.Id));
+            var room = CaptiveRoom.CellIn(world, world.FindHousehold(captor.Household!.Value)!); // #1123: num cômodo da casa de quem o levou
+            npc.MoveTo(room, now);
+            world.Crime!.AddCaptivity(new Captivity { Victim = npc.Id.Value, Offender = captor.Id.Value, Motive = "resgate", StartTick = now, HoldX = room.X, HoldY = room.Y });
+        }
         else if (how == "acamado") world.AddInfection(new Infection(npc.Id, 1, now + 2000) { InfectedTick = now, OnsetTick = now, Symptomatic = true, Bedridden = true });
         else world.HouseholdCareBook.EnsureElder(npc.Id.Value, 0).Dependent = true;
     }

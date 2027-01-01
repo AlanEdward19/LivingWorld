@@ -111,6 +111,7 @@ internal static class DomesticViolence
         }
 
         victim.SetHealth(victim.Health - harm);
+        Shove(world, ctx, aggressor, victim, harm);
         var tie = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
         tie.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         tie.MarkContact(now);
@@ -131,6 +132,14 @@ internal static class DomesticViolence
                     PsycheMechanic.Experience(world, child, LifeEventKind.Violence, aggressor.Id.Value, now, rules.WitnessChildImpact);
         }
         HomeFlight.Consider(world, ctx, aggressor, victim, bond, harm, repeated, rng); // #164: pode fugir de casa
+    }
+
+    /// <summary>#1387: o golpe dentro de casa empurra como o da rua (<see cref="Violence.Fight"/>), no limite do corpo de quem bate: pode derrubar, nunca tira do chão.
+    /// A criança que está no colo de quem bate não é empurrada para longe dele.</summary>
+    private static void Shove(WorldState world, TickContext ctx, Npc aggressor, Npc victim, int harm)
+    {
+        if (world.Players.Impact is null || LivingWorld.Simulation.Players.Impacts.BearerOf(world, victim)?.Id == aggressor.Id) return;
+        LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow, defended: false, bare: true);
     }
 
     /// <summary>Crianças da casa de quem bate (as que crescem vendo), em ordem de id.</summary>

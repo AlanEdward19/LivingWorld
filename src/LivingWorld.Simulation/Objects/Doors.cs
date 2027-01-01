@@ -358,10 +358,10 @@ internal static class Doors
     }
 
     /// <summary>Quem está à toa no cômodo (corpo de NPC acordado, sem uso em curso: o corpo do NPC fica onde o último uso acabou) sai para o cômodo vizinho, pela porta, para o outro começar o uso privado; devolve se saiu.
-    /// Quem está usando algo ali, dorme, ou é conduzido por um jogador não é tirado: o uso espera.</summary>
+    /// Quem está usando algo ali, dorme, está preso ali (#1123) ou é conduzido por um jogador não é tirado: o uso espera.</summary>
     public static bool StepOut(WorldState world, Building building, int floor, Npc idle)
     {
-        if (idle.ControllerId is not null || idle.CurrentAction == ActionType.Sleep || idle.BodyTask is { Doing: true } || idle.Interior is not { } at || world.ObjectCatalog is not { } catalog) return false;
+        if (idle.ControllerId is not null || idle.CurrentAction == ActionType.Sleep || idle.BodyTask is { Doing: true } || idle.Interior is not { } at || world.ObjectCatalog is not { } catalog || world.IsHeld(idle.Id)) return false;
         var rooms = BuildingRooms.Of(building, catalog);
         var room = rooms.RoomAt(floor, at.LocalCell);
         foreach (var door in rooms.Floors[floor].Doors)

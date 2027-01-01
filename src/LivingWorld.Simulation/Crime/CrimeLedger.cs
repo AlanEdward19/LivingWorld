@@ -189,6 +189,10 @@ public sealed class CrimeCase
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Appeal { get; set; }
 
+    /// <summary>#1020: quem julga não veio à corte uma vez; a seguinte julga de qualquer jeito. Nulo = nunca aconteceu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Postponed { get; set; }
+
     public List<CaseKnower> Knowers { get; set; } = [];
 }
 

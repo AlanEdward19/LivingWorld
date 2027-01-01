@@ -156,6 +156,7 @@ public static class SignificanceCalculator
             [WorldEventKind.Pardoned] = 0.5,
             [WorldEventKind.OutlawReturned] = 0.6,
             [WorldEventKind.AsylumTaken] = 0.5,
+            [WorldEventKind.PrisonVisited] = 0.2, // #1022
             [WorldEventKind.FledHome] = 0.6,
             [WorldEventKind.UnwantedPregnancy] = 0.5,
             [WorldEventKind.UnwantedChild] = 0.6,

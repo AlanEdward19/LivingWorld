@@ -66,6 +66,7 @@ public static class EventInvolvementReader
             WorldEventKind.Pardoned => new(SubjectId: L(0), OtherId: L(1), CaseId: L(2), Outcome: S(4), Amount: L(5)),
             WorldEventKind.OutlawReturned => new(SubjectId: L(0), CaseId: L(1), HouseholdId: L(2)),
             WorldEventKind.AsylumTaken => new(SubjectId: L(0), CaseId: L(1), Outcome: S(2)),
+            WorldEventKind.PrisonVisited => new(SubjectId: L(0), OtherId: L(1), Amount: L(2), CaseId: L(3)), // #1022
             // #164: a consequência da violência na casa: só o registro do fato
             WorldEventKind.FledHome => new(SubjectId: L(0), OtherId: L(1), HouseholdId: L(3), Outcome: S(4), RecordOnly: true),
             WorldEventKind.UnwantedPregnancy => new(SubjectId: L(0), Outcome: S(2), RecordOnly: true),

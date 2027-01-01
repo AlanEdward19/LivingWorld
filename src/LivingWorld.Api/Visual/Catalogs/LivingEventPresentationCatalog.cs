@@ -112,6 +112,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.Pardoned] = "Quem julga concedeu um perdão",
             [WorldEventKind.OutlawReturned] = "Um banido voltou escondido",
             [WorldEventKind.AsylumTaken] = "Um acusado buscou asilo",
+            [WorldEventKind.PrisonVisited] = "Alguém visitou quem está preso",
             [WorldEventKind.FledHome] = "Alguém fugiu da violência de casa",
             [WorldEventKind.UnwantedPregnancy] = "Uma gravidez pesou numa casa",
             [WorldEventKind.UnwantedChild] = "Uma mãe decidiu sobre a criança",

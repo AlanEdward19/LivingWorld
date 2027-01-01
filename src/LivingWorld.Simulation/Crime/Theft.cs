@@ -106,7 +106,7 @@ internal static class Theft
         var resource = new ResourceType(resourceId);
         foreach (var shop in world.Workplaces)
         {
-            if (shop.City != npc.City || shop.Stock.GetValueOrDefault(resource) < 1) continue;
+            if (shop.City != npc.City || shop.Stock.GetValueOrDefault(resource) < 1 || !Sells(world, shop)) continue;
             if (npc.Wallet.Amount >= Math.Max(1, shop.Prices.GetValueOrDefault(resource)) && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, resource)) return true; // #1371: a mesa da escola não é banca
         }
         return false;
@@ -174,9 +174,13 @@ internal static class Theft
     {
         var resource = new ResourceType(resourceId);
         foreach (var shop in world.Workplaces)
-            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1 && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, resource)) return true;
+            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1 && Sells(world, shop) && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, resource)) return true;
         return false;
     }
+
+    /// <summary>#1122: há quem venda ali: a oficina fechada e a feira sem banca aberta não vendem nada.</summary>
+    private static bool Sells(WorldState world, Workplace shop) => !shop.Closed
+        && (LivingWorld.Simulation.Objects.FairGround.RuleOf(world, shop) is null || LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, shop));
 
     private static int Distance(CellCoord a, CellCoord b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
 
@@ -452,7 +456,7 @@ internal static class Theft
         var rules = world.TheftRules;
         long tick = ctx.CurrentTick;
         double success = rules.BaseSuccess * Math.Max(0.0, 1.0 - GuardsIn(world, thief.City) * rules.GuardEffect)
-            * (1.0 - CityWatch.TheftEffect(world, thief.City)); // #165: a guarda da cidade
+            * (1.0 - CityWatch.TheftEffect(world, thief, target.Where)); // #165 e #1020: a guarda da cidade
         bool took = rng.NextDouble() < success;
         long qty = 0, value = 0;
         if (took) (qty, value) = Move(world, ctx, thief, target);
