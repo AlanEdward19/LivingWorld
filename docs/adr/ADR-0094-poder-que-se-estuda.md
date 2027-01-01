@@ -20,6 +20,7 @@ Os poderes de hoje nascem com a pessoa ou vêm de um objeto, e a maestria deles 
    cliente deixaria o segredo no fio.
 8. O mundo mágico pronto para qualquer período é outro bloco, `Arcana`, que se expande em cenário comum antes da leitura. A semente do mundo sorteia nomes, lugares
    e formas a partir de um catálogo; a lista do que não pode faltar fica no dado. Assim o resultado passa pela mesma conferência do que é escrito à mão.
+   O que a pessoa muda na tela entra por cima do sorteio, que continua o mesmo para o resto. A mesa e o barril gastam o estoque do próprio lugar, pelo campo `place` do uso.
 9. Num mundo com lugar escondido o limite da cidade vai até todo prédio dela, e a vila não se divide. Sem isso a rua e a escola, longe de propósito, não entrariam em cena.
 
 ## Consequências

@@ -135,6 +135,277 @@
         },
         "type": "object"
       },
+      "ArcanaHouse": {
+        "properties": {
+          "motto": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trait": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "trait",
+          "motto"
+        ],
+        "type": "object"
+      },
+      "ArcanaKin": {
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "mixed": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          },
+          "outside": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "old",
+          "mixed",
+          "first",
+          "outside"
+        ],
+        "type": "object"
+      },
+      "ArcanaLimits": {
+        "properties": {
+          "every": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "fare": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxFare": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxHouses": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxPieces": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxWorth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "minEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "minHouses": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "motto": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "motto",
+          "minHouses",
+          "maxHouses",
+          "maxPieces",
+          "maxWorth",
+          "fare",
+          "maxFare",
+          "every",
+          "minEvery",
+          "maxEvery"
+        ],
+        "type": "object"
+      },
+      "ArcanaName": {
+        "properties": {
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "spot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "ArcanaOptions": {
+        "properties": {
+          "coins": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ArcanaPiece"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "houses": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaHouse"
+            },
+            "type": "array"
+          },
+          "kin": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaKin"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ArcanaLimits"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaName"
+            },
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "traits": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaTrait"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names",
+          "schools",
+          "traits",
+          "houses",
+          "coins",
+          "kin",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "ArcanaPiece": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "plural": {
+            "type": "string"
+          },
+          "worth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "plural",
+          "worth"
+        ],
+        "type": "object"
+      },
+      "ArcanaTrait": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "BreakRelationshipsRequest": {
         "properties": {
           "otherNpcId": {
@@ -4383,6 +4654,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckBlockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/creator/magic": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArcanaOptions"
                 }
               }
             },
