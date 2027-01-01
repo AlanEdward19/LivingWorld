@@ -678,7 +678,7 @@
       "Stock": { "3": 30 },
       "Prices": { "3": 15 }
     },
-    {"LocationTypeId": 110, "X": 38, "Y": 38, "Orientation": 0, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}}
+    {"LocationTypeId": 110, "X": 29, "Y": 39, "Orientation": 0, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 60}, "Prices": {}}
   ],
   "Rentals": [
     { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },

@@ -158,10 +158,10 @@
     {"LocationTypeId": 31, "X": 59, "Y": 82, "Orientation": 0, "MaxVacancies": 12, "Treasury": 1700000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 32, "X": 74, "Y": 84, "Orientation": 0, "MaxVacancies": 6, "Treasury": 300000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 110, "X": 26, "Y": 26, "Orientation": 0, "MaxVacancies": 5, "Treasury": 500000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 111, "X": 104, "Y": 38, "Orientation": 0, "MaxVacancies": 3, "Treasury": 500000, "Stock": {"47": 60}, "Prices": {}},
-    {"LocationTypeId": 112, "X": 10, "Y": 98, "Orientation": 0, "MaxVacancies": 2, "Treasury": 120000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 111, "X": 88, "Y": 20, "Orientation": 180, "MaxVacancies": 3, "Treasury": 500000, "Stock": {"47": 60}, "Prices": {}},
+    {"LocationTypeId": 112, "X": 41, "Y": 103, "Orientation": 0, "MaxVacancies": 2, "Treasury": 120000, "Stock": {"47": 70}, "Prices": {}},
     {"LocationTypeId": 113, "X": 60, "Y": 8, "Orientation": 0, "MaxVacancies": 3, "Treasury": 300000, "Stock": {"47": 40}, "Prices": {}},
-    {"LocationTypeId": 114, "X": 86, "Y": 68, "Orientation": 0, "MaxVacancies": 3, "Treasury": 300000, "Stock": {"47": 40}, "Prices": {}},
+    {"LocationTypeId": 114, "X": 30, "Y": 20, "Orientation": 180, "MaxVacancies": 3, "Treasury": 300000, "Stock": {"47": 40}, "Prices": {}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 56, "Y": 59, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"1": 300}, "Prices": {"1": 2}}
   ],
   "WageTaxRate": 0.3,

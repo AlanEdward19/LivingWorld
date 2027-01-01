@@ -408,8 +408,8 @@
     {"LocationTypeId": 112, "X": 1655, "Y": 46, "Orientation": 180, "MaxVacancies": 2, "Treasury": 90000, "Stock": {"47": 70}, "Prices": {}},
     {"LocationTypeId": 113, "X": 1907, "Y": 54, "Orientation": 0, "MaxVacancies": 2, "Treasury": 160000, "Stock": {"47": 40}, "Prices": {}},
     {"LocationTypeId": 114, "X": 1637, "Y": 64, "Orientation": 180, "MaxVacancies": 2, "Treasury": 200000, "Stock": {"47": 40}, "Prices": {}},
-    {"LocationTypeId": 110, "X": 70, "Y": 62, "Orientation": 0, "MaxVacancies": 2, "Treasury": 90000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 112, "X": 50, "Y": 66, "Orientation": 0, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 70}, "Prices": {}}
+    {"LocationTypeId": 110, "X": 17, "Y": 19, "Orientation": 0, "MaxVacancies": 2, "Treasury": 90000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 112, "X": 9, "Y": 19, "Orientation": 0, "MaxVacancies": 1, "Treasury": 40000, "Stock": {"47": 70}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
