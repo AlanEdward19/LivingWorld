@@ -202,8 +202,8 @@ app.MapGet("/world/info", () =>
     var world = worldHost.Current;
     return Results.Ok(new
     {
+        worldId = savedWorlds.CurrentId, // #1447: cada linha do tempo é um mundo com o próprio número; #1369: e o cliente guarda por ele o filme que já passou
         name = world.Name,
-        worldId = LivingWorld.Api.World.WorldIdentity.WorldIdFor(world.Seed), // #1369: o cliente guarda por mundo o filme que já passou
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         veil = LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) ? true : (bool?)null, // #1371: há lugar que nem todos acham: o cliente diz com que corpo olha

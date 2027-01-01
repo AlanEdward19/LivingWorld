@@ -36,5 +36,5 @@
   },
   "technologyAxes": "[]",
   "veil": "null",
-  "worldId": "string"
+  "worldId?": "string"
 }

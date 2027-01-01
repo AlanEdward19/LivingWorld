@@ -212,16 +212,19 @@ public class OrganizationScenarioTests(ITestOutputHelper output)
         return (names, raw);
     }
 
+    /// <summary>#1444: com 20 vilas a `main` passava no limite exato (18); com 60 são 56 com e sem os pedidos entre moradores. A exigência é a mesma, 90%.</summary>
+    private const int Villages = 60;
+
     [Trait("Category", "Scenario")]
     [Fact]
     public void In_the_ordinary_village_being_in_the_guild_does_not_hurt_the_name()
     {
-        var runs = ParallelSeeds.Map(1, Seeds, NamesInTheVillage);
+        var runs = ParallelSeeds.Map(1, Villages, NamesInTheVillage);
         output.WriteLine(string.Join("\n", runs.Select(r => r.Names.Count == 0 ? "sem guilda"
             : $"nome {r.Names.Average():F1} ({r.Names.Min():F1} a {r.Names.Max():F1}); confiança crua {r.Raw.Average():F1}")));
         var withGuild = runs.Where(r => r.Names.Count > 0).ToList();
-        Assert.True(withGuild.Count >= Pass, $"só {withGuild.Count} vilas com guilda");
-        Assert.True(withGuild.Count(r => r.Names.Average() >= Organization.NeutralReputation - 5) >= Pass);
+        Assert.True(withGuild.Count >= Villages * Pass / Seeds, $"só {withGuild.Count} vilas com guilda");
+        Assert.True(withGuild.Count(r => r.Names.Average() >= Organization.NeutralReputation - 5) >= Villages * Pass / Seeds);
         Assert.All(withGuild, r => Assert.True(r.Raw.Average() < Organization.NeutralReputation - 5)); // a média crua sempre pareceu má fama
     }
 }

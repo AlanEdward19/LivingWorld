@@ -2077,6 +2077,12 @@
               "string"
             ]
           },
+          "push": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
           "run": {
             "type": [
               "null",

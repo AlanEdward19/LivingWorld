@@ -445,6 +445,9 @@ public static class WorldSnapshot
         rehydrated.RestoreLifeOffers( // #955: ausente = nenhuma proposta a quem um jogador conduz
             node.TryGetPropertyValue("LifeOffers", out var lifeOffersNode) && lifeOffersNode is not null
                 ? lifeOffersNode.Deserialize<LivingWorld.Simulation.Players.LifeOfferLedger>(JsonOptions) : null);
+        rehydrated.RestoreFavors( // #1444: ausente = ninguém pediu nada a ninguém
+            node.TryGetPropertyValue("Favors", out var favorsNode) && favorsNode is not null
+                ? favorsNode.Deserialize<LivingWorld.Simulation.Favors.FavorLedger>(JsonOptions) : null);
         rehydrated.SetLyingDead( // #1188: ausente = nenhum corpo no chão
             node.TryGetPropertyValue("LyingDead", out var lyingNode) && lyingNode is not null
                 ? lyingNode.Deserialize<List<LivingWorld.Domain.Population.LyingBody>>(JsonOptions) : null);
