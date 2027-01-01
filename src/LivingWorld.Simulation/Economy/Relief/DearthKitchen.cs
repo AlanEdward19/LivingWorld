@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Economy.Relief;
 /// única do dia não sustentava ninguém (AD-186). Aqui nada fica guardado: quem tem fome, casa vazia e nenhum jeito de comprar anda até o
 /// celeiro e come ali, quantas vezes a fome chamar enquanto houver panela; para casa leva só a refeição de quem não pode ir. O grão sai da
 /// ração do dia, nunca da semente.</summary>
-internal static class DearthKitchen
+internal static partial class DearthKitchen
 {
     internal static bool On(WorldState world) => world.DearthRules?.Kitchen is not null && world.EconomyRules.Enabled;
 
@@ -364,6 +364,7 @@ internal static class DearthKitchen
                 ate = true;
             }
         }
+        ate |= ServesWhoCameAlong(world, npc, home, book, at, kitchen, now); // #1358
         if (100 - npc.HungerAt(now) >= Invention.PersonalCarry.AppetiteDeficit && Called(world, npc) && Dish(world, book, at, kitchen))
         {
             Feed(world, npc, now);

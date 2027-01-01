@@ -34,6 +34,7 @@ internal static class FireHomes
         if (world.Careers is { } ledger)
         {
             gone.Leased = ledger.TenancyOf(id) is not null;
+            gone.Lease = LivingWorld.Simulation.Phones.LeaseRules.Of(world, id); // #1366
             gone.Bills = ledger.Bills.Where(b => b.Household == id).ToList();
             ledger.Bills.RemoveAll(b => b.Household == id);
             EndTenancy(ledger, id);
@@ -89,8 +90,11 @@ internal static class FireHomes
 
     /// <summary>A casa dela está sendo erguida de novo: não procura nem começa outra.</summary>
     internal static bool IsAwaiting(WorldState world, long household) =>
-        world.Fire is { Displaced.Count: > 0 } ledger
-        && ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { UnderWork: not null });
+        world.Fire is { Displaced.Count: > 0 } ledger && IsAwaiting(world, ledger, household);
+
+    // separado (custo): a captura nasce na entrada do método, e quase sempre não há desabrigado
+    private static bool IsAwaiting(WorldState world, FireLedger ledger, long household) =>
+        ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { UnderWork: not null });
 
     /// <summary>O prédio ficou de pé: quem o fogo tirou dali e ainda mora de favor (ou na rua) volta, com o aluguel e as contas de onde
     /// pararam. Devolve verdadeiro se a casa era de outro: a obra foi do dono, que não se muda para ela.</summary>
@@ -121,7 +125,8 @@ internal static class FireHomes
         if (gone.Bills.Count == 0 && !gone.Leased) return;
         var ledger = world.CareersLedger();
         long away = ctx.CurrentMs - gone.SinceMs, days = away / (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour);
-        if (gone.Leased && gone.Landlord is { } landlord && Deeds.Alive(world, landlord)) ledger.SetTenancy(gone.Household, landlord);
+        if (gone.Lease is { } deal) LivingWorld.Simulation.Phones.LeaseRules.Restore(ledger, deal, gone.Landlord ?? deal.Landlord); // #1366: o da cidade também volta
+        else if (gone.Leased && gone.Landlord is { } landlord && Deeds.Alive(world, landlord)) ledger.SetTenancy(gone.Household, landlord);
         ledger.Bills.RemoveAll(b => b.Household == gone.Household); // as da casa do parente ficam com o parente
         foreach (var bill in gone.Bills)
         {

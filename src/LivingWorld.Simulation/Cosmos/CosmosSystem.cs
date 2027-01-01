@@ -10,14 +10,14 @@ namespace LivingWorld.Simulation.Cosmos;
 
 /// <summary>#688 (ADR-0067): o que o céu faz no mundo. Uma vez por ano calcula a janela seguinte (<see cref="CosmosEvents.Window"/>) e anota só
 /// o que se vê ou se sente daqui; no dia, agenda e aplica. Mundo sem o bloco sai na primeira linha; com o bloco e o céu calmo, a conta é uma por ano.</summary>
-[LivingCapability("COSMOS", Events = [WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.HouseDestroyed, WorldEventKind.GridFailure, WorldEventKind.WorldEnded,
+[LivingCapability("COSMOS", Events = [WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.HouseDestroyed, WorldEventKind.BuildingWrecked, WorldEventKind.GridFailure, WorldEventKind.WorldEnded,
     WorldEventKind.DistantWorldEnded, WorldEventKind.StrangerFell, WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost],
     Consumers = ["climate.temperature", "population.mortality", "population.psyche", "cities.construction", "objects.lighting", "history.facts",
         "population.family", "population.body"])]
 public sealed class CosmosSystem : ISimulationSystem
 {
     public const string SystemName = "cosmos";
-    private const string Sign = "sign", Strike = "strike", Storm = "storm", End = "end", Clear = "clear";
+    private const string Sign = "sign", Strike = "strike", Storm = "storm", Rays = "rays", End = "end", Clear = "clear";
     internal const string Ended = "ended", Fall = "fall";
 
     /// <summary>Quanto do futuro cada conta agenda.</summary>
@@ -30,6 +30,7 @@ public sealed class CosmosSystem : ISimulationSystem
     {
         if (world.Cosmos is not { } cosmos) return;
         long now = ctx.CurrentMs, day = cosmos.DayMs;
+        if (world.Sky?.Ozone is not null) SkyDamage.Sunburn(world, ctx); // #739
         if (world.Sky is not { } known || known.ScannedToMs <= now + day * (cosmos.Rules.Events.Exodus is null ? 1 : Landings.AheadDays)) // #697: o lugar da queda se sabe antes também na virada
         {
             bool first = world.Sky is null;
@@ -101,6 +102,7 @@ public sealed class CosmosSystem : ISimulationSystem
             if (strength > 0 && at >= from && at < to) At(at, Sign, e, strength);
             if (e.Kind == CosmosEventKind.SolarStorm && e.StartMs >= from && e.Magnitude >= rules.Storms.BlackoutNt && Math.Abs(lat) >= rules.Storms.BlackoutMinLatDeg)
                 At(e.StartMs, Storm, e, 0);
+            if (e.Kind == CosmosEventKind.Supernova && e.StartMs >= from && e.StartMs < to && Radiation(rules, e) > 0) At(e.StartMs, Rays, e, 0); // #739
         }
 
         // quem avisa antes se procura mais longe: o aviso pode cair nesta janela e a queda, anos depois
@@ -119,6 +121,10 @@ public sealed class CosmosSystem : ISimulationSystem
 
         if (dates.Count > 0) world.SkyBook().Agenda = [.. dates.OrderBy(d => d.AtMs).ThenBy(d => d.Payload, StringComparer.Ordinal)];
     }
+
+    /// <summary>#739: quanto do ozônio uma supernova leva daqui.</summary>
+    private static double Radiation(CosmosEventRules rules, CosmosEvent e) =>
+        e.Data.DistanceLy is { } far ? (rules.Supernovae.Radiation ?? NovaRadiation.Usual).LossAt(far) : 0;
 
     /// <summary>Quando e com que força o evento marca quem vive no lugar do mundo; força 0 = dali não se vê, ou ninguém repara.</summary>
     private static (long AtMs, double Strength) Seen(CosmosWorld cosmos, CosmosEvent e, double lat, double lon)
@@ -178,6 +184,9 @@ public sealed class CosmosSystem : ISimulationSystem
                 break;
             case Strike:
                 if (SkyDamage.Strike(world, ctx, cosmos, e) is { } clean) ctx.ScheduleEventAtMs(clean, SystemName, $"{Clear}||||");
+                break;
+            case Rays:
+                SkyDamage.Irradiate(world, e, Radiation(rules, e));
                 break;
             case End:
                 SkyDamage.Doom(world, ctx, e);

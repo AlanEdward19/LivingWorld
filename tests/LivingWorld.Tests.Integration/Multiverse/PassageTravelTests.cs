@@ -98,6 +98,34 @@ public class PassageTravelTests
 
     private static int OnTheGround(WorldState world, int resource) => (world.Invention!.LeftLoads ?? []).Where(l => l.ResourceId == resource).Sum(l => l.Quantity);
 
+    /// <summary>#1172: a ficha diz o que se sente, e o motivo só a quem o sabe; quem sabe atravessar vê quem à volta não é daqui.</summary>
+    [Fact]
+    public void Sheet_tells_what_the_distance_from_home_does_and_the_reason_only_when_known()
+    {
+        using var host = new MultiverseHost(rules: Rules() with { Signature = SignatureRules.Default }, powers: Powers("multiverse.jump:3600"));
+        host.Live(6);
+        var me = Embodied(host);
+        var state = host.World.TouchMultiverse();
+        PersonSignature Of(Npc npc, double level, bool known) => new(npc.Id, [new SignaturePart(host.World.Seed + 5, 1, 0)], level, 0, 0, known);
+        Assert.Null(host.Service.Passages(Player)!.Signature);
+        state.Signed(Of(me, 0.1, false));
+        Assert.Null(host.Service.Passages(Player)!.Signature); // ainda não se nota
+        state.Signed(Of(me, 0.5, false));
+        var felt = host.Service.Passages(Player)!.Signature!;
+        Assert.Equal((2, null), (felt.Level, felt.Why));
+        Assert.NotEmpty(felt.Feeling);
+        state.Signed(Of(me, 0.9, true));
+        Assert.Equal((3, true), (host.Service.Passages(Player)!.Signature!.Level, host.Service.Passages(Player)!.Signature!.Why is not null));
+
+        Assert.Null(host.Service.Passages(Player)!.Strangers);
+        var other = host.World.Npcs.First(n => n.IsAlive && n.Id != me.Id && n.Household != me.Household && n.AgeYears(host.World.CurrentDate) > 20);
+        other.ExitBuilding();
+        other.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Idle, host.World.CurrentDate.TotalHours);
+        other.MoveTo(me.CurrentLocation, host.World.CurrentDate.TotalHours);
+        state.Signed(Of(other, 0, false));
+        Assert.Equal((other.Id.Value, 3), (Assert.Single(host.Service.Passages(Player)!.Strangers!).NpcId, host.Service.Passages(Player)!.Strangers![0].Far));
+    }
+
     [Fact]
     public void Player_prepares_crosses_and_lands_where_the_passage_was_with_what_it_dragged()
     {

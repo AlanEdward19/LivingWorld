@@ -154,6 +154,7 @@ public class CareerGaps263Tests
             if (retake) rent["evictTo"] = evictTo;
             else { rent.Remove("evictAfterDays"); rent.Remove("evictTo"); }
             root["Careers"] = careers;
+            root.Remove("Rentals"); // #1366: sem vaga anunciada, só a regra do despejo; com vaga, a família que recebe salário assina outro contrato (PhoneTests)
         }, neighbors: true);
         var helena = world.Npcs.Single(n => n.Name == "Helena");
         var marcos = world.Npcs.Single(n => n.Name == "Marcos");
