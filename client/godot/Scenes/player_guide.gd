@@ -1,7 +1,7 @@
 extends PanelContainer
 ## #238: o guia da primeira posse. Na primeira vez que o jogador toma alguém num mundo, passos curtos dizem o que fazer e com que
 ## tecla, montados só com o que o motor diz (`GET /players/{id}/goals?start=true`): casa e família, despensa, emprego ou vaga, a mata
-## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. F1 (ajuda) reabre.
+## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. A ajuda reabre.
 
 signal closed()
 

@@ -32,6 +32,7 @@ public static class PlayerNews
         var evt = new WorldEvent(fact.Tick, fact.Kind, fact.Payload);
         var kind = EventSentences.Default.Kinds[fact.Kind];
         long who = heard.Who, whom = heard.Whom, self = npc.Id.Value;
+        if (Visual.Scope.ScopeVeil.Hushes(world, npc, fact.Kind, heard.Hops)) return null; // #1371: assunto do povo escondido, para quem é de fora
         if (DidIt(fact, self) || KilledThem(world, fact, self)) return null; // o que ele mesmo faz não é notícia
         var truth = EventInvolvementReader.Read(world, evt);
         if (truth.RecordOnly) return null; // o que a lista não conta a ninguém com detalhe, o personagem não recebe

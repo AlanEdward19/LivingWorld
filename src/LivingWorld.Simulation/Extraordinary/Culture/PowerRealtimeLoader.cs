@@ -131,8 +131,11 @@ internal static class PowerRealtimeLoader
     private static PowerCastDescriptor? Cast(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs");
-        return new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"));
+        var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs", "Manner");
+        var cast = new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"), Text(block, at, "Manner"));
+        if (cast.Manner is { } manner && !PowerHolds.IsManner(manner)) throw new FieldError($"{at}.Manner: use {PowerHolds.Tap}, {PowerHolds.Hold} ou {PowerHolds.Charge}");
+        if (cast is { Manner: PowerHolds.Hold, DurationMs: 0 }) throw new FieldError($"{at}.Manner: {PowerHolds.Hold} pede DurationMs, o tempo que o custo e o dano de um uso pagam");
+        return cast;
     }
 
     private static PowerTollDescriptor? Toll(JsonNode? node, string at)

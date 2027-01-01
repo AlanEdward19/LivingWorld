@@ -529,6 +529,7 @@ internal static class Justice
             other.SetUnion(theirs with { AffairWith = null });
         if (npc.ControllerId is not null) // quem conduzia fica sem corpo e pode tomar outro: o banido que voltar não é mais dele
         {
+            LivingWorld.Simulation.Players.PlayerService.PutAway(world, npc); // #1452: o que ele pôs na mão volta para o que a pessoa leva
             LivingWorld.Simulation.Players.PossessionWill.Release(world, npc, ctx.CurrentTick);
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();
