@@ -55,3 +55,14 @@ func test_an_answer_that_keeps_the_place_does_not_replace_the_pose() -> void:
 	eq(PlayerHud.changes_place({"buildingId": HOUSE, "floor": 1}, HOUSE, 0), true, "a escada muda o andar")
 	eq(PlayerHud.changes_place({"buildingId": null, "floor": 0}, HOUSE, 0), true, "Sair põe o corpo na rua")
 	eq(PlayerHud.changes_place({"x": 5, "y": 5}, HOUSE, 0), false, "sem a chave do prédio a resposta não diz onde o corpo está")
+
+
+## #1243: quem sai de uma pessoa e entra em outra (de outra casa) recomeça do lugar que o motor diz: nada da posição de antes.
+func test_entering_another_person_forgets_where_the_last_one_was() -> void:
+	var hud := _hud({})
+	await hud.incarnate(7, "Helena")
+	hud.sync_pose()
+	check(await wait_until(func(): return hud.fine != Vector2.INF, 120), "a pose da primeira pessoa chegou")
+	hud._became(8, "Ivo")
+	eq(hud.fine, Vector2.INF, "a posição era da pessoa anterior")
+	hud.queue_free()

@@ -8,11 +8,11 @@ Yes. The [latest build](https://github.com/AlanEdward19/LivingWorld/releases/lat
 
 ## Is the game in English?
 
-The interface is in Portuguese only for now. This site and the main project pages are in English, and most internal documents are in Portuguese.
+Yes, from version 0.2.0. The first time you open it, the game asks for English or Portuguese, and you can change it later in **Options > General**. This site and the main project pages are in English, and most internal documents are in Portuguese.
 
 ## Do the people use AI?
 
-No. Everything they do comes from rules and seeded chance inside the engine. A language model is optional and only helps with conversation. Without one, people still talk. See [engine and AI](page:wiki/engine).
+No. Everything they do comes from rules and seeded chance inside the engine. A language model is optional and only helps with your conversations and, if you ask, the town chronicles. Without one, people still talk. See [engine and AI](page:wiki/engine).
 
 ## Does it cost anything?
 
@@ -28,11 +28,11 @@ Not as a finished feature. The world runs on a server that a separate client can
 
 ## What is being worked on?
 
-- [Colliding universes](https://github.com/AlanEdward19/LivingWorld/issues/691): another world breaks through the sky.
-- [Time travel that you live through](https://github.com/AlanEdward19/LivingWorld/issues/695), instead of choosing it from a menu.
-- [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/111): culture, government, law and diplomacy.
+- [Collisions between universes](https://github.com/AlanEdward19/LivingWorld/issues/1182) seen from every view, not only from the street.
+- [More ways through time](https://github.com/AlanEdward19/LivingWorld/issues/1168): a machine you build, or a rift that opens in the world.
+- [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/333) that change across the ages: politics, religion and technology.
 
-![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "In development, not in the main version yet: two universes collide, seen from the street.")
+![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "Already in the game: two universes collide, seen from the street. More is on the way.")
 
 ## How can I help?
 
