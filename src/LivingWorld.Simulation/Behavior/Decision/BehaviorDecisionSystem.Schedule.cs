@@ -380,6 +380,7 @@ public sealed partial class BehaviorDecisionSystem
         if (routine == ActionType.Work)
         {
             if (LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)) return ActionType.Idle; // #1460: apanhou hoje e não volta ao posto
+            if (LivingWorld.Simulation.Cities.Works.UnsafeBuildings.ShutOut(world, npc)) return ActionType.Idle; // #754: a oficina está interditada
             if (LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, day)) return ActionType.Idle; // #189, #167: na mata, ou frio demais para a roupa
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
             byBody = routine != ActionType.Work;

@@ -36,7 +36,7 @@ internal static class InteriorOutfit
 /// (<c>{id, name, intensity 0-100}</c>), só os acima de 0. Os dois somem (nulos) quando não há nada.</summary>
 internal static class InteriorBody
 {
-    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
+    public static LivingWorld.Simulation.Objects.BodyView? Of(WorldState world, Npc npc) => LivingWorld.Simulation.Fire.FireRescue.HeldView(world, npc) ?? LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) ?? LivingWorld.Simulation.Population.Family.ChildCare.ViewOf(world, npc);
 
     public static IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? SymptomsOf(WorldState world, Npc npc) =>
         LivingWorld.Simulation.Objects.BodySymptoms.Readings(world, npc, world.CurrentDate.TotalMilliseconds);

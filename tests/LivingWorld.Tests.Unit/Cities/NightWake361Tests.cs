@@ -83,7 +83,9 @@ public class NightWake361Tests(ITestOutputHelper output)
             // #369 (AD-315): sem o carinho na hora de deitar, que muda o despertar de cada semente (com ele, o controle não mostra a refeição da madrugada); a medida é a madrugada
             // #289 (AD-320): e no dado de antes de #289 nos dois braços: o que acordava antes da hora na madrugada era a campainha da visita das 05:30, que o costume novo tirou (no mundo de
             // hoje a regra também vale, abaixo)
-            var today = Measure(seed, r => BedCuddle369Tests.WithoutBedtime(r));
+            // #1234: e sem a pia nova do vizinho: com ela o Rafael, na semente 11, levanta de madrugada e completa a fome (43 de 80, `bedtime.topUp`) antes de voltar à cama. É a ceia de sempre, que esta conta não
+            // distingue do lanche da madrugada, e já acontecia antes da #1234 em outra semente (a 15)
+            var today = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); SandboxFixtures.WithoutEssentials1234(r); });
             Assert.Equal(0, today.FullMeals);
             Assert.Equal(0, today.SnacksAboveLine);
             var rule = Measure(seed, r => { BedCuddle369Tests.WithoutBedtime(r); SmallRealisms289Tests.Before(r); });

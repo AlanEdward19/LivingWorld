@@ -292,7 +292,7 @@ internal static class CarBays
         foreach (var cell in cells)
             if (net.Contains(cell) || paths.Contains(cell) || near.Contains(cell) || !HomeFreight.Free(world, cell)) return null;
         for (int s = -1; s <= 1; s += 2)
-            if (cells.All(c => net.Contains(new CellCoord(c.X + side.X * s, c.Y + side.Y * s)))) return true;
+            if (!net.Contains(new CellCoord(at.X - side.X * s, at.Y - side.Y * s)) && cells.All(c => net.Contains(new CellCoord(c.X + side.X * s, c.Y + side.Y * s)))) return true; // a faixa de terra entre duas ruas não é a beira de nenhuma
         return null;
     }
 
