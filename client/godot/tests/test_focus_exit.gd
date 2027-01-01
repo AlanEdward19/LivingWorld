@@ -194,3 +194,32 @@ func test_a_pose_inside_with_the_body_in_the_plan_puts_the_body_on_the_stage() -
 	check(not app.stage.interior_view.occupant_nodes.has(BODY), "sem segundo boneco do corpo")
 	check(app.stage.interior_view.covers(Vector2i(1, 1), 0), "a célula do corpo é da planta")
 	app.queue_free()
+
+
+## #1435: na chegada o retrato da casa pode vir antes do da cidade (Brasa Z: 3 de 5 entradas numa casa vazia). Sem saber onde o prédio fica, a
+## casa espera; o retrato da cidade a abre com o corpo dentro, sem depender de outra pose.
+func test_a_house_that_arrives_before_its_city_opens_when_the_city_does() -> void:
+	var app = await _player_app()
+	app.player_hud.fine = Vector2(1.5, 1.5)
+	app.store.buildings.erase(4)
+	await app._on_player_placed(4, 0)
+	eq(app.stage.active, false, "sem a cidade não se sabe onde a casa fica: ela não abre na origem do mapa")
+	eq(app._inside_by_body, -1, "e o app não a dá por tratada")
+	app.session.on_snapshot(O.city())
+	check(await wait_until(func(): return app.stage.active, 60), "a cidade chegou: a casa abre sozinha")
+	eq(app.stage.interior_view.guided_id, BODY, "com o corpo dentro")
+	app.queue_free()
+
+
+## #1426: ao volante quem põe o corpo é o carro: a posição de quem anda, que o motor segue mandando, não o tira do banco.
+func test_the_walking_position_does_not_pull_the_driver_off_the_seat() -> void:
+	var app = await _player_app()
+	var body = app.world_view.npc_nodes[BODY]
+	var seat := Vector3(3.0, 0.4, 2.0)
+	body.sit_in(seat, 0.0)
+	app._on_player_fine(Vector2(1.5, 1.5))
+	eq(body.position, seat, "segue no banco")
+	body.leave_seat()
+	app._on_player_fine(Vector2(1.5, 1.5))
+	check(body.position != seat, "a pé, volta a seguir a posição do motor")
+	app.queue_free()
