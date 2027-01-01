@@ -76,6 +76,7 @@ func release() -> void:
 	cancel()
 	_want = 0
 	_jump_at = NEVER
+	_slow_at = NEVER
 	if _charging:
 		_charging = false
 		api.player_power_charge(hud.player_id, false)
@@ -199,9 +200,13 @@ func input(event: InputEvent) -> bool:
 	if PlayPrefs.is_key(event, PlayPrefs.slow_key()) and view.slowing != null: # #1369: na mesma tecla de concentrar, o toque curto é o do tempo
 		if event.pressed:
 			_slow_at = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - _slow_at <= PlayPrefs.tap_ms:
+			if charges and PlayPrefs.is_key(event, "charge"):
+				_charge_if_held(_slow_at)
+			return true
+		if Time.get_ticks_msec() - _slow_at <= PlayPrefs.tap_ms:
 			slow_motion(not view.slowing)
-		if not (PlayPrefs.is_key(event, "charge") and (charges or _charging)):
+		_slow_at = NEVER
+		if not (PlayPrefs.is_key(event, "charge") and _charging):
 			return true
 	if PlayPrefs.is_key(event, "charge") and (charges or _charging):
 		if event.pressed or _charging:
@@ -524,6 +529,14 @@ func charge(on: bool) -> void:
 func slow_motion(on: bool) -> void:
 	await _turn()
 	await _ask(func(): return await api.player_power_focus(hud.player_id, on), not on)
+
+
+## Só quem segue com a tecla no fundo concentra: o toque curto nem pede ao motor.
+func _charge_if_held(since: int) -> void:
+	while is_inside_tree() and _slow_at == since and Time.get_ticks_msec() - since <= PlayPrefs.tap_ms:
+		await get_tree().process_frame
+	if is_inside_tree() and _slow_at == since and not _charging:
+		charge(true)
 
 
 func _show_slow() -> void:

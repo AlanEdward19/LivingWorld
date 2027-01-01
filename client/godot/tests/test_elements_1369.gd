@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 ## #1369: o que o frio e o calor de um poder deixam no mundo, no cliente: gelo e queimadura no chão, o membro que falta e a câmera lenta. Tudo do que o motor diz.
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const O := preload("res://tests/observable_fixtures.gd")
 const Fire := preload("res://tests/test_fire_210.gd")
 const Hud := preload("res://tests/test_power_hud.gd")
@@ -44,6 +45,13 @@ func test_a_lost_limb_is_missing_up_close_and_the_whole_body_pays_nothing() -> v
 
 
 class SlowApi extends Hud.FakeApi:
+	func player_power_charge(_p: String, on: bool) -> Dictionary:
+		sent.append(["charge", on])
+		var view: Dictionary = Hud.VIEW.duplicate(true)
+		view["focus"] = false
+		return {"ok": true, "status": 200, "body": {"powers": view}}
+
+
 	func player_power_focus(_p: String, on: bool) -> Dictionary:
 		sent.append(["focus", on])
 		var view: Dictionary = Hud.VIEW.duplicate(true)
@@ -92,6 +100,24 @@ func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
 	play.input(up)
 	await tree.process_frame
 	eq(hud.api.sent[-1], ["focus", false], "e desligou")
+	play.slow._process(1.0)
+	play.view.charges = true
+	hud.api.sent.clear()
+	play.input(key)
+	play.input(up)
+	await tree.process_frame
+	await tree.process_frame
+	check(not ["charge", true] in hud.api.sent, "o toque não pede carga")
+	play.view.charges = true
+	hud.api.sent.clear()
+	play.input(key)
+	while Time.get_ticks_msec() - play._slow_at <= PlayPrefs.tap_ms + 60:
+		await tree.process_frame
+	check(["charge", true] in hud.api.sent, "segurar concentra")
+	play.input(up)
+	await tree.process_frame
+	eq(hud.api.sent[-1], ["charge", false], "e soltar para")
+	play.slow.tell(false)
 	play.slow._process(1.0)
 	check(not play.slow.visible and not play.slow.is_processing(), "desligada, a tela não gasta nada")
 	play.view.free()
