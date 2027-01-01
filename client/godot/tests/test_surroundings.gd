@@ -76,6 +76,89 @@ func test_the_scenery_hides_the_trees_in_the_zones_the_engine_clears_and_brings_
 	scenery.queue_free()
 
 
+# --- #1505: a procura por quadrado do mapa dá o mesmo que conferir tudo contra tudo -----------------------------------------------------------
+
+func _wide_scenery(from: int, to: int) -> Node3D:
+	var terrain := {}
+	for x in range(from, to):
+		for y in range(from, to):
+			terrain[Vector2i(x, y)] = 1
+	var scenery := Scenery.new()
+	tree.root.add_child(scenery)
+	scenery.build(terrain, {}, [])
+	return scenery
+
+
+## A conta antiga, sem índice: a célula está em alguma das zonas?
+func _inside_any(zones: Array, cell: Vector2i) -> bool:
+	for zone in zones:
+		if zone is Dictionary and cell.x >= int(zone.get("x", 0)) and cell.x < int(zone.get("x", 0)) + int(zone.get("w", 0)) \
+				and cell.y >= int(zone.get("y", 0)) and cell.y < int(zone.get("y", 0)) + int(zone.get("h", 0)):
+			return true
+	return false
+
+
+func test_the_zone_index_hides_the_same_trees_and_stones_as_checking_every_zone() -> void:
+	var edges: Array = [
+		[{"x": 31, "y": 31, "w": 2, "h": 2}, {"x": 32, "y": 0, "w": 32, "h": 32}, {"x": 0, "y": 32, "w": 32, "h": 1}], # a borda entre quadrados, e o quadrado exato
+		[{"x": -33, "y": -33, "w": 2, "h": 2}, {"x": -32, "y": -64, "w": 32, "h": 32}, {"x": -1, "y": -1, "w": 2, "h": 2}], # coordenada negativa
+		[{"x": -20, "y": 5, "w": 75, "h": 40}], # maior que um quadrado
+		[{"x": -500, "y": 60, "w": 1000, "h": 300}, {"x": 400, "y": 400, "w": 9, "h": 9}, {"x": -300, "y": -2, "w": 250, "h": 3}], # passa do mapa, ou fora dele
+		[{"x": 3, "y": 3, "w": 0, "h": 40}, {"x": 10, "y": 10, "w": -5, "h": 8}, {"x": 9, "y": 9, "w": -4, "h": -4}, {"w": 6, "h": 6}, {"x": 20, "y": 20}, null, 7, "rua"], # vazia, ao contrário, sem campo
+		[{"x": 12.9, "y": -12.9, "w": 9.9, "h": 9.9}, {"x": 40.0, "y": 8.0, "w": 1.0, "h": 50.0}], # os números do JSON chegam com vírgula
+		[{"x": -500, "y": -500, "w": 1000, "h": 1000}], # o mapa todo
+		[],
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1505
+	var drawn := 0
+	for turn in 14:
+		var zones: Array = edges[turn] if turn < edges.size() else []
+		if turn >= edges.size():
+			for n in 60:
+				zones.append({"x": rng.randi_range(-80, 80), "y": rng.randi_range(-80, 80), "w": rng.randi_range(-1, 12), "h": rng.randi_range(-1, 12)})
+			for n in 200: # a célula só (a copa que entra num prédio) vai pelo outro caminho
+				zones.append({"x": rng.randi_range(-70, 70), "y": rng.randi_range(-70, 70), "w": 1, "h": 1})
+			zones.append({"x": rng.randi_range(-80, 0), "y": rng.randi_range(-80, 0), "w": rng.randi_range(33, 90), "h": rng.randi_range(1, 6)})
+		var scenery := _wide_scenery(-66, 66) # terreno novo a cada vez: a pedra tirada não volta
+		var wrong := 0
+		var stones: Array = scenery._stone_cells.duplicate()
+		for again in 2: # a segunda vez, com outras zonas antes: a árvore volta e some igual
+			scenery.apply_clear(zones)
+			for cell: Vector2i in scenery._tree_index:
+				var gone := _inside_any(zones, cell)
+				if (scenery.stage_at(cell) == "cleared") != gone or (scenery.crown_factor_at(cell) == 0.0) != gone:
+					wrong += 1
+				drawn += 1 if gone and again == 0 else 0
+			for cell: Vector2i in stones:
+				if scenery._stones.has(cell) == _inside_any(zones, cell):
+					wrong += 1
+			if again == 0:
+				scenery.apply_clear([])
+				eq(scenery.hidden_count(), 0, "rodada %d: sem zona todas as árvores voltam" % turn)
+		eq(wrong, 0, "rodada %d: as mesmas árvores e pedras da conta sem índice" % turn)
+		check(stones.size() > 100, "há pedras para conferir")
+		scenery.free()
+	check(drawn > 2000, "as zonas pegaram árvores de verdade (%d)" % drawn)
+
+
+func test_many_trees_under_many_streets_are_not_checked_one_against_all() -> void:
+	var scenery := _wide_scenery(0, 160)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1505
+	var zones: Array = []
+	for n in 3000: # as ruas e os quintais de um mapa de várias cidades
+		zones.append({"x": rng.randi_range(0, 155), "y": rng.randi_range(0, 155), "w": rng.randi_range(1, 4), "h": 2})
+	var cells: int = scenery.tree_count() + scenery._stone_cells.size()
+	check(cells > 4000, "há muitas árvores e pedras (%d)" % cells)
+
+	Scenery.zone_checks = 0
+	scenery.apply_clear(zones)
+	check(Scenery.zone_checks > 0, "a conta passa pelo índice")
+	check(Scenery.zone_checks < cells * zones.size() / 20, "%d conferências para %d células e %d zonas" % [Scenery.zone_checks, cells, zones.size()])
+	scenery.free()
+
+
 func test_a_rebuilt_terrain_keeps_the_cleared_zones() -> void:
 	var made := _scenery()
 	var scenery = made[0]
