@@ -83,6 +83,11 @@ internal static class SpellCasting
         return null;
     }
 
+    /// <summary>#1426: teria um feitiço de duelo pronto contra <paramref name="target"/> agora, e poderia lançá-lo diante de quem está olhando? Só lê.</summary>
+    internal static bool CanDuel(WorldState world, TickContext ctx, Npc npc, Npc target) =>
+        world.PowerStudy is not null && StudyPeople.Rules(world) is { } rules && StudyPeople.Folk(world, rules, npc) && !(npc.Health > 40 && StudySecrets.Outsiders(world, rules, npc).Count > 0)
+        && (Ready(world, ctx, npc, SpellMoveMechanic.Key) is not null || SpellActs.Armed(world, target) && Ready(world, ctx, npc, SpellDisarmMechanic.Key) is not null);
+
     /// <summary>O duelo do NPC: ergue a proteção, tira a peça da mão do outro ou o empurra. Falso = luta como qualquer um. Quem não corre perigo não faz isso diante de quem não pode saber.</summary>
     internal static bool Duel(WorldState world, TickContext ctx, Npc npc, Npc target)
     {

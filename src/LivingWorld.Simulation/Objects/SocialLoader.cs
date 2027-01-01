@@ -279,7 +279,15 @@ public static partial class SocialLoader
             }
 
         if (labels.Count == 0) labels.Add(new MoodLabel(101, "Normal"));
-        return Result<MoodDef>.Ok(new MoodDef(Opt(o["valenceWeight"], 40), needs, labels.OrderBy(l => l.Below).ToList()));
+        MoodLabel? struck = null;
+        if (o["struck"] is { } hit) // #1426
+        {
+            if (hit is not JsonObject h || !Text(h["label"], out var label) || label.Length is 0 or > 24 || !Female(h, "labelFemale", out var female) || !Number(h["minutes"], out var minutes) || minutes is not (> 0 and <= 1440))
+                return Result<MoodDef>.Fail("Social.mood.struck: {minutes (até 1440), label (1 a 24 caracteres), labelFemale?}");
+            struck = new MoodLabel(101, label, female);
+        }
+
+        return Result<MoodDef>.Ok(new MoodDef(Opt(o["valenceWeight"], 40), needs, labels.OrderBy(l => l.Below).ToList()) { Struck = struck, StruckMinutes = struck is null ? 0 : Opt(o["struck"]!["minutes"], 0) });
     }
 
     private static Result<SocialInteractionDef> ParseInteraction(JsonNode? node, string at, List<SocialCategory> categories, List<RelationStateDef> states,

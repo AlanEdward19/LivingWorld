@@ -196,7 +196,7 @@ public static class InteriorProjector
 
     /// <summary>#271: a emoção dominante do catálogo de humor (nome, ícone, cor); nulo sem catálogo.</summary>
     private static OccupantMood? MoodOf(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } e ? new OccupantMood(e.Name, e.Icon, e.Color) : null;
+        LivingWorld.Simulation.Objects.MoodMechanic.EmotionOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } e ? new OccupantMood(LivingWorld.Simulation.Objects.SocialInteractions.Said(world, npc, world.CurrentDate.TotalMilliseconds) ?? e.Name, e.Icon, e.Color) : null;
 
     /// <summary>#259: a interação social em curso do ocupante (com quem, o gesto, a fase): o cliente o vira para o outro e toca o gesto; nulo fora de uma.</summary>
     private static LivingWorld.Simulation.Objects.SocialView? SocialOf(WorldState world, Npc npc) =>

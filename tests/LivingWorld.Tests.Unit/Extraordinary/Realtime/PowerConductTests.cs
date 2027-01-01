@@ -67,6 +67,87 @@ public class PowerConductTests
             && e.Payload.EndsWith("|0|-1", StringComparison.Ordinal)); // em defesa: sem caso na justiça
     }
 
+    // --- #1426: quem porta conta com o que porta ---
+
+    /// <summary>#1460, #1426: encurralado, sem ter para onde correr: quem não tem nada se encolhe; quem tem com que se defender revida.</summary>
+    [Theory]
+    [InlineData(true, CombatReaction.Retaliate)]
+    [InlineData(false, CombatReaction.Cower)]
+    public void Cornered_who_has_the_means_defends_and_who_has_none_cowers(bool carries, CombatReaction expected)
+    {
+        var a = Cautious(Ray, "raio", risk: 100, stability: 0);
+        a.Fast(0);
+        if (!carries) ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Other.Id, "raio");
+        a.Other.SetHealth(75);
+        Place(a.World, a.Other, new CellCoord(0, 0)); // o canto do mapa, com quem bate do lado de dentro
+        Place(a.World, a.Hero, new CellCoord(1, 1));
+        Assert.Equal(expected, PlayerCombat.React(a.World, a.Ctx, a.Other, a.Hero, a.World.CurrentDate.TotalMilliseconds));
+        Assert.Equal(carries ? a.Hero.Id.Value : 0, a.Other.Combat!.RetaliateTarget);
+    }
+
+    /// <summary>Um cauteloso de corpo igual ao de quem bate: sem nada a mais, foge.</summary>
+    private static PowerArena Cautious(string powers, string granted, int risk = 80, int stability = 50, string block = "")
+    {
+        var a = Of(3, powers, granted, apart: 1, block: block);
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, granted);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, granted).IsSuccess);
+        a.Hero.SetBody(1.75, 70, 28);
+        a.Other.SetBody(1.75, 70, 28);
+        a.Other.RewritePersonality(Personality.Create(20, 40, 50, stability, 50, 50, 50, 50, 50, risk).Value!);
+        return a;
+    }
+
+    private static CombatReaction Decides(PowerArena a) => PlayerCombat.Decide(a.World, a.Ctx, a.Other, a.Hero, a.World.CurrentDate.TotalMilliseconds);
+
+    [Fact]
+    public void Who_carries_an_attack_that_works_now_counts_on_it_and_who_does_not_decides_as_before()
+    {
+        var a = Cautious(Ray, "raio");
+        Assert.Equal(CombatReaction.Retaliate, Decides(a));
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Other.Id, "raio");
+        Assert.Equal(CombatReaction.Flee, Decides(a));
+        Assert.Equal(1, PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero));
+    }
+
+    [Fact]
+    public void A_power_useless_in_a_fight_gives_no_courage_and_one_that_shields_does()
+    {
+        Assert.Equal(CombatReaction.Flee, Decides(Cautious(Power("faro", "\"attribute.perception:5\""), "faro")));
+        Assert.Equal(CombatReaction.Retaliate, Decides(Cautious(Power("couro", "\"combat.resist:all:80\"", mode: "Passive"), "couro")));
+    }
+
+    [Fact]
+    public void A_coward_or_a_wounded_person_still_flees_and_who_loves_the_aggressor_does_not_strike()
+    {
+        var coward = Cautious(Ray, "raio", risk: 100, stability: 0);
+        coward.Other.SetHealth(75);
+        Assert.Equal(CombatReaction.Flee, Decides(coward));
+        var hurt = Cautious(Ray, "raio");
+        hurt.Other.SetHealth(35);
+        Assert.Equal(CombatReaction.Flee, Decides(hurt));
+        var fond = Cautious(Ray, "raio");
+        long now = fond.World.CurrentDate.TotalHours;
+        fond.World.GetOrCreateRelationship(new RelationshipKey(fond.Other.Id, fond.Hero.Id), now).CopyAxesFrom(Relationship.FromAxes(90, 95, 50, 0, now));
+        Assert.NotEqual(CombatReaction.Retaliate, Decides(fond));
+    }
+
+    [Fact]
+    public void What_recharges_or_what_one_hides_from_onlookers_does_not_count()
+    {
+        var a = Cautious(Power("raio", "\"combat.beam:luz:40:20\"", extra: Seen + ", \"Cast\": { \"CooldownMs\": 60000 }"), "raio");
+        Assert.True(PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero) > 1.5);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Other, "raio", a.Hero.Id, null).IsSuccess);
+        a.Hero.SetHealth(100);
+        Assert.Equal(1, PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero));
+
+        var secret = Cautious(Ray, "raio", risk: 95, block: City("hostility:80"));
+        var at = PlayerGround.PoseOf(secret.World, secret.Other);
+        var onlooker = secret.World.Npcs.First(n => n.IsAlive && n.Id != secret.Hero.Id && n.Id != secret.Other.Id && n.Household != secret.Other.Household);
+        Place(secret.World, onlooker, new CellCoord(at.X + 1, at.Y));
+        onlooker.SetCurrentActionAtMs(ActionType.Idle, secret.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal(1, PowerConduct.Backing(secret.World, secret.Ctx, secret.Other, secret.Hero));
+    }
+
     [Fact]
     public void Who_lives_where_powers_are_hated_hides_it_before_witnesses_and_shows_it_when_alone_or_bold()
     {

@@ -228,6 +228,11 @@
      "weight": 2
     }
    ],
+   "struck": {
+    "minutes": 30,
+    "label": "Abalado",
+    "labelFemale": "Abalada"
+   },
    "labels": [
     {
      "below": 20,

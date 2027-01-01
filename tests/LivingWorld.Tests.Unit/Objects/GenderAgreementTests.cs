@@ -28,6 +28,21 @@ public class GenderAgreementTests
 
     private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
+    /// <summary>#1426: o painel e a etiqueta sobre a cabeça dizem a mesma palavra, e o golpe recente troca a palavra sem mexer na nota.</summary>
+    [Fact]
+    public void The_panel_and_the_tag_say_the_same_and_a_fresh_blow_shows_without_moving_the_score()
+    {
+        var world = Sandbox();
+        var marina = world.Npcs.Single(n => n.Name == "Marina");
+        var before = MoodMechanic.ViewOf(world, marina, Now(world))!;
+        Assert.Equal("Tranquila", before.EmotionName);
+
+        marina.SetCombat(new CombatState { LastIncoming = CombatOutcome.Hit, LastIncomingDamage = 6, LastIncomingAtMs = Now(world) });
+        var struck = MoodMechanic.ViewOf(world, marina, Now(world) + 60_000)!;
+        Assert.Equal(("Abalada", "Abalada", before.Score), (struck.EmotionName, SocialInteractions.RelationOf(world, world.Npcs.Single(n => n.Name == "Rafael"), marina)!.Mood, struck.Score));
+        Assert.Equal("Tranquila", MoodMechanic.ViewOf(world, marina, Now(world) + 31 * 60_000)!.EmotionName);
+    }
+
     [Fact]
     public void A_woman_reads_her_emotion_her_praise_and_her_mood_label_in_the_feminine_and_a_man_in_the_masculine()
     {
