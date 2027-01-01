@@ -25,6 +25,7 @@ public static class EventPeople
             or WorldEventKind.GuardianActed // #1174: quem se procura e o agente
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.PrisonVisited // #1022: quem visita e quem está preso
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem

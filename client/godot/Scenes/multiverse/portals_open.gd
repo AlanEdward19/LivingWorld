@@ -198,9 +198,9 @@ static func edge(size: Vector2, at: Vector2, local: Vector3) -> Dictionary:
 	return {"at": size / 2.0 + way, "turn": way.angle()}
 
 
-## Para onde olha quem vê o mundo com esse giro, em centésimos de célula.
-static func facing(yaw: float) -> Vector2i:
-	return Vector2i((Vector2(-sin(yaw), -cos(yaw)) * 100.0).round())
+## Para onde olha quem vê o mundo com esse giro, e de quão longe do corpo: do olho até ele, em centésimos de célula.
+static func facing(yaw: float, back := 1.0) -> Vector2i:
+	return Vector2i((Vector2(-sin(yaw), -cos(yaw)) * 100.0 * back).round())
 
 
 ## Para que lado de quem olha ele está; "" = já à frente. Ele se abre onde há chão livre, e pode ser às costas.

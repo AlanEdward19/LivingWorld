@@ -24,6 +24,9 @@ public static class Portals
     /// <summary>Até 35 graus para cada lado de quem olha, ele está à frente; até 125, ao lado (cossenos).</summary>
     private const double InSight = 0.819, Beside = -0.574;
 
+    /// <summary>De mais longe que isto do corpo (em células) olha-se por cima das casas, e nenhuma tapa o portal.</summary>
+    private const double EyeReach = 6;
+
     internal static PassageRules RulesOf(WorldState world, WorldPortal portal) =>
         portal.Rules ?? Passages.RulesOf(world, portal.Passage) ?? new PassageRules { Id = portal.Passage };
 
@@ -154,7 +157,7 @@ public static class Portals
     }
 
     /// <summary>A célula livre, sem gente nela, a que se chega andando de onde ele está, sem sair do prédio (ou da rua): à frente de quem olha para <paramref name="look"/>; sem lugar ali,
-    /// ao lado; só então às costas. No mesmo lado, a mais longe até <see cref="Ahead"/> passos. Quem está emparedado o tem em cima de si.</summary>
+    /// ao lado; só então às costas. O que uma casa tapa a quem olha só serve se nada à frente nem ao lado estiver livre. No mesmo lado, a mais longe até <see cref="Ahead"/> passos. Quem está emparedado o tem em cima de si.</summary>
     internal static CellCoord SpotFor(WorldState world, Npc npc, CellCoord? look = null)
     {
         var from = PlayerGround.PoseOf(world, npc);
@@ -186,7 +189,21 @@ public static class Portals
             double dx = cell.X - from.X, dy = cell.Y - from.Y;
             if (look is not { } way || way is { X: 0, Y: 0 }) return (0, step, Math.Max(Math.Abs(dx), Math.Abs(dy))); // em linha reta antes de em diagonal
             double cos = (dx * way.X + dy * way.Y) / Math.Sqrt((dx * dx + dy * dy) * ((double)way.X * way.X + (double)way.Y * way.Y));
-            return (cos >= InSight ? 2 : cos >= Beside ? 1 : 0, step, cos);
+            return ((cos >= InSight ? 2 : cos >= Beside ? 1 : 0) + (cos >= Beside && place is null && Shows(way, cell) ? 2 : 0), step, cos);
         }
+
+        bool Shows(CellCoord way, CellCoord cell)
+        {
+            double back = Math.Sqrt((double)way.X * way.X + (double)way.Y * way.Y) / 100;
+            if (back > EyeReach) return true;
+            double eyeX = from.X + 0.5 - way.X / 100d, eyeY = from.Y + 0.5 - way.Y / 100d, dx = cell.X + 0.5 - eyeX, dy = cell.Y + 0.5 - eyeY, far = Math.Sqrt(dx * dx + dy * dy);
+            var own = PlayerGround.BuildingIdAt(world, CellAt(eyeX, eyeY)); // a câmera encostada numa parede já não é tapada por ela
+            for (double edge = -0.4; edge <= 0.4; edge += 0.4) // os dois lados dele e o meio
+                for (double at = 0.25; at < far; at += 0.25)
+                    if (PlayerGround.BuildingIdAt(world, CellAt(eyeX + (dx * at - dy * edge * at / far) / far, eyeY + (dy * at + dx * edge * at / far) / far)) is { } wall && wall != own) return false;
+            return true;
+        }
+
+        static CellCoord CellAt(double x, double y) => new((int)Math.Floor(x), (int)Math.Floor(y));
     }
 }

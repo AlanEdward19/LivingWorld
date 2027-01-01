@@ -150,6 +150,45 @@ public class PortalTravelTests
         Assert.True(Turn(PlayerGround.PoseOf(world, me), Assert.Single(world.Multiverse!.Portals!).Cell, way) >= 0.819);
     }
 
+    /// <summary>A câmera fica atrás do corpo: uma quina de casa pode tapar a ela o que ele vê. Onde há lugar à vista, é ali que o portal se abre.</summary>
+    [Fact]
+    public void It_does_not_open_behind_a_corner()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var world = host.World;
+        const double Back = 2.2;
+        int hidden = 0, asked = 0;
+        foreach (var house in world.Buildings.Where(b => b.Position is not null).Take(40))
+            foreach (var (dx, dy) in new[] { (-1, -1), (-1, 0), (0, -1), (-2, 1), (1, -2) })
+            {
+                var at = new CellCoord(house.Position!.Value.X + dx, house.Position.Value.Y + dy);
+                if (at.X < 4 || at.Y < 4 || at.X >= world.Map.Width - 4 || at.Y >= world.Map.Height - 4 || PlayerGround.BuildingIdAt(world, at) is not null) continue;
+                me.MoveTo(at, world.CurrentDate.TotalHours);
+                for (int turn = 0; turn < 16; turn++)
+                {
+                    double way = turn * Math.PI / 8, x = Math.Cos(way), y = Math.Sin(way);
+                    CellCoord Look(double back) => new((int)Math.Round(x * back * 100), (int)Math.Round(y * back * 100));
+                    if (!Clear(at, at)) continue; // a câmera não fica dentro de uma casa
+                    var above = Portals.SpotFor(world, me, Look(30)); // de cima das casas nada tapa: só o rumo conta
+                    if (above == at || Clear(at, above)) continue;
+                    asked++;
+                    var near = Portals.SpotFor(world, me, Look(Back));
+                    if (!Clear(at, near) && Ring(at).Any(c => Turn(at, c, Look(1)) >= 0.819 && Clear(at, c) && PlayerGround.StepRefusal(world, me, at, c) is null && PlayerGround.CrowdAt(world, me, c, 0, null, out _) == 0)) hidden++;
+
+                    bool Clear(CellCoord body, CellCoord to)
+                    {
+                        double ex = body.X + 0.5 - x * Back, ey = body.Y + 0.5 - y * Back;
+                        return Enumerable.Range(0, 101).All(i => PlayerGround.BuildingIdAt(world, new((int)Math.Floor(ex + (to.X + 0.5 - ex) * i / 100), (int)Math.Floor(ey + (to.Y + 0.5 - ey) * i / 100))) is null);
+                    }
+                }
+            }
+        Assert.True(asked > 0, "em nenhum lugar uma quina taparia o portal: o teste não mede nada");
+        Assert.Equal(0, hidden);
+
+        static IEnumerable<CellCoord> Ring(CellCoord at) => [new(at.X + 1, at.Y), new(at.X - 1, at.Y), new(at.X, at.Y + 1), new(at.X, at.Y - 1)];
+    }
+
     [Fact]
     public void With_people_ahead_it_opens_beside_him_before_behind_him()
     {

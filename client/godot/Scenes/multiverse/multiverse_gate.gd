@@ -17,7 +17,7 @@ const DiaryScreen := preload("res://Scenes/multiverse/diary_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PassageWatch := preload("res://Scenes/multiverse/passage_watch.gd")
 const PortalsOpen := preload("res://Scenes/multiverse/portals_open.gd")
-const PORTAL_OPENED := 272 ## `WorldEventKind.PortalOpened`: idem
+const PORTAL_OPENED := 273 ## `WorldEventKind.PortalOpened`: idem
 const PASSAGE_STAGE := 189 ## `WorldEventKind.PassageStage`: o contrato manda o número (conferido por teste)
 const DATE_POLL_S := 2.0 ## só enquanto ele não sabe que dia é
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
@@ -301,7 +301,12 @@ func begin(trip: Dictionary) -> void:
 	var power := String(trip.powerId)
 	var price: Variant = trip.passage.get("price") if trip.get("passage") is Dictionary else null
 	var seen: Variant = price.get("deathPercent") if price is Dictionary else null
-	var look := PortalsOpen.facing(app.rig.view_yaw)
+	var actor = app.player_actor()
+	var back := 1.0 # a quantas células do corpo está a câmera: uma quina no meio tapa o que ele vê
+	if actor != null and app.rig.camera.is_inside_tree():
+		var gap: Vector3 = app.rig.camera.global_position - actor.global_position
+		back = maxf(Vector2(gap.x, gap.z).length() / Grid.CELL, 0.5)
+	var look := PortalsOpen.facing(app.rig.view_yaw, back)
 	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power, seen, look) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power, seen, look)
 	var response: Dictionary = await request.call()
 	if not is_instance_valid(mine) or stage != mine:

@@ -168,6 +168,7 @@ public sealed class PlayerSearchSystem : ISimulationSystem
         // o cenário deixa voltar: o mundo o dá por morto (luto, herança, dívida, viuvez), mas ele segue vivo e sumido
         ctx.LogEvent(WorldEventKind.PresumedDead, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{days}|1"),
             sourceSystem: SystemName);
+        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is { } cell) Crime.PrisonVisits.GiveBackFood(world, cell); // #1022: antes do espólio, para os herdeiros
         EstateSystem.Settle(world, ctx, npc);
         if (npc.Spouse is { } spouseId && world.FindNpc(spouseId) is { } spouse && spouse.Spouse == npc.Id) spouse.EndMarriage();
         npc.EndMarriage();

@@ -23,7 +23,7 @@ public enum PassageReaction { Remember, Flee, Stop, Follow }
 /// <param name="RunMs">Quando quem corre por causa dela dá o próximo passo; nulo = ninguém corre.</param>
 /// <param name="Rules">A passagem de quem chegou: o mundo de onde ele veio a declara, e este pode não a conhecer.</param>
 /// <param name="Portal">O portal por onde passa (#1453).</param>
-/// <param name="Look">Para onde olha quem a abre, em células a partir dele; só a direção conta. Nulo = não se sabe.</param>
+/// <param name="Look">Para onde olha quem a abre, e de onde: do olho dele até o corpo, em centésimos de célula. Nulo = não se sabe.</param>
 public sealed record OngoingCrossing(
     NpcId Npc, long Number, string Passage, string Source, PassageStep Step, long SinceMs, long EndsMs, CellCoord Cell, int Health,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ToMs = null,

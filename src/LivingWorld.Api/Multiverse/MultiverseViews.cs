@@ -95,7 +95,7 @@ public sealed record JumpResponse(
 /// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin: quem joga sozinho tem os dois.</param>
 /// <param name="PowerId">O poder com que quem joga vai (#1167); nulo = o melhor que o corpo tem.</param>
 /// <param name="SeenDeathPercent">O <c>price.deathPercent</c> que ele leu (#1158); se o risco já subiu, a recusa é 409.</param>
-/// <param name="LookX">Para onde quem joga olha, em células a partir do corpo (só a direção conta): o portal se abre ali, à vista. Nulo = não se sabe.</param>
+/// <param name="LookX">Para onde quem joga olha, e de onde: do olho dele (a câmera) até o corpo, em centésimos de célula. O portal se abre ali, à vista. Nulo = não se sabe.</param>
 /// <param name="LookY">A outra metade de <paramref name="LookX"/>.</param>
 public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null, int? LookX = null, int? LookY = null);
 
