@@ -1,0 +1,174 @@
+extends "res://tests/test_base.gd"
+## #214: a régua do mundo desenhado: a caixa da malha com a escala aplicada, em metros, contra a medida de verdade de cada peça. O dono viu a pessoa grande demais perto
+## dos prédios e da rua; não era ela (1,70 m é 1,70 m), eram o toldo a 1,8 m do chão, o poste de 1,3 m, a árvore de rua baixa e a lente de 102 graus.
+
+const Probe := preload("res://Scenes/dev/scale_probe.gd")
+const Renderer := preload("res://Scenes/render/building_renderer.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
+const Urban := preload("res://Scenes/render/urban_front.gd")
+const Country := preload("res://Scenes/render/country_front.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const Shape := preload("res://Scenes/render/vehicle_shape.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Look := preload("res://Scenes/npc_look.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+## veículo -> [comprimento, largura, altura], cada um de quanto a quanto (m)
+const VEHICLES := {"sedan": [[4.0, 4.9], [1.7, 2.1], [1.35, 1.6]], "compact": [[3.3, 4.1], [1.5, 1.9], [1.4, 1.65]], "wagon": [[4.2, 4.9], [1.65, 2.1], [1.4, 1.7]],
+	"pickup": [[4.7, 5.6], [1.75, 2.2], [1.6, 2.0]], "van": [[4.5, 6.0], [1.8, 2.3], [1.9, 2.7]], "truck": [[6.0, 9.0], [2.1, 2.6], [2.6, 3.6]], "bus": [[6.5, 9.0], [2.0, 2.6], [2.6, 3.2]],
+	"motorcycle": [[1.9, 2.3], [0.6, 0.95], [1.0, 1.35]], "scooter": [[1.6, 2.0], [0.55, 0.8], [1.0, 1.3]], "bicycle": [[1.6, 1.9], [0.45, 0.7], [0.95, 1.2]]}
+const HEAD := 2.1 ## nada que avança sobre a calçada desce mais que isto
+
+
+class Streets:
+	var kind := "City"
+	var roads := {}
+
+
+var _floor := Grid.floor_meters
+
+
+func after() -> void:
+	Grid.floor_meters = _floor
+	Urban.roads = {}
+	Country.small = false
+
+
+func _inside(got: float, from: float, to: float, what: String) -> void:
+	check(got >= from - 0.011 and got <= to + 0.011, "%s: %.2f m, de verdade %.2f a %.2f" % [what, got, from, to])
+
+
+func test_the_street_furniture_has_real_sizes() -> void:
+	var cells := {}
+	var walls := {}
+	for x in 60:
+		for w in 6:
+			cells[Vector2i(x, 20 + w)] = {"avenue": "c" if w in [0, 5] else "a"}
+	for y in 60:
+		for w in 6:
+			if not cells.get(Vector2i(20 + w, y), {}).get("avenue", "") == "a":
+				cells[Vector2i(20 + w, y)] = {"avenue": "c" if w in [0, 5] and (y < 21 or y > 24) else "a"}
+	for x in range(28, 60): # fachada colada na calçada de um lado
+		walls[Vector2i(x, 19)] = true
+	var street := Avenue.new()
+	street.rebuild(cells, walls)
+	var seen := {}
+	for kind: Array in street.furniture(walls):
+		for piece: Array in kind[2]:
+			var box: AABB = piece[0] * (kind[1] as Mesh).get_aabb()
+			seen.get_or_add(kind[0], []).append([box.size * Grid.cell_meters, box.position.y * Grid.cell_meters, box])
+	check(seen.has("Crowns") and seen.has("Trunks") and seen.has("Poles") and seen.has("StopPlates"), "há o que medir: %s" % [seen.keys()])
+	for crown in seen.get("Crowns", []):
+		_inside(crown[1], 2.9, 4.5, "a copa começa")
+		_inside(crown[0][1] + crown[1], 6.0, 10.0, "a árvore de rua")
+	for plate in seen.get("StopPlates", []):
+		_inside(plate[1], 2.0, 2.5, "a borda de baixo da placa")
+		_inside(plate[0][1], 0.55, 0.75, "a placa de PARE")
+	for plate in seen.get("RoundPlates", []):
+		_inside(plate[1], 2.0, 2.5, "a borda de baixo da placa redonda")
+	for box in seen.get("Poles", []):
+		if absf(box[0][0] - 0.45) < 0.02 and box[1] < 0.05:
+			_inside(box[0][1], 0.85, 1.15, "a lixeira")
+	for crown in seen.get("Crowns", []): # a copa junto da fachada não entra nela
+		for wall: Vector2i in walls:
+			check(not crown[2].intersects(AABB(Vector3(wall.x, 0, wall.y), Vector3(1, 9, 1))), "copa dentro da parede em %s" % wall)
+	street.free()
+
+
+func _building(name: String, floors: int, wide := 8, deep := 6) -> Node3D:
+	var at := Vector2i(10, 10)
+	var walls: Array = []
+	var doors: Array = []
+	var ground: Array = []
+	for y in deep:
+		for x in wide:
+			var cell := Vector2i(x, y)
+			ground.append({"cell": cell, "material": 1})
+			for d: Vector2i in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
+				var n := cell + d
+				if Rect2i(0, 0, wide, deep).has_point(n):
+					continue
+				var open := cell == Vector2i(wide / 2, deep - 1) and d == Vector2i(0, 1)
+				(doors if open else walls).append({"a": cell.min(n), "b": cell.max(n), "material": 2 if open else 1})
+	var renderer := Renderer.new()
+	renderer._store = Streets.new()
+	for x in range(0, 40):
+		renderer._store.roads[Vector2i(x, 17)] = {"avenue": "c"}
+	var info := {"id": 3, "type": 9, "cell": at, "floors": floors, "orientation": 0, "footprint": ground, "walls": walls, "doors": doors}
+	var node: Node3D = renderer._assemble(info, {"function": "workplace", "type_name": name, "location_type_name": name})
+	renderer.free()
+	return node
+
+
+## As peças que avançam sobre a calçada (além do degrau e da soleira): [embaixo, quanto sai, peça], em metros.
+func _over(node: Node3D, front: float) -> Array:
+	var out := []
+	for piece in node.find_children("*", "MeshInstance3D", true, false):
+		for surface in piece.mesh.get_surface_count():
+			var low := INF
+			var far := 0.0
+			for point: Vector3 in piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]: # ponto a ponto: a cidade pequena junta as peças da mesma cor numa malha
+				var at: Vector3 = piece.transform * point * Grid.cell_meters
+				if at.y > 0.8 and at.z > front * Grid.cell_meters + 0.45: # o que fica rente à parede (cartaz, poste da barbearia) não conta
+					low = minf(low, at.y)
+					far = maxf(far, at.z - front * Grid.cell_meters)
+			if low < INF:
+				out.append([low, far, "%s %s" % [piece.name, piece.get_meta("part", "")]])
+	return out
+
+
+func test_the_shop_front_clears_the_head_of_who_walks_by() -> void:
+	var era = Look.era
+	Look.era = "modern"
+	Grid.floor_meters = 3.0 # o andar do motor (ADR-0052)
+	for floors: int in [1, 2, 3, 4, 7, 30]:
+		for name: String in ["Padaria Aurora", "Cinema Aurora", "Hotel Aurora"]:
+			Country.small = false
+			var node := _building(name, floors)
+			var what := "%s de %d" % [name, floors]
+			var over := _over(node, 16.0)
+			check(not over.is_empty(), what + ": tem toldo ou marquise")
+			for piece in over:
+				check(piece[0] >= HEAD, "%s: %s a %.2f m sobre a calçada" % [what, piece[2], piece[0]])
+				check(piece[1] <= 1.25, "%s: avança %.2f m sobre a calçada de 1,5 m" % [what, piece[1]])
+			var glass: Array = node.find_children("ShopWindow*", "MeshInstance3D", true, false)
+			check(not glass.is_empty(), what + ": tem vitrine")
+			for pane in glass:
+				var box: AABB = Probe.box_of(pane, pane.transform)
+				_inside(box.end.y * Grid.cell_meters, 2.6, 3.6, what + ": o alto da vitrine")
+			if floors >= Urban.LOFTY:
+				_inside(Urban.ground(floors) * Grid.cell_meters, 3.5, 4.5, what + ": o pé-direito do térreo")
+			var top := 0.0
+			for piece in node.find_children("Tower*", "MeshInstance3D", true, false):
+				if String(piece.name) == "Tower" or String(piece.name).begins_with("Tower2"):
+					top = maxf(top, Probe.box_of(piece, piece.transform).end.y)
+			if floors > 1:
+				check(absf(top - floors * Grid.floor_height()) < 0.02, what + ": o alto segue o do motor (%.2f)" % top)
+			node.free()
+	Country.small = true
+	for name: String in ["Padaria Aurora", "Café Cinema", "Barbearia"]:
+		var node := _building(name, 2)
+		for piece in _over(node, 16.0):
+			check(piece[0] >= HEAD, "%s da cidade pequena: %s a %.2f m sobre a calçada" % [name, piece[2], piece[0]])
+		node.free()
+	Look.era = era
+
+
+func test_the_door_lamp_is_above_the_head_and_below_the_awning() -> void:
+	_inside(LampPosts.bulb_y() * Grid.cell_meters, 1.9, 2.3, "o lampião da porta")
+
+
+func test_vehicles_have_real_sizes() -> void:
+	var file := FileAccess.open("res://../../scenarios/catalog/vehicles.json", FileAccess.READ)
+	for data in JSON.parse_string(file.get_as_text()).VehicleCatalog:
+		if VEHICLES.has(data.id):
+			var size: Vector3 = Shape.mesh_of(data).get_aabb().size
+			var real: Array = VEHICLES[data.id]
+			_inside(size.x, real[0][0], real[0][1], data.id + ": comprimento")
+			_inside(size.z, real[1][0], real[1][1] + 0.25, data.id + ": largura com espelhos")
+			_inside(size.y, real[2][0], real[2][1], data.id + ": altura")
+
+
+func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
+	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) * 16.0 / 9.0))
+	_inside(across, 75.0, 92.0, "graus na horizontal em 16:9")

@@ -2231,6 +2231,10 @@ static func run(app: Node, steps: Array) -> void:
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
 			"screens": # #1442: `screens:<pasta>,<rótulo>[,tela+tela[,LxA+LxA]]` (Scenes/dev/screen_steps.gd)
 				await load("res://Scenes/dev/screen_steps.gd").run(app, arg)
+			"scale": # #214: `scale:<arquivo.json>`: as medidas do que está desenhado, em metros (Scenes/dev/scale_probe.gd)
+				await load("res://Scenes/dev/scale_probe.gd").run(app, arg)
+			"scaleshot": # #214: `scaleshot:<foto>,<prédio>[,<veículo>[,<distância>]]`: a pessoa de 1,70 m à porta, para ver a escala
+				await load("res://Scenes/dev/scale_probe.gd").shot(app, arg)
 			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
 			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`

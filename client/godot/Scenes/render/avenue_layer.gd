@@ -197,10 +197,28 @@ static func _at(x: float, z: float) -> Vector3:
 # --- mobiliário ---------------------------------------------------------------
 
 const POLE := Color("4a4f54")
+## #214: o mobiliário em metros de rua de verdade (`Grid.units` leva à unidade do desenho): escrito direto em unidades, tudo saía 1,5 vez a conta
+const TREE_TRUNK_M := Vector2(3.1, 3.7) ## até onde a copa começa: acima do toldo, do ônibus e de quem passa
+const TREE_CROWN_M := Vector2(1.9, 2.5) ## meia altura da copa
+const TREE_WIDE_M := Vector2(1.5, 1.9) ## raio da copa com a calçada livre atrás
+const TREE_TIGHT_M := 1.05 ## ... e com a fachada logo ali: não entra na parede
+const PLATE_LOW_M := 2.1 ## da calçada à borda de baixo da placa
+const STOP_M := 0.36 ## raio do octógono
+const SPEED_M := 0.30
+const SIGNAL_LOW_M := 5.0 ## da pista à caixa do semáforo que pende sobre ela
+const SIGNAL_SIDE_M := 2.4 ## e da calçada à caixa do poste
+const SIGNAL_HEAD_M := 0.93
+const BIN_M := Vector3(0.45, 1.0, 0.45)
 const LEAF := [Color("5d7f3f"), Color("6d8c46"), Color("4f7239")]
 
 
 func _furnish(walls: Dictionary) -> void:
+	for kind: Array in furniture(walls):
+		_scatter(kind[0], kind[1], kind[2], kind[0] == "Lamps")
+
+
+## O mobiliário da rua: [nome, malha, [[Transform3D, cor], ...]] de cada espécie.
+func furniture(walls: Dictionary) -> Array:
 	var boxes: Array = [] # [Transform3D, Color]
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
 	var corners := _corners()
@@ -219,28 +237,27 @@ func _furnish(walls: Dictionary) -> void:
 		var step := cell.y if curb.x != 0 else cell.x
 		var luck := Scenery.cell_hash(cell, 72)
 		if step % 6 == 0 and luck < 0.8:
-			var tall := 1.35 + luck * 0.6
+			var share := luck / 0.8
+			var trunk := Grid.units(lerpf(TREE_TRUNK_M.x, TREE_TRUNK_M.y, share))
+			var half := Grid.units(lerpf(TREE_CROWN_M.x, TREE_CROWN_M.y, share))
 			boxes.append([Transform3D(Basis.from_scale(Vector3(0.62, 0.03, 0.62)), at + Vector3(0, 0.005, 0)), Color("5b4a38")])
-			plates.trunk.append([Transform3D(Basis.from_scale(Vector3(0.09, tall * 1.3, 0.09)), at + Vector3(0, tall * 0.65, 0)), Color("5e4b3a")])
-			var wide := 0.75 + luck * 0.35
-			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, wide * 1.15, wide)), at + Vector3(0, tall * 1.3 + wide * 0.8, 0)), LEAF[int(luck * 97.0) % 3]])
+			plates.trunk.append([Transform3D(Basis.from_scale(Vector3(0.12, trunk + half * 0.4, 0.12)), at + Vector3(0, (trunk + half * 0.4) / 2.0, 0)), Color("5e4b3a")])
+			var wide := Grid.units(TREE_TIGHT_M if walls.has(cell - curb) or walls.has(cell - curb * 2) else lerpf(TREE_WIDE_M.x, TREE_WIDE_M.y, share))
+			plates.crown.append([Transform3D(Basis.from_scale(Vector3(wide, half, wide)), at + Vector3(0, trunk + half, 0)), LEAF[int(luck * 97.0) % 3]])
 		elif step % 23 == 11:
-			boxes.append([Transform3D(Basis.from_scale(Vector3(0.24, 0.52, 0.24)), at + Vector3(0, 0.26, 0)), Color("3f6b52")])
+			var bin := BIN_M * Grid.units(1.0)
+			boxes.append([Transform3D(Basis.from_scale(bin), at + Vector3(0, bin.y / 2.0, 0)), Color("3f6b52")])
 		elif step % 41 == 9 and int(plan.get(cell + curb, {}).get("wide", 0)) >= 4: # a placa de velocidade
-			_pole(boxes, at, 1.55)
+			var round := Grid.units(SPEED_M)
+			var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + round, 0)
+			_pole(boxes, at, Grid.units(PLATE_LOW_M) + round * 1.8)
 			var face := Vector3(0, 0, 1) if curb.x != 0 else Vector3(1, 0, 0)
-			plates.round.append([_facing(at + Vector3(0, 1.5, 0), face, Vector3(0.25, 0.25, 0.03)), Color("c22a22")])
-			plates.round.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.012, face, Vector3(0.20, 0.20, 0.03)), Color("f2f2ee")])
-			plates.speed.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.032, face, Vector3.ONE), Color("15181b")])
+			plates.round.append([_facing(plate, face, Vector3(round, round, 0.03)), Color("c22a22")])
+			plates.round.append([_facing(plate + face * 0.012, face, Vector3(round * 0.8, round * 0.8, 0.03)), Color("f2f2ee")])
+			plates.speed.append([_facing(plate + face * 0.032, face, Vector3.ONE), Color("15181b")])
 	var cube := BoxMesh.new()
-	_scatter("Poles", cube, boxes)
-	_scatter("StopPlates", _disc(8), plates.stop)
-	_scatter("StopWords", _word("PARE", 0.13), plates.word)
-	_scatter("RoundPlates", _disc(24), plates.round)
-	_scatter("SpeedWords", _word("40", 0.16), plates.speed)
-	_scatter("Trunks", _tube(), plates.trunk)
-	_scatter("Crowns", _crown(), plates.crown)
-	_scatter("Lamps", cube, plates.red, true)
+	return [["Poles", cube, boxes], ["StopPlates", _disc(8), plates.stop], ["StopWords", _word("PARE", Grid.units(0.16)), plates.word], ["RoundPlates", _disc(24), plates.round],
+		["SpeedWords", _word("40", Grid.units(0.2)), plates.speed], ["Trunks", _tube(), plates.trunk], ["Crowns", _crown(), plates.crown], ["Lamps", cube, plates.red]]
 
 
 ## Os cantos em que uma rua chega a um cruzamento, um por sentido de chegada: a célula de calçada à direita de quem chega.
@@ -276,8 +293,8 @@ func _near_corner(cell: Vector2i) -> bool:
 	return road.is_empty() or int(road.wide) == 0 or int(road.ahead) <= 2 or int(road.behind) <= 2
 
 
-func _pole(boxes: Array, at: Vector3, tall: float) -> void:
-	boxes.append([Transform3D(Basis.from_scale(Vector3(0.05, tall, 0.05)), at + Vector3(0, tall / 2.0, 0)), POLE])
+func _pole(boxes: Array, at: Vector3, tall: float, thick := 0.05) -> void:
+	boxes.append([Transform3D(Basis.from_scale(Vector3(thick, tall, thick)), at + Vector3(0, tall / 2.0, 0)), POLE])
 
 
 static func _facing(at: Vector3, face: Vector3, size: Vector3) -> Transform3D:
@@ -292,10 +309,12 @@ func _spot(spot: Dictionary) -> Vector3:
 func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
-	_pole(boxes, at, 1.6)
-	plates.stop.append([_facing(at + Vector3(0, 1.55, 0), face, Vector3(0.30, 0.30, 0.03)), Color("f2f2ee")])
-	plates.stop.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.01, face, Vector3(0.265, 0.265, 0.03)), Color("b3221c")])
-	plates.word.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.03, face, Vector3.ONE), Color("ffffff")])
+	var wide := Grid.units(STOP_M)
+	var plate := at + Vector3(0, Grid.units(PLATE_LOW_M) + wide, 0)
+	_pole(boxes, at, Grid.units(PLATE_LOW_M) + wide * 1.8)
+	plates.stop.append([_facing(plate, face, Vector3(wide, wide, 0.03)), Color("f2f2ee")])
+	plates.stop.append([_facing(plate + face * 0.01, face, Vector3(wide * 0.88, wide * 0.88, 0.03)), Color("b3221c")])
+	plates.word.append([_facing(plate + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
 ## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
@@ -303,11 +322,13 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
 	var over := Vector3(-spot.right.x, 0, -spot.right.y)
-	_pole(boxes, at, 3.1)
+	var head_tall := Grid.units(SIGNAL_HEAD_M)
+	var high := Grid.units(SIGNAL_LOW_M) + head_tall
+	_pole(boxes, at, high + 0.05, 0.1)
 	var reach := 1.7
-	boxes.append([Transform3D(Basis.from_scale(over.abs() * reach + Vector3(0.05, 0.05, 0.05)), at + Vector3(0, 3.05, 0) + over * reach / 2.0), POLE])
-	for head in [at + over * reach + Vector3(0, 2.75, 0), at + Vector3(0, 1.9, 0) + face * 0.08]:
-		boxes.append([_facing(head, face, Vector3(0.24, 0.62, 0.14)), Color("1d2023")])
+	boxes.append([Transform3D(Basis.from_scale(over.abs() * reach + Vector3(0.06, 0.06, 0.06)), at + Vector3(0, high, 0) + over * reach / 2.0), POLE])
+	for head in [at + over * reach + Vector3(0, high - head_tall / 2.0, 0), at + Vector3(0, Grid.units(SIGNAL_SIDE_M) + head_tall / 2.0, 0) + face * 0.11]:
+		boxes.append([_facing(head, face, Vector3(0.24, head_tall, 0.14)), Color("1d2023")])
 		var stop: bool = spot.street.down
 		for i in 3:
 			var on: bool = i == (0 if stop else 2)

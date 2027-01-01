@@ -24,7 +24,7 @@ const ISO := "iso"
 const HILL_TREE_M := 15.0 ## #308: a mata em cima do morro mais alto
 const THIRD := "third"
 const FIRST := "first"
-const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
+const THIRD_DISTANCE_M := 5.6 ## metros atrás do personagem (#214: com a lente de 59 graus, o corpo ocupa a tela como ocupava a 4,5 m com a de 70, e o que está atrás dele fica no tamanho de verdade; AD-197r; AD-197s3: em metros do motor, a escala do mundo muda)
 ## AD-197r: a altura dos olhos sai do corpo (a altura em cm que o motor dá vira a escala do boneco), não de constante:
 ## olhos a 94% da altura, na escala do motor (adulto mediano de 1,70 m -> 1,6 m -> ~1,07 unidade; criança fica mais baixa).
 const ADULT_HEIGHT_CM := 170.0
@@ -127,7 +127,7 @@ const STREET_RETURN := 0.9 ## por segundo, na rua: a volta não se nota
 const STREET_SHORTEN := 5.0 ## por segundo, na rua (`_street_arm`)
 const ARM_HOLD_S := 0.5 ## s que o braço espera depois de bater antes de voltar (evita pulsar rente à quina)
 const OTS_M := 0.45 ## mira por cima do ombro: deslocamento lateral da câmera, metros do corpo
-const BASE_FOV := 70.0
+const BASE_FOV := 59.0 ## graus na vertical (90 na horizontal em 16:9; eram 70 e 102: a lente larga encolhia o prédio e a rua atrás do corpo)
 const RUN_FOV_BONUS := 5.0 ## graus a mais correndo
 const BLEND_S := 0.3 ## transição 3ª↔1ª (C)
 const REVEAL_S := 0.9 ## chegada em outro lugar (cidade↔mundo): a câmera desce de uma vista recuada

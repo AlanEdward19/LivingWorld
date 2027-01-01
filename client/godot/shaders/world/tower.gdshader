@@ -5,6 +5,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec3 wall : source_color = vec3(0.6, 0.58, 0.55);
 uniform vec3 glass : source_color = vec3(0.16, 0.24, 0.32);
 uniform float story = 1.8; // altura do andar, na unidade do mundo
+uniform float lift = 0.0; // #214: o térreo mais alto: os três andares acima dele cedem um terço disto cada
 uniform float curtain = 0.0; // 0 = janela recortada na parede; 1 = fachada de vidro com montante fino
 uniform float ribs = 0.0; // pilares que sobem a fachada inteira
 uniform float bay = 1.0; // largura do vão de janela, em células
@@ -29,9 +30,11 @@ void vertex() {
 void fragment() {
 	bool side = abs(out_normal.x) > 0.5;
 	float along = (side ? at.z : at.x) / bay;
-	vec2 cell = vec2(floor(along), floor(at.y / story));
-	vec2 uv = vec2(fract(along), fract(at.y / story));
-	vec2 soft = max(vec2(fwidth(along), fwidth(at.y / story)), vec2(0.0001));
+	float foot = story + lift;
+	float level = at.y < foot ? at.y / foot : (at.y < story * 4.0 ? 1.0 + 3.0 * (at.y - foot) / (story * 4.0 - foot) : at.y / story);
+	vec2 cell = vec2(floor(along), floor(level));
+	vec2 uv = vec2(fract(along), fract(level));
+	vec2 soft = max(vec2(fwidth(along), fwidth(at.y) / story), vec2(0.0001));
 	vec2 low = mix(vec2(0.17, 0.26), vec2(0.035, 0.13), curtain);
 	vec2 high = mix(vec2(0.83, 0.82), vec2(0.965, 0.97), curtain);
 	vec2 open = smoothstep(low - soft, low + soft, uv) * (1.0 - smoothstep(high - soft, high + soft, uv));

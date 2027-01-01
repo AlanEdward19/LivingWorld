@@ -1243,7 +1243,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var floors: int = 1 if tall else int(info.floors)
 	var chosen: Dictionary = form.get("windows", {}) # #1365
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
-	var wall_top: float = Grid.floor_height() if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
+	var wall_top: float = Urban.ground(int(info.floors)) if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.BOARDS) if finish in ["planks", "plaster"] else null
@@ -1290,8 +1290,9 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
 		if tall and Urban.sells(form) and not shared: # #1369: a vitrine corrida no térreo
-			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, Grid.floor_height() * 0.56, 0) + face.abs() * 0.04,
-				center + Vector3(0, Grid.floor_height() * 0.38, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
+			var high: float = Urban.sign_low(int(info.floors)) - 0.06 - Grid.units(0.35) # do rodapé ao letreiro
+			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, high, 0) + face.abs() * 0.04,
+				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
 			glass.name = "ShopWindow"
 			continue
 		if not form.get("country", {}).is_empty(): # #1369: as janelas são as de `country_front.gd`
@@ -1355,7 +1356,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	if tall:
 		var plot := Vector2i(made.along, made.span) if made.axis_x else Vector2i(made.span, made.along)
 		Tower.raise(root, info, form, corner, plot, height, found.door_out)
-		Urban.hang(self, root, form, corner, plot, found.door_at, found.door_out)
+		Urban.hang(self, root, form, corner, plot, found.door_at, found.door_out, int(info.floors))
 	return found
 
 
@@ -1422,7 +1423,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 		_pole_mesh = CylinderMesh.new()
 		_pole_mesh.top_radius = 0.025
 		_pole_mesh.bottom_radius = 0.035
-		_pole_mesh.height = 0.85
+		_pole_mesh.height = Grid.units(LampPosts.POLE_TALL_M)
 		_pole_mesh.radial_segments = 10
 		_pole_mesh.rings = 1
 		_bulb_mesh = SphereMesh.new()
@@ -1435,7 +1436,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	var post := MeshInstance3D.new()
 	post.mesh = _pole_mesh
 	post.material_override = _post_material
-	post.position = at + Vector3(0, 0.425, 0)
+	post.position = at + Vector3(0, Grid.units(LampPosts.POLE_TALL_M) / 2.0, 0)
 	post.name = "LampPost"
 	post.set_meta("part", "LampPost")
 	parent.add_child(post)
@@ -1445,7 +1446,7 @@ func _lamp_post(parent: Node3D, at: Vector3) -> void:
 	var bulb := MeshInstance3D.new()
 	bulb.mesh = _bulb_mesh
 	bulb.material_override = lamp_material
-	bulb.position = at + Vector3(0, 0.9, 0)
+	bulb.position = at + Vector3(0, LampPosts.bulb_y(), 0)
 	bulb.name = "Lamp"
 	bulb.set_meta("part", "Lamp")
 	parent.add_child(bulb)
