@@ -1,8 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
@@ -277,15 +275,14 @@ public static class PlayerCombat
                     && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
                 {
                     reaction = CombatReaction.CallHelp; // grita por ajuda enquanto foge: quem se importa acode (e revida)
-                    int threshold = LlmRules.Default.CanonicalMemoryImportanceThreshold;
                     foreach (var helper in helpers)
                     {
                         ScheduleRetaliation(world, helper, aggressor, now, victim);
-                        world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
-                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
+                        FightMemories.Remember(world, helper, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
+                            ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, aggressor);
                     }
-                    world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
-                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
+                    FightMemories.Remember(world, victim, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
+                        ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, aggressor);
                 }
                 else if (stays && PlayerGround.PoseOf(world, victim) == stood) reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
                 break;

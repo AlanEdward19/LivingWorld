@@ -20,12 +20,6 @@ public enum KnowledgeKind : byte
 
     /// <summary>Ajuda recebida de alguém.</summary>
     Aid = 4,
-
-    /// <summary>Sabe de um mercado com comida.</summary>
-    FoodMarket = 5,
-
-    /// <summary>Sabe de uma vaga de trabalho.</summary>
-    JobOpening = 6,
 }
 
 /// <summary>#145: o que a decisão recebe de uma memória ou crença: tipo, pessoa, lugar, importância e quando. Não carrega texto de

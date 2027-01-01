@@ -57,6 +57,31 @@ public sealed partial class WorldState
         return total;
     }
 
+    /// <summary>#739: a fração do ozônio que falta agora por supernovas perto; 0 com o céu inteiro.</summary>
+    internal double OzoneMissing(long ms)
+    {
+        if (Sky?.Ozone is not { } lost || CosmosRules is not { } rules) return 0;
+        var radiation = rules.Events.Supernovae.Radiation ?? NovaRadiation.Usual;
+        double left = 1;
+        foreach (var hole in lost) left *= 1 - radiation.LossAfter(hole.Peak / 1e4, (ms - hole.StartMs) / CosmosEvents.DayMs);
+        return 1 - left;
+    }
+
+    /// <summary>#739: quanto da safra do ano (milésimos) o céu deixa, pela média de quatro instantes dele: o frio da poeira, onde o tempo do dia não o conta, e o sol sem ozônio.</summary>
+    private int SkyHarvestMilli(long year)
+    {
+        if (Sky is not { } sky || sky.Dust is null && sky.Ozone is null || CosmosRules is not { } rules) return 1000;
+        double perC = WeatherOn ? 0 : rules.Events.Impacts.Effects.HarvestLossPerC ?? ImpactEffectRules.UsualHarvestLoss;
+        double sun = (rules.Events.Supernovae.Radiation ?? NovaRadiation.Usual).HarvestLoss, kept = 0;
+        long quarter = Calendar.HoursPerYear * WorldMillis.PerHour / 4, start = year * Calendar.HoursPerYear * WorldMillis.PerHour - SeasonShiftHours * WorldMillis.PerHour;
+        for (int q = 0; q < 4; q++)
+        {
+            long at = start + q * quarter + quarter / 2;
+            kept += Math.Max(0, 1 - (perC > 0 ? perC * DustCoolingC(at) : 0)) * (1 - sun * OzoneMissing(at)) / 4;
+        }
+        return (int)Math.Round(1000 * kept);
+    }
+
     /// <summary>A rede elétrica está no chão por uma tempestade solar e este uso depende dela.</summary>
     internal bool GridDown(string useOrToggle) =>
         Sky is { BlackoutUntilMs: > 0 } sky && sky.BlackoutUntilMs > CurrentDate.TotalMilliseconds && CosmosRules!.Events.Storms.GridUses.Contains(useOrToggle);

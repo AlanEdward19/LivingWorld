@@ -114,6 +114,22 @@ public static class PrototypeBench
         Start(world, ctx, npc, payload, steps);
     }
 
+    /// <summary>#936: a prova de um preparado: colhe cada substância onde ela nasce (a margem, a mata) e prepara na bancada.</summary>
+    internal static void OpenMixture(WorldState world, TickContext ctx, Npc npc, string payload, IReadOnlyList<(SubstanceSpec Substance, int Doses)> mix, int prepareMinutes)
+    {
+        var bench = BenchFor(world, npc, floats: false);
+        var at = new CellCoord(bench.X, bench.Y);
+        var steps = new List<PrototypeStep>();
+        foreach (var (substance, doses) in mix)
+        {
+            var source = substance.NeedsWaterNearby ? Shore(world, at) ?? at
+                : world.FindActiveCity(npc.City) is { } city ? Cities.Works.WorkHaul.WoodsFor(world, city, at, new ResourceType(0)) : at;
+            Add(steps, new PrototypeStep("colher", source.X, source.Y, false, Math.Max(1, (long)doses * substance.GatherMinutes)));
+        }
+        Add(steps, new PrototypeStep("montar", bench.X, bench.Y, bench.Indoors, Math.Max(1, prepareMinutes)));
+        Start(world, ctx, npc, payload, steps);
+    }
+
     private static void Add(List<PrototypeStep> steps, PrototypeStep step)
     {
         int same = steps.FindIndex(s => s.X == step.X && s.Y == step.Y && s.Task == step.Task);
