@@ -29,6 +29,7 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
         if (node is null) return Result<ArcanaEdits>.Ok(new ArcanaEdits());
         try { return Result<ArcanaEdits>.Ok(Parse(Object(node, ArcanaPackBlock.Key, Fields), ArcanaGenesis.Recipe())); }
         catch (Wrong wrong) { return Result<ArcanaEdits>.Fail(wrong.Message); }
+        catch (InvalidOperationException) { return Result<ArcanaEdits>.Fail($"{ArcanaPackBlock.Key}: há um texto com letra quebrada"); } // meio par Unicode no nome de um campo
     }
 
     private static ArcanaEdits Parse(JsonObject block, JsonObject recipe)
@@ -88,7 +89,7 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
             if (!traits.ContainsKey(trait)) throw new Wrong($"{where}.Trait: use {string.Join(", ", traits.Select(t => t.Key))}");
             if (halls.Exists(h => ArcanaGenesis.Slug(h.Name) == ArcanaGenesis.Slug(name)) || ArcanaGenesis.Slug(name).Trim('-').Length == 0) throw new Wrong($"{where}.Name: cada casa tem um nome só dela, com letras");
             if (halls.Exists(h => h.Trait == trait)) throw new Wrong($"{where}.Trait: outra casa desta escola já chama quem tem {traits[trait]}");
-            halls.Add((name, trait, hall["Motto"] is { } motto && motto.ToJsonString() != "\"\"" ? Said(motto, $"{where}.Motto", MaxMotto) : ""));
+            halls.Add((name, trait, hall["Motto"] is { } motto && !(motto is JsonValue said && said.GetValueKind() == System.Text.Json.JsonValueKind.String && Plain(said) == "") ? Said(motto, $"{where}.Motto", MaxMotto) : ""));
         }
 
         return halls;

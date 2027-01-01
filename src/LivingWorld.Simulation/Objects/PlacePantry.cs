@@ -41,8 +41,9 @@ internal static class PlacePantry
         }
     }
 
-    private static HashSet<string> Pieces(ObjectCatalog catalog, bool served) => (served ? Serving : Shared).GetValue(catalog,
-        c => [.. c.Objects.Where(o => o.Uses?.Any(u => u.Place is not null && (!served || u.Consumes is { Count: > 0 })) == true).Select(o => o.Id)]);
+    private static HashSet<string> Pieces(ObjectCatalog catalog, bool served) => served
+        ? Serving.GetValue(catalog, static c => [.. c.Objects.Where(o => o.Uses?.Any(u => u is { Place: not null, Consumes.Count: > 0 }) == true).Select(o => o.Id)])
+        : Shared.GetValue(catalog, static c => [.. c.Objects.Where(o => o.Uses?.Any(u => u.Place is not null) == true).Select(o => o.Id)]);
 
     // --- quem usa ---
 
@@ -102,10 +103,10 @@ internal static class PlacePantry
 
     // --- o lugar ---
 
-    /// <summary>O que este lugar guarda disto é o da mesa dele: não está à venda nem conta como comida da cidade.</summary>
+    /// <summary>O que este lugar guarda disto é o da mesa dele: não está à venda nem conta como comida da cidade. Quem põe preço nele vende.</summary>
     internal static bool Keeps(WorldState world, Workplace place, ResourceType resource)
     {
-        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || place.Building is not { } id || world.FindBuilding(id) is not { } building) return false;
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || place.Prices.GetValueOrDefault(resource) > 0 || place.Building is not { } id || world.FindBuilding(id) is not { } building) return false;
         foreach (var piece in HomeFurniture.Of(building, catalog))
         {
             if (piece.Spot is null || !serving.Contains(piece.Id)) continue;
@@ -155,26 +156,43 @@ internal static class PlacePantry
                 if (missing <= 0) continue;
                 if (id == rules.WaterResourceId && world.NaturalWaterRules is { Enabled: true } water && NaturalWaterSystem.WalkToWater(world, place.Location, water.SearchRadiusCells) <= water.MaxWalkTicks)
                 {
-                    missing = (long)Math.Floor(missing * Math.Min(1, Climate.WeatherNow.SpringYield(world, place.Location))); // na seca vem menos
+                    long drawn = (long)Math.Ceiling(missing * Math.Clamp(Climate.WeatherNow.SpringYield(world, place.Location), 0, 1)); // na seca vem menos, e o resto se compra
+                    place.Deposit(resource, drawn, rules);
+                    world.RecordResourceProduced(resource, drawn);
+                    missing -= drawn;
                     if (missing <= 0) continue;
-                    place.Deposit(resource, missing, rules);
-                    world.RecordResourceProduced(resource, missing);
-                    continue;
                 }
 
                 var near = Sellers(world, [.. world.Workplaces.Where(w => w.City == place.City && !w.Closed && !w.RationedSale).OrderBy(w => w.Id.Value)], resource);
                 if (!left.TryGetValue((place.City, id), out long today)) today = near.Sum(w => w.Stock.GetValueOrDefault(resource)) / NeighbourShare;
                 missing = Math.Min(missing, today);
-                left[(place.City, id)] = today - missing;
+                left[(place.City, id)] = today;
                 if (missing <= 0) continue;
                 if (free) Fund(world, ctx, place, near, resource, missing);
-                if (Freight.On(world) && world.FindActiveCity(place.City) is { } city) { Freight.Request(world, city, place, resource, missing, near, place.Treasury); continue; }
+                if (Freight.On(world) && world.FindActiveCity(place.City) is { } city)
+                {
+                    long before = OnTheWay(world, place, id);
+                    Freight.Request(world, city, place, resource, missing, near, place.Treasury);
+                    left[(place.City, id)] = today - (OnTheWay(world, place, id) - before); // só o que se pediu hoje sai da conta do dia
+                    continue;
+                }
+
+
                 long bought = InputSupplySystem.Buy(rules, near, place, resource, missing, place.Treasury, out var paid);
                 if (bought <= 0) continue;
+                left[(place.City, id)] = today - bought;
                 place.TryDebitTreasury(paid);
                 place.Deposit(resource, bought, rules);
             }
         }
+    }
+
+    private static long OnTheWay(WorldState world, Workplace place, int resource)
+    {
+        long units = 0;
+        foreach (var order in world.Invention?.FreightOrders ?? [])
+            if (order.To == place.Id.Value && order.City == place.City && order.ResourceId == resource) units += order.Units;
+        return units;
     }
 
     /// <summary>A cidade cobre o que falta no caixa de quem serve de graça, até o preço da compra de hoje.</summary>

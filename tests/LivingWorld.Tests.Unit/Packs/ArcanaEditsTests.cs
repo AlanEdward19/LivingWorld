@@ -91,6 +91,8 @@ public class ArcanaEditsTests
     [InlineData("""{"Train": {"EveryMinutes": 0}}""", "Arcana.Train.EveryMinutes")]
     [InlineData("""{"Kin": {"Old": 3}}""", "Arcana.Kin.Old")]
     [InlineData("""{"Say": {"wands": "\ud800"}}""", "Arcana.Say.wands")]
+    [InlineData("""{"Houses": {"school": [{"Name": "A", "Trait": "Loyalty", "Motto": "\ud800"}, {"Name": "B", "Trait": "Openness"}]}}""", "Houses.school[0].Motto")]
+    [InlineData("""{"\ud800": 1}""", "letra quebrada")]
     public void What_does_not_fit_is_refused_with_the_field(string block, string part) => Assert.Contains(part, ArcanaOptions.ErrorOf(JsonNode.Parse(block)!.AsObject()));
 
     [Fact]

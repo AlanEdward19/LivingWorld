@@ -115,6 +115,16 @@ public partial class PowerStudyTests
         Assert.Equal(0, college.Stock.GetValueOrDefault(Food)); // o quarto do dia é de todas as mesas juntas
         Assert.Equal(money, Money(w));
 
+        // quem não pode pagar não gasta a cota do dia dos outros: sem caixa na taverna nem na cidade, a escola compra com o dela
+        var (tavern, town) = (Of(w, TavernType), w.FindActiveCity(school.City)!);
+        foreach (var broke in new[] { tavern, college }) broke.TryDebitTreasury(broke.Treasury);
+        town.TryDebitTreasury(town.Treasury);
+        tavern.Withdraw(Food, tavern.Stock.GetValueOrDefault(Food));
+        school.CreditTreasury(new Money(1000));
+        PlacePantry.Daily(w, s.Ctx);
+        Assert.Equal((17, 0), (school.Stock[Food], tavern.Stock.GetValueOrDefault(Food))); // 10 de antes e um quarto de 30
+        town.CreditTreasury(new Money(10_000));
+
         sellers[0].Deposit(Food, 5000, w.EconomyRules);
         PlacePantry.Daily(w, s.Ctx);
         PlacePantry.Daily(w, s.Ctx);
