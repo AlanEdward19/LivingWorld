@@ -75,7 +75,7 @@ public static class WorldPackMerger
 
     /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
     private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
-    private static readonly string[] Shown = ["films", "fields", "highways", "stones"];
+    private static readonly string[] Shown = ["films", "fields", "highways", "stones", "plots"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
     internal static string? Sum(string scenarioJson, IReadOnlyList<WorldPack> packs)

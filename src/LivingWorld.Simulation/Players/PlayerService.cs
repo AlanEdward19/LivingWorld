@@ -172,6 +172,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private static string? AwayRefusal(WorldState world, Npc npc, ActionType? needs = null, bool speaks = false)
     {
         if (Impacts.Refusal(world, npc) is { } down) return down; // #1191
+        if (needs is ActionType.Travel && LivingWorld.Simulation.Railways.RailTrips.Aboard(world, npc.Id) is { } trip) return $"{PlayerCommands.Conflict} {trip.Line.Name} está em movimento: desça em {trip.Line.Stops[trip.Seat.To].Name}"; // #1505
         if (needs is { } action && PlayerBody.Refusal(world, npc, action) is { } young) return young;
         if (!speaks && needs is not (null or ActionType.Travel or ActionType.UsePower) && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc))
             return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073

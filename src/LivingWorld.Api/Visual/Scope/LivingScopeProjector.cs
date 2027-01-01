@@ -93,7 +93,9 @@ public static class LivingScopeProjector
         }
 
         var visibleBuildings = new List<Building>();
-        var buildings = focusedCity is { } cityId ? Buildings(frame, cityId, visibleBuildings) : [];
+        var seenCities = focusedCity is { } cityId ? SeenCities.From(frame, cityId) : [];
+        var buildings = seenCities.SelectMany(city => Buildings(frame, city.Id, visibleBuildings)).ToList();
+        if (seenCities.Count > 1) buildings.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
 
         var processes = new List<ProcessVisual>(rest.Count + eat.Count + carry.Count + frame.ResourceProcesses.Count + frame.CropProcesses.Count);
         processes.AddRange(rest);
@@ -157,8 +159,8 @@ public static class LivingScopeProjector
             Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
             Objects = focusedCity is { } objectCity ? ObservableProjector.Objects(observable, objectCity) : [],
             Climate = ObservableProjector.Climate(world, climateCell),
-            Roads = RoadsOf(world, focusedCity, isWorld),
-            Avenues = focusedCity is { } avenueCity ? AvenueRows.In(world, world.ActiveCities().Where(c => c.Id == avenueCity)) : isWorld ? AvenueRows.In(world, world.ActiveCities()) : null,
+            Roads = RoadsOf(world, seenCities, isWorld),
+            Avenues = focusedCity is not null ? AvenueRows.In(world, seenCities) : isWorld ? AvenueRows.In(world, world.ActiveCities()) : null,
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
             Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
@@ -264,11 +266,10 @@ public static class LivingScopeProjector
     }
 
     /// <summary>AD-176: as ruas do escopo, em ordem de célula (linha, coluna).</summary>
-    private static IReadOnlyList<StreetCellView> RoadsOf(WorldState world, CityId? focusedCity, bool isWorld)
+    private static IReadOnlyList<StreetCellView> RoadsOf(WorldState world, IReadOnlyList<LivingWorld.Domain.Cities.City> seen, bool isWorld)
     {
-        if (focusedCity is { } id) return world.FindActiveCity(id) is { } city ? Weathered(world, AvenueRows.RestOf(world, city)) : [];
-        if (!isWorld) return [];
-        return Weathered(world, world.ActiveCities().SelectMany(c => AvenueRows.RestOf(world, c)).OrderBy(r => r.Cell.Y).ThenBy(r => r.Cell.X).ToList());
+        if (seen.Count == 1) return Weathered(world, AvenueRows.RestOf(world, seen[0]));
+        return Weathered(world, (isWorld ? world.ActiveCities() : seen).SelectMany(c => AvenueRows.RestOf(world, c)).OrderBy(r => r.Cell.Y).ThenBy(r => r.Cell.X).ToList());
     }
 
     /// <summary>AD-180: cada célula de rua com o chão do dia (molhado, lama, neve); sem o tempo, a lista como está.</summary>

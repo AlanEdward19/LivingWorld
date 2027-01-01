@@ -12,6 +12,8 @@ nada; nenhum filme entra no save nem muda a simulação.
 
 ## Um filme
 `id`, `title` (até 80 letras), `order` e `shots` (de 1 a 16 planos). Até 8 filmes por mundo.
+`power` (id) passa o filme só para quem tem esse poder, e `people` (até 16 nomes) só para quem joga com um deles: num mundo de vários heróis, cada um vê a
+sua origem. Sem os dois, passa para todos.
 
 ## Um plano
 | Campo | O que faz |

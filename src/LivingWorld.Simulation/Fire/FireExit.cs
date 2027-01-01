@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Fire;
 internal static class FireExit
 {
     /// <summary>A rota de quem está numa cena de incêndio, ou corre do vendaval por cima de uma cerca (nulo para todos os outros: a rota de sempre).</summary>
-    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) || Emergencies.Scenes.Holds(npc) ? Objects.CarWalk.Round(world, Path(world, npc, npc.TravelOrigin, to)) // #1417
+    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) || Emergencies.Scenes.Holds(npc) || Railways.RailTrips.Holds(npc) ? Objects.CarWalk.Round(world, Path(world, npc, npc.TravelOrigin, to)) // #1417
         : npc.TravelLegTo == to && npc.TravelLegEndMs - npc.ActionStartedAtMs <= WorldMillis.PerHour && Escape.FromTheGale(world, npc, npc.TravelOrigin, to) is { } run ? Objects.CarWalk.Round(world, run.Cells) : null;
 
     internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)

@@ -32,10 +32,10 @@ public sealed record AvenueRows(CityId City, int X, int Y, IReadOnlyList<string>
     {
         var all = CityStreets.RoadsOf(world, city);
         if (!StreetPavement.AnyAsphalt(world)) return new Split(all, null);
-        return Known.GetValue(all, cells => Cut(city, cells, StreetPavement.IsAsphalt(world, city), StreetPavement.DrawnLanes(world)));
+        return Known.GetValue(all, cells => Cut(city, cells, StreetPavement.IsAsphalt(world, city), StreetPavement.DrawnLanes(world), StreetPavement.OnFoot(world, city)));
     }
 
-    private static Split Cut(City city, IReadOnlyList<StreetCellView> cells, bool asphalt, IReadOnlySet<CellCoord> lanes)
+    private static Split Cut(City city, IReadOnlyList<StreetCellView> cells, bool asphalt, IReadOnlySet<CellCoord> lanes, Func<CellCoord, bool> onFoot)
     {
         var rest = new List<StreetCellView>();
         var paved = new List<StreetCellView>();
@@ -46,7 +46,7 @@ public sealed record AvenueRows(CityId City, int X, int Y, IReadOnlyList<string>
         int width = paved.Max(c => c.Cell.X) - x + 1, height = paved.Max(c => c.Cell.Y) - y + 1;
         var letters = new char[width * height];
         Array.Fill(letters, '.');
-        foreach (var cell in paved) letters[(cell.Cell.Y - y) * width + cell.Cell.X - x] = cell.Planned && asphalt || lanes.Contains(cell.Cell) ? 'a' : 'c';
+        foreach (var cell in paved) letters[(cell.Cell.Y - y) * width + cell.Cell.X - x] = lanes.Contains(cell.Cell) || cell.Planned && asphalt && !onFoot(cell.Cell) ? 'a' : 'c';
         return new Split(rest, new AvenueRows(city.Id, x, y, MapRows.Lines(letters, width)));
     }
 }
