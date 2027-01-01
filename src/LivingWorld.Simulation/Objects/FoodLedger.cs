@@ -179,6 +179,9 @@ public sealed class HouseFood
     /// as marmitas levadas, os almoços comprados (o custo entra em <c>MealsOutCoins</c>) e as pausas sem comer.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FairDay { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long FairRuns { get; set; }
+
+    /// <summary>#1122: quantas vezes seguidas alguém da casa chegou à feira e não havia ninguém vendendo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int FairEmpty { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOut { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long MealsOutCoins { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastMealOutMs { get; set; }

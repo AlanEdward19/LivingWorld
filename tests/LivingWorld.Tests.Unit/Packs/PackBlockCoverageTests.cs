@@ -269,12 +269,12 @@ public class PackBlockCoverageTests
         Assert.Empty(refused);
     }
 
-    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 800 mil letras de comentário a mais, cada tentativa
     /// fica cara e a conta para no teto, em vez de seguir.</summary>
     [Theory]
     [InlineData(true, 0)]
     [InlineData(false, 0)]
-    [InlineData(true, 900_000)]
+    [InlineData(true, 800_000)] // com 900 mil o pacote já passava, por poucas letras, do limite de tamanho, e a recusa era a outra
     [Trait("Speed", "Slow")]
     public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
     {
