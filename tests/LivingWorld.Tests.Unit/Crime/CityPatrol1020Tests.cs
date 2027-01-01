@@ -118,6 +118,35 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
         Assert.True(on.Work < off.Work, $"horas no outro ofício {on.Work} e {off.Work}");
     }
 
+    /// <summary>#1428: o guarda com um poder, só com falta de gente, segue a ronda: nem a conversa nem o poder o tiram do caminho.</summary>
+    [Fact]
+    public void A_lonely_guard_with_a_power_keeps_walking_the_round()
+    {
+        var extraordinary = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load("""
+            { "Extraordinary": { "Enabled": true, "Descriptors": [ { "Id": "p", "Source": "s", "Effects": ["soul.see-spirits"], "Mode": "Triggered", "Reliability": "Guaranteed" } ] } }
+            """).Value!;
+        var (world, _) = ScenarioRunner.Create(3, extraordinary: extraordinary, crimeRules: CrimeRules.Default with { Court = Court(new PatrolRules { ShiftHours = 24 }) });
+        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary)).Run(world, 82);
+        var city = world.FindActiveCity(world.Npcs.First(n => n.IsAlive).City)!;
+        city.CreditTreasury(new Money(1_000_000));
+        CityWatch.Review(world, Ctx(world));
+        long now = world.CurrentDate.TotalHours;
+        var guards = Guards(world, city).Where(g => CivicDuty.Now(world, g, now, finished: false) == ActionType.Travel).ToList();
+        Assert.NotEmpty(guards);
+        foreach (var guard in guards)
+        {
+            guard.SetHunger(100, now);
+            guard.SetThirst(100, now);
+            guard.SetSleep(100, now);
+            guard.SetSocial(18, now);
+            guard.ImprintPersonality(guard.Personality with { Conscientiousness = 100, Impulsivity = 0 }); // a falta de gente espera o turno
+            world.UpsertExtraordinaryCarrier(new(guard.Id, ["p"], true, "active", new(1, "", ""), null, 1));
+        }
+        LivingWorld.Tests.Shared.SimulationWakeTestHelper.WakeAllAlive(world);
+        new LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem().Tick(world, Ctx(world));
+        Assert.All(guards, g => Assert.Equal(ActionType.Travel, g.CurrentAction));
+    }
+
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_court_sits_at_its_hour_with_the_judge_the_accused_and_the_accuser_there()

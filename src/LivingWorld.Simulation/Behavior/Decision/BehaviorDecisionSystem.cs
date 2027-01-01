@@ -371,7 +371,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     else forWater = false;
                     // #406: a solidão crítica que a utilidade manda "viajar" sem motivo (a ida sem destino ia e voltava entre a casa e o posto) vai atrás de
                     // companhia pelo caminho de sempre (a conversa: a ida com destino de AD-186/#378, a conversa em casa, a visita) ou, sem como conversar, fica
-                    if (candidate == ActionType.Travel && !forWater) candidate = LonelyInsteadOfAimless(world, npc, now);
+                    if (candidate == ActionType.Travel && !forWater && !civic) candidate = LonelyInsteadOfAimless(world, npc, now);
                     // #196: a solidão sem companhia ao alcance deixava à toa em casa, meses a fio, quem mora só e tem uma peça por fazer: a hora livre é da bancada
                     if (candidate == ActionType.Idle && !waits && LivingWorld.Simulation.Invention.PrototypeBench.FillsLoneliness(world, npc, rules.UrgencyThreshold)) candidate = ActionType.Work;
                     if (workHour) diag.UrgentAtWork[Math.Min(15, (int)candidate)]++;
