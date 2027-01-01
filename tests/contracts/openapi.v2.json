@@ -1880,6 +1880,9 @@
           "sameAs": {
             "type": "string"
           },
+          "trains": {
+            "type": "boolean"
+          },
           "type": {
             "type": "string"
           },
