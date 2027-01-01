@@ -124,7 +124,7 @@ public static class HomeLifeLoader
         MergeKeys(root, catalog, "Furnishings");
         MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
         MergeKeys(root, catalog, "FurnishingSwaps"); // #1505
-        if (catalog["HomesBySize"] is { } bySize && root["HomesBySize"] is null) root["HomesBySize"] = bySize.DeepClone(); // #1505
+        MergeById(root, catalog, "HomesBySize"); // #1505
         MergeKeys(root, catalog, "FamilyBeds"); // #516
         if (catalog["Rooms"] is JsonObject baseRooms)
         {

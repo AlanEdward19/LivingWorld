@@ -98,5 +98,18 @@ public sealed record RoomCatalog(IReadOnlyList<RoomKind> Kinds, IReadOnlyDiction
     }
 }
 
-/// <summary>#1505: num andar com todos os cômodos de <see cref="Has"/> e a partir de <see cref="FromCells"/> células, entram mais estes cômodos e estes móveis. As regras que valem somam.</summary>
-public sealed record HomeGrowth(IReadOnlyList<string> Has, int FromCells, IReadOnlyList<string> Rooms, IReadOnlyList<string> Furniture);
+/// <summary>#1505: num andar com todos os cômodos de <see cref="Has"/> e a partir de <see cref="FromCells"/> células, entram mais estes cômodos e estes móveis; com <see cref="Every"/>, os móveis
+/// entram outra vez a cada tantas células a mais. As regras que valem somam.</summary>
+public sealed record HomeGrowth(IReadOnlyList<string> Has, int FromCells, IReadOnlyList<string> Rooms, IReadOnlyList<string> Furniture, int Every = 0)
+{
+    /// <summary>Quantas vezes, no máximo, a mesma regra repete os móveis dela.</summary>
+    public const int MaxTimes = 8;
+
+    /// <summary>Os móveis que a regra dá a um andar deste tamanho.</summary>
+    public IEnumerable<string> FurnitureFor(int cells)
+    {
+        int times = Every > 0 ? Math.Min(MaxTimes, 1 + (cells - FromCells) / Every) : 1;
+        for (int i = 0; i < times; i++)
+            foreach (var id in Furniture) yield return id;
+    }
+}

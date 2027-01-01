@@ -71,7 +71,7 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
   id pesa mais. A escolha sai do id do prédio (`HouseChoice`), sem sorteio e sem nada gravado: a mesma semente dá a mesma casa. Num prédio de andares iguais (`@each`) há três plantas mobiliadas
   que se revezam. A troca fica no lugar que o plano deu ao móvel da lista (por isso não pode ser maior que ele), e o índice das peças não muda. Sem o campo, a mobília e o hash de antes; o mundo já criado fica como estava.
 - `Rooms.kinds[].ownOnly: true`: a mobília de partida sem cômodo certo não vem para este (o abajur no banheiro). O morador continua livre para pôr o que quiser.
-- `HomesBySize[]` (até 40 regras): `has` (os cômodos que o andar já tem), `fromCells` (a partir de quantas células), `rooms` e `furniture` (o que entra a mais). As regras que valem somam: o andar
+- `HomesBySize[]` (até 40 regras): `id` (o cenário troca a do catálogo com o mesmo id), `has` (os cômodos que o andar já tem), `fromCells` (a partir de quantas células), `rooms` e `furniture` (o que entra a mais), `every` (os móveis entram outra vez a cada tantas células, até 8 vezes). As regras que valem somam: o andar
   pequeno fica com a lista do tipo, o grande ganha quartos, banheiro e móveis. Só cresce o prédio com medida declarada. A regra de um cômodo que o mundo não tem não conta.
 - `Presentation.houseStyles[]` (até 40; também em pacote): `id`, `pieces` (cor por material, `wood`, ou por modelo e material, `sofa.fabric`, que vence), `floors` (`sala: {kind, color}`) e
   `walls` (`sala: cor`). Só aparência, então o mundo antigo também ganha. Sem ele valem os de `scenarios/catalog/house-styles.json`, 14 modernos e 8 antigos, pela época do mundo.

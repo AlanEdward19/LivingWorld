@@ -74,13 +74,11 @@ public class HouseStyles1505Tests
         Assert.Contains("FurnishingSwaps.sofa", WorldPackMerger.Apply(wrong, []) is { IsSuccess: true } merged ? LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(merged.Value!.Json).Error : WorldPackMerger.Apply(wrong, []).Error);
     }
 
-    private const string Empty = "[{\"has\":[\"quarto\"],\"fromCells\":1}]"; // sem nada a mais
-
     [Fact]
     public void A_bigger_floor_has_more_rooms_and_more_furniture_and_a_small_one_has_the_list_it_always_had()
     {
         var grown = PackFixtures.World(Map).World;
-        var plain = PackFixtures.World(PackFixtures.Edit(Map, root => root["HomesBySize"] = JsonNode.Parse(Empty))).World;
+        var plain = PackFixtures.World(PackFixtures.Edit(Map, root => root["HomesBySize"] = Off())).World;
         var (after, before) = (grown.ObjectCatalog!, plain.ObjectCatalog!);
         int small = 0, big = 0;
         foreach (var b in grown.Buildings.Where(b => after.RepeatedFurnishingFor(b, false).Contains("stove")))
@@ -107,7 +105,32 @@ public class HouseStyles1505Tests
         Assert.True(byType[^1] > byType[0]);
     }
 
+    /// <summary>As regras dos catálogos, todas desligadas pelo id.</summary>
+    private static JsonArray Off()
+    {
+        var rules = new JsonArray();
+        foreach (var file in new[] { "home-build", "work-places", "hero-places" })
+            foreach (var rule in JsonNode.Parse(PackFixtures.Read("catalog", file + ".json"))!["HomesBySize"]!.AsArray())
+                rules.Add(new JsonObject { ["id"] = rule!["id"]!.ToString(), ["has"] = rule["has"]!.DeepClone(), ["fromCells"] = 10_000 });
+        return rules;
+    }
+
+    [Fact]
+    public void A_big_hall_repeats_its_pieces_by_the_space_and_spreads_them_over_the_floor()
+    {
+        var world = PackFixtures.World(Map).World;
+        var catalog = world.ObjectCatalog!;
+        var rule = new HomeGrowth(["salao"], 100, [], ["a", "b"], 50);
+        Assert.Equal([2, 4, 6, 16], new[] { 100, 150, 249, 9_000 }.Select(c => rule.FurnitureFor(c).Count()));
+
+        var museum = world.Buildings.First(b => catalog.RepeatedFurnishingFor(b, false).Contains("gang-case-cold"));
+        var cases = HomeFurniture.Of(museum, catalog).Where(p => p.Id.StartsWith("gang-case") && p.Spot is { Floor: 1 }).Select(p => p.Spot!.Value.Cell).ToList();
+        Assert.True(cases.Count >= 10, $"{cases.Count} vitrines");
+        Assert.All(cases, c => Assert.True(cases.Where(o => o != c).Min(o => Math.Abs(o.X - c.X) + Math.Abs(o.Y - c.Y)) >= 3)); // dá para andar em volta
+    }
+
     [Theory]
+    [InlineData("""[{"has":["quarto"],"fromCells":9,"every":0}]""", "HomesBySize[0].every")]
     [InlineData("""[{"has":["quarto"],"fromCells":0}]""", "HomesBySize[0].fromCells")]
     [InlineData("""[{"has":["quarto"],"fromCells":9,"rooms":["porao"]}]""", "HomesBySize[0].rooms")]
     [InlineData("""[{"has":["quarto"],"fromCells":9,"furniture":["nada"]}]""", "HomesBySize[0].furniture")]

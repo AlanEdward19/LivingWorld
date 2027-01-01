@@ -66,11 +66,11 @@ public sealed record ObjectDescriptor(
 public sealed record ObjectPost(int I, int J, string Use);
 
 /// <summary>#1369: como a peça se arruma no cômodo (<c>place</c>): <c>head</c> = no meio da parede do fundo (o altar, o quadro, o balcão); <c>rows</c> = em fileiras com a
-/// frente para ela (o banco da igreja, a poltrona); <c>rows-back</c> = em fileiras com o fundo para ela (a mesa com a cadeira atrás).</summary>
+/// frente para ela (o banco da igreja, a poltrona); <c>rows-back</c> = em fileiras com o fundo para ela (a mesa com a cadeira atrás). <c>spread</c> (#1505) = solta no meio da sala, longe das outras (a vitrine do museu).</summary>
 public static class ObjectPlaces
 {
-    public const string Head = "head", Rows = "rows", RowsBack = "rows-back";
-    public static readonly IReadOnlyList<string> Known = [Head, Rows, RowsBack];
+    public const string Head = "head", Rows = "rows", RowsBack = "rows-back", Spread = "spread";
+    public static readonly IReadOnlyList<string> Known = [Head, Rows, RowsBack, Spread];
 }
 
 /// <summary>#266: o modelo procedural do móvel como dado: <c>Kind</c> escolhe o gerador genérico do cliente (cama, sofá, geladeira...), <c>SizeM</c> é [largura, profundidade, altura]
@@ -230,7 +230,7 @@ public sealed record ObjectCatalog(
         {
             if (_grown.TryGetValue((type, suffix, cells), out var known)) return known;
             var plan = rooms.WrittenPlan(type, suffix);
-            string[] more = [.. rooms.Growth!.Where(g => LivingWorld.Domain.Cities.Buildings.RoomCatalog.Applies(g, plan, cells)).SelectMany(g => g.Furniture)];
+            string[] more = [.. rooms.Growth!.Where(g => LivingWorld.Domain.Cities.Buildings.RoomCatalog.Applies(g, plan, cells)).SelectMany(g => g.FurnitureFor(cells))];
             return _grown.GetOrAdd((type, suffix, cells), more.Length == 0 ? ids : [.. ids, .. more]);
         }
 
