@@ -237,7 +237,7 @@ internal static class PlayerNature
     {
         var cache = Caches.GetOrCreateValue(world);
         long ms = world.CurrentDate.TotalMilliseconds;
-        if (cache.Ms == ms) return cache;
+        if (cache.Ms == ms && cache.PavedStamp == (world.Ground?.PavedStamp ?? 0)) return cache; // #1418: a obra que acaba neste mesmo tick também tira a árvore
         long hour = world.CurrentDate.TotalHours, stamp = world.BuildingsStamp, layout = LivingWorld.Domain.Cities.Buildings.Building.LayoutVersion;
         long paved = world.Ground?.PavedStamp ?? 0;
         bool turned = cache.Hour != hour, sameBuildings = cache.BoxStamp == stamp && cache.BoxLayout == layout && ReferenceEquals(cache.BoxList, world.Buildings);

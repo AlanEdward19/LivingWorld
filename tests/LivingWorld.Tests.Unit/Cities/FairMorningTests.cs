@@ -79,16 +79,25 @@ public class FairMorningTests
         var run = Couple(body: false, 7, 275, root => { root["InitialPopulation"] = 52; SellersOf(root)["greets"] = greets; });
         var world = run.World;
         int met = 0;
-        var before = new HashSet<(long, long)>();
+        var counted = new HashSet<RelationshipKey>();
+        var apart = new Dictionary<RelationshipKey, long?>(); // o último contato de cada par enquanto os dois não estavam na feira
+        long? Contact(RelationshipKey key) => world.Relationships.GetValueOrDefault(key)?.LastContactTick;
         while (world.CurrentDate.TotalMilliseconds < 5 * Day + 12 * Hour)
         {
             run.Host.Cycle(run.Service);
-            if (world.CurrentDate.TotalMilliseconds < 5 * Day + 7 * Hour) continue;
-            var there = world.AliveNpcIndex.Alive.Where(n => FairGround.StallOf(world, n) is not null && PastimeOuting.Of(world, n) is not { Place: FairSellers.Selling }).ToList();
-            foreach (var a in there)
-                foreach (var b in there)
-                    if (a.Id.Value < b.Id.Value && a.Household != b.Household && world.Relationships.GetValueOrDefault(new RelationshipKey(a.Id, b.Id)) is { } tie
-                        && tie.LastContactTick >= 5 * 24 + 7 && before.Add((a.Id.Value, b.Id.Value))) met++;
+            if (world.CurrentDate.TotalMilliseconds < 5 * Day) continue;
+            var everyone = world.AliveNpcIndex.Alive.ToList();
+            var there = everyone.Where(n => FairGround.StallOf(world, n) is not null && PastimeOuting.Of(world, n) is not { Place: FairSellers.Selling }).ToHashSet();
+            foreach (var a in everyone)
+                foreach (var b in everyone)
+                {
+                    if (a.Id.Value >= b.Id.Value || a.Household == b.Household) continue;
+                    var pair = new RelationshipKey(a.Id, b.Id);
+                    if (!there.Contains(a) || !there.Contains(b)) apart[pair] = Contact(pair);
+                    // Só conta o que nasce com os dois nas barracas: quem já se falou na rua ou na porta de casa naquela manhã não prova o cumprimento.
+                    else if (world.CurrentDate.TotalMilliseconds >= 5 * Day + 7 * Hour && apart.TryGetValue(pair, out var last) && Contact(pair) is { } now
+                        && (last is null || now > last) && counted.Add(pair)) met++;
+                }
         }
 
         if (greets) Assert.True(met > 0, "ninguém se cumprimentou"); else Assert.Equal(0, met);

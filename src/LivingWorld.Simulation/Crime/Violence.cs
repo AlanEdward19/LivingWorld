@@ -125,6 +125,7 @@ internal static class Violence
             Theft.SourceName);
 
         if (!defense && world.FineTime && world.Players.CombatOn) LivingWorld.Simulation.Players.Aftershock.Seen(world, ctx, aggressor, victim, harm, lethal); // #1460: antes da morte, enquanto ele ainda está ali
+        LivingWorld.Simulation.Favors.FavorBook.Struck(world, ctx, aggressor.Id.Value, victim.Id.Value); // #1444: alguém pediu esta vingança
 
         // quem bateu desabafou: a mágoa dele cai à metade
         if (world.Crime!.GrudgeOf(aggressor.Id.Value, victim.Id.Value) is { } vented)

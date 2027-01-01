@@ -29,6 +29,10 @@ internal static class SnapshotStringInterning
     private const string ProfessionPropertyName = "Profession";
     private const string ProfessionTagPrefix = "profession:";
 
+    /// <summary>Um campo que só existe em quem guarda o ofício como número puro (o ritual da posse, a interação de um objeto, a organização): esse número nunca foi para a
+    /// tabela, e trocá-lo na leitura quebrava o mundo salvo quando ele coincidia com a posição de um ofício nela (#1444).</summary>
+    private static readonly string[] PlainProfessionOwners = ["SeekBelief", "SkillId", "FoundedAtTick"];
+
     public static JsonObject Apply(JsonObject root)
     {
         var pool = new StringInternPool();
@@ -128,9 +132,10 @@ internal static class SnapshotStringInterning
         switch (node)
         {
             case JsonObject obj:
+                bool plain = obj.ContainsKey(ProfessionPropertyName) && PlainProfessionOwners.Any(obj.ContainsKey);
                 foreach (var kv in obj)
                 {
-                    if (kv.Key == ProfessionPropertyName && kv.Value is JsonValue professionValue
+                    if (!plain && kv.Key == ProfessionPropertyName && kv.Value is JsonValue professionValue
                         && professionValue.TryGetValue<int>(out int professionRef)
                         && (uint)professionRef < (uint)table.Length
                         && TryParseProfessionTag(table[professionRef], out int restoredProfessionId))

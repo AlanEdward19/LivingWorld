@@ -222,7 +222,7 @@ public static class StrandedChildren
         cells = Cells(npc.CurrentLocation, place);
         if (npc.CurrentAction != ActionType.Travel || (npc.TravelLegTo ?? BehaviorDecisionSystem.TravelDestinationFor(world, npc, MarketIndex.BuildForTick(world))) is not { } to
             || to == npc.CurrentLocation) return cells <= range;
-        var path = TravelPose.PathOf(world, npc.TravelOrigin, to, TravelPose.HourlyLeg(npc));
+        var path = Objects.CarWalk.Round(world, TravelPose.PathOf(world, npc.TravelOrigin, to, TravelPose.HourlyLeg(npc))); // #1417: ninguém para em cima de um carro
         long step = StepMs(world), start = npc.ActionStartedAtMs, end = npc.TravelLegTo is null ? start + step : npc.TravelLegEndMs;
         cells = double.MaxValue;
         for (int i = 0; i < path.Count; i++)

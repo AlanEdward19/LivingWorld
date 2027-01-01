@@ -267,7 +267,7 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
-			"streetcar": # #296: `streetcar[:casa[,distância]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+			"streetcar": # #296: `streetcar[:casa[,distância[,altura]]|wait|ride|near|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
 				if arg in ["on", "off"]:
 					app.world_view.cars.visible = arg == "on"
 				elif arg == "go": # o corpo sai de carro para as compras, pela ordem do menu "Sair ▸" (para o `perf` da saída)
@@ -295,11 +295,15 @@ static func run(app: Node, steps: Array) -> void:
 							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
 							await app.get_tree().create_timer(0.2).timeout
 						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 10})
 						await app.player_hud.set_speed(10)
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.1): # poucos minutos para a volta (um quadro lento a 10× anda minutos)
 								break
 							await app.get_tree().create_timer(0.05).timeout
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
 						await app.player_hud.set_speed(1) # a 1× a volta na rua dura uns segundos
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):
@@ -307,6 +311,30 @@ static func run(app: Node, steps: Array) -> void:
 							await app.get_tree().create_timer(0.05).timeout
 						app.get_tree().create_timer(1.5).timeout.connect(func(): app.get_tree().paused = true) # o desenho para com o carro onde está (só captura)
 						arg = ""
+					elif arg.begins_with("ride"): # #1418: `ride[,distância[,altura]]` adianta o mundo até um carro voltar e segue com ele em tempo real (para o vídeo)
+						var hours = app.world_view.npcs.clock
+						var due := func(c, left: float) -> bool: return not c.trip.is_empty() and c.trip.home > hours.tick and c.trip.home - hours.tick < left
+						for pace in [[300, due.bind(0.5)], [60, due.bind(0.06)], [10, func(c): return layer.CarBook.at(c, hours.tick).moving]]:
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": pace[0]})
+							for i in 9000:
+								if app.store.cars.values().any(pace[1]):
+									break
+								await app.get_tree().create_timer(0.03).timeout
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
+						arg = arg.replace("ride", "-1")
+					elif arg.begins_with("near"): # #1417: `near[,distância[,altura]]` adianta o mundo até alguém passar a pé rente a um carro parado e olha para esse carro em tempo real
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 10})
+						var beside := -1
+						for i in 9000:
+							for id in app.store.cars:
+								var parked: Node3D = layer.get_node_or_null("Car%d" % id)
+								if parked != null and parked.visible and app.world_view.npc_nodes.values().any(func(n): return n.visible and not n.seated and n.is_moving() and n.position.distance_to(parked.position) < 3.0 * parked.scale.x):
+									beside = id
+							if beside >= 0:
+								break
+							await app.get_tree().create_timer(0.03).timeout
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
+						arg = arg.replace("near", str(beside))
 					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
 					for id in app.store.cars:
 						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
@@ -318,12 +346,13 @@ static func run(app: Node, steps: Array) -> void:
 						print("streetcar: nenhum carro na rua")
 					else:
 						var near := float(arg.get_slice(",", 1)) if arg.contains(",") else 3.0
+						var high := float(arg.get_slice(",", 2)) if arg.count(",") > 1 else 1.7 # #1418: de cima, para ver onde ele parou
 						var follow: Camera3D = car.get_node_or_null("CarEye")
 						if follow == null:
 							follow = Camera3D.new()
 							follow.name = "CarEye"
 							car.add_child(follow)
-						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, 1.7, -near)), car.to_global(Vector3(0, 0.9, 0)))
+						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, high, -near)), car.to_global(Vector3(0, 0.9, 0)))
 						follow.current = true
 			"zoom":
 				app.rig.zoom_by(float(arg))
@@ -1112,6 +1141,8 @@ static func run(app: Node, steps: Array) -> void:
 				await app.creator.designer.go_to(int(arg) - 1)
 			"account": # #1458: `account:linked+cronicas` (Scenes/dev/account_steps.gd)
 				load("res://Scenes/dev/account_steps.gd").run(app, arg)
+			"camtrail": # #1443: grava e mede o balanço da câmera da 3ª pessoa num trajeto
+				await preload("res://Scenes/dev/camera_trail.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
@@ -1466,6 +1497,20 @@ static func run(app: Node, steps: Array) -> void:
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
 				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " pior_quadro_ms=", snappedf(fps_worst * 1000.0, 0.1), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			"mapa": # #1447: `mapa:0..3` o tamanho do minimapa (3 = escondido), sem guardar; `mapa:grande` abre ou fecha o mapa grande e `mapa:longe` o afasta todo; `mapa:gira` põe a câmera a girar, para medir com o mapa em movimento; `mapa:custo` imprime o que ele gasta por quadro, parado e andando
+				if arg == "grande":
+					app.map_window.toggle()
+				elif arg == "longe":
+					app.map_window.zoom_by(-8)
+				elif arg == "volta":
+					app.player_frame.return_panel.visible = false
+				elif arg == "custo":
+					await _map_cost(app)
+				elif arg == "gira":
+					app.get_tree().process_frame.connect(func(): app.rig.yaw += 0.01)
+				else:
+					app.play_map.set_level(int(arg), false)
+				print("mapa: ", arg, " minimapa=", app.play_map.visible, " grande=", app.map_window.visible, " marcas=", app.play_map.marks.marks.size())
 			"perf": # #527: `perf:S[,rótulo]` mede S s da cena de agora: média, p1/p5 (pelo percentil 99/95 do tempo de quadro), pior quadro e draw calls
 				var perf_spec := arg if arg != "" else "8"
 				var perf_times: Array[float] = []
@@ -2747,3 +2792,51 @@ static func light_fires(store, at: Vector2i, count: int, heat: int) -> int:
 		store.fires[-1 - i] = FireParse.fire({"id": -1 - i, "kind": "building", "location": {"x": rect.position.x, "y": rect.position.y}, "width": rect.size.x, "height": rect.size.y,
 			"heatPm": heat, "burntPm": 300, "cause": "teste", "crew": 24, "buildingId": int(near[i].id)})
 	return lit
+
+
+## #1447: o custo do minimapa por quadro, só dele (não depende do resto da máquina como o FPS): 300 quadros parado e 300 andando de verdade (W), em cada tamanho.
+static func _map_cost(app) -> void:
+	await _small_map_cost(app)
+	app.map_window.open()
+	for zoom in [4, 3, 2, 0]:
+		app.map_window.zoom = zoom
+		app.map_window.canvas.queue_redraw()
+		FrameCost.reset()
+		await app.get_tree().create_timer(3.0).timeout
+		print("mapa-custo: grande px_por_celula=", app.map_window.ZOOMS[zoom], " pintando ", _map_report(app, 1.0))
+		FrameCost.reset()
+		for _i in 300: # como quem arrasta: redesenha em todo quadro
+			app.map_window.canvas.queue_redraw()
+			await app.get_tree().process_frame
+		print("mapa-custo: grande px_por_celula=", app.map_window.ZOOMS[zoom], " arrastando ", _map_report(app, 300.0))
+	app.map_window.close()
+
+
+static func _map_report(app, frames: float) -> String:
+	var parts := PackedStringArray()
+	for stage in FrameCost.usec:
+		if String(stage).begins_with("minimap.") or String(stage).begins_with("mapwindow."):
+			parts.append("%s=%.4fms/chamada(%d)=%.4fms%s" % [stage, FrameCost.usec[stage] / 1000.0 / FrameCost.count[stage], FrameCost.count[stage], FrameCost.usec[stage] / 1000.0 / frames, "/quadro" if frames > 1.0 else " ao todo"])
+	var overview = app.map_window.overview.texture
+	return "%s | quadrados=%d (%.2f MB) imagem_unica=%s video_total=%.1f MB" % [" ".join(parts), app.play_map.tiles.tiles.size(), app.play_map.tiles.bytes / 1048576.0,
+		str(overview.get_size()) if overview != null else "não", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+
+
+static func _small_map_cost(app) -> void:
+	for level in 4:
+		app.play_map.set_level(level, false)
+		await app.get_tree().create_timer(2.0).timeout
+		for walking in [false, true]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_W if level % 2 == 0 else KEY_S # vai e volta: sempre para a frente, ele para na parede
+			key.physical_keycode = key.keycode
+			key.pressed = walking
+			Input.parse_input_event(key)
+			var from: Vector2 = app.play_map.body
+			FrameCost.reset()
+			for _i in 300:
+				await app.get_tree().process_frame
+			print("mapa-custo: nivel=", level, " andando=", walking, " celulas=", snappedf(from.distance_to(app.play_map.body), 0.1), " ", _map_report(app, 300.0))
+			key = key.duplicate()
+			key.pressed = false
+			Input.parse_input_event(key)

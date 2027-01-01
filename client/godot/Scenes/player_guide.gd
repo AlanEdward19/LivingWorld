@@ -44,6 +44,7 @@ func _init() -> void:
 	_title = _label("", 20, Color("ffe9a6"))
 	_text = _label("", 16, Color.WHITE)
 	_text.custom_minimum_size.x = WIDTH - 32.0
+	minimum_size_changed.connect(func() -> void: reset_size.call_deferred()) # o texto que quebra só sabe a altura depois de desenhado: sem isso o painel ficava até o pé da tela
 	for label in [_counter, _title, _text]:
 		box.add_child(label)
 	var row := HBoxContainer.new()

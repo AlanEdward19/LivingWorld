@@ -52,6 +52,9 @@ public sealed partial class WorldState
     /// <summary>#296: de quem dirige à casa do carro (<see cref="LivingWorld.Simulation.Objects.DailyCar"/>); fora do estado salvo, refeito dos prédios.</summary>
     internal Dictionary<long, LivingWorld.Domain.Shared.BuildingId>? CarsOut;
 
+    /// <summary>#1417: os carros largados fora de vaga (<see cref="LivingWorld.Simulation.Objects.CarWalk"/>); nulo quando algum mudou de lugar. Derivado dos prédios, fora do hash.</summary>
+    internal LivingWorld.Simulation.Objects.CarWalk.Strays? CarsStray;
+
     /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
     internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
 

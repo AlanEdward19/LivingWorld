@@ -1243,6 +1243,7 @@ func _process(delta: float) -> void:
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
 var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
+var world_id := "" ## #1447: o número do mundo aberto; cada linha do tempo tem o seu
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
 
@@ -1288,6 +1289,7 @@ func _refresh_goal_where(delta: float) -> void:
 ## #235: a meta mais urgente do motor na linha do HUD (a cada GOALS_EVERY s) e, com o painel J aberto, a lista e o diário.
 const GOALS_EVERY := 5.0
 var _goals_clock := GOALS_EVERY
+var body_lore := {} ## #1447: {npc, borrowed}: o que falta saber a quem possui o corpo ({} em `borrowed` = é o personagem próprio, sabe tudo)
 var _goals_pending := false
 
 
@@ -1301,10 +1303,14 @@ func _refresh_goals(delta: float) -> void:
 
 ## Pede metas e (com o painel aberto) o diário ao motor; resposta ruim não mexe na tela.
 func load_goals() -> void:
+	var mine := npc_id
 	if api == null or not api.has_method("player_goals"):
 		return
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
+	if goals.ok and goals.body is Dictionary and mine == npc_id:
+		var lacks = goals.body.get("borrowed")
+		body_lore = {"npc": mine, "borrowed": lacks if lacks is Dictionary else {}}
 	if rpg and goals.ok and goals.body is Dictionary:
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():
@@ -1831,7 +1837,11 @@ func glide(direction: Vector2, delta: float) -> void:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
 	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+		var asked := direction
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
+		pushing = asked if direction == Vector2.ZERO else Vector2.ZERO
+	else:
+		pushing = Vector2.ZERO
 	var run_now := run.on and running
 	if direction != _walk_dir:
 		_blocked = false # #222: outro rumo: volta a prever
@@ -1857,12 +1867,15 @@ func glide(direction: Vector2, delta: float) -> void:
 	var pace := run.asked()
 	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
-	if (changed or stop_again or (direction != Vector2.ZERO and _walk_clock >= WALK_SEND)) and not _walk_busy:
+	if (changed or stop_again or (direction != Vector2.ZERO or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
 		_walk_run = runs
 		_walk_pace = pace
 		send_walk(direction, runs, pace)
+
+
+var pushing := Vector2.ZERO ## #1448: para onde a pessoa anda quando a cerca, o móvel ou o poste já a seguram: o corpo fica, e o motor sabe que ela tenta
 
 
 ## #248: o relógio (ms) das respostas e dos comandos; os testes põem um relógio simulado.
@@ -1924,6 +1937,7 @@ func _fetch_ground() -> void:
 		if grid.is_valid():
 			ground = grid
 			body.ground = grid
+			_near_clock = NEIGHBORHOOD_EVERY # #1441: a cerca que o pulo deixa passar sai do rumo já, e volta quando ele acaba
 			scale_house(_house, _on_top)
 
 
@@ -2073,7 +2087,9 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	_inputs.append({"seq": seq, "dir": direction, "at": _now()})
 	while _inputs.size() > 32:
 		_inputs.pop_front()
-	var response: Dictionary = await api.player_walk(player_id, roundi(direction.x * 1000.0), roundi(direction.y * 1000.0), runs, seq, pace)
+	var pushed := pushing if direction == Vector2.ZERO else Vector2.ZERO
+	var sent := direction + pushed
+	var response: Dictionary = await api.player_walk(player_id, roundi(sent.x * 1000.0), roundi(sent.y * 1000.0), runs, seq, pace, pushed != Vector2.ZERO)
 	_note_latency(started)
 	_walk_busy = false
 	if not is_active:
@@ -2081,6 +2097,8 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 	if response.ok and response.body is Dictionary:
 		_walk_refused = false
 		apply_pose(response.body, true)
+		var barred: String = String(response.body.barred) if response.body.get("barred") != null else ""
+		_note_barred(barred if barred != "" or pushed == Vector2.ZERO else "Há algo na frente: contorne")
 		running = bool(response.body.get("running", false))
 	elif response.status == 404:
 		_lost_control()
@@ -2124,19 +2142,29 @@ func jump() -> void:
 		interrupt() # #241: ocupado, Espaço para a ação (o motor decide o que ficou feito)
 		return
 	_jumping = true
+	_walk_clock = WALK_SEND # #1441: o rumo de quem já empurrava a cerca vai logo atrás do pulo: o tempo no ar é curto
 	var response: Dictionary = await api.player_jump(player_id)
 	_jumping = false
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
 		var scale := _time_scale()
-		jumped.emit(float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001))
+		var air := float(response.body.get("airMs", 0)) / 1000.0 / maxf(scale, 0.001)
+		jumped.emit(air)
+		_fetch_ground() # #1441: no ar ele passa por cima da cerca; no chão, volta a valer
+		get_tree().create_timer(air + VAULT_S / maxf(scale, 0.001)).timeout.connect(_fetch_ground)
 	elif response.status == 404:
 		_lost_control()
 	else:
 		_refused_step(response)
 
 
+## #1441: encostado numa cerca ele salta parado e as mãos o seguram no alto até passar (s reais); 0 = salto comum.
+func vault_hold(yards) -> float:
+	return 0.2 / maxf(_time_scale(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
+
+
+const VAULT_S := 0.35 ## o motor segura o corpo por cima da cerca um pouco além do voo (`PlayerJump.VaultMs`): a grade só se relê depois
 var _jumping := false
 var _interrupting := false
 
@@ -2408,6 +2436,21 @@ func _note_arms(told: Variant) -> void:
 	elif now.is_empty() and in_arms.get("asked") == true:
 		warning.emit("Você desceu dos braços de %s." % in_arms.name)
 	in_arms = now
+
+
+const BARRED_MS := 500 ## empurrando algo há tanto tempo, a tela diz o que é
+var _barred := ""
+var _barred_from := 0
+
+
+## #1448: o que barra o corpo no rumo em que se anda, como o motor diz, uma vez por obstáculo.
+func _note_barred(what: String) -> void:
+	if what != _barred:
+		_barred = what
+		_barred_from = Time.get_ticks_msec()
+	elif what != "" and _barred_from >= 0 and Time.get_ticks_msec() - _barred_from > BARRED_MS:
+		_barred_from = -1
+		warning.emit(what)
 
 
 const LED_MOST_MS := 60000.0 ## ... e nenhum impacto dura mais que isto: a hora de outro mundo não prende o corpo
