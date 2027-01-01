@@ -44,3 +44,52 @@ func test_the_train_stands_on_its_deck_at_the_stop() -> void:
 	near(middle.z, 10.0, 0.01)
 	near(middle.y, Grid.units(7.0), 0.01)
 	layer.free()
+
+
+class People extends RefCounted:
+	var nodes := {}
+	var clock := {"tick": 0.0}
+
+
+class Store extends RefCounted:
+	var npcs := {}
+
+
+class World extends RefCounted:
+	var npcs := People.new()
+	var store := Store.new()
+
+
+class Body extends Node3D:
+	var power := 1
+
+
+func test_the_line_is_built_a_piece_a_frame_and_who_boards_stays_in_the_car() -> void:
+	var layer := Rails.new()
+	layer._lay(_line())
+	var pieces := layer.left.size()
+	check(pieces > 3, "a linha vem em pedaços")
+	var before := layer.get_child_count()
+	layer.view = World.new()
+	var body := Body.new()
+	layer.view.npcs.nodes[7] = body
+	layer.view.store.npcs[7] = {}
+	layer._process(0.05)
+	eq(layer.left.size(), pieces - 1)
+	eq(layer.get_child_count(), before + 1)
+	eq(layer.riders.size(), 0)
+	layer.view.store.npcs[7] = {"power": {"air": {"kind": "rail"}}}
+	body.position = layer.lines[0].trains[0].get_child(1).position
+	layer._process(1.0)
+	eq(layer.riders.keys(), [7])
+	layer.view.npcs.clock.tick = 30.0 / 3600.0
+	layer._process(0.01)
+	check(body.position.distance_to(layer.lines[0].trains[layer.riders[7][1]].get_child(1).position) < 10.0, "vai com o vagão")
+	layer.view.store.npcs[7] = {}
+	layer._process(0.01)
+	eq(layer.riders.size(), 0)
+	while not layer.left.is_empty():
+		layer._process(0.01)
+	eq(layer.get_child_count(), before + pieces)
+	body.free()
+	layer.free()

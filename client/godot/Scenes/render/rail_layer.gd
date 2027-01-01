@@ -14,6 +14,9 @@ const LANE_M := 1.6 ## do meio do viaduto ao meio de cada trilho
 const FLOOR_M := 0.62 ## do tabuleiro ao piso do vagão e à plataforma
 const PLATFORM_M := 84.0
 const PIECE_M := 192.0
+const VIADUCT_SEEN := 1000.0 ## unidades: de lá para fora o trilho é um risco, e só a vista de mapa chega tão longe
+const STATION_SEEN := 420.0 ## um pouco além do que a câmera da rua alcança
+const LOOK_EVERY := 0.25 ## de quanto em quanto tempo (s) se procura quem embarcou
 const CONCRETE := Color("b9bab4")
 const DECK := Color("8d8f8c")
 const STEEL := Color("7d868b")
@@ -24,6 +27,8 @@ const LINING := Color("e4e3dd")
 var view ## `world_view.gd`
 var lines: Array = [] ## [{raw, clock, land: PackedFloat32Array, trains: [Node3D]}]
 var riders := {} ## id -> [linha, trem, lugar]
+var left: Array[Callable] = [] ## o que falta montar: um pedaço por quadro, para o mundo abrir sem soluço
+var _look := 0.0
 static var _light: StandardMaterial3D
 static var _pane: StandardMaterial3D
 
@@ -56,10 +61,10 @@ func _lay(raw: Dictionary) -> void:
 	var whole: float = line.clock.long()
 	var at := 0.0
 	while at < whole:
-		_viaduct(line, at, minf(at + PIECE_M, whole))
+		left.append(_viaduct.bind(line, at, minf(at + PIECE_M, whole)))
 		at += PIECE_M
 	for i in raw.stops.size():
-		_station(line, i)
+		left.append(_station.bind(line, i))
 	var made := [_car(raw, true), _car(raw, false)]
 	for k in int(raw.get("trains", 1)):
 		var train := Node3D.new()
@@ -182,7 +187,7 @@ func _viaduct(line: Dictionary, from: float, to: float) -> void:
 	for pillar: Array in line.raw.get("pillars", []):
 		if pillar[0] >= from and pillar[0] < to:
 			_pillar(kit, line, pillar[0], pillar[1] > 0.0)
-	_put(kit, origin)
+	_put(kit, origin, VIADUCT_SEEN)
 
 
 func _strip(kit: Kit, was: Transform3D, now: Transform3D, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vector3, color: Color, kind: int) -> void:
@@ -269,7 +274,7 @@ func _station(line: Dictionary, index: int) -> void:
 	kit.here = rule * Transform3D(Basis(Vector3.UP, near * PI / 2.0), Vector3(near * (outer + 0.02), FLOOR_M - 0.2, -2.0))
 	kit.box(Vector3(11.0, 1.5, 0.16), Vector3(0, -0.5, 0), tint, Detail.METAL)
 	kit.sign_text("%s · %s" % [String(line.raw.name), String(stop.name)], 10.4, 0.95, Vector3(0, -0.5, 0.1))
-	_put(kit, rule.origin)
+	_put(kit, rule.origin, STATION_SEEN)
 
 
 ## A escada da calçada à plataforma, com um patamar no meio.
@@ -392,13 +397,19 @@ func _lit(car: Node3D, size: Vector3, at: Vector3) -> void:
 
 # --- a cada quadro
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not left.is_empty():
+		(left.pop_front() as Callable).call()
 	if view == null or view.npcs == null:
 		return
 	var now: float = view.npcs.clock.tick * 3600000.0
 	for line in lines:
 		for k in line.trains.size():
 			move(line, k, now)
+	_look -= delta
+	if _look <= 0.0:
+		_look = LOOK_EVERY
+		_board()
 	_ride()
 
 
@@ -414,23 +425,27 @@ func move(line: Dictionary, k: int, now: float) -> void:
 		(line.trains[k].get_child(c) as Node3D).transform = Transform3D(rule.basis * turn, rule * Vector3(apart, 0, 0) / Grid.cell_meters)
 
 
-func _ride() -> void:
-	var seen := {}
+func _aboard(id: Variant) -> bool:
+	var body = view.npcs.nodes.get(id)
+	return is_instance_valid(body) and body.get("power") != null and view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") == "rail"
+
+
+func _board() -> void:
 	for id in view.npcs.nodes:
-		var body = view.npcs.nodes[id]
-		if not is_instance_valid(body) or body.get("power") == null or view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") != "rail":
-			continue
-		seen[id] = true
-		if not riders.has(id):
-			riders[id] = _nearest(body.position, riders.size())
-		if riders[id] == null:
+		if not riders.has(id) and _aboard(id):
+			var found: Variant = _nearest(view.npcs.nodes[id].position, riders.size())
+			if found != null:
+				riders[id] = found
+
+
+func _ride() -> void:
+	for id in riders.keys():
+		if not _aboard(id):
+			riders.erase(id)
 			continue
 		var line: Dictionary = lines[riders[id][0]]
 		var car := line.trains[riders[id][1]].get_child(1) as Node3D
-		body.position = car.transform * (Vector3(0, FLOOR_M - float(line.raw.heightM), -6.0 + (riders[id][2] % 11) * 1.1) / Grid.cell_meters)
-	for id in riders.keys():
-		if not seen.has(id):
-			riders.erase(id)
+		view.npcs.nodes[id].position = car.transform * (Vector3(0, FLOOR_M - float(line.raw.heightM), -6.0 + (riders[id][2] % 11) * 1.1) / Grid.cell_meters)
 
 
 func _nearest(at: Vector3, seat: int) -> Variant:
