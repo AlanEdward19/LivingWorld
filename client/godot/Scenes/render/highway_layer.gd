@@ -113,14 +113,20 @@ static func night(glow: float) -> void:
 		_lamp.emission_energy_multiplier = 0.25 + glow * 2.4
 
 
+var _lines: Array = [] ## o traçado de cada rodovia e os lugares em que se olha se outra rua encosta
+var _met: Array[PackedByteArray] = [] ## onde encosta: a rua que já se viu fica, mesmo quando a vista passa a trazer só uma cidade
+
+
 func _process(_delta: float) -> void:
 	if view == null or view.store == null:
 		return
 	var store = view.store
 	if not is_same(store.roads, _roads) or _spans != Grid.spans.size():
+		var bridged: bool = _spans != Grid.spans.size()
 		_roads = store.roads
 		_spans = Grid.spans.size()
-		draw(store.roads, store.rivers)
+		if meet(store.roads) or bridged:
+			draw(store.roads, store.rivers)
 	_weather(store.climate)
 
 
@@ -133,7 +139,35 @@ func _weather(climate: Dictionary) -> void:
 		paint.set_shader_parameter("snow", clampf(float(weather.get("snow_cm", 0.0)) / 6.0, 0.0, 0.85))
 
 
+## Olha de novo onde as ruas encostam; verdadeiro se apareceu alguma (só então a rodovia se redesenha).
+func meet(roads: Dictionary) -> bool:
+	if _lines.size() != ways.size():
+		_lines = []
+		_met = []
+		for way in ways:
+			var line := trace(way.points)
+			for spot in line:
+				var h := half_of(way, spot[2], line[-1][2])
+				var right := Vector2(-spot[1].y, spot[1].x)
+				spot.append_array([h, spot[0] - right * (h + 1.5), spot[0] + right * (h + 1.5)])
+			_lines.append(line)
+			var none := PackedByteArray()
+			none.resize(line.size() * 2)
+			_met.append(none)
+	var found := false
+	for w in _lines.size():
+		var met := _met[w]
+		for i in _lines[w].size():
+			for side in 2:
+				if met[i * 2 + side] == 0 and _joins(roads, _lines[w][i][5 + side]):
+					met[i * 2 + side] = 1
+					found = true
+		_met[w] = met
+	return found
+
+
 func draw(roads: Dictionary, rivers: Dictionary) -> void:
+	meet(roads)
 	for child in get_children():
 		child.queue_free()
 	if _asphalt == null:
@@ -150,14 +184,12 @@ func draw(roads: Dictionary, rivers: Dictionary) -> void:
 		_lamp.emission = Color("ffd793")
 	var boxes: Array = []
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": [], "lamp": []}
-	for way in ways:
-		var line := trace(way.points)
-		var whole: float = line[-1][2]
-		for spot in line: # [ponto, rumo, ao longo, curvatura, meia largura, aberto à esquerda, aberto à direita, ponte]
-			var h := half_of(way, spot[2], whole)
-			var right := Vector2(-spot[1].y, spot[1].x)
-			var opens: Array = [-1.0, 1.0].map(func(side): return _joins(roads, spot[0] + right * side * (h + 1.5)))
-			spot.append_array([h, opens[0], opens[1], Grid.spans.has(Vector2i(spot[0].floor()))])
+	for w in ways.size():
+		var way: Dictionary = ways[w]
+		var line: Array = []
+		for i in _lines[w].size(): # [ponto, rumo, ao longo, curvatura, meia largura, aberto à esquerda, aberto à direita, ponte]
+			var spot: Array = _lines[w][i]
+			line.append(spot.slice(0, 5) + [_met[w][i * 2] == 1, _met[w][i * 2 + 1] == 1, Grid.spans.has(Vector2i(spot[0].floor()))])
 		_ribbon(way, line)
 		if way.ground >= 0:
 			_marks(way, line, boxes, plates)
@@ -166,10 +198,10 @@ func draw(roads: Dictionary, rivers: Dictionary) -> void:
 		for sign_ in way.signs:
 			_sign(way, line, sign_)
 	var cube := BoxMesh.new()
-	_scatter("Poles", cube, boxes)
-	_scatter("Trunks", _tube(), plates.trunk)
-	_scatter("Crowns", _crown(), plates.crown)
-	_scatter("Lamps", cube, plates.lamp, true)
+	await _scatter("Poles", cube, boxes)
+	await _scatter("Trunks", _tube(), plates.trunk)
+	await _scatter("Crowns", _crown(), plates.crown)
+	await _scatter("Lamps", cube, plates.lamp, true)
 	for node in get_children():
 		if node is MultiMeshInstance3D:
 			if String(node.name).begins_with("Lamps"):

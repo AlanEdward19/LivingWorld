@@ -333,6 +333,10 @@ func _on_reloaded(kind: String) -> void:
 	FrameCost.add("reload.climate", started)
 	if staged and not await _next_stage(generation):
 		return
+	if staged:
+		await ground.prepare()
+		if generation != _reload_generation or not is_inside_tree():
+			return
 	started = Time.get_ticks_usec()
 	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers], scope_changed):
 		ground.rebuild()

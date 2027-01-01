@@ -538,9 +538,10 @@ def couple(a, b, *children):
     return [a, b, *children]
 
 
+EXPERT = ("pericia", 31)
 LAB, NEWS, COP, DESK, SCHOOL, CARE = ("corporacao", 25), ("redacao", 26), ("seguranca-publica", 31), ("escritorio", 2), ("ensino", 3), ("enfermagem", 33)
 west = [
-    [person("Beto Alencar", M, 24, COP, traits={"Altruism": 90, "Conscientiousness": 44, "Agreeableness": 82, "Openness": 86, "Impulsivity": 62, "RiskAversion": 28, "Loyalty": 88}, look={"SkinTone": 34, "HairTone": 40, "Build": 44, "BodyFrame": 44}, Skills={"1": 30}, Holds=["frasco-do-raio?"])],
+    [person("Beto Alencar", M, 24, EXPERT, traits={"Altruism": 90, "Conscientiousness": 44, "Agreeableness": 82, "Openness": 86, "Impulsivity": 62, "RiskAversion": 28, "Loyalty": 88}, look={"SkinTone": 34, "HairTone": 40, "Build": 44, "BodyFrame": 44}, Skills={"1": 30}, Holds=["frasco-do-raio?"])],
     [person("Zé Oeste", M, 56, COP, 0, {"Loyalty": 90, "Conscientiousness": 86}, {"HairTone": 84}), person("Irene Oeste", F, 25, NEWS, 1, {"Openness": 88, "Ambition": 80, "RiskAversion": 20}, Father=0)],
     [person("Haroldo Poços", M, 47, LAB, 2, {"Ambition": 94, "Openness": 90, "Agreeableness": 30}, Powers=["pe-de-raio-avesso?", "raio-rubro?"])],
     couple(person("Dora Meireles", F, 31, LAB, 1, {"Openness": 92}), person("Nilo Meireles", M, 33, NEWS)),
@@ -800,6 +801,9 @@ def put_in_the_world(d):
         jobs["careers"].append(known[career] | {"id": career + TAG, "name": TITLES[career], "employerType": NUMBER[kind]})
         if career in sells:
             jobs["outsideSales"].append(sells[career] | {"career": career + TAG})
+    police = known["seguranca-publica"]
+    jobs["careers"].append(police | {"id": "pericia" + TAG, "name": "Perícia de Centrolândia", "employerType": NUMBER[31], "levels": [
+        police["levels"][0] | {"id": "perito", "title": "Perito criminal", "titleFemale": "Perita criminal", "wagePerHour": 17, "startHour": 11, "days": [0, 1, 2, 3, 4], "promoteAt": 101, "demoteBelow": 0}]})
     for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (33, 30, (0, 150))):
         jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     d["CareerStart"] += [c | {"Career": own(c["Career"]), "Employer": c["Employer"] + first_job} for c in careers]

@@ -93,3 +93,39 @@ func test_the_line_is_built_a_piece_a_frame_and_who_boards_stays_in_the_car() ->
 	eq(layer.get_child_count(), before + pieces)
 	body.free()
 	layer.free()
+
+
+func test_the_camera_of_who_rides_stays_inside_the_car() -> void:
+	const Rig := preload("res://Scenes/camera_rig.gd")
+	var room := Rails.cabin()
+	for heading: float in [0.0, 1.1, -2.4]:
+		var car := Transform3D(Basis(Vector3.UP, heading), Vector3(300, 6, 200))
+		var head := car * (Vector3(0, Rails.FLOOR_M + 1.75, -6.0) / Grid.cell_meters)
+		for turn in 16:
+			for pitch: float in [-0.9, -0.26, 0.3]:
+				var back := Basis(Vector3.UP, turn * PI / 8.0) * Basis(Vector3.RIGHT, pitch) * Vector3.BACK
+				var arm := Rig.cabin_arm(car, room, head, back, 3.0)
+				check(arm > 0.0 and arm <= 3.0, "braço %f" % arm)
+				check(room.has_point(car.affine_inverse() * (head + back * arm)), "a câmera saiu do vagão: %f, %f" % [heading, pitch])
+
+
+func test_who_rides_is_followed_without_lag_and_gets_the_street_camera_back() -> void:
+	var rig = preload("res://Scenes/camera_rig.gd").new()
+	tree.root.add_child(rig)
+	rig.mode = rig.THIRD
+	rig.following = Node3D.new()
+	rig.add_child(rig.following)
+	var car := Transform3D(Basis.IDENTITY, Vector3(10, 6, 10))
+	var floor_up := Vector3(0, Rails.FLOOR_M / Grid.cell_meters, 0)
+	rig.ride(car.origin + floor_up, car, Rails.cabin(), 0.0, 0.016)
+	check(rig.riding)
+	eq(rig.view_yaw, 0.0, "embarcou olhando para a frente do trem")
+	car.origin += Vector3(0, 0, -25)
+	rig.ride(car.origin + floor_up, car, Rails.cabin(), 0.2, 0.016)
+	eq(rig.view_target, car.origin + floor_up, "a 90 m/s a câmera não fica para trás")
+	near(rig.yaw, 0.2, 0.001)
+	var seen: Vector3 = car.affine_inverse() * rig._world_xf().origin
+	check(Rails.cabin().has_point(seen), "dentro do vagão: %s (braço %f, mistura %f, k %f)" % [seen, rig.arm, rig._blend_t, rig._blend_k])
+	rig.stop_riding()
+	check(not rig.riding)
+	rig.queue_free()

@@ -6,6 +6,7 @@ const Kit := preload("res://Scenes/render/country_kit.gd")
 const Clock := preload("res://Scenes/render/rail_clock.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
 
 const CAR_M := 20.0
 const CARS := 4
@@ -25,6 +26,7 @@ const SEAT := Color("2f5579")
 const LINING := Color("e4e3dd")
 
 var view ## `world_view.gd`
+var rig ## `camera_rig.gd`
 var lines: Array = [] ## [{raw, clock, land: PackedFloat32Array, trains: [Node3D]}]
 var riders := {} ## id -> [linha, trem, lugar]
 var left: Array[Callable] = [] ## o que falta montar: um pedaço por quadro, para o mundo abrir sem soluço
@@ -35,6 +37,17 @@ static var _pane: StandardMaterial3D
 
 func _init() -> void:
 	name = "Railways"
+	process_priority = 50 # depois dos bonecos e da câmera: o trem, quem vai nele e a câmera de dentro andam no mesmo instante
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(rig):
+		rig.stop_riding()
+
+
+## O vão livre do vagão do meio, nas medidas dele.
+static func cabin() -> AABB:
+	return AABB(Vector3(-1.35, FLOOR_M, -9.9) / Grid.cell_meters, Vector3(2.7, 2.75, 19.8) / Grid.cell_meters)
 
 
 static func open(app, raw: Variant) -> void:
@@ -42,11 +55,13 @@ static func open(app, raw: Variant) -> void:
 	if old != null:
 		old.name = "OldRailways"
 		old.queue_free()
+	Avenue.bare = {}
 	var found: Variant = raw.get("trains") if raw is Dictionary else null
 	if not found is Array or found.is_empty():
 		return
 	var layer: Node3D = new()
 	layer.view = app.world_view
+	layer.rig = app.rig
 	app.world_view.add_child(layer)
 	for one: Dictionary in found:
 		layer._lay(one)
@@ -57,6 +72,7 @@ static func open(app, raw: Variant) -> void:
 func _lay(raw: Dictionary) -> void:
 	var line := {"raw": raw, "clock": Clock.new(raw, Grid.cell_meters), "land": PackedFloat32Array(), "trains": []}
 	lines.append(line)
+	Avenue.bare.merge(shade(line.clock))
 	_level(line)
 	var whole: float = line.clock.long()
 	var at := 0.0
@@ -75,6 +91,23 @@ func _lay(raw: Dictionary) -> void:
 		line.trains.append(train)
 	for car: Node3D in made:
 		car.free()
+
+
+## As células sem árvore de calçada: a copa entraria no trilho, e na estação taparia a vista de quem espera e de quem chega.
+static func shade(clock: Clock) -> Dictionary:
+	var out := {}
+	var at := 0.0
+	while at < clock.long():
+		var spot: Vector2 = clock.at(at)[0]
+		var near := INF
+		for mark in clock.marks:
+			near = minf(near, absf(mark - at))
+		var side := 12 if near < PLATFORM_M / 2.0 + 15.0 else 5
+		for y in range(floori(spot.y) - side, floori(spot.y) + side + 1):
+			for x in range(floori(spot.x) - side, floori(spot.x) + side + 1):
+				out[Vector2i(x, y)] = true
+		at += Grid.cell_meters * (1.0 if side > 5 else 4.0)
+	return out
 
 
 ## O chão embaixo do trilho a cada 12 m, alisado: o viaduto não copia cada morrinho.
@@ -410,7 +443,7 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = LOOK_EVERY
 		_board()
-	_ride()
+	_ride(now, delta)
 
 
 ## Põe o trem `k` onde ele está a esta hora: cada vagão no seu ponto do trilho, virado para onde o trilho vai.
@@ -438,14 +471,23 @@ func _board() -> void:
 				riders[id] = found
 
 
-func _ride() -> void:
+func _ride(now: float, delta: float) -> void:
+	var mine: Variant = null
 	for id in riders.keys():
 		if not _aboard(id):
 			riders.erase(id)
 			continue
 		var line: Dictionary = lines[riders[id][0]]
 		var car := line.trains[riders[id][1]].get_child(1) as Node3D
-		view.npcs.nodes[id].position = car.transform * (Vector3(0, FLOOR_M - float(line.raw.heightM), -6.0 + (riders[id][2] % 11) * 1.1) / Grid.cell_meters)
+		var place := Vector3(0, FLOOR_M, -6.0 + (riders[id][2] % 11) * 1.1)
+		var body: Node3D = view.npcs.nodes[id]
+		body.position = car.transform * ((place - Vector3(0, float(line.raw.heightM), 0)) / Grid.cell_meters)
+		if rig != null and rig.following == body:
+			mine = id
+			var ahead: Vector3 = car.transform.basis.z * (1.0 if line.clock.where(riders[id][1], now).forward else -1.0)
+			rig.ride(car.transform * (place / Grid.cell_meters), car.transform, cabin(), atan2(-ahead.x, -ahead.z), delta)
+	if mine == null and rig != null:
+		rig.stop_riding()
 
 
 func _nearest(at: Vector3, seat: int) -> Variant:

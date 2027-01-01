@@ -38,6 +38,24 @@ internal static class RailTrips
     internal static (RailLine Line, RailSeat Seat)? Aboard(WorldState world, NpcId id) =>
         world.Railways is { Seats.Count: > 0 } book && book.Of(id.Value) is { Phase: RailSeat.Ride } seat && world.RailRules!.Lines.FirstOrDefault(l => l.Id == seat.Line) is { } line ? (line, seat) : null;
 
+    /// <summary>Embaixo e ao lado do trilho não há árvore: a copa entraria no viaduto e na plataforma.</summary>
+    internal static void AddClearings(WorldState world, List<PlayerNature.ClearZone> zones)
+    {
+        const int Side = 6;
+        foreach (var line in world.RailRules?.Lines ?? [])
+            for (int i = 1; i < line.Path.Count; i++)
+            {
+                double ax = line.Path[i - 1][0], ay = line.Path[i - 1][1], dx = line.Path[i][0] - ax, dy = line.Path[i][1] - ay;
+                int steps = dx == 0 || dy == 0 ? 1 : (int)Math.Ceiling(Math.Max(Math.Abs(dx), Math.Abs(dy)) / 8); // na diagonal, aos pedaços: a caixa de um trecho longo limparia o mapa
+                for (int k = 0; k < steps; k++)
+                {
+                    double x0 = ax + dx * k / steps, x1 = ax + dx * (k + 1) / steps, y0 = ay + dy * k / steps, y1 = ay + dy * (k + 1) / steps;
+                    int left = (int)Math.Floor(Math.Min(x0, x1)) - Side, top = (int)Math.Floor(Math.Min(y0, y1)) - Side;
+                    zones.Add(new PlayerNature.ClearZone(left, top, (int)Math.Ceiling(Math.Max(x0, x1)) + Side - left, (int)Math.Ceiling(Math.Max(y0, y1)) + Side - top));
+                }
+            }
+    }
+
     // --- quem joga ---
 
     internal static void ForSelf(WorldState world, Npc npc, List<OfferUse> uses)
