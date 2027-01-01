@@ -11,6 +11,7 @@ internal static class CarRoad
 {
     private const int Street = 1, Paved = 8, Rough = 24, Wild = 120; // o peso de uma célula: a rua, a calçada a beira de terra rente à rua, e o que não encosta nela longe das pontas
     private const int Yard = 5; // a quantas células da vaga a meia-volta pela terra ainda conta como beira: numa rua estreita ela não cabe, e dá-la mais adiante só alonga a ida
+    private const int MostEnclosed = 1500; // até quantos pontos e rumos se anda de trás para a frente para saber que a chegada está cercada
     private const int TurnCost = 6, BendCost = 12; // por oitavo de volta, e a mais se há outro logo em seguida
     private const double Fine = 0.125; // de quanto em quanto passo se confere a lataria: na curva, a cada 0,25 um canto entrava até 7 cm sem ser visto
     private static readonly (int X, int Y)[] Ways = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
@@ -64,6 +65,9 @@ internal static class CarRoad
 
     [ThreadStatic] private static Book? _book;
 
+    /// <summary>Quantos pontos e rumos as buscas desta linha de execução já abriram: o trabalho, que não muda com a carga da máquina.</summary>
+    [field: ThreadStatic] internal static int Pops { get; private set; }
+
     /// <summary>O começo de uma série de buscas nesta linha de execução.</summary>
     internal static int Series => (_book?.Last ?? 0) + 1;
 
@@ -95,8 +99,10 @@ internal static class CarRoad
             if (free) Push(x, y, d, 0, settle * 5, -1, d);
         }
 
+        if (enters is not null && open.Count > 0 && Enclosed()) return null;
         while (open.TryDequeue(out int at, out long rank))
         {
+            Pops++;
             int spent = book.Cost[at];
             int node = at / 8, way = at % 8, ax = node % w, ay = node / w;
             if ((int)(rank >> 28) != spent + Left(ax, ay)) continue;
@@ -105,20 +111,7 @@ internal static class CarRoad
             {
                 var move = moves[way][k];
                 if (enters is { } end && Arrives(ax, ay, last[way][k], end) && Clear(ax, ay, last[way][k])) return Path(at, last[way][k]);
-                ref uint known = ref (fit.Known[ay] ??= new uint[w * 8])[ax * 8 + way];
-                if ((known & 1u << k) == 0)
-                {
-                    fit.Checks++;
-                    known |= (ground.Passes(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) ? 1u << 16 | 1u : 1u) << k;
-                }
-                if ((known & 1u << k + 16) == 0) continue;
-                if (ground.BayNear(CellOf(world, ax, ay)))
-                {
-                    ref short room = ref (fit.Room[ay] ??= new short[w * 8 * Moves.Length])[(ax * 8 + way) * Moves.Length + k];
-                    if (room == 0) room = (short)(ground.BayOn(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) + 3);
-                    int hit = room - 3;
-                    if (hit == -2 || hit >= 0 && hit != own && hit != aim) continue;
-                }
+                if (!Passable(ax, ay, way, k)) continue;
                 int x = ax, y = ay, cost = spent + move.Cost;
                 bool passes = true;
                 foreach (var (sx, sy) in move.Steps)
@@ -132,6 +125,62 @@ internal static class CarRoad
             }
         }
         return null;
+
+        bool Passable(int ax, int ay, int way, int k) // a manobra cabe ali, entre o que não sai do lugar e os carros parados?
+        {
+            var move = moves[way][k];
+            ref uint known = ref (fit.Known[ay] ??= new uint[w * 8])[ax * 8 + way];
+            if ((known & 1u << k) == 0)
+            {
+                fit.Checks++;
+                known |= (ground.Passes(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) ? 1u << 16 | 1u : 1u) << k;
+            }
+            if ((known & 1u << k + 16) == 0) return false;
+            if (!ground.BayNear(CellOf(world, ax, ay))) return true;
+            ref short room = ref (fit.Room[ay] ??= new short[w * 8 * Moves.Length])[(ax * 8 + way) * Moves.Length + k];
+            if (room == 0) room = (short)(ground.BayOn(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) + 3);
+            int hit = room - 3;
+            return hit != -2 && (hit < 0 || hit == own || hit == aim);
+        }
+
+        // A vaga da chegada está cercada? Anda de trás para a frente a partir dela: se o que chega nela acaba logo, sem passar por onde o carro sai, não há caminho, e não se olha a cidade inteira para saber.
+        bool Enclosed()
+        {
+            var seen = new HashSet<int>();
+            var queue = new Queue<int>();
+            int gx = to[0].X * 2 + 1, gy = to[0].Y * 2 + 1;
+            for (int way = 0; way < 8; way++)
+                for (int k = 0; k < Moves.Length; k++)
+                    if (Before(gx, gy, last[way][k]) is var (x, y) && Inside(x, y) && Arrives(x, y, last[way][k], enters!.Value) && Clear(x, y, last[way][k]) && seen.Add((y * w + x) * 8 + way)) queue.Enqueue((y * w + x) * 8 + way);
+            while (queue.TryDequeue(out int at))
+            {
+                if (book.Turn[at] == turn || seen.Count > MostEnclosed) return false; // é por onde o carro sai, ou é grande demais para dizer
+                for (int way = 0; way < 8; way++)
+                    for (int k = 0; k < Moves.Length; k++)
+                    {
+                        var move = moves[way][k];
+                        if (move.Way != at % 8) continue;
+                        var (x, y) = Before(at / 8 % w, at / 8 / w, move);
+                        if (!Inside(x, y) || seen.Contains((y * w + x) * 8 + way) || !Passable(x, y, way, k)) continue;
+                        bool passes = true;
+                        var (sx, sy) = (x, y);
+                        foreach (var step in move.Steps)
+                        {
+                            (sx, sy) = (sx + step.X, sy + step.Y);
+                            if (!Inside(sx, sy) || Weigh(sx, sy) == 0) { passes = false; break; }
+                        }
+                        if (passes && seen.Add((y * w + x) * 8 + way)) queue.Enqueue((y * w + x) * 8 + way);
+                    }
+            }
+            return true;
+
+            bool Inside(int x, int y) => x >= 0 && y >= 0 && x < w && y < h;
+            static (int X, int Y) Before(int x, int y, Move move)
+            {
+                foreach (var (dx, dy) in move.Steps) (x, y) = (x - dx, y - dy);
+                return (x, y);
+            }
+        }
 
         bool Ends(int ax, int ay, int way) // o carro inteiro cabe também parado no ponto de saída
         {
