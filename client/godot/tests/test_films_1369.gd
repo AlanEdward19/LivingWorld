@@ -7,10 +7,14 @@ const FilmStage := preload("res://Scenes/film/film_stage.gd")
 const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json"]
 
 
+func _json(path: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../scenarios").path_join(path)))
+
+
 func _films() -> Array:
 	var out: Array = []
 	for path in FILES:
-		var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../scenarios").path_join(path)))
+		var doc := _json(path)
 		var errors: Array[String] = []
 		out.append_array(Book.parse((doc.get("blocks", doc) as Dictionary).get("Presentation"), errors))
 		eq(errors, [] as Array[String], path)
@@ -77,3 +81,86 @@ func test_it_ends_when_skipped_and_plays_once_per_world() -> void:
 	file.load(FilmStage.SEEN)
 	file.erase_section(world)
 	file.save(FilmStage.SEEN)
+
+
+func _lap() -> FilmSet:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 0.8, "pose": "carried"}, {"age": 36, "sex": "Female", "dress": true, "pose": "cradle", "yaw": 30},
+		{"age": 37, "pose": "beside", "at": [0.5, 0, 0.0], "yaw": -20}]}]}]})[0].shots[0])
+	stage.at(1.0)
+	return stage
+
+
+func _who(stage: FilmSet, pose: String) -> Dictionary:
+	return stage._people.filter(func(p: Dictionary) -> bool: return p.data.pose == pose)[0]
+
+
+func test_the_child_rests_on_the_arm_with_both_hands_on_it() -> void:
+	var stage := _lap()
+	var child: Node3D = _who(stage, "carried").fig
+	var rig = _who(stage, "cradle").fig.rig
+	var inside: Transform3D = child.transform.affine_inverse() * (_who(stage, "cradle").fig as Node3D).transform
+	for wrist in [rig.at[rig.HAND_L], rig.at[rig.HAND_R]]:
+		var near: Vector3 = inside * wrist
+		check(Vector2(near.x, near.z).length() < 0.22 and near.y < 0.05 and near.y > -0.55, "a mão na manta: %s" % near)
+	var head: Vector3 = child.transform * Vector3(0, 0.1, 0)
+	check(head.y > 1.0 and head.y < 1.35, "no peito, não flutuando: %s" % head)
+	stage.free()
+
+
+func test_who_holds_looks_at_the_child_and_who_is_near_touches_the_shoulder() -> void:
+	var stage := _lap()
+	var child: Node3D = _who(stage, "carried").fig
+	for pose in ["cradle", "beside"]:
+		var fig: Node3D = _who(stage, pose).fig
+		var rig = fig.rig
+		var way: Vector3 = (fig.transform.affine_inverse() * child.position - rig.at[rig.HEAD]).normalized()
+		check((rig.turn[rig.HEAD] * Vector3.BACK).dot(way) > 0.6, "%s olha para a criança" % pose)
+	var hers: Node3D = _who(stage, "cradle").fig
+	var his: Node3D = _who(stage, "beside").fig
+	var gap := INF
+	for h in [his.rig.HAND_L, his.rig.HAND_R]:
+		for a in [hers.rig.ARM_L, hers.rig.ARM_R]:
+			gap = minf(gap, (his.transform * his.rig.at[h]).distance_to(hers.transform * hers.rig.at[a]))
+	check(gap < 0.14, "a mão no ombro: %.2f m" % gap)
+	stage.free()
+
+
+func test_a_child_alone_sleeps_where_it_was_put() -> void:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 0.8, "pose": "carried", "at": [4, 1, 0]}, {"pose": "cradle"}, {"pose": "beside", "at": [9, 0, 0]}]}]}]})[0].shots[0])
+	stage.at(1.0)
+	check(_who(stage, "carried").fig.position.distance_to(Vector3(4, 1, 0)) < 0.4)
+	stage.free()
+
+
+func test_who_says_goodbye_leans_and_reaches_for_the_sleeping_child() -> void:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 0.6, "pose": "carried", "at": [0, 1.2, 0.2]}, {"pose": "beside", "at": [-1, 0, 0.1], "yaw": 86}]}]}]})[0].shots[0])
+	stage.at(1.0)
+	var fig: Node3D = _who(stage, "beside").fig
+	var head: Vector3 = fig.transform.affine_inverse() * (_who(stage, "carried").fig.transform * Vector3(0, 0.1, 0))
+	var gap := minf(fig.rig.at[fig.rig.HAND_L].distance_to(head), fig.rig.at[fig.rig.HAND_R].distance_to(head))
+	check(gap < 0.62, "a mão vai até ela: %.2f m" % gap)
+	stage.free()
+
+
+func test_the_line_breaks_in_two_near_a_full_stop_and_gives_time_to_read() -> void:
+	var font := ThemeDB.fallback_font
+	eq(FilmStage.lines("Uma frase curta.", font, 36, 1180.0), "Uma frase curta.")
+	eq(FilmStage.lines("Na nave só cabia um. Nenhum dos dois hesitou, nem por um instante.", font, 36, 1180.0).split("\n")[0], "Na nave só cabia um.")
+	eq(FilmStage.wait_of("x".repeat(160), 3.0), 0.0, "o plano curto de outro mundo não perde a frase")
+	var english: Dictionary = _json("../client/godot/lang/en_US/worlds.json")
+	for pair in _json(FILES[0]).texts.en_US:
+		english[pair[0]] = pair[1]
+	for film in _films():
+		for shot in film.shots:
+			for said: String in [shot.text, english.get(shot.text, "")]:
+				check(said != "", "sem tradução: %s" % shot.text)
+				var two := FilmStage.lines(said, font, FilmStage.TEXT_SIZE, FilmStage.LINE_MAX)
+				check(two.split("\n").size() <= 2 and FilmStage._widest(two, font, FilmStage.TEXT_SIZE) <= FilmStage.LINE_MAX, "duas linhas: %s" % said)
+				var read: float = shot.seconds - FilmStage.wait_of(said, shot.seconds) - FilmStage.SOFT_S
+				check(read >= said.length() / FilmStage.LETTERS_S, "%s: %.1f s para ler" % [said, read])

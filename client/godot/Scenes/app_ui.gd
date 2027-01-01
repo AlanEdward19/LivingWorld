@@ -454,6 +454,10 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.glided.connect(app._on_player_fine)
 	app.player_hud.neighborhood = app.player_neighborhood # #229: paredes e gente ao redor do corpo
 	app.player_hud.settled.connect(app._on_player_fine)
+	app.player_hud.stairs_of = func() -> Array: return app.stage.interior_view.stairs if app.stage != null and app.stage.active else [] # #182
+	app.player_hud.camera_swings = func() -> bool: return app.rig.mode == app.rig.THIRD
+	app.player_hud.climbed.connect(func(height: float): app.stage.interior_view.climb_to(height))
+	app.player_hud.stair_turned.connect(func(by: float): app.rig.yaw = wrapf(app.rig.yaw - by, -PI, PI))
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
 	app.player_hud.place_name_of = func(id: int) -> String: return preload("res://Scenes/render/building_labels.gd").place_name(id, app.store, app.registry) # #602
@@ -487,6 +491,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.home_freight.catalog_of = func() -> Array: return app.store.interior.get("objects", {}).get("catalog", []) if app.store.interior.get("objects") is Dictionary else []
 	app.home_freight.set_driver_of(func(id: int) -> Node3D: return app.player_actor() if app.player_hud != null and app.player_hud.is_active and (id <= 0 or id == app.player_hud.npc_id) else app._actor_by_id(id))
 	app.home_freight.in_street = func(home: int) -> bool: return app.store.cars.has(home)
+	app.player_hud.rides_open = app.home_freight.rides_open
 	app.home_freight.notice.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.home_freight.note_sheet(body))
 	app.player_hud.sheet_read.connect(func(body: Dictionary): app.note_home_food(body)) # #322: a comida estragada e o lixo da casa do corpo

@@ -36,6 +36,8 @@ public sealed class CareerSystem : ISimulationSystem
         LivingWorld.Simulation.Objects.Making.Hourly(world, ctx, ledger, catalog, nowMs); // #304: quem tem oficina e um motivo começa um protótipo
         Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, nowMs); // #1426: a casa nova escolhe o veículo dela
+        LivingWorld.Simulation.Objects.CarCrash.Hourly(world, ctx, nowMs); // #1433: o conserto do que bateu
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
         if (hod == catalog.Rules.BillHour) Phones.RentalWork.Daily(world, nowMs); // #1366: as moradias para alugar
         Phones.PhoneWork.Hourly(world, ctx, nowMs, hod); // #1366: as mensagens do celular

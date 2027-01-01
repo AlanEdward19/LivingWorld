@@ -20,6 +20,22 @@ def media_file(name):
     return ROOT / CFG["media"].get(name, f"docs/media/{name}")
 
 
+def webp_size(name):
+    """`width` e `height` de um WebP, para o texto não pular ao carregar a imagem. "" se não der para ler."""
+    path = media_file(name)
+    head = path.read_bytes()[:30] if path.is_file() else b""
+    if head[12:16] == b"VP8X":
+        w, h = (int.from_bytes(head[i:i + 3], "little") + 1 for i in (24, 27))
+    elif head[12:16] == b"VP8 ":
+        w, h = (int.from_bytes(head[i:i + 2], "little") & 0x3FFF for i in (26, 28))
+    elif head[12:16] == b"VP8L":
+        bits = int.from_bytes(head[21:25], "little")
+        w, h = (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+    else:
+        return ""
+    return f' width="{w}" height="{h}"'
+
+
 def slugify(text):
     text = unicodedata.normalize("NFKD", re.sub(r"<[^>]+>|[`*]", "", text)).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
@@ -53,7 +69,7 @@ def markdown(src):
             out.append(f'<pre tabindex="0"><code>{html.escape(chr(10).join(lines[i + 1:end]), quote=False)}</code></pre>')
             i = end + 1
         elif m := re.match(r'!\[([^\]]*)\]\((\S+) "([^"]+)"\)', line):
-            out.append(f'<figure><img src="{m[2]}" alt="{html.escape(m[1])}" loading="lazy"><figcaption>{inline(m[3])}</figcaption></figure>')
+            out.append(f'<figure><img src="{m[2]}" alt="{html.escape(m[1])}"{webp_size(m[2].removeprefix("media:"))} loading="lazy"><figcaption>{inline(m[3])}</figcaption></figure>')
             i += 1
         elif line.startswith("|"):
             rows = []
@@ -127,6 +143,16 @@ def resolve(text, pages, lang, slug, up):
     return re.sub(r'(href|src|srcset)="(page|repo|media):([^"]*)"', link, text)
 
 
+def game_data(page, t, url):
+    """Os dados estruturados da página inicial: a busca entende que isto é um jogo, para quais sistemas e quanto custa."""
+    data = {"@context": "https://schema.org", "@type": "VideoGame", "name": "Living World", "description": page["desc"], "url": url,
+            "image": BASE + "og.jpg", "genre": ["Simulation", "Sandbox"], "gamePlatform": ["Windows", "Linux", "macOS"],
+            "operatingSystem": "Windows, Linux, macOS", "applicationCategory": "GameApplication", "inLanguage": "pt-BR",
+            "downloadUrl": f"{REPO}/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "author": {"@type": "Person", "name": t["license"].split("2026 ")[1].split(".")[0]}}
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") + "</script>"
+
+
 def render(pages, lang, slug, template):
     page, t = pages[lang, slug], CFG["langs"][lang]
     here = path_of(lang, slug)
@@ -154,7 +180,8 @@ def render(pages, lang, slug, template):
         "desc": html.escape(page["desc"]), "url": BASE + here, "base": BASE, "alt": alt, "up": up, "repo": REPO, "other": other,
         "body_class": "home" if page["home"] else "docs", "home": f"{up}{path_of(lang, 'index')}" or "./",
         "menu": "".join(a(s) for s in CFG["menu"] if (lang, s) in pages), "main": main,
-        **{k: t[k] for k in ("skip", "foot", "license", "source", "issues", "language")},
+        "data": game_data(page, t, BASE + here) if page["home"] else "",
+        **{k: t[k] for k in ("locale", "og_alt", "skip", "foot", "license", "source", "issues", "language")},
     }
     out = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], template)
     return resolve(out, pages, lang, slug, up)

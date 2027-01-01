@@ -78,6 +78,9 @@ func on_snapshot(envelope: Dictionary) -> void:
 	var after_started := Time.get_ticks_usec()
 	_after_snapshot(kind, drawn_before, city_before)
 	FrameCost.add("snapshot.after", after_started)
+	if _before_city and kind == "City":
+		_before_city = false
+		app._reconcile_placement()
 
 
 ## #536: a tela de entrada só sai com o mapa desenhado (o terreno monta em segundo plano: abrir antes mostrava o vazio preto) e a barra diz
@@ -350,8 +353,19 @@ func _on_or_next_to_plan(pos: Vector2) -> bool:
 	return false
 
 
+var _before_city := false ## #1435: a casa chegou antes da cidade dela: a cidade, ao chegar, a pede de novo
+
+
 func _enter_interior_view() -> void:
 	var marker = app.store.buildings.get(interior_building, null)
+	if marker == null and app.player_hud != null and app.player_hud.is_active and app.player_hud.fine != Vector2.INF:
+		# #1435: na chegada a casa pode vir antes da cidade. Sem o prédio não se sabe onde ela fica: a planta cairia na origem do mapa e o corpo pareceria
+		# fora dela para sempre (a casa de Brasa Z vazia). Fica por abrir, e a próxima pose ou o retrato da cidade a abre
+		interior_building = -1
+		app._inside_by_body = -1
+		_before_city = true
+		return
+	_before_city = false
 	var origin: Vector2i = marker.cell if marker != null else Vector2i.ZERO
 	app.stage.interior_view.catalog = app.catalog
 	app.stage.interior_view.figure_context = app.world_view.npcs.figure_context() # #247: a mesma pessoa, a mesma aparência da rua

@@ -289,8 +289,8 @@ public class SocialCalendar149Tests
                     int guests = work.Helpers.Count(h => !ownPeople.Contains((work.Household, h)) && world.FindNpc(new NpcId(h))?.Household?.Value != work.Household);
                     if (world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6) rest = Math.Max(rest, guests); else common = Math.Max(common, guests);
                 }
-                ownPeople.RemoveWhere(own => !world.Ground!.Builds.Any(b => b.Household == own.House)); // só enquanto a obra dura: quem saiu antes dela é vizinho
-                foreach (var house in world.Households.Where(h => world.Ground!.Builds.Any(b => b.Household == h.Id.Value))) foreach (var member in house.Members) ownPeople.Add((house.Id.Value, member.Value));
+                ownPeople.RemoveWhere(own => !world.Ground!.Builds.Any(b => b.Household == own.House)); // enquanto a obra dura, e a véspera dela: quem se mudou no dia em que ela começou ainda ajuda como da casa
+                foreach (var house in world.Households) foreach (var member in house.Members) ownPeople.Add((house.Id.Value, member.Value));
             }
             Assert.True(works > 0, "a cena não tem obra");
             return (rest, common);

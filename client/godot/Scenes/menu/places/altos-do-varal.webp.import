@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c20ojryi3pa0o"
-path="res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.ctex"
+path.bptc="res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.bptc.ctex"
+path.astc="res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Scenes/menu/places/altos-do-varal.webp"
-dest_files=["res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.ctex"]
+dest_files=["res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.bptc.ctex", "res://.godot/imported/altos-do-varal.webp-129b63236b05da37237b3da1a90e2fcf.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

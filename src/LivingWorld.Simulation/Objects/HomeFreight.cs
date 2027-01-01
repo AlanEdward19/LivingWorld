@@ -13,7 +13,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#265: o móvel pago não aparece em casa: fica reservado no estoque da loja em nome da casa e vem de verdade (<see cref="Parcel"/>). Três jeitos, todos em dado (<c>Home.haul</c>):
 /// <b>nas mãos</b> (<c>fetch</c>: o corpo anda da loja até a casa com a carga, mais devagar; só o que cabe nas mãos, ou nas de duas pessoas, <c>fetchhelp</c>), <b>de carro</b> (<c>load</c> no
-/// porta-malas, <c>drive:shop|home</c> pelo corpo que dirige, <c>unload</c> em casa) ou <b>entrega</b> (<c>deliver</c>: um empregado da loja leva até a porta num trajeto real, a partir do
+/// porta-malas, <c>drive:shop|home</c> pelo corpo que dirige (<c>drive:repair</c> manda consertar o batido), <c>unload</c> em casa) ou <b>entrega</b> (<c>deliver</c>: um empregado da loja leva até a porta num trajeto real, a partir do
 /// próximo horário de entrega). Em casa o móvel vai para o depósito (<c>drop</c>, <c>unload</c> ou a chegada do entregador) e de lá o jogador o põe no lugar (<c>place</c>) ou guarda de volta
 /// (<c>stash</c>). Moeda só muda de mão; nada nasce nem se teletransporta.</summary>
 public static class HomeFreight
@@ -64,18 +64,18 @@ public static class HomeFreight
     public static (CellCoord Front, CellCoord Park)? FrontOf(WorldState world, Building building)
     {
         if (PlayerGround.DoorOf(building) is not { } door) return null;
-        return (door.Doorstep, CarBays.For(world, building)?.At ?? FrontParkFor(world, door.Doorstep, (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y))); // #1418: no meio-fio
+        return (door.Doorstep, CarBays.For(world, building)?.At ?? FrontParkFor(world, door.Doorstep, (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y), building)); // #1418: no meio-fio
     }
 
     /// <summary>O ponto de parada em frente à porta, para onde não há rua por perto (<see cref="CarBays"/>).</summary>
-    internal static CellCoord FrontParkFor(WorldState world, CellCoord step, (int X, int Y) outward) => ParkFor(world, step, outward, new CellCoord(step.X + outward.X, step.Y + outward.Y));
+    internal static CellCoord FrontParkFor(WorldState world, CellCoord step, (int X, int Y) outward, Building? home = null) => ParkFor(world, step, outward, new CellCoord(step.X + outward.X, step.Y + outward.Y), home);
 
     /// <summary>#279 (P2.7): onde o carro para. A rua tem células de <c>CellM</c> metros e o carro tem <c>sizeM</c> (comprimento × largura): ele fica paralelo à calçada (o comprimento perpendicular à saída da porta) e cobre
     /// as células que ao menos <c>ParkMinOverlap</c> dele toca. O motor procura, da célula em frente à porta para fora (em ordem estável, até <c>ParkSearchCells</c>), a primeira em que toda a pegada é chão livre (nunca a soleira);
     /// o cliente só desenha o carro ali. Sem carro no dado ou sem vaga que caiba, vale a regra de antes (uma célula adiante, se livre).</summary>
-    private static CellCoord ParkFor(WorldState world, CellCoord front, (int X, int Y) outward, CellCoord first)
+    private static CellCoord ParkFor(WorldState world, CellCoord front, (int X, int Y) outward, CellCoord first, Building? home)
     {
-        if (HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size } || haul.ParkSearchCells <= 0) return Free(world, first) ? first : front;
+        if (HaulOf(world) is not { } haul || Vehicles.Of(haul, home) is not { SizeM: { Count: >= 2 } size } || haul.ParkSearchCells <= 0) return Free(world, first) ? first : front;
         double cell = Math.Max(0.1, world.Players.CellM);
         int along = Spill(size[0] / cell, haul.ParkMinOverlap), across = Spill(size[1] / cell, haul.ParkMinOverlap);
         var axis = FacadeAxis(outward); // paralelo à fachada
@@ -101,15 +101,15 @@ public static class HomeFreight
     internal static IReadOnlyList<CellCoord>? ParkCells(WorldState world, Building building, (CellCoord Front, CellCoord Park) front)
     {
         if (PlayerGround.DoorOf(building) is not { } door || HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } }) return null;
-        if (CarBays.For(world, building) is { } bay) return Covered(world, bay.At, bay.Axis, (bay.Axis.Y, bay.Axis.X));
+        if (CarBays.For(world, building) is { } bay) return Covered(world, bay.At, bay.Axis, (bay.Axis.Y, bay.Axis.X), building);
         (int X, int Y) outward = (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y);
-        return Covered(world, front.Park, FacadeAxis(outward), outward);
+        return Covered(world, front.Park, FacadeAxis(outward), outward, building);
     }
 
-    /// <summary>#1361: as células que o carro parado em <paramref name="at"/> cobre, com o comprimento em <paramref name="axis"/> e a largura em <paramref name="side"/>; vazio sem carro com tamanho no dado.</summary>
-    internal static IReadOnlyList<CellCoord> Covered(WorldState world, CellCoord at, (int X, int Y) axis, (int X, int Y) side)
+    /// <summary>#1361: as células que o carro parado em <paramref name="at"/> cobre, com o comprimento em <paramref name="axis"/> e a largura em <paramref name="side"/>, no tamanho do veículo de <paramref name="home"/> (#1426); vazio sem carro com tamanho no dado.</summary>
+    internal static IReadOnlyList<CellCoord> Covered(WorldState world, CellCoord at, (int X, int Y) axis, (int X, int Y) side, Building? home = null)
     {
-        if (HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return [];
+        if (HaulOf(world) is not { } haul || Vehicles.Of(haul, home) is not { SizeM: { Count: >= 2 } size }) return [];
         double cell = Math.Max(0.1, world.Players.CellM);
         int along = Spill(size[0] / cell, haul.ParkMinOverlap), across = Spill(size[1] / cell, haul.ParkMinOverlap);
         var cells = new List<CellCoord>();
@@ -311,7 +311,7 @@ public static class HomeFreight
         WithParcel(building, seq, p =>
         {
             if (p.Where != "shop" || p.ReadyAtMs > world.CurrentDate.TotalMilliseconds) return HomeCommands.Refuse(p.Where == "shop" ? "a loja ainda está fazendo esse móvel" : "esse móvel não está na loja");
-            if (VehicleOf(haul) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+            if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
             if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);
             if (HomeCommands.Shop(world, home) is not { } shop || !AtShop(world, npc, shop, haul)) return HomeCommands.Refuse("chegue até a loja com o carro para carregar");
             var carCell = CarCell(world, building);
@@ -327,7 +327,7 @@ public static class HomeFreight
             if (LiftRefusal(haul, name, kg, helped, loading: true) is { } heavy) return HomeCommands.Refuse(heavy);
             Npc? helper = null;
             if (helped && (helper = LiftHelper(world, npc, building, haul, shop)) is null) return HomeCommands.Refuse("ninguém da casa nem da loja está aqui para ajudar a carregar");
-            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Carregar {name} no {car.Name.ToLowerInvariant()}" : $"Carregar {name} com {helper.Name}");
+            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Carregar {name}: {car.Name.ToLowerInvariant()}" : $"Carregar {name} com {helper.Name}");
             Update(world, building, p, p with { Where = "car" });
             return HomeCommands.Ok(0, 0, helper is null ? $"{name} no porta-malas" : $"{name} no porta-malas, com a ajuda de {helper.Name}");
         });
@@ -353,28 +353,40 @@ public static class HomeFreight
 
     private static Result<HomeOutcome> Drive(WorldState world, TickContext? ctx, Npc npc, Building building, HomeCatalog home, HomeHaul haul, string to, bool commit)
     {
-        if (VehicleOf(haul) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+        if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+        if (to == "repair") // #1433
+        {
+            if (building.Vehicle?.DamagePm is not > 0) return HomeCommands.Refuse("o veículo está inteiro");
+            var price = CarCrash.Price(world, haul, building);
+            if (CarCrash.Order(world, haul, building, npc, commit) is { } no) return HomeCommands.Refuse(no);
+            return HomeCommands.Ok(price ?? 0, 0, price is null ? commit ? "Remendando o veículo em casa" : "Remendar o veículo em casa, sem gastar" : commit ? "Veículo no conserto" : $"Consertar o veículo: {price}");
+        }
+
         if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);
         if (PlayerTasks.Of(world, npc) is not null || npc.BodyTask is { Action: DriveAction }) return HomeCommands.Refuse("o corpo está ocupado");
         if (HomeCommands.Shop(world, home) is not { } shop) return HomeCommands.Refuse("não há loja de móveis no bairro");
         var carCell = CarCell(world, building);
         if (Cheb(PlayerGround.PoseOf(world, npc), carCell) > ReachCells(world, haul)) return HomeCommands.Refuse("o carro está longe de você");
         if (building.Edit?.Parcels.Any(o => o.CarriedBy(npc.Id.Value)) == true) return HomeCommands.Refuse("guarde o móvel no porta-malas antes de dirigir");
+        if (npc.Household is { } payer && Vehicles.Dry(world, building, payer.Value) is { } dry) return HomeCommands.Refuse(dry);
         CellCoord target;
         if (to == "shop") target = DailyCar.BayAt(world, building, shop) is { } bay && Cheb(ShopFront(world, shop).Front, bay) <= ReachCells(world, haul) ? bay : ShopFront(world, shop).Park; // #1418: a vaga da loja ou, com outro carro nela, a do lado
         else if (to == "home" && FrontOf(world, building) is { } front) target = front.Park;
         else return HomeCommands.Refuse("dirija para a loja (shop) ou para casa (home)");
         if (target == carCell) return HomeCommands.Refuse(to == "shop" ? "o carro já está na loja" : "o carro já está em casa");
-        if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir o {car.Name.ToLowerInvariant()} até a loja" : $"Dirigir o {car.Name.ToLowerInvariant()} para casa");
+        if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir até a loja: {car.Name.ToLowerInvariant()}" : $"Dirigir para casa: {car.Name.ToLowerInvariant()}");
 
         long now = world.CurrentDate.TotalMilliseconds;
         DailyCar.TakeOver(world, building); // #296: o que ficou na rua sem ninguém
         PlayerCommands.TakeTheWheel(world, npc);
         npc.SetFine(new FinePose(carCell.X * FinePose.PerCell + 500, carCell.Y * FinePose.PerCell + 500, 0, 0, now)); // entra no carro: o corpo vai para onde ele está
         if (PlayerGround.PoseOf(world, npc) != carCell) npc.MoveTo(carCell, world.CurrentDate.TotalHours);
-        long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000;
+        double pace = car.Mps * CarCrash.Pace(world, building);
+        long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / pace * 1000) + 8000;
+        if (npc.Household is { } burns) Vehicles.Burn(world, building, burns.Value, Cheb(carCell, target) * 1.6 * world.Players.CellM);
         npc.SetBodyTask(new BodyTask(DriveAction, now, now + estimate) { Building = building.Id.Value, CellX = target.X, CellY = target.Y, LastMs = now });
         ctx?.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|f");
+        if (ctx is not null) CarCrash.Plan(world, ctx, building, npc, now, 0, estimate - 8000);
         if (ctx is not null) Noise.Outside(world, ctx, building, carCell, npc.Id.Value, Noise.EventCar, now); // #283: o motor do carro na frente da casa
         return HomeCommands.Ok(0, 0, to == "shop" ? "A caminho da loja" : "A caminho de casa");
     }
@@ -417,6 +429,13 @@ public static class HomeFreight
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|f");
     }
 
+    /// <summary>#1433: o jogador bateu e o carro não anda mais: fica ali.</summary>
+    internal static void StopAt(WorldState world, TickContext ctx, Npc npc, Building building, CellCoord at)
+    {
+        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = world.CurrentDate.TotalMilliseconds });
+        Park(world, ctx, npc, building, at);
+    }
+
     private static void Park(WorldState world, TickContext ctx, Npc npc, Building building, CellCoord at)
     {
         npc.SetBodyTask(null);
@@ -437,7 +456,7 @@ public static class HomeFreight
 
     /// <summary>A velocidade do corpo que dirige (m/s do veículo, em dado); nula se não dirige.</summary>
     public static double? DrivingMps(WorldState world, Npc npc) =>
-        npc.BodyTask is { Action: DriveAction } && HaulOf(world) is { } haul && VehicleOf(haul) is { } car ? car.Mps : null;
+        npc.BodyTask is { Action: DriveAction } task && HaulOf(world) is { } haul && world.FindBuilding(new BuildingId(task.Building)) is var home && Vehicles.Of(haul, home) is { } car ? car.Mps * CarCrash.Pace(world, home) : null;
 
     /// <summary>Quanto a carga nas mãos alonga o passo (1 = sem carga): proporcional ao peso, dividido entre os dois que levam.</summary>
     public static double LoadFactor(WorldState world, Npc npc)

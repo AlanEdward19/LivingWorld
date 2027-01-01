@@ -16,5 +16,5 @@ public sealed record AuthoredHome(Geography.CellCoord At, int Orientation, Citie
 
 /// <summary><c>Settlement</c> nomeia o assentamento onde a família mora; nulo = vila inicial. <c>Plan</c> (#46) é a casa que o autor desenhou; nulo = a do tipo. <c>Rental</c> (#1367) é o nome da moradia
 /// de <c>Rentals</c> em que ela já mora de aluguel (várias famílias no mesmo prédio, até as vagas dele); nulo = a casa é dela.
-/// <c>Home</c> (#1369) é o lugar dela no mapa; nulo = a família escolhe o lote.</summary>
-public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members, Cities.Buildings.DrawnPlan? Plan = null, string? Rental = null, AuthoredHome? Home = null);
+/// <c>Home</c> (#1369) é o lugar dela no mapa; nulo = a família escolhe o lote. <c>Vehicle</c> (#1426) é o modelo do veículo dela, por id da frota; nulo = ela escolhe.</summary>
+public sealed record AuthoredHousehold(string? Settlement, IReadOnlyList<AuthoredPerson> Members, Cities.Buildings.DrawnPlan? Plan = null, string? Rental = null, AuthoredHome? Home = null, string? Vehicle = null);

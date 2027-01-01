@@ -531,7 +531,8 @@ internal static class PersonalRhythm
             bool restDay = shift is not null && !works[i];
             if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Day[i].Wake + Span(plan, r.RestDaySocialAfterWakeHours));
             if (gathering is { } feast) start = Math.Min(start, At(plan, midnight, feast.From * hpd / 24.0 + chrono));
-            if (works[i]) start = Math.Max(start, plan.Day[i].WorkEnd);
+            if (works[i]) // #1428: quem larga cedo é para viver a tarde: o convívio dele começa antes também, em vez de uma hora parado em casa
+                start = Math.Max(start + Math.Min(0, Span(plan, LivingWorld.Simulation.Cognition.Resolve.ShiftHours(world, npc))), plan.Day[i].WorkEnd);
             plan.Day[i].SocialStart = start;
             plan.Day[i].SocialEnd = Math.Max(start, end);
         }

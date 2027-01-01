@@ -1893,15 +1893,17 @@ func clear_route() -> void:
 	walk = null
 
 
+var ride: Dictionary = {} ## #1426: o lugar de quem dirige no modelo do veículo (`VehicleRider`)
 var seated := false ## #296: ao volante: quem põe o corpo é o carro (`CarLayer`), não a célula nem a rota
 
 
 ## Ao volante: sentado em `at`, virado para `yaw` e inclinado com o banco (`pitch`, a ladeira), até `leave_seat`.
-func sit_in(at: Vector3, yaw: float, pitch := 0.0) -> void:
+func sit_in(at: Vector3, yaw: float, pitch := 0.0, p_ride: Dictionary = {}) -> void:
+	ride = p_ride
 	if not seated:
 		seated = true
 		walk = null
-		set_use_motion("sit")
+		set_use_motion(String(ride.get("pose", "sit")))
 	position = at
 	rotation.y = yaw
 	rotation.x = pitch

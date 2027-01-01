@@ -77,6 +77,19 @@ public class PersonalRhythmTests
         Assert.Equal(free, Count(world, npc, ActionType.Work, 1));
     }
 
+    /// <summary>#1428: as horas que o indisciplinado tira do fim do turno viram convívio, e não horas parado em casa até a hora de sempre.</summary>
+    [Fact]
+    public void Who_leaves_the_shift_early_starts_the_evening_early()
+    {
+        var world = World();
+        var npc = Person(world, 1, Traits(conscientiousness: 0, impulsivity: 50, extroversion: 50), new ProfessionType(2));
+        npc.Hire(Forge(world).Id);
+        int work = Count(world, npc, ActionType.Work, 1), company = Count(world, npc, ActionType.Socialize, 1);
+        npc.SetControlledAction(ActionType.Idle); // o turno do lugar, sem o temperamento
+        Assert.Equal(work + 2, Count(world, npc, ActionType.Work, 1));
+        Assert.Equal(company - 2, Count(world, npc, ActionType.Socialize, 1));
+    }
+
     /// <summary>#1428: a hora a mais de quem aspira a algo (#148) só conta depois do fim do turno do lugar. Quem larga cedo por falta de disciplina não a recebe sem fazer, e quem fica por
     /// disciplina não recebe além da que queria.</summary>
     [Theory]

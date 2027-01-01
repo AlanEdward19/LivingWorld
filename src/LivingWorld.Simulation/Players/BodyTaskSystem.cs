@@ -142,6 +142,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 4 && parts[3] == LivingWorld.Simulation.Objects.CarCrash.EventKind && long.TryParse(parts[0], out long crashHome) && long.TryParse(parts[1], out long crashOut) && int.TryParse(parts[2], out int crashCell))
+        {
+            if (world.FindBuilding(new BuildingId(crashHome)) is { } wrecked) LivingWorld.Simulation.Objects.CarCrash.OnEvent(world, ctx, wrecked, crashOut, crashCell); // #1433
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == LivingWorld.Simulation.Objects.DailyCar.EventKind && long.TryParse(parts[0], out long carHome) && long.TryParse(parts[1], out long carOut))
         {
             if (world.FindBuilding(new BuildingId(carHome)) is { } garage) LivingWorld.Simulation.Objects.DailyCar.Step(world, ctx, garage, carOut); // #296: o carro no dia a dia

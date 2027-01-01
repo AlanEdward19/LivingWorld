@@ -110,7 +110,7 @@ public class DrawnCityTests
     {
         var world = PackFixtures.World(PackFixtures.Edit(PackFixtures.Read("periods", "campina-do-poente.json"), root => root.Remove(PeriodPacks.Key)), HeroPacksTests.Read("filho-do-poente")).World;
         var town = world.Cities.MinBy(c => c.Location.X)!;
-        var big = world.Cities.Single(c => c.Name == "Prumo");
+        var big = world.Cities.Single(c => c.Name == "Megalópolis");
 
         var bounds = CityOccupancy.ResolveGrownBounds(world, big, 0).Bounds;
         var streets = world.Map.Settlements.Single(s => s.Cell == big.Location).Streets;

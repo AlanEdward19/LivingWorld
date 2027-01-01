@@ -37,7 +37,7 @@ A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e 
   disciplinado que impulsivo). Fome, sede e sono não esperam. Antes, com o convívio no zero, trabalhar vencia conversar e
   dormir a cada hora (58 h seguidas no posto).
 - **O temperamento segura ou larga** (`Resolve`): a disciplina anda o fim do turno em até 2 h, para mais ou para menos; na
-  média, zero, e o salário não muda. O impulso não entra nessa conta: nela ele imitava a extroversão.
+  média, perto de zero, e o salário não muda. Quem larga cedo começa o convívio mais cedo. O impulso não entra nessa conta: nela ele imitava a extroversão.
 - **Trabalhar fora do turno** cede ao sono (mesmo com fome) e à falta de gente; só com fome ou sede, fica (é de onde sai o pão).
 - **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
   (`OpenHouseDecision`) lê essa mesma falta.

@@ -1336,6 +1336,8 @@ func incarnate(id: int) -> void:
 	await resume_for_play()
 	if await player_hud.incarnate(id, registry.person_name(id)):
 		mark_entry("incarnate")
+		if stage != null and stage.active:
+			player_hud.sync_pose() # #1243: com a casa da pessoa anterior em foco, ninguém mais perguntaria onde este corpo está
 		if player_actor() != null:
 			await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
 			await _drive(id)
@@ -1962,6 +1964,10 @@ func _on_player_fine(at: Vector2) -> void:
 			node.set_self(true) # AD-197q: a pessoa nova chega ao desenho depois de entrar (corpo materializado agora)
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
 		node.driven = true
+		if node.seated:
+			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
+			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
+			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
@@ -2085,6 +2091,8 @@ const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block
 
 
 func _on_player_acted(verb: String) -> void:
+	if verb.begins_with("drive:") and home_freight != null:
+		home_freight.read_soon() # #1426: o motor já o pôs ao volante: o carro sai com ele, não na próxima leitura
 	var node = player_actor()
 	if node != null and GESTURE_BY_VERB.has(verb):
 		node.play_gesture(GESTURE_BY_VERB[verb])

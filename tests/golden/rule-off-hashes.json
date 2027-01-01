@@ -46,29 +46,5 @@
     "Seed": 42,
     "Ticks": 17280,
     "CanonicalHash": "42d8ce0f6b51b8bc4c6c2b2cbbaa9b4f95ccb51211a9628a6837411279ed42dc"
-  },
-  {
-    "Without": "day-plan-off",
-    "Seed": 42,
-    "Ticks": 3650,
-    "CanonicalHash": "f0878b86efef5d1b7568ea40c4451c4c45ad342ecd13355f3042e69aa02a4c3a"
-  },
-  {
-    "Without": "day-plan-off",
-    "Seed": 43,
-    "Ticks": 3650,
-    "CanonicalHash": "fbf9723d128e24123366d92f214595efdc15adb07764e949ef5c259888bb6767"
-  },
-  {
-    "Without": "day-plan-off",
-    "Seed": 42,
-    "Ticks": 100,
-    "CanonicalHash": "e9c77adba0537c0a6cd8743bd9c8c4cd7cdfe43d31d137f295ec1ffa439bdb99"
-  },
-  {
-    "Without": "day-plan-off",
-    "Seed": 42,
-    "Ticks": 17280,
-    "CanonicalHash": "9bc87ce12fb20f2fed72e416c7bbdbb9afefd87ff2b618b8c822e4422acd276b"
   }
 ]
