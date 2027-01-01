@@ -93,6 +93,7 @@ public static class BuildWorks
         {
             var npc = world.FindNpc(new NpcId(leave[i][0]));
             if (npc is { IsAlive: true, Employer: null } && SiteWork.WorkOf(world, npc) is not null) { i++; continue; } // ainda na obra
+            if (npc is { IsAlive: true, Employer: null } && world.IsHeld(npc.Id)) { i++; continue; } // preso ou levado: volta quando sair, se ainda houver vaga
             var shopId = new LivingWorld.Domain.Shared.WorkplaceId(leave[i][1]);
             leave.RemoveAt(i);
             if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop

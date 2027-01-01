@@ -489,6 +489,7 @@ public class ConductTests
     [InlineData("preso", false)]
     [InlineData("levado", false)]
     [InlineData("jogador", false)] // receber alguém na casa de quem joga é decisão dele
+    [InlineData("em chamas", false)] // #1338: ninguém é recebido numa casa que pega fogo
     [InlineData("casa do jogador", false)] // também quando quem abriria a porta é outro da casa
     public void Only_someone_who_is_at_large_takes_in_a_child_or_shelters_who_flees(string host, bool takesIn)
     {
@@ -500,6 +501,12 @@ public class ConductTests
             shelter = Home(world, new CellCoord(5, 5), aunt);
             if (host == "preso") CourtCustody.Put(world, aunt, CustodyKind.Sentence, 0, Here, null, 0);
             if (host == "levado") world.Crime!.Captives = [new Captivity { Victim = aunt.Id.Value, Offender = parent.Id.Value }];
+            if (host == "em chamas")
+            {
+                shelter.LiveIn(new BuildingId(7));
+                world.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [] });
+                world.Fire!.Active.Add(new LivingWorld.Simulation.Fire.ActiveFire { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Target = 7 });
+            }
             if (host == "jogador") Assert.True(aunt.Incarnate("p").IsSuccess);
             if (host == "casa do jogador")
             {
