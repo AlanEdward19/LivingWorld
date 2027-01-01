@@ -636,6 +636,12 @@ func test_walking_away_closes_the_window_when_the_engine_says_so() -> void:
 	key.pressed = true
 	window._unhandled_input(key)
 	eq([window.walking, window.is_open, seen], [true, true, ["andou"]], "andar larga o corpo, e a conversa segue até o motor encerrar")
+	window.choices = [{"id": "x", "text": "Oi", "available": true}]
+	var digit := InputEventKey.new()
+	digit.keycode = KEY_1
+	digit.pressed = true
+	window._unhandled_input(digit)
+	eq(transport.count_calls("POST /players/p-1/interact") + transport.count_calls("POST /conversations/send"), 0, "#1452: andando, os números são da barra de atalhos")
 	await window.check_talk()
 	eq([window.walking, seen], [false, ["andou", "parou"]], "parou perto: a janela volta a segurar")
 
