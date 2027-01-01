@@ -150,4 +150,13 @@ func test_no_phone_in_this_world_says_why_and_no_key_is_taken() -> void:
 	phone.forget()
 	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
 	eq(PhoneButton.key(), KEY_NONE, "sem a ação nas Opções, só o botão: não toma a tecla de outra (o N é do mapa)")
+	var button := PhoneButton.new()
+	button.phone = phone
+	phone.is_open = true
+	var unknown := InputEventKey.new()
+	unknown.pressed = true
+	button._unhandled_key_input(unknown)
+	check(phone.is_open, "a tecla sem código não fecha o celular")
+	phone.is_open = false
+	button.free()
 	phone.queue_free()
