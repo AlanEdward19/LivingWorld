@@ -150,6 +150,8 @@ static func run(app: Node, steps: Array) -> void:
 					app.get_node("FrameMeter").ignore(3) # o PNG custa ~130 ms: não é quadro do jogo
 			"gente": # #1188: `gente:espera`, `gente:cena,<pasta>,<rótulo>` e `gente:perto,<pasta>,<rótulo>` (`Scenes/dev/people_steps.gd`)
 				await load("res://Scenes/dev/people_steps.gd").run(app, arg)
+			"escada": # #182: `escada:entra`, `escada:prova,<pasta>,<rótulo>[,first|third]` e `escada:olha,<pasta>,<rótulo>` (`Scenes/dev/stair_steps.gd`)
+				await load("res://Scenes/dev/stair_steps.gd").run(app, arg)
 			"golpe": # #1460: `golpe:perto`, `golpe:bate[,n]`, `golpe:diz` (`Scenes/dev/blow_steps.gd`)
 				await load("res://Scenes/dev/blow_steps.gd").run(app, arg)
 			"hudrects": # #543: `hudrects[:rótulo]` conta, no HUD do jogador de agora, as sobreposições entre os elementos, com os popups e com o miolo (40% x 40%)

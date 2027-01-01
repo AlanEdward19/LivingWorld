@@ -454,6 +454,10 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.glided.connect(app._on_player_fine)
 	app.player_hud.neighborhood = app.player_neighborhood # #229: paredes e gente ao redor do corpo
 	app.player_hud.settled.connect(app._on_player_fine)
+	app.player_hud.stairs_of = func() -> Array: return app.stage.interior_view.stairs if app.stage != null and app.stage.active else [] # #182
+	app.player_hud.camera_swings = func() -> bool: return app.rig.mode == app.rig.THIRD
+	app.player_hud.climbed.connect(func(height: float): app.stage.interior_view.climb_to(height))
+	app.player_hud.stair_turned.connect(func(by: float): app.rig.yaw = wrapf(app.rig.yaw - by, -PI, PI))
 	app.player_hud.menu_toggled.connect(app._on_player_menu)
 	app.player_hud.resource_name_of = func(id: int) -> String: return String(app.registry.resources.get(id, "recurso %d" % id))
 	app.player_hud.place_name_of = func(id: int) -> String: return preload("res://Scenes/render/building_labels.gd").place_name(id, app.store, app.registry) # #602
