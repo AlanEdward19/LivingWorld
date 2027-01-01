@@ -116,7 +116,6 @@ public sealed class CityBudget1426Tests
         var world = Town(period);
         var ledger = world.Careers!;
         var catalog = CareerWork.CatalogOf(world)!;
-        var seeker = world.AliveNpcIndex.Alive.First(n => CareerWork.WorkingAge(world, n) && n.Household is not null && ledger.JobOf(n.Id.Value) is null);
         foreach (var place in world.Workplaces) place.CreditTreasury(new Money(1_000_000));
         var crews = ledger.Jobs.Where(j => catalog.Find(j.Career)!.OnSite).GroupBy(j => (j.Employer, j.Career)).ToList();
         Assert.Contains(crews, c => c.Count() > 1);
@@ -126,10 +125,13 @@ public sealed class CityBudget1426Tests
         {
             var (employer, career) = crew.Key;
             var people = crew.ToList();
-            List<CareerWork.Vacancy> Open() => CareerWork.Vacancies(world, seeker).Where(v => v.Employer.Id.Value == employer && v.Career.OnSite && ledger.Posts!.Exists(p => p.Employer == employer && p.Career == v.Career.Id)).ToList();
+            var one = world.FindNpc(new NpcId(people[0].Npc))!; // quem já faz o serviço tem a prática que a vaga pede
+            List<CareerWork.Vacancy> Open() => CareerWork.Vacancies(world, one).Where(v => v.Employer.Id.Value == employer && v.Career.OnSite && ledger.Posts!.Exists(p => p.Employer == employer && p.Career == v.Career.Id)).ToList();
             Assert.Empty(Open());
             foreach (var job in people) ledger.RemoveJob(job.Npc);
-            var open = Assert.Single(Open());
+            var found = Open();
+            Assert.True(found.Count == 1, $"{career} no local {employer}: {found.Count} vagas; lugares {world.FindWorkplace(new WorkplaceId(employer))!.MaxVacancies}, prática {catalog.Find(career)!.Levels[0].MinSkill}");
+            var open = found[0];
             Assert.Equal((career, people.Count), (open.Career.Id, open.Free));
             foreach (var job in people) ledger.AddJob(job);
         }
