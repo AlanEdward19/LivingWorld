@@ -45,6 +45,34 @@ public class MenuScenarioTests
         Assert.True(wild is not { Hunting.Enabled: true } || wild.Species.Any(s => s.Game && s.InitialCount > 0), id);
     }
 
+    /// <summary>O cartão diz quem se é em duas linhas, tem foto, e o texto existe em inglês.</summary>
+    [Theory]
+    [MemberData(nameof(Careers))]
+    public void A_career_card_is_short_has_a_picture_and_speaks_english(string id)
+    {
+        var card = PeriodCards.From(id, id, DefaultPeriodSeeder.DataPayloadFor(id)!);
+        Assert.InRange(card.Description!.Length, 100, 160);
+        string client = Path.Combine(LivingWorld.Tests.Integration.World.WorldCreateEndpointsTests.FindRepoRoot(), "client", "godot");
+        Assert.True(File.Exists(Path.Combine(client, "Scenes", "menu", "places", id + ".webp")), id);
+        var english = JsonNode.Parse(File.ReadAllText(Path.Combine(client, "lang", "en_US", "worlds.json")))!.AsObject();
+        Assert.All([card.Name!, card.Description, card.Era!, card.StartingTechnology!], text => Assert.True(english.ContainsKey(text), text));
+    }
+
+    /// <summary>Quem ainda tem aula não sai à caça: as duas coisas são no mesmo dia. No mesmo mundo, com a idade do padrão (14), um aluno seria escolhido.</summary>
+    [Fact]
+    public void Who_still_has_lessons_does_not_go_hunting()
+    {
+        var opened = new LivingWorld.Api.Packs.PackLibrary(null).Open(DefaultPeriodSeeder.DataPayloadFor("ladeira-das-andorinhas")!);
+        var world = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(opened.Value!).Value!.World;
+        var rules = world.WildlifeRules!.Hunting;
+        int oldest = world.Extraordinary.Study!.Classes.Max(c => c.ToAgeYears);
+        IEnumerable<int> Ages(LivingWorld.Domain.Ecology.HuntingRules r) => world.Households
+            .Select(h => LivingWorld.Simulation.Wildlife.HuntingSystem.Hunter(world, r, h, hungry: true)).OfType<LivingWorld.Domain.Population.Npc>().Select(n => n.AgeYears(world.CurrentDate));
+        Assert.Contains(Ages(rules with { MinAgeYears = 14 }), age => age <= oldest);
+        Assert.NotEmpty(Ages(rules));
+        Assert.DoesNotContain(Ages(rules), age => age <= oldest);
+    }
+
     [Fact]
     public void An_unknown_place_in_the_menu_is_told()
     {

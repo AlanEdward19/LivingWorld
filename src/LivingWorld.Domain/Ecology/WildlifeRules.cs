@@ -5,6 +5,10 @@ namespace LivingWorld.Domain.Ecology;
 public sealed record SpeciesBody
 {
     public string Species { get; init; } = "";
+
+    /// <summary>Como a notícia chama um deles, com artigo ("uma lebre-do-mato"); ausente, vale <see cref="Species"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; init; }
     public int BirthGrams { get; init; } = 1;
     public int AdultGrams { get; init; } = 1;
 

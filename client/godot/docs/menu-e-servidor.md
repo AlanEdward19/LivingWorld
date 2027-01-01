@@ -28,8 +28,8 @@ boneco usa `lifeStage` (fase da vida pela regra do mundo) e o sexo da resposta, 
 quando o nome escrito soa do outro sexo.
 
 **#539 (AD-390)**: nenhum botão do título muda de lugar depois do 1º quadro (vaga fixa do Continuar; "Início rápido…" desativado
-até o servidor responder). O botão do sandbox retoma o mundo do jogador daquele período e trava enquanto pede; "Novo" cria outro
-("Sandbox: casal 2"). Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
+até o servidor responder). Cada cartão do Modo carreira (#1435) retoma o mundo salvo daquele período ou começa outro do zero; o
+sandbox saiu do menu e só os roteiros o criam. Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
 onde a criação os põe (`workplaces` de `/worlds/preview`: lote e células de cada prédio) e a água do mapa; lugares do menor ao
 maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste: `quick` (o botão) e `sandbox` (sempre novo).
 

@@ -20,9 +20,9 @@
   },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "Ladeira das Andorinhas",
-    "Era": "Cidade pequena, hoje",
-    "Description": "Metade da ladeira acende a luz com uma palavra, e a outra metade não pode saber. Pedro tem 11 anos, é o primeiro da família com o dom, e a carta da escola chega hoje cedo: falta comprar a varinha na Rua de Dentro, que os vizinhos não acham, e chegar a tempo da primeira aula. Lá também há quem use o que o Conselho proíbe, e quem mude de corpo na lua cheia. À noite, a serpe-do-telhado caça a lebre-de-lume pela ladeira.",
+    "Name": "A escola de magia escondida",
+    "Era": "Dias de hoje",
+    "Description": "Você tem o dom da magia numa cidade que não pode saber. Dá para estudar feitiços, voar de vassoura e andar por ruas escondidas, em quatro vidas.",
     "Menu": "career",
     "Lives": [
       {"Id": "a-carta", "Person": "Pedro", "Phase": "11 anos, o primeiro ano", "Text": "Você mora com a avó e a irmã, que não têm o dom. Hoje cedo chega uma carta: há uma escola, uma rua que ninguém vê e uma varinha à sua espera.", "Secret": "você tem o dom, e mais ninguém em casa tem.", "Dilemmas": ["Contar para a irmã, que vai ficar de fora?", "Mostrar o que aprendeu a quem não pode saber?"]},
@@ -5962,10 +5962,11 @@
   "Wildlife": {
     "Enabled": true,
     "InitialPasture": 60,
-    "Hunting": {"Enabled": true},
+    "Hunting": {"Enabled": true, "MinAgeYears": 18},
     "Species": [
       {
         "Species": "lebre-de-lume",
+        "Title": "uma lebre-de-lume",
         "BirthGrams": 60,
         "AdultGrams": 2400,
         "GrowthDays": 150,
@@ -5982,6 +5983,7 @@
       },
       {
         "Species": "potro-de-neblina",
+        "Title": "um potro-de-neblina",
         "BirthGrams": 30000,
         "AdultGrams": 260000,
         "GrowthDays": 900,
@@ -5994,6 +5996,7 @@
       },
       {
         "Species": "serpe-do-telhado",
+        "Title": "uma serpe-do-telhado",
         "BirthGrams": 400,
         "AdultGrams": 14000,
         "GrowthDays": 700,

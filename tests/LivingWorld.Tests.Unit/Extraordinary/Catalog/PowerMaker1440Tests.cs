@@ -288,6 +288,29 @@ public class PowerMaker1440Tests
     public void A_spell_on_a_place_or_on_oneself_happens_once_per_use(string spell) =>
         Assert.True(LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryMechanicRegistry.Default.Resolve(spell)!.OncePerUse);
 
+    /// <summary>O mesmo no mundo: com quatro pessoas na área, o prédio é consertado uma vez só.</summary>
+    [Fact]
+    public void Mending_with_an_area_around_mends_the_building_once()
+    {
+        int Mended(string effects)
+        {
+            var a = PowerArena.Of(3, PowerArena.Power("x", effects), "x");
+            var home = a.World.Buildings.First(b => b.UnderWork is null && LivingWorld.Simulation.Players.PlayerGround.DoorOf(b) is not null);
+            home.TakeDamage(600);
+            var step = LivingWorld.Simulation.Players.PlayerGround.DoorOf(home)!.Value.Doorstep;
+            foreach (var one in a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id).Take(2).Append(a.Hero).Append(a.Other).ToList()) Place(a.World, one, step);
+            int before = home.DamagePm;
+            a.Other.SetHealth(90);
+            var used = a.Service.UsePower(a.World, "alan", "x", a.Other.Id.Value, null, null);
+            Assert.True(used.IsSuccess && used.Value!.Applied, used.Error);
+            a.Fast(1000);
+            return before - home.DamagePm;
+        }
+
+        Assert.Equal(120, Mended("\"spell.mend:10:120\""));
+        Assert.Equal(120, Mended("\"spell.mend:10:120\", \"area:radius:4\", \"npc.health:+1\""));
+    }
+
     [Fact]
     public void A_burst_that_also_heals_around_goes_off_once()
     {
