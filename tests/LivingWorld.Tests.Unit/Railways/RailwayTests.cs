@@ -40,6 +40,22 @@ public class RailwayTests
         Assert.Equal(420.75 - 4, times.MetresAt(times.CycleMs / 2 + 12_000), 3);
     }
 
+    [Fact]
+    public void No_tree_stands_by_the_rails_and_the_rest_of_the_map_keeps_its_own()
+    {
+        var (world, _) = World();
+        var zones = new List<PlayerNature.ClearZone>();
+        RailTrips.AddClearings(world, zones);
+        bool Free(int x, int y) => zones.Any(z => x >= z.X && x < z.X + z.Width && y >= z.Y && y < z.Y + z.Height);
+        foreach (int x in new[] { 10, West, 64, East, 118 })
+            Assert.True(Free(x, Row - 5) && Free(x, Row) && Free(x, Row + 5));
+        Assert.False(Free(64, Row - 9) || Free(64, Row + 9) || Free(1, Row));
+        var (plain, _) = PackFixtures.World(PackFixtures.Village);
+        zones.Clear();
+        RailTrips.AddClearings(plain, zones);
+        Assert.Empty(zones);
+    }
+
     [Theory]
     [InlineData(0, 2), InlineData(2, 0), InlineData(1, 0), InlineData(0, 1)]
     public void Who_boards_when_the_doors_close_arrives_when_the_ride_ends(int from, int to)
