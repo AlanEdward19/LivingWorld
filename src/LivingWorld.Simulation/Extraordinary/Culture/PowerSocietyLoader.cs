@@ -115,7 +115,9 @@ internal static class PowerSocietyLoader
         if (hour + hours > 24) throw new FieldError($"{at}.Hours: a noite passa da meia-noite");
         int place = Int(o, at, "Place", 0, 0, short.MaxValue);
         if (place == 0) throw new FieldError($"{at}.Place: use o id de um tipo de lugar");
-        return new StudyNight(place, Days(o, at), hour, hours, Int(o, at, "Seats", 8, 2, 100), Int(o, at, "FromAgeYears", 18, 5, 120), Int(o, at, "ToAgeYears", 90, 5, 120),
+        int from = Int(o, at, "FromAgeYears", 18, 5, 120), to = Int(o, at, "ToAgeYears", 90, 5, 120);
+        if (to < from) throw new FieldError($"{at}.ToAgeYears: vem antes de FromAgeYears");
+        return new StudyNight(place, Days(o, at), hour, hours, Int(o, at, "Seats", 8, 2, 100), from, to,
             Int(o, at, "GoPm", 300, 0, 1000), Int(o, at, "KeepCoins", 20, 0, 1_000_000));
     }
 

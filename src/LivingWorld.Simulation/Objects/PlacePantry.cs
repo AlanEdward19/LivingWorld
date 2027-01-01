@@ -113,7 +113,8 @@ internal static class PlacePantry
                 if (use.Place is not { } place || Of(world, building, use) is null || Shortage(world, npc, use, shop) is not null) continue;
                 if (place.Price > 0 ? npc.Wallet.Amount - place.Price < keep : !Lacks(world, npc, use, now)) continue;
                 if (ObjectUsage.Begin(world, ctx, npc, id.Value, i, use.Id).IsSuccess) return;
-                standing ??= use;
+                // só serve de pé quando o que falta é lugar: o enjoo, o barril quebrado e o corpo ocupado recusam como recusariam a quem joga
+                if (Players.PlayerTasks.Of(world, npc) is null && ObjectUsage.OccupiedBy(world, id.Value, i, npc) is not null && FurnitureWear.Refusal(world, id.Value, i, use.Id) is null && BodySymptoms.Refusal(world, npc, use, now) is null) standing ??= use;
             }
         }
 

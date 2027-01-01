@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
@@ -5,6 +7,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -96,15 +99,17 @@ public partial class PowerStudyTests
         clock.Run(w, 1);
         var tavern = Of(w, TavernType);
         int drinks = 0, nights = 0;
+        long mugs = 0;
         var guests = new HashSet<long>();
         for (int day = 0; day < 14; day++)
         {
             while (w.CurrentDate.TotalHours % 24 != night.Hour - 1) clock.Run(w, 1);
-            long till = tavern.Treasury.Amount;
+            long till = tavern.Treasury.Amount, held = tavern.Stock[Water];
             clock.Run(w, night.Hours + 1);
             long earned = tavern.Treasury.Amount - till;
             if (w.PowerStudy!.Rosters.Find(r => r.Class == "night:19") is not { } roster || roster.Day != w.CurrentDate.TotalHours / 24) { Assert.True(earned <= 0); continue; }
             nights++;
+            mugs += held - tavern.Stock.GetValueOrDefault(Water);
             drinks += (int)Math.Max(0, earned) / 2;
             guests.UnionWith(roster.Students);
             Assert.All(roster.Students, id =>
@@ -114,6 +119,7 @@ public partial class PowerStudyTests
             });
         }
 
+        Assert.Equal(drinks, mugs);
         Assert.True(nights >= 3 && drinks >= 5 && guests.Count >= 3, $"{nights} noites, {drinks} canecas, {guests.Count} pessoas");
     }
 
@@ -142,6 +148,73 @@ public partial class PowerStudyTests
         PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
         Assert.Equal(70, s.Folk.Wallet.Amount);
         Assert.Null(s.Folk.BodyTask);
+    }
+
+    [Fact]
+    public void Only_who_was_called_and_arrived_is_a_guest()
+    {
+        var s = new Scene();
+        var (w, tavern) = (s.World, Of(s.World, TavernType));
+        var guest = w.Npcs.First(n => n.IsAlive && n.AgeYears(w.CurrentDate) >= 18 && n.ControllerId is null && !LivingWorld.Simulation.Careers.CareerWork.IsAway(w, n)); // no turno, não conta
+        long now = w.CurrentDate.TotalHours;
+        Beside(w, guest, tavern, "arcana-mug");
+        Assert.False(StudyNights.Came(w, guest, tavern)); // está lá, mas ninguém o chamou
+        guest.Invite(new Invitation(CustomKind.Lesson, tavern.Location.X, tavern.Location.Y, now, now + 2, 0));
+        Assert.True(StudyNights.Came(w, guest, tavern));
+        for (int step = 1; PlayerGround.InsideBuilding(w, guest) == tavern.Building!.Value.Value || step == 1; step++) Place(w, guest, new CellCoord(tavern.Location.X - step, tavern.Location.Y)); // chamado, parado na casa ao lado
+        Assert.InRange(tavern.Location.X - guest.CurrentLocation.X, 1, 6); // perto o bastante para valer como presença na aula
+        Assert.False(StudyNights.Came(w, guest, tavern));
+    }
+
+    [Fact]
+    public void With_every_piece_taken_the_guest_is_served_standing_and_a_busy_one_is_not_served_again()
+    {
+        var s = new Scene();
+        var (w, tavern) = (s.World, Of(s.World, TavernType));
+        long now = w.CurrentDate.TotalHours;
+        var crowd = w.Npcs.Where(n => n.IsAlive && n.Id != s.Folk.Id && n.ControllerId is null && n.AgeYears(w.CurrentDate) >= 18).Take(12).Prepend(s.Folk).ToList();
+        foreach (var npc in crowd)
+        {
+            Beside(w, npc, tavern, "arcana-mug");
+            npc.SetHunger(90, now);
+            npc.CreditWallet(new Money(100));
+        }
+
+        tavern.Deposit(Water, 50, w.EconomyRules);
+        long held = tavern.Stock[Water], till = tavern.Treasury.Amount;
+        foreach (var npc in crowd) PlacePantry.Host(w, s.Ctx, npc, tavern, keep: 20);
+        Assert.Equal((held - crowd.Count, till + 2 * crowd.Count), (tavern.Stock[Water], tavern.Treasury.Amount));
+        Assert.Contains(crowd, n => n.BodyTask is null);
+        Assert.Contains(crowd, n => n.BodyTask is not null);
+        held = tavern.Stock[Water];
+        PlacePantry.Host(w, s.Ctx, crowd.First(n => n.BodyTask is not null), tavern, keep: 20); // de corpo ocupado, não leva outra
+        Assert.Equal(held, tavern.Stock[Water]);
+    }
+
+    [Fact]
+    public void The_last_grown_up_stays_home_with_a_small_child()
+    {
+        var s = new Scene();
+        var w = s.World;
+        int minds = (w.FamilyRules.SmallChild ?? LivingWorld.Domain.Population.Family.SmallChildRules.Default).MinderFromAgeYears;
+        long now = w.CurrentDate.TotalMilliseconds;
+        var home = w.Households.First(h => h.Members.Any(m => w.FindNpc(m)!.AgeYears(w.CurrentDate) < minds) && h.Members.Count(m => w.FindNpc(m)!.AgeYears(w.CurrentDate) >= 18) >= 2);
+        foreach (var id in home.Members) Place(w, w.FindNpc(id)!, home.Location);
+        var grown = home.Members.Select(m => w.FindNpc(m)!).Where(n => n.AgeYears(w.CurrentDate) >= minds).ToList();
+        Assert.False(StudyNights.LeavesSmall(w, grown[0], [], now, now));
+        Assert.True(StudyNights.LeavesSmall(w, grown[0], grown[1..], now, now)); // os outros já vão
+        foreach (var other in grown[1..]) Place(w, other, new CellCoord(1, 1));
+        Assert.True(StudyNights.LeavesSmall(w, grown[0], [], now, now)); // os outros não estão em casa
+    }
+
+    [Theory]
+    [InlineData("""{"Place": 19, "Days": [3], "FromAgeYears": 40, "ToAgeYears": 20}""", "ToAgeYears")]
+    [InlineData("""{"Place": 19, "Days": [3], "Hour": 22, "Hours": 3}""", "Hours")]
+    [InlineData("""{"Days": [3]}""", "Place")]
+    public void A_night_written_wrong_is_refused_by_field(string night, string field)
+    {
+        var error = Assert.ThrowsAny<Exception>(() => PackFixtures.World(Period(), Pack(study => study["Society"]!["Night"] = JsonNode.Parse(night))));
+        Assert.Contains($"Night.{field}", error.Message);
     }
 
     private static void StudyLessonsTeach(Scene s) => LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);

@@ -33,10 +33,10 @@ public sealed class StudySystem : ISimulationSystem
         var folk = StudyPeople.All(world, rules);
         long hour = ctx.CurrentTick % world.Calendar.HoursPerDay;
         if (StudyFoundations.Hourly(world, ctx, rules, folk, hour)) rules = StudyPeople.Rules(world)!;
+        bool opening = !book.Opened && book.Rosters.Count == 0; // o save antigo já tem turma
         StudyLessons.Teach(world, ctx, rules);
         StudySocietyLife.Hourly(world, ctx, rules, folk, hour);
         if (hour == CallHour) StudyHeirs.Prune(world);
-        bool opening = !book.Opened && book.Rosters.Count == 0; // o save antigo já tem turma
         if (hour == CallHour || opening) StudyLessons.Call(world, ctx, rules, folk); // depois da última hora de aula de ontem; no dia em que o mundo abre, já na abertura
         if (!book.Opened)
         {

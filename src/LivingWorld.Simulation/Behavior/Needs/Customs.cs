@@ -119,7 +119,7 @@ internal static class Customs
     }
 
     /// <summary>Tem como estar em <paramref name="place"/>: solto, de pé e sem depender de cuidado nem estar de resguardo. O que é na casa dele não pede sair dela.</summary>
-    private static bool CanCome(WorldState world, Npc npc, CellCoord place) =>
+    internal static bool CanCome(WorldState world, Npc npc, CellCoord place) =>
         !npc.IsAway && !world.IsHeld(npc.Id) && (npc.CurrentLocation == place
             || !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours));
 
