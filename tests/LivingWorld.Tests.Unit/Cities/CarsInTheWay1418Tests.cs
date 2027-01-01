@@ -447,7 +447,7 @@ public class CarsInTheWay1418Tests
             node["Climate"] = climate;
         });
         var city = world.ActiveCities().First();
-        var parked = DailyCar.InCity(world, city.Id).Take(4).SelectMany(c => Under(world, c)).ToHashSet();
+        var parked = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.TravelLegTo is null && n.TravelFrom is null);
         world.GaleDay = new Gales.DayWind(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay, [.. Enumerable.Repeat(40.0, world.Calendar.HoursPerDay + 8)]);
         Assert.True(Gales.Hurts(world, world.CurrentDate.TotalHours));
