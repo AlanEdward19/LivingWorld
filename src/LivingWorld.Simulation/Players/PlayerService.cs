@@ -291,6 +291,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         var asked = (X: dx, Y: dy);
         long lastMs = npc.Fine?.CmdMs ?? 0;
+        push = push && !PlayerGround.OverFence(world, npc); // #1441: no ar por cima da cerca, quem empurrava já passa, sem esperar a tela abrir caminho
         if (push) (dx, dy, run) = (0, 0, false); // #1448: quer ir para lá, e o desenho já o segura: o corpo fica
         if (AwayRefusal(world, npc, asked.X != 0 || asked.Y != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         if (PlayerCustody.WalkRefusal(world, npc, dx, dy) is { } held) return Result<Unit>.Fail(held); // #165: na beira da cela, com o motivo e o prazo

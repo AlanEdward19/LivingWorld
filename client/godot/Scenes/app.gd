@@ -2136,7 +2136,7 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
 
 
 func _on_player_struck(_target: int) -> void:

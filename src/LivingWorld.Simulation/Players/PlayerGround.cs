@@ -231,6 +231,9 @@ public static partial class PlayerGround
         return null;
     }
 
+    /// <summary>#1441: no meio de um pulo que passa por cima da cerca de um quintal que está ao lado?</summary>
+    internal static bool OverFence(WorldState world, Npc npc) => FloorOf(npc) == 0 && PlayerJump.Clears(world, npc) && Cities.Streets.StreetRoutes.YardsAround(world, PoseOf(world, npc));
+
     /// <summary>#1448: o que barra o corpo no rumo em que ele tenta andar agora, em palavras de quem joga; nulo se passa ou se está parado.</summary>
     /// <param name="toward">O rumo que a pessoa pede quando o desenho já a segura e o corpo está parado; nulo, o rumo em que ele anda.</param>
     public static string? Barrier(WorldState world, Npc npc, (int X, int Y)? toward = null)

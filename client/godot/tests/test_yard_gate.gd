@@ -216,7 +216,8 @@ func test_the_jump_is_drawn_as_high_as_the_engine_says_at_any_world_speed() -> v
 
 ## #1441: indo para a frente, os pés passam por cima do alto da cerca, no corpo do adulto e no da criança; e o corpo olha para onde salta.
 func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
-	for who: Array in [["Child", 7, 124, 0.42], ["Adult", 30, 175, 0.56]]:
+	# de passagem, e encostado: aí o corpo só sai do lugar 0,13 s depois do salto (a ida e a volta ao motor), com as mãos na cerca
+	for who: Array in [["Child", 7, 124, 0.42, 0.0, 0.0], ["Adult", 30, 175, 0.56, 0.0, 0.0], ["Child", 7, 124, 0.42, 0.13, 0.2], ["Adult", 30, 175, 0.56, 0.13, 0.2]]:
 		var actor := Actor.new()
 		tree.root.add_child(actor)
 		actor.setup(1, Vector2i.ZERO, 5, ActionLabels.new())
@@ -228,10 +229,11 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 		actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
 		for i in 20:
 			actor.advance(1.0 / 60.0)
-		actor.play_jump(who[3])
+		actor.play_jump(who[3], who[5])
 		var low := INF
-		for i in int(who[3] * 60.0):
-			x += Actor.Grid.units(1.4) / 60.0
+		for i in int((who[3] + who[5] + 0.25) * 60.0): # até depois de pousar
+			if i >= int(who[4] * 60.0):
+				x += Actor.Grid.units(1.4) / 60.0
 			actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
 			actor.advance(1.0 / 60.0)
 			for ankle: Node3D in actor._rig._ankles:

@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
@@ -29,7 +30,7 @@ public static partial class PlayerWalk
         double reference = Math.Max(1.0, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, from, to) * WorldMillis.PerHour);
         // a rua calçada encurta a viagem longa (menos desvio, chão firme), mas ninguém anda mais que um passo largo: piso de 0,8
         // (1,4 m/s → no máximo 1,75 m/s)
-        double factor = Math.Max(0.8, PlayerCommands.PaceMs(world, npc, from, to) / reference);
+        double factor = Math.Max(0.8, StepMs(world, npc, from, to) / reference);
         var ahead = to;
         if (factor > 1.5 && PlayerGround.StepRefusal(world, npc, from, to) is not null)
         {
@@ -38,7 +39,7 @@ public static partial class PlayerWalk
             if (PlayerGround.OpenNeighbour(world, npc, from, to) is not { } open) return running ? Math.Min(world.Players.WalkMps * world.Players.RunFactor, world.Players.RunMaxMps) : world.Players.WalkMps;
             to = open;
             reference = Math.Max(1.0, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, from, to) * WorldMillis.PerHour);
-            factor = Math.Max(0.8, PlayerCommands.PaceMs(world, npc, from, to) / reference);
+            factor = Math.Max(0.8, StepMs(world, npc, from, to) / reference);
         }
         double walk = PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false) / factor / LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc); // #265: o móvel nas mãos atrasa o passo
         if (!running) return walk;
@@ -49,6 +50,10 @@ public static partial class PlayerWalk
             return PowerMobility.Sinks(world, npc, from, ahead, Math.Min(wanted, (npc.Fine?.Cmps ?? 0) / 100.0)) ? run : Math.Max(run, wanted);
         return Math.Max(run, wanted / (world.Players.Fast is null ? factor : Math.Max(1, factor))); // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
     }
+
+    /// <summary>O tempo do passo de uma célula à vizinha. #1441: quem está pulando por cima da cerca não paga o tempo de trepar nela (#674).</summary>
+    private static double StepMs(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
+        PlayerCommands.PaceMs(world, npc, from, to) / (PlayerJump.Clears(world, npc) && StreetRoutes.FenceBetween(world, from, to) ? 1 + Escape.HopCells(world) : 1);
 
     /// <summary>A velocidade do passo agora: no ar é a do voo (sem chão); no chão, <see cref="SpeedMps"/>.</summary>
     private static double PaceOf(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running, bool flying, int? pace) =>
