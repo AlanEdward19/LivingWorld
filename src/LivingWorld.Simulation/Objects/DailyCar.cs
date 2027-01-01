@@ -155,6 +155,7 @@ public static class DailyCar
     internal static List<CellCoord>? ToCar(WorldState world, Npc npc, CellCoord from, Building home, (CellCoord Front, CellCoord Park) front)
     {
         var to = Beside(world, home, front);
+        if (Far(from, to) > RoadCells) return null; // #1369: de outra cidade ninguém volta a pé até o carro da casa
         if (CarWalk.Cells(world) is { } cars && ShortPath(world, npc, from, to, cars) is { } around) return [from, .. around];
         return ShortPath(world, npc, from, to, null) is { } path ? [.. CarWalk.Round(world, [from, .. path])] : null;
     }
