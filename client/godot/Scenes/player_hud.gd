@@ -1901,7 +1901,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		_blocked = false # #222: outro rumo: volta a prever
 	if fine != Vector2.INF:
 		_ensure_ground(delta)
-	if fine != Vector2.INF and (speed_cells > 0.0 or body.settling()):
+	if fine != Vector2.INF and (speed_cells > 0.0 or body.settling() or climb.active()):
 		if body.pos != fine:
 			body.place(fine) # a posição fina foi posta de fora (ex.: o app): o corpo parte dela
 		_refresh_neighborhood(delta)
@@ -1945,6 +1945,7 @@ func _tell_engine(direction: Vector2, run_on: bool, delta: float) -> void:
 signal climbed(height: float) ## #182: a altura do corpo na escada, acima do piso do térreo (unidades); NAN = saiu dela
 signal stair_turned(by: float) ## a escada faz a volta: a câmera vai junto (radianos, do eixo x para o z)
 var climb := StairClimb.new() ## #182: o corpo na escada da casa
+var _stair_pace := 0.93 ## células/s: o último passo que o motor deu
 var stairs_of: Callable = Callable() ## o app liga: () -> os lances da casa em foco (`stair_plan.gd`)
 
 
@@ -1961,7 +1962,9 @@ func _on_stairs(direction: Vector2, delta: float) -> bool:
 			return false
 		if power_play != null and power_play.view.flying or not climb.enter(stairs_of.call(), body.pos, direction, floor_level):
 			return false
-	var ask := climb.advance(direction, speed_cells, delta, climb.engine_out(_last_server))
+	if speed_cells > 0.0: # parado, a pose do motor diz 0; o degrau seguinte não espera a resposta dele
+		_stair_pace = minf(speed_cells, StairClimb.FASTEST)
+	var ask := climb.advance(direction, _stair_pace, delta, climb.engine_out(_last_server))
 	if climb.turned != 0.0:
 		stair_turned.emit(climb.turned)
 	if not climb.active():

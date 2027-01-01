@@ -3,8 +3,10 @@ extends RefCounted
 ## primeiro degrau, descendo) pede-se a interação `stairs` de sempre, uma vez, e o corpo só sai depois da resposta.
 
 const SPEED := 0.6 ## do passo no plano
+const FASTEST := 2.4 ## células/s: nem quem corre muito sobe um lance num quadro
 const AUTO := 1.5 ## a tecla E leva o corpo pelos degraus um pouco mais depressa
 const FACE := 0.35 ## quanto o rumo tem de apontar para a escada para entrar nela
+const STRAIGHT := 0.85 ## de frente assim, entra um passo antes: rente à parede o corpo não chega à borda
 const BACK := -0.45 ## contra o rumo mais que isto: volta
 const EASE := 3.0 ## 1/s: a câmera endireita pela linha enquanto se anda
 const WAIT_S := 1.5 ## depois de uma recusa do motor
@@ -55,9 +57,9 @@ func enter(plans: Array, pos: Vector2, direction: Vector2, level: int) -> bool:
 	var deep := 0.5 - local.dot(side) # quanto já passou da borda
 	var across := local.dot(side.orthogonal()) * -1.0 # para o lado do primeiro degrau
 	var inside := absf(local.x) < 0.5 and absf(local.y) < 0.5
-	if not inside and (deep < -0.16 or deep > 0.5 or absf(across) > 0.5):
-		return false
 	var facing := direction.dot(-side)
+	if not inside and (deep < (-0.45 if facing > STRAIGHT else -0.16) or deep > 0.5 or absf(across) > 0.5):
+		return false
 	if facing < FACE and not (inside and deep > 0.3):
 		return false
 	var aim := across + direction.dot(side.orthogonal()) * -0.3

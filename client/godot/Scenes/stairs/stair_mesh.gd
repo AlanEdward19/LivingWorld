@@ -96,14 +96,20 @@ static func flight(plan, steps: Material, frame: Material) -> ArrayMesh:
 		var low := maxf(turns[i], plan.seam())
 		if where == plan.side and turns[i] < plan.seam() + PI / 2.0 or not where in plan.open and not where in plan.open_up:
 			continue
-		iron.bar(_rim(plan, low, rise * ((low - plan.seam()) / pace + 0.5) + rail), _rim(plan, turns[i + 1], rise * ((turns[i + 1] - plan.seam()) / pace + 0.5) + rail), 0.03)
+		var a := _rim(plan, low, rise * ((low - plan.seam()) / pace + 0.5) + rail)
+		var b := _rim(plan, turns[i + 1], rise * ((turns[i + 1] - plan.seam()) / pace + 0.5) + rail)
+		if a.y >= plan.tall: # dali para cima é a laje e o guarda-corpo dela
+			continue
+		if b.y > plan.tall:
+			b = a.lerp(b, (plan.tall - a.y) / (b.y - a.y))
+		iron.bar(a, b, 0.03)
 	for k in plan.count - 1:
 		var a: float = plan.seam() + pace * (k + 0.5)
 		var where: Vector2i = plan.side_at(a)
 		if where == plan.side and a < plan.seam() + PI / 2.0 or not where in plan.open and not where in plan.open_up:
 			continue
 		var foot := _rim(plan, a, rise * (k + 1))
-		iron.bar(foot, foot + Vector3.UP * (rail - rise * 0.5), POST)
+		iron.bar(foot, Vector3(foot.x, minf(foot.y + rail, plan.tall), foot.z), POST)
 	var mesh := ArrayMesh.new()
 	wood.into(mesh, steps)
 	iron.into(mesh, frame)

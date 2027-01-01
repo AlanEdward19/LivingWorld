@@ -20,6 +20,8 @@ var side := Vector2i(0, 1) ## por onde se entra, embaixo
 var side_up := Vector2i(0, 1) ## e por onde se sai, em cima
 var open: Array[Vector2i] = [] ## os lados sem parede embaixo
 var open_up: Array[Vector2i] = [] ## e em cima
+var cut: Array[Vector2i] = [] ## os lados abertos de onde só se sai passando pela escada, embaixo: ficam livres para o corpo
+var cut_up: Array[Vector2i] = [] ## e em cima
 var count := 16 ## espelhos
 var tall := 2.0
 var turn := TAU ## o giro do lance inteiro, com o patamar
@@ -193,6 +195,8 @@ static func of(floors: Array, origin: Vector2i, stair: int) -> Array:
 		plan.top = level + 2 == floors.size()
 		plan.open = _open_sides(floors[level], at)
 		plan.open_up = _open_sides(floors[level + 1], at)
+		plan.cut = _cut_off(floors[level], at, plan.side)
+		plan.cut_up = _cut_off(floors[level + 1], at, plan.side_up)
 		var lo := Vector2.ZERO
 		var hi := Vector2.ONE
 		for dir in DIRS:
@@ -225,11 +229,38 @@ static func _open_sides(entry: Dictionary, at: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## As células a que se chega de `from` sem passar pela escada, por parede ou por móvel.
+static func _reach(entry: Dictionary, at: Vector2i, from: Vector2i) -> Dictionary:
+	var seen := {}
+	if not entry.cells.has(from) or entry.busy.has(from):
+		return seen
+	seen[from] = true
+	var queue: Array[Vector2i] = [from]
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for dir in DIRS:
+			var next := here + dir
+			if next != at and not seen.has(next) and not entry.busy.has(next) and not shut(entry, here, dir):
+				seen[next] = true
+				queue.append(next)
+	return seen
+
+
+static func _cut_off(entry: Dictionary, at: Vector2i, gate: Vector2i) -> Array[Vector2i]:
+	var near := _reach(entry, at, at + gate)
+	var out: Array[Vector2i] = []
+	for dir in _open_sides(entry, at):
+		if dir != gate and not near.has(at + dir):
+			out.append(dir)
+	return out
+
+
 ## Quanto vale entrar por ali: nada com parede; menos com móvel na frente; mais com o cômodo aberto adiante.
 static func _score(entry: Dictionary, at: Vector2i, dir: Vector2i) -> float:
 	if shut(entry, at, dir):
 		return -100.0
 	var score := 0.0 if entry.busy.has(at + dir) else 10.0
+	score += 6.0 * float(_reach(entry, at, at + dir).size()) / float(entry.cells.size()) # um vão entre a escada e um móvel não é entrada
 	var here := at + dir
 	for k in 3:
 		if shut(entry, here, dir):

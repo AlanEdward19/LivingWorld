@@ -69,6 +69,34 @@ func test_the_way_in_is_a_side_without_wall_or_furniture() -> void:
 	eq(plan.side, Vector2i(1, 0), "a parede está do outro lado")
 
 
+func test_a_gap_behind_the_furniture_is_not_a_trap() -> void:
+	_scale()
+	# a escada na quina; do lado de baixo sobra um vão fechado por móveis
+	var busy := {Vector2i(1, 1): true, Vector2i(0, 2): true}
+	var plans := StairPlan.of(_floors(Vector2i(0, 0), 2, {}, busy), Vector2i.ZERO, STAIR)
+	eq(plans[0].side, Vector2i(1, 0), "entra-se pelo cômodo, não pelo vão")
+	eq(plans[0].cut, [Vector2i(0, 1)] as Array[Vector2i], "e quem está no vão passa pela escada")
+	var climb = StairClimb.new()
+	var pos := Vector2(0.5, 0.95)
+	check(climb.enter(plans, pos, Vector2(0, -1), 0), "pisa na escada vindo do vão")
+	for k in 400:
+		climb.advance(Vector2(1, 0), 0.93, 1.0 / 60.0, true)
+		if not climb.active():
+			break
+		var on: Vector3 = climb.place(1.0 / 60.0)
+		pos = Vector2(on.x, on.z)
+	check(not climb.active() and pos.x > 1.0, "e sai no cômodo (%s)" % pos)
+
+
+func test_along_the_wall_one_still_gets_in() -> void:
+	_scale()
+	var plan = StairPlan.of(_floors(Vector2i(4, 0)), Vector2i.ZERO, STAIR)[0]
+	var side := Vector2(plan.side)
+	var pos := Vector2(plan.cell) + Vector2(0.5, 0.5) + side * 0.93 + side.orthogonal() * 0.35
+	check(StairClimb.new().enter([plan], pos, -side, 0), "de frente, a um passo da borda")
+	check(not StairClimb.new().enter([plan], pos, side.orthogonal(), 0), "passar ao lado não puxa para a escada")
+
+
 func test_two_floors_open_to_opposite_sides_still_meet() -> void:
 	_scale()
 	var floors := _floors(Vector2i(2, 2))

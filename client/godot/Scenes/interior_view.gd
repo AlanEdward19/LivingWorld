@@ -106,6 +106,8 @@ const StairPlan := preload("res://Scenes/stairs/stair_plan.gd")
 const StairClimb := preload("res://Scenes/stairs/stair_climb.gd")
 const StairMesh := preload("res://Scenes/stairs/stair_mesh.gd")
 var stairs: Array = [] ## #182: os lances da casa (`stair_plan.gd`), um por andar que tem outro em cima; vazio com elevador
+var _top_drawn := 0 ## o andar mais alto desenhado agora
+var _seen_from_above := false ## a câmera está acima do andar do corpo
 var _flights: Dictionary = {} ## nível de onde o lance sai -> a malha dele
 var _well: MeshInstance3D ## o vão visto de baixo, com o andar de cima fora da tela
 var _pit: MeshInstance3D ## e o de baixo, no prédio que só mostra um andar
@@ -369,9 +371,8 @@ func _draw_stairs() -> void:
 
 ## #182: o corpo na escada, à altura `height` do térreo (NAN = saiu): ele pisa o degrau, o andar de cima aparece e a caixa da câmera sobe junto.
 func climb_to(height: float) -> void:
-	var was := _top_shown()
 	climb_height = height
-	if _top_shown() != was:
+	if _top_shown() != _top_drawn:
 		_show_floors()
 		_apply_occupant_visibility()
 	if _adopted != null and is_instance_valid(_adopted):
@@ -436,11 +437,17 @@ func _step_riders(delta: float) -> void:
 
 ## O andar mais alto à vista: o de cima aparece assim que o corpo sai do chão da escada.
 func _top_shown() -> int:
-	return current_floor if is_nan(climb_height) else clampi(ceili(climb_height / Grid.floor_height() - 0.001), current_floor, maxi(floor_count - 1, 0))
+	if is_nan(climb_height):
+		return current_floor
+	var at := climb_height / Grid.floor_height()
+	if _seen_from_above and at - floorf(at + 0.001) < 0.6: # a laje de cima taparia o corpo de quem olha por cima da casa
+		return clampi(floori(at + 0.001), 0, maxi(floor_count - 1, 0))
+	return clampi(ceili(at - 0.001), 0, maxi(floor_count - 1, 0))
 
 
 func _show_floors() -> void:
 	var top := _top_shown()
+	_top_drawn = top
 	var lazy := floor_count >= LAZY_FROM
 	var low := current_floor if is_nan(climb_height) else mini(current_floor, floori(climb_height / Grid.floor_height() + 0.001))
 	for level in range(low, top + 1):
@@ -451,7 +458,7 @@ func _show_floors() -> void:
 		_flights[key].visible = key <= top and (not lazy or key >= low - 1)
 	if _well != null:
 		_well.position.y = top * Grid.floor_height() + wall_height()
-		_well.visible = immersive and top < floor_count - 1
+		_well.visible = false # `update_ceiling` diz, com o forro
 	if _pit != null:
 		_pit.position.y = (low - 1) * Grid.floor_height()
 		_pit.visible = low > 0
@@ -472,7 +479,7 @@ func _stair_sides(level: int) -> Array:
 		var gate: Vector2i = plan.side if plan.level == level else plan.side_up
 		var middle := Vector2(plan.cell) + Vector2(0.5, 0.5)
 		for dir: Vector2i in plan.open if plan.level == level else plan.open_up:
-			if dir != gate:
+			if dir != gate and not dir in (plan.cut if plan.level == level else plan.cut_up):
 				var size := Vector2(0.06, 1.0) if dir.x != 0 else Vector2(1.0, 0.06)
 				out.append(Rect2(middle + Vector2(dir) * 0.47 - size * 0.5, size))
 	return out
@@ -1388,9 +1395,10 @@ func set_floor(level: int) -> void:
 ## #227: o forro aparece só com o jogador dentro e a câmera abaixo dele; de cima (maquete ou câmera alta) some e a casa se vê aberta.
 func update_ceiling(camera_y: float) -> void:
 	if ceiling != null:
-		if _well != null:
-			_well.visible = immersive and _top_shown() < floor_count - 1
+		_seen_from_above = not is_nan(climb_height) and camera_y > position.y + climb_height + Grid.units(2.4) # os olhos de quem está na casa ficam abaixo disto
 		ceiling.visible = immersive and camera_y < position.y + ceiling.position.y # #308: a câmera vem em altura do mundo; a casa, no patamar do lote
+		if _well != null:
+			_well.visible = ceiling.visible and _top_drawn < floor_count - 1
 
 
 const FADE_WALL_NEAR := 0.5 ## unidades: parede mais perto que isto da câmera some; some por inteiro e volta opaca até FADE_WALL_FAR

@@ -17,6 +17,9 @@ static func run(app: Node, arg: String) -> void:
 		"olha": await _look(app, a[1], a[2])
 
 
+static var _used: Array = []
+
+
 static func _enter(app: Node, floors: int) -> void:
 	var tried := 0
 	var ids: Array = []
@@ -33,6 +36,9 @@ static func _enter(app: Node, floors: int) -> void:
 	var others: Array = app.store.npcs.keys()
 	others.sort()
 	for npc in ids + others.slice(0, 40):
+		if npc in _used:
+			continue
+		_used.append(npc)
 		tried += 1
 		await app.incarnate(npc)
 		for i in 40:
@@ -85,11 +91,11 @@ static func _path(view, from: Vector2i, goal: Vector2i, level: int) -> Array:
 			return out
 		for dir in view.DIRS:
 			var next: Vector2i = here + dir
-			if before.has(next) or not view.covers(next, level) or shut.has(view._edge(here - view.origin, next - view.origin)) or busy.has(next) and next != goal:
+			if before.has(next) or not view.covers(next, level) or shut.has(view._edge(here - view.origin, next - view.origin)) or busy.has(next) and next != goal or not view.stairs.is_empty() and next == view.stairs[0].cell:
 				continue
 			before[next] = here
 			queue.append(next)
-	return []
+	return [goal]
 
 
 static func _aim(app: Node, toward: Vector2) -> void:
@@ -116,6 +122,12 @@ static func _go(app: Node, goal: Vector2, limit_s: float, near := 0.15) -> bool:
 
 
 static func _prove(app: Node, folder: String, label: String, mode: String) -> void:
+	if not app.stage.active: # a pessoa saiu de casa: outra
+		if app.player_hud.is_active:
+			await app.player_hud.logout()
+		await _enter(app, 2)
+		if app.player_hud.frame != null:
+			app.player_hud.frame.guide.close()
 	var view = app.stage.interior_view
 	var hud = app.player_hud
 	if view.stairs.is_empty():
@@ -135,6 +147,11 @@ static func _prove(app: Node, folder: String, label: String, mode: String) -> vo
 		for cell: Vector2i in _path(view, Vector2i(floori(hud.fine.x), floori(hud.fine.y)), door, level):
 			if not await _go(app, Vector2(cell) + Vector2(0.5, 0.5), 5.0):
 				print("escada: não chegou a ", cell)
+				if leg == 0 and _used.size() < 8: # esta pessoa não chega à escada: outra
+					await app.player_hud.logout()
+					await _enter(app, 2)
+					await _prove(app, folder, label, mode)
+					return
 		var start: Vector3 = flight.spot(0.0 if up else flight.length())
 		_aim(app, Vector2(flight.cell) + Vector2(0.5, 0.5) - hud.fine)
 		await app.get_tree().create_timer(0.8).timeout
