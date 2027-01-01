@@ -338,6 +338,20 @@ func test_the_world_without_data_plants_keeps_the_old_ground_cover() -> void:
 	made[1].ground_mesh.free()
 
 
+func test_near_the_sea_the_runner_asks_again_what_steps_he_may_take() -> void:
+	var hud = preload("res://Scenes/player_hud.gd").new()
+	Grid.sea = PackedByteArray([1])
+	hud.run_mps = 8.0
+	eq(hud._sea_pace(), 0, "a corrida comum não passa por cima da água")
+	hud.run_mps = 27.0
+	var slow: int = hud._sea_pace()
+	hud.run_mps = 34.0
+	check(hud._sea_pace() != slow and slow > 0, "ganhou velocidade: a janela é outra")
+	Grid.sea = PackedByteArray()
+	eq(hud._sea_pace(), 0, "sem mar, nada se pede a mais")
+	hud.free()
+
+
 func _wild(looks: Array) -> Fauna:
 	var fauna := Fauna.new()
 	fauna.store = Store.new()

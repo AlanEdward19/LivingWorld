@@ -15,6 +15,7 @@ const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha 
 const CareerPanel := preload("res://Scenes/career_panel.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
+const Grid := preload("res://Scenes/grid.gd")
 
 signal released()
 signal return_requested(id: int) ## #63: o jogador pediu para voltar ao personagem próprio que saiu do mundo (o app encarna e a câmera segue)
@@ -1796,6 +1797,7 @@ var _walk_busy := false
 var ground = null ## #248: a máscara de passos que o motor deu (GroundGrid); nula até a primeira resposta
 var _ground_busy := false
 var _ground_clock := 0.0
+var _ground_pace := 0 ## #1427: o degrau de velocidade da janela pedida: perto do mar, o passo que o motor deixa muda com ela
 var _cell_meters := 1.5
 var _walk_seq := 0 ## #248: número do último comando de andar mandado
 var _inputs: Array = [] ## #248: os últimos comandos de andar: {seq, dir, at (ms)}
@@ -1926,14 +1928,20 @@ func _ensure_ground(delta: float) -> void:
 	if _ground_busy or not is_active or _ground_clock < GROUND_MIN_GAP:
 		return
 	var cell := Vector2i(floori(fine.x), floori(fine.y))
-	if ground != null and ground.is_valid() and ground.covers(cell, GROUND_EDGE) and ground.floor_level == floor_level and ground.building_id == building_id:
+	if ground != null and ground.is_valid() and ground.covers(cell, GROUND_EDGE) and ground.floor_level == floor_level and ground.building_id == building_id and _ground_pace == _sea_pace():
 		return
 	_ground_clock = 0.0
 	_fetch_ground()
 
 
+## #1427: quem corre depressa o bastante passa por cima do mar fundo: num mundo com mar, a janela é pedida de novo quando a velocidade muda de degrau.
+func _sea_pace() -> int:
+	return 0 if Grid.sea.is_empty() or run_mps < 20.0 else mini(int(run_mps / 4.0), 10)
+
+
 func _fetch_ground() -> void:
 	_ground_busy = true
+	_ground_pace = _sea_pace()
 	var response: Dictionary = await api.player_ground(player_id, GROUND_RADIUS)
 	_ground_busy = false
 	if not is_active:
