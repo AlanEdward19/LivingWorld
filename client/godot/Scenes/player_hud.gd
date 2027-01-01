@@ -2128,6 +2128,7 @@ func jump() -> void:
 		interrupt() # #241: ocupado, Espaço para a ação (o motor decide o que ficou feito)
 		return
 	_jumping = true
+	_walk_clock = WALK_SEND # #1441: o rumo de quem já empurrava a cerca vai logo atrás do pulo: o tempo no ar é curto
 	var response: Dictionary = await api.player_jump(player_id)
 	_jumping = false
 	if not is_active:
@@ -2142,6 +2143,11 @@ func jump() -> void:
 		_lost_control()
 	else:
 		_refused_step(response)
+
+
+## #1441: encostado numa cerca ele salta parado e as mãos o seguram no alto até passar (s reais); 0 = salto comum.
+func vault_hold(yards) -> float:
+	return 0.2 / maxf(_time_scale(), 0.001) if pushing != Vector2.ZERO and not yards.fence_rects(Vector2i(fine.floor())).is_empty() else 0.0
 
 
 const VAULT_S := 0.35 ## o motor segura o corpo por cima da cerca um pouco além do voo (`PlayerJump.VaultMs`): a grade só se relê depois
