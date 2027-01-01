@@ -54,13 +54,14 @@ public static class PastimeOuting
     public static bool Can(WorldState world, Npc npc, PlanPastime item, int slackMin, long nowMs)
     {
         if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Visits.Receives(world, npc)) return false;
-        if (!Sky(world, npc, o, nowMs)) return false;
+        if (!Sky(world, npc, o, nowMs) || npc.AgeYears(world.CurrentDate) < o.MinAge) return false;
         if (o.Place != Venue && MateOut(world, npc) && LeavesSmall(world, npc, nowMs, nowMs)) return false; // #1371: o outro saiu contando com ela em casa
         return o.Place switch
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
             Venue => VenueOf(world, npc, o) is { } venue && !StudySecrets.Hidden(world, npc, venue.Location) && !BodySymptoms.WantsRest(world, npc, nowMs)
-                && (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var takes && Fits(world, npc, takes, nowMs) && !Expected(world, npc, nowMs, nowMs + takes) && !LeavesSmall(world, npc, nowMs, nowMs + takes) && PlacePantry.Affords(world, npc, venue, nowMs),
+                && (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var takes && Fits(world, npc, takes, nowMs) && !Expected(world, npc, nowMs, nowMs + takes) && !LeavesSmall(world, npc, nowMs, nowMs + takes) && PlacePantry.Affords(world, npc, venue, nowMs)
+                && ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var walk && PlacePantry.OpenAt(world, venue, nowMs + walk) && PlacePantry.OpenAt(world, venue, nowMs + walk + o.StayMinMin * MinuteMs), // #1281: a porta ainda aberta quando ela chegar e pelo menos o tempo de um copo
             Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
@@ -191,12 +192,18 @@ public static class PastimeOuting
         return false;
     }
 
-    /// <summary>O lugar do tipo do dado, de pé, na cidade dela (o de menor id).</summary>
+    /// <summary>O lugar do tipo do dado, de pé, na cidade dela: o mais perto dela (empate, o de menor id).</summary>
     private static Workplace? VenueOf(WorldState world, Npc npc, PlanOuting o)
     {
         Workplace? best = null;
+        long near = long.MaxValue;
         foreach (var w in world.Workplaces)
-            if (w.LocationType.Id == o.Store && w.City == npc.City && Stands(world, w) && (best is null || w.Id.Value < best.Id.Value)) best = w;
+        {
+            if (w.LocationType.Id != o.Store || w.City != npc.City || !Stands(world, w)) continue;
+            long dx = w.Location.X - npc.CurrentLocation.X, dy = w.Location.Y - npc.CurrentLocation.Y, far = dx * dx + dy * dy;
+            if (best is null || far < near || far == near && w.Id.Value < best.Id.Value) (best, near) = (w, far);
+        }
+
         return best;
     }
 

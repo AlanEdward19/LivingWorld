@@ -116,6 +116,7 @@ public class HouseLotsTests
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", period + ".json")))!.AsObject();
         root.Remove("Packs");
+        SandboxFixtures.WithoutNewShops(root); // a casa gravada é a do mundo sem a loja de roupa e o bar (#1534, #1281)
         root["Seed"] = seed;
         return ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
     }

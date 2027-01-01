@@ -87,7 +87,7 @@ public class HomeFootprintTests
         foreach (var (w, d) in new[] { (5, 4), (6, 5), (7, 6), (8, 6), (8, 7), (10, 8) })
             foreach (ulong seed in new ulong[] { 266, 7, 91 })
             {
-                var (world, house) = Sandbox(r => WithShape(r, w, d), seed);
+                var (world, house) = Sandbox(r => WithShape(LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutNewShops(r), w, d), seed); // o arranjo sai do número do prédio, que muda com a loja de roupa (#1534) e o bar (#1281)
                 var catalog = world.ObjectCatalog!;
                 var layout = BuildingLayoutCache.Of(house).Layout.FloorLayouts[0];
                 var rooms = BuildingRooms.Of(house, catalog);

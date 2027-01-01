@@ -46,7 +46,7 @@ public static partial class HomePlanLoader
         return true;
     }
 
-    /// <summary><c>outing: {place: walk|shop|square|fair|trip|venue, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?}</c>.</summary>
+    /// <summary><c>outing: {place: walk|shop|square|fair|trip|venue, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?, minAge?}</c>.</summary>
     private static bool ParseOuting(JsonNode? node, string at, Func<string, bool> knownNeed, out PlanOuting? outing, out string? error)
     {
         outing = null;
@@ -78,15 +78,16 @@ public static partial class HomePlanLoader
         }
         else if (o["practice"] is not null) { error = $"{at}.practice: lista"; return false; }
 
-        double walk = 10, store = 0;
-        if (!Opt(o, "walkMin", 1, 120, ref walk, $"{at}.walkMin: minutos de 1 a 120", out error) || !Opt(o, "store", 0, 10_000, ref store, $"{at}.store: tipo de lugar da loja", out error)) return false;
+        double walk = 10, store = 0, age = 0;
+        if (!Opt(o, "walkMin", 1, 120, ref walk, $"{at}.walkMin: minutos de 1 a 120", out error) || !Opt(o, "store", 0, 10_000, ref store, $"{at}.store: tipo de lugar da loja", out error)
+            || !Opt(o, "minAge", 0, 120, ref age, $"{at}.minAge: idade de 0 a 120", out error)) return false;
         if (place == PastimeOuting.Fair && store <= 0) { error = $"{at}.store: a feira (tipo de lugar) em que a pessoa vai passear"; return false; }
         if (place == PastimeOuting.Shop && store <= 0) { error = $"{at}.store: a loja (tipo de lugar) que a pessoa vai olhar"; return false; }
         if (place == PastimeOuting.Venue && store <= 0) { error = $"{at}.store: o lugar (tipo de lugar) em que a pessoa vai passar o tempo"; return false; }
         bool daylight = true, dry = true;
         if (o["daylight"] is not null && (o["daylight"] is not JsonValue dv || !dv.TryGetValue(out daylight))) { error = $"{at}.daylight: verdadeiro ou falso"; return false; }
         if (o["dry"] is not null && (o["dry"] is not JsonValue yv || !yv.TryGetValue(out dry))) { error = $"{at}.dry: verdadeiro ou falso"; return false; }
-        outing = new PlanOuting(place, (int)smin, (int)smax, effects, practice, (int)walk, (int)store, daylight, dry);
+        outing = new PlanOuting(place, (int)smin, (int)smax, effects, practice, (int)walk, (int)store, daylight, dry, (int)age);
         return true;
     }
 

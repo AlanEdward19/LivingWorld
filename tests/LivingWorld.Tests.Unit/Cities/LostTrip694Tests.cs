@@ -38,6 +38,7 @@ public class LostTrip694Tests
     {
         var root = SandboxFixtures.Parse();
         root["Seed"] = 275;
+        SandboxFixtures.WithoutNewShops(root); // #1534, #1281: a semente foi achada no mundo sem eles
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         int ended = 0, kept = 0;
         for (int hour = 0; hour < 24 * 15; hour++)

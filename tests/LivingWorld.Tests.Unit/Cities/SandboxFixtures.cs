@@ -299,6 +299,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>O mundo sem a loja de roupa (#1534) e o bar (#1281): chão das medidas de antes deles.</summary>
+    public static JsonObject WithoutNewShops(JsonObject root)
+    {
+        var places = root["Workplaces"]!.AsArray();
+        foreach (var shop in places.Where(w => w!["LocationTypeId"]!.GetValue<int>() >= 110).ToList()) places.Remove(shop);
+        var starts = root["CareerStart"] as JsonArray ?? [];
+        foreach (var start in starts.Where(s => s!["Employer"] is { } e && e.GetValue<int>() >= places.Count).ToList()) starts.Remove(start); // quem trabalha neles procura emprego, como antes
+        return root;
+    }
+
     /// <summary>#305: o sandbox sem a fé e sem o dom (o catálogo <c>faith</c> e os <c>Powers</c> das famílias): o mundo de antes, controle das medidas desta issue e chão das que são de outra coisa.</summary>
     public static JsonObject WithoutFaith(JsonObject root)
     {

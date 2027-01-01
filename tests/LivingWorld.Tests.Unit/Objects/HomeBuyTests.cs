@@ -373,7 +373,7 @@ public class HomeBuyTests
     [Fact]
     public void Decor_raises_the_room_beauty_and_a_pretty_room_gives_the_moment_while_the_person_is_in_it_and_an_ugly_one_the_opposite()
     {
-        var (world, _, service, body, _, house) = Playing();
+        var (world, _, service, body, _, house) = Playing(edit: r => LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutNewShops(r)); // o arranjo da sala sai do número do prédio, que muda com a loja de roupa (#1534) e o bar (#1281)
         var catalog = world.ObjectCatalog!;
         var living = BuildingRooms.Of(house, catalog).Floors[0].Rooms.First(r => r.Kind == "sala");
         // #266: a sala é pequena e cada móvel tem pegada e lado livre; sem o abajur do canto cabem a pintura (na parede) e a planta

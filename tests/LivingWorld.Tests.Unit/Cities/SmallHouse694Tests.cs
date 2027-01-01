@@ -293,6 +293,7 @@ public class SmallHouse694Tests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
+        SandboxFixtures.WithoutNewShops(root); // #1534, #1281: o lugar e a hora da cena são os do mundo sem eles
         root["AuthoredHouseholds"]![18]!["Members"]![3]!["AgeYears"] = 0;
         root["AuthoredHouseholds"]![18]!["Members"]![2]!["AgeYears"] = 1;
         var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
@@ -340,6 +341,7 @@ public class SmallHouse694Tests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
+        SandboxFixtures.WithoutNewShops(root); // #1534, #1281: o lugar e a hora da cena são os do mundo sem eles
         var (world, first) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
         while (world.CurrentDate.TotalHours != 34) clock.Tick(world);
@@ -421,6 +423,7 @@ public class SmallHouse694Tests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
+        SandboxFixtures.WithoutNewShops(root); // #1534, #1281: o lugar e a hora da cena são os do mundo sem eles
         var (world, first) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
         while (world.CurrentDate.TotalHours != 34) clock.Tick(world);
@@ -449,6 +452,7 @@ public class SmallHouse694Tests
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
+        SandboxFixtures.WithoutNewShops(root); // #1534, #1281: o lugar e a hora da cena são os do mundo sem eles
         var (world, first) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
         while (world.CurrentDate.TotalHours != 34) clock.Tick(world);

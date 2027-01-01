@@ -119,7 +119,7 @@ public sealed record ClothesOrder(string Kind, long For, long ArriveMs,
 /// com a roupa molhada da chuva (troca, e a peça tirada vai secar). <c>Over</c> (#361): a peça de cima vestida por cima (o agasalho), desde <c>OverSinceMs</c> (-1: pendurada fora do mapa, no trabalho, não suja). A sujeira nunca é escrita por tick: sai de <c>WornMs</c> e do relógio na leitura.</summary>
 public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long WornSinceMs, int NextId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fresh = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long LastBuyDay = -1,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long LastBuyDay = -1,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesTrip? Trip = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClothesOrder>? Orders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false,

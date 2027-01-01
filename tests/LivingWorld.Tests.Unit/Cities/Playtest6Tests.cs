@@ -295,7 +295,7 @@ public class Playtest6Tests
     [Fact]
     public void Asking_for_a_room_by_its_id_puts_the_piece_in_that_room_and_the_depot_actions_offer_autoplace_with_the_spot()
     {
-        var (world, _, _, marina, _) = Playing(fine: false);
+        var (world, _, _, marina, _) = Playing(fine: false, edit: r => SandboxFixtures.WithoutNewShops(r)); // o arranjo dos móveis sai do número do prédio, que muda com a loja de roupa (#1534) e o bar (#1281)
         var (house, seq) = WithSofaInTheDepot(world, "plant");
         var rooms = LivingWorld.Simulation.Cities.BuildingRooms.Of(house, world.ObjectCatalog);
 

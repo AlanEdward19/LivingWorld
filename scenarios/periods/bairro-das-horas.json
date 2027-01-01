@@ -65,7 +65,9 @@
       {"Id": 40, "Name": "Madeira"},
       {"Id": 60, "Name": "Remédio"},
       {"Id": 61, "Name": "Peça de reposição"},
-      {"Id": 62, "Name": "Lâmpada"}
+      {"Id": 62, "Name": "Lâmpada"},
+      {"Id": 120, "Name": "Bebida"},
+      {"Id": 121, "Name": "Petisco"}
     ],
     "LocationType": [
       {"Id": 5, "Name": "Mercado da Hora Certa"},
@@ -78,9 +80,10 @@
       {"Id": 9, "Name": "Bistrô da Meia-Hora"},
       {"Id": 30, "Name": "Quartel da Hora"},
       {"Id": 110, "Name": "Roupas da Hora"},
-      {"Id": 112, "Name": "Brechó do Relógio"}
+      {"Id": 112, "Name": "Brechó do Relógio"},
+      {"Id": 115, "Name": "Bar Meia-Noite"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Mercado da Hora Certa"}, {"Id": 2, "Name": "Museu da Capela"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Hora"}, {"Id": 110, "Name": "Roupas da Hora"}, {"Id": 112, "Name": "Brechó do Relógio"}]
+    "BuildingType": [{"Id": 5, "Name": "Mercado da Hora Certa"}, {"Id": 2, "Name": "Museu da Capela"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Hora"}, {"Id": 110, "Name": "Roupas da Hora"}, {"Id": 112, "Name": "Brechó do Relógio"}, {"Id": 115, "Name": "Bar Meia-Noite"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1699,7 +1702,8 @@
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
     {"LocationTypeId": 30, "X": 8, "Y": 23, "Orientation": 0, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 110, "X": 23, "Y": 12, "Orientation": 180, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 112, "X": 23, "Y": 3, "Orientation": 0, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}}
+    {"LocationTypeId": 112, "X": 23, "Y": 3, "Orientation": 0, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 115, "X": 34, "Y": 3, "Orientation": 0, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1789,7 +1793,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion", "nightlife"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

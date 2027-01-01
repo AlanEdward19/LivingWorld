@@ -19,7 +19,14 @@ public class CaptiveRoom1123Tests
 
     private static (Run Run, Npc Victim, Npc Captor) Scene(bool rooms = true)
     {
-        var run = Couple(body: false, 7, 275, rooms ? null : root => root.Remove("Rooms"));
+        Action<System.Text.Json.Nodes.JsonObject> bare = root =>
+        {
+            root.Remove("Rooms");
+            LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutNewShops(root);
+            var catalogs = root["CatalogExtends"]!.AsArray(); // os cômodos da loja de roupa (#1534) e do bar (#1281) vêm com o catálogo deles
+            foreach (var node in catalogs.Where(n => n!.ToString() is "fashion" or "nightlife").ToList()) catalogs.Remove(node);
+        };
+        var run = Couple(body: false, 7, 275, rooms ? null : bare);
         var world = run.World;
         world.UseCrime(CrimeRules.Default with
         {

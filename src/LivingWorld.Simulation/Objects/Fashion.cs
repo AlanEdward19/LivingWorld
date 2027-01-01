@@ -153,7 +153,8 @@ public static class Fashion
         double? feel = AfternoonC(world, racks is null ? rng.NextDouble() : 0); // a roupa que já se tem é de todas as estações; a que se compra é para agora
         var offers = new List<(RackItem Item, double Like)>();
         if (racks is not null) foreach (var item in racks) Add(item);
-        else foreach (var piece in rules.Pieces)
+        else
+            foreach (var piece in rules.Pieces)
                 if (piece.Kinds.Contains(garment))
                     Add(new RackItem(piece, piece.Colors[Draw(rng, piece.Colors.Count)], piece.Prints is { Count: > 0 } prints && rng.NextDouble() < 0.5 ? prints[Draw(rng, prints.Count)] : null, 0, 100));
 

@@ -65,7 +65,9 @@
       {"Id": 40, "Name": "Madeira"},
       {"Id": 60, "Name": "Remédio"},
       {"Id": 61, "Name": "Peça de reposição"},
-      {"Id": 62, "Name": "Lâmpada"}
+      {"Id": 62, "Name": "Lâmpada"},
+      {"Id": 120, "Name": "Bebida"},
+      {"Id": 121, "Name": "Petisco"}
     ],
     "LocationType": [
       {"Id": 5, "Name": "Mercado do Varal"},
@@ -78,9 +80,10 @@
       {"Id": 9, "Name": "Peixaria da Orla"},
       {"Id": 30, "Name": "Quartel da Ladeira"},
       {"Id": 110, "Name": "Roupas da Ladeira"},
-      {"Id": 112, "Name": "Brechó Segunda Volta"}
+      {"Id": 112, "Name": "Brechó Segunda Volta"},
+      {"Id": 115, "Name": "Bar da Laje"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Ladeira"}, {"Id": 110, "Name": "Roupas da Ladeira"}, {"Id": 112, "Name": "Brechó Segunda Volta"}]
+    "BuildingType": [{"Id": 5, "Name": "Mercado do Varal"}, {"Id": 2, "Name": "Laboratório"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Ladeira"}, {"Id": 110, "Name": "Roupas da Ladeira"}, {"Id": 112, "Name": "Brechó Segunda Volta"}, {"Id": 115, "Name": "Bar da Laje"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1695,8 +1698,9 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 23, "Y": 33, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 23, "Y": 43, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
     {"LocationTypeId": 30, "X": 24, "Y": 56, "Orientation": 180, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 110, "X": 18, "Y": 14, "Orientation": 0, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
-    {"LocationTypeId": 112, "X": 32, "Y": 9, "Orientation": 180, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}}
+    {"LocationTypeId": 110, "X": 39, "Y": 9, "Orientation": 180, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 112, "X": 30, "Y": 9, "Orientation": 180, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
+    {"LocationTypeId": 115, "X": 50, "Y": 47, "Orientation": 0, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1786,7 +1790,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion", "nightlife"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

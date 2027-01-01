@@ -92,7 +92,7 @@ public class Sandbox258Tests
         var city = world.ActiveCities().Single();
         var (placed, origin, croft) = CityStreets.Placed(world, city).Single(p => p.Building.Id == building.Id);
         Assert.Equal("street", CityStreets.LotOf(world, city, placed, origin, croft).Access); // a porta dá para a rua
-        Assert.Equal(7, world.Buildings.Count); // o mercado, a casa do casal, a do comerciante, (#263) o escritório e a escola e (#1366) as duas casas para alugar
+        Assert.Equal(9, world.Buildings.Count); // a loja de roupa (#1534), o bar (#1281), o mercado, a casa do casal, a do comerciante, (#263) o escritório e a escola e (#1366) as duas casas para alugar
     }
 
     [Fact]

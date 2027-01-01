@@ -107,7 +107,7 @@ public partial class PowerStudyTests
             if (tavern.Treasury.Amount > coins) till += tavern.Treasury.Amount - coins; // numa hora em que ele também repõe o estoque, conta a menos
             foreach (var o in w.Careers?.Outings ?? [])
             {
-                if (o.Place != PastimeOuting.Venue || o.Stage != "there") continue;
+                if (o.Place != PastimeOuting.Venue || o.Stage != "there" || o.Store != tavern.Id.Value) continue; // o bar do bairro (#1281) é outro lugar
                 Assert.True(StudyPeople.Knows(w, StudyPeople.Rules(w)!, w.FindNpc(new(o.Npc))!)); // quem é de fora não acha a rua
                 if (visits.Add((o.Npc, w.CurrentDate.TotalHours / 24))) hours.Add(w.CurrentDate.TotalHours % 24);
             }
@@ -178,7 +178,7 @@ public partial class PowerStudyTests
         var (w, tavern) = (s.World, Of(s.World, TavernType));
         long now = w.CurrentDate.TotalMilliseconds, hour = w.CurrentDate.TotalHours;
         var pastimes = HomePlan.Of(w)!.Pastimes!;
-        var item = pastimes.Items.Single(i => i.Outing?.Place == PastimeOuting.Venue);
+        var item = pastimes.Items.Single(i => i.Outing is { Place: PastimeOuting.Venue, Store: TavernType });
         bool Can(Npc n) => PastimeOuting.Can(w, n, item, pastimes.LeaveSlackMin, now);
         Assert.DoesNotContain(w.Npcs, n => n.IsAlive && !StudyPeople.Knows(w, StudyPeople.Rules(w)!, n) && Can(n));
         var guest = w.Npcs.First(n => n.IsAlive && n.Invitation is null && Can(n));

@@ -24,7 +24,7 @@ public sealed record FashionEffects(double FormalInterview = 0, double NiceBond 
 /// <summary>#1534: a moda de um mundo (<c>Clothes.fashion</c>): as peças, as lojas, o uniforme por ofício e os tamanhos por idade (<c>Sizes</c>: nome e idade até onde vai; no adulto, o corpo escolhe entre <c>AdultSizes</c>).
 /// <c>WeeklyMeans</c>: a renda por semana e por pessoa da casa em que a loja de preço 1 é a dela. <c>ReturnDays</c>: o prazo de devolver a peça sem uso. Ausente, a roupa é só um tipo e uma cor, como antes.</summary>
 public sealed record FashionRules(
-    IReadOnlyList<FashionPiece> Pieces, IReadOnlyList<FashionStore> Stores, IReadOnlyList<string> AdultSizes,
+    IReadOnlyList<FashionPiece> Pieces, [property: JsonPropertyName("stores")] IReadOnlyList<FashionStore> Stores, IReadOnlyList<string> AdultSizes,
     IReadOnlyList<ChildSize>? ChildSizes = null, IReadOnlyDictionary<string, IReadOnlyList<UniformPart>>? Uniforms = null, FashionEffects? Effects = null,
     double WeeklyMeans = 300, int RackDays = 7, int ReturnDays = 7)
 {

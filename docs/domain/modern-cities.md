@@ -12,7 +12,7 @@ Duas cidades grandes de hoje abrem no menu já com gente morando e trabalhando: 
 - Os crimes contra a pessoa vêm ligados, como nos outros mundos. A violência sexual (`SexualViolence`) e o sequestro de quem quer alguém que não o
   quer (`Kidnapping.PossessionMinVictimAgeYears`) são só entre maiores de 18 anos. Nada é descrito: o motor guarda só o fato e as consequências.
 - Cada pessoa tem a sua cama, e só o casal divide a dele, também no prédio com várias famílias (`FamilyBeds`).
-- Dois mercados, supermercado, lanchonete, restaurante, feira, dois escritórios, escola, hospital, delegacia, loja de móveis e salão de beleza,
+- Dois mercados, supermercado, lanchonete, restaurante, feira, dois escritórios, escola, hospital, delegacia, loja de móveis, salão de beleza, cinco lojas de roupa ([moda](fashion.md)) e um bar,
   todos com prédio, mobília, vagas e gente na folha, menos a feira, que é só a banca na praça.
 - Parque, lago ou mar, ruas calçadas, moradia vaga para alugar pelo celular ([celular e aluguel](phone-and-renting.md)).
 - Crime, furto, incêndio, doença, casamento, separação e nascimento ligados.
@@ -41,4 +41,4 @@ A moeda só muda de dono. O caixa da cidade paga a escola, a polícia, a parte p
 
 ## O que falta
 
-Transporte público, bairros de casas próprias no mapa, bar; preço e crime por bairro como regra própria (hoje a diferença sai do aluguel, do cargo e da casa).
+Transporte público, bairros de casas próprias no mapa; preço e crime por bairro como regra própria (hoje a diferença sai do aluguel, do cargo e da casa).
