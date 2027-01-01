@@ -12,6 +12,7 @@ public static partial class HighSpeed
     /// <summary>O maior ritmo que se pede: 100 é tudo o que o poder dá; dali para cima é o corpo que paga.</summary>
     public const int MostPace = 130;
 
+    private const double LearnsPerPoint = 0.1; // pontos de domínio (de 100) por ponto de saúde que o esforço tira
     private const double WoundPerSecond = 8; // de saúde, a quem corre ao dobro do que aguenta agora
     private const double FaintPerSecond = 0.25; // a chance de apagar, quase sem saúde e ao dobro do que aguenta
     private const double CaresFrom = 60; // por quem vale forçar o corpo
@@ -32,6 +33,11 @@ public static partial class HighSpeed
         int points = (int)harm + (rng.NextDouble() < harm - Math.Floor(harm) ? 1 : 0);
         bool faints = rng.NextDouble() < FaintPerSecond * over * (1 - npc.Health / 100.0) * seconds;
         if (points > 0) PowerWeakness.Hurt(world, ctx, npc, points, PowerToll.UseCause);
+        if (points > 0 && npc.IsAlive && world.CarrierOf(npc.Id) is { } carrier) // #1456: quem se força e sobrevive passa a aguentar mais: o domínio soma ao teto (`CeilingGain`)
+        {
+            var runtime = PowerEnergy.Settled(world, carrier);
+            PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, points * LearnsPerPoint) } });
+        }
         if (faints && npc.IsAlive) Fainting.Faints(ctx, npc, world.CurrentDate.TotalMilliseconds + 1);
     }
 
