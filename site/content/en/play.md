@@ -4,7 +4,7 @@ desc: Download the game, create a small village, meet someone who lives there an
 ---
 ## Download
 
-[Get the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) for Windows, Linux or macOS and unzip it. The world server comes inside and starts and stops with the game, so there is nothing else to install.
+[Get the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) for Windows, Linux or macOS and unzip it. The world server comes inside and starts and stops with the game, so there is nothing else to install. This guide describes version 0.2.0; the download page shows the number of the version you are getting.
 
 The build is not signed yet, so your system may warn you the first time:
 
@@ -17,7 +17,6 @@ To update, download the new zip. Your worlds are stored outside the game folder 
 ### What is still rough
 
 - The first time you enter a world, the picture can freeze for about three seconds.
-- The interface is in Portuguese only.
 
 ## Run from source
 
@@ -50,14 +49,12 @@ export GODOT_BIN=/path/to/Godot
 
 ## Create a world
 
-The interface is in Portuguese for now, so the button names below come with a translation.
-
-1. Choose **Novo mundo** (new world).
-2. Pick a place. **Vila pequena** (small village) starts with 40 people, few enough to know by name. **Vila** has 150 and **Cidade** has 400.
+1. Choose **Free world**.
+2. Pick a place. **Village** starts with 40 people, few enough to know by name. **City** has 150 and **Metropolis** has 400. From today's world there are **Beach village**, with 100 people, and two big cities: **Big city by the sea**, with 152, and **Capital city**, with 167. The era is in the same step: keep the one that comes with the place or pick another.
 3. Give it a name and a seed. The same seed always produces the same world.
-4. Look over the plan and the summary, then create it. **Surpreenda-me** (surprise me) fills in the choices for you.
+4. Look over the plan and the summary, then create it. **Surprise me** fills in the choices for you.
 
-For a faster start, **Sandbox: casal** on the title screen opens a couple in a suburban house. You control either of them while the other lives on their own.
+For a faster start, choose **Career mode**. Pick a life and you begin in that person's body, with their family, their secret and their gift.
 
 ## Watch for a while
 
@@ -66,8 +63,8 @@ You begin above the village, as an observer. Before touching anything:
 - Drag with the right mouse button to move and use the wheel to zoom.
 - Press **Space** to jump to the latest event, or hold it to let the camera follow events by itself.
 - Click a person to open their sheet: family, home, work and recent history.
-- With the sheet open, hold **E** and choose **O que pensa** to see the decisions they made and what weighed on each one.
-- Press **1** to **5** to change the speed of time, and **0** to pause.
+- With the sheet open, hold **E** and choose **What they think** to see the decisions they made and what weighed on each one.
+- Press **F1** to pause and **F2** onward to change the speed of time.
 
 ## Become someone
 
@@ -76,7 +73,7 @@ With a person selected, press **E**. You are now in their body, in third person.
 - Walk with **WASD** and look around with the mouse.
 - Aim at something and press **E** to use it. Hold **E** to see every option.
 - Eat, drink and sleep. The card on the screen shows the most urgent need.
-- Press **Tab** for your backpack, goals, career, life and card.
+- Press **Tab** for your backpack, story, career, life and profile.
 - Press **Esc** for the menu, which is also where you leave the character.
 
 ![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")
@@ -88,7 +85,7 @@ There is an important difference in how you leave. If you took over a person who
 - Double-click a building to go inside.
 - Scroll out past the edge of the map until you reach space. **Esc** brings you home.
 - Talk to someone: aim at them and hold **E**. They may refuse if they are busy or do not like you.
-- Start one of the [worlds with powers](page:wiki/powers).
+- Try one of the [career worlds](page:wiki/powers#worlds-to-try).
 - [Build a world of your own](page:create).
 
-All the keys are on the [controls page](page:controls), and **F1** shows them inside the game.
+All the keys are on the [controls page](page:controls), and **?** shows them inside the game.
