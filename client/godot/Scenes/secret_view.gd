@@ -47,7 +47,7 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	if visible:
-		offset_top = maxf(TOP, app.toasts.bottom() + 6.0) # abaixo dos avisos, nunca por cima
+		offset_top = maxf(TOP, (app.player_frame.top_end() if app.player_frame != null else app.toasts.bottom()) + 6.0) # abaixo dos avisos e dos botões do turno, nunca por cima
 	_left -= delta
 	if _left > 0.0 or _asking or app.player_hud == null:
 		return

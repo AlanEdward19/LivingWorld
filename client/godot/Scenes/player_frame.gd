@@ -160,6 +160,20 @@ static func pause_text(wheel: bool) -> String:
 ## nada dela vaza por trás do título de uma janela.
 const PAUSE_BAND_TOP := 104.0
 const PAUSE_BAND_GAP := 8.0
+const TURN_TOP := 66.0
+
+
+## #1435: o meio do alto da tela, de cima para baixo: os avisos, os botões do turno, a vida dupla (`secret_view.gd`), os pedidos de socorro
+## (`emergency_view.gd`) e a faixa de pausa. Cada um começa onde o de cima acaba. Aqui, o fim dos dois primeiros (px da tela).
+func top_end() -> float:
+	var end: float = toasts.bottom() if toasts != null and is_instance_valid(toasts) else 0.0
+	return maxf(end, turn_box.get_global_rect().end.y) if turn_box.is_visible_in_tree() else end
+
+
+func place_turn_box() -> void:
+	var above: float = toasts.bottom() if toasts != null and is_instance_valid(toasts) else 0.0
+	turn_box.offset_top = maxf(TURN_TOP, above + 6.0)
+	turn_box.offset_bottom = turn_box.offset_top + turn_box.get_combined_minimum_size().y
 
 
 func place_pause_band() -> void:
@@ -168,8 +182,9 @@ func place_pause_band() -> void:
 	var band_size := pause_band.get_combined_minimum_size()
 	var left := global_position.x + (size.x - band_size.x) / 2.0
 	var top := PAUSE_BAND_TOP
+	var above: Array = [turn_box, get_parent().get_node_or_null("SecretView"), get_parent().get_node_or_null("EmergencyView")] if get_parent() != null else []
 	for _pass in 2: # uma janela empurra a faixa para baixo de outra: duas passadas bastam para as que existem
-		for popup in [guide, person]:
+		for popup in above + [guide, person]:
 			if popup == null or not popup.visible:
 				continue
 			if popup.get_global_rect().intersects(Rect2(left, top, band_size.x, band_size.y)):
@@ -287,7 +302,7 @@ func _init() -> void:
 	add_child(relation)
 	turn_box = HBoxContainer.new() # #267: o turno sem armadilha: o botão de ir agora e o de pular até a volta
 	turn_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	turn_box.offset_top = 66
+	turn_box.offset_top = TURN_TOP
 	turn_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	turn_box.add_theme_constant_override("separation", 8)
 	turn_box.visible = false
@@ -350,7 +365,7 @@ func _init() -> void:
 	pause_band = PanelContainer.new() # #268: o mundo parou porque a roda (ou uma janela) está aberta: uma faixa discreta no topo diz isso e por quê
 	pause_band.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.62), 8))
 	pause_band.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	pause_band.offset_top = 104 # #270: abaixo do aviso de turno (66) e da dica do topo, sem sobrepor
+	pause_band.offset_top = PAUSE_BAND_TOP # #270: abaixo do aviso de turno (66) e da dica do topo, sem sobrepor
 	pause_band.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pause_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pause_band.visible = false
@@ -845,6 +860,10 @@ func _process(delta: float) -> void:
 	_publish_hud_rects()
 	if visible:
 		place_toasts()
+		if turn_box.visible:
+			place_turn_box()
+		if pause_band.visible: # #1435: o que está acima dela aparece, cresce e some com a janela aberta
+			place_pause_band()
 	if busy_panel.visible: # #543: a barra da ação acompanha a altura do cartão (que muda com o texto que quebra)
 		busy_panel.offset_bottom = -EDGE - card.size.y - GAP
 	if relation != null and relation.visible:
