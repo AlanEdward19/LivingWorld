@@ -255,6 +255,12 @@ public class WorldSnapshotTests
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361
+        world.SetPowerStudy(new LivingWorld.Simulation.Extraordinary.Study.StudyLedger // #1371
+        {
+            People = new() { [1] = new() { Id = 1, Skill = new() { ["x"] = 5 } } },
+            Rosters = [new() { Class = "a", City = "b", Teacher = 1, Students = [2] }],
+            Secrets = [new() { Witness = 2, About = 1, SinceTick = 3 }],
+        });
         world.OweOpeningPass(); // #290: o mundo que ainda não andou deve a passada da hora em que começa; depois do primeiro tick some do snapshot
         // força ao menos um evento pendente e um stream de RNG usado, para o snapshot não ficar vazio
         var ctx = new TickContext(world, world.Rng, world.Scheduler);

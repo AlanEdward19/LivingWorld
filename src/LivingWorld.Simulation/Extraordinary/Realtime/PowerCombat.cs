@@ -33,8 +33,8 @@ public static class PowerCombat
     /// <summary>A parte do dano daquele tipo que passa pela resistência (1 = todo; 0 = imune): cada fonte segura a sua parte do que chega.</summary>
     public static double Passes(WorldState world, Npc npc, string type)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 1;
-        double passes = 1;
+        double passes = Study.SpellActs.WardPasses(world, npc); // #1371
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return passes;
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (ResistMechanic.Resist.TryParse(effect, out var resist) && (resist.Type == ResistMechanic.All || resist.Type == type))
                 passes *= 1 - resist.Percent / 100;

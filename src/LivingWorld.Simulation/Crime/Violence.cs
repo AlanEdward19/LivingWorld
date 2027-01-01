@@ -123,6 +123,7 @@ internal static class Violence
         }
 
         victim.SetHealth(victim.Health - harm);
+        LivingWorld.Simulation.Extraordinary.Study.StudyCurses.Bitten(world, ctx, aggressor, victim); // #1371
         var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
         bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
         bond.MarkContact(now);

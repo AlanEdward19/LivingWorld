@@ -34,6 +34,7 @@ internal static class LifeRequests
         var now = world.CurrentDate;
         bool grown = Grown(world, npc), otherGrown = Grown(world, other);
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
+        Extraordinary.Study.StudyWheel.WithPerson(world, npc, other, uses); // #1371
         if (grown && otherGrown)
         {
             if (npc.Spouse == other.Id)
@@ -61,6 +62,7 @@ internal static class LifeRequests
         var uses = new List<OfferUse>();
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
+        Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
@@ -133,6 +135,7 @@ internal static class LifeRequests
         var other = target >= 0 ? world.FindNpc(new NpcId(target)) : null;
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
+        if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
         switch (head)
         {
             case "court":

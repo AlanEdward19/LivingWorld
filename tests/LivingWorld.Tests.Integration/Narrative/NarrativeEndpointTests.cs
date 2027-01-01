@@ -109,7 +109,10 @@ public class NarrativeEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Contains(chronicle.Claims, c => c.Text == hunger);
         Assert.Contains(biography.Claims, c => c.Text == hunger);
         Assert.Contains(chronicle.Claims, c => c.Text.EndsWith(LivingEventPresentationCatalog.Describe(WorldEventKind.Homicide))); // crime: sem nome
-        Assert.Contains(hunger, chronicle.Prose);
+        Assert.StartsWith("No dia 3 do mês 2 do ano 6, ", chronicle.Prose); // #1458: a crônica conta; a afirmação guarda a frase do registro
+        Assert.Contains(npc.Name, chronicle.Prose);
+        Assert.Contains(" fome", chronicle.Prose);
+        Assert.Contains("No mesmo dia, ", chronicle.Prose);
         foreach (string text in new[] { biography.Prose, chronicle.Prose }.Concat(biography.Claims.Select(c => c.Text)).Concat(chronicle.Claims.Select(c => c.Text)))
         {
             Assert.DoesNotContain("|", text);

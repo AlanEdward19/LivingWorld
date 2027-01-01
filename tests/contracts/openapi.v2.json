@@ -998,6 +998,75 @@
         ],
         "type": "object"
       },
+      "LlmLinkRequest": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "accepted"
+        ],
+        "type": "object"
+      },
+      "LlmSettingsRequest": {
+        "properties": {
+          "accepted": {
+            "default": false,
+            "type": "boolean"
+          },
+          "chronicles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "MendIncursionRequest": {
         "properties": {
           "amount": {
@@ -2332,6 +2401,127 @@
         ],
         "type": "object"
       },
+      "PresentationPlace": {
+        "properties": {
+          "fall": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sign": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "PresentationRail": {
+        "properties": {
+          "end": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "everyMinutes": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "from": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "rideSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "start": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "to": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "from",
+          "to",
+          "start",
+          "end",
+          "everyMinutes",
+          "rideSeconds"
+        ],
+        "type": "object"
+      },
       "PresentationRun": {
         "properties": {
           "bands": {
@@ -2795,6 +2985,24 @@
               "$ref": "#/components/schemas/PresentationForm"
             },
             "type": "array"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationPlace"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "rails": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationRail"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "runs": {
             "items": {
@@ -4229,6 +4437,20 @@
     },
     "/extraordinary/presentation": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4291,6 +4513,74 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account": {
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/link": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/settings": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/test": {
+      "post": {
         "responses": {
           "200": {
             "description": "OK"
@@ -5454,6 +5744,18 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/ws": {
+      "get": {
         "responses": {
           "200": {
             "description": "OK"
@@ -6958,6 +7260,18 @@
             "in": "query",
             "name": "sinceSequence",
             "required": true,
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerNpcId",
             "schema": {
               "format": "int64",
               "pattern": "^-?(?:0|[1-9]\\d*)$",

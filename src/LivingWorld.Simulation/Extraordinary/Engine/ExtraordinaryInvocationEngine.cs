@@ -517,6 +517,8 @@ public static class ExtraordinaryInvocationEngine
         WorldState world, PowerDescriptor descriptor, ExtraordinaryInvocation invocation,
         Npc carrier, Npc target, TickContext ctx)
     {
+        if (Study.SpellCasting.Misses(world, ctx, carrier, descriptor.Id, invocation.InvocationId)) // #1371: quem treinou pouco erra o feitiço
+            return Result<ResolutionResult>.Ok(ResolutionResult.Failure);
         if (descriptor.Reliability == "Guaranteed")
             return Result<ResolutionResult>.Ok(ResolutionResult.Success);
         if (descriptor.Reliability == "ResolutionCheck" && invocation.Resolution is { } resolution)
