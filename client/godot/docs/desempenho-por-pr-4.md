@@ -39,3 +39,5 @@
   - O p1 de uma corrida são 3 ou 4 quadros; medido de novo com 12 corridas por lado e os quadros juntos (~3.000): 207,0 → 209,4 FPS e p1 117,4 → 113,0 (-3,7%, limite -5%).
   - Motor: 0,994 de CPU e 1,000 de alocação (o carro sólido muda 3 dos 16 mundos comparados); a primeira versão da regra do carro deu 1,060 e encarecia o passo em 12% a 20%. Agora o passo fica em 9,5 → 9,7 µs, com os mesmos bytes.
 - #1419 (os braços de quem anda), 5 pares alternados contra `57b0244e80`: `stress:500` 129,4 → 130,1 FPS (+0,5%, sem regressão), 264 chamadas de desenho dos dois lados.
+- #1546 (habilidades e retenção de mundos), Windows, Godot 4.7, RTX 3050 Laptop, três rodadas por versão de `stress:500`. Mediana 176,2 → 178,0 FPS e p1 37,6 → 35,0. Cliente idêntico. Medida na etapa de habilidades, com carga variável na máquina (44,7 a 189,1 FPS na base). Não demonstra ganho gráfico.
+  - Motor contra `f72d89985` após ajustar também os caches, 500 pessoas, três pares, medianas 1,211 → 1,137 µs/NPC-tick e 21.701 → 21.166 bytes/tick. Mesmo hash nas seis execuções. [Experimento e limites](../../../docs/domain/brain-evolution.md).
