@@ -22,6 +22,9 @@ internal static class StructureDamage
     /// <summary>Dano que derruba uma célula de um andar.</summary>
     private const int PointsPerCell = 10;
 
+    /// <summary>O dano que derruba um prédio deste tamanho.</summary>
+    internal static int PointsOf(int cells, int floors) => Math.Max(1, cells * floors * PointsPerCell);
+
     /// <summary>Até esta altura (m) o disparo que não achou parede alcança a lavoura e a mata do chão.</summary>
     internal const double GroundM = 2;
 
@@ -34,7 +37,7 @@ internal static class StructureDamage
     private static long? Break(WorldState world, TickContext ctx, Npc? author, Building building, double damage)
     {
         var layout = BuildingLayoutCache.Of(building);
-        int points = Math.Max(1, layout.GroundCells.Count * layout.Layout.Floors * PointsPerCell);
+        int points = PointsOf(layout.GroundCells.Count, layout.Layout.Floors);
         int pm = (int)Math.Round(damage * 1000 / points);
         if (pm <= 0 || building.DamagePm >= 1000) return null;
         long hit = Hurt(world, ctx, building, pm, author?.Id.Value ?? NoAuthor, PowerRealtimeSystem.SystemName);

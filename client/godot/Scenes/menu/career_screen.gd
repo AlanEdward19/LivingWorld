@@ -123,6 +123,15 @@ func select(id: String) -> void:
 	selected = id
 	_fill_lives()
 	_sync()
+	if is_inside_tree() and not get_tree().process_frame.is_connected(_reveal):
+		get_tree().process_frame.connect(_reveal, CONNECT_ONE_SHOT) # depois que a tela se arruma
+
+
+## As vidas tomam espaço da prateleira: o cartão escolhido continua inteiro à vista.
+func _reveal() -> void:
+	for i in cards.get_child_count():
+		if String(places[i].periodId) == selected:
+			shelf.ensure_control_visible(cards.get_child(i))
 
 
 func _sync() -> void:

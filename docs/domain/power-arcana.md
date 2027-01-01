@@ -1,6 +1,6 @@
 # O mundo mágico sorteado (`Arcana`, #1371)
 
-Quem marca o pacote «Varinha e vassoura» no criador do mundo recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
+Quem marca **Magia escondida neste mundo** no "Personalizar" (o pacote «Varinha e vassoura») recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
 pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
 
 ## O que nunca falta
@@ -23,6 +23,23 @@ forma de cada prédio. A mesma semente dá o mesmo mundo.
 26 modelos `arcana-*` no catálogo: mesa comprida, cátedra, atril, lousa, caldeirão, estante de livros e de frascos, globo, cama de cortina, lareira verde,
 caixas de varinha, suporte de vassouras, balança, porta de cofre, barril, gaiola, catre, marco de guarda e outros. Cada um tem uso de verdade (comer, dormir,
 ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até um teto: dali em diante, só na aula.
+
+## Comida e bebida (`PlacePantry`)
+A mesa do salão e o barril da taverna gastam o que **o lugar** tem guardado. O uso do móvel diz como, no campo `place`: `keep` (quanto cada móvel quer ter),
+`price` (moedas; 0 é de graça) e `below` (com fome ou sede abaixo disso, quem foi chamado para a aula se serve). Vazio, o uso é recusado. Uma vez por dia o lugar repõe:
+água do rio perto (menos na seca), ou compra de quem vende na cidade: todos juntos, até um quarto do que há. Paga o caixa dele; a mesa de graça, sem caixa, a cidade paga. Essa comida não conta como comida à venda.
+Limite de hoje: morador não sai de casa para beber na taverna; quem bebe lá é quem joga.
+
+## Mudar à mão
+No "Personalizar" do Novo mundo, **Mudar o mundo mágico…**. O que fica vazio o mundo sorteia, e mudar um nome não desloca o sorteio dos outros. São campos de `Arcana`:
+
+| Campo | O que é |
+|---|---|
+| `Say` | nome de cada lugar, rua, linha, plataforma, jogo, jornal, círculo e pó: `{"wands": "Varetas da Nair"}` |
+| `Shops` | qual loja opcional fica em cada lugar da rua (doces ou ervas, lanternas ou correio) |
+| `Houses` | `{"school": [{Name, Trait, Motto}], "college": [...]}`, de 2 a 8 por escola, um traço para cada |
+| `Coin` · `Kin` | as peças do dinheiro (a menor vale 1) · as quatro palavras da família |
+| `Train` | `Price` e `EveryMinutes` |
 
 ## Trem
 `Society.Line` diz de onde, aonde, o ciclo e o tempo de viagem. A hora vem só do relógio do mundo (`StudyTrains`): meio ciclo ida, meio volta. Quem marcou

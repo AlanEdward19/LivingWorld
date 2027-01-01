@@ -46,7 +46,7 @@ public sealed class ConversationOrchestrator
     public async Task<ValidatedLlmTurn> SendMessageAsync(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
         IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null,
-        ILlmProvider? own = null, TimeSpan? ownBudget = null)
+        ILlmProvider? own = null, TimeSpan? ownBudget = null, string? language = null)
     {
         LlmContext context;
         lock (worldGate ?? new object())
@@ -65,17 +65,21 @@ public sealed class ConversationOrchestrator
 
             context = LlmContextAssembler.Assemble(world, npc, session, playerUtterance, allowedIntents, allowedActions,
                 tick: ctx.CurrentTick, transcript: transcript);
+            if (language is not null) context = context with { Language = language }; // #1373
         }
 
-        var (turn, reason) = await AskAsync(own ?? _provider, context, ownBudget ?? _budgetPerInteraction);
+        var answered = own ?? _provider;
+        var (turn, reason) = await AskAsync(answered, context, ownBudget ?? _budgetPerInteraction);
         if (turn is null && (own is null ? _fallbackProvider : _fallbackProvider ?? _provider) is { } reserve)
-            (turn, _) = await AskAsync(reserve, context, _budgetPerInteraction);
+            (turn, _) = await AskAsync(answered = reserve, context, _budgetPerInteraction);
         if (turn is null)
             return FallbackResponder.Respond(npc) with { Fallback = reason };
 
         lock (worldGate ?? new object())
         {
-            _effects.Apply(world, npc, ctx.CurrentTick, turn);
+            // #1373: a lembrança fica no mundo, e o mundo é em português: da fala em outro idioma guarda-se o que ela fez
+            bool foreign = language is not null && answered.FollowsLanguage;
+            _effects.Apply(world, npc, ctx.CurrentTick, foreign ? turn with { Dialogue = SpeechLanguage.Memory(turn.Intent) } : turn);
             _sessions.RecordReply(session.SessionId, turn.Dialogue);
             bool ends = turn.ProposedActions.Contains(ConversationVocabulary.EndConversation);
             if (ends) _sessions.EndConversation(session.SessionId);

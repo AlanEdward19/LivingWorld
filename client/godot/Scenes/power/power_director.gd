@@ -215,7 +215,7 @@ func _due(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	var release: float = entry.cast.get("release", 0.0)
 	if not entry.posed and now_ms >= release - LEAD_MS:
 		entry.posed = true
-		if data.kind in TWO_HANDS or data.kind in ONE_HAND:
+		if (data.kind in TWO_HANDS or data.kind in ONE_HAND) and not data.get("socket", "") in ["eyes", "chest"]: # #1440: o que sai dos olhos não levanta a mão
 			state.body.aim = _target(state, entry.cast, data.kind)
 			_strike(state, data.kind, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
 	if now_ms >= entry.when:

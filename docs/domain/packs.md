@@ -43,7 +43,7 @@ mundo vira recusa com o nome do pacote, nunca erro 500.
 
 O que **não** é de pacote: semente, tamanho do mapa, lugares e pessoas (são de quem cria o mundo), limites de desempenho e o encanamento do
 arquivo. A lista, com o motivo de cada um, é `ScenarioPackBlocks.NotForPacks`; um teste confere que toda chave dos cenários do repositório está
-de um lado ou do outro. Somar `Objects` a um cenário sem catálogo liga o modo de objetos naquele mundo, como faria escrito no cenário.
+de um lado ou do outro. O criador de poderes também se estende por pacote (`PowerMaker`, em [creator-content.md](creator-content.md)). Somar `Objects` a um cenário sem catálogo liga o modo de objetos naquele mundo, como faria escrito no cenário.
 
 ## Somar um bloco
 

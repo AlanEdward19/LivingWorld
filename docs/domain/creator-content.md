@@ -41,14 +41,21 @@ opcional: à noite, dormindo…); `Triggered` é recusado, porque nada no mundo 
 brigaria com um pacote que traz poderes. Poder citado em `Extraordinary.Origins` é do próprio mundo: a tela diz que ele existe e não deixa mexer,
 porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 
+**Criador visual (#1440)**. `GET /creator/power-maker` dá os cartões, as matérias, as moedas do preço (dado em `scenarios/catalog/power-maker.json`)
+e os poderes prontos para copiar; `POST /creator/power-maker/weigh` (`{block}`) diz, com as regras do motor, o que o poder faz, quanto deveria
+custar, quantas vezes seguidas se usa e, na recusa, o campo (`errorAt`). O teste monta cada cartão nas duas pontas de cada deslizante: cartão que
+o motor recusa não passa. O poder leva a própria aparência em `Look` (`effects` e `runs`, no formato de `Presentation`), somada à do mundo na
+carga: o mesmo id conta uma vez e vale o do mundo. `socket` no efeito (`hands`, `eyes`, `chest`) diz de onde ele sai; sem ele, é o de sempre.
+
 ## Modelos
 
 | Rota | O que faz |
 |---|---|
-| `GET /creator/templates[?kind=]` | os modelos: `{id, kind, name, block, savedAtUtc}`; `kind` é `family`, `plan`, `power` ou `building` |
+| `GET /creator/templates[?kind=]` | os modelos: `{id, kind, name, block, savedAtUtc}`; `kind` é `family`, `plan`, `power`, `building` ou `magic` |
 | `POST /creator/templates` | `{kind, name, block}`: guarda; **400** com o motivo, **409** se o nome já existe naquele tipo |
 | `DELETE /creator/templates/{id}` | apaga; **404** se já não existe |
 | `POST /creator/check` | `{kind, block, scenarioJson?}`: `{error, beds, workPosts, usePoints}`, sem guardar nada |
+| `GET /creator/magic` | o que se pode mudar no mundo mágico, com exemplos e limites ([power-arcana.md](power-arcana.md)) |
 
 - `block` é o **texto** do bloco, guardado e devolvido sem mudar um byte: usar o modelo dá o mesmo mundo de montar à mão.
 - Um arquivo por modelo em `<pasta dos mundos>/templates`; até 64 KB cada, 500 no total. Família e tipo de prédio passam pelos leitores do
@@ -57,8 +64,21 @@ porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 - Num servidor que outra máquina alcança (ou com `PLAYER_AUTH=required`), guardar e apagar pedem `X-Admin-Token`: **401** sem ele, **403** com o
   errado. Só na própria máquina, não pedem; nenhuma dessas rotas muda um mundo.
 
+## Cartões e matérias novos, por pacote (#1440)
+
+O bloco `PowerMaker` de um pacote soma ao criador de poderes. O modelo é `scenarios/catalog/power-maker.json`, com os mesmos campos:
+
+- `Cards[]`: um "o que ele faz". `Effects` são os tokens do motor, com `{materia}` e `{id do deslizante}` no lugar dos números; `Controls`, os deslizantes.
+- `Matters[]`: nome, tipo de dano, três cores e som. `Sources[]`: frases de "de onde veio".
+
+Cada cartão é provado no motor com os deslizantes no começo, na partida e no fim. O que ele não executa, o id repetido e o campo desconhecido são recusados
+com o lugar do defeito. Cada campo do efeito é um número escrito ou um deslizante só; dois cartões não têm o mesmo nome nem os mesmos efeitos.
+Limites por pacote: 60 cartões, 40 matérias, 60 origens; por cartão, 6 efeitos e 10 deslizantes. `Scale` leva o número da tela ao do motor (o raio de
+`area:radius` é em células de 1,5 m: `Scale` 0,667). Um poder soma até 4 cartões, e só os que o motor faz sair juntos (`PowerBlend`): a tela mostra os
+outros apagados, com o motivo. O preço de um poder com efeito que nenhum cartão conhece fica como veio. O cartão vale para quem tem o pacote no servidor; o poder feito com ele é um poder comum e funciona sem o pacote.
+
 ## Cliente
 
-"Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**; em "Criar famílias",
+"Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**, **Mudar o mundo mágico…** (só com a magia escolhida); em "Criar famílias",
 **Desenhar a casa…**. Cada editor confere no servidor quando a mão para e só conclui o que serve. Telas em `client/godot/Scenes/creator/`,
 lidas só ao abrir. Teclado na planta: setas, Enter e Esc. Passos de captura: `creator-*` (`Scenes/dev/creator_steps.gd`).

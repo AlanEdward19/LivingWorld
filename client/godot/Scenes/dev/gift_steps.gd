@@ -4,6 +4,7 @@ extends RefCounted
 ##   gift:pick,<id>[,<origem>]     põe o poder à vista · gift:send  confirma e imprime o que a janela disse
 ##   gift:mark,<id>                marca (ou desmarca) um poder sem trocar o que está à vista
 ##   gift:new,<nome>               abre o editor e dá o nome · gift:keep  conclui · gift:close  fecha
+##   gift:open  abre o editor · gift:do,<passo>,<valor>  um passo do criador de poderes (`power_maker_steps.gd`)
 ##   gift:hold,<ação> · gift:stop  segura a tecla que as preferências dão à ação (jump, descend, forward…); solta todas
 ##   gift:fire,<id>,<nome>         usa o poder e guarda em LW_REEL_DIR um quadro a cada três, por dois segundos: o disparo dura menos que um passo
 ##   creatorpower:<id>[,<origem>]  na etapa Poderes do criador de personagem, escolhe (ou desfaz) o poder
@@ -60,6 +61,10 @@ static func run(app: Node, name: String, arg: String) -> void:
 			while catalog.editor.error == "conferindo":
 				await app.get_tree().process_frame
 			print("gift: editor ", catalog.editor.status.text)
+		"open": # abre o editor e o deixa como está
+			await app.power_gift.catalog.open_editor()
+		"do": # #1440: `gift:do,<passo>,<valor>`
+			await preload("res://Scenes/dev/power_maker_steps.gd").run(app.power_gift.catalog.editor, a[1], ",".join(a.slice(2)))
 		"keep":
 			await app.power_gift.catalog._keep(app.power_gift.catalog.editor.powers)
 			print("gift: criado ", app.power_gift.catalog.power().get("name"))

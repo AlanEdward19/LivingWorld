@@ -187,9 +187,12 @@ public static class PowerParcel
     {
         if (had is null) return more;
         var runs = (more.Runs ?? []).Where(r => had.Runs?.Any(h => h.Id == r.Id) != true).ToList();
-        return new WorldPresentation(
-            [.. had.Effects, .. more.Effects.Where(e => had.Effect(e.Id) is null)], [.. had.Forms, .. more.Forms.Where(f => had.Form(f.Id) is null)],
-            runs.Count == 0 ? had.Runs : [.. had.Runs ?? [], .. runs]);
+        return had with // os prédios e o trilho do mundo ficam como estão
+        {
+            Effects = [.. had.Effects, .. more.Effects.Where(e => had.Effect(e.Id) is null)],
+            Forms = [.. had.Forms, .. more.Forms.Where(f => had.Form(f.Id) is null)],
+            Runs = runs.Count == 0 ? had.Runs : [.. had.Runs ?? [], .. runs],
+        };
     }
 
     // --- o recorte ---

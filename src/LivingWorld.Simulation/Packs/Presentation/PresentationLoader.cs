@@ -20,32 +20,27 @@ public static class PresentationLoader
         ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"];
     public static readonly IReadOnlyList<string> Shapes = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape"];
 
+    /// <summary>#1440: de que parte do corpo o efeito sai; sem isto, a de sempre do tipo dele.</summary>
+    public static readonly IReadOnlyList<string> Sockets = ["hands", "eyes", "chest"];
+    public const string PowerLook = "Look";
+
     public static readonly IReadOnlyList<string> RunForms = ["arc", "veil", "shard"];
     public static readonly IReadOnlyList<double> RunSteps = [9, 15, 22, 343]; // vento, imagens, descarga, estouro do som
 
     private static readonly Regex Color = new(@"^#?[0-9a-fA-F]{6}\z", RegexOptions.Compiled);
 
+    /// <summary>A aparência do bloco e, somada a ela, a que cada poder traz em <c>Extraordinary.Descriptors[].Look</c> (#1440: o poder que o jogador cria
+    /// anda com o próprio desenho). O mesmo id conta uma vez: vale o do bloco, depois o do primeiro poder.</summary>
     public static Result<WorldPresentation?> Load(JsonObject root)
     {
-        if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
-        if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["places"] is null && block["rails"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (root[Block] is { } given && given is not JsonObject) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
         try
         {
-            var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
-            var forms = List(block["forms"], $"{Block}.forms", MaxForms, Form);
-            Unique(effects.Select(e => e.Id), $"{Block}.effects");
-            Unique(forms.Select(f => f.Id), $"{Block}.forms");
-            var runs = block["runs"] is null ? null : List(block["runs"], $"{Block}.runs", MaxRuns, Run);
-            Unique((runs ?? []).Select(r => r.Id), $"{Block}.runs");
-            var places = block["places"] is null ? null : List(block["places"], $"{Block}.places", MaxPlaces, Place);
-            Unique((places ?? []).Select(p => p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)), $"{Block}.places");
-            var rails = block["rails"] is null ? null : List(block["rails"], $"{Block}.rails", MaxRails, Rail);
-            for (int i = 0; i < forms.Count; i++)
-                if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
-                    throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
-                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null));
+            var all = root[Block] is JsonObject block ? Read(block, Block) : null;
+            if ((root["Extraordinary"] as JsonObject)?["Descriptors"] is JsonArray powers)
+                for (int i = 0; i < powers.Count; i++)
+                    if ((powers[i] as JsonObject)?[PowerLook] is { } look) all = Join(all, LookOf(look, $"Extraordinary.Descriptors[{i}].{PowerLook}"));
+            return Result<WorldPresentation?>.Ok(all);
         }
         catch (Invalid e)
         {
@@ -53,9 +48,42 @@ public static class PresentationLoader
         }
     }
 
+    private static WorldPresentation? LookOf(JsonNode node, string at)
+    {
+        if (node is not JsonObject look) throw new Invalid($"{at}: precisa ser um objeto");
+        Only(look, at, "effects", "runs");
+        return Read(look, at);
+    }
+
+    private static WorldPresentation? Join(WorldPresentation? had, WorldPresentation? more)
+    {
+        if (had is null || more is null) return had ?? more;
+        var runs = (had.Runs ?? []).Concat(more.Runs ?? []).DistinctBy(r => r.Id).ToList();
+        return new WorldPresentation([.. had.Effects.Concat(more.Effects).DistinctBy(e => e.Id)], had.Forms, runs.Count > 0 ? runs : null, had.Places, had.Rails);
+    }
+
+    private static WorldPresentation? Read(JsonObject block, string at)
+    {
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["places"] is null && block["rails"] is null) return null;
+        var effects = List(block["effects"], $"{at}.effects", MaxEffects, Effect);
+        var forms = List(block["forms"], $"{at}.forms", MaxForms, Form);
+        Unique(effects.Select(e => e.Id), $"{at}.effects");
+        Unique(forms.Select(f => f.Id), $"{at}.forms");
+        var runs = block["runs"] is null ? null : List(block["runs"], $"{at}.runs", MaxRuns, Run);
+        Unique((runs ?? []).Select(r => r.Id), $"{at}.runs");
+        var places = block["places"] is null ? null : List(block["places"], $"{at}.places", MaxPlaces, Place);
+        Unique((places ?? []).Select(p => p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)), $"{at}.places");
+        var rails = block["rails"] is null ? null : List(block["rails"], $"{at}.rails", MaxRails, Rail);
+        for (int i = 0; i < forms.Count; i++)
+            if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
+                throw new Invalid($"{at}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {at}.effects");
+        return effects.Count + forms.Count + (runs?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
+            : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null);
+    }
+
     private static PresentationEffect Effect(JsonObject o, string at)
     {
-        Only(o, at, "id", "kind", "colors", "width", "scale", "intensity", "noise", "light", "durationMs", "sound", "camera");
+        Only(o, at, "id", "kind", "colors", "width", "scale", "intensity", "noise", "light", "durationMs", "sound", "camera", "socket");
         string id = Id(o, at);
         string kind = OneOf(o, "kind", at, Kinds, null);
         if (o["colors"] is not JsonArray { Count: >= 1 and <= MaxColors } list) throw new Invalid($"{at}.colors: lista de 1 a {MaxColors} cores");
@@ -63,7 +91,8 @@ public static class PresentationLoader
         return new PresentationEffect(id, kind, colors,
             Number(o, "width", at, 0.02, 12, 0.5), Number(o, "scale", at, 0.1, 12, 1), Number(o, "intensity", at, 0, 4, 1),
             Number(o, "noise", at, 0, 1, 0.4), Number(o, "light", at, 0, 8, 1), Whole(o, "durationMs", at, 0, 600_000, 900),
-            Child(o, "sound", at, (sound, path) => Sound(sound, path, id)), Child(o, "camera", at, Camera));
+            Child(o, "sound", at, (sound, path) => Sound(sound, path, id)), Child(o, "camera", at, Camera))
+        { Socket = o["socket"] is null ? null : OneOf(o, "socket", at, Sockets, null) };
     }
 
     /// <summary>#1371: os feitios de prédio que o cliente sabe desenhar.</summary>

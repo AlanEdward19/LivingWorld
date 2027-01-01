@@ -135,6 +135,277 @@
         },
         "type": "object"
       },
+      "ArcanaHouse": {
+        "properties": {
+          "motto": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trait": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "trait",
+          "motto"
+        ],
+        "type": "object"
+      },
+      "ArcanaKin": {
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "mixed": {
+            "type": "string"
+          },
+          "old": {
+            "type": "string"
+          },
+          "outside": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "old",
+          "mixed",
+          "first",
+          "outside"
+        ],
+        "type": "object"
+      },
+      "ArcanaLimits": {
+        "properties": {
+          "every": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "fare": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxFare": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxHouses": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxPieces": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "maxWorth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "minEvery": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "minHouses": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "motto": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "motto",
+          "minHouses",
+          "maxHouses",
+          "maxPieces",
+          "maxWorth",
+          "fare",
+          "maxFare",
+          "every",
+          "minEvery",
+          "maxEvery"
+        ],
+        "type": "object"
+      },
+      "ArcanaName": {
+        "properties": {
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "spot": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "examples"
+        ],
+        "type": "object"
+      },
+      "ArcanaOptions": {
+        "properties": {
+          "coins": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ArcanaPiece"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "houses": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaHouse"
+            },
+            "type": "array"
+          },
+          "kin": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaKin"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ArcanaLimits"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaName"
+            },
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "traits": {
+            "items": {
+              "$ref": "#/components/schemas/ArcanaTrait"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "names",
+          "schools",
+          "traits",
+          "houses",
+          "coins",
+          "kin",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "ArcanaPiece": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "plural": {
+            "type": "string"
+          },
+          "worth": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "plural",
+          "worth"
+        ],
+        "type": "object"
+      },
+      "ArcanaTrait": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "BreakRelationshipsRequest": {
         "properties": {
           "otherNpcId": {
@@ -1143,6 +1414,631 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "MakerCard": {
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "camera": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "cast": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "controls": {
+            "items": {
+              "$ref": "#/components/schemas/MakerControl"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "effects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "matter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "shapes": {
+            "items": {
+              "$ref": "#/components/schemas/MakerShape"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "with": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "icon",
+          "effects",
+          "mode",
+          "call",
+          "price",
+          "controls"
+        ],
+        "type": "object"
+      },
+      "MakerChoice": {
+        "properties": {
+          "failures": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "genetics": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reliability": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "times": {
+            "default": 1,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "MakerControl": {
+        "properties": {
+          "field": {
+            "default": "",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "max": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "measure": {
+            "default": "",
+            "type": "string"
+          },
+          "min": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "scale": {
+            "default": 1,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "start": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "step": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "weight": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "min",
+          "max",
+          "step",
+          "start",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "MakerMatter": {
+        "properties": {
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "intensity": {
+            "default": 1,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "light": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "noise": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "of": {
+            "type": "string"
+          },
+          "sound": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "of",
+          "type"
+        ],
+        "type": "object"
+      },
+      "MakerPart": {
+        "properties": {
+          "at": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "card": {
+            "type": "string"
+          },
+          "count": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "matter": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "says": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "values": {
+            "additionalProperties": {
+              "format": "double",
+              "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+              "type": [
+                "number",
+                "string"
+              ]
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "at",
+          "count",
+          "card",
+          "matter",
+          "values",
+          "says"
+        ],
+        "type": "object"
+      },
+      "MakerPay": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "most": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "rate": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "token",
+          "rate",
+          "most"
+        ],
+        "type": "object"
+      },
+      "MakerShape": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scale": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "scaleBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scaleTimes": {
+            "default": 1,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "width": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "width",
+          "scale"
+        ],
+        "type": "object"
+      },
+      "MakerVerdict": {
+        "properties": {
+          "blocked": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "cooldownMs": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "costs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "does": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "durationMs": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorAt": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "holdMs": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "mps": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/MakerPart"
+            },
+            "type": "array"
+          },
+          "price": {
+            "additionalProperties": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "object"
+          },
+          "radiusM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "rangeM": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "uses": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "weakTo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "windupMs": {
+            "format": "int64",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "errorAt",
+          "summary",
+          "does",
+          "costs",
+          "weakTo",
+          "price",
+          "uses",
+          "parts",
+          "windupMs",
+          "durationMs",
+          "cooldownMs",
+          "mps",
+          "rangeM",
+          "radiusM",
+          "holdMs",
+          "blocked"
+        ],
+        "type": "object"
+      },
+      "MakerWords": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "upTo": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "upTo",
+          "text"
+        ],
         "type": "object"
       },
       "MendIncursionRequest": {
@@ -2225,6 +3121,144 @@
         ],
         "type": "object"
       },
+      "PowerMaker": {
+        "properties": {
+          "any": {
+            "$ref": "#/components/schemas/MakerMatter"
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/MakerCard"
+            },
+            "type": "array"
+          },
+          "colors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "energy": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "heirs": {
+            "items": {
+              "$ref": "#/components/schemas/MakerChoice"
+            },
+            "type": "array"
+          },
+          "house": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "matters": {
+            "items": {
+              "$ref": "#/components/schemas/MakerMatter"
+            },
+            "type": "array"
+          },
+          "measures": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/MakerWords"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "pays": {
+            "items": {
+              "$ref": "#/components/schemas/MakerPay"
+            },
+            "type": "array"
+          },
+          "risks": {
+            "items": {
+              "$ref": "#/components/schemas/MakerChoice"
+            },
+            "type": "array"
+          },
+          "sockets": {
+            "items": {
+              "$ref": "#/components/schemas/MakerChoice"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tones": {
+            "items": {
+              "$ref": "#/components/schemas/MakerChoice"
+            },
+            "type": "array"
+          },
+          "weakFactor": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "weaknesses": {
+            "items": {
+              "$ref": "#/components/schemas/MakerChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards",
+          "matters",
+          "any",
+          "colors",
+          "tones",
+          "sockets",
+          "pays",
+          "energy",
+          "weaknesses",
+          "weakFactor",
+          "risks",
+          "sources",
+          "heirs",
+          "measures",
+          "house"
+        ],
+        "type": "object"
+      },
+      "PowerMakerResponse": {
+        "properties": {
+          "maker": {
+            "$ref": "#/components/schemas/PowerMaker"
+          },
+          "ready": {
+            "items": {
+              "$ref": "#/components/schemas/ReadyPowerResponse"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "maker",
+          "ready",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "PowerMasteryLevel": {
         "properties": {
           "cooldownPercent": {
@@ -2450,6 +3484,12 @@
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
             "type": [
               "number",
+              "string"
+            ]
+          },
+          "socket": {
+            "type": [
+              "null",
               "string"
             ]
           },
@@ -2810,6 +3850,41 @@
         ],
         "type": "object"
       },
+      "ReadyPowerResponse": {
+        "properties": {
+          "block": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "from",
+          "type",
+          "icon",
+          "block"
+        ],
+        "type": "object"
+      },
       "RenameWorldRequest": {
         "properties": {
           "name": {
@@ -3101,6 +4176,17 @@
       },
       "VisualScopeKind": {
         "type": "integer"
+      },
+      "WeighPowerRequest": {
+        "properties": {
+          "block": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "block"
+        ],
+        "type": "object"
       },
       "WorkplaceTrades": {
         "properties": {
@@ -4432,6 +5518,73 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CheckBlockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/creator/magic": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArcanaOptions"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/creator/power-maker": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerMakerResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/creator/power-maker/weigh": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeighPowerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MakerVerdict"
                 }
               }
             },

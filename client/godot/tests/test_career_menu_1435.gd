@@ -220,3 +220,23 @@ func test_the_lives_of_a_place_are_a_choice_and_the_chosen_one_goes_with_the_req
 	screen.play_button.pressed.emit()
 	eq(asked, [["vida", ""], ["vida", "menina"], ["outra", ""]], "sem escolher vale a primeira; trocar de lugar esquece a vida")
 	screen.free()
+
+
+func test_the_chosen_card_stays_whole_when_its_lives_take_room() -> void:
+	var screen: Control = await _screen()
+	var place: Dictionary = screen.places[0].duplicate(true)
+	place.card.lives = [{"id": "a", "person": "Ana", "phase": "", "text": "", "secret": "", "dilemmas": []}, {"id": "b", "person": "Rui", "phase": "", "text": "", "secret": "", "dilemmas": []}]
+	var many: Array = []
+	for i in 6:
+		var other := place.duplicate(true)
+		other.periodId = "lugar-%d" % i
+		many.append(other)
+	screen.places = many
+	screen._fill()
+	screen.select("lugar-5")
+	for _i in 4:
+		await tree.process_frame
+	var card: Rect2 = (screen.cards.get_child(5) as Control).get_global_rect()
+	var shelf: Rect2 = screen.shelf.get_global_rect()
+	check(card.position.y >= shelf.position.y - 1.0 and card.end.y <= shelf.end.y + 1.0, "cartão %s fora de %s" % [card, shelf])
+	screen.free()

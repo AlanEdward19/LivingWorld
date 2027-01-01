@@ -41,7 +41,7 @@ public sealed partial class PlayerCommandGateway
     }
 
     /// <summary>Uma fala de quem possui para a pessoa presa. Aceita, a resposta vem depois pelo canal.</summary>
-    public PlayerReply SayToMind(string playerId, long? npcId, string? text, MindVoice? own = null)
+    public PlayerReply SayToMind(string playerId, long? npcId, string? text, MindVoice? own = null, bool rulesOnly = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return new(StatusCodes.Status400BadRequest, null, "text: vazio");
         if (text.Length > MindTextLimit) return new(StatusCodes.Status400BadRequest, null, $"text: até {MindTextLimit} letras");
@@ -52,7 +52,7 @@ public sealed partial class PlayerCommandGateway
             if (refused is not null) return refused;
             mind = MindState.Of(host.Current, npc!)!;
         }
-        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId), own)
+        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId), own, rulesOnly)
             ? new(StatusCodes.Status200OK, new { npcId = mind.NpcId, accepted = true }, null)
             : new(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} {mind.Name} ainda responde");
     }
