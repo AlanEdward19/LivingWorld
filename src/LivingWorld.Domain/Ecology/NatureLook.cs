@@ -52,7 +52,7 @@ public sealed record SpeciesHabitat
 /// as partes do corpo em fração do comprimento.</summary>
 public sealed record AnimalLook
 {
-    /// <summary>O plano do corpo: <c>quadruped</c>, <c>turtle</c> (casco e nadadeiras), <c>bird</c> ou <c>fish</c>.</summary>
+    /// <summary>O plano do corpo: <c>quadruped</c>, <c>turtle</c> (casco e nadadeiras), <c>serpent</c> (comprido e baixo, de escamas; asas curtas se tem <c>WingspanM</c>), <c>bird</c> ou <c>fish</c>.</summary>
     public string Body { get; init; } = "quadruped";
 
     /// <summary>Do focinho à anca (sem a cauda), e a altura na cernelha (na ave, das patas ao dorso).</summary>
@@ -92,7 +92,7 @@ public sealed record AnimalLook
 
     internal string? Problem()
     {
-        if (Body is not ("quadruped" or "turtle" or "bird" or "fish")) return "Body: quadruped, turtle, bird ou fish";
+        if (Body is not ("quadruped" or "turtle" or "serpent" or "bird" or "fish")) return "Body: quadruped, turtle, serpent, bird ou fish";
         if (Horns is not ("none" or "antlers" or "curved" or "tusks")) return "Horns: none, antlers, curved ou tusks";
         foreach (var (name, v, lo, hi) in new[]
                  {

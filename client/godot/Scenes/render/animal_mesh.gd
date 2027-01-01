@@ -136,6 +136,7 @@ static func build(given: Dictionary, far := false) -> ArrayMesh:
 		"bird": _bird(tool, look)
 		"fish": _fish(tool, look)
 		"turtle": _turtle(tool, look)
+		"serpent": _serpent(tool, look)
 		_: _quadruped(tool, look)
 	_far = false
 	tool.generate_normals()
@@ -143,8 +144,8 @@ static func build(given: Dictionary, far := false) -> ArrayMesh:
 
 
 ## Um tubo por anéis no plano do meio do corpo: cada anel é [centro (y, z), meia largura, meia altura], de través ao caminho; a cor vai da barriga
-## (para baixo) ao dorso.
-static func _tube(tool: SurfaceTool, rings: Array, back: Color, belly: Color, part: float, pivot: Vector2, x := 0.0, sides := RING, wave := 0.0) -> void:
+## (para baixo) ao dorso. Com `plates`, o dorso é de escamas: uma sim, uma não na cor delas, cada uma com a sua luz.
+static func _tube(tool: SurfaceTool, rings: Array, back: Color, belly: Color, part: float, pivot: Vector2, x := 0.0, sides := RING, wave := 0.0, plates := Color(0, 0, 0, 0)) -> void:
 	if _far:
 		sides = 4 if sides > 5 else 3
 	var at: Array = []
@@ -162,12 +163,15 @@ static func _tube(tool: SurfaceTool, rings: Array, back: Color, belly: Color, pa
 			tone.append(belly.lerp(back, smoothstep(-0.75, 0.05, sin(a) * up.x)))
 		at.append(row)
 		tones.append(tone)
-	tool.set_smooth_group(0)
+	tool.set_smooth_group(-1 if plates.a > 0.0 else 0)
 	for r in rings.size() - 1:
 		for k in sides:
 			var n := (k + 1) % sides
+			var scaly := plates.a > 0.0 and (r + k) % 2 == 0 and sin(TAU * (k + 0.5) / sides + PI / 2.0) > -0.3
 			for pick: Array in [[r, k], [r + 1, n], [r, n], [r, k], [r + 1, k], [r + 1, n]]:
-				_put(tool, at[pick[0]][pick[1]], tones[pick[0]][pick[1]], part, pivot, wave)
+				var tone: Color = tones[pick[0]][pick[1]]
+				_put(tool, at[pick[0]][pick[1]], tone.lerp(plates, 0.6) if scaly else tone, part, pivot, wave)
+	tool.set_smooth_group(0)
 	for cap: int in [0, rings.size() - 1]: # as pontas fechadas
 		var middle := Vector3(x, (rings[cap][0] as Vector2).x, (rings[cap][0] as Vector2).y)
 		for k in sides:
@@ -417,6 +421,73 @@ static func _turtle(tool: SurfaceTool, look: Dictionary) -> void:
 	var tail := long * float(look.tail)
 	if tail > 0.0:
 		_tube(tool, [[Vector2(tall * 0.2, -deep * 0.82), tail * 0.35, tail * 0.3], [Vector2(tall * 0.12, -deep * 0.86 - tail), tail * 0.06, tail * 0.06]], skin, belly, TAIL, Vector2(-deep * 0.82, tall * 0.2), 0.0, 5)
+
+
+## A serpe: corpo comprido e baixo que ondula, do pescoço à ponta da cauda no chão, de escamas, com crista, quatro pernas curtas abertas e, se o dado
+## dá envergadura, um par de asas de membrana meio abertas.
+static func _serpent(tool: SurfaceTool, look: Dictionary) -> void:
+	var long := Grid.units(float(look.lengthM))
+	var thick := long * float(look.girth) * 0.5
+	var coat := _color(look.coat)
+	var belly := _color(look.belly)
+	var mark := _color(look.mark)
+	var dark := coat.darkened(0.45)
+	var leg := leg_of(look)
+	var mid := leg + thick * 0.8
+	var hind := -long * 0.5
+	var front := long * 0.18
+	var tail := long * float(look.tail)
+	var none := Vector2.ZERO
+	var rings: Array = []
+	var ends := 4 if _far else 9
+	for k in ends:
+		var t := float(k) / ends
+		var r := thick * lerpf(0.05, 0.74, t)
+		rings.append([Vector2(lerpf(r, mid, smoothstep(0.35, 1.0, t)), hind - tail * (1.0 - t)), r, r])
+	var middle := 3 if _far else 8
+	for k in middle + 1:
+		var s := float(k) / middle
+		var r := thick * (0.74 + 0.26 * sin(PI * s))
+		rings.append([Vector2(mid, lerpf(hind, front, s)), r * 1.08, r * 0.92])
+	_tube(tool, rings, coat, belly, BODY, none, 0.0, 8, -1.0, dark)
+	# o pescoço em S e a cabeça de cobra, chata e larga atrás
+	var head := long * float(look.head)
+	var neck := long * float(look.neck)
+	var rise := float(look.neckUp) * PI * 0.5
+	var root := Vector2(mid, front - thick * 0.3)
+	var pivot := Vector2(root.y, root.x)
+	var top := root + Vector2(sin(rise), cos(rise)) * neck
+	var bow := Vector2(-cos(rise), sin(rise)) * neck * 0.14
+	_tube(tool, [[root, thick * 0.78, thick * 0.72], [root.lerp(top, 0.25) + bow, thick * 0.66, thick * 0.62], [root.lerp(top, 0.5) + bow, thick * 0.56, thick * 0.54],
+		[root.lerp(top, 0.75), thick * 0.50, thick * 0.48], [top, head * 0.26, head * 0.24]], coat, belly, HEAD, pivot, 0.0, 8, 0.0, dark)
+	var snout := long * float(look.snout)
+	_tube(tool, [[top + Vector2(0.02, -0.18) * head, head * 0.20, head * 0.16], [top + Vector2(0.05, 0.12) * head, head * 0.42, head * 0.26],
+		[top + Vector2(0.02, 0.42) * head, head * 0.32, head * 0.22], [top + Vector2(-0.06 * head, 0.42 * head + snout * 0.7), head * 0.19, head * 0.13],
+		[top + Vector2(-0.08 * head, 0.42 * head + snout), head * 0.11, head * 0.07]], coat, belly, HEAD, pivot, 0.0, 8, 0.0, dark)
+	for side: float in [-1.0, 1.0]:
+		_eye(tool, Vector3(side * head * 0.34, top.x + head * 0.12, top.y + head * 0.30), head * 0.08, side, pivot)
+		_horn(tool, look, long, Vector3(side * head * 0.2, top.x + head * 0.22, top.y + head * 0.02), side, head, top, snout, pivot)
+		for fore: bool in [true, false]:
+			var z := front - long * 0.08 if fore else hind + long * 0.08
+			var out := side * thick
+			var limb := long * float(look.leg)
+			var kind := LEG if (side > 0.0) == fore else LEG_B
+			var hip := Vector2(z, mid)
+			_tube(tool, [[Vector2(mid, z), limb * 1.1, limb * 1.3], [Vector2(leg * 0.5, z + leg * 0.15), limb * 0.8, limb * 0.8], [Vector2(0.01, z), limb * 0.6, limb * 0.6]], coat, belly, kind, hip, out * 1.05, 5)
+			_blade(tool, [Vector3(out * 1.05, 0.006, z - limb), Vector3(out * 1.05 - limb * 1.5, 0.006, z + limb * 2.6), Vector3(out * 1.05 + limb * 1.5, 0.006, z + limb * 2.6)], mark, kind, hip)
+		var span := Grid.units(float(look.wingspanM)) * 0.5
+		if span > 0.0: # a asa: braço para cima e para fora, três dedos e a membrana entre eles
+			var shoulder := Vector3(side * thick * 0.55, mid + thick * 0.7, front - long * 0.12)
+			var wrist := shoulder + Vector3(side * span * 0.5, span * 0.62, long * 0.03)
+			var back := shoulder + Vector3(side * thick * 0.1, -thick * 0.1, -long * 0.26)
+			_blade(tool, [wrist, shoulder + Vector3(side * span, span * 0.5, -long * 0.10), shoulder + Vector3(side * span * 0.72, span * 0.26, -long * 0.17),
+				shoulder + Vector3(side * span * 0.66, span * 0.14, -long * 0.30), shoulder + Vector3(side * span * 0.34, span * 0.06, -long * 0.22), back, shoulder], mark, BODY, none)
+			_blade(tool, [shoulder + Vector3(0, 0, long * 0.02), wrist + Vector3(0, long * 0.015, long * 0.01), wrist - Vector3(0, long * 0.01, long * 0.02), shoulder - Vector3(0, 0, long * 0.03)], dark, BODY, none)
+	if not _far:
+		for k in range(4, rings.size() - 1, 1): # a crista do dorso
+			var foot: Vector2 = rings[k][0] + Vector2(float(rings[k][2]) * 0.9, 0)
+			var tall := thick * 0.42 * clampf(float(rings[k][2]) / thick, 0.2, 1.0)
+			_blade(tool, [Vector3(0, foot.x, foot.y + tall * 0.7), Vector3(0, foot.x + tall, foot.y - tall * 0.5), Vector3(0, foot.x, foot.y - tall * 0.7)], mark, BODY, none, -1.0)
 
 
 static func _fish(tool: SurfaceTool, look: Dictionary) -> void:

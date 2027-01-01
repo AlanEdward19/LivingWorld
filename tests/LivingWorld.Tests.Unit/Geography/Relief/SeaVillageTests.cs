@@ -280,6 +280,6 @@ public sealed class SeaVillageTests
         AnimalLook Look(string species) => NatureCatalog.LookOf(species, wild.Value!.Rules.Species.Single(s => s.Species == species), wild.Value.Rules.Looks);
         Assert.True(Look("lebre-de-lume") is { Body: "quadruped", Hops: true, Ears: > 0.3 });
         Assert.True(Look("potro-de-neblina") is { Body: "quadruped", HeightM: > 1, Neck: > 0.3 });
-        Assert.True(Look("serpe-do-telhado") is { Body: "bird", WingspanM: > 2, Tail: > 1 });
+        Assert.True(Look("serpe-do-telhado") is { Body: "serpent", WingspanM: > 0 and < 1.1, Tail: > 1, HeightM: < 0.3 });
     }
 }

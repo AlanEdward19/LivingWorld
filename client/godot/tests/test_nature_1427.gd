@@ -451,6 +451,17 @@ func test_the_turtle_has_a_shell_and_flippers_and_the_far_mesh_is_simple() -> vo
 	eq([PlantMesh.of(Flora.FAR).surface_get_array_len(0) / 3 < 12, PlantMesh.of(Flora.FAR_BUSH).surface_get_array_len(0) / 3 < 50], [true, true], "a planta de longe é simples")
 
 
+func test_the_serpent_is_long_and_low_and_has_short_wings_only_when_the_data_says() -> void:
+	var look := {"body": "serpent", "lengthM": 1.1, "heightM": 0.24, "girth": 0.15, "head": 0.15, "snout": 0.07, "neck": 0.3, "tail": 1.1, "leg": 0.028}
+	var bare := AnimalMesh.build(look).get_aabb()
+	check(bare.size.z > bare.size.y * 3.5, "comprida e baixa: %s" % bare.size)
+	look["wingspanM"] = 0.9
+	var winged := AnimalMesh.build(look).get_aabb()
+	check(winged.size.x > bare.size.x * 2.0 and winged.size.x < winged.size.z * 0.6, "asas curtas: %s" % winged.size)
+	near(winged.position.y, 0.0, 0.02, "os pés no chão")
+	check(AnimalMesh.build(look, true).surface_get_array_len(0) * 2 < AnimalMesh.build(look).surface_get_array_len(0), "de longe, metade ou menos")
+
+
 func test_only_the_world_with_a_sea_pays_for_it_in_the_sky() -> void:
 	var land: String = SkyDrop._shader(false).code
 	var sea: String = SkyDrop._shader(true).code

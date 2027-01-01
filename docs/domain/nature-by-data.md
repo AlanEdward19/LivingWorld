@@ -30,7 +30,7 @@ A posição salva é a toca. O lugar da hora sai de quem o bicho é e do relógi
 
 ## Lugar e aparência da espécie (`Wildlife.Species[]`)
 - `Habitat`: `Medium` (`Land`, `Air`, `Water`), `Terrains`, distância do mar, `MinWaterDepthM` (água doce conta 1 m), `HomeRangeCells`, `Herd`, `FlyingShare`. Vale para nascer, migrar e andar.
-- `Look`: `Body` (`quadruped`, `turtle`, `bird`, `fish`), medidas em metros, partes em fração do comprimento, chifre, asa, passo e três cores.
+- `Look`: `Body` (`quadruped`, `turtle`, `serpent`, `bird`, `fish`), medidas em metros, partes em fração do comprimento, chifre, asa, passo e três cores.
 - Sem `Look`, vale o de `scenarios/catalog/nature.json`; sem nome lá, um quadrúpede do tamanho do peso.
 - `Wildlife.Looks[]` dá aparência a espécies pelo nome, sem repetir o corpo delas. O catálogo tem a mesma forma do bloco.
 

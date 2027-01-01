@@ -5991,7 +5991,7 @@
       },
       {
         "Species": "serpe-do-telhado",
-        "Look": {"Body": "bird", "LengthM": 1.1, "HeightM": 0.6, "Girth": 0.28, "Head": 0.2, "Snout": 0.14, "Neck": 0.5, "NeckUp": 0.7, "Ears": 0, "Tail": 1.3, "TailWidth": 0.08, "Leg": 0.045, "WingspanM": 2.4, "WalkMps": 0.8, "RunMps": 6, "Coat": "4f6b4a", "Belly": "b7a873", "Mark": "8c3b2a"},
+        "Look": {"Body": "serpent", "LengthM": 1.1, "HeightM": 0.24, "Girth": 0.15, "Head": 0.15, "Snout": 0.07, "Neck": 0.3, "NeckUp": 0.6, "Ears": 0, "Tail": 1.1, "Leg": 0.028, "Horns": "curved", "HornSize": 0.09, "WingspanM": 0.9, "WalkMps": 0.8, "RunMps": 6, "Coat": "3f6a4c", "Belly": "c9b877", "Mark": "9a4a34"},
         "BirthGrams": 400,
         "AdultGrams": 14000,
         "GrowthDays": 700,
