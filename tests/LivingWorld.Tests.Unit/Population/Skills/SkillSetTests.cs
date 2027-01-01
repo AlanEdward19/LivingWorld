@@ -7,6 +7,21 @@ namespace LivingWorld.Tests.Unit.Population.Skills;
 /// habilidade nunca ganhada vale 0, sem precisar de lista prévia de ids conhecidos.</summary>
 public class SkillSetTests
 {
+    [Fact]
+    public void Batch_crossing_inline_capacity_preserves_order_and_previous_views()
+    {
+        var original = new SkillSet(new Dictionary<int, double> { [9] = 10, [2] = 5, [7] = 8, [3] = 2 });
+        var five = original.WithGains([(new(9), 1), (new(8), 4)], 100);
+        var saved = five.Values;
+        var six = five.WithGains([(new(8), 3), (new(1), 11), (new(9), -8)], 100);
+
+        Assert.Equal([9, 2, 7, 3, 8, 1], six.Values.Keys);
+        Assert.Equal([3d, 5, 8, 2, 7, 11], six.Values.Values);
+        Assert.Equal([11d, 5, 8, 2, 4], saved.Values);
+        Assert.Equal(11, six.Best());
+        Assert.Equal(10, original.Get(new(9)));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(7)]

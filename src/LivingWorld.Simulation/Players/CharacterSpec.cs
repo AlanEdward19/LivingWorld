@@ -80,6 +80,7 @@ public sealed record CharacterSpec(
 }
 
 /// <summary>#1368: um poder com que a pessoa já chega, e a origem dele. <see cref="Parcel"/> é o que o mundo precisa receber para o ter: quem o preenche é o
-/// servidor, do catálogo, e vai com a escolha para o registro.</summary>
+/// servidor, do catálogo, e vai com a escolha para o registro. <see cref="Mastery"/> (#1435): o nível de domínio com que chega; nulo: o motor decide pela origem.</summary>
 public sealed record CharacterPower(string Id, string Origin,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonObject? Parcel = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonObject? Parcel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null);

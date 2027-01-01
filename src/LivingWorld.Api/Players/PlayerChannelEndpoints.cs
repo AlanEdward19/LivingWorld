@@ -61,12 +61,12 @@ public static class PlayerChannelEndpoints
             bool owner = Conversation.AccountOwner.Is(http, config);
             MindVoice? Own() => owner && account?.Voice is { } claude
                 ? new(claude, LivingWorld.AI.AnthropicLlmProvider.ProviderName, Conversation.ConversationEndpoints.VoiceBudget(claude)) : null;
-            try { await Serve(socket, http, gateway, tokens, playerId, Send, Own); }
+            try { await Serve(socket, http, config, gateway, tokens, playerId, Send, Own); }
             finally { gateway.Hold.Disconnected(playerId); gateway.Presence.Disconnected(playerId); } // desconectar solta o hold: o mundo nunca fica parado sem ninguém
         });
     }
 
-    private static async Task Serve(WebSocket socket, HttpContext http, PlayerCommandGateway gateway, PlayerSessionTokens tokens, string playerId, Func<JsonObject, Task> send, Func<MindVoice?> own)
+    private static async Task Serve(WebSocket socket, HttpContext http, IConfiguration config, PlayerCommandGateway gateway, PlayerSessionTokens tokens, string playerId, Func<JsonObject, Task> send, Func<MindVoice?> own)
     {
         {
             var buffer = new byte[16 * 1024];
@@ -85,7 +85,7 @@ public static class PlayerChannelEndpoints
                 // a sessão pode vencer com o canal aberto: cada comando confere o token de novo
                 var reply = tokens.PlayerOf(PlayerEndpoints.BearerOf(http)) is null
                     ? new JsonObject { ["seq"] = SeqOf(text), ["ok"] = false, ["status"] = 401, ["error"] = "sessão vencida" }
-                    : Handle(gateway, playerId, text, own);
+                    : Handle(gateway, playerId, text, own, http, config);
                 await send(reply);
             }
 
@@ -100,7 +100,7 @@ public static class PlayerChannelEndpoints
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
-    public static JsonObject Handle(PlayerCommandGateway gateway, string playerId, string text, Func<MindVoice?>? own = null)
+    public static JsonObject Handle(PlayerCommandGateway gateway, string playerId, string text, Func<MindVoice?>? own = null, HttpContext? http = null, IConfiguration? config = null)
     {
         JsonNode? node;
         try { node = JsonNode.Parse(text); }
@@ -162,7 +162,7 @@ public static class PlayerChannelEndpoints
                     new PlayerCommandRequest(PlayerCommandKind.Create, id.GetValue<long>(), CityId: Guid.Parse(city.GetValue<string>()),
                         SampleNumber: sample.GetValue<long>()),
                 // AD-197t: criador de personagem de verdade — a escolha inteira em "spec" (a mesma forma da rota)
-                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) && (spec.Powers is not { Count: > 0 } || gateway.Catalog is { Local: true }) => // #1368: visitante não chega com poder
+                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) =>
                     new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec),
                 _ => null,
             };
@@ -212,6 +212,14 @@ public static class PlayerChannelEndpoints
             return answer;
         }
         if (request is null) return new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = 400, ["error"] = "comando desconhecido ou incompleto" };
+
+        if (request is { Kind: PlayerCommandKind.Character, Spec: { } chosen })
+        {
+            // #1435: a mesma regra da rota. Aqui a sessão vale, e 401 é só dela: quem não administra leva 403
+            if (gateway.Arrive(http, config, ref chosen) is { } no)
+                return new JsonObject { ["seq"] = seq, ["ok"] = false, ["status"] = no.Status == StatusCodes.Status401Unauthorized ? StatusCodes.Status403Forbidden : no.Status, ["error"] = no.Error };
+            request = request with { Spec = chosen };
+        }
 
         var reply = gateway.Execute(playerId, request);
         var result = new JsonObject { ["seq"] = seq, ["ok"] = reply.Ok, ["status"] = reply.Status };
