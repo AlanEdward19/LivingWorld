@@ -140,6 +140,42 @@ public sealed class OwnTenureTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Saying_yes_to_a_pledge_that_was_closed_since_tells_him_the_debt_waits(bool repaired)
+    {
+        var s = Village();
+        var debtor = Stranger(s);
+        var house = Empty(s, debtor.Id.Value);
+        var loan = s.World.CreditBook.Add(new Loan
+        {
+            Lender = s.Me.Id.Value,
+            Borrower = debtor.Id.Value,
+            Principal = 500,
+            Balance = 500,
+            Installment = 10,
+            Purpose = LoanPurpose.Founding,
+            StartTick = s.World.CurrentDate.TotalHours,
+            House = house.Id.Value
+        });
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        var asked = Assert.Single(Open(s, LifeOfferActs.Debt));
+        s.World.Ground!.Closed = [house.Id.Value]; // o estrago veio depois da pergunta
+        var said = Say(s, asked.Id, "accept");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.Contains("a pergunta volta quando a casa estiver de pé ou quando o prazo acabar", said.Value!.Note, StringComparison.Ordinal);
+        Assert.Contains(loan, s.World.Credit!.Loans);
+        Assert.Equal(debtor.Id.Value, s.World.Titles!.HomeOf(house.Id.Value)!.Owner);
+
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        Assert.Empty(Open(s, LifeOfferActs.Debt)); // no mês seguinte, ainda interditada: ninguém pergunta
+        if (repaired) s.World.Ground.Closed = null;
+        else loan.Missed = 2 * s.World.EconomyRules.Credit!.DefaultAfterMissedMonths;
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        Assert.Single(Open(s, LifeOfferActs.Debt)); // de pé outra vez, ou o prazo acabou: a pergunta volta
+    }
+
+    [Theory]
     [InlineData("accept")]
     [InlineData("decline")]
     public void Taking_the_pledge_of_who_does_not_pay_the_player_is_his_choice(string answer)

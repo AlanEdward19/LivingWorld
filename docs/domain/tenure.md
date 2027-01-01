@@ -35,7 +35,8 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 - **Herança:** pela norma do cenário (AD-150). A casa fica com quem já mora nela. A cota de sócio se divide no espólio.
   Sem herdeiro, a casa e a terra voltam à comuna.
 - **Penhora:** a garantia passa ao credor pelo preço do dia; o que passa da dívida ele devolve até onde tem moeda. Casa em chamas,
-  em ruína, interditada ou sendo refeita não se penhora: a dívida espera, e o credor tenta de novo todo mês.
+  em ruína, interditada ou sendo refeita não se penhora: a dívida espera, e o credor tenta de novo todo mês,
+  por até outro prazo de cobrança (`DefaultAfterMissedMonths`); depois fica com ela pelo valor do dia.
 
 ## Quando a família muda (#192, #173)
 - **Criança chefe da casa:** a casa e o contrato ficam no nome do adulto da família que mora ali, se houver.
