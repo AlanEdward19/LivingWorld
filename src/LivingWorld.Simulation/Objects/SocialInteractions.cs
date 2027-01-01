@@ -160,6 +160,9 @@ public static partial class SocialInteractions
 
     // ---------------- disponibilidade (sem sorteio) ----------------
 
+    /// <summary>#1367: a trava do motor para quem se deita junto na cama: vale também no save antigo e no pacote que não a declaram.</summary>
+    private static bool Minor(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) < LivingWorld.Domain.Invention.ChemistryRules.LegalAdultYears;
+
     private static bool Adult(WorldState world, SocialCatalog catalog, Npc npc) => npc.AgeYears(world.CurrentDate) >= catalog.Rules.AdultYears;
 
     /// <summary>#830: no passo fino, também quem ninguém conduz espera o próprio passo acabar e conversa (com <c>SelfCare</c>; mundo salvo antes segue como era).</summary>
@@ -256,7 +259,7 @@ public static partial class SocialInteractions
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
         if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return new("targetUsing", "{target} está usando um móvel agora");
         var req = def.Requires;
-        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
+        if (def.Joint is { } lying && (Minor(world, actor) || Minor(world, target)) && SleepPlace.LiesTogether(world, lying.Use) || req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
         var theirs = Rel(world, target, actor);
         if (req.States is { Count: > 0 } states && (StateOf(world, catalog, target, actor) is not { } state || !states.Contains(state.Id)))
             return new("state", "a relação de vocês não chega a isso", req.Reason);

@@ -64,14 +64,14 @@ public static class PopulationSeeder
     /// sorteada. Cada família mora na cidade do seu assentamento (ou na da vila inicial).</summary>
     public static void SeedAuthored(
         WorldState world, AuthoredHousehold household, CultureId culture, CellCoord villageLocation, City city,
-        (CellCoord Position, int Orientation, int Croft)? drawnLot = null)
+        (CellCoord Position, int Orientation, int Croft)? drawnLot = null, Building? rented = null)
     {
         var rng = world.Rng.Stream("population-authored");
         var houseIds = new List<BuildingId>();
         IReadOnlyList<IReadOnlyList<Npc>>? composition = null;
         var generated = PopulationGenerator.GenerateAuthored(
             rng, world.CurrentDate, [household], culture, villageLocation, world.NextNpcId, world.NextHouseholdId, city.Id,
-            householdLocationsFactory: householdCount => household.Plan is { } drawn && drawnLot is { } lot
+            householdLocationsFactory: householdCount => rented is not null ? [MoveIn(rented, houseIds)] : household.Plan is { } drawn && drawnLot is { } lot
                 ? [PlaceDrawnHome(world, city, drawn, lot, houseIds)] // #46: a casa que o autor desenhou, no lote já escolhido
                 : PlaceHouseholdBuildings(world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
@@ -80,6 +80,13 @@ public static class PopulationSeeder
         Register(world, generated, houseIds, i => household.Members[i].Personality is not null);
         if (houseIds.Count > 0 && world.FindBuilding(houseIds[0]) is { } home)
             HouseholdStart.Spread(world, generated.Npcs.Where(n => n.Household == generated.Households[0].Id).ToList(), home); // #260
+    }
+
+    /// <summary>#1367: a família que já mora de aluguel começa no prédio anunciado, sem casa própria.</summary>
+    private static CellCoord MoveIn(Building rented, List<BuildingId> houseIds)
+    {
+        houseIds.Add(rented.Id);
+        return DwellingCapacity.InteriorCellOf(rented, rented.Position!.Value);
     }
 
     private static void Register(

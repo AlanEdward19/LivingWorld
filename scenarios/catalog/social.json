@@ -943,6 +943,7 @@
       "spouse",
       "close"
      ],
+     "adultsOnly": true,
      "reason": "{target} não vê {actor} dessa forma"
     },
     "joint": {
