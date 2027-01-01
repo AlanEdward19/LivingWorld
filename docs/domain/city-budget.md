@@ -26,6 +26,9 @@ Consertar só o posto segura o emprego, mas seca a bolsa: no ano 6 em uma cidade
   - a cidade contrata menos fora: as notas de `outsideSales` encolhem até `contractCut`.
 - O jogador fica sabendo: a notícia `CityTaxChanged` sai a cada quarto do teto, e a conta da casa vem mais cara.
 
+A reserva destes mundos é de seis anos de gasto, perto do cofre com que a cidade grande abre: o imposto começa cedo e fica baixo. Com dois
+anos, a bolsa caía sem parar até a metade antes de alguém pagar.
+
 ## A empresa rica
 A corporação tem seis milhões e vende pouco para fora: paga dez ou seis salários, o imposto e a maior parte do próprio prejuízo. É esteio, e não
 ralo: se fecha, a cidade perde os salários e o imposto dela. A regra olha o caixa, não o nome: serve a qualquer empregador.
@@ -35,7 +38,7 @@ ralo: se fecha, a cidade perde os salários e o imposto dela. A regra olha o cai
 |---|---|---|---|
 | Nota de fora: redação | 1,0 | 0,6 | o resto vem do leitor (`surplus`) |
 | Nota de fora: corporação | 0,8 | 0,3 | tem caixa para bancar |
-| Nota de fora: cozinha e lanchonete | 1,0 | 0,65 e 0,6 | o resto vem do freguês da cidade |
+| Nota de fora: cozinha e lanchonete | 1,0 | 0,7 e 0,65 | o resto vem do freguês da cidade |
 | Repasse da escola, por aluno e semana | 40 | 100 | 40 pagava um terço da folha |
 | Repasse dos bombeiros, por morador e semana | 26 | 36 | um dos quartéis quebrava |
 
