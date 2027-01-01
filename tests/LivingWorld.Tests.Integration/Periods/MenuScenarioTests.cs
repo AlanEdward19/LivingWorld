@@ -51,6 +51,7 @@ public class MenuScenarioTests
         Assert.True(opened.IsSuccess, opened.Error);
         var wild = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(opened.Value!).Value!.World.WildlifeRules;
         Assert.True(wild is not { Hunting.Enabled: true } || wild.Species.Any(s => s.Game && s.InitialCount > 0), id);
+        Assert.True(wild is not { Hunting: { Enabled: true, Right: LivingWorld.Domain.Ecology.HuntRight.Lord } }, id); // são mundos de hoje: não há senhor da caça que mande prender quem caça
     }
 
     /// <summary>Quem ainda tem aula não sai à caça: as duas coisas são no mesmo dia. No mesmo mundo, com a idade do padrão (14), um aluno seria escolhido.</summary>
