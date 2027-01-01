@@ -38,6 +38,7 @@
     "Accident": {"topic": "familia", "one": "{0} morreu num acidente[ {onde}]", "many": "{n} pessoas morreram em acidentes"},
     "OldAge": {"topic": "familia", "one": "{0} morreu de velhice[ {onde}]", "many": "{n} pessoas morreram de velhice"},
     "DeathNewsHeard": {"topic": "familia", "one": "{0} soube da morte de {1}", "many": "{n} pessoas receberam a notícia de uma morte"},
+    "Buried": {"topic": "familia", "one": "{0} foi {0:enterrado|enterrada}", "many": "{n} pessoas foram enterradas", "deed": [1]},
     "EstateSettled": {"topic": "familia", "one": "Os bens de {0} foram repartidos", "many": "Os bens de {n} mortos foram repartidos"},
     "LeavingsLeft": {"topic": "familia", "one": "O que {1} levava ficou onde {1:ele|ela} morreu", "many": "Os pertences de {n} mortos ficaram pelo caminho"},
     "LeavingsCollected": {"topic": "familia", "one": "{1} recolheu os pertences de {2}", "many": "Recolheram os pertences de {n} mortos", "deed": [1]},
