@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -125,17 +124,25 @@ public sealed class SeaRun1427Tests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Where_the_map_ends_over_the_deep_he_sinks_instead_of_standing_on_it()
+    public void Where_the_map_ends_over_the_deep_there_is_nothing_to_hit_and_he_swims_back()
     {
         var a = Bay(100);
         var g = a.World.Map.Geology!;
         var edge = a.World.Map.Cells.Select(c => c.Coord).First(c => c.Y == 4 && Enumerable.Range(0, 5).All(y => g.IsDeepSea(new(c.X, y))));
         a.Come(edge, 80);
         a.Go(60);
-        Assert.Equal("agua", a.Cause);
-        a.Rest(400);
-        Assert.True(a.Hero.IsAlive);
-        Assert.False(Impacts.Down(a.World, a.Hero));
+        Assert.Null(a.Cause);
+        Assert.Equal(0, a.Here.Y);
+        Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), 0, a.World.Players.RunMaxMps);
+        int left = g.WayAshore(a.Here).Count;
+        for (int i = 0; i < 1000 && a.Deep; i++)
+        {
+            var next = g.WayAshore(a.Here)[0];
+            a.Service.Walk(a.World, "alan", (next.X - a.Here.X) * 1000, (next.Y - a.Here.Y) * 1000);
+            a.Clock.Tick(a.World, 50);
+        }
+        Assert.True(g.WayAshore(a.Here).Count < left, $"parado a {left} células da beira");
+        Assert.Equal(100, a.Hero.Health);
     }
 
     [Fact]
@@ -169,9 +176,9 @@ public sealed class SeaRun1427Tests(ITestOutputHelper output)
         Assert.False(Impacts.Down(a.World, a.Hero));
         if (!a.Deep) return;
         int left = g.WayAshore(a.Here).Count;
-        for (int i = 0; i < 2000; i++)
+        for (int i = 0; i < 2000 && a.Deep; i++)
         {
-            var next = g.WayAshore(a.Here) is { Count: > 0 } way ? way[0] : a.Here;
+            var next = g.WayAshore(a.Here)[0];
             a.Service.Walk(a.World, "alan", (next.X - a.Here.X) * 1000, (next.Y - a.Here.Y) * 1000);
             a.Clock.Tick(a.World, 50);
         }

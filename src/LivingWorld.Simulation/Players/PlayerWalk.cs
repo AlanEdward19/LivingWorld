@@ -247,7 +247,7 @@ public static partial class PlayerWalk
         long distance = (long)Math.Round(cellsPerMs * elapsed * FinePose.PerCell); // milésimos de célula
         long x = pose.X, y = pose.Y, walked = 0, moved = 0; // #1361: raspando numa parede só anda o eixo livre
         bool came = pose.Cmps > world.Players.RunMaxMps * 100; // #1361: encostado na parede (barrado, ou ainda parado) ele empurra, não bate
-        bool fast = running && !flying && HighSpeed.Fast(world, mps), crashed = false, sinks = false; // #1163
+        bool fast = running && !flying && HighSpeed.Fast(world, mps), crashed = false; // #1163
         var others = fast ? HighSpeed.InTheWay(world, npc, cell, distance * world.Players.CellM / FinePose.PerCell) : null;
         Npc? struck = null;
         while (walked < distance)
@@ -258,8 +258,6 @@ public static partial class PlayerWalk
             if (!TryEnter(world, ctx, npc, ref x, ref y, nx, ny))
             {
                 bool alongX = TryEnter(world, ctx, npc, ref x, ref y, nx, y), alongY = !alongX && TryEnter(world, ctx, npc, ref x, ref y, x, ny);
-                sinks = fast && DeepSea(world, x, y); // #1427: barrado sobre o fundo no meio da corrida (o mapa acabou): a água já não o segura
-                if (sinks) break;
                 crashed = fast && OnMap(world, nx, ny) && !DeepSea(world, nx, ny) && (came || moved >= FinePose.PerCell) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
                 if (flying && !alongX && !alongY && PowerMobility.StepOff(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
                 if (crashed || !alongX && !alongY) break; // barrado nos dois eixos: para onde está
@@ -304,12 +302,11 @@ public static partial class PlayerWalk
             npc.Step(npc.StepReadyAtMs,
                 world.Players.StepSleep * (running && (pose.Pace == 0 || PowerMobility.SprintOf(world, npc) is null) ? world.Players.RunSleepFactor : 1.0) * elapsed * walked / Math.Max(1, distance) / (double)WorldMillis.PerHour,
                 world.CurrentDate.TotalMilliseconds);
-        if (crashed || sinks || struck is not null)
+        if (crashed || struck is not null)
         {
             npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
             if (crashed && PowerMobility.RunUp(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
             if (struck is not null) HighSpeed.Ram(world, ctx, npc, struck, pose.HeadingX, pose.HeadingY, mps, pose.Pace);
-            else if (sinks) HighSpeed.Stop(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps);
             else if (!HighSpeed.Rests(world, npc, mps)) HighSpeed.Hit(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps, pose.Pace);
         }
         return pose with { X = x, Y = y };
