@@ -273,8 +273,9 @@ func _build(one: Dictionary) -> void:
 	add_child(_hum)
 	_wait = WaitLine.new()
 	_wait.app = app
-	app._ui.add_child(_wait)
-	app._ui.move_child(_wait, app.pause_menu.get_index()) # abaixo do menu e da cortina
+	var layer: Node = app.player_frame.get_parent() # #1435: a camada do HUD, para entrar na pilha do alto da tela (`PlayerFrame.STACK`)
+	layer.add_child(_wait)
+	layer.move_child(_wait, app.toasts.get_index()) # abaixo dos avisos, do menu e da cortina
 
 
 static func _feed(node: GeometryInstance3D, values: Dictionary) -> void:

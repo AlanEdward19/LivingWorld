@@ -49,7 +49,7 @@ internal static class BrainMechanic
 
         Span<short> shares = stackalloc short[BrainState.Groups];
         for (int i = 0; i < shares.Length; i++)
-            shares[i] = (short)Math.Round(1000.0 * groups[i] / total, MidpointRounding.AwayFromZero);
+            shares[i] = groups[i] == 0 ? (short)0 : (short)Math.Round(1000.0 * groups[i] / total, MidpointRounding.AwayFromZero);
         if (brain is null)
         {
             brain = BrainState.Neutral();
@@ -136,7 +136,6 @@ internal static class BrainMechanic
     /// participação</c>; a surpresa é a recompensa menos o que esta ação costuma dar ao NPC, que então se atualiza.</summary>
     internal static void Learn(WorldState world, Npc npc, ActionType action, double reward, bool stepped = false)
     {
-        ulong draw = stepped ? DrawState(world, "brain-learn", npc, world.CurrentDate.TotalHours) : 0;
         var rules = world.BrainRules!;
         var brain = npc.Brain!;
         int a = (int)action;
@@ -144,6 +143,16 @@ internal static class BrainMechanic
         // AD-160: sem expectativa ainda, a primeira vez só a forma (surpresa zero); no AD-142 a expectativa começava em zero
         double expected = known == BrainState.Unknown && rules.FirstExperienceSetsExpectation ? reward : known;
         double surprise = reward - expected;
+        if (known != BrainState.Unknown) world.ForecastProbe?.Observe(surprise);
+        // Sem erro de previsão, nenhum ganho muda. O sorteio é local a esta ação e não sai do método.
+        if (surprise == 0 && known != BrainState.Unknown)
+        {
+            brain.Forget();
+            npc.TouchBrain();
+            return;
+        }
+
+        ulong draw = stepped ? DrawState(world, "brain-learn", npc, world.CurrentDate.TotalHours) : 0;
         double rate = rules.LearningRate(npc.AgeYears(world.CurrentDate)) * rules.LearningPerPoint;
         int row = a * BrainState.Groups;
         for (int i = 0; i < BrainState.Groups; i++)
@@ -157,11 +166,26 @@ internal static class BrainMechanic
         }
 
         // AD-160b: a expectativa também anda em degraus (MeanStep pontos, sorteio sem viés): o que muda pouco não reescreve o snapshot
-        double moved = expected + (rules.MeanStep > 1 && stepped
-            ? Math.Floor(surprise / rules.MeanWindow / rules.MeanStep) * rules.MeanStep
-              + (WorldRng.NextDouble(ref draw) < surprise / rules.MeanWindow / rules.MeanStep - Math.Floor(surprise / rules.MeanWindow / rules.MeanStep) ? rules.MeanStep : 0)
-            : surprise / rules.MeanWindow);
-        if (rules.MeanStep > 1 && stepped && known == BrainState.Unknown) moved = Math.Round(moved / rules.MeanStep) * rules.MeanStep;
+        double shift = surprise / rules.MeanWindow;
+        if (rules.AdaptiveExpectations && known != BrainState.Unknown)
+        {
+            // Erro relativo ao tamanho da previsão, com um piso de resolução. Até quatro vezes a taxa
+            // normal, sem ultrapassar o resultado observado. O reforço acima usa o erro original.
+            double scale = Math.Max(Math.Abs(expected), rules.MeanStep);
+            double factor = Math.Clamp(Math.Abs(surprise) / scale, 1, Math.Min(4, rules.MeanWindow));
+            shift *= factor;
+        }
+
+        double moved;
+        if (rules.MeanStep > 1 && stepped)
+        {
+            double steps = shift / rules.MeanStep;
+            double whole = Math.Floor(steps);
+            moved = expected + (whole * rules.MeanStep
+                + (WorldRng.NextDouble(ref draw) < steps - whole ? rules.MeanStep : 0));
+            if (known == BrainState.Unknown) moved = Math.Round(moved / rules.MeanStep) * rules.MeanStep;
+        }
+        else moved = expected + shift;
         short mean = (short)Math.Clamp(Math.Round(moved, MidpointRounding.AwayFromZero), short.MinValue, short.MaxValue);
         if (mean == BrainState.Unknown && rules.FirstExperienceSetsExpectation) mean = (short)(expected >= 0 ? 1 : -1); // vivida
         brain.ActionMeans[a] = mean;

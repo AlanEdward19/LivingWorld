@@ -133,7 +133,7 @@ public static class LifeOffers
                     return Result<string>.Fail(no.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal) ? no : $"{PlayerCommands.Conflict} {no}");
                 world.LifeOfferBook().Open.RemoveAll(o => o.Id == id);
                 Log(ctx, WorldEventKind.LifeProposalAnswered, offer, "aceitou");
-                return Result<string>.Ok("Você aceitou.");
+                return Result<string>.Ok(LifeOfferActs.Accepted(world, offer));
             default:
                 return Result<string>.Fail($"{PlayerCommands.Conflict} interact: {Kind} {verb} indisponível");
         }
