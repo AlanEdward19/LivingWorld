@@ -274,12 +274,19 @@ public static class HomeFurniture
         }
 
         var uses = descriptor.UsePoints.Where(p => p.Action is not null).Select(p => p.Action!.Value).ToHashSet();
-        if (uses.Count == 0) return null;
+        if (uses.Count == 0) return Elsewhere();
         var cells = new HashSet<CellCoord>();
         foreach (var room in floor.Rooms)
             if (roomCatalog.Kinds.FirstOrDefault(k => k.Id == room.Kind) is { } kind && kind.Uses.Any(uses.Contains))
                 foreach (var cell in room.Cells) cells.Add(cell);
-        return cells.Count > 0 ? cells : null;
+        return cells.Count > 0 ? cells : Elsewhere();
+
+        // #1505: sem cômodo certo, qualquer um que aceite a peça dos outros; nulo = todos aceitam
+        IReadOnlySet<CellCoord>? Elsewhere()
+        {
+            bool Closed(Room room) => roomCatalog.Kinds.FirstOrDefault(k => k.Id == room.Kind) is { OwnOnly: true };
+            return !floor.Rooms.Any(Closed) || floor.Rooms.All(Closed) ? null : floor.Rooms.Where(r => !Closed(r)).SelectMany(r => r.Cells).ToHashSet();
+        }
     }
 
     /// <summary>O cômodo (tipo do catálogo) em que está o lugar, ou nulo sem divisão; só leitura, para o cliente e para os testes.</summary>

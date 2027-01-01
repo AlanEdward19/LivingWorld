@@ -73,4 +73,48 @@ public class HouseStyles1505Tests
         var wrong = PackFixtures.Edit(Map, root => root["FurnishingSwaps"] = JsonNode.Parse("""{"sofa":["nada"]}"""));
         Assert.Contains("FurnishingSwaps.sofa", WorldPackMerger.Apply(wrong, []) is { IsSuccess: true } merged ? LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(merged.Value!.Json).Error : WorldPackMerger.Apply(wrong, []).Error);
     }
+
+    private const string Empty = "[{\"has\":[\"quarto\"],\"fromCells\":1}]"; // sem nada a mais
+
+    [Fact]
+    public void A_bigger_floor_has_more_rooms_and_more_furniture_and_a_small_one_has_the_list_it_always_had()
+    {
+        var grown = PackFixtures.World(Map).World;
+        var plain = PackFixtures.World(PackFixtures.Edit(Map, root => root["HomesBySize"] = JsonNode.Parse(Empty))).World;
+        var (after, before) = (grown.ObjectCatalog!, plain.ObjectCatalog!);
+        int small = 0, big = 0;
+        foreach (var b in grown.Buildings.Where(b => after.RepeatedFurnishingFor(b, false).Contains("stove")))
+        {
+            var twin = plain.FindBuilding(b.Id)!;
+            int cells = ObjectCatalog.CellsOf(b);
+            int more = after.RepeatedFurnishingFor(b, false).Count - before.RepeatedFurnishingFor(twin, false).Count;
+            if (cells < 60) { small++; Assert.Equal(0, more); }
+            if (cells < 100) continue;
+            big++;
+            Assert.True(more >= 10, $"{cells} células, {more} móveis a mais");
+            Assert.True(Rooms(b, after)[1].Rooms.Count > Rooms(twin, before)[1].Rooms.Count, $"{cells} células");
+        }
+        Assert.True(big > 0, $"pequenos {small}, grandes {big}");
+
+        // no banheiro só o que é dele
+        foreach (var b in grown.Buildings.Where(b => after.RepeatedFurnishingFor(b, false).Contains("stove")))
+            foreach (var piece in HomeFurniture.Of(b, after))
+                if (piece.Spot is { } spot && HomeFurniture.RoomOf(b, after, spot) == "banheiro")
+                    Assert.Contains("banheiro", after.Find(piece.Id)!.Rooms ?? []);
+
+        // tamanho maior nunca tem menos
+        var byType = grown.Buildings.Where(b => after.RepeatedFurnishingFor(b, false).Contains("stove")).OrderBy(ObjectCatalog.CellsOf).Select(b => after.RepeatedFurnishingFor(b, false).Count).ToList();
+        Assert.True(byType[^1] > byType[0]);
+    }
+
+    [Theory]
+    [InlineData("""[{"has":["quarto"],"fromCells":0}]""", "HomesBySize[0].fromCells")]
+    [InlineData("""[{"has":["quarto"],"fromCells":9,"rooms":["porao"]}]""", "HomesBySize[0].rooms")]
+    [InlineData("""[{"has":["quarto"],"fromCells":9,"furniture":["nada"]}]""", "HomesBySize[0].furniture")]
+    [InlineData("""[{"has":["quarto"],"fromCells":9,"teto":1}]""", "teto")]
+    public void A_wrong_size_rule_says_where(string rules, string where)
+    {
+        var merged = WorldPackMerger.Apply(PackFixtures.Edit(Map, root => root["HomesBySize"] = JsonNode.Parse(rules)), []);
+        Assert.Contains(where, merged.IsSuccess ? LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(merged.Value!.Json).Error : merged.Error);
+    }
 }

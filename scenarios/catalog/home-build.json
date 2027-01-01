@@ -1,5 +1,17 @@
 {
  "objectsFormat": 1,
+ "HomesBySize": [
+  {"has": ["sala", "cozinha"], "fromCells": 60, "furniture": ["bookshelf", "plant", "painting"]},
+  {"has": ["sala", "cozinha"], "fromCells": 95, "furniture": ["armchair", "floorlamp", "rug"]},
+  {"has": ["sala", "cozinha"], "fromCells": 125, "furniture": ["table", "chair", "chair", "sofa", "plant", "painting"]},
+  {"has": ["sala", "cozinha"], "fromCells": 180, "furniture": ["bookshelf", "armchair", "chair", "chair", "floorlamp", "plant", "rug"]},
+  {"has": ["sala", "cozinha"], "fromCells": 280, "rooms": ["sala"], "furniture": ["sofa", "tv", "armchair", "armchair", "bookshelf", "rug", "computer"]},
+  {"has": ["quarto"], "fromCells": 60, "furniture": ["painting", "plant"]},
+  {"has": ["quarto"], "fromCells": 100, "rooms": ["quarto"], "furniture": ["bed", "bedside", "bookshelf", "rug", "floorlamp"]},
+  {"has": ["quarto", "banheiro"], "fromCells": 130, "rooms": ["banheiro"], "furniture": ["toilet", "sink", "shower"]},
+  {"has": ["quarto"], "fromCells": 180, "rooms": ["quarto"], "furniture": ["bed", "bed", "bedside", "bookshelf", "computer", "painting", "plant"]},
+  {"has": ["quarto", "banheiro"], "fromCells": 280, "rooms": ["quarto", "banheiro"], "furniture": ["bed", "bedside", "toilet", "sink", "shower", "rug", "armchair", "floorlamp"]}
+ ],
  "FurnishingSwaps": {
   "sofa": ["sofa", "sofa", "armchair"],
   "lamp": ["lamp", "floorlamp"],

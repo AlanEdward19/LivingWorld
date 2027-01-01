@@ -119,6 +119,26 @@ public static class ObjectCatalogScenarioLoader
         if (!familyBeds.IsSuccess) return Fail(familyBeds.Error!);
         var rooms = ParseRooms(root["Rooms"]);
         if (!rooms.IsSuccess) return Fail(rooms.Error!);
+        List<HomeGrowth>? growth = null; // #1505: o andar grande tem mais cômodos e mais móveis
+        if (root["HomesBySize"] is not null)
+        {
+            if (root["HomesBySize"] is not JsonArray { Count: <= 40 } rules) return Fail("HomesBySize: lista de até 40 regras {has, fromCells, rooms, furniture}");
+            growth = [];
+            for (int i = 0; i < rules.Count; i++)
+            {
+                string at = $"HomesBySize[{i}]";
+                if (rules[i] is not JsonObject rule) return Fail($"{at}: {{has, fromCells, rooms, furniture}}");
+                if (rule.FirstOrDefault(f => f.Key is not ("has" or "fromCells" or "rooms" or "furniture")) is { Key: { } odd }) return Fail($"{at}.{odd}: campo desconhecido");
+                if (Names(rule["has"]) is not { Count: > 0 } has) return Fail($"{at}.has: lista de cômodos");
+                if (rule["fromCells"] is not JsonValue v || !v.TryGetValue(out int from) || from is < 1 or > 10_000) return Fail($"{at}.fromCells: de 1 a 10000 células");
+                if (Names(rule["rooms"]) is not { Count: <= 6 } more) return Fail($"{at}.rooms: lista de até 6 cômodos");
+                if (Names(rule["furniture"]) is not { Count: <= 40 } pieces) return Fail($"{at}.furniture: lista de até 40 objetos");
+                if (rooms.Value is not { } known || has.Any(r => known.Kinds.All(k => k.Id != r))) continue; // o mundo não tem esse tipo de cômodo: a regra não fala dele
+                if (more.FirstOrDefault(r => known.Kinds.All(k => k.Id != r)) is { } noRoom) return Fail($"{at}.rooms: cômodo '{noRoom}' não existe em Rooms.kinds");
+                if (pieces.FirstOrDefault(id => objects.All(o => o.Id != id)) is { } noPiece) return Fail($"{at}.furniture: objeto '{noPiece}' não existe em Objects");
+                growth.Add(new HomeGrowth(has, from, more, pieces));
+            }
+        }
         var social = SocialLoader.Parse(root["Social"], needs.Value, objects);
         if (!social.IsSuccess) return Fail(social.Error!);
         var moods = MoodLoader.Parse(root["Moods"]);
@@ -208,7 +228,7 @@ public static class ObjectCatalogScenarioLoader
         if (!making.IsSuccess) return Fail(making.Error!);
         var phone = SocialLoader.ParsePhone(root["Phone"], needCatalog, social.Value); // #1366
         if (!phone.IsSuccess) return Fail(phone.Error!);
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value) { Phone = phone.Value, Swaps = swaps });
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, growth is { Count: > 0 } ? rooms.Value! with { Growth = growth } : rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value) { Phone = phone.Value, Swaps = swaps });
     }
 
     private static bool IsTypeKey(string key) =>
@@ -283,7 +303,9 @@ public static class ObjectCatalogScenarioLoader
                 floor = new RoomFloor(made, tone.ToLowerInvariant());
             }
 
-            kinds.Add(new RoomKind(id, uses, weight, minCells, minSide, floor));
+            bool ownOnly = false; // #1505
+            if (o["ownOnly"] is not null && !(o["ownOnly"] is JsonValue ov && ov.TryGetValue(out ownOnly))) return Result<RoomCatalog?>.Fail($"{at}.ownOnly: true ou false");
+            kinds.Add(new RoomKind(id, uses, weight, minCells, minSide, floor) { OwnOnly = ownOnly });
         }
 
         var plans = new Dictionary<string, IReadOnlyList<string>>();
@@ -340,6 +362,20 @@ public static class ObjectCatalogScenarioLoader
         }
 
         return Result<RoomCatalog?>.Ok(new RoomCatalog(kinds, plans, shapes.Count > 0 ? shapes : null, elevatorFrom));
+    }
+
+    /// <summary>Uma lista de ids; vazia sem o campo, nula se não é lista de textos.</summary>
+    private static List<string>? Names(JsonNode? node)
+    {
+        if (node is null) return [];
+        if (node is not JsonArray list) return null;
+        var names = new List<string>(list.Count);
+        foreach (var entry in list)
+        {
+            if (!TryString(entry, out var id) || id.Length == 0) return null;
+            names.Add(id);
+        }
+        return names;
     }
 
     private static Result<ObjectCatalog?> Fail(string error) => Result<ObjectCatalog?>.Fail(error);

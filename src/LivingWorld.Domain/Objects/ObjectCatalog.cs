@@ -166,7 +166,7 @@ public sealed record ObjectCatalog(
 
     /// <summary>A mobília de partida do prédio: a da planta desenhada (#46), senão a do tipo.</summary>
     public IReadOnlyList<string> FurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool swapped = true) =>
-        building.Shape?.Plan?.FurnitureIds ?? (swapped ? IndexOf(this).Swapped(FurnishingFor(building.BuildingTypeId), HouseChoice.Of(building.Id.Value, 0)) : FurnishingFor(building.BuildingTypeId));
+        building.Shape?.Plan?.FurnitureIds ?? Sized(building, FurnishingFor(building.BuildingTypeId), "", swapped, HouseChoice.Of(building.Id.Value, 0));
 
     /// <summary>#516: a mobília dos andares de cima (chave <c>"&lt;tipo&gt;@up"</c> ou <c>"default@up"</c>, como o plano dos cômodos); vazia sem ela.</summary>
     public IReadOnlyList<string> UpperFurnishingFor(int buildingTypeId)
@@ -183,8 +183,8 @@ public sealed record ObjectCatalog(
         int choice = HouseChoice.Of(building.Id.Value, top ? 0 : HouseChoice.PlanOf(floor));
         if (building.Shape?.Plan is not null || !HasRepeated) return Array.Empty<string>();
         string type = building.BuildingTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (top && Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, out var last)) return swapped ? IndexOf(this).Swapped(last, choice) : last;
-        return Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, out var each) ? swapped ? IndexOf(this).Swapped(each, choice) : each : Array.Empty<string>();
+        if (top && Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, out var last)) return Sized(building, last, LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, swapped, choice);
+        return Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, out var each) ? Sized(building, each, LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, swapped, choice) : Array.Empty<string>();
     }
 
     /// <summary>#1369: algum objeto tem lugar de trabalho (<see cref="ObjectPost"/>).</summary>
@@ -198,7 +198,18 @@ public sealed record ObjectCatalog(
     /// <summary>#46: a planta desenhada diz todos os móveis de todos os andares: não ganha os dos andares de cima do tipo.</summary>
     public IReadOnlyList<string> UpperFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool swapped = true) =>
         building.Shape?.Plan is not null ? Array.Empty<string>()
-            : swapped ? IndexOf(this).Swapped(UpperFurnishingFor(building.BuildingTypeId), HouseChoice.Of(building.Id.Value, 0)) : UpperFurnishingFor(building.BuildingTypeId);
+            : Sized(building, UpperFurnishingFor(building.BuildingTypeId), LivingWorld.Domain.Cities.Buildings.RoomCatalog.UpperSuffix, swapped, HouseChoice.Of(building.Id.Value, 0));
+
+    /// <summary>#1505: o tamanho do andar, em células, do prédio com medida declarada; 0 = o de sempre, que não cresce.</summary>
+    public static int CellsOf(LivingWorld.Domain.Cities.Buildings.Building building) => building.Shape is { Plan: null } shape ? shape.Width * shape.Depth : 0;
+
+    /// <summary>A lista do dado com o que o tamanho do andar acrescenta e as trocas desta casa.</summary>
+    private IReadOnlyList<string> Sized(LivingWorld.Domain.Cities.Buildings.Building building, IReadOnlyList<string> ids, string suffix, bool swapped, int choice)
+    {
+        var index = IndexOf(this);
+        if (Rooms?.Growth is not null && ids.Count > 0 && CellsOf(building) is > 0 and var cells) ids = index.Grown(Rooms, ids, building.BuildingTypeId, suffix, cells);
+        return swapped ? index.Swapped(ids, choice) : ids;
+    }
 
     /// <summary>#46: na planta desenhada as camas são as que o jogador pôs, e não uma por pessoa da casa.</summary>
     public FamilyBedRule? FamilyBedsFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
@@ -211,6 +222,17 @@ public sealed record ObjectCatalog(
         Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds, bool Repeated, bool Posts, IReadOnlyDictionary<string, IReadOnlyList<string>>? Swaps)
     {
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(IReadOnlyList<string> List, int Choice), IReadOnlyList<string>> _swapped = new();
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Type, string Suffix, int Cells), IReadOnlyList<string>> _grown = new();
+
+        /// <summary>A lista com os móveis que o tamanho do andar pede, feita uma vez por tipo, andar e tamanho.</summary>
+        public IReadOnlyList<string> Grown(LivingWorld.Domain.Cities.Buildings.RoomCatalog rooms, IReadOnlyList<string> ids, int type, string suffix, int cells)
+        {
+            if (_grown.TryGetValue((type, suffix, cells), out var known)) return known;
+            var plan = rooms.WrittenPlan(type, suffix);
+            string[] more = [.. rooms.Growth!.Where(g => LivingWorld.Domain.Cities.Buildings.RoomCatalog.Applies(g, plan, cells)).SelectMany(g => g.Furniture)];
+            return _grown.GetOrAdd((type, suffix, cells), more.Length == 0 ? ids : [.. ids, .. more]);
+        }
 
         /// <summary>A mesma lista, com as trocas desta escolha. Feita uma vez por lista e escolha; quem consulta não aloca.</summary>
         public IReadOnlyList<string> Swapped(IReadOnlyList<string> ids, int choice)
