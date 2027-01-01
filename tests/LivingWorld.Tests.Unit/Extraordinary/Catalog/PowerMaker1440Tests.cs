@@ -266,7 +266,7 @@ public class PowerMaker1440Tests
     {
         var scenario = new JsonObject
         {
-            ["Presentation"] = JsonNode.Parse("""{"effects":[{"id":"do-mundo","kind":"aura","colors":["ffffff"]}]}"""),
+            ["Presentation"] = JsonNode.Parse("""{"effects":[{"id":"do-mundo","kind":"aura","colors":["ffffff"]}],"places":[{"type":5,"kind":"castle"}]}"""),
             ["Extraordinary"] = new JsonObject
             {
                 ["Enabled"] = true,
@@ -278,6 +278,7 @@ public class PowerMaker1440Tests
         var looks = PresentationLoader.Load(scenario).Value!;
 
         Assert.Equal(["do-mundo", "gelo-um"], looks.Effects.Select(e => e.Id)); // o do mundo vence, depois o do primeiro poder
+        Assert.Equal("castle", Assert.Single(looks.Places!).Kind); // o feitio dos prédios do mundo não se perde na soma
         Assert.Equal("aura", looks.Effect("do-mundo")!.Kind);
         Assert.Equal(["9fe3ff"], looks.Effect("gelo-um")!.Colors);
         Assert.Equal("eyes", looks.Effect("gelo-um")!.Socket);

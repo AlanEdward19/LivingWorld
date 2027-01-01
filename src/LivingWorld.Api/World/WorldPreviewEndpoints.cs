@@ -42,12 +42,14 @@ public static class WorldPreviewEndpoints
         {
             var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: a recusa do pacote já aparece na prévia
             if (!packed.IsSuccess) return Results.BadRequest(packed.Error);
-            string scenario = packed.Value!.Json;
-            var result = packs.Guard(packed.Value, () => MapScenarioLoader.Load(scenario));
+            var whole = packs.Guard(packed.Value!, () => LivingWorld.Simulation.Packs.Arcana.ArcanaGenesis.Expand(packed.Value!.Json)); // #1371: a prévia já mostra o mundo mágico
+            if (!whole.IsSuccess) return Results.BadRequest(whole.Error);
+            string scenario = whole.Value!;
+            var result = packs.Guard(packed.Value!, () => MapScenarioLoader.Load(scenario));
             if (!result.IsSuccess) return Results.BadRequest(result.Error);
 
             cancel.ThrowIfCancellationRequested();
-            var placed = packs.Guard(packed.Value, () => PlacedWorkplaces(scenario, draft: packed.Value.Packs.Count == 0, cancel));
+            var placed = packs.Guard(packed.Value!, () => PlacedWorkplaces(scenario, draft: packed.Value!.Packs.Count == 0, cancel));
             if (!placed.IsSuccess) return Results.BadRequest(placed.Error);
 
             var map = result.Value!;
