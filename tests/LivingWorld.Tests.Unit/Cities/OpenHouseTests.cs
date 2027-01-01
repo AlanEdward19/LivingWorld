@@ -1,4 +1,3 @@
-using LivingWorld.Tests.Shared;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Behavior.Needs;
@@ -14,6 +13,7 @@ using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;
