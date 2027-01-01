@@ -998,6 +998,75 @@
         ],
         "type": "object"
       },
+      "LlmLinkRequest": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "key": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "accepted"
+        ],
+        "type": "object"
+      },
+      "LlmSettingsRequest": {
+        "properties": {
+          "accepted": {
+            "default": false,
+            "type": "boolean"
+          },
+          "chronicles": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "dailyCapCents": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "MendIncursionRequest": {
         "properties": {
           "amount": {
@@ -1248,6 +1317,18 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "texts": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": [
+              "null",
+              "object"
+            ]
           },
           "version": {
             "format": "int32",
@@ -1550,6 +1631,40 @@
         },
         "type": "object"
       },
+      "PlayerHandRequest": {
+        "properties": {
+          "resourceId": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "verb": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "verb"
+        ],
+        "type": "object"
+      },
+      "PlayerHotbarRequest": {
+        "properties": {
+          "slots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slots"
+        ],
+        "type": "object"
+      },
       "PlayerInteractRequest": {
         "properties": {
           "id": {
@@ -1677,6 +1792,16 @@
           "aloft": {
             "default": false,
             "type": "boolean"
+          },
+          "cancel": {
+            "default": false,
+            "type": "boolean"
+          },
+          "held": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "npcId": {
             "format": "int64",
@@ -1884,6 +2009,12 @@
             },
             "type": "array"
           },
+          "mastery": {
+            "items": {
+              "$ref": "#/components/schemas/PowerMasteryLevel"
+            },
+            "type": "array"
+          },
           "mayGive": {
             "type": "boolean"
           },
@@ -1918,7 +2049,8 @@
           "powers",
           "has",
           "types",
-          "skipped"
+          "skipped",
+          "mastery"
         ],
         "type": "object"
       },
@@ -1963,6 +2095,70 @@
           "type",
           "default",
           "values"
+        ],
+        "type": "object"
+      },
+      "PowerMasteryLevel": {
+        "properties": {
+          "cooldownPercent": {
+            "default": 100,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "costPercent": {
+            "default": 100,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "from": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "marks": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "slipPercent": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "from",
+          "marks"
         ],
         "type": "object"
       },
@@ -2246,6 +2442,127 @@
           "outfit",
           "parts",
           "auraId"
+        ],
+        "type": "object"
+      },
+      "PresentationPlace": {
+        "properties": {
+          "fall": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sign": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "PresentationRail": {
+        "properties": {
+          "end": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "everyMinutes": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "from": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "rideSeconds": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "start": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "to": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "from",
+          "to",
+          "start",
+          "end",
+          "everyMinutes",
+          "rideSeconds"
         ],
         "type": "object"
       },
@@ -2712,6 +3029,24 @@
               "$ref": "#/components/schemas/PresentationForm"
             },
             "type": "array"
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationPlace"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "rails": {
+            "items": {
+              "$ref": "#/components/schemas/PresentationRail"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "runs": {
             "items": {
@@ -4146,6 +4481,20 @@
     },
     "/extraordinary/presentation": {
       "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -4208,6 +4557,74 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account": {
+      "delete": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/link": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/settings": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LlmSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/llm/account/test": {
+      "post": {
         "responses": {
           "200": {
             "description": "OK"
@@ -5381,6 +5798,18 @@
         ]
       }
     },
+    "/players/ws": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/players/{npcId}/incarnate": {
       "post": {
         "parameters": [
@@ -5897,6 +6326,38 @@
         ]
       }
     },
+    "/players/{playerId}/hand": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerHandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/players/{playerId}/home": {
       "get": {
         "parameters": [
@@ -5939,6 +6400,58 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/players/{playerId}/hotbar": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "playerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayerHotbarRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -6897,6 +7410,18 @@
             "in": "query",
             "name": "sinceSequence",
             "required": true,
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerNpcId",
             "schema": {
               "format": "int64",
               "pattern": "^-?(?:0|[1-9]\\d*)$",

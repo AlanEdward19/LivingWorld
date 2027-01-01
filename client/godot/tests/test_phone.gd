@@ -137,7 +137,7 @@ func test_the_button_appears_only_after_the_engine_says_there_is_a_phone() -> vo
 		made[0].queue_free()
 
 
-func test_no_phone_in_this_world_says_why_and_the_key_is_n() -> void:
+func test_no_phone_in_this_world_says_why_and_no_key_is_taken() -> void:
 	var made := _made({"status": 404, "body": {"error": "not_found: sem celular neste mundo ou nesta idade"}})
 	var phone = made[0]
 	var said: Array = []
@@ -149,5 +149,5 @@ func test_no_phone_in_this_world_says_why_and_the_key_is_n() -> void:
 	eq(said.size(), 1, "perguntar para o botão não avisa nada")
 	phone.forget()
 	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
-	eq(PhoneButton.key(), KEY_N)
+	eq(PhoneButton.key(), KEY_NONE, "sem a ação nas Opções, só o botão: não toma a tecla de outra (o N é do mapa)")
 	phone.queue_free()

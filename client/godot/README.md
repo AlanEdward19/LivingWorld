@@ -33,8 +33,8 @@ Um cliente aberto à parte (`godot --path client/godot`) acha essa API pelo `api
 ## Teclas essenciais
 
 Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **WASD**: andar · **E**: agir no que está na frente (observando,
-jogar com a pessoa escolhida; segurar: tudo o que dá) · **Tab**: quem você é, ou o mundo · **C**: câmera, ou camadas · **0 1 2 3**: pausa e
-velocidade · **F1**: o que vale agora · **Esc**: menu. Tabela completa em [docs/controles.md](docs/controles.md).
+jogar com a pessoa escolhida; segurar: tudo o que dá) · **Tab**: quem você é, ou o mundo · **C**: câmera, ou camadas · **1–9**: barra de atalhos ·
+**F1 a F7**: pausa e velocidade · **?**: o que vale agora · **Esc**: menu. Tabela completa em [docs/controles.md](docs/controles.md).
 
 ## Índice
 
@@ -48,6 +48,7 @@ velocidade · **F1**: o que vale agora · **Esc**: menu. Tabela completa em [doc
 | Luz, matéria, água, ar, vida e movimento; níveis em Opções (#1320) | [docs/mundo-vivo.md](docs/mundo-vivo.md) |
 | Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
 | Viajar no tempo e mudar de linha (#695) | [docs/multiverso.md](docs/multiverso.md) |
+| Português e inglês: catálogos, extrator e como traduzir (#1373) | [docs/idiomas.md](docs/idiomas.md) |
 | O corpo das pessoas e como refazer o molde (#1188) | [docs/pessoas.md](docs/pessoas.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |

@@ -4,6 +4,9 @@ extends Control
 ## Só nasce quando o corpo conduzido porta poder. Redesenha quando algo muda ou uma recarga corre; parado não custa quadro.
 
 signal form_chosen(id: String) ## "" = o corpo de sempre
+signal said(text: String) ## a recusa ou o aviso, com a barra de atalhos na tela
+signal form_picked(id: String) ## a forma, a mesma coisa: o clique veste e tira
+signal power_picked(id: String) ## #1452: escolhido na roda: vai para a mão, sem disparar
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Icons := preload("res://Scenes/power/power_icons.gd")
@@ -58,7 +61,11 @@ const FORM_KEY := "forma:"
 var _armed := {} ## id do poder ou "forma:<id>" -> {until: ms da máquina, death: %}: o preço já foi mostrado
 var selected := 0
 var page := 0
-var held := false ## a tecla dos poderes está segurada: os números estão armados
+var barred := false: ## #1452: a barra de atalhos mostra os poderes e a recarga: aqui ficam só a energia, o fôlego e os avisos
+	set(value):
+		if value != barred:
+			barred = value
+			queue_redraw()
 var flying := false: ## o corpo está em voo: o rodapé diz como subir e descer
 	set(value):
 		if value != flying:
@@ -105,6 +112,7 @@ func set_view(view: Dictionary) -> void:
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
 			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects")), "price": price_of(raw.get("price")),
+			"manner": String(raw.get("manner", "tap")), "windup_ms": float(raw.get("windupMs", 0)), "moves": leads(raw, "movement.sprint") or ceiling(raw.get("effects")) > 0.0,
 			"jump": leads(raw, "multiverse.jump"), "cross": leads(raw, "multiverse.cross")}) # o que o motor aceita como alvo, para a mira não pedir o que ele recusa
 	forms = []
 	var listed: Array = view.get("forms", [])
@@ -165,7 +173,10 @@ func set_breath(share: float) -> void:
 
 func say(text: String) -> void:
 	hint = text
-	_hint_left = 2.6
+	if barred:
+		said.emit(text) # #1452: quem diz é a barra, no meio da tela, onde o jogador olha
+	else:
+		_hint_left = 2.6
 	_wake()
 
 
@@ -190,6 +201,8 @@ func confirm(key: String, item: Dictionary) -> bool:
 	_armed[key] = {"until": now + CONFIRM_MS, "death": price.death}
 	warning = "%s: %s. De novo para confirmar." % [item.name, price.text]
 	_warning_left = CONFIRM_MS / 1000.0
+	if barred:
+		said.emit("%s tem preço: leia o aviso ao lado e clique de novo." % item.name)
 	_wake()
 	return false
 
@@ -235,7 +248,7 @@ func select(id: String) -> void:
 	_wake()
 
 
-## --- a roda: segura a tecla, empurra o mouse para o setor e solta (ou 1–8); o mouse preso serve igual ----------------------------
+## --- a roda: um toque na tecla abre; empurra o mouse para o setor e clica (ou 1–8); o mouse preso serve igual ---------------------
 
 func open_wheel() -> void:
 	if entries.is_empty():
@@ -277,7 +290,7 @@ func close_wheel(take: bool) -> void:
 		pick_entry(wheel_pick)
 
 
-## #1361: o lugar `i` da página: o poder fica escolhido (o toque na tecla o usa); a forma é vestida já.
+## #1361: o lugar `i` da página: o poder vai para a mão (o clique o usa); a forma também (sem a barra, é vestida já).
 func pick_entry(i: int) -> void:
 	wheel_open = false
 	queue_redraw()
@@ -285,10 +298,13 @@ func pick_entry(i: int) -> void:
 	if i < 0 or i >= shown.size():
 		return
 	if shown[i].has("form"):
+		if barred and shown[i].form.id != "" and shown[i].form.known:
+			form_picked.emit(shown[i].form.id)
+			return
 		pick_form(forms.find(shown[i].form))
 		return
 	select(shown[i].power.id)
-	say("%s: %s usa." % [shown[i].power.name, PlayPrefs.label("power")])
+	power_picked.emit(shown[i].power.id) # #1452: vai para a mão; quem o usa é o clique
 
 
 func pick_form(i: int) -> void:
@@ -465,7 +481,7 @@ func _wake() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
-	var alive := wheel_open or charging or held
+	var alive := wheel_open or charging
 	var world_ms := delta * 1000.0 * rate
 	for list in [powers, forms]:
 		for item in list:
@@ -506,7 +522,7 @@ func _process(delta: float) -> void:
 
 ## O retângulo do painel para a base dada (a moldura põe em cima da faixa de teclas).
 func panel_size() -> Vector2:
-	var shown := mini(powers.size() - page * PAGE, PAGE)
+	var shown := 0 if barred else mini(powers.size() - page * PAGE, PAGE)
 	var rows := ceili(float(shown) / PER_ROW)
 	var wide := mini(shown, PER_ROW)
 	var slots := Vector2(wide * (SLOT + GAP), maxf(0.0, rows * (SLOT + GAP) - GAP))
@@ -530,8 +546,13 @@ func _foot_extra(width: float) -> float:
 	if width != _extra_for:
 		_extra_for = width
 		var font := get_theme_default_font()
-		_extra = font.get_multiline_string_size(_measured, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
+		_extra = font.get_multiline_string_size(tr(_measured), HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
 	return _extra
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_measured = "" # #1373
 
 
 ## A moldura pergunta o tamanho do painel a cada quadro: o texto só é medido quando muda.
@@ -539,7 +560,7 @@ func _keys_width() -> float:
 	var keys := _keys()
 	if keys != _measured:
 		_measured = keys
-		_measured_width = get_theme_default_font().get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_measured_width = get_theme_default_font().get_string_size(tr(keys), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_extra_for = -1.0
 	return _measured_width
 
@@ -552,7 +573,7 @@ var _extra := 0.0
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
 func _warning_height(width: float) -> float:
-	return 0.0 if warning == "" else get_theme_default_font().get_multiline_string_size(warning, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y + GAP
+	return 0.0 if warning == "" else get_theme_default_font().get_multiline_string_size(tr(warning), HORIZONTAL_ALIGNMENT_LEFT, width, 12).y + GAP
 
 
 var bottom_right := Vector2.ZERO: ## onde o painel acaba (a moldura diz)
@@ -575,12 +596,12 @@ func _draw() -> void:
 	var top := _warning_height(rect.size.x - PAD * 2.0)
 	if warning != "":
 		var font := get_theme_default_font()
-		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), warning, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
+		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), tr(warning), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
 	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING + top)
 	if _has_ring():
 		_draw_ring(center)
 	var first := page * PAGE
-	for i in range(first, mini(powers.size(), first + PAGE)):
+	for i in range(first, first if barred else mini(powers.size(), first + PAGE)):
 		var n := i - first
 		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + top + (n / PER_ROW) * (SLOT + GAP))
 		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
@@ -590,10 +611,35 @@ func _draw() -> void:
 	var foot := _foot()
 	var foot_at := Vector2(rect.position.x + PAD, rect.end.y - 8.0 - foot_extra)
 	var foot_ink := INK if hint != "" and _hint_left > 0.0 else DIM
-	draw_multiline_string_outline(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, 4, Color(0, 0, 0, 0.7))
-	draw_multiline_string(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, foot_ink)
+	draw_multiline_string_outline(get_theme_default_font(), foot_at, tr(foot), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, 4, Color(0, 0, 0, 0.7))
+	draw_multiline_string(get_theme_default_font(), foot_at, tr(foot), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, foot_ink)
 	if wheel_open:
 		_draw_wheel(size / 2.0)
+	elif not sight.is_empty():
+		_draw_sight(size / 2.0)
+
+
+var sight: Dictionary = {}: ## #1452: {color, range_m, m}: a mira do poder de alcance que está na mão; `m` = a quantos metros está o que se mira (-1: nada)
+	set(value):
+		if value != sight:
+			sight = value
+			queue_redraw()
+
+
+## Quatro cantos na cor do poder em volta da mira, e o alcance; longe demais, apagados e com a distância.
+func _draw_sight(center: Vector2) -> void:
+	var far: bool = sight.m > sight.range_m
+	var color: Color = Color(1, 1, 1, 0.45) if far else (sight.color as Color).lightened(0.25)
+	for turn in 4:
+		var way := Vector2.from_angle(PI / 4.0 + turn * PI / 2.0)
+		var corner := center + way * 24.0
+		for line in [[corner, corner - Vector2(way.x, 0) * 11.0], [corner, corner - Vector2(0, way.y) * 11.0]]:
+			draw_line(line[0], line[1], Color(0, 0, 0, 0.6), 5.0, true)
+			draw_line(line[0], line[1], color, 2.5, true)
+	var text := "%d m" % roundi(sight.range_m)
+	if sight.m >= 0.0:
+		text = "%d m: longe, alcança %d m" % [roundi(sight.m), roundi(sight.range_m)] if far else "%d de %d m" % [roundi(sight.m), roundi(sight.range_m)]
+	_text(text, center + Vector2(30, -14), 13, color, 260.0)
 
 
 ## #1361: o fôlego da corrida: cheio e claro; perto do fim, laranja.
@@ -614,10 +660,8 @@ func _keys() -> String:
 	for state in [weak, hurt, sun]:
 		if state != "":
 			out.append(state)
-	if not powers.is_empty():
-		out.append("%s usar" % PlayPrefs.label("power"))
-	if entries.size() > 1 or powers.is_empty() and not entries.is_empty():
-		out.append("%s segurado: roda" % PlayPrefs.label("power"))
+	if not entries.is_empty():
+		out.append("%s roda de poderes" % PlayPrefs.label("power"))
 	if charges:
 		out.append("%s concentrar" % PlayPrefs.label("charge"))
 	if sprints:
@@ -682,11 +726,9 @@ func _draw_slot(power: Dictionary, rect: Rect2, key: int, is_selected: bool) -> 
 	if flash > 0.0:
 		draw_style_box(_box(Color(color.lightened(0.5), flash * 0.7), 9), rect.grow(flash * 3.0))
 	var edge := Color(1, 1, 1, 0.16)
-	if held and ready:
-		edge = Color(color.lightened(0.35), 0.95)
-	elif is_selected:
+	if is_selected:
 		edge = Color(1, 1, 1, 0.55)
-	draw_style_box(_outline(edge, 2 if held or is_selected else 1), rect)
+	draw_style_box(_outline(edge, 2 if is_selected else 1), rect)
 	var badge := Rect2(rect.position + Vector2(2, 2), Vector2(15, 15))
 	draw_style_box(_box(Color(0.03, 0.04, 0.06, 0.88), 5), badge)
 	_centered(str(key), badge.get_center() + Vector2(0, 4.5), 12, INK if ready else DIM, 15.0)
@@ -726,14 +768,14 @@ func _draw_wheel(center: Vector2) -> void:
 		var at := center + Vector2.from_angle(mid) * (WHEEL_HOLE + outer) * 0.52
 		var title: String = item.name if known else "???"
 		var room := _room(at + Vector2(0, 26) - center, step)
-		var lines := split_name(title, get_theme_default_font(), 13, room)
+		var lines := split_name(tr(title), get_theme_default_font(), 13, room)
 		at.y -= 7.0 * (lines.size() - 1)
 		if form.is_empty():
 			Icons.draw(self, power.kind, at - Vector2(0, 12), 15.0, power.colors, 1.0 if open else 0.4)
 		else:
 			Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, known)
 		for l in lines.size():
-			_centered(lines[l], at + Vector2(0, 23 + 14 * l), 13, INK if open else DIM, room)
+			_centered_as_is(lines[l], at + Vector2(0, 23 + 14 * l), 13, INK if open else DIM, room)
 		at.y += 14.0 * (lines.size() - 1)
 		var state := seconds(item.ready_ms) if item.ready_ms > 0.0 else ("ativa" if not form.is_empty() else "escolhido") if on else ""
 		_centered("%d%s" % [i + 1, " · " + state if state != "" else ""], at + Vector2(0, 38), 12, color.lightened(0.45), 90.0)
@@ -742,11 +784,11 @@ func _draw_wheel(center: Vector2) -> void:
 		draw_line(center + _aim.normalized() * (WHEEL_HOLE - 12.0), center + _aim.normalized() * (WHEEL_HOLE - 2.0), Color.WHITE, 3.0, true)
 		var item: Dictionary = shown[wheel_pick].get("form", shown[wheel_pick].get("power", {}))
 		_centered(item.name if item.get("known", true) else "Desconhecida", center + Vector2(0, -12), 15, INK, WHEEL_HOLE * 1.8)
-		var note: String = item.why if item.why != "" and not item.get("active", false) else item.get("note", "solte para escolher")
+		var note: String = item.why if item.why != "" and not item.get("active", false) else item.get("note", "clique para escolher")
 		_paragraph(note, center + Vector2(0, 6), 11, DIM, WHEEL_HOLE * 1.6)
 	else:
 		_centered("Poderes", center + Vector2(0, -4), 16, INK, WHEEL_HOLE * 1.8)
-		_centered("mova o mouse e solte", center + Vector2(0, 14), 11, DIM, WHEEL_HOLE * 1.8)
+		_centered("mova o mouse e clique", center + Vector2(0, 14), 11, DIM, WHEEL_HOLE * 1.8)
 	if wheel_pages() > 1:
 		var where := Rect2(center + Vector2(-140, WHEEL_R + 18.0), Vector2(280, 24)) # fora do círculo, longe do ponteiro
 		draw_style_box(_box(BACK, 12), where)
@@ -817,11 +859,15 @@ static func _outline(color: Color, width: int) -> StyleBoxFlat:
 
 func _text(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, Color(0, 0, 0, 0.7))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
+	draw_string_outline(font, at, tr(text), HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, Color(0, 0, 0, 0.7))
+	draw_string(font, at, tr(text), HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
 
 
 func _centered(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
+	_centered_as_is(tr(text), at, font_size, color, width)
+
+
+func _centered_as_is(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
 	while font_size > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 		font_size -= 1
@@ -832,4 +878,4 @@ func _centered(text: String, at: Vector2, font_size: int, color: Color, width: f
 
 func _paragraph(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	if text != "":
-		draw_multiline_string(get_theme_default_font(), at - Vector2(width / 2.0, 0), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, color)
+		draw_multiline_string(get_theme_default_font(), at - Vector2(width / 2.0, 0), tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, color)

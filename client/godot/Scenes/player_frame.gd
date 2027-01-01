@@ -6,7 +6,7 @@ extends Control
 signal chosen(entry: Dictionary)
 signal go_now_requested() ## #267: "Ir agora" (o turno pode começar)
 signal skip_requested() ## #267: "Pular para a volta do turno" (salto de tempo, só sozinho)
-signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 3× (botão ou tecla 0–3); o motor valida
+signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 3× (botão ou tecla F); o motor valida
 signal device_changed() ## #1308: teclado ou controle: o último usado mudou
 signal blocked_changed() ## #634: uma janela abriu ou fechou: o estado do relógio pode ter mudado (o HUD reavalia o aviso do pulo)
 
@@ -16,7 +16,7 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 ## aprende sai e dá lugar à seguinte.
 const HINTS_MAX := 4
 const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"],
-	["run", "correr"], ["jump", "pular"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
+	["run", "correr"], ["jump", "pular"], ["slots", "escolher na barra"], ["use", "usar"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
 const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
 const HINTS_GUEST: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]] ## na casa dos outros não se compra
@@ -36,6 +36,8 @@ const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua
 const NO_KEY := -100 ## #535: a tecla sem degrau (o −1 é o pulo)
 const BAR_WIDTH := 112.0 ## #260: a barra encolhe para caber o ícone, o número e a seta de tendência na mesma linha
 const PULSE_HZ := 1.4 ## a necessidade mais urgente pulsa (ciclos por segundo)
+const HotbarView := preload("res://Scenes/hotbar_view.gd") ## #1452
+const HotbarShelf := preload("res://Scenes/hotbar_shelf.gd")
 const PersonWindow := preload("res://Scenes/person_window.gd")
 const PlayerGuide := preload("res://Scenes/player_guide.gd")
 const FightFocus := preload("res://Scenes/fight_focus.gd")
@@ -56,6 +58,7 @@ const HINTS_BOTTOM := 10.0 ## px da faixa de teclas à base da tela
 const MIDDLE := 0.4 ## fração da tela (largura e altura) do miolo livre, centrado
 const BELOW_MIDDLE := 0.7 ## a âncora da dica do E, da recarga e da guarda: a base do miolo
 const PROMPT_BAND := 60.0 ## px abaixo da base do miolo que a dica do E, a recarga e a guarda ocupam (os avisos ficam abaixo disto)
+const TOAST_MIN_H := 60.0 ## px: menos altura que isto entre a dica do E e a barra não serve a um aviso de duas linhas
 const TOAST_MAX_W := 640.0 ## px: o aviso mais largo quebra em linhas em vez de cruzar a tela
 const TEXT_W := CARD_W - 24.0 ## px do texto dentro do cartão (as margens do painel)
 const GOAL_W := 560.0 ## px da linha da meta sob o relógio (em 1280 não chega aos botões de tempo)
@@ -96,7 +99,7 @@ var menu_button: Button ## abre o menu da pessoa (tecla P)
 var lessons = null ## #1189: key_lessons.gd, as teclas que a pessoa já sabe; nulo = a faixa inteira sempre
 var _speed_view: Dictionary = {}
 var _running_speed := 1 ## a última velocidade com o tempo andando: o ▶ volta a ela
-var speed_values: Array = [] ## #261: o valor que cada degrau pede ao motor (0 = pausa, depois a lista de velocidades do cenário); as teclas 0–9 pegam daqui
+var speed_values: Array = [] ## #261: o valor que cada degrau pede ao motor (0 = pausa, depois a lista de velocidades do cenário); as teclas do tempo pegam daqui
 var speed_now := 1 ## o degrau aceso (#634: com o mundo parado é a pausa, não a velocidade de antes)
 var engine_speed := 1 ## #634: a velocidade que o motor diz (0 pausa; a janela aberta não a muda)
 var skipping := false ## #634: o motor está pulando o tempo
@@ -114,7 +117,7 @@ var queue_names: Array = [] ## #1308: a fila de ações, pelo nome, para a janel
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
 var goal_label: Label ## #235: a meta mais urgente, numa linha discreta sob o relógio
-var goals: PanelContainer ## #235: "Metas e diário" (aba Metas)
+var goals: PanelContainer ## #235: "Minha história" (e o alto da aba Vida)
 var relation: PanelContainer ## #259: a relação com a pessoa sob a mira (afeição, confiança, estado, humor, último fato)
 var catalog_box: VBoxContainer ## #255
 var catalog_bars: Dictionary = {} ## id da necessidade do catálogo -> {bar, name}
@@ -384,6 +387,7 @@ func _init() -> void:
 	goal_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	add_child(goal_label)
 	goals = GoalsPanel.new()
+	goals.pin_changed.connect(_refresh_goal_label)
 	career_panel = CareerPanel.new()
 	guide = PlayerGuide.new()
 	add_child(guide)
@@ -473,7 +477,10 @@ func _init() -> void:
 	inventory.visible = false
 	inventory_box = VBoxContainer.new()
 	inventory_box.add_theme_constant_override("separation", 4)
-	inventory.add_child(inventory_box)
+	var bag := VBoxContainer.new() # #1452: a mochila e, embaixo, a barra de atalhos (que não se refaz a cada leitura)
+	bag.add_theme_constant_override("separation", 14)
+	bag.add_child(inventory_box)
+	inventory.add_child(bag)
 	set_inventory(null, null, Callable())
 	person = PersonWindow.new(self)
 	add_child(person)
@@ -524,9 +531,13 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 		"move":
 			return PlayPrefs.move_label()
 		"zoom":
-			return "" if PlayPrefs.on_pad else "Roda do mouse"
+			return "" if PlayPrefs.on_pad else PlayPrefs.zoom_label()
+		"slots":
+			return "Direcional ← →" if PlayPrefs.on_pad else ("1–9 ou roda" if PlayPrefs.code("slot_1") == KEY_1 and PlayPrefs.code("slot_9") == KEY_9 else "Roda")
+		"use":
+			return PlayPrefs.label("strike") if PlayPrefs.on_pad else "Clique"
 		"time":
-			return "Direcional ← →" if PlayPrefs.on_pad else "0–%d" % speed_count
+			return "Direcional ↑ ↓" if PlayPrefs.on_pad else "%s–%s" % [TimeRuler.key_text(0), TimeRuler.key_text(mini(speed_count, PlayPrefs.RUNGS - 1))]
 		"help":
 			return "Start" if PlayPrefs.on_pad else PlayPrefs.label("help")
 		"interact_hold":
@@ -680,8 +691,8 @@ static func _wrap(label: Label, width: float) -> Label:
 	return label
 
 
-## #436: a linha das velocidades da ajuda F1, montada da lista que o motor declara (`speeds` do tempo do jogador):
-## "0 pausa · 1: 1× · 2: 3× · 3: 10× · 4: 60× · 5: 300× · 6: pular" (#535: a régua do observador, com o pulo). Nada fixo no cliente.
+## #436: a linha das velocidades da ajuda, montada da lista que o motor declara (`speeds` do tempo do jogador):
+## "F1 pausa · F2: 1× · F3: 3× · F4: 10× · F5: 60× · F6: 300× · F7: pular" (#535: a régua do observador, com o pulo). Nada fixo no cliente.
 static func speed_keys_text(view: Dictionary) -> String:
 	return TimeRuler.keys_text(view)
 
@@ -698,6 +709,7 @@ static func _label(size: int, color: Color) -> Label:
 func set_body(name: String, action: String, needs: Dictionary) -> void:
 	if name != name_label.text:
 		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.text = name
 	_engine_action = action
 	_show_action()
@@ -884,9 +896,36 @@ func place_fight(folded: bool, rest := false) -> void:
 var floor_label: Label = null ## #595: o "Andar 1 de 2" da casa (é da cena da casa; o HUD só o põe na pilha, acima da faixa de teclas)
 
 
+var hotbar: Control = null ## #1452: hotbar_view.gd, a barra de atalhos, sempre à vista no modo jogador
+
+
+## #1452: a barra embaixo, no meio, e a mesma na aba da mochila, para arrumar.
+func set_hotbar(bar: Node) -> void:
+	hotbar = HotbarView.new(bar)
+	add_child(hotbar)
+	move_child(hotbar, hints.get_index() + 1)
+	inventory_box.get_parent().add_child(HotbarShelf.new(bar))
+	device_changed.connect(hotbar.queue_redraw)
+
+
+## Entre o cartão e o painel dos poderes, o mais no meio que couber, logo acima da faixa de teclas.
+func _place_hotbar() -> void:
+	var wide: Vector2 = hotbar.custom_minimum_size
+	var right: float = size.x - EDGE if power_panel == null or not power_panel.visible else power_panel.panel_rect().position.x - GAP
+	var x := clampf((size.x - wide.x) / 2.0, EDGE + CARD_W + GAP, maxf(EDGE + CARD_W + GAP, right - wide.x))
+	var at := Vector2(x, size.y - HINTS_BOTTOM - _hints_height() - GAP - wide.y).round()
+	if hotbar.position != at or hotbar.size != wide:
+		hotbar.size = wide
+		hotbar.position = at
+
+
+func _hotbar_band() -> float:
+	return hotbar.custom_minimum_size.y + GAP if hotbar != null and hotbar.visible else 0.0
+
+
 ## #595: onde o rótulo do andar fica: centrado sobre a faixa de teclas, logo acima dela (offsets da base da tela). Os avisos terminam acima dele.
 func floor_slot() -> Dictionary:
-	return {"left": EDGE + CARD_W + EDGE, "right": -EDGE, "bottom": -(HINTS_BOTTOM + _hints_height() + GAP)}
+	return {"left": EDGE + CARD_W + EDGE, "right": -EDGE, "bottom": -(HINTS_BOTTOM + _hints_height() + GAP + _hotbar_band())}
 
 
 func _hints_height() -> float:
@@ -908,14 +947,16 @@ var _toast_view := Vector2.ZERO
 ## dica do E (nunca no miolo da tela). Só mexe quando a tela, a altura da faixa ou o lugar (o app o troca ao sair do modo jogador) mudam.
 func place_toasts() -> void:
 	if power_panel != null: # #692: o painel de poderes mora no canto de baixo à direita, acima da faixa de teclas
-		power_panel.bottom_right = Vector2(size.x - EDGE, size.y - HINTS_BOTTOM - _hints_height() - GAP - _floor_band())
+		power_panel.bottom_right = Vector2(size.x - EDGE, size.y - HINTS_BOTTOM - _hints_height() - GAP)
+	if hotbar != null:
+		_place_hotbar()
 	if toasts == null or not is_instance_valid(toasts):
 		return
 	var view := size
 	var hints_h := _hints_height()
 	var left := EDGE + CARD_W + EDGE
 	var right := view.x - EDGE
-	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP - _floor_band() # #595: e acima do rótulo do andar, quando a casa tem mais de um
+	var bottom := view.y - HINTS_BOTTOM - hints_h - GAP - _hotbar_band() - _floor_band() # #595: e acima do rótulo do andar, quando a casa tem mais de um
 	if power_panel != null and power_panel.visible: # #692: os avisos ficam ao lado do painel de poderes
 		right = minf(right, power_panel.panel_rect().position.x - GAP)
 	var top := view.y * BELOW_MIDDLE + PROMPT_BAND
@@ -926,6 +967,12 @@ func place_toasts() -> void:
 				left = maxf(left, panel.end.x + GAP)
 			else:
 				right = minf(right, panel.position.x - GAP)
+	if bottom - top < TOAST_MIN_H: # #1452: tela baixa com a barra: os avisos vão para a direita do miolo, acima do painel dos poderes
+		left = maxf(left, view.x * (1.0 + MIDDLE) / 2.0 + GAP)
+		right = view.x - EDGE
+		top = view.y * (1.0 - MIDDLE) / 2.0
+		if power_panel != null and power_panel.visible:
+			bottom = minf(bottom, power_panel.panel_rect().position.y - GAP)
 	var same := toasts.anchor_left == 0.0 and toasts.anchor_top == 1.0 and toasts.offset_left == left and toasts.offset_right == right - view.x
 	if same and toasts.offset_bottom == bottom - view.y and view == _toast_view:
 		return
@@ -955,6 +1002,8 @@ func hud_layout() -> Dictionary:
 			out[key] = node.get_global_rect()
 	if power_panel != null and power_panel.is_visible_in_tree():
 		out["powers"] = Rect2(power_panel.panel_rect().position + power_panel.global_position, power_panel.panel_size())
+	if hotbar != null and hotbar.is_visible_in_tree():
+		out["hotbar"] = hotbar.get_global_rect()
 	if toasts != null and is_instance_valid(toasts) and toasts.is_visible_in_tree():
 		var i := 0
 		for child in toasts.get_children():
@@ -1308,8 +1357,8 @@ func speed_entries(held := false) -> Array:
 				entry.text += "  ·  volta a esta"
 		elif stopped:
 			entry.text = "Pausado agora"
-		if i <= 9:
-			entry["key"] = KEY_0 + i
+		if i < PlayPrefs.RUNGS:
+			entry["key"] = PlayPrefs.code("speed_%d" % i)
 		if value == TimeRuler.SKIP and not can_skip_time:
 			entry["off"] = "O tempo só pula quando você está sozinho no mundo"
 		out.append(entry)
@@ -1321,7 +1370,7 @@ static func speeds_of(view: Dictionary) -> Array:
 	return TimeRuler.speeds_of(view)
 
 
-## #261: o texto de um botão de velocidade ("II" a pausa, "10×", #535: "Pular" o pulo) e a dica com a tecla (0 pausa, 1–9 pela ordem).
+## #261: o texto de um botão de velocidade ("II" a pausa, "10×", #535: "Pular" o pulo) e a dica com a tecla (F1 a pausa, as outras pela ordem).
 static func speed_text(value: int) -> String:
 	return TimeRuler.label(value)
 
@@ -1330,7 +1379,7 @@ static func speed_tip(index: int, value: int) -> String:
 	return TimeRuler.tooltip(value, index, {})
 
 
-## #261: a velocidade que a tecla `digit` (0–9) pede (#535: −1 é o pulo), ou NO_KEY se não há botão para ela.
+## #261: a velocidade do degrau `digit` (0 a pausa; a tecla dele é `speed_<digit>`, #1452; −1 é o pulo), ou NO_KEY se não há botão para ele.
 func speed_for_key(digit: int) -> int:
 	return int(speed_values[digit]) if digit >= 0 and digit < speed_values.size() else NO_KEY
 
@@ -1501,6 +1550,9 @@ func inventory_text() -> String:
 
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.
 func set_goals(body: Dictionary) -> void:
+	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
+		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()
 	goals.set_goals(body)
@@ -1508,7 +1560,7 @@ func set_goals(body: Dictionary) -> void:
 
 ## #238: a linha da meta aponta o lado e a distância do passo "andar até" (o motor diz o lugar; a direção é a da câmera, a do WASD).
 func set_goal_where(fine: Vector2, forward: Vector2) -> void:
-	var step: Variant = _goal_body.get("goals", [{}])[0].get("step") if _goal_body.get("goals") is Array and not _goal_body.goals.is_empty() else null
+	var step: Variant = GoalsPanel.shown_goal(_goal_body, goals.pinned).get("step") # #1444: a fixada, senão a mais urgente
 	var next := ""
 	if step is Dictionary and String(step.get("command", "")) == "go" and fine != Vector2.INF:
 		var offset := Vector2(float(step.get("x", 0)) + 0.5, float(step.get("y", 0)) + 0.5) - fine
@@ -1519,7 +1571,7 @@ func set_goal_where(fine: Vector2, forward: Vector2) -> void:
 
 
 func _refresh_goal_label() -> void:
-	var line := GoalsPanel.top_line(_goal_body, _goal_where == "")
+	var line := GoalsPanel.pinned_line(_goal_body, goals.pinned, _goal_where == "")
 	goal_label.text = line if _goal_where == "" or line == "" else "%s (%s)" % [line, _goal_where]
 
 
@@ -1649,7 +1701,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 	var n := texts.size()
 	var circle := true
 	for text in texts:
-		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+		if f.get_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
 			circle = false
 	if circle:
 		var radius := wheel_radius(n)
@@ -1665,7 +1717,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 		var heights: Array[float] = []
 		var total := gap * maxf(n - 1, 0)
 		for text in texts:
-			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var lines := mini(2, ceili(f.get_multiline_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
 			var h := maxf(line_h * lines + 8.0, 28.0)
 			heights.append(h)
 			total += h

@@ -93,6 +93,8 @@ func _card(world: Dictionary, is_current: bool) -> void:
 	row.add_child(info)
 	var name_label := Kit.title(display_name(world), 22, info, Color.WHITE)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if String(world.get("name", "")).strip_edges() != "":
+		name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # #1373: o nome que o jogador deu
 	Kit.text(describe(world, is_current), info, 15)
 	var broken := is_unopenable(world)
 	if broken:
@@ -211,8 +213,8 @@ func request_delete(id: String, world_name: String) -> void:
 		return
 	pending_delete = id
 	pending_name = world_name
-	confirmation.dialog_text = "Apagar “%s” para sempre?\nToda a história deste mundo some e não volta." % world_name
-	confirmation.ok_button_text = "Apagar “%s”" % world_name
+	confirmation.dialog_text = "Apagar “%s” para sempre?\nToda a história deste mundo some e não volta." % preload("res://lang/lang.gd").speech(world_name) # #1373
+	confirmation.ok_button_text = "Apagar “%s”" % preload("res://lang/lang.gd").speech(world_name)
 	confirmation.popup_centered()
 	confirmation.get_cancel_button().grab_focus()
 
@@ -226,7 +228,7 @@ func _delete_confirmed() -> void:
 	busy = false
 	if response.ok:
 		await refresh_worlds()
-		message.text = "“%s” foi apagado." % pending_name if rows.get_child_count() > 0 else "Nenhum mundo salvo ainda. Crie um em Novo mundo!"
+		message.text = "“%s” foi apagado." % preload("res://lang/lang.gd").speech(pending_name) if rows.get_child_count() > 0 else "Nenhum mundo salvo ainda. Crie um em Novo mundo!"
 	else:
 		message.text = "Este mundo está aberto agora e não pode ser apagado." if response.status == 409 else "Não deu para apagar o mundo. Tente de novo."
 
