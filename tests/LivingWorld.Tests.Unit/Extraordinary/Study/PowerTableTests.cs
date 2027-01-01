@@ -97,8 +97,12 @@ public partial class PowerStudyTests
         var (w, school) = (s.World, Of(s.World, SchoolType));
         long target = school.Stock[Food];
         school.Withdraw(Food, target);
-        var sellers = w.Workplaces.Where(p => p.City == school.City && !PlacePantry.Keeps(w, p)).ToList();
+        var sellers = w.Workplaces.Where(p => p.City == school.City && !PlacePantry.Keeps(w, p, Food)).ToList();
         foreach (var shop in sellers) shop.Withdraw(Food, shop.Stock.GetValueOrDefault(Food));
+        s.Folk.CreditWallet(new Money(50));
+        Assert.False(LivingWorld.Simulation.Crime.Theft.CanBuy(w, s.Folk, Food.Id)); // a mesa da outra escola está cheia, mas não é comida à venda
+        var college = Of(w, 15);
+        college.Withdraw(Food, college.Stock[Food]);
         PlacePantry.Daily(w, s.Ctx);
         Assert.Equal(0, school.Stock.GetValueOrDefault(Food)); // ninguém tem para vender
 
@@ -108,6 +112,7 @@ public partial class PowerStudyTests
         long money = Money(w);
         PlacePantry.Daily(w, s.Ctx);
         Assert.Equal((10, 30), (school.Stock[Food], sellers[0].Stock[Food])); // um quarto por dia, e o resto fica para as casas
+        Assert.Equal(0, college.Stock.GetValueOrDefault(Food)); // o quarto do dia é de todas as mesas juntas
         Assert.Equal(money, Money(w));
 
         sellers[0].Deposit(Food, 5000, w.EconomyRules);

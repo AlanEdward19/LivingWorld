@@ -27,7 +27,7 @@ ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até u
 ## Comida e bebida (`PlacePantry`)
 A mesa do salão e o barril da taverna gastam o que **o lugar** tem guardado. O uso do móvel diz como, no campo `place`: `keep` (quanto cada móvel quer ter),
 `price` (moedas; 0 é de graça) e `below` (com fome ou sede abaixo disso, quem foi chamado para a aula se serve). Vazio, o uso é recusado. Uma vez por dia o lugar repõe:
-água do rio perto, ou compra de quem vende na cidade, até um quarto do que há. Paga o caixa dele; a mesa de graça, sem caixa, a cidade paga. Nada surge do ar.
+água do rio perto (menos na seca), ou compra de quem vende na cidade: todos juntos, até um quarto do que há. Paga o caixa dele; a mesa de graça, sem caixa, a cidade paga. Essa comida não conta como comida à venda.
 Limite de hoje: morador não sai de casa para beber na taverna; quem bebe lá é quem joga.
 
 ## Mudar à mão
@@ -36,7 +36,7 @@ No "Personalizar" do Novo mundo, **Mudar o mundo mágico…**. O que fica vazio 
 | Campo | O que é |
 |---|---|
 | `Say` | nome de cada lugar, rua, linha, plataforma, jogo, jornal, círculo e pó: `{"wands": "Varetas da Nair"}` |
-| `Shops` | quais das lojas opcionais o mundo tem; uma por lugar da rua |
+| `Shops` | qual loja opcional fica em cada lugar da rua (doces ou ervas, lanternas ou correio) |
 | `Houses` | `{"school": [{Name, Trait, Motto}], "college": [...]}`, de 2 a 8 por escola, um traço para cada |
 | `Coin` · `Kin` | as peças do dinheiro (a menor vale 1) · as quatro palavras da família |
 | `Train` | `Price` e `EveryMinutes` |

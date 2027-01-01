@@ -179,6 +179,7 @@ func _names(box: Control) -> void:
 		draw.tooltip_text = "Põe o próximo nome de exemplo"
 		draw.pressed.connect(func():
 			edit.text = String(examples[(examples.find(edit.text) + 1) % examples.size()])
+			edit.set_meta("was", edit.text)
 			say_name(key, edit.text))
 		row.add_child(draw)
 
@@ -212,15 +213,15 @@ func _houses(box: Control, school: String) -> void:
 	for entry in options.names:
 		if String(entry.key) == school:
 			title = String(entry.title)
-	var halls: Array = block().get("Houses", {}).get(school, [])
+	var halls := houses_of(school)
 	var head := _labeled(box, title)
 	if halls.is_empty():
-		var start := Kit.button("Escolher as casas", head, func(): set_houses(school, _first_houses()))
+		var start := Kit.button("Escolher as casas", head, func(): set_houses(school, _first_houses(school)))
 		start.name = "houses_" + school
 		start.tooltip_text = "Sem isto, o mundo sorteia de 3 a 5 casas"
 		return
 	if halls.size() < int(options.limits.maxHouses):
-		Kit.button("+ Casa", head, func(): set_houses(school, halls + [_new_house(halls)]))
+		Kit.button("+ Casa", head, func(): set_houses(school, houses_of(school) + [_new_house(school, houses_of(school))]))
 	Kit.button("Deixar o mundo escolher", head, func(): set_houses(school, []))
 	for i in halls.size():
 		var hall: Dictionary = halls[i]
@@ -239,8 +240,17 @@ func _houses(box: Control, school: String) -> void:
 		out.text = "✕"
 		out.tooltip_text = "Tirar esta casa"
 		out.disabled = halls.size() <= int(options.limits.minHouses)
-		out.pressed.connect(func(): set_houses(school, halls.filter(func(h): return h != hall)))
+		out.pressed.connect(func(): set_houses(school, _without(houses_of(school), i)))
 		row.add_child(out)
+
+
+## Do rascunho, na hora: a lista da última montagem da tela não sabe do que foi digitado depois.
+func houses_of(school: String) -> Array:
+	return block().get("Houses", {}).get(school, [])
+
+
+static func _without(list: Array, index: int) -> Array:
+	return list.slice(0, index) + list.slice(index + 1)
 
 
 func set_houses(school: String, halls: Array) -> void:
@@ -261,19 +271,28 @@ func _change_house(school: String, index: int, field: String, value: String) -> 
 	put("Houses", all)
 
 
-func _first_houses() -> Array:
+func _first_houses(school: String) -> Array:
 	var out: Array = []
 	while out.size() < 4:
-		out.append(_new_house(out))
+		out.append(_new_house(school, out))
 	return out
 
 
-## O primeiro exemplo com nome e traço que nenhuma casa da lista tem.
-func _new_house(halls: Array) -> Dictionary:
+## O primeiro exemplo com nome que nenhuma escola usa e traço que nenhuma casa da lista tem.
+func _new_house(school: String, halls: Array) -> Dictionary:
+	var names: Array = halls.map(func(h): return String(h.Name))
+	for other in options.schools:
+		if String(other) != school:
+			names.append_array(houses_of(String(other)).map(func(h): return String(h.Name)))
+	var traits: Array = halls.map(func(h): return String(h.Trait))
 	for entry in options.houses:
-		if not halls.any(func(h): return String(h.Trait) == String(entry.trait) or String(h.Name) == String(entry.name)):
+		if not String(entry.trait) in traits and not String(entry.name) in names:
 			return {"Name": String(entry.name), "Trait": String(entry.trait), "Motto": String(entry.motto)}
-	return {"Name": "Casa %d" % (halls.size() + 1), "Trait": String(options.traits[halls.size() % options.traits.size()].id), "Motto": ""}
+	var number := halls.size() + 1
+	while "Casa %d" % number in names:
+		number += 1
+	var free: Array = options.traits.filter(func(t): return not String(t.id) in traits)
+	return {"Name": "Casa %d" % number, "Trait": String(free[0].id if not free.is_empty() else options.traits[0].id), "Motto": ""}
 
 
 func _money(box: Control) -> void:
@@ -296,10 +315,13 @@ func _money(box: Control) -> void:
 		var out := Button.new()
 		out.text = "✕"
 		out.disabled = pieces.size() <= 1
-		out.pressed.connect(func(): set_money(pieces.filter(func(p): return p != pieces[i])))
+		out.pressed.connect(func(): set_money(_without(block().get("Coin", []), i)))
 		row.add_child(out)
 	if pieces.size() < int(options.limits.maxPieces):
-		Kit.button("+ Peça", box, func(): set_money([{"Name": "peça grande", "Plural": "peças grandes", "Worth": int(pieces[0].Worth) * 10}] + pieces))
+		Kit.button("+ Peça", box, func():
+			var now: Array = block().get("Coin", [])
+			var top: int = now.map(func(p): return int(p.Worth)).max()
+			set_money([{"Name": "peça grande", "Plural": "peças grandes", "Worth": mini(top * 10, int(options.limits.maxWorth))}] + now))
 
 
 func set_money(pieces: Array) -> void:

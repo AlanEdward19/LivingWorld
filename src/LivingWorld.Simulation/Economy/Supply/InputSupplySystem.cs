@@ -41,7 +41,7 @@ public sealed class InputSupplySystem : ISimulationSystem
         if (freight) Freight.Day(world);
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
-            var workplaces = world.Workplaces.Where(w => w.City == city.Id && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, w)).OrderBy(w => w.Id.Value).ToList();
+            var workplaces = world.Workplaces.Where(w => w.City == city.Id).OrderBy(w => w.Id.Value).ToList();
             if (workplaces.Count == 0) continue;
 
             if (workplacesNeedInputs)
@@ -52,8 +52,8 @@ public sealed class InputSupplySystem : ISimulationSystem
             {
                 long missing = target - city.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
-                if (freight) { Freight.Request(world, city, null, resource, missing, workplaces, city.Treasury); continue; }
-                long bought = Buy(rules, workplaces, null, resource, missing,
+                if (freight) { Freight.Request(world, city, null, resource, missing, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), city.Treasury); continue; }
+                long bought = Buy(rules, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), null, resource, missing,
                     city.Treasury, out var paid);
                 if (bought <= 0) continue;
                 city.TryDebitTreasury(paid);
@@ -107,8 +107,8 @@ public sealed class InputSupplySystem : ISimulationSystem
             if (missing <= 0) continue;
 
             long room = rules.CapacityOf(resource, buyer.LocationType) - buyer.Stock.GetValueOrDefault(resource);
-            if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), workplaces, buyer.Treasury); continue; }
-            long bought = Buy(rules, workplaces, buyer, resource, Math.Min(missing, room),
+            if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), buyer.Treasury); continue; }
+            long bought = Buy(rules, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), buyer, resource, Math.Min(missing, room),
                 buyer.Treasury, out var paid);
             if (bought <= 0) continue;
             buyer.TryDebitTreasury(paid);

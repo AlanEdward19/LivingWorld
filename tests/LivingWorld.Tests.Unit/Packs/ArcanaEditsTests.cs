@@ -57,6 +57,20 @@ public class ArcanaEditsTests
         Assert.Equal("Trem do Jatobá", loaded.Value.World.Presentation!.Rails![0].Name);
     }
 
+    /// <summary>O id da casa é um só no mundo: escolher para uma escola nomes que a outra já tem não pode impedir o mundo de nascer.</summary>
+    [Theory]
+    [InlineData("ladeira-das-andorinhas", false)]
+    [InlineData("ladeira-das-andorinhas", true)]
+    [InlineData("campina-do-poente", true)]
+    public void The_same_houses_in_both_schools_still_make_a_world(string period, bool both)
+    {
+        const string Halls = """[{"Name": "Brasa", "Trait": "Impulsivity"}, {"Name": "Raiz", "Trait": "Loyalty"}, {"Name": "Vidro", "Trait": "Openness"}, {"Name": "Lâmina", "Trait": "Ambition"}, {"Name": "Cipó", "Trait": "Altruism"}, {"Name": "Ipê", "Trait": "Extroversion"}]""";
+        string edits = "{\"Houses\": {\"college\": " + Halls + (both ? ", \"school\": " + Halls : "") + "}}";
+        var loaded = ScenarioLoaderV2.LoadWorld(Expand(period, edits).ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.Equal(6, loaded.Value.World.Extraordinary.Study!.Society!.Schools.Single(s => s.Place == 15).Houses.Count);
+    }
+
     [Fact]
     public void Changing_one_name_moves_nothing_else_of_the_draw()
     {
@@ -76,6 +90,7 @@ public class ArcanaEditsTests
     [InlineData("""{"Coin": [{"Name": "sol", "Worth": 2}]}""", "a menor peça vale 1")]
     [InlineData("""{"Train": {"EveryMinutes": 0}}""", "Arcana.Train.EveryMinutes")]
     [InlineData("""{"Kin": {"Old": 3}}""", "Arcana.Kin.Old")]
+    [InlineData("""{"Say": {"wands": "\ud800"}}""", "Arcana.Say.wands")]
     public void What_does_not_fit_is_refused_with_the_field(string block, string part) => Assert.Contains(part, ArcanaOptions.ErrorOf(JsonNode.Parse(block)!.AsObject()));
 
     [Fact]

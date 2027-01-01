@@ -127,7 +127,14 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
     }
 
     private static string Said(JsonNode? node, string at, int most = MaxName) =>
-        node is JsonValue value && value.TryGetValue(out string? text) && text.Trim() is { Length: > 0 } clean && clean.Length <= most && !clean.Any(char.IsControl) ? clean : throw new Wrong($"{at}: texto de 1 a {most} letras");
+        node is JsonValue value && value.GetValueKind() == System.Text.Json.JsonValueKind.String && Plain(value) is { } text && text.Trim() is { Length: > 0 } clean && clean.Length <= most && !clean.Any(char.IsControl) ? clean : throw new Wrong($"{at}: texto de 1 a {most} letras");
+
+    /// <summary>O texto, ou nulo se o JSON traz meio par Unicode, que o leitor recusa com exceção.</summary>
+    private static string? Plain(JsonValue value)
+    {
+        try { return value.GetValue<string>(); }
+        catch (InvalidOperationException) { return null; }
+    }
 
     private static int Whole(JsonNode? node, string at, int least, int most) =>
         node is JsonValue value && value.TryGetValue(out int number) && number >= least && number <= most ? number : throw new Wrong($"{at}: inteiro de {least} a {most}");
@@ -137,12 +144,13 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
     /// <summary>Os nomes e as regras escritos pela pessoa entram por cima do sorteio (ou do que o cenário já dizia).</summary>
     internal void Apply(JsonObject society, IReadOnlyDictionary<string, int> types)
     {
-        foreach (var school in (society["Schools"] as JsonArray ?? []).OfType<JsonObject>())
+        var schools = (society["Schools"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        foreach (var school in schools)
             foreach (string role in new[] { "school", "college" })
             {
                 if (!types.TryGetValue(role, out int type) || (int?)school["Place"] != type) continue;
                 if (Say.TryGetValue(role, out var name)) school["Name"] = name;
-                if (Houses.TryGetValue(role, out var halls)) school["Houses"] = Halls(halls, school["Houses"] as JsonArray ?? []);
+                if (Houses.TryGetValue(role, out var halls)) school["Houses"] = Halls(halls, school["Houses"] as JsonArray ?? [], schools.Where(s => s != school).SelectMany(s => s["Houses"] as JsonArray ?? []).Select(h => (string)h!["Id"]!));
             }
 
         foreach (var (part, field, key) in new[] { ("Council", "Name", "council"), ("Council", "PrisonName", "prison"), ("Circle", "Name", "circle"), ("Paper", "Name", "paper"), ("Passages", "Name", "powder"),
@@ -157,11 +165,11 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
         if (EveryMinutes is { } every) line["EveryMinutes"] = every;
     }
 
-    /// <summary>A casa na mesma posição guarda o id que já tinha: quem o cenário pôs nela continua nela.</summary>
-    private static JsonArray Halls(IReadOnlyList<(string Name, string Trait, string Motto)> halls, JsonArray before)
+    /// <summary>A casa na mesma posição guarda o id que já tinha: quem o cenário pôs nela continua nela. O id é um só entre todas as escolas.</summary>
+    private static JsonArray Halls(IReadOnlyList<(string Name, string Trait, string Motto)> halls, JsonArray before, IEnumerable<string> others)
     {
         var made = new JsonArray();
-        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var taken = new HashSet<string>(others, StringComparer.Ordinal);
         for (int i = 0; i < halls.Count; i++)
         {
             string id = i < before.Count && before[i]?["Id"] is { } old ? (string)old! : ArcanaGenesis.Slug(halls[i].Name);

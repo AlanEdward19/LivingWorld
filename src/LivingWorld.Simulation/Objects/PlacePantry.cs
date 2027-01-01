@@ -17,7 +17,7 @@ namespace LivingWorld.Simulation.Objects;
 /// com o caixa dele; acabou, ninguém é servido até chegar mais.</summary>
 internal static class PlacePantry
 {
-    private const int NeighbourShare = 4; // por dia, no máximo um quarto do que os vendedores da cidade têm: a mesa de fora não esvazia a banca de quem compra para casa
+    private const int NeighbourShare = 4; // por dia, no máximo um quarto do que os vendedores da cidade têm: as mesas todas juntas, para não esvaziar a banca de quem compra para casa
 
     private static readonly ConditionalWeakTable<ObjectCatalog, HashSet<string>> Serving = new(), Shared = new();
 
@@ -102,8 +102,25 @@ internal static class PlacePantry
 
     // --- o lugar ---
 
-    /// <summary>O estoque deste lugar é o da mesa dele: não está à venda para oficina nenhuma.</summary>
-    internal static bool Keeps(WorldState world, Workplace place) => world.ObjectCatalog is { } catalog && Pieces(catalog, served: true).Count > 0 && Wants(world, place).Count > 0;
+    /// <summary>O que este lugar guarda disto é o da mesa dele: não está à venda nem conta como comida da cidade.</summary>
+    internal static bool Keeps(WorldState world, Workplace place, ResourceType resource)
+    {
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || place.Building is not { } id || world.FindBuilding(id) is not { } building) return false;
+        foreach (var piece in HomeFurniture.Of(building, catalog))
+        {
+            if (piece.Spot is null || !serving.Contains(piece.Id)) continue;
+            foreach (var use in catalog.Find(piece.Id)!.Uses!)
+                if (use is { Place: not null, Consumes: { } consumes })
+                    foreach (var c in consumes)
+                        if (c.Resource == resource.Id) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Quem vende isto: todos, menos quem o guarda para a própria mesa. Sem ninguém assim, a mesma lista.</summary>
+    internal static List<Workplace> Sellers(WorldState world, List<Workplace> workplaces, ResourceType resource) =>
+        workplaces.Exists(w => Keeps(world, w, resource)) ? workplaces.FindAll(w => !Keeps(world, w, resource)) : workplaces;
 
     /// <summary>Quanto de cada coisa o lugar quer ter guardado, e se alguma ele dá de graça.</summary>
     private static SortedDictionary<int, (long Units, bool Free)> Wants(WorldState world, Workplace place)
@@ -122,11 +139,11 @@ internal static class PlacePantry
         return wants;
     }
 
-    /// <summary>Uma vez por dia o lugar repõe o que serviu: compra de quem vende na cidade com o próprio caixa; a mesa de graça (a da escola), quando o caixa acaba, a cidade paga. A água perto de um rio vem dele.</summary>
+    /// <summary>Uma vez por dia o lugar repõe o que serviu: compra de quem vende na cidade com o próprio caixa; a mesa de graça (a da escola), quando o caixa acaba, a cidade paga. A água perto de um rio vem dele, menos o que a seca tirou.</summary>
     internal static void Daily(WorldState world, TickContext ctx)
     {
         if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true).Count == 0) return;
-        List<Workplace>? sellers = null;
+        var left = new Dictionary<(CityId, int), long>(); // o que ainda se pode comprar hoje em cada cidade
         var rules = world.EconomyRules;
         foreach (var place in world.Workplaces.OrderBy(w => w.Id.Value))
         {
@@ -138,14 +155,17 @@ internal static class PlacePantry
                 if (missing <= 0) continue;
                 if (id == rules.WaterResourceId && world.NaturalWaterRules is { Enabled: true } water && NaturalWaterSystem.WalkToWater(world, place.Location, water.SearchRadiusCells) <= water.MaxWalkTicks)
                 {
+                    missing = (long)Math.Floor(missing * Math.Min(1, Climate.WeatherNow.SpringYield(world, place.Location))); // na seca vem menos
+                    if (missing <= 0) continue;
                     place.Deposit(resource, missing, rules);
                     world.RecordResourceProduced(resource, missing);
                     continue;
                 }
 
-                sellers ??= [.. world.Workplaces.Where(w => !w.Closed && !w.RationedSale && !Keeps(world, w)).OrderBy(w => w.Id.Value)];
-                var near = sellers.FindAll(w => w.City == place.City);
-                missing = Math.Min(missing, near.Sum(w => w.Stock.GetValueOrDefault(resource)) / NeighbourShare);
+                var near = Sellers(world, [.. world.Workplaces.Where(w => w.City == place.City && !w.Closed && !w.RationedSale).OrderBy(w => w.Id.Value)], resource);
+                if (!left.TryGetValue((place.City, id), out long today)) today = near.Sum(w => w.Stock.GetValueOrDefault(resource)) / NeighbourShare;
+                missing = Math.Min(missing, today);
+                left[(place.City, id)] = today - missing;
                 if (missing <= 0) continue;
                 if (free) Fund(world, ctx, place, near, resource, missing);
                 if (Freight.On(world) && world.FindActiveCity(place.City) is { } city) { Freight.Request(world, city, place, resource, missing, near, place.Treasury); continue; }
