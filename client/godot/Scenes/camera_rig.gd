@@ -28,6 +28,7 @@ const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3:
 const OPEN_M := 1.1 ## #214: e mais isto com o caminho de trás livre, na rua: quanto mais longe a câmera, menos o corpo cresce diante do prédio atrás dele
 const OPEN_LENS := 11.0 ## a lente fecha o mesmo tanto: o corpo ocupa a tela como antes, e a cidade atrás dele fica perto do tamanho de verdade
 const OPEN_BACK := 0.5 ## por segundo: a câmera se afasta sem se notar
+const OPEN_WAIT_S := 3.5 ## s: com espaço de sobra por este tempo seguido ela volta a se afastar; o vão entre duas casas passa antes, e ela não vai e vem
 const OPEN_AHEAD_S := 0.5 ## s: a parede que o giro alcança neste tempo já conta
 const OPEN_IN := 8.0 ## por segundo: e chega logo (o deslize e o encurtar de sempre começam dos 4,5 m)
 ## AD-197r: a altura dos olhos sai do corpo (a altura em cm que o motor dá vira a escala do boneco), não de constante:
@@ -173,6 +174,7 @@ const SWING_OMEGA := 3.0 ## rad/s da mola do giro (~1 s, sem arranco)
 var _indoor_k := 1.0 ## 1 = ombro de rua; INDOOR_SHOULDER dentro de casa (suave)
 var _indoor_fov := 0.0
 var _wide := 1.0 ## #214: 0 a 1: quanto do recuo de rua aberta (`OPEN_M`) a câmera tem agora
+var _open_wait := 0.0 ## quanto falta do espaço seguido para se afastar
 var _lens := 1.0 ## e a lente, que o segue suave
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
 var scene_framing := false ## #246: o corpo está num uso/interação (o app liga); só vale dentro de casa
@@ -1640,14 +1642,21 @@ func _open_room(row: Array, pad: float) -> float:
 ## e o recuo já se foi, suave, quando a parede chega. Nunca fica além do que cabe.
 func _next_open(row: Array, steady: bool, delta: float) -> void:
 	if not steady and _wide <= 0.0 and delta > 0.0:
+		_open_wait = OPEN_WAIT_S
 		return
 	var goal := _open_room(row, arm_margin() + absf(_v_yaw) * Grid.units(THIRD_DISTANCE_M + OPEN_M) * OPEN_AHEAD_S) if steady else 0.0
 	if delta <= 0.0:
 		_wide = goal
 		_lens = goal
+		_open_wait = 0.0
 	elif goal < _wide:
+		_open_wait = OPEN_WAIT_S
 		_wide = minf(goal + (_wide - goal) * exp(-OPEN_IN * delta), _open_room(row, Grid.units(REACH_PAD_M)))
 		_wide = _wide if _wide > 0.002 else 0.0
+	elif goal <= _wide + 0.02:
+		_open_wait = maxf(_open_wait, OPEN_WAIT_S if goal < 0.98 else 0.0)
+	elif _open_wait > 0.0:
+		_open_wait -= delta
 	else:
 		_wide = minf(goal, _wide + OPEN_BACK * delta)
 

@@ -213,3 +213,77 @@ func test_the_pole_between_the_lens_and_the_body_opens() -> void:
 			check(paint is ShaderMaterial and paint.shader.code.contains(Avenue.Veil.CUT), "o mobiliário da rua se abre diante do olho")
 	eq(seen, 2, "o aceso e o apagado")
 	layer.free()
+
+
+## A câmera não vai e vem: parada na esquina ela para; andando rente a uma fileira de casas com vãos ela não respira a cada vão.
+func test_the_camera_does_not_sway_at_the_corner_nor_along_the_houses() -> void:
+	var house := func(id: int, x: float, z: float, wide: float) -> Array:
+		var box := AABB(Vector3(x, 0, z), Vector3(wide, 4, 6))
+		return [id, box, box.grow(Grid.units(0.3)), []]
+	var corner := [house.call(1, 0.0, 0.0, 8.0)]
+	var worst := 0.0
+	for spot: Vector3 in [Vector3(-0.6, 0, -0.6), Vector3(-1.5, 0, -1.5), Vector3(-0.6, 0, 2), Vector3(-2.5, 0, 0.5), Vector3(-3.4, 0, -1)]:
+		for turn in range(0, 360, 15):
+			var run := _walk(corner, spot, spot, deg_to_rad(turn), 360, 300)
+			worst = maxf(worst, run[0])
+			if run[0] > 0.03:
+				check(false, "parado em %s, olhar a %d°: a câmera anda %.2f m sozinha" % [spot, turn, run[0]])
+	check(worst <= 0.03, "parado na esquina (%.3f m)" % worst)
+	var row: Array = []
+	for i in 8:
+		row.append(house.call(i, i * 9.0, 0.0, 6.0)) # vãos de 3 células (4,5 m)
+	for away: float in [0.7, 2.0, 3.0]:
+		for turn in range(0, 360, 30):
+			var run := _walk(row, Vector3(-4, 0, -away), Vector3(66, 0, -away), deg_to_rad(turn), 3000, 0)
+			check(run[1] <= 2, "andando a %.1f da fileira, olhar a %d°: a câmera vai e volta %d vezes" % [away, turn, run[1]])
+
+
+## [quanto a distância da câmera varia (m), quantas vezes ela vai e volta mais de 0,5 m] de `skip` em diante, com o corpo indo de `from` a `to`.
+func _walk(boxes: Array, from: Vector3, to: Vector3, turn: float, frames: int, skip: int) -> Array:
+	var rig := CameraRig.new()
+	var body := Node3D.new()
+	rig.add_child(body)
+	body.position = from
+	rig.blockers = func() -> Array: return boxes
+	rig.pitch = deg_to_rad(-10.0)
+	rig.yaw = turn
+	rig.set_mode(rig.THIRD)
+	rig.follow(body)
+	var low := INF
+	var high := -INF
+	var mark := -1.0
+	var heading := 0
+	var turns := 0
+	for i in frames:
+		body.position = from.lerp(to, float(i) / frames)
+		rig._process(0.016)
+		if i < skip:
+			continue
+		var wide: float = rig._wide * CameraRig.OPEN_M
+		low = minf(low, wide)
+		high = maxf(high, wide)
+		if mark < 0.0:
+			mark = wide
+		elif absf(wide - mark) > 0.5 or heading != 0 and int(signf(wide - mark)) == heading:
+			var now := int(signf(wide - mark))
+			if now != heading and heading != 0:
+				turns += 1
+			heading = now
+			mark = wide
+	rig.free()
+	return [high - low, turns]
+
+
+## O letreiro fica entre a vitrine e a janela do andar de cima, e ainda se lê; cada casa mostra atrás do vidro o que ela é.
+func test_the_sign_leaves_the_upper_windows_free_and_the_glass_shows_the_trade() -> void:
+	Grid.floor_meters = 3.0
+	for floors: int in [2, 3, 4, 7, 30]:
+		var story := Grid.floor_height() if floors < Urban.LOFTY else (Grid.floor_height() * 4.0 - Urban.ground(floors)) / 3.0
+		for kind: String in ["shop", "marquee", "hotel", "press"]:
+			var high: float = Urban.sign_high(floors, kind)
+			check(Urban.sign_low(floors) + high < Urban.ground(floors) + story * Urban.SILL, "%s de %d: o letreiro abaixo do peitoril" % [kind, floors])
+			check(high >= 0.44, "%s de %d: letreiro de %.2f m" % [kind, floors, high * Grid.cell_meters])
+	var inside := func(name: String, kind: String) -> int: return Urban.vitrine({"urban": {"kind": kind, "name": name}}).get_shader_parameter("inside")
+	eq(inside.call("Padaria Aurora", "shop"), 0, "a loja, mercadoria")
+	eq(inside.call("Teatro Municipal", "marquee"), 1, "o teatro, cartazes")
+	eq(inside.call("Banco da Baía", "bank"), 2, "o banco, o saguão")

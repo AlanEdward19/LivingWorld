@@ -36,6 +36,7 @@ const LIFT_M := 0.9
 const LIFTED := 3 ## andares que cedem a altura (o shader `tower.gdshader` faz a mesma conta)
 const SIGN_LOW_M := 2.95 ## a borda de baixo do letreiro: acima da vitrine, em cima da laje do primeiro andar ou na platibanda
 const SIGN_DROP := 0.45 ## quanto do térreo mais alto o letreiro acompanha
+const SILL := 0.26 ## onde começa a janela do andar, em partes dele (o shader `tower.gdshader`)
 const AWNING_OUT_M := 1.0 ## o toldo fica dentro da calçada de 1,5 m, antes do tronco da árvore
 const AWNING_LEAN := 0.32
 const DARK := 12 ## a fachada negra da corporação
@@ -43,7 +44,7 @@ const GLASS: Array[int] = [2, 5, 9, 11, 13, 14, 1]
 ## o reboco das casas e dos prédios baixos da cidade: sem ele, o dado de parede do motor dava a cidade inteira cinza
 const PLASTER := [Color("c9a98a"), Color("d8cdb8"), Color("a9b8b4"), Color("c98f73"), Color("b8a7a0"), Color("dcc48f"), Color("8fa3ab"), Color("b5bfa0")]
 
-static var _vitrine: ShaderMaterial
+static var _vitrines := {} ## o que há atrás do vidro (`vitrine.gdshader`) -> material
 static var roads: Dictionary = {} ## as ruas do escopo desenhado (`building_renderer.rebuild`)
 
 
@@ -90,12 +91,28 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 	return 2 if luck == DARK else luck
 
 
-static func vitrine() -> ShaderMaterial:
-	if _vitrine == null:
-		_vitrine = ShaderMaterial.new()
-		_vitrine.set_meta("own_paint", true)
-		_vitrine.shader = preload("res://shaders/world/vitrine.gdshader")
-	return _vitrine
+## O vidro do térreo: a loja mostra mercadoria; o teatro e o cinema, os cartazes; o banco, o hotel, o jornal e a estação, o saguão.
+static func vitrine(form := {}) -> ShaderMaterial:
+	var urban: Dictionary = form.get("urban", {})
+	var said := String(urban.get("name", "")).to_lower()
+	var inside := 0 if String(urban.get("kind", "shop")) == "shop" else (1 if "teatro" in said or "cinema" in said else 2)
+	if not _vitrines.has(inside):
+		var made := ShaderMaterial.new()
+		made.set_meta("own_paint", true)
+		made.shader = preload("res://shaders/world/vitrine.gdshader")
+		made.set_shader_parameter("inside", inside)
+		made.set_shader_parameter("glow", _night)
+		_vitrines[inside] = made
+	return _vitrines[inside]
+
+
+static var _night := 0.0
+
+
+static func night(glow: float) -> void:
+	_night = glow
+	for inside in _vitrines:
+		(_vitrines[inside] as ShaderMaterial).set_shader_parameter("glow", glow)
 
 
 ## A parede do térreo: a da fachada de cima; na casa da cidade, um reboco sorteado; longe de avenida, a de sempre.
@@ -119,6 +136,15 @@ static func sign_low(floors: int) -> float:
 	return Grid.units(SIGN_LOW_M) + (ground(floors) - Grid.floor_height()) * SIGN_DROP
 
 
+## A altura do letreiro (unidades): até logo abaixo do peitoril do primeiro andar, para não tapar janela.
+static func sign_high(floors: int, kind: String) -> float:
+	var wanted := 0.46 if kind != "marquee" else 0.7
+	if floors == 1:
+		return wanted
+	var above := (Grid.floor_height() * (LIFTED + 1) - ground(floors)) / LIFTED if floors >= LOFTY else Grid.floor_height()
+	return minf(wanted, ground(floors) + above * SILL - 0.05 - sign_low(floors))
+
+
 ## O letreiro corrido e o toldo, na fachada da porta e nas outras que dão para a avenida. `box` = a planta (células).
 static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2i, span: Vector2i, door: Vector3, out: Vector3, floors := 1) -> void:
 	var urban: Dictionary = form.get("urban", {})
@@ -133,7 +159,7 @@ static func hang(renderer: Node, root: Node3D, form: Dictionary, corner: Vector2
 	var flat := func(color: Color) -> Material: return renderer._shared_flat(color)
 	if urban.sign != "" and urban.kind not in ["civic", "bank"]:
 		var board := Color(String(urban.sign))
-		var high := 0.46 if urban.kind != "marquee" else 0.7
+		var high := sign_high(floors, String(urban.kind))
 		var y := low + high / 2.0
 		if floors == 1: # a platibanda: a loja de um andar sobe a testeira para o letreiro caber acima da vitrine
 			renderer._box(root, along * wide + out.abs() * 0.12 + Vector3(0, low + high + 0.06 - floor_y, 0), front - out * 0.06 + Vector3(0, (low + high + 0.06 + floor_y) / 2.0, 0), flat.call(board.darkened(0.2)), 0, "Trim")

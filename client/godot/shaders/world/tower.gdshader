@@ -36,6 +36,7 @@ void fragment() {
 	vec2 uv = vec2(fract(along), fract(level));
 	vec2 soft = max(vec2(fwidth(along), fwidth(at.y) / story), vec2(0.0001));
 	vec2 low = mix(vec2(0.17, 0.26), vec2(0.035, 0.13), curtain);
+	low.y = cell.y == 1.0 ? 0.26 : low.y; // #214: o peitoril do primeiro andar fica acima do letreiro (`urban_front.SILL`), também no prédio de vidro
 	vec2 high = mix(vec2(0.83, 0.82), vec2(0.965, 0.97), curtain);
 	vec2 open = smoothstep(low - soft, low + soft, uv) * (1.0 - smoothstep(high - soft, high + soft, uv));
 	float pane = open.x * open.y;

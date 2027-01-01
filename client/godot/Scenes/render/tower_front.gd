@@ -50,7 +50,7 @@ static func front(index: int, lofty := false) -> ShaderMaterial:
 static func night(glow: float) -> void:
 	for index in _fronts:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
-	Urban.vitrine().set_shader_parameter("glow", glow)
+	Urban.night(glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
 	preload("res://Scenes/render/highway_layer.gd").night(glow)
 	if _globe != null:

@@ -1292,7 +1292,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		if tall and Urban.sells(form) and not shared: # #1369: a vitrine corrida no térreo
 			var high: float = Urban.sign_low(int(info.floors)) - 0.06 - Grid.units(0.35) # do rodapé ao letreiro
 			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, high, 0) + face.abs() * 0.04,
-				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
+				center + Vector3(0, Grid.units(0.35) + high / 2.0, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine(form))
 			glass.name = "ShopWindow"
 			continue
 		if not form.get("country", {}).is_empty(): # #1369: as janelas são as de `country_front.gd`
