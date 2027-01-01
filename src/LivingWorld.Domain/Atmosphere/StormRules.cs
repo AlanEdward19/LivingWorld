@@ -61,6 +61,15 @@ public sealed record StormRules
     /// <summary>Chuva do dia no centro de um furacão, por m/s de vento (mm; 33 m/s → ~130 mm; Lonfat et al. 2004).</summary>
     public double TropicalRainMmPerMs { get; init; } = 4;
 
+    /// <summary>#875: o anel do olho (km), a queda do vento para fora dele (r^−expoente; Holland 1980) e a distância em que a chuva cai a 1/e (km). Nulos = os padrões ao lado,
+    /// e fora do snapshot: o mundo salvo antes dos campos abre igual.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? TropicalEyeRingKm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? TropicalWindFalloff { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? TropicalRainFalloffKm { get; init; }
+    [JsonIgnore] public double EyeRingKm => TropicalEyeRingKm ?? 50;
+    [JsonIgnore] public double WindFalloff => TropicalWindFalloff ?? 0.6;
+    [JsonIgnore] public double RainFalloffKm => TropicalRainFalloffKm ?? 150;
+
     /// <summary>#317: o que o vento forte faz aos prédios; nulo (o padrão) = nada, e fora do snapshot: o mundo salvo antes da regra abre igual. O
     /// mundo do menu a liga por dado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -86,6 +95,7 @@ public sealed record StormRules
             ("CycloneSpeedMs", r.CycloneSpeedMs, 0, 60), ("CycloneLifeDays", r.CycloneLifeDays, 0.5, 15),
             ("CycloneMaxWindMs", r.CycloneMaxWindMs, 5, 80), ("CycloneRadiusKm", r.CycloneRadiusKm, 50, 5000),
             ("TropicalRadiusKm", r.TropicalRadiusKm, 20, 2000), ("TropicalRainMmPerMs", r.TropicalRainMmPerMs, 0, 50),
+            ("TropicalEyeRingKm", r.EyeRingKm, 5, 500), ("TropicalWindFalloff", r.WindFalloff, 0, 3), ("TropicalRainFalloffKm", r.RainFalloffKm, 10, 2000),
         })
             if (!(v >= lo && v <= hi)) return $"{name}: fora de [{lo}, {hi}]";
         if (r.WindDamage is { } wind && WindDamageRules.Validate(wind) is { } error) return $"WindDamage.{error}";

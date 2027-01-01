@@ -19,6 +19,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- #1069: o hospedeiro do multiverso, para a corrida de 100 anos da noite -->
+    <Compile Include="..\LivingWorld.Tests.Integration\Multiverse\MultiverseHost.cs" Link="Multiverse\MultiverseHost.cs" />
+    <Compile Include="..\LivingWorld.Tests.Integration\Multiverse\MotherWatch.cs" Link="Multiverse\MotherWatch.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\LivingWorld.Domain\LivingWorld.Domain.csproj" />
     <ProjectReference Include="..\..\src\LivingWorld.Simulation\LivingWorld.Simulation.csproj" />
     <ProjectReference Include="..\..\src\LivingWorld.Infrastructure\LivingWorld.Infrastructure.csproj" />

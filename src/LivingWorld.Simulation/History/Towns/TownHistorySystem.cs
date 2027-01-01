@@ -13,5 +13,9 @@ public sealed class TownHistorySystem : ISimulationSystem
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Yearly;
 
-    public void Tick(WorldState world, TickContext ctx) => TownHistory.CloseYear(world, ctx);
+    public void Tick(WorldState world, TickContext ctx)
+    {
+        TownHistory.CloseYear(world, ctx);
+        Trajectory.CityYearbook.Write(world); // #1195: como cada cidade está nesta virada
+    }
 }

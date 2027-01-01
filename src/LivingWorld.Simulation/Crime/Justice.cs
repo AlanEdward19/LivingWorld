@@ -290,6 +290,9 @@ internal static class Justice
             else if (courtDay && court is not null) CourtSession.Try(world, ctx, crime, rng);
             else if (courtDay) Try(world, ctx, crime, rng);
         }
+        if (world.CultureModel?.Rules.Opinions is not null) // #1226: antes de o caso sair do livro
+            foreach (var crime in ledger.Cases)
+                if (crime.Closed || now - crime.Tick > AgeLimit(crime)) LivingWorld.Simulation.Cultures.PeopleOpinions.Blame(world, crime);
         ledger.Cases.RemoveAll(c => c.Closed || now - c.Tick > AgeLimit(c));
         if (court is not null) CourtSession.Daily(world, ctx, day, courtDay);
         ledger.Records.RemoveAll(r => r.Convictions == 0 && InfamyOf(world, r.Npc, now).All < 1);

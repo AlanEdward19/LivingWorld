@@ -21,6 +21,7 @@ public sealed partial class BehaviorDecisionSystem
         ActionType? routineNow = null;
         bool urgent = HasUrgentNeedForDecision(npc, rules, now) && !CompanyWaits(world, npc, rules, world.ActionCatalog, stage, now, ref routineNow);
         var routine = routineNow ?? RoutineWithCommuteLead(world, npc, world.ActionCatalog, stage);
+        if (urgent && SelfCare.OnlyLonelyTooYoung(world, npc, rules, now)) urgent = false; // #978
         bool restock = NeedsRestocking(world, npc, index, ask: true);
         var eligibility = EligibilityOf(world, npc);
         string elig = string.Join(",", new[] { ActionType.Buy, ActionType.Work, ActionType.Eat, ActionType.Travel, ActionType.Socialize }

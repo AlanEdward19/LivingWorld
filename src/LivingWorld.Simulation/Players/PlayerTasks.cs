@@ -70,7 +70,8 @@ public static class PlayerTasks
     /// nulo sem nada disso (o cliente cai no rótulo da ação). Alimenta o balão sobre a cabeça.</summary>
     public static string? ThoughtOf(WorldState world, Npc npc) =>
         Of(world, npc) is { Label: { Length: > 0 } label } busy ? (busy.Phase == "walk" ? "Indo: " + label : label) : LivingWorld.Simulation.Objects.IdleWhy.Text(world, npc)
-            ?? LivingWorld.Simulation.Cognition.FreeHands.Say(world, npc); // #1428
+            ?? LivingWorld.Simulation.Cognition.FreeHands.Say(world, npc) // #1428
+            ?? (npc.CurrentAction == Domain.Behavior.ActionType.Eat ? LivingWorld.Simulation.Behavior.Decision.RoutineWhy.Text(world, npc) : null); // #1392: bebe ou come
 
     /// <summary>O que uma sessão de corte rende e dura: o tempo de cortar por unidade é o dos NPCs da obra (<c>WorkHaul.CutHours</c> da carga
     /// que o corpo aguenta, sem a viagem: o jogador anda de verdade, em ms inteiros) e a sessão é o período todo até a árvore acabar:

@@ -76,7 +76,9 @@ public static partial class ScenarioRunner
         urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: true,
         continuityBonus: 5.0, homelessSleepEfficiency: 0.5,
         starvationSurvivalHours: NeedsRules.DefaultStarvationSurvivalHours)
-        .Value ?? throw new InvalidOperationException("needs rules default inválida — bug no cenário, não no gerador");
+        .Value is { } needsDefaults
+        ? needsDefaults with { SelfCare = SelfCareRules.Default } // mundo novo nasce com o cuidado do dia a dia
+        : throw new InvalidOperationException("needs rules default inválida — bug no cenário, não no gerador");
 
     // Criança até 14 (mesmo corte de fertilidade mínima não se aplica ainda), adulto até 64,
     // idoso dali em diante — coerente com DefaultLifeTable (mortalidade sobe de novo aos 60).
@@ -569,10 +571,17 @@ public static partial class ScenarioRunner
         bool today = scenario is "default" or LateMarriage or DayPlanOff;
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
-            diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
+            diseaseRules: today ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with
+            {
+                Evolution = scenario == DiseaseEvolutionOff ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null }, // #764
+            },
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
             familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" or DayPlanOff => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
-            needsRules: scenario is "default" or LateMarriage ? null : DefaultNeedsRules with { Psyche = DefaultNeedsRules.Psyche with { KeepsDayPlan = null } }, // #1428
+            needsRules: scenario is "default" or LateMarriage ? null : DefaultNeedsRules with // #1428; fora das cenas de hoje, também sem o bloco SelfCare
+            {
+                Psyche = DefaultNeedsRules.Psyche with { KeepsDayPlan = null },
+                SelfCare = today ? DefaultNeedsRules.SelfCare : null,
+            },
             hearthRules: today ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189
             climateRules: today ? null : LivingWorld.Domain.Climate.ClimateRules.Default, // #167, com as duas de baixo
             wildlifeRules: today ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,

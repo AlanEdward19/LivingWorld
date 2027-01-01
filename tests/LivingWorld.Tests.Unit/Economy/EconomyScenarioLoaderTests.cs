@@ -131,6 +131,28 @@ public class EconomyScenarioLoaderTests
         else Assert.Contains("Credit.HiringPayrollMonths", loaded.Error);
     }
 
+    internal static string Minimal() => ValidRoot().ToJsonString();
+
+    /// <summary>#733: os números do crédito são do cenário; o que ele não traz fica no padrão, e o que não faz sentido é recusado pelo caminho.</summary>
+    [Theory]
+    [InlineData("""{"AnnualCharge":0.15,"LatePenaltyShare":0.1,"WorkingTermMonths":24}""", null)]
+    [InlineData("""{"Juro":1}""", "Credit.Juro")]
+    [InlineData("""{"LatePenaltyShare":2}""", "Credit.LatePenaltyShare")]
+    [InlineData("""{"AnnualCharge":-0.1}""", "Credit.AnnualCharge")]
+    [InlineData("""{"AnnualCharge":0.5}""", "Credit.MaxAnnualCharge")]
+    [InlineData("""{"WorkingTermMonths":0}""", "Credit.WorkingTermMonths")]
+    [InlineData("""{"DefaultAfterMissedMonths":0}""", "Credit.DefaultAfterMissedMonths")]
+    public void The_scenario_writes_the_terms_of_credit(string credit, string? wrong)
+    {
+        var root = ValidRoot();
+        root["Credit"] = JsonNode.Parse(credit);
+
+        var loaded = EconomyScenarioLoader.Load(root.ToJsonString());
+
+        if (wrong is not null) Assert.StartsWith(wrong, loaded.Error);
+        else Assert.Equal(LivingWorld.Domain.Economy.CreditRules.Default with { AnnualCharge = 0.15, LatePenaltyShare = 0.1, WorkingTermMonths = 24 }, loaded.Value!.Rules.Credit);
+    }
+
     // AD-144: dono, ferramenta e regra de ofício são opcionais; sem eles o cenário carrega como antes.
     [Fact]
     public void Owner_tool_and_craft_rule_are_read_when_declared()
