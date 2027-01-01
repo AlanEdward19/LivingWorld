@@ -49,7 +49,7 @@ public class LettingGo1464Tests(ITestOutputHelper output)
         var wall = new CellCoord(start.X + 20, start.Y - 3);
         Raise(a, wall, 4, 4, 1); // ocupa y de start.Y-3 a start.Y: a quina de baixo fica em start.Y + 1
         long corner = (start.Y + 1) * 1000L;
-        int runs = 0;
+        int runs = 0, touched = 0;
         double worst = 0;
         var wrong = new List<string>();
         foreach (int mps in Speeds)
@@ -59,6 +59,7 @@ public class LettingGo1464Tests(ITestOutputHelper output)
                     long x = wall.X * 1000L - (long)(meters / a.World.Players.CellM * 1000), y = corner + beside;
                     int steps = 2 + (int)((meters + 9) / mps / 0.004);
                     var on = Run(a, x, y, mps, false, steps);
+                    if (PlayerCombat.Where(a.World, a.Hero) is var end && end.X > wall.X - 0.5 && end.X < wall.X + 0.01) touched++;
                     Assert.True(on.Alive, $"{mps} m/s, a {meters} m, {beside}: seguir matou ({on.Thrown})");
                     var off = Run(a, x, y, mps, true, steps);
                     runs++;
@@ -69,7 +70,7 @@ public class LettingGo1464Tests(ITestOutputHelper output)
         output.WriteLine($"{runs} casos, o pior perde {worst:0} de saúde; {wrong.Count} errados");
         foreach (string line in wrong.Take(40)) output.WriteLine(line);
         Assert.Empty(wrong);
-        Assert.True(worst > 0, "ninguém bateu em nada");
+        Assert.True(touched > 50, $"{touched} chegaram à parede"); // #1456: e param nela, no ritmo em que se veem
     }
 
     /// <summary>Das ordens gravadas do dono: pulou contra uma casa, subiu no embalo, saiu do telhado e bateu na casa mais alta do outro lado da rua.</summary>
@@ -97,6 +98,7 @@ public class LettingGo1464Tests(ITestOutputHelper output)
         Impacts.CutShort(a.World, new TickContext(a.World, a.World.Rng, a.World.Scheduler, new PlayerAbsenceTests.AllEvents()), a.Hero);
         output.WriteLine($"{mps} m/s: choque {thrown!.ShockCmps / 100.0:0.0} m/s, perde {100 - a.Hero.Health}");
         Assert.True(a.Hero.IsAlive, $"{thrown}");
+        Assert.True(thrown.ShockCmps / 100.0 >= mps / HighSpeed.Braces(a.World, a.Hero, mps, null) * 0.6, $"a {mps} m/s bate de verdade: {thrown.ShockCmps} cm/s"); // o teto do tombo não a deixa de graça
     }
 
     /// <summary>Quem sai de trás de uma casa em cima da hora: soltar também não fere mais do que atropelar, nem um nem outro.</summary>

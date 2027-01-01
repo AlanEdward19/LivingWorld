@@ -134,6 +134,7 @@ var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
 var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
 var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende agora
+var run_kept := 0.0 ## #1456: parado, a velocidade (m/s) que ele segura
 var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
 var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
 var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
@@ -1219,6 +1220,7 @@ func _process(delta: float) -> void:
 		return
 	var keys := Vector2i.ZERO if body_keys_off() else _held_keys()
 	run.poll((PlayPrefs.held("run") or pad.runs) and not body_keys_off(), PlayPrefs.run_toggles)
+	run.force(run_ceiling > 0.0 and PlayPrefs.held("charge") and not body_keys_off(), delta) # #1456
 	var way := walk_direction(keys)
 	if keys == Vector2i.ZERO and pad.walk != Vector2.ZERO and not body_keys_off():
 		way = _toward(pad.walk)
@@ -1863,18 +1865,22 @@ func glide(direction: Vector2, delta: float) -> void:
 	if frame != null: # #228: o cartão diz como o corpo se move agora (previsão local); parado, volta à ação do motor
 		frame.set_motion(("Correndo" if run_now else "Andando") if body.velocity.length() > MOVING_SPEED else "")
 	_walk_clock += delta
-	var runs := direction != Vector2.ZERO and run.on
+	var keeps := run.full # #1456: parado, segurar a tecla mantém o mundo devagar
+	var runs := run.on and (direction != Vector2.ZERO or keeps)
 	var pace := run.asked()
 	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
-	if (changed or stop_again or (direction != Vector2.ZERO or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
+	var let_go := _pushed and direction == Vector2.ZERO and pushing == Vector2.ZERO # #1441: no pulo o motor anda com quem empurra: soltar a tecla também é parar
+	if (changed or let_go or stop_again or (direction != Vector2.ZERO or keeps or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
+		_pushed = pushing != Vector2.ZERO
 		_walk_run = runs
 		_walk_pace = pace
 		send_walk(direction, runs, pace)
 
 
+var _pushed := false ## o último comando mandado dizia que ele empurra
 var pushing := Vector2.ZERO ## #1448: para onde a pessoa anda quando a cerca, o móvel ou o poste já a seguram: o corpo fica, e o motor sabe que ela tenta
 
 
@@ -2487,6 +2493,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_grip = float(pose.runGrip) if pose.get("runGrip") != null else 1.0
 		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
 		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
+		run_kept = float(pose.get("speedMps", 0.0)) if run_ceiling > 0.0 and pose.get("running") != true else 0.0
 		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
 		run_breath = float(pose.breath) if pose.get("breath") != null else -1.0
 		if power_play != null:
@@ -2759,11 +2766,11 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
+	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha", "fire": "Fogo"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "lift": "Levar nos braços", "putdown": "Pôr no chão", "letlift": "Deixar que leve você", "getdown": "Pedir para descer", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
-	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
+	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "douse": "Apagar com os outros", "pour": "Jogar o balde de água", "bucket": "Encher o balde", "rescue": "Tirar do fogo", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
 ## #233: E no jogo: toque faz a ação principal (a primeira linha do motor); segurar (HOLD_S) abre a roda com todas as ofertas.

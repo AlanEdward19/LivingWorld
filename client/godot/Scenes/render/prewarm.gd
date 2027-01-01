@@ -21,6 +21,7 @@ const Props := preload("res://Scenes/npc_props.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
+const Feedback := preload("res://Scenes/feedback.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const EffectsWarm := preload("res://Scenes/render/prewarm_effects.gd")
@@ -182,6 +183,7 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	for kind in ["wood", "fabric", "glass"]: # os móveis: veio, trama e vidro
 		out.append(func(): _swatch(holder, FurnitureModels._mat(kind, Color("8a6a43")), 6))
 	out.append(func(): _swatch(holder, UseFx._puff(0.2).material, 7)) # vapor, fumaça e espuma dos móveis em uso
+	out.append(func(): _swatch(holder, Feedback.dust_mesh().material, 7)) # #1441: a poeira do passo e do pouso, à luz da cena
 	out.append(func(): # #642: o balão de conversa (cor no vértice, sem luz, de frente para a câmera)
 		var balloon := MeshInstance3D.new()
 		balloon.mesh = Props.talk_balloon(3)

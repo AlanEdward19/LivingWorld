@@ -235,7 +235,16 @@ public static partial class PlayerGround
     }
 
     /// <summary>#1441: no meio de um pulo que passa por cima da cerca de um quintal que está ao lado?</summary>
-    internal static bool OverFence(WorldState world, Npc npc) => FloorOf(npc) == 0 && PlayerJump.Clears(world, npc) && Cities.Streets.StreetRoutes.YardsAround(world, PoseOf(world, npc));
+    internal static bool OverFence(WorldState world, Npc npc, int dx, int dy)
+    {
+        if (npc.Fine is not { } pose || FloorOf(npc) != 0 || npc.Interior is not null || !PlayerJump.Clears(world, npc)) return false;
+        double length = Math.Sqrt((double)dx * dx + (double)dy * dy);
+        if (length == 0) return false;
+        var from = new CellCoord(pose.CellX, pose.CellY);
+        var aside = new CellCoord((int)Math.Floor((pose.X + dx * 1000 / length * PushedReach) / FinePose.PerCell), from.Y);
+        var ahead = new CellCoord(from.X, (int)Math.Floor((pose.Y + dy * 1000 / length * PushedReach) / FinePose.PerCell));
+        return Cities.Streets.StreetRoutes.FenceBetween(world, from, aside) || Cities.Streets.StreetRoutes.FenceBetween(world, from, ahead);
+    }
 
     /// <summary>#1448: o que barra o corpo no rumo em que ele tenta andar agora, em palavras de quem joga; nulo se passa ou se está parado.</summary>
     /// <param name="toward">O rumo que a pessoa pede quando o desenho já a segura e o corpo está parado; nulo, o rumo em que ele anda.</param>
