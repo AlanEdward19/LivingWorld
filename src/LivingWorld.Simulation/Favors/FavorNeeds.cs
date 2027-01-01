@@ -20,10 +20,11 @@ public readonly record struct FavorNeed(string Kind, Npc From, long Subject, lon
 /// necessidade não há pedido, e o pedido acaba quando ela acaba (<see cref="Amount"/> volta nulo), seja quem for que a resolveu.</summary>
 internal static class FavorNeeds
 {
-    /// <summary>As necessidades de hoje, na ordem dos tipos do dado e do livro de cada uma. Com <paramref name="only"/>, só as dele.</summary>
-    internal static List<FavorNeed> All(WorldState world, FavorRules rules, Npc? only = null)
+    /// <summary>As necessidades de hoje, na ordem dos tipos do dado e do livro de cada uma. Com <paramref name="only"/>, só as dele; <paramref name="into"/> é a lista a reaproveitar.</summary>
+    internal static List<FavorNeed> All(WorldState world, FavorRules rules, Npc? only = null, List<FavorNeed>? into = null)
     {
-        var found = new List<FavorNeed>();
+        var found = into ?? [];
+        found.Clear();
         var people = only is null ? world.AliveNpcIndex.Alive : [only];
         foreach (var kind in rules.Kinds)
             switch (kind.Id)

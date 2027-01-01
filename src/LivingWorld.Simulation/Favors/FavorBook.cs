@@ -23,6 +23,10 @@ internal static class FavorBook
 
     // ---------------- o dia ----------------
 
+    // as listas da volta do dia, reaproveitadas: a 1.000 pessoas eram mais da metade do que os pedidos alocavam
+    [ThreadStatic] private static List<FavorNeed>? _needs;
+    [ThreadStatic] private static HashSet<(long, string, long)>? _known;
+
     internal static void Daily(WorldState world, TickContext ctx)
     {
         var rules = Rules;
@@ -31,24 +35,32 @@ internal static class FavorBook
         {
             long quiet = (long)rules.QuietDays * world.Calendar.HoursPerDay;
             if (old.Entries.Exists(f => f.EndTick is { } end && now - end >= quiet)) world.FavorBook().Entries.RemoveAll(f => f.EndTick is { } end && now - end >= quiet);
-            foreach (var favor in old.Entries.ToList()) if (favor.Open) Review(world, ctx, rules, favor);
+            for (int i = 0; i < old.Entries.Count; i++) if (old.Entries[i] is { Open: true } favor) Review(world, ctx, rules, favor);
         }
-        var needs = FavorNeeds.All(world, rules);
+        var needs = FavorNeeds.All(world, rules, into: _needs ??= []);
         if (needs.Count > 0)
         {
-            var known = new HashSet<(long, string, long)>();
-            foreach (var favor in world.Favors?.Entries ?? []) if (Rests(world, rules, favor)) known.Add((favor.From, favor.Kind, favor.Subject));
+            var known = _known ??= [];
+            known.Clear();
+            if (world.Favors is { } asked) foreach (var favor in asked.Entries) if (Rests(world, rules, favor)) known.Add((favor.From, favor.Kind, favor.Subject));
             foreach (var need in needs)
                 if (need.From.ControllerId is null && known.Add((need.From.Id.Value, need.Kind, need.Subject))) Begin(world, ctx, rules, need); // quem o jogador conduz só pede se ele quiser
+            needs.Clear(); // não segura as pessoas de um mundo que acabou
         }
         if (world.Favors is null) return;
-        foreach (var favor in world.Favors.Entries.ToList())
-            if (favor.Open && world.FindNpc(new NpcId(favor.From)) is { ControllerId: null } from && !favor.Oaths.Exists(Waiting) && favor.Oaths.Count < rules.MaxAsked
+        for (int i = 0; i < world.Favors.Entries.Count; i++)
+            if (world.Favors.Entries[i] is { Open: true } favor && world.FindNpc(new NpcId(favor.From)) is { ControllerId: null } from && !Awaits(favor) && favor.Oaths.Count < rules.MaxAsked
                 && Whom(world, rules, favor, from) is { } helper) Ask(world, ctx, rules, favor, from, helper, pays: true);
     }
 
     /// <summary>Quem pediu está à espera desta resposta, desta promessa, ou acredita que já está feito.</summary>
     private static bool Waiting(FavorOath oath) => oath.State is OathState.Asked or OathState.Promised or OathState.Claimed;
+
+    private static bool Awaits(Favor favor)
+    {
+        foreach (var oath in favor.Oaths) if (Waiting(oath)) return true;
+        return false;
+    }
 
     /// <summary>De pé, ou acabou há pouco: por enquanto não se pede a mesma coisa outra vez.</summary>
     private static bool Rests(WorldState world, FavorRules rules, Favor favor) =>
