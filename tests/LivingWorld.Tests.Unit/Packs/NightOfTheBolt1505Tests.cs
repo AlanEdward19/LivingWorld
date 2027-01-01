@@ -41,6 +41,8 @@ public class NightOfTheBolt1505Tests
         Assert.NotNull(world.Careers!.JobOf(runner.Id.Value));
         Assert.Null(world.Careers.JobOf(veteran.Id.Value));
         Assert.Equal(3, world.Npcs.Count(n => n.Household == veteran.Household));
+        Assert.Equal("traje-do-primeiro-lampejo", Assert.Single(PowerEffects.Powers(world, world.CarrierOf(veteran.Id)!).SelectMany(p => p.Forms ?? [])).Id);
+        Assert.Contains(world.Presentation!.Forms, f => f.Id == "traje-do-primeiro-lampejo"); // e o cliente sabe desenhá-lo
         foreach (var (who, mask) in Gang)
         {
             var one = Who(world, who);

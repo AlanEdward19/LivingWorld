@@ -394,7 +394,6 @@ func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	plates.word.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
-## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
 ## O verso da placa: chapa cinza fosca, com as duas travessas que a prendem ao poste.
 func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: float) -> void:
 	pieces.append([_facing(at - face * 0.008, face, Vector3(radius, radius, 0.03)), BACK])
@@ -402,6 +401,7 @@ func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: floa
 		boxes.append([_facing(at - face * 0.03 + Vector3(0, radius * up, 0), face, Vector3(radius * 1.3, 0.025, 0.02)), BACK.darkened(0.25)])
 
 
+## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
 func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)

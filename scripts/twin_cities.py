@@ -759,7 +759,7 @@ LIVES = [
     {"Id": "valter", "Person": "Valter Oeste", "Phase": "18 anos, o aprendiz", "Text": "Você mora com a mãe em Pedra-Chave, serve mesas e acabou de descobrir que corre como o seu ídolo.",
      "Secret": "a onda daquela noite também passou por você.", "Dilemmas": ["Correr escondido da sua mãe?", "Enfrentar o bando sozinho, ou pedir ajuda?"]},
     {"Id": "jair", "Person": "Jair Garrido", "Phase": "74 anos, o que correu primeiro", "Text": "Você foi o mais rápido muito antes do museu. Aposentou-se da perícia, da mesa que hoje é de Beto, e mora com a esposa e a filha.",
-     "Secret": "de capacete de aço, você era o Primeiro Lampejo, e as pernas ainda obedecem.", "Dilemmas": ["Ensinar a Beto o que só você sabe?", "Correr mais uma vez, ou cuidar do coração?"]},
+     "Secret": "de capacete de aço, você era o Primeiro Lampejo, e as pernas ainda obedecem.", "Dilemmas": ["Ensinar a Beto o que só você sabe?", "Correr mais uma vez, ou poupar o fôlego, que hoje acaba cedo?"]},
     {"Id": "leonardo", "Person": "Leonardo Neves", "Phase": "41 anos, o chefe do bando", "Text": "Você tem uma irmã, um bando e uma ferramenta que congela o que toca. Nada de poder no corpo: só um plano.",
      "Secret": "de máscara, você é o Capitão Geada.", "Dilemmas": ["Mais um assalto, ou parar enquanto dá?", "Entregar quem corre, agora que você sabe quem ele é?"]},
 ]
