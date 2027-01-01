@@ -52,12 +52,13 @@ public sealed record StoreyChange(int From, int To, CellCoord? Stair);
 /// futuro a loja ainda o fabrica), <c>hands</c> (nas mãos de <c>Carrier</c>, com <c>Helper</c> se dois levam), <c>car</c> (no porta-malas do veículo da casa), <c>courier</c> (a caminho nas mãos do
 /// entregador <c>Courier</c>, de <c>DepartMs</c> a <c>DueMs</c>) ou <c>depot</c> (o depósito da casa, pronto para posicionar). <c>Seq</c> numera por casa (só cresce). <c>Buyer</c> (#278): o morador que fez o pedido pelo plano do dia (nulo = compra do jogador); só os pedidos marcados são entregues e postos no lugar pelo morador, e o presente vale na entrega.
 /// #422: <c>Fetcher</c>, o morador a caminho da loja (a pé ou de carro) para buscar o pedido do plano; <c>SinceMs</c>, desde quando o pedido do plano espera quem o busque (o prazo da espera antes da entrega). <c>HelperZero</c>: quem ajuda a levar é a pessoa de id 0
-/// (em <c>Helper</c>, 0 é ninguém). Quem é quem se lê em <c>CarrierId</c>, <c>HelperId</c> e <c>CourierId</c>, nulos sem ninguém.</summary>
+/// (em <c>Helper</c>, 0 é ninguém). <c>ShutMs</c> (#1418): quando quem foi buscar achou a rua fechada e não pôde pagar a entrega; por esse dia a casa não tenta de novo. Quem é quem se lê em <c>CarrierId</c>, <c>HelperId</c> e <c>CourierId</c>, nulos sem ninguém.</summary>
 public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string Where, long ReadyAtMs = 0, long Carrier = 0, long Helper = 0, long Courier = 0, long DepartMs = 0, long DueMs = 0, long Fee = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Buyer = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Fetcher = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long SinceMs = 0,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? HelperZero = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? HelperZero = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? ShutMs = null)
 {
     /// <summary>Quem leva a peça nas mãos.</summary>
     [JsonIgnore] public long? CarrierId => Where == "hands" ? Carrier : null;
@@ -75,8 +76,8 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
 /// <summary>#745: uma peça que o fogo levou e a casa ainda não repôs, com o que valia.</summary>
 public sealed record BurntPiece(string Id, long Value);
 
-/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
-public sealed record CarSpot(int X, int Y);
+/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado e, em <c>AcrossY</c>, se o comprimento está no eixo Y (nulo no save antigo: paralelo à fachada da casa). Nulo = no lugar de partida, em frente à porta.</summary>
+public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null);
 
 /// <summary>#296: o carro da casa na rua numa ida do dia a dia. <c>Route</c>: da vaga de casa até onde ele para ou, com <c>Off</c>, até onde deixa o mapa; anda uma célula a cada <c>CellMs</c>, de <c>OutMs</c> em
 /// diante na ida e chegando à vaga em <c>HomeMs</c> na volta (a posição é conta do relógio). <c>RestX</c>, <c>RestY</c>: onde o corpo de quem dirige fica enquanto está fora, como em toda ida fora do mapa.
@@ -87,7 +88,17 @@ public sealed record CarTrip(long Driver, long OutMs, long HomeMs, long CellMs, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CellCoord>? Foot = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long FootCellMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Lost = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fetch = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fetch = false)
+{
+    /// <summary>#1432: os pontos exatos de <c>Route</c>, um para cada célula dela, em meias células (o meio da célula 3 é 7): o carro passa também na divisa de duas. Nulo no save antigo: o meio de cada célula.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CellCoord>? Line { get; init; }
+
+    /// <summary>O ponto <paramref name="i"/> da rota, em células.</summary>
+    public (double X, double Y) PointAt(int i) => Line is { } line ? (line[i].X / 2.0, line[i].Y / 2.0) : (Route[i].X + 0.5, Route[i].Y + 0.5);
+
+    /// <summary>Para onde o carro aponta no fim da rota (um passo por eixo); zero se ela é de uma célula só.</summary>
+    [JsonIgnore] public (int X, int Y) EndHeading => Route.Count < 2 ? (0, 0) : (PointAt(Route.Count - 2), PointAt(Route.Count - 1)) is var (a, b) ? (Math.Sign(b.X - a.X), Math.Sign(b.Y - a.Y)) : (0, 0);
+}
 
 /// <summary>#264: o que o morador mudou na casa (nulo no prédio = nada mudou, fora do snapshot e do hash). Móveis comprados (índice depois dos do catálogo, só cresce), movidos
 /// e vendidos; paredes levantadas ou derrubadas, portas, células de piso novas e pinturas; encomendas a caminho. A planta base e os cômodos do planejador continuam funções puras

@@ -135,12 +135,12 @@ public class ParkedCarsWay1361Tests
         foreach (var building in world.Buildings.ToList())
         {
             if (building.CompletedAtTick > world.CurrentDate.TotalHours || PlayerGround.DoorOf(building) is not { } door || Reach(world, _ => false, door.Doorstep, 200) < 200) continue;
-            for (int k = 0; k < 49; k++)
+            for (int k = 0; k < 98; k++) // atravessado e ao comprido: quem o larga pode deixá-lo dos dois jeitos
             {
-                var at = new CellCoord(door.Doorstep.X + k % 7 - 3, door.Doorstep.Y + k / 7 - 3);
+                var at = new CellCoord(door.Doorstep.X + k % 7 - 3, door.Doorstep.Y + k / 7 % 7 - 3);
                 home.Edit.Car = null;
                 if (at == door.Doorstep || !Free(world, ParkedCars.Of(world, marina), at)) continue;
-                home.Edit.Car = new CarSpot(at.X, at.Y);
+                home.Edit.Car = new CarSpot(at.X, at.Y, k >= 49);
                 var lot = ParkedCars.Of(world, marina, many: true);
                 tried++;
                 if (lot.At(at)) solid++;
@@ -149,7 +149,26 @@ public class ParkedCarsWay1361Tests
         }
         Assert.Empty(locked);
         Assert.True(solid * 10 >= tried * 8, $"{solid} de {tried} são sólidos");
-        Assert.True(solid < tried); // havia os que trancariam
+    }
+
+    /// <summary>O carro largado na boca de um vão entre dois prédios, onde nenhuma vaga fica (#1418), não o fecha: não barra ninguém ali.</summary>
+    [Fact]
+    public void A_car_left_in_the_mouth_of_a_gap_does_not_shut_it()
+    {
+        var (world, _) = PackFixtures.World(PackFixtures.Edit(PackFixtures.Read("periods", "bairro-das-horas.json"), root => root.Remove(LivingWorld.Simulation.Packs.PeriodPacks.Key)));
+        var npc = world.Npcs.First(n => n.IsAlive);
+        var home = world.FindBuilding(new BuildingId(DailyCar.InCity(world, npc.City).First(c => c.Trip is null).Home))!;
+        home.Edit ??= new HomeEdit();
+        int open = 0, solid = 0;
+        foreach (var at in world.Buildings.Select(PlayerGround.DoorOf).OfType<(CellCoord Door, CellCoord Doorstep)>().SelectMany(d => Enumerable.Range(0, 162).Select(k => (Cell: new CellCoord(d.Doorstep.X + k % 9 - 4, d.Doorstep.Y + k / 9 % 9 - 4), Along: k >= 81))).Distinct())
+        {
+            home.Edit.Car = null;
+            if (!Free(world, ParkedCars.Of(world, npc), at.Cell)) continue;
+            home.Edit.Car = new CarSpot(at.Cell.X, at.Cell.Y, at.Along);
+            if (ParkedCars.Of(world, npc, many: true).At(at.Cell)) solid++;
+            else open++;
+        }
+        Assert.True(open > 0 && solid > open * 5, $"{solid} são sólidos e {open} não");
     }
 
     /// <summary>Com todas as vagas cheias não sobra pedaço de rua fechado por carros.</summary>
@@ -212,7 +231,12 @@ public class ParkedCarsWay1361Tests
         var game = Couple(body: false, 7, 275);
         var (world, marina) = (game.World, game.Marina);
         var lot = ParkedCars.Of(world, marina);
-        var car = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell)).Cell;
+        var (home, car, _, _, _) = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell));
+        var owner = world.FindBuilding(new BuildingId(home))!;
+        (owner.Edit ??= new HomeEdit()).Car = CarBays.SpotAt(world, owner, car); // largado ali: não sai dali como a vaga, que foge do poço (#1418)
+        world.CarsStray = null;
+        lot = ParkedCars.Of(world, marina);
+        Assert.True(lot.At(car));
         var side = car;
         while (lot.At(side)) side = new(side.X, side.Y + 1);
         if (!Free(world, lot, side)) for (side = car; lot.At(side);) side = new(side.X, side.Y - 1);
@@ -231,6 +255,7 @@ public class ParkedCarsWay1361Tests
             Assert.True(ParkedCars.Of(world, marina).At(car)); // ainda sem monte nenhum
             foreach (var cut in cuts) cut.SpoilLitres = 1;
         }
+        Assert.Equal(car, HomeFreight.CarCell(world, owner)); // o carro não saiu do lugar: deixou de barrar
         Assert.True(Reach(world, ParkedCars.Of(world, marina).At, side, 300) >= 300, $"preso em {side}");
     }
 }
