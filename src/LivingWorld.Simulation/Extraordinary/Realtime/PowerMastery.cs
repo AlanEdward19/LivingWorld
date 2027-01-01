@@ -233,6 +233,10 @@ public static class PowerMastery
         return Result<PowerMasteryLevel>.Ok(rules.Levels[at]);
     }
 
+    /// <summary>#1435: o nível em que começa quem ganha um poder agora, ou quem nasceu com ele; vazio num mundo com poderes e sem níveis.</summary>
+    public static string StartFor(WorldState world, bool born) =>
+        world.Extraordinary is { Enabled: true, Mastery: null } ? "" : Shown(world) is var rules && born ? rules.Seasoned : rules.Levels[0].Id;
+
     /// <summary>Os níveis deste mundo, ou os do catálogo num mundo que ainda não os tem: só para mostrar.</summary>
     public static PowerMasteryRules Shown(WorldState world) => world.Extraordinary.Mastery ?? PowerMasteryLoader.Default;
 }

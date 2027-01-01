@@ -49,6 +49,7 @@ public sealed record PlayerCommandRecord(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Push = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string?>? Slots = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null);
 
@@ -437,12 +438,12 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>#1368: quem conduz o mundo dá um poder a alguém. O registro leva o recorte: o replay não depende dos arquivos de pacote.</summary>
-    public Result<ExtraordinaryCarrierState> GivePower(WorldState world, string requestedBy, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel)
+    public Result<ExtraordinaryCarrierState> GivePower(WorldState world, string requestedBy, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel, string? mastery = null)
     {
-        var result = PowerGifts.Give(world, Context(world), npcId, powerId, origin, parcel);
+        var result = PowerGifts.Give(world, Context(world), npcId, powerId, origin, parcel, mastery);
         if (result.IsSuccess)
             Record(world, requestedBy, PlayerCommandKind.GivePower, npcId.Value,
-                new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.GivePower, PowerId: powerId, Origin: origin, Parcel: parcel));
+                new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.GivePower, PowerId: powerId, Origin: origin, Parcel: parcel, Mastery: mastery));
         return result;
     }
 
@@ -504,7 +505,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Charge when record.Verb is PlayerService.FocusOn or PlayerService.FocusOff => service.Focus(world, record.PlayerId, record.Verb == PlayerService.FocusOn).IsSuccess, // #1369
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
-                PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel).IsSuccess, // #1368
+                PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel, record.Mastery).IsSuccess, // #1368
                 PlayerCommandKind.TakePower => service.TakePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!).IsSuccess,
                 PlayerCommandKind.Hotbar => service.SetHotbar(world, record.PlayerId, record.Slots).IsSuccess, // #1452
                 PlayerCommandKind.Hand => service.Hand(world, record.PlayerId, record.Verb!, record.ResourceId).IsSuccess,

@@ -14,11 +14,14 @@
       "text": "string"
     }
   ],
+  "masteryMax": "string",
+  "mayArrive": "boolean",
   "mayGive": "boolean",
   "origins": [
     {
       "description": "string",
       "id": "string",
+      "mastery": "string",
       "name": "string"
     }
   ],
@@ -52,6 +55,7 @@
       ],
       "passive": "boolean",
       "sameAs": "string",
+      "trains": "boolean",
       "type": "string",
       "weakTo": "[]"
     }
