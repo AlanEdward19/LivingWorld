@@ -60,9 +60,14 @@ internal static class Deeds
         var first = world.TitleBook.Scratch;
         first.Clear();
         foreach (var h in world.Households)
-            if (!h.IsEmpty && h.Dwelling is { } d && (!first.TryGetValue(d, out var other)
-                || (Lodges(h), h.Id.Value).CompareTo((Lodges(other), other.Id.Value)) < 0)) first[d] = h;
+            if (!h.IsEmpty && h.Dwelling is { } d && (!first.TryGetValue(d, out var other) || Before(world, h, other))) first[d] = h;
         return first;
+    }
+
+    /// <summary>#1434: das duas famílias do mesmo prédio, esta é a da casa: a que não está de favor e, entre iguais, a mais antiga.</summary>
+    internal static bool Before(WorldState world, Household one, Household other)
+    {
+        return (Lodges(one), one.Id.Value).CompareTo((Lodges(other), other.Id.Value)) < 0;
 
         bool Lodges(Household h) => world.Ground?.Lodgers.Contains(h.Id.Value) == true;
     }

@@ -90,13 +90,15 @@ internal static class FireHomes
         world.FindNpc(new NpcId(dead)) is { } gone
         && (world.CrimeOn ? EstateSystem.NormHeirs(world, gone) : EstateSystem.HeirsOf(world, gone)).Find(h => h.IsAlive && h.Id != gone.Id) is { } heir ? heir.Id.Value : null;
 
-    /// <summary>#1434: a parte da casa que está de pé (1 = inteira): o que o fogo não levou ou, na que se ergue, o que a obra já fez.</summary>
+    /// <summary>#1434: a parte da casa que está de pé (1 = inteira). Falta o que o fogo levou (ou, na que se ergue, o que a obra ainda não fez) mais o outro dano
+    /// da estrutura (vento, batida, poder), somados como na reconstrução (<see cref="BuildWorks.Rebuild"/>).</summary>
     internal static double Standing(WorldState world, Building house)
     {
-        if (world.Fire is not { } fire) return 1;
+        double missing = house.DamagePm / 1000.0;
         if (house.UnderWork is { } id && world.Ground?.Builds.Find(w => w.Id == id && w.Kind == BuildKind.House) is { } work)
-            return Math.Clamp(1 - work.HoursLeft / (double)Math.Max(1, world.StreetRules.HouseHours), 0, 1);
-        return fire.Damage.Count == 0 ? 1 : Math.Clamp(1 - fire.DamageOf(house.Id.Value) / 1000.0, 0, 1);
+            missing += work.HoursLeft / (double)Math.Max(1, world.StreetRules.HouseHours);
+        else if (world.Fire is { Damage.Count: > 0 } fire) missing += fire.DamageOf(house.Id.Value) / 1000.0;
+        return Math.Clamp(1 - missing, 0, 1);
     }
 
     /// <summary>A casa dela está sendo erguida de novo: não procura nem começa outra.</summary>

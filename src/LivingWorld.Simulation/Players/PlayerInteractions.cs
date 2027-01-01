@@ -129,7 +129,8 @@ public static partial class PlayerInteractions
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
             if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling))
                 offers.Add(world.ObjectCatalog is not null && inside is not null ? Offer("bed", household.Id.Value, FloorBed, ["sleep"], at) : Offer("bed", household.Id.Value, "", ["sleep"], bed)); // #1451: sem cama posta, dorme-se no chão, onde o corpo está
-            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && !LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, dwelling.Value) && world.FindBuilding(dwelling) is { Position: { } spot })
+            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && !LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, dwelling.Value)
+                && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, dwelling.Value) && world.FindBuilding(dwelling) is { Position: { } spot }) // #1434: a que ninguém compra também não se oferece
                 sale = Offer("house", dwelling.Value, "", ["sell"], spot);
         }
 
