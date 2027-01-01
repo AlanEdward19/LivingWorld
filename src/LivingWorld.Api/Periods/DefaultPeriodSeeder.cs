@@ -19,18 +19,27 @@ public static class DefaultPeriodSeeder
     private sealed record Preset(string Id, string Name, int Width, int Height, ulong Seed, int InitialPopulation, string CardName, string Description);
 
     /// <summary>Os três presets são a mesma época em três tamanhos: o cartão diz isso, sem prometer outra época.</summary>
-    private const string Era = "Aldeias agrícolas, antes da indústria";
+    private const string Era = "Aldeia agrícola";
     private const string Technology = "Ferramentas de mão e fogo. O resto os moradores inventam com o tempo.";
+    private const string FormerEra = "Aldeias agrícolas, antes da indústria"; // o cartão de antes da #1435
 
     private static readonly Preset[] Presets =
     [
-        new("vila-pequena", "Vila pequena", Width: 10, Height: 10, Seed: 1, InitialPopulation: 40, "Vila pequena",
-            "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome."),
-        new("cidade-media", "Cidade média", Width: 20, Height: 20, Seed: 2, InitialPopulation: 150, "Vila",
-            "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
-        new("grande-metropole", "Grande metrópole", Width: 32, Height: 32, Seed: 3, InitialPopulation: 400, "Cidade",
-            "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+        new("vila-pequena", "Vila pequena", Width: 10, Height: 10, Seed: 1, InitialPopulation: 40, "Vila",
+            "Uma vila de lavradores com uma ferraria. Dá para conhecer cada morador pelo nome."),
+        new("cidade-media", "Cidade média", Width: 20, Height: 20, Seed: 2, InitialPopulation: 150, "Cidade",
+            "Uma cidade com várias lavouras e duas ferrarias. Dá para viver como um morador qualquer ou só observar."),
+        new("grande-metropole", "Grande metrópole", Width: 32, Height: 32, Seed: 3, InitialPopulation: 400, "Metrópole",
+            "O maior lugar para começar, com centenas de moradores. Dá para seguir muitas vidas ao mesmo tempo, e pede um computador melhor."),
     ];
+
+    /// <summary>#1435: os cartões que os presets tinham antes, por id. Quem ainda os tem gravados ganha os textos novos.</summary>
+    private static readonly Dictionary<string, (string Name, string Description)> FormerCards = new()
+    {
+        ["vila-pequena"] = ("Vila pequena", "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome."),
+        ["cidade-media"] = ("Vila", "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
+        ["grande-metropole"] = ("Cidade", "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+    };
 
     /// <summary>Ids dos períodos do menu, na ordem do cartão.</summary>
     public static IReadOnlyList<string> PresetIds { get; } = Presets.Select(p => p.Id).ToList();
@@ -118,6 +127,8 @@ public static class DefaultPeriodSeeder
                 continue;
             }
 
+            if (PeriodCards.UnknownMenu(payload) is { } place)
+                log?.LogWarning("Período {Id}: Presentation.Menu '{Menu}' não existe (use {Career} ou {Hidden}); ele fica no Mundo livre", id, place, PeriodCards.Career, PeriodCards.Hidden);
             var latest = repository.FindLatestVersion(id);
             if (latest is null) Save(repository, id, SourceOf(id), 1, payload);
             else if (IsOurs(latest) && latest.PayloadJson != payload) Save(repository, id, SourceOf(id), latest.Version + 1, payload); // o arquivo mudou
@@ -226,7 +237,11 @@ public static class DefaultPeriodSeeder
             if (coldHouses) LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.FeelTheCold(stored);
             bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
             LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
-            bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            // #1435: o cartão gravado com os textos de antes ganha os de hoje (versão nova); o que alguém escreveu fica
+            var (formerName, formerText) = FormerCards[preset.Id];
+            bool oldCard = JsonNode.DeepEquals(stored["Presentation"], CardOf(formerName, FormerEra, formerText));
+            if (oldCard) stored["Presentation"] = PresentationOf(preset);
+            bool incomplete = oldCard || !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             incomplete |= bodyOnly || noAspirations || ordinary;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -521,11 +536,13 @@ public static class DefaultPeriodSeeder
     /// <summary>#251: o alcance dos lotes por raiz da população com uma família por casa (ver <see cref="CityLayoutOf"/>).</summary>
     public const double FamilyHouseChain = 3.5;
 
-    private static JsonObject PresentationOf(Preset preset) => new()
+    private static JsonObject PresentationOf(Preset preset) => CardOf(preset.CardName, Era, preset.Description);
+
+    private static JsonObject CardOf(string name, string era, string description) => new()
     {
-        ["Name"] = preset.CardName,
-        ["Era"] = Era,
-        ["Description"] = preset.Description,
+        ["Name"] = name,
+        ["Era"] = era,
+        ["Description"] = description,
         ["Technology"] = Technology,
     };
 

@@ -4,8 +4,7 @@
 
 ## Para quem joga
 
-1. Em **Novo mundo**, no resumo, marque **Linhas do tempo** (ou escolha o pacote **Fio das Horas**, que também traz gente que nasce com o
-   poder de voltar). Sem isso, o jogo é o de sempre e nada aparece.
+1. Em **Mundo livre**, no resumo, marque **Linhas do tempo**, e dê a alguém o poder **Viagem no tempo**. Sem isso, o jogo é o de sempre e nada aparece.
 2. **Pelo meio**: use o poder que volta no tempo ou muda de linha (**segure a tecla dos poderes e escolha**), ou **E → Concentrar-se em …** com o objeto
    nas mãos. O tempo para e abre a régua com só o que esse meio alcança, e com só o que o personagem sabe da história; ou as linhas que ele conhece.
 3. O custo, o risco e quanto dura cada etapa estão sempre à vista. **Segure** o botão, Enter ou a tecla dos poderes: a janela some e o corpo se concentra no

@@ -318,14 +318,17 @@ public class ApiContractTests
         {
             Optional(shape![0]!, "unopenable", "string");
             Optional(shape![0]!, "unopenableCause", "string");
+            Optional(shape![0]!, "lifeId", "string"); // #1435: só no mundo do Modo carreira
         }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
+        if (name == "periods") Optional(shape![0]!["card"]!, "menu", "string"); // #1435: ausente = Mundo livre
         if (name == "packs")
         {
             shape![0]!["requires"] = new JsonArray("string");
             shape[0]!["replaces"] = new JsonArray("string");
             Optional(shape[0]!, "error", "string");
+            Optional(shape[0]!, "menu", "string"); // #1435: só o pacote que é uma época
             shape[0]!.AsObject().Remove("texts");
             Optional(shape[0]!, "texts", "object"); // #1373: idioma → texto em português → tradução; opcional: servidor anterior não o traz
         }

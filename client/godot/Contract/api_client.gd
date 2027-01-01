@@ -795,14 +795,14 @@ func cancel_world_preview() -> void:
 
 
 ## `start_running` (AD-175) pede o mundo já rodando; o servidor exige o token de admin da sessão (403 sem ele).
-func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
+func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = [], life_id := "") -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}.merged({"lifeId": life_id} if life_id != "" else {}), pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
 ## Criação em segundo plano (AD-175): 202 com `jobId`, `statusUrl` e as etapas; o andamento vem de `world_create_job`.
-func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
+func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = [], life_id := "") -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}.merged({"lifeId": life_id} if life_id != "" else {}), pack_ids))
 	return {"ok": response.status == 202, "status": response.status, "body": response.body}
 
 
@@ -906,10 +906,12 @@ func powers_to_give(npc_id: int = -1) -> Dictionary:
 
 
 ## `origin` = um id das origens do catálogo; sem ela é o comando antigo, só com poder que o mundo já tem.
-func grant_power(npc_id: int, power_id: String, origin: String = "") -> Dictionary:
+func grant_power(npc_id: int, power_id: String, origin: String = "", mastery: String = "") -> Dictionary:
 	var body := {"powerId": power_id}
 	if origin != "":
 		body["origin"] = origin
+	if mastery != "":
+		body["mastery"] = mastery
 	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, body)
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 

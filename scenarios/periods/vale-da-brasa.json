@@ -19,10 +19,11 @@
   },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "Vale da Brasa",
-    "Era": "Vale de treino, hoje",
-    "Description": "Caio treina no pátio do vale desde menino, e a pedra da família acabou de acender. Do outro lado da rua, Ugo acha que esse fogo devia ser dele. Carregue a energia, voe sobre o rio e descubra até onde o corpo vai.",
-    "Technology": "Casas de hoje, uma casa de treino antiga e nenhum rival à altura. Ainda."
+    "Name": "Caio, o guerreiro de energia",
+    "Menu": "career",
+    "Era": "Dias de hoje",
+    "Description": "Você é Caio, 20 anos, e guarda energia no próprio corpo. Dá para voar, disparar calor e treinar até mudar de forma.",
+    "Technology": "Uma pedra de família, de onde vem a sua energia."
   },
   "Descriptors": {
     "Resource": [
@@ -1771,7 +1772,6 @@
     {"Member": "Taís", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [{"Name": "Vale da Brasa", "X": 32, "Y": 35, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

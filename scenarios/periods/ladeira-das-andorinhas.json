@@ -37,6 +37,7 @@
       {"Id": 1, "Name": "Comida"},
       {"Id": 2, "Name": "Água"},
       {"Id": 3, "Name": "Refeição"},
+      {"Id": 9, "Name": "Carne"},
       {"Id": 20, "Name": "Sofá"},
       {"Id": 21, "Name": "Poltrona"},
       {"Id": 22, "Name": "Cadeira"},
@@ -1730,6 +1731,10 @@
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
     "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
   },
+  "Rentals": [
+    { "Name": "Casa da ladeira", "X": 32, "Y": 32, "Rent": 250 },
+    { "Name": "Casa do coreto", "X": 32, "Y": 32, "Rent": 310 }
+  ],
   "Tenancies": [{"Tenant": "Fausto", "Landlord": "Cora"}, {"Tenant": "Selma", "Landlord": "Alba"}, {"Tenant": "Vilma", "Landlord": "Alba"}],
   "CareerStart": [
     {"Member": "Abel", "Career": "vigia", "Level": 0, "Employer": 1},
@@ -1777,7 +1782,6 @@
       "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}
     }
   ],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,
@@ -1816,7 +1820,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": [
@@ -5958,7 +5962,7 @@
   "Wildlife": {
     "Enabled": true,
     "InitialPasture": 60,
-    "Hunting": {"Enabled": false},
+    "Hunting": {"Enabled": true},
     "Species": [
       {
         "Species": "lebre-de-lume",
@@ -5972,6 +5976,7 @@
         "AlertCells": 6,
         "Shelter": 8,
         "InitialCount": 12,
+        "Game": true,
         "ArrivalsPerYear": 3,
         "ArrivalGroup": 2
       },
@@ -5998,6 +6003,7 @@
         "SleepHour": 8,
         "RoamCells": 6,
         "InitialCount": 2,
+        "DangerPerHunt": 0.001,
         "ArrivalsPerYear": 1,
         "ArrivalGroup": 1
       }

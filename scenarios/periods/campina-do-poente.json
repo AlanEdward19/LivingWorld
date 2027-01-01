@@ -19,10 +19,29 @@
   },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "Campina do Poente",
-    "Era": "Interior de hoje",
-    "Description": "Dezoito anos atrás caiu um berço de pedra no campo, e Alzira e Firmino criaram o menino que veio nele. Elias levanta o trator, ouve a vila inteira e tem calor nos olhos. No pasto brilham cacos do mundo dele, e eles machucam.",
-    "Technology": "Uma vila de roça de hoje e o que sobrou de outro mundo no pasto."
+    "Name": "Elias, o rapaz de outro planeta",
+    "Menu": "career",
+    "Era": "Dias de hoje",
+    "Description": "Você é Elias, 18 anos, criado por um casal do campo. Dá para voar, correr mais que um carro e lançar calor pelos olhos, longe das pedras que enfraquecem você.",
+    "Technology": "O berço em que você chegou, de onde vêm os seus poderes.",
+    "Lives": [
+      {
+        "Id": "elias",
+        "Person": "Elias",
+        "Phase": "18 anos, com poderes",
+        "Text": "Você trabalha no campo com os pais que o criaram.",
+        "Secret": "você veio de outro planeta, e o berço que o trouxe ainda está com você.",
+        "Dilemmas": ["Usar o que sabe para ajudar, e ser visto?", "Contar a alguém de fora da família?"]
+      },
+      {
+        "Id": "alzira",
+        "Person": "Alzira",
+        "Phase": "54 anos, a mãe",
+        "Text": "Você não tem poderes. Tem uma casa, um marido e um filho que não é como os outros.",
+        "Secret": "o seu filho veio de outro planeta, e só a família sabe.",
+        "Dilemmas": ["Pedir que ele se esconda, ou deixar que viva a vida dele?"]
+      }
+    ]
   },
   "Descriptors": {
     "Resource": [
@@ -1767,7 +1786,6 @@
     {"Member": "Fausta", "Career": "ensino", "Level": 0, "Employer": 2}
   ],
   "Cities": [{"Name": "Campina do Poente", "X": 32, "Y": 36, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,
