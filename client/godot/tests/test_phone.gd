@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
 const PhoneButton := preload("res://Scenes/phone/phone_button.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 
@@ -137,7 +138,7 @@ func test_the_button_appears_only_after_the_engine_says_there_is_a_phone() -> vo
 		made[0].queue_free()
 
 
-func test_no_phone_in_this_world_says_why_and_no_key_is_taken() -> void:
+func test_no_phone_in_this_world_says_why_and_the_key_is_t() -> void:
 	var made := _made({"status": 404, "body": {"error": "not_found: sem celular neste mundo ou nesta idade"}})
 	var phone = made[0]
 	var said: Array = []
@@ -149,7 +150,9 @@ func test_no_phone_in_this_world_says_why_and_no_key_is_taken() -> void:
 	eq(said.size(), 1, "perguntar para o botão não avisa nada")
 	phone.forget()
 	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
-	eq(PhoneButton.key(), KEY_NONE, "sem a ação nas Opções, só o botão: não toma a tecla de outra (o N é do mapa)")
+	eq(PhoneButton.key(), KEY_T, "nenhuma ação de fábrica a usa (N é o mapa)")
+	PlayPrefs.use(1.0, false, 1.0, {"map": KEY_T}) # quem joga deu o T a outra ação: o celular fica só com o botão
+	eq(PhoneButton.key(), KEY_NONE)
 	var button := PhoneButton.new()
 	button.phone = phone
 	phone.is_open = true
@@ -159,4 +162,5 @@ func test_no_phone_in_this_world_says_why_and_no_key_is_taken() -> void:
 	check(phone.is_open, "a tecla sem código não fecha o celular")
 	phone.is_open = false
 	button.free()
+	PlayPrefs.reset()
 	phone.queue_free()

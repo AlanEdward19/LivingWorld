@@ -47,7 +47,7 @@ public static class PlayerBody
     {
         (PlayerInteractions.WillKind or "queue" or PlayerCustody.Kind, _) or (PlayerRite.Kind, PlayerRite.RefuseVerb) => null,
         ("person", "strike") => ActionType.Travel,
-        ("person" or "visit" or Phones.PhoneWork.Kind or DialogueOffers.Kind or PlayerRite.Kind, _) => ActionType.Socialize,
+        ("person" or "visit" or Phones.PhoneWork.Kind or DialogueOffers.Kind or PlayerRite.Kind or PlayerInteractions.GuildKind, _) => ActionType.Socialize,
         ("stall" or "home" or PlayerInteractions.LoanKind or PlayerInteractions.ErrandsKind, _) => ActionType.Buy,
         ("workshop" or "field" or PlayerInteractions.JobKind or PlayerInteractions.BillsKind or PlayerInteractions.RepairKind
             or PlayerInteractions.FreightKind, _) => ActionType.Work,

@@ -63,7 +63,7 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         var world = _factory.Services.GetRequiredService<WorldHost>().Current;
         Assert.Equal(8, world.Npcs.Count); // o casal, o comerciante, o marceneiro (#264), os vizinhos Helena, Marcos e Dona Lúcia (#272) e Paulo (#431, mora com o pai: as casas não mudam)
         Assert.Equal(world.Npcs[0].Spouse, world.Npcs[1].Id);
-        Assert.Equal(11, world.Buildings.Count); // o mercado, as cinco casas (#272: duas dos vizinhos), o escritório e a escola (#263), a loja de móveis (#264) e as duas casas para alugar (#1366)
+        Assert.Equal(11, world.Buildings.Count); // o mercado, as cinco casas (#272: duas dos vizinhos), o escritório e a escola (#263), a loja de móveis (#264) e as duas moradias para alugar (#1366)
         Assert.All(world.Buildings.Where(b => b.BuildingTypeId == -1), house => Assert.Equal(new LivingWorld.Domain.Cities.Buildings.BuildingShape(7, 6, 1), house.Shape));
         Assert.Equal(8, world.Workplaces.Count); // o mercado, o escritório e a escola (#263), a loja de móveis (#264) e os quatro sem prédio (#349)
         Assert.Equal("sandbox-casal", world.PeriodId);

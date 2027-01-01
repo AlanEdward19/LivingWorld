@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Multiverse;
 /// <summary>#1166: dono dos eventos das travessias em etapas (<see cref="Passages"/>). Nada por tick: sem ninguém atravessando, nada roda; sem
 /// <c>Multiverse.Passages</c>, nada é agendado.</summary>
 [LivingCapability("PASSAGES",
-    Events = [WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed],
+    Events = [WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, WorldEventKind.GuardianActed],
     Consumers = ["timeline.multiverse", "map.passage"])]
 public sealed class PassageSystem : ISimulationSystem
 {

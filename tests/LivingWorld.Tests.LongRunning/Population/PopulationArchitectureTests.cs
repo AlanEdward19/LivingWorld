@@ -65,6 +65,10 @@ public class PopulationArchitectureTests
 
         var (world, clock) = result.Value;
         Assert.Equal(100, world.Npcs.Count);
+        // #1284: a moeda só muda de mão (carteiras, oficinas, cidade e o que fica guardado na obra)
+        long Coin() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
+            + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0) - world.MoneyMinted.Amount + world.MoneyDestroyed.Amount;
+        long coin = Coin();
 
         for (long tick = 0; tick < ticks; tick++)
         {
@@ -73,6 +77,7 @@ public class PopulationArchitectureTests
             if ((tick + 1) % sampleEveryHours != 0 && tick + 1 != ticks)
                 continue;
 
+            Assert.Equal(coin, Coin());
             foreach (var household in world.Households)
                 Assert.False(household.IsEmpty);
             foreach (var npc in world.Npcs.Where(n => !n.IsAlive))

@@ -198,6 +198,7 @@ public sealed class NatalitySystem : ISimulationSystem
             return LivingWorld.Simulation.Invention.ChemistryInvention.Protection(world, chemistry, woman);
         if (world.Technologies.Count == 0) return 0;
         var rules = world.PopulationRules.Fertility.Contraception;
+        if (woman.AgeYears(world.CurrentDate) < Math.Max(LivingWorld.Domain.Population.Body.ContraceptionRules.LegalAdultYears, rules.AdultAgeYears ?? 0)) return 0; // #992: só adultos
         bool postpones = rules.PostponeUntilAgeYears is { } until && woman.AgeYears(world.CurrentDate) < until; // #183: adia o primeiro filho
         if (!postpones && (woman.Reproduction?.Parity ?? 0) < rules.DesiredChildren) return 0;
         double best = 0;
@@ -224,6 +225,21 @@ public sealed class NatalitySystem : ISimulationSystem
     public static double SterilityDraw(TickContext ctx, Npc woman) => ctx.DrawFor("sterility", woman.Id.Value);
 
     private static double SterilityDraw(WorldState world, Npc woman) => Endocrine.SterilityDraw(world, woman);
+
+    /// <summary>#937: a gestação em curso acaba agora (preparado tóxico): a mesma perda de sempre, com o mesmo resguardo.</summary>
+    internal static void LosePregnancy(WorldState world, TickContext ctx, Npc mother)
+    {
+        if (mother.Reproduction is not { Pregnancy: { } pregnancy } history) return;
+        foreach (var evt in world.PendingEvents)
+            if (IsPregnancyOf(evt, mother.Id)) ctx.CancelEvent(evt.Id); // senão o parto desta faria nascer a gestação seguinte
+        mother.ClearPregnancy();
+        mother.SetReproduction(history with
+        {
+            Pregnancy = null,
+            InfecundUntilTick = ctx.CurrentTick + world.PopulationRules.Fertility.PregnancyLossInfecundDays * world.Calendar.HoursPerDay,
+        });
+        ctx.LogEvent(WorldEventKind.StillBirth, $"{mother.Id.Value}|{pregnancy.FatherId}|{MiscarriageMarker}", sourceSystem: SystemName);
+    }
 
     private static void Conceive(
         WorldState world, TickContext ctx, Npc mother, Npc father, Household household, double motherAge, WorldRng rng,
@@ -309,13 +325,14 @@ public sealed class NatalitySystem : ISimulationSystem
         var mother = world.FindNpc(motherId);
         // #63 (AD-366): a gestação da personagem própria não anda enquanto ela está fora do mundo: o parto espera a volta (dia a dia) e,
         // de volta, a data do parto andou o tempo fora (Npc.ReturnToWorld): o evento vai para lá
-        if ((mother?.PlayerCharacterOf is not null || world.Multiverse is not null) && mother?.Reproduction?.Pregnancy is { } carried && carried.FatherId == fatherId.Value)
+        bool chemistry = LivingWorld.Simulation.Invention.ChemistryInvention.Rules(world) is not null; // #937: a perda por preparado acaba a gestação antes deste aviso
+        if ((mother?.PlayerCharacterOf is not null || world.Multiverse is not null || chemistry) && mother?.Reproduction?.Pregnancy is { } carried && carried.FatherId == fatherId.Value)
         {
             if (mother.IsAway) { ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerDay, SystemName, evt.Payload); return; }
             if (carried.EndTick > ctx.CurrentTick) { ctx.ScheduleEvent(carried.EndTick, SystemName, evt.Payload); return; }
         }
         // #690: quem partiu grávida levou a gestação (e quem voltou depois do parto não a tem mais): este aviso ficou sem dono
-        if (world.Multiverse is not null && mother is { Reproduction.Pregnancy: null }) return;
+        if ((world.Multiverse is not null || chemistry) && mother is { Reproduction.Pregnancy: null }) return;
         // o bebê nasce onde a mãe mora agora (ela pode ter casado, ou se separado, durante a gravidez)
         var household = mother?.Household is { } currentHome && world.FindHousehold(currentHome) is { } home
             ? home : world.FindHousehold(householdId);
@@ -383,6 +400,7 @@ public sealed class NatalitySystem : ISimulationSystem
             var born = Deliver(world, ctx, evt, mother, father, fatherId, household, sexes[i] == 'M' ? Sex.Male : Sex.Female,
                 gestationDays, conceptionStock, identicalTwin); // gêmeo vê o irmão na casa: nunca o mesmo nome (AD-178)
             if (pregnancy is { Identical: true }) identicalTwin ??= born;
+            if (pregnancy is { PoisonHarm: > 0 and var harm }) born.SetHealth(Math.Max(1, born.Health - harm)); // #937
         }
 
         if (birthDespiteDeath)
@@ -554,6 +572,7 @@ public sealed class NatalitySystem : ISimulationSystem
         LivingWorld.Simulation.Behavior.Needs.Customs.Call(world, ctx, LivingWorld.Domain.Behavior.CustomKind.Christening, mother, father, household, birthEventId, newborn: baby); // #149
         if (world.Extraordinary.Enabled) // AD-156: um alelo de cada pai por poder; o início vem na puberdade
             LivingWorld.Simulation.Extraordinary.Inheritance.PowerGeneticsMechanic.OnBirth(world, ctx, baby, mother, father, birthEventId, identicalTwin);
+        LivingWorld.Simulation.Multiverse.Signatures.Born(world, ctx, baby, mother, father); // #1172
         NpcInstantiationMechanic.ApplyPendingReincarnation(world, ctx, baby);
         MortalitySystem.CoverUntilNextSweep(world, ctx, baby);
         NpcWakeScheduler.ScheduleWake(world, ctx, baby.Id.Value, world.CurrentDate.TotalHours + 1);
