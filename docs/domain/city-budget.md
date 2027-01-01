@@ -1,0 +1,48 @@
+# O dinheiro que volta: o posto reposto e a prefeitura que se ajusta (#1426)
+
+Os mundos de herói (`noite-do-berco` e `campina-do-poente`) perdiam o emprego em dez anos. As peças abaixo são dado opcional de `Careers`:
+sem elas, nada muda. A moeda só troca de mão.
+
+## Por que as cidades se desfaziam
+1. **O posto único.** O cargo no bairro (`onSite`) valia por uma pessoa no prédio (#285). Quem saía de uma redação de doze só era reposto
+   quando a redação ficava vazia. Em dez anos quase toda carreira tinha uma pessoa por prédio, com empresa e hospital cheios de dinheiro.
+2. **O dinheiro não voltava.** A bolsa da cidade paga o serviço público, a aposentadoria e as vendas para fora (ADR-0090). Recebia só parte do
+   salário e as contas da casa. O resto parava na poupança das famílias e no caixa das empresas.
+
+Consertar só o posto segura o emprego, mas seca a bolsa: no ano 6 em uma cidade e no ano 9 na outra, com a poupança das famílias subindo sem fim.
+
+## As peças
+- **`rules.posts`** = `{carreira: pessoas}`: quantas pessoas da carreira cabem no mesmo prédio. Saiu uma, a vaga reabre e aparece para o jogador
+  e para o NPC nos lugares de sempre. O caixa que segura a folha (`cashReserveDays`), a habilidade, a idade e a distância continuam valendo:
+  quem está no vermelho encolhe. Fora da lista vale 1. Nestes mundos, é o número com que cada lugar abre.
+- **`bills[].surplus`** = `{keepPerPerson, share, payTo, gains}`: a casa gasta, a cada vencimento, a fração `share` do que passa de
+  `keepPerPerson` por morador. O dinheiro vai aos tipos de local de `payTo` que têm alguém empregado, primeiro os da própria cidade; o que
+  sobra, à bolsa. Os moradores ganham `gains` (diversão, companhia). Casa sem folga não gasta nem fica devendo. A casa com alguém conduzido
+  por um jogador fica de fora: ele gasta como quiser.
+- **`cityBudget`**: a cada `everyDays`, a cidade compara a bolsa com a reserva (`reserveDays` dias do gasto médio dos três últimos meses). O
+  aperto anda de 0 a 1000, no máximo `stepPm` por vez, e volta a cair quando a bolsa se refaz. Com aperto:
+  - a empresa paga até `companyPerYear` ao ano sobre o caixa que passa de `companyKeepDays` dias de folha (e de `companyKeep`);
+  - a casa paga até `housePerYear` ao ano, na conta `houseBill`, sobre a poupança que passa de `houseKeepPerPerson` por morador;
+  - a cidade contrata menos fora: as notas de `outsideSales` encolhem até `contractCut`.
+- O jogador fica sabendo: a notícia `CityTaxChanged` sai a cada quarto do teto, e a conta da casa vem mais cara.
+
+## A empresa rica
+A corporação tem seis milhões e vende pouco para fora: paga dez ou seis salários, o imposto e a maior parte do próprio prejuízo. É esteio, e não
+ralo: se fecha, a cidade perde os salários e o imposto dela. A regra olha o caixa, não o nome: serve a qualquer empregador.
+
+## Os valores destes mundos
+| Dado | Antes | Agora | Por quê |
+|---|---|---|---|
+| Nota de fora: redação | 1,0 | 0,6 | o resto vem do leitor (`surplus`) |
+| Nota de fora: corporação | 0,8 | 0,3 | tem caixa para bancar |
+| Nota de fora: cozinha e lanchonete | 1,0 | 0,65 e 0,6 | o resto vem do freguês da cidade |
+| Repasse da escola, por aluno e semana | 40 | 100 | 40 pagava um terço da folha |
+| Repasse dos bombeiros, por morador e semana | 26 | 36 | um dos quartéis quebrava |
+
+## Medido
+@@TABELA@@
+
+## Limites
+- A delegacia, o hospital e a corporação só empregam: fechar uma delas tira salário e imposto, mas não muda o crime nem a saúde do bairro.
+- Os outros mundos modernos ainda têm o posto único: o dado ainda não foi ligado neles.
+- O teste longo é `HeroCityPurseTests` (um ano por noite; dez com `LW_PURSE_MONTHS=120`).
