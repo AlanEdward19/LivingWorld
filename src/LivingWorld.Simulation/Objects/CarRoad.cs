@@ -68,6 +68,8 @@ internal static class CarRoad
     /// <summary>Quantos pontos e rumos as buscas desta linha de execução já abriram: o trabalho, que não muda com a carga da máquina.</summary>
     [field: ThreadStatic] internal static int Pops { get; private set; }
 
+    private const int Page = 32; // pontos lado a lado que se guardam juntos
+
     /// <summary>O começo de uma série de buscas nesta linha de execução.</summary>
     internal static int Series => (_book?.Last ?? 0) + 1;
 
@@ -82,9 +84,9 @@ internal static class CarRoad
         var ground = fit.Ground;
         double axle = ground.Car.Axle * 2;
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
-        int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1;
+        int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1, pages = w / Page + 1; // #1369: num mapa de quilômetros, a linha inteira custaria quase 1 MB
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h][], new short[h][], new CarGround.Foot[8 * Moves.Length * 4][]);
+        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h * pages][], new short[h * pages][], new CarGround.Foot[8 * Moves.Length * 4][]);
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
@@ -130,7 +132,7 @@ internal static class CarRoad
         bool Passable(int ax, int ay, int way, int k) // a manobra cabe ali, entre o que não sai do lugar e os carros parados?
         {
             var move = moves[way][k];
-            ref uint known = ref (fit.Known[ay] ??= new uint[w * 8])[ax * 8 + way];
+            ref uint known = ref (fit.Known[ay * pages + ax / Page] ??= new uint[Page * 8])[ax % Page * 8 + way];
             if ((known & 1u << k) == 0)
             {
                 fit.Checks++;
@@ -138,7 +140,7 @@ internal static class CarRoad
             }
             if ((known & 1u << k + 16) == 0) return false;
             if (!ground.BayNear(CellOf(world, ax, ay))) return true;
-            ref short room = ref (fit.Room[ay] ??= new short[w * 8 * Moves.Length])[(ax * 8 + way) * Moves.Length + k];
+            ref short room = ref (fit.Room[ay * pages + ax / Page] ??= new short[Page * 8 * Moves.Length])[(ax % Page * 8 + way) * Moves.Length + k];
             if (room == 0) room = (short)(ground.BayOn(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) + 3);
             int hit = room - 3;
             return hit != -2 && (hit < 0 || hit == own || hit == aim);

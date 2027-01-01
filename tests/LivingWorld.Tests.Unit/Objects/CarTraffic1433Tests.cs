@@ -116,7 +116,7 @@ public class CarTraffic1433Tests
     [Fact]
     public void In_a_crowded_city_every_car_leaves_at_once_and_no_two_cross_and_nobody_waits_forever()
     {
-        var world = CarBays1418Tests.World("campina-do-poente", edit: node => { SandboxFixtures.WithCrash(node); node["InitialPopulation"] = 400; });
+        var world = CarBays1418Tests.World("altos-do-varal", edit: node => { SandboxFixtures.WithCrash(node); node["InitialPopulation"] = 400; });
         var (cars, trips) = (Cars(world), Rush(world, 0));
         long most = (long)(CarCrash.RulesOf(world)!.WaitS * 1000);
         string town = $"{world.AliveNpcIndex.Alive.Count} moradores, {world.Buildings.Count()} prédios, {cars.Count} carros, {trips.Count} idas";

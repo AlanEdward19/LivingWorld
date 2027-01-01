@@ -332,6 +332,7 @@ public static class SandboxFixtures
         var town = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "campina-do-poente.json")))!;
         root["Home"] = town["Home"]!.DeepClone();
         root["Home"]!["haul"]!["crash"] = new JsonObject();
+        foreach (var family in root["AuthoredHouseholds"] as JsonArray ?? []) family!["Vehicle"] ??= "sedan"; // quem bate pesa sempre o mesmo
         var careers = root["Careers"] as JsonObject ?? (JsonObject)(root["Careers"] = new JsonObject());
         var bills = careers["bills"] as JsonArray ?? (JsonArray)(careers["bills"] = new JsonArray());
         bills.Add(JsonNode.Parse("""{"id": "combustivel", "name": "Combustível", "fixed": 0, "perHour": 4, "meterUses": ["vehicle:fuel"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["vehicle:fuel"], "firstIssueDay": 1, "allHouses": true}"""));

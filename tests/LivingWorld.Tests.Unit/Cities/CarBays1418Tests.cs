@@ -34,8 +34,7 @@ public class CarBays1418Tests
         if (seed is { } s) node["Seed"] = s;
         edit?.Invoke(node);
         string json = node.ToJsonString();
-        foreach (var pack in packs)
-            json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!]).Value!.Json;
+        if (packs.Count > 0) json = WorldPackMerger.Apply(json, [.. packs.Select(pack => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!)]).Value!.Json; // juntos, como no jogo: um pode precisar do outro
         var loaded = ScenarioLoaderV2.LoadWorld(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;
