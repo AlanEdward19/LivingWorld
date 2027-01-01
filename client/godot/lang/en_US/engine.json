@@ -3834,6 +3834,7 @@
 "z: a altura na parede é maior que 0": "z: height on the wall must be greater than 0",
 "z: a altura vai de 0 a %s m": "z: height goes from 0 to %s m",
 "Às costas": "On someone's back",
+"Água funda demais para andar": "Water too deep to walk in",
 "É %s, às %s h, %s. Se aceitar, vá até lá na hora: o corpo não sai sem você.": "It's %s, at %s:00, %s. If you accept, get there on time: they won't start the procession without you.",
 "É a casa de %s": "This is {1}'s house",
 "É a hora do trabalho": "It's time for work",
