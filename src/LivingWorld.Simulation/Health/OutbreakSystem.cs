@@ -127,8 +127,9 @@ public sealed class OutbreakSystem : ISimulationSystem
     private void ProcessOnsets(WorldState world, TickContext ctx, DiseaseRules rules, long now)
     {
         _work.Clear();
-        foreach (var infection in world.Infections)
-            if (!infection.Symptomatic && infection.OnsetTick <= now) _work.Add(infection);
+        var infections = world.Infections; // por índice, aqui e nos laços de cada doente: o foreach sobre a interface aloca um enumerador por volta
+        for (int i = 0; i < infections.Count; i++)
+            if (infections[i] is { Symptomatic: false } infection && infection.OnsetTick <= now) _work.Add(infection);
 
         foreach (var infection in _work)
         {
@@ -188,8 +189,9 @@ public sealed class OutbreakSystem : ISimulationSystem
     private void ResolveRecoveries(WorldState world, TickContext ctx, DiseaseRules rules, long now)
     {
         _ended.Clear();
-        foreach (var infection in world.Infections)
-            if (infection.Symptomatic && infection.DeathTick is null && infection.EndTick <= now) _ended.Add(infection);
+        var infections = world.Infections;
+        for (int i = 0; i < infections.Count; i++)
+            if (infections[i] is { Symptomatic: true, DeathTick: null } over && over.EndTick <= now) _ended.Add(over);
         if (_ended.Count == 0) return;
 
         foreach (var infection in _ended)
@@ -235,8 +237,10 @@ public sealed class OutbreakSystem : ISimulationSystem
     {
         long hoursPerDay = world.Calendar.HoursPerDay;
         _work.Clear();
-        foreach (var infection in world.Infections)
+        var infections = world.Infections;
+        for (int i = 0; i < infections.Count; i++)
         {
+            var infection = infections[i];
             if (world.FindDisease(infection.Disease) is not { } profile) continue;
             long from = infection.OnsetTick - profile.ContagiousBeforeOnsetDays * hoursPerDay;
             long until = profile.ContagiousDays is { } days ? infection.OnsetTick + days * hoursPerDay : infection.EndTick;
@@ -259,8 +263,10 @@ public sealed class OutbreakSystem : ISimulationSystem
             {
                 // #189: na casa sem fogo a doença que o frio favorece passa mais
                 double home = profile.Household * season * (profile.ColdSensitivityPerC > 0 ? LivingWorld.Simulation.Hearth.HearthNow.ContagionFactor(world, household) : 1.0);
-                foreach (var member in household.Members)
+                var members = household.Members;
+                for (int i = 0; i < members.Count; i++)
                 {
+                    var member = members[i];
                     if (member == sick.Id) continue;
                     double rate = home * (source.Caregiver == member ? rules.CaregiverExposureMultiplier : 1.0);
                     TryInfect(world, rules, profile, source, member, rate, rng, now);
@@ -353,9 +359,10 @@ public sealed class OutbreakSystem : ISimulationSystem
         _walls.Add(house.Id.Value);
         _walls.Sort();
         _beyond.Clear();
-        foreach (var household in world.Households)
-            if (household.Id != sick.Household && household.Dwelling is { } d && _walls.BinarySearch(d.Value) >= 0)
-                foreach (var member in household.Members) _beyond.Add(member);
+        var households = world.Households;
+        for (int i = 0; i < households.Count; i++)
+            if (households[i] is { Dwelling: { } d } household && household.Id != sick.Household && _walls.BinarySearch(d.Value) >= 0)
+                for (int m = 0; m < household.Members.Count; m++) _beyond.Add(household.Members[m]);
         if (_beyond.Count == 0) return;
         _beyond.Sort((a, b) => a.Value.CompareTo(b.Value));
         double contacts = world.StreetRules.WallContactsPerDay * Math.Min(1.0, (walls + (_beyond.Count > 0 ? 1 : 0)) / 4.0);
@@ -371,8 +378,9 @@ public sealed class OutbreakSystem : ISimulationSystem
     internal static bool KnownInCity(WorldState world, Infection source, Npc sick)
     {
         int cases = 0;
-        foreach (var infection in world.Infections)
-            if (infection.Disease == source.Disease && infection.Symptomatic && world.FindNpc(infection.Npc) is { } other
+        var infections = world.Infections;
+        for (int i = 0; i < infections.Count; i++)
+            if (infections[i] is { Symptomatic: true } infection && infection.Disease == source.Disease && world.FindNpc(infection.Npc) is { } other
                 && other.City == sick.City && ++cases >= 2) return true;
         return false;
     }
