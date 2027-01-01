@@ -2174,8 +2174,21 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 		_stop_refused = true
 
 
+const BRAKES := "está freando" ## como o motor diz que o corpo ainda está parando
+
+
+## #1456: soltou o passo com a supervelocidade segura: o corpo só está parando, e volta a atender sozinho.
+func _brakes(response: Dictionary) -> bool:
+	return run.full and response.status == 409 and response.body is Dictionary and BRAKES in String(response.body.get("error", ""))
+
+
 ## #1361: caído, segurado ou preso, ele não corre mais, e a recusa não traz pose que o diga: sem isto a velocidade de antes do tombo ficava na tela.
 func _halted(response: Dictionary) -> void:
+	if _brakes(response): # o mundo continua devagar: a roda e o mostrador ainda são da supervelocidade
+		run_kept = maxf(run_kept, run_mps)
+		run_mps = 0.0
+		running = false
+		return
 	if response.status == 409 and not paused and not "pausa" in String(response.body.get("error", "") if response.body is Dictionary else ""):
 		run_mps = 0.0
 		run_ceiling = 0.0 # e o mostrador sai
@@ -2184,7 +2197,7 @@ func _halted(response: Dictionary) -> void:
 
 ## #222: o passo recusado não fica calado: mundo pausado diz como voltar; outra recusa diz o motivo do motor (no máximo a cada 3 s).
 func _refused_step(response: Dictionary) -> void:
-	if _paused_note_clock > 0.0:
+	if _brakes(response) or _paused_note_clock > 0.0:
 		return
 	_paused_note_clock = 3.0
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""

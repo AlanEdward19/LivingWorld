@@ -475,7 +475,7 @@ public sealed partial class PlayerCommandGateway(
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
         var bearer = LiftedPeople.BearerOf(world, npc); // #1361: vai onde vai quem o leva, e não anda por si
         var fine = PlayerWalk.FineOf(world, bearer ?? npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
-        double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = running ? HighSpeed.MpsOf(world, npc) : bearer is null && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
+        double speed = bearer is null ? PlayerWalk.TriesMps(world, npc) : 0, made = bearer is null && HighSpeed.Keeps(world, npc) ? HighSpeed.KeptMps(world, npc) : running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
         var hold = HighSpeed.HoldOf(world, npc);
         bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(

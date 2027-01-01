@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Players;
 // #1456: a supervelocidade mantida. Quem a segura não se vê correr mais: é o mundo que fica mais lento, na proporção da velocidade. Vale parado, e só a rua aberta, longe das casas, a mostra.
 public static partial class HighSpeed
 {
-    private const double KeptStopM = 4; // para em tão pouco porque, no tempo dele, é a parada de quem corre
+    private const double KeptStopM = 2; // no tempo dele é a parada de quem corre, e não pode demorar: enquanto freia, o corpo não atende
     private const double ReactS = 1.5; // s de quem joga até o que está à frente: é o que limita a velocidade que se vê
     private const double TownM = 12, FarM = 60; // de uma casa, a cidade acaba ali; e o mais longe que se olha
     private const double StopsSoftly = 1000; // no ritmo de uma pessoa, a parede em que ele para não o fere
