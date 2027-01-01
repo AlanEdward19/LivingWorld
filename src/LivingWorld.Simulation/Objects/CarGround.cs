@@ -26,33 +26,84 @@ internal sealed class CarGround
     private const double Trunk = 0.15; // meio tronco de árvore
     private const double PostDeep = 0.17, PostWide = 0.55; // a faixa da fachada em que fica o poste do lampião (lamp_posts.gd): da parede para fora, e do eixo da porta para cada lado
 
-    private readonly record struct Block(double X, double Y, double Cos, double Sin, double Half, double Side, int Bay);
+    internal readonly record struct Block(double X, double Y, double Cos, double Sin, double Half, double Side, int Bay);
 
-    private readonly WorldState _world;
     private readonly int _width, _height;
-    private readonly byte[] _solid; // 0: ainda não olhada; 1: livre; 2: não passa; 3: tem um poste; 4: tem um tronco (e talvez um poste)
-    private readonly HashSet<CellCoord> _water = [];
-    private readonly Dictionary<CellCoord, List<Block>> _posts = [], _bays = [];
+    private readonly Land _land;
+    private readonly int _round; // em células: nenhum canto deste carro passa disto, contado da célula do meio
+    private readonly Dictionary<CellCoord, List<Block>> _bays = [];
     private readonly byte[] _near; // quantas vagas há ao alcance de uma manobra que começa nesta célula
     private readonly int _reach; // em células: a manobra mais comprida deste carro e meio do maior parado
     public Body Car { get; }
 
-    public CarGround(WorldState world, Body car, IEnumerable<(CellCoord Door, CellCoord Doorstep)> doors, Func<CellCoord, bool> street)
+    /// <summary>O que não sai do lugar, igual para todo tamanho de carro: cada célula é olhada uma vez só, e <see cref="_far"/> diz a quantas células está a mais perto em que algo atrapalha. Longe de tudo, o carro cabe sem conferir
+    /// canto por canto. Sem isto cada modelo de veículo olhava a cidade inteira de novo, e a primeira saída dele parava o mundo.</summary>
+    internal sealed class Land
     {
-        (_world, Car, _width, _height) = (world, car, world.Map.Width, world.Map.Height);
-        _solid = new byte[_width * _height];
-        _near = new byte[_width * _height];
-        _reach = (int)Math.Ceiling(1.5 + 2 * car.Axle + car.Half); // três meios passos e a reta até a curva seguinte (CarRoad)
-        Street = street;
-        foreach (var well in world.Ground?.Wells ?? []) _water.Add(new CellCoord(well.X, well.Y));
-        foreach (var (door, step) in doors)
+        private const int MostCells = 1 << 18; // num mapa maior, só as células que alguém pergunta
+        private readonly WorldState _world;
+        private readonly Func<CellCoord, bool> _street;
+        private readonly int _width, _height;
+        private readonly HashSet<CellCoord> _water = [];
+        private readonly Dictionary<CellCoord, (double X, double Y)> _trees = [];
+        private readonly byte[] _solid; // 0: ainda não olhada; 1: livre; 2: não passa; 3: tem um poste; 4: tem um tronco (e talvez um poste)
+        private readonly byte[]? _far;
+        public readonly Dictionary<CellCoord, List<Block>> Posts = [];
+        public int Looks { get; private set; } // quantas células já foram olhadas
+
+        public Land(WorldState world, IEnumerable<(CellCoord Door, CellCoord Doorstep)> doors, Func<CellCoord, bool> street)
         {
-            int fx = step.X - door.X, fy = step.Y - door.Y;
-            Add(_posts, new Block(door.X + 0.5 + fx * (0.5 + PostDeep / 2), door.Y + 0.5 + fy * (0.5 + PostDeep / 2), fx, fy, PostDeep / 2, PostWide, -1));
+            (_world, _street, _width, _height) = (world, street, world.Map.Width, world.Map.Height);
+            _solid = new byte[_width * _height];
+            foreach (var well in world.Ground?.Wells ?? []) _water.Add(new CellCoord(well.X, well.Y));
+            foreach (var (door, step) in doors)
+            {
+                int fx = step.X - door.X, fy = step.Y - door.Y;
+                Add(Posts, new Block(door.X + 0.5 + fx * (0.5 + PostDeep / 2), door.Y + 0.5 + fy * (0.5 + PostDeep / 2), fx, fy, PostDeep / 2, PostWide, -1));
+            }
+
+            if (_solid.Length > MostCells) return;
+            _far = new byte[_solid.Length];
+            for (int i = 0; i < _far.Length; i++) _far[i] = Solid(new CellCoord(i % _width, i / _width)) == 1 ? byte.MaxValue : (byte)0;
+            for (int y = 0; y < _height; y++) for (int x = 0; x < _width; x++) { Nearer(x, y, -1, 0); for (int dx = -1; dx <= 1; dx++) Nearer(x, y, dx, -1); }
+            for (int y = _height - 1; y >= 0; y--) for (int x = _width - 1; x >= 0; x--) { Nearer(x, y, 1, 0); for (int dx = -1; dx <= 1; dx++) Nearer(x, y, dx, 1); }
+
+            void Nearer(int x, int y, int dx, int dy)
+            {
+                int nx = x + dx, ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= _width || ny >= _height) return; // fora do mapa nada atrapalha
+                ref byte own = ref _far[y * _width + x];
+                int by = _far[ny * _width + nx] + 1;
+                if (by < own) own = (byte)by;
+            }
+        }
+
+        /// <summary>Nada atrapalha até <paramref name="cells"/> células desta? Falso também quando não se sabe.</summary>
+        public bool Open(int x, int y, int cells) => _far is not null && x >= 0 && y >= 0 && x < _width && y < _height && _far[y * _width + x] > cells;
+
+        public (double X, double Y) Tree(CellCoord cell) => _trees[cell];
+
+        public int Solid(CellCoord cell)
+        {
+            ref byte known = ref _solid[cell.Y * _width + cell.X];
+            if (known != 0) return known;
+            Looks++;
+            bool shut = !_world.Map.TryGetCell(cell, out var land) || land.HasWater && !_street(cell) || BuildingGroundIndex.Covering(_world, cell) is not null
+                || StreetRoutes.YardOwnerAt(_world, cell) is not null || _water.Contains(cell) || _world.Mines?.Keeps(cell) == true;
+            if (shut) return known = 2;
+            if (PlayerNature.TreeAt(_world, cell) is not { } tree) return known = Posts.ContainsKey(cell) ? (byte)3 : (byte)1;
+            _trees[cell] = (tree.FineX / (double)Domain.Population.FinePose.PerCell, tree.FineY / (double)Domain.Population.FinePose.PerCell);
+            return known = 4;
         }
     }
 
-    public Func<CellCoord, bool> Street { get; }
+    public CarGround(WorldState world, Body car, Land land)
+    {
+        (Car, _land, _width, _height) = (car, land, world.Map.Width, world.Map.Height);
+        _round = (int)Math.Ceiling(Math.Sqrt((car.Half + Gap) * (car.Half + Gap) + (car.Side + Gap) * (car.Side + Gap)));
+        _near = new byte[_width * _height];
+        _reach = (int)Math.Ceiling(1.5 + 2 * car.Axle + car.Half); // três meios passos e a reta até a curva seguinte (CarRoad)
+    }
 
     /// <summary>A vaga <paramref name="bay"/> passa a ter carro: ninguém mais passa por ela.</summary>
     public void Park(CellCoord at, (int X, int Y) axis, int bay, Body body)
@@ -89,21 +140,20 @@ internal sealed class CarGround
     /// <summary>O carro com o meio em (<paramref name="x"/>, <paramref name="y"/>) e virado para (<paramref name="cos"/>, <paramref name="sin"/>) não encosta em nada que não sai do lugar?</summary>
     public bool Clear(double x, double y, double cos, double sin)
     {
+        if (_land.Open((int)Math.Floor(x), (int)Math.Floor(y), _round)) return true;
         double half = Car.Half + Gap, side = Car.Side + Gap;
         double ex = Math.Abs(cos) * half + Math.Abs(sin) * side, ey = Math.Abs(sin) * half + Math.Abs(cos) * side;
         for (int cy = (int)Math.Floor(y - ey); cy <= y + ey; cy++)
             for (int cx = (int)Math.Floor(x - ex); cx <= x + ex; cx++)
             {
                 if (cx < 0 || cy < 0 || cx >= _width || cy >= _height) continue; // a borda do mapa é por onde se sai
-                int kind = _solid[cy * _width + cx];
-                if (kind == 1) continue;
                 var cell = new CellCoord(cx, cy);
-                if (kind == 0 && (kind = Solid(cell)) == 1) continue;
+                int kind = _land.Solid(cell);
+                if (kind == 1) continue;
                 if (kind == 2 && Cross(x, y, cos, sin, half, side, cx + 0.5, cy + 0.5, 1, 0, 0.5, 0.5)) return false;
                 if (kind < 3) continue;
-                if (kind == 4 && PlayerNature.TreeAt(_world, cell) is { } tree
-                    && Cross(x, y, cos, sin, half, side, tree.FineX / (double)Domain.Population.FinePose.PerCell, tree.FineY / (double)Domain.Population.FinePose.PerCell, 1, 0, Trunk, Trunk)) return false;
-                if (_posts.TryGetValue(cell, out var posts))
+                if (kind == 4 && _land.Tree(cell) is var (tx, ty) && Cross(x, y, cos, sin, half, side, tx, ty, 1, 0, Trunk, Trunk)) return false;
+                if (_land.Posts.TryGetValue(cell, out var posts))
                     foreach (var b in posts) if (Cross(x, y, cos, sin, half, side, b.X, b.Y, b.Cos, b.Sin, b.Half, b.Side)) return false;
             }
         return true;
@@ -132,15 +182,6 @@ internal sealed class CarGround
     /// <summary>Um carro parado em <paramref name="a"/> e outro em <paramref name="b"/> se encostam? #1426: cada um com o tamanho dele.</summary>
     public static bool Meet((CellCoord At, (int X, int Y) Axis, Body Body) a, (CellCoord At, (int X, int Y) Axis, Body Body) b) =>
         Cross(a.At.X, a.At.Y, a.Axis.X, a.Axis.Y, a.Body.Half + Gap, a.Body.Side + Gap, b.At.X, b.At.Y, b.Axis.X, b.Axis.Y, b.Body.Half, b.Body.Side);
-
-    private int Solid(CellCoord cell)
-    {
-        ref byte known = ref _solid[cell.Y * _width + cell.X];
-        if (known != 0) return known;
-        bool shut = !_world.Map.TryGetCell(cell, out var land) || land.HasWater && !Street(cell) || BuildingGroundIndex.Covering(_world, cell) is not null
-            || StreetRoutes.YardOwnerAt(_world, cell) is not null || _water.Contains(cell) || _world.Mines?.Keeps(cell) == true;
-        return known = shut ? (byte)2 : PlayerNature.TreeAt(_world, cell) is not null ? (byte)4 : _posts.ContainsKey(cell) ? (byte)3 : (byte)1;
-    }
 
     /// <summary>#1433: dois carros se encostam, cada um com o meio e o rumo dele e a folga <paramref name="pad"/>?</summary>
     public static bool Touch((double X, double Y, double Cos, double Sin) a, Body one, (double X, double Y, double Cos, double Sin) b, Body two, double pad = 0) =>

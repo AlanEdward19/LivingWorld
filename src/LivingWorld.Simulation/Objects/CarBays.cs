@@ -53,12 +53,12 @@ internal static class CarBays
             _at.TryAdd(bay.At, _next++);
             int id = _at[bay.At];
             if (!_parked.TryAdd(id, (bay, body))) return; // duas casas sem vaga própria no mesmo ponto
-            foreach (var fit in _fits.Values) { fit.Ground.Park(bay.At, bay.Axis, id, body); fit.Room.Clear(); }
+            foreach (var fit in _fits.Values) { fit.Ground.Park(bay.At, bay.Axis, id, body); fit.Forget(); }
         }
         public void Leave(Bay bay)
         {
             if (!_at.Remove(bay.At, out int gone) || !_parked.Remove(gone, out var was)) return;
-            foreach (var fit in _fits.Values) { fit.Ground.Leave(bay.At, gone, was.Body); fit.Room.Clear(); }
+            foreach (var fit in _fits.Values) { fit.Ground.Leave(bay.At, gone, was.Body); fit.Forget(); }
         }
     }
 
@@ -66,8 +66,14 @@ internal static class CarBays
     internal sealed class Fit(CarGround ground)
     {
         public readonly CarGround Ground = ground;
-        public readonly Dictionary<long, int> Room = []; // a manobra e o carro de vaga em que ela esbarra
-        public byte[]?[] Known = []; // por fileira: a manobra cabe entre o que não sai do lugar (1) ou não (2); 0: ainda não olhada
+        public short[]?[] Room = []; // por fileira: o carro de vaga em que a manobra esbarra, mais 3; 0: ainda não olhada
+        public uint[]?[] Known = []; // por fileira: um bit por manobra já olhada e, 16 acima, um por manobra que cabe entre o que não sai do lugar
+        public int Checks; // quantas manobras foram conferidas canto por canto
+        /// <summary>Mudou uma vaga: em que carro cada manobra esbarra se olha de novo.</summary>
+        public void Forget()
+        {
+            foreach (var row in Room) if (row is not null) Array.Clear(row);
+        }
     }
 
     private const int CornerCells = 1; // tantas células de folga até a esquina e entre dois carros
@@ -197,7 +203,8 @@ internal static class CarBays
             foreach (var gate in StreetRoutes.GatesOf(world, building.Id.Value)) paths.Add(gate.To); // nem o portão do quintal
         }
 
-        lot.Ground = body => new CarGround(world, body, buildings.Select(b => PlayerGround.DoorOf(b.Building)!.Value), c => buildings.Exists(b => b.Net.Contains(c)));
+        CarGround.Land? land = null;
+        lot.Ground = body => new CarGround(world, body, land ??= new CarGround.Land(world, buildings.Select(b => PlayerGround.DoorOf(b.Building)!.Value), c => buildings.Exists(b => b.Net.Contains(c))));
         int contractor = world.ObjectCatalog!.Home!.Build.Contractor;
         var shops = world.Workplaces.Where(w => w.LocationType.Id == contractor && w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
         var works = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();

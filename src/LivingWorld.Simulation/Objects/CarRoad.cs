@@ -81,7 +81,7 @@ internal static class CarRoad
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
         int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1;
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (fit.Known.Length == 0) fit.Known = new byte[h][];
+        if (fit.Known.Length == 0) (fit.Known, fit.Room) = (new uint[h][], new short[h][]);
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
@@ -107,13 +107,18 @@ internal static class CarRoad
             {
                 var move = moves[way][k];
                 if (enters is { } end && Arrives(ax, ay, last[way][k], end) && Clear(ax, ay, last[way][k])) return Path(at, last[way][k]);
-                var row = fit.Known[ay] ??= new byte[w * 8 * Moves.Length];
-                ref byte known = ref row[(ax * 8 + way) * Moves.Length + k];
-                if (known == 0) known = Stands(ax, ay, move) ? (byte)1 : (byte)2;
-                if (known == 2) continue;
+                ref uint known = ref (fit.Known[ay] ??= new uint[w * 8])[ax * 8 + way];
+                if ((known & 1u << k) == 0)
+                {
+                    fit.Checks++;
+                    known |= (Stands(ax, ay, move) ? 1u << 16 | 1u : 1u) << k;
+                }
+                if ((known & 1u << k + 16) == 0) continue;
                 if (ground.BayNear(CellOf(world, ax, ay)))
                 {
-                    if (!fit.Room.TryGetValue(((long)at << 5) | (uint)k, out int hit)) fit.Room[((long)at << 5) | (uint)k] = hit = Blocker(ax, ay, move);
+                    ref short room = ref (fit.Room[ay] ??= new short[w * 8 * Moves.Length])[(ax * 8 + way) * Moves.Length + k];
+                    if (room == 0) room = (short)(Blocker(ax, ay, move) + 3);
+                    int hit = room - 3;
                     if (hit == -2 || hit >= 0 && hit != own && hit != aim) continue;
                 }
                 int x = ax, y = ay, cost = spent + move.Cost;

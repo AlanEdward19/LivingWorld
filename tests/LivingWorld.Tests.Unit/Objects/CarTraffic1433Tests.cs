@@ -15,7 +15,7 @@ namespace LivingWorld.Tests.Unit.Objects;
 /// <summary>#1433: dois carros andando não passam um por dentro do outro, e ninguém espera para sempre (docs/domain/car-traffic.md). A lataria é medida aqui, sem perguntar ao motor.</summary>
 public class CarTraffic1433Tests
 {
-    private const long Minute = 60_000, Look = 100;
+    private const long Minute = 60_000, Look = 100, MostKb = 16 * 1024;
 
     private static long Now(WorldState world) => world.CurrentDate.TotalMilliseconds;
 
@@ -87,6 +87,29 @@ public class CarTraffic1433Tests
             Assert.All((trip.Waits ?? []).Concat(trip.WaitsBack ?? []), w => Assert.InRange(w.Ms, 1, w.At == 0 ? 10 * most : most));
             Assert.True(trip.OutMs + trip.LegMs(false) < trip.HomeMs - trip.LegMs(true), $"{id}: o carro da casa {home.Id.Value} chega antes de voltar");
         }
+    }
+
+    /// <summary>Nenhuma saída refaz a cidade inteira: a primeira de cada tamanho de veículo pedia até 160 MB e parava o mundo. Conta memória pedida, que não muda com a carga da máquina.</summary>
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    public void No_departure_looks_at_the_whole_town_again(string id)
+    {
+        var world = CarBays1418Tests.World(id);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var places = world.Workplaces.Where(w => w.Building is not null).ToList();
+        int turn = 0;
+        var cost = new List<long>();
+        foreach (var (home, driver) in Cars(world))
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            DailyCar.Depart(world, ctx, driver, places[turn++ % places.Count], 6 * Minute, Now(world) + 30 * Minute, Now(world), []);
+            cost.Add((GC.GetAllocatedBytesForCurrentThread() - before) / 1024);
+            if (home.Edit is { } edit) edit.Trip = null;
+        }
+
+        Assert.True(cost.Count > 15, $"só {cost.Count} carros");
+        Assert.True(cost.Max() <= MostKb, $"KB por saída: {string.Join(" ", cost)}");
     }
 
     /// <summary>A cidade grande: a mesma terra, com centenas de moradores a mais. A «grande-metropole» do menu não serve, porque a época dela não tem carro.</summary>

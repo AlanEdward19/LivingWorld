@@ -517,8 +517,13 @@ public static class DailyCar
     private static Way? WayOut(WorldState world, Npc npc, Building home, CellCoord park, Workplace? to, HashSet<CellCoord> parked)
     {
         if (world.FindCity(home.City) is not { } town) return null;
-        foreach (var end in CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))))
-            if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked, home) is { } way) return way;
+        var ends = CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).Where(e => Far(e, park) is > 0 and <= RouteCells).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))).ToArray();
+        for (int i = 0; i < ends.Length; i++)
+        {
+            if (Road(world, npc, park, ends[i], parked, home) is { } way) return way;
+            if (i == 0 && ends.Length > 2 && CarBays.Of(world) is { } lot && Array.TrueForAll(ends, e => lot.BayAt(e) < 0)) // a busca que não acha olha a cidade inteira: uma pergunta por todas as saídas diz se vale procurar cada uma
+                lock (lot) if (CarRoad.Find(world, CityStreets.Of(world, town), lot, CarGround.BodyOf(world, home)!.Value, park, AxisOf(lot, park), ends, null, parked) is null) return null;
+        }
         return null;
     }
 
