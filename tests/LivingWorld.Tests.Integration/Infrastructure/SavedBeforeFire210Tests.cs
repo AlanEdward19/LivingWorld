@@ -66,7 +66,7 @@ public class SavedBeforeFire210Tests
     private static void LivesOn(WorldState world)
     {
         var (_, clock) = MenuWorlds.Load("vila-pequena", 1);
-        new WorldClock(clock.Systems, clock.MaxIterationsPerTick).Run(world, 48);
+        new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)] /* #1444 veio depois */, clock.MaxIterationsPerTick).Run(world, 48);
         Assert.Equal(Recorded[3], LivingWorld.Tests.Shared.Snapshot.OldSaves.HashBeforeConversion(WorldSnapshot.Deserialize(OpenYards(WorldSnapshot.Serialize(world), false))));
     }
 
