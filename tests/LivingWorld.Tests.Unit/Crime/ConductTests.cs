@@ -735,7 +735,7 @@ public class ConductTests
     [Fact]
     public void Who_is_on_the_way_to_a_body_does_not_leave_on_an_errand()
     {
-        var world = New();
+        var world = New(crime: Rules());
         var bearer = Add(world, Average);
         Assert.True(Errands.Free(world, bearer));
         world.SetLyingDead([new LivingWorld.Domain.Population.LyingBody(99, 0, long.MaxValue, 0, 0) { Taker = bearer.Id.Value }]);
