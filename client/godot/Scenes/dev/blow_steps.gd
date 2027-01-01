@@ -26,7 +26,7 @@ static func run(app: Node, arg: String) -> void:
 				await app.get_tree().create_timer(1.1).timeout
 		"diz": _tell(app)
 		"mata": # #1461: até ele cair, indo atrás dele
-			for i in 80:
+			for i in 15:
 				if app.store.lying.has(target) or not app.world_view.npc_nodes.has(target):
 					break
 				var prey = app.person_node(target)
