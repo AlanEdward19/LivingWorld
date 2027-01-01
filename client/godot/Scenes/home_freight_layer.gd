@@ -160,6 +160,7 @@ func _seat_player(driving: bool) -> void:
 	var at := _wheel_at()
 	if driving:
 		car.position = at
+		_steer(at)
 	elif Vector2(at.x - car.position.x, at.z - car.position.z).length() > Grid.units(SEAT_LEFT_M):
 		_step_out()
 		return
@@ -168,6 +169,22 @@ func _seat_player(driving: bool) -> void:
 	var ride: Dictionary = VehicleRider.ride_of(VehicleModels.model_of(car.get_meta("data", {})))
 	who.sit_in(inside * (VehicleModels.DRIVER_SEAT_M if ride.is_empty() else ride.at), car.rotation.y + PI / 2.0, 0.0, ride)
 	who.set_use_motion(String(ride.get("pose", "sit"))) # a ordem de dirigir, que chega depois, não o põe de pé
+
+
+const REAR_M := 1.3 ## do meio do carro ao eixo de trás
+
+
+## O eixo de trás segue por onde o meio passou, como num carro de verdade: ele vira na curva, e não quando a próxima leitura do motor diz o rumo.
+func _steer(at: Vector3) -> void:
+	var reach := Grid.units(REAR_M)
+	if not _at_wheel.has_meta("rear"):
+		_at_wheel.set_meta("rear", Vector2(at.x - cos(car.rotation.y) * reach, at.z + sin(car.rotation.y) * reach))
+	var way: Vector2 = Vector2(at.x, at.z) - _at_wheel.get_meta("rear")
+	if way.length() < 0.001:
+		return
+	way = way.normalized()
+	_at_wheel.set_meta("rear", Vector2(at.x, at.z) - way * reach)
+	car.rotation.y = atan2(-way.y, way.x)
 
 
 func _wheel_at() -> Vector3:
@@ -180,6 +197,7 @@ func _step_out() -> void:
 		var at := _wheel_at()
 		_at_wheel.leave_seat()
 		_at_wheel.position = at
+		_at_wheel.remove_meta("rear")
 	_at_wheel = null
 
 
@@ -208,7 +226,7 @@ func _step_car() -> void:
 	else:
 		want = VehicleModels.heading_from_engine(data, car.rotation.y) # parado: o rumo é o que o motor deu (paralelo à fachada)
 		car.set_meta("parked", want)
-	if absf(wrapf(want - car.rotation.y, -PI, PI)) > 0.002:
+	if absf(wrapf(want - car.rotation.y, -PI, PI)) > 0.002 and not (_at_wheel != null and bool(car.get_meta("driving", false))): # com o jogador, `_steer`
 		car.rotation.y = want if in_road else lerp_angle(car.rotation.y, want, blend)
 	_seat_player(bool(car.get_meta("driving", false)) and driver_node != null and actor_of.is_valid() and driver_node == actor_of.call())
 

@@ -119,6 +119,12 @@ func test_the_player_rides_in_the_seat_and_gets_up_only_when_they_walk_away() ->
 	layer._step_car()
 	check(layer.car.position.distance_to(Vector3(20.5, layer.car.position.y, 6.5)) < 0.01, "o carro está onde o motor tem o corpo, sem atraso: %s" % str(layer.car.position))
 	check((body.position - layer.car.position).distance_to(seat) < 0.01 and body.pose != "", "e ele no mesmo lugar do banco, sentado")
+	for k in 40:
+		body.set_meta("at_wheel", Vector2(20.5, 6.5 + 0.1 * (k + 1)))
+		layer._step_car()
+	check(absf(wrapf(layer.car.rotation.y + PI / 2.0, -PI, PI)) < 0.1, "virou a esquina: a frente aponta para onde ele vai, sem nova leitura do motor: %s" % layer.car.rotation.y)
+	body.set_meta("at_wheel", Vector2(20.5, 6.5))
+	layer._step_car()
 	var parked := HAUL.duplicate(true)
 	parked.car.x = 20.5
 	layer.apply({"haul": parked})
