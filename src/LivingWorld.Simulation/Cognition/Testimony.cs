@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -38,6 +39,14 @@ internal static class Testimony
         return actual.Value;
     }
 
+    /// <summary>#1367: o boato de um crime que o dado diz ser só entre adultos não troca ninguém por um menor. O relato do sequestro não traz o motivo, então vale para todo sequestro. Zero = sem limite.</summary>
+    internal static int AdultsFrom(WorldState world, WorldEventKind what) => what switch
+    {
+        WorldEventKind.SexualAssault when world.CrimeRules?.SexualViolence is { MinVictimAgeYears: >= 18 } rules => rules.MinVictimAgeYears,
+        WorldEventKind.Kidnapped => world.CrimeRules?.Kidnapping?.PossessionMinVictimAgeYears ?? 0,
+        _ => 0,
+    };
+
     /// <summary>Distância emocional (0 = ele mesmo, a casa ou parente; 1 = um desconhecido) de quem lembra até a pessoa do fato.</summary>
     public static double DistanceTo(WorldState world, Npc npc, long who)
     {
@@ -61,7 +70,7 @@ internal static class Testimony
         long who = known.Who;
         if (who >= 0 && distance > 0
             && world.Rng.DrawFor("testimony-who", key) < RulesOf(world).MisidentifyChance * distance * lost * (1 + rules.ConfusionGrowth))
-            who = WrongPerson(world, npc.Id, new NpcId(who), [], now);
+            who = WrongPerson(world, npc.Id, new NpcId(who), [], now, AdultsFrom(world, known.What));
         return known with
         {
             Who = who,
