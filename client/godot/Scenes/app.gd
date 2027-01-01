@@ -1931,7 +1931,7 @@ func player_neighborhood(center: Vector2) -> Array:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
 	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
-	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	plan.append_array(world_view.ground.fence_rects(base, player_hud.ground)) # #684: e a cerca do quintal, com o portão; #1441: menos a que o motor deixa passar agora, no pulo
 	return [obstacles, people, plan]
 
 
@@ -2141,7 +2141,7 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
 
 
 func _on_player_struck(_target: int) -> void:
