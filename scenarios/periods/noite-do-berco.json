@@ -97,7 +97,7 @@
     "Name": "Alzira e a criança do céu",
     "Menu": "career",
     "Era": "Dias de hoje",
-    "Description": "Você é Alzira, 36 anos, casada com Firmino e sem filhos. Nesta noite cai um berço de pedra no campo, com uma criança dentro. Ache-a, crie-a e veja a força dela acordar com a idade.",
+    "Description": "Você é Alzira, 36 anos, casada com Firmino e sem filhos. Nesta noite cai no campo um berço de pedra com uma criança. Ache-a, crie-a e veja a força dela acordar.",
     "Technology": "Uma vila de roça de hoje, na noite em que o céu a encontra."
   },
   "Descriptors": {
@@ -456,7 +456,6 @@
     {"Name": "Prumo", "X": 1785, "Y": 89, "FoundedAtTick": 0, "Treasury": 4000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}},
     {"Name": "Parada do Meio", "X": 760, "Y": 68, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}
   ],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

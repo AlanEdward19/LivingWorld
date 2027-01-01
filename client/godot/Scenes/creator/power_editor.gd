@@ -1,6 +1,7 @@
 extends Control
-## #46: criar poderes para o mundo novo: nome, de onde vem, o que faz, o que custa, como aparece e se passa de pais a filhos. As peças (efeitos,
-## custos e os campos da genética) vêm do servidor (`GET /authoring/extraordinary/primitives`); quem aceita ou recusa também é ele, dizendo o motivo.
+## #46, #1440: criar poderes. Primeiro se escolhe o que ele faz, num cartão ou copiando um pronto; depois se ajusta com a prévia viva ao lado; por fim o nome, a frase do que
+## ele faz e salvar. As peças, os números e a conta do preço vêm do motor (`GET /creator/power-maker` e `POST .../weigh`); quem aceita ou recusa também é ele, dizendo o motivo.
+## Num servidor sem essas rotas, só o "Avançado" aparece.
 
 signal done(powers: Array)
 signal cancelled()
@@ -8,39 +9,53 @@ signal cancelled()
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const PowerToken := preload("res://Scenes/creator/power_token.gd")
+const PowerForm := preload("res://Scenes/creator/power_form.gd")
+const Model := preload("res://Scenes/creator/power_model.gd")
+const Cards := preload("res://Scenes/creator/power_cards.gd")
+const Tuning := preload("res://Scenes/creator/power_tuning.gd")
+const Preview := preload("res://Scenes/creator/power_preview.gd")
 const TemplateShelf := preload("res://Scenes/creator/template_shelf.gd")
-const CHECK_WAIT := 0.25
-
-## Só o que o motor executa: nada dispara um poder "Triggered", e o "Conditional" age igual ao "Active". A condição só é lida no que age sozinho.
-const MODES := [["Active", "Quando a pessoa quer usar"], ["Passive", "Age sozinho, de hora em hora"]]
-const CONDITIONS := [["", "O tempo todo"], ["world:is-night", "Só à noite"], ["world:hour-range:6-17", "Só de dia"], ["carrier:action:Sleep", "Enquanto a pessoa dorme"],
-	["carrier:action:Work", "Enquanto a pessoa trabalha"]]
-const OTHER := {"Triggered": "Dispara por um acontecimento (nunca age)", "Conditional": "Só quando manifestado"} ## de um cenário escrito à mão
-const RELIABILITY := [["Guaranteed", "Sempre dá certo"], ["ResolutionCheck", "Pode falhar"]]
-const GENETIC_TEXT := {"Mode": "Como passa aos filhos", "AlleleFrequency": "Fração de quem carrega o gene (0 a 1)", "Penetrance": "Chance de quem herdou manifestar (0 a 1)",
-	"OnsetAgeMeanYears": "Idade em que aparece", "OnsetAgeStdDevYears": "Variação da idade (anos)", "ExpressivityStdDev": "Variação da força", "MutationRate": "Chance de surgir do nada",
-	"HungerMultiplier": "Fome a mais (×)", "ThirstMultiplier": "Sede a mais (×)", "FertilityMultiplier": "Filhos (×)", "HazardMultiplier": "Risco de morte (×)",
-	"TriggerRequiresGenotype": "O acontecimento só desperta quem tem o gene", "PolygenicLoci": "Quantos genes somam", "PolygenicThreshold": "Quantas cópias para manifestar", "PolygenicEnvironmentStdDev": "Peso da vida da pessoa"}
-const CHOICE_TEXT := {"Dominant": "Basta um dos pais (dominante)", "Recessive": "Precisa dos dois lados (recessivo)", "XLinkedRecessive": "Pela mãe, mais nos homens (X recessivo)",
-	"XLinkedDominant": "Pelo cromossomo X (dominante)", "Polygenic": "Soma de vários genes"}
+const MODES := PowerForm.MODES
+const CHECK_WAIT := 0.15
+const UNDO_MAX := 60
+const SAME_MOVE_MS := 900 ## mexidas seguidas no mesmo controle se desfazem de uma vez
 
 var api
 var powers: Array = []
 var index := 0
 var primitives: Array = []
 var genetics: Array = []
+var maker: Dictionary = {}
+var verdict: Dictionary = {}
 var error := ""
 var others := "" ## de onde mais vêm poderes neste mundo: os de fábrica e os dos pacotes escolhidos (`WorldEditor.powers_from`)
 var taken: Array = [] ## os nomes dos poderes de fábrica, que não se mexem aqui
 
-var list: ItemList
-var form: VBoxContainer
+var list: HFlowContainer
+var form: PowerForm
 var status: Label
 var done_button: Button
 var remove_button: Button
+var copy_button: Button
+var undo_button: Button
+var back_button: Button
 var shelf: TemplateShelf
+var cards: Cards
+var tuning: Tuning
+var preview: Preview
+var name_edit: LineEdit
+var try_button: Button
+var name_error: Label
+var summary: Label
+var _joining := false ## o próximo cartão se soma ao poder em vez de trocá-lo
+var _reprice := false
+var _undo: Array = []
+var _settled: Array = [] ## os poderes na última conferência: o "Avançado" só avisa depois de mexer, e é a isto que o "Desfazer" dele volta
+var _last_move := ["", 0]
+var _leaving := false
 var _check_at := 0.0
 var _generation := 0
+var _skipped := "" ## o que um pacote trouxe com defeito para o criador
 
 
 func _ready() -> void:
@@ -49,43 +64,122 @@ func _ready() -> void:
 	shade.color = Color("0b1020")
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
-	var box := Kit.screen(self, 1040)
-	box.add_theme_constant_override("separation", 8)
-	Kit.title("Criar poderes", 26, box)
-	var row := Kit.row(box, 16)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, Kit.SCREEN_MARGIN)
+	add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	_top(box)
+	var body := Kit.row(box, 20)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 250
-	row.add_child(left)
-	list = ItemList.new()
-	list.custom_minimum_size = Vector2(250, 360)
-	list.item_selected.connect(select)
-	left.add_child(list)
-	Kit.button("+ Poder", left, add_power)
-	remove_button = Kit.button("Tirar este poder", left, remove_power)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 440
-	row.add_child(scroll)
-	form = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.15
+	body.add_child(left)
+	cards = Cards.new()
+	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards.hovered.connect(func(power, _card): preview.show_power(power, _seen(power)))
+	cards.picked.connect(_pick_card)
+	cards.copied.connect(_copy_ready)
+	cards.visible = false
+	left.add_child(cards)
+	tuning = Tuning.new()
+	tuning.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tuning.touched.connect(remember)
+	tuning.changed.connect(_tuned)
+	tuning.more.connect(join)
+	tuning.opened.connect(func(tab: String):
+		if powers.is_empty():
+			return
+		if tab == "avancado":
+			rebuild()
+		else: # o "Avançado" pode ter mexido em tudo
+			tuning.show_power(powers[index])
+			tuning.hear(verdict))
+	tuning.free_name = _free_name
+	left.add_child(tuning)
+	form = PowerForm.new()
 	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	form.add_theme_constant_override("separation", 6)
-	scroll.add_child(form)
-	status = Kit.text("", box, 16)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.custom_minimum_size.y = 24
+	form.changed.connect(func():
+		remember("form")
+		if name_edit.text != _title(powers[index]):
+			name_edit.text = _title(powers[index])
+		preview.show_power(powers[index], _seen(powers[index]))
+		changed())
+	form.rebuilt.connect(rebuild)
+	form.name_typed.connect(func(_name): _fill_list())
+	tuning.advanced.add_child(form)
+	Kit.text("Modelos guardados, para usar em outros mundos", tuning.advanced, 15, Kit.GOLD)
 	shelf = TemplateShelf.new()
 	shelf.kind = "power"
 	shelf.current = func() -> String: return "" if powers.is_empty() or error != "" else WorldEditor.emit(powers[index])
 	shelf.used.connect(use_template)
 	shelf.said.connect(func(text: String, good: bool): _say(text, Kit.OK if good else Kit.ERROR))
-	box.add_child(shelf)
-	var actions := Kit.row(box)
-	Kit.big_button("Cancelar", actions, func(): cancelled.emit(), 46).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	done_button = Kit.big_button("Usar estes poderes", actions, finish, 46)
-	done_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tuning.advanced.add_child(shelf)
+	_right(body)
+	_bottom(box)
 	set_process(false)
+
+
+func _top(box: Control) -> void:
+	var row := Kit.row(box, 10)
+	Kit.title("Criar poderes", 26, row).autowrap_mode = TextServer.AUTOWRAP_OFF
+	list = HFlowContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("h_separation", 6)
+	row.add_child(list)
+	Kit.button("+ Poder", row, func(): remember("add"); add_power()).tooltip_text = "Começa outro poder"
+	copy_button = Kit.button("Duplicar", row, duplicate_power)
+	copy_button.tooltip_text = "Faz uma cópia deste poder"
+	remove_button = Kit.button("Tirar", row, func(): remember("remove"); remove_power())
+	remove_button.tooltip_text = "Tira este poder"
+	undo_button = Kit.button("Desfazer", row, undo)
+	undo_button.tooltip_text = "Volta a última mexida (Ctrl+Z)"
+
+
+func _right(body: Control) -> void:
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	body.add_child(right)
+	preview = Preview.new()
+	right.add_child(preview)
+	var row := Kit.row(right, 10)
+	Kit.text("Nome", row, 16, Kit.GOLD).autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_edit = LineEdit.new()
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.max_length = 40
+	name_edit.placeholder_text = "Bola de gelo"
+	name_edit.add_theme_font_size_override("font_size", 20)
+	name_edit.text_changed.connect(_rename)
+	row.add_child(name_edit)
+	try_button = Kit.button("Experimentar", row, func(): preview.take_hands())
+	try_button.tooltip_text = "O poder fica nas suas mãos, no campo ao lado"
+	preview.left_hands.connect(func():
+		var at := get_viewport().gui_get_focus_owner()
+		if try_button.is_inside_tree() and (at == null or at == preview):
+			try_button.grab_focus())
+	name_error = Kit.text("", right, 15, Kit.ERROR)
+	name_error.visible = false
+	summary = Kit.text("", right, 17, Color.WHITE)
+	summary.custom_minimum_size.y = 76
+
+
+func _bottom(box: Control) -> void:
+	status = Kit.text("", box, 16)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.custom_minimum_size.y = 24
+	var actions := Kit.row(box)
+	back_button = Kit.big_button("Trocar o efeito", actions, _back, 46)
+	for button in [back_button, Kit.big_button("Cancelar", actions, func(): cancelled.emit(), 46)]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	done_button = Kit.big_button("Salvar", actions, finish, 46)
+	done_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	done_button.size_flags_stretch_ratio = 1.6
 
 
 func setup(p_api, p_powers: Array) -> void:
@@ -99,29 +193,70 @@ func setup(p_api, p_powers: Array) -> void:
 	if response.ok:
 		primitives = response.body.get("primitives", [])
 		genetics = response.body.get("genetics", [])
+		form.primitives = primitives
+		form.genetics = genetics
 	else:
 		_say("Não deu para ler do servidor o que um poder pode fazer.", Kit.ERROR)
+	var made: Dictionary = await api.power_maker()
+	if not is_instance_valid(status):
+		return
+	if made.ok and made.body is Dictionary and made.body.get("maker") is Dictionary:
+		maker = made.body.maker
+		tuning.maker = maker
+		cards.setup(maker, made.body.get("ready", []))
+		var bad: Array = made.body.get("skipped", [])
+		_skipped = "" if bad.is_empty() else "Ficou de fora: %s" % bad[0]
+	for id in tuning.buttons:
+		tuning.buttons[id].visible = id == "avancado" or not maker.is_empty()
+	back_button.visible = not maker.is_empty()
+	if maker.is_empty():
+		tuning.open("avancado")
 	if powers.is_empty():
 		add_power()
 	else:
 		select(0)
+		_focus()
 
 
 func of_kind(kind: String) -> Array:
-	return primitives.filter(func(p): return String(p.kind) == kind)
+	return form.of_kind(kind)
 
+
+# --- os poderes ----------------------------------------------------------------------
 
 func add_power() -> void:
-	var effect: Array = of_kind("effect").filter(func(p): return String(p.prefix).trim_suffix(":") == "npc.health")
-	powers.append({"Id": _free_name("Poder"), "Source": "dom de nascença", "Effects": [PowerToken.build(effect[0], ["+5"])] if not effect.is_empty() else [],
-		"Mode": "Active", "Costs": [], "Reliability": "Guaranteed"})
+	if maker.is_empty():
+		var effect: Array = of_kind("effect").filter(func(p): return String(p.prefix).trim_suffix(":") == "npc.health")
+		powers.append({"Id": _free_name("Poder"), "Source": "dom de nascença", "Effects": [PowerToken.build(effect[0], ["+5"])] if not effect.is_empty() else [],
+			"Mode": "Active", "Costs": [], "Reliability": "Guaranteed"})
+		select(powers.size() - 1)
+		return
+	index = powers.size()
+	powers.append(_fresh(maker.cards[0]))
+	_reprice = true
 	select(powers.size() - 1)
+	show_cards(false)
+
+
+func _fresh(card: Dictionary) -> Dictionary:
+	var matter := String(card.matter) if card.get("matter") != null else ""
+	var power := Model.make(maker, card, _free_name(Model.name_for(maker, card, matter)))
+	if card.mode == "Active":
+		Model.set_price(maker, power, String(maker.pays[0].id), 1) # o motor diz quanto logo em seguida
+	return power
 
 
 func _free_name(base: String) -> String:
-	var names: Array = powers.map(func(p): return String(p.Id))
-	var number := 1
-	while "%s %d" % [base, number] in names + taken:
+	var names: Array = taken.duplicate()
+	for i in powers.size():
+		if i != index:
+			names.append(String(powers[i].Id))
+	if not maker.is_empty() and not base in names:
+		return base
+	if maker.is_empty():
+		names = powers.map(func(p): return String(p.Id)) + taken
+	var number := 1 if maker.is_empty() else 2
+	while "%s %d" % [base, number] in names:
 		number += 1
 	return "%s %d" % [base, number]
 
@@ -133,6 +268,18 @@ func remove_power() -> void:
 	select(clampi(index, 0, maxi(powers.size() - 1, 0)))
 
 
+func duplicate_power() -> void:
+	if powers.is_empty():
+		return
+	remember("copy")
+	var copy: Dictionary = powers[index].duplicate(true)
+	index = powers.size()
+	copy.Id = _free_name(String(copy.Id))
+	copy.erase("Name")
+	powers.append(copy)
+	select(powers.size() - 1)
+
+
 func use_template(block: String) -> void:
 	var power = JSON.parse_string(block)
 	if not (power is Dictionary):
@@ -140,254 +287,195 @@ func use_template(block: String) -> void:
 	if String(power.get("Id", "")) in taken or powers.any(func(p): return String(p.Id) == String(power.get("Id", ""))):
 		_say("Este mundo já tem um poder chamado “%s”." % String(power.Id), Kit.ERROR)
 		return
+	remember("template")
 	powers.append(power)
 	select(powers.size() - 1)
 
 
 func select(at: int) -> void:
 	index = at
-	list.clear()
-	for power in powers:
-		list.add_item(String(power.Id))
-	if not powers.is_empty():
-		list.select(index)
-	remove_button.disabled = powers.is_empty()
-	rebuild()
+	show_tuning()
+	_fill_list()
+	_refresh()
 	changed()
+
+
+func _fill_list() -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	for i in powers.size():
+		var chip := Kit.button(_title(powers[i]), list, func(): select(i))
+		chip.toggle_mode = true
+		chip.set_pressed_no_signal(i == index)
+	list.modulate.a = 1.0 if powers.size() > 1 else 0.0 # um só: o nome dele já está ao lado da prévia
+	for button in [remove_button, copy_button]:
+		button.disabled = powers.is_empty()
+
+
+static func _title(power: Dictionary) -> String:
+	return String(power.Name) if power.get("Name") is String and power.Name != "" else String(power.get("Id", ""))
+
+
+## Tudo o que mostra o poder escolhido, de novo.
+func _refresh() -> void:
+	rebuild()
+	var none := powers.is_empty()
+	for control in [preview, name_edit.get_parent(), summary]:
+		control.visible = not none
+	undo_button.disabled = _undo.is_empty()
+	done_button.text = "Salvar" if powers.size() < 2 else "Salvar os %d poderes" % powers.size()
+	if none:
+		return
+	if name_edit.text != _title(powers[index]):
+		name_edit.text = _title(powers[index])
+	tuning.show_power(powers[index])
+	preview.show_power(powers[index], _seen(powers[index]))
+	try_button.disabled = preview.part.is_empty()
+
+
+## O pedaço que a prévia encena.
+func _seen(power: Variant) -> Dictionary:
+	if maker.is_empty() or not power is Dictionary:
+		return {}
+	var parts := Model.parts(maker, power)
+	return parts[0] if not parts.is_empty() else {}
 
 
 ## Refaz o formulário do poder escolhido.
 func rebuild() -> void:
 	var held := Kit.focusables(form).find(get_viewport().gui_get_focus_owner()) if is_inside_tree() else -1
-	_rebuild()
+	if powers.is_empty():
+		for child in form.get_children():
+			form.remove_child(child)
+			child.queue_free()
+		Kit.text(_none_text(), form)
+		tuning.open("avancado")
+		return
+	form.fill(powers[index])
 	var now := Kit.focusables(form) if held >= 0 else []
 	if not now.is_empty(): # quem mudou uma escolha pelo teclado continua nela
 		now[mini(held, now.size() - 1)].grab_focus()
 
 
-func _rebuild() -> void:
-	for child in form.get_children():
-		form.remove_child(child)
-		child.queue_free()
-	if powers.is_empty():
-		Kit.text(_none_text(), form)
-		return
+func _rename(text: String) -> void:
+	remember("name")
 	var power: Dictionary = powers[index]
-	_text("Nome", String(power.Id), "Mão que cura", func(text: String): power.Id = text; list.set_item_text(index, text))
-	_text("De onde vem", String(power.get("Source", "")), "dom de nascença, magia, máquina…", func(text: String): power.Source = text)
-	var mode := String(power.get("Mode", "Active"))
-	_pick("Quando age", _with_own(MODES, mode, OTHER), mode, func(id: String):
-		power.Mode = id
-		if id == "Active":
-			power.erase("ManifestationCondition")
-		rebuild())
-	if mode == "Passive":
-		var condition := String(power.get("ManifestationCondition", ""))
-		_pick("Em que hora", _with_own(CONDITIONS, condition, {}), condition, func(id: String):
-			if id == "":
-				power.erase("ManifestationCondition")
-			else:
-				power["ManifestationCondition"] = id)
-	_pick("Dá certo?", RELIABILITY, String(power.get("Reliability", "Guaranteed")), func(id: String):
-		power.Reliability = id
-		if id == "Guaranteed":
-			power.erase("FailureModes"))
-	_token_rows(power, "Effects", "effect", "O que faz", "+ Efeito")
-	_token_rows(power, "Costs", "cost", "O que custa a quem usa", "+ Custo")
-	_text("O que se vê", ", ".join(PackedStringArray(power.get("Manifestations", []))), "luz âmbar na pele, cheiro de chuva", func(text: String):
-		var marks: Array = Array(text.split(",", false)).map(func(m): return String(m).strip_edges()).filter(func(m): return m != "")
-		if marks.is_empty():
-			power.erase("Manifestations")
-		else:
-			power["Manifestations"] = marks)
-	_text("Fraco perto de", ", ".join(PackedStringArray(power.get("IntrinsicVulnerabilities", []))), "caco-do-poente, prata (o que um pacote do mundo emana)", func(text: String): # #1369
-		var weak: Array = Array(text.split(",", false)).map(func(m): return String(m).strip_edges()).filter(func(m): return m != "")
-		if weak.is_empty():
-			power.erase("IntrinsicVulnerabilities")
-		else:
-			power["IntrinsicVulnerabilities"] = weak)
-	_genetics(power)
+	if power.get("Name") is String and power.Name != "": # veio com nome próprio: o id, que outros citam, fica
+		power.Name = text.strip_edges()
+	else:
+		power.Id = text.strip_edges()
+	_fill_list()
+	changed()
 
 
-## As opções da tela e, se o poder já veio com outra (de um cenário escrito à mão), ela também: abrir o editor não troca nada calado.
-static func _with_own(options: Array, value: String, names: Dictionary) -> Array:
-	return options if options.any(func(o): return o[0] == value) else options + [[value, String(names.get(value, value))]]
+# --- os passos -----------------------------------------------------------------------
 
-
-func _line(label_text: String, parent: Control = form) -> HBoxContainer:
-	var row := Kit.row(parent, 8)
-	var label := Kit.text(label_text, row, 15)
-	label.custom_minimum_size.x = 190
-	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	return row
-
-
-func _text(label_text: String, value: String, example: String, on_change: Callable) -> LineEdit:
-	var edit := LineEdit.new()
-	edit.text = value
-	edit.placeholder_text = example
-	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	edit.text_changed.connect(func(text: String): on_change.call(text.strip_edges()); changed())
-	_line(label_text).add_child(edit)
-	return edit
-
-
-func _pick(label_text: String, options: Array, value: String, on_change: Callable) -> OptionButton:
-	var pick := OptionButton.new()
-	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for i in options.size():
-		pick.add_item(options[i][1])
-		pick.set_item_metadata(i, options[i][0])
-		if options[i][0] == value:
-			pick.select(i)
-	pick.item_selected.connect(func(at: int): on_change.call(String(pick.get_item_metadata(at))); changed())
-	_line(label_text).add_child(pick)
-	return pick
-
-
-func _token_rows(power: Dictionary, key: String, kind: String, heading: String, add_label: String) -> void:
-	Kit.text(heading, form, 15, Kit.GOLD)
-	var options := of_kind(kind)
-	var tokens: Array = power.get(key, [])
-	power[key] = tokens
-	for at in tokens.size():
-		_token_row(tokens, at, options, kind)
-	if not options.is_empty():
-		Kit.button(add_label, form, func():
-			tokens.append(_starting_token(options[0]))
-			rebuild()
-			changed())
-
-
-## Uma peça nova já nasce com valores que o servidor costuma aceitar: o primeiro nome da lista, "impact" para o tipo do dano (nome livre) ou 1.
-static func _starting_token(primitive: Dictionary) -> String:
-	return PowerToken.build(primitive, PowerToken.fields(primitive).map(func(f):
-		if f.optional > 0:
-			return ""
-		if not f.values.is_empty():
-			return String(f.values[0])
-		return "impact" if String(f.get("field", "")).begins_with("tipo") else "1"))
-
-
-func _token_row(tokens: Array, at: int, options: Array, kind: String) -> void:
-	var row := Kit.row(form, 6)
-	var known: Dictionary = PowerToken.read(String(tokens[at]), options, kind)
-	var pick := OptionButton.new()
-	pick.custom_minimum_size.x = 250
-	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for i in options.size():
-		pick.add_item(PowerToken.label(options[i]))
-		pick.set_item_tooltip(i, String(options[i].format))
-		if not known.is_empty() and options[i] == known.primitive:
-			pick.select(i)
-	if known.is_empty(): # um token que este servidor não lista: fica à vista, como está
-		pick.add_item(String(tokens[at]))
-		pick.select(pick.item_count - 1)
-	pick.item_selected.connect(func(chosen: int):
-		if chosen < options.size():
-			tokens[at] = _starting_token(options[chosen])
-			rebuild()
-			changed())
-	row.add_child(pick)
-	if not known.is_empty():
-		var values: Array = known.values
-		var fields: Array = PowerToken.fields(known.primitive)
-		var line: Control = row
-		if fields.size() > 1: # vários números: numa linha própria, cada um com o seu nome
-			line = HFlowContainer.new()
-			form.add_child(line)
-		for i in fields.size():
-			if fields.size() > 1 and not fields[i].has("switch"):
-				Kit.text(PowerToken.value_text(String(fields[i].field)), line, 13).autowrap_mode = TextServer.AUTOWRAP_OFF
-			line.add_child(_field(fields[i], String(values[i]), func(text: String):
-				values[i] = text
-				tokens[at] = PowerToken.build(known.primitive, values)
-				changed()))
-	var remove := Button.new()
-	remove.text = "✕"
-	remove.pressed.connect(func(): tokens.remove_at(at); rebuild(); changed())
-	row.add_child(remove)
-
-
-func _field(field: Dictionary, value: String, on_change: Callable) -> Control:
-	if field.has("switch"):
-		var check := CheckBox.new()
-		check.text = "tira do alvo" if "from-target" in String(field.field) else String(field.field).trim_prefix(":")
-		check.set_pressed_no_signal(value != "")
-		check.toggled.connect(func(on: bool): on_change.call("on" if on else ""))
-		return check
-	if not field.values.is_empty():
-		var pick := OptionButton.new()
-		if field.optional > 0:
-			pick.add_item("(qualquer)")
-			pick.set_item_metadata(0, "")
-		for name in field.values:
-			pick.add_item(PowerToken.value_text(String(name)))
-			pick.set_item_metadata(pick.item_count - 1, String(name))
-			if String(name) == value:
-				pick.select(pick.item_count - 1)
-		if value != "" and not field.values.any(func(name): return String(name) == value): # de um cenário escrito à mão: fica à vista, como está
-			pick.add_item(value)
-			pick.set_item_metadata(pick.item_count - 1, value)
-			pick.select(pick.item_count - 1)
-		pick.item_selected.connect(func(at: int): on_change.call(String(pick.get_item_metadata(at))))
-		return pick
-	var edit := LineEdit.new()
-	edit.text = value
-	edit.placeholder_text = PowerToken.value_text(String(field.field))
-	edit.tooltip_text = edit.placeholder_text
-	edit.custom_minimum_size.x = 90
-	edit.text_changed.connect(on_change)
-	return edit
-
-
-# --- genética (AD-156) --------------------------------------------------------------
-
-func _genetics(power: Dictionary) -> void:
-	if genetics.is_empty():
+## Somar outro efeito: o motor diz antes quais combinam com o poder como ele está agora.
+func join() -> void:
+	if error == "conferindo" and not await _weigh(_generation):
 		return
-	Kit.text("Herança", form, 15, Kit.GOLD)
-	var on := CheckButton.new()
-	on.text = "Passa de pais a filhos"
-	on.set_pressed_no_signal(power.get("Genetics") is Dictionary)
-	on.toggled.connect(func(pressed: bool):
-		if pressed:
-			power["Genetics"] = {"Mode": "Dominant", "AlleleFrequency": 0.03}
-		else:
-			power.erase("Genetics")
-		rebuild()
-		changed())
-	form.add_child(on)
-	if not (power.get("Genetics") is Dictionary):
+	if verdict.get("error") != null:
+		_say("Conserte este poder antes de somar outro efeito.", Kit.ERROR)
 		return
-	var chosen: Dictionary = power.Genetics
-	for field in genetics:
-		var name := String(field.name)
-		var title := String(GENETIC_TEXT.get(name, name))
-		match String(field.type):
-			"choice":
-				var options: Array = (field.get("values", []) as Array).map(func(v): return [String(v), String(CHOICE_TEXT.get(v, v))])
-				_pick(title, options, String(chosen.get(name, field.default)), func(id: String): chosen[name] = id)
-			"boolean":
-				var check := CheckBox.new()
-				check.set_pressed_no_signal(bool(chosen.get(name, field.default == true)))
-				check.toggled.connect(func(pressed: bool): chosen[name] = pressed; changed())
-				_line(title).add_child(check)
-			_:
-				var usual = field.get("default")
-				_text(title, _number_text(chosen.get(name)), "padrão: %s" % (_number_text(usual) if usual != null else "o jogo escolhe"), func(text: String):
-					var number := text.replace(",", ".")
-					if number == "":
-						chosen.erase(name)
-					else:
-						chosen[name] = number.to_float() if number.is_valid_float() else text) # texto que não é número: o servidor recusa dizendo o campo
+	show_cards(true)
 
 
-static func _number_text(value: Variant) -> String:
-	return "" if value == null else WorldEditor.emit(value).trim_prefix('"').trim_suffix('"').replace(".", ",")
+func show_cards(joining: bool) -> void:
+	if maker.is_empty():
+		return
+	_joining = joining
+	cards.visible = true
+	tuning.visible = false
+	cards.refresh(joining, verdict.get("blocked", {}) if joining else {})
+	name_edit.editable = false
+	back_button.text = "Voltar aos ajustes"
 
 
-# --- conferência --------------------------------------------------------------------
+func show_tuning() -> void:
+	cards.visible = false
+	tuning.visible = true
+	name_edit.editable = true
+	back_button.text = "Trocar o efeito"
+
+
+func _back() -> void:
+	if tuning.visible:
+		show_cards(false)
+	else:
+		show_tuning()
+		_refresh()
+		_focus()
+
+
+func _pick_card(card: Dictionary) -> void:
+	remember("card")
+	if _joining:
+		powers[index].Effects.append_array(Model.tokens(maker, card))
+	else:
+		powers[index] = _fresh(card)
+	_reprice = Model.pay_of(maker, powers[index]) != ""
+	select(index)
+	tuning.open("forca" if _joining or card.get("shapes") == null else "aparencia")
+	_focus()
+
+
+func _copy_ready(ready: Dictionary) -> void:
+	var power = JSON.parse_string(String(ready.block))
+	if not power is Dictionary:
+		return
+	remember("ready")
+	power.Id = _free_name(String(ready.name))
+	power.erase("Name")
+	powers[index] = power
+	select(index)
+	tuning.open("aparencia")
+	_focus()
+
+
+func _focus() -> void:
+	if is_visible_in_tree():
+		var first := Kit.first_focusable(tuning if tuning.visible else cards)
+		if first != null:
+			first.grab_focus()
+
+
+func _tuned(reprice: bool) -> void:
+	if reprice and Model.pay_of(maker, powers[index]) not in ["", "nada"]:
+		_reprice = true
+	if name_edit.text != _title(powers[index]):
+		name_edit.text = _title(powers[index])
+	_fill_list()
+	preview.show_power(powers[index], _seen(powers[index]))
+	changed()
+
+
+# --- desfazer ------------------------------------------------------------------------
+
+func remember(key: String) -> void:
+	var now := Time.get_ticks_msec()
+	var same: bool = key == _last_move[0] and now - int(_last_move[1]) < SAME_MOVE_MS
+	_last_move = [key, now]
+	_leaving = false
+	if same:
+		return
+	_undo.append({"powers": (powers if key != "form" else _settled).duplicate(true), "index": index})
+	if _undo.size() > UNDO_MAX:
+		_undo.pop_front()
+	undo_button.disabled = false
+
+
+func undo() -> void:
+	if _undo.is_empty():
+		return
+	var before: Dictionary = _undo.pop_back()
+	_last_move = ["", 0]
+	powers = before.powers
+	_reprice = false
+	select(clampi(int(before.index), 0, maxi(powers.size() - 1, 0)))
+
+
+# --- conferência ---------------------------------------------------------------------
 
 func changed() -> void:
 	_generation += 1
@@ -404,9 +492,11 @@ func _process(delta: float) -> void:
 		check()
 
 
-## Todos os poderes, um por um: o primeiro que não serve é o que se mostra.
+## O motor diz o que o poder à vista faz e custa, e confere todos, um por um: o primeiro que não serve é o que se mostra.
 func check() -> void:
 	var mine := _generation
+	if not maker.is_empty() and not powers.is_empty() and not await _weigh(mine):
+		return
 	var why := ""
 	var names := {}
 	for power in powers:
@@ -427,9 +517,45 @@ func check() -> void:
 			why = "%s: %s" % [String(power.Id), plain(String(response.body.error))]
 			break
 	error = why
+	_settled = powers.duplicate(true)
 	done_button.disabled = error != ""
-	var good := _none_text() if powers.is_empty() else "O servidor aceita."
+	var named: bool = why.begins_with("Dois poderes") or why.begins_with("Este mundo já tem")
+	name_error.text = why if named else name_error.text
+	name_error.visible = name_error.text != ""
+	var good := _none_text() if powers.is_empty() else "O servidor aceita." if maker.is_empty() else ""
+	if good == "" and _skipped != "" and error == "":
+		_say(_skipped, Kit.GOLD)
+		return
 	_say(good if error == "" else error, Kit.OK if error == "" else Kit.ERROR)
+
+
+## Falso = outra mexida chegou no meio.
+func _weigh(mine: int) -> bool:
+	var power: Dictionary = powers[index]
+	var response: Dictionary = await api.weigh_power(WorldEditor.emit(power))
+	if mine != _generation or not is_instance_valid(status):
+		return false
+	if not response.ok or not response.body is Dictionary:
+		return true # a conferência logo adiante diz o que houve
+	verdict = response.body
+	if _reprice and verdict.get("error") == null:
+		_reprice = false
+		var pay := Model.pay_of(maker, power)
+		if not verdict.get("price", {}).has(pay): # o poder faz algo que a conta não conhece: o custo fica como veio
+			pay = ""
+		var price := int(verdict.get("price", {}).get(pay, 0))
+		var before: String = WorldEditor.emit(power.get("Costs", []))
+		if pay != "":
+			Model.set_price(maker, power, pay, price)
+		if WorldEditor.emit(power.get("Costs", [])) != before:
+			return await _weigh(mine)
+	var why := "" if verdict.get("error") == null else plain(String(verdict.error))
+	var at := String(verdict.errorAt) if verdict.get("errorAt") != null else ""
+	summary.text = String(verdict.get("summary", ""))
+	name_error.text = why if at == "Id" or at == "Name" else ""
+	tuning.hear(verdict)
+	tuning.refuse(at, "" if name_error.text != "" else why)
+	return true
 
 
 ## O motivo do servidor sem o caminho do bloco ("Extraordinary.Descriptors[x].Effects: …" → "Effects: …").
@@ -447,11 +573,25 @@ func _none_text() -> String:
 	return "Este mundo nasce sem poderes." if others == "" else "Nenhum poder seu; os de %s continuam." % others
 
 
-## Esc fecha como "Cancelar".
+## Esc fecha como "Cancelar"; com algo feito, pergunta uma vez. Ctrl+Z desfaz; LB e RB trocam de aba.
 func _unhandled_input(event: InputEvent) -> void:
-	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+	if not is_visible_in_tree():
+		return
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		cancelled.emit()
+		if cards.visible and not powers.is_empty() and not _undo.is_empty():
+			_back()
+		elif _undo.is_empty() or _leaving:
+			cancelled.emit()
+		else:
+			_leaving = true
+			_say("Sair sem salvar? Aperte de novo para sair.", Kit.GOLD)
+	elif event.is_action_pressed("ui_undo"):
+		get_viewport().set_input_as_handled()
+		undo()
+	elif event is InputEventJoypadButton and event.pressed and tuning.visible and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		get_viewport().set_input_as_handled()
+		tuning.turn(-1 if event.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 
 
 func finish() -> void:

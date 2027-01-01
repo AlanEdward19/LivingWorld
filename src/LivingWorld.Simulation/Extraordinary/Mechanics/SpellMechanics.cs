@@ -11,6 +11,10 @@ public abstract class SpellMechanic(string key, string format, int numbers, stri
     public override string Prefix => key;
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
 
+    /// <summary>#1440: age em alguém que o uso mira; os outros agem em quem usa ou no lugar, uma vez por uso.</summary>
+    internal bool OnPerson { get; } = target == "target";
+    public override bool OncePerUse => !OnPerson;
+
     private readonly ExtraordinaryPrimitive<double[]> _token = new(key, format, false, target, PrimitiveSyntax.From<double[]>(
         (string token, out double[] n) => TokenNumbers.TryRead(token, key, numbers, 0, out n), _ => $"Effects: use '{format}'"), allowTyped: false);
 

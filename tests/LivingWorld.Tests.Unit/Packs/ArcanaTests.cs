@@ -50,6 +50,33 @@ public class ArcanaTests
         Assert.True(Always.All(t => world.Presentation.Places!.Any(p => p.Type == t)));
     }
 
+    /// <summary>#1440: um poder que anda com o próprio desenho entra no mundo mágico sem apagar o castelo, as lojas e o trem: nem no cenário, nem dado a alguém depois.</summary>
+    [Fact]
+    public void A_power_with_its_own_look_leaves_every_place_standing()
+    {
+        const string power = """{"Id":"estrela","Source":"x","Mode":"Active","Reliability":"Guaranteed","Effects":["combat.projectile:frio:20:30:5"],"Cast":{"EffectId":"estrela"},"Look":{"effects":[{"id":"estrela","kind":"projectile","colors":["9fe3ff"]}]}}""";
+        var root = JsonNode.Parse(Packed("ladeira-das-andorinhas", null))!;
+        root["Extraordinary"]!["Descriptors"]!.AsArray().Add(JsonNode.Parse(power));
+        var plain = World("ladeira-das-andorinhas", null);
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.NotEmpty(plain.Presentation!.Places!);
+        int effects = plain.Presentation.Effects.Count;
+        Same(loaded.Value.World.Presentation!);
+
+        var brought = LivingWorld.Simulation.Extraordinary.Catalog.PowerParcel.Bring(plain, LivingWorld.Simulation.Extraordinary.Catalog.PowerParcel.Of(JsonNode.Parse(power)!.AsObject()));
+        Assert.True(brought.IsSuccess, brought.Error);
+        Same(plain.Presentation!);
+
+        void Same(LivingWorld.Simulation.Packs.Presentation.WorldPresentation shown)
+        {
+            Assert.Equal(effects + 1, shown.Effects.Count);
+            var before = World("ladeira-das-andorinhas", null).Presentation!;
+            Assert.Equal(before.Places!.Select(p => (p.Type, p.Kind)), shown.Places!.Select(p => (p.Type, p.Kind)));
+            Assert.Equal(before.Rails!.Count, shown.Rails!.Count);
+        }
+    }
+
     [Fact]
     public void The_same_seed_is_the_same_world_and_another_seed_is_another()
     {
@@ -82,8 +109,40 @@ public class ArcanaTests
     {
         string plain = PackFixtures.Read("periods", "medieval.json");
         Assert.Same(plain, ArcanaGenesis.Expand(plain).Value);
-        Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Castelo": 1}}""").Error);
+        Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true, "Castelo": 1}}""").Error);
         Assert.Contains("Extraordinary.Study", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true}}""").Error);
+    }
+
+    /// <summary>#1440: «Arcana» também é nome de cidade, de gente e de poder: sem o bloco, o mundo nasce comum.</summary>
+    [Fact]
+    public void A_city_called_like_the_block_does_not_turn_the_magic_on()
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", "campina-do-poente.json"))!.AsObject();
+        root.Remove(PeriodPacks.Key);
+        root["Cities"]![0]!["Name"] = ArcanaPackBlock.Key;
+        string named = root.ToJsonString();
+        var made = ArcanaGenesis.Expand(named);
+        Assert.True(made.IsSuccess, made.Error);
+        Assert.Equal(named, made.Value);
+        var loaded = ScenarioLoaderV2.LoadWorld(named);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.Null(loaded.Value.World.Extraordinary.Study);
+    }
+
+    /// <summary>#1440: quem editou, errou e desligou a magia não fica com um mundo que não nasce; ligar de novo mostra o que falta acertar.</summary>
+    [Theory]
+    [InlineData("""{"Coin": [{"Name": "sol", "Worth": 2}]}""", "a menor peça vale 1")]
+    [InlineData("""{"Enabled": false, "Houses": {"school": [{"Name": "A", "Trait": "Loyalty"}, {"Name": "B", "Trait": "Loyalty"}]}}""", "lealdade")]
+    public void A_wrong_edit_does_not_stop_a_world_with_the_magic_off(string edits, string warning)
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", "campina-do-poente.json"))!.AsObject();
+        root.Remove(PeriodPacks.Key);
+        root["Arcana"] = JsonNode.Parse(edits);
+        var off = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(off.IsSuccess, off.Error);
+
+        root["Arcana"]!["Enabled"] = true;
+        Assert.Contains(warning, ArcanaGenesis.Expand(root.ToJsonString()).Error);
     }
 
     [Fact]

@@ -5,11 +5,13 @@ extends SceneTree
 ##   bash scripts/godot-dev.sh --path client/godot --script tools/title_still.gd
 
 const Backdrop := preload("res://Scenes/menu/menu_backdrop.gd")
+const FirstDraw := preload("res://Scenes/render/first_draw.gd")
 const SIZE := Vector2i(2560, 1072)
 const QUALITY := 0.8
 
 
 func _initialize() -> void:
+	FirstDraw.done() # #1405: as pessoas de agora, e não os bonecos com que a primeira abertura da máquina começa
 	var view := SubViewport.new()
 	view.size = SIZE * 2
 	view.msaa_3d = Viewport.MSAA_4X

@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Emergence;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
 using LivingWorld.Simulation.Naming;
@@ -59,6 +60,7 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
         .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary", readsItself: true),
+        new ScenarioPackBlock(PowerMakerPack.Key, Shapes(PowerMakerPack.Key), root => MakerParts(root[PowerMakerPack.Key])), // #1440
         .. Group(PavingScenarioLoader.Load, "Paving"),
         .. Group(json => PavingScenarioLoader.Load(json) is { IsSuccess: true, Value: { } paving } ? KnownTechnologies.Load(json, paving) // #183
             : Result<IReadOnlyList<(string, LivingWorld.Domain.Emergence.TechnologyVector)>>.Fail(PavingScenarioLoader.Load(json).Error!), "Known[]"),
@@ -114,6 +116,7 @@ public static class ScenarioPackBlocks
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
         "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),
             Append: ["Extraordinary.CulturalResponses", "Extraordinary.Origins.Biology", "Extraordinary.Origins.Training"]),
+        PowerMakerPack.Key => new PackShape(Sets: ["PowerMaker.Sources"]),
         "Fire" => new PackShape(Keys: Map(("Fire.Igniting", "Type"))),
         "Wildlife" => new PackShape(Keys: Map(("Wildlife.Species", "Species"), ("Wildlife.Life", "Species"), ("Wildlife.Plants", "Id")), Append: ["Wildlife.Looks"]),
         "Players" => new PackShape(AnyCase: true),
@@ -133,6 +136,13 @@ public static class ScenarioPackBlocks
             var loaded = load(root.ToJsonString());
             return loaded.IsSuccess ? Result<object?>.Ok(new[] { loaded.Value }) : Result<object?>.Fail(loaded.Error!);
         }, readsMap, readsItself));
+
+    /// <summary>Os cartões e matérias do criador de poderes: nenhum sistema do mundo os lê, só a tela que monta o poder.</summary>
+    private static Result<object?> MakerParts(JsonNode? block)
+    {
+        var read = PowerMakerPack.Add(PowerMaker.Embedded, block);
+        return read.IsSuccess ? Result<object?>.Ok(read.Value.Seen) : Result<object?>.Fail(read.Error!);
+    }
 
     /// <summary>Os blocos que só ligam ou desligam uma regra: o motor lê <c>Enabled</c> e mais nada.</summary>
     private static Result<object?> Toggle(JsonObject root, string id)

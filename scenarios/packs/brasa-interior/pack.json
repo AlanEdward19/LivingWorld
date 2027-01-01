@@ -2,8 +2,8 @@
   "format": 1,
   "id": "brasa-interior",
   "version": 1,
-  "name": "Brasa Interior",
-  "description": "Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.",
+  "name": "Guerreiros de energia",
+  "description": "Uma pessoa guarda energia no corpo, voa e dispara calor. Com treino ou raiva, ela muda de forma e fica mais forte.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
@@ -406,7 +406,7 @@
       "forms": [
         {
           "id": "brasa-acesa",
-          "name": "Brasa acesa",
+          "name": "Corpo em chamas",
           "scale": 1.04,
           "hair": {"color": "ff8a3a", "style": "flame", "lift": 0.3, "glow": 0.8},
           "eyes": "ffb257",
@@ -416,7 +416,7 @@
         },
         {
           "id": "brasa-rubra",
-          "name": "Brasa rubra",
+          "name": "Fúria vermelha",
           "scale": 1.1,
           "hair": {"color": "d9281c", "style": "mane", "lift": 0.55, "glow": 1.2},
           "eyes": "ff5a3c",
@@ -430,7 +430,7 @@
         },
         {
           "id": "brasa-violeta",
-          "name": "Brasa violeta",
+          "name": "Fúria violeta",
           "scale": 1.16,
           "tint": "cdb8e0",
           "hair": {"color": "8a3cff", "style": "crest", "lift": 0.8, "glow": 1.6},
@@ -454,7 +454,7 @@
         },
         {
           "id": "brasa-branca",
-          "name": "Brasa branca",
+          "name": "Fúria branca",
           "scale": 1.08,
           "tint": "e6eef5",
           "hair": {"color": "f4fbff", "style": "flame", "lift": 0.6, "glow": 2.4},
@@ -470,7 +470,7 @@
         },
         {
           "id": "cinza-viva",
-          "name": "Cinza viva",
+          "name": "Corpo de cinza",
           "scale": 1.12,
           "tint": "8d949c",
           "hair": {"color": "c7ced6", "style": "spikes", "lift": 0.4},
@@ -509,7 +509,14 @@
       ["Brasa rubra", "Red ember"],
       ["Brasa violeta", "Violet ember"],
       ["Brasa branca", "White ember"],
-      ["Cinza viva", "Living ash"]
+      ["Cinza viva", "Living ash"],
+      ["Guerreiros de energia", "Energy warriors"],
+      ["Uma pessoa guarda energia no corpo, voa e dispara calor. Com treino ou raiva, ela muda de forma e fica mais forte.", "One person stores energy in the body, flies and shoots heat. With training or rage, they change form and get stronger."],
+      ["Corpo em chamas", "Blazing body"],
+      ["Fúria vermelha", "Red fury"],
+      ["Fúria violeta", "Violet fury"],
+      ["Fúria branca", "White fury"],
+      ["Corpo de cinza", "Ash body"]
     ]
   }
 }

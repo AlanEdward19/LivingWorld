@@ -172,6 +172,7 @@ var _environment: Environment
 
 ## #256: veio do botão de início rápido (sandbox): ao abrir, o jogo já está no corpo de uma pessoa da casa, sem passo extra.
 var quick_start := false
+var quick_npc := -1 ## #1435: em quem o Modo carreira entra; -1 = a primeira pessoa da casa
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
@@ -1468,14 +1469,18 @@ func enter_first_of_family() -> bool:
 	var first := -1
 	var first_name := ""
 	if page.ok and page.body is Dictionary:
-		for item in page.body.get("items", []):
+		for item in page.body.get("items", []) if quick_npc < 0 else []:
 			var id := int(item.id.value)
 			if first < 0 or id < first:
 				first = id
 				first_name = String(item.name)
-	if first >= 0:
+	if quick_npc >= 0:
+		first = quick_npc
+		await _name_of(first)
+	elif first >= 0:
 		store.names[first] = first_name
 		preload("res://lang/lang.gd").person(first_name) # #1373
+	if first >= 0:
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false

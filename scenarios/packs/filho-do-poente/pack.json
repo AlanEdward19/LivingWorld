@@ -2,8 +2,8 @@
   "format": 1,
   "id": "filho-do-poente",
   "version": 1,
-  "name": "Filho do Poente",
-  "description": "Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. A supervelocidade gasta o fôlego, que volta com o descanso; quanto mais depressa, mais cansa. Os cacos que caíram junto o enfraquecem.",
+  "name": "O sobrevivente de outro planeta",
+  "description": "Uma pessoa de outro planeta voa, corre muito rápido e lança calor pelos olhos. Pedras do planeta dela tiram a sua força.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
@@ -395,7 +395,7 @@
       "forms": [
         {
           "id": "manto-do-poente",
-          "name": "Manto do poente",
+          "name": "Traje com capa",
           "scale": 1,
           "eyes": "ffd9a0",
           "outfit": {"color": "6b2f1a", "glow": 0.1},
@@ -408,7 +408,7 @@
         },
         {
           "id": "sol-inteiro",
-          "name": "Sol inteiro",
+          "name": "Corpo de luz",
           "scale": 1.08,
           "tint": "ffd9a8",
           "hair": {"color": "ffe0a0", "style": "mane", "lift": 0.4, "glow": 1.8},
@@ -436,7 +436,7 @@
         },
         {
           "id": "casca-de-caco",
-          "name": "Casca de caco",
+          "name": "Armadura de cristal",
           "scale": 1.25,
           "tint": "5a4a80",
           "hair": {"color": "7a5cff", "style": "spikes", "glow": 0.8},
@@ -493,6 +493,11 @@
       ["Manto do poente", "Sunset mantle"],
       ["Sol inteiro", "Full sun"],
       ["Casca de caco", "Shard shell"],
+      ["O sobrevivente de outro planeta", "The survivor from another planet"],
+      ["Uma pessoa de outro planeta voa, corre muito rápido e lança calor pelos olhos. Pedras do planeta dela tiram a sua força.", "A person from another planet flies, runs very fast and shoots heat from the eyes. Stones from their planet take their strength away."],
+      ["Traje com capa", "Caped suit"],
+      ["Corpo de luz", "Light body"],
+      ["Armadura de cristal", "Crystal armour"],
       ["o Homem do Poente", "the Man from Sunset"],
       ["Visão além da parede", "Sight beyond walls"],
       ["O fim do Poente", "The end of Sunset"],

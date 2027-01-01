@@ -333,10 +333,10 @@ static func choose_period(boot: Node, id: String) -> bool:
 	asked_period = id
 	var wizard = boot.menu.wizard
 	for _i in 600: # até 60 s de jogo
-		if not wizard.period_ids.is_empty():
+		if not wizard.every.is_empty():
 			break
 		await boot.get_tree().create_timer(0.1).timeout
-	if id in wizard.period_ids:
+	if wizard.knows(id):
 		for _i in 10: # #615: a escolha do 1º período, ainda à espera do rascunho, podia terminar por cima desta: pede de novo
 			await wizard.select_period(id)
 			if wizard.selected_period == id and wizard.draft != "":

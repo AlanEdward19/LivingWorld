@@ -100,10 +100,29 @@
       {"name": "Avenida da Chegada", "style": "boulevard", "width": 10, "speed": 60, "path": [[1510, 44.0], [1630, 44.0]], "signs": [{"at": 2.0, "toward": "end", "kind": "welcome", "text": ["Bem-vindo a Prumo", "a cidade das torres"], "arrow": "none"}, {"at": 14.0, "toward": "end", "kind": "speed", "text": ["60"], "arrow": "none"}, {"at": 75.0, "toward": "end", "kind": "gantry", "text": ["Centro · Ilha", "Margem Leste"], "arrow": "ahead"}, {"at": 95.0, "toward": "start", "kind": "speed", "text": ["60"], "arrow": "none"}]}
     ],
     "Wardrobe": "modern",
-    "Name": "Campina do Poente",
-    "Era": "Interior de hoje",
-    "Description": "Dezoito anos atrás caiu um berço de pedra no campo, e Alzira e Firmino criaram o menino que veio nele. Elias levanta o trator, ouve a vila inteira e tem calor nos olhos. No pasto brilham cacos do mundo dele, e eles machucam.",
-    "Technology": "Uma vila de roça de hoje e o que sobrou de outro mundo no pasto."
+    "Name": "Elias, o rapaz de outro planeta",
+    "Menu": "career",
+    "Era": "Dias de hoje",
+    "Description": "Você é Elias, 18 anos, criado por um casal do campo. Dá para voar, correr mais que um carro e lançar calor pelos olhos, longe das pedras que enfraquecem você.",
+    "Technology": "O berço em que você chegou, de onde vêm os seus poderes.",
+    "Lives": [
+      {
+        "Id": "elias",
+        "Person": "Elias",
+        "Phase": "18 anos, com poderes",
+        "Text": "Você trabalha no campo com os pais que o criaram.",
+        "Secret": "você veio de outro planeta, e o berço que o trouxe ainda está com você.",
+        "Dilemmas": ["Usar o que sabe para ajudar, e ser visto?", "Contar a alguém de fora da família?"]
+      },
+      {
+        "Id": "alzira",
+        "Person": "Alzira",
+        "Phase": "54 anos, a mãe",
+        "Text": "Você não tem poderes. Tem uma casa, um marido e um filho que não é como os outros.",
+        "Secret": "o seu filho veio de outro planeta, e só a família sabe.",
+        "Dilemmas": ["Pedir que ele se esconda, ou deixar que viva a vida dele?"]
+      }
+    ]
   },
   "Descriptors": {
     "Resource": [
@@ -468,7 +487,6 @@
     {"Name": "Prumo", "X": 1785, "Y": 89, "FoundedAtTick": 0, "Treasury": 4000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}},
     {"Name": "Parada do Meio", "X": 760, "Y": 68, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}
   ],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

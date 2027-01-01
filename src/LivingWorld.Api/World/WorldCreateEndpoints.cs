@@ -6,9 +6,12 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Api.World;
 
-public sealed record CreateWorldRequest(string ScenarioJson, string Name, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
+public sealed record CreateWorldRequest(string ScenarioJson, string Name, string? PeriodId = null, IReadOnlyList<string>? PackIds = null,
+    string? LifeId = null); // #1435: a vida escolhida no Modo carreira (Presentation.Lives[].Id)
 
-public sealed record CreateWorldResponse(int NpcCount, Guid WorldId, string Name, long Tick, string InitialScope);
+public sealed record CreateWorldResponse(int NpcCount, Guid WorldId, string Name, long Tick, string InitialScope,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? StartNpcId = null); // #1435: em quem o jogador entra, no Modo carreira
 
 /// <summary>Feature ad-hoc "criar mundo":
 /// aceita um scenario JSON completo (mesmo formato de <see cref="LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld"/>)

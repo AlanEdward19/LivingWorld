@@ -172,7 +172,7 @@ func test_first_launch_does_not_offer_continue_for_an_unnamed_world() -> void:
 		var first := _menu(_transport(true, [world_item("u", "", true, origin, 0)], ""))
 		await first.refresh_server()
 		eq(first.title.continue_button.visible, false, "1ª vez, mundo sem nome (%s): sem Continuar" % origin)
-		check(first.title.new_world_button.has_focus(), "o foco começa em Novo mundo (%s)" % origin)
+		check(first.title.new_world_button.has_focus(), "o foco começa em Mundo livre (%s)" % origin)
 		_done(first)
 	var named := _menu(_transport(true, [world_item("n", "Aldeia", true, "player", 3)], ""))
 	await named.refresh_server()
@@ -191,7 +191,7 @@ func test_continue_is_hidden_without_a_world_to_return_to() -> void:
 	var empty := _menu(_transport(true, []))
 	await empty.refresh_server()
 	eq(empty.title.continue_button.visible, false, "nenhum mundo salvo: sem Continuar")
-	check(empty.title.new_world_button.has_focus(), "o foco começa em Novo mundo")
+	check(empty.title.new_world_button.has_focus(), "o foco começa em Mundo livre")
 	_done(empty)
 	var bootstrap := _menu(_transport(true, [world_item("b", "Mundo", true, "automatic", 0)], ""))
 	await bootstrap.refresh_server()
@@ -228,7 +228,7 @@ func test_full_new_world_journey_creates_and_enters_the_world() -> void:
 	var wizard = menu.wizard
 	while wizard.selected_period == "" or wizard.draft == "":
 		await tree.process_frame
-	eq(menu.current, wizard, "Novo mundo abre o assistente")
+	eq(menu.current, wizard, "Mundo livre abre o assistente")
 	eq(wizard.period_ids, ["medieval"] as Array[String], "lista os períodos do servidor")
 	eq(wizard.selected_period, "medieval", "seleciona o primeiro")
 	check("Fazendeiro" in wizard.period_info.text, "mostra ofícios do catálogo")
@@ -240,7 +240,7 @@ func test_full_new_world_journey_creates_and_enters_the_world() -> void:
 	await wizard.next()
 	eq(wizard.step, 2, "pessoas")
 	wizard.set_population(150)
-	check("150 pessoas" in wizard.population_label.text and "Vila" in wizard.population_label.text, "rótulo humano e número: " + wizard.population_label.text)
+	check("150 pessoas" in wizard.population_label.text and "Cidade" in wizard.population_label.text, "rótulo humano e número: " + wizard.population_label.text)
 	await wizard.next()
 	eq(wizard.step, 3, "planta")
 	check(wizard.preview_rect.texture != null, "prévia do mapa desenhada")
@@ -335,9 +335,9 @@ func test_surprise_me_fills_everything_and_goes_to_summary() -> void:
 func test_keyboard_moves_between_buttons_and_esc_goes_back() -> void:
 	var menu := _menu(_transport(true, []))
 	await menu.refresh_server()
-	check(menu.title.new_world_button.has_focus(), "foco inicial em Novo mundo")
+	check(menu.title.new_world_button.has_focus(), "foco inicial em Mundo livre")
 	await _press("ui_down")
-	check(menu.title.my_worlds_button.has_focus(), "seta para baixo vai a Meus mundos (foco em %s)" % menu.get_viewport().gui_get_focus_owner())
+	check(menu.title.career_button.has_focus(), "seta para baixo vai a Modo carreira (foco em %s)" % menu.get_viewport().gui_get_focus_owner())
 	await _press("ui_up")
 	check(menu.title.new_world_button.has_focus(), "seta para cima volta")
 	menu.show_new_world()
@@ -483,8 +483,8 @@ func test_period_cards_and_hint_come_from_the_server_card() -> void:
 	var cards := Kit.all_text(menu.wizard.period_cards)
 	check("Vila do vale" in cards and "Poucas famílias num vale." in cards and "40 pessoas · mapa de 3 m × 3 m" in cards, "cartão com nome, frase, pessoas e mapa (metros) do servidor: " + cards)
 	check("Vila grande" in cards and "150 pessoas" in cards, "o segundo período também: " + cards)
-	check("mesma época" in menu.wizard.period_hint.text and "Aldeias agrícolas" in menu.wizard.period_hint.text,
-		"a época aparece como informação, sem prometer outras: " + menu.wizard.period_hint.text)
+	check("Época: Aldeias agrícolas" in menu.wizard.period_info.text,
+		"a época aparece como informação, sem prometer outras: " + menu.wizard.period_info.text)
 	check("Ferramentas de mão" in menu.wizard.period_info.text, "tecnologia de partida do cartão: " + menu.wizard.period_info.text)
 	eq(menu.wizard.STEP_NAMES[0], "Começo", "o passo não se chama Época quando não há épocas para escolher")
 	_done(menu)
@@ -495,7 +495,7 @@ func test_without_a_card_the_period_falls_back_to_its_source_and_map_size() -> v
 	menu.api.transport.on("GET /periods", {"status": 200, "body": [{"periodId": "medieval", "source": "Vila medieval", "width": 2, "height": 2}]})
 	await menu.show_new_world()
 	var cards := Kit.all_text(menu.wizard.period_cards)
-	check("Vila medieval" in cards and "Mapa de 3 m × 3 m" in cards, "API antiga: nome do cadastro e tamanho em metros: " + cards)
+	check("Vila medieval" in cards and "mapa de 3 m × 3 m" in cards, "API antiga: nome do cadastro e tamanho em metros: " + cards)
 	eq(menu.wizard.period_hint.text, Pages.PERIOD_HINT, "sem época conhecida, a frase de sempre")
 	_done(menu)
 

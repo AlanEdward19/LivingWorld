@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -93,6 +94,7 @@ public sealed record PowersView(
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []) { Secret = DoubleLife.View(world, npc), Alerts = LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc), News = LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc) };
         long now = world.CurrentDate.TotalMilliseconds;
         var energy = PowerEnergy.DescriptorOf(world, carrier);
+        var words = PowerCatalogData.Embedded;
         return new PowersView(
             carrier.IsManifested,
             Math.Round(PowerEnergy.NowMilli(world, carrier) / 1000.0, 1),
@@ -104,17 +106,17 @@ public sealed record PowersView(
             carrier.Runtime is { FormUntilMs: > 0 } runtime ? Math.Max(0, runtime.FormUntilMs - now) : null,
             PowerEffects.Powers(world, carrier).Select(power =>
             {
-                string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
+                string? refusal = words.Explain(PowerCommands.UseRefusal(world, ctx, npc, power.Id), power.Effects);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
                 return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
-                    power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
+                    words.Label(power.Id)?.Name ?? power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power), PowerHolds.MannerOf(power) is not PowerHolds.Tap and var manner ? manner : null,
                     PowerHolds.MannerOf(power) == PowerHolds.Charge ? power.Cast!.WindupMs : null);
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {
-                string? refusal = PowerForms.Refusal(world, ctx, npc, found.Form.Id);
+                string? refusal = words.Explain(PowerForms.Refusal(world, ctx, npc, found.Form.Id), []);
                 return new PowerFormView(found.Form.Id, found.Power.Id, PowerForms.Knows(carrier, found.Form), carrier.Runtime?.FormId == found.Form.Id,
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
                     PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name,

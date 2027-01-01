@@ -50,6 +50,42 @@ func test_the_magic_world_is_only_offered_when_a_pack_turns_it_on() -> void:
 	wizard.free()
 
 
+func test_the_magic_that_comes_with_the_game_is_turned_on_right_here() -> void: # #1435: a fileira de pacotes não o mostra
+	var wizard := _wizard(false)
+	wizard.pack_picker.fill([{"id": "da-casa", "name": "Da casa", "description": "Gente com varinha.", "blocks": ["Arcana"], "requires": [], "builtIn": true}])
+	wizard.custom.sync()
+	var panel = wizard.custom.magic
+	check(not wizard.pack_picker.boxes["da-casa"].visible, "não está na fileira")
+	eq([panel.visible, panel.join.visible, panel.join.button_pressed, panel.toggle.visible], [true, true, false, false], "a pergunta aparece, desligada")
+	panel.join.button_pressed = true
+	eq([wizard.pack_picker.ids(), panel.toggle.visible], [["da-casa"] as Array[String], true], "marcar liga o pacote e abre a edição")
+	panel.join.button_pressed = false
+	eq([wizard.pack_picker.ids().size(), panel.toggle.visible, panel.body.visible], [0, false, false], "desmarcar tira")
+	wizard.free()
+
+
+func test_turning_the_magic_off_and_on_again_keeps_what_was_changed_and_says_what_is_wrong() -> void:
+	var wizard := _wizard(false)
+	wizard.api.transport.on("POST /creator/check", {"status": 200, "body": {"error": "Arcana.Coin: a menor peça vale 1"}})
+	wizard.pack_picker.fill([{"id": "da-casa", "name": "Da casa", "description": "", "blocks": ["Arcana"], "requires": [], "builtIn": true}])
+	wizard.custom.sync()
+	var panel = wizard.custom.magic
+	panel.join.button_pressed = true
+	await panel._open(true)
+	panel.set_money([{"Name": "sol", "Worth": 2}])
+	var edited := _arcana(wizard)
+	check(edited.contains("sol"), "a edição está no rascunho")
+	panel.join.button_pressed = false
+	eq([_arcana(wizard), panel.body.visible], [edited, false], "desligar fecha a edição e não a apaga")
+	panel.verdict.text = ""
+	panel.join.button_pressed = true
+	await panel._open(true)
+	eq(_arcana(wizard), edited, "ligar de novo acha a edição no lugar")
+	await tree.create_timer(panel.ASK_AFTER + 0.3).timeout
+	check(panel.verdict.text.contains("a menor peça vale 1"), "e o aviso do que falta acertar volta")
+	wizard.free()
+
+
 func test_names_houses_money_and_train_go_to_the_scenario_and_empty_goes_back_to_the_draw() -> void:
 	var wizard := _wizard(true)
 	var panel = wizard.custom.magic
