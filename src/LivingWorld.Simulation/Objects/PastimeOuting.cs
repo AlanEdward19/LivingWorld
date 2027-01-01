@@ -25,12 +25,13 @@ namespace LivingWorld.Simulation.Objects;
 /// <item><c>fair</c> (#1027): passear na feira de rua, numa barraca com quem venda: a pessoa come alguma coisa da banca e vê gente (<see cref="FairSellers"/>);</item>
 /// <item><c>venue</c> (#1371): um lugar do tipo <c>store</c> (a taverna), NO mapa como o largo: só quem o conhece vai; lá pede o que lhe faz falta e cabe no bolso (<see cref="PlacePantry.Order"/>);</item>
 /// <item><c>trip</c> (#296): o passeio longe, fora do bairro, só com o carro da casa (<see cref="DailyCar"/>).</item>
+/// <item><c>town</c> (#1367): o passeio fora do mapa de ônibus (<see cref="Transit.TransitRides"/>), de quem não tem carro livre.</item>
 /// </list>
 /// A luz do dia e a chuva são o que ela vê da janela. Na volta, os efeitos do dado por hora fora (a diversão, o cansaço, a fome), a prática da habilidade e o momento do humor cujo gatilho é o uso com o id do passatempo.
 /// Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.</summary>
 public static class PastimeOuting
 {
-    public const string Walk = "walk", Shop = "shop", Square = "square", Fair = "fair", Trip = "trip", Venue = "venue";
+    public const string Walk = "walk", Shop = "shop", Square = "square", Fair = "fair", Trip = "trip", Venue = "venue", Town = "town";
     internal const string Away = "away";
     private const string Go = "go", There = "there";
     private const long MinuteMs = 60_000L;
@@ -65,6 +66,7 @@ public static class PastimeOuting
             Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
+            Town => BusPlan(world, npc, o.StayMinMin, slackMin, nowMs) is not null,
             _ => ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, o.StayMinMin, slackMin, nowMs, 0) is not null,
         };
     }
@@ -99,16 +101,22 @@ public static class PastimeOuting
         if (o.Place == Fair) return FairSellers.StartStroll(world, ctx, npc, item.Id, o, slackMin, stay, nowMs);
 
         Workplace? store = null;
-        (long AtMs, long BackMs)? plan = o.Place == Shop
+        var bus = o.Place == Town ? BusPlan(world, npc, stay, slackMin, nowMs) : null;
+        (long AtMs, long BackMs)? plan = o.Place == Town ? bus is null ? null : (bus.InTownMs, bus.HomeMs) : o.Place == Shop
             ? (store = StoreOf(world, o)) is { } s ? ShopTrip.Plan(world, npc, s, o.WalkMin, stay, slackMin, nowMs, onFoot: true) : null
             : o.Place == Trip ? TripPlan(world, npc, o, stay, slackMin, nowMs)
             : ShopTrip.Plan(world, npc, o.WalkMin * MinuteMs, stay, slackMin, nowMs, 0);
         if (plan is not { } p) return false;
         ShopTrip.Leave(world, ctx, npc, p, "oa", "ob", nowMs, place: store, walkMs: store is { } at ? ShopTrip.WalkMs(world, npc, at, o.WalkMin, strolls: true) : o.Place == Trip ? o.WalkMin * MinuteMs : 0); // a porta veste a roupa de sair antes de a saída entrar no livro (fora dele a pessoa não está "no turno")
         Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = o.Place, Stage = Away, LeftMs = nowMs, BackMs = p.BackMs, Store = store?.Id.Value ?? 0 });
+        if (bus is not null) Transit.TransitRides.SetOut(world, ctx, npc, bus, nowMs);
         world.CareersChanged();
         return true;
     }
+
+    /// <summary>#1367: o ônibus de ida e o de volta cabem antes do próximo compromisso.</summary>
+    private static Transit.TransitPlan? BusPlan(WorldState world, Npc npc, int stay, int slackMin, long nowMs) =>
+        world.TransitRules is not null && Transit.TransitRides.ForOuting(world, npc, stay, nowMs) is { } bus && ShopTrip.Plan(world, npc, Math.Max(0, bus.HomeMs - nowMs - stay * MinuteMs) / 2, stay, slackMin, nowMs, 0) is not null ? bus : null;
 
     /// <summary>Os eventos da saída fora do mapa: na chegada à loja (<c>oa</c>) nada muda (ela só olha); na volta (<c>ob</c>) entra em casa e sente o que a saída deu. Evento que já não é o da saída dela sai sem efeito.</summary>
     public static void Event(WorldState world, TickContext ctx, Npc npc, long atMs, string stage)
@@ -152,14 +160,15 @@ public static class PastimeOuting
     {
         if (Of(world, npc) is not { Place: Square or Venue } o) return;
         var cell = new CellCoord(o.X, o.Y);
-        bool atPlace = npc.CurrentLocation == cell && npc.CurrentAction != ActionType.Travel;
+        bool atPlace = npc.CurrentLocation == cell && npc.CurrentAction is not (ActionType.Travel or ActionType.Work); // quem começou o turno ali já não está a passeio
         if (o.Stage == Go)
         {
-            if (atPlace)
+            if (atPlace && o.Place == Venue && world.FindWorkplace(new WorkplaceId(o.Store)) is { } shut && !PlacePantry.OpenAt(world, shut, nowMs)) Remove(world, o); // #1281: deu com a porta fechada
+            else if (atPlace)
             {
                 o.Stage = There;
                 o.LeftMs = nowMs;
-                o.BackMs = nowMs + o.StayMs;
+                o.BackMs = ClosesBy(world, o, nowMs, nowMs + o.StayMs);
                 world.CareersChanged();
             }
             else if (npc.CurrentAction != ActionType.Travel && (CriticalNeeds.AtHomeNow(world, npc) ? nowMs >= o.BackMs : true)) Remove(world, o);
@@ -172,6 +181,15 @@ public static class PastimeOuting
         if (atPlace) return;
         Remove(world, o);
         Settle(world, npc, o.Item, Math.Min(nowMs, o.BackMs) - o.LeftMs, nowMs);
+    }
+
+    /// <summary>#1281: o fim da estada, no máximo a hora cheia em que o lugar fecha.</summary>
+    private static long ClosesBy(WorldState world, OutingState o, long fromMs, long untilMs)
+    {
+        if (o.Place != Venue || world.FindWorkplace(new WorkplaceId(o.Store)) is not { } venue) return untilMs;
+        for (long at = (fromMs / WorldMillis.PerHour + 1) * WorldMillis.PerHour; at < untilMs; at += WorldMillis.PerHour)
+            if (!PlacePantry.OpenAt(world, venue, at)) return at;
+        return untilMs;
     }
 
     /// <summary>#1371: no lugar que escolheu, e de mãos livres, ela pede alguma coisa, se quer. Verdadeiro se pediu.</summary>

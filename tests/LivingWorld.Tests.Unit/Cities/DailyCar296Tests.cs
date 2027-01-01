@@ -466,7 +466,7 @@ public class DailyCar296Tests
     {
         long Leaves(bool car)
         {
-            var run = Couple(body: false, 3, 275, car ? null : root => SandboxFixtures.WithoutDailyCar(root));
+            var run = Couple(body: false, 3, 275, car ? null : root => SandboxFixtures.WithoutDailyCar(SandboxFixtures.WithoutBus(root))); // #1367: a pé, sem a garagem de ônibus
             var (world, rafael) = (run.World, run.Rafael);
             var job = world.Careers!.JobOf(rafael.Id.Value)!;
             job.Employer = world.Workplaces.Single(w => w.LocationType.Id == 6).Id.Value; // um empregador fora do bairro: vale a distância do dado (40 min a pé)

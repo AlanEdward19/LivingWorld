@@ -257,6 +257,8 @@ public class WorldSnapshotTests
         var clock = new WorldClock(ScenarioRunner.DefaultSystems());
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
+        world.UseNeighborhoods(new LivingWorld.Domain.Cities.NeighborhoodRules { Areas = [new("Vila", 0, 0, 4, 4) { Patrol = 0.5 }] }); // #1367: sem bairros some do snapshot
+        world.UseTransit(new LivingWorld.Domain.Transit.TransitRules(), new LivingWorld.Simulation.Transit.TransitLedger { Made = 3 }); // #1367: sem linha de ônibus some do snapshot
         world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules(), new LivingWorld.Simulation.Emergencies.EmergencyLedger { NextId = 3 }); // #1369: sem o bloco some do snapshot
         world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361

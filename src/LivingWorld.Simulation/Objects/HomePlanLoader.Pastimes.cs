@@ -6,7 +6,7 @@ namespace LivingWorld.Simulation.Objects;
 // Parte de HomePlanLoader — #297 (AD-326): o gosto pelo passatempo (caráter, aspiração, prática), a saída de casa e o nome das habilidades que só os passatempos exercitam.
 public static partial class HomePlanLoader
 {
-    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square, PastimeOuting.Fair, PastimeOuting.Trip, PastimeOuting.Venue];
+    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square, PastimeOuting.Fair, PastimeOuting.Trip, PastimeOuting.Venue, PastimeOuting.Town];
 
     /// <summary><c>taste: {traits?: {traço: peso -20..20}, aspirations?: {id: pontos 0..100}, skill?: id, perSkill?: 0..10, faith?: -100..100}</c>; ausente, nulo.</summary>
     private static bool ParseTaste(JsonNode? node, string at, out PlanTaste? taste, out string? error)
@@ -46,7 +46,7 @@ public static partial class HomePlanLoader
         return true;
     }
 
-    /// <summary><c>outing: {place: walk|shop|square|fair|trip|venue, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?, minAge?}</c>.</summary>
+    /// <summary><c>outing: {place: walk|shop|square|fair|trip|venue|town, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?, minAge?}</c>.</summary>
     private static bool ParseOuting(JsonNode? node, string at, Func<string, bool> knownNeed, out PlanOuting? outing, out string? error)
     {
         outing = null;

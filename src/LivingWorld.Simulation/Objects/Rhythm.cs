@@ -125,14 +125,18 @@ internal static class Rhythm
         if (b.CustomPts > 0) line += b.CustomPts * Ramp(world, ms, b.Custom.Hour, b.Custom.SpanMin);
         if (b.AwakePts > 0 && npc.CurrentAction != ActionType.Sleep) line += b.AwakePts * Math.Clamp(((ms - AnchorMs(world, npc, ms)) / 60_000.0 - b.AwakeFromMin) / b.AwakeRampMin, 0, 1);
         if (b.MissedNightPts > 0 && npc.CurrentAction != ActionType.Sleep && MissedNight(world, npc, ms, r)) line += b.MissedNightPts;
-        if (HomePlan.NextCommitment(world, npc, ms) is { } next)
-        {
-            double hoursLeft = (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour;
-            double needH = ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) + b.NeedMarginMin / 60.0; // #288: as horas da curva da noite
-            if (hoursLeft > 0 && hoursLeft <= needH) return 100;
-        }
+        return ShiftNeedsBed(world, npc, ms, b, sleep) ? 100 : line;
+    }
 
-        return line;
+    /// <summary>Deitando agora, a pessoa mal descansa antes de sair para o próximo turno: a cama já é obrigação.</summary>
+    internal static bool ShiftNeedsBed(WorldState world, Npc npc, long ms) =>
+        Rules(world) is { } r && ShiftNeedsBed(world, npc, ms, r.Bed, HomeLife.Value(world, npc, "sleep", ms) ?? 100);
+
+    private static bool ShiftNeedsBed(WorldState world, Npc npc, long ms, PlanBed b, double sleep)
+    {
+        if (HomePlan.NextCommitment(world, npc, ms) is not { } next) return false;
+        double hoursLeft = (next.Leave - Min(b.PrepMin) - ms) / (double)WorldMillis.PerHour;
+        return hoursLeft > 0 && hoursLeft <= ObjectUse.SleepHours(world, npc, RestedLevel(world, npc) - sleep) + b.NeedMarginMin / 60.0; // #288: as horas da curva da noite
     }
 
     /// <summary>#393: a folga (horas) até o próximo compromisso depois de uma noite inteira deitando agora: o tempo até sair (menos o preparo do dado) menos as horas que a curva da noite pede para

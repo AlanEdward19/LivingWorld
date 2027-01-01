@@ -5,6 +5,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const BusStops := preload("res://Scenes/render/bus_stops.gd")
 const EASE_S := 0.5 ## #1433: segundos de mundo em que o carro acaba de frear, e em que volta à velocidade dele
 const AXLE_SHARE := 0.31 ## #1432: do meio do carro a cada eixo, em partes do comprimento: a do motor (`CarGround.AxleShare`), que só deixa o carro ir por onde a lataria cabe com esta conta
 
@@ -19,6 +20,7 @@ static func parse(raw: Dictionary) -> Dictionary:
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
 		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),
 			"cell_h": maxf(WorldTime.hours_f(trip.get("cellMs"), 0.0), 0.000001), "off": bool(trip.get("off", false)), "route": (trip.route as Array).map(_cell)}
+		car.trip.riders = trip.get("riders") if trip.get("riders") is Array else [] # #1367: quem vai sentado no ônibus
 		car.trip.waits = _waits(trip.get("waits"), car.trip.cell_h)
 		car.trip.waits_back = _waits(trip.get("waitsBack"), car.trip.cell_h)
 		var line: Variant = trip.get("line")
@@ -91,6 +93,7 @@ static func _on(points: Array, s: float) -> Vector2:
 
 static func load_snapshot(store, state: Dictionary) -> void:
 	store.cars.clear()
+	BusStops.all = state.get("transitStops") if state.get("transitStops") is Array else [] # #1367
 	var models: Variant = state.get("vehicleModels")
 	if models is Array and not models.is_empty(): # #1426: antes dos carros que os citam
 		VehicleModels.catalog.clear()

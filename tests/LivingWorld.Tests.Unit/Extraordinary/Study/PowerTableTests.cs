@@ -94,7 +94,7 @@ public partial class PowerStudyTests
     [Fact]
     public void Residents_choose_the_tavern_in_their_free_time_each_at_their_own_hour_and_pay_for_what_they_drink()
     {
-        var (w, clock) = PackFixtures.World(Period(), Pack());
+        var (w, clock) = PackFixtures.World(PackFixtures.Edit(Period(), root => Cities.SandboxFixtures.WithoutNewShops(root)), Pack());
         clock.Run(w, 1);
         var tavern = Of(w, TavernType);
         long till = 0;

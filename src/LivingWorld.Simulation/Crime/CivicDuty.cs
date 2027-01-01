@@ -60,7 +60,7 @@ internal static class CivicDuty
     private const int Routes = 3;
 
     private static CellCoord? Choose(WorldState world, PatrolRules rules, Npc npc) => world.WatchRoundOf(npc.City, rules.StrideCells).Next(npc.CurrentLocation,
-        back: world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1, skip: (int)(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes));
+        back: world.Crime!.Court!.CityOf(npc.City.Value)!.Guards.IndexOf(npc.Id.Value) % 2 == 1, skip: (int)(world.CurrentDate.TotalHours / world.Calendar.HoursPerDay % Routes), day: world.CurrentDate.TotalHours / world.Calendar.HoursPerDay);
 
     /// <summary>O guarda de turno à vista de <paramref name="where"/> (fora o autor e a vítima), o mais perto; empate, o primeiro do posto.</summary>
     internal static Npc? GuardInSight(WorldState world, PatrolRules rules, CityId city, CellCoord where, long offender, long victim)

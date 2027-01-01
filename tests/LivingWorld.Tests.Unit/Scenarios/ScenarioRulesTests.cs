@@ -94,6 +94,8 @@ public sealed class ScenarioRulesTests
         ["Wildlife"] = LivingWorld.Domain.Ecology.WildlifeRules.Default with { YoungCatchFactor = 2 },
         ["Fire"] = new LivingWorld.Domain.Fire.FireRules { HelperHarm = 12 },
         ["Emergency"] = new LivingWorld.Domain.Emergencies.EmergencyRules { HoldupPurse = 12, HelpCells = 30 },
+        ["Neighborhoods"] = new LivingWorld.Domain.Cities.NeighborhoodRules { Areas = [new("Vila", 0, 0, 4, 4) { Patrol = 0.5 }] },
+        ["Transit"] = new LivingWorld.Domain.Transit.TransitRules { Lines = [new("linha", "Linha", "Centro", 116, "bus") { Price = 7 }] },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 

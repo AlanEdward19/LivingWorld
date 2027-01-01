@@ -162,6 +162,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         double fromGuards = Math.Min(1.0, (guards?.GetValueOrDefault(npc.City.Value) ?? 0) * world.TheftRules.GuardEffect);
         fromGuards = Math.Max(fromGuards, CityWatch.TheftEffect(world, npc.City)); // #165: a guarda da cidade
+        if (world.Neighborhoods is { } areas && npc.Household is { } home && world.FindHousehold(home) is { } lives) fromGuards *= areas.PatrolAt(lives.Location); // #1367: onde a ronda quase não passa, ela assusta menos
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return 0.5 * fromGuards;
         double city = Justice.CityDeterrence(world, npc.City, now);
         double own = PsycheMechanic.Strongest(world, npc, LifeEventKind.Punished, now) / 100.0;

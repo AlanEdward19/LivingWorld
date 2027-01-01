@@ -167,6 +167,8 @@ public static class ScenarioLoaderV2
         world.UseCrime(definition.Crime);
         world.UseFire(rules.Fire); // #210
         world.UseEmergencies(rules.Emergencies); // #1369
+        world.UseTransit(rules.Transit); // #1367
+        world.UseNeighborhoods(rules.Neighborhoods); // #1367
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
@@ -383,6 +385,7 @@ public static class ScenarioLoaderV2
         foreach (var workplace in late) // as casas já escolheram o lote delas
             if (WorkplacePlacer.Place(world, workplace) is { IsSuccess: false } refused) return Result<(WorldState, WorldClock)>.Fail(refused.Error!);
 
+        world.TagPricesByNeighborhood(); // #1367
         var careersSeeded = LivingWorld.Simulation.Careers.CareerSeeding.Seed(world, root); // #263: quem já começa numa carreira
         if (!careersSeeded.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(careersSeeded.Error!);
         LivingWorld.Simulation.Objects.Fashion.DressAll(world); // #1534: a roupa de partida, pela renda de cada casa

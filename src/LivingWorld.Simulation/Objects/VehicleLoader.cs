@@ -20,6 +20,9 @@ internal static class VehicleLoader
         return missing.Count == 0 ? catalog : catalog with { Haul = haul with { Vehicles = [.. own, .. missing] } };
     }
 
+    /// <summary>#1367: um modelo do catálogo pronto, pelo id.</summary>
+    internal static HomeVehicle? Model(string id) => Ready.Value.FirstOrDefault(v => v.Id == id);
+
     internal static string? Error(HomeVehicle v, string at)
     {
         if (v.Wheels is < 0 or > 16 || v.Seats is < 1 or > 80) return $"{at}: wheels de 0 a 16 e seats de 1 a 80";

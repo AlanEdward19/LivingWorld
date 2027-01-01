@@ -421,7 +421,7 @@ public static class ObservableProjector
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits)
-                { BurntPm = burnt, Use = use, Fabric = fabric, Look = look };
+                { BurntPm = burnt, Neighborhood = building.Position is { } lot ? world.Neighborhoods?.At(lot)?.Name : null, Use = use, Fabric = fabric, Look = look };
         }
 
         return result;

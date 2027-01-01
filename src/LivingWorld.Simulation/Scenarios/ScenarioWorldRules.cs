@@ -32,7 +32,8 @@ public sealed record ScenarioWorldRules(
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
     InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
-    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire, LivingWorld.Domain.Emergencies.EmergencyRules? Emergencies)
+    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire, LivingWorld.Domain.Emergencies.EmergencyRules? Emergencies,
+    LivingWorld.Domain.Transit.TransitRules? Transit, LivingWorld.Domain.Cities.NeighborhoodRules? Neighborhoods)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
@@ -97,6 +98,12 @@ public sealed record ScenarioWorldRules(
         var fire = WorldRulesScenarioLoader.LoadFire(json); // #210: ausente = o mundo não pega fogo
         if (!fire.IsSuccess) return Result<ScenarioWorldRules>.Fail(fire.Error!);
 
+        var transit = WorldRulesScenarioLoader.LoadTransit(json); // #1367
+        if (!transit.IsSuccess) return Result<ScenarioWorldRules>.Fail(transit.Error!);
+
+        var neighborhoods = WorldRulesScenarioLoader.LoadNeighborhoods(json); // #1367
+        if (!neighborhoods.IsSuccess) return Result<ScenarioWorldRules>.Fail(neighborhoods.Error!);
+
         var world = new ScenarioWorldRules(
             rules.Over(nameof(WorldState.FamilyRules), customs.Value!.Family),
             rules.Over(nameof(WorldState.LifeStageRules), ScenarioRunner.DefaultLifeStageRules),
@@ -125,7 +132,9 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.CultureRules), cultures.Value!.Rules, offBy: Given(root, "CultureValues")),
             rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")),
             rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null,
-            rules.Over(nameof(WorldState.EmergencyRules), emergencies.Value, offBy: Given(root, "Emergencies")));
+            rules.Over(nameof(WorldState.EmergencyRules), emergencies.Value, offBy: Given(root, "Emergencies")),
+            rules.Over(nameof(WorldState.TransitRules), transit.Value, offBy: Given(root, "Transit")),
+            rules.Over(nameof(WorldState.Neighborhoods), neighborhoods.Value, offBy: Given(root, "Neighborhoods")));
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827

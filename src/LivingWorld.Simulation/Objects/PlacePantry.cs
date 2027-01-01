@@ -65,8 +65,11 @@ internal static class PlacePantry
         return null;
     }
 
+    /// <summary>O que o lugar cobra por este uso: o preço do dado, no bairro dele (#1367).</summary>
+    private static long PriceIn(WorldState world, Workplace shop, ObjectUseDef use) => world.LocalPrice(shop.Location, use.Place!.Price);
+
     internal static string Label(WorldState world, Building building, ObjectUseDef use) =>
-        use.Place is { Price: > 0 and var price } && Of(world, building, use) is not null ? $"{use.Name} ({price} {(price == 1 ? "moeda" : "moedas")})" : use.Name;
+        use.Place is { Price: > 0 } && Of(world, building, use) is { } shop && PriceIn(world, shop, use) is var price ? $"{use.Name} ({price} {(price == 1 ? "moeda" : "moedas")})" : use.Name;
 
     /// <summary>Por que o lugar não serve agora; nulo se serve.</summary>
     internal static string? Shortage(WorldState world, Npc npc, ObjectUseDef use, Workplace shop)
@@ -76,7 +79,7 @@ internal static class PlacePantry
         if (npc.AgeYears(world.CurrentDate) < use.Place!.MinAge) return $"só servimos a partir dos {use.Place.MinAge} anos";
         foreach (var c in use.Consumes ?? [])
             if (shop.Stock.GetValueOrDefault(new ResourceType(c.Resource)) < c.Quantity) return "acabou o que servir aqui; amanhã chega mais";
-        return npc.Wallet.Amount < use.Place!.Price ? $"faltam moedas (são {use.Place.Price})" : null;
+        return npc.Wallet.Amount < PriceIn(world, shop, use) ? $"faltam moedas (são {PriceIn(world, shop, use)})" : null;
     }
 
     /// <summary>#1281: o lugar atende nessa hora (o horário é o de <c>Careers.places</c>; sem ele, sempre).</summary>
@@ -86,7 +89,7 @@ internal static class PlacePantry
     /// <summary>Serve: o estoque baixa e quem usou paga.</summary>
     internal static void Serve(WorldState world, Npc npc, ObjectUseDef use, Workplace shop)
     {
-        if (use.Place!.Price > 0 && npc.TryDebitWallet(new Money(use.Place.Price)).IsSuccess) shop.CreditTreasury(new Money(use.Place.Price));
+        if (PriceIn(world, shop, use) is > 0 and var price && npc.TryDebitWallet(new Money(price)).IsSuccess) shop.CreditTreasury(new Money(price));
         foreach (var c in use.Consumes ?? [])
         {
             shop.Withdraw(new ResourceType(c.Resource), c.Quantity);
@@ -118,8 +121,8 @@ internal static class PlacePantry
         {
             if (furniture[i].Spot is null || !serving.Contains(furniture[i].Id)) continue;
             foreach (var use in catalog.Find(furniture[i].Id)!.Uses!)
-                if (use.Place is { } place && place.Price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
-                    && Worth(world, npc, use, now) - (place.Price > 0 ? 100.0 * place.Price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
+                if (use.Place is not null && PriceIn(world, shop, use) is var price && price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
+                    && Worth(world, npc, use, now) - (price > 0 ? 100.0 * price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
         }
 
         foreach (var (_, piece, use) in choices.OrderByDescending(c => c.Worth).ThenBy(c => c.Piece)) // a peça ocupada, quebrada ou que enjoa: a próxima
@@ -135,7 +138,7 @@ internal static class PlacePantry
         foreach (var piece in HomeFurniture.Of(building, catalog))
             if (serving.Contains(piece.Id))
                 foreach (var use in catalog.Find(piece.Id)!.Uses!)
-                    if (use.Place is { } place && Of(world, building, use) is not null && !(place.Price >= cheapest)) cheapest = place.Price;
+                    if (use.Place is not null && PriceIn(world, shop, use) is var price && Of(world, building, use) is not null && !(price >= cheapest)) cheapest = price;
         return cheapest is not > 0 || cheapest <= Purse(world, npc, now);
     }
 

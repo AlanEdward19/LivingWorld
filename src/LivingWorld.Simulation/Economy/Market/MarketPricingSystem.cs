@@ -51,8 +51,8 @@ public sealed class MarketPricingSystem : ISimulationSystem
                 double ratio = supplyOffered / demand;
                 double factor = 1 + rules.PriceSensitivity * (1 - ratio);
 
-                long floor = rules.PriceFloor.GetValueOrDefault(resource.Id, currentPrice);
-                long ceiling = rules.PriceCeiling.GetValueOrDefault(resource.Id, currentPrice);
+                long floor = rules.PriceFloor.TryGetValue(resource.Id, out long least) ? world.LocalPrice(workplace.Location, least) : currentPrice;
+                long ceiling = rules.PriceCeiling.TryGetValue(resource.Id, out long most) ? world.LocalPrice(workplace.Location, most) : currentPrice;
                 // Escassez sobe pelo menos 1: com preço inteiro, round(1 x 1,2) = 1 prendia o preço no piso para sempre.
                 long scaled = factor > 1 ? (long)Math.Ceiling(currentPrice * factor) : (long)Math.Round(currentPrice * factor);
                 long newPrice = Math.Clamp(scaled, floor, ceiling);

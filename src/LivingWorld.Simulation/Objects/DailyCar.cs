@@ -159,7 +159,7 @@ public static class DailyCar
             };
     }
 
-    private static long FootCellMs(WorldState world) => Math.Max(1, (long)(world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
+    internal static long FootCellMs(WorldState world) => Math.Max(1, (long)(world.Players.CellM / Math.Max(0.3, world.Players.WalkMps) * 1000));
 
     /// <summary>A caminhada de quem está no posto <paramref name="from"/> até o carro na vaga de casa (as células do chão, a última ao lado do carro) e quanto ela leva; nula sem caminho: aí não vai de carro.</summary>
     internal static (IReadOnlyList<CellCoord> Cells, long Ms)? FootTo(WorldState world, Npc npc, Workplace from)
@@ -651,6 +651,7 @@ public static class DailyCar
     {
         foreach (var id in Index(world).Values)
             if (world.FindBuilding(id) is { Edit.Trip: { Lost: false } trip } home) yield return (home, trip);
+        foreach (var bus in Transit.TransitBuses.Going(world)) yield return bus; // #1367
     }
 
     /// <summary>#1433: quem já está na rua, do ponto e rumo em que parou até <paramref name="goal"/>, sem passar por <paramref name="blocked"/>.</summary>

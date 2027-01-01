@@ -99,7 +99,7 @@ internal static class CarRoad
             int x = start % w + Ways[d].X * settle, y = start / w + Ways[d].Y * settle;
             bool free = true;
             for (double s = 0; free && s <= settle - axle + Fine; s += Fine) free = Fits(start % w + Ways[d].X * s, start / w + Ways[d].Y * s, d);
-            if (free) Push(x, y, d, 0, settle * 5, -1, d);
+            if (free && x >= 0 && y >= 0 && x < w && y < h) Push(x, y, d, 0, settle * 5, -1, d); // #1367: quem parte da borda do mapa não sai dele no primeiro metro
         }
 
         if (enters is not null && open.Count > 0 && Enclosed()) return null;

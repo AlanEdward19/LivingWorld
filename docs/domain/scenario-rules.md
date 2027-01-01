@@ -65,6 +65,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Lineage` | `Lineages` | sem linhagens | = | = | = | = | = | = | = | = |
 | `NaturalWater` | `NaturalWater` | ligada | = | = | = | = | = | = | = | = |
 | `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | próprio | próprio | próprio |
+| `Neighborhoods` | `Neighborhoods` | sem bairros | = | = | = | = | = | = | = | = |
 | `Novelty` | `Novelty` | todo design é novo | = | = | = | = | = | = | = | = |
 | `Ontogeny` | `Ontogeny` | humana | = | = | = | = | = | = | = | = |
 | `Organization` | `Organizations` | sem guildas | = | = | = | = | = | = | = | = |
@@ -76,6 +77,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Presence` | `Presence` | desligada | = | desligado | desligado | desligado | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |
+| `Transit` | `Transit` | sem ônibus | = | = | = | = | próprio | = | = | = |
 | `Wildlife` | `Wildlife` | fauna sem porte, idade nem caça | desligado | desligado | desligado | desligado | desligado | = | = | = |
 
 O que salta aos olhos: **a doença só existe na vila de código e nos cenários de teste**. Os mundos do menu têm o clima do

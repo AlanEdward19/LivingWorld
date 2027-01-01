@@ -60,6 +60,60 @@ public static class WorldRulesScenarioLoader
         }
     }
 
+    /// <summary>O bloco do primeiro catálogo de <c>CatalogExtends</c> que o tem (#305: as regras do mundo se leem antes de os catálogos entrarem no cenário).</summary>
+    private static JsonObject? CatalogBlock(string json, string name)
+    {
+        foreach (var id in JsonNode.Parse(json)?["CatalogExtends"] as JsonArray ?? [])
+            if (id is JsonValue v && v.TryGetValue(out string? catalog) && LivingWorld.Simulation.Objects.HomeLifeLoader.Embedded(catalog)?[name] is JsonObject found) return found;
+        return null;
+    }
+
+    /// <summary>#1367: o bloco opcional <c>Neighborhoods</c>, os bairros da cidade (ausente = nenhum).</summary>
+    public static Result<LivingWorld.Domain.Cities.NeighborhoodRules?> LoadNeighborhoods(string json)
+    {
+        var block = Block(json, "Neighborhoods", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Cities.NeighborhoodRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Cities.NeighborhoodRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Cities.NeighborhoodRules>(block.ToJsonString(), FireJson);
+            return rules?.Problem() is { } wrong ? Result<LivingWorld.Domain.Cities.NeighborhoodRules?>.Fail(wrong) : Result<LivingWorld.Domain.Cities.NeighborhoodRules?>.Ok(rules);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Cities.NeighborhoodRules?>.Fail($"Neighborhoods: {e.Message}");
+        }
+    }
+
+    /// <summary>#1367: o bloco opcional <c>Transit</c>, as linhas de ônibus (ausente ou <c>Enabled: false</c> = nenhuma). O modelo de cada linha vem do próprio bloco ou do catálogo de veículos.</summary>
+    public static Result<LivingWorld.Domain.Transit.TransitRules?> LoadTransit(string json)
+    {
+        var block = Block(json, "Transit", out var error) ?? (error is null ? CatalogBlock(json, "Transit") : null);
+        if (error is not null) return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Transit.TransitRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Transit.TransitRules>(block.ToJsonString(), FireJson);
+            if (rules is null) return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail("Transit: bloco inválido");
+            if (rules.Problem() is { } wrong) return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail(wrong);
+            if (!rules.Enabled) return Result<LivingWorld.Domain.Transit.TransitRules?>.Ok(null);
+            var models = new List<LivingWorld.Domain.Objects.HomeVehicle>();
+            foreach (string id in rules.Lines.Select(l => l.Vehicle).Distinct(StringComparer.Ordinal))
+            {
+                if ((rules.Vehicles?.FirstOrDefault(v => v.Id == id) ?? LivingWorld.Simulation.Objects.VehicleLoader.Model(id)) is not { SizeM.Count: >= 2 } model)
+                    return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail($"Transit.Lines[].Vehicle: o modelo '{id}' não existe no catálogo de veículos");
+                if (LivingWorld.Simulation.Objects.VehicleLoader.Error(model, "Transit.Vehicles[]") is { } bad) return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail(bad);
+                models.Add(model);
+            }
+
+            return Result<LivingWorld.Domain.Transit.TransitRules?>.Ok(rules with { Vehicles = models });
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Transit.TransitRules?>.Fail($"Transit: {e.Message}");
+        }
+    }
+
     private static readonly System.Text.Json.JsonSerializerOptions FireJson = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
 
     public static Result<ClimateRules> LoadClimate(string json)

@@ -19,7 +19,8 @@ internal sealed class CarGround
     }
 
     /// <summary>#1426: o corpo do veículo desta casa; sem casa, ou antes de ela ter o seu, o do primeiro da frota.</summary>
-    internal static Body? BodyOf(WorldState world, Domain.Cities.Buildings.Building? home) => HomeFreight.HaulOf(world) is { } haul ? Body.Of(world, Vehicles.Of(haul, home)) : null;
+    internal static Body? BodyOf(WorldState world, Domain.Cities.Buildings.Building? home) => home is { Id.Value: < 0 } ? Body.Of(world, world.TransitRules?.Vehicles?.FirstOrDefault(v => v.Id == home.Vehicle?.Model)) // #1367: o ônibus
+        : HomeFreight.HaulOf(world) is { } haul ? Body.Of(world, Vehicles.Of(haul, home)) : null;
 
     internal const double AxleShare = 0.31; // do comprimento, do meio a cada eixo: o cliente desenha com a mesma conta (car_book.gd)
     private const double Gap = 0.03; // a folga mínima entre a lataria e o resto, em células

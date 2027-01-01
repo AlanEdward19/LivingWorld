@@ -146,7 +146,7 @@ internal static class Theft
         double total = 0;
         for (int i = 0; i < candidates.Length; i++)
         {
-            scores[i] = candidates[i] is { } c ? c.Value / (1.0 + Distance(thief.CurrentLocation, c.Where) / 20.0) : 0;
+            scores[i] = candidates[i] is { } c ? c.Value / (1.0 + Distance(thief.CurrentLocation, c.Where) / 20.0) / (0.5 + 0.5 * (world.Neighborhoods?.PatrolAt(c.Where) ?? 1)) : 0; // #1367: onde a ronda passa menos, o furto tenta mais
             total += scores[i];
         }
         if (total <= 0) return null;

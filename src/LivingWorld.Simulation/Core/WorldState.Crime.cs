@@ -35,7 +35,7 @@ public sealed partial class WorldState
     {
         if (!_watchRounds.TryGetValue(city, out var round) || round.Stride != stride) _watchRounds[city] = round = new WatchRound(stride);
         return round.UpTo((LivingWorld.Domain.Population.Family.Household.LocationVersion, LivingWorld.Domain.Population.Family.Household.ResidentsVersion, _workplaces.Count),
-            _households, _workplaces, city);
+            _households, _workplaces, city, Neighborhoods);
     }
 
     /// <summary>As bancas mudaram de cidade (fundação, fusão): a ronda se refaz na próxima pergunta.</summary>

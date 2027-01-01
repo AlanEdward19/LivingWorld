@@ -61,6 +61,23 @@ internal static class CarTraffic
         return trip.HomeMs - trip.LegMs(true) > trip.OutMs + (trip.Fetch ? 0 : trip.LegMs(false)) ? trip : null;
     }
 
+    /// <summary>#1367: a viagem de hora marcada passa como está, sem encostar em nenhum carro em curso nem num largado fora de vaga?</summary>
+    internal static bool Clear(WorldState world, Building home, CarTrip trip)
+    {
+        var parked = DailyCar.Parked(world, home);
+        if (parked.Count > 0 && trip.Route.Any(parked.Contains)) return false;
+        if (Others(world, home, trip) is not { Count: > 0 } others || CourseOf(world, home, trip) is not { } mine) return true;
+        foreach (bool back in new[] { false, true })
+        {
+            var busy = Busy(trip, mine, others, back);
+            for (int i = 1; i < busy.Length; i++)
+                if (busy[i] is { } spans)
+                    foreach (var (from, to) in spans) if (from <= trip.LeaveMs(i, back) && to >= trip.ArriveMs(i, back)) return false;
+        }
+
+        return true;
+    }
+
     /// <summary>As células que os outros ocupam onde esta ida cruza com eles: a volta passa longe delas.</summary>
     internal static HashSet<CellCoord> Contested(WorldState world, Building home, CarTrip trip)
     {

@@ -72,6 +72,7 @@ internal static class LifeRequests
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
         Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
+        Transit.TransitRides.ForSelf(world, npc, uses); // #1367
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
@@ -145,6 +146,7 @@ internal static class LifeRequests
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
         if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
+        if (head == Transit.TransitRides.Verb) return Transit.TransitRides.Board(world, ctx, npc, arg); // #1367
         switch (head)
         {
             case "court":

@@ -411,6 +411,14 @@ public static class WorldSnapshot
                 ? emergencyRulesNode.Deserialize<LivingWorld.Domain.Emergencies.EmergencyRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Emergencies", out var emergenciesNode) && emergenciesNode is not null
                 ? emergenciesNode.Deserialize<LivingWorld.Simulation.Emergencies.EmergencyLedger>(JsonOptions) : null);
+        rehydrated.UseNeighborhoods( // #1367: ausente = cidade sem bairros
+            node.TryGetPropertyValue("Neighborhoods", out var neighborhoodsNode) && neighborhoodsNode is not null
+                ? neighborhoodsNode.Deserialize<LivingWorld.Domain.Cities.NeighborhoodRules>(JsonOptions) : null);
+        rehydrated.UseTransit( // #1367: ausente = mundo sem linha de ônibus
+            node.TryGetPropertyValue("TransitRules", out var transitRulesNode) && transitRulesNode is not null
+                ? transitRulesNode.Deserialize<LivingWorld.Domain.Transit.TransitRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Transit", out var transitNode) && transitNode is not null
+                ? transitNode.Deserialize<LivingWorld.Simulation.Transit.TransitLedger>(JsonOptions) : null);
         rehydrated.UseFire( // #210: ausente = mundo que não pega fogo
             node.TryGetPropertyValue("FireRules", out var fireRulesNode) && fireRulesNode is not null
                 ? fireRulesNode.Deserialize<LivingWorld.Domain.Fire.FireRules>(JsonOptions) : null,

@@ -81,7 +81,7 @@
       {"Id": 30, "Name": "Quartel da Hora"},
       {"Id": 110, "Name": "Roupas da Hora"},
       {"Id": 112, "Name": "Brechó do Relógio"},
-      {"Id": 115, "Name": "Bar Meia-Noite"}
+      {"Id": 115, "Name": "Bar Meia-Noite"}, {"Id": 116, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [{"Id": 5, "Name": "Mercado da Hora Certa"}, {"Id": 2, "Name": "Museu da Capela"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Hora"}, {"Id": 110, "Name": "Roupas da Hora"}, {"Id": 112, "Name": "Brechó do Relógio"}, {"Id": 115, "Name": "Bar Meia-Noite"}]
   },
@@ -1703,7 +1703,8 @@
     {"LocationTypeId": 30, "X": 8, "Y": 23, "Orientation": 0, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}},
     {"LocationTypeId": 110, "X": 23, "Y": 12, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
     {"LocationTypeId": 112, "X": 23, "Y": 3, "Orientation": 0, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
-    {"LocationTypeId": 115, "X": 34, "Y": 3, "Orientation": 0, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
+    {"LocationTypeId": 115, "X": 34, "Y": 3, "Orientation": 0, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 116, "NoBuilding": true, "OffMap": true, "X": 32, "Y": 35, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1748,10 +1749,10 @@
     {"Member": "Zacarias", "Career": "bombeiro-noite-a", "Level": 0, "Employer": 8},
     {"Member": "Bruna", "Career": "vendas", "Level": 0, "Employer": 3},
     {"Member": "Ulisses", "Career": "bombeiro-noite-b", "Level": 0, "Employer": 8},
-    {"Member": "Pedro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Pedro", "Career": "onibus", "Level": 0, "Employer": 12},
     {"Member": "Hilda", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Gustavo", "Career": "moda", "Level": 0, "Employer": 9},
-    {"Member": "Henrique", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Henrique", "Career": "onibus-tarde", "Level": 0, "Employer": 12},
     {"Member": "Fátima", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [{"Name": "Bairro das Horas", "X": 32, "Y": 32, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
@@ -1793,7 +1794,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion", "nightlife"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes", "fashion", "nightlife", "transit"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]

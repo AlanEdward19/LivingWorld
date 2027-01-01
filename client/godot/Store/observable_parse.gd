@@ -186,6 +186,7 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"firewood": _int_or(raw.get("firewoodUnits")), "lamp_fuel": _int_or(raw.get("lampUnits")),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
 		"burnt": _i(raw, "burntPm", 0) if raw.get("burntPm") != null else 0, # #210: milésimos que o fogo levou e ninguém consertou
+		"neighborhood": String(raw.get("neighborhood", "")), # #1367: o bairro; vazio na cidade sem eles
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
 		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
 		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],

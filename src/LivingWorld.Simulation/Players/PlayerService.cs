@@ -177,6 +177,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
             return $"{PlayerCommands.Conflict} {npc.Name} está no ar: pouse antes"; // ADR-0073
         if (needs is ActionType.Travel && LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.IsHeld(world, npc))
             return $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.HeldWord(npc)}"; // ADR-0073
+        if (needs is ActionType.Travel && LivingWorld.Simulation.Transit.TransitRides.Aboard(world, npc) is { } bus) return $"{PlayerCommands.Conflict} {bus}"; // #1367
         if (!LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc)) return null;
         if (world.Careers?.JobOf(npc.Id.Value) is { ReturnMs: > 0 } job)
             return $"{PlayerCommands.Conflict} você está no trabalho até {LivingWorld.Simulation.Careers.CareerWork.Clock(world, job.ReturnMs)}";

@@ -210,6 +210,8 @@ public class PositionalSnapshotTests
         world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
         world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: incêndio desligado some do snapshot
+        world.UseNeighborhoods(new LivingWorld.Domain.Cities.NeighborhoodRules { Areas = [new("Vila", 0, 0, 4, 4) { Patrol = 0.5 }] }); // #1367: sem bairros some do snapshot
+        world.UseTransit(new LivingWorld.Domain.Transit.TransitRules(), new LivingWorld.Simulation.Transit.TransitLedger { Made = 3 }); // #1367: sem linha de ônibus some do snapshot
         world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules()); // #1369: emergências desligadas somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 

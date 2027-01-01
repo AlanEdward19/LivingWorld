@@ -133,9 +133,10 @@ public class SmallHouse694Tests
         if (taken)
             world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, new LivingWorld.Simulation.Crime.CrimeLedger { Captives = [new() { Victim = rafael.Id.Value, Offender = -1 }] });
         long before = rafael.Wallet.Amount;
-        Live(run, 1, _ => { });
+        long least = before;
+        Live(run, 1, w => { if (!taken || w.IsHeld(rafael.Id)) least = Math.Min(least, rafael.Wallet.Amount); }); // solto, o dinheiro dele volta a valer
         Assert.Equal(inBed, BodySymptoms.WantsRest(world, marina, now + 3_600_000));
-        Assert.Equal(moves, rafael.Wallet.Amount < before);
+        Assert.Equal(moves, least < before);
     }
 
     /// <summary>A criança acolhida, sem pai nem mãe na casa, paga só a parte dela da lista; o filho cobre a lista toda.</summary>

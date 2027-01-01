@@ -304,6 +304,8 @@ public static class CareerLoader
         if (!Text(o["name"], out var name) || name.Length is 0 or > 32) return Result<CareerDef>.Fail($"{at}.name: texto de 1 a 32 caracteres");
         if (!Number(o["employerType"], out var type) || type < 0) return Result<CareerDef>.Fail($"{at}.employerType: id do tipo de local (LocationType) do empregador");
         if (!Number(o["commuteMin"], out var commute) || commute is < 0 or > 240) return Result<CareerDef>.Fail($"{at}.commuteMin: minutos de 0 a 240");
+        double posts = 0;
+        if (o["posts"] is not null && (!Number(o["posts"], out posts) || posts is < 1 or > 500 || posts != Math.Floor(posts))) return Result<CareerDef>.Fail($"{at}.posts: de 1 a 500 pessoas");
         int? skill = null;
         string? skillName = null;
         if (o["skillId"] is not null)
@@ -451,7 +453,7 @@ public static class CareerLoader
         }
 
         return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls,
-            workshop, outside));
+            workshop, outside, (int)posts));
     }
 
     /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira (só dela: um pacote que troque outra carreira não quebra esta). <c>"like": "plainShift"</c>

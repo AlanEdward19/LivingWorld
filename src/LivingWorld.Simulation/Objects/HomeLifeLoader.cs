@@ -195,6 +195,7 @@ public static class HomeLifeLoader
         if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa
         if (catalog["Making"] is { } making && root["Making"] is null) root["Making"] = making.DeepClone(); // #304: a invenção no sandbox
         if (catalog["Phone"] is { } phone && root["Phone"] is null) root["Phone"] = phone.DeepClone(); // #1366: o celular
+        if (catalog["Transit"] is { } transit && root["Transit"] is null) root["Transit"] = transit.DeepClone(); // #1367: o ônibus
         MoodLoader.Merge(root, catalog); // #262
         HomeLoader.Merge(root, catalog); // #264
         if (catalog["Needs"] is JsonArray baseNeeds)

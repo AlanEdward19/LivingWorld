@@ -290,17 +290,18 @@ public class CarBays1418Tests
     {
         var world = World("campina-do-poente");
         var homes = DailyCar.InCity(world, world.ActiveCities().First().Id).Select(c => world.FindBuilding(new(c.Home))!).ToList();
+        var other = homes.Skip(1).First(h => CarGround.BodyOf(world, h) is { Half: > 1.2 }); // um carro: a moto, uma célula ao lado, cabe sem encostar
         int moved = 0;
         foreach (var work in world.Workplaces.Where(w => w.Building is not null))
         {
             var park = HomeFreight.ShopFront(world, work).Park;
             if (DailyCar.BayAt(world, homes[0], work) != park) continue;
-            homes[1].Edit = new HomeEdit { Car = new CarSpot(park.X + 1, park.Y + 1) };
-            var left = DailyCar.InCity(world, homes[1].City).Single(c => c.Home == homes[1].Id.Value);
+            other.Edit = new HomeEdit { Car = new CarSpot(park.X + 1, park.Y + 1) };
+            var left = DailyCar.InCity(world, other.City).Single(c => c.Home == other.Id.Value);
             var at = DailyCar.BayAt(world, homes[0], work);
             Assert.NotEqual(park, at);
             if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X, SizeOf(world, homes[0].Id.Value)), CarAt(left.Cell, left.HeadX, SizeOf(world, left.Home))));
-            homes[1].Edit = null;
+            other.Edit = null;
             moved++;
         }
         Assert.True(moved > 0);

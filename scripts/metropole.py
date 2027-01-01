@@ -29,23 +29,26 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT, CLOTHES, BOUTIQUE, THRIFT, SHOES, SPORTS, BAR = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41, 110, 111, 112, 113, 114, 115  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT, CLOTHES, BOUTIQUE, THRIFT, SHOES, SPORTS, BAR, GARAGE = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41, 110, 111, 112, 113, 114, 115, 116  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 
 # jobs e flats: o lugar de cada item de JOBS e FLATS_PLAN, (dx, dy) a partir do centro, em células, fora das ruas que a semente traça; o motor leva o prédio ao lote livre mais perto se o chão estiver tomado
 CITIES = [
-    dict(id="porto-aurora", seed=1367, size=112, lat=-23.0, name="Porto Aurora", era="Cidade grande, hoje",
+    dict(id="porto-aurora", seed=1367, size=112, width=160, lat=-23.0, name="Porto Aurora", era="Cidade grande, hoje",
          description="Uma cidade grande à beira-mar que não para. Tem prédio de apartamento, casa térrea e cortiço onde o aluguel cabe no bolso. Escolha uma vida e descubra quanto ela custa.",
          technology="Celular no bolso, hospital, delegacia, supermercado e conta para pagar todo mês.",
          temps=[24, 24.3, 23.6, 21.8, 19.2, 17.8, 17.3, 18.2, 19, 20.4, 21.8, 23.2],
-         patches=[dict(X=0, Y=100, Width=112, Depth=12, Terrain=1, Water=True), dict(X=0, Y=96, Width=112, Depth=4, Terrain=3), dict(X=62, Y=30, Width=16, Depth=12, Terrain=1, Round=True)],
+         patches=[dict(X=0, Y=100, Width=160, Depth=12, Terrain=1, Water=True), dict(X=0, Y=96, Width=160, Depth=4, Terrain=3), dict(X=62, Y=30, Width=16, Depth=12, Terrain=1, Round=True)],
          names=dict(market="Mercado da Orla", market2="Mercadinho da Vila", office="Torre Aurora", office2="Escritórios do Cais", school="Escola do Farol", furniture="Loja Casa Clara",
                     super="Supermercado Maré Alta", snack="Lanchonete do Porto", bistro="Restaurante Vista Mar", hospital="Hospital da Baía", police="Delegacia do Centro", salon="Salão Espelho d'Água", clothes="Maré de Roupa", boutique="Ateliê do Mirante", thrift="Brechó do Mangue", shoes="Calçados Cais", sports="Esportes Brisa", bar="Bar Maré Cheia", fair="Feira da Praça"),
          districts=dict(centro="Centro", rico="Alto do Mirante", medio="Jardim das Palmas", pobre="Vila do Mangue"),
          jobs=[(-17, -11), (-51, 23), (7, -12), (8, 4), (-18, 22), (10, -42), (-9, -27), (-18, 8), (39, -25), (-18, -44), (-1, 23), (13, 25), (-16, 2, 180), (38, -31, 180), (-30, 17, 180), (-3, 17, 180), (24, -47, 180), (-35, -9, 90)],
-         flats=[(-3, -42), (-51, -26), (39, -44), (39, 3), (-51, 6), (-34, 6), (-34, 23), (39, -12)], buildings=["Estrela do Mar", "Araucária", "Boa Vista", "Coqueiral"]),
-    dict(id="serra-clara", seed=2718, size=112, lat=-19.9, name="Serra Clara", era="Cidade grande, hoje",
+         flats=[(-3, -42), (-51, -26), (39, -44), (39, 3), (-51, 6), (-34, 6), (-34, 23), (39, -12)], buildings=["Estrela do Mar", "Araucária", "Boa Vista", "Coqueiral"],
+         east=111, streets=[(0, 55, 111, 3), (34, 0, 3, 100), (77, 0, 3, 100), (91, 0, 3, 100), (18, 0, 3, 100), (108, 0, 3, 100), (1, 0, 3, 100), (0, 41, 80, 2), (0, 71, 80, 2), (0, 24, 80, 2), (0, 89, 80, 2), (0, 8, 80, 2), (80, 70, 31, 2), (80, 40, 31, 2), (80, 23, 31, 2), (80, 88, 31, 2), (80, 7, 31, 2)],
+         areas=[("pobre", 0, 42, 37, 48), ("pobre", 0, 90, 91, 10), ("rico", 77, 0, 83, 53), ("medio", 77, 53, 83, 47), ("centro", 0, 0, 160, 112)],
+         poor=[(9, 92, 180), (23, 92, 180), (38, 92, 180), (47, 92, 180), (56, 92, 180), (65, 92, 180), (9, 44, 180), (81, 92, 180)]),
+    dict(id="serra-clara", seed=2718, size=112, width=160, lat=-19.9, name="Serra Clara", era="Cidade grande, hoje",
          description="Capital no pé da serra, com parque no meio e rua cheia o dia todo. Tem quem more no prédio novo e quem divida um cortiço na baixada. Comece onde quiser e suba como puder.",
          technology="Celular no bolso, hospital, delegacia, supermercado e conta para pagar todo mês.",
          temps=[23.2, 23.4, 23, 21.8, 19.8, 18.6, 18.4, 20, 21.6, 22.6, 22.7, 22.8],
@@ -54,8 +57,33 @@ CITIES = [
                     super="Supermercado Boa Colheita", snack="Lanchonete da Esquina", bistro="Restaurante Fogo Manso", hospital="Hospital da Serra", police="Delegacia da Praça", salon="Salão Bela Vista", clothes="Ponto da Serra", boutique="Ateliê Colina", thrift="Brechó da Baixada", shoes="Calçados Trilha", sports="Esportes Horizonte", bar="Bar do Trilho", fair="Feira do Parque"),
          districts=dict(centro="Centro", rico="Colina do Sol", medio="Bairro das Flores", pobre="Baixada"),
          jobs=[(-15, -30), (-46, 26), (17, -32), (17, 9), (-47, 11), (19, -48), (-47, -33), (-14, 28), (37, -29), (-47, -50), (3, 26), (18, 28), (-7, 24, 270), (32, -36, 180), (-15, 47), (-48, -17, 90), (-26, -36, 180), (-9, -36, 180)],
-         flats=[(-15, -49), (-14, -17), (33, -49), (17, -17), (-47, 2), (-28, 27), (-28, 43), (34, -17)], buildings=["Manacá", "Horto", "Ipê Amarelo", "Quaresmeira"]),
+         flats=[(-15, -49), (-14, -17), (33, -49), (17, -17), (-47, 2), (-28, 27), (-28, 43), (34, -17)], buildings=["Manacá", "Horto", "Ipê Amarelo", "Quaresmeira"],
+         east=106, streets=[(0, 35, 106, 3), (0, 77, 106, 3), (0, 92, 106, 3), (0, 17, 106, 3), (0, 2, 106, 3), (0, 109, 106, 3), (55, 0, 3, 112), (70, 0, 2, 80), (24, 0, 2, 80), (86, 0, 2, 80), (103, 0, 2, 80), (6, 0, 2, 80), (39, 38, 2, 33), (38, 0, 2, 38), (71, 80, 2, 32), (39, 80, 2, 32), (87, 80, 2, 32), (25, 80, 2, 32), (104, 80, 2, 32), (7, 80, 2, 32), (36, 72, 1, 8), (38, 70, 1, 2), (37, 71, 1, 2), (37, 75, 1, 5)],
+         areas=[("pobre", 0, 38, 26, 54), ("pobre", 26, 80, 14, 14), ("pobre", 88, 80, 17, 14), ("pobre", 0, 94, 106, 18), ("rico", 72, 0, 88, 51), ("medio", 72, 51, 88, 61), ("centro", 0, 0, 160, 112)],
+         poor=[(9, 96, 180), (17, 101, 0), (46, 96, 180), (59, 96, 180), (75, 96, 180), (90, 96, 180), (9, 49, 90), (90, 81, 180)]),
 ]
+# a leste da cidade velha ficam os dois bairros de casas próprias: a mesma grade de quatro quadras por duas, a partir da coluna `east`. Cada quadra tem 20 por 20
+BLOCK, ROAD, ROWS = 20, 3, [8, 31, 54, 77]
+
+
+def east_streets(city):
+    """As ruas dos bairros novos: uma entre cada fileira de quadras e uma de cada lado, todas ligadas à rua velha."""
+    across = 2 * (BLOCK + ROAD)
+    return [(city["east"], y - ROAD, across, ROAD) for y in [*ROWS, ROWS[-1] + BLOCK + ROAD]] + [(city["east"] + BLOCK + i * (BLOCK + ROAD), ROWS[0] - ROAD, ROAD, ROWS[-1] + BLOCK + 2 * ROAD - ROWS[0]) for i in range(2)]
+
+
+def sites(city):
+    """O lote de cada casa própria, por bairro: (x, y, virada). O rico tem terreno largo, um por lado da quadra; o médio, dois; o pobre ocupa as sobras perto da beira."""
+    corners = [(city["east"] + i * (BLOCK + ROAD), y) for y in ROWS for i in range(2)]
+    rich = [lot for x, y in corners[:4] for lot in ((x + 6, y + 2, 180), (x + 6, y + 10, 0))]
+    middle = [lot for x, y in corners[4:] for dx in (1, 11) for lot in ((x + dx, y + 2, 180), (x + dx, y + 10, 0))]
+    return dict(rico=rich, medio=middle, pobre=city["poor"])
+
+
+# quanto a cidade cuida de cada bairro: a ronda que passa, o preço das lojas e a rua que se conserta
+CARE = dict(rico=dict(Patrol=1, Prices=1.3, Upkeep=1), medio=dict(Patrol=0.7, Prices=1, Upkeep=0.9), pobre=dict(Patrol=0.3, Prices=0.9, Upkeep=0.5), centro=dict(Patrol=1, Prices=1, Upkeep=1))
+
+
 # os locais de trabalho: (nome, tipo, vagas, caixa, estoque, preços)
 FOOD = {"1": 6000, "2": 6000, "4": 900, "47": 160, "60": 320, "62": 90}
 FOOD_PRICES = {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}
@@ -76,7 +104,7 @@ FLATS_PLAN = [
     ("pobre", TENEMENT, 10, 8, 2, 130), ("pobre", TENEMENT, 10, 8, 2, 130), ("pobre", TENEMENT, 10, 8, 2, 120),
     ("rico", FLATS, 12, 10, 3, 720),
 ]
-WHERE = {"centro": (0, 20), "rico": (38, -16), "medio": (30, 24), "pobre": (-38, 34)}
+HOUSE = dict(rico=dict(Width=9, Depth=8, Floors=2), medio=dict(Width=8, Depth=7, Floors=1), pobre=dict(Width=8, Depth=7, Floors=1))
 CAPACITY = {FLATS: 6, TENEMENT: 4}
 
 
@@ -134,7 +162,7 @@ def people(rng, city):
 
 def hire(rng, families):
     """Quem já começa empregado. Os cargos bons vão mais para quem mora bem; uma parte começa sem emprego, e mais na periferia."""
-    careers = {c["id"]: c for file in ("careers", "fashion", "nightlife") for c in json.loads((ROOT / f"scenarios/catalog/{file}.json").read_text("utf-8-sig"))["Careers"]["careers"]}
+    careers = {c["id"]: c for file in ("careers", "fashion", "nightlife", "transit") for c in json.loads((ROOT / f"scenarios/catalog/{file}.json").read_text("utf-8-sig"))["Careers"]["careers"]}
     seats = [("escritorio", 2, 22), ("escritorio", 3, 14), ("vigia", 2, 2), ("ensino", 4, 9), ("comercio", 0, 2), ("caixa", 0, 4), ("comercio", 1, 1), ("caixa", 1, 3), ("vendas", 5, 3), ("marcenaria", 5, 1),
              ("reparos", 5, 1), ("supermercado", 6, 8), ("lanchonete", 7, 3), ("cozinha", 8, 4), ("enfermagem", 9, 11), ("seguranca-publica", 10, 7), ("beleza", 11, 3),
              ("moda", 12, 3), ("butique", 13, 2), ("brecho", 14, 1), ("calcados", 15, 1), ("esportes", 16, 1), ("bar", 17, 2)]
@@ -159,6 +187,12 @@ def hire(rng, families):
         need = levels[level].get("minSkill", 0)
         p["Skills"] = {str(careers[career]["skillId"]): min(95, need + rng.randint(6, 22))}
         start.append(dict(Member=p["Name"], Career=career, Level=level, Employer=employer))
+    # quem ficou sem vaga nos bairros dirige o ônibus (a garagem é o lugar 19) ou trabalha no escritório do centro (o 20), fora do mapa, e vai nele
+    hired = {job["Member"] for job in start}
+    left = [p for _, _, ms in families for p in ms if 21 <= p["AgeYears"] <= 60 and p["Name"] not in hired]
+    for p, (career, employer) in zip(left, [("onibus", 19), ("onibus-tarde", 19)] + [("escritorio", 20)] * 6):
+        p["Skills"] = {str(careers[career]["skillId"]): 30}
+        start.append(dict(Member=p["Name"], Career=career, Level=0, Employer=employer))
     return start
 
 
@@ -182,16 +216,18 @@ def build(city):
     base["Climate"]["Weather"] |= dict(LatitudeDeg=city["lat"], MeanTempC=city["temps"])
     labels = {MARKET: names["market"], OFFICE: "Escritórios", SCHOOL: names["school"], FURNITURE: names["furniture"], SUPER: names["super"], FAIR: names["fair"], SNACK: names["snack"], BISTRO: names["bistro"],
               HOSPITAL: names["hospital"], POLICE: names["police"], SALON: names["salon"],
-              CLOTHES: names["clothes"], BOUTIQUE: names["boutique"], THRIFT: names["thrift"], SHOES: names["shoes"], SPORTS: names["sports"], BAR: names["bar"]}
+              CLOTHES: names["clothes"], BOUTIQUE: names["boutique"], THRIFT: names["thrift"], SHOES: names["shoes"], SPORTS: names["sports"], BAR: names["bar"], GARAGE: "Garagem de ônibus"}
     base["Descriptors"]["LocationType"] = [dict(Id=i, Name=n) for i, n in labels.items()]
-    base["Descriptors"]["BuildingType"] = [dict(Id=i, Name=n) for i, n in labels.items() if i != FAIR] + [dict(Id=FLATS, Name="Prédio de apartamentos"), dict(Id=TENEMENT, Name="Cortiço")]
-    base |= dict(Width=city["size"], Height=city["size"], Seed=city["seed"], VillageX=mid, VillageY=mid, Settlements=[dict(Name="cidade", X=mid, Y=mid)], TerrainIds=[1, 3, 4])
+    base["Descriptors"]["BuildingType"] = [dict(Id=i, Name=n) for i, n in labels.items() if i not in (FAIR, GARAGE)] + [dict(Id=FLATS, Name="Prédio de apartamentos"), dict(Id=TENEMENT, Name="Cortiço")]
+    base |= dict(Width=city["width"], Height=city["size"], Seed=city["seed"], VillageX=mid, VillageY=mid, Settlements=[dict(Name="cidade", X=mid, Y=mid, Streets=[dict(X=x, Y=y, Width=w, Depth=d) for x, y, w, d in city["streets"] + east_streets(city)])], TerrainIds=[1, 3, 4])
     base["Cells"] = dict(Terrain=4, Biome=1, Altitude=0, Patches=city["patches"])
+    base["Neighborhoods"] = dict(Areas=[dict(Name=districts[d], X=x, Y=y, Width=w, Depth=h, **CARE[d]) for d, x, y, w, h in city["areas"]])
     base["Cities"] = [dict(Name=city["name"], X=mid, Y=mid, FoundedAtTick=0, Treasury=20000000, AggregatePool=dict(Count=0, WealthSum=0, HealthSum=0))]
     base["CityLayout"] |= dict(MaxStreetCells=100)
     base["Workplaces"] = [dict(LocationTypeId=t, X=mid + dx, Y=mid + dy, Orientation=turn[0] if turn else 0, **({"Late": True} if t >= CLOTHES else {}), MaxVacancies=n, Treasury=cash, Stock=FURNITURE_STOCK if stock is None else stock, Prices=prices)
                           for (_, t, n, cash, stock, prices), (dx, dy, *turn) in zip(JOBS, city["jobs"])]
     base["Workplaces"].append(dict(LocationTypeId=FAIR, NoBuilding=True, X=mid, Y=mid + 3, MaxVacancies=0, Treasury=3000, Stock={"1": 300}, Prices={"1": 2}))
+    base["Workplaces"] += [dict(LocationTypeId=t, NoBuilding=True, OffMap=True, X=mid, Y=mid + 3, MaxVacancies=n, Treasury=cash, Stock={}, Prices={}) for t, n, cash in [(GARAGE, 2, 60000), (OFFICE, 8, 900000)]]
     base["CapacityByResourceLocation"] = {"1,5": 24000, "2,5": 24000, "1,6": 24000}
     base["Recipes"]["5"] |= dict(MaxWorkersPerCycle=6)
     base["Rooms"]["plans"] |= {str(FLATS): ["sala", "cozinha", "quarto", "quarto", "banheiro"], f"{FLATS}@up": ["quarto", "quarto", "cozinha", "banheiro"],
@@ -238,11 +274,19 @@ def build(city):
         count[district] = count.get(district, 0) + 1
         name = f"Edifício {city['buildings'][count[district] - 1]}" if district == "centro" else f"{'Edifício' if kind == FLATS else 'Cortiço'} {districts[district]} {count[district]}"
         base["Rentals"].append(dict(Name=name, X=mid + dx, Y=mid + dy, Rent=rent, BuildingTypeId=kind, Width=w, Depth=d, Floors=floors, **(dict(Landlord=next(owners)) if kind == FLATS else {})))
-    for district, rent, w, d, floors in [("medio", 330, 8, 7, 1), ("medio", 350, 8, 7, 1), ("pobre", 190, 8, 7, 1), ("rico", 900, 9, 8, 2)]:
-        dx, dy = WHERE[district]
+    lots = sites(city)
+    for district, rent in [("medio", 330), ("medio", 350), ("pobre", 190), ("rico", 900)]:
         count[f"casa-{district}"] = count.get(f"casa-{district}", 0) + 1
-        base["Rentals"].append(dict(Name=f"Casa {districts[district]} {count[f'casa-{district}']}", X=mid + dx, Y=mid + dy, Rent=rent, Width=w, Depth=d, Floors=floors))
-    base["AuthoredHouseholds"] = [dict(Settlement="cidade", **({} if flat_ is None else dict(Rental=base["Rentals"][flat_]["Name"])), Members=ms) for _, flat_, ms in families]
+        x, y, turn = lots[district].pop()
+        base["Rentals"].append(dict(Name=f"Casa {districts[district]} {count[f'casa-{district}']}", X=x, Y=y, Orientation=turn, Rent=rent, **HOUSE[district]))
+    base["AuthoredHouseholds"] = []
+    for district, flat_, ms in families:
+        if flat_ is None:
+            x, y, turn = lots[district].pop(0)
+            where = dict(Home=dict(X=x, Y=y, Orientation=turn, **HOUSE[district]))
+        else:
+            where = dict(Rental=base["Rentals"][flat_]["Name"])
+        base["AuthoredHouseholds"].append(dict(Settlement="cidade", **where, Members=ms))
     return base
 
 

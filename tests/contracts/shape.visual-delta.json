@@ -46,6 +46,7 @@
         "lit": "boolean",
         "locationTypeId?": "number",
         "locationTypeName?": "string",
+        "neighborhood?": "string",
         "ownerId?": "number",
         "pantryUnits": "number",
         "residentIds": [
@@ -212,6 +213,9 @@
           ],
           "off": "boolean",
           "outMs": "number",
+          "riders?": [
+            "number"
+          ],
           "route": [
             {
               "x": "number",

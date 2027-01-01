@@ -94,7 +94,7 @@
       {"Id": 16, "Name": "Casa Calada"},
       {"Id": 110, "Name": "Roupas da Ladeira"},
       {"Id": 112, "Name": "Brechó da Vovó"},
-      {"Id": 115, "Name": "Bar da Ladeira"}
+      {"Id": 115, "Name": "Bar da Ladeira"}, {"Id": 116, "Name": "Garagem de ônibus"}
     ],
     "BuildingType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -1733,7 +1733,8 @@
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
     {"LocationTypeId": 110, "X": 29, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
     {"LocationTypeId": 112, "X": 37, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}},
-    {"LocationTypeId": 115, "X": 21, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}}
+    {"LocationTypeId": 115, "X": 21, "Y": 4, "Orientation": 180, "Late": true, "MaxVacancies": 2, "Treasury": 40000, "Stock": {"120": 70, "121": 30}, "Prices": {}},
+    {"LocationTypeId": 116, "NoBuilding": true, "OffMap": true, "X": 32, "Y": 35, "MaxVacancies": 2, "Treasury": 60000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1778,10 +1779,10 @@
     {"Member": "Bento", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Rosália", "Career": "vendas", "Level": 0, "Employer": 3},
     {"Member": "Dimas", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Edgar", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Edgar", "Career": "onibus", "Level": 0, "Employer": 11},
     {"Member": "Tainá", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Genaro", "Career": "moda", "Level": 0, "Employer": 8},
-    {"Member": "Isidoro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Isidoro", "Career": "onibus-tarde", "Level": 0, "Employer": 11},
     {"Member": "Xênia", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [
@@ -1832,7 +1833,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "fashion", "nightlife"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "fashion", "nightlife", "transit"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": [

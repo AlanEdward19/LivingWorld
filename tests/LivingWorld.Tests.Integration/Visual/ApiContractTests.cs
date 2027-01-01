@@ -35,7 +35,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
             7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false,
             Heated: true, FirewoodUnits: 12, LampUnits: 3) // #189
-        { BurntPm = 300 };
+        { BurntPm = 300, Neighborhood = "Vila do Mangue" };
         public static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(13, "building", Cell, 4, 3, 450, 100, "cozinha", 6) { BuildingId = 7, Seat = new(0, Cell) };
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
             3, Cell, 1, "Growing", "growing", 0.4, false, 1.2, 2.5, 0, "trigo", 1, 2, 300);
@@ -79,6 +79,8 @@ public class ApiContractTests
 
         // #1426: o modelo da casa e o desgaste, e a forma que o cliente monta uma vez por modelo
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual OwnCar = Car with { Id = 22, Model = "car", Wear = 12, Dent = 30 };
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual Bus = FittedCar with { Id = -2, Model = "bus", Trip = FittedCar.Trip! with { Riders = [1, 2] } }; // #1367
+        public static readonly LivingWorld.Api.Visual.Observable.TransitStopVisual BusStop = new("centro", "Ônibus 12", "Centro", 0, 4, 5, "d9822b", 4, 366, 1206, 60);
         public static readonly LivingWorld.Api.Visual.Observable.VehicleModelVisual VehicleModel = new("car", "Carro", [4.2, 1.8, 1.5], new Dictionary<string, string> { ["glass"] = "34495c" },
             [new("drive", [0.1, 0.4, 0.3], 0, 1, "sit"), new("hands", [0.5, 0.9, 0.3], 0)],
             [new("box", [1, 1, 1], [0, 0, 0], "5b7fa6", "porta", "paint", "x", [0, 0, 0], [0, 0, 0], "glass", 5, 2, new("spin", [0, 0], 3, 1, 1), "dent", 900), new("sphere", [1], [0, 0, 0], "5b7fa6")], true);
@@ -231,8 +233,9 @@ public class ApiContractTests
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
-            Cars = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar], // #296
+            Cars = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar, ObservableSample.Bus], // #296
             VehicleModels = [ObservableSample.VehicleModel],
+            TransitStops = [ObservableSample.BusStop],
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -586,7 +589,7 @@ public class ApiContractTests
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
-            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar],
+            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar, ObservableSample.Bus],
             FairRemoved = [17L],
             CarRemoved = [17L],
             FireUpserts = [ObservableSample.Fire],

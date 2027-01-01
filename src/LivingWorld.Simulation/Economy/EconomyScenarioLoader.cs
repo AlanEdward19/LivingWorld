@@ -38,6 +38,9 @@ public sealed record InitialWorkplace(
     /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
     public bool NoBuilding { get; init; }
 
+    /// <summary>#1367: um lugar <see cref="NoBuilding"/> em que se trabalha mesmo assim, fora do mapa (a garagem do ônibus, o escritório do centro): só cargos que não são no posto (<c>onSite</c>).</summary>
+    public bool OffMap { get; init; }
+
     /// <summary>#1534: o lugar que entrou num mapa já feito: erguido depois das casas, no terreno que sobrou. Antes delas, uma loja a mais mudava o lote e a planta (que sai do número do prédio) da casa de todo mundo.</summary>
     public bool Late { get; init; }
 
@@ -352,7 +355,10 @@ public static class EconomyScenarioLoader
         bool noBuilding = false;
         if (wp["NoBuilding"] is not null && !TryGetBool(wp, "NoBuilding", out noBuilding))
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: verdadeiro ou falso");
-        if (noBuilding && maxVacancies != 0)
+        bool offMap = false;
+        if (wp["OffMap"] is not null && !TryGetBool(wp, "OffMap", out offMap)) return Result<InitialWorkplace>.Fail("Workplaces[].OffMap: verdadeiro ou falso");
+        if (offMap && !noBuilding) return Result<InitialWorkplace>.Fail("Workplaces[].OffMap: exige NoBuilding (quem trabalha fora do mapa não tem prédio nele)");
+        if (noBuilding && !offMap && maxVacancies != 0)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: exige MaxVacancies 0 (sem prédio não há posto onde trabalhar)");
         if (noBuilding && plan.Value is not null)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: um lugar com planta desenhada tem prédio");
@@ -363,7 +369,7 @@ public static class EconomyScenarioLoader
 
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Late = late, Plan = plan.Value });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, OffMap = offMap, Late = late, Plan = plan.Value });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)

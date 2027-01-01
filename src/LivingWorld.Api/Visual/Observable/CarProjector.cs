@@ -17,6 +17,9 @@ public sealed record CarTripVisual(long Driver, long OutMs, long HomeMs, long Ce
     /// <summary>#1433: em que pontos de <c>Route</c> ele espera outro carro passar, e quanto, na ida e na volta (<see cref="LivingWorld.Domain.Cities.Buildings.CarTrip.Along"/>). Nulo: não espera.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<LivingWorld.Domain.Cities.Buildings.CarWait>? Waits { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<LivingWorld.Domain.Cities.Buildings.CarWait>? WaitsBack { get; init; }
+
+    /// <summary>#1367: quem vai sentado nele, além de quem dirige (o ônibus). Nulo: ninguém.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<long>? Riders { get; init; }
 }
 
 /// <summary>#296: o carro de uma casa: parado em <c>Location</c>, com o comprimento no eixo (<c>HeadX</c>, <c>HeadY</c>), ou numa ida (<c>Trip</c>). O desenho (<c>Color</c>, <c>SizeM</c>, <c>Style</c>) é o do dado, como em

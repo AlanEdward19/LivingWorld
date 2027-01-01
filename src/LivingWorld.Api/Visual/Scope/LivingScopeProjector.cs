@@ -161,8 +161,9 @@ public static class LivingScopeProjector
             Avenues = focusedCity is { } avenueCity ? AvenueRows.In(world, world.ActiveCities().Where(c => c.Id == avenueCity)) : isWorld ? AvenueRows.In(world, world.ActiveCities()) : null,
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
-            Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
-            VehicleModels = focusedCity is not null ? CarProjector.Models(world) : [],
+            Cars = focusedCity is { } carCity ? world.Transit is { Runs.Count: > 0 } ? [.. CarProjector.InCity(world, carCity), .. TransitProjector.Buses(world, carCity)] : CarProjector.InCity(world, carCity) : [],
+            VehicleModels = focusedCity is not null ? CarProjector.Models(world) is var models && world.TransitRules is not null ? [.. models, .. TransitProjector.Models(world, models)] : models : [],
+            TransitStops = focusedCity is { } served ? TransitProjector.Stops(world, served) : [], // #1367
             Emergencies = focusedCity is { } alarmed ? EmergencyProjector.InCity(world, alarmed) : [], // #1369
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Fires = FireProjector.InScope(world, InScope),

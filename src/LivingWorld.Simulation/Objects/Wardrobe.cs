@@ -802,6 +802,7 @@ public static class Wardrobe
         if (Wanted(world, npc, rules, nowMs) != rules.Moments.Sleep) return false;
         if (DriesSoon(world, npc, rules, state, nowMs)) return true;
         if (!NeedsChange(world, npc, nowMs)) return false;
+        if (!world.FineTime && Rhythm.ShiftNeedsBed(world, npc, nowMs)) return false; // #1534: de hora em hora cada troca dos outros ocupa a hora: o bombeiro da noite esperava a tarde inteira e ia sem dormir
         int piece = DressPiece(world, rules, home);
         return piece >= 0 && ObjectUsage.OccupiedBy(world, home.Id.Value, piece, npc) is not null;
     }
@@ -945,7 +946,7 @@ public static class Wardrobe
     /// <summary>O preço de uma roupa nesta loja: o da etiqueta; sem ela, o do dado. #1534: a loja de roupa cobra o do dado pelo fator dela (o preço certo sai das peças escolhidas).</summary>
     private static long PriceAt(WorldState world, ClothesShop shop, Workplace store) =>
         store.Prices.TryGetValue(new ResourceType(shop.Resource), out long listed) && listed > 0 ? listed
-        : Rules(world)?.Fashion?.StoreOf(store.LocationType.Id) is { } kind ? Math.Max(1, (long)Math.Round(shop.Price * kind.PriceFactor)) : shop.Price;
+        : Rules(world)?.Fashion?.StoreOf(store.LocationType.Id) is { } kind ? Math.Max(1, (long)Math.Round(shop.Price * Fashion.FactorAt(world, kind, store))) : world.LocalPrice(store.Location, shop.Price);
 
     /// <summary>#298: a carteira paga a peça (e o frete) acima da reserva? #362: a reserva é da casa, guardada uma vez (<see cref="HomePlan.AboveReserve"/>). Só lê.</summary>
     private static bool Affords(WorldState world, Npc npc, ClothesShop shop, Workplace store, long fee, long nowMs)

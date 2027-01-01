@@ -300,10 +300,15 @@ public static class SandboxFixtures
     }
 
     /// <summary>O mundo sem a loja de roupa (#1534) e o bar (#1281): chão das medidas de antes deles.</summary>
-    public static JsonObject WithoutNewShops(JsonObject root)
+    public static JsonObject WithoutNewShops(JsonObject root) => WithoutPlacesFrom(root, 110);
+
+    /// <summary>#1367: sem a garagem de ônibus (o último lugar da lista): sem ela não há vaga de motorista fora do mapa nem ônibus.</summary>
+    public static JsonObject WithoutBus(JsonObject root) => WithoutPlacesFrom(root, 116);
+
+    private static JsonObject WithoutPlacesFrom(JsonObject root, int type)
     {
         var places = root["Workplaces"]!.AsArray();
-        foreach (var shop in places.Where(w => w!["LocationTypeId"]!.GetValue<int>() >= 110).ToList()) places.Remove(shop);
+        foreach (var shop in places.Where(w => w!["LocationTypeId"]!.GetValue<int>() >= type).ToList()) places.Remove(shop);
         var starts = root["CareerStart"] as JsonArray ?? [];
         foreach (var start in starts.Where(s => s!["Employer"] is { } e && e.GetValue<int>() >= places.Count).ToList()) starts.Remove(start); // quem trabalha neles procura emprego, como antes
         return root;

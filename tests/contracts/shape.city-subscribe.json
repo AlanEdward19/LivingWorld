@@ -204,6 +204,7 @@
           "lit": "boolean",
           "locationTypeId?": "number",
           "locationTypeName?": "string",
+          "neighborhood?": "string",
           "ownerId?": "number",
           "pantryUnits": "number",
           "residentIds": [
@@ -367,6 +368,9 @@
             ],
             "off": "boolean",
             "outMs": "number",
+            "riders?": [
+              "number"
+            ],
             "route": [
               {
                 "x": "number",
@@ -870,6 +874,21 @@
             "workId": "number",
             "workerIds": "[]"
           }
+        }
+      ],
+      "transitStops?": [
+        {
+          "color": "string",
+          "everyMin": "number",
+          "fromMin": "number",
+          "line": "string",
+          "name": "string",
+          "price": "number",
+          "stop": "number",
+          "toMin": "number",
+          "toward": "string",
+          "x": "number",
+          "y": "number"
         }
       ],
       "vehicleModels?": [

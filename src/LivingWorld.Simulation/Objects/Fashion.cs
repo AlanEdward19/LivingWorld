@@ -29,13 +29,16 @@ public static class Fashion
 
     // ------------------------------------------------------------------------------------------------ a loja
 
+    /// <summary>O preço desta loja sobre o do catálogo: o do tipo dela e o do bairro (#1367).</summary>
+    internal static double FactorAt(WorldState world, FashionStore? kind, Workplace store) => (kind?.PriceFactor ?? 1) * (world.Neighborhoods?.At(store.Location)?.Prices ?? 1);
+
     /// <summary>O que está nas araras da loja nesta semana: as peças que ela vende, no máximo o estoque de roupa dela, cada uma em até duas cores.</summary>
     public static IReadOnlyList<RackItem> Racks(WorldState world, FashionRules rules, Workplace store, int resource, long nowMs)
     {
         long stock = store.Stock.GetValueOrDefault(new ResourceType(resource));
         if (stock <= 0) return [];
         var kind = rules.StoreOf(store.LocationType.Id);
-        double factor = kind?.PriceFactor ?? 1;
+        double factor = FactorAt(world, kind, store);
         long week = nowMs / (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour) / Math.Max(1, rules.RackDays);
         var hung = new List<(double Order, RackItem Item)>();
         for (int i = 0; i < rules.Pieces.Count; i++)
@@ -70,7 +73,7 @@ public static class Fashion
             if (w.Closed || kind is null && w.LocationType.Id != shop.LocationType || w.City != npc.City || w.Stock.GetValueOrDefault(resource) < 1) continue;
             if (open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, w.LocationType.Id, nowMs)) continue;
             if (!Dresses(rules, kind, garment)) continue;
-            double factor = kind?.PriceFactor ?? 1;
+            double factor = FactorAt(world, kind, w);
             double off = Math.Max(factor / fits, fits / factor) * (0.8 + 0.4 * world.Rng.DrawFor("fashion-store", npc.Id.Value * 1000 + w.Id.Value % 1000));
             if (kind is null) off *= 1.5; // o mercado do bairro vende o básico: com loja de roupa, é a segunda escolha
             if (off < best) (best, chosen) = (off, w);

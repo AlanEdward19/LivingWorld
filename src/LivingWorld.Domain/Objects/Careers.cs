@@ -74,7 +74,7 @@ public sealed record CareerRules(
 /// de ida e de volta (fora do mapa, como no Sims), a habilidade (<c>SkillId</c>) entra no desempenho e cresce com o trabalho (<see cref="CareerPerformance"/>).
 /// #285: <c>OnSite</c> (dado): o empregador é um prédio do bairro e o corpo trabalha nele (vai a pé, fica no posto com a ação de trabalho e a receita do local produz),
 /// em vez de sumir do mapa; o horário do cargo vira a rotina de trabalho da pessoa. #427: <c>Calls</c> (dado, só no local): o ofício atende chamados de conserto das peças cuja habilidade é a dele
-/// (<c>Repair.items[].skill</c>): no horário, vai a pé até a casa, conserta e recebe a mão de obra.</summary>
+/// (<c>Repair.items[].skill</c>): no horário, vai a pé até a casa, conserta e recebe a mão de obra. #1367: <c>Posts</c> (dado): quantas pessoas deste cargo um empregador emprega (0: quantas couberem no lugar), para a manhã e a tarde não disputarem a mesma vaga.</summary>
 public sealed record CareerDef(
     string Id, string Name, int EmployerType, int CommuteMin, IReadOnlyList<CareerLevel> Levels, CareerPerformance Performance, CareerSearch Search,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SkillId = null,
@@ -83,7 +83,8 @@ public sealed record CareerDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OnSite = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Calls = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CareerWorkshop? Workshop = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OutsideCalls? OutsideCalls = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OutsideCalls? OutsideCalls = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Posts = 0);
 
 /// <summary>#498: a oficina do cargo no local (<c>careers[].workshop</c>, exige <c>onSite</c>). As horas no posto fazem as peças que o empregador vende e que têm <c>craft</c> no catálogo de comprar
 /// (<c>Home.items[]</c>): cada peça leva as horas e o material do dado (o material sai do estoque do empregador ao começar). Primeiro as encomendas de fora (<see cref="Orders"/>), a mais antiga

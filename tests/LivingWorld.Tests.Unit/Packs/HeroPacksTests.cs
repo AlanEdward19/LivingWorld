@@ -166,7 +166,7 @@ public class HeroPacksTests
         Assert.Contains(staffed, w => w.LocationType.Id == 110); // loja de roupa
         Assert.Contains(staffed, w => w.LocationType.Id == 115); // bar
         Assert.Equal(big ? 2 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
-        Assert.All(staffed, w => Assert.NotNull(w.Building));
+        Assert.All(staffed.Where(w => w.LocationType.Id != 116), w => Assert.NotNull(w.Building)); // #1367: a garagem de ônibus fica fora do mapa
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
         var square = world.ActiveCities().First().Location; // o largo de 11 × 11 células fica livre: nenhum prédio dentro dele

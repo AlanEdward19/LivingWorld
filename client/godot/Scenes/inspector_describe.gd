@@ -35,6 +35,8 @@ static func building_state(store, registry, id: int) -> Dictionary:
 	var functions: Array = Array(String(state.function).split(",", false))
 	var lines: Array[String] = ["Função: %s%s" % [", ".join(functions.map(func(f): return FUNCTION_NAMES.get(f, f))),
 		(" (%s)" % state.location_type_name) if String(state.location_type_name) != "" else ""]]
+	if String(state.get("neighborhood", "")) != "": # #1367
+		lines.append("Bairro: %s" % state.neighborhood)
 	if bool(state.closed):
 		lines.append("Fechado")
 	for fire in store.fires.values(): # #210
