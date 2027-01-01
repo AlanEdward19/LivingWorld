@@ -70,8 +70,8 @@ public static class HomeFurniture
         var layout = BuildingLayoutCache.BaseOf(building).Layout;
         var rooms = BuildingRooms.BaseOf(building, catalog);
         long seed = building.Id.Value * 31 + building.BuildingTypeId;
-        var furnishing = catalog.FurnishingFor(building);
-        var upper = catalog.UpperFurnishingFor(building);
+        var furnishing = catalog.FurnishingFor(building, swapped: false); // #1505: o lugar é o do móvel da lista; o da troca entra nele
+        var upper = catalog.UpperFurnishingFor(building, swapped: false);
         var family = catalog.FamilyBedsFor(building);
         int familyMax = family?.Max ?? 0;
         var result = new List<HomePiece>();
@@ -119,6 +119,10 @@ public static class HomeFurniture
         }
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));
+        var (here, above) = (catalog.FurnishingFor(building), catalog.UpperFurnishingFor(building));
+        if (catalog.Swaps is not null)
+            for (int i = 0; i < result.Count; i++)
+                if ((i < here.Count ? here[i] : above[i - here.Count]) is var own && own != result[i].Id) result[i] = Piece(own, i, result[i].Spot);
         Repeat();
         int familyStart = result.Count;
         for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < familySpots.Count ? familySpots[i] : null));
@@ -135,11 +139,12 @@ public static class HomeFurniture
             for (int floor = 1; floor < layout.Floors; floor++)
             {
                 bool top = floor > 1 && floor == layout.Floors - 1;
-                var ids = catalog.RepeatedFurnishingFor(building, top);
+                var ids = catalog.RepeatedFurnishingFor(building, top, floor, swapped: false);
                 if (ids.Count == 0) continue;
-                bool own = top && !ReferenceEquals(ids, catalog.RepeatedFurnishingFor(building, false));
+                bool own = top && !ReferenceEquals(ids, catalog.RepeatedFurnishingFor(building, false, swapped: false));
                 var spots = own ? PlanFloor(floor, [.. ids], NearOf(catalog, ids, 0, 0)) : each ??= PlanFloor(floor, [.. ids], NearOf(catalog, ids, 0, 0));
-                for (int i = 0; i < ids.Count; i++) result.Add(Piece(ids[i], i, spots[i] is { } spot ? spot with { Floor = floor } : null));
+                var worn = catalog.RepeatedFurnishingFor(building, top, floor);
+                for (int i = 0; i < ids.Count; i++) result.Add(Piece(worn[i], i, spots[i] is { } spot ? spot with { Floor = floor } : null));
             }
         }
 

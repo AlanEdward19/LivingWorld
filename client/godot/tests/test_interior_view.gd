@@ -317,3 +317,21 @@ func test_first_person_eye_keeps_the_house_walls_solid_598() -> void:
 	check(picked.transparency > 0.9, "de volta à câmera de fora, esmaece de novo (%s)" % picked.transparency)
 	stage.free()
 	camera.free()
+
+
+## #1505: a parede de dentro tem a cor do cômodo (`rooms[].wall`), a do estilo da casa.
+func test_the_wall_wears_the_color_of_its_room() -> void:
+	var info := _info()
+	var cells: Array = []
+	for y in 3:
+		for x in 3:
+			cells.append({"x": x, "y": y})
+	info["rooms"] = [{"rooms": [{"kind": "sala", "cells": cells, "wall": "336699", "floor": {"kind": "tiles", "color": "aabbcc"}}], "walls": [], "doors": []}]
+	var view := InteriorView.new()
+	view.show_interior(info, Vector2i(10, 10), ActionLabels.new())
+	var painted := 0
+	for wall in view._walls:
+		if int(wall.level) == 0 and not wall.has("lintel") and (wall.node as MeshInstance3D).material_override.albedo_color.is_equal_approx(Color("336699")):
+			painted += 1
+	eq(painted > 0, true, "as paredes do térreo têm a cor do cômodo")
+	view.free()

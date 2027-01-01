@@ -164,7 +164,7 @@ public static partial class InnerNeeds
     private static bool HomeHas(WorldState world, Npc npc, string objectId)
     {
         if (world.ObjectCatalog is not { } catalog || HomeOf(world, npc) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { } building) return false;
-        var furnishing = catalog.FurnishingFor(building.BuildingTypeId);
+        var furnishing = catalog.Swaps is null ? catalog.FurnishingFor(building.BuildingTypeId) : catalog.FurnishingFor(building);
         for (int i = 0; i < furnishing.Count; i++)
             if (furnishing[i] == objectId) return true;
         return false;

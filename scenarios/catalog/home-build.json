@@ -1,5 +1,13 @@
 {
  "objectsFormat": 1,
+ "FurnishingSwaps": {
+  "sofa": ["sofa", "sofa", "armchair"],
+  "lamp": ["lamp", "floorlamp"],
+  "rug": ["rug", "pouf", "plant"],
+  "painting": ["bigpainting", "plant", "bookshelf", "palm", "computer"],
+  "bookshelf": ["bookshelf", "computer", "painting", "floorlamp", "cactus"],
+  "plant": ["cactus", "palm", "plant"]
+ },
  "Objects": [
   {
    "id": "armchair",

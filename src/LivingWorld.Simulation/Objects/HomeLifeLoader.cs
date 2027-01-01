@@ -123,6 +123,7 @@ public static class HomeLifeLoader
         MergeById(root, catalog, "Objects");
         MergeKeys(root, catalog, "Furnishings");
         MergeKeys(root, catalog, "FurnishingsLeftOut"); // #300
+        MergeKeys(root, catalog, "FurnishingSwaps"); // #1505
         MergeKeys(root, catalog, "FamilyBeds"); // #516
         if (catalog["Rooms"] is JsonObject baseRooms)
         {

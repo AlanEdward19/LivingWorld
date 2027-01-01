@@ -1,0 +1,76 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Objects;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Packs.Presentation;
+using LivingWorld.Tests.Unit.Packs;
+
+namespace LivingWorld.Tests.Unit.Objects;
+
+/// <summary>#1505: duas casas do mesmo tipo não são iguais por dentro: os móveis trocam pelo dado, e madeira, tecido, piso e parede são do gosto de cada uma.</summary>
+public class HouseStyles1505Tests
+{
+    private static readonly string Map = PackFixtures.Edit(PackFixtures.Read("periods", "campina-do-poente.json"), root => root.Remove(PeriodPacks.Key));
+
+    private static IReadOnlyList<FloorRooms> Rooms(Building b, ObjectCatalog c) => BuildingRooms.Of(b, c).Floors;
+
+    [Fact]
+    public void Homes_of_one_type_differ_and_the_same_world_gives_the_same_homes()
+    {
+        var world = PackFixtures.World(Map).World;
+        var again = PackFixtures.World(Map).World;
+        var catalog = world.ObjectCatalog!;
+        var flats = world.Buildings.Where(b => catalog.RepeatedFurnishingFor(b, false).Contains("stove") && HouseStyles.Of(world, b, Rooms(b, catalog)).Count > 1).ToList();
+        Assert.True(flats.Count > 20, $"{flats.Count} prédios");
+        Assert.True(flats.Select(b => string.Join(",", catalog.RepeatedFurnishingFor(b, false))).Distinct().Count() > 8);
+        Assert.True(flats.Select(b => HouseStyles.Of(world, b, Rooms(b, catalog))[1].Id).Distinct().Count() > 6);
+
+        var tall = flats.MaxBy(b => Rooms(b, catalog).Count)!;
+        var floors = HouseStyles.Of(world, tall, Rooms(tall, catalog));
+        Assert.True(floors.Select(s => s.Id).Distinct().Count() > 1, "cada andar é um lar");
+        int mixed = flats.Count(b => !catalog.RepeatedFurnishingFor(b, false, 1).SequenceEqual(catalog.RepeatedFurnishingFor(b, false, 2)));
+        Assert.True(mixed > flats.Count * 0.8, $"{mixed} de {flats.Count} prédios com andares diferentes entre si");
+
+        var twin = again.FindBuilding(tall.Id)!;
+        Assert.Equal(floors.Select(s => s.Id), HouseStyles.Of(again, twin, Rooms(twin, again.ObjectCatalog!)).Select(s => s.Id));
+        Assert.Equal(HomeFurniture.Of(tall, catalog, 0), HomeFurniture.Of(twin, again.ObjectCatalog!, 0));
+    }
+
+    [Fact]
+    public void A_workplace_keeps_its_own_floor_and_a_house_has_one_taste()
+    {
+        var world = PackFixtures.World(Map).World;
+        var catalog = world.ObjectCatalog!;
+        foreach (var b in world.Buildings)
+        {
+            var rooms = Rooms(b, catalog);
+            var styles = HouseStyles.Of(world, b, rooms);
+            if (!rooms.Any(f => f.Rooms.Any(r => r.Kind == "quarto"))) Assert.Empty(styles);
+            else if (rooms.Count(f => f.Rooms.Any(r => r.Kind == "cozinha")) < 2) Assert.Single(styles.Distinct());
+        }
+    }
+
+    [Theory]
+    [InlineData("""[{"id":"a","pieces":{"wood":"azul"}}]""", "pieces.wood")]
+    [InlineData("""[{"id":"a","floors":{"sala":{"kind":"lama","color":"aabbcc"}}}]""", "floors.sala")]
+    [InlineData("""[{"id":"a","teto":1}]""", "teto")]
+    [InlineData("""[{"id":"a"},{"id":"a"}]""", "houseStyles")]
+    public void A_wrong_style_says_where(string styles, string where)
+    {
+        var read = PresentationLoader.Load(JsonNode.Parse("{\"Presentation\":{\"houseStyles\":" + styles + "}}")!.AsObject());
+        Assert.False(read.IsSuccess);
+        Assert.Contains(where, read.Error);
+    }
+
+    [Fact]
+    public void The_scenario_brings_its_own_styles_and_a_swap_must_exist()
+    {
+        var mine = PackFixtures.Edit(Map, root => root["Presentation"]!["houseStyles"] = JsonNode.Parse("""[{"id":"so-este","walls":{"sala":"112233"}}]"""));
+        Assert.Equal("so-este", Assert.Single(HouseStyles.Of(PackFixtures.World(mine).World)).Id);
+
+        var wrong = PackFixtures.Edit(Map, root => root["FurnishingSwaps"] = JsonNode.Parse("""{"sofa":["nada"]}"""));
+        Assert.Contains("FurnishingSwaps.sofa", WorldPackMerger.Apply(wrong, []) is { IsSuccess: true } merged ? LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(merged.Value!.Json).Error : WorldPackMerger.Apply(wrong, []).Error);
+    }
+}

@@ -73,6 +73,27 @@ public static class ObjectCatalogScenarioLoader
                 furnishings[key] = list;
             }
         }
+        Dictionary<string, IReadOnlyList<string>>? swaps = null; // #1505: os móveis que podem vir no lugar de outro
+        if (root["FurnishingSwaps"] is not null)
+        {
+            if (root["FurnishingSwaps"] is not JsonObject table) return Fail("FurnishingSwaps: precisa ser um objeto {móvel: [outros]}");
+            swaps = [];
+            foreach (var (key, value) in table)
+            {
+                if (objects.All(o => o.Id != key)) return Fail($"FurnishingSwaps.{key}: não existe em Objects");
+                if (value is not JsonArray { Count: > 0 and <= 12 } ids) return Fail($"FurnishingSwaps.{key}: lista de 1 a 12 ids");
+                var list = new List<string>();
+                foreach (var node in ids)
+                {
+                    if (node is not JsonValue v || !v.TryGetValue(out string? id) || objects.FirstOrDefault(o => o.Id == id) is not { } other) return Fail($"FurnishingSwaps.{key}: objeto '{node}' não existe em Objects");
+                    var (fits, wants) = (ObjectFootprint.SizeOf(objects.First(o => o.Id == key)), ObjectFootprint.SizeOf(other));
+                    if (wants.Item1 > fits.Item1 || wants.Item2 > fits.Item2) return Fail($"FurnishingSwaps.{key}: '{id}' é maior que o móvel que ele troca");
+                    list.Add(id);
+                }
+                swaps[key] = list;
+            }
+            if (swaps.Count == 0) swaps = null;
+        }
         Dictionary<string, IReadOnlyDictionary<string, string>>? leftOut = null; // #300: o que a mobília de partida deixa de fora, e por quê
         if (root["FurnishingsLeftOut"] is not null)
         {
@@ -187,7 +208,7 @@ public static class ObjectCatalogScenarioLoader
         if (!making.IsSuccess) return Fail(making.Error!);
         var phone = SocialLoader.ParsePhone(root["Phone"], needCatalog, social.Value); // #1366
         if (!phone.IsSuccess) return Fail(phone.Error!);
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value) { Phone = phone.Value });
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value) { Phone = phone.Value, Swaps = swaps });
     }
 
     private static bool IsTypeKey(string key) =>

@@ -269,3 +269,20 @@ func test_the_sack_of_who_sleeps_rough_follows_the_offer() -> void:
 	sacks.sync([], 0.0)
 	eq(sacks.sacks.size(), 0, "longe dele, sai")
 	sacks.queue_free()
+
+
+## #1505: a casa com estilo pinta a peça por material, a cor do modelo vence a do material, e o catálogo não muda.
+func test_the_style_of_the_house_paints_only_its_own_piece() -> void:
+	for descriptor in _catalog():
+		if String(descriptor.id) != "sofa":
+			continue
+		var before := JSON.stringify(descriptor)
+		var styled := ObjectFactory.styled(descriptor, {"wood": "112233", "fabric": "445566", "sofa.fabric": "778899", "bed.accent": "ffffff"})
+		eq([styled.model.style.wood, styled.model.style.fabric, styled.model.style.accent], ["112233", "778899", descriptor.model.style.accent], "madeira do estilo, tecido do sofá, detalhe do catálogo")
+		eq(JSON.stringify(descriptor), before, "o catálogo fica igual")
+		var factory := ObjectFactory.new([descriptor])
+		var node: Node3D = factory.build("sofa", 0, {"sofa.fabric": "778899"})
+		eq(node != null, true, "a peça com estilo se desenha")
+		node.queue_free()
+		return
+	failures.append("sofá fora do catálogo")

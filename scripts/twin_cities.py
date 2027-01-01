@@ -740,9 +740,9 @@ HERO_ROOMS = [
     {"id": "sala-do-amanha", "uses": [], "weight": 3, "minCells": 9, "minSide": 3, "floor": {"kind": "tiles", "color": "eef3f5"}},
 ]
 MUSEUM = {
-    "": (["recepcao", "exposicao"], ["reception", "lounge-sofa", "planter", "planter", "hero-statue", "gang-case-cold", "gang-case-glass", "hero-mural", "front-pages", "front-pages", "hero-mural", "gang-case-cold", "planter", "planter"]),
-    "@up": (["exposicao", "acervo", "lavabo"], ["gang-case-glass", "gang-case-cold", "hero-mural", "hero-mural", "front-pages", "front-pages", "bookcase", "bookcase", "armor", "planter", "washbasins", "stalls", "stalls"]),
-    "@top": (["base-oculta", "laboratorio", "sala-do-amanha"], ["hero-console", "speed-track", "suit-hero", "suit-kid", "suit-spare", "city-board", "med-pod", "lab-bench", "lab-bench", "servers", "servers", "servers", "time-ring"]),
+    "": (["recepcao", "exposicao"], ["reception", "lounge-sofa", "lounge-sofa", "planter", "planter", "hero-statue", "gang-case-cold", "gang-case-glass", "gang-case-cold", "gang-case-glass", "hero-mural", "hero-mural", "front-pages", "front-pages", "hero-mural", "planter", "planter"]),
+    "@each": (["exposicao", "acervo", "lavabo"], ["gang-case-glass", "gang-case-cold", "gang-case-glass", "gang-case-cold", "gang-case-glass", "gang-case-cold", "hero-mural", "hero-mural", "front-pages", "front-pages", "book-shelf", "book-shelf", "book-shelf", "book-shelf", "armor", "planter", "washbasins", "stalls", "stalls"]),
+    "@top": (["base-oculta", "laboratorio", "oficina", "sala-do-amanha"], ["hero-console", "speed-track", "hero-table", "suit-hero", "suit-kid", "suit-spare", "suit-hero", "suit-spare", "city-board", "med-pod", "lab-bench", "lab-bench", "lab-bench", "servers", "servers", "servers", "tool-shelf", "tool-shelf", "workbench", "time-ring"]),
 }
 
 

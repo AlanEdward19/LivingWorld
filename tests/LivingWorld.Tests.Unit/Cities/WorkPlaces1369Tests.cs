@@ -33,10 +33,10 @@ public sealed class WorkPlaces1369Tests
     public void The_town_with_its_furniture_reopens_as_it_was_saved()
     {
         var world = Town();
-        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        string saved = WorldSnapshot.Serialize(world);
         var back = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _));
-        var read = JsonNode.Parse(WorldSnapshot.Serialize(back))!.AsObject();
-        Assert.Equal("", Different(saved, read, ""));
+        string read = WorldSnapshot.Serialize(back);
+        if (saved != read) Assert.Fail(Different(JsonNode.Parse(saved), JsonNode.Parse(read), "")); // 135 MB cada um: só vira árvore para dizer onde mudou
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
     }
 

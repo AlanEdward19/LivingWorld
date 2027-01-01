@@ -65,3 +65,12 @@ Código: `Domain/Cities/Buildings/` (`BuildingFootprintGenerator`, `BuildingLayo
 - **Cliente**: quem dorme no chão vem sem `usingObject`, para não aparecer deitado na cama de outro.
 - Sem o campo, descanso, contágio e hash são os de antes.
 - O lugar de cada peça é o mesmo em dois processos (`furniture-digest <arquivo do cenário>` nos Workers) e continua dentro da planta depois de dez anos (`FurnitureTenYears182Tests`).
+
+## Cada casa do seu jeito (#1505)
+- `FurnishingSwaps: {"sofa": ["sofa", "armchair"], ...}` (ao lado de `Furnishings`): o que pode vir no lugar de cada móvel da lista. Entra uma opção a mais, que é o próprio móvel; repetir um
+  id pesa mais. A escolha sai do id do prédio (`HouseChoice`), sem sorteio e sem nada gravado: a mesma semente dá a mesma casa. Num prédio de andares iguais (`@each`) há três plantas mobiliadas
+  que se revezam. A troca fica no lugar que o plano deu ao móvel da lista (por isso não pode ser maior que ele), e o índice das peças não muda. Sem o campo, a mobília e o hash de antes; o mundo já criado fica como estava.
+- `Presentation.houseStyles[]` (até 40; também em pacote): `id`, `pieces` (cor por material, `wood`, ou por modelo e material, `sofa.fabric`, que vence), `floors` (`sala: {kind, color}`) e
+  `walls` (`sala: cor`). Só aparência, então o mundo antigo também ganha. Sem ele valem os de `scenarios/catalog/house-styles.json`, 14 modernos e 8 antigos, pela época do mundo.
+- Só tem estilo o prédio com `quarto`. A casa tem um gosto só; no prédio de apartamentos, cada andar tem o seu. A tinta que o morador passou vence a do estilo.
+- Quem decide: `Objects/HouseStyles.cs`; quem leva à tela: `InteriorProjector`; quem pinta: `object_factory.gd::styled` e `interior_view.gd`.
