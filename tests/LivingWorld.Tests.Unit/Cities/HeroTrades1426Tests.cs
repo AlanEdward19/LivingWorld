@@ -65,6 +65,24 @@ public sealed class HeroTrades1426Tests
         Assert.Empty(missing);
     }
 
+    /// <summary><c>CareerStart.Employer</c> é o índice na lista <c>Workplaces</c>: um local inserido no meio dela põe a enfermeira no restaurante. Cada um começa no lugar do cargo dele, e com a vaga que pediu.</summary>
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Everyone_starts_at_an_employer_of_their_own_trade(string period)
+    {
+        var (world, _) = Town(period);
+        var start = JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "periods", period + ".json")))!["CareerStart"]!.AsArray();
+        Assert.NotEmpty(start);
+        foreach (var entry in start)
+        {
+            string member = (string)entry!["Member"]!, career = (string)entry["Career"]!;
+            var npc = Assert.Single(world.Npcs, n => n.Name == member);
+            var job = Assert.Single(world.Careers!.Jobs, j => j.Npc == npc.Id.Value);
+            int type = world.FindWorkplace(new WorkplaceId(job.Employer))!.LocationType.Id;
+            Assert.True(job.Career == career && type == world.ObjectCatalog!.Careers!.Find(career)!.EmployerType, $"{member}, {career}: o empregador {entry["Employer"]} é do tipo {type}");
+        }
+    }
+
     /// <summary>A lista de compras dos dois mundos é a do catálogo da casa com os lugares deles: o que mudar lá precisa chegar aqui.</summary>
     [Fact]
     public void The_shopping_of_the_hero_worlds_only_adds_to_the_common_one()
@@ -74,6 +92,38 @@ public sealed class HeroTrades1426Tests
         foreach (var list in new[] { ours["groceries"]!["stores"]!, ours["mealsOut"]!["places"]!, ours["supply"]! })
             foreach (var extra in list.AsArray().Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks).ToList()) list.AsArray().Remove(extra);
         Assert.True(JsonNode.DeepEquals(Shopping("home-life"), ours));
+    }
+
+    /// <summary>Os horários das portas também são os do catálogo de carreiras, com os dos lugares novos.</summary>
+    [Fact]
+    public void The_door_hours_of_the_hero_worlds_only_add_to_the_common_ones()
+    {
+        JsonArray Places(string catalog) => JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "catalog", catalog + ".json")))!["Careers"]!["places"]!.AsArray();
+        var ours = Places("hero-trades");
+        foreach (var extra in ours.Where(i => i!["locationType"]!.GetValue<int>() is Supermarket or Restaurant or Snacks or Barber).ToList()) ours.Remove(extra);
+        Assert.True(JsonNode.DeepEquals(Places("careers"), ours));
+    }
+
+    /// <summary>Casa nenhuma nasce no mato fechado nem na água: o lote dos moradores novos foi limpo no mapa.</summary>
+    [Theory]
+    [MemberData(nameof(Worlds))]
+    public void Every_written_home_stands_on_clear_ground(string period)
+    {
+        const int thicket = 3;
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "periods", period + ".json")))!;
+        var legend = root["Cells"]!["Legend"]!;
+        var rows = root["Cells"]!["Rows"]!.AsArray().Select(r => string.Concat(System.Text.RegularExpressions.Regex.Matches((string)r!, @"(\d*)(\D)")
+            .Select(m => new string(m.Groups[2].Value[0], m.Groups[1].Length == 0 ? 1 : int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))))).ToList();
+        foreach (var home in root["AuthoredHouseholds"]!.AsArray().Select(h => h!["Home"]).OfType<JsonNode>())
+        {
+            int left = (int)home["X"]!, top = (int)home["Y"]!;
+            for (int y = top; y < top + (int)home["Depth"]!; y++)
+                for (int x = left; x < left + (int)home["Width"]!; x++)
+                {
+                    var cell = legend[rows[y][x].ToString()]!;
+                    Assert.True((int)cell["Terrain"]! != thicket && cell["Water"] is null, $"casa em ({left}, {top}): célula ({x}, {y})");
+                }
+        }
     }
 
     [Theory]
