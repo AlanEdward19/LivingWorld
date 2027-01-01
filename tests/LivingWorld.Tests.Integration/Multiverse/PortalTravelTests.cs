@@ -1,4 +1,5 @@
 using LivingWorld.Api.Multiverse;
+using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -10,6 +11,7 @@ using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -125,6 +127,74 @@ public class PortalTravelTests
         Go(host, 1000 + AfterMs + Step);
         Assert.Null(host.World.Multiverse.Portals); // e some
     }
+
+    private static double Turn(CellCoord from, CellCoord to, CellCoord look) =>
+        ((to.X - from.X) * look.X + (to.Y - from.Y) * look.Y) / Math.Sqrt((Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2)) * (look.X * look.X + look.Y * look.Y));
+
+    /// <summary>Diante dos olhos de quem o abre, para onde quer que ele esteja virado; com a frente tomada, ao lado; só então às costas.</summary>
+    [Fact]
+    public void It_opens_in_front_of_whoever_is_looking()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var world = host.World;
+        var at = PlayerGround.PoseOf(world, me);
+        bool Free(CellCoord cell) => PlayerGround.StepRefusal(world, me, at, cell) is null && PlayerGround.BuildingIdAt(world, cell) == PlayerGround.BuildingIdAt(world, at)
+            && PlayerGround.CrowdAt(world, me, cell, 0, null, out _) == 0;
+        var open = new[] { new CellCoord(100, 0), new(-100, 0), new(0, 100), new(0, -100) }.Where(d => Free(new(at.X + d.X / 100, at.Y + d.Y / 100))).ToList();
+        Assert.True(open.Count >= 2, "o lugar não tem duas saídas livres");
+        foreach (var look in open) Assert.True(Turn(at, Portals.SpotFor(world, me, look), look) >= 0.819, $"olhando para {look}, abriu em {Portals.SpotFor(world, me, look)}, e ele está em {at}");
+
+        var way = open[^1];
+        Assert.Equal(MultiverseService.Preparing, host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)! with { Look = way }).Value!.Outcome);
+        Go(host, 4000, () => world.Multiverse!.Portals is not null);
+        Assert.True(Turn(PlayerGround.PoseOf(world, me), Assert.Single(world.Multiverse!.Portals!).Cell, way) >= 0.819);
+    }
+
+    [Fact]
+    public void With_people_ahead_it_opens_beside_him_before_behind_him()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var world = host.World;
+        var at = PlayerGround.PoseOf(world, me);
+        var others = new Queue<Npc>(world.Npcs.Where(n => n.IsAlive && n.Id != me.Id && !n.IsAway));
+        var look = new CellCoord(0, 0);
+        foreach (var way in new[] { new CellCoord(1, 0), new(-1, 0), new(0, 1), new(0, -1) })
+            if (PlayerGround.StepRefusal(world, me, at, new(at.X + way.Y, at.Y + way.X)) is null || PlayerGround.StepRefusal(world, me, at, new(at.X - way.Y, at.Y - way.X)) is null) { look = way; break; }
+        Assert.NotEqual(new CellCoord(0, 0), look);
+        for (int dx = -3; dx <= 3; dx++)
+            for (int dy = -3; dy <= 3; dy++)
+                if ((dx, dy) != (0, 0) && Math.Abs(dx) + Math.Abs(dy) <= 3 && Turn(at, new(at.X + dx, at.Y + dy), look) >= 0.819)
+                {
+                    var body = others.Dequeue();
+                    if (body.Interior is not null) body.ExitBuilding();
+                    body.MoveTo(new CellCoord(at.X + dx, at.Y + dy), world.CurrentDate.TotalHours);
+                }
+        Assert.InRange(Turn(at, Portals.SpotFor(world, me, look), look), -0.574, 0.818);
+    }
+
+    /// <summary>O corpo tem outro número do outro lado; o que o desenho lê para o rosto e as cores é o de casa, na rua e dentro de um prédio, com genes de aparência no mundo ou sem eles.</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public void He_looks_the_same_on_the_other_side(bool genes)
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        typeof(Npc).GetProperty(nameof(Npc.Appearance))!.SetValue(me, genes ? Appearance.Create(40, 60, 20, 50).Value : null);
+        Assert.Null(Seen(home, me).Face);
+        WalkInto(host, OpenPortal(host, me));
+        Go(host, 1000, () => !ReferenceEquals(home, host.World));
+        var there = PlayerCommands.ControlledBy(host.World, Player)!;
+        Assert.NotEqual(me.Id, there.Id);
+        Assert.Equal(me.Appearance, there.Appearance);
+        Assert.Equal(me.Id.Value, Seen(host.World, there).Face);
+
+        var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(host.World)); // nada de novo no save: o que já se guardava de quem viajou basta
+        Assert.Equal(me.Id.Value, opened.Multiverse!.FaceOf(there.Id));
+    }
+
+    private static NpcObservable Seen(WorldState world, Npc npc) => ObservableProjector.Npc(new ObservableContext(world, new PresentationNameResolver(new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>())), npc, null);
 
     [Fact]
     public void Left_alone_it_closes_and_what_was_paid_stays_paid()

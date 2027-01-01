@@ -352,11 +352,82 @@ func test_the_portal_waits_for_the_body_to_walk_in() -> void:
 	var side: Callable = gate.portals.side # câmera a olhar para o norte (z menor)
 	eq([side.call(0.0, Vector2(0, -2)), side.call(0.0, Vector2(0, 2)), side.call(0.0, Vector2(2, 0)), side.call(0.0, Vector2(-2, 0))],
 		["", ", atrás de você", ", à sua direita", ", à sua esquerda"], "o lado de quem olha")
+	var sent: Dictionary = transport.bodies["POST /multiverse/jump"].back()
+	var facing: Vector2 = Vector2(-sin(app.rig.view_yaw), -cos(app.rig.view_yaw))
+	check(Vector2(sent.get("lookX", 0), sent.get("lookY", 0)).normalized().dot(facing) > 0.99, "o pedido diz para onde ele olha: %s" % sent)
 	transport.on("GET /multiverse/crossing", _heard(_mine("pass"), {"portals": [_portal({"used": true})]}))
 	check(await wait_until(func(): return gate.passage != null and gate.rewind != null), "passou: o mundo começa a correr")
 	eq(gate.rewind.way, -1.0, "para trás")
 	check(gate.portals == null or gate.portals.open.is_empty(), "e o portal some deste lado")
 	gate.passage.queue_free()
+	app.queue_free()
+
+
+## #1453: fora da vista, uma marca na borda da tela aponta para ele; à vista, nada.
+func test_a_portal_out_of_sight_has_a_mark_at_the_edge_of_the_screen() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(null, {"portals": [_portal()]}))
+	var app = await _play(transport)
+	app.multiverse.hear_portals(_heard(null, {"portals": [_portal()]}).body)
+	var portals = app.multiverse.portals
+	var size := Vector2(1600, 900)
+	eq(portals.edge(size, Vector2(800, 400), Vector3(0, 0, -5)), {}, "à vista")
+	var right: Dictionary = portals.edge(size, Vector2(4000, 450), Vector3(9, 0, -2))
+	check(is_equal_approx(right.at.x, 1600.0 - portals.EDGE) and absf(right.turn) < 0.01, "à direita: %s" % right)
+	var behind: Dictionary = portals.edge(size, Vector2(800, 400), Vector3(0.1, 0, 6))
+	check(is_equal_approx(behind.at.y, 900.0 - portals.EDGE) and absf(behind.turn - PI / 2.0) < 0.1, "às costas, embaixo: %s" % behind)
+	var eye: Camera3D = app.rig.camera
+	var middle: Vector3 = portals.place(_portal()) + Vector3.UP
+	app.rig.set_process(false)
+	eye.look_at_from_position(middle + Vector3(6, 2, 0), middle + Vector3(20, 2, 0))
+	portals._process(0.0)
+	check(portals.mark.visible, "de costas para ele, a marca aparece")
+	eye.look_at_from_position(middle + Vector3(6, 2, 0), middle)
+	portals._process(0.0)
+	check(not portals.mark.visible, "de frente, some")
+	app.queue_free()
+
+
+## #1453: quem veio de outro universo tem outro número e o mesmo rosto, cabelo e roupa.
+func test_who_came_from_another_world_looks_the_same() -> void:
+	const Store := preload("res://Store/world_store.gd")
+	const Figure := preload("res://Scenes/npc_figure.gd")
+	var store := Store.new()
+	for genes in [{"skinTone": 40, "hairTone": 60, "hairCurl": 20, "build": 50}, null]: # com genes de aparência no mundo e sem eles
+		var at_home := store._npc(7, Vector2i.ONE, 5, "", Store.look_of(genes))
+		store._observe(at_home, {"observable": {"sex": "Female", "ageYears": 30}})
+		var there := store._npc(912, Vector2i.ONE, 5, "", Store.look_of(genes))
+		store._observe(there, {"observable": {"sex": "Female", "ageYears": 30, "face": 7}})
+		var bodies: Array = [Figure.create(tree.root, 7, Vector2i.ONE, 5, null, at_home.look, {}), Figure.create(tree.root, 912, Vector2i.ONE, 5, null, there.look, {}),
+			Figure.create(tree.root, 912, Vector2i.ONE, 5, null, Store.look_of(genes), {"store": store}), Figure.create(tree.root, 912, Vector2i.ONE, 5, null, Store.look_of(genes), {})]
+		for body in bodies.slice(1, 3): # na rua e dentro de casa
+			eq([body._cloth_base, body._style, body._skin_color, body._hair_base], [bodies[0]._cloth_base, bodies[0]._style, bodies[0]._skin_color, bodies[0]._hair_base], "a mesma pessoa")
+			eq(body.looks_from(), 7)
+		check(bodies[0]._cloth_base != bodies[3]._cloth_base, "sem isso seria outra")
+		for body in bodies:
+			body.queue_free()
+	store.faces = {}
+	store._indoor_faces([{"npc": {"value": 912}, "face": 7}, {"npc": {"value": 7}}])
+	eq(store.faces, {912: 7}, "quem só se viu dentro de casa")
+
+
+## #1453: a troca de mundo cala o servidor por um instante, e isso não é notícia; calado por mais tempo, diz-se, e some quando ele volta.
+func test_only_a_long_silence_says_the_world_does_not_answer() -> void:
+	var transport = _transport()
+	var app = await _play(transport)
+	app.multiverse._cover_up()
+	var gate = app.multiverse
+	var passage = gate.passage
+	gate.quiet_s = 1.0
+	transport.on("GET /multiverse/crossing", {"status": 0, "body": null})
+	gate._await_other_side("filha", "eu")
+	await tree.create_timer(0.3).timeout
+	check(not "não responde" in passage.detail.text, "um instante calado: %s" % passage.detail.text)
+	check(await wait_until(func(): return "não responde" in passage.detail.text, 600), "calado de vez, diz")
+	transport.on("GET /multiverse/crossing", _heard(_mine("pass"), {"leaving": true}))
+	check(await wait_until(func(): return not "não responde" in passage.detail.text), "e some quando ele volta")
+	transport.on("GET /multiverse/crossing", _heard(null, {"universeId": "nova"}))
+	await tree.create_timer(0.5).timeout
 	app.queue_free()
 
 
@@ -406,6 +477,11 @@ func test_the_other_world_is_built_behind_the_one_that_runs() -> void:
 	await tree.process_frame
 	check(not next.world_view.visible and not next._sun.visible and next.get_children().all(func(part): return not part is CanvasLayer or not part.visible), "nada do novo aparece")
 	check(old.world_view.visible and tree.root.get_camera_3d() == old.rig.camera, "vê-se o de cá")
+	next.player_hud.is_active = true
+	next.multiverse.hear_portals(_heard(null, {"portals": [_portal({"mine": false})]}).body)
+	await tree.process_frame
+	check(next.multiverse.portals.get_children().all(func(part): return not part is CanvasLayer or not part.visible), "nem o aviso do portal de lá")
+	check(NpcActor.labels_muted, "e ninguém diz o que faz enquanto o tempo corre")
 	var hour: float = old.day_cycle.hour
 	await tree.create_timer(0.3).timeout
 	check(old.day_cycle.hour != hour, "que continua a correr, por mais que o outro demore")
@@ -413,6 +489,7 @@ func test_the_other_world_is_built_behind_the_one_that_runs() -> void:
 	await worlds.turn()
 	check(next.world_view.visible and next._sun.visible and tree.root.get_camera_3d() == next.rig.camera, "o novo toma o lugar")
 	check(not old.world_view.visible, "e o antigo sai da vista")
+	check(not NpcActor.labels_muted and next.multiverse.portals.get_children().any(func(part): return part is CanvasLayer and part.visible), "com o novo, tudo volta a falar")
 	check(is_equal_approx(old.day_cycle.hour, next.day_cycle.hour) or absf(old.day_cycle.hour - next.day_cycle.hour) > 23.9, "parou na hora de lá: %s e %s" % [old.day_cycle.hour, next.day_cycle.hour])
 	check(not hidden or next.underground.visible, "o que o novo queria à vista está")
 	await worlds.dismiss()

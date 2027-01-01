@@ -4,6 +4,7 @@ extends Node
 ## relógio desacelera até a hora de lá (`settle`). Só o desenho: o relógio do motor segue por baixo, e tudo volta ao lugar se a viagem não acontecer.
 
 const RouteClock := preload("res://Scenes/route_clock.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 
 ## O relógio que o desenho lê enquanto isto dura; o de verdade continua ouvindo o motor.
@@ -64,6 +65,7 @@ func setup(p_app, p_way: float, seconds: float, unbuilt: Array) -> void:
 	_reel = Reel.new(app.world_view.npcs.clock)
 	app.world_view.npcs.clock = _reel
 	app.day_cycle.hold(_hour)
+	hush(true)
 	var buildings = app.world_view.buildings
 	var gone: Array = unbuilt.map(func(id): return int(id)).filter(func(id): return buildings.nodes.has(id) and buildings.batches.has(id))
 	for i in gone.size():
@@ -114,6 +116,15 @@ func _dress() -> void:
 	app.world_view._set_weather(there.weather)
 
 
+## Ninguém diz o nome nem o que faz enquanto o tempo corre: nem o corpo de quem viaja, que já não é conduzido.
+func hush(on: bool) -> void:
+	NpcActor.labels_muted = on
+	for actor in app.world_view.npcs.nodes.values():
+		if is_instance_valid(actor):
+			actor._refresh_label()
+			actor._refresh_thought()
+
+
 ## Desacelera e para na hora `hour`.
 func settle(hour: float) -> void:
 	if _rest.is_empty():
@@ -129,6 +140,7 @@ func restore() -> void:
 	if _reel == null or not is_instance_valid(app):
 		return
 	app.world_view.npcs.clock = _reel.real
+	hush(false)
 	for actor in app.world_view.npcs.nodes.values():
 		if is_instance_valid(actor) and actor.walk != null:
 			actor.walk.cursor = 0

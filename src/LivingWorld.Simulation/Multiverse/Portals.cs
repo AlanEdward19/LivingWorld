@@ -21,6 +21,9 @@ public static class Portals
     /// <summary>A que distância do corpo ele se abre, em células: perto o bastante para um passo, longe o bastante para não o engolir.</summary>
     private const int Ahead = 3;
 
+    /// <summary>Até 35 graus para cada lado de quem olha, ele está à frente; até 125, ao lado (cossenos).</summary>
+    private const double InSight = 0.819, Beside = -0.574;
+
     internal static PassageRules RulesOf(WorldState world, WorldPortal portal) =>
         portal.Rules ?? Passages.RulesOf(world, portal.Passage) ?? new PassageRules { Id = portal.Passage };
 
@@ -41,7 +44,7 @@ public static class Portals
     {
         var state = world.TouchMultiverse();
         long now = world.CurrentDate.TotalMilliseconds, number = state.TakeCrossingNumber();
-        Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, crossing.Passage, crossing.Source, SpotFor(world, npc),
+        Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, crossing.Passage, crossing.Source, SpotFor(world, npc, crossing.Look),
             PlayerGround.FloorOf(npc), now, now + StaysMs(world, npc.Id, rule), crossing.Rolled!.Value, PlayerGround.InsideBuilding(world, npc), crossing.ToMs, crossing.ToSeed,
             crossing.LineName, crossing.Costs, crossing.Spent));
         world.OwnPaceRequested = true;
@@ -150,8 +153,9 @@ public static class Portals
             new CrossingAttempt(ResolutionResult.Success, null, 0), PlayerGround.InsideBuilding(world, body), ToSeed: end.BackSeed, Used: true, Rules: passage.Rules));
     }
 
-    /// <summary>A célula livre mais à mão, a que se chega andando de onde ele está, sem gente nela: a três passos se houver, e sem sair do prédio (ou da rua). Quem está emparedado o tem em cima de si.</summary>
-    private static CellCoord SpotFor(WorldState world, Npc npc)
+    /// <summary>A célula livre, sem gente nela, a que se chega andando de onde ele está, sem sair do prédio (ou da rua): à frente de quem olha para <paramref name="look"/>; sem lugar ali,
+    /// ao lado; só então às costas. No mesmo lado, a mais longe até <see cref="Ahead"/> passos. Quem está emparedado o tem em cima de si.</summary>
+    internal static CellCoord SpotFor(WorldState world, Npc npc, CellCoord? look = null)
     {
         var from = PlayerGround.PoseOf(world, npc);
         var place = PlayerGround.BuildingIdAt(world, from);
@@ -159,23 +163,30 @@ public static class Portals
         var seen = new HashSet<CellCoord> { from };
         var ring = new List<CellCoord> { from };
         var best = from;
+        var known = (Side: int.MinValue, Step: 0, Straight: 0d);
         for (int step = 1; step <= Ahead && ring.Count > 0; step++)
         {
             var next = new List<CellCoord>();
-            CellCoord? free = null;
             foreach (var cell in ring)
                 for (int side = 0; side < 4; side++)
                 {
                     var to = new CellCoord(cell.X + (side == 0 ? 1 : side == 1 ? -1 : 0), cell.Y + (side == 2 ? 1 : side == 3 ? -1 : 0));
                     if (!seen.Add(to) || PlayerGround.BuildingIdAt(world, to) != place || PlayerGround.StepRefusal(world, npc, cell, to) is not null) continue;
                     next.Add(to);
-                    if (PlayerGround.CrowdAt(world, npc, to, floor, npc.Interior?.Building, out _) == 0 && (free is not { } known || Straight(to) > Straight(known))) free = to;
+                    if (PlayerGround.CrowdAt(world, npc, to, floor, npc.Interior?.Building, out _) != 0) continue;
+                    var worth = Worth(to, step);
+                    if (worth.CompareTo(known) > 0) (best, known) = (to, worth);
                 }
-            if (free is { } spot) best = spot;
             ring = next;
         }
         return best;
 
-        int Straight(CellCoord cell) => Math.Max(Math.Abs(cell.X - from.X), Math.Abs(cell.Y - from.Y)); // em linha reta antes de em diagonal
+        (int Side, int Step, double Straight) Worth(CellCoord cell, int step)
+        {
+            double dx = cell.X - from.X, dy = cell.Y - from.Y;
+            if (look is not { } way || way is { X: 0, Y: 0 }) return (0, step, Math.Max(Math.Abs(dx), Math.Abs(dy))); // em linha reta antes de em diagonal
+            double cos = (dx * way.X + dy * way.Y) / Math.Sqrt((dx * dx + dy * dy) * ((double)way.X * way.X + (double)way.Y * way.Y));
+            return (cos >= InSight ? 2 : cos >= Beside ? 1 : 0, step, cos);
+        }
     }
 }

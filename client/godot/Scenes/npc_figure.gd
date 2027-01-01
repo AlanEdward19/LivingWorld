@@ -11,6 +11,9 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 static func create(parent: Node, id: int, cell: Vector2i, action: int, labels, look: Dictionary, ctx: Dictionary) -> Node3D:
 	var actor := NpcActor.new()
 	parent.add_child(actor)
+	var store = ctx.get("store")
+	if store != null and store.faces.has(id): # #1453: dentro de casa, o mesmo rosto da rua
+		look = look.merged({"seed": store.faces[id]}, true)
 	actor.setup(id, cell, action, labels, look)
 	dress(actor, id, ctx)
 	return actor

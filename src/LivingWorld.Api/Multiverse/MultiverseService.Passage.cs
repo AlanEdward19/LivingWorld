@@ -28,6 +28,7 @@ public sealed partial class MultiverseService
         if (voyager.SeenDeathPercent is { } seen && means.PowerId is { } power && PowerEffects.Find(world, power) is { } used
             && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, _library.ContextOf(world), npc, used), seen) is { } risen) return Outcome<Prepared>.Refuse(409, risen);
         var begun = means.Begin(world, _library.ContextOf(world), npc, toMs, toSeed, string.IsNullOrWhiteSpace(name) ? null : name.Trim());
+        if (begun.IsSuccess && voyager.Look is { } look && world.Multiverse!.OngoingOf(npc.Id) is { } opening) world.TouchMultiverse().Put(opening with { Look = look });
         if (begun.IsSuccess && voyager.PlayerId is { } player && _simulation.PlayerPaused(world))
             _players.Execute(player, new PlayerCommandRequest(PlayerCommandKind.Speed, Speed: 1)); // parado por ele mesmo: abrir a passagem é soltar o tempo
         return !begun.IsSuccess ? Outcome<Prepared>.Refuse(409, begun.Error!)

@@ -16,10 +16,11 @@ Usar o poder não leva ninguém: abre um **portal**, uma coisa do mundo, com lug
 
 ## Como é
 
-1. No fim de `Open` a história cede ou não, como sempre. Cedeu: o portal se abre na célula livre mais à mão, até três passos à frente de quem o abriu, no
-   mesmo prédio e andar, a que se chega andando. O corpo dele fica livre.
+1. No fim de `Open` a história cede ou não, como sempre. Cedeu: o portal se abre numa célula livre, até três passos, no mesmo prédio e andar, a que se chega andando:
+   à frente de quem olha (`lookX`, `lookY` do pedido); sem lugar ali, ao lado; só então às costas. Fora da tela, uma marca na borda aponta para ele. O corpo dele fica livre.
    Se o tempo corria depressa (velocidade, pulo ou acelerado), volta ao normal quando quem joga começa a passagem, e a tela diz isso (`slowed`): o prazo é
    todo em tempo normal. Se o administrador fixou um passo em que ninguém anda, a passagem é recusada antes do preço. Quem ninguém conduz não abre portal: vai no fim de `Open`.
+   Do outro lado o corpo tem outro número e o mesmo rosto: o desenho o tira do número que ele tem em casa (`MultiverseState.FaceOf`).
 2. O que se pagou está pago. Se ninguém passa, o portal se fecha no prazo e nada volta. Um portal por pessoa: com um à espera, não abre outro.
 3. Quem o jogador conduz entra ao pisar a célula dele. Daí em diante é a etapa `Pass`, com tudo o que ela já tem (luz, quem segura, quem vai junto).
 4. Do outro lado ele chega num ponto livre, nunca sobre alguém, e o portal está ao pé dele, pelo que resta de `AfterMs`. Enquanto está aberto, por

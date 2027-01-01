@@ -135,12 +135,13 @@ func remove(id: String, pinned: bool = false) -> String:
 
 ## `as_player`: vai com o meio do próprio corpo (paga e arrisca); senão é ordem de quem criou o mundo. Sem `player_id`, só a câmera vai.
 ## `power_id`: o poder (ou `object:<recurso>`) com que quem joga vai (#1167); vazio = o melhor que tiver. `seen`: o risco de morrer que ele leu, em % (#1158).
-func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "", power_id: String = "", seen: Variant = null) -> Dictionary:
-	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player, power_id, seen)
+## `look`: para onde ele olha (`PortalsOpen.facing`): o portal se abre ali (#1453).
+func jump(at_ms: int, player_id: String, as_player: bool, line_name: String = "", power_id: String = "", seen: Variant = null, look := Vector2i.ZERO) -> Dictionary:
+	return await _travel("/multiverse/jump", {"toMs": at_ms} if line_name == "" else {"toMs": at_ms, "name": line_name}, player_id, as_player, power_id, seen, look)
 
 
-func enter(universe_id: String, player_id: String, as_player: bool, power_id: String = "", seen: Variant = null) -> Dictionary:
-	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player, power_id, seen)
+func enter(universe_id: String, player_id: String, as_player: bool, power_id: String = "", seen: Variant = null, look := Vector2i.ZERO) -> Dictionary:
+	return await _travel("/multiverse/enter", {"universeId": universe_id}, player_id, as_player, power_id, seen, look)
 
 
 ## #1167: a passagem que o jogador abre, as que ele percebe, se já está sendo levado e se sabe que dia é.
@@ -158,7 +159,10 @@ func known(player_id: String) -> Dictionary:
 	return await api._fetch("/multiverse/known?playerId=" + player_id.uri_encode(), "multiverse-known", api._player_headers())
 
 
-func _travel(path: String, body: Dictionary, player_id: String, as_player: bool, power_id: String, seen: Variant) -> Dictionary:
+func _travel(path: String, body: Dictionary, player_id: String, as_player: bool, power_id: String, seen: Variant, look: Vector2i) -> Dictionary:
+	if look != Vector2i.ZERO:
+		body["lookX"] = look.x
+		body["lookY"] = look.y
 	if power_id != "":
 		body["powerId"] = power_id
 	if seen != null:

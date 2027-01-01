@@ -50,6 +50,9 @@ func _hide(node: Node) -> void:
 	if node is Node3D or node is CanvasLayer:
 		_wanted[node] = node.visible
 		node.visible = false
+	else: # um nó sem desenho próprio pode trazer a tela dele: o aviso de um portal
+		for part in node.get_children():
+			_hide(part)
 
 
 func _process(_delta: float) -> void:
@@ -86,6 +89,8 @@ func turn() -> void:
 		if is_instance_valid(node):
 			node.visible = _wanted[node]
 	_wanted = {}
+	if rewind != null:
+		rewind.hush(false)
 	next.rig.camera.make_current()
 	if next.player_hud != null and next.player_hud.is_active:
 		next.rig.yaw = next.behind_body_yaw(from.yaw)

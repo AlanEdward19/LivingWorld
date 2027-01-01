@@ -158,6 +158,14 @@ public sealed class MultiverseState
     /// <summary>De onde é o corpo <paramref name="body"/>, se veio de fora.</summary>
     public TravelerLink? LinkOf(NpcId body) => _travelers.Find(t => t.Body == body);
 
+    /// <summary>O número de que o desenho tira o rosto e as cores de quem veio de fora: o que ele tem em casa. Nulo = o do próprio corpo.</summary>
+    public long? FaceOf(NpcId body)
+    {
+        foreach (var traveler in _travelers)
+            if (traveler.Body == body) return traveler.Home == body ? null : traveler.Home.Value;
+        return null;
+    }
+
     /// <summary>O que o corpo <paramref name="body"/> sabe e aqui não existe.</summary>
     public ForeignKnowledge? WaitingOf(NpcId body) => _waiting.Find(w => w.Body == body)?.Knowledge;
 

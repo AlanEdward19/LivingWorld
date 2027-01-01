@@ -11,12 +11,15 @@ const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const POLL_S := 0.25
+const EDGE := 64.0 ## da borda da tela até a marca
+const MIDDLE := 1.2 ## a altura do meio do portal
 
 var app
 var data
 var player := ""
 var open := {} ## número -> {view, effect}
 var line: Label
+var mark: Control ## na borda da tela, aponta para o portal que ele abriu e não vê
 var _asked := false
 var _since := 0.0
 var _at_ms := 0.0
@@ -46,6 +49,21 @@ func setup(p_app, p_data, p_player: String) -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.06, 0.85))
 	line.add_theme_constant_override("outline_size", 7)
+	mark = _arrow()
+	frame.add_child(mark)
+
+
+static func _arrow() -> Control:
+	var arrow := Control.new()
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.visible = false
+	for look in [[1.0, Color(0.02, 0.02, 0.06, 0.85)], [0.72, Color.WHITE]]:
+		var shape := Polygon2D.new()
+		shape.polygon = PackedVector2Array([Vector2(26, 0), Vector2(-16, 22), Vector2(-7, 0), Vector2(-16, -22)])
+		shape.scale = Vector2.ONE * look[0]
+		shape.color = look[1]
+		arrow.add_child(shape)
+	return arrow
 
 
 ## O que o motor conta agora (a resposta de `/multiverse/crossing`, peça quem pedir).
@@ -62,6 +80,7 @@ func hear(body: Dictionary) -> void:
 			_shut(open[number])
 		open = {}
 		line.visible = false
+		mark.visible = false
 		crossed.emit(through)
 		return
 	var seen := {}
@@ -128,6 +147,7 @@ func _shut(one: Dictionary) -> void:
 func _process(delta: float) -> void:
 	line.visible = not _gone and not app.modal.active and not app.toasts.held
 	line.text = _say()
+	_point()
 	_since += delta
 	if _gone or _asked or _since < POLL_S or open.is_empty():
 		return
@@ -152,6 +172,35 @@ func _say() -> String:
 	var me = app.player_actor()
 	var gap: Vector3 = place(view) - me.position if me != null else Vector3.ZERO
 	return "Ande até o portal%s · fecha em %d s" % [side(app.rig.view_yaw, Vector2(gap.x, gap.z)), left]
+
+
+## A marca na borda: só com o portal dele à espera e fora da tela.
+func _point() -> void:
+	var view := nearest()
+	var eye: Camera3D = app.rig.camera
+	var found := {}
+	if line.visible and not view.is_empty() and _waits(view) and eye != null and eye.is_inside_tree():
+		var middle := place(view) + Vector3.UP * MIDDLE
+		found = edge(mark.get_viewport_rect().size, eye.unproject_position(middle), eye.global_transform.affine_inverse() * middle)
+	mark.visible = not found.is_empty()
+	if mark.visible:
+		mark.position = found.at
+		mark.rotation = found.turn
+
+
+## Onde fica a marca e para onde aponta; {} = o portal está à vista. `local`: o portal visto da câmera (z para trás).
+static func edge(size: Vector2, at: Vector2, local: Vector3) -> Dictionary:
+	if local.z < 0.0 and Rect2(Vector2.ZERO, size).has_point(at):
+		return {}
+	var way := at - size / 2.0 if local.z < 0.0 else Vector2(local.x, maxf(local.z, 0.01)) # às costas: embaixo, do lado em que se vira mais depressa
+	var room := (size / 2.0 - Vector2.ONE * EDGE).max(Vector2.ONE)
+	way *= minf(room.x / maxf(absf(way.x), 0.001), room.y / maxf(absf(way.y), 0.001))
+	return {"at": size / 2.0 + way, "turn": way.angle()}
+
+
+## Para onde olha quem vê o mundo com esse giro, em centésimos de célula.
+static func facing(yaw: float) -> Vector2i:
+	return Vector2i((Vector2(-sin(yaw), -cos(yaw)) * 100.0).round())
 
 
 ## Para que lado de quem olha ele está; "" = já à frente. Ele se abre onde há chão livre, e pode ser às costas.

@@ -301,7 +301,8 @@ func begin(trip: Dictionary) -> void:
 	var power := String(trip.powerId)
 	var price: Variant = trip.passage.get("price") if trip.get("passage") is Dictionary else null
 	var seen: Variant = price.get("deathPercent") if price is Dictionary else null
-	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power, seen) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power, seen)
+	var look := PortalsOpen.facing(app.rig.view_yaw)
+	var request: Callable = data.jump.bind(int(trip.atMs), player, true, "", power, seen, look) if trip.kind == "jump" else data.enter.bind(String(trip.universeId), player, true, power, seen, look)
 	var response: Dictionary = await request.call()
 	if not is_instance_valid(mine) or stage != mine:
 		return
@@ -397,6 +398,7 @@ func _carry(trip: Dictionary, before: String, player: String) -> void:
 func _cover_up() -> void:
 	_cancelled = false
 	passage = Passage.new()
+	_worried = false
 	passage.sound.muted = app.ambience.muted
 	passage.cancel_asked.connect(func(): _cancelled = true)
 	app.get_parent().add_child(passage)
@@ -418,8 +420,12 @@ func _await_other_side(before: String, player: String) -> Dictionary:
 	var until := Time.get_ticks_msec() + int(mute_s * 1000.0)
 	var sent := false
 	var bodiless := false
+	var answered := Time.get_ticks_msec()
 	while Time.get_ticks_msec() < until:
 		var heard := await _ask(data.crossing.bind(player))
+		if heard.ok or heard.status == 404: # na troca de mundo o corpo some um instante: é resposta
+			answered = Time.get_ticks_msec()
+			_worry(false)
 		if heard.ok:
 			until = Time.get_ticks_msec() + int(mute_s * 1000.0)
 			if String(heard.body.universeId) != before:
@@ -438,8 +444,8 @@ func _await_other_side(before: String, player: String) -> Dictionary:
 			if why.ok and String(why.body.stage) == "refused" and why.body.get("npcId") != null and int(why.body.npcId) == app.player_hud.npc_id and String(why.body.error) != "":
 				return why.body
 			return {"done": true, "entered": false, "error": CrossingStage.LOST}
-		else:
-			passage.wait("O mundo não responde.\nTentando de novo…")
+		elif Time.get_ticks_msec() - answered > int(quiet_s * 1000.0):
+			_worry(true)
 		bodiless = heard.status == 404
 		await app.get_tree().create_timer(Data.POLL_S).timeout
 	return {"done": true, "entered": false, "mute": true, "lost": true}
@@ -641,6 +647,7 @@ func _show_job(job: Dictionary, can_cancel: bool, dated: bool) -> void:
 
 
 var mute_s := 10.0 ## sem ouvir o servidor por este tempo, a passagem devolve o jogo
+var quiet_s := 2.0 ## e por este só calado não se diz nada: trocar de mundo leva um instante
 var ask_s := 5.0 ## uma pergunta curta sem resposta por este tempo conta como silêncio
 var patience_s := 20.0 ## um pedido de travessia demora; passado isto, confere se o servidor ainda está lá
 
@@ -672,12 +679,25 @@ func _send(request: Callable, before: String) -> Dictionary:
 	return got[0]
 
 
+var _worried := false
+
+
+## O aviso de que o mundo não responde: só depois de `quiet_s` calado, e some quando ele volta a falar.
+func _worry(on: bool) -> void:
+	if on == _worried:
+		return
+	_worried = on
+	passage.wait("O mundo não responde.\nTentando de novo…" if on else "")
+
+
 ## A conversa caiu no meio: procura onde o servidor deixou o jogador. Devolve a chegada, o andamento a seguir ou, depois de `mute_s`, o silêncio.
 func _find(trip: Dictionary, before: String, player: String) -> Dictionary:
 	var until := Time.get_ticks_msec() + int(mute_s * 1000.0)
 	var heard := false
+	var asked := Time.get_ticks_msec()
 	while Time.get_ticks_msec() < until:
-		passage.wait("O mundo não responde.\nTentando de novo…")
+		if Time.get_ticks_msec() - asked > int(quiet_s * 1000.0):
+			_worry(true)
 		if (await _ask(data.look)).ok:
 			heard = true
 			var here: Dictionary = data.current()

@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -15,7 +16,7 @@ namespace LivingWorld.Api.Multiverse;
 /// precisa de meio nem rola; <paramref name="Paid"/>: o poder já foi invocado dentro do mundo, falta só a história ceder.
 /// <paramref name="PowerId"/>: o poder com que quem joga disse que vai (#1167); nulo = o melhor que tiver. <paramref name="SeenDeathPercent"/>: o risco de morrer que ele leu (#1158).
 /// <paramref name="Request"/>: o pedido que uma travessia em etapas deixou (#1166): a história já respondeu, e ele diz quem vai junto.</summary>
-public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null, string? PowerId = null, double? SeenDeathPercent = null);
+public sealed record Voyager(NpcId Npc, string? PlayerId = null, bool ByOrder = false, bool Paid = false, CrossingRequest? Request = null, string? PowerId = null, double? SeenDeathPercent = null, CellCoord? Look = null);
 
 // Parte de MultiverseService: a pessoa que atravessa (o corpo, a cápsula, a chegada) e as travessias que o próprio mundo pediu.
 public sealed partial class MultiverseService
