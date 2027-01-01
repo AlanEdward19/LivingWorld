@@ -26,6 +26,7 @@ public static partial class ArcanaGenesis
         var read = ArcanaEdits.Read(root[ArcanaPackBlock.Key]);
         if (!read.IsSuccess) return Result<string>.Fail(read.Error!);
         root.Remove(ArcanaPackBlock.Key); // uma vez só: o que sai já é o mundo pronto
+        if (!read.Value!.Enabled) return Result<string>.Ok(root.ToJsonString()); // sem o bloco: «Arcana» era só o nome de alguma coisa do cenário
         if (root["Extraordinary"]?["Study"] is not JsonObject study) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: o mundo mágico precisa do bloco Extraordinary.Study (os feitiços, as turmas e as escolas)");
         var extended = HomeLifeLoader.Extend(root);
         if (!extended.IsSuccess) return Result<string>.Fail(extended.Error!);
@@ -33,7 +34,7 @@ public static partial class ArcanaGenesis
         var map = MapScenarioLoader.Load(root.ToJsonString());
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
-        var places = Choose(recipe, draw, read.Value!.Shops);
+        var places = Choose(recipe, draw, read.Value.Shops);
         if (!read.Value.Own && Clash(root, places) is { } clash) return Result<string>.Fail(clash);
         var layout = root["Relief"] is null ? Annex(root, map.Value, recipe, places, draw.Flag()) : Scatter(root, map.Value, recipe, places);
         if (layout is null) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: não há chão plano livre fora da vila para todos os lugares; use um mapa maior ou com menos relevo");

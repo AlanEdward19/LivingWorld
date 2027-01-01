@@ -113,6 +113,22 @@ public class ArcanaTests
         Assert.Contains("Extraordinary.Study", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true}}""").Error);
     }
 
+    /// <summary>#1440: «Arcana» também é nome de cidade, de gente e de poder: sem o bloco, o mundo nasce comum.</summary>
+    [Fact]
+    public void A_city_called_like_the_block_does_not_turn_the_magic_on()
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", "campina-do-poente.json"))!.AsObject();
+        root.Remove(PeriodPacks.Key);
+        root["Cities"]![0]!["Name"] = ArcanaPackBlock.Key;
+        string named = root.ToJsonString();
+        var made = ArcanaGenesis.Expand(named);
+        Assert.True(made.IsSuccess, made.Error);
+        Assert.Equal(named, made.Value);
+        var loaded = ScenarioLoaderV2.LoadWorld(named);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        Assert.Null(loaded.Value.World.Extraordinary.Study);
+    }
+
     /// <summary>#1440: quem editou, errou e desligou a magia não fica com um mundo que não nasce; ligar de novo mostra o que falta acertar.</summary>
     [Theory]
     [InlineData("""{"Coin": [{"Name": "sol", "Worth": 2}]}""", "a menor peça vale 1")]
