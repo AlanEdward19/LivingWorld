@@ -469,7 +469,7 @@ internal static class LifeOfferActs
     /// <summary>O que o sim respondeu: o de sempre, ou por que ainda não aconteceu nada.</summary>
     internal static string Accepted(WorldState world, LifeOffer offer) =>
         offer.Kind == Debt && world.Credit?.Loans.Find(l => l.Id == offer.Subject) is { } owed && Economy.Tenure.Pledges.Waits(world, owed)
-            ? "A casa dada em garantia não está em condição de ser tomada agora. A dívida continua, e a pergunta volta no mês que vem." : "Você aceitou.";
+            ? "A casa dada em garantia não está em condição de ser tomada agora. A dívida continua, e a pergunta volta quando a casa estiver de pé ou quando o prazo acabar." : "Você aceitou.";
 
     /// <summary>O não (ou o prazo que passou): só o que ficou à espera da resposta precisa de um fim.</summary>
     internal static void Declined(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)

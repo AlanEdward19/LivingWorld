@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SecretView := preload("res://Scenes/secret_view.gd")
 const EmergencyView := preload("res://Scenes/emergency_view.gd")
+const WaitLine := preload("res://Scenes/incursion_wait.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const SIZES := [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(3440, 1440)]
 const AWAY := {"job": {"away": true}}
@@ -64,7 +65,10 @@ func _top(size: Vector2i) -> Array:
 	secret.tell(1, {"masked": false, "watchers": 0, "known": []})
 	var emergency := EmergencyView.attach(app, ui)
 	emergency._left = 1e9
-	return [port, frame, secret, emergency, app]
+	var wait := WaitLine.new()
+	wait.app = app
+	ui.add_child(wait)
+	return [port, frame, secret, emergency, app, wait]
 
 
 func _apart(what: String, pieces: Dictionary, size: Vector2i) -> void:
@@ -103,6 +107,11 @@ func test_the_skip_button_is_never_covered_and_takes_the_click() -> void:
 		check(frame.skip_button.is_visible_in_tree() and made[2].visible, "os dois aparecem")
 		_apart("expediente", pieces, size)
 
+		made[5].tell({"waiting": true, "days": 20}, null)
+		await _settle()
+		pieces["colisão"] = made[5]
+		_apart("com a espera da colisão", pieces, size)
+
 		made[3].tell({"alerts": [{"id": 1, "kind": "fire", "text": "Fogo na padaria", "left": 30}]})
 		made[4].toasts.clear_events()
 		await _settle()
@@ -115,6 +124,11 @@ func test_the_skip_button_is_never_covered_and_takes_the_click() -> void:
 		check(frame.pause_band.visible, "a faixa de pausa aparece")
 		pieces["pausa"] = frame.pause_band
 		_apart("pausado", pieces, size)
+
+		frame.return_panel.open({"name": "Marina", "daysAway": 400, "ageYears": 31, "employed": false, "mourned": [{"name": "Rafael", "tie": "marido"}]})
+		await _settle()
+		pieces["volta"] = frame.return_panel
+		_apart("com o painel da volta", pieces, size)
 
 		skipped = 0
 		for part: float in [0.1, 0.5, 0.9]: # no alto, no meio e embaixo do botão

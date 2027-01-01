@@ -216,9 +216,12 @@ public sealed class FireTenureTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)] // quem devia morreu: ninguém conserta nem paga, e o prazo anda do mesmo jeito
-    public void The_lender_does_not_wait_forever_for_a_house_nobody_repairs(bool debtorLives)
+    [InlineData(true, 0)]
+    [InlineData(true, -1)]
+    [InlineData(false, 0)] // quem devia morreu: ninguém conserta nem paga, e o prazo anda do mesmo jeito
+    [InlineData(false, -1)]
+    [InlineData(false, -99)] // e morreu em dia: o credor já podia executar no primeiro mês
+    public void The_lender_waits_one_more_term_at_most_for_a_house_nobody_repairs(bool debtorLives, int fromDefault)
     {
         var (world, _, ctx) = Village();
         var home = Alone(world).First(h => h.Members.Count > 1);
@@ -238,7 +241,7 @@ public sealed class FireTenureTests
             Installment = 1_000_000,
             StartTick = world.CurrentDate.TotalHours,
             House = house.Id.Value,
-            Missed = months,
+            Missed = Math.Max(0, months + fromDefault),
         });
         house.TakeDamage(600);
         world.Ground!.Closed = [house.Id.Value];
@@ -251,7 +254,7 @@ public sealed class FireTenureTests
         int waited = 0;
         var credit = new CreditSystem();
         while (title.Owner != lender.Id.Value && waited < 3 * months) { credit.Tick(world, ctx); waited++; }
-        Assert.InRange(waited, months - 1, months + 1);
+        Assert.Equal(fromDefault == 0 ? months : months + 1, waited); // um prazo depois do mês em que ele já podia executar
     }
 
     private static void Break(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.Buildings.Building house, string why)

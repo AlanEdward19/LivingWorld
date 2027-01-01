@@ -139,8 +139,10 @@ public sealed class OwnTenureTests
         Assert.Equal(hands, shop.Employees.Count);
     }
 
-    [Fact]
-    public void Saying_yes_to_a_pledge_that_was_closed_since_tells_him_the_debt_waits()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Saying_yes_to_a_pledge_that_was_closed_since_tells_him_the_debt_waits(bool repaired)
     {
         var s = Village();
         var debtor = Stranger(s);
@@ -161,13 +163,16 @@ public sealed class OwnTenureTests
         s.World.Ground!.Closed = [house.Id.Value]; // o estrago veio depois da pergunta
         var said = Say(s, asked.Id, "accept");
         Assert.True(said.IsSuccess, said.Error);
-        Assert.Contains("A dívida continua", said.Value!.Note, StringComparison.Ordinal);
+        Assert.Contains("a pergunta volta quando a casa estiver de pé ou quando o prazo acabar", said.Value!.Note, StringComparison.Ordinal);
         Assert.Contains(loan, s.World.Credit!.Loans);
         Assert.Equal(debtor.Id.Value, s.World.Titles!.HomeOf(house.Id.Value)!.Owner);
 
-        s.World.Ground.Closed = null;
         Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
-        Assert.Single(Open(s, LifeOfferActs.Debt)); // de pé outra vez, a pergunta volta
+        Assert.Empty(Open(s, LifeOfferActs.Debt)); // no mês seguinte, ainda interditada: ninguém pergunta
+        if (repaired) s.World.Ground.Closed = null;
+        else loan.Missed = 2 * s.World.EconomyRules.Credit!.DefaultAfterMissedMonths;
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        Assert.Single(Open(s, LifeOfferActs.Debt)); // de pé outra vez, ou o prazo acabou: a pergunta volta
     }
 
     [Theory]
