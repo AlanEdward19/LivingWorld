@@ -144,6 +144,7 @@ public static class CrimeEventNarrator
         "desemprego" => "sem trabalho",
         "resgate" => "por resgate",
         "posse" => "para ficar com a pessoa",
+        "a-forca" => "levou à força",
         "sequestro" => g(0, "por ter sido sequestrado", "por ter sido sequestrada"),
         "violencia_sexual" => g(0, "por ter sido estuprado", "por ter sido estuprada"),
         "fome" => "por fome",

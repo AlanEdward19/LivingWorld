@@ -7,7 +7,7 @@ tipo do cômodo, desfazer, a conta do dinheiro e o que ainda falta para morar. O
 - `window` `{price, close, beauty}` · `storey` (moedas por célula do andar novo), `maxStoreys`, `storeyKind` (o tipo do cômodo que nasce lá em cima).
 - `roofs[]` `{id, name, form, color, price, beauty}`: `form` é um perfil de `house_forms.gd` (forma desconhecida muda só a cor); o preço é por célula do térreo.
 - `rooms[]` `{id, name, kind, width, depth, floor?, wall?}`: o cômodo pronto, com a tinta do piso e da parede (`Home.paints`).
-- `essentials[]` `{id, name, objects, perResidents?, sleeps?}`: o que uma casa precisa ter; `objects` são as peças que resolvem.
+- `essentials[]` `{id, name, objects, perResidents?, sleeps?, elsewhere?}`: o que uma casa precisa ter; `objects` são as peças que resolvem; `elsewhere`, os cômodos aonde a peça vai se não couber no dela (#1234).
 - `undoMin`: por quantos minutos de mundo dá para desfazer. Campo ausente = sem aquela obra; referência quebrada recusa o cenário com o caminho do campo.
 
 Um pacote ou o jogador acrescenta telhado, cômodo pronto e essencial como acrescenta móvel: outra entrada na lista, sem código.
