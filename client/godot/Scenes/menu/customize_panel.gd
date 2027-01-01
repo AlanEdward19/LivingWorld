@@ -13,6 +13,7 @@ const WorldEditor := preload("res://Scenes/world_editor.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const TradesPanel := preload("res://Scenes/menu/trades_panel.gd") ## #96
 const BuildingTypesPanel := preload("res://Scenes/creator/building_types_panel.gd")
+const MagicPanel := preload("res://Scenes/creator/magic_panel.gd") ## #1371
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 var wizard ## NewWorldWizard: dono do rascunho (draft, edit, refresh_preview)
@@ -26,6 +27,7 @@ var settlement_rows: VBoxContainer
 var building_rows: VBoxContainer
 var trades: TradesPanel
 var building_types: BuildingTypesPanel ## #46
+var magic: MagicPanel ## #1371
 var power_label: Label
 var family_label: Label
 var preview_rect: TextureRect
@@ -61,6 +63,9 @@ func _ready() -> void:
 	building_types = BuildingTypesPanel.new()
 	building_types.wizard = wizard
 	left.add_child(building_types)
+	magic = MagicPanel.new()
+	magic.wizard = wizard
+	left.add_child(magic)
 	family_label = Kit.text("", left, 14)
 	Kit.button("Criar famílias e pessoas…", left, func(): family_requested.emit())
 	power_label = Kit.text("", left, 14)
@@ -138,6 +143,7 @@ func sync() -> void:
 	building_types.sync()
 	_sync_buildings(values)
 	trades.sync()
+	magic.sync()
 	var powers: int = WorldEditor.read_powers(wizard.draft).size()
 	var others: String = WorldEditor.powers_from(wizard.draft, wizard.pack_picker.names_with("Extraordinary"))
 	power_label.text = "Este mundo nasce sem poderes." if powers == 0 and others == "" else \
