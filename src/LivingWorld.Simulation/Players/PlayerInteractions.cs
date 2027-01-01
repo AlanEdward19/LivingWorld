@@ -173,6 +173,7 @@ public static partial class PlayerInteractions
             });
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
+        FireOffers(world, npc, at, inside, offers); // #746
         CareerOffers(world, npc, at, inside, household, offers); // #263
         GuildOffers(world, npc, at, offers); // #813
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
@@ -261,6 +262,8 @@ public static partial class PlayerInteractions
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
+            (FireKind, _) => FightFire(world, ctx, npc, offer, verb), // #746
+            ("person", RescueVerb) => RescueFrom(world, ctx, npc, offer),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),
             ("item", _) => Carry(world, npc, offer, verb),

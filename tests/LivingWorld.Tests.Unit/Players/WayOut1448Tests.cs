@@ -181,6 +181,77 @@ public class WayOut1448Tests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Num pátio fechado só por casas a busca é uma: a resposta vale enquanto as casas são as mesmas, e uma casa nova a refaz.</summary>
+    [Fact]
+    public void A_courtyard_of_houses_is_searched_once_until_the_houses_change()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        var at = new CellCoord(start.X + 5, start.Y);
+        Raise(a, new CellCoord(at.X + 1, at.Y - 1), 3, 3, 1);
+        Raise(a, new CellCoord(at.X - 3, at.Y - 1), 3, 3, 1);
+        Raise(a, new CellCoord(at.X - 2, at.Y - 4), 3, 3, 1); // de lado: a porta de uma e de outra não dá para ele
+        Raise(a, new CellCoord(at.X - 2, at.Y + 1), 3, 3, 1);
+        Place(a.World, a.Hero, at);
+        a.Hero.SetFine(new FinePose(at.X * 1000L + 500, at.Y * 1000L + 500, 0, 0, a.World.CurrentDate.TotalMilliseconds));
+        int before = PlayerGround.Searches;
+        Assert.False(PlayerGround.LeadsOut(a.World, a.Hero, at, PlayerJump.Clearable(a.World, a.Hero)));
+        Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
+        int first = PlayerGround.Searches;
+        Assert.Equal(before + 1, first);
+        for (int i = 0; i < 20; i++) Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
+        Assert.Equal(first, PlayerGround.Searches);
+        Raise(a, new CellCoord(at.X + 10, at.Y - 1), 3, 3, 1);
+        Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
+        Assert.Equal(first + 1, PlayerGround.Searches);
+    }
+
+    /// <summary>O que barra vai à tela sem o «move: »: cada uma dessas frases tem inglês assim, e não só com o prefixo.</summary>
+    [Fact]
+    public void Every_barrier_is_said_in_English_too()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "LivingWorld.sln"))) root = Path.GetDirectoryName(root)!;
+        var said = new HashSet<string>();
+        foreach (string name in new[] { "engine", "client" })
+        {
+            using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "client/godot/lang/en_US", name + ".json")));
+            foreach (var pair in file.RootElement.EnumerateObject()) said.Add(pair.Name);
+        }
+        string code = string.Concat(new[] { "Players/PlayerGround.cs", "Extraordinary/Study/StudySecrets.cs" }.Select(f => File.ReadAllText(Path.Combine(root, "src/LivingWorld.Simulation", f))));
+        var phrases = System.Text.RegularExpressions.Regex.Matches(code, "\"move: ([^\"]{3,})\"").Select(m => m.Groups[1].Value).Where(p => !p.StartsWith("cerca do quintal"))
+            .Append("%s está ali").Select(p => char.ToUpperInvariant(p[0]) + p[1..]).Distinct().ToList();
+        Assert.True(phrases.Count >= 7, string.Join(" / ", phrases));
+        Assert.DoesNotContain(phrases, p => !p.Contains('{') && !said.Contains(p));
+    }
+
+    /// <summary>No ar, só a cerca do rumo pedido deixa de segurar: a mesa ou a folha do portão que o desenho segura continua segurando, também no quintal.</summary>
+    [Fact]
+    public void Jumping_in_a_yard_he_does_not_go_through_what_is_not_a_fence()
+    {
+        var (world, clock) = MenuWorlds.Load("vila-pequena", 2);
+        var who = Body(world, 28);
+        var service = new PlayerService(new PlayerAbsenceTests.AllEvents());
+        Assert.True(service.Incarnate(world, who.Id, "alan").IsSuccess);
+        var (from, side) = (from city in world.ActiveCities()
+                            from placed in CityStreets.Placed(world, city)
+                            from cell in CityStreets.LotOf(world, city, placed.Building, placed.Origin, placed.Croft).Croft
+                            from s in Sides
+                            where PlayerGround.StepRefusal(world, who, cell, new CellCoord(cell.X + s.X, cell.Y + s.Y))?.Contains("cerca") == true
+                                && PlayerGround.StepRefusal(world, who, cell, new CellCoord(cell.X - s.X, cell.Y - s.Y)) is null
+                            select (cell, s)).First();
+        foreach (int way in new[] { -1, 1 }) // para dentro do quintal; para a cerca
+        {
+            Place(world, who, from);
+            var pose = new FinePose(from.X * 1000L + 500 + side.X * way * 250, from.Y * 1000L + 500 + side.Y * way * 250, 0, 0, world.CurrentDate.TotalMilliseconds);
+            who.SetFine(pose);
+            who.Jump(0, 0, world.CurrentDate.TotalMilliseconds);
+            Assert.True(service.Jump(world, "alan").IsSuccess);
+            Assert.True(service.Walk(world, "alan", side.X * way * 1000, side.Y * way * 1000, push: true).IsSuccess);
+            clock.Tick(world, 100);
+            Assert.Equal(way > 0, (who.Fine!.X, who.Fine.Y) != (pose.X, pose.Y));
+        }
+    }
+
     /// <summary>Quem o desenho segura a um ombro da cerca manda para onde quer ir: o corpo fica, e o motor diz o que há ali; quem não pula ouve do portão.</summary>
     [Fact]
     public void Pushing_the_fence_without_a_step_tells_what_is_there()

@@ -110,6 +110,8 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        if (definition.Rules.Fire?.Brigade?.Station is { } station && definition.Economy.Workplaces.All(w => w.LocationType.Id != station)) // #748
+            return Result<(WorldState, WorldClock)>.Fail($"Fire.Brigade.Station: nenhum lugar de Workplaces é do tipo {station}");
         // #189: lenha, roupa de inverno e luz da casa; bloco opcional Hearth, ausente = o mundo de antes
         var hearth = definition.Hearth;
         var actions = definition.Behavior.ActionCatalog;

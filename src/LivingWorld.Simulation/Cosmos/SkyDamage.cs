@@ -125,7 +125,7 @@ internal static class SkyDamage
         {
             if (building.Position is not { } at || building.UnderWork is not null) continue;
             bool house = !working.Contains(building.Id) && IsHome(world, building, homes.Contains(building.Id));
-            if (!house && (world.Fire is not { } ledger || ledger.DamageOf(building.Id.Value) >= world.FireRules!.RuinPm)) continue;
+            if (!house && (world.FireRules is not { } fires || world.Fire!.DamageOf(building.Id.Value) >= fires.RuinPm)) continue;
             var (fall, burn) = chance(at);
             if (fall <= 0 && burn <= 0) continue;
             var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
