@@ -198,7 +198,7 @@ public static partial class PlayerInteractions
         IReadOnlyList<InteractionResource> stock, string suffix = "")
     {
         if (home.Dwelling is { } dwelling && Objects.HomeStorage.Planned(world, dwelling)) // de fora, através da parede, não; e planta cheia, sem móvel nem canto para o saco: nada à vista, nada a pegar
-            return inside == dwelling && Objects.HomeStorage.Of(world, home) is { } place && place.Within(at, PlayerGround.FloorOf(npc)) ? Offer("stock", home.Id.Value, place.Name + suffix, verbs, place.Cell, stock) : null;
+            return inside == dwelling && world.FindBuilding(dwelling) is { } house && Objects.HomeStorage.Of(world, house) is { } place && place.Within(world, house, at, PlayerGround.FloorOf(npc)) ? Offer("stock", home.Id.Value, place.Name + suffix, verbs, place.Cell, stock) : null;
         return Offer("stock", home.Id.Value, Objects.HomeStorage.Sack.Name + suffix, verbs, home.Location, stock) with { Sack = true };
     }
 

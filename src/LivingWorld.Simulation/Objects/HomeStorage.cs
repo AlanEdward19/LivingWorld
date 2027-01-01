@@ -14,8 +14,21 @@ namespace LivingWorld.Simulation.Objects;
 /// saco. Tudo vem do catálogo do cenário, então segue a época e o que a casa tem. Função pura: nada é gravado.</summary>
 public sealed record StoragePlace(string Id, string Name, int Floor, CellCoord Cell, IReadOnlyList<CellCoord> Cells, int? Piece)
 {
-    /// <summary>O corpo alcança: no mesmo andar, a até um passo do móvel.</summary>
-    public bool Within(CellCoord at, int floor) => floor == Floor && Cells.Any(c => Math.Max(Math.Abs(c.X - at.X), Math.Abs(c.Y - at.Y)) <= 1);
+    /// <summary>O corpo alcança: no mesmo andar, a até um passo do móvel e sem parede de dentro no meio.</summary>
+    public bool Within(WorldState world, Building home, CellCoord at, int floor)
+    {
+        if (floor != Floor || home.Position is not { } origin || !Cells.Any(c => Math.Max(Math.Abs(c.X - at.X), Math.Abs(c.Y - at.Y)) <= 1)) return false;
+        var walls = BuildingRooms.Of(home, world.ObjectCatalog).Blocked[floor];
+        bool Open(CellCoord a, CellCoord b) => !walls.Contains(WallEdge.Between(new CellCoord(a.X - origin.X, a.Y - origin.Y), new CellCoord(b.X - origin.X, b.Y - origin.Y)));
+        foreach (var c in Cells)
+        {
+            if (Math.Max(Math.Abs(c.X - at.X), Math.Abs(c.Y - at.Y)) > 1) continue;
+            CellCoord across = new(c.X, at.Y), along = new(at.X, c.Y); // na diagonal, o braço passa por um dos dois lados da quina
+            if (c == at || (across == at || along == at ? Open(at, c) : Open(at, across) && Open(across, c) || Open(at, along) && Open(along, c))) return true;
+        }
+
+        return false;
+    }
 }
 
 public static class HomeStorage
