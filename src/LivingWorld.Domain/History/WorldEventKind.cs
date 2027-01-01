@@ -892,6 +892,15 @@ public enum WorldEventKind
     /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
     GuardianActed,
 
+    /// <summary>#1444: alguém pediu ajuda a outra pessoa — payload: <c>quemPede|paraQuemId|tipo|pedidoId</c>.</summary>
+    FavorAsked,
+
+    /// <summary>#1444: a resposta a um pedido, ou o que foi feito dele — payload: <c>ajudanteId|quemPede|tipo|pedidoId|Promised, Refused, Claimed, Kept, Broken ou Caught</c>.</summary>
+    FavorAnswered,
+
+    /// <summary>#1444: um pedido acabou — payload: <c>quemPede|ajudanteId|tipo|pedidoId|cumprido, resolvido ou prazo</c> (ajudante -1 = ninguém).</summary>
+    FavorEnded,
+
     /// <summary>#1433: um veículo bateu — payload: <c>quemId|donoId (ou quem foi atingido; -1 = ninguém)|x|y|em quê (person, vehicle, tree, building, none)|alvoId|causa (sono, chuva, noite, pressa, impericia, distracao)|estrago do veículo (milésimos)|saúde perdida
     /// por quem dirigia|desfecho (pagou, deve, fugiu, nada)</c>.</summary>
     VehicleCrashed,

@@ -265,6 +265,8 @@ public sealed class OutbreakSystem : ISimulationSystem
                     double rate = home * (source.Caregiver == member ? rules.CaregiverExposureMultiplier : 1.0);
                     TryInfect(world, rules, profile, source, member, rate, rng, now);
                 }
+                if (source.Caregiver is { } visitor && !household.Members.Contains(visitor) && world.FindNpc(visitor) is { IsAlive: true }) // #1444: quem veio de outra casa cuidar também se expõe
+                    TryInfect(world, rules, profile, source, visitor, home * rules.CaregiverExposureMultiplier, rng, now);
             }
 
             if (!inBed && !closed && profile.Crew > 0 && sick.Employer is { } employer && world.FindWorkplace(employer) is { } workplace)

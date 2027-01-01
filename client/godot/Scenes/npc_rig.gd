@@ -92,6 +92,7 @@ var _ik_w: Array[float] = [0.0, 0.0]
 var _ik_target: Array = [null, null]
 var _air := 0.0
 var _tuck := 0.0
+var gather := 0.0 ## #1441: no salto a perna de trás vem para baixo do corpo (1), em vez de seguir a passada: era ela que descia em cima da cerca
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
 var _open := 0.0 ## #1361: a corrida extrema em uso na passada
@@ -506,6 +507,7 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 	splay = Vector2.ZERO
 
 
+## `tuck`: quanto o pé sobe além do corpo (unidades do boneco).
 func air(lift: float, tuck: float) -> void:
 	_air = lift
 	_tuck = tuck
@@ -630,6 +632,8 @@ func finalize(a, lying: bool) -> void:
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz: float = (_plant(a, i, fp.x * g, u < _duty) if a.probe_now else fp.x * g) + _foot_dz[i]
+		if tz < 0.0:
+			tz *= 1.0 - gather
 		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
 			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
@@ -638,7 +642,7 @@ func finalize(a, lying: bool) -> void:
 			ground = maxf(ground, a.foot_ground(_stride * 0.5, across))
 		if not a.probe_now: # a rota só vale andando; o chão medido vale parado também (o pé na margem)
 			ground *= g
-		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
+		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck
 		if _open > 0.0:
 			y += _kick(fp.x * g)
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço

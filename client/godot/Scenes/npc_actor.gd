@@ -2609,10 +2609,15 @@ func set_combat_reaction(kind: String) -> void:
 			play_defense("recoil")
 
 
-## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto.
-func play_jump(air_s: float) -> void:
+## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
+## `hold_s`: o quanto as mãos na cerca o seguram no alto além do voo.
+func play_jump(air_s: float, hold_s := 0.0) -> void:
+	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
-	_jump_air = maxf(0.15, air_s)
+	_jump_at = position
+	_jump_hold = hold_s
+	_jump_air = maxf(0.15, air_s) + hold_s
 
 
 ## #224: gesto curto por cima da pose (o verbo que o motor aceitou: pegar, dar, beber, comer, empurrar a porta, subir, conversar,
@@ -2800,8 +2805,20 @@ func _apply_defense() -> void:
 
 
 var _jump_from := -1.0
-var _jump_air := 0.0
-const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num adulto)
+var _jump_air := 0.0 ## o voo e a parada
+var _jump_hold := 0.0
+var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
+var _jump_at := Vector3.ZERO ## #1441: de onde saiu: quem salta para a frente encolhe as pernas
+const FENCE_TOP := 0.4 ## o alto da cerca de quintal (`ground_renderer._fence`)
+const HOP_TUCK := 0.1
+
+
+## #1441: quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
+func _jump_tuck(t: float) -> float:
+	var ahead := clampf(Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.2), 0.0, 1.0)
+	var over := (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
+	var high := lerpf(HOP_TUCK, clampf(over, HOP_TUCK, hip_y * 0.85), ahead)
+	return high * smoothstep(0.0, 0.6, sin(t * PI))
 
 
 var _strike_until := -1.0
@@ -3030,15 +3047,19 @@ func _animate(dt: float) -> void:
 			for i in 2:
 				_arms[i].rotation.x = -1.15
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
-		var t := (_clock - _jump_from) / _jump_air
-		var lift := 4.0 * JUMP_HEIGHT * t * (1.0 - t)
+		var spent := _clock - _jump_from
+		var t := (spent - clampf(spent - (_jump_air - _jump_hold) * 0.5, 0.0, _jump_hold)) / (_jump_air - _jump_hold)
+		var lift := 4.0 * _jump_rise * t * (1.0 - t)
 		_body.position.y += lift
 		if rig_on:
-			_rig.air(lift, sin(t * PI))
+			_rig.air(lift, _jump_tuck(t))
+			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
+	elif rig_on and _rig.gather > 0.0:
+		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
 	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
 		for i in 2:
 			_arms[i].rotation.x = -1.15
