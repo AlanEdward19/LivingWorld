@@ -30,7 +30,7 @@ internal static class CivicDuty
     {
         if (world.Crime?.Court?.CityOf(npc.City.Value) is not { Guards.Count: > 0 } court) return false;
         int place = court.Guards.IndexOf(npc.Id.Value);
-        return place >= 0 && InShift(world, rules, place, now) && Free(world, npc);
+        return place >= 0 && InShift(world, rules, place, now) && Free(world, npc) && !LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc); // #1460: apanhou hoje e não volta ao posto
     }
 
     private static bool InShift(WorldState world, PatrolRules rules, int place, long now)
