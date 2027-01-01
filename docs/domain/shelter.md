@@ -29,7 +29,8 @@ Quem ficou assim por outro caminho (ou num mundo salvo antes) é achado à meia-
 a geada daquela noite sem chance. Antes a vontade de comprar virava cama, e morria de sede em quatro dias com dinheiro no bolso. Ninguém volta
 de favor à casa do ex. Em qualquer lar, quem já descansou não fica na cama por ter fome.
 
-**Quem muda de cidade deixa a casa vazia (#1426)**, em qualquer época: o dono vende ou aluga, e a família procura outra onde chegou.
+**Quem muda de cidade deixa a casa vazia (#1426)**, em qualquer época: o dono vende ou aluga, o aluguel dela acaba e a família procura outra onde
+chegou. Com o mapa cheio, quem tem trabalho ou vaga onde está não volta só porque a casa antiga ficou vazia.
 
 **Quem chega de fora sem casa** entra na mesma regra quando tem domicílio próprio e sem teto, o que o PR #925 faz na primeira
 necessidade urgente. Até lá, a pessoa sem domicílio nenhum não é coberta.

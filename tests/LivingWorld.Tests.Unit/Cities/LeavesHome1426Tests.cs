@@ -1,12 +1,15 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Phones;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -151,22 +154,83 @@ public sealed class LeavesHome1426Tests
         Assert.True(HomeOf(world, child).LostHome);
     }
 
-    [Fact]
-    public void Who_moves_to_another_town_leaves_the_house_behind()
+    private static (WorldState World, WorldClock Clock, Household Home, BuildingId House) Housed()
     {
         var (world, clock) = Town();
         clock.Run(world, 30);
         var head = world.Npcs.First(n => n is { IsAlive: true, Spouse: not null } && HomeOf(world, n) is { Dwelling: not null } h && h.Head == n.Id);
-        var (home, house) = (HomeOf(world, head), HomeOf(world, head).Dwelling!.Value);
+        return (world, clock, HomeOf(world, head), HomeOf(world, head).Dwelling!.Value);
+    }
+
+    private static void MoveTo(WorldState world, Household home, City to)
+    {
+        home.BeginRelocation(to.Id);
+        foreach (var id in home.Members) world.FindNpc(id)!.MoveTo(to.Location, world.CurrentDate.TotalHours);
+        new RelocationArrivalSystem().Tick(world, Ctx(world));
+    }
+
+    [Fact]
+    public void Who_moves_to_another_town_leaves_the_house_behind()
+    {
+        var (world, _, home, house) = Housed();
         Assert.Contains(home, world.HouseholdsIn(house));
         var away = world.ActiveCities().First(c => c.Id != home.City);
-        home.BeginRelocation(away.Id);
-        foreach (var id in home.Members) world.FindNpc(id)!.MoveTo(away.Location, world.CurrentDate.TotalHours);
-        new RelocationArrivalSystem().Tick(world, Ctx(world));
+        MoveTo(world, home, away);
         Assert.Equal(away.Id, home.City);
         Assert.Null(home.Dwelling);
         Assert.True(home.LostHome, "tem de procurar casa na cidade nova");
         Assert.DoesNotContain(home, world.HouseholdsIn(house)); // vazia: o dono vende ou aluga
+    }
+
+    [Fact]
+    public void Who_moves_to_another_town_stops_paying_rent_for_the_old_house()
+    {
+        var (world, _, home, _) = Housed();
+        var landlord = world.Npcs.First(n => n.IsAlive && n.Household != home.Id);
+        Assert.True(CareerWork.Rent(world, home.Id.Value, landlord, world.CurrentDate.TotalMilliseconds).IsSuccess);
+        Assert.Null(world.Careers!.TenancyOf(home.Id.Value)!.Building);
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+        Assert.Null(world.Careers!.TenancyOf(home.Id.Value));
+        Assert.DoesNotContain(world.Careers.Bills, b => b.Household == home.Id.Value && RentalWork.IsRent(world, b.Bill));
+    }
+
+    /// <summary>Vai e volta: a casa que deixou vazia está lá, e é nela que entra.</summary>
+    [Fact]
+    public void The_family_that_comes_back_returns_to_its_own_empty_house()
+    {
+        var (world, clock, home, house) = Housed();
+        var town = world.FindCity(home.City)!;
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+        Assert.Empty(world.HouseholdsIn(house));
+        MoveTo(world, home, town);
+        for (int day = 0; day < 15 && home.Dwelling is null; day++) clock.Run(world, 24);
+        Assert.Equal(house, home.Dwelling);
+    }
+
+    [Fact]
+    public void The_guest_keeps_the_roof_when_the_host_family_moves_away()
+    {
+        var (world, clock, home, house) = Housed();
+        var guest = Forgotten(world, FreeAdult(world, n => n.City == home.City && n.Household != home.Id && HomeOf(world, n).Members.Count > 1));
+        world.MoveHousehold(guest, house, home.Location);
+        guest.MarkHosted(world.CurrentDate.TotalHours);
+        MoveTo(world, home, world.ActiveCities().First(c => c.Id != home.City));
+        Assert.Equal([guest], world.HouseholdsIn(house));
+        clock.Run(world, 48);
+        Assert.False(guest.LostHome, "na rua porque quem o acolheu se mudou");
+    }
+
+    /// <summary>O tempo de levantar o abrigo só conta como passado para quem foi esquecido: o despejado de há pouco espera as horas dele.</summary>
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void Who_was_evicted_just_now_has_no_shelter_yet_at_midnight(int hoursAgo, bool sheltered)
+    {
+        var (world, _, home, _) = Housed();
+        home.Evict(world.CurrentDate.TotalHours - hoursAgo, onItsOwn: true);
+        new ShelterSystem().Tick(world, Ctx(world));
+        Assert.Equal(sheltered, home.ShelterSinceTick is not null);
     }
 
     /// <summary>Em casa, com a despensa vazia e fome, o descansado levanta (13 h); o cansado fica na cama (1 h da manhã).</summary>

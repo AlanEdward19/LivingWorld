@@ -83,7 +83,7 @@ public class MigrationSystemTests
             ScenarioRunner.DefaultCalendar, seed, map,
             ScenarioRunner.DefaultPopulationCatalog, ScenarioRunner.DefaultPopulationRules,
             ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules,
-            economyRules: economyRules, cityRules: rules);
+            economyRules: economyRules, economyCatalog: tenure ? ScenarioRunner.DefaultEconomyCatalog : null, cityRules: rules);
     }
 
     private static void CompletePendingMigrations(WorldState world, int maxHours = 300)
@@ -865,6 +865,45 @@ public class MigrationSystemTests
         }
 
         AssertNobodyMovesForTwoMonths(world);
+    }
+
+    /// <summary>#1426: mapa cheio, trabalho na outra cidade: a família vai, chega sem casa, e a que deixou vazia não a chama de volta, esteja já contratada ou a vaga ainda aberta. Sem trabalho
+    /// nem vaga onde está, volta para o teto.</summary>
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    public void Who_moved_for_work_on_a_full_map_is_not_called_back_by_the_empty_old_house(bool hired, bool opening, bool goesBack)
+    {
+        int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
+        var world = MakeWorldWithTinyMap(MakeRules(employmentWeight: 1, foodWeight: 0), width: w, height: h, seed: 705, tenure: true);
+        var (origin, destination) = MakeTwoCities(world);
+        var house = new BuildingId(1);
+        world.AddBuilding(new Building(house, origin.Id, LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId, completedAtTick: 0, position: new CellCoord(0, 0), orientation: 0));
+        var head = MakeNpc(world, 1, origin.Id, profession: Farmer);
+        world.AddNpc(head);
+        var home = new Household(new HouseholdId(1), origin.Location, head.Id, [head.Id], city: origin.Id);
+        head.JoinHousehold(home.Id);
+        home.LiveIn(house);
+        home.Deposit(Food, 1000);
+        world.AddHousehold(home);
+        if (opening) AddShop(world, 50, destination, FieldType, vacancies: 1, food: 0);
+
+        home.BeginRelocation(destination.Id);
+        head.MoveTo(destination.Location, 0);
+        new RelocationArrivalSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(destination.Id, head.City);
+        Assert.Null(home.Dwelling);
+        if (hired) head.Hire(new WorkplaceId(50));
+
+        if (!goesBack)
+        {
+            AssertNobodyMovesForTwoMonths(world);
+            return;
+        }
+
+        new MigrationSystem().Tick(world, MakeCtx(world));
+        Assert.Equal(origin.Id, home.PendingRelocationCity);
     }
 
     /// <summary>#141: só a vaga do ofício de quem procura conta como emprego do outro lado.</summary>
