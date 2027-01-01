@@ -21,7 +21,15 @@ GD_CODE_BEFORE = re.compile(
 PLACE_GD = re.compile(r"%%|%[-+0]*\d*(?:\.\d+|\.\*)?([sdfcxX])|\{[a-z_]+\}")
 
 
+# A recusa do motor: `$"{PlayerCommands.Conflict} go: o corpo está ocupado"`. A tela tira o tipo e o nome do pedido e mostra só o resto.
+REFUSAL = re.compile(r"(?:\w+\.)*(?:Conflict|NotFound|Refused|Forbidden|Invalid)")
+# As falas por regras são coladas umas nas outras: além do texto inteiro, cada frase dele precisa de tradução.
+SPOKEN = re.compile(r"/(RuleBasedLlmProvider|EngagementText)\.cs$")
+ORDER = re.compile(r"^(?:(?:%s|[A-Za-z_]+): )+")
+
+
 def slashes(text):
+    text = re.sub(r"(?<!\\)\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), text)
     return text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"').replace("\\'", "'").replace("\\\\", "\\")
 
 
@@ -94,7 +102,7 @@ def cs_strings(source):
         if quotes == 2 and not raw:
             return pos + 2, []
         closing = '"' * quotes if raw else '"'
-        j, parts, inner = pos + len(closing), [], []
+        j, parts, inner, refusal = pos + len(closing), [], [], False
         while j < size:
             if raw and source.startswith(closing, j):
                 break
@@ -117,7 +125,9 @@ def cs_strings(source):
                     parts.append("{")
                     j += 2
                     continue
+                opened = j
                 j, more = hole(j, dollars if raw else 1)
+                refusal |= not parts and REFUSAL.fullmatch(source[opened:j].strip("{}")) is not None
                 inner += more
                 parts.append("%s")
                 continue
@@ -133,7 +143,8 @@ def cs_strings(source):
             margin = len(lines[-1]) - len(lines[-1].lstrip()) if lines else 0
             text = "\n".join(part[margin:] for part in lines[:-1])
         end = j + len(closing)
-        return end, [(line_at(start), text, source[max(0, start - 120):start], source[end:end + 40])] + inner
+        shown = [text] + ([ORDER.sub("", text.removeprefix("%s ").lstrip())] if refusal and text.startswith("%s ") else [])
+        return end, [(line_at(start), said, source[max(0, start - 120):start], source[end:end + 40]) for said in shown if said] + inner
 
     while i < size:
         two = source[i:i + 2]
@@ -205,6 +216,8 @@ def server_texts(root="."):
                 continue
             for line, text, before, after in cs_strings(open(path, encoding="utf-8-sig").read()):
                 yield path, line, text, before, after
+                if SPOKEN.search(path) and len(parts := re.findall(r"\S.*?[.!?](?= |$)", text)) > 1:
+                    yield from ((path, line, part, before, after) for part in parts)
 
 
 def data_texts(root="."):
@@ -226,8 +239,8 @@ def data_texts(root="."):
 # Do servidor e do motor, o que nunca chega à tela de quem joga: exceção, log, validação de quem escreve cenário, prompt da IA.
 CS_CODE_BEFORE = re.compile(
     r"(Exception|Obsolete|Log(?:Warning|Information|Error|Debug|Critical)|WriteLine|ThrowIf\w*|SqlRaw\w*|Regex|TryGetProperty|GetProperty|"
-    r"GetSection|MapGet|MapPost|HasColumnName|ToTable|Fork|Stream)\([^;]*$")
-CS_FILE_SKIP = re.compile(r"/WorldPack\.cs$|/Llm/|LivingWorld\.AI/|Loader\w*(\.\w+)?\.cs$|Validation\w*\.cs$|ScenarioJson\.cs$|WorldSnapshot|RuleReader|/Snapshot/|/Serialization/|"
+    r"HasAny|GetSection|MapGet|MapPost|HasColumnName|ToTable|Fork|Stream)\([^;]*$")
+CS_FILE_SKIP = re.compile(r"/WorldPack\.cs$|/Llm/(?!HeardFactText|FallbackResponder|SpeechLanguage)|LivingWorld\.AI/(?!RuleBased)|Loader\w*(\.\w+)?\.cs$|Validation\w*\.cs$|ScenarioJson\.cs$|WorldSnapshot|RuleReader|/Snapshot/|/Serialization/|"
                           r"DefaultPeriodSeeder\.(?!cs)|ScenarioRunner|Report\.cs$")
 CS_ID = re.compile(r"^[\w%-]+[-|:/][\w%|:/-]*$|^[A-Z]\w*$|^%s\.\w+$|\b(SELECT|INSERT|CREATE|UPDATE|PRAGMA)\b")
 
