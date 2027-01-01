@@ -35,6 +35,7 @@ A posição salva é a toca. O lugar da hora sai de quem o bicho é e do relógi
 - `Wildlife.Looks[]` dá aparência a espécies pelo nome, sem repetir o corpo delas. O catálogo tem a mesma forma do bloco.
 
 ## Flora de chão (`Wildlife.Plants[]`)
+- Hoje só a Enseada mostra a do catálogo (`Wildlife.CatalogPlants: true`): falta medir o FPS do vale. Para todos: `PlantsEverywhere: true` em `nature.json`.
 - `Form` (`grass`, `flower`, `fern`, `bush`, `reed`, `creeper`), altura, largura e cores.
 - Onde nasce: `Terrains`, `Light` (`open`, `wood`, `any`), `MaxWaterDistanceM`, distância do mar.
 - Quanto: `Density` (pés por célula) e `PatchM` (tamanho da mancha). Quando: `BloomSeasons` e `Evergreen`.

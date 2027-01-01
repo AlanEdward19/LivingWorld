@@ -270,6 +270,16 @@ public sealed class SeaVillageTests
         Assert.NotEmpty(NatureCatalog.DefaultPlants);
     }
 
+    /// <summary>A flora do catálogo é escolha do mundo: a Enseada a pede; quem não pede fica com a cobertura de chão de sempre, e os bichos ficam.</summary>
+    [Fact]
+    public void Only_the_world_that_asks_shows_the_catalog_plants()
+    {
+        Assert.Same(NatureCatalog.DefaultPlants, NatureCatalog.PlantsOf(Shared.Value));
+        var silent = Load(root => root["Wildlife"]!.AsObject().Remove("CatalogPlants"));
+        Assert.Empty(NatureCatalog.PlantsOf(silent));
+        Assert.NotEmpty(NatureCatalog.AnimalsOf(silent));
+    }
+
     /// <summary>Os três bichos da Ladeira das andorinhas (#1371) têm corpo próprio: nenhum cai no bicho de quatro patas que sai só do peso.</summary>
     [Fact]
     public void The_three_animals_of_the_wizard_world_have_their_own_bodies()

@@ -325,6 +325,19 @@ func test_changing_the_world_waits_for_the_planting_in_another_thread() -> void:
 	made[1].ground_mesh.free()
 
 
+func test_the_world_without_data_plants_keeps_the_old_ground_cover() -> void:
+	var made := _garden()
+	var flora: Flora = made[0]
+	check(not flora.forms().is_empty(), "com dado, as formas dele saem da cobertura de sempre")
+	flora.use([])
+	eq(flora.forms(), {}, "sem dado, a cobertura de sempre planta todas as formas")
+	flora.season({}, 1)
+	_grow(flora)
+	eq(flora.instance_count(), 0)
+	flora.free()
+	made[1].ground_mesh.free()
+
+
 func _wild(looks: Array) -> Fauna:
 	var fauna := Fauna.new()
 	fauna.store = Store.new()

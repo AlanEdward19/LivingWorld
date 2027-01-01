@@ -136,6 +136,10 @@ public sealed record WildlifeRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<PlantLook>? Plants { get; init; }
 
+    /// <summary>#1427: sem <see cref="Plants"/>, este mundo mostra a flora de chão do catálogo? Nulo = o que o catálogo diz para todos (<c>PlantsEverywhere</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CatalogPlants { get; init; }
+
     public static WildlifeRules Disabled { get; } = new() { Enabled = false };
 
     public static WildlifeRules Default { get; } = new()

@@ -699,6 +699,7 @@
   },
   "Wildlife": {
     "Enabled": true,
+    "CatalogPlants": true,
     "InitialPasture": 500,
     "Species": [
       {

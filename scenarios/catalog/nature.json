@@ -1,5 +1,6 @@
 {
   "Wildlife": {
+  "PlantsEverywhere": false,
   "Looks": [
     {"Species": ["rabbit", "coelho"], "Look": {"LengthM": 0.4, "HeightM": 0.17, "Girth": 0.42, "Head": 0.27, "Snout": 0.08, "Neck": 0.06, "NeckUp": 0.7, "Ears": 0.26, "Tail": 0.1, "TailWidth": 0.12, "Leg": 0.075, "WalkMps": 0.8, "RunMps": 9, "Hops": true, "Coat": "9c8468", "Belly": "ddd2bf", "Mark": "f2ece0"}},
     {"Species": ["wolf", "lobo"], "Look": {"LengthM": 1.15, "HeightM": 0.75, "Girth": 0.27, "Head": 0.18, "Snout": 0.15, "Neck": 0.17, "NeckUp": 0.45, "Ears": 0.1, "Tail": 0.38, "TailWidth": 0.09, "Leg": 0.05, "WalkMps": 1.4, "RunMps": 11, "Coat": "77767a", "Belly": "b9b3a8", "Mark": "3b3a3e"}},

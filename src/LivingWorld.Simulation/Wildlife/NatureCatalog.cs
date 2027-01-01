@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Wildlife;
 public static class NatureCatalog
 {
     /// <summary>O catálogo tem a mesma forma do bloco do cenário: o que está nele, um pacote também escreve.</summary>
-    private sealed record Block(IReadOnlyList<SpeciesLook> Looks, IReadOnlyList<PlantLook> Plants);
+    private sealed record Block(IReadOnlyList<SpeciesLook> Looks, IReadOnlyList<PlantLook> Plants, bool PlantsEverywhere);
     private sealed record Data(Block Wildlife);
 
     private static readonly Lazy<Block> Catalog = new(() =>
@@ -25,8 +25,10 @@ public static class NatureCatalog
 
     public static IReadOnlyList<PlantLook> DefaultPlants => Catalog.Value.Plants;
 
-    /// <summary>A flora de chão deste mundo: a do cenário ou a padrão.</summary>
-    public static IReadOnlyList<PlantLook> PlantsOf(WorldState world) => world.WildlifeRules?.Plants ?? DefaultPlants;
+    /// <summary>A flora de chão deste mundo: a do cenário; senão a padrão, no mundo que a pede (<c>Wildlife.CatalogPlants</c>) ou em todos, se o
+    /// catálogo diz <c>PlantsEverywhere</c>. Vazia = só a cobertura de chão de sempre.</summary>
+    public static IReadOnlyList<PlantLook> PlantsOf(WorldState world) =>
+        world.WildlifeRules?.Plants ?? (world.WildlifeRules?.CatalogPlants ?? Catalog.Value.PlantsEverywhere ? DefaultPlants : []);
 
     /// <summary>A aparência da espécie: a do cenário, a do catálogo, ou um bicho de quatro patas do tamanho do peso dela.</summary>
     public static AnimalLook LookOf(string species, SpeciesBody? body, IReadOnlyList<SpeciesLook>? looks = null)
