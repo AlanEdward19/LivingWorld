@@ -27,6 +27,10 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
 	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
 	["Aproximar e afastar · soltar o cursor", "{zoom} · {cursor}"],
+	["Mapa", "{map}"],
+	["Celular", "{phone}", "phone"],
+	["Construir e mobiliar a sua casa", "{buy}, dentro dela"],
+	["Viajar no tempo · ver as linhas do tempo", "{person_menu} e escolha Viajar no tempo · Esc e Linhas do tempo", "lines"],
 	["Guarda · golpe · esquiva", "{block} · {strike} · {dodge}"],
 	["Poder na mão: usar · os que agem segurando", "{click} · segure o {click}", "powers"], # só quem tem
 	["Roda dos poderes", "{power}", "powers"],
@@ -79,6 +83,7 @@ const SHORTCUTS: Array[Array] = [
 	["Camadas: por dentro, planta, passos, minimapa, chão", "{watch_layers}"],
 	["Mundo: pessoas, histórias, cidade e tempo", "{watch_window}"],
 	["Tempo", ""], # #1466: montada dos degraus que o motor declara (watch_speed_cell)
+	["Linhas do tempo (quem criou o mundo troca de linha)", "Esc e escolha Linhas do tempo", "lines"],
 	["Fechar, e o menu · esta ajuda", "Esc · {help}"],
 ]
 
@@ -257,7 +262,9 @@ func refresh_keys() -> void:
 	var hud = app.get("player_hud") if app != null else null
 	var play = hud.get("power_play") if hud != null else null
 	var has := {"powers": play != null and not play.view.entries.is_empty(), "charge": play != null and play.view.charges,
-		"fly": play != null and play.can_fly(), "mind": hud == null or not hud.own_body} # #1442
+		"fly": play != null and play.can_fly(), "mind": hud == null or not hud.own_body, # #1442
+		"phone": app != null and app.get("phone_button") != null and app.phone_button.phone.exists,
+		"lines": app != null and app.get("multiverse") != null and app.multiverse.offered}
 	for pair in [[spectator_grid, SHORTCUTS], [player_grid, PLAYER_SHORTCUTS], [actions_grid, PLAYER_ACTIONS]]:
 		for row in pair[1].size():
 			var line: Array = pair[1][row]
