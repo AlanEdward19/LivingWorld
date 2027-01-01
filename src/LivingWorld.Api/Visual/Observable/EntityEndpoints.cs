@@ -1,4 +1,5 @@
 using LivingWorld.Api.Players;
+using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Hosting;
@@ -21,6 +22,7 @@ public static class EntityEndpoints
             {
                 var world = host.Current;
                 var result = EntityInspectionQuery.Inspect(world, kind, id, names.For(world), sink, playerId);
+                if (playerId is { Length: > 0 } && LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world)) result = ScopeVeil.Read(world, playerId, result); // #1371
                 return result is null ? Results.NotFound() : Results.Ok(result);
             }
         });

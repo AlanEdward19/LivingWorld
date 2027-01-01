@@ -29,7 +29,7 @@ public static class PresentationLoader
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["places"] is null && block["rails"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
@@ -38,10 +38,14 @@ public static class PresentationLoader
             Unique(forms.Select(f => f.Id), $"{Block}.forms");
             var runs = block["runs"] is null ? null : List(block["runs"], $"{Block}.runs", MaxRuns, Run);
             Unique((runs ?? []).Select(r => r.Id), $"{Block}.runs");
+            var places = block["places"] is null ? null : List(block["places"], $"{Block}.places", MaxPlaces, Place);
+            Unique((places ?? []).Select(p => p.Type.ToString(System.Globalization.CultureInfo.InvariantCulture)), $"{Block}.places");
+            var rails = block["rails"] is null ? null : List(block["rails"], $"{Block}.rails", MaxRails, Rail);
             for (int i = 0; i < forms.Count; i++)
                 if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
                     throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) == 0 ? null : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null));
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
+                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null));
         }
         catch (Invalid e)
         {
@@ -60,6 +64,32 @@ public static class PresentationLoader
             Number(o, "width", at, 0.02, 12, 0.5), Number(o, "scale", at, 0.1, 12, 1), Number(o, "intensity", at, 0, 4, 1),
             Number(o, "noise", at, 0, 1, 0.4), Number(o, "light", at, 0, 8, 1), Whole(o, "durationMs", at, 0, 600_000, 900),
             Child(o, "sound", at, (sound, path) => Sound(sound, path, id)), Child(o, "camera", at, Camera));
+    }
+
+    /// <summary>#1371: os feitios de prédio que o cliente sabe desenhar.</summary>
+    private static readonly string[] PlaceKinds = ["castle", "shop", "vault", "tavern", "council", "prison", "station"];
+
+    private const int MaxPlaces = 64, MaxRails = 4;
+
+    private static PresentationPlace Place(JsonObject o, string at)
+    {
+        Only(o, at, "type", "kind", "sign", "fall");
+        return new PresentationPlace(Whole(o, "type", at, 1, short.MaxValue, 0), OneOf(o, "kind", at, PlaceKinds, null),
+            o["sign"] is null ? null : OneOf(o, "sign", at, Signs, null), o["fall"] is null ? null : Cell(o, "fall", at));
+    }
+
+    /// <summary>#1371: o que a loja vende, para a vitrine e a placa.</summary>
+    private static readonly string[] Signs = ["wands", "brooms", "potions", "books", "coins", "lanterns", "cages", "sweets", "robes", "mugs"];
+
+    private static IReadOnlyList<int> Cell(JsonObject o, string field, string at) =>
+        (o[field] as JsonArray)?.Select(n => n is JsonValue v && v.TryGetValue(out int cell) ? cell : -1).ToList() is { Count: 2 } xy && xy.All(n => n >= 0)
+            ? xy : throw new Invalid($"{at}.{field}: use [x, y]");
+
+    private static PresentationRail Rail(JsonObject o, string at)
+    {
+        Only(o, at, "name", "platform", "from", "to", "start", "end", "everyMinutes", "rideSeconds");
+        string Name(string field) => Text(o[field]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.{field}: texto de 1 a 80 letras");
+        return new PresentationRail(Name("name"), Name("platform"), Cell(o, "from", at), Cell(o, "to", at), Cell(o, "start", at), Cell(o, "end", at), Whole(o, "everyMinutes", at, 1, 1440, 3), Whole(o, "rideSeconds", at, 1, 86_400, 18));
     }
 
     private static PresentationRun Run(JsonObject o, string at)

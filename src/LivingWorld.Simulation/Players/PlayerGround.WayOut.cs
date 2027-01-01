@@ -33,7 +33,7 @@ public static partial class PlayerGround
         var ring = new Queue<CellCoord>([start]);
         while (ring.TryDequeue(out var cell))
         {
-            if (cell != start && world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && PlayerCustody.KeepsIn(world, npc, cell) && Exit(world, npc, cell, jumps, cars) is not null) return cell;
+            if (cell != start && world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && PlayerCustody.KeepsIn(world, npc, cell) && !Extraordinary.Study.StudySecrets.Hidden(world, npc, cell) && Exit(world, npc, cell, jumps, cars) is not null) return cell;
             foreach (var (dx, dy) in Ways)
             {
                 var next = new CellCoord(cell.X + dx, cell.Y + dy);

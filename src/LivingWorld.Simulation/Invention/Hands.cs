@@ -114,7 +114,7 @@ public static class Hands
     public static (int ResourceId, long Quantity) Of(WorldState world, Npc npc)
     {
         if (npc.IsCarrying) return (npc.CarriedResourceId, npc.CarriedQuantity);
-        if (world.InventionRules?.Cargo is null || world.Invention is not { Carried.Count: > 0 } ledger) return (0, 0);
+        if (world.Invention is not { Carried.Count: > 0 } ledger) return (0, 0); // #1452: sem a regra da carga, só a coisa que um jogador tirou da mochila
         int i = ledger.HandsIndex(npc.Id.Value);
         return i < 0 ? (0, 0) : (ledger.Carried[i].ResourceId, ledger.Carried[i].Quantity);
     }
@@ -127,7 +127,7 @@ public static class Hands
 
     public static Result<Unit> PickUp(WorldState world, Npc npc, ResourceType resource, long quantity, long capacity, byte owner = Own)
     {
-        if (!OneInventory(world)) return npc.PickUp(resource, quantity, capacity);
+        if (!OneInventory(world) && !Busy(world, npc)) return npc.PickUp(resource, quantity, capacity);
         if (quantity <= 0) return Result<Unit>.Fail("CarriedQuantity: deve ser > 0");
         if (Busy(world, npc)) return Result<Unit>.Fail("carry: NPC já transporta um recurso");
         if (quantity > capacity) return Result<Unit>.Fail("carry: excede capacidade");
@@ -138,7 +138,7 @@ public static class Hands
     /// <summary>Junta ao que já leva nas mãos, se for o mesmo recurso e couber.</summary>
     public static Result<Unit> Add(WorldState world, Npc npc, ResourceType resource, long quantity, long capacity)
     {
-        if (!OneInventory(world)) return npc.AddCarried(resource, quantity, capacity);
+        if (!OneInventory(world) && (npc.IsCarrying || !Busy(world, npc))) return npc.AddCarried(resource, quantity, capacity);
         var (held, had) = Of(world, npc);
         if (had == 0) return PickUp(world, npc, resource, quantity, capacity);
         if (npc.IsCarrying) return npc.AddCarried(resource, quantity, capacity); // o que já levava quando a regra ligou
