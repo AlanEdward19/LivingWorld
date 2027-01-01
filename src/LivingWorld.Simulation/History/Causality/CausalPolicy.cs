@@ -98,6 +98,7 @@ public static class CausalPolicy
         WorldEventKind.WindStorm, WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed, // #317: vem do tempo
         WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet, WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased, WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk,
         WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCupWon, WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerSchoolFounded, WorldEventKind.PowerSchoolFell, WorldEventKind.PowerCurseCaught, // #1371 e #1163: correr não é ato que se registre
+        WorldEventKind.Buried, // #1461: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyTaken, // #1188: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyThrown, // #1191: o vento derruba sem ninguém ter feito nada; o golpe já tem o próprio evento
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,

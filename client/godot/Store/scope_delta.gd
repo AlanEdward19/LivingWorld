@@ -53,6 +53,8 @@ static func lying(store, raw: Dictionary) -> Dictionary:
 	var obs := Parse.observable(raw.get("observable"))
 	return {"id": int(raw.id), "at": Vector2(float(raw.x), float(raw.y)), "way": Vector2(float(raw.get("wayX", 0.0)), float(raw.get("wayY", 0.0))),
 		"died_ms": float(raw.get("diedAtMs", 0.0)), "building": int(raw.buildingId) if raw.get("buildingId") != null else -1,
+		"stage": String(raw.stage) if raw.get("stage") != null else "", "bearer": int(raw.bearer) if raw.get("bearer") != null else -1,
+		"marker": String(raw.marker) if raw.get("marker") != null else "", # #1461
 		"look": store.with_face(store.look_of(raw.get("appearance")), obs), "obs": obs}
 
 

@@ -1055,4 +1055,26 @@ public class DailyCar296Tests
         root["Home"]!["haul"]!["fleet"] = new JsonArray();
         Assert.Contains("Home.haul.daily", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
     }
+
+    /// <summary>#1460: ao volante, quem leva um golpe não larga o carro: segue, assustada, e o carro chega como chegaria.</summary>
+    [Fact]
+    public void Who_is_struck_at_the_wheel_drives_on_frightened()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        Until(run, () => Now(world) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2); // no meio da ida
+        Assert.True(DailyCar.OnRoad(world, marina));
+        Assert.True(world.FineTime);
+        var by = world.Npcs.First(n => n.IsAlive && n.Id != marina.Id);
+        PlayerCombat.React(world, Ctx(world), marina, by, Now(world));
+        Assert.Equal(CombatReaction.Flee, marina.Combat!.Reaction);
+        Assert.NotNull(marina.Combat.Shaken);
+        Assert.Equal(trip, home.Edit!.Trip); // a ida não mudou
+        Assert.True(DailyCar.OnRoad(world, marina));
+        run.Host.SetAccelerated(true);
+        Until(run, () => home.Edit?.Trip is null);
+        Assert.True(marina.IsAlive);
+    }
 }

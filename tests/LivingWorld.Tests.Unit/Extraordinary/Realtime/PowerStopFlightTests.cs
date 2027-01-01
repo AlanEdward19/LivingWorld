@@ -95,6 +95,32 @@ public class PowerStopFlightTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Who_sees_a_killing_from_over_a_house_falls_to_the_street_too(bool street)
+    {
+        var (a, _, height) = OverAHouse(street);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        Impacts.LetGo(a.World, a.Ctx, a.Hero, now); // o susto larga tudo, menos o corpo no ar
+        FallsToTheStreet(a, height);
+    }
+
+    [Fact]
+    public void Who_hovers_and_is_struck_stays_in_the_air()
+    {
+        var (a, _, _) = OverAHouse(street: false);
+        var open = PowerMobility.FlightOf(a.World, a.Hero)!.Value.Cells.First(c => PowerMobility.ObstacleM(a.World, c) <= 0);
+        Place(a.World, a.Hero, open);
+        a.Hero.SetCurrentActionAtMs(ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Hero, "asas", null, null, 10).IsSuccess);
+        a.Fast(1000);
+        double height = PowerMobility.HeightM(a.World, a.Hero);
+        Assert.True(height > 0);
+        PlayerCombat.React(a.World, a.Ctx, a.Hero, a.Other, a.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal(height, PowerMobility.HeightM(a.World, a.Hero), 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void The_player_who_takes_the_body_over_a_house_falls_to_the_street(bool street)
     {
         var (a, _, height) = OverAHouse(street);

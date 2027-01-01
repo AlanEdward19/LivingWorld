@@ -67,6 +67,7 @@ public static class Hostility
         LifeEventKind.Abandoned => "não esquece que você foi embora",
         LifeEventKind.SexualAssault or LifeEventKind.Kidnapped => "tem medo de você",
         LifeEventKind.KinMurdered or LifeEventKind.KinAssaulted => "você fez mal a alguém da família",
+        LifeEventKind.SawViolence => "viu você fazer mal a alguém", // #1460
         LifeEventKind.SawPower => "tem medo do seu poder",
         _ => null,
     };
