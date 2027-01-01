@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Objects;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -66,6 +67,18 @@ public static class ServiceIncome
         }
 
         return people;
+    }
+
+    /// <summary>#1426: o local da cidade que atende o doente (<see cref="PublicServiceDef.Consults"/>) com alguém no turno agora, que não seja o próprio doente; nulo = vale o posto de saúde fora do mapa.</summary>
+    internal static Workplace? OnCall(WorldState world, CityId city, Npc patient)
+    {
+        if (CareerWork.CatalogOf(world)?.PublicServices is not { } services || world.Careers is not { } ledger) return null;
+        foreach (var service in services)
+            if (service.Consults)
+                foreach (var job in ledger.Jobs)
+                    if (job.ArriveMs > 0 && job.Npc != patient.Id.Value && world.FindWorkplace(new WorkplaceId(job.Employer)) is { Closed: false } place && place.City == city && place.LocationType.Id == service.EmployerType)
+                        return place;
+        return null;
     }
 
     private static void Transfer(WorldState world, TickContext ctx, City city, Workplace to, long coins)

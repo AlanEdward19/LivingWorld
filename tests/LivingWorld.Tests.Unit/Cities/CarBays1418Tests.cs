@@ -441,6 +441,19 @@ public class CarBays1418Tests
         }
     }
 
+    /// <summary>O chão que se alcança a pé de <paramref name="start"/> com estes carros parados: por dentro de nada, sobre a água só pela rua (a ponte), e cada passo vale para ir e para voltar.</summary>
+    private static HashSet<CellCoord> Flood(WorldState world, CellCoord start, HashSet<CellCoord> parked)
+    {
+        var roads = world.ActiveCities().SelectMany(c => CityStreets.Of(world, c).Cells).ToHashSet();
+        var seen = new HashSet<CellCoord> { start };
+        var queue = new Queue<CellCoord>([start]);
+        while (queue.TryDequeue(out var at))
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                if (new CellCoord(at.X + dx, at.Y + dy) is var next && !seen.Contains(next) && world.Map.TryGetCell(next, out var ground) && (!ground.HasWater || roads.Contains(next)) && !parked.Contains(next)
+                    && PlayerGround.At(world, next) is null && !StreetRoutes.FenceBetween(world, at, next) && !StreetRoutes.FenceBetween(world, next, at)) { seen.Add(next); queue.Enqueue(next); }
+        return seen;
+    }
+
     /// <summary>#1505: num mundo de várias cidades, de porta a porta são milhões de viagens de quilômetros. A vaga que fecha uma rua ou alonga um caminho se vê em volta dela: todo par a até 64
     /// células; de longe, e de uma cidade a outra, cada porta a um lugar em cada 97, nunca os mesmos. Com uma cidade só, todos os pares.</summary>
     private static bool Asked(WorldState world, CellCoord from, CellCoord to, int d, int k) =>
@@ -460,6 +473,9 @@ public class CarBays1418Tests
         var cars = world.ActiveCities().SelectMany(c => DailyCar.InCity(world, c.Id)).SelectMany(c => Under(world, c)).ToHashSet();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         var places = doors.Concat(world.Workplaces.Select(w => w.Location)).Concat(world.Buildings.Select(b => b.Position).OfType<CellCoord>()).Distinct().ToList();
+        // #1505: alcançar é ligação, não par: se a inundação de uma porta, só por passos que valem nos dois sentidos, toca toda porta e todo lugar ao ar livre, todos os pares estão provados, de longe também
+        var ground = Flood(world, doors[0], cars);
+        Assert.All(places.Where(p => doors.Contains(p) || PlayerGround.At(world, p) is null), p => Assert.True(ground.Contains(p), $"{id}: a pé não se chega de {doors[0]} a {p}"));
         for (int d = 0; d < doors.Count; d++)
             for (int k = 0; k < places.Count; k++)
                 foreach (var (from, to) in Asked(world, doors[d], places[k], d, k) ? new[] { (doors[d], places[k]), (places[k], doors[d]) } : [])

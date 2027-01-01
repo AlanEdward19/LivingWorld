@@ -283,6 +283,7 @@ static func _at(x: float, z: float) -> Vector3:
 # --- mobiliário ---------------------------------------------------------------
 
 const POLE := Color("4a4f54")
+const BACK := Color("7d8285")
 const LEAF := [Color("5d7f3f"), Color("6d8c46"), Color("4f7239")]
 
 
@@ -322,6 +323,7 @@ func _furnish(walls: Dictionary) -> void:
 		elif step % 41 == 9 and int(plan.get(cell + curb, {}).get("wide", 0)) >= 4: # a placa de velocidade
 			_pole(boxes, at, 1.55)
 			var face := Vector3(0, 0, 1) if curb.x != 0 else Vector3(1, 0, 0)
+			_back(boxes, plates.round, at + Vector3(0, 1.5, 0), face, 0.25)
 			plates.round.append([_facing(at + Vector3(0, 1.5, 0), face, Vector3(0.25, 0.25, 0.03)), Color("c22a22")])
 			plates.round.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.012, face, Vector3(0.20, 0.20, 0.03)), Color("f2f2ee")])
 			plates.speed.append([_facing(at + Vector3(0, 1.5, 0) + face * 0.032, face, Vector3.ONE), Color("15181b")])
@@ -386,12 +388,20 @@ func _stop(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
 	_pole(boxes, at, 1.6)
+	_back(boxes, plates.stop, at + Vector3(0, 1.55, 0), face, 0.30)
 	plates.stop.append([_facing(at + Vector3(0, 1.55, 0), face, Vector3(0.30, 0.30, 0.03)), Color("f2f2ee")])
 	plates.stop.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.01, face, Vector3(0.265, 0.265, 0.03)), Color("b3221c")])
 	plates.word.append([_facing(at + Vector3(0, 1.55, 0) + face * 0.03, face, Vector3.ONE), Color("ffffff")])
 
 
 ## O semáforo: o poste no canto, o braço sobre a pista e a caixa de três luzes virada para quem chega.
+## O verso da placa: chapa cinza fosca, com as duas travessas que a prendem ao poste.
+func _back(boxes: Array, pieces: Array, at: Vector3, face: Vector3, radius: float) -> void:
+	pieces.append([_facing(at - face * 0.008, face, Vector3(radius, radius, 0.03)), BACK])
+	for up in [-0.4, 0.4]:
+		boxes.append([_facing(at - face * 0.03 + Vector3(0, radius * up, 0), face, Vector3(radius * 1.3, 0.025, 0.02)), BACK.darkened(0.25)])
+
+
 func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var at := _spot(spot)
 	var face := Vector3(-spot.go.x, 0, -spot.go.y)
