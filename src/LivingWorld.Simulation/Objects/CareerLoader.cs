@@ -117,7 +117,7 @@ public static class CareerLoader
         return Result<IReadOnlyList<OutsideSale>?>.Ok(sales);
     }
 
-    /// <summary>#694: <c>Careers.publicServices</c> = [{employerType, perPerson, everyDays, firstDay?, minAgeYears, maxAgeYears}]: o local que a bolsa da cidade paga por pessoa atendida.</summary>
+    /// <summary>#694: <c>Careers.publicServices</c> = [{employerType, perPerson, everyDays, firstDay?, minAgeYears, maxAgeYears, consults?}]: o local que a bolsa da cidade paga por pessoa atendida.</summary>
     private static Result<IReadOnlyList<PublicServiceDef>?> ParsePublicServices(JsonNode? node)
     {
         if (node is null) return Result<IReadOnlyList<PublicServiceDef>?>.Ok(null);
@@ -132,7 +132,9 @@ public static class CareerLoader
             if (!Whole("employerType", 0, int.MaxValue, out var type) || services.Any(s => s.EmployerType == (int)type) || !Whole("perPerson", 1, 1_000_000, out var coins) || !Whole("everyDays", 1, 365, out var every)
                 || !Whole("minAgeYears", 0, 150, out var min) || !Whole("maxAgeYears", min, 150, out var max) || o!["firstDay"] is not null && !Whole("firstDay", 0, 365, out first))
                 return Result<IReadOnlyList<PublicServiceDef>?>.Fail($"{at}: {{employerType: tipo de local sem repetir, perPerson: moeda inteira de 1 a 1000000, everyDays: 1 a 365, firstDay?: 0 a 365, minAgeYears e maxAgeYears: 0 a 150}}");
-            services.Add(new PublicServiceDef((int)type, (long)coins, (int)every, (int)first, (int)min, (int)max));
+            bool consults = false;
+            if (o["consults"] is not null && (o["consults"] is not JsonValue flag || !flag.TryGetValue(out consults))) return Result<IReadOnlyList<PublicServiceDef>?>.Fail($"{at}.consults: true ou false");
+            services.Add(new PublicServiceDef((int)type, (long)coins, (int)every, (int)first, (int)min, (int)max, consults));
         }
 
         return Result<IReadOnlyList<PublicServiceDef>?>.Ok(services);

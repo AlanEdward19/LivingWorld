@@ -162,6 +162,13 @@ public static class Fires
     public static bool Uninhabitable(WorldState world, long building) =>
         Cities.Works.UnsafeBuildings.Closed(world, building) || world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
 
+    /// <summary>#1434: por que ninguém pode morar nesta casa agora, para a recusa; nulo se pode.</summary>
+    internal static string? WhyUninhabitable(WorldState world, Building house) =>
+        !Uninhabitable(world, house.Id.Value) ? null
+        : world.Fire?.OfBuilding(house.Id.Value) is not null ? "a casa está pegando fogo"
+        : house.DamagePm >= 1000 || world.FireRules is { } rules && world.Fire?.DamageOf(house.Id.Value) >= rules.RuinPm ? "a casa está em ruína"
+        : "a casa está interditada até o conserto acabar";
+
     /// <summary>Quem apaga ou foge de um incêndio está fora da rotina até ele acabar.</summary>
     public static bool Holds(Npc npc) => npc.BodyTask is { Action: FireCrew.Action };
 

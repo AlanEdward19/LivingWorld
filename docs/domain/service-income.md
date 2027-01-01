@@ -13,6 +13,8 @@ não têm chave. A moeda só muda de mão.
 ## O serviço público (`Careers.publicServices`)
 - `{employerType, perPerson, everyDays, firstDay, minAgeYears, maxAgeYears}`: no dia certo, a cidade paga `perPerson` por morador na faixa
   de idade. Dois locais do mesmo tipo dividem as pessoas; sem ninguém na idade, nada é pago.
+- `consults: true` (#1426): a consulta do médico entra no caixa deste lugar quando alguém dele, que não o próprio paciente, está no turno.
+  Sem ninguém no posto, vai para a bolsa da cidade, como sempre foi.
 - A próxima aposentadoria vem antes; com a bolsa curta, a escola recebe o que houver. O que a cidade deve à escola fica fora de `OutsideFunds`.
 - `WageTaxRate` (0,09 nos quatro mundos) devolve à cidade parte do salário. É o desconto do Brasil sobre salário baixo e médio: a tabela
   progressiva do INSS de 2026 dá de 7,5% (um salário mínimo) a 9,9% (três, o maior salário destes mundos) e o imposto de renda é zero até
