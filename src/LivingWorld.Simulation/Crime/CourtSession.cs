@@ -228,7 +228,7 @@ internal static class CourtSession
                 double fate = rng.NextDouble();
                 if (fate < refused.ExecutionShare) return SentenceDegree.Execution;
                 if (fate < refused.ExecutionShare + refused.BanishShare) return SentenceDegree.Banishment;
-                break;
+                return SentenceDegree.Jail;
             case CrimeKind.SexualAssault:
                 double roll = rng.NextDouble();
                 if (roll < crimes.SexualViolence!.ExecutionShare) return SentenceDegree.Execution;

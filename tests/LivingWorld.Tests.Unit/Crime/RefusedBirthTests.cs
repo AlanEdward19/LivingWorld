@@ -195,12 +195,13 @@ public class RefusedBirthTests
     [Fact]
     public void It_can_fail_wound_or_kill_the_one_who_tried()
     {
-        (Npc Mother, string[] Told, Sink Sink) Try(RefusedBirthRules rules)
+        (Npc Mother, string[] Told, Sink Sink) Try(RefusedBirthRules rules, int health = 100)
         {
             var world = New(crime: Rules(rules));
             var father = Add(world, Average);
             var mother = Mother(world);
             Expect(world, mother, father);
+            mother.SetHealth(health);
             var sink = new Sink();
             RefusedBirths.Knows(world, Ctx(world, sink), mother, father.Id.Value);
             return (mother, Only(sink, WorldEventKind.PregnancyEnded), sink);
@@ -209,6 +210,9 @@ public class RefusedBirthTests
         var failed = Try(Sure with { FailChance = 1, HarmChance = 1 });
         Assert.Equal(("seguiu", "15"), (failed.Told[3], failed.Told[4]));
         Assert.Equal(85, failed.Mother.Health);
+
+        var frail = Try(Sure with { FailChance = 1, HarmChance = 1 }, health: 1);
+        Assert.Equal(("0", 1), (frail.Told[4], frail.Mother.Health)); // quem já está no fim não melhora com isso
         Assert.NotNull(failed.Mother.Reproduction!.Pregnancy);
 
         var died = Try(Sure with { DeathRisk = 1 });
@@ -483,9 +487,137 @@ public class RefusedBirthTests
         var pointed = crime.Knowers.Select(k => k.Accused).ToHashSet();
         Assert.DoesNotContain(girl.Id.Value, pointed);
         Assert.Contains((kind == CrimeKind.EndedPregnancy ? woman : man).Id.Value, pointed); // e o boato trocou mesmo a pessoa
+        Assert.DoesNotContain(crime.Knowers, k => k.Npc == girl.Id.Value); // nem ela fica sabendo
     }
 
-    // --- o mundo sem a regra ---
+    /// <summary>De boca em boca, o caso só chega a adultos, e nunca ao personagem de um jogador, que viraria denunciante sem escolher.</summary>
+    [Fact]
+    public void Word_of_the_case_reaches_neither_a_child_nor_someone_who_is_played()
+    {
+        (bool Told, CrimeKind Kind) Hears(CrimeKind kind, int age, bool played)
+        {
+            var world = New(crime: Rules(Sure) with { Justice = CrimeRules.Default.Justice with { RumorTellsPerDay = 1, RumorDistortChance = 0, CourtEveryDays = 1000 } });
+            var mother = Mother(world);
+            var (teller, other) = (Add(world, Honest), Add(world, Average, age: age));
+            if (played) Assert.True(other.Incarnate("p").IsSuccess);
+            world.GetOrCreateRelationship(new RelationshipKey(teller.Id, other.Id), 0);
+            var crime = new CrimeCase { Id = 1, Kind = kind, Offender = mother.Id.Value, Accused = mother.Id.Value, Victim = -1, Tick = world.CurrentDate.TotalHours, ReportedBy = teller.Id.Value, Knowers = [new CaseKnower { Npc = teller.Id.Value, Accused = mother.Id.Value }] };
+            world.Crime!.Cases.Add(crime);
+            for (int day = 1; day <= 3; day++) Justice.Daily(world, Ctx(world), day);
+            return (crime.Knowers.Exists(k => k.Npc == other.Id.Value), kind);
+        }
+        foreach (var kind in new[] { CrimeKind.EndedPregnancy, CrimeKind.Infanticide })
+        {
+            Assert.True(Hears(kind, 30, played: false).Told);
+            Assert.False(Hears(kind, 12, played: false).Told);
+            Assert.False(Hears(kind, 30, played: true).Told);
+        }
+        Assert.True(Hears(CrimeKind.Theft, 12, played: false).Told); // os outros casos seguem como eram
+    }
+
+    /// <summary>É segredo: quem está ao lado não o guarda como fato da vila, nem a criança da casa; o óbito, sim, é fato.</summary>
+    [Fact]
+    public void It_does_not_become_the_talk_of_the_town()
+    {
+        var world = New(crime: Rules(Sure with { InfanticideNorm = RefusedBirthNorm.Tolerated }), history: HistoryRules.Default with { SkeletonSignificanceThreshold = 0 });
+        var father = Add(world, Average);
+        var mother = Mother(world);
+        for (int i = 0; i < 12; i++) Add(world, Average, age: 8 + i);
+        Expect(world, mother, father);
+        var child = Newborn(world, mother, father);
+        var sink = new Sink();
+        RefusedBirths.Knows(world, Ctx(world, sink), mother, father.Id.Value);
+        RefusedBirths.Newborn(world, Ctx(world, sink), mother, child);
+        Only(sink, WorldEventKind.PregnancyEnded);
+        Only(sink, WorldEventKind.NewbornRefused);
+        Assert.Contains(world.Facts, f => f.Kind == WorldEventKind.Death);
+        Assert.DoesNotContain(world.Facts, f => f.Kind is WorldEventKind.PregnancyEnded or WorldEventKind.NewbornRefused);
+        Assert.DoesNotContain(world.Npcs, n => n.Psyche?.Heard?.Any(h => h.What is WorldEventKind.PregnancyEnded or WorldEventKind.NewbornRefused) == true);
+    }
+
+    /// <summary>Onde é só vergonha, a fama dela sofre quando a notícia sai da casa; e ela só sai se alguém de dentro soube.</summary>
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(1, 0, false)]
+    [InlineData(0, 1, false)]
+    public void Where_it_is_shameful_her_name_suffers_only_if_the_word_leaves_the_house(double house, double town, bool stained)
+    {
+        var world = New(crime: Rules(Sure with { EndingNorm = RefusedBirthNorm.Shameful, HouseNoticeChance = house, NeighbourNoticeChance = town }));
+        var father = Add(world, Average);
+        var mother = Add(world, Average, sex: Sex.Female);
+        Home(world, Here, mother, Add(world, Average, sex: Sex.Female));
+        var neighbour = Add(world, Average);
+        world.GetOrCreateRelationship(new RelationshipKey(mother.Id, neighbour.Id), 0);
+        Expect(world, mother, father);
+        var sink = new Sink();
+        RefusedBirths.Knows(world, Ctx(world, sink), mother, father.Id.Value);
+        Only(sink, WorldEventKind.PregnancyEnded);
+        Assert.Equal(stained, Justice.InfamyOf(world, mother.Id.Value, world.CurrentDate.TotalHours).All > 0);
+    }
+
+    /// <summary>O que o personagem do jogador faz com um segredo destes é escolha dele: o motor não o põe como sabedor nem lhe dá mágoa.</summary>
+    [Fact]
+    public void Someone_who_is_played_is_never_made_to_notice_or_resent()
+    {
+        var world = New(crime: Rules(Sure with { EndingNorm = RefusedBirthNorm.Crime, HouseNoticeChance = 1, NeighbourNoticeChance = 1 }));
+        var husband = Add(world, Average);
+        var mother = Add(world, Average, sex: Sex.Female);
+        Home(world, Here, husband, mother, Add(world, Average, sex: Sex.Female));
+        husband.Marry(mother.Id);
+        mother.Marry(husband.Id);
+        husband.SetUnion(new UnionState());
+        Assert.True(husband.Incarnate("p").IsSuccess);
+        Expect(world, mother, husband);
+        RefusedBirths.Knows(world, Ctx(world), mother, husband.Id.Value);
+        Assert.Equal(0, husband.Union!.Grievance);
+        Assert.DoesNotContain(Assert.Single(world.Crime!.Cases).Knowers, k => k.Npc == husband.Id.Value);
+    }
+
+    [Theory]
+    [InlineData(17, false)]
+    [InlineData(25, true)]
+    public void A_father_who_is_a_minor_is_never_on_the_record(int age, bool named)
+    {
+        var world = New(crime: Rules(Sure));
+        var father = Add(world, Average, age: age);
+        var mother = Mother(world);
+        Expect(world, mother, father);
+        var sink = new Sink();
+        RefusedBirths.Knows(world, Ctx(world, sink), mother, father.Id.Value);
+        Assert.Equal(named ? father.Id.Value : -1, long.Parse(Only(sink, WorldEventKind.PregnancyEnded)[1], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Juiz brando e costume brando não fazem da morte de uma criança um caso de trabalho: no mundo sem forca nem banimento, é cadeia.</summary>
+    [Fact]
+    public void Even_a_mild_judge_never_goes_below_jail()
+    {
+        foreach (string id in DefaultPeriodSeeder.DataPeriodIds)
+        {
+            if (WorldRulesScenarioLoader.LoadCrime(DefaultPeriodSeeder.DataPayloadFor(id)!) is not { IsSuccess: true, Value: { RefusedBirthOn: { InfanticideNorm: RefusedBirthNorm.Crime, ExecutionShare: 0, BanishShare: 0 }, CourtOn: not null } rules }) continue;
+            var world = New(crime: rules);
+            var crime = new CrimeCase { Id = 1, Kind = CrimeKind.Infanticide, Victim = -1 };
+            Assert.Equal(SentenceDegree.Jail, CourtSession.Decide(world, crime, 0, 0.5, world.Rng.OneShot("mild")));
+        }
+    }
+
+    // --- o mundo com e sem a regra ---
+
+    [Fact]
+    public void The_same_seed_with_the_rule_on_gives_the_same_world_and_not_the_one_without_it()
+    {
+        string Lived(RefusedBirthRules? rules)
+        {
+            var (world, clock) = ScenarioRunner.Create(1, crimeRules: CrimeRules.Default with { RefusedBirth = rules });
+            clock.Run(world, 200 * Hpd);
+            var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+            CourtTests.Strip(saved["CrimeRules"], "RefusedBirth"); // fica só o que aconteceu, não o número da regra
+            return saved.ToJsonString();
+        }
+        var often = Sure with { KnowsAfterDays = 10, ChildrenKept = 0, ManyChildren = 1, Poverty = 1 }; // quase toda gestante tem por quê
+        string once = Lived(often);
+        Assert.Equal(once, Lived(often));
+        Assert.NotEqual(once, Lived(often with { EndingChance = 0 }));
+    }
 
     [Fact]
     public void A_world_with_the_rule_off_is_the_world_without_it_and_an_older_save_reopens_the_same()
@@ -513,11 +645,9 @@ public class RefusedBirthTests
         var sink = new Sink();
         RefusedBirths.Knows(world, Ctx(world, sink), mother, father.Id.Value);
         RefusedBirths.Newborn(world, Ctx(world, sink), mother, child);
-        foreach (var kind in new[] { WorldEventKind.PregnancyEnded, WorldEventKind.NewbornRefused })
-        {
-            string? told = CrimeEventNarrator.Describe(world, Assert.Single(sink.Of(kind)));
-            Assert.NotNull(told);
-            Assert.Contains("(", told); // a causa vem dita
-        }
+        // a frase inteira: o fato, a causa e quem soube, e mais nada
+        string Told(WorldEventKind kind) => CrimeEventNarrator.Describe(world, Assert.Single(sink.Of(kind)))!;
+        Assert.Equal($"{mother.Name} interrompeu a gestação (a casa não tinha com que viver)", Told(WorldEventKind.PregnancyEnded));
+        Assert.Equal($"{mother.Name} tirou a vida de {child.Name}, recém-nascida (a casa não tinha com que viver); ninguém soube", Told(WorldEventKind.NewbornRefused));
     }
 }

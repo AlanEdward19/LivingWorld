@@ -156,7 +156,7 @@ public static class PlayerCustody
         void Ask(string verb, string text) => asks.Add(new OfferUse(verb, text, 0, null, false));
         if (OpenCase(world, held) is { } crime && world.Crime!.Court!.OutlawOf(npc.Id.Value) is null)
         {
-            if (crime.Kind != CrimeKind.Homicide) Ask(BailVerb, $"Pagar a fiança ({CourtCustody.BailOf(world, crime)} moedas, devolvidas no julgamento)");
+            if (crime.Kind is not (CrimeKind.Homicide or CrimeKind.Infanticide)) Ask(BailVerb, $"Pagar a fiança ({CourtCustody.BailOf(world, crime)} moedas, devolvidas no julgamento)");
             if (crime.Appeal is null && CourtSession.CanAppeal(crime)) Ask(AppealVerb, "Avisar que vai apelar, se for condenação");
         }
         if (held is { Kind: CustodyKind.Hidden }) Ask(PardonVerb, "Pedir perdão à corte");

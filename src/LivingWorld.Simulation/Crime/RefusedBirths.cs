@@ -8,6 +8,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -46,6 +47,11 @@ internal static class RefusedBirths
     private static bool CanDecide(WorldState world, RefusedBirthRules rules, Npc mother) =>
         mother is { IsAlive: true, IsAway: false, ControllerId: null, PlayerCharacterOf: null }
         && mother.AgeYears(world.CurrentDate) >= Math.Max(RefusedBirthRules.AdultYears, rules.MinAgeYears);
+
+    /// <summary>Quem pode saber de um caso destes: só adulto, e nunca o personagem de um jogador, que não denuncia nem guarda mágoa sem escolher.
+    /// Os outros crimes não mudam.</summary>
+    internal static bool MayHear(WorldState world, CrimeKind kind, Npc npc) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide)
+        || (npc.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears && !HouseholdCare.IsPlayers(npc));
 
     // --- por quê ---
 
@@ -103,21 +109,23 @@ internal static class RefusedBirths
         if (rng.NextDouble() >= ChanceOf(rules, rules.EndingChance, rules.EndingNorm, mother, pressure)) return;
 
         bool dies = rng.NextDouble() < rules.DeathRisk, fails = rng.NextDouble() < rules.FailChance, hurt = rng.NextDouble() < rules.HarmChance;
-        var knowers = Knowers(world, rules, mother, neighbours: false, rng);
+        var knowers = Knowers(world, rules, mother, CrimeKind.EndedPregnancy, rng);
         long caseId = Settle(world, ctx, rules, CrimeKind.EndedPregnancy, rules.EndingNorm, mother, -1, "gestacao", cause, knowers);
         string outcome = dies ? "morte" : fails ? "seguiu" : "interrompida";
+        int lost = hurt && !dies ? Math.Max(0, mother.Health - Math.Max(AliveNpcIndex.EndangeredHealth + 1, mother.Health - rules.Harm)) : 0;
+        bool named = world.FindNpc(new NpcId(fatherId)) is { } man && man.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears; // menor nunca entra no registro
         ctx.LogEvent(WorldEventKind.PregnancyEnded,
-            $"{mother.Id.Value}|{fatherId}|{cause}|{outcome}|{(hurt && !dies ? rules.Harm : 0)}|{knowers.Count}|{caseId}", Theft.SourceName);
+            $"{mother.Id.Value}|{(named ? fatherId : -1)}|{cause}|{outcome}|{lost}|{knowers.Count}|{caseId}", Theft.SourceName);
         if (dies)
         {
             NpcDeath.Apply(world, ctx, mother, WorldEventKind.Death, MotherDeathCause);
             return;
         }
-        if (hurt) mother.SetHealth(Math.Max(AliveNpcIndex.EndangeredHealth + 1, mother.Health - rules.Harm));
+        if (lost > 0) mother.SetHealth(mother.Health - lost);
         if (fails) return; // a gestação segue, e a criança nasce
 
         End(world, ctx, mother, now);
-        Feel(world, rules, rules.EndingNorm, mother, fatherId, now);
+        Feel(world, rules, rules.EndingNorm, mother, named ? fatherId : 0, now);
     }
 
     /// <summary>A gestação acaba aqui: o parto marcado não acontece, e o corpo dela leva o tempo de uma perda para voltar a conceber.</summary>
@@ -149,10 +157,10 @@ internal static class RefusedBirths
         if (rng.NextDouble() >= ChanceOf(rules, rules.InfanticideChance, rules.InfanticideNorm, mother, pressure)) return;
         if (UnwantedPregnancies.HandOver(world, ctx, mother, child, now)) return; // alguém a quis: ela vive noutra casa
 
-        var knowers = Knowers(world, rules, mother, neighbours: true, rng);
+        var knowers = Knowers(world, rules, mother, CrimeKind.Infanticide, rng);
         long caseId = Settle(world, ctx, rules, CrimeKind.Infanticide, rules.InfanticideNorm, mother, child.Id.Value, "crianca", cause, knowers);
         ctx.LogEvent(WorldEventKind.NewbornRefused, $"{child.Id.Value}|{mother.Id.Value}|{cause}|{knowers.Count}|{caseId}", Theft.SourceName);
-        NpcDeath.Apply(world, ctx, child, WorldEventKind.Death, NewbornDeathCause, mother.Id); // o luto da casa é o de sempre
+        NpcDeath.Apply(world, ctx, child, WorldEventKind.Death, NewbornDeathCause); // o luto da casa é o de sempre
         Feel(world, rules, rules.InfanticideNorm, mother, child.Id.Value, now);
     }
 
@@ -167,24 +175,24 @@ internal static class RefusedBirths
             new LifeEventImpact(rules.Salience, Grief: rules.Grief, Shame: shame));
     }
 
-    /// <summary>Quem percebeu: os adultos da casa e, quando havia uma criança que sumiu, os conhecidos da cidade. Os de fora vêm primeiro:
-    /// são eles que podem denunciar (a família cala), em ordem de id.</summary>
-    private static List<Npc> Knowers(WorldState world, RefusedBirthRules rules, Npc mother, bool neighbours, WorldRng rng)
+    /// <summary>Quem percebeu: os adultos da casa e os conhecidos da cidade. Uma criança que some, qualquer conhecido nota; uma gestação interrompida só sai
+    /// da casa se alguém de dentro soube. Os de fora vêm primeiro na lista: são eles que podem denunciar (a família cala), em ordem de id.</summary>
+    private static List<Npc> Knowers(WorldState world, RefusedBirthRules rules, Npc mother, CrimeKind kind, WorldRng rng)
     {
         var inside = new SortedDictionary<long, Npc>();
         var outside = new SortedDictionary<long, Npc>();
-        bool Adult(Npc n) => n.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears;
         if (mother.Household is { } id && world.FindHousehold(id) is { } home)
             foreach (var member in home.Members)
-                if (member != mother.Id && !world.IsHeld(member) && world.FindNpc(member) is { IsAlive: true, IsAway: false } other && Adult(other)) inside[member.Value] = other;
-        if (neighbours)
-            foreach (var target in world.RelationshipTargetsOf(mother.Id))
-                if (!inside.ContainsKey(target.Value) && target != mother.Id && world.FindNpc(target) is { IsAlive: true, IsAway: false } other && other.City == mother.City && Adult(other))
-                    outside[target.Value] = other;
-        var known = new List<Npc>();
-        foreach (var other in outside.Values) if (rng.NextDouble() < rules.NeighbourNoticeChance) known.Add(other);
-        foreach (var other in inside.Values) if (rng.NextDouble() < rules.HouseNoticeChance) known.Add(other);
-        return known;
+                if (member != mother.Id && !world.IsHeld(member) && world.FindNpc(member) is { IsAlive: true, IsAway: false } other && MayHear(world, kind, other)) inside[member.Value] = other;
+        foreach (var target in world.RelationshipTargetsOf(mother.Id))
+            if (!inside.ContainsKey(target.Value) && target != mother.Id && world.FindNpc(target) is { IsAlive: true, IsAway: false } other && other.City == mother.City
+                && (other.Household is not { } lives || lives != mother.Household) && MayHear(world, kind, other))
+                outside[target.Value] = other;
+        var (near, far) = (new List<Npc>(), new List<Npc>());
+        foreach (var other in inside.Values) if (rng.NextDouble() < rules.HouseNoticeChance) near.Add(other);
+        if (kind == CrimeKind.Infanticide || near.Count > 0)
+            foreach (var other in outside.Values) if (rng.NextDouble() < rules.NeighbourNoticeChance) far.Add(other);
+        return [.. far, .. near];
     }
 
     /// <summary>O que quem soube faz: o marido guarda mágoa; onde é vergonha, a fama dela sofre se alguém de fora soube; onde é crime, o caso abre com

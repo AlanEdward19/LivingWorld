@@ -354,7 +354,7 @@ internal static class Justice
             if (contacts.Count == 0) continue;
             var heard = contacts[Math.Min(contacts.Count - 1, (int)(rng.NextDouble() * contacts.Count))];
             if (heard.Value == crime.Offender && heard.Value == teller.Accused) continue; // não se conta ao próprio acusado
-            if (crime.Knowers.Exists(k => k.Npc == heard.Value) || world.FindNpc(heard) is not { IsAlive: true } hearer) continue;
+            if (crime.Knowers.Exists(k => k.Npc == heard.Value) || world.FindNpc(heard) is not { IsAlive: true } hearer || !RefusedBirths.MayHear(world, crime.Kind, hearer)) continue;
             long accused = teller.Accused, value = teller.Value;
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
