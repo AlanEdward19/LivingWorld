@@ -13,7 +13,7 @@
       "Descriptors": [
         {
           "Id": "corpo-de-outro-sol",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["body.native:4:0.5", "combat.resist:all:55", "combat.resist:impact:98", "attribute.reaction-speed:1.5", "attribute.lift:8"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
@@ -40,10 +40,10 @@
             }
           },
           "Forms": [
-            {"Id": "manto-do-poente", "EffectId": "poente-veste", "Persona": "o Homem do Poente", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
+            {"Id": "manto-do-poente", "EffectId": "poente-veste", "Persona": "o Homem de Kriptar", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
             {
               "Id": "sol-inteiro",
-              "EffectId": "sol-inteiro-sobe", "Persona": "o Homem do Poente",
+              "EffectId": "sol-inteiro-sobe", "Persona": "o Homem de Kriptar",
               "Effects": ["attribute.strength:2", "attribute.reaction-speed:2", "combat.resist:all:60"],
               "Powers": ["clarao-do-poente"],
               "Costs": ["energy.spend:40"],
@@ -59,7 +59,7 @@
         },
         {
           "Id": "olhar-de-brasa",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["combat.beam:calor:70:26"],
           "Mode": "Active",
           "Costs": ["energy.spend:12"],
@@ -71,7 +71,7 @@
         },
         {
           "Id": "ouvido-do-poente",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["attribute.perception:12", "combat.danger-sense:20"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
@@ -80,7 +80,7 @@
         {
           "Id": "olhos-do-poente",
           "Name": "Visão além da parede",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["perception.see-through:30"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
@@ -88,7 +88,7 @@
         },
         {
           "Id": "passo-do-poente",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "time.focus:12:4", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
@@ -98,7 +98,7 @@
         },
         {
           "Id": "sopro-de-inverno",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["combat.burst:frio:5:14:12"],
           "Mode": "Active",
           "Costs": ["energy.spend:10"],
@@ -110,7 +110,7 @@
         },
         {
           "Id": "voo-do-poente",
-          "Source": "sangue do poente",
+          "Source": "sangue de Kriptar",
           "Effects": ["movement.ascend:260:45:0.1:400"],
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
@@ -134,7 +134,7 @@
         },
         {
           "Id": "mao-de-caco",
-          "Source": "cacos do poente",
+          "Source": "pedras de Kriptar",
           "Effects": ["combat.projectile:caco:24:25:15"],
           "Mode": "Active",
           "Costs": ["energy.spend:9"],
@@ -481,16 +481,13 @@
   },
   "texts": {
     "en_US": [
-      ["Filho do Poente", "Child of the Sunset"],
-      ["Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. A supervelocidade gasta o fôlego, que volta com o descanso; quanto mais depressa, mais cansa. Os cacos que caíram junto o enfraquecem.", "A stone cradle fell from the sunset into a local family's yard. The body from another gravity drinks in the sun: strength, speed, heat in the eyes and flight. Super speed uses up breath, which comes back with rest; the faster, the more tiring. The shards that fell with it weaken them."],
-      ["sangue do poente", "sunset blood"],
+      ["sangue de Kriptar", "blood of Kriptar"],
       ["força que não é daqui", "a strength that isn't from here"],
       ["sol inteiro", "full sun"],
-      ["cacos do poente", "sunset shards"],
+      ["pedras de Kriptar", "stones from Kriptar"],
       ["veias de caco", "shard veins"],
       ["a vila inteira olha para cima e se sente segura", "the whole village looks up and feels safe"],
       ["culpam os cacos por toda desgraça", "they blame the shards for every misfortune"],
-      ["Manto do poente", "Sunset mantle"],
       ["Sol inteiro", "Full sun"],
       ["Casca de caco", "Shard shell"],
       ["O sobrevivente de outro planeta", "The survivor from another planet"],
@@ -498,7 +495,7 @@
       ["Traje com capa", "Caped suit"],
       ["Corpo de luz", "Light body"],
       ["Armadura de cristal", "Crystal armour"],
-      ["o Homem do Poente", "the Man from Sunset"],
+      ["o Homem de Kriptar", "the Man from Kriptar"],
       ["Visão além da parede", "Sight beyond walls"],
       ["O fim de Kriptar", "The end of Kriptar"],
       ["Kriptar. Um mundo antigo, sob um sol vermelho que morria.", "Kriptar. An ancient world, beneath a dying red sun."],

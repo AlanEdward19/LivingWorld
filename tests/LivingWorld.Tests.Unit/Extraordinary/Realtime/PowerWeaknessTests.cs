@@ -244,6 +244,14 @@ public class PowerWeaknessTests
         Assert.Null(PowersView.Of(a.World, a.Ctx, a.Hero).Weakened);
     }
 
+    [Fact]
+    public void What_weakens_it_is_read_by_the_name_of_the_catalog_and_not_by_its_id()
+    {
+        Assert.Equal("pedra de Kriptar", new PowerWeakenedView("caco-do-poente", 60).Name);
+        Assert.Null(new PowerWeakenedView("brasa", 60).Name);
+        Assert.DoesNotContain("Name", System.Text.Json.JsonSerializer.Serialize(new PowerWeakenedView(null, 60)));
+    }
+
     private static string Read(PowerArena a) => System.Text.Json.JsonSerializer.Serialize(PowersView.Of(a.World, a.Ctx, a.Hero));
 
     [Theory]

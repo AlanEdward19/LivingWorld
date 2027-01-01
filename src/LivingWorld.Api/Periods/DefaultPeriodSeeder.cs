@@ -28,17 +28,19 @@ public static class DefaultPeriodSeeder
         new("vila-pequena", "Vila pequena", Width: 10, Height: 10, Seed: 1, InitialPopulation: 40, "Vila",
             "Uma vila de lavradores com uma ferraria. Dá para conhecer cada morador pelo nome."),
         new("cidade-media", "Cidade média", Width: 20, Height: 20, Seed: 2, InitialPopulation: 150, "Cidade",
-            "Uma cidade com várias lavouras e duas ferrarias. Dá para viver como um morador qualquer ou só observar."),
+            "Uma cidade cercada de lavouras, com ferraria e gente na rua. Viva como um morador qualquer ou só observe."),
         new("grande-metropole", "Grande metrópole", Width: 32, Height: 32, Seed: 3, InitialPopulation: 400, "Metrópole",
-            "O maior lugar para começar, com centenas de moradores. Dá para seguir muitas vidas ao mesmo tempo, e pede um computador melhor."),
+            "O maior lugar para começar, com gente por todo lado. Siga muitas vidas ao mesmo tempo. Pede um computador melhor."),
     ];
 
     /// <summary>#1435: os cartões que os presets tinham antes, por id. Quem ainda os tem gravados ganha os textos novos.</summary>
-    private static readonly Dictionary<string, (string Name, string Description)> FormerCards = new()
+    private static readonly Dictionary<string, (string Name, string Era, string Description)[]> FormerCards = new()
     {
-        ["vila-pequena"] = ("Vila pequena", "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome."),
-        ["cidade-media"] = ("Vila", "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
-        ["grande-metropole"] = ("Cidade", "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+        ["vila-pequena"] = [("Vila pequena", FormerEra, "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome.")],
+        ["cidade-media"] = [("Vila", FormerEra, "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
+            ("Cidade", Era, "Uma cidade com várias lavouras e duas ferrarias. Dá para viver como um morador qualquer ou só observar.")],
+        ["grande-metropole"] = [("Cidade", FormerEra, "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+            ("Metrópole", Era, "O maior lugar para começar, com centenas de moradores. Dá para seguir muitas vidas ao mesmo tempo, e pede um computador melhor.")],
     };
 
     /// <summary>Ids dos períodos do menu, na ordem do cartão.</summary>
@@ -238,8 +240,7 @@ public static class DefaultPeriodSeeder
             bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
             LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
             // #1435: o cartão gravado com os textos de antes ganha os de hoje (versão nova); o que alguém escreveu fica
-            var (formerName, formerText) = FormerCards[preset.Id];
-            bool oldCard = JsonNode.DeepEquals(stored["Presentation"], CardOf(formerName, FormerEra, formerText));
+            bool oldCard = FormerCards[preset.Id].Any(c => JsonNode.DeepEquals(stored["Presentation"], CardOf(c.Name, c.Era, c.Description)));
             if (oldCard) stored["Presentation"] = PresentationOf(preset);
             bool incomplete = oldCard || !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             incomplete |= bodyOnly || noAspirations || ordinary;

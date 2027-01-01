@@ -44,7 +44,7 @@
       {"Id": "voo-do-poente", "Name": "Voo", "Description": "Suba e voe por cima dos telhados. Gasta energia, e sem ela você desce ou cai.", "Origins": ["nascenca", "acidente", "outro-mundo", "objeto"]},
       {"Id": "olhar-de-brasa", "Name": "Visão de calor", "Description": "Lance pelos olhos um feixe que queima todos na linha, até a primeira parede.", "Origins": ["nascenca", "acidente", "outro-mundo"]},
       {"Id": "raio-de-quartzo", "Name": "Raio de luz", "Description": "Solte um raio de luz que acerta todos na linha, até a primeira parede.", "SameAs": "feixe-da-aurora", "Origins": ["objeto", "acidente", "nascenca", "treino"]},
-      {"Id": "corpo-de-outro-sol", "Name": "Superforça", "Description": "Tenha a força e a resistência de quem nasceu num planeta mais pesado. A energia vem do sol, e as pedras do poente tiram o poder.", "Origins": ["outro-mundo", "nascenca"]},
+      {"Id": "corpo-de-outro-sol", "Name": "Superforça", "Description": "Tenha a força e a resistência de quem nasceu num planeta mais pesado. A energia vem do sol, e as pedras do seu planeta tiram o poder.", "Origins": ["outro-mundo", "nascenca"]},
       {"Id": "ouvido-do-poente", "Name": "Superaudição", "Description": "Perceba o que acontece longe dali e sinta quem vai atacar. Dormindo, não sente o ataque.", "Origins": ["nascenca", "acidente", "outro-mundo", "treino"]},
       {"Id": "sopro-de-inverno", "Name": "Sopro congelante", "Description": "Sopre um frio que fere e empurra todos na área à sua frente.", "Origins": ["nascenca", "acidente", "outro-mundo"]},
       {"Id": "clarao-do-poente", "Name": "Explosão de luz", "Description": "Solte toda a sua luz de uma vez e atinja todos em volta. É o poder que mais gasta energia.", "Origins": ["acidente", "outro-mundo"]},
@@ -245,7 +245,7 @@
       "carrier.sleep": "{0} de sono por uso",
       "carrier.hunger": "{0} de fome por uso",
       "all": "qualquer golpe", "impact": "impacto", "calor": "calor", "frio": "frio", "luz": "luz", "som": "som", "vento": "vento", "agua": "água", "acido": "ácido", "caco": "lascas",
-      "caco-do-poente": "caco do poente (pedra)", "vidro-de-cacador": "vidro de caçador", "soro": "soro"
+      "caco-do-poente": "pedra de Kriptar", "vidro-de-cacador": "vidro de caçador", "soro": "soro"
     }
   }
 }

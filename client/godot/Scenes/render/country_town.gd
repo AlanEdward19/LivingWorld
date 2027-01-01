@@ -440,9 +440,9 @@ static func _water(kit: Kit) -> void:
 		kit.box(Vector3(0.03, 0.5, 0.03), Vector3(cos(a) * (r + 0.5), tall + 1.2, sin(a) * (r + 0.5)), STEEL)
 		kit.bar(Vector3(cos(a) * (r + 0.5), tall + 1.45, sin(a) * (r + 0.5)), Vector3(cos(b) * (r + 0.5), tall + 1.45, sin(b) * (r + 0.5)), 0.035, STEEL)
 	for turn in 4: # o nome da cidade em volta do tanque, letra a letra
-		var word := "CAMPINA"
+		var word := String(preload("res://lang/lang.gd").say("MIUDÓPOLIS"))
 		for i in word.length():
-			kit.plot(Vector3.ZERO, turn * PI / 2.0 + (i - 3) * 0.17)
+			kit.plot(Vector3.ZERO, turn * PI / 2.0 + (i - (word.length() - 1) / 2.0) * 0.14)
 			kit.sign_text(word[i], 1.0, 0.75, Vector3(0, tall + 2.6, r + 0.04), Color("23415a"))
 
 

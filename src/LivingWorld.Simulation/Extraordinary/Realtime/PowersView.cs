@@ -71,7 +71,11 @@ public sealed record PowerHarmView(string Harm, double Percent, double CareDays)
 public sealed record BodyHarmView(string Kind, double Lost, bool Heals);
 
 /// <summary>#1155: algo que o enfraquece agora: a força (0 a 100) e o tipo, omitido enquanto ele não descobriu o que é.</summary>
-public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength);
+public sealed record PowerWeakenedView([property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Type, double Strength)
+{
+    /// <summary>#1435: o nome de tela do tipo, quando o catálogo lhe dá um; o tipo é só o id.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Name => Type is null ? null : Catalog.PowerCatalogData.Embedded.Words.GetValueOrDefault(Type);
+}
 
 /// <summary>ADR-0073: tudo o que o jogador precisa para listar, usar, carregar (<c>Charges</c>: só se o dado o permite) e trocar de forma, e o fôlego da corrida (<c>Breath</c>, 0 a 1). <c>SeesThroughM</c> (#1013): até onde a parede não lhe esconde ninguém agora. Só lê.</summary>
 public sealed record PowersView(
