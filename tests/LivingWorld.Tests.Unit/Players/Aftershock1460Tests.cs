@@ -186,7 +186,10 @@ public class Aftershock1460Tests
             target.SetHealth(30);
             target.SetCombat(new CombatState
             {
-                LastIncoming = CombatOutcome.Hit, LastIncomingBy = body.Id.Value, LastIncomingDamage = 60, LastIncomingAtMs = now + i,
+                LastIncoming = CombatOutcome.Hit,
+                LastIncomingBy = body.Id.Value,
+                LastIncomingDamage = 60,
+                LastIncomingAtMs = now + i,
                 Shaken = new ShakenState(now, now, body.Id.Value, CombatReaction.Wary) { OffWorkUntilMs = now + 300_000 },
             });
             Aftershock.Begin(w, arm.Ctx, target, body, CombatReaction.Flee, now + i);
