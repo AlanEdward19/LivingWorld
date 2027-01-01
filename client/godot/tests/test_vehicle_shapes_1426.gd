@@ -15,10 +15,18 @@ func _models() -> Array:
 	return JSON.parse_string(FileAccess.get_file_as_string("res://../../scenarios/catalog/vehicles.json")).VehicleCatalog
 
 
+## A peça como o servidor a manda: o giro e o atraso que o dado omite vão como 0 (`VehicleMotion`).
+func _sent(part: Dictionary) -> Dictionary:
+	var out := part.duplicate()
+	if part.get("motion") is Dictionary:
+		out.motion = {"radPerM": 0.0, "deg": 0.0, "phaseDeg": 0.0}.merged(part.motion, true)
+	return out
+
+
 func test_every_model_of_the_catalog_keeps_the_contract_of_the_opening_of_the_world() -> void:
 	for name in ["city-subscribe", "world-subscribe"]:
 		var shape: Variant = Shapes.load_shape(name).payload.livingState["vehicleModels?"]
-		var sent := _models().map(func(m): return {"id": m.id, "name": m.name, "sizeM": m.sizeM, "style": m.get("style"), "usePoints": m.usePoints, "shape": m.shape, "open": m.get("open", false)})
+		var sent := _models().map(func(m): return {"id": m.id, "name": m.name, "sizeM": m.sizeM, "style": m.get("style"), "usePoints": m.usePoints, "shape": m.shape.map(_sent), "open": m.get("open", false)})
 		var errors := Shapes.validate(sent, shape)
 		check(errors.is_empty(), "%s: %s" % [name, str(errors.slice(0, 4))])
 

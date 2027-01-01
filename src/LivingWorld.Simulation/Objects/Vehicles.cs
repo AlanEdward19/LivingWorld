@@ -14,6 +14,7 @@ namespace LivingWorld.Simulation.Objects;
 public static class Vehicles
 {
     private const double YearMs = 365.0 * 24 * WorldMillis.PerHour;
+    private const int Smaller = 3; // quantas vezes, no máximo, a casa de cuja vaga o veículo não sai troca o escolhido por um mais curto
     private const int MonthHours = 8 * 22; // o mês de um turno comum
 
     /// <summary>O veículo da casa, no catálogo; nulo sem nenhum no dado.</summary>
@@ -46,20 +47,34 @@ public static class Vehicles
     internal static bool IsOpen(WorldState world, Npc npc) =>
         HomeFreight.HaulOf(world) is { } haul && Of(haul, HomeLife.HomeOf(world, npc)) is { Open: true };
 
-    /// <summary>As casas habitadas sem veículo escolhem o seu. De hora em hora; com todas já servidas, só confere.</summary>
+    /// <summary>As casas habitadas sem veículo escolhem o seu; ninguém compra um que não sai da vaga, e a casa da rua estreita fica com um mais curto. De hora em hora; com todas já servidas, só confere.</summary>
     internal static void Hourly(WorldState world, long nowMs)
     {
         if (HomeFreight.HaulOf(world) is not { Pick: { } rule, Fleet.Count: > 0 } haul) return;
-        bool any = false;
+        List<Building>? picked = null;
         foreach (var house in world.Households)
         {
             if (house.Dwelling is not { } id || house.Members.Count == 0 || world.FindBuilding(id) is not { Vehicle: null, Edit: not { Trip: not null } } home) continue;
             home.Vehicle = Pick(world, haul, rule, house, home, nowMs);
-            any = true;
+            (picked ??= []).Add(home);
         }
 
-        if (any) world.TouchBuildings();
+        if (picked is null) return;
+        for (int turn = 0; turn < Smaller; turn++)
+        {
+            List<(Building Home, HomeVehicle Model)> shut = [];
+            foreach (var home in picked)
+                if (!CarBays.Leaves(world, home) && NextDown(haul, Of(haul, home)) is { } model) shut.Add((home, model));
+            if (shut.Count == 0) break;
+            foreach (var (home, model) in shut) home.Vehicle = Used(world, rule, model, home, nowMs);
+        }
+        world.TouchBuildings();
     }
+
+    /// <summary>O maior modelo mais curto que <paramref name="now"/>, que não custa mais nem é só de quem trabalha com ele: o que compra quem não tira o de antes da rua estreita.</summary>
+    private static HomeVehicle? NextDown(HomeHaul haul, HomeVehicle? now) =>
+        now?.SizeM is not { Count: >= 2 } size ? null : haul.Fleet.Select(name => haul.Vehicle(name)!)
+            .Where(v => v.SizeM is { Count: >= 2 } own && own[0] < size[0] && v.TradeOnly != true && (v.Price ?? 0) <= (now.Price ?? 0)).OrderByDescending(v => v.SizeM![0]).FirstOrDefault();
 
     internal static OwnedVehicle Pick(WorldState world, HomeHaul haul, HomeVehiclePick rule, Household house, Building home, long nowMs)
     {
