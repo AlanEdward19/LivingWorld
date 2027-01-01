@@ -92,129 +92,69 @@ public partial class PowerStudyTests
     }
 
     [Fact]
-    public void Residents_go_out_to_the_tavern_at_night_drink_from_the_barrel_and_pay()
+    public void Residents_choose_the_tavern_in_their_free_time_each_at_their_own_hour_and_pay_for_what_they_drink()
     {
         var (w, clock) = PackFixtures.World(Period(), Pack());
-        var night = w.Extraordinary.Study!.Society!.Night!;
         clock.Run(w, 1);
         var tavern = Of(w, TavernType);
-        int drinks = 0, nights = 0;
-        long mugs = 0;
-        var guests = new HashSet<long>();
-        for (int day = 0; day < 14; day++)
+        long till = 0, mugs = 0;
+        var visits = new HashSet<(long Npc, long Day)>();
+        var hours = new HashSet<long>();
+        for (int hour = 0; hour < 24 * 14; hour++)
         {
-            while (w.CurrentDate.TotalHours % 24 != night.Hour - 1) clock.Run(w, 1);
-            long till = tavern.Treasury.Amount, held = tavern.Stock[Water];
-            clock.Run(w, night.Hours + 1);
-            long earned = tavern.Treasury.Amount - till;
-            if (w.PowerStudy!.Rosters.Find(r => r.Class == "night:19") is not { } roster || roster.Day != w.CurrentDate.TotalHours / 24) { Assert.True(earned <= 0); continue; }
-            nights++;
-            mugs += held - tavern.Stock.GetValueOrDefault(Water);
-            drinks += (int)Math.Max(0, earned) / 2;
-            guests.UnionWith(roster.Students);
-            Assert.All(roster.Students, id =>
+            long coins = tavern.Treasury.Amount, held = tavern.Stock[Water];
+            clock.Run(w, 1);
+            if (tavern.Treasury.Amount > coins) (till, mugs) = (till + tavern.Treasury.Amount - coins, mugs + held - tavern.Stock.GetValueOrDefault(Water));
+            foreach (var o in w.Careers?.Outings ?? [])
             {
-                var npc = w.FindNpc(new(id))!;
-                Assert.True(npc.AgeYears(w.CurrentDate) >= 18 && w.CarrierOf(npc.Id) is not null, $"{npc.Name} não é do povo ou é menor");
-            });
+                if (o.Place != PastimeOuting.Venue || o.Stage != "there") continue;
+                Assert.True(StudyPeople.Knows(w, StudyPeople.Rules(w)!, w.FindNpc(new(o.Npc))!)); // quem é de fora não acha a rua
+                if (visits.Add((o.Npc, w.CurrentDate.TotalHours / 24))) hours.Add(w.CurrentDate.TotalHours % 24);
+            }
         }
 
-        Assert.Equal(drinks, mugs);
-        Assert.True(nights >= 3 && drinks >= 5 && guests.Count >= 3, $"{nights} noites, {drinks} canecas, {guests.Count} pessoas");
+        string seen = $"{visits.Count} idas, {visits.Select(v => v.Npc).Distinct().Count()} pessoas, horas {string.Join(",", hours.Order())}, {mugs} canecas, {till} moedas";
+        Assert.Equal(2 * mugs, till);
+        Assert.True(visits.Count >= 5 && visits.Select(v => v.Npc).Distinct().Count() >= 3 && hours.Count >= 3 && mugs >= 3, seen);
     }
 
     [Fact]
-    public void A_guest_sits_at_a_free_piece_never_spends_the_last_coins_and_an_empty_barrel_serves_no_one()
+    public void The_guest_orders_only_what_the_body_asks_and_the_purse_allows()
     {
         var s = new Scene();
         var (w, tavern) = (s.World, Of(s.World, TavernType));
         long now = w.CurrentDate.TotalHours;
         Beside(w, s.Folk, tavern, "arcana-mug");
-        s.Folk.SetHunger(90, now);
-        s.Folk.TryDebitWallet(s.Folk.Wallet);
-        s.Folk.CreditWallet(new Money(21));
-        long held = tavern.Stock[Water];
-        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
-        Assert.Equal((21, held), (s.Folk.Wallet.Amount, tavern.Stock[Water]));
-
-        s.Folk.CreditWallet(new Money(1));
-        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
-        Assert.Equal((20, held - 1), (s.Folk.Wallet.Amount, tavern.Stock[Water]));
-        Assert.Equal("arcana-mug", s.Folk.BodyTask?.Use);
+        s.Folk.SetHunger(95, now);
+        s.Folk.SetThirst(99, now);
+        s.Folk.CreditWallet(new Money(5_000));
+        long held = tavern.Stock[Water], purse = s.Folk.Wallet.Amount;
+        Assert.False(PlacePantry.Order(w, s.Ctx, s.Folk, tavern)); // sem sede nem fome
+        s.Folk.SetThirst(40, now);
+        Assert.True(PlacePantry.Order(w, s.Ctx, s.Folk, tavern));
+        Assert.Equal((purse - 2, held - 1, "arcana-mug"), (s.Folk.Wallet.Amount, tavern.Stock[Water], s.Folk.BodyTask?.Use));
 
         s.Folk.SetBodyTask(null);
-        s.Folk.CreditWallet(new Money(50));
+        s.Folk.SetThirst(40, now);
+        s.Folk.TryDebitWallet(s.Folk.Wallet);
+        Assert.False(PlacePantry.Order(w, s.Ctx, s.Folk, tavern)); // sem dinheiro
+        s.Folk.CreditWallet(new Money(5_000));
         tavern.Withdraw(Water, tavern.Stock[Water]);
-        PlacePantry.Host(w, s.Ctx, s.Folk, tavern, keep: 20);
-        Assert.Equal(70, s.Folk.Wallet.Amount);
-        Assert.Null(s.Folk.BodyTask);
-    }
-
-    [Fact]
-    public void Only_who_was_called_and_arrived_is_a_guest()
-    {
-        var s = new Scene();
-        var (w, tavern) = (s.World, Of(s.World, TavernType));
-        var guest = w.Npcs.First(n => n.IsAlive && n.AgeYears(w.CurrentDate) >= 18 && n.ControllerId is null && !LivingWorld.Simulation.Careers.CareerWork.IsAway(w, n)); // no turno, não conta
-        long now = w.CurrentDate.TotalHours;
-        Beside(w, guest, tavern, "arcana-mug");
-        Assert.False(StudyNights.Came(w, guest, tavern)); // está lá, mas ninguém o chamou
-        guest.Invite(new Invitation(CustomKind.Lesson, tavern.Location.X, tavern.Location.Y, now, now + 2, 0));
-        Assert.True(StudyNights.Came(w, guest, tavern));
-        for (int step = 1; PlayerGround.InsideBuilding(w, guest) == tavern.Building!.Value.Value || step == 1; step++) Place(w, guest, new CellCoord(tavern.Location.X - step, tavern.Location.Y)); // chamado, parado na casa ao lado
-        Assert.InRange(tavern.Location.X - guest.CurrentLocation.X, 1, 6); // perto o bastante para valer como presença na aula
-        Assert.False(StudyNights.Came(w, guest, tavern));
-    }
-
-    [Fact]
-    public void With_every_piece_taken_the_guest_is_served_standing_and_a_busy_one_is_not_served_again()
-    {
-        var s = new Scene();
-        var (w, tavern) = (s.World, Of(s.World, TavernType));
-        long now = w.CurrentDate.TotalHours;
-        var crowd = w.Npcs.Where(n => n.IsAlive && n.Id != s.Folk.Id && n.ControllerId is null && n.AgeYears(w.CurrentDate) >= 18).Take(12).Prepend(s.Folk).ToList();
-        foreach (var npc in crowd)
-        {
-            Beside(w, npc, tavern, "arcana-mug");
-            npc.SetHunger(90, now);
-            npc.CreditWallet(new Money(100));
-        }
-
-        tavern.Deposit(Water, 50, w.EconomyRules);
-        long held = tavern.Stock[Water], till = tavern.Treasury.Amount;
-        foreach (var npc in crowd) PlacePantry.Host(w, s.Ctx, npc, tavern, keep: 20);
-        Assert.Equal((held - crowd.Count, till + 2 * crowd.Count), (tavern.Stock[Water], tavern.Treasury.Amount));
-        Assert.Contains(crowd, n => n.BodyTask is null);
-        Assert.Contains(crowd, n => n.BodyTask is not null);
-        held = tavern.Stock[Water];
-        PlacePantry.Host(w, s.Ctx, crowd.First(n => n.BodyTask is not null), tavern, keep: 20); // de corpo ocupado, não leva outra
-        Assert.Equal(held, tavern.Stock[Water]);
+        Assert.False(PlacePantry.Order(w, s.Ctx, s.Folk, tavern)); // barril vazio
     }
 
     [Fact]
     public void The_last_grown_up_stays_home_with_a_small_child()
     {
-        var s = new Scene();
-        var w = s.World;
+        var w = new Scene(hours: 13).World; // à noite, com os adultos de volta do trabalho
         int minds = (w.FamilyRules.SmallChild ?? LivingWorld.Domain.Population.Family.SmallChildRules.Default).MinderFromAgeYears;
-        long now = w.CurrentDate.TotalMilliseconds;
-        var home = w.Households.First(h => h.Members.Any(m => w.FindNpc(m)!.AgeYears(w.CurrentDate) < minds) && h.Members.Count(m => w.FindNpc(m)!.AgeYears(w.CurrentDate) >= 18) >= 2);
+        bool Free(Npc n) => !LivingWorld.Simulation.Careers.CareerWork.IsAway(w, n);
+        var home = w.Households.First(h => h.Members.Any(m => w.FindNpc(m)!.AgeYears(w.CurrentDate) < minds) && h.Members.Count(m => w.FindNpc(m)! is var n && n.AgeYears(w.CurrentDate) >= 18 && Free(n)) >= 2);
         foreach (var id in home.Members) Place(w, w.FindNpc(id)!, home.Location);
-        var grown = home.Members.Select(m => w.FindNpc(m)!).Where(n => n.AgeYears(w.CurrentDate) >= minds).ToList();
-        Assert.False(StudyNights.LeavesSmall(w, grown[0], [], now, now));
-        Assert.True(StudyNights.LeavesSmall(w, grown[0], grown[1..], now, now)); // os outros já vão
+        var grown = home.Members.Select(m => w.FindNpc(m)!).Where(n => n.AgeYears(w.CurrentDate) >= minds && Free(n)).ToList();
+        Assert.False(PastimeOuting.LeavesSmall(w, grown[0]));
         foreach (var other in grown[1..]) Place(w, other, new CellCoord(1, 1));
-        Assert.True(StudyNights.LeavesSmall(w, grown[0], [], now, now)); // os outros não estão em casa
-    }
-
-    [Theory]
-    [InlineData("""{"Place": 19, "Days": [3], "FromAgeYears": 40, "ToAgeYears": 20}""", "ToAgeYears")]
-    [InlineData("""{"Place": 19, "Days": [3], "Hour": 22, "Hours": 3}""", "Hours")]
-    [InlineData("""{"Days": [3]}""", "Place")]
-    public void A_night_written_wrong_is_refused_by_field(string night, string field)
-    {
-        var error = Assert.ThrowsAny<Exception>(() => PackFixtures.World(Period(), Pack(study => study["Society"]!["Night"] = JsonNode.Parse(night))));
-        Assert.Contains($"Night.{field}", error.Message);
+        Assert.True(PastimeOuting.LeavesSmall(w, grown[0]));
     }
 
     private static void StudyLessonsTeach(Scene s) => LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Teach(s.World, s.Ctx, s.World.Extraordinary.Study!);

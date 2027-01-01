@@ -44,6 +44,8 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
   ninguém (#378). O fim da estada acorda a pessoa (`NpcWakeScheduler`).
   A ida que no caminho virou outra (chegou e voltou para deitar) desfaz a saída (#493; antes cada volta era de novo a
   saída e o Seu Tomás ia e voltava ao largo a cada 10 min; o resto do vaivém é a #495).
+- **Um lugar do tipo `store`** (`venue`, no mapa como o largo; #1371): a taverna, ou o que o cenário tiver. O longe puxa menos, quem não conhece a rua escondida não vai, e o último
+  adulto não deixa criança pequena só. Lá, de mãos livres, a pessoa pede o uso que mais lhe falta e cabe no que passa da reserva da casa (`PlacePantry.Order`).
 - **Pela crença**: o peso do largo é multiplicado pelo costume que ela lembra (`SocialOuting.Belief`: o largo que
   achou vazio a essa hora pesa menos); a luz do dia e a chuva são o que ela vê da janela (`daylight`, `dry`).
 - Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.

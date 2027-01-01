@@ -98,27 +98,43 @@ internal static class PlacePantry
             }
     }
 
-    /// <summary>A visita que veio pela companhia: senta numa peça livre e usa-a como quem joga usaria (a caneca paga, ou a mesa se há fome). Sem peça livre, é servida de pé. Nunca gasta das últimas <paramref name="keep"/> moedas.</summary>
-    internal static void Host(WorldState world, TickContext ctx, Npc npc, Workplace shop, long keep)
+    /// <summary>Quem está no lugar por gosto escolhe o que pedir: o uso que mais lhe faz falta agora, menos o que ele pesa no bolso dela. Nada, se não lhe cabe, não vale o preço ou não há peça livre.</summary>
+    internal static bool Order(WorldState world, TickContext ctx, Npc npc, Workplace shop)
     {
-        if (npc.ControllerId is not null || world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return;
-        long now = world.CurrentDate.TotalMilliseconds;
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return false;
+        long now = world.CurrentDate.TotalMilliseconds, purse = Purse(world, npc, now);
+        var choices = new List<(double Worth, int Piece, string Use)>();
         var furniture = HomeFurniture.Of(building, catalog);
-        ObjectUseDef? standing = null;
         for (int i = 0; i < furniture.Count; i++)
         {
             if (furniture[i].Spot is null || !serving.Contains(furniture[i].Id)) continue;
             foreach (var use in catalog.Find(furniture[i].Id)!.Uses!)
-            {
-                if (use.Place is not { } place || Of(world, building, use) is null || Shortage(world, npc, use, shop) is not null) continue;
-                if (place.Price > 0 ? npc.Wallet.Amount - place.Price < keep : !Lacks(world, npc, use, now)) continue;
-                if (ObjectUsage.Begin(world, ctx, npc, id.Value, i, use.Id).IsSuccess) return;
-                // só serve de pé quando o que falta é lugar: o enjoo, o barril quebrado e o corpo ocupado recusam como recusariam a quem joga
-                if (Players.PlayerTasks.Of(world, npc) is null && ObjectUsage.OccupiedBy(world, id.Value, i, npc) is not null && FurnitureWear.Refusal(world, id.Value, i, use.Id) is null && BodySymptoms.Refusal(world, npc, use, now) is null) standing ??= use;
-            }
+                if (use.Place is { } place && place.Price <= purse && Of(world, building, use) is not null && Shortage(world, npc, use, shop) is null
+                    && Worth(world, npc, use, now) - (place.Price > 0 ? 100.0 * place.Price / purse : 0) is > 0 and var worth) choices.Add((worth, i, use.Id));
         }
 
-        if (standing is not null) Give(world, npc, standing, shop, now);
+        foreach (var (_, piece, use) in choices.OrderByDescending(c => c.Worth).ThenBy(c => c.Piece)) // a peça ocupada, quebrada ou que enjoa: a próxima
+            if (ObjectUsage.Begin(world, ctx, npc, id.Value, piece, use).IsSuccess) return true;
+        return false;
+    }
+
+    /// <summary>O que ela pode gastar por gosto: o que passa da reserva da casa.</summary>
+    private static long Purse(WorldState world, Npc npc, long now) =>
+        Groceries.RulesOf(world) is { Groceries: { } g } && npc.Household is { } h && world.FindHousehold(h) is { } home ? Math.Min(npc.Wallet.Amount, Groceries.Spendable(world, g, npc, home, now)) : npc.Wallet.Amount;
+
+    /// <summary>Quantos pontos o uso daria a ela agora. Zero se o corpo não pede: de barriga cheia, ninguém come nem bebe só por comer.</summary>
+    private static double Worth(WorldState world, Npc npc, ObjectUseDef use, long now)
+    {
+        double sum = 0;
+        foreach (var effect in use.Effects)
+        {
+            double gives = effect.PerHour * use.DurationMin / 60.0, lacks = 100 - (HomeLife.Value(world, npc, effect.Need, now) ?? 100);
+            if (gives <= 0) continue;
+            if (effect.Need is "hunger" or "thirst" && lacks < gives / 2) return 0;
+            sum += Math.Min(gives, lacks);
+        }
+
+        return sum;
     }
 
     private static bool Lacks(WorldState world, Npc npc, ObjectUseDef use, long now) =>

@@ -10,7 +10,6 @@ dado: o motor não conhece nome nenhum. Exemplo: `scenarios/packs/varinha-e-vass
 | `Schools[]` | Nome, lugar, carta, casas, turmas | Na idade chega a carta. Vai-se para a escola dos pais ou irmãos; a casa sai do temperamento |
 | `Exams` | Intervalo, nota que aprova, conceitos, taça | A nota é o que se sabe mais o nervosismo. Aprovação dá pontos à casa; de tantas em tantas provas, a taça |
 | `Match` | Peça de montar, dia, hora, idades, queda | Duas casas jogam no ar. Conta quem foi; o treino pesa; pode-se cair |
-| `Night` | Lugar, dias, hora, quantos cabem, idades, chance de sair, moedas que a pessoa guarda | Quem sente falta de gente sai à noite; um amigo que vai puxa o outro. Lá usa o barril e a mesa, e paga. Sono, turno, outro chamado e criança que ficaria só em casa vêm antes; só paga quem chegou |
 | `Founding` | Crianças sem vaga, idade, preço, dias de obra | Sem o bloco vale o padrão; `Pupils` 0 desliga. Ver «Escolas que caem e nascem» |
 | `Council` | O proibido, hora do julgamento, pena, prisão | Quem é visto lançando o proibido por gente do povo é julgado: cada testemunha tira a dúvida, e a pena é a prisão |
 | `Circle` | Quantos cabem, chance de entrar, de agir e de atacar escola (`RaidPm`) | Adulto ambicioso e frio é chamado, aprende o proibido e ataca adulto que odeia. Não caça criança; numa briga, revida como puder |

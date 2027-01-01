@@ -47,6 +47,7 @@ public static partial class ArcanaGenesis
         }
 
         Furnish(root, recipe, places);
+        Invite(root, recipe, places);
         Hide(study, layout, bank, draw, edits);
         if (society is not null) Rails(society, recipe, layout, bank, draw);
         if (society is not null) edits.Apply(society, places.ToDictionary(p => p.Role, p => p.Type));
@@ -163,6 +164,19 @@ public static partial class ArcanaGenesis
             }
 
             objects.Add(piece);
+        }
+    }
+
+    /// <summary>O lugar que também é passatempo (a taverna) entra na lista de que cada morador escolhe o que fazer com o tempo livre, num mundo que tem essa lista.</summary>
+    private static void Invite(JsonObject root, JsonObject recipe, IReadOnlyList<Place> places)
+    {
+        if (root["DayPlan"]?["pastimes"]?["items"] is not JsonArray items) return;
+        foreach (var place in places)
+        {
+            if (place.Rule["pastime"] is not JsonObject model || items.Any(i => Text(i!["id"]) == Text(model["id"]))) continue;
+            var item = model.DeepClone().AsObject();
+            item["outing"]!["store"] = place.Type;
+            items.Add(item);
         }
     }
 

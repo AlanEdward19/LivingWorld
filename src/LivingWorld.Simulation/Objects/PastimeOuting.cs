@@ -3,29 +3,34 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Climate;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Study;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Objects;
 
-/// <summary>#297 (AD-326): a saída de casa por passatempo (<c>DayPlan.pastimes</c>, <c>kind: outing</c>), no mesmo ranking da TV e do sofá. Quatro lugares, do dado:
+/// <summary>#297 (AD-326): a saída de casa por passatempo (<c>DayPlan.pastimes</c>, <c>kind: outing</c>), no mesmo ranking da TV e do sofá. Os lugares, do dado:
 /// <list type="bullet">
 /// <item><c>walk</c>: a caminhada pelo bairro, fora do mapa (o caminho da ida às lojas: a porta, os dois eventos, a volta para dentro de casa);</item>
 /// <item><c>shop</c>: ir olhar a loja (a de móveis), fora do mapa pelo mesmo caminho, só se ela abre na chegada; volta com o momento do humor que pode virar desejo (a meta <c>moment</c>);</item>
 /// <item><c>square</c>: o largo da cidade, NO mapa: a pessoa anda até lá pela viagem da folga (#242) e fica o que sorteou; lá vale o que já existe (a conversa com quem está ao alcance, a desistência
 /// de quem não vê ninguém, #378); o peso do largo é o do costume que ela lembra (<see cref="SocialOuting.Belief"/>), não a verdade;</item>
 /// <item><c>fair</c> (#1027): passear na feira de rua, numa barraca com quem venda: a pessoa come alguma coisa da banca e vê gente (<see cref="FairSellers"/>);</item>
+/// <item><c>venue</c> (#1371): um lugar do tipo <c>store</c> (a taverna), NO mapa como o largo: só quem o conhece vai; lá pede o que lhe faz falta e cabe no bolso (<see cref="PlacePantry.Order"/>);</item>
 /// <item><c>trip</c> (#296): o passeio longe, fora do bairro, só com o carro da casa (<see cref="DailyCar"/>).</item>
 /// </list>
 /// A luz do dia e a chuva são o que ela vê da janela. Na volta, os efeitos do dado por hora fora (a diversão, o cansaço, a fome), a prática da habilidade e o momento do humor cujo gatilho é o uso com o id do passatempo.
 /// Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.</summary>
 public static class PastimeOuting
 {
-    public const string Walk = "walk", Shop = "shop", Square = "square", Fair = "fair", Trip = "trip";
+    public const string Walk = "walk", Shop = "shop", Square = "square", Fair = "fair", Trip = "trip", Venue = "venue";
     internal const string Away = "away";
     private const string Go = "go", There = "there";
     private const long MinuteMs = 60_000L;
@@ -53,6 +58,8 @@ public static class PastimeOuting
         return o.Place switch
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
+            Venue => VenueOf(world, npc, o) is { } venue && !StudySecrets.Hidden(world, npc, venue.Location) && !BodySymptoms.WantsRest(world, npc, nowMs)
+                && Fits(world, npc, (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin), nowMs) && !LeavesSmall(world, npc),
             Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
@@ -62,7 +69,15 @@ public static class PastimeOuting
 
     /// <summary>O peso do lugar pelo que a pessoa sabe: o largo que ela lembra vazio a essa hora pesa menos (o costume de #378); os outros lugares, 1.</summary>
     public static double Belief(WorldState world, Npc npc, PlanPastime item, long nowMs) =>
-        item.Outing is { Place: Square } && SquareOf(world, npc) is { } cell ? SocialOuting.Belief(world, npc, cell, nowMs) : 1;
+        item.Outing is { Place: Square } && SquareOf(world, npc) is { } cell ? SocialOuting.Belief(world, npc, cell, nowMs)
+        : item.Outing is { Place: Venue } o && VenueOf(world, npc, o) is { } venue ? SocialOuting.Belief(world, npc, venue.Location, nowMs) * KnowledgeMechanic.PlaceAppeal(world, npc, venue.Location, world.CurrentDate.TotalHours) * Near(world, npc, venue, o) : 1;
+
+    /// <summary>Quanto da saída é estar lá, e não andar até lá: o lugar longe puxa menos.</summary>
+    private static double Near(WorldState world, Npc npc, Workplace venue, PlanOuting o)
+    {
+        double stay = (o.StayMinMin + o.StayMaxMin) / 2.0 * MinuteMs;
+        return stay / (stay + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin));
+    }
 
     /// <summary>Sai. Verdadeiro se saiu (fora do mapa) ou decidiu ir ao largo (a viagem sai neste despertar, pela folga).</summary>
     public static bool Start(WorldState world, TickContext ctx, Npc npc, PlanPastime item, int slackMin, WorldRng rng, long nowMs)
@@ -70,10 +85,11 @@ public static class PastimeOuting
         if (item.Outing is not { } o) return false;
         int stay = o.StayMinMin + (int)(rng.NextDouble() * (o.StayMaxMin - o.StayMinMin + 1));
         var ledger = world.CareersLedger();
-        if (o.Place == Square)
+        if (o.Place is Square or Venue)
         {
-            if (SquareOf(world, npc) is not { } cell) return false;
-            Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = Square, Stage = Go, LeftMs = nowMs, BackMs = nowMs + LeaveWithinMin * MinuteMs, StayMs = stay * MinuteMs, X = cell.X, Y = cell.Y });
+            var venue = o.Place == Venue ? VenueOf(world, npc, o) : null;
+            if ((o.Place == Venue ? venue?.Location : SquareOf(world, npc)) is not { } cell) return false;
+            Add(ledger, new OutingState { Npc = npc.Id.Value, Item = item.Id, Place = o.Place, Stage = Go, LeftMs = nowMs, BackMs = nowMs + LeaveWithinMin * MinuteMs, StayMs = stay * MinuteMs, X = cell.X, Y = cell.Y, Store = venue?.Id.Value ?? 0 });
             world.CareersChanged();
             return true;
         }
@@ -120,7 +136,7 @@ public static class PastimeOuting
     /// <summary>Aonde a folga leva quem está numa saída ao largo: na ida e na estada, o largo; passada a estada, a casa. Nulo sem saída no mapa. Só lê.</summary>
     public static CellCoord? Destination(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world, npc) is not { Place: Square } o || o.Stage is not (Go or There)) return null;
+        if (Of(world, npc) is not { Place: Square or Venue } o || o.Stage is not (Go or There)) return null;
         if (o.Stage == There && nowMs >= o.BackMs) return npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home ? home.Location : null;
         return new CellCoord(o.X, o.Y);
     }
@@ -132,7 +148,7 @@ public static class PastimeOuting
     /// que ficou; a ida que não saiu de casa em meia hora (a fome, a cama vieram antes) se desfaz.</summary>
     internal static void Look(WorldState world, Npc npc, long nowMs)
     {
-        if (Of(world, npc) is not { Place: Square } o) return;
+        if (Of(world, npc) is not { Place: Square or Venue } o) return;
         var cell = new CellCoord(o.X, o.Y);
         bool atPlace = npc.CurrentLocation == cell && npc.CurrentAction != ActionType.Travel;
         if (o.Stage == Go)
@@ -154,6 +170,35 @@ public static class PastimeOuting
         if (atPlace) return;
         Remove(world, o);
         Settle(world, npc, o.Item, Math.Min(nowMs, o.BackMs) - o.LeftMs, nowMs);
+    }
+
+    /// <summary>#1371: no lugar que escolheu, e de mãos livres, ela pede alguma coisa, se quer. Verdadeiro se pediu.</summary>
+    internal static bool Enjoy(WorldState world, TickContext ctx, Npc npc) =>
+        npc.ControllerId is null && npc.BodyTask is null && Of(world, npc) is { Place: Venue, Stage: There } o && world.FindWorkplace(new WorkplaceId(o.Store)) is { } venue && PlacePantry.Order(world, ctx, npc, venue);
+
+    /// <summary>O lugar do tipo do dado, de pé, na cidade dela (o de menor id).</summary>
+    private static Workplace? VenueOf(WorldState world, Npc npc, PlanOuting o)
+    {
+        Workplace? best = null;
+        foreach (var w in world.Workplaces)
+            if (!w.Closed && w.LocationType.Id == o.Store && w.City == npc.City && w.Building is { } id && world.FindBuilding(id) is not null && (world.Fire?.DamageOf(id.Value) ?? 0) < 1000 && (best is null || w.Id.Value < best.Id.Value)) best = w;
+        return best;
+    }
+
+    /// <summary>Há em casa quem é novo demais para ficar só, e ninguém de idade fica com ele: nem quem está fora, nem quem está de saída.</summary>
+    internal static bool LeavesSmall(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
+        int minds = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).MinderFromAgeYears;
+        bool small = false;
+        foreach (var id in home.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, IsAway: false } other) continue;
+            if (other.AgeYears(world.CurrentDate) < minds) small = true;
+            else if (!world.IsHeld(id) && !HouseholdCare.IsDependent(world, id) && Of(world, other) is null && !CareerWork.IsAway(world, other) && CriticalNeeds.AtHomeNow(world, other)) return false;
+        }
+
+        return small;
     }
 
     /// <summary>O que a saída deu, pelo tempo fora (os efeitos e a prática por hora do dado) e o momento do humor do passatempo.</summary>

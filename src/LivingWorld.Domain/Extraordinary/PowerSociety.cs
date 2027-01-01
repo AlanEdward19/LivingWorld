@@ -8,8 +8,7 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record StudySociety(
     IReadOnlyList<StudySchool> Schools, IReadOnlyList<StudyCurse> Curses,
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
-    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StudyNight? Night = null)
+    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null)
 {
     public StudySchool? School(string? id)
     {
@@ -69,10 +68,6 @@ public sealed record StudyGrade(string Name, int FromPm);
 
 /// <summary>O jogo no ar entre duas casas: a peça de montar que se usa, os dias, a hora, quantos por lado, as idades, quanto vale ganhar e a chance (‰) de cair.</summary>
 public sealed record StudyMatch(string Name, string Kit, IReadOnlyList<int> Days, int Hour, int Hours, int Team, int FromAgeYears, int ToAgeYears, int WinPoints, int FallPm);
-
-/// <summary>A noite fora: o tipo de lugar em que o povo se junta (a taverna), os dias, a hora, quantos cabem, as idades, a chance (‰) de quem está com vontade comum de ver gente sair, e quantas moedas
-/// a pessoa guarda em vez de gastar ali.</summary>
-public sealed record StudyNight(int Place, IReadOnlyList<int> Days, int Hour, int Hours, int Seats, int FromAgeYears, int ToAgeYears, int GoPm, int KeepCoins);
 
 /// <summary>Quem governa o povo: o que ninguém pode lançar, a hora do julgamento, a pena em dias e o tipo de lugar que serve de prisão.</summary>
 public sealed record StudyCouncil(string Name, IReadOnlyList<string> Forbidden, int TrialHour, int JailDays, int Prison, string PrisonName);
