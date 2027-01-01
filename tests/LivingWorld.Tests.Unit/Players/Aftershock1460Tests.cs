@@ -192,6 +192,11 @@ public class Aftershock1460Tests
         Shock(CombatReaction.Wary);
         Assert.False(Aftershock.Holds(w, arm.Ctx, worker, Now(w)), "o abalo passou: come, fala, vai para casa");
         Assert.True(Aftershock.KeepsFromWork(w, worker), "quem bateu está no posto");
+        var shaken = worker.Combat!.Shaken!;
+        long day = w.Calendar.HoursPerDay * WorldMillis.PerHour;
+        Assert.False(Aftershock.Holds(w, arm.Ctx, worker, (Now(w) / day + 1) * day + 300_000));
+        Assert.Null(worker.Combat.Shaken); // no dia seguinte decide de novo, mesmo com ele ainda ali: um colega ou o patrão não lhe tira o emprego
+        worker.SetCombat(worker.Combat with { Shaken = shaken });
 
         Place(w, body, new CellCoord(post.X + 60, post.Y));
         worker.SetCombat(worker.Combat! with { Shaken = worker.Combat.Shaken! with { OffWorkUntilMs = Now(w) } });
