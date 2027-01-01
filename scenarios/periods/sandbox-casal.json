@@ -675,6 +675,10 @@
       "Prices": { "3": 15 }
     }
   ],
+  "Rentals": [
+    { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },
+    { "Name": "Casa da esquina", "X": 42, "Y": 6, "Orientation": 0, "Rent": 320 }
+  ],
   "Tenancies": [
     { "Tenant": "Helena", "Landlord": "Seu Joaquim" }
   ],
@@ -743,7 +747,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith", "making"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "faith", "making"],
   "Furnishings": {
     "default": [
       "table",

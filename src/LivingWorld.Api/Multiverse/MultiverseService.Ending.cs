@@ -63,6 +63,21 @@ public sealed partial class MultiverseService
     /// <summary>Outro mundo foi montado do disco para <paramref name="id"/>, ou ele abriu: o que estava pronto já não é o de agora.</summary>
     private void Restored(Guid id) => Forget(id);
 
+    /// <summary>#1060: o processo caiu na virada do prazo, com o mundo já gravado e o registro ainda não. O relógio do registro ficou atrás do mundo: é assim que ele guarda que a colisão estava
+    /// em curso. A virada se refaz agora, antes do primeiro tick, e o fim vem no mesmo dia. Quem parou por outro motivo tem os dois relógios iguais, e nada acontece.</summary>
+    private void Redo()
+    {
+        lock (_library.Gate)
+        {
+            var world = _host.Current;
+            if (Slicing || world.Multiverse is null || _store.Of(_library.CurrentId) is not { Slices: null, Incursions: { } book } registry || registry.ActiveId != _library.CurrentId || !TurnsDay(world)) return;
+            if (registry.Find(registry.ActiveId) is not { Ended: null } here) return;
+            long elapsed = world.CurrentDate.TotalMilliseconds - here.OffsetMs;
+            if (elapsed <= registry.ElapsedMs || !book.Records.Any(r => r is { Over: false, Lost: null } && r.Involves(here.Id) && r.DeadlineElapsedMs <= elapsed)) return;
+            DayTurned(world);
+        }
+    }
+
     /// <summary>A primeira virada de dia em <paramref name="ms"/> ou depois, no calendário de quem tem essa data.</summary>
     private static long Midnight(long ms, long dayMs) => (ms + dayMs - 1) / dayMs * dayMs;
 

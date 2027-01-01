@@ -645,8 +645,10 @@ public static class Groceries
         long nowMs = world.CurrentDate.TotalMilliseconds;
         if (stage == "ga" && trip.AtMs == atMs && !trip.Done)
         {
+            if (npc.IsAlive && FairSellers.WaitsForStall(world, ctx, npc, trip)) { world.FoodChanged(); return; } // #1201
             trip.Done = true;
             if (npc.IsAlive) Counter(world, ctx, g, npc, household, house, trip, nowMs);
+            if (world.FindWorkplace(new WorkplaceId(trip.Store)) is { } fair && FairGround.RuleOf(world, fair)?.Sellers is { } sellers) FairSellers.Greet(world, npc, trip.Store, sellers, nowMs); // #868
             world.FoodChanged();
             return;
         }
@@ -720,8 +722,9 @@ public static class Groceries
                 Illness.OnContact(world, ctx, npc, clerk, "shop", nowMs);
         LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
         if (trip.Fair && FairGround.RuleOf(world, store)?.Sellers is not null) trip.Stall = FairSellers.Arrive(world, store, npc, house, trip.Stall, nowMs); // #1122
-        var seller = trip.Fair ? FairSellers.At(world, store, trip.Stall, nowMs) : null; // #1027
-        if (seller is null && trip.Fair && FairGround.RuleOf(world, store)?.Sellers is not null) { Say(world, npc, nowMs, "noBuy", 0, 0); return; } // quem vendia foi embora
+        bool atFair = trip.Fair || world.NeedsRules.SelfCare is not null; // #1201: com o bloco, também a compra de sempre feita na feira
+        var seller = !atFair || trip.Stall is null && !trip.Fair ? null : FairSellers.At(world, store, trip.Stall, nowMs); // #1027
+        if (seller is null && atFair && FairGround.RuleOf(world, store)?.Sellers is not null) { Say(world, npc, nowMs, "noBuy", 0, 0); return; } // quem vendia foi embora
         long price = store.Prices.GetValueOrDefault(resource), till = store.Treasury.Amount;
         if (trip.KindOnly) // #420: a ida só pelo desejo: o tipo no balcão (a prateleira do dado), pelo preço dele
         {
@@ -892,7 +895,9 @@ public static class Groceries
     {
         if (RulesOf(world)?.Texts?.GetValueOrDefault(key) is not { } text) return;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || !household.Members.Any(m => world.FindNpc(m)?.ControllerId is not null)) return;
-        HomePlan.Note(world, npc, nowMs, text.Replace("{who}", npc.Name).Replace("{place}", place).Replace("{n}", units.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            .Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        HomePlan.Note(world, npc, nowMs, Fill(text, npc.Name, place, units, coins));
     }
+
+    internal static string Fill(string text, string who, string place, long units, long coins) => text.Replace("{who}", who).Replace("{place}", place)
+        .Replace("{n}", units.ToString(System.Globalization.CultureInfo.InvariantCulture)).Replace("{coins}", coins.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }

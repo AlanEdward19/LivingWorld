@@ -244,6 +244,22 @@ public class MeasureHarness
         me.MarkPlayerCharacter("p1");
     }
 
+    /// <summary>LW_MEASURE_TRAVELER=1 liga o multiverso e traz dez pessoas de outro universo: o custo com viajante presente. Com <c>all</c>, também a assinatura, o rastro e o guardião (#1172, #1173, #1174).</summary>
+    private static void MaybeTravelers(WorldState world)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRAVELER") is not ("1" or "all")) return;
+        var rules = new LivingWorld.Domain.Multiverse.MultiverseRules();
+        world.UseMultiverse(rules);
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRAVELER") == "all") WatchHistory(world, rules);
+        var (home, _) = ScaleScenarioFixture.CreateWorld(43, 100);
+        home.UseMultiverse(rules);
+        foreach (var npc in home.Npcs.Where(n => n.IsAlive && n.AgeYears(home.CurrentDate) is >= 20 and <= 45).Take(10).ToList())
+            LivingWorld.Simulation.Multiverse.Crossing.Arrive(world, new(world, world.Rng, world.Scheduler), LivingWorld.Simulation.Multiverse.Crossing.Leave(home, new(home, home.Rng, home.Scheduler), npc, world.Seed));
+    }
+
+    private static void WatchHistory(WorldState world, LivingWorld.Domain.Multiverse.MultiverseRules rules) =>
+        world.UseMultiverse(rules with { Signature = new(), Alteration = new(), Guardian = new() });
+
     [Fact]
     public void Measure()
     {
@@ -257,6 +273,7 @@ public class MeasureHarness
             MaybeBrain(world);
             GrantPowers(world);
             MaybePlayer(world);
+            MaybeTravelers(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia

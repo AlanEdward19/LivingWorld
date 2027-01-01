@@ -53,7 +53,8 @@ public sealed record FairRun(int NearMin, double BelowDays, double TargetDays, i
 public sealed record FairSellerRules(
     int MinAgeYears, double Chance, double Jobless, double Cut, int HomesPerStall, int PerStall, int SetupMin, double MinHours, double PauseHours, double Snack,
     IReadOnlyList<NeedGain> PauseGains, IReadOnlyList<UseEffect> Effects,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Doubt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Doubt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Greets = false); // #868: quem chega cumprimenta quem já está na feira
 
 /// <summary>#349: a comida de fora (<c>Shopping.mealsOut</c>), a mesma regra para o NPC e para o corpo do jogador. <c>Resource</c>: a refeição que os lugares vendem. Quem está em casa com a fome abaixo de
 /// <c>HungerBelow</c> sai para comer quando a casa está sem comida, quando não há refeição pronta e o compromisso sai antes de dar para cozinhar (<c>CookMin</c>), ou quando está cansado demais para cozinhar

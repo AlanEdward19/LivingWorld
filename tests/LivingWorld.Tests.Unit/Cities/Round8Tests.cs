@@ -483,9 +483,9 @@ public class Round8Tests
         Assert.True(service.Interrupt(world, "alan").IsSuccess || true);
         var started = ObjectUsage.Begin(world, ctx, marina, house.Id.Value, piece, "study");
         Assert.True(started.IsSuccess, started.Error);
-        for (int i = 0; i < 6 * 3600 && ObjectUsage.Active(marina); i++) clock.Tick(world, 1000);
+        for (int i = 0; i < 6 * 3600 && marina.BodyTask?.Use == "study"; i++) clock.Tick(world, 1000);
 
-        Assert.False(ObjectUsage.Active(marina), "o estudo terminou");
+        Assert.NotEqual("study", marina.BodyTask?.Use); // o estudo terminou (pode já ter ido beber)
         Assert.True(marina.Skills.Get(new LivingWorld.Domain.Population.Skills.SkillType(1)) > skill + 2, "a Administração subiu");
         Assert.True(HomeLife.Value(world, marina, "fun", Now(world))! > fun - 1 + 0, "e a diversão não caiu");
     }
@@ -523,7 +523,7 @@ public class Round8Tests
         service.Interrupt(world, "alan");
         var began = ObjectUsage.Begin(world, ctx, marina, house.Id.Value, tub, "bath");
         Assert.True(began.IsSuccess, began.Error);
-        for (int i = 0; i < 6 * 3600 && ObjectUsage.Active(marina); i++) clock.Tick(world, 1000);
+        for (int i = 0; i < 6 * 3600 && marina.BodyTask?.Use == "bath"; i++) clock.Tick(world, 1000);
 
         Assert.True(HomeLife.Value(world, marina, "hygiene", Now(world))! > hygiene + 30, "a higiene subiu muito");
         Assert.True(HomeLife.Value(world, marina, "fun", Now(world))! > fun + 5, "e a diversão também");

@@ -107,6 +107,7 @@ public static class MarriageSystem
         if (Best(vacated: true) is { } own)
         {
             world.MoveHousehold(household, own.Dwelling, own.Location); // a casa ficou vazia: é deles
+            LivingWorld.Simulation.Phones.LeaseRules.PassTo(world, household, first.Id, second.Id); // #1366: alugada, o contrato vem junto
             return;
         }
         // #171: quem é dono da casa em que mora casa e fica nela; a mãe viúva e os irmãos que moram com ele ficam também

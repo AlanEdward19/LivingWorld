@@ -10,7 +10,7 @@ public static class ActionLabelCatalog
 {
     public static string LabelOf(ActionType action) => action switch
     {
-        ActionType.Eat => "Comendo",
+        ActionType.Eat => "Comendo ou bebendo", // #1390: a mesma ação serve a quem só tem sede; o balão e a ficha dizem qual das duas
         ActionType.Sleep => "Dormindo",
         ActionType.Work => "Trabalhando",
         ActionType.Socialize => "Conversando",

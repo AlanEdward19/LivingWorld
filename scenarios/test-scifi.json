@@ -106,7 +106,10 @@
   "PriceSensitivity": 0.2,
   "CapacityByResourceLocation": { "7,1": 1000, "8,2": 1000 },
   "SpoilagePerDayByResource": { "7": 0.01 },
-  "WageByProfession": { "20": 95, "21": 100 },
+  "_conta": "#1284, por mês, com 140 pessoas e o preço no piso (1). Hangar: 45 empregados x 28 = 1.260 de folha, 2.080 de venda. Posto: até 20 x 28 = 560 de folha, 600 de venda. O que passa de 12 meses de folha vai ao cofre da cidade, que guarda a reserva da fome e reparte o resto.",
+  "WageByProfession": { "20": 28, "21": 28 },
+  "SurplusDrawShare": 1,
+  "Circulation": { "HomeWares": null, "Ore": null, "CommonFarm": null, "CityPurse": {} },
   "PriceFloor": { "7": 1, "8": 1 },
   "PriceCeiling": { "7": 20, "8": 15 },
   "DemandBaselinePerNpc": { "7": 0.5, "8": 0.3 },
@@ -131,8 +134,8 @@
       "LocationTypeId": 1,
       "X": 4,
       "Y": 5,
-      "MaxVacancies": 50,
-      "Treasury": 500000,
+      "MaxVacancies": 80,
+      "Treasury": 60000,
       "Stock": {},
       "Prices": { "7": 5 }
     },
@@ -140,8 +143,8 @@
       "LocationTypeId": 2,
       "X": 6,
       "Y": 5,
-      "MaxVacancies": 50,
-      "Treasury": 500000,
+      "MaxVacancies": 20,
+      "Treasury": 60000,
       "Stock": {},
       "Prices": { "8": 5 }
     }

@@ -123,7 +123,7 @@ public static partial class ShoppingLoader
     {
         rules = null;
         if (node is null) return null;
-        if (node is not JsonObject s) return $"{at}: {{minAgeYears, chance, jobless, cut, homesPerStall, perStall, setupMin, minHours, pauseHours, snack, pauseGains, effects, doubt?}}";
+        if (node is not JsonObject s) return $"{at}: {{minAgeYears, chance, jobless, cut, homesPerStall, perStall, setupMin, minHours, pauseHours, snack, pauseGains, effects, greets, doubt?}}";
         if (stalls < 1) return $"{at}: exige fair.stalls (quem vende fica numa barraca)";
         if (Within(s["minAgeYears"], $"{at}.minAgeYears", 0, 120, out var age) is { } e1) return e1;
         if (Within(s["chance"], $"{at}.chance", 0, 1, out var chance) is { } e2) return e2;
@@ -138,8 +138,10 @@ public static partial class ShoppingLoader
         if (NeedList(s["pauseGains"], $"{at}.pauseGains", "amount", needs, out var gains) is { } e10) return e10;
         if (NeedList(s["effects"], $"{at}.effects", "perHour", needs, out var effects) is { } e11) return e11;
         if (Within(s["doubt"], $"{at}.doubt", 0, 1, out var doubt, optional: true) is { } e13) return e13;
+        bool greets = false;
+        if (s["greets"] is { } g && !(g is JsonValue v && v.TryGetValue(out greets))) return $"{at}.greets: verdadeiro ou falso";
         rules = new FairSellerRules((int)age, chance, jobless, cut, (int)homes, (int)per, (int)setup, least, pause, snack,
-            gains.Select(x => new NeedGain(x.Need, x.Value)).ToList(), effects.Select(x => new UseEffect(x.Need, x.Value)).ToList(), s["doubt"] is null ? null : doubt);
+            gains.Select(x => new NeedGain(x.Need, x.Value)).ToList(), effects.Select(x => new UseEffect(x.Need, x.Value)).ToList(), s["doubt"] is null ? null : doubt, greets);
         return null;
     }
 

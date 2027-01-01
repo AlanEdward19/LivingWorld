@@ -62,7 +62,7 @@ public static class ExtraordinaryInvocationEngine
         return result;
     }
 
-    private static readonly string HealthCost = CarrierCostMechanic.KeyPrefix + NpcStatAccessors.Health.Key + ":";
+    internal static readonly string HealthCost = CarrierCostMechanic.KeyPrefix + NpcStatAccessors.Health.Key + ":";
 
     public static Result<ExtraordinaryInvocationResult> Invoke(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
@@ -335,13 +335,14 @@ public static class ExtraordinaryInvocationEngine
 
     /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
     /// <param name="use">É um uso do poder: cansa e pode ferir (#1158). Falso = mais uma parte de um uso que já fez isso (a etapa de uma travessia).</param>
+    /// <param name="eased">O desconto do domínio (#1444) já está nestes custos.</param>
     /// <returns>O que foi cobrado, na medida cobrada.</returns>
-    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs, bool use = true)
+    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs, bool use = true, bool eased = false)
     {
         var power = PowerEffects.Find(world, powerId);
         if (costs.Count == 0 && (power?.Toll is null || !use)) return Result<IReadOnlyList<string>>.Ok([]);
         var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
-        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs, eased);
         if (!prepared.IsSuccess) return Result<IReadOnlyList<string>>.Fail(prepared.Error!);
         world.NextEventIdAndAdvance(); // só quem paga gasta o número
         int health = carrier.Health;
@@ -418,7 +419,7 @@ public static class ExtraordinaryInvocationEngine
 
     /// <summary>Os custos como são cobrados agora: a fraqueza ao tipo e o esforço (#1158) já contados.</summary>
     private static Result<List<(string Declaration, string Key, int Amount)>> ScaleCosts(
-        IExtraordinaryMechanicRegistry registry, ExtraordinaryMechanicContext ctx, IReadOnlyList<string> declarations, double more = 0)
+        IExtraordinaryMechanicRegistry registry, ExtraordinaryMechanicContext ctx, IReadOnlyList<string> declarations, double more = 0, bool eased = false)
     {
         var parsedCosts = new List<(string Declaration, string Key, int Amount)>();
         var power = PowerEffects.Find(ctx.World, ctx.Invocation.PowerId);
@@ -430,7 +431,7 @@ public static class ExtraordinaryInvocationEngine
                 return Result<List<(string, string, int)>>.Fail(scaled.Error!);
             var cost = scaled.Value;
             if (strain > 0 && PowerToll.Raised(power!.Toll!, strain, cost.Amount) is var raised && raised != cost.Amount) cost = ($"{cost.Key}:{raised}", cost.Key, raised);
-            if (cost.Key == EnergyCostMechanic.Key && PowerMastery.Cost(ctx.World, ctx.World.CarrierOf(ctx.Carrier.Id), ctx.Invocation.PowerId, cost.Amount) is var eased && eased != cost.Amount) cost = ($"{cost.Key}:{eased}", cost.Key, eased); // #1444
+            if (!eased && cost.Key == EnergyCostMechanic.Key && PowerMastery.Cost(ctx.World, ctx.World.CarrierOf(ctx.Carrier.Id), ctx.Invocation.PowerId, cost.Amount) is var now && now != cost.Amount) cost = ($"{cost.Key}:{now}", cost.Key, now); // #1444
             parsedCosts.Add(cost);
         }
         return Result<List<(string, string, int)>>.Ok(parsedCosts);
@@ -440,10 +441,11 @@ public static class ExtraordinaryInvocationEngine
     private static Result<(IReadOnlyList<PreparedMutation> Paid, int Missing)> PrepareCosts(
         IExtraordinaryMechanicRegistry registry,
         ExtraordinaryMechanicContext ctx,
-        IReadOnlyList<string> declarations)
+        IReadOnlyList<string> declarations,
+        bool eased = false)
     {
         static Result<(IReadOnlyList<PreparedMutation>, int)> Refused(string error) => Result<(IReadOnlyList<PreparedMutation>, int)>.Fail(error);
-        var scaled = ScaleCosts(registry, ctx, declarations);
+        var scaled = ScaleCosts(registry, ctx, declarations, eased: eased);
         if (!scaled.IsSuccess) return Refused(scaled.Error!);
         var parsedCosts = scaled.Value!;
         double perMissing = parsedCosts.Count == 0 ? 0 : PowerEffects.Find(ctx.World, ctx.Invocation.PowerId)?.Toll?.HealthPerMissing ?? 0, uncovered = 0;

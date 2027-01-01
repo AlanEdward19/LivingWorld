@@ -173,10 +173,17 @@ internal static class PavingDecision
     /// <summary>Jornal de um dia de diarista: a mediana do salário mensal dos ofícios do cenário pelos dias do mês.</summary>
     internal static long DayWage(WorldState world)
     {
-        var wages = world.EconomyRules.WageByProfession.Values.OrderBy(v => v).ToList();
-        long median = wages.Count == 0 ? 0 : wages[wages.Count / 2];
-        return Math.Max(1, median / Math.Max(1, world.Calendar.DaysPerMonth));
+        var table = world.EconomyRules.WageByProfession;
+        if (!ReferenceEquals(_median.Table, table))
+        {
+            var wages = table.Values.OrderBy(v => v).ToList();
+            _median = (table, wages.Count == 0 ? 0 : wages[wages.Count / 2]);
+        }
+        return Math.Max(1, _median.Wage / Math.Max(1, world.Calendar.DaysPerMonth));
     }
+
+    // a mediana da última tabela (quem a muda troca a tabela inteira): a obra a pede duas vezes por candidato
+    [ThreadStatic] private static (IReadOnlyDictionary<int, long>? Table, long Wage) _median;
 
     /// <summary>De onde vem o material (AD-176): a pedra, de um mercado que a vende (o recurso da economia, comprado e trazido pela
     /// rota), se o mundo tem esse recurso; senão, como o cascalho, do chão (fonte achada célula a célula). Nulo: não há pedra à
