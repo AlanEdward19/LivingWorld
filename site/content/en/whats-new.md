@@ -22,6 +22,8 @@ Half the town cannot see this street. Pick one of four lives, such as Pedro, 11,
 
 **League of Supers** has a country town, Tinyville, and a metropolis of towers, Megalopolis, joined by a highway, bridges and dirt roads. In new worlds, nine kinds of vehicle share the streets, from bicycles to pickups. An opening film tells how Elias left the planet Kriptar. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone affect him, each in its own way: most take his powers, others change how he acts.
 
+A bullet train links Megalopolis to two more cities, and you and the residents can ride it. **Centrol City** has a museum with a secret base on its top floor, and **Stonekey City** lives off its assembly plant, steelworks and pier. **The night of the lightning** is the story told there, with its own film and three lives: Beto, the fastest man alive; Valter, 18, who is just finding out he can run; and Leonardo, who leads a gang where each one has a different tool.
+
 Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in both League of Supers worlds a plane may fail. There is always a reason, such as debt or a skipped repair.
 
 ## Sea and wildlife
@@ -33,7 +35,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 **Big city by the sea** (Porto Aurora) and **Capital city** (Serra Clara) each open with 62 families in apartment buildings, houses and crowded tenements. In both cities and in every career world, press **T** for the phone. Your character must be at least 12.
 
 - Message people you know, send money, see the bills, look for a job and find a place to rent.
-- Careers have ranks you climb by doing the job well. There is an opening only where the employer exists.
+- Careers have ranks you climb by doing the job well. There is an opening only where the employer exists. In both League of Supers worlds, the restaurant, snack bar, supermarket, hospital, police station and barbershop now have people at work.
 
 ## People remember what you do
 
@@ -46,7 +48,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 
 - **Create powers** starts with one question, **What does it do?**, and thirteen answers, from flying to healing. A figure shows the power as you change its look, strength, origin and risk, and **Try it** lets you use it yourself.
 - Give powers to anyone, several at once, or take them away, even in a world that started without any: **More**, then **Grant power…**.
-- In new worlds, powers that spend energy have four levels, learned through practice, real use and teachers. More about [how powers work](page:wiki/powers).
+- In new worlds, powers that spend energy have four levels, learned through practice, real use and teachers. You choose the starting level when you create a character or give a power. More about [how powers work](page:wiki/powers).
 
 ## Years in seconds
 
@@ -59,6 +61,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 - In the two cities and the career worlds, press **B** inside your home to build and furnish it: walls, windows, roof, more floors and ready-made rooms.
 - Stairs inside homes have real steps and a handrail: walk up and down with the movement keys.
 - In new villages, cities and metropolises, homes need firewood, winter clothes and lamps, and a cold house can make people ill.
+- A damaged house is worth less, and one on fire, in ruins or closed cannot be sold. Guests you take in do not become the owners.
 - A fire spreads with the wind while neighbors line up with buckets. You can help put it out or get someone out. Four career worlds have a fire station.
 
 ## Crime, guards and prison
@@ -90,4 +93,6 @@ Guards walk their rounds and only see what happens near them. Family and friends
 - With the game in English, the search in the power catalog only understands Portuguese words.
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - The first time you enter a world, the picture can freeze for about three seconds.
+- Creating a League of Supers world takes about 40 seconds.
+- The mood label can say "Calm" right after a fight.
 - The build is not signed yet, so your system may warn you: [how to open it](page:play#download).

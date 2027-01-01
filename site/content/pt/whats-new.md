@@ -22,6 +22,8 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 
 **Liga dos Supers** tem uma cidade do interior, Miudópolis, e uma metrópole de torres, Megalópolis, ligadas por rodovia, pontes e estrada de terra. Nos mundos novos, nove tipos de veículo dividem as ruas, da bicicleta à picape. Um filme de abertura conta como Elias saiu do planeta Kriptar. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
 
+Um trem-bala liga Megalópolis a mais duas cidades, e você e os moradores podem embarcar. **Centrolândia** tem um museu com uma base secreta no último andar, e **Pedra-Chave** vive da montadora, da siderúrgica e do cais. **A noite do raio** é a história contada ali, com filme próprio e três vidas: Beto, o mais rápido do mundo; Valter, de 18 anos, que acabou de descobrir que corre; e Leonardo, chefe de um bando em que cada um tem a sua ferramenta.
+
 Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita.
 
 ## Mar e bichos
@@ -33,7 +35,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 **Cidade grande à beira-mar** (Porto Aurora) e **Capital** (Serra Clara) abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
-- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
+- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe. Nos dois mundos da Liga dos Supers, restaurante, lanchonete, supermercado, hospital, delegacia e barbearia agora têm gente trabalhando.
 
 ## As pessoas lembram o que você faz
 
@@ -46,7 +48,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 
 - **Criar poderes** começa com uma pergunta, **O que ele faz?**, e treze respostas, de voar a curar. Um boneco mostra o poder enquanto você muda a aparência, a força, a origem e o risco, e **Experimentar** deixa você usá-lo.
 - Dê poderes a qualquer pessoa, vários de uma vez, ou tire, mesmo num mundo que nasceu sem nenhum: **Mais**, depois **Dar poder…**.
-- Nos mundos novos, os poderes que gastam energia têm quatro níveis, que se aprendem com treino, uso de verdade e professores. Veja [como os poderes funcionam](page:wiki/powers).
+- Nos mundos novos, os poderes que gastam energia têm quatro níveis, que se aprendem com treino, uso de verdade e professores. Você escolhe o nível inicial ao criar um personagem ou dar um poder. Veja [como os poderes funcionam](page:wiki/powers).
 
 ## Anos em segundos
 
@@ -59,6 +61,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 - Nas duas cidades e nos mundos do Modo carreira, aperte **B** dentro da sua casa para construir e mobiliar: paredes, janelas, telhado, mais andares e cômodos prontos.
 - As escadas das casas têm degraus e corrimão de verdade: suba e desça andando, com as teclas de movimento.
 - Em vilas, cidades e metrópoles novas, as casas precisam de lenha, roupa de inverno e candeia, e casa fria pode adoecer as pessoas.
+- Casa estragada vale menos, e casa em chamas, em ruína ou interditada não se vende. Quem você acolhe como visita não vira dono.
 - O incêndio se espalha com o vento, e os vizinhos fazem fila com baldes. Você pode ajudar a apagar ou tirar alguém de dentro. Quatro mundos do Modo carreira têm quartel de bombeiros.
 
 ## Crime, guarda e prisão
@@ -88,4 +91,6 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 - Virar de repente para trás na supervelocidade pode dar um tranco na imagem.
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
+- Criar um mundo da Liga dos Supers leva cerca de 40 segundos.
+- A etiqueta de humor pode dizer «Tranquilo» logo depois de uma briga.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).

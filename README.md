@@ -4,7 +4,7 @@
 
 ## New in v0.2.0
 - **Six worlds to step into.** Career mode puts you in someone's body, with their family, their secret and their gift: a hidden school of magic, a cradle that falls from the sky, a young man from another planet.
-- **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street. There is a village by the sea, too.
+- **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street. There is a village by the sea, too. In the young man's world, a bullet train links three cities.
 - **People who remember.** They ask for help with a real need, react when someone is hit, and carry their dead to a grave with a name.
 - **Make your own powers.** Say what it does, watch it happen, try it yourself, then give it to anyone.
 - **Years in seconds.** Ask for a year per second and the world runs as close to that as your computer can manage, or skip ahead to a date, a wedding or an epidemic and read what happened on the way.
