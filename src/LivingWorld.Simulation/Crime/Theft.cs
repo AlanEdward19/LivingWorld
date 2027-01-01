@@ -101,7 +101,7 @@ internal static class Theft
         foreach (var shop in world.Workplaces)
         {
             if (shop.City != npc.City || shop.Stock.GetValueOrDefault(resource) < 1 || !Sells(world, shop)) continue;
-            if (npc.Wallet.Amount >= Math.Max(1, shop.Prices.GetValueOrDefault(resource))) return true;
+            if (npc.Wallet.Amount >= Math.Max(1, shop.Prices.GetValueOrDefault(resource)) && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, resource)) return true; // #1371: a mesa da escola não é banca
         }
         return false;
     }
@@ -165,7 +165,7 @@ internal static class Theft
     {
         var resource = new ResourceType(resourceId);
         foreach (var shop in world.Workplaces)
-            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1 && Sells(world, shop)) return true;
+            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1 && Sells(world, shop) && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, resource)) return true;
         return false;
     }
 
@@ -215,7 +215,7 @@ internal static class Theft
         long price = PriceOf(world, thief.City, foodId);
         Workplace? stall = null;
         foreach (var shop in world.Workplaces)
-            if (shop.City == thief.City && shop.Stock.GetValueOrDefault(food) >= 1 && (stall is null || shop.Id.Value < stall.Id.Value))
+            if (shop.City == thief.City && shop.Stock.GetValueOrDefault(food) >= 1 && (stall is null || shop.Id.Value < stall.Id.Value) && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, shop, food))
                 stall = shop;
         if (stall is not null)
         {
