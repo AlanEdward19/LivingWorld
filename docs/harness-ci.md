@@ -32,8 +32,8 @@ sozinho, e cada parte a mais paga ~2 min de build. Por isso 5, 2 e 2, e não 10.
 | **`gate`, `client`, `integration`** | os três vereditos, com os nomes de sempre: `scripts/ci-verdict.sh` |
 
 - **Build em cada runner, não por artefato:** são 75–110 s em paralelo; por artefato, todos esperariam o mesmo build, a subida e a descida.
-- **Um teste de 6 min** (`CirculationTests.The_common_farm_price…`: 40 vilas × 12 anos) define a parte mais longa. São 20 sementes em dois braços diferentes: não há
-  corrida igual para compartilhar (ADR-0044), e cortar semente ou ano afrouxaria o teste. Os outros lentos do Unit também são corridas únicas ([harness-speed.md](harness-speed.md)).
+- **Um teste de minutos** (`CirculationTests.The_common_farm_price…_before_189`: 20 sementes em dois braços × 12 anos) define a parte mais longa: não há corrida igual para compartilhar
+  (ADR-0044), e cortar semente ou ano afrouxaria o teste. A mesma prova no mundo de hoje pede 80 sementes e roda só nos cenários da noite (#164). Outros lentos: [harness-speed.md](harness-speed.md).
 
 ## Por que nenhum teste some
 1. A lista sai do próprio dll, com o filtro da suíte (`test.sh --list`); ninguém registra teste em lugar nenhum.
