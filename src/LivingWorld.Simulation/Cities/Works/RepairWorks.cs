@@ -25,7 +25,7 @@ internal static class RepairWorks
                 {
                     LivingWorld.Simulation.Players.LifeOfferActs.AskRepair(world, conducted, building, CostOf(world, building.DamagePm));
                     if (Stranded(world, building, conducted)) Open(world, ctx, city, building, BuildWork.CityPays, BuildWork.CityPays);
-                    else if (Refused(world, building, conducted)) LivingWorld.Simulation.Fire.FireHomes.GiveUp(world, ctx, building, conducted);
+                    else if (Refused(world, building, conducted)) LivingWorld.Simulation.Fire.FireHomes.Release(world, ctx, building, conducted);
                     continue;
                 }
                 owner = other.Id.Value;

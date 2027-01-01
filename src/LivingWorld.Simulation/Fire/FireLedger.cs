@@ -76,6 +76,8 @@ public sealed class FireDisplaced
     public bool Leased { get; set; }
     /// <summary>#1366: o contrato por anúncio (aluguel e prédio), que volta inteiro. Nulo sem um.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LivingWorld.Simulation.Careers.Tenancy? Lease { get; set; }
+    /// <summary>#754: o dono não vai consertar: a casa segue dele e, se um dia reabrir, a família que ainda estiver de favor volta; até lá ela procura outra.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Released { get; set; }
     public long SinceMs { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }

@@ -240,15 +240,40 @@ public class UnsafeBuildingTests
         Assert.Equal(player.Id.Value, offer.To);
 
         Assert.True(LifeOffers.Answer(world, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
-        RepairWorks.Start(world, v.Ctx);
-        Assert.DoesNotContain(world.Ground!.Builds, w => w.Building == house.Id.Value); // ninguém conserta por ele
+        for (int day = 0; day < 3; day++) RepairWorks.Start(world, v.Ctx);
+        Assert.DoesNotContain(world.Ground!.Builds, w => w.Building == house.Id.Value); // a casa segue dele: nem a cidade conserta por ele, nos dias seguintes
         Assert.False(FireHomes.IsAwaiting(world, home.Id.Value));
-        Assert.DoesNotContain(world.Fire!.Displaced, d => d.Household == home.Id.Value);
 
         bool Housed() => home.IsEmpty || home.HostedSinceTick is null && home.Dwelling is not null || world.Ground.Builds.Any(w => w.Kind == BuildKind.House && w.Household == home.Id.Value);
         for (int day = 0; day < 60 && !Housed(); day++) v.Clock.Run(world, 24);
         Assert.True(Housed(), "sessenta dias e a família ainda está de favor, sem casa nem obra");
         Assert.NotEqual(house.Id, home.Dwelling);
+    }
+
+    [Fact]
+    public void The_landlord_who_changes_his_mind_repairs_the_house_and_the_tenant_still_without_one_comes_back()
+    {
+        var v = Town();
+        var world = v.World;
+        var (house, home) = Lived(world);
+        var player = world.AliveNpcIndex.Alive.First(n => n.City == house.City && n.Household is { } h && h != home.Id && BuildWorks.IsAdult(world, n) && world.FindHousehold(h)!.Dwelling != house.Id);
+        world.CareersLedger().SetTenancy(home.Id.Value, player.Id.Value);
+        Assert.True(player.Incarnate("p1").IsSuccess);
+        player.MarkPlayerCharacter("p1");
+        Hit(v, house, 600);
+        RepairWorks.Start(world, v.Ctx);
+        var offer = Assert.Single(world.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
+        Assert.True(LifeOffers.Answer(world, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        RepairWorks.Start(world, v.Ctx);
+        Assert.False(FireHomes.IsAwaiting(world, home.Id.Value));
+
+        Assert.Null(RepairWorks.Order(world, v.Ctx, player, house.Id.Value));
+        var work = Assert.Single(world.Ground!.Builds, w => w.Building == house.Id.Value);
+        Assert.Equal(player.Household!.Value.Value, work.Household);
+        BuildWorks.Finish(world, v.Ctx, work);
+        Assert.Equal(house.Id, home.Dwelling);
+        Assert.Equal(player.Id.Value, world.Careers!.TenancyOf(home.Id.Value)?.Landlord); // com o mesmo contrato
+        Assert.Empty(world.Fire!.Displaced);
     }
 
     /// <summary>A interdição abre o livro dos desabrigados num mundo que não pega fogo: a pedra que cai do céu não pode tomá-lo por incêndio.</summary>

@@ -29,6 +29,7 @@ internal static class FireHomes
     private static void Suspend(WorldState world, TickContext ctx, Household home, Building burnt)
     {
         long id = home.Id.Value;
+        world.FireBook().Displaced.RemoveAll(d => d.Household == id && d.Released && d.Building != burnt.Id.Value); // #754: aquela o dono não conserta: a que se perde agora é a casa dela
         if (world.FireBook().Displaced.Exists(d => d.Household == id)) return; // ainda esperava a primeira: é para ela que volta
         var gone = new FireDisplaced { Household = id, Building = burnt.Id.Value, SinceMs = ctx.CurrentMs, Landlord = LandlordOf(world, home, burnt) };
         if (world.Careers is { } ledger)
@@ -95,7 +96,7 @@ internal static class FireHomes
 
     // separado (custo): a captura nasce na entrada do método, e quase sempre não há desabrigado
     private static bool IsAwaiting(WorldState world, FireLedger ledger, long household) =>
-        ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { } b && (b.UnderWork is not null || UnsafeBuildings.Closed(world, b.Id.Value)));
+        ledger.Displaced.Exists(d => d.Household == household && !d.Released && world.FindBuilding(new BuildingId(d.Building)) is { } b && (b.UnderWork is not null || UnsafeBuildings.Closed(world, b.Id.Value)));
 
     /// <summary>#754: a primeira família que saiu deste prédio e espera voltar.</summary>
     internal static Household? AwaitingOf(WorldState world, Building building)
@@ -107,23 +108,28 @@ internal static class FireHomes
 
     /// <summary>#754: todas as famílias que saíram deste prédio e esperam voltar, na ordem em que saíram.</summary>
     internal static List<Household> AllAwaiting(WorldState world, Building building) =>
-        [.. (world.Fire?.Displaced ?? []).Where(d => d.Building == building.Id.Value).Select(d => world.FindHousehold(new HouseholdId(d.Household))).OfType<Household>().Where(h => !h.IsEmpty)];
+        [.. (world.Fire?.Displaced ?? []).Where(d => d.Building == building.Id.Value).Select(d => world.FindHousehold(new HouseholdId(d.Household))).OfType<Household>().Where(h => !h.IsEmpty && !Settled(world, h))];
 
-    /// <summary>#754: o senhorio não vai consertar a casa interditada: quem morava nela de aluguel deixa de esperar e passa a procurar outra. A família do próprio dono fica.</summary>
-    internal static void GiveUp(WorldState world, TickContext ctx, Building building, LivingWorld.Domain.Population.Npc owner)
+    /// <summary>#754: o senhorio não vai consertar a casa interditada: quem morava nela de aluguel deixa de esperar e procura outra. A família do próprio dono fica.</summary>
+    internal static void Release(WorldState world, TickContext ctx, Building building, LivingWorld.Domain.Population.Npc owner)
     {
-        foreach (var home in AllAwaiting(world, building))
+        foreach (var gone in world.Fire?.Displaced ?? [])
         {
-            if (home.Id == owner.Household) continue;
-            world.Fire!.Displaced.RemoveAll(d => d.Household == home.Id.Value);
-            FireLosses.Tell(world, ctx, home, "house-given-up", "O dono não vai consertar a casa interditada. Vocês vão procurar outra.");
+            if (gone.Released || gone.Building != building.Id.Value || gone.Household == owner.Household?.Value) continue;
+            gone.Released = true;
             world.TouchFire();
+            if (world.FindHousehold(new HouseholdId(gone.Household)) is { IsEmpty: false } home && !Settled(world, home))
+                FireLosses.Tell(world, ctx, home, "house-given-up", "O dono não vai consertar a casa interditada. Vocês vão procurar outra.");
         }
     }
 
+    /// <summary>A família já tem outra casa: não mora de favor nem na rua.</summary>
+    private static bool Settled(WorldState world, Household home) =>
+        home.Dwelling is not null && world.Ground?.Lodgers.Contains(home.Id.Value) != true && home.HostedSinceTick is null;
+
     /// <summary>#754: a casa interditada para onde esta família espera voltar.</summary>
     internal static BuildingId? ClosedHomeOf(WorldState world, Household? home) =>
-        home is not null && world.Fire?.Displaced.Find(d => d.Household == home.Id.Value) is { } gone && UnsafeBuildings.Closed(world, gone.Building) ? new BuildingId(gone.Building) : null;
+        home is not null && world.Fire?.Displaced.Find(d => d.Household == home.Id.Value && !d.Released) is { } gone && UnsafeBuildings.Closed(world, gone.Building) ? new BuildingId(gone.Building) : null;
 
     /// <summary>O prédio ficou de pé: quem o fogo tirou dali e ainda mora de favor (ou na rua) volta, com o aluguel e as contas de onde
     /// pararam. Devolve verdadeiro se a casa era de outro: a obra foi do dono, que não se muda para ela.</summary>
@@ -138,7 +144,7 @@ internal static class FireHomes
             if (home is not null) Succeed(world, gone, home);
             rented |= gone.Landlord is not null;
             if (home is not { IsEmpty: false } || home.City != building.City) continue;
-            if (home.Dwelling is not null && world.Ground?.Lodgers.Contains(gone.Household) != true && home.HostedSinceTick is null) continue; // já arrumou outra casa
+            if (Settled(world, home)) continue; // já arrumou outra casa
             world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, at));
             world.Ground?.Lodgers.Remove(gone.Household);
             world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
