@@ -13,6 +13,7 @@ const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ d
 const Minimap := preload("res://Scenes/minimap.gd")
 const PlayMinimap := preload("res://Scenes/minimap_play.gd")
 const MapWindow := preload("res://Scenes/map_window.gd")
+const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const Modal := preload("res://Scenes/modal.gd")
