@@ -30,6 +30,7 @@ public sealed class InputSupplySystem : ISimulationSystem
     {
         var rules = world.EconomyRules;
         if (!rules.Enabled) return;
+        LivingWorld.Simulation.Objects.PlacePantry.Daily(world, ctx); // #1371: a mesa e o barril de quem chega
 
         var catalog = world.EconomyCatalog;
         bool workplacesNeedInputs = catalog.Recipes.Values.Any(recipe => recipe.Inputs.Count > 0 || recipe.Tool is not null);
@@ -51,8 +52,8 @@ public sealed class InputSupplySystem : ISimulationSystem
             {
                 long missing = target - city.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
-                if (freight) { Freight.Request(world, city, null, resource, missing, workplaces, city.Treasury); continue; }
-                long bought = Buy(rules, workplaces, null, resource, missing,
+                if (freight) { Freight.Request(world, city, null, resource, missing, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), city.Treasury); continue; }
+                long bought = Buy(rules, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), null, resource, missing,
                     city.Treasury, out var paid);
                 if (bought <= 0) continue;
                 city.TryDebitTreasury(paid);
@@ -106,8 +107,8 @@ public sealed class InputSupplySystem : ISimulationSystem
             if (missing <= 0) continue;
 
             long room = rules.CapacityOf(resource, buyer.LocationType) - buyer.Stock.GetValueOrDefault(resource);
-            if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), workplaces, buyer.Treasury); continue; }
-            long bought = Buy(rules, workplaces, buyer, resource, Math.Min(missing, room),
+            if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), buyer.Treasury); continue; }
+            long bought = Buy(rules, LivingWorld.Simulation.Objects.PlacePantry.Sellers(world, workplaces, resource), buyer, resource, Math.Min(missing, room),
                 buyer.Treasury, out var paid);
             if (bought <= 0) continue;
             buyer.TryDebitTreasury(paid);
@@ -118,7 +119,7 @@ public sealed class InputSupplySystem : ISimulationSystem
     /// <summary>Compra até <paramref name="wanted"/> unidades dos vendedores mais baratos (desempate pelo menor id),
     /// limitado ao caixa do comprador. Retira o estoque e credita o caixa de cada vendedor; devolve a quantidade e o
     /// total pago, que o chamador debita do comprador.</summary>
-    private static long Buy(
+    internal static long Buy(
         EconomyRules rules, List<Workplace> workplaces, Workplace? buyer, ResourceType resource, long wanted,
         Money buyerTreasury, out Money paid)
     {

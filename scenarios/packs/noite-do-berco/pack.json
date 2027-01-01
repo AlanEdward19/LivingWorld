@@ -286,5 +286,13 @@
         ]
       }
     }
+  },
+  "texts": {
+    "en_US": [
+      ["A noite do berço", "The night of the cradle"],
+      ["Um mundo de outra estrela acaba, e um berço de pedra traz uma criança de lá. Quem a achar e criar decide que pessoa ela vai ser. A força acorda aos poucos, com a idade.", "A world of another star ends, and a stone cradle brings a child from there. Whoever finds and raises the child decides who they will become. The strength awakens little by little, with age."],
+      ["Poente", "Sunset"],
+      ["Casa do Poente", "House of Sunset"]
+    ]
   }
 }

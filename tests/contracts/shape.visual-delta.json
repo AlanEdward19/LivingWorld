@@ -321,6 +321,8 @@
         "thirsty": "boolean"
       }
     ],
+    "emergencyRemoved?": "[]",
+    "emergencyUpserts?": "[]",
     "events": [
       {
         "atMs": "number",

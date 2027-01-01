@@ -44,6 +44,61 @@ func test_a_capital_first_letter_still_finds_the_model() -> void:
 	_is(_with({"uma casa em %s": "a house in %s"}), "Uma casa em Elvor", "A house in Elvor")
 
 
+func test_a_correction_takes_the_place_of_the_model() -> void:
+	var made := _with({"casa dos %s": "house of the %s", "mapa": "map"})
+	made.learn({"casa dos %s": "the %s house"})
+	_is(made, "casa dos Barkar", "the Barkar house")
+	made.learn({"casa dos %s": "%s's"}, false)
+	_is(made, "casa dos Barkar", "the Barkar house")
+
+
+func test_the_full_stop_belongs_to_the_sentence() -> void:
+	for order in [["Do pacote %s", "Do pacote %s."], ["Do pacote %s.", "Do pacote %s"]]:
+		var catalog := {"Doze Vidas": "Twelve Lives"}
+		for key: String in order:
+			catalog[key] = "From the %s pack" + ("." if key.ends_with(".") else "")
+		_is(_with(catalog), "Do pacote Doze Vidas.", "From the Twelve Lives pack.")
+
+
+func test_the_server_hears_the_language_only_when_it_is_not_portuguese() -> void:
+	Lang.use(Lang.PT)
+	eq(Lang.header(), PackedStringArray(), "em português o pedido é o de sempre")
+	eq(Lang.tagged({"text": "oi"}), {"text": "oi"})
+	Lang.use(Lang.EN)
+	eq(Lang.header(), PackedStringArray(["Accept-Language: en-US"]))
+	eq(Lang.tagged({"text": "hi"}), {"text": "hi", "language": "en-US"})
+	Lang.off()
+
+
+func test_a_refusal_is_known_without_the_protocol_before_it() -> void:
+	Lang.use(Lang.EN)
+	eq(tr("Há uma parede no caminho"), "There's a wall in the way")
+	eq(tr("Lia está longe demais"), "Lia is too far away")
+	eq(tr("Você já tem emprego."), "You already have a job.", "o nome do pedido também é traduzido")
+	eq(tr("Candidatura: você já tem emprego"), "Application: you already have a job", "o celular deixa o nome do pedido")
+	eq(tr("Não há visitante para mandar embora."), "There's no visitor to send away.")
+	for raw: Array in [["conflict: a casa é alugada: só o dono vende", "This house is rented: only the owner can sell it."], ["conflict: já há um pulo de tempo em curso", "There's already a time skip under way."],
+			["conflict: você está no trabalho até 18:00", "You're at work until 18:00."], ["conflict: gather_fuel: não dá para catar lenha agora", "Can't gather firewood right now."]]:
+		eq(tr(load("res://Scenes/body_busy.gd").human_error(raw[0])), raw[1], "a recusa que só tem o tipo na frente")
+	eq(tr("Faltam 30 moedas para pagar luz (200 moedas)."), "You're 30 coins short to pay light & power (200 coins).")
+	Lang.off()
+
+
+func test_a_long_report_is_said_to_the_last_sentence() -> void:
+	Lang.use(Lang.EN)
+	var said := tr("Última prova: 7 (3 vencidas). Você leva 120 moedas. Aulas: 4 h. Você ainda não aprendeu nada. Próxima aula: Caldeirão, agora, desde as 8 h.")
+	check(said.begins_with("Last exam: 7 (3 passed). You're carrying 120 coins. Classes: 4 h. You haven't learned anything yet."), said)
+	check(said.ends_with("on now since 8:00."), said)
+	Lang.off()
+
+
+func test_a_key_is_not_a_word() -> void:
+	var made := _with({"e": "and", "Aperte %s": "Press %s", "interagir": "interact", "mais": "more", "segurado": "held"})
+	_is(made, "Aperte E", "Press E")
+	_is(made, "E interagir   Q mais", "E interact   Q more")
+	_is(made, "E segurado mais   Q mais", "E (held) more   Q more")
+
+
 func test_plural_follows_the_number() -> void:
 	var made := _with({"%d dias": "{1} {1|day|days}", "Faltam %s moedas": "{1} {1|coin|coins} short"})
 	_is(made, "1 dias", "1 day")
@@ -216,6 +271,15 @@ func test_what_people_say_is_whole_or_untouched() -> void:
 	eq(_shown("Norela pensa: “Será que o meu pai ainda gosta de mim?”"), "Norela thinks: “Será que o meu pai ainda gosta de mim?”", "sem marca, as aspas bastam")
 	eq(_shown("Você: %s" % Lang.speech("Quero que isto pare.")), "You: I want this to stop.", "a fala do jogo sai traduzida")
 	eq(_shown("“%s” foi apagado." % Lang.speech("Terra")), "“Terra” was deleted.")
+	eq(_shown("Ana: %s" % Lang.speech("Olá!")), "Ana: Hello!", "uma palavra com ponto é fala, não nome")
+	eq(_shown("Ana: %s" % Lang.speech("Bom dia. Em que posso ajudar?")), "Ana: Good morning. What can I do for you?", "a fala por regras, sem IA")
+	eq(_shown("Ana: %s" % Lang.speech("Não entendi direito. Pode falar de outro jeito?")), "Ana: I didn't quite catch that. Could you put it another way?")
+	eq(_shown("Ana: %s" % Lang.speech("Corre a notícia: Viu: um casamento (Norela Karick e Bento Sá, hoje).")), "Ana: I saw it myself: a wedding (Norela Karick and Bento Sá, today).")
+	eq(_shown("Ana: %s" % Lang.speech("Bom dia. Você prometeu casar comigo, e já se foram 3 meses. Preciso que decida.")), "Ana: Good morning. You promised to marry me, and 3 months have gone by. I need you to decide.", "falas coladas")
+	eq(_shown("Ana: %s" % Lang.speech("Estou com muita sede. Boa noite. Estranho ver alguém de pé a esta hora.")), "Ana: I'm very thirsty. Good evening. Strange to see anyone up at this hour.")
+	eq(_shown("Você: %s" % Lang.speech("Olá! Bom dia, moço")), "You: Olá! Bom dia, moço", "o que se digita não sai pela metade")
+	eq(_shown("conflict: Ana ainda não conversa: chama chorando"), "conflict: Ana can't talk yet and calls by crying")
+	eq(_shown("Há 3 dias: Conversamos, e eu fiz uma promessa."), "3 days ago: We talked, and I made a promise.", "a lembrança, no diário")
 
 
 func test_the_mind_window_keeps_the_thought() -> void:
