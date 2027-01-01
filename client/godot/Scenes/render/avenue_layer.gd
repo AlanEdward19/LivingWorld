@@ -11,6 +11,7 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const PAINT := preload("res://shaders/world/avenue.gdshader")
 const Y := 0.026
+const AVENUE := 7 ## #214: desta largura para cima a rua é avenida (o motor diz 8): vaga pintada, semáforo em todo cruzamento e o braço dele até a faixa
 const BROAD := 8 ## mais larga que isto nos dois rumos, a célula é um cruzamento
 const APRON := 2 ## células de chão livre depois da calçada que também são cimento, no meio da quadra
 const FAR := 90.0 ## o mobiliário some a esta distância
@@ -225,7 +226,7 @@ func furniture(walls: Dictionary) -> Array:
 	var plates := {"stop": [], "word": [], "round": [], "speed": [], "red": [], "crown": [], "trunk": []}
 	var corners := _corners()
 	for spot in corners:
-		if int(spot.street.wide) >= 4 and int(spot.cross) >= 4 and Scenery.cell_hash(spot.block, 71) < (0.12 if Country.small else 0.45):
+		if maxi(int(spot.street.wide), int(spot.cross)) >= AVENUE or int(spot.street.wide) >= 4 and int(spot.cross) >= 4 and Scenery.cell_hash(spot.block, 71) < (0.12 if Country.small else 0.45):
 			_signal(boxes, plates, spot)
 		else:
 			_stop(boxes, plates, spot)
@@ -278,8 +279,10 @@ func _corners() -> Array:
 			var beside := cell + right
 			if kinds.get(beside, "") != "c":
 				continue
-			var cross: Dictionary = plan.get(cell + go * 6, {})
-			out.append({"cell": beside, "go": go, "right": right, "street": street, "cross": 4 if cross.is_empty() or cross.wide == 0 else int(cross.wide), "block": (cell + go * 2) / 9})
+			var cross := 0 # a largura da rua que se cruza
+			while plan.get(cell + go * (cross + 1), {"wide": 1}).wide == 0:
+				cross += 1
+			out.append({"cell": beside, "go": go, "right": right, "street": street, "cross": cross, "block": (cell + go * 2) / 9})
 	return out
 
 
@@ -327,7 +330,7 @@ func _signal(boxes: Array, plates: Dictionary, spot: Dictionary) -> void:
 	var head_tall := Grid.units(SIGNAL_HEAD_M)
 	var high := Grid.units(SIGNAL_LOW_M) + head_tall
 	_pole(boxes, at, high + 0.05, 0.1)
-	var reach := 1.7
+	var reach := 1.7 if int(spot.street.wide) < AVENUE else 3.4 # na avenida a faixa fica depois das vagas
 	boxes.append([Transform3D(Basis.from_scale(over.abs() * reach + Vector3(0.06, 0.06, 0.06)), at + Vector3(0, high, 0) + over * reach / 2.0), POLE])
 	for head in [at + over * reach + Vector3(0, high - head_tall / 2.0, 0), at + Vector3(0, Grid.units(SIGNAL_SIDE_M) + head_tall / 2.0, 0) + face * 0.11]:
 		boxes.append([_facing(head, face, Vector3(0.24, head_tall, 0.14)), Color("1d2023")])

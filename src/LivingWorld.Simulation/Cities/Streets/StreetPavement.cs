@@ -49,22 +49,28 @@ public static class StreetPavement
             // a calçada: as células ao lado da rua, até a largura declarada (de 4 em 4 vizinhos), fora prédio e água
             var ring = new HashSet<CellCoord>(streetCells);
             if (dirt is not null) ring.ExceptWith(dirt);
-            for (int step = 0; step < Math.Clamp(seed.SidewalkWidth, 0, 4); step++)
-            {
-                var next = new List<CellCoord>();
-                foreach (var cell in ring.OrderBy(c => c.Y).ThenBy(c => c.X))
-                    foreach (var near in (ReadOnlySpan<CellCoord>)[new(cell.X, cell.Y + 1), new(cell.X + 1, cell.Y), new(cell.X, cell.Y - 1), new(cell.X - 1, cell.Y)])
-                        if (!ring.Contains(near) && !streetCells.Contains(near) && !drawn.Contains(near) && Open(near)) next.Add(near);
-                foreach (var cell in next)
-                {
-                    ring.Add(cell);
-                    Pave(cell, sidewalk);
-                }
-            }
+            Widen(ring, Math.Clamp(seed.SidewalkWidth, 0, 4));
+            if (world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location)?.Avenues is { } avenues) Widen([.. avenues], RoadKind.Avenue.Walk); // #214
             // e o caminho da porta até a rua de cada prédio
             foreach (var (building, origin, croft) in CityStreets.Placed(world, city))
                 foreach (var cell in CityStreets.LotOf(world, city, building, origin, croft).FrontPath)
                     Pave(cell, sidewalk);
+
+            void Widen(HashSet<CellCoord> around, int width)
+            {
+                for (int step = 0; step < width; step++)
+                {
+                    var next = new List<CellCoord>();
+                    foreach (var cell in around.OrderBy(c => c.Y).ThenBy(c => c.X))
+                        foreach (var near in (ReadOnlySpan<CellCoord>)[new(cell.X, cell.Y + 1), new(cell.X + 1, cell.Y), new(cell.X, cell.Y - 1), new(cell.X - 1, cell.Y)])
+                            if (!around.Contains(near) && !streetCells.Contains(near) && !drawn.Contains(near) && Open(near)) next.Add(near);
+                    foreach (var cell in next)
+                    {
+                        around.Add(cell);
+                        Pave(cell, sidewalk);
+                    }
+                }
+            }
         }
 
         ground.SurfaceVersion++;

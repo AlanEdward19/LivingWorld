@@ -70,9 +70,12 @@ void fragment() {
 			float white = 0.0;
 			float yellow = 0.0;
 			float middle = across - wide * 0.5;
+			float bay = wide > 6.5 && wide < 9.5 ? 1.7 : 0.0; // #214: na avenida, a fila de vagas junto do meio-fio (2,5 m)
 			if (wide > 2.5) {
 				float side = min(across, wide - across);
-				white += band(side, 0.13, 0.19, soft) * step(1.25, gate);
+				white += band(side, bay + 0.13, bay + 0.19, soft) * step(1.25, gate);
+				float stall = abs(fract(on / 4.0) - 0.5) * 4.0; // uma vaga a cada 6 m
+				white += bay > 0.0 ? band(stall, -1.0, 0.035, soft) * band(side, 0.1, bay + 0.13, soft) * step(3.0, gate) : 0.0;
 				float dashes = gate < 5.0 ? 1.0 : band(fract(on / 3.0), 0.0, 0.55, soft / 3.0);
 				yellow += band(abs(middle), 0.035, 0.085, soft) * step(1.55, gate) * (gate < 5.0 ? 1.0 : 0.0);
 				yellow += band(abs(middle), -1.0, 0.045, soft) * dashes * step(5.0, gate);
@@ -81,7 +84,7 @@ void fragment() {
 				bool forward = down ? middle < 0.0 : middle > 0.0;
 				float to_line = forward ? to_ahead : to_behind;
 				white += band(to_line, 1.25, 1.5, soft) * step(0.1, abs(middle)); // a linha de parada
-				float lane = abs(abs(middle) - wide * 0.25);
+				float lane = abs(abs(middle) - (wide * 0.5 - bay) * 0.5);
 				float far_line = to_line - 2.4; // a seta
 				float head = band(far_line, 0.0, 0.5, soft) * (1.0 - smoothstep(far_line * 0.55 - soft, far_line * 0.55 + soft, lane));
 				float shaft = band(far_line, 0.5, 1.5, soft) * (1.0 - smoothstep(0.06 - soft, 0.06 + soft, lane));
