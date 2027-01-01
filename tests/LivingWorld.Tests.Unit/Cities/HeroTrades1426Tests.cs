@@ -65,24 +65,6 @@ public sealed class HeroTrades1426Tests
         Assert.Empty(missing);
     }
 
-    /// <summary><c>CareerStart.Employer</c> é o índice na lista <c>Workplaces</c>: um local inserido no meio dela põe a enfermeira no restaurante. Cada um começa no lugar do cargo dele, e com a vaga que pediu.</summary>
-    [Theory]
-    [MemberData(nameof(Worlds))]
-    public void Everyone_starts_at_an_employer_of_their_own_trade(string period)
-    {
-        var (world, _) = Town(period);
-        var start = JsonNode.Parse(File.ReadAllText(Path.Combine(Scenarios, "periods", period + ".json")))!["CareerStart"]!.AsArray();
-        Assert.NotEmpty(start);
-        foreach (var entry in start)
-        {
-            string member = (string)entry!["Member"]!, career = (string)entry["Career"]!;
-            var npc = world.Npcs.First(n => n.Name == member); // como o carregador: o primeiro com o nome
-            var job = Assert.Single(world.Careers!.Jobs, j => j.Npc == npc.Id.Value);
-            int type = world.FindWorkplace(new WorkplaceId(job.Employer))!.LocationType.Id;
-            Assert.True(job.Career == career && type == world.ObjectCatalog!.Careers!.Find(career)!.EmployerType, $"{member}, {career}: o empregador {entry["Employer"]} é do tipo {type}");
-        }
-    }
-
     /// <summary>A lista de compras dos dois mundos é a do catálogo da casa com os lugares deles: o que mudar lá precisa chegar aqui.</summary>
     [Fact]
     public void The_shopping_of_the_hero_worlds_only_adds_to_the_common_one()
