@@ -164,6 +164,7 @@ public static class PlayerCombat
             LastIncomingDamage = damage,
             LastIncomingBy = by,
             LastIncomingAtMs = atMs,
+            LastHurtAtMs = damage > 0 ? atMs : who.Combat?.LastHurtAtMs ?? 0,
         });
 
     /// <summary>A guarda de <paramref name="victim"/> no instante do golpe: esquivou, bloqueou (a fração que passa) ou não.</summary>

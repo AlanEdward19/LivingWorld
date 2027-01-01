@@ -131,6 +131,31 @@ public class PowerConductTests
         Assert.NotEqual(CombatReaction.Retaliate, Decides(fond));
     }
 
+    /// <summary>Quem só sabe prender conta com isso mesmo sem ser gentil: é o que ele faria na hora.</summary>
+    [Fact]
+    public void A_power_that_only_binds_counts_for_who_would_use_it()
+    {
+        var a = Cautious(Power("laco", "\"combat.grab:14:9000\""), "laco");
+        Assert.True(PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero) > 2);
+        Assert.Equal(CombatReaction.Retaliate, Decides(a));
+    }
+
+    /// <summary>Dois que portam: quem começou e levou o troco não recomeça a briga.</summary>
+    [Fact]
+    public void Who_started_it_and_got_the_answer_does_not_start_again()
+    {
+        var a = Cautious(Ray, "raio", risk: 20, stability: 90);
+        Assert.True(ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "raio").IsSuccess);
+        a.Hero.ReleaseController();
+        a.Hero.RewritePersonality(Personality.Create(20, 40, 50, 90, 50, 50, 50, 50, 50, 5).Value!);
+        a.Fast(0);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        PowerConduct.Defends(a.World, a.Other, a.Hero, now);
+        Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Other, "raio", a.Hero.Id, null).IsSuccess);
+        Assert.True(a.Hero.Health < 100);
+        Assert.Equal(0, a.Hero.Combat!.RetaliateAtMs);
+    }
+
     [Fact]
     public void What_recharges_or_what_one_hides_from_onlookers_does_not_count()
     {
@@ -139,6 +164,11 @@ public class PowerConductTests
         Assert.True(PowerCommands.Use(a.World, a.Ctx, a.Other, "raio", a.Hero.Id, null).IsSuccess);
         a.Hero.SetHealth(100);
         Assert.Equal(1, PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero));
+        a.Fast(61_000);
+        a.Hero.SetHealth(100);
+        a.Other.SetHealth(100);
+        Place(a.World, a.Other, new CellCoord(PlayerGround.PoseOf(a.World, a.Hero).X + 1, PlayerGround.PoseOf(a.World, a.Hero).Y));
+        Assert.True(PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero) > 1.5); // passou a recarga, volta a contar
 
         var secret = Cautious(Ray, "raio", risk: 95, block: City("hostility:80"));
         var at = PlayerGround.PoseOf(secret.World, secret.Other);

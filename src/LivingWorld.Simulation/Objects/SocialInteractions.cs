@@ -106,9 +106,9 @@ public static partial class SocialInteractions
     }
 
     /// <summary>#1426: o que se diz de quem levou um golpe há pouco; nulo para os outros e onde o dado não o declara. Só muda a palavra: a nota fica como está.</summary>
-    private static MoodLabel? Shaken(WorldState world, Npc npc, long nowMs) =>
-        CatalogOf(world)?.Mood is { Struck: { } struck } mood && npc.Combat is { LastIncomingDamage: > 0 } blow
-        && nowMs - blow.LastIncomingAtMs is >= 0 and var since && since < mood.StruckMinutes * 60_000 ? struck : null;
+    internal static MoodLabel? Shaken(WorldState world, Npc npc, long nowMs) =>
+        CatalogOf(world)?.Mood is { Struck: { } struck } mood && npc.Combat is { LastHurtAtMs: > 0 } blow
+        && nowMs - blow.LastHurtAtMs is >= 0 and var since && since < mood.StruckMinutes * 60_000 ? struck : null;
 
     /// <summary>#1426: a palavra do humor, a mesma no painel, na ficha e na etiqueta sobre a cabeça: o golpe recente e, sem ele, a emoção que domina; nula sem catálogo de emoções.</summary>
     public static string? Said(WorldState world, Npc npc, long nowMs) =>

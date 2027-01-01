@@ -73,6 +73,9 @@ public sealed record CombatState
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastIncomingBy { get; init; }
 
+    /// <summary>#1426: o último golpe que feriu; o que ele esquivou ou aparou depois não o apaga.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long LastHurtAtMs { get; init; }
+
     /// <summary>ADR-0073: preso (agarrado ou atado) por <see cref="HeldBy"/> até este instante: não anda, não salta, não viaja.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long HeldUntilMs { get; init; }
 

@@ -576,6 +576,7 @@ public static class MoodMechanic
     {
         if (CatalogOf(world) is not { } catalog) return null;
         var emotion = EmotionOf(world, npc, ms);
+        var shaken = SocialInteractions.Shaken(world, npc, ms);
         int score;
         string? label = null;
         if (world.ObjectCatalog?.Social is { } social) (score, label) = SocialInteractions.Mood(world, social, npc, ms);
@@ -585,8 +586,9 @@ public static class MoodMechanic
         var next = aspiration?.Milestones.Where(m => m.Points > points).OrderBy(m => m.Points).FirstOrDefault();
         var moments = Moments(world, npc, ms);
         // #534: a emoção, os momentos, o marco e os desejos no gênero da pessoa, pelo dado ("Tranquila", "Sábia da casa")
-        return new MoodView(score, label, emotion?.Id ?? "", SocialInteractions.Said(world, npc, ms) ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
-            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [], ReasonOf(world, catalog, npc, emotion, score, moments, ms));
+        return new MoodView(score, label, emotion?.Id ?? "", shaken?.LabelFor(npc.Sex) ?? emotion?.NameFor(npc.Sex) ?? "", emotion?.Icon ?? "", emotion?.Face, emotion?.Color, moments,
+            aspiration?.Id, aspiration?.Name, points, npc.Moods?.Done ?? 0, next?.NameFor(npc.Sex), next?.Points, Wishes(world, npc, ms), npc.Moods?.Recent ?? [],
+            shaken is null ? ReasonOf(world, catalog, npc, emotion, score, moments, ms) : null); // #1426: o golpe é a causa: a fome não explica quem acabou de apanhar
     }
 
     /// <summary>#273: a causa principal do humor, lida do motor (o cliente não a inventa): o momento mais pesado da emoção dominante; senão o mais pesado do lado da nota (ruim: negativo); senão a necessidade mais baixa
