@@ -910,6 +910,18 @@ public class HeroPacksTests
         Assert.True(HighSpeed.Grip(scene.World, scene.Hero) < firm / 2);
     }
 
+    /// <summary>#1370: o corpo fraco ao frio trava de vez no frio extremo; nunca fica com menos que nada de corrida.</summary>
+    [Fact]
+    public void Who_is_weak_to_the_cold_stops_at_nothing_left()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.World.UsePlayers(scene.World.Players with { Fast = scene.World.Players.Fast! with { ColdDamage = "impact" } });
+        scene.Reset(3, "vento-fino");
+        Assert.True(PowerCombat.Passes(scene.World, scene.Hero, "impact") > 1);
+        Sky(scene, -60, 0);
+        Assert.Equal(0, HighSpeed.Vigor(scene.World, scene.Hero));
+    }
+
     [Fact]
     public void Each_ground_of_the_day_has_its_own_grip_and_who_resists_the_cold_stiffens_less()
     {
