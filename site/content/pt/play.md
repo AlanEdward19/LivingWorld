@@ -50,7 +50,7 @@ export GODOT_BIN=/caminho/Godot
 ## Criar um mundo
 
 1. Escolha **Mundo livre**.
-2. Escolha um lugar. A **Vila** começa com 40 pessoas, e dá para conhecer todas pelo nome. A **Cidade** tem 150 e a **Metrópole**, 400. Dos dias de hoje há a **Enseada das gaivotas**, uma vila à beira-mar com 100 pessoas, e duas cidades grandes, **Porto Aurora**, com 152, e **Serra Clara**, com 167. A época fica no mesmo passo: deixe a do lugar ou escolha outra.
+2. Escolha um lugar. A **Vila** começa com 40 pessoas, e dá para conhecer todas pelo nome. A **Cidade** tem 150 e a **Metrópole**, 400. Dos dias de hoje há a **Vila na praia**, com 100 pessoas, e duas cidades grandes: **Cidade grande à beira-mar**, com 152, e **Capital**, com 167. A época fica no mesmo passo: deixe a do lugar ou escolha outra.
 3. Dê um nome e uma semente. A mesma semente sempre gera o mesmo mundo.
 4. Confira a planta e o resumo e crie. **Surpreenda-me** faz as escolhas por você.
 

@@ -7,7 +7,7 @@ This page describes version 0.2.0. The [download page](https://github.com/AlanEd
 ## Two ways to start
 
 - **Free world.** Pick a place, from a village of 40 people to a great metropolis, then watch it or play anyone in it.
-- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds: Caio stores energy in his body, Nuno has a watch with twelve bodies, Lívia swings on a thread and Elias came from another planet. In another, Alzira finds a baby in a cradle that fell from the sky and raises them. The sixth is the school of magic.
+- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds. In **Ember Z**, Caio stores energy in his body. In **Nuno 12**, a watch holds twelve bodies. In **The Incredible Web Girl**, Lívia swings on a thread. In **League of Supers**, Elias came from another planet, and in **League of Supers: the origin**, Alzira finds a baby in a ship that fell from the sky and raises them. The sixth is the school of magic.
 
 ## The hidden school of magic
 
@@ -20,17 +20,17 @@ Half the town cannot see this street. Pick one of four lives, such as Pedro, 11,
 
 ## The young man from another planet
 
-Elias's world now has a country town and a metropolis of towers, joined by a highway, bridges and dirt roads. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone affect him, each in its own way: most take his powers, others change how he acts.
+**League of Supers** has a country town, Tinyville, and a metropolis of towers, Megalopolis, joined by a highway, bridges and dirt roads. In new worlds, nine kinds of vehicle share the streets, from bicycles to pickups. An opening film tells how Elias left the planet Kriptar. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone affect him, each in its own way: most take his powers, others change how he acts.
 
-Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in Elias's and Alzira's worlds a plane may fail. There is always a reason, such as debt or a skipped repair.
+Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in both League of Supers worlds a plane may fail. There is always a reason, such as debt or a skipped repair.
 
 ## Sea and wildlife
 
-**Seagull Cove** is a seaside village with a beach, cliffs, an island and waves to the horizon. This new sea, its animals and the new ground plants are only there. Wherever a world has wild animals, you now see them one by one: they sleep, graze and run from people. You can wade into the sea, but not swim.
+**Beach village** is a seaside place with a beach, cliffs, an island and waves to the horizon. This new sea, its animals and the new ground plants are only there. Wherever a world has wild animals, you now see them one by one: they sleep, graze and run from people. You can wade into the sea, but not swim.
 
 ## City life: a phone, a room and a career
 
-**Porto Aurora**, by the sea, and **Serra Clara**, at the foot of the mountains, each open with 62 families in apartment buildings, houses and crowded tenements. In both cities and in every career world, press **T** for the phone. Your character must be at least 12.
+**Big city by the sea** (Porto Aurora) and **Capital city** (Serra Clara) each open with 62 families in apartment buildings, houses and crowded tenements. In both cities and in every career world, press **T** for the phone. Your character must be at least 12.
 
 - Message people you know, send money, see the bills, look for a job and find a place to rent.
 - Careers have ranks you climb by doing the job well. There is an opening only where the employer exists.
@@ -57,6 +57,7 @@ Anyone can lead a double life behind a mask, in any world. In many worlds someon
 ## Homes, winter and fire
 
 - In the two cities and the career worlds, press **B** inside your home to build and furnish it: walls, windows, roof, more floors and ready-made rooms.
+- Stairs inside homes have real steps and a handrail: walk up and down with the movement keys.
 - In new villages, cities and metropolises, homes need firewood, winter clothes and lamps, and a cold house can make people ill.
 - A fire spreads with the wind while neighbors line up with buckets. You can help put it out or get someone out. Four career worlds have a fire station.
 
@@ -82,6 +83,8 @@ Guards walk their rounds and only see what happens near them. Family and friends
 
 ## Known problems
 
+- You cannot drive a motorcycle or bicycle to the shop or home yet: they only take you to work and on outings.
+- Turning around sharply at super speed can jolt the picture.
 - With the game in English, the search in the power catalog only understands Portuguese words.
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - The first time you enter a world, the picture can freeze for about three seconds.

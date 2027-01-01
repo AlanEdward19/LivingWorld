@@ -7,7 +7,7 @@ Esta página descreve a versão 0.2.0. A [página de download](https://github.co
 ## Dois jeitos de começar
 
 - **Mundo livre.** Escolha um lugar, de uma vila com 40 pessoas a uma grande metrópole, e observe ou jogue com quem quiser.
-- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos: Caio guarda energia no corpo, Nuno tem um relógio com doze corpos, Lívia se balança num fio e Elias veio de outro planeta. Em outro, Alzira acha um bebê num berço que caiu do céu e o cria. O sexto é a escola de magia.
+- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos. Em **Brasa Z**, Caio guarda energia no corpo. Em **Nuno 12**, um relógio guarda doze corpos. Em **A Incrível Garota das Teias**, Lívia se balança num fio. Em **Liga dos Supers**, Elias veio de outro planeta, e em **Liga dos Supers: a origem**, Alzira acha um bebê numa nave que caiu do céu e o cria. O sexto é a escola de magia.
 
 ## A escola de magia escondida
 
@@ -20,17 +20,17 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 
 ## O rapaz de outro planeta
 
-O mundo do Elias agora tem uma cidade do interior e uma metrópole de torres, ligadas por rodovia, pontes e estrada de terra. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
+**Liga dos Supers** tem uma cidade do interior, Miudópolis, e uma metrópole de torres, Megalópolis, ligadas por rodovia, pontes e estrada de terra. Nos mundos novos, nove tipos de veículo dividem as ruas, da bicicleta à picape. Um filme de abertura conta como Elias saiu do planeta Kriptar. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
 
-Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos mundos de Elias e de Alzira um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita.
+Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos dois mundos da Liga dos Supers um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita.
 
 ## Mar e bichos
 
-**Enseada das gaivotas** é uma vila à beira-mar com praia, costão, ilha e ondas até o horizonte. Este mar novo, os bichos dele e as plantas novas do chão só existem ali. Onde há vida selvagem, agora você vê os bichos um a um: eles dormem, pastam e fogem de gente. Dá para entrar na água rasa, mas não para nadar.
+**Vila na praia** é um lugar à beira-mar com praia, costão, ilha e ondas até o horizonte. Este mar novo, os bichos dele e as plantas novas do chão só existem ali. Onde há vida selvagem, agora você vê os bichos um a um: eles dormem, pastam e fogem de gente. Dá para entrar na água rasa, mas não para nadar.
 
 ## Vida na cidade: celular, quarto e carreira
 
-**Porto Aurora**, à beira-mar, e **Serra Clara**, no pé da serra, abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
+**Cidade grande à beira-mar** (Porto Aurora) e **Capital** (Serra Clara) abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
 - As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
@@ -57,6 +57,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 ## Casa, inverno e fogo
 
 - Nas duas cidades e nos mundos do Modo carreira, aperte **B** dentro da sua casa para construir e mobiliar: paredes, janelas, telhado, mais andares e cômodos prontos.
+- As escadas das casas têm degraus e corrimão de verdade: suba e desça andando, com as teclas de movimento.
 - Em vilas, cidades e metrópoles novas, as casas precisam de lenha, roupa de inverno e candeia, e casa fria pode adoecer as pessoas.
 - O incêndio se espalha com o vento, e os vizinhos fazem fila com baldes. Você pode ajudar a apagar ou tirar alguém de dentro. Quatro mundos do Modo carreira têm quartel de bombeiros.
 
@@ -82,6 +83,8 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 
 ## Problemas conhecidos
 
+- Moto e bicicleta ainda não levam você à loja nem para casa: só ao trabalho e aos passeios.
+- Virar de repente para trás na supervelocidade pode dar um tranco na imagem.
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
 - A build ainda não é assinada, então o sistema pode avisar: [como abrir](page:play#baixar).

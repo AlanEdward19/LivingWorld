@@ -23,14 +23,14 @@ These are in **Career mode**, and you start in the person's body. Most powers ar
 
 | World | Who you play | What gets in the way |
 |---|---|---|
-| Caio, the energy warrior | He charges energy, flies and climbs through four forms | A rival family with its own fire |
-| Nuno, the boy with twelve bodies | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
-| Lívia, the web heroine | A light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
-| Elias, the young man from another planet | The strength of another gravity and heat in his eyes | Six kinds of stone, and the changes they bring |
-| Alzira and the child from the sky | A mother with no powers and a child who will have them | The gifts wake one by one, from age 4 to 16 |
+| Ember Z | He charges energy, flies and climbs through four forms | A rival family with its own fire |
+| Nuno 12 | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
+| The Incredible Web Girl | A light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
+| League of Supers | The strength of another gravity and heat in his eyes | Six kinds of stone, and the changes they bring |
+| League of Supers: the origin | A mother with no powers and a child who will have them | The gifts wake one by one, from age 4 to 16 |
 | The hidden school of magic | One of four people with the gift | Half the town must not find out |
 
-![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia, the web heroine.")
+![A young woman shooting a white thread across a paved square](media:world-threads.webp "The Incredible Web Girl.")
 
 ## Give one to anyone
 
@@ -41,7 +41,7 @@ A power does not have to come with the world. On someone's card, open **More** a
 - **Fire you charge** runs out, and grows with practice, anger or grief.
 - **A borrowed body** lasts a few minutes and then leaves you as you were.
 - **A strong thread** does not make you tough: you still fall, and you still get hurt.
-- **Speed** slows the world around the runner when you play alone. It burns breath and food, still slips on ice and deep snow, and past the limit of the body a crash can kill. To try it, play Elias in **Career mode**, tap Shift twice and hold the second tap.
+- **Speed** slows the world around the runner when you play alone. It burns breath and food, still slips on ice and deep snow, and past the limit of the body a crash can kill. To try it, play **League of Supers** in **Career mode**, tap Shift twice and hold the second tap.
 - **A weak point** comes with some powers. Someone who learns yours can use it against you.
 
 ## Using them

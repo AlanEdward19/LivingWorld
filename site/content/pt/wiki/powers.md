@@ -23,14 +23,14 @@ Eles ficam no **Modo carreira**, e você já começa no corpo da pessoa. A maior
 
 | Mundo | Quem você joga | O que atrapalha |
 |---|---|---|
-| Caio, o guerreiro de energia | Ele carrega energia, voa e sobe quatro formas | Uma família rival com fogo próprio |
-| Nuno, o garoto de doze corpos | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
-| Lívia, a heroína das teias | Corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
-| Elias, o rapaz de outro planeta | A força de outra gravidade e calor nos olhos | Seis tipos de pedra, e as mudanças que elas trazem |
-| Alzira e a criança do céu | Uma mãe sem poderes e uma criança que vai ter | Os dons acordam um a um, dos 4 aos 16 anos |
+| Brasa Z | Ele carrega energia, voa e sobe quatro formas | Uma família rival com fogo próprio |
+| Nuno 12 | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
+| A Incrível Garota das Teias | Corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
+| Liga dos Supers | A força de outra gravidade e calor nos olhos | Seis tipos de pedra, e as mudanças que elas trazem |
+| Liga dos Supers: a origem | Uma mãe sem poderes e uma criança que vai ter | Os dons acordam um a um, dos 4 aos 16 anos |
 | A escola de magia escondida | Uma de quatro pessoas com o dom | Metade da cidade não pode descobrir |
 
-![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "Lívia, a heroína das teias.")
+![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "A Incrível Garota das Teias.")
 
 ## Dê um a qualquer pessoa
 
@@ -41,7 +41,7 @@ Um poder não precisa vir com o mundo. Na ficha de alguém, abra **Mais** e esco
 - **O fogo que se carrega** acaba, e cresce com treino, raiva ou luto.
 - **Um corpo emprestado** dura poucos minutos e depois devolve você a como era.
 - **Um fio forte** não faz de você alguém resistente: ainda dá para cair e se ferir.
-- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, ainda escorrega no gelo e na neve funda, e além do limite do corpo uma batida pode matar. Para experimentar, jogue com o Elias no **Modo carreira**, toque duas vezes em Shift e segure a segunda.
+- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, ainda escorrega no gelo e na neve funda, e além do limite do corpo uma batida pode matar. Para experimentar, jogue **Liga dos Supers** no **Modo carreira**, toque duas vezes em Shift e segure a segunda.
 - **Um ponto fraco** vem com alguns poderes. Quem descobre o seu pode usá-lo contra você.
 
 ## Como usar
