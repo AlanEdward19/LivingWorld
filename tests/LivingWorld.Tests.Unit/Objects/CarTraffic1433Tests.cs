@@ -91,6 +91,21 @@ public class CarTraffic1433Tests
         }
     }
 
+    /// <summary>A cidade grande: a mesma terra, com centenas de moradores a mais. A «grande-metropole» do menu não serve, porque a época dela não tem carro.</summary>
+    [Fact]
+    public void In_a_crowded_city_every_car_leaves_at_once_and_no_two_cross_and_nobody_waits_forever()
+    {
+        var world = CarBays1418Tests.World("campina-do-poente", edit: node => node["InitialPopulation"] = 400);
+        var (cars, trips) = (Cars(world), Rush(world, 0));
+        long most = (long)(CarCrash.RulesOf(world)!.WaitS * 1000);
+        string town = $"{world.AliveNpcIndex.Alive.Count} moradores, {world.Buildings.Count()} prédios, {cars.Count} carros, {trips.Count} idas";
+        Assert.True(trips.Count >= 40, town);
+        var bad = Crossings(world, trips);
+        Assert.True(bad.Count == 0, $"{town}: {string.Join("; ", bad.Take(6))}");
+        foreach (var (home, trip) in trips)
+            Assert.All((trip.Waits ?? []).Concat(trip.WaitsBack ?? []), w => Assert.InRange(w.Ms, 1, w.At == 0 ? 10 * most : most));
+    }
+
     /// <summary>A prova de que a de cima vê o defeito: as mesmas idas, sem as esperas, se atravessam.</summary>
     [Fact]
     public void The_same_trips_without_the_waits_do_cross()
