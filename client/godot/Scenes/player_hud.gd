@@ -3291,6 +3291,9 @@ func close_menu() -> void:
 
 
 ## Pede a interação ao motor; a recusa da pessoa possuída (409 com o motivo) vira aviso, e a conversa aceita abre o chat.
+var rides_open := Callable() ## #1426: () -> bool: o veículo da casa é moto ou bicicleta (`home_freight_layer.gd`)
+
+
 func interact(entry: Dictionary) -> void:
 	if not is_active or _busy:
 		return
@@ -3364,6 +3367,11 @@ func interact(entry: Dictionary) -> void:
 			if frame != null:
 				frame.show_menu(_root_entries)
 			return
+	if String(entry.get("verb", "")) in ["drive:shop", "drive:home"] and rides_open.is_valid() and rides_open.call(): # #1426
+		close_menu()
+		held_warning.emit("Nesta versão, só os moradores dirigem moto e bicicleta.")
+		refused.emit()
+		return
 	if String(entry.get("verb", "")) == "wait_use": # #268: esperar o outro terminar com o móvel: o corpo vai até ele e fica por perto (a hora vem do motor)
 		close_menu()
 		warning.emit(String(entry.get("text", "Esperando…")))

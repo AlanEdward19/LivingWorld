@@ -8,6 +8,7 @@ signal notice(text: String) ## uma entrega chegou ao depósito da casa
 const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 
 const POLL_S := 1.5
 const IDLE_POLL_S := 20.0 ## mundo sem modo comprar (404): relê raramente
@@ -157,6 +158,11 @@ func _step_car() -> void:
 		car.set_meta("parked", want)
 	if absf(wrapf(want - car.rotation.y, -PI, PI)) > 0.002:
 		car.rotation.y = lerp_angle(car.rotation.y, want, blend)
+
+
+## #1426: o veículo da casa é desses em que se monta: moto ou bicicleta.
+func rides_open() -> bool:
+	return car != null and is_instance_valid(car) and VehicleRider.KNEES.has(VehicleRider.ride_of(VehicleModels.model_of(car.get_meta("data", {}))).get("pose", ""))
 
 
 func set_driver_of(callable: Callable) -> void:
