@@ -31,6 +31,14 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             Kind.Help => HelpReply(variety, need, unwell, warm, state?.Altruism ?? 50),
             Kind.News => NewsReply(variety, need, unwell, context.BeliefFacts, state?.Relation == "spouse"),
             Kind.Day => DayReply(variety, need, unwell, warm, state?.Relation == "spouse", PartOfDay(state), state?.Activity),
+            Kind.Meet => Pick(variety, ["Prazer! Bom conhecer gente nova.", "Prazer. A gente ainda não tinha se falado, não é?"]),
+            Kind.AskName => Pick(variety, warm ? ["Ora, você sabe muito bem! Está tudo bem com você?", "Que pergunta! Esqueceu de mim?"] : ["Já esqueceu? Eu te disse outro dia.", "Estranho você perguntar isso."]),
+            Kind.Comfort => ComfortReply(variety, need, unwell, warm),
+            Kind.Unwell => unwell ? "Não ando me sentindo bem, mas vou levando." : NeedLine(need) ?? "Estou bem, foi só impressão sua.",
+            Kind.Work => state?.Activity == "Work" ? Pick(variety, ["Vai andando. Ainda tenho o que fazer aqui.", "O de sempre. Quando acabar, descanso."]) : "Agora não estou no trabalho.",
+            Kind.Play => NeedLine(need) ?? (unwell ? "Hoje não, não estou me sentindo bem." : Pick(variety, ["Vamos! Do que você quer brincar?", "Vamos! Eu escolho a brincadeira."])),
+            Kind.Tease => (state?.Agreeableness ?? 50) >= 50 ? Pick(variety, ["Ha! Isso é o que vamos ver.", "Você não tem jeito mesmo."]) : Pick(variety, ["Não achei graça.", "Me deixe em paz."]),
+            Kind.Fond => warm ? "Eu também gosto. Apareça mais." : "Que bom. Eu não esperava ouvir isso.",
             Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state), AsksHow(heard)),
             _ => Pick(variety, ["Hum... não sei bem o que dizer a respeito.", "Não entendi direito. Pode falar de outro jeito?"]),
         };
@@ -54,14 +62,23 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         return Task.FromResult(new LlmResponse(dialogue, emotion, intent, [], []));
     }
 
-    private enum Kind { Other, Greeting, News, Help, Offer, Farewell, Day }
+    private enum Kind { Other, Greeting, News, Help, Offer, Farewell, Day, Meet, AskName, Comfort, Unwell, Work, Play, Tease, Fond }
 
     private static Kind Classify(string utterance)
     {
         string text = Normalize(utterance);
         if (HasAny(text, "ate logo", "tchau", "adeus", "ate mais", "ate a proxima", "preciso ir")) return Kind.Farewell;
+        // #1462: as falas prontas dos mundos sem catálogo social, cada uma com a sua resposta
+        if (HasAny(text, "nao nos conhecemos", "nao te conheco", "prazer em conhecer")) return Kind.Meet;
+        if (HasAny(text, "como e mesmo o seu nome", "como e o seu nome", "qual e o seu nome", "qual seu nome", "como voce se chama")) return Kind.AskName;
+        if (HasAny(text, "parece triste", "aconteceu alguma coisa", "pode me contar", "quer conversar")) return Kind.Comfort;
+        if (HasAny(text, "nao parece bem", "esta sentindo", "esta doente")) return Kind.Unwell;
+        if (HasAny(text, "vamos brincar", "quer brincar")) return Kind.Play;
+        if (HasAny(text, "aposto que", "duvido que")) return Kind.Tease;
+        if (HasAny(text, "gosto de conversar com voce", "gosto de voce")) return Kind.Fond;
+        if (HasAny(text, "vai o trabalho", "da muito trabalho")) return Kind.Work;
         if (HasAny(text, "posso ajudar", "ajudar em algo", "precisa de ajuda", "quer ajuda", "posso fazer algo")) return Kind.Offer;
-        if (HasAny(text, "preciso de ajuda", "me ajude", "me ajuda", "socorro", "ajuda")) return Kind.Help;
+        if (HasAny(text, "preciso de ajuda", "voce me ajuda", "me ajude", "me ajuda", "socorro", "ajuda")) return Kind.Help;
         if (HasAny(text, "novidade", "noticia", "o que ha de novo", "o que aconteceu", "como andam as coisas")) return Kind.News;
         // #543: "como foi seu dia" vem antes da saudação ("Oi amor, como foi seu dia?" não é só um oi): a resposta segue a hora do mundo
         if (HasAny(text, "como foi seu dia", "como foi o seu dia", "como foi o dia", "como foi hoje", "como esta sendo seu dia", "como esta sendo o seu dia", "como esta sendo o dia",
@@ -98,6 +115,12 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
         string?[] parts = asked ? [how, greet, question] : [greet, how, question];
         return string.Join(" ", parts.Where(p => p is not null));
     }
+
+    /// <summary>#1462: a pergunta de quem viu que algo não vai bem: conta o que o motor sabe, na medida da confiança.</summary>
+    private static string ComfortReply(ulong v, string? need, bool unwell, bool warm) =>
+        NeedLine(need) ?? (unwell ? "Não ando me sentindo bem." : warm
+            ? Pick(v, ["Não ando nos meus melhores dias. Que bom que você perguntou.", "São dias difíceis. Fique um pouco comigo."])
+            : Pick(v, ["Não é nada. Agradeço a preocupação.", "Prefiro não falar disso agora."]));
 
     private const string OfferHelp = "Em que posso ajudar?";
 

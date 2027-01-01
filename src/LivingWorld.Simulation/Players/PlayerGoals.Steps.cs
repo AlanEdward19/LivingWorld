@@ -81,7 +81,7 @@ public static partial class PlayerGoals
         if (Offered(c, "stall", "buy", CanBuy) is { } stall) return Use(c, stall, "buy", "Comprar comida na banca", food);
 
         if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
-            return Go(c, "Despensa de casa", home.Location);
+            return Go(c, "Despensa de casa", LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
                 && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
@@ -155,7 +155,7 @@ public static partial class PlayerGoals
         }
         var work = c.Offers.FirstOrDefault(o => o.Id == w.Id.Value && o.Kind is "workshop" or "field" && o.Verbs.Contains("work"));
         if (work is not null) return Use(c, work, "work", "Trabalhar");
-        if (npc.CurrentLocation == w.Location && !PossessorLore.CraftUnknown(world, npc)) return Act(c, ActionType.Work, "Trabalhar");
+        if (npc.CurrentLocation == w.Location) return Act(c, ActionType.Work, "Trabalhar");
         return Go(c, "Seu posto de trabalho", w.Location);
     }
 }

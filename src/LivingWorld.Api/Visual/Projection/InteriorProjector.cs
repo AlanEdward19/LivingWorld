@@ -100,7 +100,7 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
             .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
     }
@@ -141,7 +141,7 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
             .Concat(Dead(world, buildingId)).Concat(Waked(world, buildingId))
             .ToArray();
 
@@ -228,7 +228,15 @@ public static class InteriorProjector
             .Select((piece, i) => piece.Spot is { } spot
                 ? new PlacedObject(piece.Id, piece.Variation, spot.Floor, spot.Cell, spot.Facing, world.LightIsOn(building.Id.Value, i) ? true : null) // #258: a luz ligada, como o motor a guarda
                 : new PlacedObject(piece.Id, piece.Variation))
-            .ToArray();
-        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects), furniture); // #427: a peça que se conserta mostra o uso de consertar
+            .ToList();
+        var served = LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects);
+        if (building.Position is { } origin && world.Households.Any(h => h.Dwelling == building.Id && !h.IsEmpty)
+            && LivingWorld.Simulation.Objects.HomeStorage.Of(world, building) is { Piece: null } sack) // #1451: a casa sem móvel de guardar guarda a comida num saco no chão
+        {
+            furniture.Add(new PlacedObject(sack.Id, 0, sack.Floor, new CellCoord(sack.Cell.X - origin.X, sack.Cell.Y - origin.Y), 0));
+            served = [.. served, LivingWorld.Simulation.Objects.HomeStorage.Sack];
+        }
+
+        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.ObjectLooks.Dressed(served), furniture); // #427: a peça que se conserta mostra o uso de consertar
     }
 }

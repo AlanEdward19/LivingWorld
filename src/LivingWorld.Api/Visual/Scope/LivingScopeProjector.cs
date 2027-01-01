@@ -172,6 +172,7 @@ public static class LivingScopeProjector
     private static NpcVisual NpcVisualOf(ScopeProjectionFrame frame, ScopedNpc scoped, NpcVisual? previous)
     {
         var npc = scoped.Npc;
+        var shown = LivingWorld.Simulation.Players.Talks.ShownAction(frame.World, npc); // #1450: «Conversando» só com alguém ali
         var observable = ObservableProjector.Npc(frame.Observable, npc, previous?.Observable);
         var target = TargetOf(frame.World, npc, previous);
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
@@ -181,7 +182,7 @@ public static class LivingScopeProjector
         var carrier = npc.CarriedBy is null ? LivingWorld.Simulation.Fire.FireRescue.BearerOf(frame.World, npc) : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
         if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == shown && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
@@ -189,7 +190,7 @@ public static class LivingScopeProjector
             return previous; // AD-172: nada visível mudou desde o tick anterior
         var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
-            npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
+            npc.Id, stand, shown, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,

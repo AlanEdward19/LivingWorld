@@ -130,6 +130,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         var result = PlayerCommands.Incarnate(world, Context(world), npcId, playerId, mode);
         bool refused = !result.IsSuccess && result.Error!.StartsWith(PlayerCommands.Refused, StringComparison.Ordinal); // AD-197f
+        if (result.IsSuccess && world.FindNpc(npcId) is { } body) Talks.Drop(world, body); // #1450: reabriu o jogo: a janela da conversa já não existe
         if (result.IsSuccess || refused)
             Record(world, playerId, PlayerCommandKind.Incarnate, npcId.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Incarnate, Mode: mode == PossessionMode.Full ? mode : null,
@@ -300,6 +301,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
+        LivingWorld.Simulation.Objects.SocialInteractions.WalkOut(world, Context(world), npc, dx, dy); // #1450: andar encerra
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq, pace);
         if (push && result.IsSuccess) PlayerWalk.Push(world, Context(world), npc, asked.X, asked.Y, lastMs);

@@ -15,6 +15,7 @@ const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao j
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
 const LiftMenu := preload("res://Scenes/lift_menu.gd")
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -44,6 +45,7 @@ signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras
 signal passage_wanted(means: Dictionary) ## #1167: concentrou-se num poder ou objeto que atravessa {id, name, jump, cross}: o app abre a régua dele
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
+signal offered(offers: Array) ## #1451: a oferta nova do motor (o app desenha o saco de comida que não vem na planta)
 signal arrival_facing(direction: Vector2) ## #225: na primeira posse, o rumo da porta para fora que o motor diz (`start.facing`, grade x,y): o app vira o olhar para a rua
 signal doorbell_rang() ## #272: o motor avisou que alguém toca a campainha (o app toca o som discreto)
 signal refused() ## #232: o motor recusou uma ação (o app toca só o som discreto de recusa)
@@ -898,6 +900,7 @@ func incarnate(id: int, name: String) -> bool:
 
 
 func _became(id: int, name: String, own := false) -> void:
+	_close_guide()
 	own_body = own
 	_offer_guide.call_deferred(false)
 	stale_session = false
@@ -916,6 +919,7 @@ func _became(id: int, name: String, own := false) -> void:
 	_reset_combat()
 	is_active = true
 	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
+	mind_access = {}
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
@@ -1168,6 +1172,7 @@ var offers: Array = []: ## a última oferta do motor (E)
 	set(value):
 		offers = value
 		Registry.learn_names(value) # #209
+		offered.emit(value)
 var menu: VBoxContainer ## as interações que o motor ofereceu; nada além delas
 
 
@@ -1317,12 +1322,50 @@ func load_goals() -> void:
 		var lacks = goals.body.get("borrowed")
 		body_lore = {"npc": mine, "borrowed": lacks if lacks is Dictionary else {}}
 	if rpg and goals.ok and goals.body is Dictionary:
+		mind_access = goals.body.get("mindAccess") if goals.body.get("mindAccess") is Dictionary else {}
+		_show_suspicion(goals.body.get("suspicion"))
+		Registry.learn_strangers(goals.body.get("strangers") if goals.body.get("strangers") is Array else [])
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():
 		var diary: Dictionary = await api.player_diary(player_id)
 		if rpg and diary.ok and diary.body is Dictionary:
 			frame.set_diary(diary.body)
 	_goals_pending = false
+
+
+var suspicion := SuspicionView.new() ## #1462
+
+
+## #1462: quem estranhou agora: o aviso diz quem e por quê, e a pessoa fala por cima da cabeça.
+func _show_suspicion(value: Variant) -> void:
+	var now := Time.get_ticks_msec()
+	for text in suspicion.update(npc_id, value, now):
+		warning.emit(text)
+	for id in suspicion.speakers(now):
+		var actor: Node3D = actor_of.call(int(id))
+		if actor != null and is_instance_valid(actor) and actor.has_method("set_thought"):
+			actor.set_thought(suspicion.said(int(id), now))
+			_ballooned[int(id)] = true
+
+
+var mind_access: Dictionary = {} ## #1462: o acesso à mente da pessoa possuída, do motor {mode, level, name, access, reach, next, nextAt, how}; vazio no personagem próprio
+
+
+## #1462: vasculha a memória da pessoa possuída: o motor diz o que ela lembrou, e os nomes aprendidos voltam na hora.
+func search_memory() -> void:
+	if not is_active or api == null:
+		return
+	var response: Dictionary = await api.player_persuade(player_id)
+	if not is_active:
+		return
+	if not response.ok:
+		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
+		warning.emit("A memória não cedeu: %s" % (error.get_slice(": ", error.get_slice_count(": ") - 1) if error != "" else "erro %d" % response.status))
+		return
+	var told: Variant = response.body.get("told") if response.body is Dictionary else null
+	warning.emit(String(told) if told != null else "Nada novo lhe veio à memória, mas a pessoa resiste menos.")
+	Registry.unnamed.clear()
+	await load_goals()
 
 
 ## #1308: a janela da pessoa (Tab), na aba `id` ou na última usada; o corpo e as metas são lidos na hora ao abrir.
@@ -1376,6 +1419,10 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 	_ballooned[id] = true
 	if actor.has_method("apply_outfit"):
 		actor.apply_outfit(body.get("outfit")) # #316: a roupa vestida pela ficha (no sandbox a casa é desenhada na rua: o corpo e quem mora com ele não são ocupantes do interior)
+	var startled: String = suspicion.said(id, Time.get_ticks_msec())
+	if startled != "":
+		actor.set_thought(startled)
+		return
 	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
 	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
 		text = labels.label_for(int(body.currentAction))
@@ -1404,7 +1451,7 @@ func _balloon_ids() -> Array:
 ## #287: tira o balão de quem este HUD parou de ler: o texto velho nunca fica no ar enquanto o motor diz outra coisa.
 func _drop_stale_balloons(keep: Array) -> void:
 	for id in _ballooned.keys():
-		if not keep.has(id):
+		if not keep.has(id) and suspicion.said(int(id), Time.get_ticks_msec()) == "":
 			_clear_balloon(int(id))
 
 
@@ -1830,7 +1877,7 @@ const MOVING_SPEED := 0.05 ## células/s: acima disto o corpo "anda" para o cart
 
 ## Anda a tela já (previsão) e renova o rumo ao motor: na hora se mudou, a cada WALK_SEND se segura, uma vez ao parar.
 func glide(direction: Vector2, delta: float) -> void:
-	if busy.active():
+	if busy.active() and busy.action != "social": # #1450: andar encerra a interação a dois, no motor
 		direction = Vector2.ZERO # #241: ocupado, o corpo não anda (o motor recusaria); não manda passo
 	if speed_now() > int(time_view.get("walkMaxSpeed", 10)) and direction != Vector2.ZERO:
 		direction = Vector2.ZERO # #261: em velocidade alta o corpo só anda por ordem do motor (usar móvel, interagir): volta a 1× para andar
@@ -2377,7 +2424,7 @@ func _refresh_busy(wants_to_walk: bool, delta: float) -> void:
 		if _use_poll >= (USE_POLL_S if busy.phase == "walk" else SOCIAL_POLL_S) and not _walk_busy:
 			_use_poll = 0.0
 			sync_pose()
-	if wants_to_walk and _busy_note_clock <= 0.0:
+	if wants_to_walk and _busy_note_clock <= 0.0 and busy.action != "social":
 		_busy_note_clock = 2.5
 		body_sex_now() # #593: "Ocupada" para ela
 		warning.emit(busy.blocked_note())
@@ -3098,6 +3145,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 					entries.append({"text": line, "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": int(item.resourceId)})
 			else:
 				var act := String(VERB_TEXT.get(String(verb), String(verb)))
+				if String(verb) == "strike":
+					act = SuspicionView.marked(act, offer.get("oddStrike"))
 				entries.append({"text": act if String(verb) == "handover" else "%s: %s" % [title, act], "kind": kind, # #201: quem ela é, ele já sabe: está nos braços dele
 					"id": int(offer.id), "verb": String(verb), "resource": -1})
 		if kind == "person": # #259: o menu social da pessoa ("Interagir ▸"), junto do Conversar de sempre
@@ -3765,8 +3814,15 @@ func action_text(action: String) -> String:
 var fell := false ## #1361: a última perda foi do corpo (a morte, ou o motor o tirou do jogador), e não a saída por vontade
 
 
+## #1450: o guia é de um corpo; aberto depois da troca, dizia o nome do outro e segurava o tempo do novo.
+func _close_guide() -> void:
+	if frame != null and frame.guide != null:
+		frame.guide.close()
+
+
 func _lost(text: String, by_body := false) -> void:
 	is_active = false
+	_close_guide()
 	fell = by_body
 	Registry.unnamed.clear() # #209: sem corpo, os nomes voltam a ser os do mundo
 	_drop_stale_balloons([])

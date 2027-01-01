@@ -40,6 +40,7 @@ const Session := preload("res://Scenes/session.gd")
 const Selection := preload("res://Scenes/selection.gd")
 const WindowRouter := preload("res://Scenes/window_router.gd")
 const FollowDirector := preload("res://Scenes/follow_director.gd")
+const FollowIndoors := preload("res://Scenes/follow_indoors.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
@@ -66,6 +67,7 @@ var session
 var selection
 var router
 var director
+var indoors ## #1467: FollowIndoors, a vista entra e sai com quem se segue
 var world_view
 var rig
 var stage
@@ -243,6 +245,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	selection = Selection.new(self)
 	router = WindowRouter.new()
 	director = FollowDirector.new(self)
+	indoors = FollowIndoors.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
 	stream.prepare_delta = DeltaPrep.prepare # #1092
@@ -814,6 +817,7 @@ func _process(delta: float) -> void:
 	if director != null:
 		director.watch_step(delta)
 		director.step(delta)
+		indoors.step(delta)
 		follow_label.text = director.label()
 	selection.keep_name_clear()
 	_hover_clock += delta
@@ -1063,6 +1067,7 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		indoors.begin()
 		if cosmos != null and cosmos.active():
 			cosmos.view.go_world() # #1376: quem se segue está no mapa
 		if player_hud != null:
@@ -2510,9 +2515,15 @@ func player_actor() -> Node3D:
 
 ## #237: o corpo cruzou a borda da cidade (ou entrou nela): pede já o escopo certo, sem esperar o boneco sumir. Não mexe dentro de casa.
 func _follow_body_scope() -> void:
-	if _seeking_body or _inside_busy or (stage != null and stage.active) or _inside_by_body >= 0 or not store.kind in ["City", "World"]:
+	if _inside_by_body < 0:
+		await ask_scope(player_hud.fine)
+
+
+## O escopo que esta posição pede: a do corpo do jogador ou, #1467, a de quem se segue.
+func ask_scope(fine: Vector2) -> void:
+	if _seeking_body or _inside_busy or (stage != null and stage.active) or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach)
+	var want: Array = BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2521,18 +2532,24 @@ func _follow_body_scope() -> void:
 
 
 func _seek_body() -> void:
+	await seek_scope_of(player_hud.npc_id, player_hud.fine)
+	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
+
+
+## Quem não está desenhado (o corpo do jogador ou, #1467, quem se segue): a ficha diz em que cidade está, e a vista vai para lá.
+func seek_scope_of(id: int, fine: Vector2) -> void:
 	_seeking_body = true
-	api.invalidate_npc(player_hud.npc_id)
-	var detail: Dictionary = await api.npc_detail(player_hud.npc_id)
-	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active:
+	var driving: bool = player_hud.is_active
+	api.invalidate_npc(id)
+	var detail: Dictionary = await api.npc_detail(id)
+	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active == driving:
 		var scope: Dictionary = detail.body.currentScope
 		var city_id := String(scope.get("cityId", {}).get("value", "")) if scope.get("cityId") is Dictionary else ""
 		if int(scope.get("kind", 0)) == 1 and city_id != "" and (store.kind != "City" or String(store.city.get("id", "")) != city_id):
 			await enter_scope("City", city_id)
-		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (player_hud.fine == Vector2.INF \
-				or not BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
+		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (fine == Vector2.INF \
+				or not BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
 			await enter_scope("World", "")
-	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
 	_seeking_body = false
 
 
@@ -2593,7 +2610,7 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
-	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var talking: bool = conversation != null and conversation.is_open and not conversation.walking # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
 	var partner: int = conversation.npc_id if talking else -1
 	if talking and own != null:
 		_keep_talk_framed(partner)
