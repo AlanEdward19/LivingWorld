@@ -783,7 +783,7 @@ static func aimed_only(entries: Array) -> Array:
 func set_reach_hint(from: Array) -> void:
 	_hint_from = from
 	_hint_look = aim_look.call()
-	var entries := [] if body_asleep else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance
+	var entries := [] if body_asleep or climb.active() else aimed_only(without_sale(without_own_door(PlayerFrame.game_entries(menu_entries(from, resource_name_of), from, fine, aim_look.call()), building_id), building_id)) # #289: quem dorme não tem o que o E alcance; #182: nem quem está no lance
 	reach_hint.text = hint_line(entries[0], busy.active() or (frame != null and frame.queue_size() > 0)) if not entries.is_empty() else ""
 	_hint_offer = {}
 	if not entries.is_empty():
@@ -1029,6 +1029,7 @@ func switch_body() -> bool:
 
 ## O controlador local (posição prevista, chão, comandos de andar) era do corpo de antes: o do novo começa da pose do motor.
 func _reset_local_body() -> void:
+	_off_stairs() # #182: o corpo novo não está no degrau do anterior
 	body_asleep = false
 	body.pos = Vector2.INF
 	body.stop()
@@ -1240,6 +1241,7 @@ func _process(delta: float) -> void:
 		run.drop(PlayPrefs.run_toggles)
 	_refresh_busy(way != Vector2.ZERO, delta)
 	_follow_engine(delta)
+	climb.keys = (Vector2(keys) if keys != Vector2i.ZERO else pad.walk) if camera_swings.is_valid() and camera_swings.call() and way != Vector2.ZERO else Vector2.ZERO # #182
 	glide(way, delta)
 	_refresh_reach_hint(delta)
 	_refresh_body(delta)
@@ -1890,7 +1892,7 @@ func glide(direction: Vector2, delta: float) -> void:
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
 			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
-	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
+	if fine != Vector2.INF and not climb.active(): # #182: na escada quem guia é a linha dela. #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		var asked := direction
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 		pushing = asked if direction == Vector2.ZERO else Vector2.ZERO
@@ -1945,13 +1947,18 @@ func _tell_engine(direction: Vector2, run_on: bool, delta: float) -> void:
 signal climbed(height: float) ## #182: a altura do corpo na escada, acima do piso do térreo (unidades); NAN = saiu dela
 signal stair_turned(by: float) ## a escada faz a volta: a câmera vai junto (radianos, do eixo x para o z)
 var climb := StairClimb.new() ## #182: o corpo na escada da casa
+var camera_swings: Callable = Callable() ## o app liga: a câmera gira sozinha em volta do corpo (3ª pessoa)?
+var _stairs_house := -1 ## o prédio da escada em que se entrou
 var _stair_pace := 0.93 ## células/s: o último passo que o motor deu
 var stairs_of: Callable = Callable() ## o app liga: () -> os lances da casa em foco (`stair_plan.gd`)
 
 
 ## #182: o corpo está na escada, ou entra nela agora? Anda pela linha dos degraus e o motor só ouve onde ela começa e acaba.
 func _on_stairs(direction: Vector2, delta: float) -> bool:
-	if climb.active() and (busy.active() and busy.action != "social" or building_id < 0 or _following):
+	if _off_the_ground(): # o golpe, o tombo ou o voo levam o corpo de onde ele está
+		_off_stairs()
+		return false
+	if climb.active() and (busy.active() and busy.action != "social" or building_id != _stairs_house or _following):
 		_off_stairs()
 		if _last_server != Vector2.INF:
 			body.place(_last_server) # o motor leva o corpo a outro lugar: quem manda é a pose dele
@@ -1960,8 +1967,9 @@ func _on_stairs(direction: Vector2, delta: float) -> bool:
 	if not climb.active():
 		if not stairs_of.is_valid() or building_id < 0 or direction == Vector2.ZERO or _jumping or body.ground == null or _walk_refused:
 			return false
-		if power_play != null and power_play.view.flying or not climb.enter(stairs_of.call(), body.pos, direction, floor_level):
+		if not climb.enter(stairs_of.call(), body.pos, direction, floor_level):
 			return false
+		_stairs_house = building_id
 	if speed_cells > 0.0: # parado, a pose do motor diz 0; o degrau seguinte não espera a resposta dele
 		_stair_pace = minf(speed_cells, StairClimb.FASTEST)
 	var ask := climb.advance(direction, _stair_pace, delta, climb.engine_out(_last_server))
@@ -1974,6 +1982,10 @@ func _on_stairs(direction: Vector2, delta: float) -> bool:
 	if ask != "":
 		_ask_floor(ask)
 	return true
+
+
+func _off_the_ground() -> bool:
+	return power_play != null and power_play.view.flying or led_until_ms > _world_ms and led_until_ms < _world_ms + LED_MOST_MS
 
 
 func _place_on_stairs(delta: float) -> void:
@@ -2633,6 +2645,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		if not climb.active():
 			climbed.emit(NAN)
 	elif floor_level != floor_was and not from_walk and stairs_of.is_valid() and not _following and climb.ride(stairs_of.call(), body.pos, floor_was, floor_level):
+		_stairs_house = building_id
 		_place_on_stairs(0.0) # #182: a tecla E: o corpo vai pelos degraus
 	if frame != null:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz

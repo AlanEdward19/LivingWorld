@@ -2,13 +2,13 @@ extends RefCounted
 ## #182: o corpo de quem joga na escada: entra andando, segue a linha do lance e para onde a tecla parar. O andar é do motor: no patamar (ou no
 ## primeiro degrau, descendo) pede-se a interação `stairs` de sempre, uma vez, e o corpo só sai depois da resposta.
 
-const SPEED := 0.6 ## do passo no plano
+const SPEED := 0.45 ## do passo no plano
 const FASTEST := 2.4 ## células/s: nem quem corre muito sobe um lance num quadro
 const AUTO := 1.5 ## a tecla E leva o corpo pelos degraus um pouco mais depressa
 const FACE := 0.35 ## quanto o rumo tem de apontar para a escada para entrar nela
 const STRAIGHT := 0.85 ## de frente assim, entra um passo antes: rente à parede o corpo não chega à borda
 const BACK := -0.45 ## contra o rumo mais que isto: volta
-const EASE := 3.0 ## 1/s: a câmera endireita pela linha enquanto se anda
+const EASE := 3.5 ## 1/s: a câmera vem atrás da linha com folga, sem colar nela; com a tecla E não gira sozinha
 const WAIT_S := 1.5 ## depois de uma recusa do motor
 const SLACK_S := 1.4 ## quanto se espera o motor sair da célula antes de soltar o corpo
 
@@ -21,6 +21,9 @@ var asking := false
 var asked := 0 ## quantas vezes se pediu para trocar de andar, desde que entrou
 var turned := 0.0 ## quanto a câmera gira neste quadro (radianos no plano, x para z)
 var moved := 0.0
+var keys := Vector2.ZERO ## a tecla segurada, quando a câmera gira sozinha (3ª pessoa): é ela, e não o rumo da câmera, que diz subir ou voltar
+var _key := Vector2.ZERO ## a tecla com que se entrou
+var _key_way := 1
 var _from := Vector2.INF ## de onde o corpo entrou: some aos poucos na linha
 var _rest := 0.0
 var _slack := 0.0
@@ -98,6 +101,7 @@ func _start() -> void:
 	_rest = 0.0
 	_slack = 0.0
 	auto = 0
+	_key = Vector2.ZERO
 
 
 ## O andar que o motor diz agora.
@@ -128,6 +132,13 @@ func advance(direction: Vector2, speed: float, delta: float, engine_out := true)
 	var go := auto != 0 or direction != Vector2.ZERO and speed > 0.0
 	if auto != 0:
 		way = auto
+	elif go and keys != Vector2.ZERO:
+		if _key == Vector2.ZERO:
+			_key = keys.normalized()
+			_key_way = way if direction.dot(line * way) >= BACK else -way
+		var same := keys.normalized().dot(_key)
+		if absf(same) > 0.3:
+			way = _key_way if same > 0.0 else -_key_way
 	elif go and direction.dot(line * way) < BACK:
 		way = -way
 	if not go:
@@ -147,12 +158,10 @@ func advance(direction: Vector2, speed: float, delta: float, engine_out := true)
 	goal = clampf(goal, 0.0, plan.length())
 	moved = absf(goal - at)
 	at = goal
-	var next: Vector2 = plan.heading(at)
-	turned = line.angle_to(next)
 	if direction != Vector2.ZERO:
-		var off := direction.angle_to(next * way)
+		var off := direction.angle_to(plan.heading(at) * way)
 		if absf(off) < 2.0:
-			turned += (off - turned) * (1.0 - exp(-EASE * delta))
+			turned = off * (1.0 - exp(-EASE * delta))
 	if ask != "":
 		if asking or _rest > 0.0 or engine_out: # o motor ainda não chegou à célula da escada: a recusa seria certa
 			return ""

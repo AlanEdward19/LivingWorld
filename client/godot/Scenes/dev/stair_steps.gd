@@ -12,7 +12,7 @@ static var _eye: Camera3D = null
 static func run(app: Node, arg: String) -> void:
 	var a := arg.split(",")
 	match a[0]:
-		"entra": await _enter(app, int(a[1]) if a.size() > 1 else 2)
+		"entra": await _enter(app, int(a[1]) if a.size() > 1 else 2, int(a[2]) if a.size() > 2 else -1)
 		"prova": await _prove(app, a[1], a[2], a[3] if a.size() > 3 else "first")
 		"olha": await _look(app, a[1], a[2])
 
@@ -20,7 +20,7 @@ static func run(app: Node, arg: String) -> void:
 static var _used: Array = []
 
 
-static func _enter(app: Node, floors: int) -> void:
+static func _enter(app: Node, floors: int, who := -1) -> void:
 	var tried := 0
 	var ids: Array = []
 	for id in app.store.buildings: # primeiro quem o motor diz estar numa casa com escada
@@ -35,7 +35,7 @@ static func _enter(app: Node, floors: int) -> void:
 			break
 	var others: Array = app.store.npcs.keys()
 	others.sort()
-	for npc in ids + others.slice(0, 40):
+	for npc in ([who] if who >= 0 else []) + ids + others.slice(0, 40):
 		if npc in _used:
 			continue
 		_used.append(npc)
@@ -157,6 +157,8 @@ static func _prove(app: Node, folder: String, label: String, mode: String) -> vo
 		await app.get_tree().create_timer(0.8).timeout
 		_state(app, "em frente")
 		await _photo(app, folder, "%s-%s-%d-frente" % [label, mode, leg])
+		if mode == "third":
+			await _close(app, flight, hud.floor_level, folder, "%s-perto-%d-frente" % [label, leg])
 		await _go(app, Vector2(start.x, start.z), 4.0, 0.05)
 		if not hud.climb.active():
 			_hold(KEY_W, true)
@@ -193,6 +195,8 @@ static func _prove(app: Node, folder: String, label: String, mode: String) -> vo
 					print("escada: parado no meio: ", is_equal_approx(still, hud.climb.at))
 					_state(app, "meio")
 					await _photo(app, folder, "%s-%s-%d-meio" % [label, mode, leg])
+					if mode == "third":
+						await _close(app, flight, flight.level + (0 if up else 1), folder, "%s-perto-%d-meio" % [label, leg])
 					_hold(KEY_S, true)
 					await app.get_tree().create_timer(0.5).timeout
 					_hold(KEY_S, false)
@@ -200,13 +204,38 @@ static func _prove(app: Node, folder: String, label: String, mode: String) -> vo
 					_hold(KEY_W, true)
 				else:
 					await _photo(app, folder, "%s-%s-%d-%d" % [label, mode, leg, int(part * 100)])
+					if mode == "third" and part == 0.3:
+						_hold(KEY_W, false)
+						await _close(app, flight, flight.level + (0 if up else 1), folder, "%s-perto-%d-30" % [label, leg])
+						_hold(KEY_W, true)
 		await app.get_tree().create_timer(0.5).timeout
 		_hold(KEY_W, false)
 		_state(app, "%s: trocas=%d" % ["subiu" if up else "desceu", changes])
 		await app.get_tree().create_timer(1.5).timeout
 		_state(app, "1,5 s depois")
 		await _photo(app, folder, "%s-%s-%d-fim" % [label, mode, leg])
+		if mode == "third":
+			await _close(app, flight, hud.floor_level, folder, "%s-perto-%d-fim" % [label, leg])
 		up = not up
+
+
+## De perto, do cômodo do andar `level`, com o corpo em cena.
+static func _close(app: Node, flight, level: int, folder: String, name: String) -> void:
+	var view = app.stage.interior_view
+	var side := Vector2(flight.side)
+	var at: Vector3 = Grid.flat(flight.cell, view.position.y + level * Grid.floor_height())
+	if _eye == null or not is_instance_valid(_eye):
+		_eye = Camera3D.new()
+		app.add_child(_eye)
+	_eye.near = 0.02
+	_eye.fov = 75.0
+	_eye.position = at + Vector3(side.x, 0, side.y) * 2.2 + Vector3(side.y, 0, -side.x) * 0.55 + Vector3.UP * 1.1
+	_eye.look_at(at + Vector3.UP * 0.9)
+	_eye.current = true
+	await app.get_tree().create_timer(0.2).timeout
+	await _photo(app, folder, name)
+	_eye.current = false
+	app.rig.camera.current = true
 
 
 ## A escada vista de um canto do cômodo, com uma câmera só de captura.
@@ -221,8 +250,6 @@ static func _look(app: Node, folder: String, label: String) -> void:
 	var flights: Variant = view.get("stairs")
 	if flights is Array and not flights.is_empty():
 		side = flights[mini(view.current_floor, flights.size() - 1)].side
-	elif view.covers(view.origin + Vector2i(1, 0)):
-		side = Vector2i(1, 0)
 	if _eye == null or not is_instance_valid(_eye):
 		_eye = Camera3D.new()
 		app.add_child(_eye)
@@ -233,5 +260,10 @@ static func _look(app: Node, folder: String, label: String) -> void:
 	_eye.current = true
 	await app.get_tree().create_timer(0.3).timeout
 	await _photo(app, folder, label)
+	var draws := 0
+	for i in 60:
+		await app.get_tree().process_frame
+		draws += int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	print("escada: olha casa=%d pessoa=%d desenhos=%d video_mb=%.1f" % [app.player_hud.building_id, app.player_hud.npc_id, draws / 60, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	_eye.current = false
 	app.rig.camera.current = true

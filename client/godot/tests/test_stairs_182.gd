@@ -97,6 +97,112 @@ func test_along_the_wall_one_still_gets_in() -> void:
 	check(not StairClimb.new().enter([plan], pos, side.orthogonal(), 0), "passar ao lado não puxa para a escada")
 
 
+func test_the_rail_beside_does_not_hold_who_climbs() -> void:
+	_scale()
+	var plans := StairPlan.of(_floors(Vector2i(0, 0)), Vector2i.ZERO, STAIR)
+	var hud = preload("res://Scenes/player_hud.gd").new()
+	hud.building_id = 4
+	hud.stairs_of = func() -> Array: return plans
+	hud.fine = Vector2(0.5, 0.5) + Vector2(plans[0].side) * 0.45
+	hud.body.place(hud.fine)
+	hud.speed_cells = 0.93
+	check(hud.climb.enter(plans, hud.fine, -Vector2(plans[0].side), 0), "entra")
+	hud._stairs_house = 4
+	hud.body.furniture = [Rect2(-1, -1, 3, 0.9), Rect2(-1, 1.1, 3, 0.9), Rect2(-1, -1, 0.9, 3), Rect2(1.1, -1, 0.9, 3)] as Array[Rect2] # guarda-corpo e paredes em volta
+	for k in 900:
+		hud.glide(plans[0].heading(hud.climb.at), 1.0 / 60.0)
+	check(hud.climb.at >= plans[0].land_at - 0.01, "chega ao patamar (%.2f de %.2f)" % [hud.climb.at, plans[0].land_at])
+	hud.free()
+
+
+## Um corpo no meio do lance da casa 4, pelo HUD de verdade.
+func _climber() -> Node:
+	_scale()
+	var plans := StairPlan.of(_floors(Vector2i(0, 0)), Vector2i.ZERO, STAIR)
+	var hud = preload("res://Scenes/player_hud.gd").new()
+	hud.building_id = 4
+	hud.stairs_of = func() -> Array: return plans
+	hud.fine = Vector2(0.5, 0.5) + Vector2(plans[0].side) * 0.45
+	hud.body.place(hud.fine)
+	hud.speed_cells = 0.93
+	hud.climb.enter(plans, hud.fine, -Vector2(plans[0].side), 0)
+	hud._stairs_house = 4
+	for k in 60:
+		hud.glide(plans[0].heading(hud.climb.at), 1.0 / 60.0)
+	check(hud.climb.active() and hud.climb.at > 0.2, "no meio do lance")
+	return hud
+
+
+func test_another_body_does_not_inherit_the_stairs() -> void:
+	var hud := _climber()
+	var heights: Array = []
+	hud.climbed.connect(func(height: float): heights.append(height))
+	hud._reset_local_body()
+	check(not hud.climb.active() and heights.size() == 1 and is_nan(heights[0]), "a escada soltou e a casa soube")
+	hud.apply_pose({"playerId": "p-1", "npcId": 8, "x": 3, "y": 3, "fx": 3.5, "fy": 3.5, "floor": 0, "buildingId": 4, "speedMps": 1.4, "cellMeters": 1.5})
+	check(hud.fine.distance_to(Vector2(3.5, 3.5)) < 0.01, "a pose põe o corpo novo no lugar dele (%s)" % hud.fine)
+	hud.free()
+
+
+func test_a_blow_a_flight_or_another_house_let_go_of_the_stairs() -> void:
+	var hud := _climber()
+	hud.led_until_ms = hud._world_ms + 900.0
+	var hit := Vector2(0.3, 0.8)
+	hud.body.place(hit)
+	hud.fine = hit
+	check(not hud._on_stairs(Vector2(1, 0), 1.0 / 60.0) and not hud.climb.active(), "o golpe leva o corpo")
+	eq(hud.fine, hit, "e a escada não o puxa de volta")
+	hud.free()
+
+	hud = _climber()
+	hud.power_play = {"view": {"flying": true}}
+	check(not hud._on_stairs(Vector2(1, 0), 1.0 / 60.0) and not hud.climb.active(), "quem voa sai do lance")
+	hud.power_play = null
+	hud.free()
+
+	hud = _climber()
+	hud.building_id = 9
+	hud._last_server = Vector2(40.5, 40.5)
+	check(not hud._on_stairs(Vector2.ZERO, 1.0 / 60.0) and not hud.climb.active(), "noutro prédio a escada é outra")
+	eq(hud.fine, Vector2(40.5, 40.5), "o corpo está onde o motor diz")
+	hud.free()
+
+
+func test_the_camera_follows_loosely() -> void:
+	_scale()
+	var plans := StairPlan.of(_floors(Vector2i(0, 0)), Vector2i.ZERO, STAIR)
+	var climb = StairClimb.new()
+	var look := -Vector2(plans[0].side)
+	climb.enter(plans, Vector2(0.5, 0.5) + Vector2(plans[0].side) * 0.45, look, 0)
+	var fastest := 0.0
+	for k in 1500:
+		climb.advance(look, 0.93, 1.0 / 60.0, false)
+		if climb.at >= plans[0].land_at:
+			break
+		look = look.rotated(climb.turned)
+		if k > 30:
+			fastest = maxf(fastest, absf(climb.turned) * 60.0)
+	check(climb.at >= plans[0].land_at, "segurar a tecla basta para chegar em cima")
+	check(rad_to_deg(fastest) < 110.0, "a câmera gira a %.0f graus por segundo no pior quadro" % rad_to_deg(fastest))
+
+
+func test_a_camera_that_swings_does_not_turn_the_body_back() -> void:
+	_scale()
+	var plans := StairPlan.of(_floors(Vector2i(0, 0)), Vector2i.ZERO, STAIR)
+	var climb = StairClimb.new()
+	climb.enter(plans, Vector2(0.5, 0.5) + Vector2(plans[0].side) * 0.45, -Vector2(plans[0].side), 0)
+	climb.keys = Vector2(0, -1)
+	climb.advance(-Vector2(plans[0].side), 0.93, 1.0 / 60.0, false)
+	for k in 120: # a câmera foi parar do outro lado; a tecla é a mesma
+		climb.advance(-plans[0].heading(climb.at), 0.93, 1.0 / 60.0, false)
+	var high: float = climb.at
+	check(high > 0.4, "segue subindo (%.2f)" % high)
+	climb.keys = Vector2(0, 1)
+	for k in 20:
+		climb.advance(plans[0].heading(climb.at), 0.93, 1.0 / 60.0, false)
+	check(climb.at < high, "a tecla de trás volta, olhe a câmera para onde olhar")
+
+
 func test_two_floors_open_to_opposite_sides_still_meet() -> void:
 	_scale()
 	var floors := _floors(Vector2i(2, 2))
