@@ -48,6 +48,7 @@ const INDOOR_SHOULDER := 0.3 ## #227: em casa a câmera fica na altura da cabeç
 const INDOOR_ARM_OMEGA := 4.0 ## #250: o braço de dentro de casa (entrar, sair, girar) muda suave nos dois sentidos, sem salto
 const INDOOR_ARM_SPEED := 5.0 ## #268: unidades/s: o enquadramento do cômodo muda sem arranco, mesmo ao passar de um cômodo pequeno a um grande
 const INDOOR_TRANSITION_S := 0.8 ## depois de entrar ou sair, o braço segue a mola (não o encurtar rápido de quem bate na parede)
+const INDOOR_LENS := 11.0 ## #214: dentro de casa a lente é a de antes (70 graus): o braço é curto e o cômodo precisa caber na vista
 const INDOOR_FOV_BONUS := 12.0 ## graus a mais em cômodo apertado (a vista abre sem recuar a câmera)
 const INDOOR_OMEGA := 3.5 ## rad/s: altura, FOV e inclinação de dentro de casa mudam suave (~0,8 s, sem salto)
 ## Distâncias em metros do motor viram unidades da grade (a escala do mundo muda): nada fixo na escala de hoje.
@@ -290,7 +291,7 @@ func _apply() -> void:
 ## caminho girou e, entre CLOSE_FAR_M e CLOSE_NEAR_M da cabeça, desce até o corpo (a direção do braço inteiro passava por cima dele).
 const CLOSE_FAR_M := 1.7
 const CLOSE_NEAR_M := 0.7
-const CHEST_EDGE := deg_to_rad(27.0) ## a cabeça e o peito do corpo não passam disto do centro da vista, para cima e para baixo (a borda fica a 35°)
+const CHEST_EDGE := deg_to_rad(21.5) ## a cabeça e o peito do corpo não passam disto do centro da vista, para cima e para baixo (a borda fica a 29,5°)
 
 
 func _aim_from_the_slide(k: float) -> void:
@@ -416,7 +417,7 @@ func _advance_view(delta: float) -> void:
 	var blend_in := 1.0 - exp(-INDOOR_OMEGA * delta)
 	_indoor_k = lerpf(_indoor_k, INDOOR_SHOULDER if _indoor else 1.0, blend_in)
 	var tight := clampf(1.0 - arm / (third_distance() * arm_scale() * COMFORT), 0.0, 1.0) if _indoor else 0.0
-	_indoor_fov = lerpf(_indoor_fov, INDOOR_FOV_BONUS * tight, blend_in)
+	_indoor_fov = lerpf(_indoor_fov, INDOOR_LENS + INDOOR_FOV_BONUS * tight if _indoor else 0.0, blend_in)
 	if _blend_t < 1.0:
 		_blend_t = minf(1.0, _blend_t + delta / (REVEAL_S if _reveal else _blend_dur))
 		if _blend_t >= 1.0: # #655: ainda encurtada no fim da transição: a volta é a do braço (devagar), sem degrau
@@ -1070,6 +1071,7 @@ func _spring_arm(delta: float) -> void:
 		_snap = false
 		_indoor_k = INDOOR_SHOULDER if _indoor else 1.0
 		_int_k = 1.0 if _indoor else 0.0
+		_indoor_fov = INDOOR_LENS if _indoor else 0.0
 		_trans = 0.0
 		if _indoor:
 			view_pitch = _indoor_pitch
