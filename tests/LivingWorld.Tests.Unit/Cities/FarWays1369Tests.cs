@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
@@ -49,6 +48,19 @@ public sealed class FarWays1369Tests
             .Select(c => new CellCoord(to.X + c.x, to.Y + c.y)).ToHashSet();
         foreach (var at in new[] { from, new CellCoord(1600, 45) })
             Assert.Null(PlayerWalk.Route(world, npc, 0, at, to, c => PlayerGround.At(world, c), ring));
+        // com uma abertura só, ela é achada, de qualquer lado que se abra
+        int gates = 0;
+        foreach (var gate in ring.ToList())
+        {
+            ring.Remove(gate);
+            bool open = Way(world, npc, gate, to) is not null && PlayerWalk.Route(world, npc, 0, new CellCoord(1600, 45), to, c => PlayerGround.At(world, c), ring) is not null; // de perto, a busca de sempre diz se dá para entrar por ela
+            var way = PlayerWalk.Route(world, npc, 0, from, to, c => PlayerGround.At(world, c), ring);
+            Assert.Equal(open, way is not null);
+            if (open) Assert.Contains(gate, way!);
+            if (open) gates++;
+            ring.Add(gate);
+        }
+        Assert.True(gates > 4, $"{gates} aberturas");
     }
 
     /// <summary>Saber se o carro sai do mapa: descer pelas distâncias até a saída responde o mesmo que varrer o chão inteiro, também numa série de tentativas e sem saída nenhuma.</summary>

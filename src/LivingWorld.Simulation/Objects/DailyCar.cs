@@ -464,12 +464,14 @@ public static class DailyCar
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, List<(CellCoord From, CellCoord To, HashSet<CellCoord> Parked, Way? Path)>> Roads = new();
 
     private const int RoadsKept = 64;
+    private const int RoadCells = 6 * RouteCells; // #1369: o carro da casa só vai a RouteCells; num mapa de quilômetros, a rua até a outra cidade ninguém a pede, e procurá-la leva minutos
 
     /// <summary>Por onde o carro anda, da vaga ao fim: as células e, com vaga na rua, a linha de meia em meia célula de que elas saem (<see cref="CarTrip.Line"/>).</summary>
     internal sealed record Way(IReadOnlyList<CellCoord> Cells, IReadOnlyList<CellCoord>? Line);
 
     internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked)
     {
+        if (Far(from, to) > RoadCells) return null;
         Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
         if (world.GroundCover is not { } cover) return Search(world, npc, from, to, parked);
         object? lot = CarBays.Of(world);

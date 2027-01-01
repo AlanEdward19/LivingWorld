@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -13,13 +12,14 @@ public static partial class PlayerWalk
 {
     private const int FarCells = 110; // daqui para cima, direto; de menos, só quando a busca de sempre desiste no limite dela: a rota que ela acha é a de antes
     private const int MaxFarCells = 120_000;
+    private const int Near = 8; // o que falta pesa um oitavo a mais que o já andado: sem isso, um passo de volta no fim abre todas as células do campo que empatam
     private const int DoubtCells = 4_000, ShutCells = 800; // abriu tanto e não chegou: olha se o destino está fechado, antes de varrer o mapa
 
     private static bool Far(CellCoord from, CellCoord to) => Away(from, to) > FarCells;
 
     private static int Away(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
-    /// <summary>A rota mais curta entre dois pontos distantes; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado. Empate: a achada primeiro, sempre a mesma.</summary>
+    /// <summary>A rota entre dois pontos distantes, no máximo um oitavo mais longa que a mais curta; com <paramref name="beside"/>, até a célula livre mais perto do alvo ocupado. Empate: a achada primeiro, sempre a mesma.</summary>
     private static List<CellCoord>? FarSearch(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
@@ -28,7 +28,7 @@ public static partial class PlayerWalk
         var open = new PriorityQueue<(CellCoord Cell, int Steps), (int Whole, int Left, int Turn)>();
         int turn = 0, nearest = int.MaxValue, best = beside is { Count: > 0 } ? beside.Values.Min() : -1;
         var end = to;
-        open.Enqueue((from, 0), (Away(from, to), Away(from, to), turn++));
+        open.Enqueue((from, 0), (0, 0, turn++));
         bool found = false, asked = false;
         while (!found && seen.Count < MaxFarCells && open.TryDequeue(out var step, out _))
         {
@@ -54,7 +54,7 @@ public static partial class PlayerWalk
                         continue;
                     }
                     seen[next] = (cell, walked);
-                    open.Enqueue((next, walked), (walked + left, left, turn++));
+                    open.Enqueue((next, walked), (Near * walked + (Near + 1) * left, left, turn++));
                     if (beside?.TryGetValue(next, out int off) != true || off >= nearest) continue;
                     (end, nearest) = (next, off);
                     found |= off == best;
