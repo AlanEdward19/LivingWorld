@@ -1957,11 +1957,49 @@ static func _same_level(actor: Node3D, at: Vector3) -> bool:
 	return absf(actor.position.y - at.y) < Grid.floor_height() * 0.5
 
 
+## #1461: quem cai onde há um móvel (o posto de trabalho é a célula da peça) fica no chão livre mais perto, ao lado dela: dentro da peça o corpo sumia.
+## Verdadeiro se o lugar dele é esse. Conta uma vez por lugar: o retrato da casa que chega de novo não o mexe.
+const FALL_REACH: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+func _beside_furniture(actor: Node3D, spot: Vector3, fresh: bool) -> bool:
+	var key := [spot, _pieces.size()]
+	if actor.get_meta("fell_at", []) == key and not fresh:
+		return actor.get_meta("fell_beside", false)
+	actor.set_meta("fell_at", key)
+	actor.set_meta("fell_beside", false)
+	var level := roundi(spot.y / Grid.floor_height())
+	var lies: Vector3 = spot if fresh or not _same_level(actor, spot) else actor.spot()
+	var here := Vector2(lies.x, lies.z)
+	var things := furniture_near(here, 3.0, Grid.units(0.6), level)
+	var covered := func(at: Vector2, yaw: float, rects: Array) -> bool:
+		var body := LoadSpot.ground(LoadSpot.body_part("fallen"), at, yaw, actor.scale.x)
+		return rects.any(func(rect: Rect2) -> bool: return rect.intersects(body))
+	if not covered.call(here, actor.rotation.y, things):
+		return false
+	var walls: Array = obstacles_near(here, 3.0, level).map(func(entry: Array) -> Rect2: return entry[0])
+	for reach in FALL_REACH:
+		for side in 8 if reach > 0.0 else 1:
+			var at := here + Vector2.RIGHT.rotated(side * PI / 4.0) * reach
+			if not covers(Vector2i((at / Grid.CELL).floor()), level):
+				continue
+			for turn in 4:
+				var yaw: float = actor.rotation.y if turn == 0 else turn * PI / 2.0
+				if covered.call(at, yaw, things) or covered.call(at, yaw, walls):
+					continue
+				actor.place(Vector3(at.x, spot.y, at.y))
+				actor.rotation.y = yaw
+				actor.rest_yaw = yaw
+				actor.set_meta("fell_beside", true)
+				return true
+	return false
+
+
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	actor.breathless = String(body.get("state", "")) == "dead" # #1188
 	if body.pose != "kneel":
+		if _beside_furniture(actor, spot, fresh):
+			return
 		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)
 		if entering or fresh:

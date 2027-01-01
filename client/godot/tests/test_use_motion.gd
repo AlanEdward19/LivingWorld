@@ -7,6 +7,7 @@ const InteriorView := preload("res://Scenes/interior_view.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
@@ -248,6 +249,30 @@ func test_a_fainted_body_falls_on_the_floor_where_it_was_not_like_sleeping() -> 
 	check(actor._blink < 0.2, "olhos fechados")
 	check(not actor._legs[0].rotation.is_equal_approx(actor._legs[1].rotation), "uma perna dobrada, a outra esticada (largado)")
 	view.free()
+
+
+## #1461: o posto de trabalho é a célula do móvel: quem cai ali fica no chão ao lado dele, à vista, e não dentro da peça; e não muda de lugar depois.
+func test_who_falls_at_the_piece_lies_on_the_free_floor_beside_it() -> void:
+	var table: Dictionary = _catalog().filter(func(d): return d.id == "table")[0]
+	for alive_before: bool in [true, false]:
+		var plain := _occupant(7, IDLE)
+		plain["localCell"] = {"x": 2, "y": 2}
+		var fallen := _bodied(7, Vector2i(2, 2), "fallen")
+		var view := _view(table, [plain if alive_before else fallen])
+		view.set_occupants([fallen])
+		var actor = view.occupant_nodes[7]
+		_settle(actor)
+		var ground := func() -> Rect2: return LoadSpot.ground(LoadSpot.body_part("fallen"), Vector2(actor.position.x, actor.position.z), actor.rotation.y, actor.scale.x)
+		var things: Array = view.furniture_near(Vector2(12.5, 12.5), 3.0, 1.0, 0)
+		check(not things.is_empty(), "a mesa está na sala")
+		check(things.all(func(rect: Rect2) -> bool: return not rect.intersects(ground.call())), "o corpo não fica dentro da mesa (%s, mesa %s)" % [ground.call(), things])
+		check(Rect2(10, 10, 6, 6).encloses(ground.call()), "nem atravessa a parede")
+		check(Vector2(actor.position.x - 12.5, actor.position.z - 12.5).length() < 2.1, "cai ali mesmo")
+		var was: Vector3 = actor.position
+		view.set_occupants([fallen])
+		_settle(actor, 0.3)
+		check(actor.position.distance_to(was) < 0.01, "e fica onde caiu")
+		view.free()
 
 
 ## #600: quem acode ou cai vindo de outro andar aparece no andar do motor: nenhum deslize em linha reta através do piso.

@@ -47,6 +47,9 @@ static func run(app: Node, arg: String) -> void:
 			print("golpe: corpo ", target, " etapa='", info.get("stage", "-"), "' em ", info.get("at", "-"), " leva=", info.get("bearer", -1), " marca=", info.get("marker", ""))
 			if not info.is_empty():
 				var spot := Vector3(info.at.x * Grid.CELL, Grid.lift_at(info.at.x * Grid.CELL, info.at.y * Grid.CELL), info.at.y * Grid.CELL)
+				if info.stage == "" and app.person_node(target) != null:
+					spot = app.person_node(target).global_position
+					print("golpe: figura em ", spot, " visível=", app.person_node(target).is_visible_in_tree(), " pose=", app.person_node(target).pose)
 				var back: Vector3 = app.rig.camera.global_basis.z
 				back = Vector3(back.x, 0.0, back.z).normalized()
 				if _eye == null or not is_instance_valid(_eye): # a câmera do jogo volta sempre para quem joga: esta é só da foto

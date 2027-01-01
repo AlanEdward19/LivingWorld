@@ -185,7 +185,7 @@ public class Aftershock1460Tests
         var post = w.FindWorkplace(worker.Employer!.Value)!.Location;
         void Shock(CombatReaction how) => worker.SetCombat(new CombatState
         {
-            Shaken = new ShakenState(Now(w) - 50_000, Now(w) - 1, body.Id.Value, how) { Victim = onlyWatched ? target.Id.Value : null },
+            Shaken = new ShakenState(Now(w), Now(w), body.Id.Value, how) { Victim = onlyWatched ? target.Id.Value : null },
         });
 
         Place(w, body, post);
