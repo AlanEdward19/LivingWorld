@@ -74,11 +74,13 @@ public class PassageTravelTests
         if (gifted) world.UpsertExtraordinaryCarrier(new ExtraordinaryCarrierState(npc.Id, [Power], true, "active", new ExtraordinaryAppearanceState(1, "", ""), null, 1));
     }
 
+    /// <summary>O tempo anda; se se abriu o portal de quem joga (#1453), ele entra: aqui o que se prova é o resto da passagem.</summary>
     private static void Go(MultiverseHost host, int ms)
     {
         for (int at = 0; at < ms; at += Step)
         {
             host.Host.Clock.Tick(host.World, Step);
+            if (PlayerCommands.ControlledBy(host.World, Player) is { } opener && host.World.Multiverse!.Portals?.FirstOrDefault(p => p.Owner == opener.Id && !p.Used) is { } portal) host.StepInto(opener, portal);
             if (host.Service.Following.IsCompleted) continue;
             host.Service.Following.GetAwaiter().GetResult();
             return;

@@ -118,7 +118,7 @@ public class PassageTests
     {
         var cases = new TheoryData<int, BreakCause>();
         foreach (int step in new[] { (int)PassageStep.Prepare, (int)PassageStep.Open, (int)PassageStep.Pass })
-            foreach (var cause in Enum.GetValues<BreakCause>()) cases.Add(step, cause);
+            foreach (var cause in Enum.GetValues<BreakCause>().Where(c => c != BreakCause.NoRoom)) cases.Add(step, cause); // a falta de espaço o dado não declara: PortalTravelTests
         return cases;
     }
 

@@ -441,9 +441,10 @@ func test_after_a_trip_that_failed_the_next_portal_is_seen_and_crossed() -> void
 	gate._trip = {"kind": "jump", "atMs": 60 * DAY, "asPlayer": true}
 	gate.hear_portals(_heard(null, {"portals": [_portal()]}).body)
 	transport.on("GET /multiverse/crossing", _heard(null))
+	var first := []
+	gate.portals.crossed.connect(func(view): first.append(view))
 	gate.hear_portals(_heard(_mine("pass"), {"portals": [_portal({"used": true})]}).body)
-	check(gate.passage != null, "passou")
-	gate.passage.skip()
+	eq(first.size(), 1, "passou")
 	check(await wait_until(func(): return gate.passage == null and not gate._still), "e ficou onde estava")
 	check(app.toasts.history.any(func(text): return "Você desistiu e ficou" in text), str(app.toasts.history))
 	transport.on("GET /multiverse/crossing", _heard(null, {"portals": [_portal({"number": 4})]}))
@@ -454,8 +455,8 @@ func test_after_a_trip_that_failed_the_next_portal_is_seen_and_crossed() -> void
 	var crossings := []
 	gate.portals.crossed.connect(func(view): crossings.append(view))
 	gate.hear_portals(_heard(_mine("arrive"), {"universeId": "mae", "portals": [_portal({"number": 9, "used": true})]}).body)
-	check(crossings.size() == 1 and int(crossings[0].number) == 4 and gate.passage != null, "a resposta atrasada, já do outro mundo, é travessia: %s" % [crossings])
-	gate.passage.queue_free()
+	check(crossings.size() == 1 and int(crossings[0].number) == 4, "a resposta atrasada, já do outro mundo, é travessia: %s" % [crossings])
+	check(await wait_until(func(): return gate.passage == null and not gate._still), "e acaba")
 	app.queue_free()
 
 

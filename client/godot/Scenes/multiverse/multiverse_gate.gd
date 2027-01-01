@@ -765,8 +765,10 @@ func _stay(why: String) -> void:
 	passage = null
 	await old.clear()
 	_speed_up()
-	var heard: Dictionary = await data.crossing(app.player_hud.player_id) if app.player_hud.is_active else {"ok": false}
-	if heard.ok and passage == null and is_instance_valid(app): # o portal pode ainda estar aberto
+	if not is_instance_valid(app) or not app.player_hud.is_active:
+		return
+	var heard: Dictionary = await data.crossing(app.player_hud.player_id)
+	if is_instance_valid(app) and heard.ok and passage == null: # o portal pode ainda estar aberto
 		hear_portals(heard.body)
 
 
