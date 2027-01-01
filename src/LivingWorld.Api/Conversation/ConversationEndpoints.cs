@@ -95,7 +95,7 @@ public static class ConversationEndpoints
             // #1458: o Claude só fala com quem ligou a conta dele neste computador; os outros seguem pelo provedor do servidor, sem aviso
             var claude = account?.Voice is { } voice && AccountOwner.Is(http, config) ? voice : null;
             var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, worldGate,
-                claude, claude is null ? null : VoiceBudget(claude));
+                claude, claude is null ? null : VoiceBudget(claude), SpeechLanguage.Of(http.Request.Headers.AcceptLanguage));
             string source = turn.Fallback != LlmFallbackReason.None ? "rules" : claude is null ? providerName : AnthropicLlmProvider.ProviderName;
             if (turn.Fallback != LlmFallbackReason.None)
                 app.Logger.LogInformation("LLM: conversa {Session} caiu nas regras ({Reason})", session.SessionId, turn.Fallback);
