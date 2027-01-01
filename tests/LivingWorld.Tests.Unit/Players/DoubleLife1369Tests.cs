@@ -103,4 +103,32 @@ public class DoubleLife1369Tests
         Assert.Null(DoubleLife.NameProblem("Sentinela"));
         Assert.NotNull(DoubleLife.NameProblem("x"));
     }
+
+    /// <summary>Quem vê o mascarado bater conta que foi a máscara; só quem já sabe o segredo guarda a pessoa.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Who_sees_the_masked_one_strike_remembers_the_mask_and_not_the_person(bool knows)
+    {
+        var (world, ctx, hero, other, _) = Scene();
+        var witness = world.Npcs.First(n => n.IsAlive && n != hero && n != other && n.City == hero.City && n.Household != hero.Household && n.AgeYears(world.CurrentDate) >= 18 && n.ControllerId is null);
+        Place(world, witness, new(other.CurrentLocation.X + 1, other.CurrentLocation.Y));
+        witness.SetBodyTask(null);
+        witness.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Work, world.CurrentDate.TotalMilliseconds);
+        DoubleLife.Begin(world, hero, HiddenLife.Outlaw, "Vulto");
+        if (knows) DoubleLife.Learn(world, ctx, hero, witness, "viu o rosto");
+        world.SetDoubleLife(world.DoubleLifeOf(hero.Id.Value)! with { Masked = true });
+        Assert.Equal(knows, DoubleLife.Knows(world, hero, witness));
+
+        Aftershock.Seen(world, ctx, hero, other, 60, lethal: false);
+        FightMemories.Remember(world, other, $"{hero.Name} atacou {other.Name}", ctx.CurrentTick, [hero.Id, other.Id], other.CurrentLocation, hero);
+
+        var saw = Assert.Single(world.TypedMemoriesOf(witness.Id), m => m.Content.Contains(" viu ", StringComparison.Ordinal) && m.Content.Contains("agredir", StringComparison.Ordinal));
+        Assert.Equal(knows, saw.Content.Contains(hero.Name, StringComparison.Ordinal));
+        Assert.Equal(!knows, saw.Content.Contains("Vulto", StringComparison.Ordinal));
+        Assert.Equal(knows, saw.Participants.Contains(hero.Id));
+        var hit = world.TypedMemoriesOf(other.Id)[^1];
+        Assert.StartsWith("Vulto atacou", hit.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(hero.Id, hit.Participants);
+    }
 }
