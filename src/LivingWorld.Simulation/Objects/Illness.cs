@@ -502,7 +502,7 @@ public static class Illness
         Tell(world, rules, buyer, ms, "bought", "", cost.Amount, units);
     }
 
-    /// <summary>No posto: paga a consulta ao caixa da cidade, sai com o tratamento (encurta a doença pelo perfil, alívio) e o atestado.</summary>
+    /// <summary>No posto: paga a consulta ao caixa da cidade (ou ao hospital dela, #1426), sai com o tratamento (encurta a doença pelo perfil, alívio) e o atestado.</summary>
     private static void Consult(WorldState world, TickContext ctx, IllnessRules rules, IllnessDoctor doctor, Npc npc, long ms)
     {
         if (doctor.Fee > 0)
@@ -510,8 +510,16 @@ public static class Illness
             if (!npc.TryDebitWallet(new Money(doctor.Fee)).IsSuccess) { Tell(world, rules, npc, ms, "noDoctor", doctor.Name, 0); return; }
             if (npc.Household is { } hid && world.FindHousehold(hid) is { } home && world.FindCity(home.City) is { } city)
             {
-                city.CreditTreasury(new Money(doctor.Fee));
-                world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: doctor.Fee, spending: 0);
+                if (ServiceIncome.OnCall(world, city.Id, npc) is { } hospital) // #1426: o hospital da cidade, com alguém de plantão, fica com a taxa
+                {
+                    hospital.CreditTreasury(new Money(doctor.Fee));
+                    world.IllnessLedger().Count("doctor-hospital");
+                }
+                else
+                {
+                    city.CreditTreasury(new Money(doctor.Fee));
+                    world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: doctor.Fee, spending: 0);
+                }
             }
         }
 

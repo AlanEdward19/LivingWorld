@@ -150,7 +150,7 @@ public class HeroPacksTests
         Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
         bool big = period == "campina-do-poente"; // #1369: este mundo tem duas cidades, a da roça e a grande
-        Assert.InRange(card.InitialPopulation, 60, big ? 125 : 80);
+        Assert.InRange(card.InitialPopulation, 60, big ? 140 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -162,7 +162,7 @@ public class HeroPacksTests
         Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(big ? 12 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu
+        Assert.Equal(big ? 17 : 5, staffed.Count); // os quatro ofícios do bairro e o quartel dos bombeiros (#748); no mundo do Elias, cada cidade tem o seu, mais os cinco lugares da #1426
         Assert.Equal(big ? 2 : 1, staffed.Count(w => w.LocationType.Id == world.FireRules!.Brigade!.Station));
         Assert.All(staffed, w => Assert.NotNull(w.Building));
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
