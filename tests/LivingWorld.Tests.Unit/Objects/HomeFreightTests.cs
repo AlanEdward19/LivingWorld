@@ -332,7 +332,7 @@ public class HomeFreightTests
         Assert.Null(parked.Course); // parado: só o rumo do estacionamento (paralelo à fachada)
         long drive = world.CurrentDate.TotalMilliseconds - t0;
         var park = HomeFreight.CarCell(world, house);
-        Assert.True(Math.Max(Math.Abs(park.X - ShopFront(world).X), Math.Abs(park.Y - ShopFront(world).Y)) <= HomeFreight.ReachCells(world, home.Haul!));
+        Assert.True(Math.Max(Math.Abs(park.X - ShopFront(world).X), Math.Abs(park.Y - ShopFront(world).Y)) <= HomeFreight.ReachCells(world, home.Haul!), $"o carro parou em {park}, a porta da loja é {ShopFront(world)}");
         int cells = Math.Max(Math.Abs(park.X - HomeFreight.FrontOf(world, house)!.Value.Park.X), Math.Abs(park.Y - HomeFreight.FrontOf(world, house)!.Value.Park.Y));
         Assert.True(drive < cells * world.Players.CellM / world.Players.WalkMps * 1000, $"{drive} ms: o carro é mais rápido que andar");
         Assert.Equal(wallet, body.Wallet.Amount);

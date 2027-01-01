@@ -37,6 +37,7 @@ public static class ScenarioPackBlocks
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),
         ("são os nomes e as origens do catálogo do jogo; o poder do pacote já entra nele com Name e Source (#1368)", "PowerCatalog"),
         ("é a regra do domínio do poder, a mesma em todo mundo (#1444)", "PowerMastery"),
+        ("são os pedidos entre moradores e as palavras da história, os mesmos em todo mundo (#1444)", "Favors LifeStory"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
     public static IEnumerable<IPackBlock> All =>

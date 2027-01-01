@@ -382,8 +382,10 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100, push: bool = false) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
+	if push:
+		body["push"] = true # #1448: já encostado, só quer ir para lá: o corpo fica, e a pose diz o que barra
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:

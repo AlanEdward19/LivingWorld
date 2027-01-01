@@ -19,7 +19,9 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 | | câmera 1ª/3ª · trocar o ombro | C · segurar C | R3 · segurar R3 |
 | | zoom · soltar o cursor | Alt + roda · apertar a roda | – |
 | | tempo, se sozinho | F1 pausa, F2 a F7; observando, F8 a F12 são dia, semana, mês e ano por segundo e o máximo | direcional ↑↓ |
-| Em casa | comprar · paredes | segurar E e escolher | segurar X e escolher |
+| | mapa · celular, onde há | M · T | Y · Select e Celular |
+| | viajar no tempo · linhas do tempo, onde há | Tab e escolher · Esc e escolher | Select e escolher · Start e escolher |
+| Em casa | construir e mobiliar · paredes | B · segurar E e escolher | segurar X e escolher |
 | Briga | guarda · golpe | botão direito · clique com ela erguida, ou em quem já está na briga | LT · RT |
 | | esquivar | Ctrl, com direção | B |
 | Poderes | usar o da mão · roda, para pôr outro na mão | clique (segurar, nos que agem ou carregam segurando) · R | RT · RB |
@@ -43,8 +45,9 @@ em Opções > Controles; a tela, a ajuda («?») e as dicas leem a tecla de verd
 - **Dois toques em Espaço** só pedem voo a quem tem poder de voo (por dado); o primeiro já é um pulo comum, sem espera. No ar, outro toque duplo não
   derruba ninguém: pousar é descer até o chão.
 - **Quem já tinha trocado teclas** fica com elas. A ação nova que perdeu a tecla vai para uma livre, e o aviso da primeira entrada diz qual
-  (`Scenes/keys_notice.gd`); **Voltar às minhas teclas antigas** preenche os **atalhos diretos** (mochila, metas, comprar, paredes, lista…), que nascem
+  (`Scenes/keys_notice.gd`); **Voltar às minhas teclas antigas** preenche os **atalhos diretos** (mochila, metas, paredes, lista…), que nascem
   sem tecla. Quem aperta uma tecla aposentada lê onde aquilo está, até três vezes.
+- **N e H** não são tecla de fábrica de nada, e são as últimas a receber uma ação que perdeu a tecla (`PlayPrefs.FAR`): o dono as acha ruins de alcançar.
 - **Dicas**: no máximo quatro, do momento (andando, em casa, briga, voo, ocupado), com o símbolo do último aparelho usado; as aprendidas saem.
 - Disputa de tecla só conta entre ações da **mesma situação** (`PlayPrefs.clash`; teste `tests/test_controls_1308.gd`).
 

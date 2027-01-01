@@ -18,10 +18,14 @@ public static partial class ArcanaGenesis
     public static Result<string> Expand(string json)
     {
         if (!json.Contains($"\"{ArcanaPackBlock.Key}\"", StringComparison.Ordinal) || JsonNode.Parse(json) is not JsonObject root) return Result<string>.Ok(json);
+        if (root[ArcanaPackBlock.Key] is JsonObject off && (off["Enabled"] is null || (off["Enabled"] is JsonValue on && on.TryGetValue(out bool lit) && !lit)))
+        {
+            root.Remove(ArcanaPackBlock.Key); // desligada: o que ficou editado não pode impedir um mundo sem magia de nascer
+            return Result<string>.Ok(root.ToJsonString());
+        }
         var read = ArcanaEdits.Read(root[ArcanaPackBlock.Key]);
         if (!read.IsSuccess) return Result<string>.Fail(read.Error!);
         root.Remove(ArcanaPackBlock.Key); // uma vez só: o que sai já é o mundo pronto
-        if (!read.Value!.Enabled) return Result<string>.Ok(root.ToJsonString());
         if (root["Extraordinary"]?["Study"] is not JsonObject study) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: o mundo mágico precisa do bloco Extraordinary.Study (os feitiços, as turmas e as escolas)");
         var extended = HomeLifeLoader.Extend(root);
         if (!extended.IsSuccess) return Result<string>.Fail(extended.Error!);

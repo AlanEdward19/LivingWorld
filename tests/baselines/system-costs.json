@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 16942.4
+      "BytesPerTick": 16831.1
     },
     "Impact": {
       "Time": 0,
@@ -18,7 +18,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 4234.4
+      "BytesPerTick": 4029.7
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -72,7 +72,7 @@
       "BytesPerTick": 10.7
     },
     "cities-open-houses": {
-      "BytesPerTick": 47.4
+      "BytesPerTick": 45.9
     },
     "cities-relocation-arrival": {
       "Time": 0.00052,
@@ -136,7 +136,7 @@
     },
     "economy-input-supply": {
       "Time": 0.00322,
-      "BytesPerTick": 92.7
+      "BytesPerTick": 91.4
     },
     "economy-market-pricing": {
       "Time": 0.0187,
@@ -181,6 +181,9 @@
     "fauna-lifecycle": {
       "Time": 0.0022,
       "BytesPerTick": 142.3
+    },
+    "favors": {
+      "BytesPerTick": 312.8
     },
     "fire": {
       "Time": 8E-05,

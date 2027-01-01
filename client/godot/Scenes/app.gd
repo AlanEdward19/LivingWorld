@@ -71,6 +71,8 @@ var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var play_map ## #1447: o minimapa de quem joga
+var map_window ## #1447: o mapa grande de quem joga
 var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
@@ -137,6 +139,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
 var modal ## #240: Modal, o registro único de popup aberto
@@ -434,6 +437,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 	if mine != _starts:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
+	player_hud.world_id = String(identity.get("world_id", ""))
 	_world_named = true
 
 
@@ -794,6 +798,8 @@ func _process(delta: float) -> void:
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
+	if play_map != null:
+		play_map.follow(delta)
 	if minimap != null:
 		minimap.set_camera_target(rig.target)
 		if minimap.visible:
@@ -1214,7 +1220,7 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
+func toggle_minimap() -> void: # #222: o de quem observa, sob demanda (K)
 	minimap_wanted = not minimap_wanted
 	minimap.visible = minimap_wanted
 
@@ -1787,6 +1793,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	var old_scale: Vector3 = old_node.scale if old_node != null and is_instance_valid(old_node) else Vector3.ONE
 	_glide_anchor.scale = old_scale
 	add_child(_glide_anchor)
+	rig.stand_up() # #1443: a vista do chão era do corpo que ficou
 	rig.follow(_glide_anchor)
 	_glide_t = 0.0
 	var detail: Dictionary = await api.npc_detail(new_id) # os poderes da pessoa nova viram botões do HUD
@@ -1935,7 +1942,7 @@ func player_neighborhood(center: Vector2) -> Array:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
 	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
-	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	plan.append_array(world_view.ground.fence_rects(base, player_hud.ground)) # #684: e a cerca do quintal, com o portão; #1441: menos a que o motor deixa passar agora, no pulo
 	return [obstacles, people, plan]
 
 
@@ -2145,7 +2152,7 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
 
 
 func _on_player_struck(_target: int) -> void:
@@ -2316,6 +2323,8 @@ func set_player_mode(on: bool) -> void:
 		world_window.close()
 	if minimap != null:
 		minimap.visible = not on and minimap_wanted
+	if map_window != null and not on:
+		map_window.close()
 	if timeline != null:
 		if on:
 			_timeline_was_visible = timeline.visible

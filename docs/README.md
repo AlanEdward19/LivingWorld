@@ -39,7 +39,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) · [campaigns.md](domain/campaigns.md) (Modo carreira: como escrever uma campanha) |
 | Acabamento visual do sandbox: luz, materiais procedurais, efeitos de uso pelo motor (`inUse`), rumo do carro (#306) | [sandbox-look.md](domain/sandbox-look.md) |
 | Animação de cada uso da casa (sentar, deitar, banheira, mãos no móvel), casal na cama, corpo caído e quem acode (#315) | [use-animations.md](domain/use-animations.md) |
-| Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) |
+| Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) · [favors.md](domain/favors.md) (pedidos e história) |
 | Extração: a madeira sai aos poucos de uma árvore que é estado finito do mundo; jogador e NPC usam a mesma fonte (#243) | [extraction.md](domain/extraction.md) |
 | Quanto detalhe simular por região, agregação, materialização de NPC | [simulation-lod.md](domain/simulation-lod.md) |
 | Identidade, atributos, necessidades, habilidades; a personalidade que amadurece e muda com a vida (#150); as necessidades de dentro como dado (#147) | [npc.md](domain/npc.md) · [personality.md](domain/personality.md) · [inner-needs.md](domain/inner-needs.md) |
