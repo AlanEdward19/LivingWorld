@@ -169,10 +169,12 @@ public class PossessorLore209Tests
         Assert.Equal(VerbsAt(others), VerbsAt(own));
         Assert.Contains(PossessorLore.HomeVerb, VerbsAt(own));
         Assert.True(PlayerStartQuery.Of(world, body).HomeUnknown);
+        Assert.True(PossessorLore.Borrowed(world, body)!.HomeUnknown); // #1447: o mapa também não a mostra
         Assert.True(service.Persuade(world, "alan").Value is { } told && told.Contains(body.Name)); // convencida, ela lembra onde mora
         Assert.DoesNotContain(PossessorLore.HomeVerb, VerbsAt(own));
         Assert.Equal(0, Strangeness(world, body));
         Assert.NotNull(PlayerStartQuery.Of(world, body).Home);
+        Assert.False(PossessorLore.Borrowed(world, body)!.HomeUnknown);
     }
 
     [Fact]
@@ -208,6 +210,7 @@ public class PossessorLore209Tests
         own.MarkPlayerCharacter("alan");
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, own.Id, "alan").IsSuccess);
         Assert.False(PossessorLore.HomeUnknown(arm.World, own) || PossessorLore.CraftUnknown(arm.World, own));
+        Assert.Null(PossessorLore.Borrowed(arm.World, own));
         Assert.All(Kin(arm.World, own), k => Assert.False(PossessorLore.NameUnknown(arm.World, own, k)));
 
         var (plain, service, body) = Possessed(6, PlayerRules.Default);

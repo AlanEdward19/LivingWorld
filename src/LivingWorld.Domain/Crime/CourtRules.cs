@@ -117,6 +117,18 @@ public sealed record CourtRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool NurslingStaysHome { get; init; }
 
+    /// <summary>#1023: as penas da época; nulo (fora do mundo salvo) = todas, com a cadeia de <see cref="JailDaysMin"/> a <see cref="JailDaysMax"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PenaltyRules? Penalties { get; init; }
+
+    /// <summary>#1022: a visita a quem está preso; nulo (fora do mundo salvo) = ninguém vai, e o preso segue convivendo com a casa à distância.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public VisitRules? JailVisits { get; init; }
+
+    /// <summary>#1020: o turno e a ronda da guarda no mapa e a hora da corte; nulo (fora do mundo salvo) = a ronda como chance por densidade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PatrolRules? Patrol { get; init; }
+
     /// <summary>#1247: a fuga de quem tem um poder que o tira da cela; nulo = <see cref="JailBreakRules.Default"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public JailBreakRules? Breakout { get; init; }
