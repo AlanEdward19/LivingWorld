@@ -151,6 +151,42 @@ public class CarsInTheWay1418Tests
         Assert.Equal(("courier", null), (parcel?.Where, parcel?.Fetcher));
     }
 
+    /// <summary>Com a loja cercada e sem dinheiro para a taxa, a casa desiste por hoje; com o dinheiro, a entrega é pedida sem ninguém sair.</summary>
+    [Fact]
+    public void Without_money_for_the_delivery_the_house_gives_up_for_the_day_and_asks_for_it_when_it_has_the_money()
+    {
+        var (run, who, home, seq) = Fetching("drive-go");
+        var (world, couple) = (run.World, new[] { run.Marina, run.Rafael });
+        long day = world.Calendar.HoursPerDay * 60 * Minute, today = Now(world) / day;
+        void Broke() { foreach (var n in couple) n.TryDebitWallet(n.Wallet); }
+        var (ledger, goal) = (world.MineBook(), new CellCoord(who.BodyTask!.CellX, who.BodyTask.CellY));
+        for (int k = 0; k < 9; k++)
+            if (k != 4) ledger.Add(ledger.Open(1), new MineCut { X = goal.X + k % 3 - 1, Y = goal.Y + k / 3 - 1, Shaft = true });
+        Broke();
+        for (int i = 0; HomeHaulTrip.IsAway(who); i++)
+        {
+            Assert.True(i < 20_000, "ainda na ida");
+            run.Host.Cycle(run.Service);
+            Broke();
+        }
+        Assert.Equal("shop", HomeFreight.Find(home, seq)!.Where);
+
+        run.Host.SetAccelerated(true);
+        while (Now(world) / day == today)
+        {
+            Assert.Null(HomeFreight.Find(home, seq)!.Fetcher); // ninguém sai de novo hoje
+            run.Host.Cycle(run.Service);
+            Broke();
+        }
+        for (long stop = Now(world) + day; HomeFreight.Find(home, seq) is { Where: "shop" };)
+        {
+            Assert.True(Now(world) < stop, "com o dinheiro, não pediu a entrega");
+            foreach (var n in couple) if (n.Wallet.Amount < 100) n.CreditWallet(new Money(100));
+            run.Host.Cycle(run.Service);
+        }
+        Assert.NotEqual(0, HomeFreight.Find(home, seq)?.Courier ?? 1);
+    }
+
     /// <summary>Largaram um carro na vaga de casa enquanto alguém buscava a poltrona: o da casa para ao lado, e volta a servir assim que ela abre. Antes, ninguém mais o usava.</summary>
     [Fact]
     public void The_car_that_stopped_beside_its_taken_bay_is_still_the_car_of_the_house()

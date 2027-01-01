@@ -172,6 +172,14 @@ public static class HomeHaulTrip
     public static bool Dispatch(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, long nowMs)
     {
         if (parcel.Where != "shop" || parcel.ReadyAtMs > nowMs || parcel.Fetcher is not null) return false;
+        if (parcel.ShutMs is { } shut) // #1418: a rua estava fechada e faltou o dinheiro da entrega: espera o dinheiro, a rua abrir ou o dia seguinte
+        {
+            if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcel.Seq}") is { IsSuccess: true }) return true;
+            long day = world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
+            if (shut / day == nowMs / day && !StreetOpen(world, npc, home)) return false;
+            HomeFreight.Update(world, home, parcel, parcel = parcel with { ShutMs = null });
+        }
+
         if (ChoiceOf(world) is { } rule)
         {
             if (parcel.SinceMs == 0) { HomeFreight.Update(world, home, parcel, parcel = parcel with { SinceMs = nowMs }); }
@@ -185,6 +193,17 @@ public static class HomeHaulTrip
         }
 
         return HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{parcel.Seq}") is { IsSuccess: true };
+    }
+
+    /// <summary>#1418: da casa se chega à loja agora, a pé e de carro, com os carros que estão parados?</summary>
+    private static bool StreetOpen(WorldState world, Npc npc, Building home)
+    {
+        if (world.ObjectCatalog?.Home is not { } catalog || HomeCommands.Shop(world, catalog) is not { } shop || HomeFreight.FrontOf(world, home) is not { } front
+            || HomeFreight.ShopBuilding(world, shop) is not { } building || PlayerGround.DoorOf(building) is not { } door) return false;
+        PlayerGround.Spot? At(CellCoord c) => PlayerGround.At(world, c);
+        var bay = DailyCar.BayAt(world, home, shop) ?? HomeFreight.ShopFront(world, shop).Park;
+        return PlayerWalk.Route(world, npc, 0, front.Front, door.Doorstep, At, blocked: null) is not null
+            && PlayerWalk.Route(world, npc, 0, front.Park, bay, At, DailyCar.Parked(world, home, front.Park, tight: true)) is not null;
     }
 
     /// <summary>Sai de casa para a loja: a pé até a soleira dela, ou de carro até a vaga em frente. As guardas comuns da ida (<see cref="ShopTrip.Plan"/>: acordado, a loja aberta na chegada, a volta antes
@@ -296,7 +315,8 @@ public static class HomeHaulTrip
         if (hopped.Lost) // #1361: não há caminho: a ida acaba onde ele está
         {
             Cut(world, ctx, npc);
-            if (HomeFreight.Find(home, seq) is { Where: "shop" }) HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}"); // #1418: com a rua fechada, a loja entrega; senão ele sairia de novo a cada olhada
+            if (HomeFreight.Find(home, seq) is { Where: "shop" } left && HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}") is not { IsSuccess: true }) // #1418: com a rua fechada, a loja entrega
+                HomeFreight.Update(world, home, left, left with { ShutMs = now }); // sem como pagar, a casa desiste por hoje (Dispatch)
             npc.Step(now, 0, now);
             return;
         }
