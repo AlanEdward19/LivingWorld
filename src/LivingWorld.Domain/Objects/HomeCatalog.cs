@@ -102,8 +102,11 @@ public sealed record HomeEssential(string Id, string Name, IReadOnlyList<string>
 /// <c>ReachM</c> a distância (m) da porta da loja ou da casa em que se pega e se deixa a carga. Sem o bloco, comprar põe o móvel na casa de uma vez (o mundo de antes).</summary>
 public sealed record HomeHaul(
     HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25,
-    HomeHaulChoice? Choice = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeDaily? Daily = null)
+    HomeHaulChoice? Choice = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeDaily? Daily = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CurbSearchCells = null)
 {
+    /// <summary>#1418: até tantas células da porta o carro procura vaga no meio-fio (<c>CurbSearchCells</c>); sem o campo, 14; 0 = sem vaga na rua, em frente à porta como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int CurbReach => CurbSearchCells ?? 14;
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
     public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
 }

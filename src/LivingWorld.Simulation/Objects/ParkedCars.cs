@@ -25,7 +25,7 @@ internal readonly struct ParkedCars
     private readonly record struct Left(Building Home, CellCoord At, bool AlongX);
 
     /// <summary>As células dos carros com os mesmos prédios, a mesma mina e os mesmos carros largados. Não muda depois de pronto.</summary>
-    private sealed record Lot(long Mines, Dictionary<CellCoord, List<Building>> Spots, Left[] Cars, HashSet<CellCoord>? Away);
+    private sealed record Lot(long Mines, object? Bays, Dictionary<CellCoord, List<Building>> Spots, Left[] Cars, HashSet<CellCoord>? Away);
 
     private readonly WorldState? _world;
     private readonly Dictionary<CellCoord, List<Building>>? _spots;
@@ -48,12 +48,13 @@ internal readonly struct ParkedCars
     private static Lot LotOf(WorldState world, Holder holder)
     {
         long mines = world.Mines is null ? 0 : MineSpoil.ShapeOf(world); // o monte cresce sem mudar prédio nenhum
-        var known = holder.Now is { } held && held.Mines == mines ? held : null;
+        object? bays = CarBays.Of(world); // #1418: a vaga também segue os quintais
+        var known = holder.Now is { } held && held.Mines == mines && ReferenceEquals(held.Bays, bays) ? held : null;
         if (known is not null && SameCars(world, known.Cars)) return known;
         var spots = known?.Spots ?? SpotsOf(world);
         var cars = new List<Left>();
         foreach (var home in world.Buildings) if (LeftBy(world, home) is { } car) cars.Add(car);
-        return holder.Now = new Lot(mines, spots, [.. cars], AwayFrom(world, spots, cars));
+        return holder.Now = new Lot(mines, bays, spots, [.. cars], AwayFrom(world, spots, cars));
     }
 
     private static bool SameCars(WorldState world, Left[] cars)
@@ -115,7 +116,7 @@ internal readonly struct ParkedCars
         if (edit.Trip is not { } trip) return Driven(world, home) ? null : new(home, new CellCoord(edit.Car!.X, edit.Car.Y), HomeFreight.HeadingAt(home).X != 0);
         long now = world.CurrentDate.TotalMilliseconds;
         if (trip.Off || DailyCar.InPark(trip, now) || DailyCar.Spot(trip, now) is not null) return null;
-        return new(home, trip.Route[^1], trip.Route[^1].X != trip.Route[Math.Max(0, trip.Route.Count - 2)].X);
+        return new(home, trip.Route[^1], trip.EndHeading.X != 0);
     }
 
     /// <summary>As células dos carros largados; nulo sem nenhum. O que fecharia uma porta ou um pedaço de rua não barra ninguém.</summary>

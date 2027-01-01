@@ -116,7 +116,7 @@ static func _paint(color: Color) -> Material:
 
 
 static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary, open_cabin := false) -> void:
-	var length := s.x
+	var length := s.x - 0.13 # o para-choque e a placa saem 6,5 cm de cada ponta: com eles, o carro tem o comprimento do dado
 	var height := s.y
 	var width := s.z
 	var hx := length / 2.0

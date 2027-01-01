@@ -10,6 +10,9 @@ namespace LivingWorld.Api.Visual.Observable;
 public sealed record CarTripVisual(long Driver, long OutMs, long HomeMs, long CellMs, bool Off)
 {
     public IReadOnlyList<CellCoord> Route { get; init; } = ValueList<CellCoord>.Empty;
+
+    /// <summary>#1432: os pontos exatos de <c>Route</c>, em meias células (o meio da célula 3 é 7). Nulo numa ida guardada antes: o meio de cada célula.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CellCoord>? Line { get; init; }
 }
 
 /// <summary>#296: o carro de uma casa: parado em <c>Location</c>, com o comprimento no eixo (<c>HeadX</c>, <c>HeadY</c>), ou numa ida (<c>Trip</c>). O desenho (<c>Color</c>, <c>SizeM</c>, <c>Style</c>) é o do dado, como em
@@ -37,7 +40,7 @@ public static class CarProjector
         return cars.Select(c => new CarVisual(c.Home, c.Cell, c.HeadX, c.HeadY, look.Color,
             c.Trip is { } t ? new CarTripVisual(t.Lost ? NoDriver : t.Driver, t.Fetch ? t.OutMs - (t.Route.Count - 1) * t.CellMs : t.OutMs, // quem vai buscá-lo só o traz: a ida já passou
                  t.HomeMs, t.CellMs, t.Off)
-            { Route = ValueList<CellCoord>.Of(t.Route) } : null)
+            { Route = ValueList<CellCoord>.Of(t.Route), Line = t.Line is { } line ? ValueList<CellCoord>.Of(line) : null } : null)
         { SizeM = size, Style = look.Style, HeldBy = world.FindBuilding(new BuildingId(c.Home))?.Edit?.Car?.By }).ToList();
     }
 }
