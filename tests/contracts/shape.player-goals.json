@@ -1,4 +1,9 @@
 {
+  "favors": {
+    "cards": "[]",
+    "hint": "string",
+    "needs": "[]"
+  },
   "goals": [
     {
       "kind": "string",

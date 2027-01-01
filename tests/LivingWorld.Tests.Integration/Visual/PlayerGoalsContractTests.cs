@@ -85,6 +85,36 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         return shape;
     }
 
+    /// <summary>#1444: o pedido de um vizinho chega na resposta de metas e se responde pelo <c>interact</c> de sempre; o que já não está de pé dá 409.</summary>
+    [Fact]
+    public async Task A_neighbours_request_arrives_with_the_goals_and_is_answered_through_interact()
+    {
+        var client = _factory.CreateClient();
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        var adults = world.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.AgeYears(world.CurrentDate) >= 18).Take(2).ToList();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/players/{adults[0].Id.Value}/incarnate", new { playerId = "pedidos" })).StatusCode);
+        world.FavorBook().Entries.Add(new LivingWorld.Simulation.Favors.Favor
+        {
+            Id = 900,
+            Kind = "loss",
+            From = adults[1].Id.Value,
+            Subject = adults[1].Id.Value,
+            Amount = 1,
+            AtTick = world.CurrentDate.TotalHours,
+            UntilTick = world.CurrentDate.TotalHours + 72,
+            Oaths = [new() { Npc = adults[0].Id.Value, AtTick = world.CurrentDate.TotalHours }],
+        });
+        async Task<JsonNode> Card() => JsonNode.Parse(await client.GetStringAsync("/players/pedidos/goals"))!["favors"]!["cards"]!.AsArray().Single(c => c!["id"]!.GetValue<long>() == 900)!;
+        var card = await Card();
+        Assert.Equal("open", card["state"]!.GetValue<string>());
+        ApiContractTests.AssertMatchesContract("shape.player-favor.json", ApiContractTests.ShapeOf(card));
+        var yes = await client.PostAsJsonAsync("/players/pedidos/interact", new { kind = "favor", id = 900, verb = "accept" });
+        Assert.Equal(HttpStatusCode.OK, yes.StatusCode);
+        Assert.Equal("favor.900", (await Card())["goal"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/players/pedidos/interact", new { kind = "favor", id = 900, verb = "accept" })).StatusCode);
+        await client.PostAsync("/players/pedidos/logout", null);
+    }
+
     /// <summary>#455: <c>GET /players/{id}/dialogue/{npcId}</c> segue a forma congelada, só existe para quem controla um corpo, e escolher a fala é o <c>interact</c> de sempre
     /// (kind <c>dialogue</c>): a que só conversa responde <c>said</c> sem mudar o mundo; fora da oferta, 409.</summary>
     [Fact]

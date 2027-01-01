@@ -7,7 +7,8 @@ const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const LifeMenu := preload("res://Scenes/life_menu.gd")
-const TABS: Array[Array] = [["backpack", "Mochila"], ["goals", "Minha história"], ["career", "Carreira"], ["life", "Vida"], ["card", "Ficha"]]
+const FavorCards := preload("res://Scenes/favor_cards.gd") ## #1444
+const TABS: Array[Array] = [["backpack", "Mochila"], ["goals", "Minha história"], ["favors", "Pedidos"], ["career", "Carreira"], ["life", "Vida"], ["card", "Ficha"]]
 const WIDTH := 720.0
 const MARGIN := 28.0 ## px livres até a borda da tela
 const BAD := Color("ff9a8a")
@@ -79,7 +80,7 @@ func _init(p_frame) -> void:
 	life_box = _page_box()
 	life_page.add_child(life_box)
 	card_box = _page_box()
-	pages = {"backpack": frame.inventory, "goals": frame.goals, "career": frame.career_panel, "life": life_page, "card": card_box}
+	pages = {"backpack": frame.inventory, "goals": frame.goals, "favors": frame.goals.favors_box, "career": frame.career_panel, "life": life_page, "card": card_box}
 	for id in pages:
 		var page: Control = pages[id]
 		if page is PanelContainer:
@@ -88,6 +89,9 @@ func _init(p_frame) -> void:
 		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		page.minimum_size_changed.connect(fit)
 		holder.add_child(page)
+	frame.goals.favor_answered.connect(_answer_favor) # #1444
+	frame.goals.favors_changed.connect(_count_favors)
+	frame.goals.favor_arrived.connect(_favor_arrived)
 	foot = _line(_box, "", 13, Color(1, 1, 1, 0.6))
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -209,7 +213,14 @@ func fit() -> void:
 # --- o alto: quem é, o que pode e a fila --------------------------------------------------------------------------------------------------------
 
 
+## #1444: quantos pedidos esperam resposta, na própria aba.
+func _count_favors() -> void:
+	var count := FavorCards.waiting(frame.goals.favors)
+	tab_buttons["favors"].text = "Pedidos" if count == 0 else "Pedidos (%d)" % count
+
+
 func refresh_top() -> void:
+	_count_favors()
 	_title.text = frame.name_label.text
 	access.text = access_text(hud.mind_access) if hud != null else ""
 	access.visible = access.text != ""
@@ -295,6 +306,19 @@ func _fill_life() -> void:
 			else:
 				Kit.button(reply.text, answers, func(): _ask(reply))
 		life_box.add_child(answers)
+
+
+## #1444: a resposta a um pedido vale na hora e a janela fica aberta, com o pedido já mudado.
+func _answer_favor(id: int, verb: String) -> void:
+	if hud == null:
+		return
+	await hud.interact({"text": "Pedido", "kind": "favor", "id": id, "verb": verb, "resource": -1})
+	await hud.load_goals()
+
+
+func _favor_arrived(card: Dictionary) -> void:
+	if hud != null:
+		hud.warning.emit("%s pede a sua ajuda: %s. Responda em Pedidos (%s)." % [String(card.get("who", "")), String(card.get("name", "")).to_lower(), PlayPrefs.label("person_menu")])
 
 
 func _ask(entry: Dictionary) -> void:

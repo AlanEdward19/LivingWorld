@@ -48,6 +48,7 @@ public sealed record PlayerCommandRecord(
     CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null, int? Pace = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Push = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string?>? Slots = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Held = null);
 
@@ -287,11 +288,15 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para): o motor anda o corpo pelo rumo anterior até agora.</summary>
-    public Result<Unit> Walk(WorldState world, string playerId, int dx, int dy, bool run = false, int seq = 0, int? pace = null)
+    public Result<Unit> Walk(WorldState world, string playerId, int dx, int dy, bool run = false, int seq = 0, int? pace = null, bool push = false)
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc, dx != 0 || dy != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        var asked = (X: dx, Y: dy);
+        long lastMs = npc.Fine?.CmdMs ?? 0;
+        push = push && !PlayerGround.OverFence(world, npc); // #1441: no ar por cima da cerca, quem empurrava já passa, sem esperar a tela abrir caminho
+        if (push) (dx, dy, run) = (0, 0, false); // #1448: quer ir para lá, e o desenho já o segura: o corpo fica
+        if (AwayRefusal(world, npc, asked.X != 0 || asked.Y != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         if (PlayerCustody.WalkRefusal(world, npc, dx, dy) is { } held) return Result<Unit>.Fail(held); // #165: na beira da cela, com o motivo e o prazo
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo
@@ -299,10 +304,11 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         LivingWorld.Simulation.Objects.SocialInteractions.WalkOut(world, Context(world), npc, dx, dy); // #1450: andar encerra
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq, pace);
+        if (push && result.IsSuccess) PlayerWalk.Push(world, Context(world), npc, asked.X, asked.Y, lastMs);
         if (result.IsSuccess && (dx != 0 || dy != 0)) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
-            Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: dx, Dy: dy, Run: run ? true : null, Seq: seq > 0 ? seq : null, Pace: run ? pace : null));
+            Record(world, playerId, PlayerCommandKind.Walk, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Walk, Dx: asked.X, Dy: asked.Y, Run: run ? true : null, Seq: seq > 0 ? seq : null, Pace: run ? pace : null, Push: push ? true : null));
         return result;
     }
 
@@ -490,7 +496,7 @@ public static class PlayerReplay
                 PlayerCommandKind.Sleep => service.Sleep(world, record.PlayerId, record.UntilMs).IsSuccess,
                 PlayerCommandKind.Accelerate => service.Accelerate(world, record.PlayerId, record.UntilMs).IsSuccess,
                 PlayerCommandKind.Wake => service.EndSkip(world, record.Reason ?? "").IsSuccess,
-                PlayerCommandKind.Walk => service.Walk(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0, record.Run == true, record.Seq ?? 0, record.Pace).IsSuccess,
+                PlayerCommandKind.Walk => service.Walk(world, record.PlayerId, record.Dx ?? 0, record.Dy ?? 0, record.Run == true, record.Seq ?? 0, record.Pace, record.Push == true).IsSuccess,
                 PlayerCommandKind.Jump => service.Jump(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Interrupt => service.Interrupt(world, record.PlayerId).IsSuccess,
                 PlayerCommandKind.Go => service.Go(world, record.PlayerId, record.Dx, record.Dy, record.TargetId, null, record.Interaction).IsSuccess,
