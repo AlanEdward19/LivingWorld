@@ -44,16 +44,16 @@ internal static class CivicDuty
         (((rules.ShiftFrom - place % 2 * rules.ShiftHours) % hpd) + hpd) % hpd;
 
     /// <summary>A última conta de <see cref="NextStop"/>: a decisão, a partida e a chegada do mesmo guarda no mesmo instante perguntam a mesma coisa. Só custo.</summary>
-    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? To) _asked;
+    [ThreadStatic] private static (object? WorldKey, long Npc, long AtMs, CellCoord From, CellCoord? To) _asked;
 
     /// <summary>O próximo lugar da ronda: as casas e as bancas da cidade em faixas, como quem varre o mapa; a partir de onde está, um dos primeiros que ficam
     /// longe o bastante para valer a ida (qual deles muda com o dia, e a ronda com ele). O segundo guarda anda ao contrário do primeiro. Nulo = não há dois lugares.</summary>
     internal static CellCoord? NextStop(WorldState world, PatrolRules rules, Npc npc)
     {
         long nowMs = world.CurrentDate.TotalMilliseconds;
-        if (ReferenceEquals(_asked.World, world) && _asked.Npc == npc.Id.Value && _asked.AtMs == nowMs && _asked.From == npc.CurrentLocation) return _asked.To;
+        if (ReferenceEquals(_asked.WorldKey, world.CacheKey) && _asked.Npc == npc.Id.Value && _asked.AtMs == nowMs && _asked.From == npc.CurrentLocation) return _asked.To;
         var to = Choose(world, rules, npc);
-        _asked = (world, npc.Id.Value, nowMs, npc.CurrentLocation, to);
+        _asked = (world.CacheKey, npc.Id.Value, nowMs, npc.CurrentLocation, to);
         return to;
     }
 

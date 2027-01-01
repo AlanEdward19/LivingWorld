@@ -18,14 +18,14 @@ public sealed partial class BehaviorDecisionSystem
     /// serve à escolha seguinte do mesmo NPC no mesmo tick sem medir de novo. Cache de uma função pura do mundo naquele ponto:
     /// reaberto de um snapshot, o tick refaz a mesma sequência. #771: a chave é o instante em ms, não a hora: no passo fino a escolha
     /// das 8:55 usava o valor medido às 8:05, e o mundo reaberto entre as duas media de novo e divergia.</summary>
-    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, double Value) _lastValue;
+    [ThreadStatic] private static (object? WorldKey, long Npc, long AtMs, double Value) _lastValue;
 
     private static double BrainValueAt(WorldState world, Npc npc, long now)
     {
         var last = _lastValue;
-        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds) return last.Value;
+        if (ReferenceEquals(last.WorldKey, world.CacheKey) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds) return last.Value;
         double value = BrainMechanic.ValueOf(world, npc, now).Total;
-        _lastValue = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, value);
+        _lastValue = (world.CacheKey, npc.Id.Value, world.CurrentDate.TotalMilliseconds, value);
         return value;
     }
 
@@ -39,7 +39,7 @@ public sealed partial class BehaviorDecisionSystem
         if (rules.ValuesSustenance)
         {
             double end = BrainMechanic.ValueOf(world, npc, now).Total;
-            _lastValue = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, end);
+            _lastValue = (world.CacheKey, npc.Id.Value, world.CurrentDate.TotalMilliseconds, end);
             reward = end - npc.Brain!.PendingValue
                 + (action == ActionType.Work ? BrainMechanic.WageCredit(world, npc, now - startedAt) : 0);
         }
