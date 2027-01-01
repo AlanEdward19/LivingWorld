@@ -107,6 +107,20 @@ internal static class FireLosses
             FireSystem.SystemName, outEvent);
     }
 
+    /// <summary>#739: a oficina ou o prédio público que vem abaixo de uma vez, sem fogo: fica em ruína no lugar, como a que queimou inteira. O emprego e o caixa são da oficina e
+    /// continuam; ela não rende nada até quem trabalha ali a consertar (<see cref="Repair"/>). Quem morava nela vai para onde o acolham.</summary>
+    internal static void Collapse(WorldState world, TickContext ctx, Building building, string source, long cause)
+    {
+        world.Fire!.SetDamage(building.Id.Value, 1000);
+        world.TouchFire();
+        OpenHouseSystem.Burned(world, ctx, building);
+        foreach (var home in world.Households.Where(h => h.Dwelling == building.Id && !h.IsEmpty).OrderBy(h => h.Id.Value).ToList()) FireHomes.Unhouse(world, ctx, home, building);
+        MoveCells(world, building);
+        Clear(world, ctx, building);
+        LoseCraft(world, ctx, building);
+        ctx.LogEvent(WorldEventKind.BuildingWrecked, building.Position is { } at ? $"blast|{building.Id.Value}|{at.X}|{at.Y}" : $"blast|{building.Id.Value}", source, cause);
+    }
+
     /// <summary>#1338: quem ficou lá dentro até o fogo acabar (a visita, quem um jogador conduz e não saiu, quem entrou na casa vazia) está agora à porta do que sobrou:
     /// o prédio vira canteiro ou some, e ninguém fica no interior de um lugar que já não existe. As luzes dele se apagam.</summary>
     private static void Clear(WorldState world, TickContext ctx, Building ruin)

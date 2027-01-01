@@ -132,7 +132,7 @@ public static partial class Crossing
     private static Building? Vacant(WorldState world, Household home)
     {
         var lived = DwellingCapacity.TenantsByBuilding(world);
-        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id) && !Haunting.Shunned(world, b.Id)
+        return world.Buildings.Where(b => b.City == home.City && b is { UnderWork: null, Position: not null } && BuildWorks.IsHouseType(world, b.BuildingTypeId) && !lived.ContainsKey(b.Id) && world.Careers?.Lets(b.Id.Value) != true && !Haunting.Shunned(world, b.Id)
                 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value))
             .MinBy(b => b.Id.Value);
     }

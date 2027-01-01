@@ -17,13 +17,15 @@ const MILESTONES := {
 	"sky_impact": "Impacto do céu", "grid_failure": "Queda de energia", "world_ended": "Fim do mundo"}
 const EPISODES := {"famine": ["morte", "mortes"], "thirst": ["morte", "mortes"], "emigration": ["pessoa", "pessoas"], "arrival": ["pessoa", "pessoas"]}
 const SLICE_US := 6000 ## quanto de um quadro a montagem da lista pode tomar: uma cidade de séculos tem centenas de marcos
-const INDICATORS := {"population": "habitantes"}
+const INDICATORS := {"population": "habitantes", "food": "comida guardada"} ## número inteiro
+const SHARES := {"unemployment_rate": "sem trabalho"} ## parte de 0 a 1, dita em porcento
 
 var api
 var date_of: Callable = func(tick: int) -> String: return "tick %d" % tick
 var city_name_of: Callable = func(_id: String) -> String: return "outra cidade"
 var actor_of: Callable = func() -> String: return "admin" ## quem lê a verdade (o nome dado no console)
 var truth_enabled := OS.get_environment("LW_ENGINE_SCOPE_TOKEN") != "" ## sem a credencial, a escolha nem aparece
+var watching: Callable = func() -> bool: return false ## só assiste: sem credencial, o servidor decide se mostra a verdade (#1196)
 var is_open := false
 var city_id := ""
 var view := "belief"
@@ -76,7 +78,7 @@ func show_city(id: String, name: String) -> void:
 	is_open = true
 	visible = true
 	view = "belief"
-	truth_check.visible = truth_enabled
+	truth_check.visible = truth_enabled or watching.call()
 	truth_check.set_pressed_no_signal(false)
 	_title.text = "História de %s" % name
 	await refresh()
@@ -118,7 +120,8 @@ func _clear() -> void:
 
 func _render(response: Dictionary, mine: int) -> void:
 	if response.status == 403:
-		_say("O servidor não aceitou a credencial para ver a verdade.")
+		_say("O servidor não aceitou a credencial para ver a verdade." if truth_enabled
+			else "A verdade só se abre a quem assiste um mundo que ninguém joga: há alguém conduzindo uma pessoa, ou houve há pouco.")
 		return
 	if not response.ok:
 		var why := "resposta fora do formato esperado" if response.status == 200 else "erro %d" % response.status
@@ -171,6 +174,12 @@ func _render_milestones(milestones: Array, mine: int) -> void:
 		for key in INDICATORS:
 			if m.before != null and m.after != null and m.before.has(key) and m.after.has(key):
 				parts.append("%s: %s antes, %s depois" % [INDICATORS[key], NumText.decimal(float(m.before[key]), 0), NumText.decimal(float(m.after[key]), 0)])
+		for key in SHARES:
+			if m.before != null and m.after != null and m.before.has(key) and m.after.has(key):
+				parts.append("%s: %d%% antes, %d%% depois" % [SHARES[key], roundi(100 * float(m.before[key])), roundi(100 * float(m.after[key]))])
+		if m.before == null or m.after == null:
+			parts.append("sem números guardados do ano %s" % ("anterior nem do seguinte" if m.before == null and m.after == null
+				else "anterior" if m.before == null else "seguinte"))
 		var why: Array = m.causes.map(func(c): return "%s: %s" % [date_of.call(WorldTime.hours_of(c, "atMs")), String(c.text)])
 		if not m.chainComplete:
 			why.append("O que veio antes disso não está registrado.")

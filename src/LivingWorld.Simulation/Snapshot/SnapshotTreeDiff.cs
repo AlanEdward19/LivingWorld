@@ -67,9 +67,9 @@ internal static class SnapshotTreeDiff
         _ => false,
     };
 
-    public static JsonObject Apply(JsonObject baseTree, JsonObject delta)
+    /// <summary>Aplica o diff na própria <paramref name="merged"/> e a devolve: a árvore da base não se usa mais depois (#1303).</summary>
+    public static JsonObject Apply(JsonObject merged, JsonObject delta)
     {
-        var merged = baseTree.DeepClone().AsObject();
         var removed = delta[RemovedKey]!.AsObject();
 
         foreach (var (name, value) in delta[PropsKey]!.AsObject())

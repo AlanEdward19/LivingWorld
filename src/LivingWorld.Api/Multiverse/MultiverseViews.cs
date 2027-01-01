@@ -41,7 +41,7 @@ public sealed record DiffSide(
     IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
 
 /// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away (está em outra linha, ou veio de uma)
-/// ou neverBorn. <c>Known</c>: quem joga conhece (falso sem <c>playerId</c>); os conhecidos vêm primeiro.</summary>
+/// ou neverBorn. <c>Known</c>: quem joga conhece; os conhecidos vêm primeiro. Os outros só vão a quem administra (#1064).</summary>
 public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
 
 public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);
@@ -114,7 +114,34 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
 /// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
-    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last);
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignatureView? Signature = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianView? Guardian = null);
+
+/// <summary>#1174: quem zela pela história já o alcançou. <c>Step</c>: warn, intercept, charge, capture; <c>AgentId</c> e <c>AgentName</c>: quem veio, se está à vista; <c>Name</c>: em nome de quem, vazio para quem só o pressentiu;
+/// <c>Answers</c>: o que ele pode responder agora (return, mend, serve, leave, refuse); <c>Deal</c>: o que combinou. Antes de ser alcançado, nada disto vem: ele não sabe que o procuram.</summary>
+public sealed record GuardianView(string Step, string Name, string Says, IReadOnlyList<string> Answers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AgentId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AgentName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Deal = null);
+
+/// <summary>#1174: a resposta de quem joga ao guardião.</summary>
+public sealed record GuardianAnswerRequest(string? PlayerId, string? Answer);
+
+/// <summary>#1173: o que sente da história alterada quem tem o poder de sentir. <c>Size</c>: 1 a 3. <c>X</c>, <c>Y</c> e <c>Who</c> só vêm depois, quando o rastro se define.</summary>
+public sealed record AlteredView(int Year, string? City, int Size,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? X = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Y = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Who = null);
+
+/// <summary>#1172: o que o corpo de quem joga sente por estar longe do próprio universo. <c>Level</c>: 1 (leve) a 3 (forte), sem o número do motor; <c>Feeling</c>: a frase para a ficha;
+/// <c>Why</c>: só quando a pessoa já sabe.</summary>
+public sealed record SignatureView(int Level, string Feeling, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Why = null);
+
+/// <summary>Alguém à vista que não é deste universo, para quem sabe ler assinaturas. <c>Far</c>: 1 (quase daqui) a 3 (de muito longe).</summary>
+public sealed record ReadSignatureView(long NpcId, string Name, int Far);
 
 /// <summary><c>Cause</c> (como em <c>PassageBreakView</c>) nulo: foi até o fim e a história não cedeu. <c>Injury</c>: a saúde que isso custou.</summary>
 public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund, bool Paid);

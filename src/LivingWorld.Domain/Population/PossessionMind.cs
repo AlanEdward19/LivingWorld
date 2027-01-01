@@ -158,6 +158,10 @@ public sealed record PossessionMind
         apesar mesmo aliás enfim logo grande pequeno enorme
         """;
 
+    /// <summary>#859: perguntado com estas palavras, o assunto se responde com sim ou não? Parentesco, casa e prazo, não; nem "tem comida?", que pergunta outra coisa.</summary>
+    public bool YesOrNo(string topic, IReadOnlyList<string> words) => !ExactTopics.Contains(topic) && !words.Any(ExactWords.Contains)
+        && !WordsOf(topic).Any(stem => AskOnly.Contains(stem) && words.Any(w => Matches(stem, w)));
+
     /// <summary>A frase de uma chave (a do cenário, senão a padrão).</summary>
     public string Text(string key) => Texts is { } own && own.TryGetValue(key, out var said) ? said : DefaultTexts[key];
 
