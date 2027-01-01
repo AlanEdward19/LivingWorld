@@ -1966,6 +1966,7 @@ func _on_player_fine(at: Vector2) -> void:
 		node.driven = true
 		if node.seated:
 			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
+			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
 			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
@@ -2090,6 +2091,8 @@ const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block
 
 
 func _on_player_acted(verb: String) -> void:
+	if verb.begins_with("drive:") and home_freight != null:
+		home_freight.read_soon() # #1426: o motor já o pôs ao volante: o carro sai com ele, não na próxima leitura
 	var node = player_actor()
 	if node != null and GESTURE_BY_VERB.has(verb):
 		node.play_gesture(GESTURE_BY_VERB[verb])
