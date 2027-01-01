@@ -155,6 +155,49 @@ public class PowerMaker1440Tests
         Assert.Contains(expected, read.Error);
     }
 
+    /// <summary>Um pacote não enche a tela: cada lista tem um teto, e o que passa dele é recusado pelo nome.</summary>
+    [Theory]
+    [InlineData("Cards", PowerMakerPack.MostCards)]
+    [InlineData("Matters", PowerMakerPack.MostMatters)]
+    [InlineData("Sources", PowerMakerPack.MostSources)]
+    public void A_pack_past_the_ceiling_is_refused(string list, int most)
+    {
+        string? Error(int count)
+        {
+            var block = JsonNode.Parse(Shatter)!.AsObject();
+            var one = block[list]![0]!;
+            block[list] = new JsonArray([.. Enumerable.Range(0, count).Select(i => list == "Sources" ? $"fonte {i}" : Numbered(one, i))]);
+            return PowerMakerPack.Add(Maker, block).Error;
+        }
+
+        Assert.Equal($"PowerMaker: {list}: no máximo {most}", Error(most + 1));
+        Assert.DoesNotContain("no máximo", Error(most) ?? "");
+
+        static JsonNode Numbered(JsonNode one, int i)
+        {
+            var copy = one.DeepClone();
+            copy["Id"] = $"{one["Id"]}-{i}";
+            return copy;
+        }
+    }
+
+    [Theory]
+    [InlineData("Effects", PowerMakerPack.MostEffects)]
+    [InlineData("Controls", PowerMakerPack.MostControls)]
+    public void A_card_past_the_ceiling_is_refused(string list, int most)
+    {
+        var block = JsonNode.Parse(Shatter)!;
+        var card = block["Cards"]![0]!;
+        var one = card[list]![0]!;
+        card[list] = new JsonArray([.. Enumerable.Range(0, most + 1).Select(i =>
+        {
+            var copy = one.DeepClone();
+            if (copy is JsonObject control && i > 0) control["Id"] = $"{one["Id"]}-{i}";
+            return copy;
+        })]);
+        Assert.Contains($".{list}: no máximo {most}", PowerMakerPack.Add(Maker, block).Error);
+    }
+
     public static TheoryData<string, string> Pairs()
     {
         var pairs = new TheoryData<string, string>();
@@ -200,11 +243,50 @@ public class PowerMaker1440Tests
     [InlineData("voar", "saltar")]
     [InlineData("curar", "curar-em-volta")]
     [InlineData("atirar", "forte")]
+    [InlineData("voar", "atirar")]
+    [InlineData("voar", "explodir")]
+    [InlineData("voar", "curar")]
     public void What_never_comes_out_together_is_not_offered(string first, string second)
     {
         foreach (var (has, more) in new[] { (first, second), (second, first) })
             Assert.Contains(more, Maker.Weigh(Power(Maker.Cards.Single(c => c.Id == has)), Reach).Blocked.Keys);
     }
+
+    /// <summary>O que combina continua à mão: recusar tudo também deixaria o teste dos pares verde.</summary>
+    [Theory]
+    [InlineData("atirar", "curar-em-volta")]
+    [InlineData("atirar", "raio")]
+    [InlineData("prender", "curar")]
+    [InlineData("saltar", "explodir")]
+    [InlineData("explodir", "curar-em-volta")]
+    public void What_goes_together_is_offered(string first, string second)
+    {
+        foreach (var (has, more) in new[] { (first, second), (second, first) })
+            Assert.DoesNotContain(more, Maker.Weigh(Power(Maker.Cards.Single(c => c.Id == has)), Reach).Blocked.Keys);
+    }
+
+    /// <summary>Os poderes de feitiço também se copiam e se somam: o que pede uma pessoa não se junta ao que pede um lugar, nem ao que vale em volta.</summary>
+    [Theory]
+    [InlineData("spell.torment:12:12", "saltar", true)]
+    [InlineData("spell.disarm:15:12", "saltar", true)]
+    [InlineData("spell.compel:12:20", "curar-em-volta", true)]
+    [InlineData("spell.ward:20:60", "voar", true)]
+    [InlineData("spell.torment:12:12", "atirar", false)]
+    [InlineData("spell.mend:10:120", "curar-em-volta", false)]
+    public void A_spell_joins_only_what_comes_out_with_it(string spell, string card, bool blocked)
+    {
+        var block = Power(Maker.Cards.Single(c => c.Id == "curar"));
+        block["Effects"] = new JsonArray(spell);
+        Assert.Equal(blocked, Maker.Weigh(block, Reach).Blocked.ContainsKey(card));
+    }
+
+    /// <summary>Com uma área junto, o que age no lugar ou em quem usa sai uma vez, e não uma por pessoa alcançada.</summary>
+    [Theory]
+    [InlineData("spell.mend:10:120")]
+    [InlineData("spell.guard:14:180")]
+    [InlineData("spell.light:30")]
+    public void A_spell_on_a_place_or_on_oneself_happens_once_per_use(string spell) =>
+        Assert.True(LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryMechanicRegistry.Default.Resolve(spell)!.OncePerUse);
 
     [Fact]
     public void A_burst_that_also_heals_around_goes_off_once()

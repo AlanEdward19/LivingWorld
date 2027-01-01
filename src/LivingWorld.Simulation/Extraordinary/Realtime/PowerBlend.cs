@@ -13,6 +13,8 @@ public static class PowerBlend
         if (has.Any(Launches) && more.Any(Launches)) return "O corpo só faz um movimento por vez, e este poder já tem o dele.";
         if (has.Any(ToPlace) && more.Any(ToPerson)) return "Este precisa de uma pessoa como alvo, e o poder já mira um lugar.";
         if (has.Any(ToPerson) && more.Any(ToPlace)) return "Este precisa de um lugar como alvo, e o poder já mira uma pessoa.";
+        if (has.Any(Lifts) && more.Any(Acts) || has.Any(Acts) && more.Any(Lifts))
+            return "No ar, usar o poder de novo só muda a altura, e o outro efeito não sairia. Faça dois poderes.";
         if (has.Any(Grabs) && more.Any(Grabs)) return "Este poder já prende.";
         if (has.Any(Senses) && more.Any(Senses)) return "Este poder já sente o perigo: mexa na distância dele.";
         bool around = AreaTargetResolver.HasSelector(has), widens = AreaTargetResolver.HasSelector(more);
@@ -26,7 +28,13 @@ public static class PowerBlend
 
     private static bool ToPlace(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is LeapMechanic or TetherMechanic;
 
-    private static bool ToPerson(string token) => Grabs(token) || PowerCombat.Touches(token);
+    /// <summary>Voar e escalar: enquanto duram, o uso do mesmo poder só muda a altura (<see cref="PowerCommands.Holds"/>).</summary>
+    private static bool Lifts(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is AscendMechanic or ClimbMechanic;
+
+    /// <summary>Acontece a cada uso, e não enquanto o poder dura.</summary>
+    private static bool Acts(string token) => !Launches(token) && (ExtraordinaryMechanicRegistry.Default.Resolve(token) is { OncePerUse: true } || OnEach(token));
+
+    private static bool ToPerson(string token) => Grabs(token) || PowerCombat.Touches(token) || ExtraordinaryMechanicRegistry.Default.Resolve(token) is SpellMechanic { OnPerson: true };
 
     private static bool Grabs(string token) => ExtraordinaryMechanicRegistry.Default.Resolve(token) is GrabMechanic;
 

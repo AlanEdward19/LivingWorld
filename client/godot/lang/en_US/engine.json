@@ -848,6 +848,7 @@
 "Neste servidor, só quem administra guarda ou apaga modelos.": "On this server, only the administrator can save or delete templates.",
 "Ninguém chegou a tempo onde a coisa caiu": "Nobody got in time to where the thing fell",
 "Ninguém na cidade sabe tratar isso": "Nobody in the city knows how to treat this",
+"No ar, usar o poder de novo só muda a altura, e o outro efeito não sairia. Faça dois poderes.": "In the air, using the power again only changes your height, and the other effect would not come out. Make two powers.",
 "No asilo — vale por mais %s": "In sanctuary — good for another %s",
 "No colo": "In someone's arms",
 "No computador do servidor, rode `ant auth login`: abre o navegador para entrar na conta Claude (Console).": "On the server's computer, run `ant auth login`: it opens the browser so you can sign in to your Claude (Console) account.",

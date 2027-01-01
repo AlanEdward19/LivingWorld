@@ -42,6 +42,20 @@ public class PowerMakerEndpointsTests(LivingWorldApiFactory factory) : IClassFix
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/creator/power-maker/weigh", new WeighPowerRequest("{"))).StatusCode);
     }
 
+    /// <summary>Um poder cabe em 16 efeitos; o 17º é recusado dizendo o campo.</summary>
+    [Fact]
+    public async Task A_power_holds_so_many_effects_and_no_more()
+    {
+        var client = factory.CreateClient();
+        string Of(int effects) => $$"""{"Id":"a","Source":"b","Mode":"Active","Reliability":"Guaranteed","Effects":[{{string.Join(',', Enumerable.Range(1, effects).Select(i => $"\"combat.projectile:frio:20:30:{i}\""))}}]}""";
+        int most = LivingWorld.Api.Creator.CreatorBlocks.MaxPowerEffects;
+        Assert.Equal(16, most);
+        Assert.Null((await Weigh(client, Of(most)))["error"]);
+        var over = await Weigh(client, Of(most + 1));
+        Assert.Contains("no máximo 16 efeitos", (string)over["error"]!);
+        Assert.Equal("Effects", (string)over["errorAt"]!);
+    }
+
     private static async Task<JsonNode> Weigh(HttpClient client, string block)
     {
         var answer = await client.PostAsJsonAsync("/creator/power-maker/weigh", new WeighPowerRequest(block));
