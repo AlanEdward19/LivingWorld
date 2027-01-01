@@ -1,9 +1,8 @@
 extends Button
-## #1365: o botão "Construir e mobiliar" na tela de quem está dentro de casa, e a tecla dele: a que o jogador escolheu nas Opções ou, sem escolha, B
-## (se nenhuma outra ação de quem joga a usa). Quem diz se há o que construir é o motor, quando o modo abre.
+## #1365: o botão "Construir e mobiliar" na tela de quem está dentro de casa, e a tecla dele, a das Opções («buy», B de fábrica;
+## quem a ouve é o player_hud.gd). Quem diz se há o que construir é o motor, quando o modo abre.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
-const FALLBACK := KEY_B
 
 var app
 var _clock := 0.0
@@ -24,17 +23,6 @@ static func attach(p_app, parent: Node) -> Button:
 	return button
 
 
-## A tecla que abre: a das Opções; senão B, se está livre.
-static func key() -> int:
-	var chosen := PlayPrefs.code("buy")
-	if chosen != KEY_NONE:
-		return chosen
-	for action in PlayPrefs.ACTIONS:
-		if action[3] == PlayPrefs.PLAY and PlayPrefs.code(action[0]) == FALLBACK:
-			return KEY_NONE
-	return FALLBACK
-
-
 func wanted() -> bool:
 	if app.buy_mode == null or app.buy_mode.is_open or app.player_hud == null or not app.player_hud.is_active or not app.player_frame.visible:
 		return false
@@ -53,11 +41,4 @@ func _process(delta: float) -> void:
 	_clock = 0.25
 	visible = wanted()
 	if visible:
-		var code := key()
-		text = "Construir e mobiliar" + ("  [%s]" % PlayPrefs.key_name(code) if code != KEY_NONE else "")
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if event.pressed and not event.echo and visible and PlayPrefs.code("buy") == KEY_NONE and event.keycode == key():
-		app.toggle_buy_mode()
-		get_viewport().set_input_as_handled()
+		text = "%s  [%s]" % [tr("Construir e mobiliar"), PlayPrefs.key_name(PlayPrefs.code("buy"))]

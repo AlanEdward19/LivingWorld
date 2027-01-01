@@ -170,9 +170,8 @@ public sealed class Household
     {
         if (!LostHome) return;
         ShelterSinceTick = tick;
-        if (place == Location) return;
         Location = place;
-        TouchLocationVersion();
+        TouchLocationVersion(); // #1020: mesmo sem sair do lugar, volta a ser uma casa com teto
     }
 
     /// <summary>#894: o tick em que a família foi morar numa casa em que já havia outra; nulo para quem estava ali primeiro (ou num mundo sem a cama de cada um, onde a ordem não importa).

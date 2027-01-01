@@ -189,6 +189,7 @@ public class SymptomCauses320Tests
         while (visit is null && world.CurrentDate.TotalMilliseconds < stop)
         {
             run.Host.Cycle(run.Service);
+            if (world.CurrentDate.TotalHours % world.Calendar.HoursPerDay is < 7 or >= 17) continue; // a consulta desta ligação pede o posto ainda aberto (7h às 19h, com a ida e a consulta)
             visit = world.Careers?.Visits?.FirstOrDefault(v => v.Stage == "inside" && world.FindNpc(new NpcId(v.Host)) is { } h && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, h) == v.Building);
         }
 

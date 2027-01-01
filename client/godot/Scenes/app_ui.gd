@@ -11,8 +11,13 @@ const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
 const Minimap := preload("res://Scenes/minimap.gd")
+const PlayMinimap := preload("res://Scenes/minimap_play.gd")
+const MapWindow := preload("res://Scenes/map_window.gd")
+const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
+const StreetStyle := preload("res://Scenes/render/street_style.gd")
+const SeasonPalette := preload("res://Scenes/render/season_palette.gd")
 const Modal := preload("res://Scenes/modal.gd")
 const PopupHold := preload("res://Scenes/popup_hold.gd")
 const InteriorStage := preload("res://Scenes/interior_stage.gd")
@@ -497,7 +502,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.modal.watch(app.buy_mode) # a pausa de popup vale também aqui: o tempo para enquanto se compra e se constrói
 	app.player_hud.buy_requested.connect(func(): app.toggle_buy_mode())
 	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
-	preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
+	app.player_frame.f6_pressed.connect(func(): Shortcuts.tell_timelines(app))
+	app.phone_button = preload("res://Scenes/phone/phone_button.gd").attach(app, ui) # #1366: o celular: contatos, banco, vagas e imóveis
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra
@@ -744,6 +750,9 @@ static func _bottom(app, ui: Control) -> void:
 	app.minimap.pan_requested.connect(func(point: Vector3): app.rig.focus(point))
 	app.minimap.visible = false # #222: escondido até pedir (K): menos coisa sobre a cena
 	ui.add_child(app.minimap)
+	app.play_map = PlayMinimap.new() # #1447
+	ui.add_child(app.play_map)
+	app.play_map.setup(app)
 	app.timeline = EventTimeline.new()
 	app.timeline.app = app # #1465: quem conduz um corpo lê as notícias dele
 	app.timeline.registry = app.registry
@@ -790,7 +799,9 @@ static func _bottom(app, ui: Control) -> void:
 
 ## #240: as janelas centrais do jogador entram no registro de popup (uma linha cada); quem cria popup novo faz o mesmo.
 static func _popups(app) -> void:
-	for popup in [app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
+	app.map_window = MapWindow.new(app.play_map) # #1447
+	app.play_map.get_parent().add_child(app.map_window)
+	for popup in [app.map_window, app.conversation, app.keys_notice, app.first_steps.help, app.pause_menu, app.creator]:
 		if popup != null:
 			app.modal.watch(popup)
 	if app.player_frame != null:
@@ -980,13 +991,17 @@ static func _wire_feedback(app) -> void:
 		var node = app.world_view.npc_nodes.get(id)
 		return node if node != null else app.stage.interior_view.occupant_nodes.get(id)
 	fb.body_node = own
-	fb.node_of = func(id: int) -> Node: return app.world_view.npc_nodes.get(id)
+	fb.node_of = app.person_node
 	fb.listener_pos = func() -> Vector3: return app.rig.target
 	fb.surface_at = func(pos: Vector3) -> String:
 		if app.stage.active:
 			return "wood"
 		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
 		return Feedback.surface_name(int(road.get("surface", -1))) if road is Dictionary else "grass"
+	fb.ground_color = func(pos: Vector3) -> Color:
+		var road = app.world_view.ground.drawn_roads.get(Vector2i(floori(pos.x), floori(pos.z)))
+		var base: Color = StreetStyle.style_of(road).color if road is Dictionary else StreetStyle.GRASS
+		return SeasonPalette.ground(base, app.store.climate, road is Dictionary)
 	fb.shake_cb = func(amount: float) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)

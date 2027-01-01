@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 public sealed partial class BehaviorDecisionSystem
 {
     /// <summary>Só quem já tem idade de ofício tem plano do dia: a criança, e mais ainda o bebê, sente falta de alguém e chama na hora, de dia ou de noite.</summary>
-    private static bool KeepsDayPlan(WorldState world, Npc npc) => Resolve.On(world)
+    private static bool KeepsDayPlan(WorldState world, Npc npc) => Resolve.On(world) && npc.ControlledAction is null // a ordem do jogador não passa pelo plano
         && world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate));
 
     private static bool BodyPresses(Npc npc, NeedsRules rules, long now) =>
@@ -20,7 +20,8 @@ public sealed partial class BehaviorDecisionSystem
     /// utilidade, que não sabe que horas são: o trabalho vencia a conversa e a cama, e quem mora só emendava dias no posto sem dormir nem ver gente.</summary>
     internal static bool CompanyWaits(WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, LifeStage stage, long now, ref ActionType? routineNow) =>
         KeepsDayPlan(world, npc) && !BodyPresses(npc, rules, now)
-        && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) is ActionType.Work or ActionType.Sleep;
+        && ((routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work
+            || routineNow == ActionType.Sleep && npc.SleepAt(now) < LivingWorld.Simulation.Objects.ObjectUse.RestedLevel(world, npc)); // quem já descansou não fica na cama esperando o dia
 
     /// <summary>A rotina da hora, ou a conversa de quem larga o posto porque a solidão chegou ao fundo: vai pelo caminho da hora livre, com a despensa baixa e a água ainda à frente.
     /// No bairro com a própria conversa (<c>ObjectCatalog.Social</c>) ninguém larga o posto por isso: o comerciante que mora só saía sem comer e desmaiava (semente 277 de <c>HungryEmptyPantry404</c>).</summary>
@@ -39,7 +40,7 @@ public sealed partial class BehaviorDecisionSystem
     /// Com fome ou sede o trabalho fica (é de onde sai o pão).</summary>
     internal static ActionType WorkOutsideTheShift(WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, LifeStage stage, long now, ref ActionType? routineNow)
     {
-        if (!KeepsDayPlan(world, npc) || npc.ControlledAction is not null) return ActionType.Work;
+        if (!KeepsDayPlan(world, npc)) return ActionType.Work;
         bool tired = IsUrgent(npc.SleepAt(now), rules);
         if (!tired && BodyPresses(npc, rules, now)) return ActionType.Work;
         if ((routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work) return ActionType.Work;
@@ -58,6 +59,10 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>A companhia (0 a 100) acima da qual a pessoa acabou de ver gente. Número do modelo.</summary>
     private const int JustTalked = 85;
 
+    /// <summary>A companhia (0 a 100) abaixo da qual ficar sem conversa ainda incomoda: a pessoa não se aquieta em casa, mesmo sem ninguém por perto. Com todos quietos, a vila ficava mais parada
+    /// (<c>idle_unexplained</c>). Número do modelo.</summary>
+    private const int WellAccompanied = 70;
+
     /// <summary>Em casa, sem ninguém ao alcance e sem falta de gente, ninguém passa a tarde "conversando": cuida das suas coisas, e volta à conversa
     /// quando alguém chega. Com falta de gente segue como antes (tenta, sente a solidão e sai atrás de alguém, AD-186).</summary>
     internal static ActionType TalksOnlyWithSomeone(WorldState world, Npc npc, ActionType routine, ActionType chosen, long now)
@@ -70,6 +75,6 @@ public sealed partial class BehaviorDecisionSystem
             || npc.Household is not { } hh || world.FindHousehold(hh) is not { IsHomeless: false } home || home.Location != npc.CurrentLocation
             || LacksCompany(world, npc, now)) return chosen;
         if (npc.CurrentAction == ActionType.Idle && npc.SocialAt(now) >= JustTalked) return ActionType.Idle; // acabou de conversar: não recomeça a cada um que entra
-        return SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) ? ActionType.Socialize : ActionType.Idle;
+        return npc.SocialAt(now) < WellAccompanied || SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) ? ActionType.Socialize : ActionType.Idle;
     }
 }

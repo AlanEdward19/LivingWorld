@@ -15,6 +15,7 @@ nascem do estado do motor, na hora do pedido. Só leitura, sem RNG novo, sem LLM
 | `family.spouse-sick` / `family.member-sick` | cônjuge ou morador com saúde < 50 |
 | `money.rent-arrears` / `home.homeless` / `money.broke` | aluguel atrasado, sem teto, carteira zerada |
 | `home.lodging` | mora num quarto de pensão: quanto paga por mês (sem passo) |
+| `favor.<número>` | prometeu ajudar alguém ([favors.md](favors.md)) |
 | `work.report` / `skill.grow` | tem emprego e não está no posto; ofício abaixo do teto |
 | `study.kit.*` / `study.lesson` / `study.first-spell` | do povo que estuda poder: falta a peça, a próxima aula, feitiço aprendido e nunca lançado ([power-study.md](power-study.md)) |
 
@@ -36,7 +37,7 @@ Texto do catálogo de apresentação (`LivingEventPresentationCatalog`), nunca d
 ## Cliente
 Na janela da pessoa (#1444): **Minha história** (domínio do [poder](power-mastery.md), habilidades, fé, diário) e **Vida** (metas, aspiração e
 desejos, contas, casa, saúde, pedidos de vida). A meta mais urgente fica numa linha discreta sob o relógio (a cada 5 s); "Mostrar na tela" troca
-pela escolhida, até acabar ou o jogador a tirar. A escolha é do cliente e não passa de uma sessão para outra. "Pedidos" só existirá com dado.
+pela escolhida, até acabar ou o jogador a tirar. A escolha é do cliente e não passa de uma sessão para outra. **Pedidos**: [favors.md](favors.md).
 
 ## Ponto de partida e chão (#238)
 - `GET /players/{id}/goals?start=true` acrescenta `start` (`PlayerStartQuery`, só sob pedido: a busca da mata custa): `child`, `homeless`,

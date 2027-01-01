@@ -62,7 +62,8 @@ public class DayPlan1428Tests
     public void Missing_company_waits_for_the_free_hours(ActionType routine, bool waits)
     {
         var world = World();
-        Assert.Equal(waits, Waits(world, Person(world, social: 40), routine)); // falta, mas não no fundo: TemperAndFreeHands1428Tests
+        Assert.Equal(waits, Waits(world, Person(world, sleep: 60, social: 40), routine)); // falta, mas não no fundo: TemperAndFreeHands1428Tests
+        if (routine == ActionType.Sleep) Assert.False(Waits(world, Person(world, 2, sleep: 100, social: 40), routine)); // já descansou: levanta
         var before = World(plan: false);
         Assert.False(Waits(before, Person(before), routine));
     }
@@ -106,6 +107,10 @@ public class DayPlan1428Tests
         var visitor = Person(world, 2, dx: 7, social: 100);
         Assert.Equal(ActionType.Socialize, Leisure(world, alone, ActionType.Idle)); // chegou alguém: a conversa volta
         visitor.MoveTo(new CellCoord(visitor.CurrentLocation.X - 15, visitor.CurrentLocation.Y), world.CurrentDate.TotalHours);
+        alone.SetSocial(69, world.CurrentDate.TotalHours);
+        Assert.Equal(ActionType.Socialize, Leisure(world, alone)); // ainda queria ver gente
+        alone.SetSocial(71, world.CurrentDate.TotalHours);
+        Assert.Equal(ActionType.Idle, Leisure(world, alone));
         alone.SetSocial(10, world.CurrentDate.TotalHours);
         Assert.Equal(ActionType.Socialize, Leisure(world, alone)); // a falta de gente ainda a faz procurar
 

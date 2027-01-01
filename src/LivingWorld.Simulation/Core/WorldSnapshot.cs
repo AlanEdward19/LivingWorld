@@ -440,9 +440,18 @@ public static class WorldSnapshot
         rehydrated.RestoreLifeOffers( // #955: ausente = nenhuma proposta a quem um jogador conduz
             node.TryGetPropertyValue("LifeOffers", out var lifeOffersNode) && lifeOffersNode is not null
                 ? lifeOffersNode.Deserialize<LivingWorld.Simulation.Players.LifeOfferLedger>(JsonOptions) : null);
+        rehydrated.RestoreFavors( // #1444: ausente = ninguém pediu nada a ninguém
+            node.TryGetPropertyValue("Favors", out var favorsNode) && favorsNode is not null
+                ? favorsNode.Deserialize<LivingWorld.Simulation.Favors.FavorLedger>(JsonOptions) : null);
         rehydrated.SetLyingDead( // #1188: ausente = nenhum corpo no chão
             node.TryGetPropertyValue("LyingDead", out var lyingNode) && lyingNode is not null
                 ? lyingNode.Deserialize<List<LivingWorld.Domain.Population.LyingBody>>(JsonOptions) : null);
+        rehydrated.SetBurials( // #1461: ausente = ninguém a caminho do túmulo
+            node.TryGetPropertyValue("Burials", out var burialsNode) && burialsNode is not null
+                ? burialsNode.Deserialize<List<LivingWorld.Domain.Population.Burial>>(JsonOptions) : null);
+        rehydrated.SetGraves(
+            node.TryGetPropertyValue("Graves", out var gravesNode) && gravesNode is not null
+                ? gravesNode.Deserialize<List<LivingWorld.Domain.Population.Burial>>(JsonOptions) : null);
         rehydrated.RestoreDeathNews( // #144: ausente = ninguém espera notícia de morte
             node.TryGetPropertyValue("DeathNews", out var deathNewsNode) && deathNewsNode is not null
                 ? deathNewsNode.Deserialize<LivingWorld.Simulation.Cognition.DeathNewsLedger>(JsonOptions) : null);

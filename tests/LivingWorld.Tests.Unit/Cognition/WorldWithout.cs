@@ -76,10 +76,10 @@ internal static class WorldWithout
         var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
-            return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = HistoryRules.Default.Towns! with { Memory = null } }, // #987: nem a história da cidade pesava na mudança
+            return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = HistoryRules.Default.Towns! with { Memory = null } }, // #987: nem a história da cidade pesava na mudança
                 diseaseRules: BeforeTheFlight,
-                needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
-        return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
+                needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky));
+        return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
             // #170, #168 e #172: nem o salário e o preço que reagem, nem o destino da moeda, nem o trabalho por dia; #903: a oficina contratava sem olhar o caixa
             economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = CreditRules.Default },
             needsRules: needs with
@@ -91,8 +91,12 @@ internal static class WorldWithout
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null }, // #151, #192, #173 e #201: nem o cuidado de gestante e idoso, nem o casamento tardio, nem a criação fora de casa, nem a criança no colo
             cityLayout: layout with { Streets = layout.Streets with { Places = null, Wells = null } },
-            dearthRules: new DearthRules(), hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
+            dearthRules: new DearthRules(), hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky));
     }
+
+    /// <summary>#1444: em nenhuma delas os moradores se pediam ajuda (o pedido não tem chave no mundo: aqui sai o sistema).</summary>
+    private static (WorldState World, WorldClock Clock) BeforeFavors((WorldState World, WorldClock Clock) village) =>
+        (village.World, new WorldClock([.. ScenarioRunner.DefaultSystems().Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]));
 
     public static void MatchesBefore(string rule) => BaselineFixture.AssertMatches(BaselinesDir, $"world-without-{rule}", Hashes(rule));
 

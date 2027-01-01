@@ -37,7 +37,7 @@ public static class CausalPolicy
         WorldEventKind.TheftCommitted, WorldEventKind.Assault, WorldEventKind.Homicide, WorldEventKind.CrimeReported,
         WorldEventKind.Verdict, WorldEventKind.Executed, WorldEventKind.Banished, WorldEventKind.InheritanceDisputed,
         WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault,
-        WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, // #165
+        WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.PrisonVisited, // #165, #1022
         // Família
         WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn, WorldEventKind.ChildFound, // #201
         WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
@@ -77,6 +77,7 @@ public static class CausalPolicy
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.DeathNewsHeard, // #144: vem da morte (ver, ouvir ou procurar)
         WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco
+        WorldEventKind.BuildingClosed, // #754: vem do dano
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
@@ -97,6 +98,7 @@ public static class CausalPolicy
         WorldEventKind.WindStorm, WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed, // #317: vem do tempo
         WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet, WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased, WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk,
         WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCupWon, WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerSchoolFounded, WorldEventKind.PowerSchoolFell, WorldEventKind.PowerCurseCaught, // #1371 e #1163: correr não é ato que se registre
+        WorldEventKind.Buried, // #1461: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyTaken, // #1188: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyThrown, // #1191: o vento derruba sem ninguém ter feito nada; o golpe já tem o próprio evento
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
@@ -142,6 +144,7 @@ public static class CausalPolicy
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
         WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, // #955: a pergunta a quem conduz e a resposta dele
+        WorldEventKind.FavorAsked, WorldEventKind.FavorAnswered, WorldEventKind.FavorEnded, // #1444: a causa é a necessidade, que está no estado de quem pede
         WorldEventKind.RiteSought, WorldEventKind.RiteHeld, // #208: decisão de quem crê
         WorldEventKind.AspirationFormed, // #148: o que ela quer sai do estado dela
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo

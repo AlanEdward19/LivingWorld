@@ -159,6 +159,7 @@ public static partial class PlayerInteractions
             });
         }
         WorldOffers(world, npc, at, floor, inside, household, offers);
+        FireOffers(world, npc, at, inside, offers); // #746
         CareerOffers(world, npc, at, inside, household, offers); // #263
         GuildOffers(world, npc, at, offers); // #813
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
@@ -213,6 +214,7 @@ public static partial class PlayerInteractions
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
         if (kind == LifeOffers.Kind) return LifeAnswered(LifeOffers.Answer(world, ctx, npc, id, verb), kind, id, verb); // #955
         if (kind == LifeRequests.Kind) return LifeAsked(world, ctx, npc, id, verb);
+        if (kind == Favors.FavorBook.Kind) return LifeAnswered(Favors.FavorBook.Answer(world, ctx, npc, id, verb), kind, id, verb); // #1444
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -235,6 +237,8 @@ public static partial class PlayerInteractions
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
+            (FireKind, _) => FightFire(world, ctx, npc, offer, verb), // #746
+            ("person", RescueVerb) => RescueFrom(world, ctx, npc, offer),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),
             ("item", _) => Carry(world, npc, offer, verb),
@@ -426,6 +430,7 @@ public static partial class PlayerInteractions
         }
         // #255: quem está com higiene baixa (ou outra necessidade do catálogo com peso nos laços) piora a conversa: o laço de quem ouve cai
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Crime.PrisonVisits.Seen(world, npc, other, hours); // #1022: conversar com quem está preso é visita
         LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
         return Done(offer, "talk", 0, 0);

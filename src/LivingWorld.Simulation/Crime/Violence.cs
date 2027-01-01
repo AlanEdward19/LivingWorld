@@ -69,7 +69,7 @@ internal static class Violence
     /// apanha deixa passar (bloqueio); <paramref name="defense"/> é o revide ou a ajuda a quem apanhou: fere pelo mesmo caminho, mas
     /// não abre caso na justiça (o crime foi o primeiro golpe).</summary>
     public static (int Harm, bool Lethal) Fight(WorldState world, TickContext ctx, Npc aggressor, Npc victim, string motive, WorldRng rng,
-        double damageFactor = 1.0, bool defense = false)
+        double damageFactor = 1.0, bool defense = false, bool victimKnows = false)
     {
         if (!aggressor.IsAlive || !victim.IsAlive || aggressor.Id == victim.Id) return (0, false);
         var rules = world.CrimeRules!.Violence;
@@ -82,10 +82,15 @@ internal static class Violence
         // o golpe que deixaria a saúde no piso de "perigo observável" (≤ 1) mata: ferido vivo nunca fica ali, onde quem está
         // perto foge sem parar (AD-150: a vila fugia de um ferido até morrer de sede com água em casa)
         bool lethal = rng.NextDouble() < rules.LethalChance * strength || victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
-        Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense);
+        Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense, victimKnows);
         if (world.Players.Impact is not null) // #1191: o golpe também empurra
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
                 defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds), bare: true);
+        if (!lethal && world.Players.CombatOn && aggressor.ControllerId is null && LivingWorld.Simulation.Players.Aftershock.Applies(world, victim)) // #1460: quem apanha de um morador reage como quem apanha do jogador
+        {
+            LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds); // o abalo mede-se pela dor
+            LivingWorld.Simulation.Players.PlayerCombat.React(world, ctx, victim, aggressor, world.CurrentDate.TotalMilliseconds, answers: !defense);
+        }
         return (harm, lethal);
     }
 
@@ -118,6 +123,9 @@ internal static class Violence
         ctx.LogEvent(WorldEventKind.Assault,
             $"{aggressor.Id.Value}|{victim.Id.Value}|{motive}|{harm}|{(lethal ? "morto" : "ferido")}|{outcome.Seers}|{outcome.CaseId}",
             Theft.SourceName);
+
+        if (!defense && world.FineTime && world.Players.CombatOn) LivingWorld.Simulation.Players.Aftershock.Seen(world, ctx, aggressor, victim, harm, lethal); // #1460: antes da morte, enquanto ele ainda está ali
+        LivingWorld.Simulation.Favors.FavorBook.Struck(world, ctx, aggressor.Id.Value, victim.Id.Value); // #1444: alguém pediu esta vingança
 
         // quem bateu desabafou: a mágoa dele cai à metade
         if (world.Crime!.GrudgeOf(aggressor.Id.Value, victim.Id.Value) is { } vented)

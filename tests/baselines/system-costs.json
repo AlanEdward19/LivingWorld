@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 15666.6
+      "BytesPerTick": 16499.4
     },
     "Impact": {
       "Time": 0,
@@ -18,7 +18,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 3288.4
+      "BytesPerTick": 3749.1
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -38,7 +38,7 @@
     },
     "building-occupancy": {
       "Time": 0.42217,
-      "BytesPerTick": 24.9
+      "BytesPerTick": 25.2
     },
     "careers": {
       "Time": 0.00072,
@@ -72,7 +72,7 @@
       "BytesPerTick": 10.7
     },
     "cities-open-houses": {
-      "BytesPerTick": 42.7
+      "BytesPerTick": 45.9
     },
     "cities-relocation-arrival": {
       "Time": 0.00052,
@@ -181,6 +181,9 @@
     "fauna-lifecycle": {
       "Time": 0.0022,
       "BytesPerTick": 142.3
+    },
+    "favors": {
+      "BytesPerTick": 274.5
     },
     "fire": {
       "Time": 8E-05,
@@ -307,7 +310,7 @@
     },
     "population-natality": {
       "Time": 0.00195,
-      "BytesPerTick": 104.1
+      "BytesPerTick": 103.9
     },
     "population-orphan-care": {
       "Time": 0.00449,
@@ -323,11 +326,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1709.5
+      "BytesPerTick": 1708.7
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2742.1
+      "BytesPerTick": 2741.4
     },
     "population-union": {
       "Time": 0.00368,

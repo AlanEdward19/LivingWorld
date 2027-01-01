@@ -501,13 +501,14 @@ func _solid(rects: Array[Rect2], at: Vector3, size: Vector3, color: Color) -> vo
 
 
 ## #684: a cerca e o portão em volta de `cell` (ela e as vizinhas), na planta: o corpo do jogador desvia deles como do móvel.
-func fence_rects(cell: Vector2i) -> Array[Rect2]:
+## #1441: `steps`, o que o motor deixa passar agora: a cerca que ele deixa cruzar (no meio de um pulo) não desvia ninguém; mourão e folha do portão, sempre.
+func fence_rects(cell: Vector2i, steps = null) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if fences.is_empty():
 		return out
 	for dy: int in [-1, 0, 1]:
 		for dx: int in [-1, 0, 1]:
-			SwingRoom.add_fences(out, cell + Vector2i(dx, dy), fences, gates)
+			SwingRoom.add_fences(out, cell + Vector2i(dx, dy), fences, gates, steps)
 	return out
 
 

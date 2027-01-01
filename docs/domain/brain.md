@@ -33,7 +33,7 @@
 
 ## O plano do dia (#1428, `PsycheRules.KeepsDayPlan`; ausente = desligado, o save antigo segue como era)
 A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e só o larga com motivo:
-- **Falta de gente, sozinha, espera** o fim da noite; no turno, só até apertar (20 de 100; 15 em quem é bem mais
+- **Falta de gente, sozinha, espera** o fim da noite (quem já descansou levanta); no turno, só até apertar (20 de 100; 15 em quem é bem mais
   disciplinado que impulsivo). Fome, sede e sono não esperam. Antes, com o convívio no zero, trabalhar vencia conversar e
   dormir a cada hora (58 h seguidas no posto).
 - **O temperamento segura ou larga** (`Resolve`): a disciplina anda o fim do turno em até 2 h, para mais ou para menos; na
@@ -41,15 +41,15 @@ A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e 
 - **Trabalhar fora do turno** cede ao sono (mesmo com fome) e à falta de gente; só com fome ou sede, fica (é de onde sai o pão).
 - **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
   (`OpenHouseDecision`) lê essa mesma falta.
-- **Quem tem um poder** ainda pesa usá-lo a qualquer hora; se não usa, segue o plano.
+- **Quem tem um poder** não espera: só com falta de gente ainda decide pela utilidade (pesa usá-lo), com a ronda, o luto, a cólica e o frio à frente.
 - O bairro com a própria conversa (`ObjectCatalog.Social`) fica com as saídas dele: ali ninguém sai antes da solidão nem larga o posto por ela.
-- **Em casa, sem ninguém ao alcance, não "conversa"**: fica à toa, e volta à conversa quando alguém chega (menos
+- **Em casa, sem ninguém ao alcance e com a companhia em dia (70 de 100 ou mais), não "conversa"**: fica à toa, e volta à conversa quando alguém chega (menos
   quem acabou de conversar: não recomeça a cada um que entra).
 
 ### À toa em casa (`FreeHands`)
 De dia, quem está à toa em casa escolhe por 6 h, por peso e sorteio da pessoa: **treinar o ofício** (30% do ganho de um dia
-de serviço), **coser** a roupa de inverno que a casa já começou, **brincar com a criança** da casa (companhia e laço dos
-dois) ou **nada** (mais o impulsivo). Não vale para doente, enlutado, quem saiu para a mata, nem para o bairro, que tem os
+de serviço), **coser** a roupa de inverno que a casa já começou, **brincar com a criança** de até 7 anos (laço, e
+companhia até 50 de 100: o resto vem dos amigos) ou **nada** (mais o impulsivo). Não vale para doente, enlutado, quem saiu para a mata, nem para o bairro, que tem os
 próprios passatempos. Nada fica gravado: a escolha sai do mundo. `PlayerTasks.ThoughtOf` conta na ficha e no balão, também
 "Na mata, catando lenha": essa gente parecia parada.
 

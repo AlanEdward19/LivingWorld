@@ -571,7 +571,9 @@ internal static class PersonalRhythm
         {
             if (plan.Day[i].WorkEnd == Never) continue;
             long end = plan.MsOf(plan.Day[i].WorkEnd);
-            stayed = Math.Max(0, Math.Min(nowMs, end) - Math.Max(Math.Max(start, end - extra * H), npc.Aspiration!.Stay?.UntilMs ?? 0));
+            // #1428: quem larga cedo só faz hora a mais depois do fim do turno do lugar; a que o disciplinado fica por gosto não se paga
+            long shiftEnd = plan.MsOf(plan.Day[i].WorkEnd - Math.Min(0, Span(plan, LivingWorld.Simulation.Cognition.Resolve.ShiftHours(world, npc)))) - extra * H;
+            stayed = Math.Max(0, Math.Min(nowMs, end) - Math.Max(Math.Max(start, shiftEnd), npc.Aspiration!.Stay?.UntilMs ?? 0));
         }
         if (stayed == 0) return;
         long dayMs = world.Calendar.HoursPerDay * H;

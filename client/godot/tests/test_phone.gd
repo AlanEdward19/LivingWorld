@@ -150,9 +150,11 @@ func test_no_phone_in_this_world_says_why_and_the_key_is_t() -> void:
 	eq(said.size(), 1, "perguntar para o botão não avisa nada")
 	phone.forget()
 	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
-	eq(PhoneButton.key(), KEY_T, "nenhuma ação de fábrica a usa (N é o mapa)")
-	PlayPrefs.use(1.0, false, 1.0, {"map": KEY_T}) # quem joga deu o T a outra ação: o celular fica só com o botão
-	eq(PhoneButton.key(), KEY_NONE)
+	eq(PhoneButton.key(), KEY_T, "a de fábrica")
+	PlayPrefs.use(1.0, false, 1.0, {"phone": KEY_L})
+	eq(PhoneButton.key(), KEY_L, "a que o jogador pôs nas Opções")
+	PlayPrefs.use(1.0, false, 1.0, {"map": KEY_T}) # quem joga deu o T a outra ação: o celular vai para uma tecla livre
+	check(not PhoneButton.key() in [KEY_T, KEY_NONE], "nenhuma ação das Opções fica sem tecla")
 	var button := PhoneButton.new()
 	button.phone = phone
 	phone.is_open = true

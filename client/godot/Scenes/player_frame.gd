@@ -8,6 +8,7 @@ signal go_now_requested() ## #267: "Ir agora" (o turno pode começar)
 signal skip_requested() ## #267: "Pular para a volta do turno" (salto de tempo, só sozinho)
 signal speed_chosen(speed: int) ## #260: o jogador pediu pausa (0), 1×, 2× ou 3× (botão ou tecla F); o motor valida
 signal device_changed() ## #1308: teclado ou controle: o último usado mudou
+signal f6_pressed() ## #1452: abria as linhas do tempo e agora é do tempo
 signal blocked_changed() ## #634: uma janela abriu ou fechou: o estado do relógio pode ter mudado (o HUD reavalia o aviso do pulo)
 
 const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("e0a43a")], ["thirst", "Sede", Color("4aa3df")],
@@ -630,6 +631,8 @@ func _input(event: InputEvent) -> void:
 	if PlayPrefs.note_device(event):
 		device_changed.emit()
 		refresh_keys() # #1308: teclado ou controle: as dicas falam do último usado
+	if event is InputEventKey and event.keycode == KEY_F6 and event.pressed and not event.echo:
+		f6_pressed.emit()
 	if _hints_rest > 0.0 and event is InputEventKey and event.pressed and not event.echo:
 		wake_hints()
 	if lessons == null or blocked or not is_visible_in_tree():
@@ -1551,7 +1554,7 @@ func inventory_text() -> String:
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.
 func set_goals(body: Dictionary) -> void:
 	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
-		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.start_clean() # #1444: outro corpo, outra vida
 		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()

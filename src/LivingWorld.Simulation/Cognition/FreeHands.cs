@@ -18,7 +18,7 @@ internal static class FreeHands
     internal enum Task : byte { None, Craft, Sew, Child }
 
     // números do modelo
-    private const int CraftEvery = 8, BlockHours = 6, ChildFromYears = 1, ChildToYears = 12, SocialAfterPlay = 60;
+    private const int CraftEvery = 8, BlockHours = 6, ChildFromYears = 1, ChildToYears = 7, SocialAfterPlay = 50; // dos oito em diante ela brinca é com os amigos
     private const double CraftShare = 0.3; // em casa, sem o posto nem a ferramenta, o treino rende menos que o dia de serviço
     private const double GriefStops = 0.3;
 
@@ -30,7 +30,7 @@ internal static class FreeHands
             || npc.ControlledAction is not null || npc.BodyTask is not null || npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } home
             || home.Location != npc.CurrentLocation || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return Task.None;
         long now = world.CurrentDate.TotalHours;
-        if (HearthNow.Afield(world, npc) || Health.SickBehavior.IsBedridden(world, npc.Id) || PsycheMechanic.AffectOf(world, npc, now).Grief >= GriefStops) return Task.None;
+        if (HearthNow.Afield(world, npc) || Players.Aftershock.KeepsFromWork(world, npc) /* apanhou hoje */ || Health.SickBehavior.IsBedridden(world, npc.Id) || PsycheMechanic.AffectOf(world, npc, now).Grief >= GriefStops) return Task.None;
 
         bool light = PersonalRhythm.IsDaylight(world);
         var who = npc.Personality;
@@ -45,7 +45,7 @@ internal static class FreeHands
         return pick - sew < 0 ? Task.Sew : child is null ? Task.None : Task.Child;
     }
 
-    /// <summary>A criança da casa que está ali, acordada: a mais nova que já anda atrás dos outros.</summary>
+    /// <summary>A criança da casa que está ali, acordada: a mais nova que já anda atrás dos outros, até os sete anos.</summary>
     private static Npc? ChildAt(WorldState world, Npc npc, Household home)
     {
         Npc? best = null;
@@ -82,14 +82,21 @@ internal static class FreeHands
                 break;
             case Task.Child:
                 double share = Math.Min(1, hours); // no passo fino, minutos de brincadeira valem a parte deles na hora
-                int childNow = child!.SocialAt(now), adultNow = npc.SocialAt(now);
-                child.SetSocial(childNow + (int)Math.Round((100 - childNow) * share), now);
-                if (adultNow < SocialAfterPlay) npc.SetSocial(adultNow + (int)Math.Round((SocialAfterPlay - adultNow) * share), now);
+                KeepCompany(child!, share, now);
+                KeepCompany(npc, share, now);
                 if (world.FamilyRules.Bonds is not { } bonds || world.Rng.DrawFor("free-hands-bond", unchecked(npc.Id.Value * 1_000_003L + nowMs)) >= share) break;
-                RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, npc, child, sameHousehold: true, RelationshipEventType.Conversation);
-                RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, child, npc, sameHousehold: true, RelationshipEventType.Conversation);
+                RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, npc, child!, sameHousehold: true, RelationshipEventType.Conversation);
+                RelationshipSystem.Bond(world, world.FamilyRules, bonds, now, child!, npc, sameHousehold: true, RelationshipEventType.Conversation);
                 break;
         }
+    }
+
+    /// <summary>Quem brinca em casa tem companhia até <see cref="SocialAfterPlay"/>, a criança como o adulto: o resto vem dos outros. Com a criança cheia até 100, ela nunca sentia falta
+    /// de amigo nem saía atrás de um, e a vila perdia esse motivo (<c>motive_evenness</c>).</summary>
+    private static void KeepCompany(Npc npc, double share, long now)
+    {
+        int had = npc.SocialAt(now);
+        if (had < SocialAfterPlay) npc.SetSocial(had + (int)Math.Round((SocialAfterPlay - had) * share), now);
     }
 
     /// <summary>Em palavras, para a ficha e o balão: o que ocupa quem o motor conta como à toa.</summary>

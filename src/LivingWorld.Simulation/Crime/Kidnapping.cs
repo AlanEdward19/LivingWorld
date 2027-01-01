@@ -18,7 +18,7 @@ namespace LivingWorld.Simulation.Crime;
 
 /// <summary>Sequestro (AD-154). O motivo sai do estado: <b>vingança</b> (mágoa forte contra alguém: leva o filho pequeno dele
 /// ou ele mesmo), <b>resgate</b> (o pobre de pouca moral leva a criança de uma família que tem moeda) e <b>posse</b> (quer alguém
-/// que não o quer). A vítima fica presa na casa do sequestrador (célula real do mapa), fora da rotina, comendo e bebendo do
+/// que não o quer). A vítima fica presa num cômodo da casa do sequestrador (<see cref="CaptiveRoom"/>), fora da rotina, comendo e bebendo do
 /// que a casa dele tem (sem nada, morre de fome ou sede, causa explícita). A família busca todo dia; desfechos: resgate pago
 /// (moeda da família para o sequestrador, conservada), soltura, fuga, achada pela família (flagrante), morte. A justiça é a
 /// comum: a vítima que volta sabe quem foi.</summary>
@@ -105,6 +105,7 @@ internal static class Kidnapping
             if (bonds[i].Affection < strongest) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true } other || other.Sex == npc.Sex || other.Spouse is not null || other.City != npc.City) continue;
             if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child || Violence.Domestic(npc, other)) continue;
+            if (other.AgeYears(world.CurrentDate) < rules.PossessionMinVictimAgeYears) continue;
             double back = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var rel) ? rel.Affection : 0;
             if (back >= rules.PossessionRejectedBelow) continue;
             (best, strongest) = (other, bonds[i].Affection);
@@ -136,14 +137,15 @@ internal static class Kidnapping
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
         var outcome = Justice.OnCrime(world, ctx, CrimeKind.Kidnapping, offender, victim, victim.Id.Value, victim.CurrentLocation,
             ransom, category, motive, caught: false, rng);
+        var cell = CaptiveRoom.CellIn(world, home); // #1123
         ledger.AddCaptivity(new Captivity
         {
             Victim = victim.Id.Value,
             Offender = offender.Id.Value,
             Motive = motive,
             StartTick = now,
-            HoldX = home.Location.X,
-            HoldY = home.Location.Y,
+            HoldX = cell.X,
+            HoldY = cell.Y,
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
@@ -151,7 +153,8 @@ internal static class Kidnapping
         bool leavesChild = LivingWorld.Simulation.Population.Family.StrandedChildren.Fall(world, ctx, victim); // #201: a que ele levava fica ali, até alguém achar
         LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // e ele mesmo, se ia no colo, é tirado dele
         if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.Forget(world, victim); // e se estava só, ou com quem a achou, já não é procurada
-        Seizure.Take(world, victim, home.Location, now, road); // #296, #1264
+        Seizure.Take(world, victim, cell, now, road); // #296, #1264
+        if (victim.ControllerId is null) CaptiveRoom.Enter(world, victim, cell);
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         long taken = ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
@@ -172,7 +175,7 @@ internal static class Kidnapping
     public static bool Hold(WorldState world, Npc npc, long now)
     {
         if (world.Crime?.CaptivityOf(npc.Id.Value) is not { } held) return false;
-        CourtCustody.StayPut(world, npc, new CellCoord(held.HoldX, held.HoldY), now); // o Interior: o save de antes do #1050
+        CaptiveRoom.Keep(world, npc, held, now); // #1123
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (npc.SleepAt(now) <= urgent) npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), now);
         bool hungry = npc.HungerAt(now) <= urgent, thirsty = npc.ThirstAt(now) <= urgent;

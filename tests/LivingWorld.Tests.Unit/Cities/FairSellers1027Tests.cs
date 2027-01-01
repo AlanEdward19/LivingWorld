@@ -145,19 +145,21 @@ public class FairSellers1027Tests
     private static void Sellers(JsonObject root, Action<JsonObject> edit) =>
         edit(SandboxFixtures.Shopping349(root)["groceries"]!["stores"]!.AsArray().Select(s => s!["fair"]).First(f => f is not null)!["sellers"]!.AsObject());
 
-    /// <summary>Sem ninguém que queira vender, nenhuma barraca abre, ninguém vai à feira e o jogador lê o motivo.</summary>
+    /// <summary>Sem ninguém que queira vender, nenhuma barraca abre e ninguém compra. #1122: ninguém sabe disso de longe: quem foi perdeu a ida, e a casa dele se lembra.</summary>
     [Fact]
-    public void Without_anyone_to_sell_no_stall_opens_and_nobody_goes()
+    public void Without_anyone_to_sell_no_stall_opens_and_who_goes_finds_nobody()
     {
-        var run = Couple(body: false, 7, 275, root => Sellers(root, s => { s["chance"] = 0; s["jobless"] = 0; }));
+        static void Nobody(JsonObject root) => Sellers(root, s => { s["chance"] = 0; s["jobless"] = 0; });
+        var run = Couple(body: false, 7, 275, Nobody);
         var day = Live(run);
         Assert.Empty(day.Sellers);
         Assert.Equal((0, 0), (day.Hours, day.Purchases));
+        Assert.Contains(run.World.Food!.Houses, h => h.FairEmpty > 0);
 
-        run = Couple(body: true, 7, 275, root => Sellers(root, s => { s["chance"] = 0; s["jobless"] = 0; }));
+        run = Couple(body: true, 7, 275, Nobody);
         while (run.World.CurrentDate.TotalMilliseconds < 5 * Day + 8 * Hour) run.Host.Cycle(run.Service);
         Assert.False(Groceries.HasStallNow(run.World, FairOf(run.World)));
-        Assert.DoesNotContain(Groceries.StoreOffers(run.World, run.Marina, run.World.CurrentDate.TotalMilliseconds), o => o.Type == 7);
+        Assert.Contains(Groceries.StoreOffers(run.World, run.Marina, run.World.CurrentDate.TotalMilliseconds), o => o.Type == 7); // o jogador também não sabe de longe
     }
 
     /// <summary>Quem vende aparece no retrato ao lado da mesa, não em cima do freguês, e está fora de casa trabalhando.</summary>

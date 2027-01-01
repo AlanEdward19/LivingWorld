@@ -13,12 +13,12 @@ const STEP_FOOD := {"command": "interact", "kind": "stock", "targetId": 3, "verb
 	"x": 5, "y": 5, "distance": 0, "here": true, "resourceId": 1}
 const STEP_WORK := {"command": "go", "kind": "", "targetId": 0, "verb": "", "label": "Seu posto de trabalho",
 	"x": 9, "y": 5, "distance": 6, "here": false, "resourceId": -1}
-const GOALS := {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "goals": [
+const GOALS := {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "favors": {"cards": [], "needs": [], "hint": ""}, "goals": [
 	{"kind": "need.hunger", "reason": "Você está com fome", "urgency": 85, "step": STEP_FOOD},
 	{"kind": "work.report", "reason": "Seu posto de trabalho espera por você", "urgency": 40, "step": STEP_WORK}],
 	"skills": [{"skillId": 1, "name": "Ferreiro", "points": 25.0, "cap": 100.0, "level": 2, "maxLevel": 10, "toNext": 5.0,
 		"fraction": 0.5, "practicing": true, "gainPerPractice": 0.1}]}
-const DIARY := {"playerId": "p-1", "npcId": 7, "name": "Ana", "controlledSinceMs": 0, "entries": [
+const DIARY := {"playerId": "p-1", "npcId": 7, "name": "Ana", "controlledSinceMs": 0, "story": [], "entries": [
 	{"atMs": 7200000, "year": 1, "month": 2, "day": 3, "hour": 14, "source": "own", "kind": "Act", "text": "Comeu",
 		"significance": 0.0, "milestone": false, "whileControlled": true, "otherId": -1, "otherName": ""},
 	{"atMs": 3600000, "year": 1, "month": 1, "day": 1, "hour": 8, "source": "fact", "kind": "Marriage", "text": "Dois habitantes se casaram",

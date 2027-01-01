@@ -428,7 +428,7 @@ public enum WorldEventKind
     /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
     AsteroidImpact,
 
-    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire; #754: collapse)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
     HouseDestroyed,
 
     /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
@@ -891,4 +891,22 @@ public enum WorldEventKind
 
     /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
     GuardianActed,
+
+    /// <summary>#1444: alguém pediu ajuda a outra pessoa — payload: <c>quemPede|paraQuemId|tipo|pedidoId</c>.</summary>
+    FavorAsked,
+
+    /// <summary>#1444: a resposta a um pedido, ou o que foi feito dele — payload: <c>ajudanteId|quemPede|tipo|pedidoId|Promised, Refused, Claimed, Kept, Broken ou Caught</c>.</summary>
+    FavorAnswered,
+
+    /// <summary>#1444: um pedido acabou — payload: <c>quemPede|ajudanteId|tipo|pedidoId|cumprido, resolvido ou prazo</c> (ajudante -1 = ninguém).</summary>
+    FavorEnded,
+
+    /// <summary>#1022: alguém visitou quem está preso — payload: <c>visitanteId|presoId|porções de comida que deixou|casoId</c>.</summary>
+    PrisonVisited,
+
+    /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
+    BuildingClosed,
+
+    /// <summary>#1461: quem morreu foi enterrado — payload: <c>mortoId|quemId (-1 = a cidade)|1 se era da família|x|y|marca</c>.</summary>
+    Buried,
 }

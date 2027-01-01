@@ -129,6 +129,7 @@ public static class HomeLoader
             var e = build.Essentials![i];
             if (!Named(e.Id, e.Name) || build.Essentials.Count(x => x.Id == e.Id) > 1 || e.PerResidents is < 0 or > 20 || e.Objects is not { Count: > 0 }) return $"Home.build.essentials[{i}]: {{id único, name (1 a 24), objects, perResidents de 0 a 20}}";
             if (e.Objects.FirstOrDefault(id => objects.All(o => o.Id != id)) is { } missing) return $"Home.build.essentials[{i}].objects: '{missing}' não existe em Objects";
+            if (e.Elsewhere?.FirstOrDefault(k => !Kind(k)) is { } nowhere) return $"Home.build.essentials[{i}].elsewhere: '{nowhere}' não existe em Rooms.kinds";
         }
 
         return null;
@@ -143,6 +144,7 @@ public static class HomeLoader
         if (d.Fee is < 0 or > 1_000_000 || d.PerKg is < 0 or > 1_000_000 || d.PrepMin < 0 || !double.IsFinite(d.Mps) || d.Mps <= 0) return "Home.haul.delivery: {fee, perKg (0 a 1000000), prepMin >= 0, mps > 0}";
         if (!double.IsFinite(haul.ReachM) || haul.ReachM <= 0 || haul.ReachM > 30) return "Home.haul.reachM: de 0 a 30 m";
         if (haul.ParkSearchCells is < 0 or > 12 || !double.IsFinite(haul.ParkMinOverlap) || haul.ParkMinOverlap is <= 0 or > 1) return "Home.haul.parkSearchCells (0 a 12) e parkMinOverlap (de 0 exclusivo a 1)";
+        if (haul.CurbSearchCells is < 0 or > 32) return "Home.haul.curbSearchCells: de 0 (sem vaga na rua) a 32";
         for (int i = 0; i < haul.Vehicles.Count; i++)
         {
             var v = haul.Vehicles[i];

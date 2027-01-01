@@ -79,7 +79,8 @@ public class TemperAndFreeHands1428Tests
         long now = world.CurrentDate.TotalHours;
         Assert.True(BehaviorDecisionSystem.CompanyWaits(world, npc, world.NeedsRules, world.ActionCatalog, LifeStage.Adult, now, ref work));
         Assert.Equal(waits, !BehaviorDecisionSystem.LeavesThePost(npc, now));
-        Assert.True(BehaviorDecisionSystem.CompanyWaits(world, npc, world.NeedsRules, world.ActionCatalog, LifeStage.Adult, now, ref bed)); // a noite espera sempre
+        npc.SetSleep(60, now);
+        Assert.True(BehaviorDecisionSystem.CompanyWaits(world, npc, world.NeedsRules, world.ActionCatalog, LifeStage.Adult, now, ref bed)); // a noite espera enquanto há sono
     }
 
     [Theory]
@@ -131,7 +132,7 @@ public class TemperAndFreeHands1428Tests
             else
             {
                 played = true;
-                Assert.Equal(100, child.SocialAt(now));
+                Assert.Equal(50, child.SocialAt(now)); // companhia, e não a dos amigos
                 Assert.Equal(skill, adult.Skills.Best());
                 Assert.Equal($"Brincando com {child.Name}", told);
             }
@@ -149,9 +150,9 @@ public class TemperAndFreeHands1428Tests
         {
             var (adult, child) = Home(world, 10 + i * 2, child: true);
             if (FreeHands.Of(world, adult, out _) != FreeHands.Task.Child) continue;
-            child!.SetSocial(20, now);
+            child!.SetSocial(10, now);
             FreeHands.Spend(world, adult, ScenarioRunner.DefaultSkillsRules, nowMs + WorldMillis.PerHour / 4); // à toa desde a hora cheia
-            Assert.Equal(40, child.SocialAt(now));
+            Assert.Equal(20, child.SocialAt(now));
             Assert.True(child.Incarnate("jogador").IsSuccess);
             Assert.NotEqual(FreeHands.Task.Child, FreeHands.Of(world, adult, out _));
             return;
@@ -169,6 +170,36 @@ public class TemperAndFreeHands1428Tests
             adult.MoveTo(new CellCoord(adult.CurrentLocation.X + 1, adult.CurrentLocation.Y), world.CurrentDate.TotalHours);
             Assert.Equal(FreeHands.Task.None, FreeHands.Of(world, adult, out _));
         }
+    }
+
+    /// <summary>Quem tem um poder e, só com falta de gente, decide pela utilidade, passa pelo mesmo passo do humor que os outros: o luto a deixa em casa em parte dos dias.</summary>
+    [Fact]
+    public void A_mourner_with_a_power_stays_home_on_the_days_grief_says_so()
+    {
+        var extraordinary = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load("""
+            { "Extraordinary": { "Enabled": true, "Descriptors": [ { "Id": "p", "Source": "s", "Effects": ["soul.see-spirits"], "Mode": "Triggered", "Reliability": "Guaranteed" } ] } }
+            """).Value!;
+        var world = ScenarioRunner.Create(5, extraordinary: extraordinary).World;
+        new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: world.Extraordinary)).Run(world, 3 * 24 + 10);
+        long now = world.CurrentDate.TotalHours;
+        var people = world.Npcs.Where(n => n.IsAlive && n.Employer is not null && n.CurrentAction == ActionType.Work).ToList();
+        foreach (var npc in people)
+        {
+            npc.SetHunger(100, now);
+            npc.SetThirst(100, now);
+            npc.SetSleep(100, now);
+            npc.ImprintPersonality(npc.Personality with { Conscientiousness = 100, Impulsivity = 0 }); // aguenta no posto mesmo com falta de gente
+            npc.SetSocial(20, now);
+            npc.SetPsyche(LivingWorld.Domain.Cognition.PsycheState.Empty with { AffectTick = now, CalmFromTick = now + 1000, Grief = 1000 });
+            world.UpsertExtraordinaryCarrier(new(npc.Id, ["p"], true, "active", new(1, "", ""), null, 1));
+        }
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+        var home = people.Where(n => BehaviorDecisionSystem.MoodShapesRoutine(world, ctx, n, ActionType.Work, now) == ActionType.Idle).ToHashSet();
+        Assert.InRange(home.Count, 1, people.Count - 1);
+        LivingWorld.Tests.Shared.SimulationWakeTestHelper.WakeAllAlive(world);
+        new BehaviorDecisionSystem().Tick(world, ctx);
+        Assert.Contains(people, n => n.CurrentAction == ActionType.Work);
+        Assert.All(home, n => Assert.NotEqual(ActionType.Work, n.CurrentAction));
     }
 
     private static WorldState AtNoon(bool plan = true)

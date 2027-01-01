@@ -9,7 +9,7 @@
       {"Id": "criminoso", "Kind": "arson", "Rate": 0.0005, "HeatPm": 160}
     ],
     "PipedLitresPerMinute": 15,
-    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000}
+    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000, "Station": 30, "Crew": 2, "TurnoutSeconds": 60}
   },
   "Players": {
     "LogoutKeepsLife": true,
@@ -17,6 +17,7 @@
     "WalkMetersPerSecond": 1.1,
     "Time": {"TimeScale": 1, "IdleRhythm": "RealTime", "Speeds": [1, 3, 10, 60, 300], "AcceleratedStepMsValue": 300000}
   },
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia"], "Jail": [{ "From": 1.6, "Days": 90 }, { "From": 2.6, "Days": 500 }, { "From": 3.8, "Days": 630 }], "Gravest": { "homicidio": { "Execution": 0, "Banishment": 0, "JailDays": 6300 }, "violencia_sexual": { "Execution": 0, "Banishment": 0, "JailDays": 2590 }, "sequestro": { "Execution": 0, "Banishment": 0, "JailDays": 1150 }, "incendio": { "Execution": 0, "Banishment": 0, "JailDays": 630 } } } } },
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Vale da Brasa",
@@ -72,9 +73,10 @@
       {"Id": 6, "Name": "Atacado da Serra"},
       {"Id": 7, "Name": "Feira do Vale"},
       {"Id": 8, "Name": "Lanchonete da Ponte"},
-      {"Id": 9, "Name": "Cantina do Rio"}
+      {"Id": 9, "Name": "Cantina do Rio"},
+      {"Id": 30, "Name": "Quartel do Vale"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Armazém do Vale"}, {"Id": 2, "Name": "Conselho do Vale"}, {"Id": 3, "Name": "Templo de Treino"}, {"Id": 4, "Name": "Marcenaria"}]
+    "BuildingType": [{"Id": 5, "Name": "Armazém do Vale"}, {"Id": 2, "Name": "Conselho do Vale"}, {"Id": 3, "Name": "Templo de Treino"}, {"Id": 4, "Name": "Marcenaria"}, {"Id": 30, "Name": "Quartel do Vale"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1718,7 +1720,8 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 37, "Y": 30, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 38, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 30, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 40, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 40, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
+    {"LocationTypeId": 30, "X": 42, "Y": 57, "Orientation": 180, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1726,7 +1729,7 @@
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28},
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
-    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
+    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 30, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
   },
   "Rentals": [
     { "Name": "Casa do vale", "X": 32, "Y": 35, "Rent": 250 },
@@ -1744,29 +1747,29 @@
     {"Member": "Juca", "Career": "reparos", "Level": 0, "Employer": 3},
     {"Member": "Lia", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Rafa", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Kauê", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Kauê", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
     {"Member": "Elza", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Dora", "Career": "vendas", "Level": 0, "Employer": 3},
     {"Member": "Benício", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Cristiano", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Gilda", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Gilda", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Neide", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Wilson", "Career": "vigia", "Level": 0, "Employer": 1},
     {"Member": "Brenda", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Túlio", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Jandira", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Fabrício", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Leandro", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Leandro", "Career": "bombeiro-noite-a", "Level": 0, "Employer": 8},
     {"Member": "Berenice", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Adélia", "Career": "escritorio", "Level": 0, "Employer": 1},
-    {"Member": "Elói", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Adélia", "Career": "bombeiro-dia-a", "Level": 0, "Employer": 8},
+    {"Member": "Elói", "Career": "bombeiro-dia-b", "Level": 0, "Employer": 8},
     {"Member": "Glória", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Fabiana", "Career": "ensino", "Level": 0, "Employer": 2},
     {"Member": "Domingos", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Osmar", "Career": "caixa", "Level": 0, "Employer": 0},
     {"Member": "Marlene", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Úrsula", "Career": "caixa", "Level": 0, "Employer": 0},
-    {"Member": "Quirino", "Career": "escritorio", "Level": 0, "Employer": 1},
+    {"Member": "Quirino", "Career": "bombeiro-noite-b", "Level": 0, "Employer": 8},
     {"Member": "Paulo", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Taís", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
@@ -1786,7 +1789,7 @@
     "FarmerCroftCells": 3,
     "CentralDepthCells": 0,
     "SidewalkCells": 1,
-    "Streets": {"ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
+    "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}, "ClearAroundBuildingsCells": 4, "Places": {"NuisanceByLocationType": {"4": 0.5}}}
   },
   "Paving": {"Enabled": true},
   "Presence": {"Water": {}},
@@ -1810,7 +1813,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "firefighters", "phone", "home-build", "clothes"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": ["bed", "bed", "fridge", "stove", "table", "chair", "chair", "sofa", "tv", "shower", "toilet", "sink", "lamp", "bedside", "newspaper", "wardrobe", "washer"]
