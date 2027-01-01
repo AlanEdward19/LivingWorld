@@ -371,24 +371,12 @@ func apply_clear(zones: Array) -> void:
 	var crowns := get_node_or_null("Crowns") as MultiMeshInstance3D
 	var trunks := get_node_or_null("Trunks") as MultiMeshInstance3D
 	var want: Dictionary = {}
-	if not zones.is_empty():
-		var rects: Array = [] # #639: a zona de uma célula só (a árvore cuja copa entra num prédio) vai direto ao índice, sem varrer a lista
-		for zone in zones:
-			if not zone is Dictionary:
-				continue
-			if int(zone.get("w", 0)) == 1 and int(zone.get("h", 0)) == 1:
-				var one := Vector2i(int(zone.get("x", 0)), int(zone.get("y", 0)))
-				if _tree_index.has(one):
-					want[int(_tree_index[one])] = true
-			else:
-				rects.append(zone)
-		for cell in _tree_index:
-			for zone in rects:
-				if cell.x >= int(zone.get("x", 0)) and cell.x < int(zone.get("x", 0)) + int(zone.get("w", 0)) \
-						and cell.y >= int(zone.get("y", 0)) and cell.y < int(zone.get("y", 0)) + int(zone.get("h", 0)):
-					want[int(_tree_index[cell])] = true
-					break
-	_clear_stones(zones)
+	var blocks := clear_blocks(zones)
+	if not blocks.is_empty():
+		for cell: Vector2i in _tree_index:
+			if is_clear(blocks, cell):
+				want[int(_tree_index[cell])] = true
+	_clear_stones(blocks)
 	for i in _hidden.keys():
 		if not want.has(i):
 			_hidden.erase(i)
@@ -404,19 +392,38 @@ func apply_clear(zones: Array) -> void:
 			_place_trunk(trunks.multimesh, i, false)
 
 
-## #1369: nem pedra no meio da rua, do quintal ou da estrada: a da zona limpa some (e não volta: o chão continua limpo até o terreno ser refeito).
-func _clear_stones(zones: Array) -> void:
-	var rocks := get_node_or_null("Rocks") as MultiMeshInstance3D
-	if rocks == null or _stones.is_empty() or zones.is_empty():
-		return
-	var free := {}
+const CLEAR_BLOCK := 32 ## células do lado de uma quadra
+
+
+## #1505: as zonas limpas por quadra do mapa: numa cidade grande são milhares, e cada árvore só olha as da quadra dela.
+static func clear_blocks(zones: Array) -> Dictionary:
+	var out := {}
 	for zone in zones:
-		if zone is Dictionary:
-			for x in range(int(zone.get("x", 0)), int(zone.get("x", 0)) + int(zone.get("w", 0))):
-				for y in range(int(zone.get("y", 0)), int(zone.get("y", 0)) + int(zone.get("h", 0))):
-					free[Vector2i(x, y)] = true
+		if not zone is Dictionary:
+			continue
+		var rect := Rect2i(int(zone.get("x", 0)), int(zone.get("y", 0)), int(zone.get("w", 0)), int(zone.get("h", 0)))
+		if not rect.has_area():
+			continue
+		for by in range(floori(rect.position.y / float(CLEAR_BLOCK)), floori((rect.end.y - 1) / float(CLEAR_BLOCK)) + 1):
+			for bx in range(floori(rect.position.x / float(CLEAR_BLOCK)), floori((rect.end.x - 1) / float(CLEAR_BLOCK)) + 1):
+				out.get_or_add(Vector2i(bx, by), []).append(rect)
+	return out
+
+
+static func is_clear(blocks: Dictionary, cell: Vector2i) -> bool:
+	for rect: Rect2i in blocks.get(Vector2i(floori(cell.x / float(CLEAR_BLOCK)), floori(cell.y / float(CLEAR_BLOCK))), []):
+		if rect.has_point(cell):
+			return true
+	return false
+
+
+## #1369: nem pedra no meio da rua, do quintal ou da estrada: a da zona limpa some (e não volta: o chão continua limpo até o terreno ser refeito).
+func _clear_stones(blocks: Dictionary) -> void:
+	var rocks := get_node_or_null("Rocks") as MultiMeshInstance3D
+	if rocks == null or _stones.is_empty() or blocks.is_empty():
+		return
 	for i in _stone_cells.size():
-		if free.has(_stone_cells[i]) and _stones.erase(_stone_cells[i]):
+		if is_clear(blocks, _stone_cells[i]) and _stones.erase(_stone_cells[i]):
 			rocks.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -5, 0)))
 
 

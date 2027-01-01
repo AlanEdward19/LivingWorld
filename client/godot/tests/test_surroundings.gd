@@ -76,6 +76,25 @@ func test_the_scenery_hides_the_trees_in_the_zones_the_engine_clears_and_brings_
 	scenery.queue_free()
 
 
+## #1505: cidade grande tem milhares de zonas: cada célula só confere as da sua quadra, e a resposta é a mesma de conferir todas.
+func test_thousands_of_clear_zones_are_looked_up_by_block() -> void:
+	const Scenery := preload("res://Scenes/scenery.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1505
+	var zones: Array = [null, {"x": 40, "y": 40, "w": 0, "h": 5}]
+	for i in 6000:
+		zones.append({"x": rng.randi_range(-40, 1960), "y": rng.randi_range(-40, 460), "w": rng.randi_range(1, 18), "h": rng.randi_range(1, 12)})
+	var blocks: Dictionary = Scenery.clear_blocks(zones)
+	var most := 0
+	for block in blocks:
+		most = maxi(most, blocks[block].size())
+	check(most < 60, "nenhuma quadra junta as zonas do mapa inteiro: %d" % most)
+	for i in 120:
+		var cell := Vector2i(rng.randi_range(-50, 1990), rng.randi_range(-50, 480))
+		var slow := zones.any(func(z: Variant) -> bool: return z is Dictionary and Rect2i(z.x, z.y, z.w, z.h).has_point(cell))
+		eq(Scenery.is_clear(blocks, cell), slow, str(cell))
+
+
 func test_a_rebuilt_terrain_keeps_the_cleared_zones() -> void:
 	var made := _scenery()
 	var scenery = made[0]

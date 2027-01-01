@@ -4504,6 +4504,10 @@
               "integer",
               "string"
             ]
+          },
+          "followRun": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [
