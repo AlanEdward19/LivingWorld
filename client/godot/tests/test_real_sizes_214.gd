@@ -174,10 +174,10 @@ func test_the_lens_does_not_shrink_what_is_behind_the_body() -> void:
 	var across := rad_to_deg(2.0 * atan(tan(deg_to_rad(CameraRig.BASE_FOV) / 2.0) * 16.0 / 9.0))
 	_inside(across, 75.0, 92.0, "graus na horizontal em 16:9")
 	var open := _camera([])
-	var near := _camera([[1, AABB(Vector3(-20, 0, Grid.units(5.2)), Vector3(40, 20, 4))]])
+	var near := _camera([[1, AABB(Vector3(-20, 0, Grid.units(4.9)), Vector3(40, 20, 4))]])
 	check(open[0] > near[0] + Grid.units(0.8), "livre, mais longe que com a parede atrás (%.2f e %.2f)" % [open[0], near[0]])
 	check(absf(open[1] / near[1] - 1.0) < 0.12, "o corpo ocupa o mesmo tanto da tela (%.3f e %.3f)" % [open[1], near[1]])
-	check(near[2] < Grid.units(5.2) - 0.05, "e a câmera não entra na parede (%.2f)" % near[2])
+	check(near[2] < Grid.units(4.9) - 0.05, "e a câmera não entra na parede (%.2f)" % near[2])
 
 
 ## [da câmera à cabeça, quanto 1 unidade na altura da cabeça ocupa da tela, z da câmera]

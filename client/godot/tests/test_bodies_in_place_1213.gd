@@ -329,7 +329,7 @@ func test_the_climber_goes_around_the_lamp_post() -> void:
 		var worst := [0.0, ""]
 		var seen := [0]
 		scene.play(Vector2(pole.x, 14), Vector2(0, 1), Vector2(pole.x, 11.5), func(name: String, i: int, k: int) -> bool:
-			if k == 1 and i > 20 or k in [2, 3]:
+			if k == 1 and i > 40 or k in [2, 3]: # #214: a cena começa com o corpo no lugar do poste, onde no jogo ninguém pisa; mede-se depois que ele se afastou
 				seen[0] += 1
 				for part in ClipProbe.body_meshes(scene.actor):
 					for p in ClipProbe.mesh_points(part.mesh):

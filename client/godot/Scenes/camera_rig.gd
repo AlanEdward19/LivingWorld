@@ -28,6 +28,7 @@ const THIRD_DISTANCE_M := 4.5 ## metros atrás do personagem (AD-197r; AD-197s3:
 const OPEN_M := 1.1 ## #214: e mais isto com o caminho de trás livre, na rua: quanto mais longe a câmera, menos o corpo cresce diante do prédio atrás dele
 const OPEN_LENS := 11.0 ## a lente fecha o mesmo tanto: o corpo ocupa a tela como antes, e a cidade atrás dele fica perto do tamanho de verdade
 const OPEN_BACK := 0.5 ## por segundo: a câmera se afasta sem se notar
+const OPEN_AHEAD_S := 0.5 ## s: a parede que o giro alcança neste tempo já conta
 const OPEN_IN := 8.0 ## por segundo: e chega logo (o deslize e o encurtar de sempre começam dos 4,5 m)
 ## AD-197r: a altura dos olhos sai do corpo (a altura em cm que o motor dá vira a escala do boneco), não de constante:
 ## olhos a 94% da altura, na escala do motor (adulto mediano de 1,70 m -> 1,6 m -> ~1,07 unidade; criança fica mais baixa).
@@ -171,7 +172,7 @@ var _v_swing := 0.0
 const SWING_OMEGA := 3.0 ## rad/s da mola do giro (~1 s, sem arranco)
 var _indoor_k := 1.0 ## 1 = ombro de rua; INDOOR_SHOULDER dentro de casa (suave)
 var _indoor_fov := 0.0
-var _open := 1.0 ## #214: 0 a 1: quanto do recuo de rua aberta (`OPEN_M`) a câmera tem agora
+var _wide := 1.0 ## #214: 0 a 1: quanto do recuo de rua aberta (`OPEN_M`) a câmera tem agora
 var _lens := 1.0 ## e a lente, que o segue suave
 const SCENE_PITCH := deg_to_rad(-58.0) ## #246: durante um uso ou interação em casa a vista fica mais a prumo: parede e móvel da frente não cobrem os corpos
 var scene_framing := false ## #246: o corpo está num uso/interação (o app liga); só vale dentro de casa
@@ -423,7 +424,7 @@ func _advance_view(delta: float) -> void:
 	_indoor_k = lerpf(_indoor_k, INDOOR_SHOULDER if _indoor else 1.0, blend_in)
 	var tight := clampf(1.0 - arm / (third_distance() * arm_scale() * COMFORT), 0.0, 1.0) if _indoor else 0.0
 	_indoor_fov = lerpf(_indoor_fov, INDOOR_FOV_BONUS * tight, blend_in)
-	_lens = lerpf(_lens, _open, 1.0 - exp(-4.0 * delta))
+	_lens = lerpf(_lens, _wide, 1.0 - exp(-4.0 * delta))
 	if _blend_t < 1.0:
 		_blend_t = minf(1.0, _blend_t + delta / (REVEAL_S if _reveal else _blend_dur))
 		if _blend_t >= 1.0: # #655: ainda encurtada no fim da transição: a volta é a do braço (devagar), sem degrau
@@ -1608,39 +1609,47 @@ func third_offset() -> Vector3:
 
 ## #214: o recuo de rua aberta, em unidades.
 func open_arm() -> float:
-	return Grid.units(OPEN_M) * arm_scale() * _open if _open > 0.0 else 0.0
+	return Grid.units(OPEN_M) * arm_scale() * _wide if _wide > 0.0 else 0.0
 
 
-## Quanto do recuo cabe (0 a 1) atrás de onde a câmera está, sem tocar em prédio.
-func _open_room(row: Array) -> float:
+## Quanto do recuo cabe (0 a 1) atrás de onde a câmera está, a `pad` de qualquer prédio e acima do chão.
+func _open_room(row: Array, pad: float) -> float:
 	var more := Grid.units(OPEN_M) * arm_scale()
 	var from := view_target + Vector3(0, eye_height() + shoulder_height(), 0) + (third_offset() + _slide) * _reach
 	var back := Basis(Vector3.UP, view_yaw + _swing) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, 1)
-	var far := from + back * (more + arm_margin())
 	var free := more
+	if back.y < -0.001: # olhando para cima, o recuo desce
+		free = clampf((from.y - maxf(view_target.y, Grid.lift_at(from.x, from.z)) - Grid.units(HILL_CLEAR_M)) / -back.y, 0.0, more)
+	var far := from + back * more
+	var head := view_target + Vector3(0, eye_height(), 0)
 	for entry in row:
-		var hit = shell_of(entry).intersects_segment(from, far)
-		if hit != null:
-			free = minf(free, from.distance_to(hit) - arm_margin())
-	while free > 0.01 and in_solid(from + back * free, row, Grid.units(REACH_PAD_M)):
-		free -= more * 0.25
+		var solids: Array = [shell_of(entry)]
+		if (entry[1] as AABB).has_point(head): # a casa em que se está entrando: contam as paredes
+			solids = entry[3] if entry.size() > 3 else []
+		for solid: AABB in solids:
+			var thick := solid.grow(pad)
+			if thick.has_point(from):
+				return 0.0
+			var hit = thick.intersects_segment(from, far)
+			if hit != null:
+				free = minf(free, from.distance_to(hit))
 	return clampf(free / more, 0.0, 1.0)
 
 
-## A câmera só se afasta com o braço cheio, sem giro, subida, deslize nem encurtar; perde o recuo suave, e nunca fica além do que cabe.
+## A câmera só se afasta com o braço cheio, sem giro, subida, deslize nem encurtar. Quem gira o olhar varre o que está ao lado: a folga pedida cresce com o giro,
+## e o recuo já se foi, suave, quando a parede chega. Nunca fica além do que cabe.
 func _next_open(row: Array, steady: bool, delta: float) -> void:
-	if not steady and _open <= 0.0 and delta > 0.0:
+	if not steady and _wide <= 0.0 and delta > 0.0:
 		return
-	var room := _open_room(row)
-	var goal := room if steady else 0.0
+	var goal := _open_room(row, arm_margin() + absf(_v_yaw) * Grid.units(THIRD_DISTANCE_M + OPEN_M) * OPEN_AHEAD_S) if steady else 0.0
 	if delta <= 0.0:
-		_open = goal
+		_wide = goal
 		_lens = goal
-	elif goal < _open:
-		_open = minf(room, goal + (_open - goal) * exp(-OPEN_IN * delta))
-		_open = _open if _open > 0.002 else 0.0
+	elif goal < _wide:
+		_wide = minf(goal + (_wide - goal) * exp(-OPEN_IN * delta), _open_room(row, Grid.units(REACH_PAD_M)))
+		_wide = _wide if _wide > 0.002 else 0.0
 	else:
-		_open = minf(goal, _open + OPEN_BACK * delta)
+		_wide = minf(goal, _wide + OPEN_BACK * delta)
 
 
 ## #641/#655: a fração do caminho de agora (`_reach`). A conta é na distância desenhada (da cabeça à câmera): encurta com mola rápida até
