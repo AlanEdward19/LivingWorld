@@ -175,6 +175,14 @@ public sealed record UseEffect(string Need, double PerHour);
 /// <summary>#255: o que o uso gasta da despensa da casa, por vez (comida do fogão e da geladeira).</summary>
 public sealed record UseConsume(int Resource, long Quantity);
 
+/// <summary>#1371: o uso aberto a quem está no lugar, mesmo sem morar nem trabalhar ali (a mesa do salão da escola, o barril da taverna). Num local de trabalho, o que o uso gasta sai do estoque do lugar, e não
+/// da despensa de quem usa: <c>Keep</c> é quanto cada peça pede que o lugar tenha guardado (comprado dia a dia na cidade), <c>Price</c> o que se paga ali por vez e <c>Below</c> a necessidade abaixo da qual o
+/// morador chamado ao lugar se serve. Em casa, a mesma peça gasta a despensa.</summary>
+public sealed record PlaceUse(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Keep = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Price = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Below = 0);
+
 /// <summary>#255: um uso de objeto, tudo em dado: o que a pessoa faz (<c>Name</c>), quanto leva (<c>DurationMin</c> de mundo; com
 /// <c>UntilFull</c>, até a necessidade citada encher, no máximo isso), o que entrega (<c>Effects</c>), o que gasta (<c>Consumes</c>), a pose do
 /// corpo (nome declarado aqui; sem animação própria o cliente usa <c>PoseFallback</c>, uma de <see cref="ObjectPoses"/>), o lugar onde o corpo fica (<c>Slot</c>: deslocamento x, z em
@@ -204,7 +212,8 @@ public sealed record ObjectUseDef(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Sleeps = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Remedy = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Rare = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Resumes = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Resumes = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PlaceUse? Place = null)
 {
     /// <summary>#314: quantas pessoas dormem na peça por este uso: o <c>Sleeps</c> do dado; sem ele, 1 se o uso delega a dormir (a cama), senão 0.</summary>
     [JsonIgnore] public int SleepPlaces => Sleeps > 0 ? Sleeps : Action == (int)LivingWorld.Domain.Behavior.ActionType.Sleep ? 1 : 0;
