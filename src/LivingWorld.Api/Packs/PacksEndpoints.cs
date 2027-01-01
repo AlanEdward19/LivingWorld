@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Simulation.Hosting;
-using LivingWorld.Simulation.Packs.Presentation;
 
 namespace LivingWorld.Api.Packs;
 
@@ -17,11 +16,15 @@ public sealed record PackResponse(
 /// <c>packIds</c> de <c>/worlds/create</c>, <c>/worlds/create/async</c> e <c>/worlds/preview</c>.</summary>
 public static class PacksEndpoints
 {
-    public static void MapPacksEndpoints(this WebApplication app, WorldHost host, PackLibrary packs)
+    public static void MapPacksEndpoints(this WebApplication app, WorldHost host, PackLibrary packs, object gate)
     {
         app.MapGet("/packs", () => packs.All().Select(Describe).ToList());
 
-        app.MapGet("/extraordinary/presentation", () => host.Current.Presentation ?? WorldPresentation.Empty);
+        // #1371: `playerNpcId` = o corpo com que se olha; menos que zero = só assistindo, e vê tudo; sem dizer, vem sem o que está escondido
+        app.MapGet("/extraordinary/presentation", (long? playerNpcId) =>
+        {
+            lock (gate) return LivingWorld.Api.Visual.Scope.PresentationVeil.For(host.Current, playerNpcId);
+        });
     }
 
     private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack

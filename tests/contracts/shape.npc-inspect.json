@@ -117,6 +117,7 @@
       {
         "grams": "number",
         "inHands": "boolean",
+        "kind?": "string",
         "liquid": "boolean",
         "ml": "number",
         "name?": "string",
