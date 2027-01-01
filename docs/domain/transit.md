@@ -13,7 +13,8 @@ já têm a linha (`scenarios/catalog/transit.json`); nas épocas sem motor não 
   que não é `onSite`). O mesmo par serve para o escritório do centro, aonde se vai de ônibus.
 - Motorista com turno (`Careers`). `posts` no cargo limita quantas pessoas cada lugar contrata nele: uma de manhã e uma de tarde.
 
-O trajeto e as paradas não se escrevem: saem das ruas da cidade, pela mesma busca do carro, com o tamanho do ônibus. Cada parada fica na calçada. Uma vez por
+O trajeto e as paradas não se escrevem: saem das ruas da cidade, pela mesma busca do carro, com o tamanho do ônibus. Cada parada fica na calçada. Entre duas saídas do mapa,
+ou, se nenhuma deixa o ônibus passar, entre as bocas das ruas que chegam retas à borda. Uma vez por
 dia o motor confere se uma obra fechou o caminho e, se fechou, traça outro. Rua em que o ônibus não cabe: a cidade fica sem linha.
 
 ## A viagem

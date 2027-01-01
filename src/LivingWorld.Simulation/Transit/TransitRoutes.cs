@@ -17,6 +17,7 @@ internal static class TransitRoutes
     private const int Tries = 8;     // quantos pares de saídas se tentam
     private const int MostStops = 12;
     private const int StopReach = 3; // até que distância do ponto, além da lataria, fica a parada
+    private const int MouthCells = 12; // o quanto a rua vem reta de dentro para contar como boca
     private const int Shift = 10;    // quanto o ponto da parada anda no trajeto à procura de calçada livre (meias células)
 
     internal static CarGround.Body? BodyOf(WorldState world, TransitLine line) => CarGround.Body.Of(world, VehicleOf(world, line));
@@ -59,22 +60,49 @@ internal static class TransitRoutes
     {
         var net = CityStreets.Of(world, city);
         int w = world.Map.Width, h = world.Map.Height;
-        var exits = CarRoad.Exits(net, w, h);
-        foreach (var (a, b) in (from a in exits
-                                from b in exits
-                                where a != b
-                                orderby Far(a, b) descending, a.Y, a.X, b.Y, b.X
-                                select (a, b)).Take(Tries).ToList())
-        {
-            List<CellCoord>? points;
-            lock (lot.Gate) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, NoCars);
-            if (points is null || points.Count < 4) continue;
-            var route = new TransitRoute(line.Id, city.Id.Value, points, []);
-            var stops = StopsOn(world, line, net, lot, body, route);
-            if (stops.Count > 0) return route with { Stops = stops };
-        }
+        return Between(CarRoad.Exits(net, w, h)) ?? Between(Mouths(net, w, h)) ?? new TransitRoute(line.Id, city.Id.Value, [], []);
 
-        return new TransitRoute(line.Id, city.Id.Value, [], []);
+        TransitRoute? Between(IReadOnlyList<CellCoord> ends)
+        {
+            foreach (var (a, b) in (from a in ends
+                                    from b in ends
+                                    where a != b
+                                    orderby Far(a, b) descending, a.Y, a.X, b.Y, b.X
+                                    select (a, b)).Take(Tries).ToList())
+            {
+                List<CellCoord>? points;
+                lock (lot.Gate) points = CarRoad.Find(world, net, lot, body, a, null, [b], null, NoCars);
+                if (points is null || points.Count < 4) continue;
+                var route = new TransitRoute(line.Id, city.Id.Value, points, []);
+                var stops = StopsOn(world, line, net, lot, body, route);
+                if (stops.Count > 0) return route with { Stops = stops };
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Onde a rua corre colada à borda do mapa, a saída dos carros é o meio dela, e o ônibus pode não chegar lá. Estas são as bocas: onde uma rua vem de dentro direto até a borda.</summary>
+    private static List<CellCoord> Mouths(StreetNetwork net, int w, int h)
+    {
+        var mouths = new List<CellCoord>();
+        Side(h, i => new CellCoord(0, i), 1, 0);
+        Side(h, i => new CellCoord(w - 1, i), -1, 0);
+        Side(w, i => new CellCoord(i, 0), 0, 1);
+        Side(w, i => new CellCoord(i, h - 1), 0, -1);
+        return mouths;
+
+        void Side(int length, Func<int, CellCoord> at, int dx, int dy)
+        {
+            for (int i = 0, first = -1; i <= length; i++)
+            {
+                bool mouth = i < length && Enumerable.Range(0, MouthCells).All(k => net.Contains(new CellCoord(at(i).X + dx * k, at(i).Y + dy * k)));
+                if (mouth && first < 0) first = i;
+                if (mouth || first < 0) continue;
+                mouths.Add(at((first + i - 1) / 2));
+                first = -1;
+            }
+        }
     }
 
     private static readonly IReadOnlySet<CellCoord> NoCars = new HashSet<CellCoord>();

@@ -10,7 +10,7 @@
     "MinAge": 12,
     "Lines": [
       {"Id": "centro", "Name": "Ônibus 12", "Toward": "Centro", "EmployerType": 116, "Vehicle": "bus", "Color": "d9822b", "Price": 4, "FromHour": 6, "FromMin": 5, "EveryMin": 60, "ToHour": 21, "RideMin": 12, "AwayMin": 30,
-       "StopEveryCells": 24, "DwellSec": 15, "Crowd": 0.3, "Rush": 0.6, "RushHours": [7, 8, 17, 18], "FareShare": 0.4}
+       "StopEveryCells": 24, "DwellSec": 15, "Crowd": 0.3, "Rush": 0.6, "RushHours": [7, 8, 17, 18], "FareShare": 0.3}
     ]
   },
   "Careers": {

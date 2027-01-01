@@ -8,6 +8,7 @@ não têm chave. A moeda só muda de mão.
 ## A venda para fora (`Careers.outsideSales`)
 - `{career, markup, fundsShare}`: no fim de cada turno do cargo, o freguês de fora paga ao empregador salário × horas cumpridas × `markup`.
 - Uma nota leva no máximo a fração `fundsShare` do que a cidade pode gastar fora (`CareerWork.OutsideFunds`).
+- Um catálogo que só completa (`"fragment": true`) acrescenta a venda dos ofícios dele: a do bar vem de `nightlife.json` (#1281).
 - Falta, turno curto e escritório vazio trazem menos ou nada: a nota sai das horas, não do calendário.
 
 ## O serviço público (`Careers.publicServices`)

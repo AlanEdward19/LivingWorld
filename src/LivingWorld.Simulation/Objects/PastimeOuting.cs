@@ -163,7 +163,7 @@ public static class PastimeOuting
         bool atPlace = npc.CurrentLocation == cell && npc.CurrentAction is not (ActionType.Travel or ActionType.Work); // quem começou o turno ali já não está a passeio
         if (o.Stage == Go)
         {
-            if (atPlace && o.Place == Venue && world.FindWorkplace(new WorkplaceId(o.Store)) is { } shut && !PlacePantry.OpenAt(world, shut, nowMs)) Remove(world, o); // #1281: deu com a porta fechada
+            if (atPlace && o.Place == Venue && world.FindWorkplace(new WorkplaceId(o.Store)) is { } shut && !(PlacePantry.OpenAt(world, shut, nowMs) && PlacePantry.Attended(world, shut))) Remove(world, o); // #1281: deu com a porta fechada
             else if (atPlace)
             {
                 o.Stage = There;

@@ -184,6 +184,17 @@ public class Transit1367Tests
         foreach (var route in first) Assert.Same(route.Points, world.Transit!.RouteOf(route.Line, route.City)!.Points);
     }
 
+    /// <summary>Onde a rua da borda está apertada pelas vagas (esta semente), o ônibus entra pela boca da avenida em vez de a linha não existir.</summary>
+    [Fact]
+    public void A_line_uses_the_mouth_of_the_avenue_when_the_border_street_is_too_tight()
+    {
+        var root = Map("vale-da-brasa");
+        root["Seed"] = 22;
+        var (world, clock) = Open(root);
+        To(world, clock, 0, 9);
+        Assert.True(Assert.Single(world.Transit!.Routes).Stops.Count >= 2);
+    }
+
     [Fact]
     public void A_world_without_the_block_has_no_bus_in_its_state()
     {

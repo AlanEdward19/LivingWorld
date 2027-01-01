@@ -35,12 +35,13 @@ public static class CareerLoader
         }
     }
 
-    /// <summary>#1534: o catálogo que só completa (<c>"fragment": true</c>): os ofícios que o mundo ainda não tem (pelo id) e o horário dos tipos de lugar que ele não declara. Sem carreiras no mundo, nada.</summary>
+    /// <summary>#1534: o catálogo que só completa (<c>"fragment": true</c>): os ofícios que o mundo ainda não tem (pelo id), a venda para fora deles e o horário dos tipos de lugar que ele não declara. Sem carreiras no mundo, nada.</summary>
     private static void AddFragment(JsonObject root, JsonObject piece)
     {
         if (root["Careers"] is not JsonObject own) return;
-        foreach (var (list, key) in new[] { ("careers", "id"), ("places", "locationType") })
+        foreach (var (list, key) in new[] { ("careers", "id"), ("places", "locationType"), ("outsideSales", "career") })
         {
+            if (list == "outsideSales" && piece[list] is JsonArray && !own.ContainsKey(list)) own[list] = new JsonArray();
             if (own[list] is not JsonArray have || piece[list] is not JsonArray extra) continue;
             foreach (var item in extra)
                 if (item is JsonObject o && have.All(h => h?[key]?.ToString() != o[key]?.ToString())) have.Add(o.DeepClone());
@@ -166,7 +167,9 @@ public static class CareerLoader
                 }
             }
 
-            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days));
+            bool staffed = false;
+            if (o["staffed"] is not null && (o["staffed"] is not JsonValue sv || !sv.TryGetValue(out staffed))) return Result<IReadOnlyList<PlaceHours>?>.Fail($"{at}.staffed: true ou false");
+            places.Add(new PlaceHours((int)type, name, (int)open, (int)close, days) { Staffed = staffed });
         }
 
         return Result<IReadOnlyList<PlaceHours>?>.Ok(places);

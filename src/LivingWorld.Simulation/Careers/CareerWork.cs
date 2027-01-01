@@ -58,7 +58,7 @@ public static class CareerWork
 
     private static long DayMs(WorldState world) => (long)world.Calendar.HoursPerDay * WorldMillis.PerHour;
 
-    private static long DayOf(WorldState world, long ms) => Math.DivRem(ms, DayMs(world), out _);
+    internal static long DayOf(WorldState world, long ms) => Math.DivRem(ms, DayMs(world), out _);
 
     private static int HourOfDay(WorldState world, long ms) => (int)(ms % DayMs(world) / WorldMillis.PerHour);
 

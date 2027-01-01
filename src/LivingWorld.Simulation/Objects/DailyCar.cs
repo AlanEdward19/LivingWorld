@@ -57,7 +57,20 @@ public static class DailyCar
 
     /// <summary>O carro sai mesmo da vaga de <paramref name="home"/> agora, com os que alguém largou fora de vaga? A mesma busca de <see cref="Depart"/>: quem não tem por onde sair vai a pé, no tempo de quem anda.</summary>
     private static bool Leaves(WorldState world, Npc npc, Building home) =>
-        CarBays.Leaves(world, home) && (!CarWalk.AnyStray(world) || HomeFreight.FrontOf(world, home) is { } front && WayOut(world, npc, home, front.Park, null, Parked(world, home)) is not null);
+        CarBays.Leaves(world, home) && (!CarWalk.AnyStray(world) || HomeFreight.FrontOf(world, home) is { } front && GetsOut(world, npc, home, front.Park, Parked(world, home)));
+
+    /// <summary>#1367: com os mesmos carros parados e o mesmo chão, a resposta é a de antes: quem trabalha longe pergunta isso várias vezes por hora.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CarBays.Lot, System.Collections.Concurrent.ConcurrentDictionary<long, (CellCoord Park, CarGround.Body Body, HashSet<CellCoord> Parked, bool Out)>> Known = new();
+
+    private static bool GetsOut(WorldState world, Npc npc, Building home, CellCoord park, HashSet<CellCoord> parked)
+    {
+        if (CarBays.Of(world) is not { } lot || CarGround.BodyOf(world, home) is not { } body) return WayOut(world, npc, home, park, null, parked) is not null;
+        var known = Known.GetOrCreateValue(lot);
+        if (known.TryGetValue(home.Id.Value, out var last) && last.Park == park && last.Body.Equals(body) && last.Parked.SetEquals(parked)) return last.Out;
+        bool gets = WayOut(world, npc, home, park, null, parked) is not null;
+        known[home.Id.Value] = (park, body, parked, gets);
+        return gets;
+    }
 
     private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>
         HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / (car.Mps * CarCrash.Pace(world, HomeLife.HomeOf(world, npc)))) : null;

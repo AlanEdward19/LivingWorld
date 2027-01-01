@@ -22,6 +22,8 @@ public class NightlifeTests
         return loaded.Value;
     }
 
+    private static bool Serving(WorldState world, LivingWorld.Domain.Economy.Workplace bar) => PlacePantry.OpenAt(world, bar, world.CurrentDate.TotalMilliseconds) && PlacePantry.Attended(world, bar);
+
     /// <summary>Em duas semanas a cidade grande enche as mesas à noite: só adultos, só com a porta aberta, e cada pedido tira do estoque e entra no caixa.</summary>
     [Fact]
     public void Adults_fill_the_tables_at_night_pay_for_what_they_order_and_the_bar_restocks()
@@ -46,11 +48,12 @@ public class NightlifeTests
             }
         }
 
-        for (int h = 0; h < 72 && !CareerWork.PlaceIsOpen(world, CareerWork.CatalogOf(world)!, Bar, world.CurrentDate.TotalMilliseconds); h++) clock.Run(world, 1);
+        for (int h = 0; h < 7 * 24 && !Serving(world, bar); h++) clock.Run(world, 1);
         var young = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is > 8 and < 18);
         young.CreditWallet(new Money(100));
         var menu = world.ObjectCatalog!.Find("bar-table")!.Uses!;
         Assert.Equal("só servimos a partir dos 18 anos", PlacePantry.Shortage(world, young, menu.Single(u => u.Id == "bar-beer"), bar));
+        for (int h = 0; h < 7 * 24 && !Serving(world, bar); h++) clock.Run(world, 1);
         Assert.Null(PlacePantry.Shortage(world, young, menu.Single(u => u.Id == "bar-juice"), bar));
 
         Assert.True(guests.Count >= 10, $"foram ao bar {guests.Count}");
@@ -76,13 +79,20 @@ public class NightlifeTests
         var careers = CareerWork.CatalogOf(world)!;
         for (int h = 0; h < 48 && CareerWork.PlaceIsOpen(world, careers, Bar, world.CurrentDate.TotalMilliseconds); h++) run.Clock.Run(world, 1);
         Assert.Equal("o lugar está fechado a esta hora", Ask("bar-beer"));
-        for (int h = 0; h < 72 && !CareerWork.PlaceIsOpen(world, careers, Bar, world.CurrentDate.TotalMilliseconds); h++) run.Clock.Run(world, 1);
+        for (int h = 0; h < 21 * 24 && !Serving(world, bar); h++) run.Clock.Run(world, 1);
         Assert.Null(Ask("bar-beer"));
 
         var (money, stock, cash) = (marina.Wallet.Amount, bar.Stock[Drink], bar.Treasury.Amount);
         PlacePantry.Serve(world, marina, table.Uses!.Single(u => u.Id == "bar-beer"), bar);
         Assert.Equal((money - 7, stock - 1, cash + 7), (marina.Wallet.Amount, bar.Stock[Drink], bar.Treasury.Amount));
         Assert.Null(PlacePantry.Shortage(world, marina, world.ObjectCatalog!.Find("pool-table")!.Uses![0], bar)); // só se paga, não gasta nada
+
+        var job = world.Careers!.Jobs.First(j => j.Employer == bar.Id.Value);
+        long arrive = job.ArriveMs;
+        job.ArriveMs = 0; // ninguém no balcão: não há quem sirva
+        Assert.Equal("não há ninguém para atender agora", Ask("bar-beer"));
+        job.ArriveMs = arrive;
+        Assert.Contains(careers.OutsideSales!, o => o.Career == "bar"); // o freguês do resto da cidade paga as horas de quem atendeu
     }
 
     /// <summary>O dado torto é recusado com o lugar do erro.</summary>

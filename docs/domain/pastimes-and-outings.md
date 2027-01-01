@@ -49,6 +49,7 @@ se firma com o tempo). A pessoa organizada arruma; a criativa cozinha com capric
   **O bar** dos mundos de hoje (#1281, `scenarios/catalog/nightlife.json`) é isso mais três dados: `minAge` na ida (menor de idade não vai) e no uso
   (`place.minAge`: não é servido), o horário de `Careers.places` (ninguém sai para um lugar que estará fechado, e fechado ele não serve) e o uso que só
   se paga, sem gastar estoque (a sinuca, a caixa de música). Com vários do mesmo tipo, a pessoa vai ao mais perto.
+  `staffed: true` no lugar: só atende com alguém dele no turno; sem funcionário, ninguém sai para lá nem é servido.
 - **Pela crença**: o peso do largo é multiplicado pelo costume que ela lembra (`SocialOuting.Belief`: o largo que
   achou vazio a essa hora pesa menos); a luz do dia e a chuva são o que ela vê da janela (`daylight`, `dry`).
 - Só quem o motor decide (como a visita e o mercado): o corpo do jogador anda aonde ele mandar.

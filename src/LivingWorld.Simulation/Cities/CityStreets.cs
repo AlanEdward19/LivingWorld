@@ -16,10 +16,17 @@ public static class CityStreets
 {
     private static readonly ConditionalWeakTable<WorldMap, ConcurrentDictionary<(CellCoord, CityLayoutRules), StreetNetwork>> ByMap = new();
 
+    /// <summary>#1367: a conta do registro inteiro das regras a cada pergunta custava mais que a busca: o ponto da cidade já separa quase tudo, e a comparação continua a mesma.</summary>
+    private sealed class ByCenter : IEqualityComparer<(CellCoord Center, CityLayoutRules Rules)>
+    {
+        public bool Equals((CellCoord Center, CityLayoutRules Rules) a, (CellCoord Center, CityLayoutRules Rules) b) => a.Center == b.Center && a.Rules.Equals(b.Rules);
+        public int GetHashCode((CellCoord Center, CityLayoutRules Rules) key) => key.Center.GetHashCode();
+    }
+
     internal static StreetNetwork For(WorldMap map, CellCoord center, CityLayoutRules rules)
     {
         if (!rules.Enabled) return StreetNetwork.Empty;
-        return ByMap.GetOrCreateValue(map).GetOrAdd((center, rules), key => StreetNetwork.Build(map, key.Item1, key.Item2));
+        return ByMap.GetValue(map, static _ => new(new ByCenter())).GetOrAdd((center, rules), key => StreetNetwork.Build(map, key.Item1, key.Item2));
     }
 
     internal static StreetNetwork Of(WorldState world, City city) => For(world.Map, city.Location, world.CityRules.EffectiveLayout());
