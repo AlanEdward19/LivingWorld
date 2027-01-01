@@ -29,7 +29,8 @@ public sealed record LlmContext(
     long? SessionId = null,
     long? SessionOpenedAtTick = null,
     NpcDialogueState? State = null,
-    IReadOnlyList<DialogueLine>? Transcript = null);
+    IReadOnlyList<DialogueLine>? Transcript = null,
+    string? Language = null); // #1373: o idioma da fala (SpeechLanguage); nulo = português
 
 /// <summary>#303: uma fala já dita nesta conversa (só o texto de tela da sessão, nunca fato do mundo), para a LLM manter o fio.</summary>
 /// <param name="FromSpeaker">Verdadeiro para a fala de quem conversa com o NPC; falso para a resposta do NPC.</param>
@@ -144,4 +145,7 @@ public static class ConversationVocabulary
 public interface ILlmProvider
 {
     Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default);
+
+    /// <summary>#1373: responde no idioma pedido (<see cref="LlmContext.Language"/>); falso = sempre em português, e o cliente traduz.</summary>
+    bool FollowsLanguage => false;
 }
