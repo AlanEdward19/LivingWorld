@@ -12,12 +12,13 @@ namespace LivingWorld.Tests.Unit.Objects;
 /// <summary>#1426: os modelos de veículo são dado; cada casa escolhe o seu pelo bolso, pela família, pelo ofício e pelo gosto dela, sempre o mesmo para o mesmo mundo; o mundo salvo com um carro só abre com todos.</summary>
 public class Vehicles1426Tests
 {
-    private static WorldState World(string id = "altos-do-varal")
+    private static WorldState World(string id = "campina-do-poente", Action<JsonObject>? edit = null)
     {
         string root = SandboxFixtures.RepoRoot();
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "periods", id + ".json")))!.AsObject();
         var packs = (node["Packs"] as JsonArray)?.Select(p => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", p!.ToString(), "pack.json"))).Value!).ToArray() ?? [];
         node.Remove("Packs");
+        edit?.Invoke(node);
         var loaded = ScenarioLoaderV2.LoadWorld(WorldPackMerger.Apply(node.ToJsonString(), packs).Value!.Json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value.World;
@@ -32,7 +33,7 @@ public class Vehicles1426Tests
     {
         var haul = Haul(World());
         Assert.Equal(11, haul.Fleet.Count);
-        foreach (var v in haul.Vehicles)
+        foreach (var v in haul.Fleet.Select(id => haul.Vehicle(id)!))
         {
             Assert.Null(VehicleLoader.Error(v, v.Id));
             Assert.NotEmpty(v.Shape!);
@@ -40,7 +41,7 @@ public class Vehicles1426Tests
             Assert.True(v.MassKg > 0 && v.Seats > 0 && v.TurnRadiusM > 0 && v.SizeM is { Count: 3 });
         }
 
-        Assert.Equal(haul.Vehicles.Count, haul.Vehicles.Select(v => (v.SizeM![0], v.SizeM[1], v.MassKg)).Distinct().Count());
+        Assert.Equal(11, haul.Fleet.Select(id => haul.Vehicle(id)!).Select(v => (v.SizeM![0], v.SizeM[1], v.MassKg)).Distinct().Count());
     }
 
     [Fact]
@@ -60,7 +61,6 @@ public class Vehicles1426Tests
         var root = SandboxFixtures.Parse();
         Assert.True(HomeLifeLoader.Extend(root).IsSuccess);
         var haul = root["Home"]!["haul"]!.AsObject();
-        Assert.Empty(haul["vehicles"]!.AsArray()); // o cenário cita os modelos, não os carrega
         haul["vehicles"] = JsonNode.Parse("""[{"id":"car","name":"Meu","trunkKg":1,"trunkLiters":1,"mps":3},{"id":"sled","name":"Trenó","trunkKg":1,"trunkLiters":1,"mps":2}]""");
         haul["fleet"] = new JsonArray("car", "sled", "bus");
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
@@ -73,7 +73,7 @@ public class Vehicles1426Tests
 
     [Theory]
     [InlineData("campina-do-poente")]
-    [InlineData("altos-do-varal")]
+    [InlineData("noite-do-berco")]
     public void Buses_and_trucks_are_rare_even_among_the_trades_that_use_them(string id)
     {
         var world = World(id);
@@ -87,7 +87,7 @@ public class Vehicles1426Tests
     [Fact]
     public void The_road_goes_to_the_fuel_bill_by_the_model_and_an_unpaid_bill_keeps_the_car_home()
     {
-        var world = World();
+        var world = World(edit: SandboxFixtures.WithCrash);
         long now = world.CurrentDate.TotalMilliseconds;
         var house = world.Households.First(h => h.Dwelling is not null && h.Members.Count > 0);
         var home = world.FindBuilding(house.Dwelling!.Value)!;
@@ -117,7 +117,7 @@ public class Vehicles1426Tests
         var house = world.Households.First(h => h.Dwelling is not null && h.Members.Count >= 2);
         var home = world.FindBuilding(house.Dwelling!.Value)!;
         long purse = house.Members.Sum(m => world.FindNpc(m)?.Wallet.Amount ?? 0);
-        long cheapest = haul.Vehicles.Where(v => v.TradeOnly != true).Min(v => v.Price ?? 0);
+        long cheapest = haul.Fleet.Select(id => haul.Vehicle(id)!).Where(v => v.TradeOnly != true).Min(v => v.Price ?? 0);
         var poor = haul.Vehicle(Vehicles.Pick(world, haul, rule, house, home, 0).Model)!;
         Assert.True(poor.Price <= Math.Max(purse, cheapest), $"{poor.Id} custa {poor.Price}, há {purse}");
         var rich = haul.Vehicle(Vehicles.Pick(world, haul, rule with { IncomeMonths = 120, Seat = 100 }, house, home, 0).Model)!;
@@ -129,14 +129,15 @@ public class Vehicles1426Tests
     {
         var world = World();
         var catalog = world.ObjectCatalog!;
-        var car = Haul(world).Vehicle("car")!;
-        var plain = new HomeVehicle(car.Id, "Carro", 111, car.TrunkLiters, car.Mps, car.Color, car.SizeM, car.Style);
-        var old = catalog with { Home = catalog.Home! with { Haul = Haul(world) with { Pick = null, Fleet = ["car"], Vehicles = [plain] } } };
-        var now = Vehicles.Modern(old)!.Home!.Haul!;
-        Assert.Equal(11, now.Vehicles.Count);
-        Assert.Equal(111, now.Vehicle("car")!.TrunkKg);
-        Assert.NotNull(now.Vehicle("car")!.Shape);
-        Assert.Same(catalog, Vehicles.Modern(catalog));
+        var old = catalog with { Home = catalog.Home! with { Haul = Haul(world) with { Pick = null, Fleet = ["car"], Vehicles = [.. Haul(world).Vehicles.Where(v => v.Id == "car")] } } };
+        Assert.Single(old.Home!.Haul!.Vehicles);
+        var now = Vehicles.Modern(old, "campina-do-poente")!.Home!.Haul!;
+        Assert.Equal(Haul(world).Fleet, now.Fleet);
+        Assert.Equal(Haul(world).Pick, now.Pick);
+        Assert.All(now.Fleet, id => Assert.NotNull(now.Vehicle(id)!.Shape));
+        Assert.Same(catalog, Vehicles.Modern(catalog, "campina-do-poente")); // quem já tem a frota fica como está
+        Assert.Same(old, Vehicles.Modern(old, "altos-do-varal")); // e o mundo que não a pede também
+        Assert.Same(old, Vehicles.Modern(old, null));
 
         Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds);
         var opened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
@@ -146,7 +147,7 @@ public class Vehicles1426Tests
     [Fact]
     public void Wrong_vehicle_data_is_refused_with_the_place_of_the_mistake()
     {
-        var car = Haul(World()).Vehicle("car")!;
+        var car = Haul(World()).Vehicle("sedan")!;
         var part = car.Shape![0];
         string? Say(VehiclePart p) => VehicleLoader.Error(car with { Shape = [p] }, "v");
         Assert.Null(Say(part));
@@ -161,15 +162,16 @@ public class Vehicles1426Tests
     [Fact]
     public void An_authored_home_has_the_vehicle_its_author_gave_it()
     {
-        var world = SandboxWorld(null);
+        var world = SandboxWorld("van");
         var marina = world.Npcs.Single(n => n.Name == "Marina");
-        Assert.Equal("car", world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!.Vehicle!.Model);
+        Assert.Equal("van", world.FindBuilding(world.FindHousehold(marina.Household!.Value)!.Dwelling!.Value)!.Vehicle!.Model);
         Assert.NotNull(ScenarioLoaderV2.LoadWorld(Authored("spaceship")).Error);
     }
 
     private static string Authored(string? model)
     {
         var root = SandboxFixtures.Parse();
+        SandboxFixtures.WithCrash(root);
         if (model is not null) root["AuthoredHouseholds"]![0]!["Vehicle"] = model;
         return root.ToJsonString();
     }
@@ -185,5 +187,23 @@ public class Vehicles1426Tests
         Assert.All(bays.Keys, id => Assert.NotNull(world.FindBuilding(id)!.Vehicle));
         Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds + 3_600_000);
         Assert.All(bays, b => Assert.Equal(b.Value, HomeFreight.FrontOf(world, world.FindBuilding(b.Key)!)?.Park));
+    }
+
+    /// <summary>A frota vale só onde o cenário a pede: os outros mundos seguem com o carro de sempre, e nenhuma casa deles ganha um veículo escolhido.</summary>
+    [Theory]
+    [InlineData("altos-do-varal")]
+    [InlineData("vale-da-brasa")]
+    [InlineData("sandbox-casal")]
+    public void A_world_that_does_not_ask_keeps_its_one_car(string id)
+    {
+        var world = World(id);
+        Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds);
+        Assert.Equal((IReadOnlyList<string>)["car"], Haul(world).Fleet);
+        Assert.All(Owned(world), Assert.Null);
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.DoesNotContain("\"Vehicle\":", saved);
+        var opened = WorldSnapshot.Deserialize(saved);
+        Assert.Equal(saved, WorldSnapshot.Serialize(opened)); // o jogo salvo com um carro só abre igual
+        Assert.Equal((IReadOnlyList<string>)["car"], Haul(opened).Fleet);
     }
 }

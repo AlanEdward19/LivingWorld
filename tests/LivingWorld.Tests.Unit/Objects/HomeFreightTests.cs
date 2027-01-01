@@ -550,7 +550,7 @@ public class HomeFreightTests
         Assert.True(loadedTuned.IsSuccess, loadedTuned.Error);
         var haul = loadedTuned.Value.World.ObjectCatalog!.Home!.Haul!;
         Assert.Equal(50, haul.Hands.MaxKg); // o cenário manda
-        Assert.Contains(haul.Vehicles, v => v.Id == "car"); // e o que ele não diz vem do catálogo-base
+        Assert.Single(haul.Vehicles); // e o que ele não diz vem do catálogo-base
         Assert.Equal(20, LivingWorld.Simulation.Careers.CareerWork.CatalogOf(loadedTuned.Value.World)!.PlaceOf(4)!.CloseHour); // #281: o horário vem do dado dos lugares
     }
 

@@ -40,6 +40,8 @@ internal static class CarBays
         private readonly SortedDictionary<int, (Bay Bay, CarGround.Body Body)> _parked = [];
         private int _next;
         public readonly Dictionary<long, bool> Leaves = [];
+        private readonly Dictionary<CellCoord, int[]> _away = []; // #1369: as distâncias até as saídas de cada cidade, pela primeira delas
+        public int[] Away(WorldState world, CarGround.Body body, CellCoord[] exits) => _away.TryGetValue(exits[0], out var away) ? away : _away[exits[0]] = CarRoad.Away(world, FitOf(body).Ground, exits);
         public int BayAt(CellCoord at) => _at.TryGetValue(at, out int bay) ? bay : -1;
         public Fit FitOf(CarGround.Body body)
         {
@@ -233,7 +235,7 @@ internal static class CarBays
             lot.Of[building.Id.Value] = bay;
             lot.Park(bay, body);
 
-            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, body, from.At, from.Axis, exits, null, None, since) is not null;
+            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, body, from.At, from.Axis, exits, null, None, since, away: lot.Away(world, body, exits)) is not null;
         }
 
         foreach (var (building, _, _, _) in buildings)
@@ -357,7 +359,7 @@ internal static class CarBays
         {
             if (lot.Leaves.TryGetValue(home.Id.Value, out bool known)) return known;
             var net = CityStreets.Of(world, city);
-            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, CarGround.BodyOf(world, home)!.Value, bay.At, bay.Axis, exits, null, None) is not null;
+            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, CarGround.BodyOf(world, home)!.Value, bay.At, bay.Axis, exits, null, None, away: lot.Away(world, CarGround.BodyOf(world, home)!.Value, exits)) is not null;
         }
     }
 

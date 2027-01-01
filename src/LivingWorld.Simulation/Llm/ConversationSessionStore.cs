@@ -57,14 +57,14 @@ public sealed class ConversationSessionStore : ISimulationSystem
     /// agenda a expiração <paramref name="expireAfterTicks"/> à frente.</summary>
     public (ConversationStartDecision Decision, ConversationSession? Session) StartConversation(
         Npc npc, NeedsRules needsRules, LlmRules llmRules, string? hostility,
-        TickContext ctx, long expireAfterTicks)
+        TickContext ctx, long expireAfterTicks, string? player = null)
     {
         var decision = ConversationAvailabilityPolicy.Evaluate(npc, needsRules, llmRules, hostility, ctx.CurrentTick);
         if (decision.Result != ConversationStartDecision.Accepted)
             return (decision.Result, null);
 
         long sessionId = _nextSessionId++;
-        var session = new ConversationSession(sessionId, npc.Id, ctx.CurrentTick, ctx.CurrentTick, IsActive: true);
+        var session = new ConversationSession(sessionId, npc.Id, ctx.CurrentTick, ctx.CurrentTick, IsActive: true, player);
         _sessions[sessionId] = session;
         _turnsBySession[sessionId] = [];
         _expiresAtTick[sessionId] = ctx.CurrentTick + expireAfterTicks;

@@ -16,6 +16,9 @@ public enum AnimalActivity : byte
     Graze = 2,
     Hunt = 3,
     Flee = 4,
+    Fly = 5, // #1427
+    Swim = 6,
+    Hide = 7,
 }
 
 /// <summary>Idade, porte e atividade do animal, lidos do estado (#167): nada é guardado além de quando nasceu.</summary>

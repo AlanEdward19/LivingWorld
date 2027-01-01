@@ -115,7 +115,7 @@ public static class RentalSeeding
         if (o["Width"] is not null || o["Depth"] is not null || o["Floors"] is not null)
         {
             int width = shape?.Width ?? 6, depth = shape?.Depth ?? 6, floors = 1;
-            if (o["Width"] is { } w && !Whole(w, out width) || o["Depth"] is { } d && !Whole(d, out depth) || o["Floors"] is { } f && !Whole(f, out floors) || !new BuildingShape(width, depth, floors).IsValid)
+            if (o["Width"] is { } w && !Whole(w, out width) || o["Depth"] is { } d && !Whole(d, out depth) || o["Floors"] is { } f && !Whole(f, out floors) || !new BuildingShape(width, depth, floors).IsValid || floors > BuildingShape.MaxFloors)
                 return Bad($"{at}: Width e Depth de 3 a {BuildingShape.MaxSide}, Floors de 1 a {BuildingShape.MaxFloors}");
             shape = new BuildingShape(width, depth, floors);
         }

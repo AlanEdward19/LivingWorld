@@ -163,8 +163,7 @@ public class CarBays1418Tests
     /// <summary>#1426: o mesmo com os onze modelos na rua, da bicicleta ao ônibus, um por casa: cada um só vai por onde o tamanho dele cabe, e todo modelo tem alguma casa de onde sai.</summary>
     [Theory]
     [InlineData("campina-do-poente")]
-    [InlineData("altos-do-varal")]
-    [InlineData("vale-da-brasa")]
+    [InlineData("noite-do-berco")]
     public void Every_model_fits_along_the_roads_it_takes(string id)
     {
         var world = World(id);

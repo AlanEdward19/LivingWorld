@@ -76,8 +76,10 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
 /// <summary>#745: uma peça que o fogo levou e a casa ainda não repôs, com o que valia.</summary>
 public sealed record BurntPiece(string Id, long Value);
 
-/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado e, em <c>AcrossY</c>, se o comprimento está no eixo Y (nulo no save antigo: paralelo à fachada da casa). Nulo = no lugar de partida, em frente à porta.</summary>
-public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null);
+/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado e, em <c>AcrossY</c>, se o comprimento está no eixo Y (nulo no save antigo: paralelo à fachada da casa). Nulo = no lugar de partida, em frente à porta.
+/// #1369: <c>By</c>, quem o leva erguido nas mãos: enquanto dura, o carro está onde está essa pessoa.</summary>
+public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? By = null);
 
 /// <summary>#1433: quem dirige freia e espera <c>Ms</c> no ponto <c>At</c> da rota, para outro carro passar.</summary>
 public sealed record CarWait(int At, long Ms);

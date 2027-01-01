@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## #252 (S1 do sandbox): o botão de início rápido do título ("Sandbox: casal", declarado pelo servidor em `card.quickStart`) cria e abre o
-## mundo direto; e trocar de corpo solta uma pessoa sem sumir com ela e passa à outra da casa, sem segundo jogador.
+## #252 (S1 do sandbox): o período jogado direto ("Sandbox: casal", declarado pelo servidor em `card.quickStart`), no Modo carreira, cria e abre
+## o mundo; e trocar de corpo solta uma pessoa sem sumir com ela e passa à outra da casa, sem segundo jogador.
 
 const MainMenu := preload("res://Scenes/main_menu.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
@@ -55,14 +55,15 @@ func _done(menu: Control) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
 
 
-func test_the_title_offers_a_button_for_the_period_the_server_marks_quick_start() -> void:
+func test_the_career_screen_offers_the_period_the_server_marks_quick_start() -> void:
 	var menu := _menu(_transport())
 	await menu.refresh_server()
+	check(menu.title.career_button.get_index() == menu.title.new_world_button.get_index() + 1, "Modo carreira logo abaixo de Mundo livre")
+	await menu.show_career()
 
-	eq(menu.title.quick_buttons.size(), 1, "um botão para o único período de início rápido")
-	eq(menu.title.quick_buttons[0].text, "Sandbox: casal", "o nome vem do cartão do servidor")
-	check(menu.title.quick_rows[0].get_index() == menu.title.new_world_button.get_index() + 1, "logo abaixo de Novo mundo")
-	check(not menu.title.quick_buttons[0].disabled, "#539: a vaga reservada desde o 1º quadro ganhou nome e vale")
+	eq(menu.career.places.map(func(p): return String(p.periodId)), ["sandbox-casal"], "um cartão para o único período jogado direto")
+	check("Sandbox: casal" in MenuTest.Kit.all_text(menu.career.cards), "o nome vem do cartão do servidor")
+	check(not menu.career.play_button.disabled and not menu.career.fresh_button.visible, "sem mundo salvo: só Jogar")
 	_done(menu)
 
 
@@ -82,7 +83,8 @@ func test_the_button_creates_the_world_with_a_fresh_seed_and_enters_it_directly(
 	var fired := [false]
 	menu.world_ready.connect(func(): fired[0] = true)
 
-	menu.title.quick_buttons[0].pressed.emit()
+	await menu.show_career()
+	menu.career.play_button.pressed.emit()
 	for _frame in 600: # limite em quadros: se o mundo nunca entrar, o teste falha logo e diz por quê (e não "sem terminar em 60 s")
 		if fired[0]:
 			break
@@ -127,14 +129,14 @@ func test_the_seed_check_compares_the_number_not_the_text() -> void:
 	eq(_seed_of('{"periodDefinition":{"Seed": 252}}'), FILE_SEED, "a semente do arquivo ainda é reconhecida")
 
 
-func test_a_server_refusal_returns_to_the_title_and_says_why() -> void:
+func test_a_server_refusal_returns_to_the_career_screen_and_says_why() -> void:
 	var menu := _menu(_transport(409))
 	await menu.refresh_server()
 
 	await menu.quick_start("sandbox-casal")
 
-	eq(menu.current, menu.title, "volta ao título, não ao assistente")
-	check("Já existe um mundo" in menu.title.status_label.text, "diz o motivo: " + menu.title.status_label.text)
+	eq(menu.current, menu.career, "volta ao Modo carreira, não ao assistente")
+	check("Já existe um mundo" in menu.career.message_label.text, "diz o motivo: " + menu.career.message_label.text)
 	_done(menu)
 
 

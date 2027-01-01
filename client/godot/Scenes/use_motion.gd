@@ -69,6 +69,9 @@ const MOTIONS := {
 	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09, "heave": 0.1}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
 	"douse": {"base": STAND, "recline": -0.14}, # #210: jogando água no fogo: as duas mãos no balde, de baixo para a frente
+	"handsup": {"base": STAND, "recline": 0.05}, # #1369: rendido: as duas mãos para o alto
+	"threaten": {"base": STAND, "recline": -0.06}, # #1369: apontando para quem está à frente
+	"ledge": {"base": STAND, "recline": -0.03}, # #1369: parado à beira do telhado, abraçado ao próprio corpo
 	"carry": {"base": STAND, "recline": 0.05}, # #869: com alguém no colo (os braços são do ator, também andando)
 	"riding": {"base": STAND, "recline": 0.0}, # #869: às costas de quem já leva outra no colo
 	"carried": {"base": STAND, "recline": 0.0}, # #869: as pernas soltas, no colo de quem o tira do fogo
@@ -330,6 +333,20 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			var throw := smoothstep(0.35, 0.55, swing) * (1.0 - smoothstep(0.7, 1.0, swing))
 			_both(a, Vector3(0.06 * (1.0 - throw), 0.46 + 0.26 * throw, 0.16 + 0.2 * throw) + back, 0.2, rig_on, w)
 			a._head.rotation.x = -0.12 * throw
+		"handsup": # #1369: as mãos abertas acima dos ombros, tremendo de leve
+			var shake := sin(t * 11.0 + float(a.npc_id)) * 0.008
+			_hand(a, 0, Vector3(-0.24, 1.06 + shake, 0.1) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.24, 1.06 - shake, 0.1) + back, rig_on, w)
+			a._head.rotation.x = 0.12
+		"threaten": # #1369: a direita estendida para a frente, a esquerda recolhida; a cabeça vigia os lados
+			_hand(a, 1, Vector3(0.1, 0.84, 0.42) + back, rig_on, w)
+			_hand(a, 0, Vector3(-0.2, 0.6, 0.16) + back, rig_on, w)
+			a._head.rotation.y = 0.5 * sin(t * 0.8) * maxf(0.0, sin(t * 0.31))
+		"ledge": # #1369: os braços cruzados sobre o peito, a cabeça baixa, o corpo balançando devagar
+			_hand(a, 0, Vector3(0.08, 0.72, 0.17) + back, rig_on, w)
+			_hand(a, 1, Vector3(-0.08, 0.68, 0.18) + back, rig_on, w)
+			a._head.rotation.x = 0.34
+			a._body.rotation.z = 0.025 * sin(t * 0.9)
 		"carried", "riding": # #869: agarrado ao pescoço de quem o leva, a cabeça no ombro
 			_hand(a, 0, Vector3(-0.14, 0.72, 0.2) + back, rig_on, w)
 			_hand(a, 1, Vector3(0.14, 0.72, 0.2) + back, rig_on, w)

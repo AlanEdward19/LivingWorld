@@ -25,7 +25,7 @@ public sealed record PlayerStart(
     bool Child, bool Homeless, StartHome? Home, StartPlace? Job, StartPlace? Vacancy, StartPlace? Wild, string Pressing, long Money,
     bool Retired = false, bool Pension = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] StartFacing? Facing = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? HomeUnknown = null); // #209: quem possui não sabe onde o corpo mora
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? HomeUnreached = null); // #1462: quem possui ainda não alcança onde o corpo mora: a frase diz como chegar lá
 
 /// <summary>#225 (AD-333): o rumo da porta para fora (célula do mundo, −1..1 em cada eixo) para quem está na rua à soleira do lugar onde dorme (quem acabou de
 /// chegar, <see cref="LivingWorld.Simulation.Cities.ArrivalSpot"/>): o cliente vira o olhar para a rua em vez da parede. Nulo longe da porta ou dentro de prédio.</summary>
@@ -71,7 +71,7 @@ public static class PlayerStartQuery
         }
 
         return new PlayerStart(stage == LifeStage.Child, household is null || household.LostHome, home, job, vacancy, NearestWild(world, pose), Pressing(world, npc, works),
-            npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose), lost ? true : null);
+            npc.Wallet.Amount, retired, retired && pension, FacingOf(world, npc, pose), lost ? PossessorLore.HomeUnreachedText(world, npc) : null);
     }
 
     /// <summary>#225: o rumo para fora da porta do lugar onde a pessoa dorme, se ela está na rua a até <see cref="LivingWorld.Simulation.Cities.ArrivalSpot.SearchRadius"/> células da soleira.</summary>

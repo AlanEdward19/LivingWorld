@@ -28,7 +28,7 @@ public class Penalties1023Tests
     private static CrimeRules RulesOf(string period)
     {
         var (json, ids) = PeriodPacks.Split(Json(period)).Value; // o mundo como ele abre: com os pacotes dele somados
-        foreach (var id in ids) json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "packs", id, "pack.json"))).Value!]).Value!.Json;
+        if (ids.Count > 0) json = WorldPackMerger.Apply(json, [.. ids.Select(id => WorldPack.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "packs", id, "pack.json"))).Value!)]).Value!.Json; // todos juntos, como o jogo: um pode precisar do outro
         var loaded = WorldRulesScenarioLoader.LoadCrime(json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value!;

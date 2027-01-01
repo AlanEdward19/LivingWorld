@@ -1,0 +1,181 @@
+extends "res://tests/test_base.gd"
+## #1369: a cidade desenhada por dado: mapa em linhas, avenida, ponte, rodovia, plantações e a cara de cada prédio.
+
+const Rows := preload("res://Store/map_rows.gd")
+const Book := preload("res://Store/avenue_book.gd")
+const Avenue := preload("res://Scenes/render/avenue_layer.gd")
+const Highway := preload("res://Scenes/render/highway_layer.gd")
+const Bridges := preload("res://Scenes/render/bridges.gd")
+const Fields := preload("res://Scenes/render/field_layer.gd")
+const Urban := preload("res://Scenes/render/urban_front.gd")
+const Country := preload("res://Scenes/render/country_front.gd")
+const Look := preload("res://Scenes/npc_look.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+
+func after() -> void:
+	Highway.covered = {}
+	Urban.roads = {}
+	Country.small = false
+	Grid.spans = {}
+
+
+func test_the_ground_comes_in_rows_of_letters() -> void:
+	eq(Rows.cells(["2ab"]), {Vector2i(0, 0): 0, Vector2i(1, 0): 0, Vector2i(2, 0): 1})
+	eq(Rows.wet(["a2b", "3a"]), {Vector2i(1, 0): true, Vector2i(2, 0): true})
+	eq(Rows.cells([]), {})
+
+
+func test_avenues_become_streets_and_come_back_after_the_work() -> void:
+	var roads := {Vector2i(5, 2): {"cell": Vector2i(5, 2), "city": "c1", "work": {"kind": "x"}}}
+	Book.lay(roads, [{"city": {"value": "c1"}, "x": 4, "y": 2, "rows": ["c2a", "2.a"]}])
+	eq(roads[Vector2i(4, 2)].avenue, "c")
+	eq(roads[Vector2i(5, 2)].avenue, "a")
+	eq(roads[Vector2i(5, 2)].work, {"kind": "x"}, "a obra continua")
+	eq(roads.has(Vector2i(4, 3)), false)
+	eq(roads[Vector2i(6, 3)].city, "c1")
+	check(Book.back(roads, Vector2i(5, 2)))
+	eq(roads[Vector2i(5, 2)].work, {})
+	Book.lay(roads, null)
+
+
+func _cross() -> Dictionary:
+	var cells := {}
+	for x in 30:
+		for w in 4:
+			cells[Vector2i(x, 13 + w)] = "a"
+			cells[Vector2i(13 + w, x)] = "a"
+	return cells
+
+
+func test_a_street_knows_its_way_and_the_next_corner() -> void:
+	var plan := Avenue.plan_of(_cross())
+	eq(plan[Vector2i(14, 14)].wide, 0, "o cruzamento")
+	eq(plan[Vector2i(12, 14)].down, false)
+	eq(plan[Vector2i(12, 14)].side, 1)
+	eq(plan[Vector2i(12, 14)].ahead, 1)
+	eq(plan[Vector2i(17, 14)].behind, 1)
+	eq(plan[Vector2i(14, 5)].down, true)
+	eq(plan[Vector2i(14, 5)].wide, 4)
+
+
+func test_a_street_over_a_river_is_a_bridge_and_beside_it_is_not() -> void:
+	var roads := {}
+	var rivers := {}
+	for x in 40:
+		for y in range(10, 14):
+			roads[Vector2i(x, y)] = {"avenue": "a"}
+	for x in range(18, 24):
+		for y in 30:
+			if y < 10 or y > 13:
+				rivers[Vector2i(x, y)] = true
+	var found := Bridges.find(roads, rivers)
+	eq(found.size(), 1)
+	eq([found[0].axis, found[0].wet_from, found[0].wet_to, found[0].low, found[0].high], [0, 18, 24, 10, 14])
+	eq(Bridges.find(roads, {}).size(), 0)
+
+
+const WAY := {"name": "Rodovia", "width": 10, "from": 4, "path": [[0, 20], [60, 20], [90, 35], [140, 35]], "signs": [{"at": 30, "kind": "guide", "text": ["Prumo  2 km"], "arrow": "right"},
+	{"at": 40, "kind": "gantry", "toward": "start", "text": ["Centro"], "arrow": "ahead"}, {"at": 50, "kind": "speed"}, {"at": 55, "kind": "warning", "arrow": "curve-left"}, {"at": 70, "kind": "billboard", "text": ["FEIRA"]}]}
+
+
+func test_a_highway_with_a_bad_path_is_left_out() -> void:
+	eq(Highway.parse(null), [])
+	eq(Highway.parse({"highways": [{"path": [[1, 2]]}, {"path": [[1, 2], "x"]}, 3, WAY]}).size(), 1)
+
+
+func test_the_highway_line_goes_in_even_steps_and_turns_smoothly() -> void:
+	var line := Highway.trace(Highway.parse({"highways": [WAY]})[0].points)
+	eq(line[0][0], Vector2(0, 20))
+	eq(line[-1][0], Vector2(140, 35))
+	for i in range(1, line.size()):
+		check(line[i][0].distance_to(line[i - 1][0]) <= 1.001, "passo %d" % i)
+		check(absf(line[i][1].angle_to(line[i - 1][1])) < 0.12, "quina em %d" % i)
+	near_zero(line[20][3])
+	check(line[60][3] > 0.004, "a curva para baixo tem sinal")
+
+
+func near_zero(value: float) -> void:
+	check(absf(value) < 0.0001, "%f" % value)
+
+
+func test_the_highway_opens_from_the_narrow_street() -> void:
+	var way: Dictionary = Highway.parse({"highways": [WAY]})[0]
+	eq(Highway.half_of(way, 0.0, 140.0), 2.0)
+	eq(Highway.half_of(way, 70.0, 140.0), 5.0)
+	eq(Highway.half_of(way, 140.0, 140.0), 5.0)
+
+
+func test_the_highway_is_drawn_with_its_signs_and_the_avenue_lets_it_pass() -> void:
+	var layer = Highway.new()
+	layer.set_process(false)
+	tree.root.add_child(layer)
+	layer.ways = Highway.parse({"highways": [WAY]})
+	Highway.cover(layer.ways)
+	check(Highway.covered.has(Vector2i(30, 20)))
+	check(not Highway.covered.has(Vector2i(30, 27)))
+	layer.draw({}, {})
+	eq(layer.find_children("Sign*", "Node3D", false, false).size(), 5)
+	check(layer.find_children("Highway*", "MeshInstance3D", false, false).size() >= 2)
+	check(layer.get_node_or_null("Poles") != null)
+	var avenue = Avenue.new()
+	avenue.set_process(false)
+	tree.root.add_child(avenue)
+	var roads := {}
+	for x in range(20, 40):
+		roads[Vector2i(x, 20)] = {"avenue": "a"}
+		roads[Vector2i(x, 40)] = {"avenue": "a"}
+	avenue.rebuild(roads, {})
+	check(not avenue.kinds.has(Vector2i(30, 20)), "a fita já desenha esta")
+	check(avenue.kinds.has(Vector2i(30, 40)))
+	layer.free()
+	avenue.free()
+
+
+func test_fields_keep_to_their_soil() -> void:
+	var plots := Fields.parse({"fields": [{"crop": "corn", "x": 2, "y": 3, "width": 12, "depth": 6, "soil": 2}, {"crop": "pedra"}, 5]})
+	eq(plots.size(), 1)
+	eq(plots[0].rect, Rect2i(2, 3, 12, 6))
+	var layer = Fields.new()
+	layer.set_process(false)
+	tree.root.add_child(layer)
+	layer.sow(plots)
+	for piece in layer._todo:
+		layer.grow(piece, func(cell: Vector2i, _soil: int) -> bool: return cell.x < 8)
+	check(layer.get_child_count() > 0)
+	for node in layer.get_children():
+		for i in node.multimesh.instance_count:
+			check(node.position.x + node.multimesh.get_instance_transform(i).origin.x < 9.5 * Grid.CELL or node.multimesh.instance_count == 0, "fora da terra")
+	layer.free()
+
+
+func _house(type: int, floors: int, cells: int, at := Vector2i(10, 10)) -> Dictionary:
+	var ground: Array = []
+	for i in cells:
+		ground.append({"cell": Vector2i(i % 10, i / 10)})
+	return {"id": 7, "type": type, "floors": floors, "cell": at, "footprint": ground, "walls": [1]}
+
+
+func test_the_name_gives_each_building_its_look() -> void:
+	var before = Look.era
+	Look.era = "modern"
+	eq(Country.look(_house(3, 1, 20), "Celeiro"), {}, "sem avenida nada muda")
+	for x in range(-10, 40):
+		Urban.roads[Vector2i(x, 13)] = {"avenue": "c"}
+	Country.learn({7: _house(3, 2, 20)})
+	eq(Country.look(_house(3, 1, 20), "Celeiro da fazenda").kind, "barn")
+	eq(Country.look(_house(-1, 1, 20), "").kind, "cottage")
+	eq(Country.look(_house(-1, 2, 95), "").kind, "farmhouse")
+	eq(Country.look(_house(9, 2, 20), "Ferragens").kind, "store")
+	Country.learn({7: _house(3, 30, 20)})
+	eq(Country.look(_house(9, 2, 20), "Ferragens"), {}, "na cidade grande a loja é outra")
+	eq(Country.look(_house(3, 1, 20), "Celeiro").kind, "barn", "e o celeiro é celeiro em todo lugar")
+	eq(Urban.look(_house(9, 2, 20), "Coisa sem nome").get("kind", ""), "block")
+	eq(Urban.look(_house(9, 2, 20, Vector2i(10, 100)), "Coisa sem nome"), {}, "longe da avenida")
+	Look.era = before
+
+
+func test_every_country_model_is_made() -> void:
+	for kind in Country.MODELS:
+		if kind not in ["tractor", "pickup", "fence", "corn"]:
+			check(Country.mesh_of(kind) != null and Country.mesh_of(kind).get_surface_count() > 0, kind)

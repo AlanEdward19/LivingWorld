@@ -63,6 +63,10 @@ public sealed record ReliefRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SubsoilRules? Subsoil { get; init; }
 
+    /// <summary>#1427: o mar no pé do vale; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SeaRules? Sea { get; init; }
+
     /// <summary>Limites físicos; fora deles o cenário falha apontando o campo (relativo a <c>Relief.</c>).</summary>
     public static string? Validate(ReliefRules r, GeographyCatalog catalog)
     {
@@ -85,10 +89,12 @@ public sealed record ReliefRules
             if (!catalog.IsValidTerrain(new TerrainType(c.Terrain))) return $"Covers[{i}].Terrain: id {c.Terrain} fora de TerrainIds";
             if (!catalog.IsValidBiome(new BiomeType(c.Biome))) return $"Covers[{i}].Biome: id {c.Biome} fora de BiomeIds";
             if (c.Trees is { } trees && !(trees >= 0 && trees <= 1)) return $"Covers[{i}].Trees: de 0 a 1";
+            if (c.MaxSeaDistanceM is { } reach && (r.Sea is null || !(reach >= 0))) return $"Covers[{i}].MaxSeaDistanceM: precisa do bloco Sea e de um número >= 0";
             foreach (int resource in c.ResourceIds ?? [])
                 if (!catalog.IsValidResource(new ResourceType(resource))) return $"Covers[{i}].ResourceIds: id {resource} fora de ResourceIds";
         }
         if (!r.Covers[^1].AcceptsAll) return $"Covers[{r.Covers.Count - 1}]: a última cobertura não pode ter limite (é a que sobra)";
+        if (r.Sea is { } sea && SeaRules.Validate(sea) is { } wrong) return $"Sea.{wrong}";
         return r.Subsoil is { } subsoil && SubsoilRules.Validate(subsoil, catalog) is { } error ? $"Subsoil.{error}" : null;
     }
 }
@@ -118,6 +124,10 @@ public sealed record CoverRule
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? MaxWaterTableM { get; init; }
 
+    /// <summary>#1427: só até esta distância do mar (a areia da praia, a restinga); o fundo do mar conta como 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? MaxSeaDistanceM { get; init; }
+
     /// <summary>O que se colhe na superfície desta cobertura (lenha na mata, argila no brejo); o minério e a pedra vêm do subsolo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? ResourceIds { get; init; }
@@ -128,12 +138,12 @@ public sealed record CoverRule
 
     [JsonIgnore]
     public bool AcceptsAll => MinSlope is null && MaxSlope is null && MinHeightM is null && MaxHeightM is null && MinMoisture is null
-        && MaxMoisture is null && MinTemperatureC is null && MaxTemperatureC is null && MaxWaterTableM is null;
+        && MaxMoisture is null && MinTemperatureC is null && MaxTemperatureC is null && MaxWaterTableM is null && MaxSeaDistanceM is null;
 
-    public bool Accepts(double slope, double heightM, double moisture, double temperatureC, double waterTableM) =>
+    public bool Accepts(double slope, double heightM, double moisture, double temperatureC, double waterTableM, double seaM = double.PositiveInfinity) =>
         !(slope < MinSlope) && !(slope > MaxSlope) && !(heightM < MinHeightM) && !(heightM > MaxHeightM)
         && !(moisture < MinMoisture) && !(moisture > MaxMoisture) && !(temperatureC < MinTemperatureC) && !(temperatureC > MaxTemperatureC)
-        && !(waterTableM > MaxWaterTableM);
+        && !(waterTableM > MaxWaterTableM) && !(seaM > MaxSeaDistanceM);
 }
 
 /// <summary>#308: a rocha que aparece na coluna de uma célula.</summary>

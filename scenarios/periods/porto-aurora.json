@@ -268,7 +268,6 @@
   "Cities": [
     {"Name": "Porto Aurora", "X": 56, "Y": 56, "FoundedAtTick": 0, "Treasury": 20000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}
   ],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {"ChainedBoundsReachCells": 12, "Sizes": {"HouseholdsPerHouse": 1, "ChainCellsPerSqrtPerson": 3.5}, "StreetWidthCells": 3, "SquareRadiusCells": 5, "MaxStreetCells": 100, "LaneSpacingCells": 16, "ArtisanCroftCells": 1, "FrontYardCells": 2, "SideSetbackCells": 2, "FarmerCroftCells": 3, "CentralDepthCells": 0, "SidewalkCells": 1, "Streets": {"Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20}, "Pavement": {"Street": "Stone", "Sidewalk": "Stone", "SidewalkWidth": 2}, "ClearAroundBuildingsCells": 4}},
   "Paving": {"Enabled": true},

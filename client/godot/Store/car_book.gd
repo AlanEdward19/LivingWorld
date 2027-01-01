@@ -13,7 +13,8 @@ const AXLE_SHARE := 0.31 ## #1432: do meio do carro a cada eixo, em partes do co
 static func parse(raw: Dictionary) -> Dictionary:
 	var car := {"id": int(raw.get("id", -1)), "cell": _cell(raw.get("location")), "head": Vector2i(int(raw.get("headX", 0)), int(raw.get("headY", 0))),
 		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {},
-			"model": raw.get("model") if raw.get("model") is String else "", "wear": int(raw.get("wear", 0)), "dent": int(raw.get("dent", 0))}, "trip": {}}
+			"model": raw.get("model") if raw.get("model") is String else "", "wear": int(raw.get("wear", 0)), "dent": int(raw.get("dent", 0))}, "trip": {},
+		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1} # #1369: quem o tem erguido nas mãos
 	var trip: Variant = raw.get("trip")
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
 		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),

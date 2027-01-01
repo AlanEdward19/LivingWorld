@@ -140,13 +140,14 @@ public static class Vehicles
         return (hash >> 11) * (1.0 / (1UL << 53));
     }
 
-    /// <summary>Um mundo salvo quando só havia um carro abre com a frota de hoje: o carro dele, com os números que tinha, ganha a forma, e os outros modelos entram. O cenário que traz a frota dele fica como está.</summary>
-    internal static ObjectCatalog? Modern(ObjectCatalog? catalog)
+    /// <summary>O mundo salvo quando o cenário dele só tinha um carro (<paramref name="period"/>, na lista de <c>vehicles.json</c>) abre com a frota que o cenário pede hoje; os outros ficam como estão.</summary>
+    internal static ObjectCatalog? Modern(ObjectCatalog? catalog, string? period)
     {
-        if (catalog?.Home is not { Haul: { Pick: null, Daily: not null, Fleet: ["car"] } haul } home || haul.Vehicle("car") is not { Shape: null, Color: "5b7fa6" } old || Fleet.Value is not { } fleet) return catalog;
-        var now = fleet.Vehicle("car")! with { TrunkKg = old.TrunkKg, TrunkLiters = old.TrunkLiters, Mps = old.Mps, SizeM = old.SizeM };
-        return catalog with { Home = home with { Haul = haul with { Pick = fleet.Pick, Crash = fleet.Crash, Fleet = fleet.Fleet, Vehicles = [.. haul.Vehicles.Select(v => v.Id == "car" ? now : v), .. fleet.Vehicles.Where(v => haul.Vehicle(v.Id) is null)] } } };
+        if (catalog?.Home is not { Haul: { Pick: null, Daily: not null, Fleet: [Plain] } haul } home || Saved.Value is not { } saved || !saved.Periods.Contains(period)) return catalog;
+        return catalog with { Home = VehicleLoader.WithReadyModels(home with { Haul = haul with { Pick = saved.Pick, Fleet = saved.Fleet } }) };
     }
 
-    private static readonly Lazy<HomeHaul?> Fleet = new(() => HomeLifeLoader.Embedded("home-build")?["Home"]?.Deserialize<HomeCatalog>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) is { } home ? VehicleLoader.WithReadyModels(home).Haul : null);
+    private sealed record SavedWorlds(IReadOnlyList<string?> Periods, IReadOnlyList<string> Fleet, HomeVehiclePick Pick);
+
+    private static readonly Lazy<SavedWorlds?> Saved = new(() => HomeLifeLoader.Embedded("vehicles")?["SavedWorlds"].Deserialize<SavedWorlds>(new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 }

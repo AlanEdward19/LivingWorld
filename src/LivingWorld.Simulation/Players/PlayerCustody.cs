@@ -66,7 +66,7 @@ public static class PlayerCustody
         HoldOf(world, npc) is { } hold && !Allows(hold, kind) ? Refused(world, npc) : null;
 
     private static bool Allows(Hold hold, string kind) => kind is Kind or PlayerInteractions.WillKind or "queue" or "person" or DialogueOffers.Kind or LifeOffers.Kind or Favors.FavorBook.Kind
-        || hold.WholeBuilding && kind is "object" or "stock" or "bed" or "item" or "stairs";
+        || hold.WholeBuilding && kind is "object" or "stock" or "bed" or "item" or "stairs" or "elevator";
 
     private static string Refused(WorldState world, Npc npc) => $"{PlayerCommands.Conflict} {View(world, npc)!.Text}: não dá para sair daqui";
 

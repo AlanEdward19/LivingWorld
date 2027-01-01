@@ -3,6 +3,7 @@ extends RefCounted
 ## pose faz. Só reage ao que o motor projeta; a escolha é pelo `kind` do dado, nunca pelo nome do poder. Sem ninguém com poder à vista,
 ## `busy()` é falso e nada roda por quadro.
 
+const WeakView := preload("res://Scenes/power/weak_view.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -206,7 +207,7 @@ static func _when(cast: Dictionary, kind: String) -> float:
 	var release: float = cast.get("release", 0.0)
 	if kind in AT_HIT and cast.get("hit", 0.0) > 0.0:
 		return cast.hit
-	return release if kind in TWO_HANDS or kind in ONE_HAND or kind == "tether" else 0.0
+	return release if kind in TWO_HANDS or kind in ONE_HAND or kind in ["tether", "breath"] else 0.0
 
 
 ## Chegou a hora? A pose do disparo entra um pouco antes dele; o golpe que estoura longe já sai com a mão estendida.
@@ -215,7 +216,7 @@ func _due(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	var release: float = entry.cast.get("release", 0.0)
 	if not entry.posed and now_ms >= release - LEAD_MS:
 		entry.posed = true
-		if data.kind in TWO_HANDS or data.kind in ONE_HAND:
+		if (data.kind in TWO_HANDS or data.kind in ONE_HAND) and not data.get("socket", "") in ["eyes", "chest"]: # #1440: o que sai dos olhos não levanta a mão
 			state.body.aim = _target(state, entry.cast, data.kind)
 			_strike(state, data.kind, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
 	if now_ms >= entry.when:
@@ -468,7 +469,11 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 	_hurry(state, next == "dash")
 	if next == "dash" and body._rigged(): # #1361: com as juntas quem corre é a passada de sempre (cotovelo dobrado, punho junto ao corpo); a pose abria os braços como asas
 		next = ""
-	if next == "charge":
+	var weak := WeakView.slumps(power.get("weak", {})) if next == "" and state.speed < WeakView.STILL_MPS else 0.0 # #1369: parado e sem força, o corpo cede
+	if weak > 0.0:
+		next = "weak"
+		body.power = weak
+	elif next == "charge":
 		body.power = maxf(maxf(power.charge, body.heat), state.wind)
 	else:
 		body.power = clampf(state.speed / 9.0, 0.0, 1.0)

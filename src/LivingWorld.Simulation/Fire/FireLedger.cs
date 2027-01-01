@@ -100,6 +100,9 @@ public sealed class FireLedger
     public long Total { get; set; }
     public long Ruined { get; set; }
 
+    /// <summary>#1369: o frio apagou o último foco e o passo marcado dele ainda vem: o foco novo o espera, sem marcar outro.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StepDue { get; set; }
+
     [JsonIgnore] public bool Burning => Active.Count > 0;
 
     public ActiveFire? OfBuilding(long building)

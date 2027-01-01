@@ -87,9 +87,18 @@ public static class DrawnPlanRules
 
     /// <summary>Por que o prédio não pode ficar ali (ou nulo): fora do mapa, água, encosta íngreme, mina ou gruta (#308), o largo da praça, outro prédio, ou
     /// porta de onde não se chega à rua. Na encosta em que se constrói, o chão da planta é nivelado como o de qualquer lote.</summary>
-    public static string? SiteError(WorldState world, City city, DrawnPlan plan, CellCoord at, int orientation, BuildingId placing)
+    public static string? SiteError(WorldState world, City city, DrawnPlan plan, CellCoord at, int orientation, BuildingId placing) =>
+        SiteError(world, city, plan.Shape, at, orientation, placing);
+
+    /// <summary>#1369: o tamanho da casa que o autor pôs no mapa: o que ele disse, ou o da casa inicial do cenário.</summary>
+    internal static BuildingShape HomeShape(WorldState world, AuthoredHome home) => home.Shape
+        ?? world.ObjectCatalog?.Rooms?.ShapeFor(PopulationSeeder.InitialHouseBuildingTypeId)
+        ?? BuildingSizes.For(world, new BuildingId(world.NextBuildingId), PopulationSeeder.InitialHouseBuildingTypeId, LotProfile.UnknownHousehold)
+        ?? new BuildingShape(6, 5, 1);
+
+    private static string? SiteError(WorldState world, City city, BuildingShape shape, CellCoord at, int orientation, BuildingId placing)
     {
-        var footprint = BuildingFootprintGenerator.Generate(placing, 0, orientation, plan.Shape);
+        var footprint = BuildingFootprintGenerator.Generate(placing, 0, orientation, shape);
         var built = BuiltCells(world);
         var streets = CityStreets.Of(world, city);
         foreach (var part in footprint)
@@ -157,6 +166,9 @@ public static class DrawnPlanRules
     internal static Result<(CellCoord Position, int Orientation, int Croft)?> HomeLot(WorldState world, City city, AuthoredHousehold family, string at)
     {
         static Result<(CellCoord, int, int)?> Fail(string error) => Result<(CellCoord, int, int)?>.Fail(error);
+        if (family.Home is { } home) // #1369: o autor disse onde a casa fica
+            return SiteError(world, city, HomeShape(world, home), home.At, home.Orientation, new BuildingId(world.NextBuildingId)) is { } wrong
+                ? Fail($"{at}.Home: {wrong}") : Result<(CellCoord, int, int)?>.Ok((home.At, home.Orientation, 0));
         if (family.Plan is not { } plan) return Result<(CellCoord, int, int)?>.Ok(null);
         if (InteriorError(plan, world.ObjectCatalog) is { } interior) return Fail($"{at}.Plan.{interior}");
         if (LotFor(world, city, plan, PopulationSeeder.InitialHouseBuildingTypeId, family.Members.Count) is not { } lot)

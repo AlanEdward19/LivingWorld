@@ -42,6 +42,7 @@ Chance de civilização (`Life.CivilizationChance`), nível técnico, populaçã
 
 ## Mundos que acabam e quem chega
 Um fim declarado (`Events.Ends.Declared`) precisa de causa que a física permita para o alvo, senão o cenário é recusado:
+`AtDay` pode ser antes do primeiro dia (quem fugiu já vem a caminho) e `Sends` diz quantos fogem para cá, em vez do sorteio de `PerEnd` (#1369).
 - `Supernova`: estrela com massa que não vira anã branca.
 - `StellarExpansion`: estrela no fim da vida e corpo dentro do raio de gigante.
 - `GiantImpact`: energia por área acima de `SterilizingJPerM2`.

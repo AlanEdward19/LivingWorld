@@ -70,7 +70,7 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
         };
         long until = oath.State == OathState.Promised ? oath.ByTick : favor.UntilTick, start = oath.AtTick;
         bool live = state is "open" or "promised";
-        return new FavorCard(favor.Id, favor.Kind, rule.Name, Text(world, npc, rule, favor.Subject, favor.Amount), who, false, state, status, live ? Part(world, start, until) : 0, live ? Deadline(world, until) : "",
+        return new FavorCard(favor.Id, favor.Kind, rule.Name, Text(world, npc, rule, favor.Subject, favor.Amount, told: true), who, false, state, status, live ? Part(world, start, until) : 0, live ? Deadline(world, until) : "",
             oath.Reward <= 0 ? "" : oath.State == OathState.Kept ? $"Recebeu {oath.Reward} moedas" : live ? $"Oferece {oath.Reward} moedas" : "", [],
             [.. FavorBook.Choices(world, FavorBook.Rules, favor, oath).Select(v => new FavorChoice(v, Words(v)))], state == "promised" ? GoalOf(favor) : null);
     }
@@ -106,9 +106,10 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
         _ => "Mentir que já fez",
     };
 
-    internal static string Text(WorldState world, Npc npc, FavorKindRule rule, long subject, long amount)
+    /// <summary>O pedido em palavras. Com <paramref name="told"/>, quem fala é o vizinho, e ele diz o nome da pessoa; sem ele, vale o que o corpo sabe.</summary>
+    internal static string Text(WorldState world, Npc npc, FavorKindRule rule, long subject, long amount, bool told = false)
     {
-        string Who(long id) => id == npc.Id.Value ? "você" : world.FindNpc(new NpcId(id)) is { } other ? PossessorLore.NameFor(world, npc, other) : "alguém";
+        string Who(long id) => id == npc.Id.Value ? "você" : world.FindNpc(new NpcId(id)) is { } other ? told ? other.Name : PossessorLore.NameFor(world, npc, other) : "alguém";
         return rule.Text.Replace("{amount}", amount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal).Replace("{dead}", Who(subject), StringComparison.Ordinal)
             .Replace("{whom}", Who(rule.Id == FavorKinds.News ? amount : subject), StringComparison.Ordinal);
     }

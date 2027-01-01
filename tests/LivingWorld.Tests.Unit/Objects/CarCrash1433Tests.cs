@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Unit.Cities;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
 namespace LivingWorld.Tests.Unit.Objects;
@@ -24,7 +25,7 @@ public class CarCrash1433Tests
     /// <summary>A Marina sai para o passeio com o carro da casa, e o relógio anda até ele estar no meio da rua.</summary>
     private static (Run Run, Building Home, CarTrip Trip, int Cell) OnTheRoad()
     {
-        var run = Couple(body: false, 18, 275);
+        var run = Couple(body: false, 18, 275, SandboxFixtures.WithCrash);
         run.Host.Cycle(run.Service);
         var (world, marina) = (run.World, run.Marina);
         var item = HomePlan.Of(world)!.Pastimes!.Items.Single(i => i.Id == "day-trip");
@@ -81,7 +82,7 @@ public class CarCrash1433Tests
     {
         var (run, home, trip, cell) = OnTheRoad();
         var world = run.World;
-        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("car", "5b7fa6", 0)) with { DamagePm = 599 };
+        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("sedan", "5b7fa6", 0)) with { DamagePm = 599 };
         CarCrash.OnEvent(world, Ctx(world), home, trip.OutMs, cell);
         Assert.NotNull(CarCrash.Stuck(world, home));
         Assert.True(home.Edit!.Trip is { Lost: true }, "o carro devia ficar onde bateu");
@@ -98,13 +99,46 @@ public class CarCrash1433Tests
         Assert.Null(CarCrash.Stuck(world, home));
     }
 
+    /// <summary>Sem o bloco <c>crash</c> (todo cenário de hoje) nada bate: nem com a batida forçada no meio da rua, e a casa não gasta nada com isso nem com combustível.</summary>
+    [Fact]
+    public void Without_the_block_nothing_crashes_dents_or_costs()
+    {
+        var world = CarBays1418Tests.World("campina-do-poente");
+        Assert.Null(CarCrash.RulesOf(world));
+        Assert.True(HomeFreight.HaulOf(world)!.Fleet.Count > 1);
+        var log = new Log();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, log);
+        var place = world.Workplaces.First(w => w.Building is not null);
+        int left = 0;
+        foreach (var car in DailyCar.InCity(world, world.ActiveCities().First().Id).ToList())
+        {
+            var home = world.FindBuilding(new(car.Home))!;
+            if (world.AliveNpcIndex.Alive.FirstOrDefault(n => HomeLife.HomeOf(world, n) == home && n.AgeYears(world.CurrentDate) >= 18 && n.ControllerId is null) is not { } driver) continue;
+            long coins = world.FindHousehold(driver.Household!.Value)!.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount);
+            DailyCar.Depart(world, ctx, driver, place, 6 * 60_000, Now(world) + 30 * 60_000, Now(world), []);
+            if (home.Edit?.Trip is not { } trip) continue;
+            left++;
+            Assert.True(trip.Waits is null or [], "ninguém espera por outro carro");
+            CarCrash.OnEvent(world, ctx, home, trip.OutMs, trip.Route.Count / 2);
+            CarCrash.Hit(world, ctx, home, driver, trip.Route[0], trip.Route[0], 12, byPlayer: false);
+            CarCrash.Hourly(world, ctx, Now(world));
+            Assert.Null(home.Vehicle!.DamagePm);
+            Assert.Null(Vehicles.Dry(world, home, driver.Household!.Value.Value));
+            Assert.Equal(coins, world.FindHousehold(driver.Household!.Value)!.Members.Sum(m => world.FindNpc(m)!.Wallet.Amount));
+        }
+
+        Assert.True(left >= 5, $"só {left} saíram");
+        Assert.DoesNotContain(log.Events, e => e.Kind is WorldEventKind.VehicleCrashed or WorldEventKind.VehicleMended);
+        Assert.DoesNotContain(world.Careers?.Bills ?? [], b => b.Bill == "combustivel");
+    }
+
     /// <summary>O conserto pago vale: a batida do meio dele só deixa o amassado novo.</summary>
     [Fact]
     public void A_second_crash_does_not_throw_away_the_mending_already_paid()
     {
         var (run, home, trip, cell) = OnTheRoad();
         var world = run.World;
-        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("car", "5b7fa6", 0)) with { DamagePm = 400, MendMs = Now(world) + WorldMillis.PerHour, MendTo = 0 };
+        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("sedan", "5b7fa6", 0)) with { DamagePm = 400, MendMs = Now(world) + WorldMillis.PerHour, MendTo = 0 };
         long done = home.Vehicle.MendMs!.Value;
         CarCrash.OnEvent(world, Ctx(world), home, trip.OutMs, cell);
         int fresh = home.Vehicle!.DamagePm!.Value - 400;
@@ -153,13 +187,13 @@ public class CarCrash1433Tests
     [Fact]
     public void The_player_is_offered_the_repair_of_a_broken_car()
     {
-        var run = Couple(body: true, 10, 275);
+        var run = Couple(body: true, 10, 275, SandboxFixtures.WithCrash);
         run.Host.Cycle(run.Service);
         var (world, marina) = (run.World, run.Marina);
         var home = HomeLife.HomeOf(world, marina)!;
         bool Offered() => PlayerInteractions.Offers(world, marina).Any(o => o.Kind == PlayerInteractions.FreightKind && o.Uses!.Any(u => u.Id == "drive:repair"));
         Assert.False(Offered()); // inteiro
-        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("car", "5b7fa6", 0)) with { DamagePm = 800 };
+        home.Vehicle = (home.Vehicle ?? new OwnedVehicle("sedan", "5b7fa6", 0)) with { DamagePm = 800 };
         Assert.True(Offered());
         Assert.True(HomeCommands.Apply(world, Ctx(world), marina, home.Id.Value, "drive:repair").IsSuccess);
         Assert.NotNull(home.Vehicle!.MendMs);
@@ -172,7 +206,7 @@ public class CarCrash1433Tests
     {
         var bare = Couple(body: false, edit: root => root["Home"] = null).World;
         Assert.Null(Vehicles.Unknown(bare, "car"));
-        var world = Couple(body: false).World;
+        var world = Couple(body: false, edit: SandboxFixtures.WithCrash).World;
         Assert.Null(Vehicles.Unknown(world, "car"));
         Assert.NotNull(Vehicles.Unknown(world, "submarino"));
     }

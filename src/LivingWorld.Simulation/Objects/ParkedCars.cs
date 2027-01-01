@@ -112,7 +112,7 @@ internal readonly struct ParkedCars
     /// <summary>O carro de <paramref name="home"/> parado fora da vaga dela; nulo se está nela, andando ou fora do mapa.</summary>
     private static Left? LeftBy(WorldState world, Building home)
     {
-        if (home.Edit is not { } edit || edit.Car is null && edit.Trip is null) return null;
+        if (home.Edit is not { } edit || edit.Car is null && edit.Trip is null || edit.Car?.By is not null) return null; // #1369: erguido, não barra ninguém
         if (edit.Trip is not { } trip) return Driven(world, home) ? null : new(home, new CellCoord(edit.Car!.X, edit.Car.Y), HomeFreight.HeadingAt(home).X != 0);
         long now = world.CurrentDate.TotalMilliseconds;
         if (trip.Off || DailyCar.InPark(trip, now) || DailyCar.Spot(trip, now) is not null) return null;

@@ -76,7 +76,7 @@ public class CarTraffic1433Tests
     [InlineData("vale-da-brasa")]
     public void Every_car_of_the_town_leaves_at_once_and_no_two_cross_and_nobody_waits_forever(string id)
     {
-        var world = CarBays1418Tests.World(id);
+        var world = CarBays1418Tests.World(id, edit: SandboxFixtures.WithCrash);
         var trips = Rush(world, 0);
         long most = (long)(CarCrash.RulesOf(world)!.WaitS * 1000);
         var bad = Crossings(world, trips);
@@ -95,7 +95,7 @@ public class CarTraffic1433Tests
     [InlineData("altos-do-varal")]
     public void No_departure_looks_at_the_whole_town_again(string id)
     {
-        var world = CarBays1418Tests.World(id);
+        var world = CarBays1418Tests.World(id, edit: SandboxFixtures.WithCrash);
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         var places = world.Workplaces.Where(w => w.Building is not null).ToList();
         int turn = 0;
@@ -116,7 +116,7 @@ public class CarTraffic1433Tests
     [Fact]
     public void In_a_crowded_city_every_car_leaves_at_once_and_no_two_cross_and_nobody_waits_forever()
     {
-        var world = CarBays1418Tests.World("campina-do-poente", edit: node => node["InitialPopulation"] = 400);
+        var world = CarBays1418Tests.World("campina-do-poente", edit: node => { SandboxFixtures.WithCrash(node); node["InitialPopulation"] = 400; });
         var (cars, trips) = (Cars(world), Rush(world, 0));
         long most = (long)(CarCrash.RulesOf(world)!.WaitS * 1000);
         string town = $"{world.AliveNpcIndex.Alive.Count} moradores, {world.Buildings.Count()} prédios, {cars.Count} carros, {trips.Count} idas";
@@ -134,7 +134,7 @@ public class CarTraffic1433Tests
         int crossed = 0;
         foreach (string id in new[] { "sandbox-casal", "campina-do-poente", "altos-do-varal", "bairro-das-horas", "vale-da-brasa" })
         {
-            var world = CarBays1418Tests.World(id);
+            var world = CarBays1418Tests.World(id, edit: SandboxFixtures.WithCrash);
             if (Crossings(world, Rush(world, 0), waits: false).Count > 0) crossed++;
         }
 
@@ -147,7 +147,7 @@ public class CarTraffic1433Tests
     [InlineData("altos-do-varal")]
     public void A_car_left_in_the_street_is_waited_for_and_then_gone_around(string id)
     {
-        var world = CarBays1418Tests.World(id);
+        var world = CarBays1418Tests.World(id, edit: SandboxFixtures.WithCrash);
         var cars = Cars(world);
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         CarTrip? trip = null;
@@ -199,7 +199,7 @@ public class CarTraffic1433Tests
     [Fact]
     public void Two_cars_that_meet_are_both_dented_and_both_drivers_hurt()
     {
-        var world = CarBays1418Tests.World("campina-do-poente");
+        var world = CarBays1418Tests.World("campina-do-poente", edit: SandboxFixtures.WithCrash);
         var trips = Rush(world, 0);
         var ((one, first), (two, second)) = (trips[0], trips[1]);
         var (driver, hit) = (world.FindNpc(new(first.Driver))!, world.FindNpc(new(second.Driver))!);
@@ -217,7 +217,7 @@ public class CarTraffic1433Tests
     [InlineData("fence")]
     public void What_stands_beside_the_road_is_damaged_too(string what)
     {
-        var world = CarBays1418Tests.World("campina-do-poente");
+        var world = CarBays1418Tests.World("campina-do-poente", edit: SandboxFixtures.WithCrash);
         var (home, driver) = Cars(world)[0];
         CellCoord? at = null;
         for (int i = 0; at is null && i < world.Map.Width * world.Map.Height; i++)

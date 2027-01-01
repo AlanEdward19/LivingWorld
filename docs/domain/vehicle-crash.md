@@ -1,8 +1,8 @@
 # A batida do veículo (#1433)
 
 O veículo da casa bate, amassa, fere, custa e vira história. A regra é uma só (`CarCrash`) para quem o motor decide e
-para o corpo do jogador, e os números moram no dado (`Home.haul.crash`). Sem o bloco, nada bate. O mundo salvo quando
-só havia um carro ganha a frota e a batida ao abrir (`Vehicles.Modern`); o que traz a frota dele fica como está.
+para o corpo do jogador, e os números moram no dado (`Home.haul.crash`). Sem o bloco, nada bate,
+e **por enquanto nenhum cenário o traz**: a regra está pronta e testada, e liga-se pelo dado.
 
 ## Quando bate
 

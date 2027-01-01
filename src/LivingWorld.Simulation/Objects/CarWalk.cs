@@ -37,7 +37,7 @@ internal static class CarWalk
             {
                 Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1), home);
             }
-            else if (edit is { Trip: null, Car: { } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home), home);
+            else if (edit is { Trip: null, Car: { By: null } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home), home);
         }
         var fresh = new Strays(lot, cells, cars);
         world.CarsStray = fresh;

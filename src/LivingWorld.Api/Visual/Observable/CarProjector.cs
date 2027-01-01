@@ -31,6 +31,10 @@ public sealed record CarVisual(long Id, CellCoord Location, int HeadX, int HeadY
     public int Wear { get; init; }
     /// <summary>#1433: o amassado da batida, de 1 a 100; nulo com a lataria inteira.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? Dent { get; init; }
+
+    /// <summary>#1369: quem o tem erguido nas mãos: enquanto dura, o cliente o desenha com essa pessoa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HeldBy { get; init; }
 }
 
 /// <summary>#1426: a forma de um modelo de veículo, como está no dado (docs/domain/vehicle-shapes.md). O cliente a monta uma vez por modelo.</summary>
@@ -54,7 +58,7 @@ public static class CarProjector
             c.Trip is { } t ? new CarTripVisual(t.Lost ? NoDriver : t.Driver, t.Fetch ? t.OutMs - (t.Route.Count - 1) * t.CellMs : t.OutMs, // quem vai buscá-lo só o traz: a ida já passou
                  t.HomeMs, t.CellMs, t.Off)
             { Route = ValueList<CellCoord>.Of(t.Route), Line = t.Line is { } line ? ValueList<CellCoord>.Of(line) : null, Waits = t.Waits is { } waits ? ValueList<LivingWorld.Domain.Cities.Buildings.CarWait>.Of(waits) : null, WaitsBack = t.WaitsBack is { } rests ? ValueList<LivingWorld.Domain.Cities.Buildings.CarWait>.Of(rests) : null } : null)
-            { SizeM = ValueList<double>.Of(look.SizeM ?? []), Style = look.Style, Model = look.Shape is null ? null : look.Id, Wear = wear, Dent = home?.Vehicle?.DamagePm is > 0 and var pm ? Math.Max(1, pm / 10) : null };
+            { SizeM = ValueList<double>.Of(look.SizeM ?? []), Style = look.Style, Model = look.Shape is null ? null : look.Id, Wear = wear, Dent = home?.Vehicle?.DamagePm is > 0 and var pm ? Math.Max(1, pm / 10) : null, HeldBy = home?.Edit?.Car?.By };
         }).ToList();
     }
 

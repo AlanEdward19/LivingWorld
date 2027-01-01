@@ -4,6 +4,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
 
@@ -13,7 +14,7 @@ namespace LivingWorld.Simulation.Players;
 /// a vontade da pessoa possuída e o registro para o replay.</summary>
 public sealed partial class PlayerService
 {
-    internal const string ChargeOn = "on", ChargeOff = "off", HeldOn = "held", HeldCancel = "cancel";
+    internal const string ChargeOn = "on", ChargeOff = "off", HeldOn = "held", HeldCancel = "cancel", FocusOn = "focus", FocusOff = "unfocus";
 
     /// <summary>Lista os poderes, as formas e a energia do corpo do jogador; nulo se ele não conduz ninguém. Só lê.</summary>
     public PowersView? Powers(WorldState world, string playerId) =>
@@ -58,7 +59,8 @@ public sealed partial class PlayerService
                     PowerId: powerId, TargetId: target, Dx: x, Dy: y, Verb: HeldOn, Held: held, Pace: paced));
             return more;
         }
-        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused)
+            return Result<PowerUseResult>.Fail(PowerCatalogData.Embedded.Explain(refused, power?.Effects ?? [])!);
         if (seenDeathPercent is not null && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, ctx, npc, PowerEffects.Find(world, powerId)!), seenDeathPercent) is { } risen)
             return Result<PowerUseResult>.Fail(risen);
         // a vontade pesa todos os que o uso machucaria, mire o jogador na pessoa ou no chão ao lado dela
@@ -99,7 +101,8 @@ public sealed partial class PlayerService
             return kept;
         }
         if (!live && manner == PowerHolds.Hold) return null;
-        if ((live ? PowerCommands.BodyRefusal(world, npc, power.Id) : PowerCommands.UseRefusal(world, ctx, npc, power.Id)) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if ((live ? PowerCommands.BodyRefusal(world, npc, power.Id) : PowerCommands.UseRefusal(world, ctx, npc, power.Id)) is { } refused)
+            return Result<PowerUseResult>.Fail(PowerCatalogData.Embedded.Explain(refused, power.Effects)!);
         if (manner == PowerHolds.Charge)
         {
             PowerHolds.Begin(world, npc, power, keep);
@@ -122,6 +125,18 @@ public sealed partial class PlayerService
         return result;
     }
 
+    /// <summary>#1369: liga ou desliga a câmera lenta (<c>time.focus</c>); no registro é um <see cref="PlayerCommandKind.Charge"/> com outro verbo.</summary>
+    public Result<Unit> Focus(WorldState world, string playerId, bool on)
+    {
+        var body = BodyFor(world, playerId, ActionType.UsePower);
+        if (!body.IsSuccess) return Result<Unit>.Fail(body.Error!);
+        var result = PowerCommands.Focus(world, Context(world), body.Value!, on);
+        if (result.IsSuccess)
+            Record(world, playerId, PlayerCommandKind.Charge, body.Value!.Id.Value,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Charge, Verb: on ? FocusOn : FocusOff));
+        return result;
+    }
+
     /// <summary>Assume uma forma, ou volta ao corpo de sempre com <paramref name="formId"/> nulo.</summary>
     /// <param name="seenDeathPercent">#1158: o risco de morrer que o jogador leu (%); se já é maior, recusa.</param>
     public Result<Unit> Form(WorldState world, string playerId, string? formId, double? seenDeathPercent = null)
@@ -138,7 +153,7 @@ public sealed partial class PlayerService
             Record(world, playerId, PlayerCommandKind.Form, body.Value!.Id.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Form, Interaction: formId));
         }
-        return result;
+        return result.IsSuccess ? result : Result<Unit>.Fail(PowerCatalogData.Embedded.Explain(result.Error, [])!);
     }
 
     private static Result<Npc> BodyFor(WorldState world, string playerId, ActionType action)

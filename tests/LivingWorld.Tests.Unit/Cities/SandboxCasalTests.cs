@@ -136,7 +136,7 @@ public class SandboxCasalTests
     [InlineData(2, 6, 1)]
     [InlineData(7, 99, 1)]
     [InlineData(7, 6, 0)]
-    [InlineData(7, 6, 9)]
+    [InlineData(7, 6, 41)]
     public void A_shape_outside_the_limits_is_refused_naming_the_field(int width, int depth, int floors)
     {
         var result = ScenarioLoaderV2.LoadWorld(Json(r => r["Rooms"]!["shapes"]!["-1"] = new JsonObject { ["width"] = width, ["depth"] = depth, ["floors"] = floors }));

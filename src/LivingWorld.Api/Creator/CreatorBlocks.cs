@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Packs.Presentation;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population;
 
@@ -17,6 +18,7 @@ public static class CreatorBlocks
     public const string Family = "family", Plan = "plan", Power = "power", Building = "building", Magic = "magic";
     public static readonly IReadOnlyList<string> Kinds = [Family, Plan, Power, Building, Magic];
     public const int MaxBlockLength = 64 * 1024;
+    public const int MaxPowerEffects = 16;
     private const int MaxAgeYears = 1000; // a idade máxima é do mundo; aqui, só o absurdo não passa
     private static readonly JsonDocumentOptions NoRepeats = new() { AllowDuplicateProperties = false };
 
@@ -79,12 +81,13 @@ public static class CreatorBlocks
     }
 
     /// <summary>O poder é um item de <c>Extraordinary.Descriptors</c>: passa pelo leitor do cenário, que recusa token que nenhuma mecânica aceita e genética inválida.</summary>
-    private static string? PowerError(JsonObject body)
+    internal static string? PowerError(JsonObject body)
     {
         if (body["Mode"] is JsonValue mode && mode.TryGetValue(out string? when) && when == "Triggered")
             return "Mode: nada no mundo dispara um poder 'Triggered', então ele nunca agiria; use Active (a pessoa usa) ou Passive (age sozinho)";
+        if (body["Effects"] is JsonArray { Count: > MaxPowerEffects }) return $"Effects: no máximo {MaxPowerEffects} efeitos num poder";
         var root = new JsonObject { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(body.DeepClone()) } };
-        return ExtraordinaryScenarioLoader.Load(root.ToJsonString()).Error;
+        return ExtraordinaryScenarioLoader.Load(root.ToJsonString()).Error ?? PresentationLoader.Load(root).Error;
     }
 
     /// <summary>Um tipo de prédio é o que o cenário já diz de um tipo de local: o nome, a mobília, os cômodos e o que ele produz.</summary>

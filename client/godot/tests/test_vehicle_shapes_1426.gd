@@ -49,7 +49,7 @@ func test_the_car_the_player_drives_shows_the_dent_as_soon_as_the_engine_says_it
 	var layer = preload("res://Scenes/home_freight_layer.gd").new()
 	tree.root.add_child(holder)
 	holder.add_child(layer)
-	var data := {"id": "car", "name": "Sedã", "color": "5b7fa6", "x": 7.5, "y": 6.5, "driving": true, "driver": 1, "sizeM": [4.2, 1.8, 1.5], "model": "car", "wear": 0}
+	var data := {"id": "car", "name": "Sedã", "color": "5b7fa6", "x": 7.5, "y": 6.5, "driving": true, "driver": 1, "sizeM": [4.2, 1.8, 1.5], "model": "sedan", "wear": 0}
 	layer.apply({"haul": {"couriers": [], "car": data, "parcels": []}})
 	var dent := func() -> float: return layer.car.get_node("Body/Shape").get_instance_shader_parameter("dent")
 	eq(dent.call(), 0.0, "inteiro")

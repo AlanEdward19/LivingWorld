@@ -265,7 +265,6 @@ public class DailyCar296Tests
     public void No_car_drives_through_the_parked_car_of_another_house(ulong seed)
     {
         var run = Couple(body: false, 7, seed);
-        Vehicles.Hourly(run.World, run.World.CurrentDate.TotalMilliseconds); // #1426: a vaga é do tamanho do veículo de cada casa
         var parked = DailyCar.InCity(run.World, run.World.Cities.First().Id);
         Assert.True(parked.Count >= 4);
         var routes = new HashSet<string>();
@@ -279,8 +278,8 @@ public class DailyCar296Tests
                 foreach (var other in parked.Where(p => p.Home != b.Id.Value))
                     for (double at = 0; at <= line.Count - 1; at += 0.2) // #1432: a lataria dos dois, também na curva
                     {
-                        var car = CarBays1418Tests.CarOn(line, at, CarBays1418Tests.SizeOf(w, b.Id.Value));
-                        Assert.False(CarBays1418Tests.Cross(car, CarBays1418Tests.CarAt(other.Cell, other.HeadX, CarBays1418Tests.SizeOf(w, other.Home))), $"o carro da casa {b.Id.Value} passa em {car}, em cima do da casa {other.Home}, parado em {other.Cell}");
+                        var car = CarBays1418Tests.CarOn(line, at);
+                        Assert.False(CarBays1418Tests.Cross(car, CarBays1418Tests.CarAt(other.Cell, other.HeadX)), $"o carro da casa {b.Id.Value} passa em {car}, em cima do da casa {other.Home}, parado em {other.Cell}");
                     }
             }
         });

@@ -72,7 +72,7 @@ comando após comando, e some conforme ele anda; virar para o outro lado desfaz.
 ## Por cima da água e parede acima
 
 Só a velocidade segura o corpo ali (`PowerMobility.Surfaces.cs`), pelo peso com o que ele leva, pela gravidade do mundo e pelo atrito. O pé que bate na água iguala o peso perto de
-30 m/s num adulto; mais devagar ele vadeia, e quem perde a corrida no meio afunda (`agua`) e sai pela margem. Pular contra a parede vira metade do embalo para cima: ou acaba de
+30 m/s num adulto; mais devagar ele vadeia, e quem solta a corrida no meio afunda (`agua`) e sai pela margem. O mar fundo barra quem anda, nunca quem vem a essa velocidade (`Skims`), e não é parede: ninguém bate nele. Pular contra a parede vira metade do embalo para cima: ou acaba de
 pé no telhado, ou cai da altura a que chegou (`parede`). Sem o pulo, bate. Do telhado sai caindo (`telhado`): correndo, com o embalo; andando, pendura-se antes e se fere
 menos. A ida do NPC cruza a água pela mesma conta.
 

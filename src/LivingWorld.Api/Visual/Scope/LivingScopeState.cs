@@ -152,6 +152,10 @@ public sealed record LivingScopeState(
     /// <summary>AD-176: as ruas de verdade do escopo (Cidade: as dela; Mundo: todas), as mesmas da camada <c>Roads</c>.</summary>
     public IReadOnlyList<LivingWorld.Simulation.Cities.StreetCellView> Roads { get; init; } = [];
 
+    /// <summary>#1369: as ruas asfaltadas, em linhas; nulo sem elas. Só vai no retrato: o traçado não muda, e fica fora da igualdade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AvenueRows>? Avenues { get; init; }
+
     /// <summary>AD-193: as obras em andamento da cidade em foco (casa, oficina, prédio da fila com lote): canteiro, fração, turma, quem
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
@@ -161,6 +165,9 @@ public sealed record LivingScopeState(
 
     /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
+    /// <summary>#1369: as emergências de agora na cidade em foco, e os aviões.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.EmergencyVisual> Emergencies { get; init; } = [];
 
     /// <summary>#296: o carro de cada casa da cidade em foco: parado na vaga ou numa ida (rota e horários). Sem o carro do dia a dia no dado, e no mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> Cars { get; init; } = [];
@@ -199,6 +206,7 @@ public sealed record LivingScopeState(
         && Works.SequenceEqual(other.Works)
         && Wells.SequenceEqual(other.Wells)
         && Fairs.SequenceEqual(other.Fairs)
+        && Emergencies.SequenceEqual(other.Emergencies)
         && Cars.SequenceEqual(other.Cars)
         && Fires.SequenceEqual(other.Fires)
         && Equals(Climate, other.Climate);
@@ -223,6 +231,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Works);
         AddRange(ref hash, Wells);
         AddRange(ref hash, Fairs);
+        AddRange(ref hash, Emergencies);
         AddRange(ref hash, Cars);
         AddRange(ref hash, Fires);
         hash.Add(Climate);

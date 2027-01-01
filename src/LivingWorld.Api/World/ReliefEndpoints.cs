@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Relief;
@@ -41,10 +42,13 @@ public static class ReliefEndpoints
     /// <summary><see cref="Corners"/>: a altura do chão em cada canto de célula, em metros sobre o terraço da primeira vila, já com o chão
     /// dos prédios nivelado (Float32 little-endian, <c>Width + 1</c> por linha, base64); o canto que toca a água fica no nível dela.
     /// <see cref="Rock"/>: a rocha à mostra (0 = coberta de solo; senão <c>RockKind</c>). <see cref="Treeless"/>: 1 onde a cobertura não sustenta árvore. <see cref="CaveFloors"/>: o piso da gruta em cm, −32768 onde não há (vazio sem gruta no mapa).
-    /// <see cref="CaveBeds"/>: os lugares de dormir de cada gruta (sem os que ficam sob um prédio), na ordem de <see cref="CaveMouths"/>.</summary>
+    /// <see cref="CaveBeds"/>: os lugares de dormir de cada gruta (sem os que ficam sob um prédio), na ordem de <see cref="CaveMouths"/>. #1427:
+    /// <see cref="SeaLevelMeters"/> e <see cref="Sea"/> (1 na célula de mar; ali o canto tem a altura do fundo) só em mundo com mar.</summary>
     public sealed record ReliefView(
         string Version, int Width, int Height, double CellMeters, string Corners, string Rock, string Treeless, string CaveFloors, double CaveHeightMeters,
-        IReadOnlyList<ReliefSpot> CaveMouths, IReadOnlyList<IReadOnlyList<ReliefSpot>> CaveBeds);
+        IReadOnlyList<ReliefSpot> CaveMouths, IReadOnlyList<IReadOnlyList<ReliefSpot>> CaveBeds,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeaLevelMeters = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sea = null);
 
     public sealed record ReliefSpot(int X, int Y);
 
@@ -93,9 +97,11 @@ public static class ReliefEndpoints
             hash = (hash ^ (uint)BitConverter.SingleToInt32Bits(corners[i])) * 1099511628211UL;
             BinaryPrimitives.WriteSingleLittleEndian(packed.AsSpan(i * 4), corners[i]);
         }
+        var sea = g.HasSea ? new byte[n] : null;
         for (int i = 0; i < n; i++)
         {
             var cell = new CellCoord(i % g.Width, i / g.Width);
+            if (sea is not null && g.IsSea(cell)) sea[i] = 1;
             rock[i] = g.HasBareRock(cell) ? (byte)g.RockAt(cell, MapGeology.BareSoilM) : (byte)0;
             treeless[i] = PlayerNature.Wooded(g, cell) ? (byte)0 : (byte)1;
             var cave = g.CaveAt(cell);
@@ -105,7 +111,8 @@ public static class ReliefEndpoints
         return cached.View = new ReliefView(hash.ToString("x16"), g.Width, g.Height, WorldScale.CellMeters, Convert.ToBase64String(packed),
             Convert.ToBase64String(rock), Convert.ToBase64String(treeless), anyCave ? Convert.ToBase64String(caves) : "", anyCave ? MapGeology.CaveHeightM : 0,
             g.CaveMouths.Select(m => new ReliefSpot(m.X, m.Y)).ToList(),
-            g.Caves.Select(c => (IReadOnlyList<ReliefSpot>)c.Beds.Where(b => !BuildingGroundIndex.Covered(world, b)).Select(b => new ReliefSpot(b.X, b.Y)).ToList()).ToList());
+            g.Caves.Select(c => (IReadOnlyList<ReliefSpot>)c.Beds.Where(b => !BuildingGroundIndex.Covered(world, b)).Select(b => new ReliefSpot(b.X, b.Y)).ToList()).ToList(),
+            sea is null ? null : Math.Round(g.SeaLevelM, 3), sea is null ? null : Convert.ToBase64String(sea));
     }
 
     /// <summary>O que o nivelamento lê dos prédios: quem está onde, virado para onde e com que planta (a obra do morador a muda sem mudar a contagem).</summary>
@@ -152,7 +159,7 @@ public static class ReliefEndpoints
                         if (g.IndexOf(cell) is not (>= 0 and var at)) continue;
                         sum += heights[at];
                         count++;
-                        if (!g.IsWater(cell)) continue;
+                        if (!g.IsWater(cell) || g.IsSea(cell)) continue; // o fundo do mar é encosta: não nivela
                         wet += heights[at];
                         wetCount++;
                     }

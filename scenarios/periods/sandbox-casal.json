@@ -14,6 +14,7 @@
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Sandbox: casal",
+    "Menu": "hidden",
     "QuickStart": true,
     "Era": "Subúrbio de hoje",
     "Description": "Um casal numa casa de subúrbio, com quarto, cozinha, sala e banheiro. Controle qualquer um dos dois, use os móveis e veja o outro viver por conta própria.",
@@ -203,6 +204,7 @@
   "Width": 56,
   "Height": 56,
   "Seed": 252,
+  "Emergencies": {"Enabled": true},
   "Fire": {
     "Causes": [
       { "Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80 },
@@ -301,7 +303,6 @@
   "AuthoredHouseholds": [
     {
       "Settlement": "vila",
-      "Vehicle": "car",
       "Members": [
         {
           "Name": "Marina",

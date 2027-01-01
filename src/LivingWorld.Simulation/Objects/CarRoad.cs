@@ -74,8 +74,9 @@ internal static class CarRoad
     /// <summary>Os pontos de <paramref name="from"/> até <paramref name="to"/> (as pontas inclusive); nulos sem passagem em que o carro caiba. <paramref name="leaves"/> e <paramref name="enters"/> são os eixos das vagas das pontas (nulo:
     /// qualquer rumo e, na chegada, também a célula ao lado: é a saída do mapa). <paramref name="parked"/>: onde o meio do carro não passa, por um carro largado fora de vaga. Os das vagas o <see cref="CarBays.Lot"/> já conta.
     /// <paramref name="resume"/>: o ponto da linha e o rumo de quem já está na rua (#1433).
-    /// <paramref name="since"/> (<see cref="Series"/>): a busca faz parte de uma série com os mesmos carros e a mesma chegada, em que as de antes falharam: por onde elas passaram não há saída.</summary>
-    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue, (CellCoord Point, int X, int Y)? resume = null)
+    /// <paramref name="since"/> (<see cref="Series"/>): a busca faz parte de uma série com os mesmos carros e a mesma chegada, em que as de antes falharam: por onde elas passaram não há saída.
+    /// <paramref name="away"/> (#1369): só se quer saber se há saída. O peso do chão escolhe o caminho, não se ele existe: a resposta é a mesma, e a busca desce por estas distâncias (<see cref="Away"/>) em vez de varrer um mapa de quilômetros.</summary>
+    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue, (CellCoord Point, int X, int Y)? resume = null, int[]? away = null)
     {
         var fit = lot.FitOf(body);
         var ground = fit.Ground;
@@ -105,7 +106,7 @@ internal static class CarRoad
             Pops++;
             int spent = book.Cost[at];
             int node = at / 8, way = at % 8, ax = node % w, ay = node / w;
-            if ((int)(rank >> 28) != spent + Left(ax, ay)) continue;
+            if (away is null && (int)(rank >> 28) != spent + Left(ax, ay)) continue;
             if (enters is null && Near(ax, ay) && Ends(ax, ay, way)) return Path(at, null);
             for (int k = 0; k < Moves.Length; k++)
             {
@@ -192,9 +193,9 @@ internal static class CarRoad
         {
             int state = (y * w + x) * 8 + way;
             cost += more;
-            if (book.Turn[state] == turn ? book.Cost[state] <= cost : book.Turn[state] >= since) return;
+            if (book.Turn[state] == turn ? away is not null || book.Cost[state] <= cost : book.Turn[state] >= since) return;
             (book.Turn[state], book.Cost[state], book.By[state], book.Move[state]) = (turn, cost, by, (byte)move);
-            open.Enqueue(state, ((long)(cost + Left(x, y)) << 28) + entered++);
+            open.Enqueue(state, ((long)(away?[CellOf(world, x, y) is var at ? at.Y * world.Map.Width + at.X : 0] ?? cost + Left(x, y)) << 28) + entered++);
         }
 
         bool Fits(double hx, double hy, int way)
@@ -253,7 +254,7 @@ internal static class CarRoad
             if (book.Seen[key] == turn) return book.Weight[key];
             book.Seen[key] = turn;
             return book.Weight[key] = (byte)(parked.Contains(cell) && cell != from && !to.Contains(cell) ? 0
-                : net.Contains(cell) ? Street : !Beside(cell) && !AtEnd(cell) ? Wild : world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) is { } paving && paving != GroundSurface.None ? Paved : Rough);
+                : away is not null || net.Contains(cell) ? Street : !Beside(cell) && !AtEnd(cell) ? Wild : world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) is { } paving && paving != GroundSurface.None ? Paved : Rough);
         }
 
         bool AtEnd(CellCoord c)
@@ -284,6 +285,37 @@ internal static class CarRoad
             foreach (var (x, y) in steps) line.Add(new CellCoord(line[^1].X + x, line[^1].Y + y));
             return line;
         }
+    }
+
+    /// <summary>#1369: de cada célula do mapa, a distância até a saída mais perto por onde o meio de um carro passa; rente a parede ou água conta mais. É só um guia: quem diz se a lataria cabe é a busca.</summary>
+    internal static int[] Away(WorldState world, CarGround ground, CellCoord[] exits)
+    {
+        int width = world.Map.Width, height = world.Map.Height;
+        var away = new int[width * height];
+        Array.Fill(away, int.MaxValue >> 4);
+        var open = new PriorityQueue<int, int>();
+        foreach (var end in exits)
+        {
+            away[end.Y * width + end.X] = 0;
+            open.Enqueue(end.Y * width + end.X, 0);
+        }
+
+        while (open.TryDequeue(out int at, out int far))
+        {
+            if (far != away[at]) continue;
+            int x = at % width, y = at / width;
+            for (int d = 0; d < 8; d += 2)
+            {
+                int nx = x + Ways[d].X, ny = y + Ways[d].Y;
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height || !ground.Open(nx, ny)) continue;
+                bool tight = !ground.Open(nx - 1, ny) || !ground.Open(nx + 1, ny) || !ground.Open(nx, ny - 1) || !ground.Open(nx, ny + 1);
+                int next = far + (tight ? 4 : 1), to = ny * width + nx;
+                if (next >= away[to]) continue;
+                away[to] = next;
+                open.Enqueue(to, next);
+            }
+        }
+        return away;
     }
 
     /// <summary>A célula de um ponto da linha; o que cai na divisa fica com a de baixo ou da direita.</summary>

@@ -1,0 +1,47 @@
+extends RefCounted
+## #1369: passa os filmes do cenário (`Presentation.films`) na primeira vez que se entra no mundo, um atrás do outro, e os guarda como vistos. Sem filme, com o servidor
+## antigo ou com o mundo já visto, nada nasce. «Menos clarão» e «sem tremor» das opções valem aqui também.
+
+const Book := preload("res://Scenes/film/film_book.gd")
+const FilmStage := preload("res://Scenes/film/film_stage.gd")
+const Presentation := preload("res://Scenes/power/presentation.gd")
+const PowerLayer := preload("res://Scenes/power/power_layer.gd")
+
+
+## Volta quando o último filme acaba ou é pulado. `again`: mesmo os já vistos.
+static func open(app, again := false) -> void:
+	var response: Dictionary = await app.api.power_presentation()
+	if not response.ok:
+		return
+	var errors: Array[String] = []
+	var films := Book.parse(response.body, errors)
+	for line in errors:
+		push_warning("Presentation: " + line)
+	if films.is_empty():
+		return
+	var info: Dictionary = await app.api.world_info()
+	var world := String(info.body.get("worldId", "")) if info.ok else ""
+	var catalog = Presentation.parse(response.body)
+	for film in films if again else FilmStage.due(films, world):
+		if not is_instance_valid(app) or not app.is_inside_tree():
+			return
+		var stage := FilmStage.new()
+		stage.calm = app.settings != null and (app.settings.reduce_flash or not app.settings.shake)
+		stage.effect = func(id: String, from: Vector3, to: Vector3, where: Node3D) -> void: _effect(catalog, stage.calm, id, from, to, where)
+		app.add_child(stage)
+		stage.play(film)
+		await stage.ended
+		FilmStage.mark(world, film.id)
+
+
+## O mesmo efeito do poder no jogo, desenhado no cenário do plano.
+static func _effect(catalog, calm: bool, id: String, from: Vector3, to: Vector3, where: Node3D) -> void:
+	var layer: Node3D = where.get_node_or_null("Effects")
+	if layer == null:
+		layer = PowerLayer.new()
+		layer.name = "Effects"
+		layer.catalog = catalog
+		layer.calm_of = func() -> bool: return calm
+		layer.eye = func() -> Vector3: return where.camera.global_position
+		where.add_child(layer)
+	layer.play(id, {"from": from, "to": to})

@@ -31,14 +31,14 @@ An origin, a gift, a weakness, a town that has to live with it. The four worlds 
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
-| <sub><b>Vale da Brasa.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Bairro das Horas.</b> A watch with twelve bodies, three minutes each.</sub> |
+| <sub><b>Caio, the energy warrior.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Nuno, the boy with twelve bodies.</b> A watch with twelve bodies, three minutes each.</sub> |
 | <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
-| <sub><b>Altos do Varal.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Campina do Poente.</b> Raised by a family here, built for another gravity.</sub> |
+| <sub><b>Lívia, the web heroine.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Elias, the young man from another planet.</b> Raised by a family here, built for another gravity.</sub> |
 | <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |
 | <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
 ## Build your own world
-If you can describe it, you can try to live in it. Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
+If you can describe it, you can try to live in it. Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is Elias's heat vision, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
 
 ```json
 {

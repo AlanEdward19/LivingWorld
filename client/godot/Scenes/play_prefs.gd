@@ -21,6 +21,7 @@ const ACTIONS: Array[Array] = [
 	["strike", "Golpe", KEY_NONE, PLAY], ["block", "Bloquear (segurar)", KEY_NONE, PLAY], # #1361: do mouse; a tecla é de quem quiser pôr uma
 	["dodge", "Esquivar", KEY_CTRL, PLAY],
 	["power", "Roda de poderes", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
+	["slow_time", "Câmera lenta (sem tecla: um toque na de concentrar)", KEY_NONE, PLAY], # #1369
 	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
 	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Minha história", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
 	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
@@ -96,7 +97,7 @@ const GROUPS: Array[Array] = [
 	["Barra de atalhos", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_9", "slot_next", "slot_prev"]],
 	["Tempo", ["speed_0", "speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6", "speed_7", "speed_8", "speed_9", "speed_10", "speed_11", "time_up", "time_down"]],
 	["Briga", ["block", "strike", "dodge"]],
-	["Poderes (para quem os tem)", ["power", "charge", "descend", "pace_up", "pace_down"]],
+	["Poderes (para quem os tem)", ["power", "charge", "slow_time", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
 	["Sempre", ["zoom_in", "zoom_out", "zoom_hold", "help"]],
 ]
@@ -180,6 +181,11 @@ static func code(id: String) -> int:
 
 static func pad_code(id: String) -> int:
 	return int(_pad_bound.get(id, _pad_map().get(id, KEY_NONE)))
+
+
+## #1369: a tecla da câmera lenta: a dela, se a pessoa pôs uma, ou a de concentrar.
+static func slow_key() -> String:
+	return "charge" if code("slow_time") == KEY_NONE else "slow_time"
 
 
 ## O que foi apertado, no número que as ações usam (tecla, botão do mouse ou do controle); KEY_NONE = nada disso.

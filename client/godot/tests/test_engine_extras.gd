@@ -146,10 +146,11 @@ func test_animals_show_size_and_activity_from_the_engine() -> void:
 		return fauna._slots[90][2].get_scale()
 	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Hunt", false)]}))
 	var adult: Vector3 = shape.call()
+	var up: float = fauna.back_height(90)
 	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(0.2, "Hunt", true)]}))
 	check(shape.call().z < adult.z * 0.7, "o filhote é menor")
 	app.stream.delta_applied.emit(O.delta({"animalUpserts": [animal.call(1.0, "Sleep", false)]}))
-	check(shape.call().y < adult.y * 0.7, "quem dorme deita")
+	check(fauna.back_height(90) < up * 0.7, "quem dorme deita") # #1427: quem dobra a perna é o shader, com a postura da instância
 	var text: String = load("res://Scenes/inspector_describe.gd").animal(app.store, 90).text
 	check(text.contains("Adulto, dormindo"), "a ficha diz idade e atividade: %s" % text)
 	app.queue_free()

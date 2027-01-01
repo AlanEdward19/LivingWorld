@@ -39,6 +39,7 @@ var powers: Array = [] ## {id, name, kind, colors, ready_ms, total_ms, usable, w
 var forms: Array = [] ## a primeira é o corpo de sempre
 var entries: Array = [] ## #1361: o que a roda mostra: {power: poder} ou {form: forma}; o corpo de sempre só entra com uma forma vestida
 var wheel_page := 0
+var slowing: Variant = null ## #1369: a câmera lenta está ligada? nulo = o corpo não tem esse poder
 var charges := false ## o corpo sabe concentrar energia (o motor diz)
 var breath := -1.0 ## o fôlego (0..1); -1 = nenhum poder dele gasta fôlego
 var gauged := false: ## correndo por poder, o fôlego está no medidor do centro (`speed_gauge.gd`): aqui ele sai
@@ -130,6 +131,7 @@ func set_view(view: Dictionary) -> void:
 	for form in forms:
 		if form.id != "" or not form.active:
 			entries.append({"form": form})
+	slowing = view.get("focus")
 	charges = bool(view.get("charges", float(view.get("energyMax", 0.0)) > 0.0)) # motor antigo: toda reserva se carregava
 	sprints = view.get("powers", []).any(func(raw: Dictionary) -> bool: return leads(raw, "movement.sprint"))
 	if view.get("breath") != null:
@@ -404,6 +406,14 @@ static func toll_of(view: Dictionary) -> String:
 				lost += float(item.get("lost", 0.0))
 		if lost > 0.0:
 			out.append(kind[1] % (("%d" % maxi(1, roundi(lost))) + kind[2]))
+	for limb in [["arm", "sem um braço", "sem os dois braços"], ["leg", "sem uma perna", "sem as duas pernas"]]: # #1369: cada um vale 50
+		var gone := 0.0
+		var found: Variant = view.get("harms")
+		for item in found if found is Array else []:
+			if item.get("kind") == limb[0]:
+				gone += float(item.get("lost", 0.0))
+		if gone > 0.0:
+			out.append(limb[2] if gone > 75.0 else limb[1])
 	var wear := 0.0
 	for raw in view.get("powers", []):
 		if raw.get("price") is Dictionary:
@@ -673,6 +683,8 @@ func _keys() -> String:
 		for state in [sun, hurt, weak]:
 			if state != "":
 				out.push_front(state)
+	if slowing != null:
+		out.append("%s %s" % [PlayPrefs.label(PlayPrefs.slow_key()), "volta o tempo" if slowing else "câmera lenta"])
 	return "   ".join(out)
 
 
