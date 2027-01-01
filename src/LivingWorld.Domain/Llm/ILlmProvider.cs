@@ -145,4 +145,7 @@ public static class ConversationVocabulary
 public interface ILlmProvider
 {
     Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default);
+
+    /// <summary>#1373: responde no idioma pedido (<see cref="LlmContext.Language"/>); falso = sempre em português, e o cliente traduz.</summary>
+    bool FollowsLanguage => false;
 }

@@ -290,7 +290,7 @@ func player_mind(inside: bool = true) -> Dictionary:
 
 ## Fala com ela; a resposta chega depois por `mind_said`.
 func player_mind_say(text: String) -> Dictionary:
-	return await _channel_only({"command": "mindSay", "text": text})
+	return await _channel_only(preload("res://lang/lang.gd").tagged({"command": "mindSay", "text": text}))
 
 
 func _channel_only(command: Dictionary) -> Dictionary:

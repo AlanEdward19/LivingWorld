@@ -44,8 +44,9 @@ Mesma palavra com dois sentidos (banco de sentar e o do dinheiro): um deles term
 
 ## A conversa com moradores
 As falas por regras são traduzidas no cliente, como qualquer texto. Com a conta Claude ligada, `Lang.header()` diz o idioma à API e o morador
-responde nele (`SpeechLanguage`); em português o pedido é igual ao de sempre. Nada disso entra no mundo. A crônica escrita pela IA só existe em
-português: em outro idioma aparece a do motor, traduzida.
+responde nele (`SpeechLanguage`); em português o pedido é igual ao de sempre. A lembrança dessa conversa fica no mundo em português, pela
+intenção da fala. Na mente de quem é possuído a resposta da IA é conferida em português, então em outro idioma responde o motor, e o cliente
+traduz. A crônica escrita pela IA só existe em português: em outro idioma aparece a do motor, traduzida.
 
 ## Conferir no jogo
 Com `--steps` o jogo fica em português, para medidas e fotos não mudarem. `LW_LANG=en_US` troca o idioma da execução, e

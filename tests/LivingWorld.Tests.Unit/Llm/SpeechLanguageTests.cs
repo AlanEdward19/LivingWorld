@@ -29,6 +29,23 @@ public class SpeechLanguageTests
         Assert.Equal(before, english.Replace(order, ""));
     }
 
+    [Fact]
+    public async Task What_the_villager_remembers_stays_in_portuguese()
+    {
+        Assert.Equal("Nós nos cumprimentamos.", await MemoryOf(SpeechLanguage.English, rules: false));
+        Assert.Equal("Hi! I'm starving.", await MemoryOf(null, rules: false)); // em português guarda-se a fala, como antes
+        Assert.Equal(await MemoryOf(null, rules: true), await MemoryOf(SpeechLanguage.English, rules: true)); // as regras falam português: mesmo mundo
+    }
+
+    private static async Task<string> MemoryOf(string? language, bool rules)
+    {
+        var f = Build(hungry: true);
+        LivingWorld.Domain.Llm.ILlmProvider provider = rules ? new LivingWorld.AI.RuleBasedLlmProvider() : Claude(FakeApi.Replying(Reply("Hi! I'm starving."))).Provider;
+        await Orchestrator(f, provider).SendMessageAsync(f.World, f.Npc, f.Session, "Good morning!",
+            ConversationProposals.IntentsFor(f.World, f.Npc), ConversationProposals.ActionsFor(f.World, f.Npc), f.Ctx, language: language);
+        return f.World.VolatileMemories.Last(m => m.OwnerId == f.Npc.Id).Content;
+    }
+
     private static async Task<string> BodyOf(string? language)
     {
         var f = Build(sick: true, hungry: true);

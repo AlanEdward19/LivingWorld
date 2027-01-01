@@ -63,8 +63,10 @@ func test_the_full_stop_belongs_to_the_sentence() -> void:
 func test_the_server_hears_the_language_only_when_it_is_not_portuguese() -> void:
 	Lang.use(Lang.PT)
 	eq(Lang.header(), PackedStringArray(), "em português o pedido é o de sempre")
+	eq(Lang.tagged({"text": "oi"}), {"text": "oi"})
 	Lang.use(Lang.EN)
 	eq(Lang.header(), PackedStringArray(["Accept-Language: en-US"]))
+	eq(Lang.tagged({"text": "hi"}), {"text": "hi", "language": "en-US"})
 	Lang.off()
 
 
@@ -72,6 +74,10 @@ func test_a_refusal_is_known_without_the_protocol_before_it() -> void:
 	Lang.use(Lang.EN)
 	eq(tr("Há uma parede no caminho"), "There's a wall in the way")
 	eq(tr("Lia está longe demais"), "Lia is too far away")
+	eq(tr("Você já tem emprego."), "You already have a job.", "o nome do pedido também é traduzido")
+	eq(tr("Candidatura: você já tem emprego"), "Application: you already have a job", "o celular deixa o nome do pedido")
+	eq(tr("Não há visitante para mandar embora."), "There's no visitor to send away.")
+	eq(tr("Faltam 30 moedas para pagar luz (200 moedas)."), "You're 30 coins short to pay light & power (200 coins).")
 	Lang.off()
 
 

@@ -65,10 +65,11 @@ public sealed class MindHub
     private Guid _world;
 
     /// <summary>Quem possui fala; a resposta chega depois, pelo canal. Falso se a pessoa ainda responde à fala anterior. <paramref name="own"/>:
-    /// #1458: a LLM da conta de quem fala; nula = a do servidor.</summary>
-    public bool Say(string playerId, MindSnapshot mind, string text, Func<bool> stillHeld, MindVoice? own = null)
+    /// #1458: a LLM da conta de quem fala; nula = a do servidor. <paramref name="rulesOnly"/>: #1373: em outro idioma responde a frase do motor,
+    /// que o cliente traduz: a resposta da LLM é conferida palavra por palavra em português.</summary>
+    public bool Say(string playerId, MindSnapshot mind, string text, Func<bool> stillHeld, MindVoice? own = null, bool rulesOnly = false)
     {
-        var voice = own ?? (Provider is { } server ? new MindVoice(server, ProviderName, Budget) : null);
+        var voice = rulesOnly ? null : own ?? (Provider is { } server ? new MindVoice(server, ProviderName, Budget) : null);
         var session = Of(playerId, mind.NpcId);
         int turn;
         List<DialogueLine> transcript;

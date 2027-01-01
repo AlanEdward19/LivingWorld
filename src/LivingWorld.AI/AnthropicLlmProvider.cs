@@ -58,6 +58,8 @@ public sealed record AnthropicOptions
 /// ver o que gasta da conta dele.</summary>
 public sealed class AnthropicLlmProvider : ILlmProvider
 {
+    public bool FollowsLanguage => true;
+
     public const string ProviderName = "claude";
 
     /// <summary>O que fazer sem credencial válida: no jogo, a tela da conta; no benchmark (sem chave posta), o login do SDK.</summary>

@@ -38,7 +38,7 @@ var _said := {} ## pedaços já vistos nesta frase
 var _word := RegEx.create_from_string("[A-Za-zÀ-ÿ]+(?:_[a-z]+)*")
 var _hole := RegEx.create_from_string("%[sd]")
 var _number := RegEx.create_from_string("^[-−+±×]?\\d[\\d.,]*[%×]?$")
-var _protocol := RegEx.create_from_string("^(%s )?[a-z][A-Za-z]*: ") ## "npcId: ", "%s powerId: "
+var _protocol := RegEx.create_from_string("^(%s )?[a-z][A-Za-z ]*: ") ## "npcId: ", "%s powerId: "
 var _edges := RegEx.create_from_string("^([^A-Za-zÀ-ÿ0-9]*)(.*?)([^A-Za-zÀ-ÿ0-9%]*)$") ## "🎲 Sortear", "◀ Voltar", "«Rua»"
 var _aside := RegEx.create_from_string("^([^()]+) \\((.+)\\)([.:!?]?)$") ## "Correr (segure; dois toques)"
 var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*(?:%|/h| kg| km| m)?)$") ## "2 vilas", "Didática 22"
@@ -72,13 +72,14 @@ func learn(catalog: Dictionary, override := true) -> void:
 	for key: String in fresh.keys(): # "%s npcId: há uma parede…": a tela tira o que vem antes, que é do protocolo, e mostra só o resto
 		var front := _protocol.search(key) if key.contains(": ") else null
 		var front_said := _protocol.search(fresh[key]) if front != null else null
-		if front_said == null or front.get_string() != front_said.get_string():
+		if front_said == null or front.get_string(1) != front_said.get_string(1) or fresh[key].contains("{"):
 			continue
-		var bare := key.substr(front.get_end())
-		if pairs.has(bare) or bare.replace("%s", "").replace("%d", "").strip_edges().length() < 8 or fresh[key].contains("{"):
-			continue
-		pairs[bare] = fresh[key].substr(front_said.get_end())
-		fresh[bare] = pairs[bare]
+		for from in [[front.get_end(1), front_said.get_end(1)], [front.get_end(), front_said.get_end()]]: # "candidatura: você já tem…" e "você já tem…"
+			var bare := key.substr(maxi(from[0], 0))
+			if pairs.has(bare) or bare.replace("%s", "").replace("%d", "").strip_edges().length() < 8:
+				continue
+			pairs[bare] = fresh[key].substr(maxi(from[1], 0))
+			fresh[bare] = pairs[bare]
 	if not old.is_empty(): # a correção toma o lugar do modelo: com os dois guardados, valeria o de antes
 		for word in _models:
 			_models[word] = _models[word].filter(func(model: Array) -> bool: return not old.has(model[5]))

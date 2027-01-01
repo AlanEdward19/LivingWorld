@@ -114,6 +114,11 @@ static func header() -> PackedStringArray:
 	return PackedStringArray() if current == PT else PackedStringArray(["Accept-Language: " + current.replace("_", "-")])
 
 
+## O mesmo, num recado que vai pelo canal do jogador.
+static func tagged(message: Dictionary) -> Dictionary:
+	return message if current == PT else message.merged({"language": current.replace("_", "-")})
+
+
 ## Nome de gente ou de lugar, dito por quem o recebe do mundo: "Morena" e "Ela" são nomes, não palavras. O lugar de cenário com nome
 ## composto ("Vale da Brasa") tem tradução própria e não passa por aqui.
 static func person(name: String) -> void:

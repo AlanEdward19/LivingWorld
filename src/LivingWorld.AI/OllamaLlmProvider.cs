@@ -11,6 +11,8 @@ namespace LivingWorld.AI;
 /// (<c>LlmResponseValidator</c>/<c>ConversationEffectsApplier</c>), fora desta classe.</summary>
 public sealed class OllamaLlmProvider : ILlmProvider
 {
+    public bool FollowsLanguage => true;
+
     // ponytail: sem digest fixo aqui (recomenda-se fixar tag+digest do modelo, mas o
     // digest exato depende do pull local do operador) — só a tag é fixada, nunca "latest".
     private const string ModelId = "qwen3.5:4b";
