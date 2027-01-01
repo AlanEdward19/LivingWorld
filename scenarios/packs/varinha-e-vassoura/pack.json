@@ -6,7 +6,7 @@
   "description": "Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
   "blocks": {
     "Arcana": {"Enabled": true},
-    "Invention": {"Enabled": true, "Chemistry": {"Targets": [{"Id": 0, "WeightsPm": [1000, 0, 0, 0, 0], "MaxEfficacyPm": 800}]}},
+    "Invention": {"Enabled": true, "Chemistry": {}},
     "Crime": {"Enabled": true},
     "Players": {"Impact": {}},
     "Extraordinary": {
