@@ -48,7 +48,7 @@ KINDS = {
     164: ("Torre de vigia", 4, 4, 3, 83), 165: ("Posto da rodovia", 8, 5, 1, 61), 166: ("Lanchonete da estrada", 9, 6, 1, 62), 167: ("Pousada do Trevo", 12, 7, 2, 63),
     168: ("Casa de sítio", 8, 7, 1, 66), 169: ("Celeiro", 8, 10, 2, 65), 170: ("Silo de grãos", 5, 5, 3, 84), 171: ("Observatório do clima", 9, 9, 2, 44),
 }
-WORKPLACE = (2, 3, 4, 5, 8, 9, 25, 26, 27, 28, 30, 31, 33)
+WORKPLACE = (2, 3, 4, 5, 8, 9, 25, 26, 27, 28, 30, 31, 33, 140, 141, 146, 148, 149, 150, 151)
 
 rng = random.Random(SEED)
 paved, taken, walk = set(), set(), set()  # o que já é rua, o que já tem dono, a calçada
@@ -512,7 +512,7 @@ for (side, c, r), q in Q.items():
         plots.append({"kind": kind, "x": x, "y": y, "width": w, "depth": d})
 
 # ---------- quem mora
-ORDER = [5, 2, 3, 4, 26, 25, 30, 31, 33, 8, 9, 27, 28]  # a ordem dos empregos: o índice é o que o morador cita
+ORDER = [5, 2, 3, 4, 26, 25, 30, 31, 33, 8, 9, 27, 28, 140, 141, 146, 148, 149, 150, 151]  # a ordem dos empregos: o índice é o que o morador cita
 JOB = {k: i for i, k in enumerate(ORDER)}
 F, M = "Female", "Male"
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
@@ -531,6 +531,27 @@ def person(name, sex, age, career=None, level=0, traits=None, look=None, **more)
     if career:
         careers.append({"Member": name, "Career": career[0], "Level": level, "Employer": JOB[career[1]]})
     return o
+
+
+# os empregos de Pedra-Chave: (de que carreira do mundo saem, o lugar, o nome, os títulos de cada degrau, quanto o freguês de fora paga sobre o salário)
+EAST_JOBS = {
+    "montadora": ("corporacao", 140, "Montadora Andorinha", [("Montador", "Montadora"), ("Ferramenteiro", "Ferramenteira"), ("Mestre de linha", "Mestra de linha")], 1.2),
+    "siderurgia": ("corporacao", 141, "Siderúrgica Pedra-Chave", [("Forneiro", "Forneira"), ("Fundidor", "Fundidora"), ("Mestre de forno", "Mestra de forno")], 1.2),
+    "vidraria": ("corporacao", 150, "Fábrica de espelhos", [("Vidraceiro", "Vidraceira"), ("Lapidador", "Lapidadora"), ("Mestre vidraceiro", "Mestra vidraceira")], 1.2),
+    "bar": ("lanchonete", 146, "Bar do Zinco", None, 1.0), "prefeitura": ("escritorio", 148, "Prefeitura de Pedra-Chave", None, 1.5), "delegacia": ("seguranca-publica", 149, "Delegacia de Pedra-Chave", None, 0),
+    "mercado": ("comercio", 28, "Mercado dos Operários", None, 0), "brinquedos": ("vendas", 151, "Loja de brinquedos Pirueta", None, 1.0),
+}
+# quem mora em Pedra-Chave trabalha lá: a vaga que lhe caberia na outra margem vira a parecida desta
+ACROSS = {"escritorio": "prefeitura", "seguranca-publica": "delegacia", "vigia": "delegacia", "lanchonete": "bar", "cozinha": "bar", "caixa": "mercado", "comercio": "mercado", "vendas": "brinquedos", "reparos": "vidraria", "marcenaria": "montadora"}
+
+
+def at_home(family):
+    """Troca o emprego de cada um desta família pelo da margem em que ela mora."""
+    for m in family:
+        for c in careers:
+            if c["Member"] == m["Name"]:
+                new = c["Career"] if c["Career"] in EAST_JOBS else ACROSS.get(c["Career"], ("montadora", "siderurgia")[len(m["Name"]) % 2])
+                c["Career"], c["Employer"] = new, JOB[EAST_JOBS[new][1]]
 
 
 def couple(a, b, *children):
@@ -558,8 +579,8 @@ def outlaw(name, sex, age, mask, tool, career, traits=None, look=None):
 
 east = [
     [person("Francine Oeste", F, 45, ("caixa", 5), traits={"Loyalty": 84}), person("Valter Oeste", M, 18, ("lanchonete", 8), traits={"Impulsivity": 84, "Altruism": 86, "RiskAversion": 12}, look={"HairTone": 30, "Build": 46}, Mother=0, Powers=["pe-de-raio-novato?"])],
-    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("marcenaria", 4), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5))],
-    [outlaw("Mico Rocha", M, 44, "o Fornalha", "lanca-fornalha", ("cozinha", 9), {"Impulsivity": 92, "EmotionalStability": 16}, {"Build": 64})],
+    [outlaw("Leonardo Neves", M, 41, "o Capitão Geada", "canhao-de-geada", ("montadora", 140), {"Conscientiousness": 82, "Loyalty": 76, "Impulsivity": 14}), outlaw("Lisa Neves", F, 33, "a Patinadora Dourada", "luva-de-ouro", ("caixa", 5))],
+    [outlaw("Mico Rocha", M, 44, "o Fornalha", "lanca-fornalha", ("siderurgia", 141), {"Impulsivity": 92, "EmotionalStability": 16}, {"Build": 64})],
     [outlaw("Marcos Ventura", M, 37, "o Senhor Ventania", "bastao-do-tempo", DESK)],
     [outlaw("Samuel Prata", M, 34, "o Mestre do Reflexo", "espelho-de-reflexo", ("reparos", 4), {"Openness": 88})],
     [outlaw("Tiago Jessé", M, 27, "o Pegadinha", "caixa-de-pegadinhas", ("vendas", 4), {"Extroversion": 94, "Openness": 84})],
@@ -593,6 +614,8 @@ def towns_people():
 
 
 towns_people()
+for family in east:
+    at_home(family)
 
 
 def settle():
@@ -660,8 +683,8 @@ highways = [
 
 # ---------- juntar ao mundo
 # o número de cada emprego no mundo: o do quartel é o mesmo em toda parte, os outros são destas cidades
-NUMBER = {2: 172, 3: 173, 4: 174, 5: 175, 8: 176, 9: 177, 25: 178, 26: 179, 27: 180, 28: 181, 30: 30, 31: 182, 33: 183}
-MINE, TAG = ("centrolandia", "pedra-chave"), "-margens"
+NUMBER = {2: 172, 3: 173, 4: 174, 5: 175, 8: 176, 9: 177, 25: 178, 26: 179, 27: 180, 28: 181, 30: 30, 31: 182, 33: 183, 140: 184, 141: 185, 146: 186, 148: 187, 149: 188, 150: 189, 151: 190}
+MINE, TAG, EAST_TAG = ("centrolandia", "pedra-chave"), "-margens", "-pedra"
 TOWNS = (("Centrolândia", "centrolandia"), ("Pedra-Chave", "pedra-chave"))
 TITLES = {"escritorio": "Repartição de Centrolândia", "ensino": "Colégio Ponte Nova", "caixa": "Mercado Central (tarde)", "vigia": "Repartição (noite)", "vendas": "Móveis Duas Margens", "comercio": "Mercado Central",
           "marcenaria": "Marcenaria Duas Margens", "reparos": "Consertos Duas Margens", "cozinha": "Restaurante do Cais", "lanchonete": "Café Tremelique", "enfermagem": "Hospital das Duas Margens",
@@ -685,6 +708,7 @@ def workplaces():
     prices = {"1": 4, "2": 2, "4": 2, "47": 35, "60": 2, "62": 2}
     table = {5: (12, 90000, stock, prices), 27: (6, 60000, stock, prices), 28: (6, 60000, stock, prices), 2: (30, 3600000, {}, {}), 3: (16, 1400000, {}, {}), 26: (16, 1200000, {}, {}), 25: (24, 6000000, {}, {}),
              30: (10, 900000, {}, {}), 31: (16, 1700000, {}, {}), 33: (20, 3200000, {}, {}), 8: (6, 300000, {"3": 60}, {"3": 9}), 9: (8, 450000, {"3": 60}, {"3": 15}),
+             140: (40, 5000000, {}, {}), 141: (40, 5000000, {}, {}), 150: (20, 2000000, {}, {}), 148: (16, 1600000, {}, {}), 149: (10, 900000, {}, {}), 146: (8, 300000, {"3": 60}, {"3": 9}), 151: (4, 200000, {}, {}),
              4: (10, 600000, {str(k): 3 for k in range(20, 51) if k not in (40, 47)} | {"40": 200, "61": 20}, {})}
     return [{"LocationTypeId": NUMBER[k], **down(works[k]), "MaxVacancies": table[k][0], "Treasury": table[k][1], "Stock": table[k][2], "Prices": table[k][3]} for k in ORDER]
 
@@ -710,8 +734,8 @@ def clear(d):
     d["CapacityByResourceLocation"] = {k: v for k, v in d["CapacityByResourceLocation"].items() if k.split(",")[1] not in ids}
     d["MarketLocationTypeIds"] = [k for k in d["MarketLocationTypeIds"] if str(k) not in ids]
     jobs = d["Careers"]
-    jobs["careers"] = [c for c in jobs["careers"] if not c["id"].endswith(TAG)]
-    jobs["outsideSales"] = [c for c in jobs["outsideSales"] if not c["career"].endswith(TAG)]
+    jobs["careers"] = [c for c in jobs["careers"] if not c["id"].endswith((TAG, EAST_TAG))]
+    jobs["outsideSales"] = [c for c in jobs["outsideSales"] if not c["career"].endswith((TAG, EAST_TAG))]
     jobs["publicServices"] = [c for c in jobs["publicServices"] if str(c["employerType"]) not in ids]
     d.pop("Railways", None)
     d["Packs"] = [k for k in d["Packs"] if k != PACK]
@@ -794,7 +818,7 @@ def put_in_the_world(d):
     d["Rentals"] += [down(q) for q in rentals]
 
     known = {c["id"]: c for f in ("careers", "firefighters") for c in json.loads((ROOT / "catalog" / f"{f}.json").read_text(encoding="utf-8"))["Careers"]["careers"]} | {c["id"]: c for c in d["Careers"]["careers"]}
-    own = lambda c: c if c.startswith("bombeiro") else c + TAG
+    own = lambda c: c if c.startswith("bombeiro") else c + (EAST_TAG if c in EAST_JOBS else TAG)
     jobs, sells = d["Careers"], {}
     for period in ("porto-aurora",):
         sells = {c["career"]: c for c in json.loads((ROOT / "periods" / f"{period}.json").read_text(encoding="utf-8"))["Careers"]["outsideSales"]}
@@ -805,10 +829,25 @@ def put_in_the_world(d):
         jobs["careers"].append(known[career] | {"id": career + TAG, "name": TITLES[career], "employerType": NUMBER[kind]})
         if career in sells:
             jobs["outsideSales"].append(sells[career] | {"career": career + TAG})
+    for career, (base, kind, name, titles, markup) in EAST_JOBS.items():
+        job = json.loads(ONE(known[base])) | {"id": career + EAST_TAG, "name": name, "employerType": NUMBER[kind]}
+        if titles:
+            job |= {"skillId": 7, "skillName": "Reparos"}
+            for level, (him, her) in zip(job["levels"], titles, strict=True):
+                level |= {"title": him, "titleFemale": her}
+        jobs["careers"].append(job)
+        if markup:
+            jobs["outsideSales"].append({"career": career + EAST_TAG, "markup": markup, "fundsShare": 0.02})
+    ladder = {c["id"]: c for c in jobs["careers"]}
+    for c in careers:  # quem já começa no cargo sabe o que ele pede
+        if own(c["Career"]) in ladder and (least := ladder[own(c["Career"])]["levels"][c["Level"]].get("minSkill")):
+            skills = next(m for h in households for m in h["Members"] if m["Name"] == c["Member"]).setdefault("Skills", {})
+            skill = str(ladder[own(c["Career"])]["skillId"])
+            skills[skill] = max(skills.get(skill, 0), least + 4)
     police = known["seguranca-publica"]
     jobs["careers"].append(police | {"id": "pericia" + TAG, "name": "Perícia de Centrolândia", "employerType": NUMBER[31], "levels": [
         police["levels"][0] | {"id": "perito", "title": "Perito criminal", "titleFemale": "Perita criminal", "wagePerHour": 17, "startHour": 11, "days": [0, 1, 2, 3, 4], "promoteAt": 101, "demoteBelow": 0}]})
-    for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (33, 30, (0, 150))):
+    for kind, price, ages in ((3, 40, (6, 17)), (31, 60, (0, 150)), (149, 60, (0, 150)), (33, 30, (0, 150))):
         jobs["publicServices"].append({"employerType": NUMBER[kind], "perPerson": price, "everyDays": 7, "firstDay": 5, "minAgeYears": ages[0], "maxAgeYears": ages[1]})
     d["CareerStart"] += [c | {"Career": own(c["Career"]), "Employer": c["Employer"] + first_job} for c in careers]
     for k in (5, 27, 28):

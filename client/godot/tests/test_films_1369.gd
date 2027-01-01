@@ -145,6 +145,18 @@ func test_a_child_alone_sleeps_where_it_was_put() -> void:
 	stage.free()
 
 
+func test_an_adult_lies_whole_on_the_mattress() -> void:
+	var stage := FilmSet.new()
+	tree.root.add_child(stage)
+	stage.build(Book.parse({"films": [{"id": "a", "shots": [{"people": [{"age": 24, "pose": "lie", "at": [0, 0.74, 0]}]}]}]})[0].shots[0])
+	for t in [0.0, 1.0, 2.5]:
+		stage.at(t)
+		var rig = _who(stage, "lie").fig.rig
+		for i in rig.JAW: # os ossos do corpo; os do rosto vão com a cabeça
+			check(rig.at[i].y > 0.02 and rig.at[i].y < 0.24, "a junta %d fica a %.2f m do colchão" % [i, rig.at[i].y])
+	stage.free()
+
+
 func test_who_says_goodbye_leans_and_reaches_for_the_sleeping_child() -> void:
 	var stage := FilmSet.new()
 	tree.root.add_child(stage)
