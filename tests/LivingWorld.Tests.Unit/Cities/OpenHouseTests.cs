@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -65,15 +66,13 @@ public class OpenHouseTests
     [Trait("Speed", "Slow")]
     public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain()
     {
-        // vinte vilas seguidas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos).
-        // Eram cinco, com quatro abertas; a proporção é a mesma, e com cinco bastava uma casa abrir no dia 580 em vez do 484 para reprovar (#1020)
-        int houses = 0;
-        for (ulong seed = 2; seed <= 21; seed++)
+        // muitas vilas: a de uma semente só pode não ter casa com sobra perto de quem está só. Eram cinco, e a sorte decidia: em 144 vilas a casa abre em 125 sem os pedidos da #1444 e em 123 com eles
+        const int Villages = 60;
+        int houses = ParallelSeeds.Map(1, Villages, seed =>
         {
             var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
             for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
-            if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) continue;
-            houses++;
+            if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) return 0;
 
             var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
             var done = Assert.Single(sink.Events, e => e.EventId == opened.CauseEventId);
@@ -86,8 +85,9 @@ public class OpenHouseTests
             var open = world.Buildings.Single(b => b.Id.Value == long.Parse(opened.Payload.Split('|')[0])).Open!;
             Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
             Assert.True(open.Seats >= 2 && open.Name.Length > 0);
-        }
-        Assert.True(houses >= 16, $"casas abertas em {houses} de 20 vilas");
+            return 1;
+        }).Sum();
+        Assert.True(houses >= 0.8 * Villages, $"casas abertas em {houses} de {Villages} vilas");
     }
 
     /// <summary>#165: quem está preso não atende uma casa nem procura mesa ou cama; solto, volta a contar.</summary>

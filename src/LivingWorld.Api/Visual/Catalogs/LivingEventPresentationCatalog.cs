@@ -185,6 +185,9 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.StreetWorkDone] = "Uma rua ficou calçada",
             [WorldEventKind.LifeProposalMade] = "Alguém recebeu uma proposta", // #955
             [WorldEventKind.LifeProposalAnswered] = "Uma proposta teve resposta",
+            [WorldEventKind.FavorAsked] = "Alguém pediu ajuda", // #1444
+            [WorldEventKind.FavorAnswered] = "Um pedido de ajuda teve resposta",
+            [WorldEventKind.FavorEnded] = "Um pedido de ajuda acabou",
             [WorldEventKind.DayJobTaken] = "Alguém sem emprego foi chamado para trabalhar por dia", // #172
             [WorldEventKind.DayJobEnded] = "Um trato de trabalho por dia acabou",
             [WorldEventKind.MovedForWork] = "Uma família partiu atrás de trabalho em outra cidade",
