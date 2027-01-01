@@ -223,10 +223,11 @@ func _sentence(text: String) -> Array:
 
 ## Quem fala é gente (ou a IA): ou a fala é do jogo e sai inteira traduzida, ou fica como foi dita.
 func _spoken(text: String) -> String:
-	if not text.strip_edges().contains(" "):
-		return text
+	if not text.strip_edges().contains(" "): # "Terra" pode ser nome; "Olá!", com ponto, é fala
+		return pairs[text] if pairs.has(text) and text[-1] in ".!?" else text
 	var said := _say(text, 0)
-	return said[0] if said[1] < LOWER else text
+	var people := _word.search_all(text).slice(1).filter(func(word: RegExMatch) -> bool: return word.get_string()[0] != word.get_string()[0].to_lower()).size()
+	return said[0] if said[1] - people < LOWER else text # a notícia que cita duas pessoas tem quatro nomes, e nome não conta
 
 
 ## Um nome que o mundo mandou. Só interessa o que também é palavra; os outros o catálogo já não traduz. Devolve se é um desses.

@@ -43,7 +43,8 @@ acontecimentos (`sentences.json` do motor) entram pelo `scripts/i18n_events.py`,
 Mesma palavra com dois sentidos (banco de sentar e o do dinheiro): um deles termina em `\u2060`, que não aparece na tela, e ganha chave própria.
 
 ## A conversa com moradores
-As falas por regras são traduzidas no cliente, como qualquer texto. Com a conta Claude ligada, `Lang.header()` diz o idioma à API e o morador
+As falas por regras são traduzidas no cliente, como qualquer texto, e `SpeechCues` diz às regras o que a fala em inglês quer dizer
+(«hello» é «oi»): entende as palavras da lista, não a frase. Com a conta Claude ligada, `Lang.header()` diz o idioma à API e o morador
 responde nele (`SpeechLanguage`); em português o pedido é igual ao de sempre. A lembrança dessa conversa fica no mundo em português, pela
 intenção da fala. Na mente de quem é possuído a resposta da IA é conferida em português, então em outro idioma responde o motor, e o cliente
 traduz. A crônica escrita pela IA só existe em português: em outro idioma aparece a do motor, traduzida.

@@ -232,11 +232,12 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
     {
         int asked = 0;
         var hub = new MindHub { ProviderName = "scripted", Provider = new Scripted(_ => { Interlocked.Increment(ref asked); return "Estou com medo."; }), Emotions = ["concerned"] };
-        var mind = new MindSnapshot(1, "Ana", LivingWorld.Domain.Population.Sex.Female, LivingWorld.Domain.Population.PossessionMind.Default, [new("fear", "Estou com medo.")], "afraid");
+        var mind = new MindSnapshot(1, "Ana", LivingWorld.Domain.Population.Sex.Female, LivingWorld.Domain.Population.PossessionMind.Default, [new("anger", "Estou com raiva."), new("fear", "Estou com medo.")], "afraid");
         var heard = new TaskCompletionSource<MindMessage>();
         using var listening = hub.Listen("alan", m => heard.TrySetResult(m));
         Assert.True(hub.Say("alan", mind, "Are you afraid?", () => true, rulesOnly: true));
-        Assert.Equal("engine", (await heard.Task.WaitAsync(TimeSpan.FromSeconds(20))).Source);
+        var reply = await heard.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(("engine", "Estou com medo."), (reply.Source, reply.Text)); // responde ao que foi perguntado
         Assert.Equal(0, asked);
     }
 

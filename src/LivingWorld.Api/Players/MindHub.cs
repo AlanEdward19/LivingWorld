@@ -65,7 +65,7 @@ public sealed class MindHub
     private Guid _world;
 
     /// <summary>Quem possui fala; a resposta chega depois, pelo canal. Falso se a pessoa ainda responde à fala anterior. <paramref name="own"/>:
-    /// #1458: a LLM da conta de quem fala; nula = a do servidor. <paramref name="rulesOnly"/>: #1373: em outro idioma responde a frase do motor,
+    /// #1458: a LLM da conta de quem fala; nula = a do servidor. <paramref name="rulesOnly"/>: #1373: em outro idioma responde a frase do motor ao assunto entendido,
     /// que o cliente traduz: a resposta da LLM é conferida palavra por palavra em português.</summary>
     public bool Say(string playerId, MindSnapshot mind, string text, Func<bool> stillHeld, MindVoice? own = null, bool rulesOnly = false)
     {
@@ -82,7 +82,7 @@ public sealed class MindHub
             Keep(session, mind, new MindMessage("say", mind.NpcId, text, "neutral", "player", "none"));
         }
         // fora de quem chama: o comando segura a trava do mundo, e a LLM nunca corre dentro dela
-        _ = Task.Run(() => Answer(playerId, session, mind, voice, MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), stillHeld, text));
+        _ = Task.Run(() => Answer(playerId, session, mind, voice, MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, rulesOnly ? SpeechCues.Heard(text, SpeechLanguage.English) : text, turn), stillHeld, text));
         return true;
     }
 

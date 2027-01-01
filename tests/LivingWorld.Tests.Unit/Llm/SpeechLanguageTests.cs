@@ -34,14 +34,26 @@ public class SpeechLanguageTests
     {
         Assert.Equal("Nós nos cumprimentamos.", await MemoryOf(SpeechLanguage.English, rules: false));
         Assert.Equal("Hi! I'm starving.", await MemoryOf(null, rules: false)); // em português guarda-se a fala, como antes
-        Assert.Equal(await MemoryOf(null, rules: true), await MemoryOf(SpeechLanguage.English, rules: true)); // as regras falam português: mesmo mundo
+        Assert.Equal(await MemoryOf(null, rules: true, "Bom dia!"), await MemoryOf(SpeechLanguage.English, rules: true, "Bom dia!")); // as regras falam português: mesmo mundo
     }
 
-    private static async Task<string> MemoryOf(string? language, bool rules)
+    /// <summary>Sem IA, o morador entende a fala em inglês e responde o mesmo tipo de coisa que à fala em português.</summary>
+    [Theory]
+    [InlineData("Good morning! How are you?", "greet")]
+    [InlineData("Goodbye, see you tomorrow!", "farewell")]
+    [InlineData("This is a shirt", "ask")] // "hi" só vale inteira
+    public async Task Without_ai_the_rules_understand_english(string said, string intent)
+    {
+        LlmContext context = new("Lia, Farmer, Vila", said, [], Language: SpeechLanguage.English);
+        Assert.Equal(intent, (await new LivingWorld.AI.RuleBasedLlmProvider().GetResponseAsync(context)).Intent);
+        Assert.Equal(said, SpeechCues.Heard(said, null));
+    }
+
+    private static async Task<string> MemoryOf(string? language, bool rules, string said = "Good morning!")
     {
         var f = Build(hungry: true);
         LivingWorld.Domain.Llm.ILlmProvider provider = rules ? new LivingWorld.AI.RuleBasedLlmProvider() : Claude(FakeApi.Replying(Reply("Hi! I'm starving."))).Provider;
-        await Orchestrator(f, provider).SendMessageAsync(f.World, f.Npc, f.Session, "Good morning!",
+        await Orchestrator(f, provider).SendMessageAsync(f.World, f.Npc, f.Session, said,
             ConversationProposals.IntentsFor(f.World, f.Npc), ConversationProposals.ActionsFor(f.World, f.Npc), f.Ctx, language: language);
         return f.World.VolatileMemories.Last(m => m.OwnerId == f.Npc.Id).Content;
     }

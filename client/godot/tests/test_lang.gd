@@ -77,6 +77,9 @@ func test_a_refusal_is_known_without_the_protocol_before_it() -> void:
 	eq(tr("Você já tem emprego."), "You already have a job.", "o nome do pedido também é traduzido")
 	eq(tr("Candidatura: você já tem emprego"), "Application: you already have a job", "o celular deixa o nome do pedido")
 	eq(tr("Não há visitante para mandar embora."), "There's no visitor to send away.")
+	for raw: Array in [["conflict: a casa é alugada: só o dono vende", "This house is rented: only the owner can sell it."], ["conflict: já há um pulo de tempo em curso", "There's already a time skip under way."],
+			["conflict: você está no trabalho até 18:00", "You're at work until 18:00."], ["conflict: gather_fuel: não dá para catar lenha agora", "Can't gather firewood right now."]]:
+		eq(tr(load("res://Scenes/body_busy.gd").human_error(raw[0])), raw[1], "a recusa que só tem o tipo na frente")
 	eq(tr("Faltam 30 moedas para pagar luz (200 moedas)."), "You're 30 coins short to pay light & power (200 coins).")
 	Lang.off()
 
@@ -268,6 +271,11 @@ func test_what_people_say_is_whole_or_untouched() -> void:
 	eq(_shown("Norela pensa: “Será que o meu pai ainda gosta de mim?”"), "Norela thinks: “Será que o meu pai ainda gosta de mim?”", "sem marca, as aspas bastam")
 	eq(_shown("Você: %s" % Lang.speech("Quero que isto pare.")), "You: I want this to stop.", "a fala do jogo sai traduzida")
 	eq(_shown("“%s” foi apagado." % Lang.speech("Terra")), "“Terra” was deleted.")
+	eq(_shown("Ana: %s" % Lang.speech("Olá!")), "Ana: Hello!", "uma palavra com ponto é fala, não nome")
+	eq(_shown("Ana: %s" % Lang.speech("Bom dia. Em que posso ajudar?")), "Ana: Good morning. What can I do for you?", "a fala por regras, sem IA")
+	eq(_shown("Ana: %s" % Lang.speech("Não entendi direito. Pode falar de outro jeito?")), "Ana: I didn't quite catch that. Could you put it another way?")
+	eq(_shown("Ana: %s" % Lang.speech("Corre a notícia: Viu: um casamento (Norela Karick e Bento Sá, hoje).")), "Ana: I saw a wedding myself (Norela Karick and Bento Sá, today).")
+	eq(_shown("Há 3 dias: Conversamos, e eu fiz uma promessa."), "3 days ago: We talked, and I made a promise.", "a lembrança, no diário")
 
 
 func test_the_mind_window_keeps_the_thought() -> void:
