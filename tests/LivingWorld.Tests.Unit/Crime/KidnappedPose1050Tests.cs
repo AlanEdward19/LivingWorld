@@ -59,13 +59,16 @@ public sealed class KidnappedPose1050Tests
     public void The_kidnapped_leave_the_room_they_were_taken_from_and_stay_out_of_it_while_held(bool sameBuilding)
     {
         var (world, ctx, captor, victim, jail, _) = Scene(sameBuilding);
+        var bed = victim.Interior;
         victim.SetFine(new FinePose(victim.CurrentLocation.X * 1000, victim.CurrentLocation.Y * 1000, 0, 0, 0));
 
         Kidnapping.Abduct(world, ctx, captor, victim, "posse", 0, world.Rng.OneShot("k"));
 
-        Assert.Null(victim.Interior);
+        var cell = CaptiveRoom.CellIn(world, jail); // #1123: o cativeiro é um cômodo da casa de quem sequestrou, não a célula dela
+        Assert.NotEqual(bed, victim.Interior);
+        Assert.Equal(jail.Dwelling, victim.Interior?.Building);
         Assert.Null(victim.Fine);
-        Assert.Equal(jail.Location, PlayerGround.PoseOf(world, victim));
+        Assert.Equal(cell, PlayerGround.PoseOf(world, victim));
 
         // a hora do cativeiro e a ocupação dos prédios, como na vila: ninguém volta para a cama de casa
         for (int hour = 0; hour < 3; hour++)
@@ -73,8 +76,8 @@ public sealed class KidnappedPose1050Tests
             world.CurrentDate = world.CurrentDate.AddHours(1);
             Assert.True(Kidnapping.Hold(world, victim, world.CurrentDate.TotalHours));
             new BuildingOccupancySystem().Tick(world, ctx);
-            Assert.Null(victim.Interior);
-            Assert.Equal(jail.Location, PlayerGround.PoseOf(world, victim));
+            Assert.Equal(jail.Dwelling, victim.Interior?.Building);
+            Assert.Equal(cell, PlayerGround.PoseOf(world, victim));
         }
     }
 
@@ -115,7 +118,7 @@ public sealed class KidnappedPose1050Tests
 
         Kidnapping.Hold(world, victim, world.CurrentDate.TotalHours);
 
-        Assert.Equal(jail.Location, PlayerGround.PoseOf(world, victim));
+        Assert.Equal(CaptiveRoom.CellIn(world, jail), PlayerGround.PoseOf(world, victim));
     }
 
     [Fact]

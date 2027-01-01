@@ -24,6 +24,9 @@ public sealed record MindAccessView(string Mode, string Level, string Name, doub
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? NextAt = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? How = null);
 
+/// <summary>#1447: quem possui o corpo ainda não sabe onde ele mora, ou o que ele faz no trabalho.</summary>
+public sealed record BorrowedKnowledge(bool HomeUnknown, bool CraftUnknown);
+
 /// <summary>#209, revista na #1462 (decisões do dono de 2026-12-31): o que quem conduz um corpo sabe do mundo dele. São duas perguntas. <b>O corpo sabe?</b>
 /// Família, colegas, vizinhos de porta e quem ele já encontrou, pelo nome; os outros, pelo ofício, pela vizinhança ou pela aparência. <b>Quem conduz alcança?</b>
 /// O personagem próprio, sempre. Numa pessoa possuída, conforme o êxito e o modo da posse (<see cref="LevelOf"/>), que saem da disputa de vontade já existente
@@ -31,6 +34,11 @@ public sealed record MindAccessView(string Mode, string Level, string Name, doub
 /// nome errado, escrito à mão, ainda levanta suspeita. Vale em todo mundo, sem chave.</summary>
 public static class PossessorLore
 {
+    /// <summary>#1447: o que falta a quem possui o corpo para se achar na cidade; nulo no personagem próprio, que sabe tudo o que é dele. É o único lugar que
+    /// decide isso para o mapa: o sucesso da possessão (#1462) entra aqui, e o cliente só lê a resposta.</summary>
+    public static BorrowedKnowledge? Borrowed(WorldState world, Npc body) =>
+        RulesFor(world, body) is null ? null : new(HomeUnknown(world, body), CraftUnknown(world, body));
+
     public const string NameVerb = "name:";
 
     /// <summary>Células entre as casas: até a primeira, vizinho de porta (sabe-se o nome); até a segunda, gente da redondeza (conhece-se de vista).</summary>
@@ -189,6 +197,9 @@ public static class PossessorLore
     public static bool HomeUnknown(WorldState world, Npc body) =>
         RulesFor(world, body) is not null && body.Household is { } home && world.FindHousehold(home)?.Dwelling is { } dwelling
         && !Has(MemoryOf(world, body)?.Homes, home.Value) && LevelOf(world, body) < MindLevel.Memories && !InsideHome(world, body, dwelling);
+
+    /// <summary>Quem possui ainda não alcança o que o corpo faz no trabalho? É o que o nível «Memória quase toda» dá.</summary>
+    public static bool CraftUnknown(WorldState world, Npc body) => RulesFor(world, body) is not null && LevelOf(world, body) < MindLevel.Most;
 
     /// <summary>A frase de falta de acesso à casa; nula se ele sabe.</summary>
     public static string? HomeUnreachedText(WorldState world, Npc body) => HomeUnknown(world, body) ? Missing(world, body, MindLevel.Memories) : null;

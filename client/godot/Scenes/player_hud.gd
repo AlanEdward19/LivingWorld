@@ -1248,6 +1248,7 @@ func _process(delta: float) -> void:
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
 var settings: Variant = null ## GameSettings (nulo nos testes e nas medidas: sem guia sozinho)
 var guide_delay_s := GUIDE_DELAY_S ## s antes de o guia da 1ª posse abrir (0 nos testes)
+var world_id := "" ## #1447: o número do mundo aberto; cada linha do tempo tem o seu
 var world_key := "" ## o mundo em que o jogador está (nome); o guia é por mundo
 
 
@@ -1293,6 +1294,7 @@ func _refresh_goal_where(delta: float) -> void:
 ## #235: a meta mais urgente do motor na linha do HUD (a cada GOALS_EVERY s) e, com o painel J aberto, a lista e o diário.
 const GOALS_EVERY := 5.0
 var _goals_clock := GOALS_EVERY
+var body_lore := {} ## #1447: {npc, borrowed}: o que falta saber a quem possui o corpo ({} em `borrowed` = é o personagem próprio, sabe tudo)
 var _goals_pending := false
 
 
@@ -1306,10 +1308,14 @@ func _refresh_goals(delta: float) -> void:
 
 ## Pede metas e (com o painel aberto) o diário ao motor; resposta ruim não mexe na tela.
 func load_goals() -> void:
+	var mine := npc_id
 	if api == null or not api.has_method("player_goals"):
 		return
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
+	if goals.ok and goals.body is Dictionary and mine == npc_id:
+		var lacks = goals.body.get("borrowed")
+		body_lore = {"npc": mine, "borrowed": lacks if lacks is Dictionary else {}}
 	if rpg and goals.ok and goals.body is Dictionary:
 		mind_access = goals.body.get("mindAccess") if goals.body.get("mindAccess") is Dictionary else {}
 		_show_suspicion(goals.body.get("suspicion"))

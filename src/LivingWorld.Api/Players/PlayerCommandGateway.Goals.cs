@@ -70,6 +70,7 @@ public sealed partial class PlayerCommandGateway
             if (PossessorLore.ViewOf(world, npc) is { } access) result["mindAccess"] = access; // #1462: até onde quem possui alcança a mente da pessoa
             if (PossessionManner.ViewOf(world, npc) is { } suspicion) result["suspicion"] = suspicion; // #1462: quem estranhou, por quê e o que vem depois
             if (PossessorLore.StrangersAround(world, npc) is { Count: > 0 } strangers) result["strangers"] = strangers.Select(p => new { id = p.Id, label = p.Label }).ToList(); // #1462: quem o corpo vê e de quem não tem o nome
+            if (PossessorLore.Borrowed(world, npc) is { } borrowed) result["borrowed"] = new { homeUnknown = borrowed.HomeUnknown, craftUnknown = borrowed.CraftUnknown }; // #1447: o mapa só mostra o que quem possui já sabe
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem

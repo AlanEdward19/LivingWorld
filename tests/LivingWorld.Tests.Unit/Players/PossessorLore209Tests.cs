@@ -100,6 +100,7 @@ public class PossessorLore209Tests
         Assert.Equal(family, !PossessorLore.HomeUnknown(world, body));
         Assert.Equal(family, PlayerStartQuery.Of(world, body).HomeUnreached is null);
         Assert.Equal(acquaintances, !PossessorLore.NameUnknown(world, body, friend));
+        Assert.Equal(acquaintances, !PossessorLore.Borrowed(world, body)!.CraftUnknown); // #1447: o trabalho no mapa vem com «o que faz»
         var view = PossessorLore.ViewOf(world, body)!;
         Assert.Equal(level.ToString().ToLowerInvariant(), view.Level);
         Assert.Equal(level == MindLevel.Open, view.Next is null && view.How is null);
@@ -146,8 +147,10 @@ public class PossessorLore209Tests
         var (arm, service, body) = Possessed(5);
         var world = arm.World;
         Assert.NotNull(PlayerStartQuery.Of(world, body).HomeUnreached);
+        Assert.True(PossessorLore.Borrowed(world, body)!.HomeUnknown); // #1447: o mapa também não a mostra
         Assert.True(service.Persuade(world, "alan").Value is { } told && told.Contains(body.Name)); // convencida, ela lembra onde mora
         Assert.NotNull(PlayerStartQuery.Of(world, body).Home);
+        Assert.False(PossessorLore.Borrowed(world, body)!.HomeUnknown);
         Assert.Equal(0, Strangeness(world, body));
         arm.Clock.Run(world, 1);
         Assert.True(service.Persuade(world, "alan").IsSuccess);
@@ -220,6 +223,7 @@ public class PossessorLore209Tests
         Assert.True(PlayerCommands.Incarnate(arm.World, arm.Ctx, own.Id, "alan").IsSuccess);
         Assert.False(PossessorLore.HomeUnknown(arm.World, own));
         Assert.Null(PossessorLore.ViewOf(arm.World, own));
+        Assert.Null(PossessorLore.Borrowed(arm.World, own)); // #1447: no mapa, casa e trabalho à vista
         Assert.All(Kin(arm.World, own), k => Assert.False(PossessorLore.NameUnknown(arm.World, own, k)));
 
         var stranger = arm.World.Npcs.First(n => n.IsAlive && !PossessorLore.Acquainted(arm.World, own, n) && n.Id != own.Id);

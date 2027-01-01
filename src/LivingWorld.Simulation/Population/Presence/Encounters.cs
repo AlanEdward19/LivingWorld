@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Population.Presence;
 /// resto da vida (<c>BehaviorDecisionSystem</c> pergunta <see cref="WantsToGo"/>), anda pela rota de verdade, leva o peso nas mãos
 /// (<c>InventionLedger.Carried</c>) e só no encontro (<see cref="OnArrived"/>, <see cref="Settle"/>) a coisa é entregue. Quem não vai, não
 /// entrega: não há segunda via. Aqui fica o que é de toda ida; o que cada mecânica pede e entrega fica em arquivo próprio
-/// (<see cref="WaterErrand"/>). Tudo por evento (despertar, chegada, morte), por índice de quem vai e de quem espera.</summary>
+/// (<see cref="WaterErrand"/>; #1022: <see cref="LivingWorld.Simulation.Crime.PrisonVisits"/>). Tudo por evento (despertar, chegada, morte), por índice de quem vai e de quem espera.</summary>
 public static class Encounters
 {
     /// <summary>A ida que esta pessoa deve fazer agora: a já começada, senão a urgente, senão a mais antiga; nulo = nenhuma.</summary>
@@ -39,16 +39,27 @@ public static class Encounters
     {
         if (Cosmos.Landings.Heading(world, npc) is { } fallen && npc.ControlledAction is null) return fallen != npc.CurrentLocation; // #697: quem já decidiu ir ver o que caiu
         if (Due(world, npc, now, urgentOnly) is not { } e) return false;
-        if (PlaceOf(world, e) is null || !WaterErrand.StillNeeded(world, e)) { world.EncounterBook.Remove(e); return false; }
-        if (e.Stage != EncounterStage.Carrying && !WaterErrand.TakeLoad(world, npc, e, now)) return false;
+        if (PlaceOf(world, e) is null || !StillNeeded(world, e)) { world.EncounterBook.Remove(e); return false; }
+        if (e.Stage != EncounterStage.Carrying && !TakeLoad(world, npc, e, now)) return false;
         return Heading(world, npc, e) is { } to && to != npc.CurrentLocation;
     }
 
     /// <summary>#841: a resposta que <see cref="WantsToGo"/> daria agora, sem pegar a água, começar a ida nem encerrar a que perdeu o motivo.</summary>
     internal static bool WouldGo(WorldState world, Npc npc, long now, bool urgentOnly) =>
         Cosmos.Landings.Heading(world, npc) is { } fallen && npc.ControlledAction is null ? fallen != npc.CurrentLocation : // #697
-        Due(world, npc, now, urgentOnly) is { } e && PlaceOf(world, e) is { } place && WaterErrand.StillNeeded(world, e)
-        && (e.Stage == EncounterStage.Carrying ? place : WaterErrand.WouldHeadTo(world, npc, e)) is { } to && to != npc.CurrentLocation;
+        Due(world, npc, now, urgentOnly) is { } e && PlaceOf(world, e) is { } place && StillNeeded(world, e)
+        && (e.Stage == EncounterStage.Carrying || IsVisit(e) ? place : WaterErrand.WouldHeadTo(world, npc, e)) is { } to && to != npc.CurrentLocation;
+
+    private static bool IsVisit(Encounter e) => e.Kind == EncounterKind.PrisonVisit;
+
+    private static bool StillNeeded(WorldState world, Encounter e) => IsVisit(e) ? LivingWorld.Simulation.Crime.PrisonVisits.StillNeeded(world, e) : WaterErrand.StillNeeded(world, e);
+
+    private static bool TakeLoad(WorldState world, Npc npc, Encounter e, long now)
+    {
+        if (!IsVisit(e)) return WaterErrand.TakeLoad(world, npc, e, now);
+        LivingWorld.Simulation.Crime.PrisonVisits.SetOut(world, npc, e, now);
+        return true;
+    }
 
     /// <summary>A ida cuja hora é esta; nulo = nenhuma. Só leitura.</summary>
     private static Encounter? Due(WorldState world, Npc npc, long now, bool urgentOnly) =>
@@ -95,6 +106,12 @@ public static class Encounters
         if (Current(world, npc.Id.Value) is not { Stage: EncounterStage.Carrying } e) return;
         if (PlaceOf(world, e) is not { } place) { world.EncounterBook.Remove(e); return; }
         if (place != npc.CurrentLocation) return;
+        if (IsVisit(e))
+        {
+            LivingWorld.Simulation.Crime.PrisonVisits.Deliver(world, ctx, npc, e);
+            world.EncounterBook.Remove(e);
+            return;
+        }
         if (WaterErrand.Deliver(world, ctx, npc, e)) { world.EncounterBook.Remove(e); return; }
         // ninguém para receber: volta com o que trouxe e tenta mais tarde
         e.Stage = EncounterStage.Waiting;
@@ -124,7 +141,8 @@ public static class Encounters
 
     /// <summary>A ida acabou para quem ia: passou do prazo, morreu, caiu de cama ou o jogador o mandou fazer outra coisa. O que levava fica com ele.</summary>
     internal static bool Lapsed(WorldState world, Encounter e, long now) =>
-        now >= e.DueTick || world.FindNpc(new NpcId(e.Actor)) is not { IsAlive: true } actor || !WaterErrand.Able(world, actor);
+        now >= e.DueTick || world.FindNpc(new NpcId(e.Actor)) is not { IsAlive: true } actor
+        || !(IsVisit(e) ? LivingWorld.Simulation.Crime.PrisonVisits.Able(world, actor) : WaterErrand.Able(world, actor));
 
     /// <summary>Uma vez por dia: o que passou do prazo ou perdeu uma das partes acaba.</summary>
     internal static void Prune(WorldState world, long now)

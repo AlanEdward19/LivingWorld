@@ -1495,6 +1495,20 @@ static func run(app: Node, steps: Array) -> void:
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
 				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " pior_quadro_ms=", snappedf(fps_worst * 1000.0, 0.1), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			"mapa": # #1447: `mapa:0..3` o tamanho do minimapa (3 = escondido), sem guardar; `mapa:grande` abre ou fecha o mapa grande e `mapa:longe` o afasta todo; `mapa:gira` põe a câmera a girar, para medir com o mapa em movimento; `mapa:custo` imprime o que ele gasta por quadro, parado e andando
+				if arg == "grande":
+					app.map_window.toggle()
+				elif arg == "longe":
+					app.map_window.zoom_by(-8)
+				elif arg == "volta":
+					app.player_frame.return_panel.visible = false
+				elif arg == "custo":
+					await _map_cost(app)
+				elif arg == "gira":
+					app.get_tree().process_frame.connect(func(): app.rig.yaw += 0.01)
+				else:
+					app.play_map.set_level(int(arg), false)
+				print("mapa: ", arg, " minimapa=", app.play_map.visible, " grande=", app.map_window.visible, " marcas=", app.play_map.marks.marks.size())
 			"perf": # #527: `perf:S[,rótulo]` mede S s da cena de agora: média, p1/p5 (pelo percentil 99/95 do tempo de quadro), pior quadro e draw calls
 				var perf_spec := arg if arg != "" else "8"
 				var perf_times: Array[float] = []
@@ -2776,3 +2790,51 @@ static func light_fires(store, at: Vector2i, count: int, heat: int) -> int:
 		store.fires[-1 - i] = FireParse.fire({"id": -1 - i, "kind": "building", "location": {"x": rect.position.x, "y": rect.position.y}, "width": rect.size.x, "height": rect.size.y,
 			"heatPm": heat, "burntPm": 300, "cause": "teste", "crew": 24, "buildingId": int(near[i].id)})
 	return lit
+
+
+## #1447: o custo do minimapa por quadro, só dele (não depende do resto da máquina como o FPS): 300 quadros parado e 300 andando de verdade (W), em cada tamanho.
+static func _map_cost(app) -> void:
+	await _small_map_cost(app)
+	app.map_window.open()
+	for zoom in [4, 3, 2, 0]:
+		app.map_window.zoom = zoom
+		app.map_window.canvas.queue_redraw()
+		FrameCost.reset()
+		await app.get_tree().create_timer(3.0).timeout
+		print("mapa-custo: grande px_por_celula=", app.map_window.ZOOMS[zoom], " pintando ", _map_report(app, 1.0))
+		FrameCost.reset()
+		for _i in 300: # como quem arrasta: redesenha em todo quadro
+			app.map_window.canvas.queue_redraw()
+			await app.get_tree().process_frame
+		print("mapa-custo: grande px_por_celula=", app.map_window.ZOOMS[zoom], " arrastando ", _map_report(app, 300.0))
+	app.map_window.close()
+
+
+static func _map_report(app, frames: float) -> String:
+	var parts := PackedStringArray()
+	for stage in FrameCost.usec:
+		if String(stage).begins_with("minimap.") or String(stage).begins_with("mapwindow."):
+			parts.append("%s=%.4fms/chamada(%d)=%.4fms%s" % [stage, FrameCost.usec[stage] / 1000.0 / FrameCost.count[stage], FrameCost.count[stage], FrameCost.usec[stage] / 1000.0 / frames, "/quadro" if frames > 1.0 else " ao todo"])
+	var overview = app.map_window.overview.texture
+	return "%s | quadrados=%d (%.2f MB) imagem_unica=%s video_total=%.1f MB" % [" ".join(parts), app.play_map.tiles.tiles.size(), app.play_map.tiles.bytes / 1048576.0,
+		str(overview.get_size()) if overview != null else "não", Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+
+
+static func _small_map_cost(app) -> void:
+	for level in 4:
+		app.play_map.set_level(level, false)
+		await app.get_tree().create_timer(2.0).timeout
+		for walking in [false, true]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_W if level % 2 == 0 else KEY_S # vai e volta: sempre para a frente, ele para na parede
+			key.physical_keycode = key.keycode
+			key.pressed = walking
+			Input.parse_input_event(key)
+			var from: Vector2 = app.play_map.body
+			FrameCost.reset()
+			for _i in 300:
+				await app.get_tree().process_frame
+			print("mapa-custo: nivel=", level, " andando=", walking, " celulas=", snappedf(from.distance_to(app.play_map.body), 0.1), " ", _map_report(app, 300.0))
+			key = key.duplicate()
+			key.pressed = false
+			Input.parse_input_event(key)
