@@ -1148,7 +1148,7 @@ static func run(app: Node, steps: Array) -> void:
 				load("res://Scenes/dev/account_steps.gd").run(app, arg)
 			"camtrail": # #1443: grava e mede o balanço da câmera da 3ª pessoa num trajeto
 				await preload("res://Scenes/dev/camera_trail.gd").run(app, arg)
-			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
+			"gift", "creatorpower", "creatorlevel": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
 				app.creator.designer._randomize_look(app.creator.designer._all_look_keys())

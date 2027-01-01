@@ -60,6 +60,67 @@ public class PowerGiftSetsTests
         }
     }
 
+    /// <summary>#1435: chega-se com o domínio escolhido, cada poder com o seu, em qualquer ordem, e o replay repete a escolha.</summary>
+    [Fact]
+    public void Each_power_comes_with_the_mastery_that_was_chosen_for_it()
+    {
+        string LevelsWith(string origin, params (string Power, string? Level)[] gifts)
+        {
+            var v = new GiftVillage();
+            foreach (var (power, level) in gifts)
+                Assert.True(v.Service.GivePower(v.World, "local", v.Hero.Id, power, origin, GiftVillage.ParcelOf(power, v.World), level).IsSuccess);
+            Assert.Equal(gifts.Select(g => g.Level), v.Service.Log.Records.Where(r => r.Kind == PlayerCommandKind.GivePower).Select(r => r.Mastery));
+            return string.Join(" ", PowerMasteryView.For(v.World, v.Hero)!.Powers.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => $"{p.Id}={p.Level}"));
+        }
+
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("acidente", (Beam, null)));
+        Assert.Equal($"{Beam}=domina", LevelsWith("acidente", (Beam, "domina")));
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("nascenca", (Beam, "descobriu"))); // nasceu com ele e ainda não o controla
+        string both = LevelsWith("acidente", (Beam, "descobriu"), (Flight, "mestre"));
+        Assert.Contains($"{Beam}=descobriu", both);
+        Assert.Contains($"{Flight}=mestre", both);
+        Assert.Equal(both, LevelsWith("acidente", (Flight, "mestre"), (Beam, "descobriu")));
+    }
+
+    /// <summary>#1435: o poder que já era da pessoa ao chegar não entra de novo, e o nível que o jogador disse vale; sem dizer nada, fica como estava.</summary>
+    [Theory]
+    [InlineData("mestre", "mestre")]
+    [InlineData("descobriu", "descobriu")]
+    [InlineData(null, "controla")]
+    public void A_power_already_theirs_takes_the_chosen_mastery_and_does_not_come_twice(string? chosen, string level)
+    {
+        var v = new GiftVillage();
+        Assert.True(v.Give(Beam, "nascenca").IsSuccess);
+        var before = v.World.CarrierOf(v.Hero.Id)!;
+        v.Sink.Events.Clear();
+        Assert.True(PowerGifts.Arrive(v.World, v.Context, v.Hero.Id, new CharacterPower(Beam, "nascenca", Mastery: chosen)).IsSuccess);
+        Assert.Equal(before.PowerIds, v.World.CarrierOf(v.Hero.Id)!.PowerIds);
+        Assert.DoesNotContain(v.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryAcquired);
+        Assert.Equal(level, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
+    /// <summary>O nível que o catálogo diz para cada origem é o que o motor dá a quem não escolhe.</summary>
+    [Theory]
+    [InlineData("nascenca")]
+    [InlineData("acidente")]
+    public void The_start_told_for_an_origin_is_the_one_the_engine_gives(string origin)
+    {
+        var v = new GiftVillage();
+        string told = PowerMastery.StartFor(v.World, PowerCatalogData.Embedded.Origin(origin)!.Born);
+        Assert.True(v.Give(Beam, origin).IsSuccess);
+        Assert.Equal(told, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
+    [Fact]
+    public void An_unknown_mastery_changes_nothing()
+    {
+        var v = new GiftVillage();
+        var no = v.Service.GivePower(v.World, "local", v.Hero.Id, Beam, "acidente", GiftVillage.ParcelOf(Beam, v.World), "deus");
+        Assert.False(no.IsSuccess);
+        Assert.Contains("descobriu, controla, domina, mestre", no.Error);
+        Assert.Null(v.World.CarrierOf(v.Hero.Id));
+    }
+
     [Theory]
     [InlineData("corpo-de-brasa", "disparo-de-brasa")]
     [InlineData("corpo-de-outro-sol", "olhar-de-brasa")]
