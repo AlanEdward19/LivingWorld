@@ -43,7 +43,8 @@ func _init() -> void:
 
 func fly(at: Vector3, way: Vector2, bank: float, dive: float) -> void:
 	super(at, way, bank * 0.3, dive * 0.4)
-	dusk(clampf(float(NIGHT.vitrine().get_shader_parameter("glow")), 0.0, 1.0))
+	var glow: Variant = NIGHT.vitrine().get_shader_parameter("glow") # nulo antes do primeiro céu
+	dusk(clampf(glow, 0.0, 1.0) if glow is float else 0.0)
 	var t := Time.get_ticks_msec() / 1000.0
 	_lamp.rotation = Vector3(-PI / 2.0 + 0.28 * sin(t * 0.31), 0.0, 0.34 * sin(t * 0.47)) # o farol procura sozinho
 

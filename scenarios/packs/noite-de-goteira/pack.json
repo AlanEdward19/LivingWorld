@@ -5238,7 +5238,7 @@
       },
       {
        "seconds": 6,
-       "text": "Não tem poder nenhum. Tem um cabo, uma capa, um porão e a noite inteira.",
+       "text": "Poder nenhum. Só um cabo, uma capa, uma garagem secreta e a noite inteira.",
        "sky": {
         "top": "05060a",
         "low": "10141e",
@@ -5753,10 +5753,6 @@
     "Nobody has powers: some have a belt, a cape and a promise. Others rule the night, each with a tool of their own."
    ],
    [
-    "Não tem poder nenhum. Tem um cabo, uma capa, um porão e a noite inteira.",
-    "He has no powers at all. He has a cable, a cape, a basement and the whole night."
-   ],
-   [
     "O trapézio no sangue",
     "Trapeze in the blood"
    ],
@@ -5771,6 +5767,10 @@
    [
     "Planar com a capa",
     "Glide on the cape"
+   ],
+   [
+    "Poder nenhum. Só um cabo, uma capa, uma garagem secreta e a noite inteira.",
+    "No powers. Just a cable, a cape, a secret garage and the whole night."
    ],
    [
     "Pulo de gato",

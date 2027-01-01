@@ -45,7 +45,7 @@ public class DarkCity1504Tests(DarkCity1504Tests.Seen seen) : IClassFixture<Dark
             {
                 var front = world.Workplaces.Single(w => w.LocationType.Id == kind);
                 Assert.Equal(who.Id, front.Owner);
-                Assert.Contains(world.Npcs, n => n.Employer == front.Id);
+                Assert.Contains(world.Npcs, n => world.Careers!.JobOf(n.Id.Value)?.Employer == front.Id.Value);
             }
         }
     }

@@ -37,13 +37,14 @@ func test_each_hero_sees_only_the_own_origin() -> void:
 	eq(seen.call("Elias", ["corpo-de-outro-sol"]), ["o-fim-do-poente", "dezoito-anos-depois"])
 	eq(seen.call("Alzira", []), ["dezoito-anos-depois"])
 	eq(seen.call("Beto Alencar", ["pe-de-raio"]), ["a-noite-do-raio"])
+	eq(seen.call("Breno Uéine", ["gancho-de-telhado"]), ["a-noite-de-goteira"])
 	eq(seen.call("Leonardo Neves", ["jato-de-geada"]), [])
 	check(Book.belongs(Book.parse({"films": [{"id": "a", "shots": [{}]}]})[0], "Inês", []), "sem dono, passa para todos")
 
 
 func test_every_shot_of_the_game_builds_and_moves() -> void:
 	var films := _films()
-	eq(films.size(), 3)
+	eq(films.size(), 4)
 	for film in films:
 		check(Book.seconds_of(film) <= 90.0, "%s: abertura curta" % film.id)
 		for shot in film.shots:
@@ -175,7 +176,7 @@ func test_the_line_breaks_in_two_near_a_full_stop_and_gives_time_to_read() -> vo
 	eq(FilmStage.lines("Na nave só cabia um. Nenhum dos dois hesitou, nem por um instante.", font, 36, 1180.0).split("\n")[0], "Na nave só cabia um.")
 	eq(FilmStage.wait_of("x".repeat(160), 3.0), 0.0, "o plano curto de outro mundo não perde a frase")
 	var english: Dictionary = _json("../client/godot/lang/en_US/worlds.json")
-	for pack in [FILES[0], FILES[2]]:
+	for pack in [FILES[0], FILES[2], FILES[3]]:
 		for pair in _json(pack).texts.en_US:
 			english[pair[0]] = pair[1]
 	for film in _films():
