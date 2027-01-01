@@ -52,7 +52,7 @@ public class TemperAndFreeHands1428Tests
     }
 
     [Theory]
-    [InlineData(100, 50, 1)]
+    [InlineData(100, 50, 2)]
     [InlineData(80, 50, 1)]
     [InlineData(50, 0, 0)]
     [InlineData(50, 100, 0)] // o impulso não conta aqui: imitaria a extroversão

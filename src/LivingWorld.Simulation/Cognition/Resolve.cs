@@ -24,6 +24,6 @@ internal static class Resolve
     }
 
     // Lean: largar cedo rende menos folga do que ficar rende serviço (quem larga ainda volta ao posto por conta própria); sem ela a cidade média trabalhava 56 h a mais por adulto-ano, com ela 23 ± 19
-    private const double HoursAtTheEnd = 3, Lean = 0.15;
+    private const double HoursAtTheEnd = 5, Lean = 0.15;
     private const int MaxHours = 2;
 }
