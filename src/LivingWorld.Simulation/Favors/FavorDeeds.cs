@@ -75,8 +75,7 @@ internal static class FavorDeeds
                 return null;
             case FavorKinds.Loss or FavorKinds.Fear:
                 PsycheMechanic.Eased(world, from, FavorNeeds.EmotionOf(favor.Kind), rule.Relief, ctx.CurrentTick);
-                Gave(ctx, helper, from, 0, "|" + favor.Kind);
-                return null;
+                return null; // como a visita: aproxima os dois (Thank), mas não é caridade. Contada assim, um ano de sofrimento deixava a pessoa mais generosa que um ano de paz
             case FavorKinds.Company:
                 foreach (var one in new[] { from, helper }) one.SetSocial(100, ctx.CurrentTick); // conversar de verdade, como no convívio de sempre
                 PsycheMechanic.Eased(world, from, Emotion.Loneliness, rule.Relief, ctx.CurrentTick);

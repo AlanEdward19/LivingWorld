@@ -32,6 +32,7 @@ falsa. Quem prometeu cumpre conforme é responsável, está perto e tem com quê
 
 ## No que dá
 - **Cumprir**: o fato de sempre (`AidGiven`) traz a lembrança dos dois, a gratidão e a boa fama; a recompensa sai da carteira de quem pediu.
+  Companhia (visita, luto, medo) só aproxima os dois: não é caridade, não dá fama nem muda o caráter de ninguém (`PersonalityDriftTests`).
 - **Dar só uma parte**, por não ter mais, também cumpre; o resto se pede a outra pessoa. Quem cuida de um doente se expõe à doença.
 - **Falhar ou ser pego mentindo**: traição no laço, mágoa `promessa` e má fama (`BrokenGrudge`, `BrokenInfamy`). O que a mentira rendeu volta.
 - **Avisar que não vai fazer**: não é traição; a pessoa procura outra.
