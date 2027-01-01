@@ -63,7 +63,12 @@ internal static class Ledges
     {
         world.SetEmergencies(world.Emergencies!.Close(scene, null));
         Scenes.Release(world, scene.Who);
+        Scenes.Release(world, scene.Helper);
     }
+
+    /// <summary>Continua lá em cima e dona de si: quem foi levada, presa ou tem quem a jogue já não está nesta cena.</summary>
+    private static bool Still(WorldState world, EmergencyScene scene, Npc npc) =>
+        npc.ControllerId is null && !Scenes.Stopped(world, npc) && Scenes.Cells(PlayerGround.PoseOf(world, npc), new CellCoord(scene.X, scene.Y)) <= ReachCells;
 
     /// <summary>Uma conversa: quanto acalma sai de quem fala (afeto entre os dois, jeito de quem escuta). Devolve a frase.</summary>
     internal static string Talk(WorldState world, TickContext ctx, EmergencyScene scene, Npc by, long now)
@@ -81,7 +86,7 @@ internal static class Ledges
     /// <summary>Desceu em segurança, com alguém ou sozinha. O luto não some, mas pesa menos: alguém veio.</summary>
     internal static void Down(WorldState world, TickContext ctx, EmergencyScene scene, Npc? by, long now)
     {
-        if (world.FindNpc(new NpcId(scene.Who)) is not { } npc) { Close(world, scene); return; }
+        if (world.FindNpc(new NpcId(scene.Who)) is not { } npc || !Still(world, scene, npc)) { Close(world, scene); return; }
         Ground(world, ctx, scene, npc);
         if (by is not null)
         {
@@ -101,7 +106,7 @@ internal static class Ledges
     internal static void Step(WorldState world, TickContext ctx, EmergencyRules rules, EmergencyScene scene, long now)
     {
         if (scene.Stage != EmergencyScene.On) return;
-        if (world.FindNpc(new NpcId(scene.Who)) is not { IsAlive: true } npc) { Close(world, scene); return; }
+        if (world.FindNpc(new NpcId(scene.Who)) is not { IsAlive: true } npc || !Still(world, scene, npc)) { Close(world, scene); return; }
         if (now < scene.EndMs) { Scenes.Next(ctx, scene, Math.Min(scene.EndMs, now + 30 * Scenes.BeatMs)); return; }
         if (scene.Calm > 0 || world.Players.Impact is null || ctx.OneShot($"emergency-slip-{scene.Id}").NextDouble() >= SlipChance) { Down(world, ctx, scene, null, now); return; }
 

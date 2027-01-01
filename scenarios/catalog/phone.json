@@ -1,0 +1,51 @@
+{
+  "Phone": {
+    "name": "Celular",
+    "minAgeYears": 12,
+    "keepMessages": 200,
+    "maxTransfer": 5000,
+    "habit": { "need": "social", "below": 45, "hour": 19, "message": "how", "quietHours": 48 },
+    "messages": [
+      {
+        "id": "how", "label": "Perguntar como vai", "text": "Oi, {target}! Como vão as coisas?", "cooldownMin": 360,
+        "accept": { "base": 82, "terms": [{ "of": "relation.affection", "weight": 0.3, "from": 20 }, { "of": "target.mood", "weight": 0.2, "from": 50 }] },
+        "effects": { "actor": { "affection": 1, "trust": 0.5, "needs": { "social": 8 } }, "target": { "affection": 1, "trust": 0.5, "needs": { "social": 8 } } },
+        "refused": { "actor": { "needs": { "social": 1 } }, "target": {} },
+        "yes": ["Oi, {actor}! Tudo certo por aqui. E você?", "Vou bem! Dia cheio, mas bom.", "Que bom que você escreveu. Indo, um dia de cada vez."],
+        "no": ["Oi. Agora não dá para conversar.", "Hoje não estou para conversa. Depois a gente se fala."]
+      },
+      {
+        "id": "joke", "label": "Mandar uma piada", "text": "Sabe por que o livro de matemática vive triste? Tem problemas demais.", "cooldownMin": 720,
+        "accept": { "base": 60, "terms": [{ "of": "target.mood", "weight": 0.4, "from": 50 }, { "of": "relation.affection", "weight": 0.3, "from": 20 }] },
+        "effects": { "actor": { "affection": 1, "needs": { "social": 5 } }, "target": { "affection": 2, "needs": { "social": 5, "fun": 6 }, "mood": { "joy": 0.05 } } },
+        "refused": { "actor": { "needs": { "social": -1 } }, "target": { "affection": -0.5 } },
+        "yes": ["Kkkk! Essa foi ruim de tão boa.", "Precisava rir hoje. Valeu!"],
+        "no": ["Hum. Não entendi.", "Agora não, {actor}."]
+      },
+      {
+        "id": "thanks", "label": "Agradecer", "text": "{target}, agradeço de coração por tudo.", "cooldownMin": 1440, "affectionMin": 15,
+        "accept": { "base": 88, "terms": [{ "of": "relation.trust", "weight": 0.2, "from": 20 }] },
+        "effects": { "actor": { "trust": 1, "needs": { "social": 4 } }, "target": { "affection": 2, "trust": 1, "needs": { "social": 5 } } },
+        "refused": { "actor": {}, "target": {} },
+        "yes": ["Imagina! Conte comigo.", "Que é isso, {actor}. Estamos aí."],
+        "no": ["Tá bom.", "Não foi nada."]
+      },
+      {
+        "id": "sorry", "label": "Pedir desculpas", "text": "Pensei no que aconteceu. Me desculpa, {target}.", "cooldownMin": 1440,
+        "accept": { "base": 55, "terms": [{ "of": "relation.affection", "weight": 0.4, "from": 10 }, { "of": "target.mood", "weight": 0.3, "from": 50 }] },
+        "effects": { "actor": { "affection": 1, "needs": { "social": 3 } }, "target": { "affection": 4, "trust": 2, "respect": 1 } },
+        "refused": { "actor": { "needs": { "social": -2 } }, "target": {} },
+        "yes": ["Tudo bem. Passou.", "Que bom que você falou. Vamos em frente."],
+        "no": ["Ainda não consigo. Me dá um tempo.", "Palavra é fácil, {actor}."]
+      },
+      {
+        "id": "come", "label": "Chamar para uma visita", "text": "Estou em casa. Quer passar aqui um pouco?", "cooldownMin": 720, "affectionMin": 20, "visit": true,
+        "accept": { "base": 45, "terms": [{ "of": "relation.affection", "weight": 0.5, "from": 20 }, { "of": "target.need.social", "weight": -0.3, "from": 60 }, { "of": "target.need.sleep", "weight": 0.3, "from": 45 }] },
+        "effects": { "actor": { "affection": 1, "needs": { "social": 3 } }, "target": { "affection": 1, "needs": { "social": 3 } } },
+        "refused": { "actor": { "needs": { "social": -1 } }, "target": {} },
+        "yes": ["Boa! Já estou indo.", "Vou sim. Põe a água no fogo!"],
+        "no": ["Hoje não dá, mas valeu pelo convite.", "Fica para a próxima, {actor}."]
+      }
+    ]
+  }
+}

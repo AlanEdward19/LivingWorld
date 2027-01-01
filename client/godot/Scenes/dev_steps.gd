@@ -1108,6 +1108,8 @@ static func run(app: Node, steps: Array) -> void:
 				await _creator_set(app, arg)
 			"creatorstep": # #222: `creatorstep:N` vai à etapa N do criador (1 Origem … 5 Poderes, 6 Revisar), com a prévia do motor
 				await app.creator.designer.go_to(int(arg) - 1)
+			"account": # #1458: `account:linked+cronicas` (Scenes/dev/account_steps.gd)
+				load("res://Scenes/dev/account_steps.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
@@ -1190,8 +1192,13 @@ static func run(app: Node, steps: Array) -> void:
 				await app.conversation.send(arg)
 			"follow":
 				app.follow_selected()
-			"pause":
-				await app.pause_menu.open()
+			"pause": # #1458: `pause:options` já nas Opções; `pause:close` fecha tudo
+				if arg == "options":
+					app.pause_menu.show_options()
+				elif arg == "close":
+					app.pause_menu.close()
+				else:
+					await app.pause_menu.open()
 			"tips":
 				app.first_steps.start(true)
 				for _i in int(arg):
@@ -1338,6 +1345,9 @@ static func run(app: Node, steps: Array) -> void:
 					app.window_return.forget() # #1446: a janela da foto pode estar atrás de outra
 					Input.parse_input_event(press)
 					await app.get_tree().process_frame
+					var lift: InputEventMouseButton = press.duplicate() # #1452: sem o soltar, um poder de segurar ficaria aceso
+					lift.pressed = false
+					Input.parse_input_event(lift)
 				await app.get_tree().create_timer(0.3).timeout
 				print("hover: ", app.hover_text.replace("\n", " | "))
 			"fire": # #210 (só medição e captura): `fire:X,Y[,n[,calor]]` acende n focos (padrão 1, calor 0 a 1000, padrão 900) nos prédios mais perto da célula, com quem está em volta jogando água; não mexe no motor. `fire:off` apaga
@@ -1674,6 +1684,19 @@ static func run(app: Node, steps: Array) -> void:
 				app.toggle_watch()
 			"hold": # #222: `hold:W=2` segura a tecla (W, A, S, D, SHIFT, SPACE, E) por N s, como o teclado de verdade
 				var key_name := arg.get_slice("=", 0)
+				if key_name == "CLICK": # #1452: `hold:CLICK=3` segura o botão esquerdo no meio da tela
+					var down := InputEventMouseButton.new()
+					down.button_index = MOUSE_BUTTON_LEFT
+					down.pressed = true
+					down.position = app.get_viewport().get_final_transform() * app.aim_point()
+					down.global_position = down.position
+					app.window_return.forget()
+					Input.parse_input_event(down)
+					await app.get_tree().create_timer(float(arg.get_slice("=", 1)) if "=" in arg else 0.1).timeout
+					var up: InputEventMouseButton = down.duplicate()
+					up.pressed = false
+					Input.parse_input_event(up)
+					continue
 				var code := OS.find_keycode_from_string(key_name)
 				var press := InputEventKey.new()
 				press.keycode = code
@@ -1684,6 +1707,11 @@ static func run(app: Node, steps: Array) -> void:
 				var release: InputEventKey = press.duplicate()
 				release.pressed = false
 				Input.parse_input_event(release)
+			"barra": # #1452: `barra[:rótulo]` imprime os espaços, o que está na mão, o que ela diz e os usos que o motor mostra no corpo
+				var bar = app.player_hud.hotbar
+				var acting: Dictionary = app.store.npcs.get(app.player_hud.npc_id, {}).get("power", {})
+				print("barra ", arg, ": ", bar.slots, " na mão=", bar.current(), " diz=", bar.said, " energia=", acting.get("energy"), " ar=", acting.get("air", {}).get("height"),
+					" usos=", acting.get("casts", []).map(func(c): return [c.effect, c.duration, c.target, c.cell]))
 			"walkshot": # #238: `walkshot:W=2,caminho.png` anda 2 s e fotografa o cartão com o corpo em movimento (e imprime o rótulo do chão)
 				var spec := arg.get_slice(",", 0)
 				var walk_key := OS.find_keycode_from_string(spec.get_slice("=", 0))

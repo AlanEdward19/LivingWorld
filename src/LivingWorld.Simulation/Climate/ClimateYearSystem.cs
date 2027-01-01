@@ -36,7 +36,7 @@ public sealed class ClimateYearSystem : ISimulationSystem
                 // AR(1): o desvio do ano anterior persiste; o choque mistura a parte comum e a local com variância 1
                 double w = Math.Clamp(rules.SharedShare, 0, 1), rho = Math.Clamp(rules.Persistence, 0, 0.99);
                 double shock = Math.Sqrt(w) * shared + Math.Sqrt(1 - w) * StandardShock(rng);
-                double previous = world.ClimateFactorMilli(region.Id, year - 1) - rules.MeanMilli;
+                double previous = world.DrawnClimateMilli(region.Id, year - 1) - rules.MeanMilli;
                 double value = rules.MeanMilli + rho * previous + rules.StdDevMilli * Math.Sqrt(1 - rho * rho) * shock;
                 factor = (int)Math.Round(Math.Clamp(value, min, max));
             }

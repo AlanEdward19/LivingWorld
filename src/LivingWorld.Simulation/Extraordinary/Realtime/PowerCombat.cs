@@ -33,8 +33,8 @@ public static class PowerCombat
     /// <summary>A parte do dano daquele tipo que passa pela resistência (1 = todo; 0 = imune): cada fonte segura a sua parte do que chega. Passa de 1 em quem é fraco a ele.</summary>
     public static double Passes(WorldState world, Npc npc, string type)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 1;
-        double passes = 1;
+        double passes = Study.SpellActs.WardPasses(world, npc); // #1371
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return passes;
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (ResistMechanic.Resist.TryParse(effect, out var resist) && (resist.Type == ResistMechanic.All || resist.Type == type))
                 passes *= 1 - resist.Percent / 100;
@@ -154,7 +154,7 @@ public static class PowerCombat
     /// <summary>O impacto num corpo: a guarda dele, a resistência, a fraqueza e o porte decidem o que fere (<paramref name="measured"/>: a fraqueza e
     /// o porte já pesaram). Devolve o dano dado. Quem disparou pode já estar morto: o disparo chega do mesmo jeito.</summary>
     internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false,
-        long? sinceMs = null, string? powerId = null, string? impact = Impacts.Blow, (double X, double Y)? from = null)
+        long? sinceMs = null, string? powerId = null, string? impact = Impacts.Blow, (double X, double Y)? from = null, bool goes = false)
     {
         if (!victim.IsAlive || attacker.Id == victim.Id) return 0;
         bool defending = NoteAttack(world, attacker, victim, atMs, sinceMs);
@@ -167,7 +167,7 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
-        Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
+        Wound(world, ctx, attacker, victim, harm, defending, atMs, measured, goes);
         if (!victim.IsAlive) return harm;
         PowerWeakness.Struck(world, ctx, victim, type, powerId); // #1155
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
@@ -178,9 +178,15 @@ public static class PowerCombat
         return harm;
     }
 
-    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured)
+    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured, bool goes)
     {
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        if (goes && !lethal && world.CrimeOn && (defending || Violence.Goes(world, attacker, victim, harm, world.CarrierOf(attacker.Id)?.Runtime?.Held?.FirstCase)))
+        {
+            victim.SetHealth(victim.Health - harm); // #1452: a mesma agressão que não parou: fere mais, sem virar outro caso, outra mágoa e outro fato
+            Wounded(world, ctx, victim);
+            return;
+        }
         if (world.CrimeOn)
         {
             Violence.Wound(world, ctx, attacker, victim, Motive, harm, lethal,
@@ -242,6 +248,13 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(target, CombatOutcome.Dodged, 0, npc.Id.Value, now);
             return;
         }
+        Seize(world, ctx, npc, target, (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target))));
+    }
+
+    /// <summary>O corpo de <paramref name="target"/> fica onde está por este tempo (#1369: agarrado, atado ou gelado).</summary>
+    internal static void Seize(WorldState world, TickContext ctx, Npc npc, Npc target, long holdMs)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
         var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, target);
         if (!PowerMobility.StopFlight(world, ctx, target)) PowerMobility.ForceDown(world, ctx, target);
         PowerCommands.StopCharge(world, ctx, target);
@@ -255,8 +268,8 @@ public static class PowerCombat
         }
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, target, road); // #872: o que já andou da ida
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
-        long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target)));
-        PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
+        long until = now + Math.Max(1, holdMs);
+        if (target.Combat?.LastIncomingAtMs != now) PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
         target.SetCombat(target.Combat! with { HeldUntilMs = until, HeldBy = npc.Id.Value });
         Crime.Seizure.Grabbed(world, ctx, target); // #1264: nem o carro nem a caminhada o levam dali
         if (world.CrimeOn) Violence.AddGrudge(world, target.Id.Value, npc.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);

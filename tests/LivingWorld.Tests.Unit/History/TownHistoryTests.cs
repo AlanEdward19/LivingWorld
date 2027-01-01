@@ -76,6 +76,23 @@ public class TownHistoryTests
         Assert.Contains(t.People[0].Psyche!.Heard!, h => h.Fact == founding.Id.Value); // e quem fundou sabe em pessoa: pode contar numa conversa (#144)
     }
 
+    /// <summary>#1217: a fome só vira fato na virada, quando a crônica do mês em que ela acabou já saiu. A crônica do ano a conta, mesmo num ano cheio de fatos que pesam mais.</summary>
+    [Fact]
+    public void The_famine_of_the_year_is_in_the_chronicle_of_the_year()
+    {
+        var town = new Town();
+        town.Starve(0, 4);
+        town.At(500);
+        for (int i = 0; i < 12; i++) town.World.AddFact(new Fact(town.World.NextFactIdAndAdvance(), 400 + i, WorldEventKind.Death, [town.People[10].Id], town.Daughter.Id, 0.99, "x"));
+        var chronicles = new LivingWorld.Simulation.Narrative.ChronicleGenerationSystem();
+        new WorldClock([new TownHistorySystem(), new FactToReportConversionScheduler(), chronicles]).Run(town.World, town.Year - 500);
+
+        var famine = town.Yearly("famine");
+        var ofYear = Assert.Single(chronicles.About(town.World, famine.Id.Value));
+        Assert.Equal((town.Daughter.Id, 0L, town.Year), (ofYear.Location, ofYear.PeriodStart, ofYear.PeriodEnd)); // nenhuma crônica de mês a conta
+        Assert.Equal(5, ofYear.Document.Claims.Count);
+    }
+
     /// <summary>O fato do ano entra no fim da lista com a data do último caso, que já passou: a morte do jogador, escrita antes dele, continua sendo achada.</summary>
     [Fact]
     public void The_player_reads_the_same_cause_of_death_after_the_year_closes()

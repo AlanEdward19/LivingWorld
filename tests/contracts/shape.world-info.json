@@ -35,5 +35,6 @@
     "windowSillMeters": "number"
   },
   "technologyAxes": "[]",
+  "veil": "null",
   "worldId": "string"
 }

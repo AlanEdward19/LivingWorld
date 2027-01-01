@@ -53,7 +53,12 @@ public static class CarLift
     /// <summary>A casa cujo carro esta pessoa tem nas mãos, ou nulo. Só procura por quem tem poder manifesto: sem ele ninguém ergue um carro.</summary>
     internal static Building? HomeOfHeld(WorldState world, Npc npc)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return null;
+        return !world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null ? null : Held(world, npc);
+    }
+
+    /// <summary>O mesmo sem perguntar do poder: quem o perdeu com o carro no alto ainda o tem nas mãos, até ele cair.</summary>
+    private static Building? Held(WorldState world, Npc npc)
+    {
         foreach (var home in world.Buildings) if (home.Edit?.Car?.By == npc.Id.Value) return home;
         return null;
     }
@@ -108,7 +113,7 @@ public static class CarLift
     /// <summary>Um segundo depois: morreu, entrou num prédio ou perdeu a força (o caco, a luz de outro sol): o carro cai.</summary>
     internal static void Beat(WorldState world, TickContext ctx, string payload)
     {
-        if (!long.TryParse(payload.AsSpan(BeatEvent.Length + 1), out long id) || world.FindNpc(new NpcId(id)) is not { } npc || HomeOfHeld(world, npc) is null) return;
+        if (!long.TryParse(payload.AsSpan(BeatEvent.Length + 1), out long id) || world.FindNpc(new NpcId(id)) is not { } npc || Held(world, npc) is null) return;
         if (!npc.IsAlive || !Strong(world, npc) || PlayerGround.InsideBuilding(world, npc) is not null) Drop(world, ctx, npc);
         else Next(ctx, npc);
     }
@@ -116,7 +121,7 @@ public static class CarLift
     /// <summary>O carro sai das mãos ali mesmo: no chão, ele o pousa; do alto, cai.</summary>
     internal static void Drop(WorldState world, TickContext ctx, Npc npc)
     {
-        if (HomeOfHeld(world, npc) is not { } home) return;
+        if (Held(world, npc) is not { } home) return;
         double high = PowerMobility.HeightM(world, npc);
         var at = PlayerGround.PoseOf(world, npc);
         Rest(world, ctx, npc, home, at, high > 1 ? Math.Sqrt(2 * Gravity(world) * high) : 0, 0, 0);

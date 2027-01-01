@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -31,7 +32,7 @@ public static class EmergencyOffers
             var (sx, sy, h) = scene.At(now);
             double dx = sx - x, dy = sy - y, meters = Math.Sqrt(dx * dx + dy * dy) * WorldScale.CellMeters;
             if (meters > (scene.Aircraft ? Math.Max(SkyM, ear) : ear)) continue;
-            (heard ??= []).Add(new EmergencyAlert(scene.Id, scene.Kind, Text(world, scene), Math.Round(meters), Math.Round((Math.Atan2(dx, -dy) * 180 / Math.PI + 360) % 360), Math.Round(h), scene.EndMs, sx, sy));
+            (heard ??= []).Add(new EmergencyAlert(scene.Id, scene.Kind, Text(world, scene), Math.Round(meters), Math.Round(CosmosMath.Atan2Turns(dx, -dy) * 360) % 360, Math.Round(h), scene.EndMs, sx, sy));
         }
         return heard?.OrderBy(a => a.Meters).ThenBy(a => a.Id).ToList();
     }

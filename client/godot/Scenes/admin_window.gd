@@ -76,7 +76,8 @@ func _init() -> void:
 	actor_input.text_changed.connect(func(text: String): actor = text.strip_edges() if text.strip_edges() != "" else "admin")
 	header.add_child(actor_input)
 	var close_button := Button.new()
-	close_button.text = "Fechar (F8)"
+	close_button.text = "Fechar"
+	visibility_changed.connect(func(): close_button.text = "Fechar (%s)" % preload("res://Scenes/play_prefs.gd").label("admin")) # a tecla de agora
 	close_button.pressed.connect(func(): close())
 	header.add_child(close_button)
 	tabs = TabContainer.new()

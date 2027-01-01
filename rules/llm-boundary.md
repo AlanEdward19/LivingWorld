@@ -12,7 +12,7 @@ O motor **valida e aplica**. Nunca o contrário.
   personagem, mudar preço, fundar cidade, declarar guerra, ou afirmar fato do mundo que o
   motor não conhece.
 - **A LLM pode**: gerar diálogo, rotular emoção, propor uma intenção de uma lista fechada,
-  propor candidatos a memória, resumir memória antiga, narrar evento já ocorrido.
+  propor candidatos a memória.
 - `proposedActions` é validado contra a lista de ações que aquele NPC pode legitimamente
   executar naquele contexto. Ação fora da lista é rejeitada e logada, não aplicada.
 - Todo prompt é montado a partir do **conhecimento do NPC**, não do estado global.
@@ -23,10 +23,12 @@ O motor **valida e aplica**. Nunca o contrário.
 - A mente da pessoa possuída (#207) só diz **fatos do estado**: a frase que toca um assunto dela é a exata do motor ou
   usa só as palavras permitidas, sem negar nem perguntar (`MindSpeech.Check`); senão vale a do motor. Sai só pelo canal de quem possui. Nada do que ela diz vira cânone.
 - **O nome por que o jogador chama alguém** no texto livre é lido pelo motor (`SpokenName`), nunca pela LLM, e vira comando registrado (`name:<id>`). Na dúvida, ninguém foi chamado.
+- **Só a conversa de um jogador com um morador chama a LLM** (#1458), a mente que ele possui incluída. Nome, narrativa, pensamento e conversa
+  entre moradores: nunca. Exceção única: recontar uma crônica da cidade, com a opção do administrador ligada (vem desligada); fora do estado do mundo. `AiOnlyInConversationTests` lista quem pode chamar; não se acrescenta nome ali sem decisão do dono.
 - Chamada de LLM é **opcional por design**: todo caminho tem fallback determinístico.
   Provider fora do ar degrada a experiência, nunca trava a simulação.
-- Custo e latência são orçados por interação. Simulação em background não chama LLM
-  por NPC — só em lote e só quando o roadmap disser.
+- Custo e latência são orçados por interação, e a conta é de quem fala. Simulação em background não chama LLM.
+- A chave do jogador só existe no cofre do sistema e no pedido à API: nunca em log, save, resposta, arquivo ou repositório.
 
 ## Contrato de saída
 ```json

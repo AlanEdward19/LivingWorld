@@ -31,6 +31,7 @@ public class OpenHouseTests
     internal static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 4, Func<OpenHouseRules, OpenHouseRules?>? rules = null)
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { OpenHouses = (rules ?? (x => x))(r.OpenHouses!) });
+        world.UseEmergencies(null); // #1369: aqui se mede só a casa aberta: um assalto muda a vida da vila e o dia em que ela abre
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }

@@ -64,6 +64,7 @@ internal static class TravelerBody
         body[nameof(Npc.City)] = Json(own?.City ?? world.Cities.OrderBy(c => c.Id.Value).First().Id);
         body[nameof(Npc.CurrentLocation)] = Json(own?.CurrentLocation ?? world.Cities.OrderBy(c => c.Id.Value).First().Location);
         Relate(body, left, samePerson, SameMap(world, capsule));
+        HeardAbroad.Relate(world, capsule, body, id, own, samePerson, SameMap(world, capsule), WorldMillis.ToHourFloor(now - capsule.LeftAtMs));
         // #61: a linhagem é um registro do livro de cada universo; a que aqui não existe conta como a de todos (0). Os genes ficam: os filhos dizem
         if (left?[nameof(Npc.Lineage)] is { } lineage) body[nameof(Npc.Lineage)] = lineage.DeepClone();
         else if (!SameMap(world, capsule) || world.LineageBook?.Find(body[nameof(Npc.Lineage)]?.GetValue<int>() ?? 0) is null) body.Remove(nameof(Npc.Lineage));
@@ -213,7 +214,7 @@ internal static class TravelerBody
     /// <summary>#145: o tipo de uma lembrança, que é o que a decisão lê, só vale onde o lugar (ou a pessoa) de que ela fala existe.</summary>
     internal static bool MeansTheSame(KnowledgeKind kind, bool sameMap, bool samePerson) => kind switch
     {
-        KnowledgeKind.Danger or KnowledgeKind.FoodMarket or KnowledgeKind.JobOpening => sameMap,
+        KnowledgeKind.Danger => sameMap,
         KnowledgeKind.Betrayal or KnowledgeKind.Aid => samePerson,
         _ => true,
     };

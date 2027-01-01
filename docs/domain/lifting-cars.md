@@ -1,7 +1,7 @@
 # Erguer e arremessar um carro (#1369)
 
-Quem tem força para o peso ergue um carro parado, anda ou voa com ele sobre a cabeça e o arremessa. Vale igual
-para quem é jogado e para quem não é.
+Quem tem força para o peso ergue um carro parado, anda ou voa com ele sobre a cabeça e o arremessa. A regra é a
+mesma para qualquer corpo; por enquanto só quem é jogado decide erguer: o NPC ainda não tem motivo próprio para isso.
 
 ## Quem consegue
 

@@ -201,7 +201,7 @@ public static class DoubleLife
         var had = Of(world, npc, other.Id.Value);
         int percent = (had?.Percent ?? 0) + more;
         if (percent >= 100) Learn(world, ctx, npc, other, $"juntou os fatos sobre {npc.Name}");
-        else if (more > 0 || had is not null) Keep(world, npc, new SecretKnower(other.Id.Value, percent, day) { Tells = had?.Tells == true });
+        else if (more > 0) Keep(world, npc, new SecretKnower(other.Id.Value, percent, day) { Tells = had?.Tells == true });
     }
 
     private static bool Loyal(WorldState world, Npc npc, Npc other) =>

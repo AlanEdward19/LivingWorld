@@ -85,6 +85,7 @@ public static class ObjectUse
         int baseHours = catalog.DurationOf(action);
         if (action == ActionType.Work && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.WorkMs(world, npc) is { } shift) return (int)Math.Max(1, LivingWorld.Domain.Shared.WorldMillis.ToHourCeiling(shift)); // #148, #149
         if (action == ActionType.Idle && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IdleMs(world, npc, baseHours * LivingWorld.Domain.Shared.WorldMillis.PerHour) is { } idle) return (int)LivingWorld.Domain.Shared.WorldMillis.ToHourCeiling(idle); // #149
+        if (action == ActionType.Eat && LivingWorld.Simulation.Behavior.Decision.SelfCare.MealMs(world, npc) is { } meal) baseHours = (int)LivingWorld.Domain.Shared.WorldMillis.ToHourCeiling(meal); // #1390
         if (world.ObjectCatalog is null) return baseHours;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseHours; // playtest 7: o sono recupera dormindo (a cama boa sobe mais, não encurta a noite); termina descansado (Rested) ou na hora da rotina
         double bonus = Bonus(world, npc, action, mustBeHome: true);
@@ -100,6 +101,7 @@ public static class ObjectUse
         long baseMs = (long)catalog.DurationOf(action) * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         if (action == ActionType.Work && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.WorkMs(world, npc) is { } shift) return Math.Max(LivingWorld.Domain.Shared.WorldMillis.PerSecond, shift); // #148, #149
         if (action == ActionType.Idle && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IdleMs(world, npc, baseMs) is { } idle) return idle; // #149
+        if (action == ActionType.Eat && LivingWorld.Simulation.Behavior.Decision.SelfCare.MealMs(world, npc) is { } meal) baseMs = meal; // #1390
         if (world.ObjectCatalog is null) return baseMs;
         if (action == ActionType.Sleep && npc.SleepRecoverPerHour > 0) return baseMs;
         double bonus = Bonus(world, npc, action, mustBeHome: true);

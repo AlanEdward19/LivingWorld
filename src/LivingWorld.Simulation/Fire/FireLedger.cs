@@ -65,6 +65,8 @@ public sealed class FireDisplaced
     public long? Landlord { get; set; }
     /// <summary>O aluguel era conta do livro das carreiras: volta a correr com a casa de pé. O do registro das posses (#171) se refaz sozinho.</summary>
     public bool Leased { get; set; }
+    /// <summary>#1366: o contrato por anúncio (aluguel e prédio), que volta inteiro. Nulo sem um.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LivingWorld.Simulation.Careers.Tenancy? Lease { get; set; }
     public long SinceMs { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }
@@ -86,6 +88,9 @@ public sealed class FireLedger
     /// <summary>Quantos focos já houve e quantos prédios se perderam (relatório e leitura).</summary>
     public long Total { get; set; }
     public long Ruined { get; set; }
+
+    /// <summary>#1369: o frio apagou o último foco e o passo marcado dele ainda vem: o foco novo o espera, sem marcar outro.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StepDue { get; set; }
 
     [JsonIgnore] public bool Burning => Active.Count > 0;
 

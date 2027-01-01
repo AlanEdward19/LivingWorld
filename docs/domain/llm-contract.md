@@ -6,12 +6,8 @@ contexto e o que sai. As **regras duras** — o que a LLM nunca pode fazer — v
 
 ## Quando a LLM é acionada
 
-O jogador conversa com um NPC · uma situação narrativa complexa precisa de interpretação ·
-uma decisão excepcional foge do que a utility AI resolve · o NPC precisa produzir linguagem
-natural · memória antiga precisa ser resumida · uma crença ou intenção precisa virar fala ·
-um evento importante precisa ser narrado.
-
-Fora dessas sete situações, **o motor resolve sozinho**.
+Só quando **um jogador conversa com um morador** (a mente que ele possui incluída) e ligou a conta dele (decisão do dono,
+#1458). Todo o resto (nomes, narrativa, pensamento, conversa entre moradores) **o motor resolve sozinho**.
 
 ## Por que a separação existe
 

@@ -77,11 +77,12 @@ static func rise_of(span: Dictionary) -> float:
 
 ## Acha as pontes do escopo, soma às já conhecidas do mundo e diz à grade a altura delas.
 static func learn(store) -> void:
-	var world = [store.map_size, store.rivers.size()]
+	var world = [store.map_size, store.rivers.size(), store.rivers.keys().slice(0, 1)]
 	if world != _world:
 		_world = world
 		_known = {}
-	for span in find(store.roads, store.rivers):
+	var roads = store.get("roads") # o chão desenhado sem ruas não tem ponte
+	for span in find(roads if roads != null else {}, store.rivers):
 		_known[[span.axis, span.wet_from, span.low]] = span
 	var spans := {}
 	for span in _known.values():

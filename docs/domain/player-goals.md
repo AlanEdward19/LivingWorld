@@ -16,6 +16,7 @@ nascem do estado do motor, na hora do pedido. Só leitura, sem RNG novo, sem LLM
 | `money.rent-arrears` / `home.homeless` / `money.broke` | aluguel atrasado, sem teto, carteira zerada |
 | `home.lodging` | mora num quarto de pensão: quanto paga por mês (sem passo) |
 | `work.report` / `skill.grow` | tem emprego e não está no posto; ofício abaixo do teto |
+| `study.kit.*` / `study.lesson` / `study.first-spell` | do povo que estuda poder: falta a peça, a próxima aula, feitiço aprendido e nunca lançado ([power-study.md](power-study.md)) |
 
 ## O próximo passo (`step`)
 Sempre algo que os comandos de hoje fazem: `interact` (a oferta de `/reach` já está ao alcance: `kind`, `targetId`, `verb`,
@@ -44,7 +45,7 @@ pela escolhida, até acabar ou o jogador a tirar. A escolha é do cliente e não
 - A pose do `walk` traz `ground` (`PlayerWalk.DragOf`): `terrain`, `terrainPct` (peso sobre o terreno mais fácil), `slowPct` (quanto o passo
   está abaixo do normal) e `cause` (load, tired, weather, body, ground). O passo do jogador usa a referência do par de células, então o
   terreno em si quase não muda a velocidade; o que atrasa de fato é carga, sono, lama/neve e corpo.
-- Cliente: o guia da primeira posse (`player_guide.gd`, uma vez por mundo, F1 reabre), "O que dá para fazer" na ajuda e o chão no cartão.
+- Cliente: o guia da primeira posse (`player_guide.gd`, uma vez por mundo, a ajuda em «?» o reabre), "O que dá para fazer" na ajuda e o chão no cartão.
 
 ## Cortar madeira e ação em andamento (#239, #241)
 - **Árvore**: `PlayerNature.TreeAt` é a árvore que o cliente desenha (`scenery.gd`): célula seca fora do contorno das cidades (+1), sorteio

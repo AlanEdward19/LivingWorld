@@ -206,7 +206,7 @@ public static partial class PlayerInteractions
     /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
     private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
     {
-        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LivingWorld.Simulation.Objects.ObjectUsage.GivesWay(npc)) return false; // #830: a ida até um móvel também cede, como a do "ir até"
         if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
         return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
     }
@@ -282,7 +282,7 @@ public static partial class PlayerInteractions
     {
         if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} gather_fuel: o corpo ainda está ocupado");
         if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} gather_fuel: não dá para catar lenha agora");
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, new ResourceType(offer.Resources[0].ResourceId), new CellCoord(offer.X, offer.Y), session.Units, session.PerUnitMs, PlayerFirewood.Verb);
         return Done(offer, PlayerFirewood.Verb, session.Units, 0);
@@ -306,7 +306,7 @@ public static partial class PlayerInteractions
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);

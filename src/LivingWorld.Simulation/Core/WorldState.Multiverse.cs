@@ -24,6 +24,15 @@ public sealed partial class WorldState
         return Multiverse ?? throw new InvalidOperationException("Multiverse: este mundo não liga o bloco no cenário");
     }
 
+    /// <summary>#1174: ninguém daqui se lembra mais de <paramref name="npc"/>. Devolve quantas lembranças se foram.</summary>
+    internal int ForgetPerson(NpcId npc)
+    {
+        bool About(LivingWorld.Domain.Llm.NpcMemory m) => m.OwnerId != npc && (m.Subject == npc || m.Participants.Contains(npc));
+        int gone = _canonicalMemories.RemoveAll(About) + _volatileMemories.RemoveAll(About);
+        if (gone > 0) _typedMemories = null;
+        return gone;
+    }
+
     /// <summary>Restaura do snapshot. Numa linha derivada o sorteio passa a ter duas raízes (<see cref="BranchFortune"/>).</summary>
     internal void RestoreMultiverse(MultiverseState? state)
     {

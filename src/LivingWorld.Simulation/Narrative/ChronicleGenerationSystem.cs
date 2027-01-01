@@ -2,6 +2,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Narrative;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Narrative;
@@ -75,7 +76,26 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
 
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
             GenerateChronicle(world, city.Id, periodStart, periodEnd);
+
+        long yearStart = periodEnd - world.Calendar.HoursPerYear;
+        if (yearStart < 0 || periodEnd % world.Calendar.HoursPerYear != 0) return;
+        foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
+            GenerateYear(world, city.Id, yearStart, periodEnd);
     }
+
+    /// <summary>A crônica do ano (#1217). A fome, a sede e as partidas só viram fato na virada, quando a crônica do mês em que acabaram já saiu: aqui elas entram sempre,
+    /// à frente dos outros fatos de mais peso. Cada uma é uma por cidade e por marco, então não tomam a crônica.</summary>
+    private void GenerateYear(WorldState world, CityId city, long start, long end, int topK = 5)
+    {
+        Follow(world);
+        if (_published.ContainsKey((city, start, end))) return;
+        var ofTheYear = WindowedHistoryAggregator.TopFacts(world, city, start, end, int.MaxValue);
+        var told = ofTheYear.Where(f => TownHistory.SeriesOf(f) is not null).ToList();
+        told.AddRange(ofTheYear.Where(f => TownHistory.SeriesOf(f) is null).Take(Math.Max(0, topK - told.Count)));
+        Publish(new NarrativeDraft(city, start, end, told.Select(ClaimOf).ToList()));
+    }
+
+    private static NarrativeClaim ClaimOf(Fact f) => new($"{f.Kind} (evento {f.Id.Value}): {f.Payload}", [f.Id.Value]);
 
     /// <summary>Gera (ou devolve a já publicada) a crônica de <paramref name="location"/> para
     /// <c>[periodStartTick, periodEndTick)</c>. Público para permitir disparo direto (job manual,
@@ -91,11 +111,7 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
             return existing;
 
         var topFacts = WindowedHistoryAggregator.TopFacts(world, location, periodStartTick, periodEndTick, topK);
-        var claims = topFacts
-            .Select(f => new NarrativeClaim(
-                $"{f.Kind} (evento {f.Id.Value}): {f.Payload}", (IReadOnlyList<long>)[f.Id.Value]))
-            .ToList();
-        return Publish(new NarrativeDraft(location, periodStartTick, periodEndTick, claims));
+        return Publish(new NarrativeDraft(location, periodStartTick, periodEndTick, topFacts.Select(ClaimOf).ToList()));
     }
 
     /// <summary>Publica o rascunho: todo claim sem `eventIds` é descartado e registrado em
@@ -110,10 +126,8 @@ public sealed class ChronicleGenerationSystem : ISimulationSystem
         foreach (var failure in outcome.Rejected)
             _discarded.Add(new ClaimDiscard(draft.Location, draft.PeriodStartTick, draft.PeriodEndTick, failure.Claim, failure.Reason));
 
-        var document = NarrativeRenderer
-            .RenderAsync(new NarrativeId(_nextNarrativeId++), NarrativeType.Chronicle,
-                draft with { Claims = outcome.Approved })
-            .GetAwaiter().GetResult();
+        var document = NarrativeRenderer.Render(
+            new NarrativeId(_nextNarrativeId++), NarrativeType.Chronicle, draft with { Claims = outcome.Approved });
 
         _published[key] = document;
         return document;

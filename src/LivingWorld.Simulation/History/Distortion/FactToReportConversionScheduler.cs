@@ -48,6 +48,7 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
                 Schedule(world, ctx, factId, communityId);
             }
         }
+        SkyWitnesses.OnDied(witnessId, world, ctx); // #991: o que veio do céu é de todos
     }
 
     /// <summary>Agenda o relato de um fato numa cidade, para a próxima hora: o que acontece fora da passada da hora (o jogador, o passo fino)
@@ -55,7 +56,7 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
     internal static void Schedule(WorldState world, TickContext ctx, FactId fact, CityId community) =>
         ctx.ScheduleEvent(ctx.CurrentTick + (world.HistoryRules.Towns is null ? 0 : 1), SystemName, $"{fact.Value}|{community.Value}");
 
-    private static bool IsTold(WorldState world, CityId community, FactId fact)
+    internal static bool IsTold(WorldState world, CityId community, FactId fact)
     {
         if (world.FindCity(community) is not { } city) return false;
         foreach (var slot in city.CanonSlots)

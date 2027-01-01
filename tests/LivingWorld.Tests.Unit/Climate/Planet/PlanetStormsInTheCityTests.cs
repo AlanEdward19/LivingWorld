@@ -69,6 +69,27 @@ public sealed class PlanetStormsInTheCityTests
         Assert.True(far.WindMs < here.WindMs / 2);
     }
 
+    /// <summary>#875: o anel do olho, a queda do vento e a da chuva são dado; escritos com o valor padrão dão a mesma conta, e sem eles nada novo se grava.</summary>
+    [Fact]
+    public void Shape_of_the_hurricane_is_data_and_the_default_is_the_old_number()
+    {
+        var (storm, day) = Enumerable.Range(0, 2000).SelectMany(d => Weather.StormsAt(d * 24.0 + 12).Select(s => (s.Storm, Day: d)))
+            .First(x => x.Storm.Tropical && x.Storm.At(x.Day * 24.0 + 12) is { WindMs: > 45 });
+        var eye = storm.At(day * 24.0 + 12)!.Value;
+        (double Rain, double Wind) With(StormRules rules)
+        {
+            var (_, rain, wind) = PlanetStorms.Passing(Weather, rules, Site(eye.LatDeg + 1.5, eye.LonDeg), day, 24);
+            return (rain, wind);
+        }
+        var plain = With(Rules);
+        Assert.Equal(plain, With(Rules with { TropicalEyeRingKm = 50, TropicalWindFalloff = 0.6, TropicalRainFalloffKm = 150 }));
+        Assert.True(With(Rules with { TropicalEyeRingKm = 120 }).Wind > plain.Wind);
+        Assert.True(With(Rules with { TropicalWindFalloff = 1.2 }).Wind < plain.Wind);
+        Assert.True(With(Rules with { TropicalRainFalloffKm = 400 }).Rain > plain.Rain);
+        string saved = System.Text.Json.JsonSerializer.Serialize(Rules) + System.Text.Json.JsonSerializer.Serialize(new SettlementRules());
+        foreach (string field in new[] { "EyeRing", "Falloff", "Step" }) Assert.DoesNotContain(field, saved, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Cyclones_visit_the_mid_latitudes_and_not_the_equator()
     {

@@ -35,6 +35,7 @@ public sealed class FireSystem : ISimulationSystem
         if (world.FireRules is not { } rules || evt.Payload is not { } payload) return;
         if (payload == StepPayload)
         {
+            world.Fire!.StepDue = false;
             FireSpread.Step(world, ctx, rules, evt.TargetMs); // o instante do passo: no tick de uma hora o relógio do mundo já está no fim dela
             if (world.Fire!.Burning) ctx.ScheduleEventAtMs(evt.TargetMs + rules.StepMinutes * 60_000L, SystemName, StepPayload);
             return;
