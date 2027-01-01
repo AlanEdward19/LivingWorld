@@ -38,14 +38,15 @@ do dia não muda (stream próprio `crime-person-day-N`).
   1,25), homicídios 1,82× (1,33–2,56), natalidade 0,955×, fome dos <5 separados 12,6× (1,02–79), população 179 → 166:
   **segue não aplicado** (inconclusivo pela margem e o custo em homicídios e natalidade). O medo contra sair
   (`FearTravelPenalty` 0) **não** explica a fome da vítima: sem ele ela sobe 2,1× (1,09–3,23); hipótese refutada, o medo fica.
+- O golpe também empurra (`Players.Impact`, #1387), como o da briga: pode derrubar, nunca tira do chão, e quem tem criança no colo cai com ela.
 - Justiça: a vítima sabe quem foi, mas a denúncia é rara (fração 0,15, uma decisão só) e a corte condena menos (0,5).
 
 ## Sequestro (`KidnappingRules`)
 - Motivo do estado: **vingança** (mágoa ≥ 60: leva o filho pequeno do inimigo, ou ele), **resgate** (sequestrador pobre;
   criança de família com ≥ 60 moedas; pede metade, até 400), **posse** (solteiro que gosta muito de quem não gosta dele).
   `PossessionMinVictimAgeYears` é a idade mínima da vítima na posse (zero = quem já não é criança; 18 em Porto Aurora e Serra Clara).
-- Cativeiro: a vítima vai para a casa do sequestrador (célula real), fora da rotina (`Kidnapping.Hold` na decisão), dorme
-  no chão e come e bebe do que aquela casa tem; sem comida, morre de fome ou sede (causa explícita).
+- Cativeiro: a vítima fica num cômodo do térreo da casa do sequestrador (`CaptiveRoom`, #1123): longe da porta da rua, em piso livre, o banheiro por
+  último; a casa sem prédio no mapa usa a célula dela. Fora da rotina (`Kidnapping.Hold` na decisão), dorme no chão e come e bebe do que aquela casa tem; sem comida, morre de fome ou sede (causa explícita).
 - Cada dia: fuga (adulto ousado; criança 0,3×), busca de cada parente (4× se desconfia do sequestrador), resgate pago pela
   família (moeda passa, nunca é criada), e no prazo (21 dias) soltura ou morte (mais na vingança). Sequestrador banido ou
   morto solta a vítima.

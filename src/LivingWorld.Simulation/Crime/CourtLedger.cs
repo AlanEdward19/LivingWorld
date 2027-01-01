@@ -47,6 +47,19 @@ public sealed class Custody
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Unfed { get; set; }
 
+    /// <summary>#1022: a comida que as visitas deixaram e o tick da última; ausentes sem nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long FoodLeft { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LastVisitTick { get; set; }
+
+    /// <summary>#1022: a vítima e quem denunciou, guardados com a pena: o caso sai do livro no dia seguinte ao julgamento, e nenhum dos dois visita quem os
+    /// feriu. Só com a regra das visitas.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Victim { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Accuser { get; set; }
+
     /// <summary>#1247: quantas vezes foi apanhado tentando fugir antes do julgamento: pesa na pena.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Attempts { get; set; }
@@ -85,6 +98,21 @@ public sealed class Outlaw
     public Guid City { get; set; }
     public long SinceTick { get; set; }
     public int Returns { get; set; }
+
+    /// <summary>#1022: a vítima e quem denunciou, para a pena de quem volta (<see cref="Custody.Victim"/>). Só com a regra das visitas.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Victim { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Accuser { get; set; }
+
+    /// <summary>Guarda os dois, do caso ou, se ele já saiu do livro, da prisão em que estava.</summary>
+    internal Outlaw Against(CrimeCase? crime, Custody? was, bool visits)
+    {
+        if (!visits) return this;
+        Victim = crime is { Victim: >= 0 } ? crime.Victim : was?.Victim ?? Victim;
+        Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : was?.Accuser ?? Accuser;
+        return this;
+    }
 }
 
 /// <summary>Uma criança que ficou sem adulto em casa porque quem cuidava dela foi preso: com quem está até ele sair.</summary>
