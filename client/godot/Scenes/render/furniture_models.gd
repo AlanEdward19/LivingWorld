@@ -13,7 +13,7 @@ const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd TH
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride"]
+const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride", "parts"]
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -83,6 +83,7 @@ static func _generate(body: Node3D, model: Dictionary, size: Vector3, descriptor
 		"wardrobe": _wardrobe(body, size, style, variation)
 		"washer": _washer(body, size, style, variation)
 		"ride": _ride(body, size, style)
+		"parts": _parts(body, descriptor)
 		_: Arcane.add(body, String(model.kind), size, style, variation)
 
 
@@ -297,6 +298,53 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 # ---------- geradores (medidas em metros; x largura, y altura, z profundidade; fundo em -z) ----------
 
 ## #304: o veículo que alguém inventou, pelas medidas que o motor deu: as rodas (`wheels`, `diameter`), a trave e o assento.
+## #1369: o móvel feito só de dado: as partes do descritor (`shape`), em metros a partir do centro da pegada, cada uma com a sua matéria. Uma malha por matéria e cor, guardada por peça.
+static func _parts(b: Node3D, descriptor: Dictionary) -> void:
+	var key := "parts|%d" % descriptor.get("shape", []).hash()
+	if not _meshes.has(key):
+		var tools := {}
+		for part in descriptor.get("shape", []):
+			var kind := String(part.get("material", "")) if part.get("material") != null else "plastic"
+			var paint := _mat("screen" if kind == "glow" else kind, Color(String(part.color)), 1.3 if kind == "glow" else 0.35 if kind == "screen" else 0.0)
+			if not tools.has(paint):
+				tools[paint] = SurfaceTool.new()
+				tools[paint].begin(Mesh.PRIMITIVE_TRIANGLES)
+			var size: Array = part.size
+			var mesh: Mesh
+			match String(part.shape):
+				"cylinder", "capsule":
+					var round := CylinderMesh.new()
+					round.top_radius = float(size[0])
+					round.bottom_radius = float(size[0])
+					round.height = float(size[1])
+					round.radial_segments = 14
+					round.rings = 1
+					mesh = round
+				"sphere":
+					var ball := SphereMesh.new()
+					ball.radius = float(size[0])
+					ball.height = float(size[0]) * 2.0
+					ball.radial_segments = 12
+					ball.rings = 6
+					mesh = ball
+				_:
+					var sides := Vector3(float(size[0]), float(size[1]), float(size[2]))
+					mesh = _box_mesh(sides, clampf(minf(sides.x, minf(sides.y, sides.z)) * 0.18, 0.0, 0.02))
+			var turn: Array = part.turn if part.get("turn") is Array else [0, 0, 0]
+			var symmetry := String(part.get("symmetry", "none"))
+			for sx in ([1.0, -1.0] if "x" in symmetry else [1.0]):
+				for sz in ([1.0, -1.0] if "z" in symmetry else [1.0]):
+					tools[paint].append_from(mesh, 0, _xf(Vector3(float(part.offset[0]) * sx, float(part.offset[1]), float(part.offset[2]) * sz),
+						Vector3(float(turn[0]) * sz, float(turn[1]) * sx * sz, float(turn[2]) * sx)))
+		var whole := []
+		for paint in tools:
+			whole.append([tools[paint].commit(), paint])
+		_meshes[key] = whole
+		meshes_built += whole.size()
+	for entry in _meshes[key]:
+		_part(b, entry[0], entry[1], Transform3D.IDENTITY, false)
+
+
 static func _ride(b: Node3D, s: Vector3, st: Dictionary) -> void:
 	var wood := _mat("wood", _color(st, "wood", "8a6239"))
 	var dark := _mat("wood", _color(st, "wood", "8a6239").darkened(0.2))

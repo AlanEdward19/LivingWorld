@@ -65,7 +65,7 @@ O alvo de um fim de mundo e o porto de uma viagem são conferidos com o universo
 
 Como poderes e formas aparecem. O motor só guarda e valida; quem desenha é o cliente (`GET /extraordinary/presentation`).
 
-- **`effects[]`**: `id`, `kind` (`aura beam projectile burst trail tether transform shield eyes ground sky portal`), `colors` (1 a 3, `rrggbb`),
+- **`effects[]`**: `id`, `kind` (`aura beam projectile burst trail tether transform shield eyes ground sky portal breath`), `colors` (1 a 3, `rrggbb`),
   `width` 0,02–12, `scale` 0,1–12, `intensity` 0–4, `noise` 0–1, `light` 0–8, `durationMs`; opcionais `sound` (`wave`, `baseHz` 20–4000, `sweep` ±4,
   `noise`, `gain` 0–1,5: som por síntese) e `camera` (`shake` 0–1, `fov` ±30, `hitStopMs` 0–200).
 - **`forms[]`**: `id`, `name`, `scale` 0,2–4, `tint`, `hair`, `eyes`, `glow`, `outfit`, `auraId` (um efeito que existe) e até 12 `parts`: `shape`

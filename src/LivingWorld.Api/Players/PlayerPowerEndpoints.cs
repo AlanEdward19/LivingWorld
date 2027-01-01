@@ -9,7 +9,7 @@ namespace LivingWorld.Api.Players;
 /// <c>Cancel</c> (#1452, opcional): desiste do que segurava; a carga acaba sem sair.</summary>
 public sealed record PlayerPowerUseRequest(string PowerId, long? NpcId = null, int? X = null, int? Y = null, double? Z = null, double? SeenDeathPercent = null, bool Aloft = false, bool? Held = null, bool Cancel = false);
 
-/// <summary>Começar (<c>On</c> verdadeiro) ou parar de carregar a energia.</summary>
+/// <summary>Começar (<c>On</c> verdadeiro) ou parar de carregar a energia; em <c>powers/focus</c>, ligar ou desligar a câmera lenta.</summary>
 public sealed record PlayerPowerChargeRequest(bool On);
 
 /// <summary>Assumir uma forma; <c>FormId</c> nulo volta ao corpo de sempre. <c>SeenDeathPercent</c> como no uso.</summary>
@@ -31,6 +31,8 @@ public static class PlayerPowerEndpoints
                 new PlayerCommandRequest(PlayerCommandKind.UsePower, NpcId: request.NpcId, PowerId: request.PowerId, X: request.X, Y: request.Y, Z: request.Z, SeenDeathPercent: request.SeenDeathPercent, Aloft: request.Aloft, Held: request.Held, Cancel: request.Cancel)));
         app.MapPost("/players/{playerId}/powers/charge", (HttpContext http, string playerId, PlayerPowerChargeRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Charge, On: request.On)));
+        app.MapPost("/players/{playerId}/powers/focus", (HttpContext http, string playerId, PlayerPowerChargeRequest request) => // #1369
+            PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Charge, On: request.On, Label: "focus")));
         app.MapPost("/players/{playerId}/powers/form", (HttpContext http, string playerId, PlayerPowerFormRequest request) =>
             PlayerEndpoints.Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Form, Label: request.FormId, SeenDeathPercent: request.SeenDeathPercent)));
     }

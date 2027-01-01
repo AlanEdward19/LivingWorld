@@ -83,11 +83,15 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
     bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecretView? Secret = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Emergencies.EmergencyAlert>? Alerts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Emergencies.EmergencyEnd? News = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Focus = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []);
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []) { Secret = DoubleLife.View(world, npc), Alerts = LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc), News = LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc) };
         long now = world.CurrentDate.TotalMilliseconds;
         var energy = PowerEnergy.DescriptorOf(world, carrier);
         var words = PowerCatalogData.Embedded;
@@ -123,6 +127,10 @@ public sealed record PowersView(
             PowerSun.View(world, npc, carrier),
             energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
             PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null,
-            Mechanics.SeeThroughMechanic.RangeM(world, npc));
+            Mechanics.SeeThroughMechanic.RangeM(world, npc),
+            DoubleLife.View(world, npc), // #1369
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc),
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc),
+            Mechanics.TimeFocusMechanic.Of(world, carrier) is null ? null : PowerCommands.FocusOf(world, npc) is not null); // #1369: nulo = não tem a câmera lenta
     }
 }

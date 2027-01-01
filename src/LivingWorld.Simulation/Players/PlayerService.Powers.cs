@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Players;
 /// a vontade da pessoa possuída e o registro para o replay.</summary>
 public sealed partial class PlayerService
 {
-    internal const string ChargeOn = "on", ChargeOff = "off", HeldOn = "held", HeldCancel = "cancel";
+    internal const string ChargeOn = "on", ChargeOff = "off", HeldOn = "held", HeldCancel = "cancel", FocusOn = "focus", FocusOff = "unfocus";
 
     /// <summary>Lista os poderes, as formas e a energia do corpo do jogador; nulo se ele não conduz ninguém. Só lê.</summary>
     public PowersView? Powers(WorldState world, string playerId) =>
@@ -122,6 +122,18 @@ public sealed partial class PlayerService
         if (result.IsSuccess)
             Record(world, playerId, PlayerCommandKind.Charge, body.Value!.Id.Value,
                 new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Charge, Verb: on ? ChargeOn : ChargeOff));
+        return result;
+    }
+
+    /// <summary>#1369: liga ou desliga a câmera lenta (<c>time.focus</c>); no registro é um <see cref="PlayerCommandKind.Charge"/> com outro verbo.</summary>
+    public Result<Unit> Focus(WorldState world, string playerId, bool on)
+    {
+        var body = BodyFor(world, playerId, ActionType.UsePower);
+        if (!body.IsSuccess) return Result<Unit>.Fail(body.Error!);
+        var result = PowerCommands.Focus(world, Context(world), body.Value!, on);
+        if (result.IsSuccess)
+            Record(world, playerId, PlayerCommandKind.Charge, body.Value!.Id.Value,
+                new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.Charge, Verb: on ? FocusOn : FocusOff));
         return result;
     }
 

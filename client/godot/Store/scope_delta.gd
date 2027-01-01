@@ -22,7 +22,12 @@ static func apply_observable(store, delta: Dictionary) -> void:
 		store.burst.tell(store, &"building_states_changed", states)
 	if Parse.apply_bag(store.crops, _list(delta, "cropUpserts"), _list(delta, "cropRemoved"), Parse.crop):
 		store.lapse.tell(store, &"crops_changed")
-	if Parse.apply_bag(store.fires, _list(delta, "fireUpserts"), _list(delta, "fireRemoved"), Parse.fire): # #210
+	var burning := _list(delta, "fireUpserts")
+	var gone := _list(delta, "fireRemoved")
+	if not burning.is_empty() or not gone.is_empty(): # #1369: o gelo e a queimadura vêm na mesma lista, e não são fogo
+		if Parse.apply_bag(store.marks, burning.filter(Parse.is_mark), gone, Parse.fire):
+			store.burst.tell(store, &"marks_changed")
+	if Parse.apply_bag(store.fires, burning.filter(func(raw): return not Parse.is_mark(raw)), gone, Parse.fire): # #210
 		store.burst.tell(store, &"fires_changed")
 	var fauna_touched := Parse.apply_bag(store.animals, _list(delta, "animalUpserts"), _list(delta, "animalRemoved"), Parse.animal)
 	for raw in _list(delta, "faunaGroupUpserts"):
@@ -52,6 +57,8 @@ static func apply_observable(store, delta: Dictionary) -> void:
 static func lying(store, raw: Dictionary) -> Dictionary:
 	return {"id": int(raw.id), "at": Vector2(float(raw.x), float(raw.y)), "way": Vector2(float(raw.get("wayX", 0.0)), float(raw.get("wayY", 0.0))),
 		"died_ms": float(raw.get("diedAtMs", 0.0)), "building": int(raw.buildingId) if raw.get("buildingId") != null else -1,
+		"stage": String(raw.stage) if raw.get("stage") != null else "", "bearer": int(raw.bearer) if raw.get("bearer") != null else -1,
+		"marker": String(raw.marker) if raw.get("marker") != null else "", # #1461
 		"look": store.look_of(raw.appearance) if raw.get("appearance") is Dictionary else {}, "obs": Parse.observable(raw.get("observable"))}
 
 

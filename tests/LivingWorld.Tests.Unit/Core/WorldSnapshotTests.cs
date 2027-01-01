@@ -148,6 +148,7 @@ public class WorldSnapshotTests
         dearth.Remember(2, 7);
         world.UseDearth(LivingWorld.Domain.Economy.DearthRules.Default, dearth);
         world.UsePoolLife(LivingWorld.Domain.Cities.PoolLifeRules.Default); // #212: sem o bloco some do snapshot
+        world.SetGroundMarks([new(1, LivingWorld.Simulation.Extraordinary.Realtime.ElementMark.Ice, 2000, 3000, 90, 9_000)]); // #1369: chão sem marca some do snapshot
         world.SetTownYear([new(world.Npcs[0].City, "famine", WorldEventKind.Starvation, 2, 5, 9)]); // #827: ano sem série some do snapshot
         world.SetCityYears([new(world.Npcs[0].City, 1, 8760, new Dictionary<string, double> { ["population"] = 3 })]); // #1195
         world.UsePeriodRules([new(LivingWorld.Simulation.Periods.PeriodTransformationKind.Disappear, [1], [], 9_000)]); // #910: sem regra declarada some do snapshot
@@ -230,6 +231,8 @@ public class WorldSnapshotTests
         });
         // ADR-0073: um objeto que dá poder e uma dose, para o mutador ter folha em PowerOrigins (sem origem declarada some do snapshot).
         world.SetPowerOrigins(new LivingWorld.Domain.Extraordinary.PowerOriginState([new(7, "aro", 1, 3, ["brasa"])], [new(1, "brasa", 500, 3)]) { Placed = true });
+        world.SetBurials([new(1, "Ana", city.Id.Value, 2, 3, 4, BurialStage.Carried)]); // #1461: sem ninguém a enterrar some do snapshot
+        world.SetGraves([new(2, "Rui", city.Id.Value, 2, 3, 4, BurialStage.Grave)]); // #1461: sem nenhum túmulo some do snapshot
         world.SetLyingDead([new(1, 2, 3, 4, 5)]); // #1188: sem corpo no chão some do snapshot
         world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         // taxes-treasury: livro do tesouro vazio não tem folha primitiva pro mutador genérico perturbar.
@@ -254,6 +257,8 @@ public class WorldSnapshotTests
         var clock = new WorldClock(ScenarioRunner.DefaultSystems());
         clock.Run(world, ticks: 400); // atravessa fronteira de dia/mês, gera streams e eventos
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201: depois da corrida, que a fecharia (não é pequena)
+        world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules(), new LivingWorld.Simulation.Emergencies.EmergencyLedger { NextId = 3 }); // #1369: sem o bloco some do snapshot
+        world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361
         world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452
         world.SetLifts([new LivingWorld.Simulation.Players.LiftAsk(1, 2, 3)]); // #1361

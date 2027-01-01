@@ -700,7 +700,7 @@ func _lift_near(eye: Camera3D) -> float:
 				var cell := here + Vector2i(x, y)
 				if _bodies.has(cell):
 					var at := Grid.flat(cell)
-					_mirror_lift = Grid.lift_at(at.x, at.z)
+					_mirror_lift = Grid.land_at(at.x, at.z)
 					return _mirror_lift
 	return _mirror_lift
 
@@ -720,7 +720,7 @@ static func _in_view(eye: Camera3D, box: AABB) -> bool:
 ## A altura da água no ponto: a do leito das células com água em volta, nunca acima da margem dali. Antes cada canto subia com o barranco e a
 ## beira do rio saía em dentes claros.
 static func surface_lift(cells: Dictionary, at: Vector3) -> float:
-	var bank := Grid.lift_at(at.x, at.z)
+	var bank := Grid.land_at(at.x, at.z)
 	var here := Vector2(at.x, at.z) / Grid.CELL
 	var base := Vector2i(here.floor())
 	var sum := 0.0
@@ -731,7 +731,7 @@ static func surface_lift(cells: Dictionary, at: Vector3) -> float:
 			if cells.has(cell):
 				var middle := Vector2(cell) + Vector2(0.5, 0.5)
 				var w := maxf(1.0 - here.distance_squared_to(middle) / 2.25, 0.0)
-				sum += w * w * Grid.lift_at(middle.x * Grid.CELL, middle.y * Grid.CELL)
+				sum += w * w * Grid.land_at(middle.x * Grid.CELL, middle.y * Grid.CELL)
 				weight += w * w
 	return minf(bank, sum / weight) if weight > 0.0 else bank
 

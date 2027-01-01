@@ -28,6 +28,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
 const CarriedPeople := preload("res://Scenes/carried_people.gd") ## #1361: quem vai nos braços de alguém
 const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
+const FilmWire := preload("res://Scenes/film/film_wire.gd")
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -207,6 +208,7 @@ func _ready() -> void:
 	if not steps.is_empty() and not MenuSteps.is_menu(steps): # roteiro do menu roda o resto ele mesmo
 		await DevSteps.run(self, steps)
 	elif steps.is_empty():
+		await FilmWire.open(self) # #1369: o filme do cenário, uma vez por mundo, antes de o tempo correr
 		await start_clock_on_entry()
 
 
@@ -2070,7 +2072,7 @@ func aim_point() -> Vector2:
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
-	"lift": "lift", "putdown": "putdown", "letlift": "talk", "getdown": "talk", "douse": "reach", "pour": "give", "bucket": "reach", "rescue": "lift", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
+	"confess": "talk", "lift": "lift", "putdown": "putdown", "throw": "push", "letlift": "talk", "getdown": "talk", "douse": "reach", "pour": "give", "bucket": "reach", "rescue": "lift", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo
@@ -2161,9 +2163,15 @@ func _on_player_struck(_target: int) -> void:
 		node.play_strike()
 
 
+## #1460: o boneco da pessoa onde ela estiver desenhada: na rua ou na casa aberta (dentro dela o golpe não tinha tranco nem som no lugar).
+func person_node(id: int) -> Node3D:
+	var node = stage.interior_view.occupant_nodes.get(id) if stage != null and stage.interior_view != null else null
+	return node if node != null else world_view.npc_nodes.get(id) # na casa aberta quem se vê é o de dentro; o da rua, da mesma pessoa, espera escondido
+
+
 ## #234: o que o motor respondeu ao golpe vira reação no alvo (ferida, esquiva ou bloqueio distintos) e, num acerto, o alvo olha para quem bateu.
 func _on_player_struck_result(target: int, body: Dictionary) -> void:
-	var node = world_view.npc_nodes.get(target)
+	var node = person_node(target)
 	if node != null:
 		node.play_defense(DEFENSE_BY_OUTCOME.get(String(body.get("outcome", "Hit")), "hurt"))
 

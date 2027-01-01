@@ -249,7 +249,7 @@ public static class CityOccupancy
     /// alimentados de volta pra resolução final (potencialmente maior). Um único lugar em vez de
     /// duplicar as duas chamadas nos 6 call sites (mesmo conceito, per tasks.md).</summary>
     public static (CityBounds Bounds, bool IsDerived) ResolveGrownBounds(WorldState world, City city, long population) =>
-        ResolveGrownBounds(world, city, population, AbsorbAll(world));
+        ResolveGrownBounds(world, city, population, AbsorbAll(world, city));
 
     /// <summary>AD-192: o miolo crescido da cidade — o limite pela cadeia a partir do miolo, sem ir até a casa de lote longe. É até onde
     /// vai o passeio à toa (quem passeia anda pela vila, não até a última casa dela).</summary>
@@ -262,7 +262,7 @@ public static class CityOccupancy
     {
         int x = cells.Min(c => c.X), y = cells.Min(c => c.Y);
         var box = new CityBounds(new CellCoord(x, y), cells.Max(c => c.X) - x + 1, cells.Max(c => c.Y) - y + 1);
-        var bounds = ResolveGrownBounds(world, city, population, AbsorbAll(world), box).Bounds;
+        var bounds = ResolveGrownBounds(world, city, population, AbsorbAll(world, city), box).Bounds;
         return cells.All(bounds.Contains);
     }
 
@@ -290,7 +290,7 @@ public static class CityOccupancy
 
         return SpatialBoundsResolver.ResolveCity(
             city, population, world.Map.Width, world.Map.Height, boxes, Ring(world), otherCityBounds,
-            chainReachCells: ChainReach(world, population), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
+            chainReachCells: ChainReach(world, population, city), anchorLoneBuilding: AnchorLone(world, city), absorbAll: absorbAll);
     }
 
     /// <summary>#173: a folga que ficaria entre a cidade e uma filha fundada em <paramref name="at"/> com os prédios <paramref name="leaving"/>
@@ -324,7 +324,7 @@ public static class CityOccupancy
         long population = CityPopulationQuery.Population(world, city.Id);
         var (populationBounds, _) = SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
         var boxes = OwnedBuildingFootprintBoxes(world, city, populationBounds);
-        return GrowthAlone(world, city, population, boxes, AbsorbAll(world));
+        return GrowthAlone(world, city, population, boxes, AbsorbAll(world, city));
     }
 
     private static bool IsOnlyCity(WorldState world, City city)
@@ -337,7 +337,7 @@ public static class CityOccupancy
     /// <summary>O limite da cidade sem olhar as outras, guardado enquanto nada de que ele depende muda.</summary>
     private static (CityBounds Bounds, bool IsDerived) GrowthAlone(WorldState world, City city, long population, IReadOnlyList<CityBounds> boxes, bool absorbAll)
     {
-        int ring = Ring(world), reach = ChainReach(world, population);
+        int ring = Ring(world), reach = ChainReach(world, population, city);
         bool anchor = AnchorLone(world, city);
         // #921: a conta só depende disto, e as caixas são a mesma lista enquanto nenhum prédio da cidade muda
         var plan = Plans.GetOrCreateValue(world).TryGetValue(city.Id, out var known) && ReferenceEquals(known.BoxesAlone, boxes) ? known : null;
@@ -356,6 +356,18 @@ public static class CityOccupancy
     /// fica fora do limite não entra em cena nem para quem está na porta.</summary>
     private static bool AbsorbAll(WorldState world) =>
         world.StreetRules.CityHoldsItsBuildings && (!world.CityRules.Enabled || Extraordinary.Study.StudyVeil.Any(world));
+
+    /// <summary>#1369: a cidade desenhada também: o bairro do outro lado do rio é dela.</summary>
+    private static bool AbsorbAll(WorldState world, City city) => AbsorbAll(world) || StreetReach(world, city) > 0;
+
+    /// <summary>#1369: até onde vai a rua desenhada da cidade, se passa do alcance do limite; 0 = a cidade cresce sozinha.</summary>
+    private static int StreetReach(WorldState world, City city)
+    {
+        if (world.CityRules.EffectiveLayout() is not { Enabled: true, ChainedBoundsReachCells: > 0 and var chain }) return 0;
+        foreach (var settlement in world.Map.Settlements)
+            if (settlement.StreetReach > chain && settlement.Cell == city.Location) return settlement.StreetReach;
+        return 0;
+    }
 
     /// <summary>AD-192 (08d 165): com o traçado ligado, a cidade-filha (a nova) sem prédio perto do miolo encadeia o limite a partir do
     /// mais perto. A mãe não: o prédio dela longe do miolo é aglomerado à parte, que pode fundar outra filha.</summary>
@@ -462,10 +474,11 @@ public static class CityOccupancy
 
     /// <summary>AD-173: até onde (células da caixa por população) o limite crescido encadeia a absorção; 0 = não encadeia.
     /// Ver <see cref="CityLayoutRules.ChainedBoundsReachCells"/>.</summary>
-    internal static int ChainReach(WorldState world, long population = 0)
+    internal static int ChainReach(WorldState world, long population = 0, City? city = null)
     {
         if (world.CityRules.EffectiveLayout() is not { Enabled: true } layout) return 0;
         int chain = Math.Max(0, layout.ChainedBoundsReachCells);
+        if (city is not null) chain = Math.Max(chain, StreetReach(world, city)); // #1369: a cidade desenhada vai até onde a rua dela vai
         // #214: com os prédios em metros, a vila de lotes de verdade se estende pela raiz da população a partir do miolo
         if (chain > 0 && layout.Sizes is { } sizes)
             chain = Math.Max(chain, (int)Math.Ceiling(sizes.ChainCellsPerSqrtPerson * Math.Sqrt(Math.Max(0, population))));
@@ -815,6 +828,9 @@ public static class CityOccupancy
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
         WorldState, Dictionary<CityId, PlacementPlan>> Plans = new();
+
+    /// <summary>#1461: o chão ganhou células livres sem mudar prédio (um túmulo que se perdeu): os marcos da varredura não valem mais.</summary>
+    internal static void ForgetPlans(WorldState world) => Plans.Remove(world);
 
     private sealed class SiblingCache
     {

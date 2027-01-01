@@ -20,6 +20,13 @@ internal static class FightMemories
 
     public static void Remember(WorldState world, Npc owner, string text, long tick, IReadOnlyList<NpcId> participants, CellCoord place, Npc against)
     {
+        if (DoubleLife.Fools(world, owner, against)) // #1369: a lembrança é do mascarado, pelo nome da máscara
+        {
+            world.AddNpcMemory(owner.Id, MemoryCategory.Episodic, text.Replace(against.Name, LivingWorld.Simulation.Emergencies.Scenes.Called(world, against), StringComparison.Ordinal), Importance, tick,
+                [.. participants.Where(p => p != against.Id)], place, LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.Danger);
+            return;
+        }
+
         var fights = world.TypedMemoriesOf(owner.Id).Where(IsFight).OrderBy(m => m.OriginTick).ThenBy(m => m.Id).ToList();
         var same = fights.FindAll(m => m.Subject == against.Id);
         if (same.Count == 0)

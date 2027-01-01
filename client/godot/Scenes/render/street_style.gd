@@ -16,6 +16,10 @@ const SURFACES := {
 	3: {"name": "pedra", "long": "rua calçada de pedra", "color": Color("7f7d7a"), "plan": Color("6d6c6e"),
 		"width": 0.82, "detail": "slabs", "jitter": 0.0},
 }
+const AVENUES := { ## #1369: a pista e a calçada da cidade asfaltada (`avenue_book.gd`)
+	"a": {"name": "asfalto", "long": "rua de asfalto", "color": Color("47494d"), "plan": Color("55585e"), "width": 1.0, "detail": "", "jitter": 0.0},
+	"c": {"name": "calçada", "long": "calçada de cimento", "color": Color("a5a29b"), "plan": Color("b9b6ae"), "width": 1.0, "detail": "", "jitter": 0.0},
+}
 const NEUTRAL := {"name": "passagem", "long": "passagem (superfície que este cliente não conhece)", "color": Color("8b8577"),
 	"plan": Color("9a958a"), "width": 0.55, "detail": "", "jitter": 0.0}
 ## Como se chega à porta (`lot.access`, AD-176): nome na ficha, cor na planta e se é alerta.
@@ -78,7 +82,7 @@ static func work_of(road: Dictionary) -> Dictionary:
 
 ## Aparência resolvida de uma rua: {name, long, color, plan, width, detail, jitter, main, square, wear, tufts, broken, work}.
 static func style_of(road: Dictionary) -> Dictionary:
-	var base: Dictionary = SURFACES.get(int(road.get("surface", -1)), NEUTRAL)
+	var base: Dictionary = AVENUES.get(String(road.get("avenue", "")), SURFACES.get(int(road.get("surface", -1)), NEUTRAL))
 	var style := base.duplicate()
 	var band := int(road.get("use_band", -1))
 	var use := float(band) / 4.0 if band >= 0 else minf(float(road.get("users", 0)) / USERS_FOR_FULL, 1.0)

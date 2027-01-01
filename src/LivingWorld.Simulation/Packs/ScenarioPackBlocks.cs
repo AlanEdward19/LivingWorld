@@ -69,6 +69,7 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
         .. Group(WorldRulesScenarioLoader.LoadFire, "Fire"), // #210: causa nova de incêndio soma por Id
+        .. Group(WorldRulesScenarioLoader.LoadEmergencies, "Emergencies"), // #1369: linha aérea nova soma por Id
         .. Group(json => EconomyScenarioLoader.Load(json) is { IsSuccess: false, Error: var broken } ? Result<Wildlife.WildlifeScenario?>.Fail(broken!) // #1371: bicho novo num pacote
             : Wildlife.WildlifeScenarioLoader.Load(json, EconomyScenarioLoader.Load(json).Value!), "Wildlife"),
         .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),

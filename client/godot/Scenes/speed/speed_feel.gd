@@ -365,7 +365,7 @@ static func warning_of(why: String, left: float) -> String:
 		"weakness":
 			return "Algo aqui corta a sua força. Afaste-se."
 		"breath":
-			return "Sem fôlego: a corrida perde força. Ande ou pare que ele volta sozinho."
+			return "Sem fôlego: a velocidade cai. Vá devagar ou pare, que ele volta sozinho."
 		"energy":
 			return "A energia do poder acabou: sem ela você corre menos. Espere ela voltar."
 		"hunger":

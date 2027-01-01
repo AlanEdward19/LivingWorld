@@ -12,7 +12,7 @@ public readonly record struct FurnitureSpot(int Floor, CellCoord Cell, int Facin
 /// caminho: depois de posta a peça, toda célula andável que sobra continua ligada à entrada (a porta no térreo, a escada nos andares de cima) sem
 /// atravessar parede e sem passar por peça, ou seja, cada cômodo segue ligado à porta. Prefere célula encostada em parede (de fora ou de cômodo) e
 /// vira o fundo da peça para ela; deixa por último as células de passagem (à frente das portas). Peça que não cabe sem fechar o caminho fica sem lugar (nulo).</summary>
-public static class FurniturePlanner
+public static partial class FurniturePlanner
 {
     private static readonly CellCoord[] Around = [new(0, -1), new(-1, 0), new(1, 0), new(0, 1)];
 
@@ -25,7 +25,8 @@ public static class FurniturePlanner
     /// o fundo na parede quando houver lugar assim (senão em qualquer lugar) e sempre com caminho. Primeiro as peças pedidas, na ordem dada. <paramref name="near"/> (por peça, os
     /// índices de peças anteriores) faz a peça preferir as células coladas nelas, com a frente voltada para elas (a cadeira junto da mesa, de frente para ela).</summary>
     public static IReadOnlyList<FurnitureSpot?> Plan(
-        BuildingLayout layout, FloorRooms? rooms, int floor, int count, long seed, IReadOnlyList<IReadOnlySet<CellCoord>?>? allowed, IReadOnlyList<(int W, int D)> sizes, IReadOnlyList<IReadOnlyList<int>?>? near = null)
+        BuildingLayout layout, FloorRooms? rooms, int floor, int count, long seed, IReadOnlyList<IReadOnlySet<CellCoord>?>? allowed, IReadOnlyList<(int W, int D)> sizes, IReadOnlyList<IReadOnlyList<int>?>? near = null,
+        IReadOnlyList<string?>? places = null)
     {
         var spots = new FurnitureSpot?[Math.Max(count, 0)];
         if (count <= 0 || floor < 0 || floor >= layout.FloorLayouts.Count) return spots;
@@ -47,13 +48,20 @@ public static class FurniturePlanner
             .ToList();
 
         var taken = new HashSet<CellCoord>();
-        var placed = new List<FurnitureBody>();
+        var heads = new List<FurnitureBody>();
         var placedOf = new Dictionary<int, FurnitureBody>();
         int[] facings = [0, 90, 270, 180];
         for (int i = 0; i < spots.Length; i++)
         {
             var only = allowed is not null && i < allowed.Count ? allowed[i] : null;
             var (w, d) = sizes is not null && i < sizes.Count ? sizes[i] : (1, 1);
+            if (places?[i] is { } place)
+            {
+                foreach (var body in Arranged(place, only ?? floorCells, w, d, walls, from, heads))
+                    if (FurniturePlacement.Refusal(body, floorCells, taken, doorways, walls, walkable, needWall: place == ObjectPlaces.Head) is null && Settle(i, body)) break;
+                continue;
+            }
+
             var around = new HashSet<CellCoord>();
             if (near is not null && i < near.Count && near[i] is { } wanted)
                 foreach (int other in wanted)
@@ -74,20 +82,26 @@ public static class FurniturePlanner
                         var body = new FurnitureBody(cell, w, d, facing);
                         if (only is not null && body.Cells.Any(c => !only.Contains(c))) continue;
                         if (FurniturePlacement.Refusal(body, floorCells, taken, doorways, walls, walkable, needWall: wall) is not null) continue;
-                        var added = body.Cells.ToList();
-                        foreach (var c in added) taken.Add(c);
-                        if (AllReachable(walkable, taken, from, walls) && placedOf.All(p => FurniturePlacement.HasAccess(p.Value, BlockersFor(p.Key), walls, walkable)))
-                        {
-                            placed.Add(body);
-                            placedOf[i] = body;
-                            spots[i] = new FurnitureSpot(floor, cell, facing);
-                            break;
-                        }
-
-                        foreach (var c in added) taken.Remove(c);
+                        if (Settle(i, body)) break;
                     }
                 }
             }
+        }
+
+        // a peça fica ali se o andar segue todo ligado e nenhuma outra perde o lado de usar
+        bool Settle(int index, FurnitureBody body)
+        {
+            var added = body.Cells.ToList();
+            foreach (var c in added) taken.Add(c);
+            if (AllReachable(walkable, taken, from, walls) && placedOf.All(p => FurniturePlacement.HasAccess(p.Value, BlockersFor(p.Key), walls, walkable)))
+            {
+                placedOf[index] = body;
+                spots[index] = new FurnitureSpot(floor, body.Origin, body.Facing);
+                return true;
+            }
+
+            foreach (var c in added) taken.Remove(c);
+            return false;
         }
 
         // as peças que o catálogo põe "junto de" outra (a cadeira da mesa) não tiram o acesso dela: sentam-se nela

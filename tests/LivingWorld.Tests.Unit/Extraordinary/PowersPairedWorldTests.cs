@@ -9,6 +9,7 @@ using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -188,6 +189,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["area:radius:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
         ["area:region:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
         ["attribute.fertility"] = ("NatalitySystem: a chance de gravidez", typeof(FertilityMechanicTests)),
+        ["attribute.lift"] = ("CarLift: quanto peso a pessoa ergue", typeof(Players.CarLift1369Tests)),
         ["attribute.perception"] = ("BehaviorDecisionSystem: a que distância percebe os outros", typeof(BehaviorPerceptionTests)),
         ["attribute.reaction-speed"] = ("NpcWakeScheduler: em quanto tempo volta a decidir", typeof(BehaviorPerceptionTests)),
         ["attribute.strength"] = ("ProductionSystem, CropSystem e o combate: a força do trabalho e do golpe", typeof(AttributeStrengthProductionTests)),
@@ -203,6 +205,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
         ["movement.trail"] = ("ObservableProjector: a aparência da corrida, só para a tela", typeof(LivingWorld.Tests.Unit.Packs.PresentationLoaderTests)),
+        ["time.focus"] = ("PlayerService.Focus: o ritmo do relógio enquanto quem joga sozinho quer", typeof(PowerFocusTests)),
         ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
@@ -260,6 +263,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             carrier.ExitBuilding();
             TeleportMechanic.Move(world, ctx, carrier, field);
             TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
+            if (token.StartsWith("bond.oath:", StringComparison.Ordinal)) carrier.SetCurrentAction(ActionType.Idle, tick); // a condição dele é lida quando o poder chega, a qualquer hora do dia
             if (Catalog[i].Prefix is "spell.open" or "spell.mend") AtABrokenHome(world, ctx, carrier, target); // #1371: abrir pede porta fechada, e consertar pede obra machucada
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
@@ -288,6 +292,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             string? error = null;
             bool used = false;
             var (carrierBefore, targetBefore) = (Traits(carrier), Traits(target));
+            bool scared = PsycheMechanic.AffectOf(world, target, tick) is { Fear: > 0 };
             string worldBefore = Rest(world);
             long energyBefore = Energy(world);
             var told = new Heard();
@@ -342,6 +347,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // #147: e quem volta sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
                 onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
+            // #1371: a vontade dobrada pode resistir: não perde nada, e se sente traída; a luz guardiã tira o medo de quem o tem
+            if (Catalog[i].Prefix == SpellCompelMechanic.Key && !PowerCombat.IsHeld(world, target)) (onCarrier, onTarget) = ("SleepNeed", "Combat,InnerNeeds,Personality,Psyche,TraitDrift");
+            if (Catalog[i].Prefix == SpellGuardMechanic.Key && scared) onTarget = "Psyche";
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");

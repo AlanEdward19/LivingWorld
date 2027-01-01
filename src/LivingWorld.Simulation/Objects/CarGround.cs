@@ -104,6 +104,9 @@ internal sealed class CarGround
         return true;
     }
 
+    /// <summary>Nada que não sai do lugar ocupa a célula inteira? Fora do mapa também é aberto: é por onde se sai.</summary>
+    internal bool Open(int x, int y) => x < 0 || y < 0 || x >= _width || y >= _height || Solid(new CellCoord(x, y)) != 2;
+
     /// <summary>... e em que carro parado numa vaga? -1: em nenhum; -2: em mais de um; senão, só no daquela vaga.</summary>
     public int Bay(double x, double y, double cos, double sin)
     {

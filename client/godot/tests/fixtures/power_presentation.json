@@ -20,6 +20,8 @@
       "sound": {"wave": "sine", "baseHz": 330, "sweep": 0.6, "noise": 0.15, "gain": 0.45}},
     {"id": "olhar-rubro", "kind": "eyes", "colors": ["#ff3b30", "#b00018", "#ffd0c0"], "width": 0.16, "scale": 1.0, "intensity": 1.2, "noise": 0.4, "light": 0.8, "durationMs": 2000,
       "sound": {"wave": "square", "baseHz": 420, "sweep": 0.5, "noise": 0.2, "gain": 0.4}, "camera": {"shake": 0.08, "fov": 0, "hitStopMs": 0}},
+    {"id": "sopro", "kind": "breath", "colors": ["#dff6ff", "#8fd0f0", "#ffffff"], "width": 1.0, "scale": 1.0, "intensity": 1.2, "noise": 0.5, "light": 0.5, "durationMs": 1600,
+      "sound": {"wave": "noise", "baseHz": 240, "sweep": 0.8, "noise": 0.9, "gain": 0.4}},
     {"id": "cratera", "kind": "ground", "colors": ["#ffa23a", "#e23a08", "#9a8c7c"], "width": 1.0, "scale": 1.0, "intensity": 1.0, "noise": 0.6, "light": 1.4, "durationMs": 7000,
       "sound": {"wave": "noise", "baseHz": 55, "sweep": -0.8, "noise": 0.8, "gain": 0.8}, "camera": {"shake": 0.5, "fov": 0, "hitStopMs": 40}},
     {"id": "tempestade", "kind": "sky", "colors": ["#8fb8ff", "#4a5fa8", "#ffffff"], "width": 1.0, "scale": 1.0, "intensity": 1.0, "noise": 0.8, "light": 1.2, "durationMs": 6000,

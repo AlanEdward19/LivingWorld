@@ -1,5 +1,6 @@
 {
   "Packs": ["fio-e-telhado"],
+  "Emergencies": {"Enabled": true, "HoldupPerYear": 240, "RobberyPerYear": 80, "LedgePerYear": 12},
   "Fire": {
     "Causes": [
       {"Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80},

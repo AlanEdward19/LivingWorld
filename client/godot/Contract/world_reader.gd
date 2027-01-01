@@ -139,7 +139,7 @@ func cached_design(id: int) -> Variant:
 ## Identidade do mundo e catálogo do período em uma chamada: {period_id, catalog} (catálogo vazio se não há período).
 ## #563: `on_named` recebe a identidade (sem o catálogo) assim que ela chega: o Continuar já sabe de que mundo é o corpo lembrado.
 func world_identity(on_named: Callable = Callable()) -> Dictionary:
-	var out := {"period_id": "", "name": "", "catalog": {}, "scale": {}}
+	var out := {"period_id": "", "name": "", "world_id": "", "catalog": {}, "scale": {}}
 	var info: Dictionary = await world_info()
 	if not info.ok:
 		return out
