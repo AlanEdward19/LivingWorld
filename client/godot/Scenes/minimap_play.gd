@@ -137,13 +137,16 @@ func list() -> Array:
 	return out
 
 
-func set_level(to: int) -> void:
+func set_level(to: int, keep := true) -> void:
 	level = clampi(to, 0, HIDDEN)
-	_keep("level", level)
+	_again()
+	if keep:
+		_keep("level", level)
 
 
 func set_north(on: bool) -> void:
 	north_up = on
+	_again()
 	_keep("north_up", on)
 
 
@@ -152,10 +155,14 @@ func set_goal(to: Dictionary) -> void:
 	_look = LOOK_EVERY_S
 
 
-func _keep(key: String, value: Variant) -> void:
-	body = Vector2.INF
+## Outra escala ou outro giro: tudo se posiciona de novo no próximo quadro.
+func _again() -> void:
+	view_yaw = INF
 	_ground_block = Vector2i.MAX
 	_look = LOOK_EVERY_S
+
+
+func _keep(key: String, value: Variant) -> void:
 	var kept := ConfigFile.new()
 	kept.load(file)
 	kept.set_value("map", key, value)

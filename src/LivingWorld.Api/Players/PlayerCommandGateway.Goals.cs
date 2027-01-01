@@ -67,6 +67,7 @@ public sealed partial class PlayerCommandGateway
             var fields = System.Text.Json.JsonSerializer.SerializeToElement(main);
             var result = new Dictionary<string, object?>();
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
+            if (PossessorLore.Borrowed(world, npc) is { } borrowed) result["borrowed"] = new { homeUnknown = borrowed.HomeUnknown, craftUnknown = borrowed.CraftUnknown }; // #1447: o mapa só mostra o que quem possui já sabe
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem

@@ -1464,6 +1464,14 @@ static func run(app: Node, steps: Array) -> void:
 					fps_worst = maxf(fps_worst, fps_dt)
 					fps_frames += 1
 				print("fps: ", snappedf(fps_frames / fps_elapsed, 0.1), " pior_quadro_ms=", snappedf(fps_worst * 1000.0, 0.1), " nos=", Performance.get_monitor(Performance.OBJECT_NODE_COUNT), " objetos_desenhados=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
+			"mapa": # #1447: `mapa:0..3` o tamanho do minimapa (3 = escondido), sem guardar; `mapa:grande` abre ou fecha o mapa grande; `mapa:gira` põe a câmera a girar, para medir com o mapa em movimento
+				if arg == "grande":
+					app.map_window.toggle()
+				elif arg == "gira":
+					app.get_tree().process_frame.connect(func(): app.rig.yaw += 0.01)
+				else:
+					app.play_map.set_level(int(arg), false)
+				print("mapa: ", arg, " minimapa=", app.play_map.visible, " grande=", app.map_window.visible, " marcas=", app.play_map.marks.marks.size())
 			"perf": # #527: `perf:S[,rótulo]` mede S s da cena de agora: média, p1/p5 (pelo percentil 99/95 do tempo de quadro), pior quadro e draw calls
 				var perf_spec := arg if arg != "" else "8"
 				var perf_times: Array[float] = []

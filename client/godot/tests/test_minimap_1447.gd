@@ -50,6 +50,7 @@ func _play(mine := true) -> Node:
 	app.player_hud.is_active = true
 	app.player_hud.npc_id = ME
 	app.player_hud.home_building = -1
+	app.player_hud.body_lore = {"npc": ME, "borrowed": {}}
 	app.play_map.file = FILE
 	app.play_map.places.file = FILE
 	app.play_map.level = 0
@@ -104,6 +105,7 @@ func test_what_he_does_not_know_is_not_there_until_he_sees_it() -> void:
 	later.learn(Vector2(12, 12), 0.5)
 	check(later.knows_place(FAR_SHOP), "e não esquece na próxima vez que joga")
 	app.player_hud.npc_id = 99
+	app.player_hud.body_lore = {"npc": 99, "borrowed": {}}
 	later.learn(Vector2(12, 12), 0.5)
 	check(not later.knows_place(FAR_SHOP), "outro corpo não sabe o que este viu")
 	await _end(app)
@@ -113,6 +115,22 @@ func test_a_stranger_only_knows_what_is_beside_him() -> void:
 	var app = await _play(false)
 	app.play_map.follow(1.0)
 	eq(_ids(app.play_map.list()), [BAKERY], "quem é de fora só leu a placa da padaria ao lado")
+	await _end(app)
+
+
+## Quem possui outra pessoa não herda o que ela sabe (#209): vê o que ele mesmo viu, e a casa e o trabalho quando o motor diz que já os descobriu.
+func test_who_possesses_another_only_sees_what_he_found_out() -> void:
+	var app = await _play()
+	var map: Play = app.play_map
+	app.player_hud.body_lore = {}
+	map.follow(1.0)
+	eq(_ids(map.list()), [BAKERY], "antes de o motor responder, só o que está à vista")
+	app.player_hud.body_lore = {"npc": ME, "borrowed": {"homeUnknown": true, "craftUnknown": true}}
+	map.follow(1.0)
+	eq(_ids(map.list()), [BAKERY], "nem a casa, nem o trabalho, nem a vizinhança")
+	check(not map.places.knows_block(Tiles.block_at(Vector2(130, 12))), "as ruas que ele não andou, também não")
+	app.player_hud.body_lore = {"npc": ME, "borrowed": {"homeUnknown": false, "craftUnknown": true}}
+	eq(_ids(map.list()), [HOME, BAKERY], "descobriu a casa: ela entra; a taverna da vizinhança, ainda não")
 	await _end(app)
 
 

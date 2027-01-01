@@ -1288,6 +1288,7 @@ func _refresh_goal_where(delta: float) -> void:
 ## #235: a meta mais urgente do motor na linha do HUD (a cada GOALS_EVERY s) e, com o painel J aberto, a lista e o diário.
 const GOALS_EVERY := 5.0
 var _goals_clock := GOALS_EVERY
+var body_lore := {} ## #1447: {npc, borrowed}: o que falta saber a quem possui o corpo ({} em `borrowed` = é o personagem próprio, sabe tudo)
 var _goals_pending := false
 
 
@@ -1301,10 +1302,14 @@ func _refresh_goals(delta: float) -> void:
 
 ## Pede metas e (com o painel aberto) o diário ao motor; resposta ruim não mexe na tela.
 func load_goals() -> void:
+	var mine := npc_id
 	if api == null or not api.has_method("player_goals"):
 		return
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
+	if goals.ok and goals.body is Dictionary and mine == npc_id:
+		var lacks = goals.body.get("borrowed")
+		body_lore = {"npc": mine, "borrowed": lacks if lacks is Dictionary else {}}
 	if rpg and goals.ok and goals.body is Dictionary:
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():

@@ -21,7 +21,7 @@ var seen := {}
 var walked := {}
 var _who := ""
 var _dirty := false
-var _had_city_map := false
+var _had := [] ## o celular e o que faltava saber na última vez
 var _unsaved_s := 0.0
 
 
@@ -82,8 +82,9 @@ func middle(id: int) -> Vector2:
 
 ## Duas vezes por segundo, com o corpo em `body` (em células): de quem é o mapa agora e o que ele acaba de ver. Verdadeiro = conhece mais chão do que antes.
 func learn(body: Vector2, passed: float) -> bool:
-	var more := has_city_map() != _had_city_map
-	_had_city_map = has_city_map()
+	var now := [has_city_map(), _lacks()]
+	var more := now != _had
+	_had = now
 	var who := "%s:%s:%d" % [String(app.player_hud.world_key), String(app.store.city.get("id", "")), int(app.player_hud.npc_id)]
 	if who != _who:
 		save()
@@ -141,12 +142,30 @@ static func meters(from: Vector2, to: Vector2) -> float:
 	return from.distance_to(to) * Grid.cell_meters
 
 
+## O que o motor diz que falta a quem possui o corpo. Enquanto ele não respondeu sobre este corpo, falta tudo.
+func _lacks() -> Dictionary:
+	var said: Dictionary = app.player_hud.body_lore
+	return said.borrowed if int(said.get("npc", -1)) == int(app.player_hud.npc_id) else {"homeUnknown": true, "craftUnknown": true}
+
+
+## A casa e o trabalho que quem joga sabe que são do corpo (-1 = não sabe, ou não há).
+func known_home() -> int:
+	return -1 if bool(_lacks().get("homeUnknown", false)) else home
+
+
+func known_work() -> int:
+	return -1 if bool(_lacks().get("craftUnknown", false)) else work
+
+
 ## Com celular na mão, o mapa é o da cidade inteira.
 func has_city_map() -> bool:
 	return app.phone_button != null and app.phone_button.phone.exists
 
 
+## A vizinhança é a memória do corpo: só o personagem próprio a tem; quem possui outro aprende andando.
 func _near_mine(at: Vector2, reach_m: float) -> bool:
+	if not _lacks().is_empty():
+		return false
 	for id in [home, work]:
 		if app.store.buildings.has(id) and meters(at, middle(id)) <= reach_m:
 			return true
@@ -172,13 +191,15 @@ func shops_around(at: Vector2, reach: float) -> Array:
 ## As marcas: [{kind, name, at (células), meters, closed, id}]: a casa e o trabalho, e os lugares conhecidos de `ids`, do mais perto ao mais longe.
 func marks(body: Vector2, ids: Array) -> Array:
 	var out: Array = []
-	if app.store.buildings.has(home):
-		out.append(_mark("home", "Casa", home, body))
-	if app.store.buildings.has(work) and work != home:
-		out.append(_mark("work", "Trabalho: %s" % app.registry.building_name(work), work, body))
+	var mine := known_home()
+	var job := known_work()
+	if app.store.buildings.has(mine):
+		out.append(_mark("home", "Casa", mine, body))
+	if app.store.buildings.has(job) and job != mine:
+		out.append(_mark("work", "Trabalho: %s" % app.registry.building_name(job), job, body))
 	var found: Array = []
 	for id in ids:
-		if id != home and id != work and shops.has(id) and knows_place(id):
+		if id != mine and id != job and shops.has(id) and knows_place(id):
 			found.append(_mark(shops[id], app.registry.building_name(id), id, body))
 	found.sort_custom(func(a, b): return a.meters < b.meters)
 	return out + found
