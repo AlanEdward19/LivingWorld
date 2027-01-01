@@ -274,7 +274,11 @@ func test_what_people_say_is_whole_or_untouched() -> void:
 	eq(_shown("Ana: %s" % Lang.speech("Olá!")), "Ana: Hello!", "uma palavra com ponto é fala, não nome")
 	eq(_shown("Ana: %s" % Lang.speech("Bom dia. Em que posso ajudar?")), "Ana: Good morning. What can I do for you?", "a fala por regras, sem IA")
 	eq(_shown("Ana: %s" % Lang.speech("Não entendi direito. Pode falar de outro jeito?")), "Ana: I didn't quite catch that. Could you put it another way?")
-	eq(_shown("Ana: %s" % Lang.speech("Corre a notícia: Viu: um casamento (Norela Karick e Bento Sá, hoje).")), "Ana: I saw a wedding myself (Norela Karick and Bento Sá, today).")
+	eq(_shown("Ana: %s" % Lang.speech("Corre a notícia: Viu: um casamento (Norela Karick e Bento Sá, hoje).")), "Ana: I saw it myself: a wedding (Norela Karick and Bento Sá, today).")
+	eq(_shown("Ana: %s" % Lang.speech("Bom dia. Você prometeu casar comigo, e já se foram 3 meses. Preciso que decida.")), "Ana: Good morning. You promised to marry me, and 3 months have gone by. I need you to decide.", "falas coladas")
+	eq(_shown("Ana: %s" % Lang.speech("Estou com muita sede. Boa noite. Estranho ver alguém de pé a esta hora.")), "Ana: I'm very thirsty. Good evening. Strange to see anyone up at this hour.")
+	eq(_shown("Você: %s" % Lang.speech("Olá! Bom dia, moço")), "You: Olá! Bom dia, moço", "o que se digita não sai pela metade")
+	eq(_shown("conflict: Ana ainda não conversa: chama chorando"), "conflict: Ana can't talk yet and calls by crying")
 	eq(_shown("Há 3 dias: Conversamos, e eu fiz uma promessa."), "3 days ago: We talked, and I made a promise.", "a lembrança, no diário")
 
 

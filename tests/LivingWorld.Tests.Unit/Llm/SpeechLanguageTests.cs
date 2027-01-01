@@ -41,6 +41,8 @@ public class SpeechLanguageTests
     [Theory]
     [InlineData("Good morning! How are you?", "greet")]
     [InlineData("Goodbye, see you tomorrow!", "farewell")]
+    [InlineData("I'm busy. See you!", "farewell")]
+    [InlineData("Hello! It's good to see you.", "greet")] // "see you" só despede no começo da frase
     [InlineData("This is a shirt", "ask")] // "hi" só vale inteira
     public async Task Without_ai_the_rules_understand_english(string said, string intent)
     {

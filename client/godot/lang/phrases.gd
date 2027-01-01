@@ -46,6 +46,7 @@ var _bullet := RegEx.create_from_string("^[•›▸◀▶✓✕+] ?(?=\\S)") ##
 var _key := RegEx.create_from_string("^(\\S+) (?:(segurado):? )?(.+)$") ## "Tab você", na linha das teclas
 var _tag := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
 var _speech := RegEx.create_from_string("(?s)\u2068(.*?)\u2069|“([^“”\u2068]*)”")
+var _phrase := RegEx.create_from_string("(?s)(\\S.*?(?:[.!?]+(?= |$)|$))(\\s*)")
 var _slot := RegEx.create_from_string("%[sd%]|\\{(\\d)(?:\\|([^|}]*)\\|([^}]*))?\\}")
 var _thousand := RegEx.create_from_string("(?<![\\d.,])\\d{1,3}(?:\\.\\d{3})+(?![\\d.])")
 var _comma := RegEx.create_from_string("(\\d),(\\d)")
@@ -226,7 +227,13 @@ func _spoken(text: String) -> String:
 	if not text.strip_edges().contains(" "): # "Terra" pode ser nome; "Olá!", com ponto, é fala
 		return pairs[text] if pairs.has(text) and text[-1] in ".!?" else text
 	var said := _say(text, 0)
-	var people := _word.search_all(text).slice(1).filter(func(word: RegExMatch) -> bool: return word.get_string()[0] != word.get_string()[0].to_lower()).size()
+	if said[1] >= LOWER: # as regras colam uma fala na outra: cada frase por si
+		var told := ["", 0]
+		for one in _phrase.search_all(text):
+			var part := _say(one.get_string(1), 0)
+			told = [told[0] + part[0] + one.get_string(2), told[1] + part[1]]
+		said = _better(said, told)
+	var people := _word.search_all(text).slice(1).filter(func(word: RegExMatch) -> bool: return word.get_string()[0] != word.get_string()[0].to_lower() and String(said[0]).contains(word.get_string())).size()
 	return said[0] if said[1] - people < LOWER else text # a notícia que cita duas pessoas tem quatro nomes, e nome não conta
 
 

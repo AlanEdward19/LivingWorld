@@ -23,6 +23,8 @@ PLACE_GD = re.compile(r"%%|%[-+0]*\d*(?:\.\d+|\.\*)?([sdfcxX])|\{[a-z_]+\}")
 
 # A recusa do motor: `$"{PlayerCommands.Conflict} go: o corpo está ocupado"`. A tela tira o tipo e o nome do pedido e mostra só o resto.
 REFUSAL = re.compile(r"(?:\w+\.)*(?:Conflict|NotFound|Refused|Forbidden|Invalid)")
+# As falas por regras são coladas umas nas outras: além do texto inteiro, cada frase dele precisa de tradução.
+SPOKEN = re.compile(r"/(RuleBasedLlmProvider|EngagementText)\.cs$")
 ORDER = re.compile(r"^(?:(?:%s|[A-Za-z_]+): )+")
 
 
@@ -214,6 +216,8 @@ def server_texts(root="."):
                 continue
             for line, text, before, after in cs_strings(open(path, encoding="utf-8-sig").read()):
                 yield path, line, text, before, after
+                if SPOKEN.search(path) and len(parts := re.findall(r"\S.*?[.!?](?= |$)", text)) > 1:
+                    yield from ((path, line, part, before, after) for part in parts)
 
 
 def data_texts(root="."):
