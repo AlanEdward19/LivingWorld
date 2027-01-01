@@ -212,6 +212,7 @@ internal static class FireExit
         int dx = Math.Abs(from.X - to.X), dy = Math.Abs(from.Y - to.Y);
         if (Math.Max(dx, dy) > RunCells) // #1369: de uma cidade a outra, a cerca que se pula é a da saída ou a da chegada
         {
+            if (usual.Count <= 2 * EndCells + 1) return null; // sem rota (água funda, fora do mapa)
             int cut = usual.Count - 1 - EndCells;
             var leaving = OverFences(world, from, usual[EndCells], [.. usual.Take(EndCells + 1)]);
             var arriving = OverFences(world, usual[cut], to, [.. usual.Skip(cut)]);
