@@ -140,7 +140,7 @@ public class BladderInterrupts368Tests
         }
     }
 
-    /// <summary>A interrupção tenta cada necessidade que cruzou a linha: Rafael na louça com a fome mais abaixo da linha dela do que a bexiga, mas a náusea da intoxicação recusa a comida: vai ao vaso.
+    /// <summary>A interrupção tenta cada necessidade que cruzou a linha: Rafael na louça com a fome mais abaixo da linha dela do que a bexiga, mas não há comida em casa nem dinheiro para ela: vai ao vaso. (Antes a cena era a náusea, que hoje não recusa abaixo de 20 de fome, #971.)
     /// Antes só a pior contava: a louça recomeçava a cada olhada e a bexiga descia a 4 (semente 15, a diarreia). Controle: sem a bexiga abaixo da linha, a fome que nada atende não interrompe a louça.</summary>
     [Fact]
     public void A_need_nothing_serves_does_not_hold_the_bladder_behind_it()
@@ -151,7 +151,8 @@ public class BladderInterrupts368Tests
             var rafael = Who(world, "Rafael");
             var home = HomeLife.HomeOf(world, rafael)!;
             long now = Now(world);
-            Assert.True(BodySymptoms.Start(world, rafael, "food-poisoning", now - 120 * 60_000L)); // a náusea no pico recusa a comida
+            var pantry = world.FindHousehold(rafael.Household!.Value)!;
+            foreach (var (what, had) in pantry.Stock.Where(s => world.EconomyRules.FoodIn(new Dictionary<LivingWorld.Domain.Geography.ResourceType, long> { [s.Key] = 1 }) > 0).ToList()) pantry.Withdraw(what, had); // nada para comer
             int sink = HomeFurniture.Of(home, world.ObjectCatalog!).ToList().FindIndex(p => world.ObjectCatalog!.Find(p.Id)?.Uses?.Any(u => u.Id == "dishes") == true);
             Assert.True(ObjectUsage.Begin(world, Ctx(world), rafael, home.Id.Value, sink, "dishes").IsSuccess);
             HomeLife.Add(world, rafael, "hunger", 2 - HomeLife.Value(world, rafael, "hunger", now)!.Value, now); // a fome a 2, abaixo da linha de 10: falta 8

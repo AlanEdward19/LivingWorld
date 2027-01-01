@@ -92,7 +92,7 @@ public sealed class CourtshipSystem : ISimulationSystem
         var lineage = new Dictionary<long, HashSet<long>>();
         if (Reject(world, who, other, now, world.PopulationRules, lineage) is { } veto) return (0, veto);
         double want = Preference(who, other, world.Relationships.GetValueOrDefault(new RelationshipKey(who.Id, other.Id)), world.FamilyRules, world.PopulationRules, now)
-            * RegardSignal(world, other, now.TotalHours);
+            * RegardSignal(world, other, now.TotalHours) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, who, other); // #1226
         double threshold = ThresholdOf(world, who);
         if (want < threshold) return (want, CourtshipRejectionReason.SemAfinidade);
         if (world.FamilyRules.Names.NameSignalOnAcceptance) want *= NameSignal(world, who, other, world.FamilyRules, lineage);
@@ -408,8 +408,8 @@ public sealed class CourtshipSystem : ISimulationSystem
         // cada um tem de querer o outro (AD-136); AD-183: cada um pesa o nome do outro (fama da linhagem) e, se a regra manda, o
         // mesmo nome de família sem ascendente comum conhecido, como na escolha
         long tick = now.TotalHours;
-        double wants = Preference(seeker, candidate, aToB, familyRules, populationRules, now) * RegardSignal(world, candidate, tick);
-        double wanted = Preference(candidate, seeker, bToA, familyRules, populationRules, now) * RegardSignal(world, seeker, tick);
+        double wants = Preference(seeker, candidate, aToB, familyRules, populationRules, now) * RegardSignal(world, candidate, tick) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, seeker, candidate);
+        double wanted = Preference(candidate, seeker, bToA, familyRules, populationRules, now) * RegardSignal(world, seeker, tick) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, candidate, seeker);
         double seekerThreshold = ThresholdOf(world, seeker), candidateThreshold = ThresholdOf(world, candidate);
         double name = familyRules.Names.NameSignalOnAcceptance ? NameSignal(world, seeker, candidate, familyRules, lineage) : 1;
         if (wants * name < seekerThreshold || wanted * name < candidateThreshold)
@@ -507,11 +507,11 @@ public sealed class CourtshipSystem : ISimulationSystem
             // AD-178: o mesmo nome de família, onde a genealogia não alcança, é tomado por sinal de parentesco
             double nameSignal = NameSignal(world, seeker, candidate, familyRules, lineage);
             double score = Preference(seeker, candidate, aToB, familyRules, populationRules, now) * nameSignal
-                * RegardSignal(world, candidate, now.TotalHours);
+                * RegardSignal(world, candidate, now.TotalHours) * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, seeker, candidate);
             if (score > bestScore) (bestScore, best) = (score, candidate);
             // AD-145: entre os que o aceitariam, o melhor com os meios do casal pesados pelos dois
             double ready = score * HouseholdMeans.MarriageReadiness(world, seeker, candidate, round);
-            if (Preference(candidate, seeker, bToA, familyRules, populationRules, now) * nameSignal * seekerRegard
+            if (Preference(candidate, seeker, bToA, familyRules, populationRules, now) * nameSignal * seekerRegard * LivingWorld.Simulation.Cultures.PeopleOpinions.Factor(world, candidate, seeker)
                     * HouseholdMeans.MarriageReadiness(world, candidate, seeker, round)
                     >= ThresholdOf(world, candidate)
                 && ready > bestAcceptingScore)

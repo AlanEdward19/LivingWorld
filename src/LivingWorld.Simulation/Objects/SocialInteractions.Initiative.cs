@@ -281,7 +281,7 @@ public static partial class SocialInteractions
         if (CatalogOf(world) is not { } catalog || npc.ControllerId is not null && !freeWillBody || !npc.IsAlive) return false; // #279: o corpo do jogador com livre-arbítrio ligado também puxa conversa (o plano do dia o chama)
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
-        if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
+        if (Busy(world, npc, now, starts: true) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
         if (SocialGifts.TryInitiate(world, ctx, npc, catalog, now)) return true; // #305: um doente e um dom ao alcance vêm antes da conversa
         if (Pick(world, ctx, npc, catalog, now) is not { } pick || !Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess) return false;
         if (pick.Def.Initiative!.OncePerDay)

@@ -49,15 +49,16 @@ public class OptimizationEquivalenceTests
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
     // #1338 (#189, #167, #210, #674, #684): canônico e volátil regravados de propósito: a vila padrão ganha lenha, roupa de inverno, caça, celeiro que decide, fogo e quintal
     // cercado; sem as regras os hashes são os de antes (o teste das regras da Economia, logo abaixo, desliga todas)
-    [InlineData(1UL, "093b0c29e5f669f17b153aeddee38e267a0a4718c6f0a0e56593a0c48a56e6c6", "b66bc1fda754740753061c4ab64b594468e7e003c01298d3ceb307b9e1e68cc3")]
+    [InlineData(1UL, "af64d5e15cceeeb9f0ddb41539026c9b2d87a92a47bc861bbff398cdb29d1c91", "b37f68c449b21ed8196b1ad44ac9091b487d82c591e7967402a482d6e647f44f")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #175: canônico e volátil regravados de propósito: as regras da tecnologia por cidade saíram do estado e entraram as de calçar (`PavingRules`); a vida da vila é a mesma
+    // #764: só o canônico das duas sementes regravado de propósito: a vila padrão liga a fuga da epidemia, e a regra vai no mundo salvo; sem ela os hashes são os de antes
     // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
     // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "a18d36d54b065ac197ab9c3e41021cb073f6a749354523be2bee99259bf79e5c", "ee62e725fd5804676139a882eb8837ad47219465c14b2cae6c79cd689faacdd1")]
+    [InlineData(2UL, "9117e6284c90a46d2aa2d257baef184005608e145cacc95c456e46b8a68e240d", "04bbfc879cc4e34fee20dda9bdabba9ed938dfaa250e1c86f7d024606977b982")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -95,11 +96,12 @@ public class OptimizationEquivalenceTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
+            diseaseRules: LivingWorld.Tests.Unit.Cognition.WorldWithout.BeforeTheFlight, // #764 também
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } }, // e a cerca que fecha o quintal (#674); e #186, #218 e #204 também
-            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
+            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases"), SelfCare = null }); // #163, #146 e #150 também; e o cuidado de si (#1358)
         clock = new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]); // #1444: nem os pedidos entre moradores
         clock.Run(world, 90 * 24);
         LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);

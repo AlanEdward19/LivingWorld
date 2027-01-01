@@ -41,7 +41,9 @@ emissor registrou: as causas que ainda faltam são da #113.
 ## Indicadores antes e depois
 
 São as amostras anuais do [observatório](civilization-observatory.md) que cercam o marco: a última antes do primeiro evento e a
-primeira depois do último. Quem chama entrega a série; sem ela, os dois lados são nulos.
+primeira depois do último. A série sai do **anuário** (`CityYearbook`): a cada virada de ano a cidade guarda população, desemprego, idade
+mediana, Gini, tesouro, oficinas, prédios, técnicas e comida. São no máximo 120 anos por cidade; depois disso os antigos ralam. O anuário vai
+no arquivo do mundo, mas fora do hash. O ano que passou antes de ele existir fica sem número. `GET /cities/{id}/indicators/history` devolve a série.
 
 ## Legado
 
@@ -56,7 +58,14 @@ consta; para quem mudou de cidade, só se sabe a chegada.
 
 ## Rota e janela
 
-`GET /cities/{id}/trajectory` responde o que os moradores contam; o relato que resume um ano ruim fala de várias pessoas, sem a contagem. Com `?view=truth` e o cabeçalho `X-Engine-Scope`, responde os marcos
-e o legado, em outro formato, e grava na auditoria quem leu. O log é filtrado no banco por tipo de evento (`LoadEventsWithCauses`), com as causas, e somado ao que
-ainda não foi gravado. No jogo, o botão "História da cidade" do painel da cidade abre a janela; a escolha "Como aconteceu de verdade" só
-aparece com a credencial de motor no ambiente. Os números antes e depois ficam vazios enquanto o servidor não guardar a série.
+`GET /cities/{id}/trajectory` responde o que os moradores contam; o relato que resume um ano ruim fala de várias pessoas, sem a contagem. Com
+`?view=truth`, responde os marcos e o legado, em outro formato, e grava na auditoria quem leu.
+
+**Quem lê a verdade** (e a série do anuário): quem traz o cabeçalho `X-Engine-Scope`, ou quem só assiste um mundo que ninguém joga. Enquanto alguém
+conduz uma pessoa, e por 30 dias do mundo depois da última (`HISTORY_SPECTATOR_WAIT_DAYS`), sem a credencial a resposta é 403. A regra olha o mundo
+e as linhas de que ele deriva, não quem pede: trocar de modo ou de sessão não abre a verdade a quem joga.
+
+**O mundo não espera a leitura** (#1194): o log é lido do arquivo com a trava solta. A trava só fecha para começar (o que está na memória é copiado) e
+para montar a resposta. Se o mundo aberto mudou no meio, a resposta é 409. Apagar um mundo que está sendo lido também é 409.
+
+No jogo, "História da cidade", no painel da cidade, abre a janela.

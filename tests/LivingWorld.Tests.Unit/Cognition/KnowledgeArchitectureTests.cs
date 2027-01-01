@@ -17,7 +17,7 @@ public class KnowledgeArchitectureTests
     private static readonly string[] MayReadText =
     [
         "Llm/MemoryRecall.cs", "Llm/MemoryCompactionJob.cs", "Llm/LlmContextAssembler.cs",
-        "History/Queries/NpcBeliefQuery.cs", "History/Distortion/HistoryDistortionDigest.cs", "Narrative/BeliefAssimilationService.cs", "Cities/Queries/NpcInspectionQuery.cs",
+        "History/Queries/NpcBeliefQuery.cs", "History/Distortion/HistoryDistortionDigest.cs", "Cities/Queries/NpcInspectionQuery.cs",
         ConsoleHistory,
     ];
 

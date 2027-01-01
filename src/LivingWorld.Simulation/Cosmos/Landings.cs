@@ -228,13 +228,13 @@ public static class Landings
     /// <summary>Para onde esta pessoa vai por causa de uma queda; nulo = nenhuma a leva a lugar nenhum.</summary>
     internal static CellCoord? Heading(WorldState world, Npc npc)
     {
-        if (Of(world, npc.Id.Value) is not { } fall) return StrandedChildren.Heading(world, npc); // #201: ou por causa de uma pequena que ficou só
+        if (Of(world, npc.Id.Value) is not { } fall) return StrandedChildren.Heading(world, npc) ?? Multiverse.Guardians.Heading(world, npc); // #201: ou por causa de uma pequena que ficou só
         if (fall.Stage == SkyFallStage.Waiting) return fall.Seeker == npc.Id.Value ? PlaceOf(world, fall) : null;
         return fall.House is { } house ? world.FindHousehold(new HouseholdId(house))?.Location : null;
     }
 
     /// <summary>O alvo da ida, para a intenção que o cliente mostra: o que caiu, ou a casa.</summary>
-    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? StrandedChildren.Target(world, npc)
+    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? StrandedChildren.Target(world, npc) ?? Multiverse.Guardians.Target(world, npc)
         : fall is { Stage: SkyFallStage.Carried, House: { } house } ? string.Create(CultureInfo.InvariantCulture, $"household:{house}")
         : fall.Leaving is { } leaving ? string.Create(CultureInfo.InvariantCulture, $"leaving:{leaving}")
         : string.Create(CultureInfo.InvariantCulture, $"site:{fall.X},{fall.Y}");
