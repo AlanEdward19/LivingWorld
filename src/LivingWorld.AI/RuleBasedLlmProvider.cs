@@ -13,7 +13,8 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
 {
     public Task<LlmResponse> GetResponseAsync(LlmContext context, CancellationToken cancellationToken = default)
     {
-        var kind = Classify(context.PlayerUtterance);
+        string heard = SpeechCues.Heard(context.PlayerUtterance, context.Language); // #1373: as regras procuram palavras em português
+        var kind = Classify(heard);
         var state = context.State;
         ulong variety = StableHash(context.NpcKnowledgeSummary + context.PlayerUtterance + (context.RelevantMemories?.Count ?? 0) + context.SessionId);
 
@@ -38,7 +39,7 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             Kind.Play => NeedLine(need) ?? (unwell ? "Hoje não, não estou me sentindo bem." : Pick(variety, ["Vamos! Do que você quer brincar?", "Vamos! Eu escolho a brincadeira."])),
             Kind.Tease => (state?.Agreeableness ?? 50) >= 50 ? Pick(variety, ["Ha! Isso é o que vamos ver.", "Você não tem jeito mesmo."]) : Pick(variety, ["Não achei graça.", "Me deixe em paz."]),
             Kind.Fond => warm ? "Eu também gosto. Apareça mais." : "Que bom. Eu não esperava ouvir isso.",
-            Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state), AsksHow(context.PlayerUtterance)),
+            Kind.Greeting => GreetingReply(variety, need, unwell, warm, state?.Relation, PartOfDay(state), AsksHow(heard)),
             _ => Pick(variety, ["Hum... não sei bem o que dizer a respeito.", "Não entendi direito. Pode falar de outro jeito?"]),
         };
 
