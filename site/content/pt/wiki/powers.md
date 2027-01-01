@@ -27,7 +27,7 @@ Eles ficam no **Modo carreira**, e você já começa no corpo da pessoa. A maior
 | Nuno, o garoto de doze corpos | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
 | Lívia, a heroína das teias | Corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
 | Elias, o rapaz de outro planeta | A força de outra gravidade e calor nos olhos | Seis tipos de pedra, e as mudanças que elas trazem |
-| Alzira e a criança do céu | Uma mãe sem poderes e uma criança que vai ter | O dom acorda quando quer, entre os 4 e os 16 anos |
+| Alzira e a criança do céu | Uma mãe sem poderes e uma criança que vai ter | Os dons acordam um a um, dos 4 aos 16 anos |
 | A escola de magia escondida | Uma de quatro pessoas com o dom | Metade da cidade não pode descobrir |
 
 ![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "Lívia, a heroína das teias.")

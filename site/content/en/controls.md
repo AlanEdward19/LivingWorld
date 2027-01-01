@@ -73,7 +73,7 @@ These keys only work when the body you are in has a power.
 | X; hold X | Use; everything you can do there | Main action; all actions |
 | Y | Map | Follow |
 | LT, RT | Guard; strike, or use what is in your hand | Zoom |
-| LB | Hold to concentrate energy | Map layers |
+| LB | Hold to concentrate energy; tap for slow motion | Map layers |
 | RB; hold RB | Power wheel | Next event; just watch |
 | L3; twice, holding the second | Run; super speed | |
 | R3; hold R3 | Change view; swap shoulder | |

@@ -3,7 +3,7 @@
 <p align="center"><img alt="One continuous camera move: linked universes, a galaxy, a solar system with a comet, a planet, then farmland around a town" src="docs/media/descent.webp" width="100%"><br><sub>From the multiverse to the fields around one town, in a single zoom. Captured in the game.</sub></p>
 
 ## New in v0.2.0
-- **Six lives to step into.** Career mode puts you in someone's body, with their family, their secret and their gift: a hidden school of magic, a cradle that falls from the sky, a young man from another planet.
+- **Six worlds to step into.** Career mode puts you in someone's body, with their family, their secret and their gift: a hidden school of magic, a cradle that falls from the sky, a young man from another planet.
 - **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street. There is a village by the sea, too.
 - **People who remember.** They ask for help with a real need, react when someone is hit, and carry their dead to a grave with a name.
 - **Make your own powers.** Say what it does, watch it happen, try it yourself, then give it to anyone.

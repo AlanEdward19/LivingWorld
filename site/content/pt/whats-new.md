@@ -1,13 +1,13 @@
 title: Novidades da v0.2.0
 nav: Novidades
-desc: Seis vidas com história própria, uma escola de magia, duas cidades grandes, mar, um criador de poderes, anos que passam em segundos e o jogo também em inglês.
+desc: Seis mundos de carreira com história própria, uma escola de magia, duas cidades grandes, mar, um criador de poderes, anos que passam em segundos e o jogo também em inglês.
 ---
 Esta página descreve a versão 0.2.0. A [página de download](https://github.com/AlanEdward19/LivingWorld/releases/latest) tem sempre a última versão publicada e mostra o número dela; se for uma anterior, dá para [rodar o jogo pelo código](page:play#rodar-a-partir-do-codigo) e experimentar o que está aqui. Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
 
 ## Dois jeitos de começar
 
 - **Mundo livre.** Escolha um lugar, de uma vila com 40 pessoas a uma grande metrópole, e observe ou jogue com quem quiser.
-- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos: Caio guarda energia no corpo, Nuno tem um relógio com doze corpos, Lívia lança teias e Elias veio de outro planeta. Em outro, você acha um bebê num berço que caiu do céu e o cria. O sexto é a escola de magia.
+- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos: Caio guarda energia no corpo, Nuno tem um relógio com doze corpos, Lívia se balança num fio e Elias veio de outro planeta. Em outro, Alzira acha um bebê num berço que caiu do céu e o cria. O sexto é a escola de magia.
 
 ## A escola de magia escondida
 
@@ -20,13 +20,13 @@ Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de P
 
 ## O rapaz de outro planeta
 
-O mundo do Elias agora tem uma cidade do interior e uma metrópole de torres, ligadas por rodovia, pontes e estrada de terra. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra o enfraquecem, cada um do seu jeito.
+O mundo do Elias agora tem uma cidade do interior e uma metrópole de torres, ligadas por rodovia, pontes e estrada de terra. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra mexem com ele, cada um do seu jeito: a maioria tira os poderes, outros mudam o jeito dele.
 
-Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, um assalto ou um avião em pane pode pedir ajuda, sempre por um motivo, como uma dívida ou uma revisão que não foi feita.
+Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, alguém pode ser assaltado e precisar de ajuda, e nos mundos de Elias e de Alzira um avião pode entrar em pane. Há sempre um motivo, como uma dívida ou uma revisão que não foi feita.
 
 ## Mar e bichos
 
-**Enseada das gaivotas** é uma vila à beira-mar com praia, costão, ilha e ondas até o horizonte. O mar, os bichos dele e as plantas novas do chão só existem ali. Onde há vida selvagem, agora você vê os bichos um a um: eles dormem, pastam e fogem de gente. Dá para entrar na água rasa, mas não para nadar.
+**Enseada das gaivotas** é uma vila à beira-mar com praia, costão, ilha e ondas até o horizonte. Este mar novo, os bichos dele e as plantas novas do chão só existem ali. Onde há vida selvagem, agora você vê os bichos um a um: eles dormem, pastam e fogem de gente. Dá para entrar na água rasa, mas não para nadar.
 
 ## Vida na cidade: celular, quarto e carreira
 
@@ -39,7 +39,7 @@ Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. E
 
 - **Elas pedem ajuda.** Quem está com fome, endividado, doente ou de luto pode pedir a você. Cumprir aproxima. Falhar deixa mágoa. Aperte **Tab** para ver **Pedidos** e **Minha história**.
 - **Um golpe pesa.** Quem apanha pode correr, revidar, chamar ajuda ou se encolher, e quem viu se lembra.
-- **Os mortos são velados.** Alguém acha o corpo, chama os outros e o leva ao velório e depois a um túmulo com nome.
+- **Os mortos são velados.** Alguém acha o corpo, chama os outros e o leva ao velório e depois a um túmulo com nome. Isso acontece enquanto você está ali para ver, não nos anos avançados.
 - **A conversa acaba quando você se afasta**, e a outra pessoa pode não gostar. Se você conduz o corpo de outro morador, sabe só o que já alcançou na memória dele, e quem é próximo pode desconfiar.
 
 ## Crie os seus poderes

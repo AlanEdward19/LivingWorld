@@ -1,13 +1,13 @@
 title: What's new in v0.2.0
 nav: What's new
-desc: Six lives with a story of their own, a school of magic, two big cities, a sea, a power maker, years that pass in seconds, and the whole game in English.
+desc: Six career worlds with a story of their own, a school of magic, two big cities, a sea, a power maker, years that pass in seconds, and the whole game in English.
 ---
 This page describes version 0.2.0. The [download page](https://github.com/AlanEdward19/LivingWorld/releases/latest) always has the last published version and shows its number; if it is an older one, you can [run the game from source](page:play#run-from-source) to try what is here. Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note.
 
 ## Two ways to start
 
 - **Free world.** Pick a place, from a village of 40 people to a great metropolis, then watch it or play anyone in it.
-- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds: Caio stores energy in his body, Nuno has a watch with twelve bodies, Lívia shoots webs and Elias came from another planet. In another you find a baby in a cradle that fell from the sky and raise them. The sixth is the school of magic.
+- **Career mode.** Step straight into a life that already has a family, a secret and a gift. There are six worlds: Caio stores energy in his body, Nuno has a watch with twelve bodies, Lívia swings on a thread and Elias came from another planet. In another, Alzira finds a baby in a cradle that fell from the sky and raises them. The sixth is the school of magic.
 
 ## The hidden school of magic
 
@@ -20,13 +20,13 @@ Half the town cannot see this street. Pick one of four lives, such as Pedro, 11,
 
 ## The young man from another planet
 
-Elias's world now has a country town and a metropolis of towers, joined by a highway, bridges and dirt roads. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone weaken him, each in its own way.
+Elias's world now has a country town and a metropolis of towers, joined by a highway, bridges and dirt roads. He can lift a parked car and throw it, see people through walls, freeze the ground with his breath and, when you play alone, slow the world down with a tap on **F**. Six kinds of stone affect him, each in its own way: most take his powers, others change how he acts.
 
-Anyone can lead a double life behind a mask, in any world. In many worlds a robbery or a failing plane may call for help, always for a reason, such as debt or a skipped repair.
+Anyone can lead a double life behind a mask, in any world. In many worlds someone may be robbed and need help, and in Elias's and Alzira's worlds a plane may fail. There is always a reason, such as debt or a skipped repair.
 
 ## Sea and wildlife
 
-**Seagull Cove** is a seaside village with a beach, cliffs, an island and waves to the horizon. The sea, its animals and the new ground plants are only there. Wherever a world has wild animals, you now see them one by one: they sleep, graze and run from people. You can wade into the sea, but not swim.
+**Seagull Cove** is a seaside village with a beach, cliffs, an island and waves to the horizon. This new sea, its animals and the new ground plants are only there. Wherever a world has wild animals, you now see them one by one: they sleep, graze and run from people. You can wade into the sea, but not swim.
 
 ## City life: a phone, a room and a career
 
@@ -38,8 +38,8 @@ Anyone can lead a double life behind a mask, in any world. In many worlds a robb
 ## People remember what you do
 
 - **They ask for help.** Someone hungry, in debt, ill or grieving may ask you. Keeping your word brings people closer. Breaking it leaves a grudge. Press **Tab** for **Requests** and **My story**.
-- **A blow has weight.** Whoever is hit may run, fight back, call for help or freeze, and those who saw it remember.
-- **The dead are mourned.** Someone finds the body, calls the others, and carries it to the wake and then to a grave with a name.
+- **A blow has weight.** Whoever is hit may run, fight back, call for help or cower, and those who saw it remember.
+- **The dead are mourned.** Someone finds the body, calls the others, and carries it to the wake and then to a grave with a name. This happens while you are there to see it, not during skipped years.
 - **A talk ends when you walk away**, and the other person may mind. If you take over someone's body, you know only what you have managed to reach in their memory, and people close to them may get suspicious.
 
 ## Make your own powers

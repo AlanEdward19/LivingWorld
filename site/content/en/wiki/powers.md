@@ -27,7 +27,7 @@ These are in **Career mode**, and you start in the person's body. Most powers ar
 | Nuno, the boy with twelve bodies | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
 | Lívia, the web heroine | A light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
 | Elias, the young man from another planet | The strength of another gravity and heat in his eyes | Six kinds of stone, and the changes they bring |
-| Alzira and the child from the sky | A mother with no powers and a child who will have them | The gift wakes up when it wants to, between ages 4 and 16 |
+| Alzira and the child from the sky | A mother with no powers and a child who will have them | The gifts wake one by one, from age 4 to 16 |
 | The hidden school of magic | One of four people with the gift | Half the town must not find out |
 
 ![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia, the web heroine.")

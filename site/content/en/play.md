@@ -50,7 +50,7 @@ export GODOT_BIN=/path/to/Godot
 ## Create a world
 
 1. Choose **Free world**.
-2. Pick a place. **Small village** starts with 40 people, few enough to know by name. **Mid-sized city** has 150 and **Great metropolis** has 400. There are also two big present-day cities and a village by the sea.
+2. Pick a place. **Village** starts with 40 people, few enough to know by name. **City** has 150 and **Metropolis** has 400. There are also two big present-day cities and a village by the sea.
 3. Give it a name and a seed. The same seed always produces the same world.
 4. Look over the plan and the summary, then create it. **Surprise me** fills in the choices for you.
 

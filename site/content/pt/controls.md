@@ -73,7 +73,7 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 | X; segurar X | Usa; tudo o que dá para fazer ali | Ação principal; todas as ações |
 | Y | Mapa | Segue |
 | LT, RT | Guarda; golpe, ou usa o que está na mão | Zoom |
-| LB | Segurar concentra energia | Camadas do mapa |
+| LB | Segurar concentra energia; um toque liga a câmera lenta | Camadas do mapa |
 | RB; segurar RB | Roda de poderes | Próximo acontecimento; só assistir |
 | L3; duas vezes, segurando a segunda | Corre; supervelocidade | |
 | R3; segurar R3 | Troca a câmera; troca de ombro | |
