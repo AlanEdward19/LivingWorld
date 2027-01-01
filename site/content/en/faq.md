@@ -8,7 +8,7 @@ Yes. The [latest build](https://github.com/AlanEdward19/LivingWorld/releases/lat
 
 ## Is the game in English?
 
-Yes. The first time you open it, the game asks for English or Portuguese, and you can change it later in **Options > General**. The newest screens still show some Portuguese, and AI conversations still come in Portuguese. This site and the main project pages are in English, and most internal documents are in Portuguese.
+Yes, from version 0.2.0. The first time you open it, the game asks for English or Portuguese, and you can change it later in **Options > General**. This site and the main project pages are in English, and most internal documents are in Portuguese.
 
 ## Do the people use AI?
 

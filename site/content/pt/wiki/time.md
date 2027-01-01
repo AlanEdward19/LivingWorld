@@ -16,7 +16,7 @@ As linhas do tempo são opcionais. No último passo de **Novo mundo**, marque **
 
 Você chega tonto, e ninguém diz que dia é: leia um jornal, converse ou viva um dia ali. A viagem pode dar errado.
 
-Se você criou o mundo e não está jogando com ninguém, **F8** e **Linhas do tempo** abre a árvore inteira das linhas, sem custo e sem risco.
+Se você criou o mundo e não está jogando com ninguém, **Menu** e depois **Linhas do tempo** abre a árvore inteira das linhas, sem custo e sem risco.
 
 ## Duas linhas, lado a lado
 

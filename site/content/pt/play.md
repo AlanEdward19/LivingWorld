@@ -4,7 +4,7 @@ desc: Baixe o jogo, crie uma vila pequena, conheça quem mora nela e entre na vi
 ---
 ## Baixar
 
-[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest) para Windows, Linux ou macOS e extraia o zip. O servidor do mundo vem junto, liga e desliga com o jogo, e não é preciso instalar mais nada.
+[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest) para Windows, Linux ou macOS e extraia o zip. O servidor do mundo vem junto, liga e desliga com o jogo, e não é preciso instalar mais nada. Este guia descreve a versão 0.2.0; a página de download mostra o número da versão que você vai baixar.
 
 A build ainda não é assinada, então o sistema pode avisar na primeira vez:
 
@@ -17,7 +17,6 @@ Para atualizar, baixe o zip novo. Os seus mundos ficam fora da pasta do jogo e c
 ### O que ainda falta polir
 
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
-- Em inglês, as telas mais novas ainda têm partes em português.
 
 ## Rodar a partir do código
 
@@ -65,7 +64,7 @@ Você começa acima da vila, como observador. Antes de mexer em qualquer coisa:
 - Aperte **Espaço** para ir ao último acontecimento, ou segure para a câmera acompanhar os acontecimentos sozinha.
 - Clique numa pessoa para abrir a ficha: família, casa, trabalho e história recente.
 - Com a ficha aberta, segure **E** e escolha **O que pensa** para ver o que ela decidiu e o que pesou em cada decisão.
-- Aperte de **1** a **5** para mudar a velocidade do tempo, e **0** para pausar.
+- Aperte **F1** para pausar e de **F2** em diante para mudar a velocidade do tempo.
 
 ## Entre na vida de alguém
 
@@ -89,4 +88,4 @@ O jeito de sair faz diferença. Se você entrou em alguém que já morava ali, e
 - Comece um dos [mundos com poderes](page:wiki/powers).
 - [Crie o seu próprio mundo](page:create).
 
-Todas as teclas estão na [página de controles](page:controls), e **F1** mostra os atalhos dentro do jogo.
+Todas as teclas estão na [página de controles](page:controls), e **?** mostra os atalhos dentro do jogo.

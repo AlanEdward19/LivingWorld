@@ -17,7 +17,7 @@ Quem cria o mundo decide se o extraordinário existe. Com ele desligado, ningué
 
 A fonte importa pouco para o motor e muito para as pessoas. A mesma cura pode ser recebida como milagre ou com desconfiança, conforme a cultura.
 
-## Quatro mundos para experimentar
+## Mundos para experimentar
 
 Cada um aparece em **Novo mundo**, com o pacote já ligado. Entre na pessoa que o cartão apresenta e acelere o tempo: o poder chega na primeira hora cheia.
 
@@ -27,6 +27,8 @@ Cada um aparece em **Novo mundo**, com o pacote já ligado. Entre na pessoa que 
 | Bairro das Horas | Nuno tem um relógio com doze corpos, três minutos cada | Caçadores, furto e vizinhos assustados |
 | Altos do Varal | Lívia tem corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
 | Campina do Poente | Elias tem a força de outra gravidade e calor nos olhos | Cacos que o enfraquecem e mudam os vizinhos |
+
+**Ladeira das Andorinhas** é diferente: nada chega sozinho. Pedro tem 11 anos e tem o dom, mas ainda precisa comprar a varinha, ir à escola e treinar, sem que metade da cidade descubra.
 
 ![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "Lívia, em Altos do Varal.")
 
@@ -44,7 +46,7 @@ Um poder não precisa vir com o mundo. Na ficha de alguém, abra **Mais** e esco
 
 ## Como usar
 
-Aperte **R** para usar o poder escolhido e segure **R** para abrir a roda de poderes e formas. Segure **F** para concentrar energia, nos poderes que têm isso. Quem sabe voar levanta voo com dois toques em **Espaço**. O resto está na [página de controles](page:controls#poderes).
+Aperte **R** para abrir a roda de poderes e formas e pôr um na mão, ou escolha na barra de atalhos, de **1** a **9**. Depois, clique para usar. Segure **F** para concentrar energia, nos poderes que têm isso. Quem sabe voar levanta voo com dois toques em **Espaço**. O resto está na [página de controles](page:controls#poderes).
 
 ## Mais
 

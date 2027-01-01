@@ -16,7 +16,7 @@ You need a way through: a power that goes back, or an object that allows it.
 
 You arrive dizzy, and nobody tells you the date: read a newspaper, talk to someone or live a day there. The trip can go wrong.
 
-If you created the world and are not playing anyone, **F8** and **Timelines** opens the whole tree of lines, free of cost and risk.
+If you created the world and are not playing anyone, **Menu** and then **Timelines** opens the whole tree of lines, free of cost and risk.
 
 ## Two lines, side by side
 

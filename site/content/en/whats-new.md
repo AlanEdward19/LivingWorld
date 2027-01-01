@@ -1,36 +1,50 @@
 title: What's new in v0.2.0
 nav: What's new
-desc: The game in English, powers for anyone, years that pass in seconds, a full home builder, winters that bite and gamepad support.
+desc: A world of magic, a phone and a place to rent, maps, powers for anyone, years that pass in seconds, and the whole game in English.
 ---
-[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note saying so.
+This page describes version 0.2.0. The [download page](https://github.com/AlanEdward19/LivingWorld/releases/latest) always has the last published version and shows its number; if it is an older one, you can [run the game from source](page:play#run-from-source) to try what is here. Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note saying so.
 
 ## Now in English
 
-The game asks for English or Portuguese the first time it opens. You can change it later in **Options > General**, and the change is immediate. The newest screens are still partly in Portuguese, so this page gives those names in Portuguese with a translation. AI conversations still come in Portuguese too.
+The game asks for English or Portuguese the first time it opens. You can change it later in **Options > General**, and the change is immediate. People answer you in the language you picked.
+
+## A world of magic
+
+**Swallow Hill** is a new world about a street that half the town cannot see. Pedro is 11, the first in his family with the gift, and a letter from the school arrives on the first morning.
+
+- **Wands and spells.** The wand chooses its owner. Without practice a spell can go wrong, and the forbidden ones have a price and a trial.
+- **Two schools**, with houses, classes, exams and a broom game on Sundays.
+- **A secret to keep.** If an outsider sees magic, there is a fine, and the witness may talk.
+- **Any setting, your own way.** Add the **Wand and broom** pack when you create a world and the seed draws its own schools, shops and train. To name them yourself, customize the world and choose **Change the magic world…**.
+
+## A phone, a room and a career
+
+In modern worlds such as **Sandbox: couple**, press **T** for the phone.
+
+- Message people you know, send money, see the bills, look for a job and find a place to rent.
+- Careers have ranks you climb by doing the job well. There is an opening only where the employer exists.
+- Out of a home? Rent a house or a room at a boarding house. Families nobody is playing follow the same rules.
+
+## People ask for help
+
+Someone who is hungry, in debt, ill, grieving or lonely may ask a person close to them, or you. You can accept, ask for more, refuse, make up an excuse or claim you did it when you did not. Keeping your word brings people closer. Breaking it leaves a grudge. Nobody asks without a real need.
+
+Press **Tab** to see **Requests**, and **My story**, which gathers your family, your losses and your rivals from what really happened.
+
+## Maps
+
+A minimap in the corner shows the streets around you, your home, your work and the places you know. Press **M** for the large map, to search and set a destination. You see only what your character knows; a phone shows the whole town.
 
 ## Powers for anyone
 
-Give a power to any person, or take one away, in any world, even one that started without any.
+Give a power to any person, or take one away, even in a world that started without any. On someone's card, open **More** and choose **Grant power…** or **Remove power…**. To change your own, press **Tab** and choose **Gain or lose a power…**. The character creator has an optional **Powers** step too.
 
-- On someone's card, open **More** and choose **Grant power…** or **Remove power…**.
-- While playing, press **Tab** and choose **Gain or lose a power…** at the top, to change your own.
-- The character creator has an optional **Powers** step.
-
-The catalog gathers the powers of the open world, those of every installed pack and the ones you saved in the editor. You also choose where the power came from, which decides whether people nearby notice. More about [how powers work](page:wiki/powers).
-
-## Learn your powers
-
-In new worlds, each power that spends energy has four levels, from just discovered to master, and each one is learned on its own: knowing fire does not teach you to fly. You learn by practicing, by using a power when it matters and from someone who knows more, if they like you enough.
-
-- A power you have just gained may slip: it costs you energy and nothing comes out. That stops as you learn to control it.
-- Higher levels cost less energy and recover faster.
-- Powers that work by themselves have no levels.
-- Press **Tab** and open **Minha história** (my story): it shows your powers and what to do next to improve the one you open.
+In new worlds, each power that spends energy has four levels, from just discovered to master. You learn by practicing, by using it when it matters and from someone who knows more and likes you. A new power may slip, and a mastered one costs less and recovers faster. Powers that work by themselves have no levels. More about [how powers work](page:wiki/powers).
 
 ## Years in seconds
 
 - **New speeds.** While you watch, the speed button now goes up to a day, a week, a month or a year per second, and then to the fastest your computer can manage. The real speed shows next to it, because big towns take longer.
-- **Avançar até…** (skip until). Under **Menu**, then **Skip time**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose the option that starts with **Avançar anos** (skip years). The game stops early if that person is in danger, or if they or someone close to them dies. You can turn off either one.
+- **Skip ahead until…** Under **Menu**, then **Skip time**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose **Skip years, until…**. The game stops early if that person is in danger, or if they or someone close to them dies. You can turn off either one.
 - **A summary at the end.** Who was born, who died, what was built and invented, with links to the people and places.
 - **A way back.** In worlds with timelines, you can return to the moment before you skipped. What happened stays in another line.
 
@@ -38,40 +52,38 @@ If you were playing someone, they live those years on their own. They grow older
 
 ## Build the whole house
 
-In worlds with a furniture store, such as **Sandbox: couple**, go inside your home and choose the build button, or press **B**.
+In worlds with a furniture store, such as **Sandbox: couple**, go inside your home and choose **Build & furnish**, or press **B**. Draw walls, open windows, change the roof, add floors with stairs or drop in a ready-made room. Search the catalog, undo with **Ctrl+Z**, and see what the house still needs and what it costs.
 
-- Draw walls, open windows, change the roof and add floors with stairs.
-- Drop in a ready-made bedroom, bathroom, kitchen or living room at the size you want.
-- Search the catalog and undo with **Ctrl+Z**.
-- See what the house still needs, what it costs and how much the furniture would sell for.
+## Crime, guards and prison
 
-## A home in winter
+- Guards walk their rounds and only see what happens near them. Court meets at a set hour.
+- Family and friends visit prisoners and bring food from home. Someone nobody visits comes out lonelier.
+- Punishments follow the era. Modern and future worlds have no flogging, banishment or gallows.
 
-This part runs in new worlds started from **Small village**, **Village** or **City**. Worlds you already have keep the rules they were created with.
+## Winter and fire
 
-- **Firewood.** Each home buys it or sends someone to gather it. Woods run out and grow back.
-- **Clothes and light.** People make winter clothes in the evenings and burn lamps after dark, if they can afford them.
-- **Cold has a cost.** A cold house raises the risk of illness and death, most of all for babies and the old. On the worst days, some people cannot go to work.
-- **Food for later.** Families hunt, and each year the town decides how much grain to keep and how much to sell.
+In new worlds started from **Small village**, **Village** or **City**, homes buy or gather firewood, make winter clothes and burn lamps after dark. A cold house raises the risk of illness and death, most of all for babies and the old. Families hunt, and the town decides each year how much grain to keep.
 
-## When a house burns
+A hearth, a lamp, lightning or a grudge can start a fire. It spreads with the wind. People shout, run out and line up with buckets at the well, and an adult may go back for a child. The family then looks for a roof until the house stands again.
 
-A hearth, a lamp, a workshop, lightning or a grudge can start a fire. It spreads with the wind and with what there is to burn. People wake up, shout, run out and line up with buckets at the well. An adult may go back for a child or for someone who is ill, and not everyone makes it. The family then looks for a roof with relatives, neighbors or a shelter until the house stands again.
+## New controls
 
-## Simpler controls
-
-- **E** acts on what you are looking at. Hold it to see every option.
-- **Tab** opens everything about you, and **Esc** is the menu.
-- On foot, **a click never sends you walking**. It strikes the person in your sights during a fight, or uses what you are holding, if it is good for something there.
-- Two taps on **Space** take off, if you can fly.
+- **Shortcut bar.** Keys **1** to **9** or the mouse wheel put a power, a form or an item in your hand, and a click uses it. Arrange the bar in your backpack.
+- **E** acts on what you are looking at; hold it to see every option. **Tab** is you, and **Esc** is the menu.
+- **M** opens the map, **T** the phone and **B** the home builder. **?** is the help.
+- **Time moved to the F keys.** **F1** pauses and **F2** onward sets the speed.
+- Two taps on **Space** take off, if you can fly. On foot, a click never sends you walking.
 - **Gamepads work**, menus included. Zoom and freeing the cursor still need the keyboard or mouse.
-- The keys you had chosen still work. If you played before, the game offers the old set once, the first time you enter a world in this version.
+- Keys you had changed stay as you left them.
 
 Every key and button is on the [controls page](page:controls).
 
 ## Also in this build
 
 - A new logo, and a short opening film. Any key skips it.
+- Cars drive on the street, park at the curb and no longer pass through houses. People walk around them.
+- You can jump a garden fence, if you are fit enough. The camera holds steadier near buildings.
+- People are better at eating, sleeping and looking after a child or someone ill in time.
 - The list of events says who, what and where. While you play, it shows only the news your character has heard.
 - Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall. Hitting one hurts, and if you push past your limit it can kill.
 - In **Sunset Meadow** and **Clothesline Heights**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
@@ -79,9 +91,6 @@ Every key and button is on the [controls page](page:controls).
 - You can connect your own Claude account from the title screen, with a daily spending limit, so people answer you in their own words. It is optional. [How it works](page:wiki/engine).
 - The interface fits large and ultrawide screens.
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.
-- Running with powers uses up breath and food, and hitting a wall hurts. People with the same gift pay the same price.
-- Walls and parked cars stop everyone the same way.
-- People walk with a more natural swing of the arms.
 
 ## Known problems
 

@@ -1,31 +1,45 @@
 title: Novidades da v0.2.0
 nav: Novidades
-desc: O jogo também em inglês, poderes para qualquer pessoa, anos que passam em segundos, a casa inteira para construir, inverno que pesa e controle de videogame.
+desc: Um mundo de magia, celular e casa para alugar, mapas, poderes para qualquer pessoa, anos que passam em segundos e o jogo também em inglês.
 ---
-[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest). Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
+Esta página descreve a versão 0.2.0. A [página de download](https://github.com/AlanEdward19/LivingWorld/releases/latest) tem sempre a última versão publicada e mostra o número dela; se for uma anterior, dá para [rodar o jogo pelo código](page:play#rodar-a-partir-do-codigo) e experimentar o que está aqui. Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
 
 ## Também em inglês
 
-Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para trocar depois em **Opções > Geral**, e a troca vale na hora. Em inglês, as telas mais novas ainda têm partes em português.
+Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para trocar depois em **Opções > Geral**, e a troca vale na hora. As pessoas respondem no idioma que você escolheu.
+
+## Um mundo de magia
+
+**Ladeira das Andorinhas** é um mundo novo sobre uma rua que metade da cidade não enxerga. Pedro tem 11 anos, é o primeiro da família com o dom, e a carta da escola chega na primeira manhã.
+
+- **Varinhas e feitiços.** A varinha escolhe o dono. Sem treino, o feitiço pode dar errado, e os proibidos têm um preço e um julgamento.
+- **Duas escolas**, com casas, aulas, provas e um jogo de vassoura aos domingos.
+- **Um segredo para guardar.** Se alguém de fora vê magia, há multa, e a testemunha pode contar.
+- **Em qualquer época, do seu jeito.** Marque o pacote **Varinha e vassoura** ao criar um mundo, e a semente sorteia as escolas, as lojas e o trem dele. Para dar os nomes, personalize o mundo e escolha **Mudar o mundo mágico…**.
+
+## Celular, quarto e carreira
+
+Nos mundos modernos, como o **Sandbox: casal**, aperte **T** para abrir o celular.
+
+- Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
+- As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
+- Ficou sem casa? Alugue uma casa ou um quarto de pensão. As famílias que ninguém conduz seguem as mesmas regras.
+
+## As pessoas pedem ajuda
+
+Quem está com fome, endividado, doente, de luto ou sozinho pode pedir ajuda a alguém próximo, ou a você. Dá para aceitar, pedir mais, recusar, inventar uma desculpa ou dizer que fez sem ter feito. Cumprir aproxima. Falhar deixa mágoa. Ninguém pede sem uma necessidade de verdade.
+
+Aperte **Tab** para ver **Pedidos** e **Minha história**, que junta a sua família, as suas perdas e os seus rivais, a partir do que aconteceu de verdade.
+
+## Mapas
+
+Um minimapa no canto mostra as ruas em volta, a sua casa, o seu trabalho e os lugares que você conhece. Aperte **M** para o mapa grande, onde dá para procurar e marcar um destino. Você vê só o que o seu personagem sabe; com celular, a cidade inteira.
 
 ## Poderes para qualquer pessoa
 
-Dê um poder a qualquer pessoa, ou tire, em qualquer mundo, mesmo num que nasceu sem poder nenhum.
+Dê um poder a qualquer pessoa, ou tire, mesmo num mundo que nasceu sem nenhum. Na ficha de alguém, abra **Mais** e escolha **Dar poder…** ou **Tirar poder…**. Para mudar o seu, aperte **Tab** e escolha **Ganhar ou perder um poder…**. O criador de personagem também tem uma etapa opcional, **Poderes**.
 
-- Na ficha de alguém, abra **Mais** e escolha **Dar poder…** ou **Tirar poder…**.
-- Jogando, aperte **Tab** e escolha **Ganhar ou perder um poder…** no alto da janela, para mudar o seu.
-- O criador de personagem tem uma etapa opcional, **Poderes**.
-
-O catálogo junta os poderes do mundo aberto, os de todo pacote instalado e os que você guardou no editor. Você também escolhe de onde o poder veio, e isso decide se quem está perto percebe. Veja [como os poderes funcionam](page:wiki/powers).
-
-## Aprenda os seus poderes
-
-Nos mundos novos, cada poder que gasta energia tem quatro níveis, **Descobriu**, **Controla**, **Domina** e **Mestre**, e cada um se aprende à parte: saber usar o fogo não ensina a voar. Você aprende treinando, usando o poder quando importa e com quem sabe mais, se essa pessoa gostar de você o bastante.
-
-- Um poder que você acabou de ganhar pode escapar: gasta a sua energia e nada sai. Isso acaba quando você aprende a controlar.
-- Os níveis mais altos gastam menos e se recuperam mais depressa.
-- Os poderes que agem sozinhos não têm nível.
-- Aperte **Tab** e abra **Minha história**: ela mostra os seus poderes e o que fazer para melhorar o que você abrir.
+Nos mundos novos, cada poder que gasta energia tem quatro níveis: **Descobriu**, **Controla**, **Domina** e **Mestre**. Você aprende treinando, usando quando importa e com quem sabe mais e gosta de você. Um poder novo pode escapar, e um dominado gasta menos e se recupera mais depressa. Os que agem sozinhos não têm nível. Veja [como os poderes funcionam](page:wiki/powers).
 
 ## Anos em segundos
 
@@ -38,40 +52,38 @@ Se você estava jogando com alguém, essa pessoa vive esses anos sozinha. Ela en
 
 ## Construa a casa inteira
 
-Nos mundos com loja de móveis, como o **Sandbox: casal**, entre na sua casa e escolha **Construir e mobiliar**, ou aperte **B**.
+Nos mundos com loja de móveis, como o **Sandbox: casal**, entre na sua casa e escolha **Construir e mobiliar**, ou aperte **B**. Levante paredes, abra janelas, troque o telhado, faça mais andares com escada ou ponha um cômodo já pronto. Busque no catálogo, desfaça com **Ctrl+Z** e veja o que ainda falta na casa e quanto custa.
 
-- Levante paredes, abra janelas, troque o telhado e faça mais andares, com escada.
-- Ponha um quarto, um banheiro, uma cozinha ou uma sala já prontos, no tamanho que quiser.
-- Busque no catálogo e desfaça com **Ctrl+Z**.
-- Veja o que ainda falta na casa, quanto custa e quanto os móveis dariam na revenda.
+## Crime, guarda e prisão
 
-## Uma casa no inverno
+- A guarda faz a ronda e só vê o que acontece perto dela. A corte tem hora marcada.
+- Parentes e amigos visitam quem está preso e levam comida de casa. Quem ninguém visita sai mais só.
+- As penas seguem a época. Mundos modernos e do futuro não têm açoite, banimento nem forca.
 
-Esta parte vale nos mundos novos criados a partir de **Vila pequena**, **Vila** ou **Cidade**. Os mundos que você já tem seguem com as regras de quando nasceram.
+## Inverno e fogo
 
-- **Lenha.** Cada casa compra ou manda alguém catar. A mata acaba e rebrota.
-- **Roupa e luz.** As pessoas fazem roupa de inverno à noite e acendem candeias, quando podem pagar.
-- **O frio cobra.** Casa fria aumenta o risco de doença e de morte, mais ainda para bebês e idosos. Nos piores dias, há quem não consiga ir trabalhar.
-- **Comida para depois.** As famílias caçam, e todo ano a cidade decide quanto grão guardar e quanto vender.
+Nos mundos novos criados a partir de **Vila pequena**, **Vila** ou **Cidade**, as casas compram ou catam lenha, fazem roupa de inverno e acendem candeias à noite. Casa fria aumenta o risco de doença e de morte, mais ainda para bebês e idosos. As famílias caçam, e todo ano a cidade decide quanto grão guardar.
 
-## Quando uma casa pega fogo
+Uma lareira, uma candeia, um raio ou uma mágoa podem começar um incêndio. Ele se espalha com o vento. As pessoas gritam, correm para fora e fazem fila com baldes no poço, e um adulto pode voltar para buscar uma criança. Depois, a família procura teto até a casa ficar de pé outra vez.
 
-Uma lareira, uma candeia, uma oficina, um raio ou uma mágoa podem começar um incêndio. Ele se espalha com o vento e com o que há para queimar. As pessoas acordam, gritam, correm para fora e fazem fila com baldes no poço. Um adulto pode voltar para buscar uma criança ou um doente, e nem todos conseguem. Depois, a família procura teto com parentes, vizinhos ou num abrigo até a casa ficar de pé outra vez.
+## Controles novos
 
-## Controles mais simples
-
-- **E** age no que você está olhando. Segure para ver todas as opções.
-- **Tab** abre tudo sobre você, e **Esc** é o menu.
-- A pé, **o clique nunca manda você andar**. Ele golpeia quem está na mira durante uma briga, ou usa o que você leva nas mãos, se servir para algo ali.
-- Dois toques em **Espaço** levantam voo, para quem voa.
+- **Barra de atalhos.** As teclas de **1** a **9** ou a roda do mouse põem um poder, uma forma ou uma coisa na sua mão, e o clique usa. Arrume a barra na mochila.
+- **E** age no que você está olhando; segure para ver todas as opções. **Tab** é você, e **Esc** é o menu.
+- **M** abre o mapa, **T** o celular e **B** a construção da casa. **?** é a ajuda.
+- **O tempo foi para as teclas F.** **F1** pausa, e de **F2** em diante você escolhe a velocidade.
+- Dois toques em **Espaço** levantam voo, para quem voa. A pé, o clique nunca manda você andar.
 - **O controle de videogame funciona**, inclusive nos menus. Zoom e soltar o cursor ainda pedem teclado ou mouse.
-- As teclas que você tinha escolhido continuam valendo. Se você já jogava, o jogo oferece o conjunto antigo uma vez, na primeira vez que você entra num mundo nesta versão.
+- As teclas que você tinha trocado ficam como você deixou.
 
 Todas as teclas e botões estão na [página de controles](page:controls).
 
 ## Também nesta build
 
 - Logo nova e uma abertura curta de cinema. Qualquer tecla pula.
+- Os carros andam pela rua, param no meio-fio e não atravessam mais casas. As pessoas dão a volta neles.
+- Dá para pular a cerca do quintal, se o corpo aguentar. A câmera balança menos perto dos prédios.
+- As pessoas comem, dormem e cuidam de uma criança ou de um doente mais a tempo.
 - A lista de acontecimentos diz quem, o quê e onde. Jogando, ela mostra só as notícias que o seu personagem ouviu.
 - A supervelocidade não derruba mais você em terreno livre, e criança também corre. Você desvia de quem está à vista e freia mais forte antes de uma parede. Bater machuca e, se você forçar além do limite, pode matar.
 - Em **Campina do Poente** e **Altos do Varal**, morar perto de certos lugares pode adoecer as pessoas. A família pode culpar a coisa errada antes de descobrir a causa.
@@ -79,9 +91,6 @@ Todas as teclas e botões estão na [página de controles](page:controls).
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
 - A interface cabe em telas grandes e ultrawide.
 - A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
-- Correr com poder gasta fôlego e comida, e bater na parede machuca. Quem tem o mesmo dom paga o mesmo preço.
-- Parede e carro parado param todo mundo do mesmo jeito.
-- As pessoas andam com um balanço mais natural dos braços.
 
 ## Problemas conhecidos
 

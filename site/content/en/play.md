@@ -4,7 +4,7 @@ desc: Download the game, create a small village, meet someone who lives there an
 ---
 ## Download
 
-[Get the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) for Windows, Linux or macOS and unzip it. The world server comes inside and starts and stops with the game, so there is nothing else to install.
+[Get the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) for Windows, Linux or macOS and unzip it. The world server comes inside and starts and stops with the game, so there is nothing else to install. This guide describes version 0.2.0; the download page shows the number of the version you are getting.
 
 The build is not signed yet, so your system may warn you the first time:
 
@@ -17,7 +17,6 @@ To update, download the new zip. Your worlds are stored outside the game folder 
 ### What is still rough
 
 - The first time you enter a world, the picture can freeze for about three seconds.
-- In English, the newest screens still show some Portuguese, and AI conversations still come in Portuguese.
 
 ## Run from source
 
@@ -65,7 +64,7 @@ You begin above the village, as an observer. Before touching anything:
 - Press **Space** to jump to the latest event, or hold it to let the camera follow events by itself.
 - Click a person to open their sheet: family, home, work and recent history.
 - With the sheet open, hold **E** and choose **What they think** to see the decisions they made and what weighed on each one.
-- Press **1** to **5** to change the speed of time, and **0** to pause.
+- Press **F1** to pause and **F2** onward to change the speed of time.
 
 ## Become someone
 
@@ -89,4 +88,4 @@ There is an important difference in how you leave. If you took over a person who
 - Start one of the [worlds with powers](page:wiki/powers).
 - [Build a world of your own](page:create).
 
-All the keys are on the [controls page](page:controls), and **F1** shows them inside the game.
+All the keys are on the [controls page](page:controls), and **?** shows them inside the game.

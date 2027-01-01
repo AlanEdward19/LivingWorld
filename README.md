@@ -3,11 +3,13 @@
 <p align="center"><img alt="One continuous camera move: linked universes, a galaxy, a solar system with a comet, a planet, then farmland around a town" src="docs/media/descent.webp" width="100%"><br><sub>From the multiverse to the fields around one town, in a single zoom. Captured in the game.</sub></p>
 
 ## New in v0.2.0
-- **Powers for anyone.** Open a person's card and give them a power, or take one away, even in a world that started without any. The character creator has a step for it too. The catalog gathers every power from the installed packs and the ones you made yourself.
-- **Winter means something.** In new worlds started from Small village, Village or City, homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
-- **Years in seconds.** Ask for a day, a month or a year per second and the world runs as close to that as your computer can manage. Or ask for a date, a wedding or an epidemic and read who was born, who died and what was built on the way.
-- **Fire.** A hearth, a lamp, lightning or a grudge can start one. It follows the wind from roof to roof while neighbors line up with buckets, and someone may go back in for a child.
-- **In English, on a keyboard or a gamepad.** The game now comes in English and Portuguese. **E** acts, **Tab** is you, **Esc** is the menu, and gamepads work, menus included. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
+- **A world of magic.** A street half the town cannot see, a wand that chooses its owner, two schools and a secret to keep. Add it to any setting, and the seed draws different schools and shops.
+- **A modern life.** A phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street.
+- **People who ask for help.** They come to you with a real need, and remember whether you kept your word. Guards walk their rounds, and families visit prisoners.
+- **Powers for anyone.** Give a power to any person, in any world, and learn to master it.
+- **Years in seconds.** Ask for a year per second and the world runs as close to that as your computer can manage, or skip ahead to a date, a wedding or an epidemic and read what happened on the way.
+- **Winter and fire.** In new village and city worlds, homes need firewood and warm clothes. A lamp, lightning or a grudge can burn a house down while neighbors line up with buckets.
+- **In English and Portuguese, on a keyboard or a gamepad,** with maps, a shortcut bar and a full home builder. [Everything new](https://alanedward19.github.io/LivingWorld/whats-new/) · [release notes](docs/release-notes/v0.2.0.md). The download button always gives the last published version.
 
 ## From the multiverse to a front door
 Scroll out from a street and you reach the planet, then its star, the galaxy, and the other universes. Scroll back in and someone is still working the same field, in light that follows the hour and the weather, under drifting cloud shadows, until the lamps come on. The sky is not a backdrop: day length, year, seasons and tides are computed from the planet's size, tilt, orbit and moon. Change the numbers and you change the harvest.
@@ -74,15 +76,13 @@ It has a cost, a cooldown, practice that improves it, a shard that weakens him, 
 
 The build is not signed yet, so your system warns you the first time. **Windows:** open `LivingWorld.exe`, then choose *More info* and *Run anyway*. **macOS:** move `LivingWorld.app` to Applications and try to open it. If macOS blocks it, right-click the app and choose *Open*, or allow it in *System Settings › Privacy & Security*. **Linux:** run `LivingWorld.x86_64`.
 
-Click a person to meet them, press **E** to become them, **Tab** for who you are and **F1** for the controls that apply now. The game speaks English and Portuguese; its newest screens are still partly in Portuguese. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
+Click a person to meet them, press **E** to become them, **Tab** for who you are and **?** for the controls that apply now. More: [first run](client/godot/README.md), [controls](client/godot/docs/controles.md), [server and AI conversations](docs/server.md).
 
 **Run it from source.** Install the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Godot 4.7](https://godotengine.org/download) and, on Windows, [Git](https://git-scm.com/) (for Git Bash).
 
 ```bash
-git clone https://github.com/AlanEdward19/LivingWorld && cd LivingWorld
-bash scripts/play.sh      # starts the world and opens the game
+git clone https://github.com/AlanEdward19/LivingWorld && cd LivingWorld && bash scripts/play.sh
 ```
-
 Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the code? `bash scripts/verify.sh` is the gate and must exit 0; every other command is in [scripts](scripts/README.md).
 
 ## What's next

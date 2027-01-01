@@ -16,7 +16,7 @@ This one is about a shell that chooses someone. Water obeys that person, and a h
 2. Paste the complete file from the [hero packs guide](repo:docs/domain/hero-packs.md). It is written in Portuguese, but the JSON works as it is.
 3. Open the game, choose **New world** and mark the pack in the first step.
 4. Create the world and enter someone from the oldest family. The shell reaches them at the first full hour, so speed up time.
-5. Hold **R** and press a number to pick a power; **R** alone uses it.
+5. Press **R** to put a power in your hand, then click to use it.
 
 ## Anatomy of a power
 

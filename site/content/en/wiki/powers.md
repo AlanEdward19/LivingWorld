@@ -17,7 +17,7 @@ Whoever creates the world decides whether the extraordinary exists. With it turn
 
 The source matters little to the engine and a lot to people. The same cure may be received as a miracle or with suspicion, depending on the culture.
 
-## Four worlds to try
+## Worlds to try
 
 Each one appears under **New world**, with its pack already on. Enter the person named on the card and speed up time: the power arrives at the first full hour.
 
@@ -27,6 +27,8 @@ Each one appears under **New world**, with its pack already on. Enter the person
 | Hours Quarter | Nuno has a watch with twelve bodies, three minutes each | Hunters, theft and frightened neighbors |
 | Clothesline Heights | Lívia has a light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
 | Sunset Meadow | Elias has the strength of another gravity and heat in his eyes | Shards that weaken him and change the neighbors |
+
+**Swallow Hill** works differently: nothing arrives on its own. Pedro is 11 and has the gift, but he still has to buy a wand, go to school and practice, without letting half the town find out.
 
 ![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Clothesline Heights.")
 
@@ -44,7 +46,7 @@ A power does not have to come with the world. On someone's card, open **More** a
 
 ## Using them
 
-Press **R** to use the selected power and hold **R** to open the wheel of powers and forms. Hold **F** to concentrate energy, for powers that have it. Those who can fly take off with two taps on **Space**. The rest is on the [controls page](page:controls#powers).
+Press **R** to open the wheel of powers and forms and put one in your hand, or pick it from the shortcut bar with **1** to **9**. Then click to use it. Hold **F** to concentrate energy, for powers that have it. Those who can fly take off with two taps on **Space**. The rest is on the [controls page](page:controls#powers).
 
 ## More
 
