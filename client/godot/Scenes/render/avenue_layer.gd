@@ -73,14 +73,15 @@ func _process(delta: float) -> void:
 ## #1505: refaz aos poucos, num par fora da cena; a rua de antes fica na tela até a nova estar pronta. De uma vez, a cidade grande parava o jogo por segundos.
 func _renew(roads: Dictionary, walls: Dictionary, rivers: Dictionary) -> void:
 	_busy = true
-	var version := _highways
+	var drawn := [_highways, _spans]
+	var spans := Grid.spans.size()
 	var twin: Node3D = get_script().new()
 	_twin = twin
 	twin._until = Time.get_ticks_usec() + SLICE_US
 	await twin.rebuild(roads, walls, func(cell: Vector2i) -> bool: return rivers.has(cell))
 	_busy = false
 	_twin = null
-	if version != _highways: # no meio disso abriu outro mundo, já desenhado de uma vez
+	if drawn != [_highways, _spans] or Grid.spans.size() != spans: # no meio disso mudou a rodovia ou a ponte, e a rua já foi desenhada de uma vez
 		twin.free()
 		return
 	for child in get_children():

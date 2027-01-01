@@ -541,7 +541,7 @@ public static class DailyCar
 
     internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked, Building? home = null)
     {
-        if (Far(from, to) > RoadCells) return null;
+        if (Far(from, to) > RoadCells || Far(from, to) > RouteCells && Away(world, npc, to)) return null;
         var body = CarGround.BodyOf(world, home);
         Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
         if (world.GroundCover is not { } cover) return Search(world, npc, from, to, parked, home);
@@ -559,6 +559,15 @@ public static class DailyCar
         }
 
         return path;
+    }
+
+    /// <summary>#1505: longe e fora das ruas da cidade do carro (o aeroporto, a cidade vizinha): não há rua até lá, e procurar pelo mato abre milhões de pontos.</summary>
+    private static bool Away(WorldState world, Npc npc, CellCoord to)
+    {
+        if (!world.StreetsOn || world.FindCity(npc.City) is not { } city) return false;
+        var net = CityStreets.Of(world, city);
+        for (int k = 0; k < 25; k++) if (net.Contains(new(to.X + k % 5 - 2, to.Y + k / 5 - 2))) return false;
+        return true;
     }
 
     /// <summary>A busca que <see cref="Road"/> guarda: pela rua, se as casas têm vaga nela (#1418).</summary>

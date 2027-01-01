@@ -40,11 +40,12 @@ static func _mine(app, films: Array) -> Array:
 	if films.all(func(one: Dictionary) -> bool: return Book.belongs(one, "", [])):
 		return films
 	var held: Array = []
-	if app.player_id != "":
-		var response: Dictionary = await app.api.player_powers(app.player_id)
+	var me: String = app._viewer_id()
+	if me != "":
+		var response: Dictionary = await app.api.player_powers(me)
 		if response.ok:
 			held = response.body.get("powers", []).map(func(one: Dictionary) -> String: return String(one.get("id", "")))
-	var called := String(app.store.names.get(app.selected_npc, ""))
+	var called := String(app.store.names.get(app.player_hud.npc_id if me != "" else app.selected_npc, ""))
 	return films.filter(func(one: Dictionary) -> bool: return Book.belongs(one, called, held))
 
 

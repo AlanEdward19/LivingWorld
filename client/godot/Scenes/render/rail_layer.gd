@@ -460,6 +460,8 @@ func move(line: Dictionary, k: int, now: float) -> void:
 
 func _aboard(id: Variant) -> bool:
 	var body = view.npcs.nodes.get(id)
+	if riders.has(id) and is_instance_valid(body) and body.has_meta("orphan"):
+		return true # o corpo de quem joga atravessa a troca de vista sem a ficha: segue no lugar até o retrato novo dizer onde ele está
 	return is_instance_valid(body) and body.get("power") != null and view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") == "rail"
 
 
@@ -476,11 +478,15 @@ func _ride(now: float, delta: float) -> void:
 	for id in riders.keys():
 		if not _aboard(id):
 			riders.erase(id)
+			if is_instance_valid(view.npcs.nodes.get(id)) and view.npcs.nodes[id].has_meta("aboard"):
+				view.npcs.nodes[id].remove_meta("aboard")
 			continue
 		var line: Dictionary = lines[riders[id][0]]
 		var car := line.trains[riders[id][1]].get_child(1) as Node3D
 		var place := Vector3(0, FLOOR_M, -6.0 + (riders[id][2] % 11) * 1.1)
 		var body: Node3D = view.npcs.nodes[id]
+		if not body.has_meta("aboard"):
+			body.set_meta("aboard", true) # a câmera o segue no lugar dele no vagão, longe do meio do trilho (`app.gd`)
 		body.position = car.transform * ((place - Vector3(0, float(line.raw.heightM), 0)) / Grid.cell_meters)
 		if rig != null and rig.following == body:
 			mine = id

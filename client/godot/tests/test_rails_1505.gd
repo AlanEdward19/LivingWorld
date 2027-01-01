@@ -85,9 +85,18 @@ func test_the_line_is_built_a_piece_a_frame_and_who_boards_stays_in_the_car() ->
 	layer.view.npcs.clock.tick = 30.0 / 3600.0
 	layer._process(0.01)
 	check(body.position.distance_to(layer.lines[0].trains[layer.riders[7][1]].get_child(1).position) < 10.0, "vai com o vagão")
+	check(body.has_meta("aboard"))
+	layer.view.store.npcs = {}
+	body.set_meta("orphan", true)
+	layer.view.npcs.clock.tick = 31.0 / 3600.0
+	layer._process(0.01)
+	eq(layer.riders.keys(), [7], "a vista trocou de cidade e a ficha ainda não veio: segue no lugar")
+	check(body.position.distance_to(layer.lines[0].trains[layer.riders[7][1]].get_child(1).position) < 10.0)
+	body.remove_meta("orphan")
 	layer.view.store.npcs[7] = {}
 	layer._process(0.01)
 	eq(layer.riders.size(), 0)
+	check(not body.has_meta("aboard"), "desceu")
 	while not layer.left.is_empty():
 		layer._process(0.01)
 	eq(layer.get_child_count(), before + pieces)

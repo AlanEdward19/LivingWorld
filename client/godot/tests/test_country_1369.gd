@@ -132,6 +132,35 @@ func test_the_highway_is_drawn_with_its_signs_and_the_avenue_lets_it_pass() -> v
 	avenue.free()
 
 
+## #1505: a ponte que nasce enquanto a rua nova é montada aos poucos: a rua montada sem ela não entra.
+func test_a_street_built_before_a_bridge_is_thrown_away() -> void:
+	var before: Dictionary = Grid.spans
+	var avenue = Avenue.new()
+	avenue.set_process(false)
+	tree.root.add_child(avenue)
+	avenue._highway = Highway
+	avenue._highways = Highway.version
+	avenue._spans = Grid.spans.size()
+	var kinds: Dictionary = avenue.kinds
+	var roads := {}
+	for x in range(20, 320):
+		for y in range(40, 46):
+			roads[Vector2i(x, y)] = {"avenue": "a"}
+	avenue._renew(roads, {}, {})
+	check(avenue._busy, "ainda monta")
+	Grid.spans = before.duplicate()
+	Grid.spans[Vector2i(25, 40)] = [0, 24.0, 28.0, 1.0]
+	while avenue._busy:
+		await tree.process_frame
+	check(is_same(avenue.kinds, kinds), "a rua velha não entra")
+	Grid.spans = before
+	avenue._renew(roads, {}, {})
+	while avenue._busy:
+		await tree.process_frame
+	check(avenue.kinds.has(Vector2i(25, 40)), "sem mudança no meio, entra")
+	avenue.free()
+
+
 func test_fields_keep_to_their_soil() -> void:
 	var plots := Fields.parse({"fields": [{"crop": "corn", "x": 2, "y": 3, "width": 12, "depth": 6, "soil": 2}, {"crop": "pedra"}, 5]})
 	eq(plots.size(), 1)

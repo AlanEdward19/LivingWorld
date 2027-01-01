@@ -82,7 +82,7 @@ internal static class RailTrips
         if (npc.Wallet.Amount < line.Price) return No($"falta dinheiro para {line.Name}");
         long now = world.CurrentDate.TotalMilliseconds;
         Put(world, ctx, new RailSeat(npc.Id.Value, line.Id, from, to, RailSeat.Wait, now + TimesOf(line).WaitMs(from, to, now)));
-        return Result<string>.Ok($"done|Espere na plataforma: {line.Name} já vem.");
+        return Result<string>.Ok($"done|Espere na entrada da estação, embaixo do trilho: {line.Name} já vem.");
     }
 
     private static Result<string> No(string why) => Result<string>.Fail($"{PlayerCommands.Conflict} {why}");

@@ -333,6 +333,7 @@ func _on_reloaded(kind: String) -> void:
 	FrameCost.add("reload.climate", started)
 	if staged and not await _next_stage(generation):
 		return
+	_ground_dirty = false # antes de separar as ruas: a que mudar enquanto isso avisa de novo, e o quadro seguinte a desenha
 	if staged:
 		await ground.prepare()
 		if generation != _reload_generation or not is_inside_tree():
@@ -340,7 +341,6 @@ func _on_reloaded(kind: String) -> void:
 	started = Time.get_ticks_usec()
 	if _layer_changed("ground", [scope_key, store.roads, store.buildings, store.rivers], scope_changed):
 		ground.rebuild()
-		_ground_dirty = false
 		_fit_shore()
 	FrameCost.add("reload.ground", started)
 	if staged and not await _next_stage(generation):
