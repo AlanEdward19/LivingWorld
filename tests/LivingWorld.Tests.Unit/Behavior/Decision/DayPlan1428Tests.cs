@@ -118,6 +118,26 @@ public class DayPlan1428Tests
         Assert.Equal(ActionType.Socialize, Leisure(before, Person(before, social: 100)));
     }
 
+    /// <summary>Quem está entediado, ou sente que ninguém repara nele, não se aquieta em casa por ter companhia em dia: a vontade de conversar fica, e é dela que sai a ida ao largo (#147). O cansado se aquieta.</summary>
+    [Theory]
+    [InlineData("leisure", ActionType.Socialize)]
+    [InlineData("esteem", ActionType.Socialize)]
+    [InlineData("rest", ActionType.Idle)]
+    public void The_bored_do_not_settle_down_at_home(string need, ActionType stays)
+    {
+        var rules = LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules);
+        var (world, _) = ScenarioRunner.Create(1, initialPopulation: 0, needsRules: rules with { Psyche = rules.Psyche with { KeepsDayPlan = true } });
+        var tables = LivingWorld.Simulation.Behavior.Needs.InnerNeeds.TablesOf(world.NeedsRules)!;
+        var person = Person(world, social: 100);
+        ActionType Chooses() => BehaviorDecisionSystem.TalksOnlyWithSomeone(world, person, ActionType.Socialize, ActionType.Socialize, world.CurrentDate.TotalHours);
+        void Feel(int low) => person.SetInnerNeeds(new(new int[tables.Count], world.CurrentDate.TotalMilliseconds, 0, moodMs: 0, low: low));
+
+        Feel(0);
+        Assert.Equal(ActionType.Idle, Chooses());
+        Feel(1 << Enumerable.Range(0, tables.Count).Single(i => tables.Inner[i].Id == need));
+        Assert.Equal(stays, Chooses());
+    }
+
     /// <summary>A companhia que não aguenta a noite e o turno já tira de casa na hora livre, sem esperar as noites sozinho (AD-186).</summary>
     [Theory]
     [InlineData(40, true)]

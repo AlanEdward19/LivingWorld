@@ -74,7 +74,16 @@ public sealed partial class BehaviorDecisionSystem
             || npc.CurrentAction == ActionType.Travel
             || npc.Household is not { } hh || world.FindHousehold(hh) is not { IsHomeless: false } home || home.Location != npc.CurrentLocation
             || LacksCompany(world, npc, now)) return chosen;
-        if (npc.CurrentAction == ActionType.Idle && npc.SocialAt(now) >= JustTalked) return ActionType.Idle; // acabou de conversar: não recomeça a cada um que entra
-        return npc.SocialAt(now) < WellAccompanied || SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) ? ActionType.Socialize : ActionType.Idle;
+        bool justTalked = npc.CurrentAction == ActionType.Idle && npc.SocialAt(now) >= JustTalked; // acabou de conversar: não recomeça a cada um que entra
+        if (!justTalked && (npc.SocialAt(now) < WellAccompanied || SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius))) return ActionType.Socialize;
+        if (chosen != ActionType.Socialize || !LivingWorld.Simulation.Behavior.Needs.InnerNeeds.CallsOutside(world, npc)) return ActionType.Idle;
+        _restless = (world.CacheKey, npc.Id.Value, world.CurrentDate.TotalMilliseconds);
+        return ActionType.Socialize;
     }
+
+    /// <summary>Quem, neste instante, está só em casa com uma falta que se enche fora dela (tédio, estima, #147): o costume de ficar não a segura, e sem aonde ir ela se aquieta em vez de conversar sozinha.</summary>
+    [ThreadStatic] private static (object? WorldKey, long Npc, long AtMs) _restless;
+
+    private static bool IsRestless(WorldState world, Npc npc) =>
+        _restless.Npc == npc.Id.Value && _restless.AtMs == world.CurrentDate.TotalMilliseconds && ReferenceEquals(_restless.WorldKey, world.CacheKey);
 }

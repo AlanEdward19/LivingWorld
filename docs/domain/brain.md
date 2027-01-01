@@ -44,7 +44,7 @@ A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e 
 - **Quem tem um poder** não espera: só com falta de gente ainda decide pela utilidade (pesa usá-lo), com a ronda, o luto, a cólica e o frio à frente.
 - O bairro com a própria conversa (`ObjectCatalog.Social`) fica com as saídas dele: ali ninguém sai antes da solidão nem larga o posto por ela.
 - **Em casa, sem ninguém ao alcance e com a companhia em dia (70 de 100 ou mais), não "conversa"**: fica à toa, e volta à conversa quando alguém chega (menos
-  quem acabou de conversar: não recomeça a cada um que entra).
+  quem acabou de conversar: não recomeça a cada um que entra). **O entediado**, ou quem sente falta de estima, propósito ou dos seus, sai: o sorteio de ficar em casa não o segura.
 
 ### À toa em casa (`FreeHands`)
 De dia, quem está à toa em casa escolhe por 6 h, por peso e sorteio da pessoa: **treinar o ofício** (30% do ganho de um dia

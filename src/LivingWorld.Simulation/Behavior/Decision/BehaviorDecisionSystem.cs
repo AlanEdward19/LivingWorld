@@ -606,6 +606,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (LivingWorld.Simulation.Climate.Gales.Cover(world, npc, candidate, chosen, now) is { } cover)
                     (chosen, candidate, covering) = (cover, cover == ActionType.Sleep ? cover : ActionType.Idle, cover == ActionType.Travel);
                 _onDuty = false;
+                if (!lesson && chosen == ActionType.Socialize && candidate == ActionType.Socialize && IsRestless(world, npc)) (chosen, candidate) = (ActionType.Idle, ActionType.Idle); // #1428: sem aonde ir, não conversa sozinha
                 // AD-184: a hora de beber (em casa, acordado ou indo deitar, a sede na linha da refeição): um copo do pote, sem trocar a ação
                 if (chosen is not (ActionType.Eat or ActionType.Travel))
                     LivingWorld.Simulation.Economy.Supply.WaterFetch.SipAtHome(world, npc, chosen,
