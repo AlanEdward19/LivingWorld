@@ -144,6 +144,7 @@ public static class EventInvolvementReader
             WorldEventKind.FireStarted or WorldEventKind.FireSpread => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5)),
             WorldEventKind.FireOut => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5), Outcome: S(10)),
             WorldEventKind.BuildingWrecked => new(BuildingId: L(1), Motive: S(0)), // #739
+            WorldEventKind.BuildingClosed => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var family ? family : null), // #754
             WorldEventKind.BuildingBurned => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var home ? home : null, WorkId: L(5) is >= 0 and var site ? site : null, Motive: S(6)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
@@ -187,6 +188,7 @@ public static class EventInvolvementReader
             WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
             WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut or WorldEventKind.BuildingBurned => (1, 2), // #210
             WorldEventKind.BuildingWrecked => (2, 3), // #739
+            WorldEventKind.BuildingClosed => (2, 3), // #754
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu

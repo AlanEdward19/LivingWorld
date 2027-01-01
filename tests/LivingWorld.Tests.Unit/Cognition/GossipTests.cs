@@ -181,6 +181,40 @@ public class GossipTests
         Assert.True(grows >= 18, $"{grows}/20");
     }
 
+    /// <summary>#1367: onde o dado diz que o crime é só entre adultos, o boato erra a pessoa, mas nunca põe um menor no lugar dela.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.SexualAssault)]
+    [InlineData(WorldEventKind.Kidnapped)]
+    public void A_rumor_of_an_adults_only_crime_never_puts_a_minor_in_it(WorldEventKind what)
+    {
+        int Minors(bool adultsOnly)
+        {
+            var world = World();
+            world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default with
+            {
+                SexualViolence = adultsOnly ? new() { MinAgeYears = 18, MinVictimAgeYears = 18 } : new(),
+                Kidnapping = new() { PossessionMinVictimAgeYears = adultsOnly ? 18 : 0 },
+            });
+            var teen = new Npc(new NpcId(500), "t", Sex.Male, world.CurrentDate.AddYears(-15), new CultureId(1), Square,
+                null, null, household: null, health: 100, personality: Mid, profession: new ProfessionType(1), currentLocation: Square);
+            world.AddNpc(teen);
+            Npc one = Person(world, 501, Square), other = Person(world, 502, Square), hearer = Person(world, 503, Square);
+            int wrong = 0;
+            long later = world.CurrentDate.TotalHours + 2000 * Day;
+            for (long i = 1; i <= 200; i++)
+            {
+                var w = Person(world, i, Square);
+                world.GetOrCreateRelationship(new RelationshipKey(w.Id, teen.Id), 0); // só tem com quem confundir o menor
+                var said = Gossip.Retold(world, w, hearer, new HeardFact(i, what, KnowledgeKind.Danger, one.Id.Value, other.Id.Value, 0, 60, 0, -1, world.CurrentDate.TotalHours), later);
+                if (said.Who == teen.Id.Value || said.Whom == teen.Id.Value) wrong++;
+            }
+            return wrong;
+        }
+
+        Assert.True(Minors(adultsOnly: false) > 0);
+        Assert.Equal(0, Minors(adultsOnly: true));
+    }
+
     [Fact]
     public void A_stranger_forgets_faster_than_kin_and_only_a_stranger_mistakes_the_person()
     {

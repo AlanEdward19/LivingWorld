@@ -224,6 +224,7 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 		actor.apply_observable({"stage": who[0], "age": who[1], "sex": "Male", "height_cm": who[2]})
 		actor.set_detail(true)
 		actor.driven = true
+		actor.world_rate = 1.0 / 3600.0 # o mundo no passo do relógio: sem isto o pulo subia centenas de metros e o teste passava à toa
 		var fence := 0.5
 		var x := fence - Actor.Grid.units(0.35)
 		actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
@@ -231,14 +232,26 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 			actor.advance(1.0 / 60.0)
 		actor.play_jump(who[3], who[5])
 		var low := INF
+		var bent := 0.0
+		var crushed := 0.0
+		var apart := 0.0
 		for i in int((who[3] + who[5] + 0.25) * 60.0): # até depois de pousar
 			if i >= int(who[4] * 60.0):
 				x += Actor.Grid.units(1.4) / 60.0
 			actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
 			actor.advance(1.0 / 60.0)
+			for knee: Node3D in actor._rig._knees:
+				bent = maxf(bent, knee.basis.get_rotation_quaternion().get_angle())
+			for leg: Node3D in actor._legs:
+				apart = maxf(apart, absf(leg.position.y - actor._rig._pelvis.position.y))
+			for foot: Node3D in actor._rig._ankles:
+				crushed = maxf(crushed, foot.basis.get_rotation_quaternion().get_angle())
 			for ankle: Node3D in actor._rig._ankles:
 				if absf(ankle.global_position.x - fence) < 0.05:
 					low = minf(low, ankle.global_position.y - 0.02 * actor.scale.y)
+		print("joelho: ", who, " ", snappedf(rad_to_deg(bent), 1.0), " tornozelo ", snappedf(rad_to_deg(crushed), 1.0), " folga ", snappedf(low - Actor.FENCE_TOP, 0.01))
+		check(apart < 0.01, "%s: a coxa sai do quadril, também no alto do pulo (%.2f)" % [who[0], apart])
+		check(bent < deg_to_rad(135.0) and crushed < deg_to_rad(80.0), "%s: nem o joelho (%.0f) nem o tornozelo (%.0f) dobram até amassar a malha" % [who[0], rad_to_deg(bent), rad_to_deg(crushed)])
 		check(low >= Actor.FENCE_TOP and low < INF, "%s: o pé passa a %.2f, a cerca tem %.2f" % [who[0], low, Actor.FENCE_TOP])
 		check(absf(angle_difference(actor.rotation.y, PI / 2.0)) < 0.1, "%s: virado para onde salta (%.2f)" % [who[0], actor.rotation.y])
 		actor.free()
@@ -280,6 +293,14 @@ func test_who_the_fence_holds_still_tells_the_engine_where_he_wants_to_go() -> v
 	check(api.sent.has([0, 1000, true]), "o motor soube para onde ele quer ir: %s" % [api.sent.slice(-2)])
 	check(hud.fine.y < 7.0, "e o corpo ficou")
 	eq(told, ["Uma cerca: pule por cima ou saia pelo portão"], "a tela diz o que barra, uma vez")
+	for i in 3:
+		hud.glide(Vector2.ZERO, 1.0 / 60.0)
+		await tree.process_frame
+	eq(api.sent[-1], [0, 0, false], "soltou a tecla: o motor sabe na hora, porque no meio de um pulo ele andava")
+	var said := api.sent.size()
+	for i in 20:
+		hud.glide(Vector2.ZERO, 1.0 / 60.0)
+	eq(api.sent.size(), said, "e uma vez só")
 	hud.free()
 	view.queue_free()
 

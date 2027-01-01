@@ -433,6 +433,7 @@ public static class Impacts
         var combat = npc.Combat! with { Thrown = null };
         npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger && combat.HeldUntilMs <= t.UpMs ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
         if (t.How == ThrownHow.Stagger) return;
+        PlayerWalk.Steadied(world, ctx, npc);
         if (t.By is not { } id || t.Defended || t.Unseen || world.FindNpc(new NpcId(id)) is not { IsAlive: true } by || !Faces(world, ctx, npc, by)) PlayerCommands.WakeNow(world, npc);
     }
 

@@ -2816,12 +2816,24 @@ const FENCE_TOP := 0.4 ## o alto da cerca de quintal (`ground_renderer._fence`)
 const HOP_TUCK := 0.1
 
 
-## #1441: quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
+## #1441: o quanto o corpo já saiu do lugar neste pulo (0 = pula parado; 1 = 10 cm à frente).
+func _jump_ahead() -> float:
+	return Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.1)
+
+
+## Quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
 func _jump_tuck(t: float) -> float:
-	var ahead := clampf(Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.2), 0.0, 1.0)
-	var over := (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
-	var high := lerpf(HOP_TUCK, clampf(over, HOP_TUCK, hip_y * 0.85), ahead)
-	return high * smoothstep(0.0, 0.6, sin(t * PI))
+	return lerpf(HOP_TUCK, clampf(_jump_over(), HOP_TUCK, hip_y * TUCK_MAX), minf(_jump_ahead(), 1.0)) * smoothstep(0.0, 0.6, sin(t * PI))
+
+
+const TUCK_MAX := 0.45 ## quanto da altura do quadril a perna encolhe sem o joelho dobrar até amassar
+func _jump_over() -> float:
+	return (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
+
+
+## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta.
+func _jump_push(t: float) -> float:
+	return maxf(_jump_over() - hip_y * TUCK_MAX, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
 var _strike_until := -1.0
@@ -3052,11 +3064,12 @@ func _animate(dt: float) -> void:
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
 		var spent := _clock - _jump_from
 		var t := (spent - clampf(spent - (_jump_air - _jump_hold) * 0.5, 0.0, _jump_hold)) / (_jump_air - _jump_hold)
-		var lift := 4.0 * _jump_rise * t * (1.0 - t)
+		var lift := 4.0 * _jump_rise * t * (1.0 - t) + _jump_push(t)
 		_body.position.y += lift
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
 			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
+			_rig.feet_ahead = smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift

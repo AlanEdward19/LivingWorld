@@ -542,6 +542,7 @@ public static class HomeFreight
             var edit = building.Edit!;
             edit.Parcels.Remove(p);
             edit.Added.Add(new EditedPiece(p.Id, p.Variation, floor, x, y, facing, p.Paid));
+            edit.Restore(p.Id);
             Touched(world, building);
             return HomeCommands.Ok(0, 0, $"{Name(catalog, p.Id)} posicionado");
         });
@@ -570,6 +571,7 @@ public static class HomeFreight
             var edit = building.Edit!;
             edit.Parcels.Remove(p);
             edit.Added.Add(new EditedPiece(p.Id, p.Variation, spot.Floor, spot.X, spot.Y, spot.Facing, p.Paid));
+            edit.Restore(p.Id);
             Touched(world, building);
             return HomeCommands.Ok(0, 0, $"{Name(catalog, p.Id)} posicionado", spot);
         });
