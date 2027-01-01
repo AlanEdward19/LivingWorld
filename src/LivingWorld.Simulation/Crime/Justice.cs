@@ -387,7 +387,7 @@ internal static class Justice
             if (k.Npc == crime.Victim && !victimGone) { reporter = k; break; }
             // vítima morta ou sem dono (a oficina da cidade): denuncia quem sabe, o primeiro vivo
             if (victimGone && reporter is null && k.Npc != crime.Victim && k.Npc != crime.Offender && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true } knows
-                && RefusedBirths.MayHear(world, crime.Kind, knows)) reporter = k; // #1436: quem já sabia pode ter virado personagem de alguém
+                && RefusedBirths.MayReport(world, crime, knows, k.Accused)) reporter = k; // #1436: quem sabia, ou foi apontado por engano, pode ter virado personagem de alguém
         }
         if (reporter is null || reporter.Accused < 0) return;
         if (world.FindNpc(new NpcId(reporter.Npc)) is not { IsAlive: true } who || world.FindNpc(new NpcId(reporter.Accused)) is not { } accused)

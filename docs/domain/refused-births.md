@@ -47,7 +47,8 @@ Um dia depois do parto, com as mesmas causas e chance muito menor. **Havendo cas
 - **No casamento**: o marido que descobre guarda mágoa (45), a que já pesa na separação.
 - **Na corte**: casos `Infanticide` e `EndedPregnancy`, com denúncia, prova e pena de sempre, que podem falhar. Não há vítima que fale, então a prova é
   mais fraca. A gestação interrompida custa multa, que vai para o caixa da cidade; o infanticídio, a pena da tabela acima, sem
-  fiança e, onde há corte e cadeia, nunca abaixo dela. Não fica corpo à vista para alguém encontrar.
+  fiança e, onde há corte e cadeia, nunca abaixo dela. Não fica corpo à vista para alguém encontrar: há luto e
+  velório, sem cortejo nem túmulo no passo fino.
 
 ## Fontes e confiança
 | Número | De onde | Confiança |

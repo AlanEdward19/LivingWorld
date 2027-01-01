@@ -57,6 +57,10 @@ internal static class RefusedBirths
     internal static bool MayHear(WorldState world, CrimeKind kind, Npc npc) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide)
         || (npc.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears && !HouseholdCare.IsPlayers(npc));
 
+    /// <summary>Num caso destes, denuncia quem pode saber dele, e nunca contra quem foi apontado por engano e desde então virou personagem de um jogador.</summary>
+    internal static bool MayReport(WorldState world, CrimeCase crime, Npc teller, long accused) => MayHear(world, crime.Kind, teller)
+        && (accused == crime.Offender || Blamable(world, crime.Kind) is not { } fits || world.FindNpc(new NpcId(accused)) is not { } blamed || fits(blamed));
+
     // --- por quê ---
 
     /// <summary>A soma das causas (0..2) e a que mais pesa. Zero = nada a leva a isso.</summary>

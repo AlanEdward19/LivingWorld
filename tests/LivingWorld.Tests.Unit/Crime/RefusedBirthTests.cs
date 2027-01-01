@@ -535,6 +535,23 @@ public class RefusedBirthTests
         Assert.Equal(reports, sink.Of(WorldEventKind.CrimeReported).Count());
     }
 
+    /// <summary>Apontada por engano e depois assumida por um jogador: o motor não a denuncia. Quem fez segue podendo ser denunciada.</summary>
+    [Theory]
+    [InlineData(false, false, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(true, true, 1)]
+    public void Someone_blamed_by_mistake_who_is_now_played_is_not_reported(bool played, bool didIt, int reports)
+    {
+        var world = New(crime: Rules(Sure) with { Justice = new JusticeRules { ReportChance = 1, FearSilence = 0, CourtEveryDays = 1000 } });
+        var (mother, neighbour, blamed) = (Mother(world), Add(world, Honest, sex: Sex.Female), Add(world, Average, sex: Sex.Female));
+        long offender = (didIt ? blamed : mother).Id.Value;
+        world.Crime!.Cases.Add(new CrimeCase { Id = 1, Kind = CrimeKind.Infanticide, Offender = offender, Accused = offender, Victim = -1, Tick = world.CurrentDate.TotalHours, Knowers = [new CaseKnower { Npc = neighbour.Id.Value, Accused = blamed.Id.Value }] });
+        if (played) Assert.True(blamed.Incarnate("p").IsSuccess);
+        var sink = new Sink();
+        for (int day = 1; day <= 3; day++) Justice.Daily(world, Ctx(world, sink), day);
+        Assert.Equal(reports, sink.Of(WorldEventKind.CrimeReported).Count());
+    }
+
     /// <summary>O juiz da cidade é o mais rico. Se ele é menor ou é personagem de um jogador, outro adulto julga estes casos; os demais seguem com ele.</summary>
     [Theory]
     [InlineData(CrimeKind.Infanticide, 16, false, false)]
