@@ -28,12 +28,12 @@ static func run(app: Node, arg: String) -> void:
 			for i in 40:
 				if app.store.lying.has(target) or not app.world_view.npc_nodes.has(target):
 					break
-				var prey = app.world_view.npc_nodes[target]
+				var prey = app.person_node(target)
 				await _near(app, false, target if prey.position.distance_to(_own(app).position) < Grid.units(10.0) else -1) # quem já fugiu não se alcança: o mais perto
 				await run(app, "bate")
 			print("golpe: caiu ", target, " -> ", app.store.lying.get(target, {}).get("stage", "não está no chão"), " casa=", app.store.lying.get(target, {}).get("building", "?"))
 		"espera": # `golpe:espera,<etapa>`: até o corpo estar nela
-			for i in 240:
+			for i in 480:
 				if String(app.store.lying.get(target, {}).get("stage", "")) == a[1]:
 					break
 				await app.get_tree().create_timer(0.5).timeout
@@ -77,7 +77,7 @@ static func _near(app: Node, busy: bool, only := -1) -> void:
 	var best := INF
 	target = only
 	for id: int in app.world_view.npc_nodes:
-		var actor = app.world_view.npc_nodes[id]
+		var actor = app.person_node(id)
 		var npc: Dictionary = app.store.npcs.get(id, {})
 		if actor == own or only >= 0 or not actor.visible or actor.pose == "sleep" or app.store.lying.has(id) or npc.is_empty() or int(npc.get("obs", {}).get("age", 0)) < 18:
 			continue
@@ -87,9 +87,12 @@ static func _near(app: Node, busy: bool, only := -1) -> void:
 		if far < best:
 			best = far
 			target = id
-	print("golpe: alvo ", target, " ", app.store.names.get(target, "?"), " a ", snappedf(best, 0.1), " pose=", app.world_view.npc_nodes[target].pose if target >= 0 else "")
+	print("golpe: alvo ", target, " ", app.store.names.get(target, "?"), " a ", snappedf(best, 0.1), " pose=", app.person_node(target).pose if target >= 0 else "")
 	for k in 6: # ele pode andar: vai de novo até onde está
-		var to: Vector3 = app.world_view.npc_nodes[target].position
+		var prey = app.person_node(target)
+		if prey == null:
+			break
+		var to: Vector3 = prey.position
 		var from := _own(app).position
 		if from.distance_to(to) < Grid.units(1.9):
 			break
@@ -111,6 +114,9 @@ static func _tell(app: Node) -> void:
 		var npc: Dictionary = app.store.npcs.get(id, {})
 		var obs: Dictionary = npc.get("obs", {})
 		if id == target or String(obs.get("combat", "")) != "":
+			var room = app.stage.interior_view if app.stage != null else null
+			var inside = room.occupant_nodes.get(id) if room != null else null
+			print("golpe: onde ", id, " mapa=", actor.position, " visto=", actor.is_visible_in_tree(), " casa=", inside.position if inside != null else "-", " visto=", inside.is_visible_in_tree() if inside != null else false, " eu=", _own(app).position, " motor=", npc.get("location", npc.get("cell")), " rota=", actor.walk != null)
 			print("golpe: ", id, " ", obs.get("name", "?"), " ação=", npc.get("action"), " pose=", actor.pose, " combate='", obs.get("combat", ""), "' com=", obs.get("combat_with", -1),
-				" a ", snappedf(actor.position.distance_to(_own(app).position) / Grid.units(1.0), 0.1), " m, sentimento=", obs.get("dominant", ""))
+				" a ", snappedf(app.person_node(id).position.distance_to(_own(app).position) / Grid.units(1.0), 0.1), " m, sentimento=", obs.get("dominant", ""))
 	print("golpe: caídos=", app.store.lying.keys())

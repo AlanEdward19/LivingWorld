@@ -1117,13 +1117,27 @@ func spawn_step(budget_ms: float = SPAWN_SLICE_MS) -> void:
 var interior_hidden: Dictionary = {}
 
 
+## #1460: saiu a pé da casa aberta: o boneco da rua, que esperava coberto na entrada, segue de onde o de dentro estava. Quem tem rota do motor já anda por ela.
+func step_out(id: int, from: Vector3) -> void:
+	var actor = nodes.get(id)
+	if actor == null or actor.driven or actor.routed or actor.aloft or not store.npcs.get(id, {}).get("route", []).is_empty():
+		return
+	_finishing.erase(id)
+	_departing.erase(id)
+	actor.walk = null
+	actor.post_way = []
+	actor.place(from)
+	if not room.walls.has(actor.cell):
+		_go(id, actor, null, actor.cell)
+
+
 func set_interior_hidden(ids: Dictionary) -> void:
 	var before := interior_hidden
 	interior_hidden = ids
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
 			nodes[id].show_if(true)
-			if powers != null: # #722: saiu da casa aberta: o poder dela volta a ser deste boneco
+			if powers != null or thrown != null: # #722: saiu da casa aberta: o poder dela (e o tranco) volta a ser deste boneco
 				apply_observable(id)
 	for id in ids:
 		if nodes.has(id):
@@ -1236,7 +1250,8 @@ func apply_observable(id: int) -> void:
 		if actor.combat_to == null and lying != null and lying.bodies.has(int(obs.get("combat_with", -1))): # #1461: olha para o corpo
 			actor.combat_to = weakref(lying.bodies[int(obs.combat_with)].actor)
 	_apply_body(actor, obs.get("body"))
-	tell_thrown(id, actor, obs.get("thrown", {}))
+	if not interior_hidden.has(id): # na casa aberta, o boneco de lá é que balança ou cai
+		tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
 		arms_told.call(id, int(obs.get("held_by", -1)))
 	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
@@ -1520,7 +1535,7 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 		var length := 0.0
 		for i in range(1, way.size()):
 			length += Vector2(way[i] - way[i - 1]).length()
-		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
+		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0 * CombatPose.hurry(store.npcs[id].get("obs", {}))
 		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
 		if actor.set_route(way, clock.tick, clock.tick + hours):
 			actor.walk.own = true
@@ -1618,7 +1633,7 @@ var _born_usec := 0
 ## relógio: a 300× o mesmo trecho passa em menos quadros, nunca mais depressa que andar. Antes, 1 s real fixo: a 1× uma troca de 30 m
 ## saía a 30 m/s. Pausado (ritmo 0), o passo de antes.
 func walk_seconds(actor, to_cell: Vector2i) -> float:
-	return pace_seconds(actor.npc_id, actor.position, Grid.to_world(to_cell) + actor.spread)
+	return pace_seconds(actor.npc_id, actor.position, Grid.to_world(to_cell) + actor.spread) * CombatPose.hurry(store.npcs.get(actor.npc_id, {}).get("obs", {}))
 
 
 ## #627/#616 (AD-407): segundos REAIS para a pessoa `id` andar de `from` a `to` (no chão) no passo dela (a última perna; sem ela, o de

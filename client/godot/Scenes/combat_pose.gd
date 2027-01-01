@@ -5,7 +5,14 @@ extends RefCounted
 const LASTING := ["cower", "argue", "wary", "watch", "aid", "mourn"]
 const EASE := 7.0 ## 1/s: entra e sai da postura sem estalo
 const TURN := 8.0
+const RUNS := ["flee", "callHelp", "aid"]
+const RUN_SHARE := 0.45 ## quem corre leva isto do tempo de quem anda (o passo do motor: 3 m/s contra 1,4)
 const FAR := 0.2 ## em cima do outro não há para onde virar
+
+
+## A fração do tempo de caminhada que esta pessoa leva: menos que 1 só para quem foge, grita por ajuda ou acode.
+static func hurry(obs: Dictionary) -> float:
+	return RUN_SHARE if String(obs.get("combat", "")) in RUNS else 1.0
 
 
 ## O motor falou desta pessoa: quem ela encara (`people`: id -> boneco).

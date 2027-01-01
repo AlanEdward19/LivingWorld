@@ -1468,7 +1468,24 @@ func _on_observed(id: int) -> void:
 	CombatPose.tell(actor, obs, people)
 
 
+var left_at: Dictionary = {} ## #1460: id -> onde estava, nesta casa, quem acabou de sair dela: o boneco da rua segue dali
+
+
+## Abalada por um golpe, a pessoa vai correndo de uma célula à outra. Falso para quem não está abalado e para o que não é um passo.
+func _runs_to(actor, id: int, to: Vector3) -> bool:
+	var store = figure_context.get("store")
+	if store == null or actor.routed or actor.position.distance_to(to) > Grid.CELL * 3.0 or not _same_level(actor, to):
+		return false
+	var hurry := CombatPose.hurry(store.npcs.get(id, {}).get("obs", {}))
+	if hurry >= 1.0:
+		return false
+	if not actor.is_moving() or actor._to.distance_to(to) > 0.02:
+		actor.glide_to(to, pace_seconds.call(id, actor.position, to) * hurry)
+	return true
+
+
 func set_occupants(occupants: Array) -> void:
+	left_at.clear()
 	_occupants = occupants
 	var store = figure_context.get("store")
 	if store != null and not store.npc_observed.is_connected(_on_observed):
@@ -1524,6 +1541,8 @@ func set_occupants(occupants: Array) -> void:
 			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
+			elif not on_the_way and not use.active and not fresh and _runs_to(actor, id, Grid.flat(cell, level * Grid.floor_height())):
+				pass # #1460: quem foge ou acode corre até a célula nova, não aparece nela
 			elif not on_the_way:
 				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
@@ -1537,6 +1556,7 @@ func set_occupants(occupants: Array) -> void:
 	for id in occupant_nodes.keys():
 		if not wanted.has(id):
 			_untell(id)
+			left_at[id] = occupant_nodes[id].position
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
