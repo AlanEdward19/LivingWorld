@@ -242,6 +242,57 @@ public class PossessorLore209Tests
         Assert.Equal(0, Strangeness(arm.World, own));
     }
 
+    /// <summary>Como no jogo: primeiro se puxa a conversa, depois vêm as falas. Conversar não é apresentar-se, e a fala gentil rende uma vez por hora.</summary>
+    [Fact]
+    public void After_opening_the_talk_a_stranger_is_still_met_by_name_and_kind_words_count_once()
+    {
+        var arm = Village(6, Lore);
+        var world = arm.World;
+        var own = Pick(world);
+        own.MarkPlayerCharacter("alan");
+        Assert.True(PlayerCommands.Incarnate(world, arm.Ctx, own.Id, "alan").IsSuccess);
+        if (own.Interior is not null) own.ExitBuilding();
+        var service = new PlayerService(arm.Sink);
+        long tick = world.CurrentDate.TotalHours;
+        var strangers = world.Npcs.Where(n => n.IsAlive && n.Id != own.Id && n.AgeYears(world.CurrentDate) >= 18 && !PossessorLore.Acquainted(world, own, n)).Take(2).ToList();
+        double Felt(Npc who) => world.FindRelationship(who.Id, own.Id)!.Affection;
+        void Open(Npc who)
+        {
+            Near(who, own, tick);
+            var talk = service.Interact(world, "alan", "person", who.Id.Value, "talk");
+            Assert.True(talk.IsSuccess, talk.Error);
+        }
+
+        void Choose(Npc who, string id) => Assert.True(service.Interact(world, "alan", DialogueOffers.Kind, who.Id.Value, id).IsSuccess);
+
+        var stranger = strangers[0];
+        Open(stranger);
+        Open(stranger); // fechar e abrir de novo não dá o nome
+        Assert.True(PossessorLore.NameUnknown(world, own, stranger));
+        Assert.DoesNotContain(stranger.Name, Person(world, own, stranger).Label);
+        Assert.Contains(DialogueOffers.For(world, own, stranger), c => c.Id == "introduce");
+        var saved = System.Text.Json.JsonSerializer.Serialize(world.FindRelationship(own.Id, stranger.Id));
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.Family.Relationship>(saved)!.Nameless); // e o mundo salvo lembra
+        Choose(stranger, "introduce");
+        Assert.Equal(stranger.Name, Person(world, own, stranger).Label);
+        Assert.DoesNotContain(DialogueOffers.For(world, own, stranger), c => c.Id == "introduce");
+
+        var known = strangers[1];
+        world.GetOrCreateRelationship(new(own.Id, known.Id), tick - 5);
+        world.GetOrCreateRelationship(new(known.Id, own.Id), tick - 5);
+        Open(known);
+        double before = Felt(known);
+        var kind = DialogueOffers.For(world, own, known).First(c => c.Effect == DialogueOffers.Talk && c.Id != "tease").Id;
+        Choose(known, kind);
+        double after = Felt(known);
+        Assert.True(after > before, $"{kind}: {before} → {after}");
+        Choose(known, kind);
+        Open(known);
+        double reopened = Felt(known);
+        Choose(known, kind);
+        Assert.Equal(reopened, Felt(known)); // na mesma hora não rende de novo, nem reabrindo
+    }
+
     [Fact]
     public void A_world_without_the_block_has_the_levels_and_saves_the_same_bytes()
     {

@@ -117,7 +117,10 @@ public static class DialogueOffers
         bool met = world.Relationships.ContainsKey(new RelationshipKey(other.Id, actor.Id));
         var theirs = world.GetOrCreateRelationship(new RelationshipKey(other.Id, actor.Id), tick);
         var mine = world.GetOrCreateRelationship(new RelationshipKey(actor.Id, other.Id), tick);
-        if (!met || regard < 0 || theirs.LastContactTick < tick) theirs.Shift(RelationshipAxis.Affection, regard);
+        bool fresh = actor.Talk is { EndedMs: null, Fresh: true } talk && talk.With == other.Id.Value; // abrir a conversa já marcou o contato desta hora
+        if (!met || regard < 0 || fresh || theirs.LastContactTick < tick) theirs.Shift(RelationshipAxis.Affection, regard);
+        if (fresh && regard > 0) actor.SetTalk(actor.Talk! with { Fresh = false });
+        mine.Nameless = false;
         theirs.MarkContact(tick);
         mine.MarkContact(tick);
     }

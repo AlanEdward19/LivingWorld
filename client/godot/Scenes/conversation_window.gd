@@ -72,6 +72,7 @@ var _deadline: Timer
 var _request := 0
 const WATCH_S := 0.5 ## #1450: s entre perguntas ao motor se os dois ainda conversam
 var walking := false ## #1450: saiu andando com a conversa aberta
+var _stick := {} ## eixo do analógico esquerdo → ainda empurrado
 var _watch: Timer
 var _known := false ## o motor já disse que esta conversa existe (servidor antigo não diz nada)
 
@@ -245,6 +246,7 @@ func _open(id: int, name: String, session: int) -> void:
 	waiting = false
 	is_open = true
 	walking = false
+	_stick.clear()
 	_known = false
 	visible = true
 	_title.text = "Conversando com %s" % name
@@ -280,7 +282,7 @@ func check_talk() -> void:
 	var on: bool = talk is Dictionary and int(talk.get("with", -1)) == npc_id and not bool(talk.get("ended", false))
 	if on:
 		_known = true
-		if walking and not bool(talk.get("apart", false)) and not PlayPrefs.step_keys().keys().any(PlayPrefs.is_down):
+		if walking and not bool(talk.get("apart", false)) and not _stick.values().has(true) and not PlayPrefs.step_keys().keys().any(PlayPrefs.is_down):
 			walking = false
 			stayed.emit()
 	elif _known or talk is Dictionary and int(talk.get("with", -1)) == npc_id:
@@ -434,6 +436,8 @@ func pick(index: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		_stick[event.axis] = absf(event.axis_value) > 0.25
 	if account == null and is_open and game_style and not walking and not input.has_focus() and _walks(event):
 		walking = true
 		walked.emit() # #1450: a tecla segue para o corpo

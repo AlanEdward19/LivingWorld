@@ -1,8 +1,8 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
-using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
@@ -31,11 +31,31 @@ public static class Talks
         npc.Talk is { EndedMs: null } talk && world.FindNpc(new NpcId(talk.With)) is { IsAlive: true } other
         && other.Talk is { EndedMs: null } back && back.With == npc.Id.Value && back.SinceMs == talk.SinceMs ? other : null;
 
-    /// <summary>Os dois estão perto o bastante para conversar: mesma cidade, andar e prédio (ou os dois fora), na mesma altura, até a distância da regra.</summary>
+    /// <summary>Os dois estão perto o bastante para conversar: mesma cidade, andar e prédio (ou os dois fora, ou um na soleira ao lado do outro), na mesma altura, até
+    /// a distância da regra. Quem está na barraca da feira está nela (#868).</summary>
     public static bool Together(WorldState world, Npc a, Npc b) =>
         a.City == b.City && PlayerGround.SameLevel(a, b) && HandReach.Level(world, a, b)
-        && PlayerCombat.MetersBetween(world, a, b) <= RulesOf(world).DistanceM
-        && PlayerGround.InsideBuilding(world, a) == PlayerGround.InsideBuilding(world, b);
+        && Meters(world, a, b) <= RulesOf(world).DistanceM
+        && (Inside(world, a) == Inside(world, b) || Beside(world, a, b));
+
+    /// <summary>Ao alcance da mão, como na oferta de conversar: a porta entre os dois não os separa.</summary>
+    private static bool Beside(WorldState world, Npc a, Npc b)
+    {
+        CellCoord p = PlayerGround.PoseOf(world, a), q = PlayerGround.PoseOf(world, b);
+        return Math.Max(Math.Abs(p.X - q.X), Math.Abs(p.Y - q.Y)) <= 1 && HandReach.Touches(world, a, b);
+    }
+
+    private static long? Inside(WorldState world, Npc npc) => FairGround.StallOf(world, npc) is null ? PlayerGround.InsideBuilding(world, npc) : null;
+
+    /// <summary>A distância entre os dois; com alguém na barraca, pela célula dela: o corpo de quem foi à feira segue guardado onde a ida começou.</summary>
+    private static double Meters(WorldState world, Npc a, Npc b)
+    {
+        if (FairGround.StallOf(world, a) is null && FairGround.StallOf(world, b) is null) return PlayerCombat.MetersBetween(world, a, b);
+        var (ax, ay) = Spot(world, a);
+        var (bx, by) = Spot(world, b);
+        double dx = ax - bx, dy = ay - by;
+        return Math.Sqrt(dx * dx + dy * dy) / FinePose.PerCell * world.Players.CellM;
+    }
 
     /// <summary>Até quando quem conversa fica ali (ms); nulo se a conversa não o segura: já não conversa, a paciência acabou, uma necessidade é urgente, vai no colo, ou
     /// o jogador deu outra ordem ao corpo.</summary>
@@ -66,13 +86,14 @@ public static class Talks
         { } gone => new TalkView(gone.With, true),
     };
 
-    internal static void Begin(WorldState world, TickContext ctx, Npc npc, Npc other)
+    /// <summary>Começa a conversa. <paramref name="fresh"/>: os dois ainda não tinham se falado nesta hora, e uma fala gentil ainda rende apreço.</summary>
+    internal static void Begin(WorldState world, TickContext ctx, Npc npc, Npc other, bool fresh = false)
     {
         Drop(world, npc);
         Drop(world, other);
         long now = world.CurrentDate.TotalMilliseconds;
         var (x, y) = Spot(world, npc);
-        npc.SetTalk(new TalkState(other.Id.Value, now, x, y));
+        npc.SetTalk(new TalkState(other.Id.Value, now, x, y) { Fresh = fresh });
         (x, y) = Spot(world, other);
         other.SetTalk(new TalkState(npc.Id.Value, now, x, y));
         Next(world, ctx, npc, now, now);
@@ -98,7 +119,7 @@ public static class Talks
         if (npc.Talk is not { EndedMs: null } talk || talk.SinceMs != sinceMs) return;
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.ControllerId is null || PartnerOf(world, npc) is not { } other || Unable(world, npc)) { End(world, npc, null); return; }
-        if (CareerWork.IsAway(world, other)) { End(world, npc, $"{PossessorLore.NameFor(world, npc, other)} teve de ir"); return; } // o turno, a loja, o médico
+        if (FairGround.OutOfSight(world, other)) { End(world, npc, $"{PossessorLore.NameFor(world, npc, other)} teve de ir"); return; } // o turno, a loja, o médico
         if (Unable(world, other)) { End(world, npc, $"{PossessorLore.NameFor(world, npc, other)} não pode mais conversar"); return; }
         if (Together(world, npc, other))
         {
@@ -109,7 +130,7 @@ public static class Talks
 
         var rules = RulesOf(world);
         long since = talk.ApartMs ?? now;
-        if (now - since < rules.Seconds * 1000L && npc.City == other.City && PlayerCombat.MetersBetween(world, npc, other) < rules.DistanceM * FarTimes)
+        if (now - since < rules.Seconds * 1000L && npc.City == other.City && Meters(world, npc, other) < rules.DistanceM * FarTimes)
         {
             if (talk.ApartMs is null) npc.SetTalk(talk with { ApartMs = now });
             Next(world, ctx, npc, sinceMs, now);
@@ -126,7 +147,7 @@ public static class Talks
         ctx.ScheduleEventAtMs(now + Math.Max(CheckMs, world.TickDeltaMs), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{sinceMs}|{EventKind}");
 
     private static bool Unable(WorldState world, Npc npc) =>
-        Fainting.Down(npc) || npc.CurrentAction == ActionType.Sleep || world.Careers is not null && CareerWork.IsAway(world, npc);
+        Fainting.Down(npc) || npc.CurrentAction == ActionType.Sleep || world.Careers is not null && FairGround.OutOfSight(world, npc);
 
     private static void End(WorldState world, Npc npc, string? words)
     {
@@ -154,7 +175,7 @@ public static class Talks
 
     private static (long X, long Y) Spot(WorldState world, Npc npc)
     {
-        var cell = PlayerGround.PoseOf(world, npc);
+        var cell = FairGround.StallOf(world, npc)?.Cell ?? PlayerGround.PoseOf(world, npc);
         return npc.Fine is { } f && npc.ControllerId is not null && f.X / FinePose.PerCell == cell.X && f.Y / FinePose.PerCell == cell.Y
             ? (f.X, f.Y) : (cell.X * FinePose.PerCell + 500L, cell.Y * FinePose.PerCell + 500L);
     }

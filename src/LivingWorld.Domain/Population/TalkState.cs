@@ -11,4 +11,7 @@ public sealed record TalkState(long With, long SinceMs, long X, long Y)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? EndedMs { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Words { get; init; }
+
+    /// <summary>#1462: os dois não tinham se falado nesta hora antes da conversa, e nenhuma fala gentil rendeu apreço nela ainda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Fresh { get; init; }
 }

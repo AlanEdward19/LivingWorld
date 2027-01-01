@@ -52,8 +52,12 @@ public sealed class Relationship
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool LastSocialActor { get; private set; }
 
+    /// <summary>#1462: os dois já conversaram, mas quem está deste lado ainda não sabe o nome do outro: ninguém se apresentou. Omitido enquanto falso.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Nameless { get; set; }
+
     public void NoteSocial(string id, long ms, bool accepted, bool actor)
     {
+        Nameless = false;
         LastSocial = id;
         LastSocialMs = ms;
         LastSocialAccepted = accepted;
@@ -65,8 +69,9 @@ public sealed class Relationship
     /// passa por <see cref="Initial"/> (o encontro nunca começa em valor alto).</summary>
     [JsonConstructor]
     private Relationship(double trust, double affection, double respect, double debt, long lastContactTick,
-        string? lastSocial = null, long lastSocialMs = 0, bool lastSocialAccepted = false, bool lastSocialActor = false)
+        string? lastSocial = null, long lastSocialMs = 0, bool lastSocialAccepted = false, bool lastSocialActor = false, bool nameless = false)
     {
+        Nameless = nameless;
         LastSocial = lastSocial;
         LastSocialMs = lastSocialMs;
         LastSocialAccepted = lastSocialAccepted;

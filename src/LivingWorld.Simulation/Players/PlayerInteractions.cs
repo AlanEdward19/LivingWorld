@@ -449,9 +449,12 @@ public static partial class PlayerInteractions
             LivingWorld.Simulation.Llm.Hostility.Against(world, other, npc, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules), hours);
         if (decision.Result != LivingWorld.Domain.Llm.ConversationStartDecision.Accepted)
             return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}{(decision.Why is { } why ? $": {why}" : "")}");
+        bool stranger = !PossessorLore.Acquainted(world, npc, other); // #1462: conversar não é apresentar-se: o laço conta, e o nome ainda falta
+        bool fresh = !world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var felt) || felt.LastContactTick < hours;
         foreach (var key in new[] { new RelationshipKey(npc.Id, other.Id), new RelationshipKey(other.Id, npc.Id) })
         {
             var relationship = world.GetOrCreateRelationship(key, hours);
+            if (stranger && key.From == npc.Id) relationship.Nameless = true;
             relationship.ApplyEvent(RelationshipEventType.Conversation, world.FamilyRules);
             relationship.MarkContact(hours);
         }
@@ -460,7 +463,7 @@ public static partial class PlayerInteractions
         LivingWorld.Simulation.Crime.PrisonVisits.Seen(world, npc, other, hours); // #1022: conversar com quem está preso é visita
         LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
-        Talks.Begin(world, ctx, npc, other); // #1450
+        Talks.Begin(world, ctx, npc, other, fresh); // #1450
         return Done(offer, "talk", 0, 0);
     }
 

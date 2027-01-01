@@ -135,7 +135,7 @@ public static class PossessorLore
     /// <summary>O corpo conhece <paramref name="other"/> pelo nome: é da família ou da casa, trabalha no mesmo lugar, é vizinho de porta ou já tem relação.</summary>
     public static bool Acquainted(WorldState world, Npc body, Npc other) =>
         Family(body, other) || (body.Employer is { } post && other.Employer == post)
-        || SocialInteractions.Acquainted(world, body, other) || HomesApart(world, body, other) <= NextDoorCells;
+        || SocialInteractions.Acquainted(world, body, other) && !(world.Relationships.TryGetValue(new(body.Id, other.Id), out var bond) && bond.Nameless) || HomesApart(world, body, other) <= NextDoorCells;
 
     /// <summary>Como o corpo chama <paramref name="other"/> numa frase: o nome, ou "a padeira", "um homem alto de cabelo preto".</summary>
     public static string NameFor(WorldState world, Npc body, Npc other)

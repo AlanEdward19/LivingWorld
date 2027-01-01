@@ -71,6 +71,51 @@ public class FairMorningTests
         Assert.False(LivingWorld.Simulation.Careers.CareerWork.IsAway(world, other));
     }
 
+    /// <summary>#1450: quem está na barraca conta como fora, mas está ali: a conversa segue enquanto os dois estão, e sair andando a encerra.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_talk_at_the_stall_goes_on_until_the_player_walks_away(bool second)
+    {
+        var run = Couple(body: true, 7, 275);
+        var world = run.World;
+        Npc? other = null;
+        while (other is null)
+        {
+            Assert.True(world.CurrentDate.TotalMilliseconds < 6 * Day, "ninguém foi à feira");
+            run.Host.Cycle(run.Service);
+            if (run.Marina.CurrentAction is not LivingWorld.Domain.Behavior.ActionType.Sleep)
+                other = world.AliveNpcIndex.Alive.FirstOrDefault(n => n != run.Marina && FairGround.StallOf(world, n) is not null);
+        }
+
+        if (second)
+        {
+            var guest = world.AliveNpcIndex.Alive.First(n => n != run.Marina && n != other && n.ControllerId is null && FairGround.StallOf(world, n) is null && n.AgeYears(world.CurrentDate) >= 18);
+            Assert.True(run.Service.Incarnate(world, guest.Id, "bia", PossessionMode.Full).IsSuccess);
+        }
+
+        var stall = FairGround.StallOf(world, other)!.Value.Cell;
+        if (run.Marina.Interior is not null) run.Marina.ExitBuilding();
+        run.Marina.MoveTo(stall, world.CurrentDate.TotalHours);
+        run.Host.SetAccelerated(false);
+        Assert.True(run.Service.SetTickDelta(world, "alan", 1000).IsSuccess); // a 1x: a conversa se confere a cada segundo
+        var said = run.Service.Interact(world, "alan", "person", other.Id.Value, "talk");
+        Assert.True(said.IsSuccess, said.Error);
+        for (int i = 0; i < 10; i++)
+        {
+            run.Clock.Run(world, 1, 1000);
+            Assert.NotNull(FairGround.StallOf(world, other));
+            Assert.Equal(other, Talks.PartnerOf(world, run.Marina));
+        }
+
+        Assert.Null(run.Marina.Talk!.ApartMs);
+        run.Marina.MoveTo(new LivingWorld.Domain.Geography.CellCoord(stall.X + 10, stall.Y), world.CurrentDate.TotalHours);
+        run.Clock.Run(world, 6, 1000);
+        Assert.NotNull(FairGround.StallOf(world, other)); // quem saiu foi o jogador
+        Assert.Null(Talks.PartnerOf(world, run.Marina));
+        Assert.DoesNotContain("teve de ir", Talks.ViewOf(world, run.Marina)!.Words);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

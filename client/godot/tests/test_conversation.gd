@@ -657,6 +657,29 @@ func test_walking_away_closes_the_window_when_the_engine_says_so() -> void:
 	window.free()
 
 
+## #1450: com o controle, o analógico empurrado é andar: perto ainda, a janela não volta a segurar até ele soltar.
+func test_the_stick_held_keeps_the_body_walking() -> void:
+	var transport := _accepting()
+	transport.on("GET /players/p-1/pose", func(_path: String) -> Dictionary: return {"status": 200, "body": {"npcId": 1, "playerId": "p-1", "talk": {"with": 7, "ended": false}}})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	var push := InputEventJoypadMotion.new()
+	push.axis = JOY_AXIS_LEFT_Y
+	push.axis_value = -0.9
+	window._unhandled_input(push)
+	await window.check_talk()
+	eq(window.walking, true, "analógico empurrado: segue andando")
+	var loose: InputEventJoypadMotion = push.duplicate()
+	loose.axis_value = 0.0
+	window._unhandled_input(loose)
+	await window.check_talk()
+	eq(window.walking, false, "soltou perto: a janela volta a segurar")
+	window.free()
+
+
 ## #1450: servidor que não fala de conversa (mais antigo) não fecha a janela sozinho.
 func test_a_server_without_the_talk_never_closes_the_window() -> void:
 	var transport := _accepting()
