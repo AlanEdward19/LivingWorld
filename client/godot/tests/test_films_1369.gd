@@ -4,7 +4,7 @@ extends "res://tests/test_base.gd"
 const Book := preload("res://Scenes/film/film_book.gd")
 const FilmSet := preload("res://Scenes/film/film_set.gd")
 const FilmStage := preload("res://Scenes/film/film_stage.gd")
-const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json", "packs/noite-do-raio/pack.json"]
+const FILES := ["packs/filho-do-poente/pack.json", "periods/campina-do-poente.json", "packs/noite-do-raio/pack.json", "packs/noite-de-goteira/pack.json"]
 
 
 func _json(path: String) -> Dictionary:

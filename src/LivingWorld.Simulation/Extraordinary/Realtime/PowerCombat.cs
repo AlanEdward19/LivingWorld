@@ -82,6 +82,7 @@ public static class PowerCombat
     /// agiu, se antes de agora: a defesa que sai no prazo não vira ataque porque demorou a chegar.</summary>
     internal static bool NoteAttack(WorldState world, Npc attacker, Npc victim, long atMs, long? sinceMs = null)
     {
+        Study.SpellDark.Reveal(world, attacker); // #1504: quem ataca sai da sombra
         PlayerStance.Fought(world, attacker, atMs);
         PlayerStance.Fought(world, victim, atMs);
         if (!world.Extraordinary.Enabled || attacker.Id == victim.Id || (world.CarrierOf(attacker.Id) ?? world.CarrierOf(victim.Id)) is null) return false;

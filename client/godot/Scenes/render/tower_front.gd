@@ -27,7 +27,7 @@ static func takes(info: Dictionary, form: Dictionary) -> bool:
 
 static func front(index: int) -> ShaderMaterial:
 	if not _fronts.has(index):
-		var face: Array = Urban.FACES[index]
+		var face := Urban.face(index)
 		var material := ShaderMaterial.new()
 		material.shader = FRONT
 		material.set_meta("own_paint", true) # `building_mesh.OWN`: o lote guarda a fachada
@@ -37,9 +37,17 @@ static func front(index: int) -> ShaderMaterial:
 		material.set_shader_parameter("ribs", face[3])
 		material.set_shader_parameter("bay", face[4])
 		material.set_shader_parameter("brick", face[5])
+		material.set_shader_parameter("grime", face[6] if face.size() > 6 else 0.0)
 		_fronts[index] = material
 	(_fronts[index] as ShaderMaterial).set_shader_parameter("story", Grid.floor_height())
 	return _fronts[index]
+
+
+## #1504: as fachadas a partir deste índice mudaram de dono (outro mundo, outros bairros).
+static func forget(from: int) -> void:
+	for index in _fronts.keys():
+		if int(index) >= from:
+			_fronts.erase(index)
 
 
 ## A luz das janelas segue a noite, como a das casas (`day_cycle.gd`).
@@ -90,7 +98,7 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 	var floors := int(info.floors)
 	var index := Urban.face_of(info, form)
 	var skin := front(index)
-	var wall: Color = Urban.FACES[index][0]
+	var wall: Color = Urban.face(index)[0]
 	var trim := _flat(wall.darkened(0.25))
 	var foot := Grid.floor_height()
 	var middle := Vector3(corner.x + span.x / 2.0, 0.0, corner.y + span.y / 2.0)
@@ -119,6 +127,8 @@ static func raise(root: Node3D, info: Dictionary, form: Dictionary, corner: Vect
 		_box(root, Vector3(top.x + 0.16, 0.22, top.y + 0.16), middle + Vector3(0, to + 0.02, 0), trim, "TowerBand") # a platibanda
 		from = to
 	root.set_meta("tower_top", minf(top.x / wide.x, top.y / wide.y))
+	if floors >= 3 and Urban.District.has_gargoyles(info):
+		Urban.District.perch(root, middle, top, height, trim)
 	_crown(root, kind, floors, luck, middle, top, height, wall, door_out, String(urban.get("name", "")))
 
 

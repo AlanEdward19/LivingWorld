@@ -104,6 +104,30 @@ public static partial class PowerMobility
         return Arc(world, npc, powerId, PowerAir.Leap, target!.Value, leap.ApexM, _ => seconds, null);
     }
 
+    private const double GlideFromM = 3; // de mais baixo que um andar o pano nem abre
+
+    /// <summary>Até onde as pernas levantam o corpo ao saltar da beirada para planar (m).</summary>
+    internal const double GlidePushM = 1.2;
+
+    /// <summary>O ápice do arco que sai de <paramref name="heightM"/>, sobe só <paramref name="pushM"/> e desce até o chão (sem impulso, sai reto).</summary>
+    private static double GlideApexM(double heightM, double pushM)
+    {
+        double b = heightM + 2 * pushM;
+        return (b + Math.Sqrt(b * b - heightM * heightM)) / 4;
+    }
+
+    internal static Result<PowerLaunch> PlanGlide(WorldState world, Npc npc, string powerId, PowerGlide glide, CellCoord? target)
+    {
+        double height = HeightM(world, npc);
+        if (height < GlideFromM && Grounded(world, npc) is null) return Result<PowerLaunch>.Fail("movement: planar pede altura; suba num telhado");
+        if (AimRefusal(world, npc, target, glide.Ratio * height) is { } refused) return Result<PowerLaunch>.Fail(refused);
+        // quem está longe da beirada raspa no próprio telhado: as pernas dão o impulso que falta, e não mais que isso
+        var tried = Result<PowerLaunch>.Fail("");
+        for (double push = 0; push <= GlidePushM && !tried.IsSuccess; push += GlidePushM / 4)
+            tried = Arc(world, npc, powerId, PowerAir.Leap, target!.Value, GlideApexM(height, push), meters => Math.Max(meters, height) / glide.Mps, null);
+        return tried;
+    }
+
     internal static Result<PowerLaunch> PlanTether(WorldState world, Npc npc, string powerId, PowerTether tether, CellCoord? target)
     {
         if (AimRefusal(world, npc, target, 2 * tether.RangeM) is { } refused) return Result<PowerLaunch>.Fail(refused);

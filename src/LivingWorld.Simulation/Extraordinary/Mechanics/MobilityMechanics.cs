@@ -13,6 +13,9 @@ public readonly record struct PowerLeap(double RangeM, double ApexM);
 /// <summary>Amarra: alcance do fio (m), altura mínima do prédio (m) e velocidade do balanço (m/s).</summary>
 public readonly record struct PowerTether(double RangeM, double MinHeightM, double Mps);
 
+/// <summary>Planeio: metros à frente por metro de altura e velocidade (m/s).</summary>
+public readonly record struct PowerGlide(double Ratio, double Mps);
+
 /// <summary>Escalada: velocidade na parede (m/s) e gasto de energia por segundo grudado (no telhado não gasta).</summary>
 public readonly record struct PowerClimb(double Mps, double EnergyPerSecond);
 
@@ -111,6 +114,25 @@ public sealed class TetherMechanic : LaunchMechanic
         var parsed = Tether.Parse(declaration);
         return parsed.IsSuccess
             ? Launch(declaration, PowerMobility.PlanTether(ctx.World, ctx.Carrier, ctx.Invocation.PowerId, parsed.Value, ctx.Invocation.TargetCell), ctx)
+            : Result<PreparedMutation?>.Fail(parsed.Error!);
+    }
+}
+
+/// <summary>#1504: <c>movement.glide:&lt;m à frente por m de altura&gt;:&lt;m/s&gt;</c>: do alto de um telhado ou de uma parede, abre o pano e desce planando até a célula de alvo.
+/// Não sobe e não sai do chão: a altura é o que leva longe. Vale para capa, asa-delta e pele entre os braços.</summary>
+public sealed class GlideMechanic : LaunchMechanic
+{
+    public const string Key = "movement.glide";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerGlide> Glide = Token(
+        Key, "movement.glide:<m à frente por m de altura>:<m/s>", 2, 0, static n => new PowerGlide(n[0], n[1]));
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Glide];
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration)
+    {
+        var parsed = Glide.Parse(declaration);
+        return parsed.IsSuccess
+            ? Launch(declaration, PowerMobility.PlanGlide(ctx.World, ctx.Carrier, ctx.Invocation.PowerId, parsed.Value, ctx.Invocation.TargetCell), ctx)
             : Result<PreparedMutation?>.Fail(parsed.Error!);
     }
 }

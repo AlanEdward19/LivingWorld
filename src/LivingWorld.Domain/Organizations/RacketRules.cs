@@ -42,4 +42,7 @@ public sealed record FoundedOrganization
     public string Type { get; init; } = "";
     public IReadOnlyList<string> Members { get; init; } = [];
     public long Treasury { get; init; }
+
+    /// <summary>Os negócios dela: o tipo de cada lugar de trabalho (<c>Workplaces[].LocationTypeId</c>), da mesma cidade e sem dono. O chefe é o dono: paga salário, tira o lucro, e quem herda é a família dele.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<int>? Businesses { get; init; }
 }

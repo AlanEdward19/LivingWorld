@@ -24,6 +24,11 @@ public sealed record FlightLine(string Id, string Name, IReadOnlyList<int> From,
     public int ServiceDays { get; init; } = 30;
     public int Workshop { get; init; } = -1;
     public double MassKg { get; init; } = 9000;
+
+    /// <summary>#1504: o que cruza o céu: nulo é avião; <see cref="Airship"/> é dirigível, lento e baixo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Craft { get; init; }
+
+    public const string Airship = "airship";
 }
 
 /// <summary>#1369: as emergências em que alguém pode ajudar (bloco opcional <c>Emergencies</c>; ausente = nada muda no mundo nem no hash). Nenhuma nasce do nada: o assalto vem da fome, da
@@ -66,8 +71,8 @@ public sealed record EmergencyRules
         foreach (var line in Flights ?? [])
         {
             if (string.IsNullOrWhiteSpace(line.Id) || line.From is not { Count: 2 } || line.To is not { Count: 2 }) return "Emergencies.Flights: cada linha tem Id, Name, From [x, y] e To [x, y]";
-            if (line.HeightM is < 40 or > 2000 || line.Mps is < 10 or > 400 || line.Hours.Any(h => h is < 0 or > 23) || line.WearPm < 0 || line.FailsFromPm is < 1 or > 1000 || line.ServiceDays < 1 || line.MassKg <= 0)
-                return $"Emergencies.Flights '{line.Id}': HeightM 40–2000, Mps 10–400, Hours 0–23, WearPm a partir de 0, FailsFromPm 1–1000, ServiceDays a partir de 1 e MassKg acima de 0";
+            if (line.HeightM is < 40 or > 2000 || line.Mps is < 2 or > 400 || line.Craft is not (null or FlightLine.Airship) || line.Hours.Any(h => h is < 0 or > 23) || line.WearPm < 0 || line.FailsFromPm is < 1 or > 1000 || line.ServiceDays < 1 || line.MassKg <= 0)
+                return $"Emergencies.Flights '{line.Id}': HeightM 40–2000, Mps 2–400, Craft ausente ou airship, Hours 0–23, WearPm a partir de 0, FailsFromPm 1–1000, ServiceDays a partir de 1 e MassKg acima de 0";
         }
         return (Flights ?? []).GroupBy(f => f.Id).Any(g => g.Count() > 1) ? "Emergencies.Flights: Id repetido" : null;
     }

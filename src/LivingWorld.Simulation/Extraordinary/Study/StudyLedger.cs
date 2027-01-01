@@ -55,6 +55,9 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RemedyUntilMs { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long VeilUntilMs { get; set; }
+
+    /// <summary>#1504: o que o esconde é a sombra: a luz e o ataque o mostram.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Shadow { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardUntilMs { get; set; }
 }
 

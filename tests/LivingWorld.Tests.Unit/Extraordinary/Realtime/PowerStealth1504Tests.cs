@@ -1,0 +1,105 @@
+using LivingWorld.Simulation.Climate;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Extraordinary.Study;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
+
+namespace LivingWorld.Tests.Unit.Extraordinary.Realtime;
+
+/// <summary>#1504: o que quem não tem poder faz com o equipamento: planar do telhado, sumir na sombra e soltar fumaça. Tudo por dado.</summary>
+public class PowerStealth1504Tests
+{
+    private static PowerUseResult Use(PowerArena a, string power, CellCoord? cell = null, double? z = null)
+    {
+        var done = PowerCommands.Use(a.World, a.Ctx, a.Hero, power, null, cell, z);
+        Assert.True(done.IsSuccess, done.Error);
+        return done.Value!;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void From_a_roof_the_cape_carries_the_body_as_far_as_the_height_gives(bool player)
+    {
+        var a = Of(3, Power("capa", "\"movement.glide:3:10\""), "capa", player: player);
+        var (_, before, _, _) = PowerMobilityTests.Crossing(a, margin: 4);
+        Place(a.World, a.Hero, before);
+        var ground = PowerCommands.Use(a.World, a.Ctx, a.Hero, "capa", null, new CellCoord(before.X + 2, before.Y), null);
+        Assert.False(ground is { IsSuccess: true, Value.Applied: true }); // do chão a capa não leva ninguém
+
+        var beside = OnARoof(a);
+        var far = new CellCoord(beside.X > a.World.Map.Width / 2 ? 1 : a.World.Map.Width - 2, beside.Y);
+        Assert.Contains("longe demais", PowerCommands.Use(a.World, a.Ctx, a.Hero, "capa", null, far, null) is var no && no.IsSuccess ? no.Value!.Reason ?? "" : no.Error!);
+
+        var opened = Use(a, "capa", before);
+        Assert.True(opened.Applied, opened.Reason);
+        double roof = PowerMobility.HeightM(a.World, a.Hero), last = double.MaxValue;
+        for (int i = 0; i < 5; i++)
+        {
+            a.Fast(Fine);
+            double now = PowerMobility.HeightM(a.World, a.Hero);
+            Assert.True(now <= roof + PowerMobility.GlidePushM); // só o impulso das pernas acima do telhado
+            Assert.True(now <= last || now >= roof); // e daí para baixo só desce
+            last = now;
+        }
+        a.Fast(4000);
+        Assert.Null(PowerMobility.AirOf(a.World, a.Hero));
+        Assert.Equal(before, a.Hero.CurrentLocation);
+    }
+
+    /// <summary>Sobe pela parede, com outro poder, até ficar de pé no telhado; devolve a célula do chão de onde subiu.</summary>
+    internal static CellCoord OnARoof(PowerArena a)
+    {
+        var (building, before, _, height) = PowerMobilityTests.Crossing(a, margin: 4);
+        var beside = Enumerable.Range(3, 2).Select(d => new CellCoord(before.X + d, before.Y)).First(c => PlayerGround.BuildingIdAt(a.World, new CellCoord(c.X + 1, c.Y)) == building.Id.Value);
+        Place(a.World, a.Hero, beside);
+        var climb = PowerMobility.PlanClimb(a.World, a.Hero, "subida", new(2, 0), new CellCoord(beside.X + 1, beside.Y), null);
+        Assert.True(climb.IsSuccess, climb.Error);
+        PowerMobility.Begin(a.World, a.Ctx, a.Hero, climb.Value);
+        a.Fast((int)Math.Ceiling(height / 2 * 1000 / Fine) * Fine + 2 * Fine);
+        Assert.True(PowerMobility.OnRoof(a.World, a.Hero));
+        return beside;
+    }
+
+    private static PowerArena Night(string powers, string power, bool dark)
+    {
+        var a = Of(5, powers, power, apart: 3, climate: Domain.Climate.ClimateRules.Default with { Weather = Domain.Climate.WeatherRules.Default });
+        a.World.UseWeather(new WeatherLedger { Day = 0, DaylightMinutes = dark ? 0 : 24 * 60 });
+        Assert.Equal(dark, HomeTending.IsDark(a.World));
+        return a;
+    }
+
+    [Fact]
+    public void In_the_dark_he_vanishes_until_he_strikes_and_in_the_light_he_cannot()
+    {
+        string powers = Power("sombra", "\"stealth.shadow:30\"");
+        var day = Night(powers, "sombra", dark: false);
+        Assert.False(PowerCommands.Use(day.World, day.Ctx, day.Hero, "sombra", null, null) is { IsSuccess: true, Value.Applied: true });
+
+        var a = Night(powers, "sombra", dark: true);
+        Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
+        Assert.True(Use(a, "sombra").Applied);
+        Assert.False(PowerWitness.InView(a.World, a.Other, a.Hero));
+        PowerCombat.NoteAttack(a.World, a.Hero, a.Other, a.World.CurrentDate.TotalMilliseconds);
+        Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
+
+        Assert.True(Use(a, "sombra").Applied);
+        SpellActs.Light(a.World, a.Hero, 60_000); // quem leva luz não some
+        Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
+    }
+
+    [Fact]
+    public void The_smoke_covers_everyone_in_it_and_clears()
+    {
+        var a = Night(Power("fumaca", "\"stealth.smoke:6:2\""), "fumaca", dark: false);
+        Assert.True(Use(a, "fumaca").Applied);
+        Assert.False(PowerWitness.InView(a.World, a.Other, a.Hero));
+        Assert.False(PowerWitness.InView(a.World, a.Hero, a.Other));
+        a.Fast(2500);
+        Assert.True(PowerWitness.InView(a.World, a.Other, a.Hero));
+    }
+}

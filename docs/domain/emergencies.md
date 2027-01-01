@@ -20,7 +20,7 @@ Nenhuma nasce do nada. A causa é um estado que o motor já simula, e a frase do
 Uma vez por dia, um sorteio semeado por adulto. Só quem cai abaixo do teto tem a situação conferida. A chance do assalto é a taxa por ano do cenário, vezes o aperto, a
 propensão à violência, a dureza (o contrário do altruísmo) e o que falta para o medo da guarda (a mesma dissuasão do furto). Quem é conduzido por jogador nunca entra por sorteio.
 
-O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`, `Hours`) gasta `WearPm` por voo. A cada `ServiceDays`, a cidade paga `ServicePrice` a uma oficina do tipo
+O avião de uma linha (`Flights[]`: `Id`, `Name`, `From`, `To`, `HeightM`, `Mps`, `Hours`; `Craft: "airship"` o desenha como dirigível, lento e baixo) gasta `WearPm` por voo. A cada `ServiceDays`, a cidade paga `ServicePrice` a uma oficina do tipo
 `Workshop` que tenha gente; sem dinheiro ou sem oficina não há revisão. Acima de `FailsFromPm`, cada voo pode ser o último.
 
 ## A cena

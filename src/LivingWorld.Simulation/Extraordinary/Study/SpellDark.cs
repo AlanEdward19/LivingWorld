@@ -5,6 +5,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -52,8 +53,47 @@ internal static class SpellDark
         }
     }
 
-    internal static void Veil(WorldState world, Npc npc, long lastsMs) => StudyPeople.Edit(world, npc.Id).VeilUntilMs = world.CurrentDate.TotalMilliseconds + lastsMs;
+    internal static void Veil(WorldState world, Npc npc, long lastsMs)
+    {
+        var person = StudyPeople.Edit(world, npc.Id);
+        person.VeilUntilMs = world.CurrentDate.TotalMilliseconds + lastsMs;
+        person.Shadow = false;
+    }
 
-    /// <summary>Está coberto pelo manto: quem olha não o vê.</summary>
-    internal static bool Veiled(WorldState world, Npc npc) => world.PowerStudy is not null && StudyPeople.Of(world, npc.Id)?.VeilUntilMs > world.CurrentDate.TotalMilliseconds;
+    /// <summary>Está coberto pelo manto, pela fumaça ou pela sombra: quem olha não o vê.</summary>
+    internal static bool Veiled(WorldState world, Npc npc) =>
+        world.PowerStudy is not null && StudyPeople.Of(world, npc.Id) is { } person && person.VeilUntilMs > world.CurrentDate.TotalMilliseconds && (!person.Shadow || InShadow(world, npc));
+
+    // --- #1504: a sombra e a fumaça ---
+
+    /// <summary>Onde esta pessoa está não há luz: na rua, de noite e sem levar luz; dentro de casa, com o sol já fraco e nenhuma luz acesa no prédio.</summary>
+    internal static bool InShadow(WorldState world, Npc npc)
+    {
+        if (SpellActs.Lit(world, npc)) return false;
+        if (PlayerGround.InsideBuilding(world, npc) is not { } building) return HomeTending.IsDark(world);
+        if (!RoomLighting.IsDarkIndoors(world, 0)) return false;
+        foreach (var light in world.Lights?.On ?? [])
+            if (light.Building == building) return false;
+        return true;
+    }
+
+    internal static void Hide(WorldState world, Npc npc, long lastsMs)
+    {
+        Veil(world, npc, lastsMs);
+        StudyPeople.Edit(world, npc.Id).Shadow = true;
+    }
+
+    /// <summary>A fumaça não escolhe lado: cobre quem usa e quem mais está ali, solto ou preso.</summary>
+    internal static void Smoke(WorldState world, Npc npc, double meters, long lastsMs)
+    {
+        long inside = PlayerGround.InsideBuilding(world, npc) ?? 0;
+        foreach (var near in PowerWitness.Around(world, PlayerGround.PoseOf(world, npc), (int)Math.Ceiling(meters / world.Players.CellM)).Append(npc).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value))
+            if (near.IsAlive && (near.Id == npc.Id || PlayerCombat.MetersBetween(world, npc, near) <= meters && (PlayerGround.InsideBuilding(world, near) ?? 0) == inside)) Veil(world, near, lastsMs);
+    }
+
+    /// <summary>Atacou: a sombra não o esconde mais.</summary>
+    internal static void Reveal(WorldState world, Npc npc)
+    {
+        if (world.PowerStudy is not null && StudyPeople.Of(world, npc.Id) is { Shadow: true }) Veil(world, npc, 0);
+    }
 }

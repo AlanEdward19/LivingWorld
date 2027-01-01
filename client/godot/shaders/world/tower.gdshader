@@ -9,6 +9,7 @@ uniform float curtain = 0.0; // 0 = janela recortada na parede; 1 = fachada de v
 uniform float ribs = 0.0; // pilares que sobem a fachada inteira
 uniform float bay = 1.0; // largura do vão de janela, em células
 uniform float brick = 0.0; // 1 = tijolo à vista
+uniform float grime = 0.0; // #1504: a fuligem que escorre das janelas e sobe do chão, 0 a 1
 uniform float glow = 0.0; // a noite: 0 de dia, 1,3 à noite (a mesma conta das casas)
 uniform float awake = 0.2; // parte das janelas com luz de corredor e de vigia
 
@@ -54,6 +55,11 @@ void fragment() {
 		stone = mix(stone, wall * 1.25, (1.0 - smoothstep(0.03, 0.09, min(joint.x * 2.8, joint.y))) * 0.35 * (1.0 - thin));
 	}
 	stone *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.08, uv.y)) * (1.0 - far); // a laje marca o andar
+	if (grime > 0.0) {
+		float run = hash(vec3(floor(along * bay * 6.0), cell.y, 9.0)) * (1.0 - far) + 0.5 * far; // riscos abaixo de cada peitoril
+		float low_wall = 1.0 - smoothstep(0.0, story * 2.5, at.y);
+		stone *= 1.0 - grime * (0.34 * run * (1.0 - 0.6 * uv.y) + 0.3 * low_wall + 0.12);
+	}
 	vec3 sky = mix(glass, glass * 1.7 + vec3(0.05, 0.08, 0.10), clamp(uv.y * 0.6 + mark * 0.4, 0.0, 1.0));
 	ALBEDO = mix(stone, sky, pane);
 	ROUGHNESS = mix(0.85, 0.12, pane);

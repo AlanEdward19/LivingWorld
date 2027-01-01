@@ -34,6 +34,8 @@ const GLASS: Array[int] = [2, 5, 9, 11, 13, 14, 1]
 ## o reboco das casas e dos prédios baixos da cidade: sem ele, o dado de parede do motor dava a cidade inteira cinza
 const PLASTER := [Color("c9a98a"), Color("d8cdb8"), Color("a9b8b4"), Color("c98f73"), Color("b8a7a0"), Color("dcc48f"), Color("8fa3ab"), Color("b5bfa0")]
 
+const District := preload("res://Scenes/render/urban_district.gd") ## #1504
+
 static var _vitrine: ShaderMaterial
 static var roads: Dictionary = {} ## as ruas do escopo desenhado (`building_renderer.rebuild`)
 
@@ -75,10 +77,17 @@ static func face_of(info: Dictionary, form: Dictionary) -> int:
 			return 1
 		"corp":
 			return DARK
+	var own := District.face_of(info) # #1504: o bairro com cara própria
+	if own >= 0:
+		return own
 	if int(info.floors) >= 22: # a torre de escritórios é de vidro
 		return GLASS[posmod(hash([int(info.id), 3]), GLASS.size())]
 	var luck := posmod(hash([int(info.id), int(info.type)]), FACES.size())
 	return 2 if luck == DARK else luck
+
+
+static func face(index: int) -> Array:
+	return District.face(index) if index >= District.FROM else FACES[index]
 
 
 static func vitrine() -> ShaderMaterial:
@@ -92,7 +101,10 @@ static func vitrine() -> ShaderMaterial:
 ## A parede do térreo: a da fachada de cima; na casa da cidade, um reboco sorteado; longe de avenida, a de sempre.
 static func wall_of(info: Dictionary, form: Dictionary) -> Variant:
 	if not form.urban.is_empty():
-		return FACES[face_of(info, form)][0]
+		return face(face_of(info, form))[0]
+	var own := District.face_of(info)
+	if own >= 0:
+		return face(own)[0]
 	return PLASTER[posmod(hash([int(info.id), 9]), PLASTER.size())] if not roads.is_empty() and _beside(info) != "" else form.wall
 
 

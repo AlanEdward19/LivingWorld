@@ -78,6 +78,7 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new NativeBodyMechanic(),
         new AscendMechanic(),
         new LeapMechanic(),
+        new GlideMechanic(),
         new TetherMechanic(),
         new ClimbMechanic(),
         new SprintMechanic(),
@@ -105,6 +106,8 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new SpellTormentMechanic(),
         new SpellGuardMechanic(),
         new SpellVeilMechanic(),
+        new ShadowMechanic(),
+        new SmokeMechanic(),
         new TimeFocusMechanic(),
     ]);
 }

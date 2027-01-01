@@ -1,0 +1,5961 @@
+{
+ "format": 1,
+ "id": "noite-de-goteira",
+ "version": 1,
+ "name": "A noite de Goteira",
+ "description": "Ninguém tem poder: há quem tenha um cinto, uma capa e uma promessa. E há quem domine a noite, cada um com a sua ferramenta.",
+ "blocks": {
+  "Invention": {
+   "Enabled": true
+  },
+  "Crime": {
+   "Enabled": true
+  },
+  "Players": {
+   "Impact": {}
+  },
+  "Extraordinary": {
+   "Enabled": true,
+   "Descriptors": [
+    {
+     "Id": "gancho-de-telhado",
+     "Name": "Gancho de telhado",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "movement.tether:45:4:17"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:5"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "gancho-voa",
+      "WindupMs": 120,
+      "DurationMs": 800,
+      "CooldownMs": 500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "subir-pelo-cabo",
+     "Name": "Subir pelo cabo",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "movement.climb:5"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:2"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "gancho-voa",
+      "WindupMs": 100,
+      "DurationMs": 500,
+      "CooldownMs": 400
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "planar-com-a-capa",
+     "Name": "Planar com a capa",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "movement.glide:3:14"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:2"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "capa-abre",
+      "WindupMs": 80,
+      "DurationMs": 900,
+      "CooldownMs": 400
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "sumir-na-sombra",
+     "Name": "Sumir na sombra",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "stealth.shadow:40"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Cast": {
+      "EffectId": "sombra-fecha",
+      "WindupMs": 300,
+      "DurationMs": 600,
+      "CooldownMs": 4000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "bomba-de-fumaca",
+     "Name": "Bomba de fumaça",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "stealth.smoke:6:10"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "fumaca-abre",
+      "WindupMs": 200,
+      "DurationMs": 1600,
+      "CooldownMs": 6000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "coruja-de-aco",
+     "Name": "Coruja de aço",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "combat.projectile:impact:34:30:12"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:5"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "lamina-gira",
+      "WindupMs": 150,
+      "DurationMs": 500,
+      "CooldownMs": 900
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "algema-de-cabo",
+     "Name": "Algema de cabo",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "combat.grab:8:6000"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "gancho-voa",
+      "WindupMs": 250,
+      "DurationMs": 800,
+      "CooldownMs": 4000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "treino-do-corujao",
+     "Name": "Anos de treino",
+     "Source": "anos de treino",
+     "Effects": [
+      "attribute.reaction-speed:1.4",
+      "attribute.perception:2",
+      "attribute.strength:1.3",
+      "combat.danger-sense:10"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-corujao",
+       "EffectId": "noite-veste",
+       "Persona": "o Corujão",
+       "Effects": [
+        "combat.resist:all:30"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "treino-do-tico-tico",
+     "Name": "Anos de circo",
+     "Source": "anos de treino",
+     "Effects": [
+      "attribute.reaction-speed:1.4",
+      "attribute.perception:2",
+      "attribute.strength:1.3",
+      "combat.danger-sense:10"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-tico-tico",
+       "EffectId": "noite-veste",
+       "Persona": "o Tico-Tico",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "treino-da-corujinha",
+     "Name": "Treino de biblioteca e ginásio",
+     "Source": "anos de treino",
+     "Effects": [
+      "attribute.reaction-speed:1.4",
+      "attribute.perception:2",
+      "attribute.strength:1.3",
+      "combat.danger-sense:10"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "traje-da-corujinha",
+       "EffectId": "noite-veste",
+       "Persona": "a Corujinha",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "treino-do-grauna",
+     "Name": "O trapézio no sangue",
+     "Source": "anos de treino",
+     "Effects": [
+      "attribute.reaction-speed:1.4",
+      "attribute.perception:2",
+      "attribute.strength:1.3",
+      "combat.danger-sense:10"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "traje-do-grauna",
+       "EffectId": "noite-veste",
+       "Persona": "o Graúna",
+       "Effects": [
+        "combat.resist:all:20"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "bastao-que-volta",
+     "Name": "Bastão que volta",
+     "Source": "cinto de ferramentas",
+     "Effects": [
+      "combat.projectile:impact:26:28:11"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:5"
+     ],
+     "Manifestations": [
+      "vulto com capa no telhado"
+     ],
+     "Cast": {
+      "EffectId": "lamina-gira",
+      "WindupMs": 150,
+      "DurationMs": 500,
+      "CooldownMs": 900
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "carta-de-aco",
+     "Name": "Carta de aço",
+     "Source": "flor de gas",
+     "Effects": [
+      "combat.projectile:impact:40:22:9"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:4"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "tiro-risca",
+      "WindupMs": 120,
+      "DurationMs": 400,
+      "CooldownMs": 700
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "gas-da-gargalhada",
+     "Name": "Gás da gargalhada",
+     "Source": "flor de gas",
+     "Effects": [
+      "combat.burst:veneno:4:12:9"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:10"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "gas-espalha",
+      "WindupMs": 300,
+      "DurationMs": 1400,
+      "CooldownMs": 3500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-flor-de-gas",
+       "EffectId": "disfarce-veste",
+       "Persona": "o Engraçadão",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "descer-de-guarda-chuva",
+     "Name": "Descer de guarda-chuva",
+     "Source": "guarda chuva de tiro",
+     "Effects": [
+      "movement.glide:2:6"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:2"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "guarda-chuva-abre",
+      "WindupMs": 150,
+      "DurationMs": 900,
+      "CooldownMs": 800
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "tiro-de-guarda-chuva",
+     "Name": "Tiro de guarda-chuva",
+     "Source": "guarda chuva de tiro",
+     "Effects": [
+      "combat.projectile:impact:60:40:16"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "tiro-risca",
+      "WindupMs": 250,
+      "DurationMs": 400,
+      "CooldownMs": 1500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-guarda-chuva-de-tiro",
+       "EffectId": "disfarce-veste",
+       "Persona": "o Pinguço",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "enigma-que-prende",
+     "Name": "Enigma que prende",
+     "Source": "bengala da pergunta",
+     "Effects": [
+      "combat.grab:12:6000"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:10"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "laco-prende",
+      "WindupMs": 300,
+      "DurationMs": 900,
+      "CooldownMs": 5000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "raio-da-pergunta",
+     "Name": "Raio da pergunta",
+     "Source": "bengala da pergunta",
+     "Effects": [
+      "combat.beam:choque:30:13"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:9"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "pergunta-acende",
+      "WindupMs": 250,
+      "DurationMs": 500,
+      "CooldownMs": 1800
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-bengala-da-pergunta",
+       "EffectId": "disfarce-veste",
+       "Persona": "o Adivinha",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "chicote-que-enrola",
+     "Name": "Chicote que enrola",
+     "Source": "garras da gatuna",
+     "Effects": [
+      "combat.grab:7:4000"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:7"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "laco-prende",
+      "WindupMs": 200,
+      "DurationMs": 900,
+      "CooldownMs": 3000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "pulo-de-gato",
+     "Name": "Pulo de gato",
+     "Source": "garras da gatuna",
+     "Effects": [
+      "movement.leap:10:4"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:4"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "guarda-chuva-abre",
+      "WindupMs": 80,
+      "DurationMs": 700,
+      "CooldownMs": 600
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "passo-de-veludo",
+     "Name": "Passo de veludo",
+     "Source": "garras da gatuna",
+     "Effects": [
+      "stealth.shadow:30"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Cast": {
+      "EffectId": "noite-engole",
+      "WindupMs": 250,
+      "DurationMs": 600,
+      "CooldownMs": 5000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "garras-na-parede",
+     "Name": "Garras na parede",
+     "Source": "garras da gatuna",
+     "Effects": [
+      "movement.climb:5"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:2"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "laco-prende",
+      "WindupMs": 80,
+      "DurationMs": 500,
+      "CooldownMs": 400
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-garras-da-gatuna",
+       "EffectId": "disfarce-veste",
+       "Persona": "a Gatuna",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "sopro-do-medo",
+     "Name": "Sopro do medo",
+     "Source": "gas do medo",
+     "Effects": [
+      "spell.torment:9:4"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:12"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "medo-sopra",
+      "WindupMs": 300,
+      "DurationMs": 900,
+      "CooldownMs": 3500
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-gas-do-medo",
+       "EffectId": "disfarce-veste",
+       "Persona": "o Espanta-Gente",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "polen-que-arde",
+     "Name": "Pólen que arde",
+     "Source": "sementes da urtiga",
+     "Effects": [
+      "combat.burst:veneno:4:14:10"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:11"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "gas-espalha",
+      "WindupMs": 300,
+      "DurationMs": 1400,
+      "CooldownMs": 3500
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "cipo-que-prende",
+     "Name": "Cipó que prende",
+     "Source": "sementes da urtiga",
+     "Effects": [
+      "combat.grab:14:7000"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:10"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "cipo-cresce",
+      "WindupMs": 250,
+      "DurationMs": 1100,
+      "CooldownMs": 5000
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-sementes-da-urtiga",
+       "EffectId": "disfarce-veste",
+       "Persona": "a Urtiga",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "manto-da-liga",
+     "Name": "Manto da liga",
+     "Source": "lamina da liga",
+     "Effects": [
+      "stealth.shadow:60"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:8"
+     ],
+     "Cast": {
+      "EffectId": "noite-engole",
+      "WindupMs": 250,
+      "DurationMs": 600,
+      "CooldownMs": 4000
+     },
+     "Energy": {
+      "Max": 1,
+      "MasteryPerUse": 1
+     }
+    },
+    {
+     "Id": "adaga-da-liga",
+     "Name": "Adaga da liga",
+     "Source": "lamina da liga",
+     "Effects": [
+      "combat.projectile:corte:22:32:13"
+     ],
+     "Mode": "Active",
+     "Reliability": "Guaranteed",
+     "Costs": [
+      "energy.spend:6"
+     ],
+     "Manifestations": [
+      "ferramenta de quem domina a noite"
+     ],
+     "Cast": {
+      "EffectId": "tiro-risca",
+      "WindupMs": 120,
+      "DurationMs": 400,
+      "CooldownMs": 900
+     },
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "roupa-lamina-da-liga",
+       "EffectId": "disfarce-veste",
+       "Persona": "a Cabeça da Liga",
+       "Effects": [
+        "combat.resist:all:15"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    },
+    {
+     "Id": "veneno-nas-veias",
+     "Name": "Veneno nas veias",
+     "Source": "bomba de veneno",
+     "Effects": [
+      "attribute.strength:1.5"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "corpo-de-veneno",
+       "EffectId": "corpo-cresce",
+       "Persona": "o Quebra-Costas",
+       "Effects": [
+        "attribute.strength:5",
+        "combat.resist:all:45"
+       ],
+       "Costs": [
+        "energy.spend:30"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "Scale": 1.25,
+       "DurationMs": 240000,
+       "CooldownMs": 120000
+      }
+     ]
+    },
+    {
+     "Id": "pele-de-jacare",
+     "Name": "Pele de jacaré",
+     "Source": "doença de pele",
+     "Effects": [
+      "attribute.strength:2.5",
+      "combat.resist:all:40"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "corpo-de-jacare",
+       "EffectId": "corpo-cresce",
+       "Persona": "o Jacaré",
+       "Effects": [
+        "combat.resist:all:50"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500,
+       "Scale": 1.15
+      }
+     ]
+    },
+    {
+     "Id": "corpo-de-tanque",
+     "Name": "Corpo de tanque",
+     "Source": "soro de quartel",
+     "Effects": [
+      "attribute.strength:3",
+      "combat.resist:impact:50"
+     ],
+     "Mode": "Passive",
+     "Reliability": "Guaranteed",
+     "Energy": {
+      "Max": 90,
+      "Regen": [
+       "base:1200"
+      ]
+     },
+     "Forms": [
+      {
+       "Id": "terno-do-arrasa-quarteirao",
+       "EffectId": "disfarce-veste",
+       "Persona": "o Arrasa-Quarteirão",
+       "Effects": [
+        "combat.resist:all:40"
+       ],
+       "Loss": [
+        "asleep"
+       ],
+       "CooldownMs": 1500
+      }
+     ]
+    }
+   ],
+   "CulturalResponses": [
+    {
+     "CultureId": 1,
+     "Manifestation": "vulto com capa no telhado",
+     "Response": "olham para os telhados e falam baixo",
+     "Reaction": "awe:35"
+    },
+    {
+     "CultureId": 1,
+     "Manifestation": "ferramenta de quem domina a noite",
+     "Response": "correm para dentro e trancam a porta",
+     "Reaction": "hostility:55"
+    }
+   ],
+   "Origins": {
+    "Artifacts": [
+     {
+      "Id": "cinto-do-corujao",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 300,
+        "WidthMm": 90,
+        "HeightMm": 60,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Box",
+        "LengthMm": 90,
+        "WidthMm": 40,
+        "HeightMm": 70,
+        "WallMm": 2,
+        "Material": 1,
+        "XMm": 170,
+        "YMm": 0,
+        "ZMm": 0
+       }
+      ],
+      "Powers": [
+       "treino-do-corujao",
+       "coruja-de-aco",
+       "algema-de-cabo",
+       "bomba-de-fumaca",
+       "gancho-de-telhado",
+       "planar-com-a-capa",
+       "subir-pelo-cabo",
+       "sumir-na-sombra"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 4000
+     },
+     {
+      "Id": "cinto-do-tico-tico",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 300,
+        "WidthMm": 90,
+        "HeightMm": 60,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Box",
+        "LengthMm": 90,
+        "WidthMm": 40,
+        "HeightMm": 70,
+        "WallMm": 2,
+        "Material": 1,
+        "XMm": 170,
+        "YMm": 0,
+        "ZMm": 0
+       }
+      ],
+      "Powers": [
+       "treino-do-tico-tico",
+       "bastao-que-volta",
+       "bomba-de-fumaca",
+       "gancho-de-telhado",
+       "planar-com-a-capa",
+       "subir-pelo-cabo"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 2500,
+      "At": "near:town:30"
+     },
+     {
+      "Id": "cinto-da-corujinha",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 300,
+        "WidthMm": 90,
+        "HeightMm": 60,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Box",
+        "LengthMm": 90,
+        "WidthMm": 40,
+        "HeightMm": 70,
+        "WallMm": 2,
+        "Material": 1,
+        "XMm": 170,
+        "YMm": 0,
+        "ZMm": 0
+       }
+      ],
+      "Powers": [
+       "treino-da-corujinha",
+       "coruja-de-aco",
+       "bomba-de-fumaca",
+       "gancho-de-telhado",
+       "planar-com-a-capa",
+       "subir-pelo-cabo",
+       "sumir-na-sombra"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 2500,
+      "At": "near:town:36"
+     },
+     {
+      "Id": "bastoes-do-grauna",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 36,
+        "WidthMm": 36,
+        "HeightMm": 560,
+        "WallMm": 4,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 36,
+        "WidthMm": 36,
+        "HeightMm": 560,
+        "WallMm": 4,
+        "Material": 1,
+        "XMm": 60,
+        "YMm": 0,
+        "ZMm": 0
+       }
+      ],
+      "Powers": [
+       "treino-do-grauna",
+       "bastao-que-volta",
+       "algema-de-cabo",
+       "gancho-de-telhado",
+       "subir-pelo-cabo",
+       "sumir-na-sombra"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 2500,
+      "At": "near:town:42"
+     },
+     {
+      "Id": "flor-de-gas",
+      "Parts": [
+       {
+        "Shape": "Sphere",
+        "LengthMm": 70,
+        "WidthMm": 70,
+        "HeightMm": 50,
+        "WallMm": 2,
+        "Material": 3
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 20,
+        "WidthMm": 20,
+        "HeightMm": 90,
+        "WallMm": 2,
+        "Material": 3,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": -60
+       }
+      ],
+      "Powers": [
+       "gas-da-gargalhada",
+       "carta-de-aco"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:48"
+     },
+     {
+      "Id": "guarda-chuva-de-tiro",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 30,
+        "WidthMm": 30,
+        "HeightMm": 820,
+        "WallMm": 2,
+        "Material": 1
+       },
+       {
+        "Shape": "Sphere",
+        "LengthMm": 60,
+        "WidthMm": 60,
+        "HeightMm": 60,
+        "WallMm": 3,
+        "Material": 3,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 430
+       }
+      ],
+      "Powers": [
+       "tiro-de-guarda-chuva",
+       "descer-de-guarda-chuva"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:54"
+     },
+     {
+      "Id": "bengala-da-pergunta",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 26,
+        "WidthMm": 26,
+        "HeightMm": 900,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Sphere",
+        "LengthMm": 70,
+        "WidthMm": 70,
+        "HeightMm": 70,
+        "WallMm": 3,
+        "Material": 3,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 470
+       }
+      ],
+      "Powers": [
+       "raio-da-pergunta",
+       "enigma-que-prende"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:60"
+     },
+     {
+      "Id": "garras-da-gatuna",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 90,
+        "WidthMm": 90,
+        "HeightMm": 110,
+        "WallMm": 2,
+        "Material": 3
+       },
+       {
+        "Shape": "Capsule",
+        "LengthMm": 20,
+        "WidthMm": 20,
+        "HeightMm": 60,
+        "WallMm": 0,
+        "Material": 1,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 80
+       }
+      ],
+      "Powers": [
+       "garras-na-parede",
+       "chicote-que-enrola",
+       "pulo-de-gato",
+       "passo-de-veludo"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:66"
+     },
+     {
+      "Id": "gas-do-medo",
+      "Parts": [
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 80,
+        "WidthMm": 80,
+        "HeightMm": 200,
+        "WallMm": 2,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 30,
+        "WidthMm": 30,
+        "HeightMm": 50,
+        "WallMm": 2,
+        "Material": 1,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": 120
+       }
+      ],
+      "Powers": [
+       "sopro-do-medo"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:72"
+     },
+     {
+      "Id": "sementes-da-urtiga",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 120,
+        "WidthMm": 90,
+        "HeightMm": 60,
+        "WallMm": 2,
+        "Material": 3
+       }
+      ],
+      "Powers": [
+       "cipo-que-prende",
+       "polen-que-arde"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:78"
+     },
+     {
+      "Id": "lamina-da-liga",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 50,
+        "WidthMm": 8,
+        "HeightMm": 780,
+        "WallMm": 0,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 34,
+        "WidthMm": 34,
+        "HeightMm": 180,
+        "WallMm": 0,
+        "Material": 3,
+        "XMm": 0,
+        "YMm": 0,
+        "ZMm": -480
+       }
+      ],
+      "Powers": [
+       "adaga-da-liga",
+       "manto-da-liga"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:84"
+     },
+     {
+      "Id": "bomba-de-veneno",
+      "Parts": [
+       {
+        "Shape": "Box",
+        "LengthMm": 200,
+        "WidthMm": 90,
+        "HeightMm": 260,
+        "WallMm": 3,
+        "Material": 1
+       },
+       {
+        "Shape": "Cylinder",
+        "LengthMm": 24,
+        "WidthMm": 24,
+        "HeightMm": 420,
+        "WallMm": 2,
+        "Material": 3,
+        "XMm": 90,
+        "YMm": 0,
+        "ZMm": 0
+       }
+      ],
+      "Powers": [
+       "veneno-nas-veias"
+      ],
+      "Bond": "touch",
+      "LifeHours": 876000,
+      "Value": 900,
+      "At": "near:town:90"
+     }
+    ]
+   }
+  },
+  "Presentation": {
+   "effects": [
+    {
+     "id": "noite-veste",
+     "kind": "transform",
+     "colors": [
+      "2a2f3a",
+      "0c0e14",
+      "8fa4c8"
+     ],
+     "scale": 1.1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.4,
+     "durationMs": 450,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 120,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "gancho-voa",
+     "kind": "tether",
+     "colors": [
+      "9aa4b0",
+      "3a4048",
+      "e8eef4"
+     ],
+     "scale": 1,
+     "intensity": 1,
+     "noise": 0.5,
+     "light": 0.3,
+     "durationMs": 800,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 520,
+      "sweep": 1.2,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.05
+    },
+    {
+     "id": "capa-abre",
+     "kind": "trail",
+     "colors": [
+      "2a2f3a",
+      "0c0e14",
+      "8fa4c8"
+     ],
+     "scale": 1,
+     "intensity": 0.9,
+     "noise": 0.5,
+     "light": 0.2,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 140,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.8
+    },
+    {
+     "id": "sombra-fecha",
+     "kind": "transform",
+     "colors": [
+      "12141c",
+      "05060a",
+      "3a4458"
+     ],
+     "scale": 1.2,
+     "intensity": 1.2,
+     "noise": 0.5,
+     "light": 0.1,
+     "durationMs": 600,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 70,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "fumaca-abre",
+     "kind": "burst",
+     "colors": [
+      "8a8f98",
+      "4a4e56",
+      "c8ccd2"
+     ],
+     "scale": 3.4,
+     "intensity": 1.1,
+     "noise": 0.5,
+     "light": 0.3,
+     "durationMs": 1600,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 160,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "lamina-gira",
+     "kind": "projectile",
+     "colors": [
+      "c8d2e0",
+      "3a4458",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.6,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 700,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.16
+    },
+    {
+     "id": "gas-espalha",
+     "kind": "burst",
+     "colors": [
+      "8fd45a",
+      "3a7a2a",
+      "e8ffd0"
+     ],
+     "scale": 3,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 1,
+     "durationMs": 1400,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 190,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "medo-sopra",
+     "kind": "breath",
+     "colors": [
+      "d8a84a",
+      "6a3a1a",
+      "fff0c0"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 1.5,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 110,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 1.8
+    },
+    {
+     "id": "tiro-risca",
+     "kind": "projectile",
+     "colors": [
+      "ffd9a0",
+      "c88a3a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 2,
+     "durationMs": 400,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 480,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.1
+    },
+    {
+     "id": "laco-prende",
+     "kind": "tether",
+     "colors": [
+      "a8b0b8",
+      "4a5058",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.5,
+     "durationMs": 900,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 360,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.06
+    },
+    {
+     "id": "cipo-cresce",
+     "kind": "tether",
+     "colors": [
+      "4fae4a",
+      "1f5a24",
+      "b8f0a0"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.8,
+     "durationMs": 1100,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 150,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.12
+    },
+    {
+     "id": "pergunta-acende",
+     "kind": "beam",
+     "colors": [
+      "6affb0",
+      "1a9a5a",
+      "ffffff"
+     ],
+     "scale": 1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 3,
+     "durationMs": 500,
+     "sound": {
+      "wave": "saw",
+      "baseHz": 600,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.08
+    },
+    {
+     "id": "disfarce-veste",
+     "kind": "transform",
+     "colors": [
+      "6a6470",
+      "2a2630",
+      "d8d0e0"
+     ],
+     "scale": 1.1,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.6,
+     "durationMs": 450,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 150,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "corpo-cresce",
+     "kind": "transform",
+     "colors": [
+      "5a8a4a",
+      "24401f",
+      "c8f0a8"
+     ],
+     "scale": 1.5,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 1,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 60,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    },
+    {
+     "id": "guarda-chuva-abre",
+     "kind": "trail",
+     "colors": [
+      "2a2a34",
+      "101018",
+      "c8c8d8"
+     ],
+     "scale": 1,
+     "intensity": 0.8,
+     "noise": 0.5,
+     "light": 0.2,
+     "durationMs": 900,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 180,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     },
+     "width": 0.5
+    },
+    {
+     "id": "noite-engole",
+     "kind": "transform",
+     "colors": [
+      "12141c",
+      "05060a",
+      "4a3a58"
+     ],
+     "scale": 1.2,
+     "intensity": 1.8,
+     "noise": 0.5,
+     "light": 0.1,
+     "durationMs": 600,
+     "sound": {
+      "wave": "noise",
+      "baseHz": 70,
+      "sweep": 0.4,
+      "noise": 0.7,
+      "gain": 0.5
+     }
+    }
+   ],
+   "forms": [
+    {
+     "id": "traje-do-corujao",
+     "name": "Traje do Corujão",
+     "scale": 1,
+     "outfit": {
+      "color": "3a3f49"
+     },
+     "eyes": "e8eef4",
+     "parts": [
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.25,
+        0.24,
+        0.25
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "15171d"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.07,
+        0.17,
+        0.07
+       ],
+       "at": [
+        0.085,
+        0.2,
+        0
+       ],
+       "color": "15171d",
+       "rot": [
+        0,
+        0,
+        -12
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.62,
+        1.15,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.02,
+        -0.1
+       ],
+       "color": "101218"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.1,
+        0.1,
+        0.03
+       ],
+       "at": [
+        0.055,
+        0.1,
+        0.115
+       ],
+       "color": "c9a24a",
+       "mirror": true
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.04,
+        0.04,
+        0.03
+       ],
+       "at": [
+        0.055,
+        0.1,
+        0.13
+       ],
+       "color": "15171d",
+       "mirror": true
+      },
+      {
+       "shape": "cone",
+       "anchor": "torso",
+       "size": [
+        0.05,
+        0.09,
+        0.03
+       ],
+       "at": [
+        0,
+        0.055,
+        0.125
+       ],
+       "color": "c9a24a",
+       "rot": [
+        180,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.3,
+        0.2,
+        0.06
+       ],
+       "at": [
+        0,
+        0.08,
+        0.075
+       ],
+       "color": "2a2e37"
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "b08a34"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "15171d",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "15171d",
+       "mirror": true
+      },
+      {
+       "shape": "cone",
+       "anchor": "handR",
+       "size": [
+        0.03,
+        0.09,
+        0.06
+       ],
+       "at": [
+        0.06,
+        0.12,
+        0
+       ],
+       "color": "15171d",
+       "rot": [
+        0,
+        0,
+        -60
+       ],
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "traje-do-tico-tico",
+     "name": "Traje do Tico-Tico",
+     "scale": 1,
+     "outfit": {
+      "color": "8a3a24"
+     },
+     "eyes": "e8eef4",
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.2,
+        0.045,
+        0.06
+       ],
+       "at": [
+        0,
+        0.03,
+        0.095
+       ],
+       "color": "20242c"
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.46,
+        0.72,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.03,
+        -0.1
+       ],
+       "color": "d8b45a"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.27,
+        0.2,
+        0.05
+       ],
+       "at": [
+        0,
+        0.07,
+        0.08
+       ],
+       "color": "5a2418"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.07,
+        0.07,
+        0.03
+       ],
+       "at": [
+        0.07,
+        0.11,
+        0.115
+       ],
+       "color": "d8b45a"
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "d8b45a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "3a4a34",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "20242c",
+       "mirror": true
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.34,
+        0.05,
+        0.16
+       ],
+       "at": [
+        0,
+        0.17,
+        0
+       ],
+       "color": "d8b45a"
+      }
+     ]
+    },
+    {
+     "id": "traje-da-corujinha",
+     "name": "Traje da Corujinha",
+     "scale": 1,
+     "outfit": {
+      "color": "4a3f63"
+     },
+     "eyes": "e8eef4",
+     "parts": [
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.25,
+        0.24,
+        0.25
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "2b2440"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.07,
+        0.13,
+        0.07
+       ],
+       "at": [
+        0.085,
+        0.2,
+        0
+       ],
+       "color": "2b2440",
+       "rot": [
+        0,
+        0,
+        -12
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.5,
+        0.95,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.03,
+        -0.1
+       ],
+       "color": "2b2440"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.08,
+        0.08,
+        0.03
+       ],
+       "at": [
+        0.045,
+        0.1,
+        0.11
+       ],
+       "color": "d8a83a",
+       "mirror": true
+      },
+      {
+       "shape": "cone",
+       "anchor": "torso",
+       "size": [
+        0.04,
+        0.07,
+        0.03
+       ],
+       "at": [
+        0,
+        0.06,
+        0.115
+       ],
+       "color": "d8a83a",
+       "rot": [
+        180,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "d8a83a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "d8a83a",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "d8a83a",
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "traje-do-grauna",
+     "name": "Traje do Graúna",
+     "scale": 1,
+     "outfit": {
+      "color": "14161e"
+     },
+     "eyes": "e8eef4",
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.2,
+        0.045,
+        0.06
+       ],
+       "at": [
+        0,
+        0.03,
+        0.095
+       ],
+       "color": "2f7fd0"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.34,
+        0.06,
+        0.05
+       ],
+       "at": [
+        0,
+        0.13,
+        0.09
+       ],
+       "color": "2f7fd0",
+       "rot": [
+        0,
+        0,
+        0
+       ],
+       "glow": 0.3
+      },
+      {
+       "shape": "cone",
+       "anchor": "torso",
+       "size": [
+        0.16,
+        0.14,
+        0.04
+       ],
+       "at": [
+        0,
+        0.07,
+        0.1
+       ],
+       "color": "2f7fd0",
+       "rot": [
+        180,
+        0,
+        0
+       ],
+       "glow": 0.3
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "back",
+       "size": [
+        0.035,
+        0.5,
+        0.035
+       ],
+       "at": [
+        0.06,
+        0.04,
+        -0.13
+       ],
+       "color": "8a929c",
+       "rot": [
+        0,
+        0,
+        32
+       ]
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "back",
+       "size": [
+        0.035,
+        0.5,
+        0.035
+       ],
+       "at": [
+        -0.06,
+        0.04,
+        -0.13
+       ],
+       "color": "8a929c",
+       "rot": [
+        0,
+        0,
+        -32
+       ]
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "2f7fd0",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "14161e",
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "2a2e37"
+      }
+     ]
+    },
+    {
+     "id": "roupa-flor-de-gas",
+     "name": "o Engraçadão",
+     "scale": 1,
+     "outfit": {
+      "color": "5a2a78"
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.13,
+        0.03,
+        0.04
+       ],
+       "at": [
+        0,
+        -0.035,
+        0.11
+       ],
+       "color": "c8202a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.26,
+        0.16,
+        0.26
+       ],
+       "at": [
+        0,
+        0.13,
+        -0.02
+       ],
+       "color": "4aa83a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.07,
+        0.07,
+        0.05
+       ],
+       "at": [
+        0.1,
+        0.13,
+        0.12
+       ],
+       "color": "f0d030",
+       "glow": 0.4
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.14,
+        0.24,
+        0.03
+       ],
+       "at": [
+        0,
+        0.04,
+        0.115
+       ],
+       "color": "e88a2a"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.05,
+        0.16,
+        0.03
+       ],
+       "at": [
+        0,
+        0.07,
+        0.135
+       ],
+       "color": "3a8a3a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "e8e4f0",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "241a2a",
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "roupa-guarda-chuva-de-tiro",
+     "name": "o Pinguço",
+     "scale": 1,
+     "outfit": {
+      "color": "1c1c24"
+     },
+     "parts": [
+      {
+       "shape": "cylinder",
+       "anchor": "head",
+       "size": [
+        0.2,
+        0.22,
+        0.2
+       ],
+       "at": [
+        0,
+        0.26,
+        0
+       ],
+       "color": "121218"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "head",
+       "size": [
+        0.3,
+        0.02,
+        0.3
+       ],
+       "at": [
+        0,
+        0.15,
+        0
+       ],
+       "color": "121218"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.13,
+        0.05
+       ],
+       "at": [
+        0,
+        0.01,
+        0.15
+       ],
+       "color": "d8a070",
+       "rot": [
+        90,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.18,
+        0.26,
+        0.04
+       ],
+       "at": [
+        0,
+        0.03,
+        0.11
+       ],
+       "color": "f0ece0"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.1,
+        0.04,
+        0.04
+       ],
+       "at": [
+        0,
+        0.14,
+        0.135
+       ],
+       "color": "7a2a8a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.03,
+        0.8,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.2,
+        0.05
+       ],
+       "color": "2a2a34"
+      },
+      {
+       "shape": "cone",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.5,
+        0.1
+       ],
+       "at": [
+        0,
+        -0.28,
+        0.05
+       ],
+       "color": "3a2a4a",
+       "rot": [
+        180,
+        0,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "id": "roupa-bengala-da-pergunta",
+     "name": "o Adivinha",
+     "scale": 1,
+     "outfit": {
+      "color": "1f7a3a"
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.2,
+        0.045,
+        0.06
+       ],
+       "at": [
+        0,
+        0.03,
+        0.095
+       ],
+       "color": "5a2a7a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.27,
+        0.13,
+        0.27
+       ],
+       "at": [
+        0,
+        0.15,
+        0
+       ],
+       "color": "1f7a3a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "head",
+       "size": [
+        0.36,
+        0.02,
+        0.36
+       ],
+       "at": [
+        0,
+        0.12,
+        0
+       ],
+       "color": "1f7a3a"
+      },
+      {
+       "shape": "ring",
+       "anchor": "torso",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0,
+        0.1,
+        0.12
+       ],
+       "color": "d8f0a0",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "glow": 0.5
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.06,
+        0.02
+       ],
+       "at": [
+        0,
+        0.03,
+        0.125
+       ],
+       "color": "d8f0a0",
+       "glow": 0.5
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.03,
+        0.03,
+        0.02
+       ],
+       "at": [
+        0,
+        -0.02,
+        0.125
+       ],
+       "color": "d8f0a0",
+       "glow": 0.5
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "5a2a7a",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.03,
+        0.85,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.2,
+        0.05
+       ],
+       "color": "c9a24a"
+      }
+     ]
+    },
+    {
+     "id": "roupa-garras-da-gatuna",
+     "name": "a Gatuna",
+     "scale": 1,
+     "outfit": {
+      "color": "16161c"
+     },
+     "eyes": "9fe08a",
+     "parts": [
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.25,
+        0.24,
+        0.25
+       ],
+       "at": [
+        0,
+        0.07,
+        -0.01
+       ],
+       "color": "16161c"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.07,
+        0.09,
+        0.07
+       ],
+       "at": [
+        0.085,
+        0.2,
+        0
+       ],
+       "color": "16161c",
+       "rot": [
+        0,
+        0,
+        -12
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.07,
+        0.05,
+        0.03
+       ],
+       "at": [
+        0.05,
+        0.04,
+        0.115
+       ],
+       "color": "8a929c",
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "8a929c"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "16161c",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "16161c",
+       "mirror": true
+      },
+      {
+       "shape": "cone",
+       "anchor": "handR",
+       "size": [
+        0.015,
+        0.06,
+        0.015
+       ],
+       "at": [
+        0.02,
+        -0.03,
+        0.03
+       ],
+       "color": "d8dce2",
+       "rot": [
+        180,
+        0,
+        0
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.1,
+        0.03,
+        0.1
+       ],
+       "at": [
+        0.17,
+        -0.05,
+        0
+       ],
+       "color": "3a2a20",
+       "rot": [
+        0,
+        0,
+        90
+       ]
+      }
+     ]
+    },
+    {
+     "id": "roupa-gas-do-medo",
+     "name": "o Espanta-Gente",
+     "scale": 1,
+     "outfit": {
+      "color": "6a5232"
+     },
+     "parts": [
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.26,
+        0.27,
+        0.26
+       ],
+       "at": [
+        0,
+        0.03,
+        0
+       ],
+       "color": "a8884e"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.055,
+        0.055,
+        0.03
+       ],
+       "at": [
+        0.055,
+        0.05,
+        0.12
+       ],
+       "color": "ff9a2a",
+       "glow": 1.2,
+       "mirror": true
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.15,
+        0.015,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.05,
+        0.125
+       ],
+       "color": "3a2a18"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.26,
+        0.24
+       ],
+       "at": [
+        0,
+        0.26,
+        -0.01
+       ],
+       "color": "4a3820"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "head",
+       "size": [
+        0.44,
+        0.02,
+        0.44
+       ],
+       "at": [
+        0,
+        0.15,
+        0
+       ],
+       "color": "4a3820"
+      },
+      {
+       "shape": "ring",
+       "anchor": "head",
+       "size": [
+        0.24,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        -0.11,
+        0
+       ],
+       "color": "8a6a3a"
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.14,
+        0.06,
+        0.14
+       ],
+       "at": [
+        0,
+        0.1,
+        0
+       ],
+       "color": "d8b45a",
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "8a6a3a"
+      }
+     ]
+    },
+    {
+     "id": "roupa-sementes-da-urtiga",
+     "name": "a Urtiga",
+     "scale": 1,
+     "outfit": {
+      "color": "2f6a34"
+     },
+     "eyes": "a8f080",
+     "parts": [
+      {
+       "shape": "ring",
+       "anchor": "head",
+       "size": [
+        0.28,
+        0.06,
+        0.28
+       ],
+       "at": [
+        0,
+        0.1,
+        0
+       ],
+       "color": "4fae4a"
+      },
+      {
+       "shape": "cone",
+       "anchor": "torso",
+       "size": [
+        0.12,
+        0.16,
+        0.05
+       ],
+       "at": [
+        0.1,
+        0.17,
+        0.02
+       ],
+       "color": "4fae4a",
+       "rot": [
+        0,
+        0,
+        -50
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.11,
+        0.05,
+        0.11
+       ],
+       "at": [
+        0,
+        0.16,
+        0
+       ],
+       "color": "4fae4a",
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.05,
+        0.13
+       ],
+       "at": [
+        0,
+        0.16,
+        0
+       ],
+       "color": "4fae4a",
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.31,
+        0.06,
+        0.25
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "4fae4a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.07,
+        0.07,
+        0.07
+       ],
+       "at": [
+        0.11,
+        0.13,
+        0.05
+       ],
+       "color": "d8305a"
+      }
+     ]
+    },
+    {
+     "id": "roupa-lamina-da-liga",
+     "name": "a Cabeça da Liga",
+     "scale": 1,
+     "outfit": {
+      "color": "1f3a30"
+     },
+     "eyes": "a0f0c0",
+     "parts": [
+      {
+       "shape": "cape",
+       "anchor": "back",
+       "size": [
+        0.6,
+        1.1,
+        0.03
+       ],
+       "at": [
+        0,
+        -0.02,
+        -0.1
+       ],
+       "color": "123024"
+      },
+      {
+       "shape": "cone",
+       "anchor": "torso",
+       "size": [
+        0.16,
+        0.22,
+        0.08
+       ],
+       "at": [
+        0.15,
+        0.16,
+        0
+       ],
+       "color": "c9a24a",
+       "rot": [
+        0,
+        0,
+        -70
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "c9a24a"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.06,
+        0.3,
+        0.03
+       ],
+       "at": [
+        0,
+        0.04,
+        0.115
+       ],
+       "color": "c9a24a"
+      },
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.02,
+        0.05,
+        0.85
+       ],
+       "at": [
+        0,
+        0.0,
+        0.42
+       ],
+       "color": "d8dce2"
+      },
+      {
+       "shape": "box",
+       "anchor": "handR",
+       "size": [
+        0.14,
+        0.03,
+        0.04
+       ],
+       "at": [
+        0,
+        0,
+        0.05
+       ],
+       "color": "c9a24a"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "handR",
+       "size": [
+        0.1,
+        0.13,
+        0.1
+       ],
+       "at": [
+        0,
+        0.09,
+        0
+       ],
+       "color": "10201a",
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "10201a",
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "corpo-de-veneno",
+     "name": "Corpo de veneno",
+     "scale": 1.25,
+     "outfit": {
+      "color": "2a2a2e"
+     },
+     "parts": [
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.27,
+        0.28,
+        0.27
+       ],
+       "at": [
+        0,
+        0.04,
+        0
+       ],
+       "color": "1c1c20"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "head",
+       "size": [
+        0.06,
+        0.05,
+        0.03
+       ],
+       "at": [
+        0.055,
+        0.05,
+        0.125
+       ],
+       "color": "e83a3a",
+       "glow": 0.8,
+       "mirror": true
+      },
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.05,
+        0.2,
+        0.03
+       ],
+       "at": [
+        0,
+        0.07,
+        0.125
+       ],
+       "color": "e8e4e0"
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "back",
+       "size": [
+        0.04,
+        0.4,
+        0.04
+       ],
+       "at": [
+        0.08,
+        0.14,
+        -0.12
+       ],
+       "color": "6adf4a",
+       "rot": [
+        20,
+        0,
+        0
+       ],
+       "glow": 0.8,
+       "mirror": true
+      },
+      {
+       "shape": "box",
+       "anchor": "back",
+       "size": [
+        0.22,
+        0.26,
+        0.1
+       ],
+       "at": [
+        0,
+        0,
+        -0.14
+       ],
+       "color": "4a4a52"
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.14,
+        0.05,
+        0.14
+       ],
+       "at": [
+        0,
+        0.14,
+        0
+       ],
+       "color": "6adf4a",
+       "glow": 0.6,
+       "mirror": true
+      },
+      {
+       "shape": "ring",
+       "anchor": "waist",
+       "size": [
+        0.3,
+        0.05,
+        0.24
+       ],
+       "at": [
+        0,
+        0,
+        0
+       ],
+       "color": "4a4a52"
+      }
+     ]
+    },
+    {
+     "id": "corpo-de-jacare",
+     "name": "Corpo de jacaré",
+     "scale": 1.15,
+     "outfit": {
+      "color": "4f6a3a"
+     },
+     "eyes": "ffd040",
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "head",
+       "size": [
+        0.18,
+        0.1,
+        0.2
+       ],
+       "at": [
+        0,
+        -0.02,
+        0.14
+       ],
+       "color": "5a7842"
+      },
+      {
+       "shape": "cone",
+       "anchor": "head",
+       "size": [
+        0.02,
+        0.05,
+        0.02
+       ],
+       "at": [
+        0.06,
+        -0.08,
+        0.2
+       ],
+       "color": "f0ecd8",
+       "rot": [
+        180,
+        0,
+        0
+       ],
+       "mirror": true
+      },
+      {
+       "shape": "cone",
+       "anchor": "back",
+       "size": [
+        0.07,
+        0.12,
+        0.07
+       ],
+       "at": [
+        0,
+        0.14,
+        -0.13
+       ],
+       "color": "3a5028",
+       "rot": [
+        -90,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "cone",
+       "anchor": "back",
+       "size": [
+        0.07,
+        0.12,
+        0.07
+       ],
+       "at": [
+        0,
+        0,
+        -0.14
+       ],
+       "color": "3a5028",
+       "rot": [
+        -90,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "cone",
+       "anchor": "waist",
+       "size": [
+        0.16,
+        0.7,
+        0.16
+       ],
+       "at": [
+        0,
+        -0.1,
+        -0.35
+       ],
+       "color": "4f6a3a",
+       "rot": [
+        -110,
+        0,
+        0
+       ]
+      },
+      {
+       "shape": "cone",
+       "anchor": "handR",
+       "size": [
+        0.03,
+        0.08,
+        0.03
+       ],
+       "at": [
+        0.02,
+        -0.05,
+        0.03
+       ],
+       "color": "e8e0c8",
+       "rot": [
+        180,
+        0,
+        0
+       ],
+       "mirror": true
+      }
+     ]
+    },
+    {
+     "id": "terno-do-arrasa-quarteirao",
+     "name": "Terno do chefe",
+     "scale": 1,
+     "outfit": {
+      "color": "e4e0d8"
+     },
+     "parts": [
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.14,
+        0.26,
+        0.03
+       ],
+       "at": [
+        0,
+        0.03,
+        0.115
+       ],
+       "color": "2a2a30"
+      },
+      {
+       "shape": "box",
+       "anchor": "torso",
+       "size": [
+        0.045,
+        0.2,
+        0.03
+       ],
+       "at": [
+        0,
+        0.05,
+        0.13
+       ],
+       "color": "a8202a"
+      },
+      {
+       "shape": "sphere",
+       "anchor": "torso",
+       "size": [
+        0.04,
+        0.04,
+        0.03
+       ],
+       "at": [
+        0.1,
+        0.13,
+        0.12
+       ],
+       "color": "a8202a"
+      },
+      {
+       "shape": "ring",
+       "anchor": "handR",
+       "size": [
+        0.06,
+        0.025,
+        0.06
+       ],
+       "at": [
+        0,
+        0,
+        0.02
+       ],
+       "color": "d8b45a",
+       "glow": 0.3,
+       "mirror": true
+      },
+      {
+       "shape": "cylinder",
+       "anchor": "footR",
+       "size": [
+        0.13,
+        0.16,
+        0.16
+       ],
+       "at": [
+        0,
+        0.07,
+        0
+       ],
+       "color": "2a2a30",
+       "mirror": true
+      }
+     ]
+    }
+   ],
+   "films": [
+    {
+     "id": "a-noite-de-goteira",
+     "title": "A noite de Goteira",
+     "order": 0,
+     "people": [
+      "Breno Uéine"
+     ],
+     "shots": [
+      {
+       "seconds": 6,
+       "fade": 1,
+       "text": "Goteira City. Naquela noite, a família Uéine saiu do cinema pela porta dos fundos.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "a8b8d8",
+        "energy": 0.8,
+        "from": [
+         -4,
+         8,
+         5
+        ],
+        "ambient": 0.45
+       },
+       "fog": 0.02,
+       "camera": {
+        "from": [
+         0,
+         2.3,
+         9
+        ],
+        "to": [
+         0,
+         1.7,
+         6.4
+        ],
+        "look": [
+         0,
+         1.2,
+         0
+        ],
+        "lookTo": [
+         0,
+         1.1,
+         -1
+        ],
+        "fov": 48
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          30,
+          0.1,
+          40
+         ],
+         "color": "20242c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "3a302c",
+         "second": "241e1c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "352c2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          -18
+         ],
+         "size": [
+          8,
+          10,
+          0.4
+         ],
+         "color": "2a2422"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.6,
+          0.6,
+          -3
+         ],
+         "size": [
+          1,
+          1.2,
+          1.8
+         ],
+         "color": "2c4438"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          2.7,
+          1.9,
+          1
+         ],
+         "size": [
+          0.09,
+          3.8,
+          0.09
+         ],
+         "color": "1c1e22"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          2.5,
+          3.9,
+          1
+         ],
+         "size": [
+          0.35,
+          0.35,
+          0.35
+         ],
+         "color": "ffe0a8",
+         "glow": 2.6
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          0
+         ],
+         "to": [
+          0,
+          -4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "9fb0c8",
+         "alpha": 0.4,
+         "copies": {
+          "count": 260,
+          "area": [
+           7,
+           5,
+           16
+          ],
+          "vary": 0.7,
+          "seed": 3
+         }
+        }
+       ],
+       "people": [
+        {
+         "age": 38,
+         "sex": "Male",
+         "skin": "dcb090",
+         "hair": "1a1614",
+         "top": "1a1c22",
+         "pants": "16181c",
+         "at": [
+          -0.7,
+          0,
+          -5
+         ],
+         "to": [
+          -0.7,
+          0,
+          -0.6
+         ],
+         "pose": "walk"
+        },
+        {
+         "age": 8,
+         "sex": "Male",
+         "skin": "e0b898",
+         "hair": "1a1614",
+         "top": "2a3040",
+         "pants": "20242c",
+         "at": [
+          0,
+          0,
+          -5
+         ],
+         "to": [
+          0,
+          0,
+          -0.6
+         ],
+         "pose": "walk"
+        },
+        {
+         "age": 35,
+         "sex": "Female",
+         "skin": "e4bea0",
+         "hair": "3a2418",
+         "top": "4a3a5a",
+         "dress": true,
+         "at": [
+          0.7,
+          0,
+          -5
+         ],
+         "to": [
+          0.7,
+          0,
+          -0.6
+         ],
+         "pose": "walk"
+        }
+       ]
+      },
+      {
+       "seconds": 5,
+       "text": "Alguém esperava no escuro. Queria o colar.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "a8b8d8",
+        "energy": 0.5,
+        "from": [
+         -4,
+         8,
+         5
+        ],
+        "ambient": 0.45
+       },
+       "fog": 0.03,
+       "camera": {
+        "from": [
+         1.6,
+         1.5,
+         2.6
+        ],
+        "to": [
+         1.1,
+         1.4,
+         1.9
+        ],
+        "look": [
+         -0.6,
+         1.3,
+         -5
+        ],
+        "lookTo": [
+         -0.4,
+         1.3,
+         -5
+        ],
+        "fov": 44,
+        "shake": 0.1
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          30,
+          0.1,
+          40
+         ],
+         "color": "20242c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "3a302c",
+         "second": "241e1c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "352c2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          -18
+         ],
+         "size": [
+          8,
+          10,
+          0.4
+         ],
+         "color": "2a2422"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.6,
+          0.6,
+          -3
+         ],
+         "size": [
+          1,
+          1.2,
+          1.8
+         ],
+         "color": "2c4438"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          2.7,
+          1.9,
+          1
+         ],
+         "size": [
+          0.09,
+          3.8,
+          0.09
+         ],
+         "color": "1c1e22"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          2.5,
+          3.9,
+          1
+         ],
+         "size": [
+          0.35,
+          0.35,
+          0.35
+         ],
+         "color": "ffe0a8",
+         "glow": 2.6
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          0
+         ],
+         "to": [
+          0,
+          -4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "9fb0c8",
+         "alpha": 0.4,
+         "copies": {
+          "count": 260,
+          "area": [
+           7,
+           5,
+           16
+          ],
+          "vary": 0.7,
+          "seed": 4
+         }
+        }
+       ],
+       "people": [
+        {
+         "age": 30,
+         "sex": "Male",
+         "skin": "1a1a1e",
+         "hair": "0e0e10",
+         "top": "0e0f13",
+         "pants": "0c0d10",
+         "at": [
+          -0.4,
+          0,
+          -6.5
+         ],
+         "to": [
+          -0.4,
+          0,
+          -4.6
+         ],
+         "pose": "walk"
+        }
+       ]
+      },
+      {
+       "seconds": 5,
+       "flash": 0.3,
+       "text": "As pérolas rolaram até o bueiro.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "a8b8d8",
+        "energy": 0.8,
+        "from": [
+         -4,
+         8,
+         5
+        ],
+        "ambient": 0.45
+       },
+       "fog": 0.02,
+       "camera": {
+        "from": [
+         0.6,
+         0.5,
+         2.2
+        ],
+        "to": [
+         0.3,
+         0.3,
+         1.5
+        ],
+        "look": [
+         0,
+         0.05,
+         0
+        ],
+        "lookTo": [
+         0,
+         0.02,
+         0
+        ],
+        "fov": 40,
+        "blur": 0.5
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          30,
+          0.1,
+          40
+         ],
+         "color": "20242c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "3a302c",
+         "second": "241e1c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "352c2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          -18
+         ],
+         "size": [
+          8,
+          10,
+          0.4
+         ],
+         "color": "2a2422"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.6,
+          0.6,
+          -3
+         ],
+         "size": [
+          1,
+          1.2,
+          1.8
+         ],
+         "color": "2c4438"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          2.7,
+          1.9,
+          1
+         ],
+         "size": [
+          0.09,
+          3.8,
+          0.09
+         ],
+         "color": "1c1e22"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          2.5,
+          3.9,
+          1
+         ],
+         "size": [
+          0.35,
+          0.35,
+          0.35
+         ],
+         "color": "ffe0a8",
+         "glow": 2.6
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          0.5,
+          0
+         ],
+         "to": [
+          0.5,
+          0.04,
+          0.5
+         ],
+         "size": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "color": "f4efe6",
+         "glow": 0.3,
+         "copies": {
+          "count": 22,
+          "area": [
+           1.6,
+           0.3,
+           1.2
+          ],
+          "vary": 0.3,
+          "seed": 9
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          0
+         ],
+         "to": [
+          0,
+          -4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "9fb0c8",
+         "alpha": 0.4,
+         "copies": {
+          "count": 260,
+          "area": [
+           6,
+           4,
+           6
+          ],
+          "vary": 0.7,
+          "seed": 5
+         }
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Ele tinha oito anos. Um guarda pôs o casaco nos ombros dele e ficou ali, calado.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "90a8e0",
+        "energy": 0.9,
+        "from": [
+         5,
+         5,
+         4
+        ],
+        "ambient": 0.5
+       },
+       "fog": 0.02,
+       "camera": {
+        "from": [
+         2.4,
+         1.3,
+         4.6
+        ],
+        "to": [
+         1.6,
+         1.2,
+         3.7
+        ],
+        "look": [
+         0,
+         0.8,
+         0
+        ],
+        "lookTo": [
+         0,
+         0.8,
+         0
+        ],
+        "fov": 42
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          30,
+          0.1,
+          40
+         ],
+         "color": "20242c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "3a302c",
+         "second": "241e1c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.4,
+          5,
+          -4
+         ],
+         "size": [
+          0.4,
+          10,
+          30
+         ],
+         "color": "352c2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          -18
+         ],
+         "size": [
+          8,
+          10,
+          0.4
+         ],
+         "color": "2a2422"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.6,
+          0.6,
+          -3
+         ],
+         "size": [
+          1,
+          1.2,
+          1.8
+         ],
+         "color": "2c4438"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          2.7,
+          1.9,
+          1
+         ],
+         "size": [
+          0.09,
+          3.8,
+          0.09
+         ],
+         "color": "1c1e22"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          2.5,
+          3.9,
+          1
+         ],
+         "size": [
+          0.35,
+          0.35,
+          0.35
+         ],
+         "color": "ffe0a8",
+         "glow": 2.6
+        },
+        {
+         "shape": "box",
+         "at": [
+          -2.2,
+          2.3,
+          -9
+         ],
+         "size": [
+          1.4,
+          0.2,
+          0.5
+         ],
+         "color": "3a6aff",
+         "glow": 3
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          0
+         ],
+         "to": [
+          0,
+          -4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "9fb0c8",
+         "alpha": 0.4,
+         "copies": {
+          "count": 260,
+          "area": [
+           7,
+           5,
+           10
+          ],
+          "vary": 0.7,
+          "seed": 6
+         }
+        }
+       ],
+       "people": [
+        {
+         "age": 8,
+         "sex": "Male",
+         "skin": "e0b898",
+         "hair": "1a1614",
+         "top": "4a4030",
+         "pants": "20242c",
+         "at": [
+          0,
+          0,
+          0
+         ],
+         "pose": "ground"
+        },
+        {
+         "age": 31,
+         "sex": "Male",
+         "skin": "dcb090",
+         "hair": "6a4a2c",
+         "top": "24345a",
+         "pants": "1a2440",
+         "at": [
+          0.75,
+          0,
+          -0.35
+         ],
+         "yaw": -35,
+         "pose": "stand"
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Alfredo o criou naquela casa grande demais. O menino não dormia: fazia perguntas.",
+       "sky": {
+        "top": "12182a",
+        "low": "3a4460",
+        "stars": 0.3
+       },
+       "light": {
+        "color": "ffc890",
+        "energy": 0.9,
+        "from": [
+         -3,
+         2,
+         3
+        ],
+        "ambient": 0.4
+       },
+       "camera": {
+        "from": [
+         -3.6,
+         1.9,
+         5
+        ],
+        "to": [
+         -2.6,
+         1.7,
+         4.2
+        ],
+        "look": [
+         0,
+         1,
+         -1
+        ],
+        "lookTo": [
+         0,
+         1,
+         -1
+        ],
+        "fov": 48
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          16,
+          0.1,
+          14
+         ],
+         "color": "3a2618"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          3,
+          -4
+         ],
+         "size": [
+          14,
+          6,
+          0.3
+         ],
+         "color": "4a3a30"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.6,
+          -3.8
+         ],
+         "size": [
+          3,
+          4.2,
+          0.1
+         ],
+         "color": "26344e",
+         "glow": 0.5
+        },
+        {
+         "shape": "box",
+         "at": [
+          4.4,
+          1.5,
+          -2.4
+         ],
+         "size": [
+          0.8,
+          3,
+          2.4
+         ],
+         "color": "2c1c12"
+        },
+        {
+         "shape": "box",
+         "at": [
+          4,
+          1.4,
+          -2.4
+         ],
+         "size": [
+          0.1,
+          0.4,
+          2.2
+         ],
+         "color": "7a3a2a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -4.4,
+          1,
+          -3.4
+         ],
+         "size": [
+          2.6,
+          2,
+          0.7
+         ],
+         "color": "5a5450"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -4.4,
+          0.55,
+          -3.05
+         ],
+         "size": [
+          1.5,
+          0.9,
+          0.1
+         ],
+         "color": "ff8a3a",
+         "glow": 2.4
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.01,
+          0
+         ],
+         "size": [
+          4,
+          0.02,
+          3
+         ],
+         "color": "6a1f24"
+        }
+       ],
+       "people": [
+        {
+         "age": 8,
+         "sex": "Male",
+         "skin": "e0b898",
+         "hair": "1a1614",
+         "top": "2a3040",
+         "pants": "20242c",
+         "at": [
+          0.2,
+          0,
+          -2.4
+         ],
+         "yaw": 180,
+         "pose": "stand"
+        },
+        {
+         "age": 42,
+         "sex": "Male",
+         "skin": "e4c0a4",
+         "hair": "4a4240",
+         "top": "16181c",
+         "pants": "16181c",
+         "at": [
+          -1.4,
+          0,
+          -1.2
+         ],
+         "yaw": 130,
+         "pose": "hold"
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Aos dezoito foi embora. Aprendeu a cair, a seguir rastro, a esperar e a não matar.",
+       "sky": {
+        "top": "6a86a8",
+        "low": "dce4ea",
+        "stars": 0
+       },
+       "light": {
+        "color": "fff0dc",
+        "energy": 1.2,
+        "from": [
+         5,
+         7,
+         4
+        ],
+        "ambient": 0.7
+       },
+       "fog": 0.008,
+       "camera": {
+        "from": [
+         -6,
+         2.2,
+         9
+        ],
+        "to": [
+         -3.5,
+         1.9,
+         7
+        ],
+        "look": [
+         0,
+         1.2,
+         -2
+        ],
+        "lookTo": [
+         0,
+         1.2,
+         -2
+        ],
+        "fov": 50
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          80,
+          0.1,
+          60
+         ],
+         "color": "e4eaf0"
+        },
+        {
+         "shape": "cone",
+         "skin": "rock",
+         "at": [
+          0,
+          9,
+          -46
+         ],
+         "size": [
+          34,
+          26,
+          34
+         ],
+         "color": "8a96a4",
+         "second": "eef4fa",
+         "copies": {
+          "count": 9,
+          "area": [
+           120,
+           2,
+           22
+          ],
+          "vary": 0.5,
+          "seed": 2
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.4,
+          -7
+         ],
+         "size": [
+          9,
+          0.4,
+          3
+         ],
+         "color": "6a2a20"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -3.6,
+          1.2,
+          -7
+         ],
+         "size": [
+          0.4,
+          2.4,
+          0.4
+         ],
+         "color": "5a2018"
+        },
+        {
+         "shape": "box",
+         "at": [
+          3.6,
+          1.2,
+          -7
+         ],
+         "size": [
+          0.4,
+          2.4,
+          0.4
+         ],
+         "color": "5a2018"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          4,
+          0
+         ],
+         "to": [
+          0.5,
+          0,
+          1
+         ],
+         "size": [
+          0.05,
+          0.05,
+          0.05
+         ],
+         "color": "ffffff",
+         "copies": {
+          "count": 160,
+          "area": [
+           18,
+           6,
+           14
+          ],
+          "vary": 0.5,
+          "seed": 7
+         }
+        }
+       ],
+       "people": [
+        {
+         "age": 22,
+         "sex": "Male",
+         "skin": "dcb090",
+         "hair": "1a1614",
+         "top": "3a3a40",
+         "pants": "26262a",
+         "at": [
+          -0.9,
+          0,
+          0
+         ],
+         "yaw": 90,
+         "pose": "hold"
+        },
+        {
+         "age": 55,
+         "sex": "Male",
+         "skin": "c89a74",
+         "hair": "9a9a98",
+         "top": "1f3a30",
+         "pants": "16241e",
+         "at": [
+          0.9,
+          0,
+          0
+         ],
+         "yaw": -90,
+         "pose": "hold"
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Voltou com tudo, menos com um jeito de meter medo em quem não tinha medo de nada.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "ffb870",
+        "energy": 0.8,
+        "from": [
+         -3,
+         3,
+         2
+        ],
+        "ambient": 0.35
+       },
+       "camera": {
+        "from": [
+         2.8,
+         1.7,
+         4.2
+        ],
+        "to": [
+         1.9,
+         1.5,
+         3.2
+        ],
+        "look": [
+         0,
+         1,
+         0
+        ],
+        "lookTo": [
+         0,
+         1,
+         0
+        ],
+        "fov": 44
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          14,
+          0.1,
+          12
+         ],
+         "color": "3a2618"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          3,
+          -3.6
+         ],
+         "size": [
+          12,
+          6,
+          0.2
+         ],
+         "color": "40342c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.7,
+          -3.45
+         ],
+         "size": [
+          3,
+          4.4,
+          0.1
+         ],
+         "color": "1c2840",
+         "glow": 0.4
+        },
+        {
+         "shape": "box",
+         "at": [
+          1.5,
+          0.4,
+          0.2
+         ],
+         "size": [
+          1,
+          0.1,
+          0.6
+         ],
+         "color": "4a2e1c"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          1.5,
+          1,
+          0.2
+         ],
+         "size": [
+          0.24,
+          0.24,
+          0.24
+         ],
+         "color": "ffdc9a",
+         "glow": 2.4
+        }
+       ],
+       "people": [
+        {
+         "age": 27,
+         "sex": "Male",
+         "skin": "dcb090",
+         "hair": "1a1614",
+         "top": "24262e",
+         "pants": "1a1c20",
+         "at": [
+          0,
+          0,
+          0
+         ],
+         "yaw": 25,
+         "pose": "sit"
+        }
+       ]
+      },
+      {
+       "seconds": 5,
+       "flash": 0.2,
+       "text": "Então uma coruja quebrou a vidraça.",
+       "sky": {
+        "top": "0a0d18",
+        "low": "232838",
+        "stars": 0
+       },
+       "light": {
+        "color": "c8d8ff",
+        "energy": 1.1,
+        "from": [
+         0,
+         4,
+         -6
+        ],
+        "ambient": 0.35
+       },
+       "camera": {
+        "from": [
+         0,
+         1.6,
+         4
+        ],
+        "to": [
+         0,
+         1.8,
+         3.2
+        ],
+        "look": [
+         0,
+         2.4,
+         -3
+        ],
+        "lookTo": [
+         0,
+         2.2,
+         -2
+        ],
+        "fov": 50,
+        "shake": 0.5
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          14,
+          0.1,
+          12
+         ],
+         "color": "3a2618"
+        },
+        {
+         "shape": "box",
+         "at": [
+          -4,
+          3,
+          -3.6
+         ],
+         "size": [
+          5,
+          6,
+          0.2
+         ],
+         "color": "40342c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          4,
+          3,
+          -3.6
+         ],
+         "size": [
+          5,
+          6,
+          0.2
+         ],
+         "color": "40342c"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.6,
+          -8
+         ],
+         "size": [
+          5,
+          7,
+          0.1
+         ],
+         "color": "1c2840",
+         "glow": 0.5
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          3,
+          -4
+         ],
+         "to": [
+          0,
+          2,
+          1.6
+         ],
+         "size": [
+          0.34,
+          0.4,
+          0.34
+         ],
+         "color": "8a7452"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          3.24,
+          -3.86
+         ],
+         "to": [
+          0,
+          2.24,
+          1.74
+         ],
+         "size": [
+          0.3,
+          0.26,
+          0.26
+         ],
+         "color": "a89068"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          -0.08,
+          3.27,
+          -3.7
+         ],
+         "to": [
+          -0.08,
+          2.27,
+          1.88
+         ],
+         "size": [
+          0.1,
+          0.1,
+          0.05
+         ],
+         "color": "ffc830",
+         "glow": 2
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0.08,
+          3.27,
+          -3.7
+         ],
+         "to": [
+          0.08,
+          2.27,
+          1.88
+         ],
+         "size": [
+          0.1,
+          0.1,
+          0.05
+         ],
+         "color": "ffc830",
+         "glow": 2
+        },
+        {
+         "shape": "box",
+         "at": [
+          -0.75,
+          3.05,
+          -4
+         ],
+         "size": [
+          1.3,
+          0.05,
+          0.45
+         ],
+         "color": "7a6446",
+         "to": [
+          -0.75,
+          2.05,
+          1.6
+         ],
+         "rot": [
+          0,
+          0,
+          -14
+         ]
+        },
+        {
+         "shape": "box",
+         "at": [
+          0.75,
+          3.05,
+          -4
+         ],
+         "size": [
+          1.3,
+          0.05,
+          0.45
+         ],
+         "color": "7a6446",
+         "to": [
+          0.75,
+          2.05,
+          1.6
+         ],
+         "rot": [
+          0,
+          0,
+          14
+         ]
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          2.6,
+          -3.4
+         ],
+         "size": [
+          0.16,
+          0.22,
+          0.01
+         ],
+         "color": "b8d0f0",
+         "alpha": 0.7,
+         "turn": [
+          200,
+          90,
+          160
+         ],
+         "copies": {
+          "count": 70,
+          "area": [
+           2.6,
+           2.4,
+           0.6
+          ],
+          "fly": 2,
+          "vary": 0.7,
+          "seed": 11
+         }
+        }
+       ]
+      },
+      {
+       "seconds": 6,
+       "text": "Não tem poder nenhum. Tem um cabo, uma capa, um porão e a noite inteira.",
+       "sky": {
+        "top": "05060a",
+        "low": "10141e",
+        "stars": 0
+       },
+       "light": {
+        "color": "8fb0e8",
+        "energy": 0.9,
+        "from": [
+         3,
+         6,
+         4
+        ],
+        "ambient": 0.3
+       },
+       "fog": 0.02,
+       "camera": {
+        "from": [
+         -4,
+         1.4,
+         6
+        ],
+        "to": [
+         -1.8,
+         1.6,
+         4.4
+        ],
+        "look": [
+         0,
+         1.3,
+         0
+        ],
+        "lookTo": [
+         0,
+         1.4,
+         0
+        ],
+        "fov": 46
+       },
+       "pieces": [
+        {
+         "shape": "dome",
+         "skin": "rock",
+         "at": [
+          0,
+          -1,
+          -4
+         ],
+         "size": [
+          26,
+          12,
+          26
+         ],
+         "color": "2a2c32",
+         "second": "15161a"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.05,
+          0
+         ],
+         "size": [
+          14,
+          0.1,
+          10
+         ],
+         "color": "24262c"
+        },
+        {
+         "shape": "cylinder",
+         "at": [
+          0,
+          1.3,
+          -2.6
+         ],
+         "size": [
+          1.5,
+          2.6,
+          1.5
+         ],
+         "color": "a8c8f0",
+         "alpha": 0.25,
+         "glow": 0.5
+        },
+        {
+         "shape": "capsule",
+         "at": [
+          0,
+          1.15,
+          -2.6
+         ],
+         "size": [
+          0.5,
+          1.7,
+          0.4
+         ],
+         "color": "15171d"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          1.1,
+          -2.72
+         ],
+         "size": [
+          0.9,
+          1.7,
+          0.06
+         ],
+         "color": "0c0e14"
+        },
+        {
+         "shape": "box",
+         "at": [
+          4,
+          1.1,
+          -2
+         ],
+         "size": [
+          2.4,
+          1.5,
+          0.1
+         ],
+         "color": "4a9ad8",
+         "glow": 1.4
+        },
+        {
+         "shape": "box",
+         "at": [
+          4,
+          0.4,
+          -1.6
+         ],
+         "size": [
+          2.8,
+          0.1,
+          0.9
+         ],
+         "color": "3a3e46"
+        }
+       ],
+       "people": [
+        {
+         "age": 28,
+         "sex": "Male",
+         "skin": "dcb090",
+         "hair": "1a1614",
+         "top": "24262e",
+         "pants": "1a1c20",
+         "at": [
+          0,
+          0,
+          -0.6
+         ],
+         "yaw": 180,
+         "pose": "stand"
+        }
+       ]
+      },
+      {
+       "seconds": 7,
+       "fade": 1,
+       "text": "Quem domina a cidade não tem medo da lei. Vai ter medo de você.",
+       "sky": {
+        "top": "0a0c16",
+        "low": "3a3040",
+        "stars": 0
+       },
+       "light": {
+        "color": "b8c8f0",
+        "energy": 0.9,
+        "from": [
+         -5,
+         7,
+         3
+        ],
+        "ambient": 0.4
+       },
+       "fog": 0.006,
+       "camera": {
+        "from": [
+         -5,
+         3.2,
+         7
+        ],
+        "to": [
+         -2.4,
+         2.4,
+         9
+        ],
+        "look": [
+         0,
+         1.6,
+         -4
+        ],
+        "lookTo": [
+         0.6,
+         1.7,
+         -10
+        ],
+        "fov": 52
+       },
+       "pieces": [
+        {
+         "shape": "box",
+         "skin": "windows",
+         "at": [
+          0,
+          9,
+          -60
+         ],
+         "size": [
+          7,
+          30,
+          7
+         ],
+         "color": "181b24",
+         "second": "ffcf80",
+         "copies": {
+          "count": 46,
+          "area": [
+           130,
+           6,
+           36
+          ],
+          "vary": 0.6,
+          "seed": 15
+         }
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -6,
+          -60
+         ],
+         "size": [
+          300,
+          2,
+          200
+         ],
+         "color": "0e1016"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          -0.4,
+          0
+         ],
+         "size": [
+          5,
+          0.8,
+          5
+         ],
+         "color": "3a3c42"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          0.3,
+          -2.3
+         ],
+         "size": [
+          5,
+          0.6,
+          0.4
+         ],
+         "color": "4a4c54"
+        },
+        {
+         "shape": "cone",
+         "at": [
+          2,
+          1.1,
+          -2.4
+         ],
+         "size": [
+          0.6,
+          1.2,
+          0.9
+         ],
+         "color": "54565e"
+        },
+        {
+         "shape": "capsule",
+         "at": [
+          0,
+          1,
+          -1.2
+         ],
+         "size": [
+          0.55,
+          1.9,
+          0.42
+         ],
+         "color": "15171d"
+        },
+        {
+         "shape": "sphere",
+         "at": [
+          0,
+          1.98,
+          -1.2
+         ],
+         "size": [
+          0.28,
+          0.3,
+          0.28
+         ],
+         "color": "15171d"
+        },
+        {
+         "shape": "cone",
+         "at": [
+          -0.1,
+          2.2,
+          -1.2
+         ],
+         "size": [
+          0.08,
+          0.2,
+          0.08
+         ],
+         "color": "15171d"
+        },
+        {
+         "shape": "cone",
+         "at": [
+          0.1,
+          2.2,
+          -1.2
+         ],
+         "size": [
+          0.08,
+          0.2,
+          0.08
+         ],
+         "color": "15171d"
+        },
+        {
+         "shape": "cone",
+         "at": [
+          0,
+          0.85,
+          -1.05
+         ],
+         "size": [
+          1.5,
+          1.8,
+          0.5
+         ],
+         "color": "0c0e14"
+        },
+        {
+         "shape": "box",
+         "at": [
+          0,
+          5,
+          0
+         ],
+         "to": [
+          0,
+          -4,
+          0
+         ],
+         "size": [
+          0.012,
+          0.5,
+          0.012
+         ],
+         "color": "9fb0c8",
+         "alpha": 0.4,
+         "copies": {
+          "count": 260,
+          "area": [
+           16,
+           6,
+           14
+          ],
+          "vary": 0.7,
+          "seed": 8
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "texts": {
+  "en_US": [
+   [
+    "A noite de Goteira",
+    "The night of Goteira City"
+   ],
+   [
+    "Adaga da liga",
+    "League dagger"
+   ],
+   [
+    "Alfredo o criou naquela casa grande demais. O menino não dormia: fazia perguntas.",
+    "Alfredo raised him in that oversized house. The boy did not sleep: he asked questions."
+   ],
+   [
+    "Algema de cabo",
+    "Cable cuffs"
+   ],
+   [
+    "Alguém esperava no escuro. Queria o colar.",
+    "Someone was waiting in the dark. He wanted the necklace."
+   ],
+   [
+    "Anos de circo",
+    "Years at the circus"
+   ],
+   [
+    "Anos de treino",
+    "Years of training"
+   ],
+   [
+    "Aos dezoito foi embora. Aprendeu a cair, a seguir rastro, a esperar e a não matar.",
+    "At eighteen he left. He learned to fall, to track, to wait, and never to kill."
+   ],
+   [
+    "As pérolas rolaram até o bueiro.",
+    "The pearls rolled down to the drain."
+   ],
+   [
+    "Bastão que volta",
+    "Returning baton"
+   ],
+   [
+    "Bomba de fumaça",
+    "Smoke bomb"
+   ],
+   [
+    "Breno Uéine",
+    "Breno Uéine"
+   ],
+   [
+    "Carta de aço",
+    "Steel card"
+   ],
+   [
+    "Chicote que enrola",
+    "Coiling whip"
+   ],
+   [
+    "Cipó que prende",
+    "Binding vine"
+   ],
+   [
+    "Corpo de jacaré",
+    "Alligator body"
+   ],
+   [
+    "Corpo de tanque",
+    "Tank body"
+   ],
+   [
+    "Corpo de veneno",
+    "Venom body"
+   ],
+   [
+    "Coruja de aço",
+    "Steel owl"
+   ],
+   [
+    "Descer de guarda-chuva",
+    "Umbrella drop"
+   ],
+   [
+    "Ele tinha oito anos. Um guarda pôs o casaco nos ombros dele e ficou ali, calado.",
+    "He was eight. A policeman put his coat around him and stayed there, silent."
+   ],
+   [
+    "Enigma que prende",
+    "Riddle trap"
+   ],
+   [
+    "Então uma coruja quebrou a vidraça.",
+    "Then an owl crashed through the window."
+   ],
+   [
+    "Gancho de telhado",
+    "Rooftop grapple"
+   ],
+   [
+    "Garras na parede",
+    "Claws on the wall"
+   ],
+   [
+    "Goteira City. Naquela noite, a família Uéine saiu do cinema pela porta dos fundos.",
+    "Goteira City. That night the Uéine family left the movies through the back door."
+   ],
+   [
+    "Gás da gargalhada",
+    "Laughing gas"
+   ],
+   [
+    "Manto da liga",
+    "League shroud"
+   ],
+   [
+    "Ninguém tem poder: há quem tenha um cinto, uma capa e uma promessa. E há quem domine a noite, cada um com a sua ferramenta.",
+    "Nobody has powers: some have a belt, a cape and a promise. Others rule the night, each with a tool of their own."
+   ],
+   [
+    "Não tem poder nenhum. Tem um cabo, uma capa, um porão e a noite inteira.",
+    "He has no powers at all. He has a cable, a cape, a basement and the whole night."
+   ],
+   [
+    "O trapézio no sangue",
+    "Trapeze in the blood"
+   ],
+   [
+    "Passo de veludo",
+    "Velvet step"
+   ],
+   [
+    "Pele de jacaré",
+    "Alligator hide"
+   ],
+   [
+    "Planar com a capa",
+    "Glide on the cape"
+   ],
+   [
+    "Pulo de gato",
+    "Cat leap"
+   ],
+   [
+    "Pólen que arde",
+    "Stinging pollen"
+   ],
+   [
+    "Quem domina a cidade não tem medo da lei. Vai ter medo de você.",
+    "Those who rule the city do not fear the law. They will fear you."
+   ],
+   [
+    "Raio da pergunta",
+    "Question ray"
+   ],
+   [
+    "Sopro do medo",
+    "Breath of fear"
+   ],
+   [
+    "Subir pelo cabo",
+    "Climb the line"
+   ],
+   [
+    "Sumir na sombra",
+    "Vanish into the shadow"
+   ],
+   [
+    "Terno do chefe",
+    "The boss's suit"
+   ],
+   [
+    "Tiro de guarda-chuva",
+    "Umbrella shot"
+   ],
+   [
+    "Traje da Corujinha",
+    "The Owlet's suit"
+   ],
+   [
+    "Traje do Corujão",
+    "The Great Owl's suit"
+   ],
+   [
+    "Traje do Graúna",
+    "The Blackbird's suit"
+   ],
+   [
+    "Traje do Tico-Tico",
+    "The Sparrow's suit"
+   ],
+   [
+    "Treino de biblioteca e ginásio",
+    "Library and gym training"
+   ],
+   [
+    "Veneno nas veias",
+    "Venom in the veins"
+   ],
+   [
+    "Voltou com tudo, menos com um jeito de meter medo em quem não tinha medo de nada.",
+    "He came back with everything but a way to frighten those who feared nothing."
+   ],
+   [
+    "a Cabeça da Liga",
+    "the Head of the League"
+   ],
+   [
+    "a Corujinha",
+    "the Owlet"
+   ],
+   [
+    "a Gatuna",
+    "the Cat Thief"
+   ],
+   [
+    "a Urtiga",
+    "the Nettle"
+   ],
+   [
+    "anos de treino",
+    "years of training"
+   ],
+   [
+    "bengala da pergunta",
+    "question cane"
+   ],
+   [
+    "bomba de veneno",
+    "venom pump"
+   ],
+   [
+    "cinto de ferramentas",
+    "tool belt"
+   ],
+   [
+    "correm para dentro e trancam a porta",
+    "run inside and lock the door"
+   ],
+   [
+    "doença de pele",
+    "skin disease"
+   ],
+   [
+    "ferramenta de quem domina a noite",
+    "tool of someone who rules the night"
+   ],
+   [
+    "flor de gas",
+    "gas flower"
+   ],
+   [
+    "garras da gatuna",
+    "cat thief claws"
+   ],
+   [
+    "gas do medo",
+    "fear gas"
+   ],
+   [
+    "guarda chuva de tiro",
+    "gun umbrella"
+   ],
+   [
+    "lamina da liga",
+    "league blade"
+   ],
+   [
+    "o Adivinha",
+    "the Riddle Man"
+   ],
+   [
+    "o Arrasa-Quarteirão",
+    "the Blockbuster"
+   ],
+   [
+    "o Corujão",
+    "the Great Owl"
+   ],
+   [
+    "o Engraçadão",
+    "the Funny Man"
+   ],
+   [
+    "o Espanta-Gente",
+    "the Crowd Scarer"
+   ],
+   [
+    "o Graúna",
+    "the Blackbird"
+   ],
+   [
+    "o Jacaré",
+    "the Alligator"
+   ],
+   [
+    "o Pinguço",
+    "the Sozzled Bird"
+   ],
+   [
+    "o Quebra-Costas",
+    "the Back Breaker"
+   ],
+   [
+    "o Tico-Tico",
+    "the Sparrow"
+   ],
+   [
+    "olham para os telhados e falam baixo",
+    "look up at the rooftops and lower their voices"
+   ],
+   [
+    "sementes da urtiga",
+    "nettle seeds"
+   ],
+   [
+    "soro de quartel",
+    "barracks serum"
+   ],
+   [
+    "vulto com capa no telhado",
+    "caped shape on the rooftop"
+   ]
+  ]
+ }
+}

@@ -164,6 +164,12 @@ internal static class Rackets
             }
             if (people.Count < type.MinMembers) return $"{at}.Members: menos que MinMembers";
             if (founded[i].Treasury < 0) return $"{at}.Treasury: negativo";
+            foreach (int kind in founded[i].Businesses ?? [])
+            {
+                if (world.Workplaces.FirstOrDefault(w => w.LocationType.Id == kind && w.City == people[0].City && !w.Closed) is not { } shop) return $"{at}.Businesses: não há lugar de trabalho {kind} na cidade deles";
+                if (shop.Owner is not null) return $"{at}.Businesses: o lugar {kind} já tem dono";
+                shop.AssignOwner(people[0].Id);
+            }
             long tick = world.CurrentDate.TotalHours;
             var organization = new Organization(ledger.TakeId(), type.Id, people[0].City, null, tick, [.. people.Select(n => n.Id.Value)],
                 [.. people.Select(n => new OrganizationMember(n.Id.Value, tick, OrganizationMember.Member))], treasury: new Money(founded[i].Treasury));
