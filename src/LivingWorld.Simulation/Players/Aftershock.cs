@@ -70,7 +70,8 @@ public static class Aftershock
         if (crowd[here] <= 0 && Array.IndexOf(stands, here) >= 0) return null;
         if (Cities.WorkStands.Pick(stands, crowd, 1) is not { } stand || !PassageWitnesses.StepIndoors(world, ctx, npc, stand)) return null;
         long next = now + 2 * PassageWitnesses.StrideMs(world); // anda, não corre
-        return s with { UntilMs = next, NextMs = next, How = CombatReaction.Wary, Moves = s.Moves > 0 && s.UntilMs == s.NextMs ? s.Moves - 1 : MostStepsBack };
+        var how = s.How is CombatReaction.Flee or CombatReaction.Wary or CombatReaction.Cower ? CombatReaction.Wary : CombatReaction.Watch; // quem só olhou não passa a ter medo do posto
+        return s with { UntilMs = next, NextMs = next, How = how, Moves = s.Moves > 0 && s.UntilMs == s.NextMs ? s.Moves - 1 : MostStepsBack };
     }
 
     /// <summary>Dirige, ou vai de carona, agora.</summary>
