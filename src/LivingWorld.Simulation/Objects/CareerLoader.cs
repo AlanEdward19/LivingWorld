@@ -13,6 +13,7 @@ public static class CareerLoader
     public static void Merge(JsonObject root, JsonObject catalog)
     {
         if (catalog["Careers"] is not JsonObject baseBlock) return;
+        if (baseBlock["fragment"] is not null) { AddFragment(root, baseBlock); return; } // #1534
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
         if (!own.ContainsKey("rules") && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
         if (own["rules"] is JsonObject part && part["fragment"] is not null && baseBlock["rules"] is JsonObject whole) // #694: o período muda uma regra e herda as outras do catálogo
@@ -31,6 +32,18 @@ public static class CareerLoader
             var have = list.Select(o => o?["id"]?.ToString()).ToHashSet();
             foreach (var item in baseList)
                 if (item is JsonObject o && have.Add(o["id"]?.ToString())) list.Add(o.DeepClone());
+        }
+    }
+
+    /// <summary>#1534: o catálogo que só completa (<c>"fragment": true</c>): os ofícios que o mundo ainda não tem (pelo id) e o horário dos tipos de lugar que ele não declara. Sem carreiras no mundo, nada.</summary>
+    private static void AddFragment(JsonObject root, JsonObject piece)
+    {
+        if (root["Careers"] is not JsonObject own) return;
+        foreach (var (list, key) in new[] { ("careers", "id"), ("places", "locationType") })
+        {
+            if (own[list] is not JsonArray have || piece[list] is not JsonArray extra) continue;
+            foreach (var item in extra)
+                if (item is JsonObject o && have.All(h => h?[key]?.ToString() != o[key]?.ToString())) have.Add(o.DeepClone());
         }
     }
 

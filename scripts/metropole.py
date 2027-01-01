@@ -29,7 +29,7 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT, CLOTHES, BOUTIQUE, THRIFT, SHOES, SPORTS = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41, 110, 111, 112, 113, 114  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 
@@ -41,9 +41,9 @@ CITIES = [
          temps=[24, 24.3, 23.6, 21.8, 19.2, 17.8, 17.3, 18.2, 19, 20.4, 21.8, 23.2],
          patches=[dict(X=0, Y=100, Width=112, Depth=12, Terrain=1, Water=True), dict(X=0, Y=96, Width=112, Depth=4, Terrain=3), dict(X=62, Y=30, Width=16, Depth=12, Terrain=1, Round=True)],
          names=dict(market="Mercado da Orla", market2="Mercadinho da Vila", office="Torre Aurora", office2="Escritórios do Cais", school="Escola do Farol", furniture="Loja Casa Clara",
-                    super="Supermercado Maré Alta", snack="Lanchonete do Porto", bistro="Restaurante Vista Mar", hospital="Hospital da Baía", police="Delegacia do Centro", salon="Salão Espelho d'Água", fair="Feira da Praça"),
+                    super="Supermercado Maré Alta", snack="Lanchonete do Porto", bistro="Restaurante Vista Mar", hospital="Hospital da Baía", police="Delegacia do Centro", salon="Salão Espelho d'Água", clothes="Maré de Roupa", boutique="Ateliê do Mirante", thrift="Brechó do Mangue", shoes="Calçados Cais", sports="Esportes Brisa", fair="Feira da Praça"),
          districts=dict(centro="Centro", rico="Alto do Mirante", medio="Jardim das Palmas", pobre="Vila do Mangue"),
-         jobs=[(-17, -11), (-51, 23), (7, -12), (8, 4), (-18, 22), (10, -42), (-9, -27), (-18, 8), (39, -25), (-18, -44), (-1, 23), (13, 25)],
+         jobs=[(-17, -11), (-51, 23), (7, -12), (8, 4), (-18, 22), (10, -42), (-9, -27), (-18, 8), (39, -25), (-18, -44), (-1, 23), (13, 25), (-34, -26), (28, -26), (-34, 38), (-18, -58), (26, 12)],
          flats=[(-3, -42), (-51, -26), (39, -44), (39, 3), (-51, 6), (-34, 6), (-34, 23), (39, -12)], buildings=["Estrela do Mar", "Araucária", "Boa Vista", "Coqueiral"]),
     dict(id="serra-clara", seed=2718, size=112, lat=-19.9, name="Serra Clara", era="Cidade grande, hoje",
          description="Capital no pé da serra, com parque no meio e trânsito de gente o dia todo. Tem quem more no prédio novo perto do hospital e quem divida um cortiço na baixada. Comece onde quiser e suba como puder.",
@@ -51,9 +51,9 @@ CITIES = [
          temps=[23.2, 23.4, 23, 21.8, 19.8, 18.6, 18.4, 20, 21.6, 22.6, 22.7, 22.8],
          patches=[dict(X=30, Y=66, Width=22, Depth=16, Terrain=1, Round=True), dict(X=37, Y=71, Width=8, Depth=6, Terrain=1, Water=True, Round=True)],
          names=dict(market="Mercado Central", market2="Mercearia da Baixada", office="Edifício Horizonte", office2="Escritórios da Serra", school="Escola Monte Verde", furniture="Móveis Bom Lar",
-                    super="Supermercado Boa Colheita", snack="Lanchonete da Esquina", bistro="Restaurante Fogo Manso", hospital="Hospital da Serra", police="Delegacia da Praça", salon="Salão Bela Vista", fair="Feira do Parque"),
+                    super="Supermercado Boa Colheita", snack="Lanchonete da Esquina", bistro="Restaurante Fogo Manso", hospital="Hospital da Serra", police="Delegacia da Praça", salon="Salão Bela Vista", clothes="Ponto da Serra", boutique="Ateliê Colina", thrift="Brechó da Baixada", shoes="Calçados Trilha", sports="Esportes Horizonte", fair="Feira do Parque"),
          districts=dict(centro="Centro", rico="Colina do Sol", medio="Bairro das Flores", pobre="Baixada"),
-         jobs=[(-15, -30), (-46, 26), (17, -32), (17, 9), (-47, 11), (19, -48), (-47, -33), (-14, 28), (37, -29), (-47, -50), (3, 26), (18, 28)],
+         jobs=[(-15, -30), (-46, 26), (17, -32), (17, 9), (-47, 11), (19, -48), (-47, -33), (-14, 28), (37, -29), (-47, -50), (3, 26), (18, 28), (-30, -30), (48, -18), (-46, 42), (4, -48), (30, 12)],
          flats=[(-15, -49), (-14, -17), (33, -49), (17, -17), (-47, 2), (-28, 27), (-28, 43), (34, -17)], buildings=["Manacá", "Horto", "Ipê Amarelo", "Quaresmeira"]),
 ]
 # os locais de trabalho: (nome, tipo, vagas, caixa, estoque, preços)
@@ -65,6 +65,8 @@ JOBS = [
     ("furniture", FURNITURE, 10, 600000, None, {}), ("super", SUPER, 14, 1500000, {"1": 1200}, {"1": 2}),
     ("snack", SNACK, 6, 300000, {"3": 60}, {"3": 9}), ("bistro", BISTRO, 8, 450000, {"3": 60}, {"3": 15}),
     ("hospital", HOSPITAL, 20, 3200000, {}, {}), ("police", POLICE, 12, 1700000, {}, {}), ("salon", SALON, 6, 300000, {}, {}),
+    ("clothes", CLOTHES, 5, 500000, {"47": 90}, {}), ("boutique", BOUTIQUE, 3, 500000, {"47": 60}, {}), ("thrift", THRIFT, 2, 120000, {"47": 70}, {}),  # #1534
+    ("shoes", SHOES, 3, 300000, {"47": 40}, {}), ("sports", SPORTS, 3, 300000, {"47": 40}, {}),
 ]
 FURNITURE_STOCK = {str(i): n for i, n in {20: 4, 21: 3, 22: 8, 23: 4, 24: 6, 25: 3, 26: 3, 27: 4, 28: 3, 29: 3, 30: 3, 31: 4, 32: 3, 33: 6, 34: 5, 35: 5, 36: 5, 37: 3, 38: 4, 39: 5, 41: 2, 42: 2, 43: 3,
                                           44: 2, 45: 2, 46: 2, 48: 3, 49: 3, 50: 2, 40: 300, 61: 30}.items()}
@@ -132,9 +134,10 @@ def people(rng, city):
 
 def hire(rng, families):
     """Quem já começa empregado. Os cargos bons vão mais para quem mora bem; uma parte começa sem emprego, e mais na periferia."""
-    careers = {c["id"]: c for c in json.loads((ROOT / "scenarios/catalog/careers.json").read_text("utf-8-sig"))["Careers"]["careers"]}
+    careers = {c["id"]: c for file in ("careers", "fashion") for c in json.loads((ROOT / f"scenarios/catalog/{file}.json").read_text("utf-8-sig"))["Careers"]["careers"]}
     seats = [("escritorio", 2, 22), ("escritorio", 3, 14), ("vigia", 2, 2), ("ensino", 4, 9), ("comercio", 0, 2), ("caixa", 0, 4), ("comercio", 1, 1), ("caixa", 1, 3), ("vendas", 5, 3), ("marcenaria", 5, 1),
-             ("reparos", 5, 1), ("supermercado", 6, 8), ("lanchonete", 7, 3), ("cozinha", 8, 4), ("enfermagem", 9, 11), ("seguranca-publica", 10, 7), ("beleza", 11, 3)]
+             ("reparos", 5, 1), ("supermercado", 6, 8), ("lanchonete", 7, 3), ("cozinha", 8, 4), ("enfermagem", 9, 11), ("seguranca-publica", 10, 7), ("beleza", 11, 3),
+             ("moda", 12, 3), ("butique", 13, 2), ("brecho", 14, 1), ("calcados", 15, 1), ("esportes", 16, 1)]
     jobs = [(c, e) for c, e, n in seats for _ in range(n)]
     pay = {c: max(level.get("wagePerHour", 0) for level in careers[c]["levels"]) for c, _, _ in seats}
     luck = dict(rico=0.0, medio=0.35, centro=0.4, pobre=0.8)
@@ -178,7 +181,8 @@ def build(city):
     base["Presentation"] = dict(Wardrobe="modern", Name=city["name"], Era=city["era"], Description=city["description"], Technology=city["technology"])
     base["Climate"]["Weather"] |= dict(LatitudeDeg=city["lat"], MeanTempC=city["temps"])
     labels = {MARKET: names["market"], OFFICE: "Escritórios", SCHOOL: names["school"], FURNITURE: names["furniture"], SUPER: names["super"], FAIR: names["fair"], SNACK: names["snack"], BISTRO: names["bistro"],
-              HOSPITAL: names["hospital"], POLICE: names["police"], SALON: names["salon"]}
+              HOSPITAL: names["hospital"], POLICE: names["police"], SALON: names["salon"],
+              CLOTHES: names["clothes"], BOUTIQUE: names["boutique"], THRIFT: names["thrift"], SHOES: names["shoes"], SPORTS: names["sports"]}
     base["Descriptors"]["LocationType"] = [dict(Id=i, Name=n) for i, n in labels.items()]
     base["Descriptors"]["BuildingType"] = [dict(Id=i, Name=n) for i, n in labels.items() if i != FAIR] + [dict(Id=FLATS, Name="Prédio de apartamentos"), dict(Id=TENEMENT, Name="Cortiço")]
     base |= dict(Width=city["size"], Height=city["size"], Seed=city["seed"], VillageX=mid, VillageY=mid, Settlements=[dict(Name="cidade", X=mid, Y=mid)], TerrainIds=[1, 3, 4])

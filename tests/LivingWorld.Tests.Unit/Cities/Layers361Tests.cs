@@ -223,9 +223,9 @@ public class Layers361Tests
 
         Wear(run, run.Rafael, "work", coatDirt: 0);
         var state = run.Rafael.Wardrobe!;
-        var dirty = state.Items.Select(g => g.Id == state.Worn ? g with { WornMs = (long)(2 * rules.Find("work")!.CleanHours * WorldMillis.PerHour) } : g).ToList();
+        var dirty = state.Items.Select(g => g.Id == state.Worn ? g with { WornMs = (long)(2 * rules.Find("work")!.CleanHours * WorldMillis.PerHour), Parts = null } : g).ToList();
         run.Rafael.SetWardrobe(state with { Items = dirty });
-        Assert.Equal(1 - rules.Effects.DirtyInterview, Wardrobe.InterviewFactor(run.World, run.Rafael, Now(run)), 6); // o agasalho limpo no cabide não esconde a roupa suja de baixo
+        Assert.Equal(1 - rules.Effects.DirtyInterview, Wardrobe.InterviewFactor(run.World, run.Rafael, Now(run)), 6); // (Parts nulo: o estilo da roupa se mede no FashionTests, #1534) o agasalho limpo no cabide não esconde a roupa suja de baixo
     }
 
     [Fact]

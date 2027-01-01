@@ -78,7 +78,8 @@ public sealed record ClothesRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Texts = null,
     double OuterWashAt = 1, double OuterWashAnywayAt = 1.25,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ClothesLayers? Layers = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OverUse = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OverUse = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FashionRules? Fashion = null)
 {
     public ClothesKind? Find(string id)
     {
@@ -102,13 +103,16 @@ public enum GarmentPlace : byte { Closet = 0, Worn = 1, Hamper = 2, Drying = 3 }
 public sealed record Garment(int Id, string Kind, double Condition, long WornMs, GarmentPlace Place,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long ReadyMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long BoughtMs = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int BoughtAgeYears = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int BoughtAgeYears = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GarmentPart>? Parts = null); // #1534: as peças de que a roupa é feita
 
 /// <summary>#316: a ida à loja de roupa em curso: a loja, a chegada (a compra), a volta e se o corpo já saiu de casa.</summary>
 public sealed record ClothesTrip(long Store, long AtMs, long BackMs, bool Out);
 
 /// <summary>#316: a peça encomendada pela internet: o tipo, para quem e quando chega.</summary>
-public sealed record ClothesOrder(string Kind, long For, long ArriveMs);
+public sealed record ClothesOrder(string Kind, long For, long ArriveMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GarmentPart>? Parts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Condition = 0);
 
 /// <summary>#316: o guarda-roupa da pessoa (canônico: a troca, a lavagem e a compra o leem). <c>WornSinceMs</c>: desde quando veste a peça <c>Worn</c> (-1 = nenhuma). <c>Fresh</c>: depois do banho quer uma peça limpa.
 /// <c>NextId</c>: o id da próxima peça. <c>LastBuyDay</c>: o dia da última compra ou da ida à loja que voltou sem comprar (uma por dia). <c>Trip</c>: a ida à loja em curso; <c>Orders</c>: as encomendas que não chegaram. <c>Wet</c>: chegou em casa
@@ -120,7 +124,9 @@ public sealed record WardrobeState(IReadOnlyList<Garment> Items, int Worn, long 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ClothesOrder>? Orders = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Wet = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Over = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long OverSinceMs = 0)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long OverSinceMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SparePart>? Spare = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Chosen = null) // #1534: as peças soltas e a roupa que o jogador escolheu vestir
 {
     /// <summary>#361: a peça de cima vestida por cima da <c>Worn</c> (o agasalho), ou nula.</summary>
     [JsonIgnore]

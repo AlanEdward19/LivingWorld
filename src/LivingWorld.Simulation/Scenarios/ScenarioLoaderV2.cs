@@ -377,6 +377,7 @@ public static class ScenarioLoaderV2
 
         var careersSeeded = LivingWorld.Simulation.Careers.CareerSeeding.Seed(world, System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject()); // #263: quem já começa numa carreira
         if (!careersSeeded.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(careersSeeded.Error!);
+        LivingWorld.Simulation.Objects.Fashion.DressAll(world); // #1534: a roupa de partida, pela renda de cada casa
 
         progress?.Invoke(ScenarioLoadStages.Economy);
         if (world.EconomyRules.Enabled && (population.InitialPopulation > 0 || authoredResult.Value!.Count > 0))

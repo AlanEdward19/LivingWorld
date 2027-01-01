@@ -89,7 +89,9 @@
       {"Id": 13, "Name": "Conselho de Dentro"},
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
-      {"Id": 16, "Name": "Casa Calada"}
+      {"Id": 16, "Name": "Casa Calada"},
+      {"Id": 110, "Name": "Roupas da Ladeira"},
+      {"Id": 112, "Name": "Brechó da Vovó"}
     ],
     "BuildingType": [
       {"Id": 5, "Name": "Mercado das Andorinhas"},
@@ -102,7 +104,9 @@
       {"Id": 13, "Name": "Conselho de Dentro"},
       {"Id": 14, "Name": "Vassouras e Vapores"},
       {"Id": 15, "Name": "Colégio do Vento Alto"},
-      {"Id": 16, "Name": "Casa Calada"}
+      {"Id": 16, "Name": "Casa Calada"},
+      {"Id": 110, "Name": "Roupas da Ladeira"},
+      {"Id": 112, "Name": "Brechó da Vovó"}
     ]
   },
   "Climate": {
@@ -1722,7 +1726,9 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 37, "Y": 27, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 35, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
+    {"LocationTypeId": 110, "X": 46, "Y": 30, "Orientation": 0, "MaxVacancies": 2, "Treasury": 60000, "Stock": {"47": 90}, "Prices": {}},
+    {"LocationTypeId": 112, "X": 46, "Y": 38, "Orientation": 0, "MaxVacancies": 1, "Treasury": 30000, "Stock": {"47": 70}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1769,7 +1775,7 @@
     {"Member": "Dimas", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Edgar", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Tainá", "Career": "ensino", "Level": 0, "Employer": 2},
-    {"Member": "Genaro", "Career": "caixa", "Level": 0, "Employer": 0},
+    {"Member": "Genaro", "Career": "moda", "Level": 0, "Employer": 8},
     {"Member": "Isidoro", "Career": "escritorio", "Level": 0, "Employer": 1},
     {"Member": "Xênia", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
@@ -1821,7 +1827,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "fashion"],
   "Furnishings": {
     "default": ["table", "chair"],
     "-1": [
