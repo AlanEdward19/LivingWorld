@@ -153,8 +153,8 @@ func _seat_player(driving: bool) -> void:
 	if who == null or not is_instance_valid(who) or not who.has_method("sit_in") or not driving and _at_wheel == null:
 		return
 	if _at_wheel == null:
-		if who.seated:
-			return # já vai num carro da rua (`CarLayer`)
+		if who.seated or not car.visible:
+			return # já vai num carro da rua, ou acabou de descer dele (`CarLayer`): esta leitura pode estar atrasada
 		who.set_meta("at_wheel", Vector2(who.position.x, who.position.z) / Grid.CELL)
 		_at_wheel = who
 	var at := _wheel_at()
