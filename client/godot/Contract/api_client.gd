@@ -729,7 +729,7 @@ func packs() -> Dictionary:
 	return await _fetch("/packs", "packs")
 
 
-## #46: os modelos do criador (`kind`: family, plan, power, building), guardados no servidor.
+## #46: os modelos do criador (`kind`: family, plan, power, building, magic), guardados no servidor.
 func creator_templates(kind: String) -> Dictionary:
 	return await _fetch("/creator/templates?kind=%s" % kind, "creator-templates")
 
@@ -755,6 +755,11 @@ func power_maker() -> Dictionary:
 ## O que o motor diz do poder em construção: se serve, o que faz e quanto deveria custar. Não guarda nada.
 func weigh_power(block: String) -> Dictionary:
 	return _said(await transport.request("POST", "/creator/power-maker/weigh", {"block": block}))
+
+
+## #1371: o que se pode mudar no mundo mágico, com nomes de exemplo.
+func creator_magic() -> Dictionary:
+	return await _fetch("/creator/magic")
 
 
 ## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).

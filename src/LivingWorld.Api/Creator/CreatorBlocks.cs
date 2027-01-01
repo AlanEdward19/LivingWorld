@@ -15,8 +15,8 @@ namespace LivingWorld.Api.Creator;
 /// (profissão, móvel, lote) é conferido quando o mundo é criado.</summary>
 public static class CreatorBlocks
 {
-    public const string Family = "family", Plan = "plan", Power = "power", Building = "building";
-    public static readonly IReadOnlyList<string> Kinds = [Family, Plan, Power, Building];
+    public const string Family = "family", Plan = "plan", Power = "power", Building = "building", Magic = "magic";
+    public static readonly IReadOnlyList<string> Kinds = [Family, Plan, Power, Building, Magic];
     public const int MaxBlockLength = 64 * 1024;
     public const int MaxPowerEffects = 16;
     private const int MaxAgeYears = 1000; // a idade máxima é do mundo; aqui, só o absurdo não passa
@@ -37,6 +37,7 @@ public static class CreatorBlocks
             Family => FamilyError(body),
             Power => PowerError(body),
             Building => BuildingError(body),
+            Magic => LivingWorld.Simulation.Packs.Arcana.ArcanaOptions.ErrorOf(body), // #1371
             _ => $"Kind: use {string.Join(", ", Kinds)}",
         };
     }

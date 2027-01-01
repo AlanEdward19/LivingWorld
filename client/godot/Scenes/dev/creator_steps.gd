@@ -10,6 +10,7 @@ extends RefCounted
 ##   creator-effect:<token>      acrescenta um efeito ao poder aberto
 ##   creator-powers              abre "Criar poderes" · creator-genetics  liga a herança do poder aberto
 ##   creator-type:<nome>         cria um tipo de prédio próprio no Personalizar, com móveis e cômodos do lugar
+##   creator-magic               abre "Mudar o mundo mágico" com as casas e o dinheiro escolhidos (#1371)
 ##   creator-scroll:<px>         rola o Personalizar
 ##   creator-save:<nome>         guarda o modelo na tela aberta · creator-done  conclui a tela aberta
 ##   creator-card, creator-tab, creator-slide…  o criador de poderes (`power_maker_steps.gd`)
@@ -57,6 +58,14 @@ static func run(boot: Node, name: String, arg: String) -> void:
 			var panel = menu.wizard.custom.building_types
 			var kinds: Array = preload("res://Scenes/world_editor.gd").room_kinds(menu.wizard.draft)
 			panel.apply({"id": -1, "name": arg, "furnishings": ["table", "bench", "shelf"], "rooms": kinds.slice(0, 2)})
+		"magic":
+			var magic = menu.wizard.custom.magic
+			if magic.join.visible: # #1435: o pacote do jogo se liga aqui
+				magic.join.button_pressed = true
+			await magic._open(true)
+			magic.set_houses("school", magic._first_houses())
+			magic.say_name("wands", "Varetas da Nair")
+			magic._rebuild()
 		"scroll":
 			menu.wizard.custom_scroll.scroll_vertical = int(arg)
 		"save":
