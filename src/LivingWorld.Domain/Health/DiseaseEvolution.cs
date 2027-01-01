@@ -104,6 +104,11 @@ public sealed record DiseaseEvolutionRules
     /// multiplicada por 1 + este fator × medo.</summary>
     public double FlightPerFear { get; init; } = 4;
 
+    /// <summary>#764: com medo de pelo menos isto na cidade, a família parte para outra, e o medo de cada cidade pesa na nota dela (÷ 1 +
+    /// <see cref="FlightPerFear"/> × medo). Nulo = a mudança não olha a doença (o de antes, e o do mundo gravado sem o campo).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? HouseholdFlightFear { get; init; }
+
     /// <summary>As palavras com que se nomeia uma doença pelos sinais dela (sem LLM e sem #61): dado, trocável por cultura.</summary>
     public IReadOnlyDictionary<DiseaseSign, string> SignWords { get; init; } = new Dictionary<DiseaseSign, string>
     {
@@ -145,6 +150,7 @@ public sealed record DiseaseEvolutionRules
             (nameof(SpilloverRanges.CrewShare), Spillover.CrewShare), (nameof(SpilloverRanges.CommunityShare), Spillover.CommunityShare),
         })
             if (!(value is >= 0 and <= 1)) return $"{name}: fora de [0,1]";
+        if (HouseholdFlightFear is { } flight && !(flight is > 0 and <= 1)) return $"{nameof(HouseholdFlightFear)}: fora de ]0,1]";
         foreach (var (name, value) in new[]
         {
             (nameof(MutationSpread), MutationSpread), (nameof(SpilloverPerAnimalYear), SpilloverPerAnimalYear),

@@ -39,6 +39,7 @@ internal static class SmallMaps
         root["Settlements"]!.AsArray().Single()!["Y"] = 12;
         (root["Cities"]!.AsArray().Single()!["X"], root["Cities"]!.AsArray().Single()!["Y"]) = (12, 12);
         root.Remove("SeekCompanyMaxCells");
+        root.Remove("Rentals"); // #1366: no bairro antigo não havia moradia para alugar, e as posições são do mapa de hoje
         // a visita de antes: de vizinho a até 30 m, com a vontade que cabia nessa distância
         bool own = root["Social"] is not null;
         var social = root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();

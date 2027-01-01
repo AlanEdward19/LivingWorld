@@ -250,6 +250,7 @@ func test_the_sheet_says_why_only_when_the_engine_said_it() -> void:
 	eq(why.call({"currentAction": 0, "cognitionTrace": []}), "", "sem rastro, nada")
 	eq(why.call({"currentAction": 9, "thought": "Esperando a loja abrir", "cognitionTrace": []}), "Esperando a loja abrir", "sem rastro, o que o motor diz por extenso")
 	eq(why.call({"currentAction": 9, "thought": null}), "")
+	eq(why.call({"currentAction": 0, "thought": "Só tem sede: parou para beber", "cognitionTrace": []}), "Só tem sede: parou para beber", "#1198: quem segue a rotina também tem o motivo na ficha")
 
 
 func test_a_refresh_of_the_open_sheet_builds_nothing() -> void:
