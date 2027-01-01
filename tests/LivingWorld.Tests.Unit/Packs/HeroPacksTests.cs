@@ -947,6 +947,7 @@ public class HeroPacksTests
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
             "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),
+            "time.focus" => PowerCommands.FocusOf(world, hero) is null && TimeFocusMechanic.Of(world, s.State) is { Percent: < 50 }, // só quando quer: PowerFocusTests
             "time.scale" => PowerMobility.SprintOf(world, hero) is { } run && run.Mps >= double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), // a escala em si: HighSpeedTests
             "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
             "perception.see-through" => SeeThroughMechanic.Reaches(world, hero, hero.CurrentLocation, new CellCoord(hero.CurrentLocation.X + (int)(number / world.Players.CellM), hero.CurrentLocation.Y)),

@@ -204,6 +204,7 @@ public static class PossessionContest
         if (LivingWorld.Simulation.Extraordinary.Mechanics.ControlMechanic.PossessingPower(world, npc) is not null) return; // o poder conduz
         if (!Struggles(world, npc, now, out double resistance, out double control, out long since)) return;
         End(world, npc, now);
+        PlayerService.PutAway(world, npc); // #1452
         npc.ReleaseController();
         Expelled(world, ctx, npc, now, since, resistance, control);
     }

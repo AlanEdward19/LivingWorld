@@ -89,7 +89,7 @@
         {
           "Id": "passo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
+          "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "time.focus:12:4", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
@@ -111,7 +111,7 @@
         {
           "Id": "voo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.ascend:260:45:0.1"],
+          "Effects": ["movement.ascend:260:45:0.1:400"],
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",

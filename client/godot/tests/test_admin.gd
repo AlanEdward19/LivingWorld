@@ -272,7 +272,7 @@ func test_without_a_token_the_console_does_not_appear_or_open() -> void:
 
 	check(not "console" in ActionMenu.ids(app.observer_menu.entries()), "sem LW_ADMIN_TOKEN o menu não tem o console")
 	var key := InputEventKey.new()
-	key.keycode = KEY_F8
+	key.keycode = KEY_APOSTROPHE
 	key.pressed = true
 	app._unhandled_input(key)
 	eq(app.admin_window.is_open, false, "nem pelo atalho")
@@ -284,13 +284,13 @@ func test_with_a_token_f8_and_the_button_toggle_and_esc_closes_and_results_open_
 	var app = made[0]
 	var transport = made[1]
 	var key := InputEventKey.new()
-	key.keycode = KEY_F8
+	key.keycode = KEY_APOSTROPHE
 	key.pressed = true
 
 	app._unhandled_input(key)
-	eq(app.admin_window.is_open, true, "F8 abre")
+	eq(app.admin_window.is_open, true, "a tecla abre")
 	app._unhandled_input(key)
-	eq(app.admin_window.is_open, false, "F8 fecha")
+	eq(app.admin_window.is_open, false, "a tecla fecha")
 	check(await app.observer_menu.choose("console"), "o menu tem o console")
 	eq(app.admin_window.is_open, true, "o item do menu abre")
 

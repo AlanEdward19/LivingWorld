@@ -6,7 +6,7 @@ const STAGE := "fire"
 const SOCKET := "eyes"
 const HITS_AT_START := false
 const BOUNDS := 4.0
-const AFTER_S := 2.6 ## a marca no chão fica depois do sopro
+const TAIL_S := 0.45 ## s: o hálito que ainda se desfaz no fim; a marca que fica no chão é a do motor (`ground_marks.gd`)
 const MOUTH := 0.075 ## u abaixo dos olhos, no boneco de escala 1
 const SPEED := 13.0 ## u/s: a ponta do hálito até chegar
 
@@ -22,7 +22,7 @@ static func step(fx, _dt: float) -> void:
 	var ahead: Vector3 = line / far
 	var cold: bool = fx.color(0).b > fx.color(0).r
 	var open: float = maxf(fx.width() * 0.5, 0.25) * minf(far / 3.0, 1.0)
-	var blow: float = fx.life - AFTER_S if fx.life < INF else INF # o sopro em si
+	var blow: float = fx.life - TAIL_S if fx.life < INF else INF # o sopro em si
 	var reach: float = clampf(fx.age * SPEED / far, 0.0, 1.0)
 	var on: float = smoothstep(0.0, 0.08, fx.age) * (1.0 - smoothstep(blow - 0.1, blow + 0.45, fx.age))
 	if fx.leaving >= 0.0:

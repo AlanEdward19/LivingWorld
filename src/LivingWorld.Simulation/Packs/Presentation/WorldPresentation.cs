@@ -10,7 +10,9 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationStone>? Stones = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationStone>? Stones = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationPlace>? Places = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRail>? Rails = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -28,6 +30,16 @@ public sealed record PresentationStone(string Type, IReadOnlyList<string> Colors
 /// <see cref="Soil"/>: só nasce planta na célula desse terreno; nulo = em qualquer chão livre. Só imagem: a comida vem das lavouras do motor.</summary>
 public sealed record PresentationField(string Crop, int X, int Y, int Width, int Depth, string Along,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Soil);
+
+/// <summary>#1371: o feitio de um tipo de prédio (castelo, loja torta, cofre...): por fora, no cliente. A planta e as paredes são as do motor.</summary>
+public sealed record PresentationPlace(
+    int Type, string Kind,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Sign = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? Fall = null);
+
+/// <summary>#1371: uma linha de trem para desenhar: as pontas do trilho, as duas paradas e o horário. Onde o trem está sai do relógio do mundo, como no motor.</summary>
+public sealed record PresentationRail(
+    string Name, string Platform, IReadOnlyList<int> From, IReadOnlyList<int> To, IReadOnlyList<int> Start, IReadOnlyList<int> End, int EveryMinutes, int RideSeconds);
 
 /// <summary>#1361: a passagem de quem corre muito (<c>movement.trail:&lt;id&gt;</c> no poder). <see cref="Form"/> é a forma do rastro; <see cref="Discharge"/>, quanta descarga
 /// salta dele; <see cref="LastsS"/>, os segundos de mundo que ele fica no ar; <see cref="Steps"/>, as quatro velocidades (m/s) em que a corrida muda de degrau.</summary>

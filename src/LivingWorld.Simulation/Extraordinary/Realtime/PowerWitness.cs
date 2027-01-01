@@ -61,7 +61,7 @@ public static class PowerWitness
     /// da vista e se há no cenário quem veja através de parede.</summary>
     internal static bool InView(WorldState world, Npc observer, Npc npc, CellCoord here, long? inside, int sight, bool through)
     {
-        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep) return false;
+        if (observer.Id == npc.Id || !observer.IsAlive || observer.City != npc.City || observer.CurrentAction == ActionType.Sleep || Study.SpellDark.Veiled(world, npc)) return false; // #1371: o manto
         if (!through && observer.Interior is { } within && (inside is { } building ? within.Building.Value != building : within.Floor.Value > 0)) return false;
         if (observer.Harms is not null) sight = sight * observer.Left(BodyHarm.Sight) / 100; // #1158
         var from = PlayerGround.PoseOf(world, observer);
@@ -151,6 +151,7 @@ public static class PowerWitness
     internal static void Shown(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
     {
         if (power.Manifestations.Count > 0) DoubleLife.Seen(world, ctx, npc, power: power); // #1369
+        Study.StudySecrets.Seen(world, ctx, npc, power.Id); // #1371
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
         var runtime = carrier.Runtime ?? new PowerRuntime();
@@ -163,12 +164,13 @@ public static class PowerWitness
         int next = 0;
         int? culture = null;
         (ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)? found = null; // a regra da última cultura vista: a vila costuma ter uma só
+        var study = Study.StudyPeople.Rules(world); // #1371: quem é do povo, ou mora com ele, não se espanta
         foreach (var observer in world.AliveNpcIndex.Alive)
         {
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc) || DoubleLife.Fools(world, observer, npc)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc) || DoubleLife.Fools(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

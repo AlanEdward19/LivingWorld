@@ -63,7 +63,7 @@ public sealed record PowerVisual(
             .Select(c => new PowerCastVisual(c.EffectId, c.StartMs, c.DurationMs, c.TargetNpcId,
                 c.TargetX is { } x && c.TargetY is { } y ? new CellCoord(x, y) : null, c.Strike?.ReleaseMs, c.Strike?.HitMs,
                 c.Strike is { } hit ? new PowerHitVisual(hit.X / 1000.0, hit.Y / 1000.0, hit.H / 1000.0) : null)).ToList();
-        return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId,
+        return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId ?? LivingWorld.Simulation.Extraordinary.Study.StudyKits.LookOf(world, npc),
             max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
             (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(carrier));
     }

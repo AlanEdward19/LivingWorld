@@ -43,6 +43,8 @@ const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
 signal landed(at: Vector3, strength: float) ## alguém pousou com força
 
+const SWEEP := 14.0 ## 1/s: a ponta do feixe segurado chega à mira nova
+
 var catalog = Presentation.new()
 var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
 var floor_at := Callable() ## #722: (Vector3) -> o piso do andar dele na casa aberta, ou NAN
@@ -175,6 +177,27 @@ func stop(id: int) -> void:
 			fx.leaving = 0.0
 
 
+## #1452: o mesmo efeito dura mais `seconds` e passa a apontar para `target` ou para o ponto `to` (os dois nulos: para onde já apontava).
+func go_on(id: int, seconds: float, target: Node3D, to: Variant) -> void:
+	var fx = find(id)
+	if fx == null or fx.leaving >= 0.0:
+		return
+	if fx.life < INF:
+		fx.life = maxf(fx.life, fx.age + seconds)
+	if target != null:
+		fx.target = target
+		fx.had_target = true
+		fx.memory.fixed_to = false
+	elif to != null:
+		fx.target = null
+		fx.memory.fixed_to = true
+		fx.memory.sweep = to # vai até lá em alguns quadros, em vez de saltar
+	var far: float = fx.from.distance_to(to if to != null else fx.aim) + fx.kind.BOUNDS * fx.size() + 2.0
+	for node: MeshInstance3D in fx.parts:
+		if node.custom_aabb.size.x < far * 2.0:
+			node.custom_aabb = AABB(Vector3.ONE * -far, Vector3.ONE * far * 2.0)
+
+
 func clear() -> void:
 	while not _live.is_empty():
 		_drop(_live[0])
@@ -272,6 +295,8 @@ func advance(delta: float) -> void:
 		if not fx.alive():
 			_drop(fx)
 			continue
+		if fx.memory.has("sweep"):
+			fx.aim = fx.aim.lerp(fx.memory.sweep, 1.0 - exp(-SWEEP * dt))
 		_anchor(fx)
 		if fx.had_actor and room_of.is_valid() and _spot(fx.from) != fx.spot:
 			_move_in(fx)

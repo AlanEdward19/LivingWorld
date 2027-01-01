@@ -106,9 +106,9 @@ public static class WorldPackMerger
         if (!pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block) && scenario[Presentation.PresentationLoader.Block] is JsonObject shown)
             foreach (var drawn in Shown) shown.Remove(drawn);
         if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
-        var ids = known.Select(o => o?["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
-        foreach (var item in objects)
-            if (item?["shape"] is JsonArray { Count: > 1 } shape && ids.Contains(item["id"]?.ToString()))
+        var ids = known.OfType<JsonObject>().Select(o => o["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in objects.OfType<JsonObject>()) // o que não é ficha de móvel quem recusa é o leitor
+            if (item["shape"] is JsonArray { Count: > 1 } shape && ids.Contains(item["id"]?.ToString()))
                 for (int i = shape.Count - 1; i > 0; i--) shape.RemoveAt(i);
     }
 
@@ -150,7 +150,7 @@ public static class WorldPackMerger
         long own = value.ToJsonString().Length + (old?.ToJsonString().Length ?? 0);
         var tries = new JsonObject();
         var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
-        var scenario = merged.DeepClone().AsObject();
+        var scenario = block.ReadsItself ? [] : merged.DeepClone().AsObject();
         scenario.Remove(key);
         bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
         string? Read(JsonNode tried)
@@ -172,7 +172,8 @@ public static class WorldPackMerger
             return portrait;
         }
 
-        long cost = scenario.ToJsonString().Length + own;
+        // o bloco sozinho é copiado, escrito e relido a cada tentativa: são três passadas nele; no cenário inteiro, a releitura do resto é que pesa
+        long cost = block.ReadsItself ? 3 * own : scenario.ToJsonString().Length + own;
         return new PackProbe(Read, cost, budget).FirstUnread(value, key, trustScenario ? before[key] : null);
     }
 

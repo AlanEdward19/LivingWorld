@@ -336,8 +336,11 @@ public static class CityOccupancy
     }
 
     /// <summary>AD-192: sem regras de cidade (nenhum aglomerado funda filha), o limite da cidade vai até todo prédio dela (a casa de
-    /// lote longe continua da cidade e no escopo dela).</summary>
-    private static bool AbsorbAll(WorldState world) => world.StreetRules.CityHoldsItsBuildings && !world.CityRules.Enabled;
+    /// lote longe continua da cidade e no escopo dela).
+    /// #1371: onde há lugar escondido (<c>Extraordinary.Study.Hidden</c>) o limite também vai até todo prédio: a rua e a escola ficam longe da vila de propósito, e o que
+    /// fica fora do limite não entra em cena nem para quem está na porta.</summary>
+    private static bool AbsorbAll(WorldState world) =>
+        world.StreetRules.CityHoldsItsBuildings && (!world.CityRules.Enabled || Extraordinary.Study.StudyVeil.Any(world));
 
     /// <summary>#1369: a cidade desenhada também: o bairro do outro lado do rio é dela.</summary>
     private static bool AbsorbAll(WorldState world, City city) => AbsorbAll(world) || StreetReach(world, city) > 0;

@@ -17,6 +17,7 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
+const Arcane := preload("res://Scenes/render/arcane_look.gd") ## #1371: castelo, loja torta, cofre... do mundo mágico
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Urban := preload("res://Scenes/render/urban_front.gd") ## #1369
@@ -349,6 +350,7 @@ func _draw(info: Dictionary, state: Dictionary) -> Node3D:
 	if not parts.is_empty():
 		batches.put(int(info.id), node, parts, node.get_meta("chimneys", PackedVector3Array()), bool(node.get_meta("lit", false)))
 		batches.set_smoking(int(info.id), bool(state.get("heated", true)))
+	Arcane.dress(node, info)
 	return node
 
 
@@ -969,7 +971,7 @@ func _make_window_material() -> StandardMaterial3D:
 
 
 func make_building(info: Dictionary, state: Dictionary = {}) -> Node3D:
-	return raise(_assemble(info, state), info)
+	return raise(Arcane.strip(_assemble(info, state), info), info)
 
 
 ## #308: o prédio pronto (montado no plano) sobe para o patamar do lote dele: as peças, o corpo que o clique acerta e as caixas que a câmera

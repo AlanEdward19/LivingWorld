@@ -302,8 +302,8 @@ public static class ObjectCatalogScenarioLoader
                 if (s["floors"] is not null && !(s["floors"] is JsonValue fv && fv.TryGetValue(out floors)))
                     return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}.floors: inteiro inválido");
                 var shape = new BuildingShape(width, depth, floors);
-                if (!shape.IsValid)
-                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
+                if (!shape.IsDeclarable)
+                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxDeclaredSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
                 shapes[key] = shape;
             }
         }

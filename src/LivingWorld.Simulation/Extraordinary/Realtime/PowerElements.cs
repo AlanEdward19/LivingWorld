@@ -32,6 +32,7 @@ internal static class PowerElements
 
     private const double BeamScorchM = 0.9;
     private const int AdultAge = 18;
+    private const long MostHeldMs = 12_000;
 
     internal static bool IsCold(WorldState world, string type) => Has(world.Players.ElementsNow.Cold, type);
 
@@ -71,16 +72,20 @@ internal static class PowerElements
     {
         if (harm <= 0 || !struck.IsAlive) return;
         var rules = world.Players.ElementsNow;
-        if (Has(rules.Cold, shot.Type) && rules.HoldSecondsPerDamage > 0) PowerCombat.Seize(world, ctx, by, struck, (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000));
-        else if (shot.Kind == PowerShotKind.Beam && harm >= rules.CutFromHarm && Has(rules.Cuts, shot.Type)) Sever(world, ctx, by, struck, rules, powerId);
+        if (Has(rules.Cold, shot.Type) && rules.HoldSecondsPerDamage > 0)
+        {
+            long now = world.CurrentDate.TotalMilliseconds, left = Math.Max(0, (struck.Combat?.HeldUntilMs ?? 0) - now); // segurado, o gelo engrossa
+            PowerCombat.Seize(world, ctx, by, struck, Math.Min(MostHeldMs, left + (long)Math.Round(harm * rules.HoldSecondsPerDamage * 1000)));
+        }
+        else if (shot.Kind == PowerShotKind.Beam && struck.Health <= rules.CutBelowHealth && Has(rules.Cuts, shot.Type)) Sever(world, ctx, by, struck, rules, harm, powerId);
     }
 
     /// <summary>Um braço ou uma perna a menos, para sempre: anda e trabalha com o que sobrou. Só em adulto, e a ferida do calor já fecha.</summary>
-    private static void Sever(WorldState world, TickContext ctx, Npc by, Npc struck, ElementRules rules, string? powerId)
+    private static void Sever(WorldState world, TickContext ctx, Npc by, Npc struck, ElementRules rules, int harm, string? powerId)
     {
         if (struck.AgeYears(world.CurrentDate) < AdultAge) return;
         var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"sever-{by.Id.Value}-{struck.Id.Value}-{powerId}-{world.CurrentDate.TotalMilliseconds}"));
-        if (rng.NextDouble() >= rules.CutChance) return;
+        if (rng.NextDouble() >= rules.CutChance * harm / Math.Max(1, rules.CutPerHarm)) return;
         string limb = rng.NextDouble() < 0.6 ? BodyHarm.Arm : BodyHarm.Leg;
         if (struck.Left(limb) <= 0) return;
         PowerToll.Harm(struck, limb, 50_000, careDays: 0);
@@ -104,18 +109,21 @@ internal static class PowerElements
     {
         if (world.GroundMarks is not { } marks) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        if (marks.Any(m => m.UntilMs <= now)) world.SetGroundMarks([.. marks.Where(m => m.UntilMs > now)]);
+        for (int i = 0; i < marks.Count; i++)
+            if (marks[i].UntilMs <= now) { world.SetGroundMarks(Left(marks, now)); return; }
+
+        static List<ElementMark> Left(IReadOnlyList<ElementMark> marks, long now) => [.. marks.Where(m => m.UntilMs > now)]; // à parte: a hora sem marca não aloca
     }
 
     private static void Mark(WorldState world, string kind, ShotPoint at, double radiusM, double lastsMs)
     {
-        long x = (long)Math.Round(at.X * 1000), y = (long)Math.Round(at.Y * 1000), until = world.CurrentDate.TotalMilliseconds + (long)lastsMs;
+        long x = (long)Math.Round(at.X * 1000), y = (long)Math.Round(at.Y * 1000), now = world.CurrentDate.TotalMilliseconds, until = now + (long)lastsMs;
         var had = world.GroundMarks ?? [];
         // o mesmo lugar outra vez renova a marca, não empilha outra
         var near = had.FirstOrDefault(m => m.Kind == kind && m.Covers(at.X, at.Y, world.Players.CellM * 2));
         if (near is not null)
         {
-            world.SetGroundMarks([.. had.Select(m => m == near ? m with { UntilMs = Math.Max(m.UntilMs, until), RadiusCm = Math.Max(m.RadiusCm, (int)(radiusM * 100)) } : m)]);
+            world.SetGroundMarks([.. had.Select(m => m == near ? m with { UntilMs = kind == ElementMark.Ice ? Math.Min(now + WorldMillis.PerHour, Math.Max(m.UntilMs, now) + (long)lastsMs) : Math.Max(m.UntilMs, until), RadiusCm = Math.Max(m.RadiusCm, (int)(radiusM * 100)) } : m)]);
             return;
         }
         long id = had.Count == 0 ? 1 : had.Max(m => m.Id) + 1;

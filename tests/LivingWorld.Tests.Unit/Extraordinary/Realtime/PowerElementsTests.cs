@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
@@ -120,8 +119,10 @@ public class PowerElementsTests
         var plot = crop.Plot;
         crop.Ripen(a.World.CurrentDate.TotalHours, 100_000);
         bool Open(int x, int y) => PowerMobility.ObstacleM(a.World, new CellCoord(x, y)) <= 0 && PlayerGround.Walkable(a.World, new CellCoord(x, y));
-        var row = (from dy in Enumerable.Range(-5, 11) from dx in Enumerable.Range(-5, 7) // um trecho do campo sem casa em cima
-            where Enumerable.Range(0, 5).All(i => Open(plot.X + dx + i, plot.Y + dy)) select new CellCoord(plot.X + dx, plot.Y + dy)).First();
+        var row = (from dy in Enumerable.Range(-5, 11)
+                   from dx in Enumerable.Range(-5, 7) // um trecho do campo sem casa em cima
+                   where Enumerable.Range(0, 5).All(i => Open(plot.X + dx + i, plot.Y + dy))
+                   select new CellCoord(plot.X + dx, plot.Y + dy)).First();
         Place(a.World, a.Hero, row);
         Shoot(a, "gelada", cell: new CellCoord(row.X + 4, row.Y));
         Assert.InRange(crop.Standing, 40_000, 97_000);
@@ -130,7 +131,7 @@ public class PowerElementsTests
     [Fact]
     public void A_strong_heat_beam_can_take_a_limb_of_an_adult_for_good_and_he_walks_or_works_with_what_is_left()
     {
-        var sure = new ElementRules { CutFromHarm = 1, CutChance = 1 };
+        var sure = new ElementRules { CutPerHarm = 1, CutChance = 1 };
         var a = Scene(Ember, "brasa", rules: sure);
         double walk = LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(a.World, a.Other), work = LivingWorld.Simulation.Behavior.Needs.BodyMechanic.WorkCapacityMultiplier(a.World, a.Other);
         Shoot(a, "brasa", a.Other);
@@ -147,11 +148,11 @@ public class PowerElementsTests
     [Fact]
     public void A_weak_hit_or_a_young_body_never_loses_a_limb()
     {
-        var weak = Scene(Ember, "brasa", rules: new ElementRules { CutFromHarm = 99, CutChance = 1 });
+        var weak = Scene(Ember, "brasa", rules: new ElementRules { CutBelowHealth = 20, CutChance = 1 });
         Shoot(weak, "brasa", weak.Other);
         Assert.Null(weak.Other.Harms);
 
-        var a = Scene(Ember, "brasa", rules: new ElementRules { CutFromHarm = 1, CutChance = 1 });
+        var a = Scene(Ember, "brasa", rules: new ElementRules { CutPerHarm = 1, CutChance = 1 });
         var young = a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) is > 11 and < 18);
         var there = a.Other.CurrentLocation;
         Place(a.World, a.Other, new CellCoord(1, 1));

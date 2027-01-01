@@ -33,5 +33,5 @@ comando no mesmo tick = mesmo mundo, em dois processos.
 
 ## Cliente
 
-Console de admin (F8, exige `LW_ADMIN_TOKEN`), aba **Criar**: "Criar família…" abre o criador de pessoas do menu (genes de aparência, habilidades
+Console de admin (Aspas, exige `LW_ADMIN_TOKEN`), aba **Criar**: "Criar família…" abre o criador de pessoas do menu (genes de aparência, habilidades
 e prévia 3D) e envia cada família; "Fundar local de trabalho" pede tipo, célula, vagas e caixa.

@@ -24,7 +24,8 @@ public sealed record ElementRules
     /// <summary>Quantas horas a marca queimada fica no chão.</summary>
     public double ScorchHours { get; init; } = 72;
 
-    /// <summary>O dano que um só feixe precisa causar num adulto para arrancar um membro, e a chance de isso acontecer.</summary>
-    public int CutFromHarm { get; init; } = 30;
+    /// <summary>Num adulto já ferido até esta saúde, a chance de o feixe arrancar um membro a cada <see cref="CutPerHarm"/> pontos que ele fere (segurado, conta aos poucos).</summary>
+    public double CutBelowHealth { get; init; } = 78;
+    public int CutPerHarm { get; init; } = 25;
     public double CutChance { get; init; } = 0.45;
 }

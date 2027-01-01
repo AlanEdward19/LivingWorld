@@ -252,7 +252,7 @@ func test_no_two_actions_share_a_key_in_the_same_context() -> void:
 		for action: Array in table:
 			if int(action[2]) == KEY_NONE:
 				continue
-			check(not PlayPrefs.RESERVED.has(action[2]) and not (int(action[2]) >= KEY_0 and int(action[2]) <= KEY_9), "«%s» numa tecla fixa" % action[0])
+			check(not PlayPrefs.RESERVED.has(action[2]) and not (String(action[3] if action.size() > 3 else "") != PlayPrefs.PLAY and int(action[2]) >= KEY_0 and int(action[2]) <= KEY_9), "«%s» numa tecla fixa" % action[0])
 			for other: Array in table:
 				check(action[2] != other[2] or not PlayPrefs.clash(action[0], other[0]), "%s: «%s» e «%s»" % [PlayPrefs.key_name(action[2]), action[0], other[0]])
 	check(PlayPrefs.clash("interact", "power") and PlayPrefs.clash("help", "watch_act") and not PlayPrefs.clash("interact", "watch_act"), "quem disputa com quem")
