@@ -216,7 +216,7 @@ func test_world_info_and_pause_status_shapes_are_frozen() -> void:
 	var plant := {"accent": "e8d27a", "bloomSeasons": [1], "color": "6a8a3a", "density": 0.5, "evergreen": false, "form": "grass", "heightM": 0.4, "id": "junco",
 		"light": "any", "maxSeaDistanceM": null, "maxWaterDistanceM": 6.0, "minSeaDistanceM": null, "patchM": 8.0, "terrains": [1], "widthM": 0.4}
 	var nature := {"animals": [{"look": look, "medium": "Air", "species": "gaivota"}], "plants": [plant]}
-	var world := {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "scale": scale, "nature": nature}
+	var world := {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": scale, "nature": nature}
 	transport.on("GET /world/info", {"status": 200, "body": world})
 	eq((await api.world_info()).ok, true, "com a natureza passa")
 	var wrong := world.duplicate(true)
