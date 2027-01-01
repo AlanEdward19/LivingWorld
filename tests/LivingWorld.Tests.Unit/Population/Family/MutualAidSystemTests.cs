@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -42,13 +43,13 @@ public class MutualAidSystemTests
     /// <summary>Casa necessitada: mãe adulta (recipient) e filho, sem comida e sem dinheiro. Ajudante: a avó,
     /// adulta, com casa própria e <paramref name="helperWallet"/> na carteira.</summary>
     private static Scene Build(int helperAltruism, long helperWallet, bool helperIsKin = true, double? affection = null,
-        long foodForSale = 1000, int? neighbourHouses = null, ulong seed = 7)
+        long foodForSale = 1000, int? neighbourHouses = null, ulong seed = 7, int? aidReach = null)
     {
         var world = new WorldState(
             Calendar, seed, ScenarioRunner.DefaultMap(1), ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules, ScenarioRunner.DefaultActionCatalog,
             ScenarioRunner.DefaultLifeStageRules, economyRules: Rules,
-            familyRules: neighbourHouses is { } nh ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { NeighbourAidHouses = nh } } : ScenarioRunner.DefaultFamilyRules,
+            familyRules: aidReach is { } reach ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { AidMarketReachHours = reach } } : neighbourHouses is { } nh ? ScenarioRunner.DefaultFamilyRules with { Pressure = ScenarioRunner.DefaultFamilyRules.Pressure! with { NeighbourAidHouses = nh } } : ScenarioRunner.DefaultFamilyRules,
             economyCatalog: new EconomyCatalog(new Dictionary<int, ProductionRecipe>(), [1], new Dictionary<int, int>()));
         // AD-166: o mercado da vila, ao lado da casa; a moeda só conta para a ajuda se ele tem comida à venda
         world.AddWorkplace(new Workplace(
@@ -260,6 +261,52 @@ public class MutualAidSystemTests
         var off = Build(helperAltruism: 100, helperWallet: 0, helperIsKin: false, foodForSale: 0, neighbourHouses: 0);
         off.World.FindHousehold(off.Helper.Household!.Value)!.Deposit(food, 20);
         Assert.DoesNotContain(RunDays(off, days: 10), e => e.Kind == WorldEventKind.AidGiven);
+    }
+
+    /// <summary>#1426: a esmola do povoado quase sem moeda. A casa fica no povoado <paramref name="ownPurse"/> no cofre, e a cidade do mercado, ao lado, tem <paramref name="nearPurse"/>; <paramref name="reach"/> = horas de caminho até onde se vai às compras.</summary>
+    private static (long Own, long Near, long Got, long Created) Alms(long ownPurse, long nearPurse, int? reach = null)
+    {
+        var scene = Build(helperAltruism: 0, helperWallet: 1000, aidReach: reach); // a avó tem o que comer e não ajuda: só a esmola chega
+        var world = scene.World;
+        var hamlet = new City(world.NextCityId(), Home, 0, null, AggregatePopulationPool.Empty);
+        var town = new City(world.NextCityId(), new CellCoord(Home.X + 2, Home.Y), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(hamlet);
+        world.AddCity(town);
+        hamlet.CreditTreasury(new Money(ownPurse));
+        town.CreditTreasury(new Money(nearPurse));
+        foreach (var npc in world.Npcs) npc.JoinCity(hamlet.Id);
+        foreach (var house in world.Households) house.JoinCity(hamlet.Id);
+        world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(1), town.Location, 5, employees: [],
+            stock: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1000 }, treasury: Money.Zero,
+            prices: new Dictionary<ResourceType, long> { [new ResourceType(1)] = 1 }, city: town.Id));
+
+        long Coins() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
+        long before = Coins();
+        RunDays(scene, days: 1);
+        return (ownPurse - hamlet.Treasury.Amount, nearPurse - town.Treasury.Amount, scene.Recipient.Wallet.Amount, Coins() - before);
+    }
+
+    [Fact]
+    public void A_hamlet_with_a_few_coins_gives_what_it_can_and_the_town_next_to_it_completes_the_alms()
+    {
+        var rich = Alms(ownPurse: 1_000_000, nearPurse: 1_000_000);
+        Assert.True(rich.Own > 0 && rich.Near == 0, rich.ToString()); // quem pode dar sozinho não chama a vizinha
+
+        var poor = Alms(ownPurse: 20, nearPurse: 1_000_000);
+        Assert.True(poor.Own is > 0 and < 4 && poor.Near > 0, poor.ToString());
+        Assert.Equal(rich.Got, poor.Got);
+        Assert.Equal(poor.Own + poor.Near, poor.Got);
+        Assert.Equal(0, poor.Created);
+    }
+
+    [Fact]
+    public void Without_a_town_in_reach_or_with_its_purse_empty_the_house_goes_hungry_with_the_crumbs()
+    {
+        var broke = Alms(ownPurse: 20, nearPurse: 0);
+        var away = Alms(ownPurse: 20, nearPurse: 1_000_000, reach: 0);
+
+        Assert.True(broke.Near == 0 && broke.Got == broke.Own && broke.Got < 4, broke.ToString());
+        Assert.True(away.Near == 0 && away.Got == away.Own && away.Got < 4, away.ToString());
     }
 
     private sealed class RecordingSink : IWorldEventSink

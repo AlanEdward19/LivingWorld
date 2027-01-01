@@ -133,28 +133,33 @@ public sealed class MutualAidSystem : ISimulationSystem
     }
 
     /// <summary>Pedidos de esmola do dia (quem recebe, quanto falta, cidade que dá), em ordem de casa. Só vive dentro do tick.</summary>
-    private readonly List<(Npc Recipient, long Deficit, LivingWorld.Domain.Cities.City City)> _alms = [];
+    private readonly List<(Npc Recipient, long Deficit, LivingWorld.Domain.Cities.City City, Household House, long DayCost)> _alms = [];
 
     /// <summary>Quem dá a esmola: a cidade da casa se tiver caixa; senão a cidade do mercado mais próximo, que é onde a casa
     /// compra. Povoado recém-fundado nasce sem tesouro e continua na órbita da vila de onde saiu.</summary>
-    private static LivingWorld.Domain.Cities.City? AlmsGiver(WorldState world, Household household)
-    {
-        if (world.FindCity(household.City) is { } own && own.Treasury.Amount > 0) return own;
+    private static LivingWorld.Domain.Cities.City? AlmsGiver(WorldState world, Household household) =>
+        world.FindCity(household.City) is { } own && own.Treasury.Amount > 0 ? own : MarketCity(world, household);
 
+    /// <summary>A cidade vizinha do mercado mais próximo da casa que tem caixa; #1426: só ao alcance de quem vai às compras (<c>AidMarketReachHours</c>; sem a regra, qualquer distância).</summary>
+    private static LivingWorld.Domain.Cities.City? MarketCity(WorldState world, Household household)
+    {
         LivingWorld.Domain.Cities.City? best = null;
+        var at = household.Location;
         long bestDistance = long.MaxValue, bestId = long.MaxValue;
         foreach (var market in world.Workplaces)
         {
-            if (market.Prices.Count == 0 || world.FindCity(market.City) is not { } city || city.Treasury.Amount <= 0) continue;
+            if (market.Prices.Count == 0 || market.City == household.City || world.FindCity(market.City) is not { } city || city.Treasury.Amount <= 0) continue;
             long distance = Math.Abs(market.Location.X - household.Location.X) + Math.Abs(market.Location.Y - household.Location.Y);
             if (distance < bestDistance || (distance == bestDistance && market.Id.Value < bestId))
             {
                 bestDistance = distance;
                 bestId = market.Id.Value;
                 best = city;
+                at = market.Location;
             }
         }
-        return best;
+
+        return best is null || world.FamilyRules.Pressure is not { } pressure || LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, household.Location, at) <= pressure.AidMarketReachHours ? best : null;
     }
 
     private static bool CanBuy(WorldState world, Npc npc) =>
@@ -322,7 +327,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             deficit = LivingWorld.Simulation.Organizations.OrganizationMechanic.Relieve(world, ctx, members, recipient, deficit, SystemName);
         if (deficit <= 0 || AtHand(world, members).Where(m => m.Service is null).Sum(m => m.Wallet.Amount) >= members.Count * dailyCostPerPerson) return; // #192: a soldada do criado não tira a esmola da casa
         if (AlmsGiver(world, household) is not { } city) return;
-        if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city));
+        if (world.FamilyRules.Pressure?.RationedAlms == true) _alms.Add((recipient, deficit, city, household, members.Count * dailyCostPerPerson));
         else GiveAlms(world, ctx, city, recipient, deficit);
     }
 
@@ -512,9 +517,27 @@ public sealed class MutualAidSystem : ISimulationSystem
         ctx.LogEvent(WorldEventKind.AidGiven, $"city-{city.Id.Value}|{recipient.Id.Value}|{give}", sourceSystem: SystemName);
     }
 
+    /// <summary>A rodada do dia: cada cidade reparte a cota dela pelos pedidos. #1426: a casa que não levou nem a comida de um dia (o povoado com umas moedas no cofre dava migalhas por anos, e a cidade ao lado nunca
+    /// era chamada) pede o que falta à cidade vizinha, que reparte do mesmo jeito. Se ela também não tem, a casa fica com o que levou.</summary>
     private void GiveRationedAlms(WorldState world, TickContext ctx)
     {
         if (_alms.Count == 0) return;
+        var given = Ration(world, ctx);
+        for (int i = _alms.Count - 1; i >= 0; i--)
+        {
+            var ask = _alms[i];
+            if (given[i] < Math.Min(ask.DayCost, ask.Deficit) && ask.City.Id == ask.House.City && MarketCity(world, ask.House) is { } neighbour) _alms[i] = ask with { Deficit = ask.Deficit - given[i], City = neighbour };
+            else _alms.RemoveAt(i);
+        }
+
+        if (_alms.Count > 0) Ration(world, ctx);
+        _alms.Clear();
+    }
+
+    /// <summary>Quanto cada pedido levou, na ordem deles.</summary>
+    private long[] Ration(WorldState world, TickContext ctx)
+    {
+        var given = new long[_alms.Count];
         long daysLeft = Math.Max(1, world.CurrentDate.Calendar.DaysPerMonth - world.CurrentDate.Day);
         foreach (var city in _alms.Select(a => a.City).DistinctBy(c => c.Id).OrderBy(c => c.Id.Value).ToList())
         {
@@ -523,17 +546,20 @@ public sealed class MutualAidSystem : ISimulationSystem
                 if (request.City.Id == city.Id) asked += request.Deficit;
             long budget = Math.Min(asked, (city.Treasury.Amount + daysLeft - 1) / daysLeft);
             if (budget <= 0) continue;
-            foreach (var (recipient, deficit, giver) in _alms)
+            for (int i = 0; i < _alms.Count; i++)
             {
+                var (recipient, deficit, giver, _, _) = _alms[i];
                 if (giver.Id != city.Id) continue;
                 long give = Math.Min(city.Treasury.Amount, (long)Math.Ceiling(deficit * (double)budget / asked));
                 if (give <= 0 || !city.TryDebitTreasury(new Money(give)).IsSuccess) continue;
+                given[i] = give;
                 recipient.CreditWallet(new Money(give));
                 world.RecordTreasury(city.Id, ctx.CurrentTick, revenue: 0, spending: give);
                 ctx.LogEvent(WorldEventKind.AidGiven, $"city-{city.Id.Value}|{recipient.Id.Value}|{give}", sourceSystem: SystemName);
             }
         }
-        _alms.Clear();
+
+        return given;
     }
 
     /// <summary>1 para parente; senão afeto (0–1) a partir do mínimo; 0 se não há laço que chame à ajuda.</summary>

@@ -83,7 +83,7 @@ ou a dos adultos da cidade até as vagas) sai na fração `SurplusDrawShare` (1 
 `SurplusLevyShare`): à carteira do dono, ou ao tesouro da cidade, que paga a esmola (`OwnerDrawSystem`, evento
 `ProfitDrawn`). Absorve o dízimo provisório da AD-140. A fazenda comum fecha a conta no preço e no grão, e a cidade só cobre a
 emergência e devolve a sobra do cofre (#168, [coin-circulation.md](coin-circulation.md)). A moeda só muda de dono. A esmola é racionada pelos dias até a virada do mês e vem
-depois da família de origem (AD-145, [population-pressure.md](population-pressure.md)).
+depois da família de origem (AD-145, [population-pressure.md](population-pressure.md)). Se a cidade da casa não cobre nem a comida do dia, a do mercado mais próximo, ao alcance de quem vai às compras, completa (#1426).
 **Ferramenta.** A receita pode declarar `Tool`: cada trabalhador precisa de um jogo (3 kg de ferro no lavrador), cada dia
 trabalhado gasta (2 kg/ano) e sem ferramenta o trabalho rende 60% (lavrar, ceifar, tirar água). A fazenda compra o jogo
 da ferraria, e as casas a panela e a faca (#168); a ferraria trabalha por encomenda (o que falta aos clientes mais um mês de desgaste), vende a
