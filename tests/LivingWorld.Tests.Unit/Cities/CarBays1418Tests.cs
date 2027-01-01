@@ -314,23 +314,29 @@ public class CarBays1418Tests
     {
         var world = World("campina-do-poente");
         var city = world.ActiveCities().First();
-        var parked = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
         var npc = world.AliveNpcIndex.LivingIn(city.Id).First(n => n.TravelLegTo is null);
         long now = world.CurrentDate.TotalMilliseconds;
         npc.ExitBuilding();
         npc.SetBodyTask(new LivingWorld.Domain.Population.BodyTask(LivingWorld.Simulation.Fire.FireCrew.Action, now, now + 10 * Minute));
+        // foge-se dentro da própria cidade (a outra fica a quilômetros): na primeira, de toda porta a toda porta; nas demais, de cada porta às 24 mais perto
+        List<CellCoord> DoorsOf(LivingWorld.Domain.Shared.CityId of) => world.Buildings.Where(b => b.City == of).Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
         int crossed = 0;
-        foreach (var from in doors)
+        foreach (var town in world.ActiveCities())
         {
-            npc.MoveTo(from, world.CurrentDate.TotalHours);
-            foreach (var to in doors)
+            var cars = DailyCar.InCity(world, town.Id).SelectMany(c => Under(world, c)).ToHashSet();
+            var local = DoorsOf(town.Id);
+            foreach (var from in local)
             {
-                if (from == to) continue;
-                var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)!;
-                Assert.Equal((from, to), (path[0], path[^1]));
-                if (LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to).Skip(1).SkipLast(1).Any(parked.Contains)) crossed++;
-                Assert.DoesNotContain(path.Skip(1).SkipLast(1), parked.Contains);
+                npc.MoveTo(from, world.CurrentDate.TotalHours);
+                foreach (var to in town.Id == city.Id ? local : local.OrderBy(d => Math.Abs(d.X - from.X) + Math.Abs(d.Y - from.Y)).Take(25).ToList())
+                {
+                    if (from == to) continue;
+                    var path = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to)!;
+                    Assert.Equal((from, to), (path[0], path[^1]));
+                    if (LivingWorld.Simulation.Fire.FireExit.Path(world, npc, from, to).Skip(1).SkipLast(1).Any(cars.Contains)) crossed++;
+                    Assert.DoesNotContain(path.Skip(1).SkipLast(1), cars.Contains);
+                }
             }
         }
         Assert.True(crossed > 0, "nenhuma fuga passaria por cima de um carro: nada foi medido");
