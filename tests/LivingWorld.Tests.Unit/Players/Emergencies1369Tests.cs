@@ -236,4 +236,40 @@ public class Emergencies1369Tests
         Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(again));
         Assert.Equal(a.World.Emergencies!.Scenes[0].Id, again.Emergencies!.Scenes[0].Id);
     }
+
+    /// <summary>#1505: o vilão com identidade dupla assalta por ofício, sem fome nem dívida, e mascarado; longe dali tira a máscara.</summary>
+    [Fact]
+    public void An_outlaw_robs_by_trade_with_the_mask_on_and_takes_it_off_afterwards()
+    {
+        var (a, robber, victim, _) = Street();
+        DoubleLife.Begin(a.World, robber, HiddenLife.Outlaw, "Vulto");
+        Assert.False(DoubleLife.Masked(a.World, robber));
+
+        Begin(a, robber, EmergencyScene.Holdup);
+        Assert.True(DoubleLife.Masked(a.World, robber));
+        a.Fast(40_000);
+        Assert.Equal(30, victim.Wallet.Amount);
+        a.Clock.Run(a.World, 2);
+        Assert.False(DoubleLife.Masked(a.World, robber));
+    }
+
+    [Fact]
+    public void Who_has_enough_only_robs_if_robbing_is_the_trade()
+    {
+        int Scenes(bool outlaw)
+        {
+            var a = Of(5, Might, "forca", 2);
+            a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+            a.World.UseEmergencies(new EmergencyRules { HoldupPerYear = 100_000, RobberyPerYear = 100_000, LedgePerYear = 0 });
+            foreach (var npc in a.World.Npcs.Where(n => n.IsAlive)) npc.CreditWallet(new Money(5000)); // ninguém pobre
+            foreach (var home in a.World.Households) home.Deposit(new ResourceType(a.World.EconomyRules.FoodResourceId), 500);
+            if (outlaw)
+                foreach (var npc in a.World.Npcs.Where(n => n.IsAlive && n.ControllerId is null && n.AgeYears(a.World.CurrentDate) >= 18).ToList()) DoubleLife.Begin(a.World, npc, HiddenLife.Outlaw, null);
+            a.Clock.Run(a.World, 24 * 3);
+            return a.World.Emergencies!.Ends.Count;
+        }
+
+        Assert.Equal(0, Scenes(false));
+        Assert.True(Scenes(true) > 0);
+    }
 }

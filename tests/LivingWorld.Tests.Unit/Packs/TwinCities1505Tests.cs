@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Simulation.Cities.Streets;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Packs.Presentation;
 
@@ -42,5 +43,18 @@ public class TwinCities1505Tests
                 if (new CellCoord(at.X + dx, at.Y + dy) is var near && streets.Contains(near) && seen.Add(near)) next.Enqueue(near);
         foreach (var city in world.ActiveCities())
             Assert.Contains(seen, c => Math.Abs(c.X - city.Location.X) <= 12 && Math.Abs(c.Y - city.Location.Y) <= 12);
+    }
+
+    [Fact]
+    public void From_one_bank_the_twin_is_seen_and_the_city_down_the_highway_is_not()
+    {
+        string map = PackFixtures.Edit(PackFixtures.Read("periods", "campina-do-poente.json"), root => root.Remove(PeriodPacks.Key));
+        var world = PackFixtures.World(map).World;
+        var city = world.ActiveCities().Single(c => c.Name == "Centrolândia");
+
+        var scene = LivingScopeProjector.Build(world, new VisualScope(VisualScopeKind.City, city.Id.ToString()));
+        var seen = scene.BuildingStates.Select(b => world.FindBuilding(new BuildingId(b.BuildingId))!.City).Distinct().Select(id => world.FindActiveCity(id)!.Name).Order();
+
+        Assert.Equal(["Centrolândia", "Pedra-Chave"], seen);
     }
 }

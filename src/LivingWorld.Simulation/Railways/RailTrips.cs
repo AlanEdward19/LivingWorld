@@ -1,6 +1,5 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
-using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;

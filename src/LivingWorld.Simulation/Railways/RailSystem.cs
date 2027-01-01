@@ -1,9 +1,5 @@
-using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Railways;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Objects;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Railways;
