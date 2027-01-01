@@ -101,6 +101,14 @@ public static class OrganizationMechanic
             $"{organization.Id}|{next.Id.Value}|{npc}|{type.Id}|{type.Succession}", sourceSystem: SourceSystem, causeEventId: cause);
     }
 
+    /// <summary>#1504: o líder perdeu o posto sem sair (está preso): assume outro pela regra do tipo.</summary>
+    internal static void Pass(WorldState world, TickContext ctx, Organization organization, long from)
+    {
+        if (world.OrganizationRules!.Find(organization.Type) is not { } type || Successor(world, type, organization) is not { } next || next.Id.Value == from) return;
+        organization.Lead(next.Id.Value, ctx.CurrentTick);
+        ctx.LogEvent(WorldEventKind.OrganizationLeaderChanged, $"{organization.Id}|{next.Id.Value}|{from}|{type.Id}|{type.Succession}", sourceSystem: SourceSystem);
+    }
+
     /// <summary>As cidades de duas organizações iguais se fundiram: uma passa a ser a outra, com a gente (cada um com a antiguidade que
     /// tinha) e a caixa. Quem recebe segue com o líder dela.</summary>
     internal static void Merge(WorldState world, TickContext ctx, Organization from, Organization into)
@@ -184,7 +192,7 @@ public static class OrganizationMechanic
         foreach (var member in organization.Members) // em ordem de entrada
         {
             if (world.FindNpc(new NpcId(member.Npc)) is not { IsAlive: true } npc) continue;
-            if (staying && npc.ControllerId is not null) continue;
+            if (staying && (npc.ControllerId is not null || (type.Racket is not null && world.Crime?.Holds(npc.Id.Value) == true))) continue; // #1504: preso não manda
             if (staying && Ineligible(world, type, organization.City, organization.Profession, npc) is not null) continue;
             double score = type.Succession switch
             {

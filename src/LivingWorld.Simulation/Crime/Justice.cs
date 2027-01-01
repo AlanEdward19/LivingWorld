@@ -389,7 +389,7 @@ internal static class Justice
         }
         if (kin || affection >= rules.SilenceAffection) { Silence(); return; } // silêncio de quem é chegado
         double petty = IsProperty(crime.Kind) && crime.Value < rules.PettyTheftValue ? rules.PettyReportFactor : 1.0;
-        petty *= ReportFactor(world.CrimeRules, crime.Kind);
+        petty *= ReportFactor(world.CrimeRules, crime.Kind) * Organizations.Rackets.Heard(world, crime); // #1504: a guarda comprada não anota
         if (rng.NextDouble() >= rules.ReportChance * petty * (1 - rules.FearSilence * fear))
         {
             if (IsPersonal(crime.Kind)) Silence(); // AD-154: quem decide calar sobre o que sofreu cala de vez (#165: ou espera)

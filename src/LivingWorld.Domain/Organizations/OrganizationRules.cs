@@ -9,6 +9,9 @@ public sealed record OrganizationRules
     public bool Enabled { get; init; } = true;
     public IReadOnlyList<OrganizationType> Types { get; init; } = MedievalOrganizations.Types;
 
+    /// <summary>#1504: as que já existem quando o mundo abre. Nulo = nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<FoundedOrganization>? Founded { get; init; }
+
     public OrganizationType? Find(string id)
     {
         foreach (var type in Types) if (type.Id == id) return type;
@@ -38,6 +41,7 @@ public sealed record OrganizationRules
             if (!Within(t.Teaching, 0, 10)) return $"{at}.Teaching: fora de [0,10]";
             if (t.Guarantee is { } guarantee && !Within(guarantee.TreasuryShare, 0, 1)) return $"{at}.Guarantee.TreasuryShare: fora de [0,1]";
             if (t.Relief is { } relief && !Within(relief.TreasuryShare, 0, 1)) return $"{at}.Relief.TreasuryShare: fora de [0,1]";
+            if (t.Racket?.Validate() is { } racket) return $"{at}.Racket.{racket}";
         }
         return null;
     }
@@ -90,6 +94,9 @@ public sealed record OrganizationType
 
     /// <summary>Quanto o nome da organização pesa na fila da contratação (0 = nada): soma até isto ao bom nome do membro (−1 a 1).</summary>
     public double HiringWeight { get; init; }
+
+    /// <summary>#1504: é uma família do crime. Nulo = não é.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public RacketRules? Racket { get; init; }
 }
 
 /// <summary>Socorro: a casa de um membro que não tem com que comprar recebe do tesouro o que falta para a semana, até

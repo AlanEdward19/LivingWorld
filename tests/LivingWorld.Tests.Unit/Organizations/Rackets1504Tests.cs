@@ -1,0 +1,149 @@
+using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Organizations;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Organizations;
+using static LivingWorld.Tests.Unit.Organizations.OrganizationWorlds;
+using City = LivingWorld.Domain.Cities.City;
+
+namespace LivingWorld.Tests.Unit.Organizations;
+
+/// <summary>#1504: a família do crime cobra, castiga, paga e cai, e a moeda só muda de mão.</summary>
+public class Rackets1504Tests
+{
+    private static OrganizationType Family(string id, RacketRules? racket = null) =>
+        new() { Id = id, FoundingMembers = 3, MinMembers = 2, FoundingTrust = 100, JoinPerMonth = 0, Racket = racket ?? new RacketRules() };
+
+    private static (WorldState World, City City) Town(params OrganizationType[] types)
+    {
+        var made = Empty(rules: new OrganizationRules { Types = types });
+        made.World.UseCrime(new CrimeRules(true, new ViolenceRules(), new JusticeRules(), new InheritanceRules()));
+        return made;
+    }
+
+    private static Organization Form(WorldState world, City city, string type, int x, int members = 4)
+    {
+        var people = Enumerable.Range(0, members).Select(_ => AddPerson(world, city)).ToList();
+        foreach (var p in people) p.MoveTo(new CellCoord(x, 5), 0);
+        var made = OrganizationMechanic.Found(world, Ctx(world), type, city.Id, people);
+        Assert.True(made.IsSuccess, made.Error);
+        return made.Value!;
+    }
+
+    private static Workplace Shop(WorldState world, City city, int x, long till, NpcId? owner = null)
+    {
+        var shop = new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(77), new CellCoord(x, 5), 2, [],
+            new Dictionary<ResourceType, long> { [new ResourceType(1)] = 100 }, new Money(till), new Dictionary<ResourceType, long>(), city.Id, owner: owner);
+        world.AddWorkplace(shop);
+        shop.CreditTreasury(new Money(Payroll.WorkingReserve(world, shop))); // o giro da loja fica de fora da cobrança
+        return shop;
+    }
+
+    private static long Spare(WorldState world, Workplace shop) => shop.Treasury.Amount - Payroll.WorkingReserve(world, shop);
+
+    private static readonly RacketRules Feared = new() { RefuseChance = 0 }, Defied = new() { RefuseChance = 1 };
+
+    [Fact]
+    public void The_shop_pays_the_family_and_the_family_pays_its_people_without_making_coin()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        var family = Form(world, city, "a", 5);
+        var shop = Shop(world, city, 6, 1000);
+        long before = Coin(world);
+
+        Month(world);
+
+        Assert.Equal(880, Spare(world, shop));
+        Assert.Equal(before, Coin(world));
+        long boss = world.FindNpc(new NpcId(family.CurrentLeader!.Value))!.Wallet.Amount;
+        Assert.Equal(30, boss); // metade dos 120 em seis partes, três para o chefe
+        Assert.Equal(60, family.Treasury.Amount);
+        Assert.Equal(100, shop.Stock.Values.Single());
+    }
+
+    [Fact]
+    public void A_shop_that_barely_lives_and_the_familys_own_front_are_left_alone()
+    {
+        var (world, city) = Town(Family("a", Feared));
+        var family = Form(world, city, "a", 5);
+        var poor = Shop(world, city, 6, 40);
+        var front = Shop(world, city, 7, 1000, new NpcId(family.Members[1].Npc));
+        Month(world);
+        Assert.Equal((40, 1000), (Spare(world, poor), Spare(world, front)));
+    }
+
+    [Fact]
+    public void Who_refuses_loses_stock_and_the_crime_has_a_victim_who_knows()
+    {
+        var (world, city) = Town(Family("a", Defied));
+        var family = Form(world, city, "a", 5);
+        var owner = AddPerson(world, city);
+        owner.RewritePersonality(owner.Personality with { RiskAversion = 0 });
+        var shop = Shop(world, city, 6, 1000, owner.Id);
+        Month(world);
+        Assert.Equal((1000, 70), (Spare(world, shop), shop.Stock.Values.Single()));
+        var crime = Assert.Single(world.Crime!.Cases);
+        Assert.Equal((Rackets.Motive, owner.Id.Value), (crime.Motive, crime.Victim));
+        Assert.True(family.Has(crime.Accused) && crime.Accused != family.CurrentLeader);
+    }
+
+    [Fact]
+    public void Each_street_has_one_family_and_when_it_falls_the_other_takes_over()
+    {
+        var (world, city) = Town(Family("a", Feared), Family("b", Feared));
+        var west = Form(world, city, "a", 2);
+        var east = Form(world, city, "b", 60);
+        var shop = Shop(world, city, 4, 1000);
+        Assert.Same(west, Rackets.Holder(world, [west, east], shop));
+        foreach (var member in west.Members.Skip(1).ToList()) world.FindNpc(new NpcId(member.Npc))!.Die(world.CurrentDate);
+        Month(world);
+        Assert.False(west.IsActive);
+        Assert.Same(east, Rackets.Holder(world, [west, east], shop));
+    }
+
+    [Fact]
+    public void The_family_takes_in_who_needs_it_and_not_who_lives_well()
+    {
+        var (world, city) = Town(Family("a"));
+        var poor = AddPerson(world, city, wallet: 0);
+        Assert.Null(Rackets.Ineligible(world, new RacketRules(), poor));
+        var well = AddPerson(world, city, wallet: 100_000);
+        well.Hire(Shop(world, city, 6, 10).Id);
+        Assert.NotNull(Rackets.Ineligible(world, new RacketRules(), well));
+    }
+
+    [Theory]
+    [InlineData(20, 0.2)] // todos aceitam: quase nenhuma queixa anda
+    [InlineData(90, 1.0)] // guarda reta: anda como qualquer uma
+    public void The_bought_guard_hushes_only_the_protection_case(int upright, double heard)
+    {
+        var (world, city) = Town(Family("a"));
+        var family = Form(world, city, "a", 5);
+        family.Credit(new Money(500));
+        var guard = AddPerson(world, city);
+        guard.RewritePersonality(guard.Personality with { Conscientiousness = upright, Altruism = upright });
+        (world.Crime!.Court ??= new CourtLedger()).EnsureCity(city.Id.Value).Guards.Add(guard.Id.Value);
+        var crime = new CrimeCase { Accused = family.Members[1].Npc, City = city.Id.Value, Motive = Rackets.Motive };
+        Assert.Equal(heard, Rackets.Heard(world, crime), 6);
+        crime.Motive = "furto";
+        Assert.Equal(1, Rackets.Heard(world, crime));
+    }
+
+    [Fact]
+    public void The_scenario_can_open_with_a_family_already_formed()
+    {
+        var rules = new OrganizationRules { Types = [Family("a")], Founded = [new FoundedOrganization { Type = "a", Members = ["Um", "Dois"], Treasury = 300 }] };
+        var (world, city) = Empty(rules: rules);
+        Assert.Contains("'Um' não existe", Rackets.Open(world));
+        AddPerson(world, city).Rename("Um");
+        AddPerson(world, city).Rename("Dois");
+        Assert.Null(Rackets.Open(world));
+        var family = Assert.Single(world.Organizations!.All);
+        Assert.Equal((2, 300, world.Npcs.First().Id.Value), (family.Members.Count, family.Treasury.Amount, family.CurrentLeader!.Value));
+    }
+}

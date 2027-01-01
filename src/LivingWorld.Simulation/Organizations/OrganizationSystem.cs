@@ -39,6 +39,7 @@ public sealed class OrganizationSystem : ISimulationSystem
         foreach (var organization in active) ReleaseTheDeparted(world, ctx, rules, organization);
         active.RemoveAll(o => !o.IsActive);
         foreach (var organization in active) CollectDues(world, rules.Find(organization.Type)!, organization);
+        Rackets.Month(world, ctx, active); // #1504
         Rate(world, ledger, active);
         AdmitAndFound(world, ctx, rules, active);
     }
@@ -159,6 +160,7 @@ public sealed class OrganizationSystem : ISimulationSystem
                 if (npc.ControllerId is not null) continue; // quem conduz o personagem é que escolhe entrar
                 int? trade = type.SameProfession ? LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id) : null;
                 if (OrganizationMechanic.Ineligible(world, type, npc.City, trade, npc) is not null || world.FindActiveCity(npc.City) is null) continue;
+                if (type.Racket is { } racket && Rackets.Ineligible(world, racket, npc) is not null) continue; // #1504
                 if (!seats.TryGetValue((npc.City, trade), out var organization))
                 {
                     var key = (npc.City.Value, trade ?? 0);
