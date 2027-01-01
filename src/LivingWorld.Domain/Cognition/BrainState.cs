@@ -55,7 +55,8 @@ public sealed class BrainState
         if (_exact is { } exact) return exact[group];
         int raw = (int)((Pending >> (ShareBits * group)) & ((1 << ShareBits) - 1));
         if (raw > ShareMax) raw -= 1 << ShareBits;
-        return (int)Math.Round(raw * 1000.0 / ShareMax, MidpointRounding.AwayFromZero);
+        // Arredondamento inteiro simétrico. Com denominador 31 não há empate.
+        return (raw * 1000 + (raw < 0 ? -ShareMax / 2 : ShareMax / 2)) / ShareMax;
     }
 
     public static BrainState Neutral() => new(new short[Actions * Groups], new short[Actions]);
@@ -68,7 +69,9 @@ public sealed class BrainState
         long packed = 0;
         for (int g = 0; g < Groups; g++)
         {
-            int b = (int)Math.Round(Math.Clamp((int)shares[g], -1000, 1000) * ShareMax / 1000.0, MidpointRounding.AwayFromZero);
+            int share = shares[g];
+            if (share == 0) continue;
+            int b = (Math.Clamp(share, -1000, 1000) * ShareMax + (share < 0 ? -500 : 500)) / 1000;
             packed |= (long)(b & ((1 << ShareBits) - 1)) << (ShareBits * g);
         }
         long v = Math.Clamp((long)Math.Round(value, MidpointRounding.AwayFromZero) + ValueOffset, 0, 0x3FF);
