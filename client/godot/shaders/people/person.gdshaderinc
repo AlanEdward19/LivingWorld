@@ -12,6 +12,12 @@ instance uniform vec4 marks2 : instance_index(10) = vec4(0.6, 0.5, 0.0, 0.0); //
 instance uniform vec4 scar : instance_index(11) = vec4(0.0); // no desenho do rosto: x, y, tamanho (sinal = lado), giro
 instance uniform vec4 hat_tone : source_color, instance_index(12) = vec4(0.8, 0.75, 0.65, 0.0);
 instance uniform vec4 aura : instance_index(13) = vec4(0.0); // a luz da roupa e da pele (linear) e a do cabelo, na cor dele
+// #1534: os 16 lugares por pessoa estão cheios: o desenho da roupa vai no alfa livre de quatro cores e a gravata, a faixa e o avental de hoje na cor do avental.
+#define PRINT shoe_tone.a // a estampa; negativa: só na saia
+#define BARE leather_tone.a // a perna é pele abaixo desta altura
+#define FRONT eye_tone.a // o que se desenha no peito
+#define SKIRT hat_tone.a // abaixo desta altura é a saia, na cor da calça
+#define TRIM apron_tone.rgb
 uniform sampler2D face_paint : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_age : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_bump : repeat_disable, filter_linear_mipmap_anisotropic;
@@ -27,10 +33,14 @@ float sky_floor(float l) { return SKY_FLOOR * (1.0 - smoothstep(0.0, 0.28, l)) /
 #include "res://shaders/speed/gust.gdshaderinc"
 varying float side;
 varying flat int part;
+varying vec2 rest; // #1534: o lugar no corpo parado (x, altura): a roupa se desenha nele
+varying float behind; // e se é nas costas (`PersonMesh.BACK`)
 
 void vertex() {
 	part = int(COLOR.r * 16.0 + 0.5); // sem misturar uma peça com a outra
 	side = VERTEX.x;
+	rest = UV2;
+	behind = COLOR.r * 16.0 - float(part);
 	if (gust_on()) {
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * gust_person(part, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, mat3(MODEL_MATRIX) * VERTEX);
 	}
@@ -44,6 +54,61 @@ vec3 bent(vec3 n, vec3 v, vec2 uv, vec2 slope) {
 	vec3 t = a * ux.x + b * uy.x, w = a * ux.y + b * uy.y;
 	float k = inversesqrt(max(max(dot(t, t), dot(w, w)), 1e-20));
 	return normalize(n - (t * slope.x + w * slope.y) * k);
+}
+
+// #1534: a estampa do pano: 1 listra, 2 xadrez, 3 bolinha, 4 flor
+vec3 printed(vec3 c, float kind, vec2 at) {
+	if (kind < 1.5) return c * mix(0.55, 1.0, smoothstep(0.46, 0.54, abs(fract(at.y * 15.0) - 0.5) * 2.0));
+	if (kind < 2.5) return c * mix(0.62, 1.0, step(0.34, fract(at.y * 13.0))) * mix(0.68, 1.0, step(0.34, fract(at.x * 13.0)));
+	vec2 cell = at * (kind < 3.5 ? 24.0 : 15.0);
+	cell.x += 0.5 * mod(floor(cell.y), 2.0);
+	vec2 d = fract(cell) - 0.5;
+	float edge = kind < 3.5 ? 0.24 : 0.25 + 0.11 * cos(5.0 * atan(d.y, d.x));
+	vec3 ink = dot(c, vec3(0.33)) > 0.45 ? c * vec3(0.55, 0.38, 0.42) : mix(c, vec3(0.93, 0.89, 0.80), 0.8);
+	c = mix(c, ink, 1.0 - smoothstep(edge - 0.04, edge + 0.04, length(d)));
+	return kind < 3.5 ? c : mix(c, vec3(0.86, 0.66, 0.20), 1.0 - smoothstep(0.06, 0.11, length(d)));
+}
+
+// #1534: o que se desenha no peito: 1 botões, 2 zíper, 3 paletó e gravata, 4 distintivo e bolsos, 5 faixas refletivas, 6 bolso do moletom, 7 marca do peito, 8 avental, 9 gola
+vec3 fronted(vec3 c, float kind, vec2 at, bool ahead) {
+	float x = abs(at.x), y = at.y;
+	if (kind > 4.5 && kind < 5.5) { // dos dois lados do corpo
+		float band = max(step(abs(y - 1.02), 0.022), max(step(abs(y - 1.16), 0.022), step(abs(x - 0.10), 0.018) * step(1.16, y)));
+		return mix(c, TRIM * 1.1, band);
+	}
+	if (!ahead) return c;
+	if (kind < 1.5) {
+		c *= mix(0.80, 1.0, smoothstep(0.0, 0.006, abs(x - 0.016)));
+		return mix(c, vec3(0.86, 0.84, 0.78), 1.0 - smoothstep(0.005, 0.008, length(vec2(x, (fract(y * 11.0) - 0.5) / 11.0))));
+	}
+	if (kind < 2.5) return mix(c, vec3(0.62, 0.64, 0.66), 1.0 - smoothstep(0.004, 0.007, x));
+	if (kind < 3.5) {
+		float open = (y - 1.10) * 0.26;
+		if (x < open) return x < 0.016 + 0.05 * (1.40 - y) * 0.4 ? TRIM : vec3(0.88, 0.88, 0.86);
+		c *= mix(0.55, 1.0, smoothstep(0.0, 0.006, abs(x - max(open, 0.0)))) * mix(0.80, 1.0, smoothstep(0.0, 0.005, abs(x - open - 0.035 * step(1.18, y))));
+		return mix(c, c * 0.35, 1.0 - smoothstep(0.007, 0.010, length(vec2(x - 0.012, min(abs(y - 1.07), abs(y - 1.00))))));
+	}
+	if (kind < 4.5) {
+		c *= mix(0.72, 1.0, step(0.004, abs(max(abs(x - 0.085) - 0.038, abs(y - 1.24) - 0.040))));
+		c *= mix(0.80, 1.0, smoothstep(0.0, 0.005, abs(x - 0.014)));
+		return at.x > 0.0 ? mix(c, vec3(0.86, 0.70, 0.28), 1.0 - smoothstep(0.017, 0.021, length(vec2(x - 0.085, (y - 1.315) * 0.85)))) : c;
+	}
+	if (kind < 6.5) {
+		float pocket = max(abs(y - 0.995) - 0.055, x - 0.115 + 0.5 * max(y - 0.99, 0.0));
+		c *= mix(0.68, 1.0, smoothstep(0.0, 0.006, abs(pocket)));
+		return mix(c, vec3(0.90, 0.88, 0.84), (1.0 - smoothstep(0.003, 0.005, abs(x - 0.032))) * step(1.27, y) * step(y, 1.385));
+	}
+	if (kind < 7.5) {
+		vec2 d = vec2(at.x, y - 1.235);
+		float ring = 1.0 - smoothstep(0.006, 0.010, abs(length(d) - 0.046));
+		float wave = (1.0 - smoothstep(0.006, 0.010, abs(d.y - 0.014 * sin(d.x * 90.0)))) * step(length(d), 0.046);
+		return mix(c, dot(c, vec3(0.33)) > 0.45 ? vec3(0.16, 0.20, 0.27) : vec3(0.90, 0.87, 0.78), max(ring, wave));
+	}
+	if (kind < 8.5) {
+		float bib = max(x - (y > 1.05 ? 0.085 : 0.145), max(y - 1.30, 0.55 - y));
+		return bib < 0.0 ? TRIM * mix(0.75, 1.0, smoothstep(0.0, 0.006, -bib)) : (abs(x - 0.075) < 0.010 && y >= 1.30 ? TRIM : c);
+	}
+	return x < 0.014 && y > 1.24 ? c * 0.72 : c;
 }
 
 float noise_at(vec2 uv) { return texture(cloth_weave, uv).a; }
@@ -134,8 +199,16 @@ void fragment() {
 		rough = 0.50 + 0.14 * (1.0 - strand); spec = 0.36;
 	} else {
 		float dirt = 0.0, worn = 0.0, weave = 1.0, fold = 1.0;
+		bool leg = false;
 		vec2 uv = UV;
-		if (part == 3) { c = top_tone.rgb; dirt = top_tone.a; }
+		if (part == 3) {
+			bool low = rest.y < SKIRT; // a saia
+			c = low ? pants_tone.rgb : top_tone.rgb;
+			dirt = top_tone.a;
+			if (low ? PRINT < -0.5 : PRINT > 0.5) c = printed(c, abs(PRINT), rest);
+			if (!low && FRONT > 0.5) c = fronted(c, FRONT, rest, behind < 0.16);
+		}
+		else if (part == 4 && rest.y < BARE) { c = skin_tone.rgb * vec3(1.03, 0.95, 0.92); leg = true; fold = 0.0; weave = 0.0; } // a perna de fora
 		else if (part == 4) { c = pants_tone.rgb; worn = pants_tone.a; dirt = 0.15; }
 		else if (part == 5) { c = shoe_tone.rgb; weave = 0.0; fold = 0.5; }
 		else if (part == 6) { c = leather_tone.rgb; weave = 0.0; fold = 0.3; }
@@ -149,8 +222,10 @@ void fragment() {
 		vec2 slope = (f.xy * COLOR.b * 0.85 + g.zw * COLOR.a * 0.34) * fold;
 		n = bent(n, VERTEX, uv, slope + (w.xy - 0.5) * 0.45 * weave);
 		float big = noise_at(uv * 0.9), fine = noise_at(uv * 4.0 + 0.3);
-		c *= 0.93 + 0.14 * big;
-		if (weave > 0.5) {
+		if (!leg) c *= 0.93 + 0.14 * big;
+		if (leg) {
+			rough = 0.55; spec = 0.38;
+		} else if (weave > 0.5) {
 			c *= 0.90 + 0.17 * w.z;
 			rough = 0.93; spec = 0.18;
 			c = mix(c, vec3(dot(c, vec3(0.33))) * 1.12, worn * 0.30 * smoothstep(0.35, 0.75, fine));

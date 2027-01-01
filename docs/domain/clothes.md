@@ -51,6 +51,7 @@ casa, `HomePlan.AboveReserve`: o dinheiro da casa acima dela, até a carteira de
 - Qual: o sorteio do dia (`OneShot`) contra `online.chance`; quem sorteou a loja e não tem como ir hoje
   (a loja não abre mais, a hora de deitar) encomenda; o corpo do jogador encomenda.
 
+- **Roupa de hoje por peça**, lojas e uniformes (#1534): [fashion.md](fashion.md).
 - **Reposição** (#298): o fornecedor repõe a roupa da loja (`Shopping.supply`, recurso 47 até 40 a cada 7 dias), pago ao tesouro da cidade.
 - A ida ao mercado também é "sair": troca para a roupa de sair como no turno (`Wardrobe.Outing`).
 

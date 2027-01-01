@@ -121,13 +121,13 @@ static func of(data: Dictionary) -> Dictionary:
 		hair.s *= 1.0 - 0.35 * grey
 	return {"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") * soft_face + 0.12 * child, "brow": 0.45 * off(f, "rest_brow") * soft_face + 0.25 * baby, "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
 		"stoop": 0.05 + 0.14 * aged + 0.38 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),
-		"top": top, "hem": float(wear.get("hem", 0.0)), "sleeve": float(wear.get("sleeve", 2.0)), "boots": boots, "apron": bool(wear.get("apron", false)),
+		"top": top, "hem": float(wear.get("hem", 0.0)), "bare": float(wear.get("bare", 0.0)), "visor": bool(wear.get("visor", false)), "drawn": wear.has("front"), "sleeve": float(wear.get("sleeve", 2.0)), "boots": boots, "apron": bool(wear.get("apron", false)),
 		"belt": bool(wear.get("belt", true)), "hat": String(wear.get("hat", "")), "cut": String(data.get("cut", "short")), "beard": "" if kid else ("long" if float(data.get("beard", 0.0)) > 0.85 else ("full" if float(data.get("beard", 0.0)) > 0.6 else "")), "baby": baby, "infant": age < 1.0, "child": child, "old": old,
 		"wounds": data.get("wounds", []), "missing": data.get("missing", []),
 		"paint": {"skin_tone": _rgba(fair(skin), clampf(aged * 0.9 + 0.1, 0.0, 1.0)), "hair_tone": _rgba(hair.lerp(Color("d8cfc0"), grey * 0.92), grey),
 			"top_tone": _rgba(hue.call("top", "8c8262"), float(wear.get("dirt", 0.15))), "pants_tone": _rgba(hue.call("pants", "5a5346"), float(wear.get("worn", 0.2))),
-			"shoe_tone": _rgba(hue.call("shoe", "4a3626"), 0.0), "leather_tone": _rgba(hue.call("leather", "4e3a2a"), 0.0), "apron_tone": _rgba(hue.call("apron", "cfc4ac"), 0.0),
-			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), 0.0), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), 0.0),
+			"shoe_tone": _rgba(hue.call("shoe", "4a3626"), float(wear.get("print", 0.0))), "leather_tone": _rgba(hue.call("leather", "4e3a2a"), float(wear.get("bare", 0.0))), "apron_tone": _rgba(hue.call("apron", "cfc4ac"), 0.0),
+			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), float(wear.get("skirt_at", 0.0))), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), float(wear.get("front", 0.0))),
 			"marks": Vector4(lines, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young + 0.25 * teen - 0.2 * aged)), 0.0 if kid else float(data.get("beard", 0.0))),
 			"marks2": Vector4(lerpf(0.35, 0.95, clampf(0.5 + 0.5 * off(f, "brow") + (0.14 if female else 0.18) - 0.35 * young, 0.0, 1.0)), 0.75 if female else 0.45, float(data.get("bald", 0.0)), float(data.get("ill", 0.0))),
 			"scar": _scar(data.get("wounds", []))}}

@@ -41,4 +41,4 @@ A moeda só muda de dono. O caixa da cidade paga a escola, a polícia, a parte p
 
 ## O que falta
 
-Transporte público, bairros de casas próprias no mapa, bar e lojas de roupa; preço e crime por bairro como regra própria (hoje a diferença sai do aluguel, do cargo e da casa).
+Transporte público, bairros de casas próprias no mapa, bar; preço e crime por bairro como regra própria (hoje a diferença sai do aluguel, do cargo e da casa).

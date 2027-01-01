@@ -95,6 +95,8 @@ static func of(a) -> Dictionary:
 		"wear": {"top": top, "sleeve": 2.0 if bool(style.get("long_sleeves", true)) else 0.66, "boots": medieval and not child, "hat": hat, "belt": bool(style.get("belt", true)),
 			"apron": medieval and not child and tool in ["peel", "hammer", "needle"], "dirt": clampf(float(worn.get("dirt", 20)) / 120.0, 0.0, 1.0), "worn": 1.0 - clampf(float(worn.get("condition", 80)) / 100.0, 0.0, 1.0),
 			"colors": {"top": cloth, "pants": a._pants_color, "shoe": style.get("shoe", Color("4a3626"))}}}
+	if not a.fashion.is_empty(): # #1534: as peças de hoje, uma a uma
+		a.Fashion.person(a.fashion, out.wear, a._skin_color, a._hat != null and a._hat.visible)
 	if a.power != null and not a.power.form.is_empty():
 		_in_form(out, a.power.form, a._skin_color, a.power, curl)
 	var given: Dictionary = a.look.get("person", {}) if a.power == null or a.power.form.is_empty() or a.power.form.hair.style == "" else _but_hair(a.look.get("person", {}))

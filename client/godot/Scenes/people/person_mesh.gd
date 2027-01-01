@@ -10,6 +10,7 @@ const HIP_Y := 0.915
 const KNEE_Y := 0.495
 const ANKLE_Y := 0.084
 const SKIN := 0.0
+const BACK := 5.0 / 255.0 ## #1534: somado à cor que diz a parte: o ponto está nas costas (não muda a parte, que o shader arredonda)
 const LINEN := 12.0 / 16.0
 const ERR := [0.004, 0.018] ## metros que o nível médio e o de longe podem errar: o motor troca quando isso cabe em ~1 pixel
 
@@ -66,6 +67,7 @@ static func build(form: Dictionary, level := 0) -> Dictionary:
 
 
 static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level: int, bands: Array) -> Dictionary:
+	var spot := PackedVector2Array() # #1534: onde cada ponto está no corpo parado, só de quem veste roupa desenhada (a de hoje)
 	var p := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var c := PackedColorArray()
 	var bone := PackedInt32Array(); var weight := PackedFloat32Array()
 	var tris := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
@@ -96,6 +98,14 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		var ix := [m.tris[0], m.tris[1], PackedInt32Array()] # a cheia só se usa de perto: a de longe nunca entraria no lugar dela
 		if p_level > 0: # um nível só: se uma peça levasse os seus, a placa trocava a pessoa inteira por ela (sobrava o cinto no ar)
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
+		if bool(form.get("drawn", false)):
+			var clothes := String(name).begins_with("top_") or String(name).begins_with("pants")
+			spot.resize(p.size()) # as faixas de curativo entram depois da peça, sem lugar
+			for i in count:
+				var at: Vector3 = m.p[i]
+				spot.append(Vector2(at.x, at.y) if clothes else Vector2.ZERO)
+				if clothes and an[i].z < 0.0 and at.z < 0.01:
+					col[i].r += BACK
 		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("top_"):
 			cloth = {"p": a, "ix": ix[0] + ix[1] + ix[2]}
@@ -119,6 +129,8 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		bone.append_array(m.bone.slice(0, count * 4)); weight.append_array(m.weight.slice(0, count * 4))
 		if name == "head":
 			_still(a, j, bone, weight, base)
+		if name == "hat_felt" and bool(form.get("visor", false)):
+			_visor(j, m.col[0], m.bone[0], m.weight, p, n, uv, c, bone, weight, tris, p_level)
 		for k in 3:
 			var from: PackedInt32Array = ix[k] if ix[k].size() > 0 else PackedInt32Array()
 			if base == 0:
@@ -133,9 +145,36 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 				_band(w, a, m, count, p, n, uv, c, bone, weight, tris)
 				if name == "head":
 					bands.append(w)
+	if not spot.is_empty():
+		spot.resize(p.size())
 	for i in n.size():
 		n[i] = n[i].normalized()
-	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris}
+	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris, "spot": spot}
+
+
+## #1534: a aba do boné, do quepe e do capacete: uma meia-lua à frente da testa, presa ao osso da cabeça, com dois lados.
+static func _visor(j: PackedVector3Array, tint: Color, head: int, _w: PackedFloat32Array, p: PackedVector3Array, n: PackedVector3Array, uv: PackedVector2Array, c: PackedColorArray,
+		bone: PackedInt32Array, weight: PackedFloat32Array, tris: Array, p_level: int) -> void:
+	var steps := 8 if p_level < 2 else 4
+	var base := p.size()
+	for under in 2:
+		for i in steps + 1:
+			var turn := lerpf(-1.05, 1.05, float(i) / steps)
+			for out in 2:
+				var reach := (0.062 * cos(turn * 1.35) + 0.004) * out
+				var at := Vector3(sin(turn) * (0.083 + reach * 0.35), 0.142 - 0.022 * out - 0.010 * absf(sin(turn)) - 0.003 * under, cos(turn) * 0.094 + reach)
+				p.append(j[4] + at)
+				n.append(Vector3(0, -1, 0) if under == 1 else Vector3(0, 0.9, 0.44))
+				uv.append(Vector2(at.x, at.z) * 2.0)
+				c.append(Color(tint.r, 0.9 if under == 0 else 0.6, 0.0, 0.0))
+				bone.append_array([head, 0, 0, 0])
+				weight.append_array([1.0, 0.0, 0.0, 0.0])
+	for under in 2:
+		for i in steps:
+			var at := base + under * (steps + 1) * 2 + i * 2
+			var quad := [at, at + 1, at + 3, at, at + 3, at + 2] if under == 1 else [at, at + 3, at + 1, at, at + 2, at + 3]
+			for k in 3 if p_level == 0 else 1:
+				tris[k].append_array(quad)
 
 
 const TURNS := 32
@@ -428,7 +467,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 						a[i] = axis + (a[i] - axis) * sqrt(maxf(1.0 - u * u, 0.0)) * (0.85 if name == "arms" else 1.0)
 						an[i] = an[i].lerp(dir, u * u)
 	if name.begins_with("pants"): # sob a roupa de cima a calça não existe: nada fura
-		var hem: float = {"tunic": 0.585, "dress": 0.15, "smock": 0.64}.get(form.top, 0.84)
+		var hem: float = maxf(float(form.hem), {"tunic": 0.585, "dress": 0.15, "smock": 0.64}.get(form.top, 0.84))
 		var hip: Vector3 = j[Mold.bones.find("thighL")]; var knee: Vector3 = j[Mold.bones.find("shinL")]
 		for i in a.size():
 			var y := a[i].y
@@ -440,12 +479,28 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				var x := lerpf(hip.x, knee.x, clampf((hip.y - y) / (hip.y - knee.y), 0.0, 1.0)) * signf(a[i].x)
 				var k := lerpf(1.0, 0.80 if hem < 0.8 else 0.93, smoothstep(hem - 0.03, hem + 0.03, y))
 				a[i] = Vector3(x + (a[i].x - x) * k, y, hip.z + (a[i].z - hip.z) * k)
+		if float(form.get("bare", 0.0)) > 0.0: # #1534: de saia, vestido ou bermuda, a perna de fora é a pele: mais justa que a calça
+			var foot: Vector3 = j[Mold.bones.find("footL")]
+			for i in a.size():
+				var in_skin := smoothstep(float(form.bare) + 0.004, float(form.bare) - 0.012, a[i].y)
+				if in_skin <= 0.0:
+					continue
+				var axis := hip.lerp(knee, clampf((hip.y - a[i].y) / (hip.y - knee.y), 0.0, 1.0)) if a[i].y > knee.y else knee.lerp(foot, clampf((knee.y - a[i].y) / (knee.y - foot.y), 0.0, 1.0))
+				var at := Vector3(axis.x * signf(a[i].x), a[i].y, axis.z)
+				a[i] = at + (a[i] - at) * lerpf(1.0, 0.84, in_skin)
 	if is_top or name.begins_with("apron") or name.begins_with("belt"):
 		var extra := 0.0
 		for t in ["belly", "hips", "fatup", "preg", "old", "muscle"]:
 			extra += maxf(float(form.traits.get(t, 0.0)), 0.0)
 		if name.begins_with("top_"):
 			var low: float = {"tunic": 0.585, "dress": 0.150, "tee": 0.850, "shirt": 0.835, "smock": 0.640}[form.top]
+			if form.top == "dress" and float(form.hem) > low: # #1534: a barra no joelho: o que passa dela não existe
+				low = float(form.hem)
+				for i in a.size():
+					if a[i].y < low: # o ponto descartado sobe à barra e volta à roda que a saia tem ali, senão ela abria em bicos
+						dead[i] = 1; any = true
+						var ring := (0.13 + 0.10 * (1.0 - low)) / (0.13 + 0.10 * (1.0 - a[i].y))
+						a[i].x *= ring; a[i].z *= ring
 			for i in a.size():
 				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
 		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
@@ -622,6 +677,8 @@ static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 		arr.resize(Mesh.ARRAY_MAX)
 		arr[Mesh.ARRAY_VERTEX] = s.p; arr[Mesh.ARRAY_NORMAL] = s.n; arr[Mesh.ARRAY_TEX_UV] = s.uv; arr[Mesh.ARRAY_COLOR] = s.c
 		arr[Mesh.ARRAY_BONES] = s.bone; arr[Mesh.ARRAY_WEIGHTS] = s.weight; arr[Mesh.ARRAY_INDEX] = s.tris[0]
+		if not s.get("spot", PackedVector2Array()).is_empty():
+			arr[Mesh.ARRAY_TEX_UV2] = s.spot
 		var lods := {}
 		if s.tris[1].size() > 0: lods[ERR[0]] = s.tris[1]
 		if s.tris[2].size() > 0: lods[ERR[1]] = s.tris[2]

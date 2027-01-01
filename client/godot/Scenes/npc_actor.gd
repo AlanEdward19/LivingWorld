@@ -9,6 +9,7 @@ const Anim := preload("res://Scenes/animation_catalog.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Props := preload("res://Scenes/npc_props.gd")
+const Fashion := preload("res://Scenes/fashion_look.gd")
 const Grips := preload("res://Scenes/npc_grips.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
@@ -144,6 +145,7 @@ var _gesture_target := Vector3.INF
 var _outfit_color: Variant = null ## cor do traje escolhido; vence a camisa do ofício
 var _cloth_base := Color("7a8b99") ## #316: a camisa sem a roupa do motor (ofício, traje do criador ou a cor da semente)
 var worn: Dictionary = {} ## #316: a peça vestida como o motor diz ({kind, color, dirt, condition}); vazia sem o catálogo de roupa
+var fashion: Dictionary = {} ## #1534: as peças de hoje no corpo (`fashion_look.gd`); vazio se a roupa do mundo não tem peças
 var worn_outer: Dictionary = {} ## #361: o agasalho por cima (`outfit.outer`, mesma forma); vazio sem agasalho
 var hip_y := BodyPose.HIP_Y ## #592: a perna de quem é (`form`: a do adulto ou a curta da criança): altura do quadril em pé, coxa e canela
 var thigh := BodyPose.THIGH
@@ -316,6 +318,7 @@ func apply_outfit(outfit: Variant) -> void:
 	var coat_changed := outer != worn_outer
 	worn = next
 	worn_outer = outer
+	_sync_fashion()
 	_paint_shirt()
 	if skin != null:
 		skin.due = true
@@ -332,8 +335,24 @@ func apply_outfit(outfit: Variant) -> void:
 static func _garment(piece: Variant) -> Dictionary:
 	if not piece is Dictionary:
 		return {}
-	return {"kind": String(piece.get("kind", "")), "color": piece.get("color") if piece.get("color") is String else "",
+	var out := {"kind": String(piece.get("kind", "")), "color": piece.get("color") if piece.get("color") is String else "",
 		"dirt": Look.outfit_step(piece.get("dirt", 0)), "condition": Look.outfit_step(piece.get("condition", 100))}
+	if piece.get("parts") is Array and not piece.parts.is_empty():
+		out["parts"] = piece.parts
+	return out
+
+
+## #1534: trocou de peças: o corte, a calça, o calçado e o chapéu mudam no corpo; só na troca.
+func _sync_fashion() -> void:
+	var next := Fashion.of(worn.get("parts", []), worn_outer.get("parts", []))
+	if next == fashion:
+		return
+	fashion = next
+	_set_hat(String(spec.get("hat", "none")))
+	if _hair_mesh != null and _torso != null:
+		_apply_style()
+		if _rig != null:
+			_rig.refit(self)
 
 
 func _paint_shirt() -> void:
@@ -777,6 +796,8 @@ func apply_model(catalog, profession: int, age_years: float) -> void:
 
 ## #267: o chapéu: o do traje do motor (`look.outfit`) vence o do ofício; sem traje, o do ofício.
 func hat_for(trade_hat: String) -> String:
+	if not fashion.is_empty():
+		return String(fashion.hat[0])
 	if look.has("outfit"):
 		return OUTFIT_HATS[clampi(int(look.outfit), 0, OUTFIT_HATS.size() - 1)]
 	return trade_hat
@@ -801,12 +822,19 @@ func hat_away(gone: bool) -> void:
 	_pose_due = true
 
 
+## #1534: o boné, o gorro e o capacete na cor da peça.
+func _tint_hat() -> void:
+	if _hat is MeshInstance3D and not fashion.is_empty() and fashion.colors.has("hat"):
+		_hat.material_override = Props.material(fashion.colors.hat)
+
+
 func _set_hat(kind: String) -> void:
 	kind = hat_for(kind)
 	if _hat != null:
 		_hat.free()
 		_hat = null
 	_hat = Props.hat(_head, kind) # #650: o mesmo chapéu do observável (antes um cilindro à parte, que o cabelo volumoso atravessava)
+	_tint_hat()
 	if _hat != null:
 		_hat.visible = _wears_hat()
 	_fit_hair()
@@ -867,6 +895,7 @@ func _apply_look(before: Dictionary) -> void:
 			_hat.free()
 			_hat = null
 		_hat = Props.hat(_head, hat_for(String(spec.hat)))
+		_tint_hat()
 		if _hat != null:
 			_hat.visible = _wears_hat()
 	_apply_style() # o cabelo sob o chapéu novo (#650) refaz lá
@@ -907,7 +936,7 @@ func _apply_look(before: Dictionary) -> void:
 func _apply_style() -> void:
 	var stage := String(spec.get("stage", "adult"))
 	var female := bool(spec.get("female", false))
-	_style = Look.style_of(npc_id, stage, female, String(spec.get("era", "")))
+	_style = Fashion.style(Look.style_of(npc_id, stage, female, String(spec.get("era", ""))), fashion)
 	form = Look.body_shape(stage, female, float(spec.get("age", 30)))
 	_fit_hair() # #650: o corte novo, achatado sob o chapéu se houver
 	_hair_mesh.position = Vector3.ZERO

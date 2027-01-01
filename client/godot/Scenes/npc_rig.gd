@@ -215,11 +215,17 @@ func refit(a) -> void:
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
 	var pants: Material = a._shared_mat(a._pants_color)
+	var skin: Material = a._skin_mesh.material_override
+	var bare := bool(style.get("bare", false)) # #1534: de saia, vestido ou bermuda a perna aparece
+	_hem.material_override = a._shared_mat(style.skirt_color) if style.has("skirt_color") else a._shirt
+	if bare and skirt:
+		for leg in a._legs:
+			leg.get_child(0).material_override = skin
 	_pelvis.material_override = pants
 	var girth: float = a._arms[0].get_child(0).scale.x
 	var leg_girth: float = a._legs[0].get_child(0).scale.x
 	for i in 2:
-		_shins[i].material_override = pants
+		_shins[i].material_override = skin if bare else pants
 		_shins[i].scale = Vector3(leg_girth, a.shin / Pose.CHILD_SHIN, leg_girth)
 		_forearms[i].scale = Vector3(girth, 1.0, girth)
 		var boot := bool(style.get("boot", true))
