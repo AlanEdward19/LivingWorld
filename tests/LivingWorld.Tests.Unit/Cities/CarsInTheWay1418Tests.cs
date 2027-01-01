@@ -121,6 +121,25 @@ public class CarsInTheWay1418Tests
         return (run, who, NpcFetchesFurniture422Tests.HomeOf(world, who), seq);
     }
 
+    /// <summary>Montes de entulho em volta de <paramref name="middle"/>: ninguém entra nem sai dali.</summary>
+    private static List<MineCut> Heaps(WorldState world, CellCoord middle)
+    {
+        var ledger = world.MineBook();
+        var heaps = new List<MineCut>();
+        for (int k = 0; k < 9; k++)
+        {
+            if (k == 4) continue;
+            heaps.Add(new MineCut { X = -100 - k, Y = -100, Shaft = true, SpoilX = middle.X + k % 3 - 1, SpoilY = middle.Y + k / 3 - 1, SpoilCells = 1, SpoilLitres = 1 });
+            ledger.Add(ledger.Open(1), heaps[^1]);
+        }
+        return heaps;
+    }
+
+    private static void Level(List<MineCut> heaps)
+    {
+        foreach (var heap in heaps) heap.SpoilLitres = 0;
+    }
+
     /// <summary>A rua fecha em volta de quem dirige até a loja: ele pede a entrega e a poltrona chega. Antes, desistia e saía de novo a cada olhada do plano, para sempre.</summary>
     [Fact]
     public void Who_finds_the_street_shut_on_the_way_to_the_shop_asks_for_delivery()
@@ -128,17 +147,19 @@ public class CarsInTheWay1418Tests
         var (run, who, home, seq) = Fetching("drive-go");
         var world = run.World;
         who.CreditWallet(new Money(100)); // a taxa da entrega
-        var ledger = world.MineBook();
+        string? why = null;
         for (bool shut = false; !shut;)
         {
-            Assert.True(who.BodyTask is { Use: "drive-go" }, "chegou à loja antes de a rua fechar");
+            Assert.True(who.BodyTask is { Use: "drive-go" }, $"chegou à loja antes de a rua fechar: {why}");
             var (at, goal) = (who.CurrentLocation, new CellCoord(who.BodyTask!.CellX, who.BodyTask.CellY));
-            if (Math.Max(Math.Abs(at.X - goal.X), Math.Abs(at.Y - goal.Y)) > 3 && at != HomeFreight.FrontOf(world, home)!.Value.Park)
+            foreach (var middle in new[] { goal, at })
             {
-                for (int k = 0; k < 9; k++)
-                    if (k != 4) ledger.Add(ledger.Open(1), new MineCut { X = at.X + k % 3 - 1, Y = at.Y + k / 3 - 1, Shaft = true });
-                shut = true;
-                Assert.Null(PlayerWalk.Route(world, who, 0, at, goal, c => PlayerGround.At(world, c)));
+                if (shut || Math.Max(Math.Abs(at.X - goal.X), Math.Abs(at.Y - goal.Y)) <= 2) continue;
+                var heaps = Heaps(world, middle);
+                var order = HomeCommands.Check(world, who, home.Id.Value, $"deliver:{seq}"); // quem entrega ainda passa?
+                why = order.Error;
+                shut = order.IsSuccess && PlayerWalk.Route(world, who, 0, at, goal, c => PlayerGround.At(world, c)) is null;
+                if (!shut) Level(heaps);
             }
             run.Host.Cycle(run.Service);
         }
@@ -148,7 +169,7 @@ public class CarsInTheWay1418Tests
             run.Host.Cycle(run.Service);
         }
         var parcel = HomeFreight.Find(home, seq);
-        Assert.Equal(("courier", null), (parcel?.Where, parcel?.Fetcher));
+        Assert.True(parcel is { Where: "courier", Fetcher: null }, $"{parcel}: {HomeCommands.Check(world, who, home.Id.Value, $"deliver:{seq}").Error}");
     }
 
     /// <summary>Com a loja cercada e sem dinheiro para a taxa, a casa desiste por hoje; com o dinheiro, a entrega é pedida sem ninguém sair.</summary>
@@ -159,9 +180,8 @@ public class CarsInTheWay1418Tests
         var (world, couple) = (run.World, new[] { run.Marina, run.Rafael });
         long day = world.Calendar.HoursPerDay * 60 * Minute, today = Now(world) / day;
         void Broke() { foreach (var n in couple) n.TryDebitWallet(n.Wallet); }
-        var (ledger, goal) = (world.MineBook(), new CellCoord(who.BodyTask!.CellX, who.BodyTask.CellY));
-        for (int k = 0; k < 9; k++)
-            if (k != 4) ledger.Add(ledger.Open(1), new MineCut { X = goal.X + k % 3 - 1, Y = goal.Y + k / 3 - 1, Shaft = true });
+        Heaps(world, new CellCoord(who.BodyTask!.CellX, who.BodyTask.CellY)); // a vaga da loja
+        var door = Heaps(world, PlayerGround.DoorOf(HomeFreight.ShopBuilding(world, HomeCommands.Shop(world, world.ObjectCatalog!.Home!)!)!)!.Value.Doorstep); // e a porta: outra vaga não resolve
         Broke();
         for (int i = 0; HomeHaulTrip.IsAway(who); i++)
         {
@@ -178,6 +198,7 @@ public class CarsInTheWay1418Tests
             run.Host.Cycle(run.Service);
             Broke();
         }
+        Level(door); // quem entrega precisa sair
         for (long stop = Now(world) + day; HomeFreight.Find(home, seq) is { Where: "shop" };)
         {
             Assert.True(Now(world) < stop, "com o dinheiro, não pediu a entrega");

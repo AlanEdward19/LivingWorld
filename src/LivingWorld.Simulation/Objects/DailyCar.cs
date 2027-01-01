@@ -541,6 +541,7 @@ public static class DailyCar
         var blocked = new HashSet<CellCoord>();
         if (HomeFreight.HaulOf(world) is not { } haul || CarGround.Body.Of(world, HomeFreight.VehicleOf(haul)) is not { } body) return blocked;
         var lot = CarBays.Of(world);
+        var bay = HomeFreight.FrontOf(world, home)?.Park;
         long now = world.CurrentDate.TotalMilliseconds;
         foreach (var car in InCity(world, home.City))
         {
@@ -554,7 +555,7 @@ public static class DailyCar
 
         void Cover(CellCoord at, int headX)
         {
-            if (ahead is null && lot?.BayAt(at) >= 0) return;
+            if (ahead is null && lot?.BayAt(at) >= 0 && at != bay) return; // a busca não conta a vaga de que sai: o carro de outra casa nela entra aqui
             double wide = tight ? body.Side : body.Half, alongX = wide + (headX != 0 ? body.Half : body.Side), alongY = wide + (headX != 0 ? body.Side : body.Half);
             if (tight && ahead is { } from && Math.Abs(from.X - at.X) < alongX && Math.Abs(from.Y - at.Y) < alongY) return;
             for (int dy = -(int)alongY; dy <= (int)alongY; dy++)
