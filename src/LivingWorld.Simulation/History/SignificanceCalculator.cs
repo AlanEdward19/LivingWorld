@@ -62,6 +62,7 @@ public static class SignificanceCalculator
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.BodyThrown] = 0.2,
+            [WorldEventKind.Buried] = 0.1, // #1461: idem
             [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
             [WorldEventKind.StreakSeen] = 0.2,
             [WorldEventKind.SonicBoom] = 0.6, // #1361: a cidade inteira ouviu, e ninguém precisa saber de onde veio

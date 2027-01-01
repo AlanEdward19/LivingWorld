@@ -45,7 +45,10 @@ public static class AuthoredHouseholdsLoader
             if (!members.Any(p => p.AgeYears >= 18)) return Fail($"{at}.Members: a família precisa de ao menos um adulto");
             var plan = Cities.DrawnPlanRules.Read(family["Plan"], $"{at}.Plan"); // #46
             if (!plan.IsSuccess) return Fail(plan.Error!);
-            families.Add(new AuthoredHousehold(settlement, members, plan.Value));
+            string? rental = null;
+            if (family["Rental"] is { } home && (home is not JsonValue text || !text.TryGetValue(out rental) || string.IsNullOrWhiteSpace(rental) || plan.Value is not null))
+                return Fail($"{at}.Rental: o nome de uma moradia de Rentals[], numa família sem Plan"); // #1367
+            families.Add(new AuthoredHousehold(settlement, members, plan.Value, rental));
         }
         return Result<IReadOnlyList<AuthoredHousehold>>.Ok(families);
     }

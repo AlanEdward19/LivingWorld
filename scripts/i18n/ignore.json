@@ -218,6 +218,7 @@
 "CareerStart[%s]",
 "Cargo.Materials[%s]",
 "CatalogExtends objectsFormat BillUses ObjectUses Epoch",
+"Cells.Patches[%s]",
 "Center",
 "Char",
 "Chemistry.%s",

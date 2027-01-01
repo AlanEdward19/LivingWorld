@@ -44,6 +44,7 @@ do dia não muda (stream próprio `crime-person-day-N`).
 ## Sequestro (`KidnappingRules`)
 - Motivo do estado: **vingança** (mágoa ≥ 60: leva o filho pequeno do inimigo, ou ele), **resgate** (sequestrador pobre;
   criança de família com ≥ 60 moedas; pede metade, até 400), **posse** (adulto solteiro que gosta muito de quem não gosta dele).
+  `PossessionMinVictimAgeYears` é a idade mínima da vítima na posse: nunca menos de 18, e o cenário pode pedir mais.
 - Cativeiro: a vítima fica num cômodo do térreo da casa do sequestrador (`CaptiveRoom`, #1123): longe da porta da rua, em piso livre, o banheiro por
   último; a casa sem prédio no mapa usa a célula dela. Fora da rotina (`Kidnapping.Hold` na decisão), dorme no chão e come e bebe do que aquela casa tem; sem comida, morre de fome ou sede (causa explícita).
 - Cada dia: fuga (adulto ousado; criança 0,3×), busca a pé dos parentes, resgate negociado

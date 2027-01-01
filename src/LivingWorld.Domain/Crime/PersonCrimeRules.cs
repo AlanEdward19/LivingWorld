@@ -80,6 +80,14 @@ public sealed record KidnappingRules
     public double PossessionAffectionMin { get; init; } = 60;
     public double PossessionRejectedBelow { get; init; } = 30;
 
+    /// <summary>Posse: idade mínima da vítima (#1367: 18 nas cidades prontas). Zero = o piso de <see cref="PossessionFromYears"/>, e fica fora do JSON.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int PossessionMinVictimAgeYears { get; init; }
+
+    /// <summary>#164: a posse é só entre adultos em todo mundo; o dado só pode pedir mais.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int PossessionFromYears => Math.Max(SexualViolenceRules.AdultYears, PossessionMinVictimAgeYears);
+
     /// <summary>Por dia: chance de a família pagar (pedido feito e moeda à mão), de cada parente achar, da fuga (adulto ousado).</summary>
     public int RansomDemandAfterDays { get; init; } = 2;
     public double RansomPayPerDay { get; init; } = 0.25;

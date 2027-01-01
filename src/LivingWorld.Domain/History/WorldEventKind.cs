@@ -908,6 +908,9 @@ public enum WorldEventKind
     /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
     BuildingClosed,
 
+    /// <summary>#1461: quem morreu foi enterrado — payload: <c>mortoId|quemId (-1 = a cidade)|1 se era da família|x|y|marca</c>.</summary>
+    Buried,
+
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,
 

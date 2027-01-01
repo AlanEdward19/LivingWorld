@@ -105,6 +105,7 @@ internal static class Kidnapping
             if (bonds[i].Affection < strongest) continue;
             if (world.FindNpc(targets[i]) is not { IsAlive: true } other || other.Sex == npc.Sex || other.Spouse is not null || other.City != npc.City) continue;
             if (!SexualViolence.IsAdult(world, other) || Violence.Domestic(npc, other)) continue;
+            if (other.AgeYears(world.CurrentDate) < rules.PossessionFromYears) continue;
             double back = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var rel) ? rel.Affection : 0;
             if (back >= rules.PossessionRejectedBelow) continue;
             (best, strongest) = (other, bonds[i].Affection);
