@@ -50,6 +50,10 @@ static func run(app: Node, arg: String) -> void:
 				if info.stage == "" and app.person_node(target) != null:
 					spot = app.person_node(target).global_position
 					print("golpe: figura em ", spot, " visível=", app.person_node(target).is_visible_in_tree(), " pose=", app.person_node(target).pose)
+				elif info.stage == "carried" and app.person_node(int(info.bearer)) != null: # anda: a foto é de onde ele está agora
+					var bearer = app.person_node(int(info.bearer))
+					spot = bearer.global_position
+					print("golpe: quem leva em ", spot, " visível=", bearer.is_visible_in_tree(), " braços=", bearer.carries)
 				var back: Vector3 = app.rig.camera.global_basis.z
 				back = Vector3(back.x, 0.0, back.z).normalized()
 				if _eye == null or not is_instance_valid(_eye): # a câmera do jogo volta sempre para quem joga: esta é só da foto

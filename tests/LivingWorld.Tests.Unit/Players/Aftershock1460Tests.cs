@@ -172,6 +172,36 @@ public class Aftershock1460Tests
         Assert.True(shaken.UntilMs < shaken.OffWorkUntilMs, "o abalo passa antes: come, dorme e fala, só não vai ao posto");
     }
 
+    /// <summary>Quem está só à espera de quem bateu ir embora e apanha de novo, agora muito: esse golpe tem o seu sorteio, e a espera de minutos não o dispensa.</summary>
+    [Fact]
+    public void Hit_again_while_waiting_for_the_aggressor_to_leave_the_second_blow_counts()
+    {
+        var (arm, body, target, _) = Scene();
+        var w = arm.World;
+        long now = Now(w), day = w.Calendar.HoursPerDay * WorldMillis.PerHour;
+        Temper(target, risk: 80, stability: 0, impulsivity: 10, extroversion: 20);
+        int home = 0;
+        for (int i = 0; i < 20; i++)
+        {
+            target.SetHealth(30);
+            target.SetCombat(new CombatState
+            {
+                LastIncoming = CombatOutcome.Hit, LastIncomingBy = body.Id.Value, LastIncomingDamage = 60, LastIncomingAtMs = now + i,
+                Shaken = new ShakenState(now, now, body.Id.Value, CombatReaction.Wary) { OffWorkUntilMs = now + 300_000 },
+            });
+            Aftershock.Begin(w, arm.Ctx, target, body, CombatReaction.Flee, now + i);
+            if (target.Combat!.Shaken!.OffWorkUntilMs == (now / day + 1) * day) home++;
+        }
+
+        Assert.InRange(home, 12, 20); // o teto do sorteio é 95%
+
+        long tomorrow = (now / day + 1) * day;
+        target.SetHealth(100);
+        target.SetCombat(target.Combat! with { LastIncomingDamage = 1, Shaken = new ShakenState(now, now, body.Id.Value, CombatReaction.Wary) { OffWorkUntilMs = tomorrow } });
+        Aftershock.Begin(w, arm.Ctx, target, body, CombatReaction.Argue, now + 50);
+        Assert.Equal(tomorrow, target.Combat!.Shaken!.OffWorkUntilMs); // e o tapa leve não desfaz o dia que o golpe forte lhe tirou
+    }
+
     /// <summary>Passado o abalo, o posto espera enquanto quem bateu está lá; quando ele vai embora, volta-se ao trabalho. Vale para quem apanhou e para quem viu e fugiu.</summary>
     [Theory]
     [InlineData(false)]
@@ -297,7 +327,19 @@ public class Aftershock1460Tests
             n.SetCombat(new CombatState { Shaken = new ShakenState(Now(w), Now(w), body.Id.Value, CombatReaction.Watch) { Victim = body.Id.Value + 1_000_000 } });
         }
 
-        long now = Now(w);
+        bool Works(Npc n, long at) => LivingWorld.Simulation.Careers.CareerRoutine.AtMs(w, n, w.ActionCatalog, n.Profession == ProfessionType.None ? null : n.Profession,
+            w.LifeStageRules.LifeStageOf(n.AgeYears(w.CurrentDate)), at) == ActionType.Work;
+        var hours = Enumerable.Range(0, 7 * 24).Select(h => Now(w) + h * WorldMillis.PerHour).ToList();
+        long off = hours.First(h => crew.All(n => !Works(n, h))), now = hours.First(h => crew.All(n => Works(n, h) && Works(n, h + 60_000)));
+        foreach (var n in crew) // fora do turno ninguém volta a posto nenhum
+        {
+            var (shock, from) = (n.Combat, PlayerGround.PoseOf(w, n));
+            Assert.False(Aftershock.Holds(w, arm.Ctx, n, off));
+            Assert.Null(n.Combat!.Shaken);
+            Assert.Equal(from, PlayerGround.PoseOf(w, n));
+            n.SetCombat(shock);
+        }
+
         for (int i = 0; i < 40; i++, now += 1000)
             foreach (var n in crew.Where(n => n.Combat!.Shaken is not null))
             {

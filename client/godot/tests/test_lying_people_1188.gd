@@ -90,6 +90,26 @@ func test_the_body_goes_in_someones_arms_and_ends_in_a_grave_with_the_name() -> 
 	var shroud: Node3D = npcs.lying.sights.sights[77].node
 	check(shroud.visible and shroud.global_position.distance_to(npcs.nodes[63].global_position) < 1.2, "no colo de quem o leva")
 	check(npcs.nodes[63].carries, "que tem os braços ocupados")
+	var street = npcs.nodes[63]
+	var indoors = load("res://Scenes/npc_actor.gd").new()
+	app.world_view.add_child(indoors)
+	indoors.setup(63, Vector2i(9, 9), -1, null, {})
+	indoors.place(Vector3(9.5, 0, 9.5) * Grid.CELL)
+	npcs.figure_of = func(_id: int) -> Variant: return indoors
+	street.visible = false
+	app.stream.delta_applied.emit(S.delta(11, {"lyingUpserts": [_body(77, Vector2(8.5, 13.5)).merged({"stage": "carried", "bearer": 63, "buildingId": 9})]}))
+	_run(npcs, 0.2)
+	shroud = npcs.lying.sights.sights[77].node
+	check(shroud.is_visible_in_tree() and shroud.global_position.distance_to(indoors.global_position) < 1.2, "na casa aberta, nos braços de quem se vê lá dentro")
+	check(indoors.carries and not street.carries, "só esse tem os braços ocupados")
+	indoors.visible = false
+	_run(npcs, 0.2)
+	check(not shroud.visible, "com a casa fechada, não se vê")
+	npcs.figure_of = Callable()
+	street.visible = true
+	app.stream.delta_applied.emit(S.delta(11, {"lyingUpserts": [_body(77, Vector2(8.5, 13.5)).merged({"stage": "carried", "bearer": 63})]}))
+	check(street.carries and not indoors.carries, "na rua de novo")
+	indoors.free()
 	app.stream.delta_applied.emit(S.delta(11, {"lyingUpserts": [_body(77, Vector2(10.5, 13.5)).merged({"stage": "grave", "marker": "stone"})]}))
 	check(not npcs.nodes[63].carries and not npcs.lying.busy(), "braços livres, e nada roda pelo túmulo")
 	var grave: Node3D = npcs.lying.sights.sights[77].node

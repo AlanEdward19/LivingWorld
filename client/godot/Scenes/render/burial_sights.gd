@@ -22,7 +22,7 @@ static var _material: StandardMaterial3D = null
 var layer: Node3D
 var ground_of := Callable() ## (Vector3) -> altura do chão
 var bearer_of := Callable() ## (id) -> o boneco de quem o leva, ou null
-var sights: Dictionary = {} ## id -> {node, key, info, bearer}
+var sights: Dictionary = {} ## id -> {node, key, info, bearer, arms: o boneco que o tem nos braços agora}
 var _on_the_way := 0
 
 
@@ -39,7 +39,7 @@ func show(id: int, info: Dictionary) -> void:
 	if had == null:
 		var node := _build(info)
 		layer.add_child(node)
-		had = {"node": node, "key": key, "info": info, "bearer": -1}
+		had = {"node": node, "key": key, "info": info, "bearer": -1, "arms": null}
 		sights[id] = had
 		_on_the_way += int(info.stage == "carried")
 	had.info = info
@@ -72,15 +72,20 @@ func step() -> void:
 
 
 func _empty_arms(state: Dictionary) -> void:
-	var bearer = bearer_of.call(state.bearer) if state.bearer >= 0 and bearer_of.is_valid() else null
-	if bearer != null:
-		bearer.carries = false
+	if is_instance_valid(state.arms):
+		state.arms.carries = false
+	state.arms = null
 
 
 func _place(state: Dictionary) -> void:
 	var node: Node3D = state.node
 	var info: Dictionary = state.info
 	var bearer = bearer_of.call(state.bearer) if info.stage == "carried" and state.bearer >= 0 and bearer_of.is_valid() else null
+	if info.stage == "carried": # dentro de casa, aparece com quem o leva: na casa aberta, sim; na fechada, não
+		node.visible = int(info.building) < 0 or bearer != null and bearer.is_visible_in_tree()
+	if bearer != state.arms: # entrou ou saiu da casa aberta: quem se vê é outro boneco da mesma pessoa
+		_empty_arms(state)
+		state.arms = bearer
 	if bearer != null:
 		bearer.carries = true
 		var stand: Transform3D = bearer.global_transform
@@ -134,7 +139,11 @@ static func mesh_of(kind: String) -> ArrayMesh:
 				bone.rings = 1
 				_add(st, bone, Transform3D(Basis(Vector3.UP, 0.5 * i - 1.1) * Basis(Vector3.RIGHT, PI / 2.0), Vector3(0.16 * (i % 2) - 0.08, 0.07, 0.26 * i - 0.42)), BONE)
 		_:
-			_add(st, _ball(0.42, 0.5), Transform3D(Basis().scaled(Vector3(1.0, 1.0, 2.2)), Vector3(0, -0.02, 0)), EARTH)
+			_add(st, _ball(0.56, 0.16, 18), Transform3D(Basis().scaled(Vector3(1.0, 1.0, 1.95)), Vector3(0, 0.0, 0)), EARTH.lightened(0.22), 0.12) # a terra espalhada na borda
+			_add(st, _ball(0.4, 0.62, 18, 9), Transform3D(Basis().scaled(Vector3(1.0, 1.0, 2.2)), Vector3(0, 0.0, 0)), EARTH.lightened(0.1), 0.2)
+			for i in 14: # torrões
+				var turn := TAU * i / 14.0 + 0.19 * (i % 3)
+				_add(st, _ball(0.05 + 0.014 * (i % 4), 0.1 + 0.02 * (i % 3), 6, 3), Transform3D(Basis(Vector3.UP, i * 1.7), Vector3(cos(turn) * (0.38 + 0.05 * (i % 3)), 0.07, sin(turn) * (0.84 + 0.07 * (i % 2)))), EARTH.lightened(0.06 * (i % 5)))
 			match kind:
 				"wood":
 					_box(st, Vector3(0.09, 0.8, 0.05), Vector3(0, 0.38, -1.0), WOOD.darkened(0.15))
@@ -196,12 +205,12 @@ static func _ring(cut: Array, side: int, sides: int) -> Vector3:
 	return Vector3(cos(turn) * cut[1], 0.13 + sin(turn) * cut[2], cut[0])
 
 
-static func _ball(radius: float, flat: float) -> SphereMesh:
+static func _ball(radius: float, flat: float, around := 10, rings := 5) -> SphereMesh:
 	var ball := SphereMesh.new()
 	ball.radius = radius
 	ball.height = flat
-	ball.radial_segments = 10
-	ball.rings = 5
+	ball.radial_segments = around
+	ball.rings = rings
 	return ball
 
 
@@ -211,10 +220,10 @@ static func _box(st: SurfaceTool, size: Vector3, at: Vector3, color: Color) -> v
 	_add(st, box, Transform3D(Basis(), at), color)
 
 
-static func _add(st: SurfaceTool, mesh: PrimitiveMesh, where: Transform3D, color: Color) -> void:
+static func _add(st: SurfaceTool, mesh: PrimitiveMesh, where: Transform3D, color: Color, grain := 0.0) -> void: ## `grain`: quanto o tom varia de um ponto a outro
 	var arrays := mesh.get_mesh_arrays()
 	var turn := where.basis.inverse().transposed()
 	for index: int in arrays[Mesh.ARRAY_INDEX]:
 		st.set_normal((turn * arrays[Mesh.ARRAY_NORMAL][index]).normalized())
-		st.set_color(color)
+		st.set_color(color.lightened(grain * fposmod(sin(index * 12.9898) * 43758.5453, 1.0)) if grain > 0.0 else color)
 		st.add_vertex(where * arrays[Mesh.ARRAY_VERTEX][index])

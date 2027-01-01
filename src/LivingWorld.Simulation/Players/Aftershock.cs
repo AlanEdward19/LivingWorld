@@ -63,6 +63,8 @@ public static class Aftershock
     {
         if (!world.FineTime || npc.ControllerId is not null || s.Moves == 1 || npc.Interior is not { Floor.Value: 0 } inside || npc.Employer is not { } job
             || world.FindWorkplace(job) is not { Building: { } roof } post || roof != inside.Building || world.FindBuilding(roof) is not { Position: not null } building) return null;
+        if (Careers.CareerRoutine.AtMs(world, npc, world.ActionCatalog, npc.Profession == ProfessionType.None ? null : npc.Profession,
+            world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), now) != ActionType.Work) return null; // acabou o turno: não há posto a que voltar
         var here = PlayerGround.PoseOf(world, npc);
         var stands = Cities.WorkStands.StandsOf(world, building, post);
         var crowd = Cities.BuildingOccupancySystem.CrowdOnGround(world, []);
@@ -96,7 +98,7 @@ public static class Aftershock
         double weight = Weight(world, victim, aggressor, harm);
         double stays = 0.5 * (weight - 0.6) + (victim.Health < 60 ? 0.4 : 0) + (how is CombatReaction.Flee or CombatReaction.CallHelp or CombatReaction.Cower ? 0.2 : 0);
         long off = victim.Combat?.Shaken?.OffWorkUntilMs ?? 0;
-        if (off <= now)
+        if (off < EndOfDay(world, now)) // a espera curta com quem bateu por perto não vale por um dia: o golpe de agora tem o seu sorteio
             off = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"shaken-off-{victim.Id.Value}-{now}")).NextDouble() < Math.Min(0.95, stays) ? EndOfDay(world, now) : 0;
         Put(victim, new ShakenState(now, now + (long)(1000 * (40 + 140 * weight)), aggressor.Id.Value, how)
         {

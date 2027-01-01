@@ -1155,6 +1155,7 @@ var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido dema
 var streaks_wanted := Callable()
 var arms_told := Callable() ## #1361: (id, quem o leva nos braços; -1 = ninguém)
 var thrown_wanted := Callable() ## () -> cria-o
+var figure_of := Callable() ## #1461: (id) -> o boneco que se vê: na casa aberta é o de dentro, não o da rua
 var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
 const ALL := -1
 var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
@@ -1284,7 +1285,7 @@ func _lying_people():
 	if lying == null:
 		lying = LyingPeople.new()
 		lying.layer = self
-		lying.bearer_of = func(id: int) -> Variant: return nodes.get(id)
+		lying.bearer_of = func(id: int) -> Variant: return figure_of.call(id) if figure_of.is_valid() else nodes.get(id)
 		if thrown == null and thrown_wanted.is_valid():
 			thrown_wanted.call()
 		if thrown != null:

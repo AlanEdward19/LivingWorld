@@ -1548,6 +1548,8 @@ func set_occupants(occupants: Array) -> void:
 				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
+			if actor.has_meta("fell_at"): # levantou-se: se cair de novo, mesmo ali, procura lugar outra vez
+				actor.remove_meta("fell_at")
 			_fit_work(actor, cell, level, use)
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
@@ -1962,7 +1964,7 @@ static func _same_level(actor: Node3D, at: Vector3) -> bool:
 ## Verdadeiro se o lugar dele é esse. Conta uma vez por lugar: o retrato da casa que chega de novo não o mexe.
 const FALL_REACH: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 func _beside_furniture(actor: Node3D, spot: Vector3, fresh: bool) -> bool:
-	var key := [spot, _pieces.size()]
+	var key := [actor.npc_id, spot, _pieces.size(), current_floor, is_visible_in_tree()] # só conta a peça à vista: noutro andar, ou com a casa fechada, a resposta é outra
 	if actor.get_meta("fell_at", []) == key and not fresh:
 		return actor.get_meta("fell_beside", false)
 	actor.set_meta("fell_at", key)
@@ -1974,9 +1976,9 @@ func _beside_furniture(actor: Node3D, spot: Vector3, fresh: bool) -> bool:
 	var covered := func(at: Vector2, yaw: float, rects: Array) -> bool:
 		var body := LoadSpot.ground(LoadSpot.body_part("fallen"), at, yaw, actor.scale.x)
 		return rects.any(func(rect: Rect2) -> bool: return rect.intersects(body))
-	if not covered.call(here, actor.rotation.y, things):
-		return false
 	var walls: Array = obstacles_near(here, 3.0, level).map(func(entry: Array) -> Rect2: return entry[0])
+	if not covered.call(here, actor.rotation.y, things) and not covered.call(here, actor.rotation.y, walls):
+		return false
 	for reach in FALL_REACH:
 		for side in 8 if reach > 0.0 else 1:
 			var at := here + Vector2.RIGHT.rotated(side * PI / 4.0) * reach

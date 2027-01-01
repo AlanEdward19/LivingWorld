@@ -272,6 +272,29 @@ func test_who_falls_at_the_piece_lies_on_the_free_floor_beside_it() -> void:
 		view.set_occupants([fallen])
 		_settle(actor, 0.3)
 		check(actor.position.distance_to(was) < 0.01, "e fica onde caiu")
+		view.set_occupants([plain])
+		_settle(actor)
+		actor.place(Vector3(12.5, actor.position.y, 12.5))
+		view.set_occupants([fallen])
+		_settle(actor)
+		check(things.all(func(rect: Rect2) -> bool: return not rect.intersects(ground.call())), "levantou e caiu de novo ali: outra vez ao lado da mesa")
+		view.free()
+
+
+## #1461: quem morre encostado na parede cabe inteiro na sala, virado para qualquer lado: a cabeça não some dentro dela.
+func test_who_falls_by_the_wall_fits_in_the_room() -> void:
+	var table: Dictionary = _catalog().filter(func(d): return d.id == "table")[0]
+	for turn in 4:
+		var plain := _occupant(7, IDLE)
+		plain["localCell"] = {"x": 0, "y": 5}
+		var view := _view(table, [plain])
+		var actor = view.occupant_nodes[7]
+		actor.rotation.y = turn * PI / 2.0
+		view.set_occupants([_bodied(7, Vector2i(0, 5), "fallen")])
+		_settle(actor)
+		var ground: Rect2 = LoadSpot.ground(LoadSpot.body_part("fallen"), Vector2(actor.position.x, actor.position.z), actor.rotation.y, actor.scale.x)
+		check(Rect2(10, 10, 6, 6).encloses(ground), "lado %d: o corpo cabe na sala (%s)" % [turn, ground])
+		check(Vector2(actor.position.x - 10.5, actor.position.z - 15.5).length() < 2.1, "cai ali mesmo")
 		view.free()
 
 
