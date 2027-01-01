@@ -146,6 +146,10 @@ public class PowerConductTests
         Place(secret.World, onlooker, new CellCoord(at.X + 1, at.Y));
         onlooker.SetCurrentActionAtMs(ActionType.Idle, secret.World.CurrentDate.TotalMilliseconds);
         Assert.Equal(1, PowerConduct.Backing(secret.World, secret.Ctx, secret.Other, secret.Hero));
+        DoubleLife.Begin(secret.World, secret.Other, HiddenLife.Outlaw, "Vulto"); // de máscara, quem olha não sabe quem ele é: não há o que esconder
+        Assert.Equal(1, PowerConduct.Backing(secret.World, secret.Ctx, secret.Other, secret.Hero));
+        secret.World.SetDoubleLife(secret.World.DoubleLifeOf(secret.Other.Id.Value)! with { Masked = true });
+        Assert.True(PowerConduct.Backing(secret.World, secret.Ctx, secret.Other, secret.Hero) > 1.5);
     }
 
     [Fact]

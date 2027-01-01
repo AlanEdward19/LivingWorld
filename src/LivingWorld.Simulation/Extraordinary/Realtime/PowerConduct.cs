@@ -119,8 +119,8 @@ public static class PowerConduct
 
     private const double Held = 1.5, Hold = 1000; // prender, empurrar ou trocar de forma leva ao braço mais forte que a conta da briga conhece
 
-    /// <summary>Prefere apanhar a mostrar o que é: esconde, alguém veria, e a vida ainda não está em jogo.</summary>
-    private static bool Shy(WorldState world, Npc npc, Npc target) => npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id);
+    /// <summary>Prefere apanhar a mostrar o que é: esconde, está de cara limpa, alguém veria, e a vida ainda não está em jogo. De máscara, quem olha não sabe quem ele é.</summary>
+    private static bool Shy(WorldState world, Npc npc, Npc target) => npc.Health > DesperateHealth && !DoubleLife.Masked(world, npc) && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id);
 
     /// <summary>O que fizer a <paramref name="target"/> agora é defesa, e não agressão; quem começou não se defende de quem devolveu.</summary>
     internal static void Defends(WorldState world, Npc npc, Npc target, long now)
