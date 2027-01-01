@@ -76,18 +76,31 @@ public static partial class PlayerGoals
         if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && hands.ResourceId == food) return Act(c, ActionType.Eat, "Comer o que você carrega");
         if (Offered(c, "stock", "take", o => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0)) is { } pantry)
             return Use(c, pantry, "take", "Pegar comida na despensa", food);
-        long wallet = npc.Wallet.Amount;
+        if (Offered(c, PlayerInteractions.EateryKind, "eat") is { } counter) return Use(c, counter, "eat", counter.Uses![0].Name);
+        long wallet = npc.Wallet.Amount, now = world.CurrentDate.TotalMilliseconds;
         bool CanBuy(InteractionOffer o) => o.Resources.Any(r => r.ResourceId == food && r.Quantity > 0 && r.Price <= wallet);
         if (Offered(c, "stall", "buy", CanBuy) is { } stall) return Use(c, stall, "buy", "Comprar comida na banca", food);
 
-        if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
-            return Go(c, "Despensa de casa", LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location);
-        var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
-                && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
-            .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
-        if (seller is not null) return Go(c, "Banca com comida", seller.Location);
+        // #1505: come-se no lugar mais perto que serve agora. A despensa, que é de graça, compensa quando fica a até o dobro do caminho ou quando a refeição leva mais de um quarto da carteira
+        var pantryAt = c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0
+            ? LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location : (CellCoord?)null;
+        var near = world.Workplaces.Select(p => (Shop: p, Serves: LivingWorld.Simulation.Objects.MealsOut.ServesNow(world, npc, p))).Where(p => p.Serves is not null)
+            .OrderBy(p => Distance(c.Pose, p.Shop.Location)).ThenBy(p => p.Shop.Id.Value).FirstOrDefault();
+        if (near.Serves is var (_, price) && (pantryAt is not { } at || Distance(c.Pose, at) > 2 * Math.Max(NearCells, Distance(c.Pose, near.Shop.Location)) && price * 4 <= wallet)
+            && (pantryAt is not null || Stall() is not { } market || Distance(c.Pose, market.Location) > Distance(c.Pose, near.Shop.Location)))
+            return Go(c, LivingWorld.Simulation.Objects.Groceries.PlaceName(world, near.Shop), near.Shop.Location);
+        if (pantryAt is { } shelf) return Go(c, "Despensa de casa", shelf);
+        if (Stall() is { } seller) return Go(c, "Banca com comida", seller.Location);
         return c.KnownHome is { } h ? Go(c, "Casa", h.Location) : Act(c, ActionType.Eat, "Comer");
+
+        Workplace? Stall() => world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var unit
+                && unit <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p) // #349: a feira fechada e o supermercado fora do mapa não têm banca
+                && (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not { } careers || LivingWorld.Simulation.Careers.CareerWork.PlaceIsOpen(world, careers, p.LocationType.Id, now)))
+            .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();
     }
+
+    /// <summary>Até o dobro disto, em células, a despensa de casa está sempre perto.</summary>
+    private const int NearCells = 20;
 
     /// <summary>Radius (células) em que a consulta procura água ao redor do corpo.</summary>
     private const int WaterRadius = 20;

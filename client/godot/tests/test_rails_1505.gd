@@ -104,6 +104,56 @@ func test_the_line_is_built_a_piece_a_frame_and_who_boards_stays_in_the_car() ->
 	layer.free()
 
 
+class App extends RefCounted:
+	var world_view := Node3D.new()
+	var rig: Node3D = null
+
+
+## O bloco de aparência volta a cada troca de cidade: com as mesmas linhas a camada é a mesma, e quem viaja segue sentado.
+func test_asking_again_for_the_same_lines_keeps_the_layer_and_who_rides() -> void:
+	var app := App.new()
+	Rails.open(app, {"trains": [_line()]})
+	var layer := app.world_view.get_node("Railways")
+	layer.riders[7] = [0, 0, 0]
+	Rails.open(app, {"trains": [_line()], "fields": []})
+	eq(app.world_view.get_node("Railways"), layer)
+	eq(layer.riders.keys(), [7])
+	layer.view = World.new()
+	layer.view.npcs.nodes[7] = Body.new()
+	check(not Rails.carries(app.world_view, 7), "na plataforma, quem manda é a posição do motor")
+	layer.view.store.npcs[7] = {"power": {"air": {"kind": "rail"}}}
+	check(Rails.carries(app.world_view, 7), "no trem, quem o põe no lugar é o vagão")
+	layer.view.npcs.nodes[7].free()
+	layer.view.npcs.nodes.clear()
+	var other := _line()
+	other.mps = 30
+	Rails.open(app, {"trains": [other]})
+	check(app.world_view.get_node("Railways") != layer, "outra linha: outra camada")
+	app.world_view.free()
+	preload("res://Scenes/render/avenue_layer.gd").bare = {}
+
+
+## Entre uma cidade e outra a pessoa fica um instante sem o corpo no ar: ela não some do vagão, e a altura do trilho entra na conta do lugar dela.
+func test_who_rides_without_the_body_in_the_air_sits_at_the_height_of_the_rail() -> void:
+	var layer := Rails.new()
+	layer._lay(_line())
+	layer.view = World.new()
+	var body := Body.new()
+	body.power = 0
+	layer.view.npcs.nodes[7] = body
+	layer.view.store.npcs[7] = {"power": {"air": {"kind": "rail"}}}
+	body.position = layer.lines[0].trains[0].get_child(1).position
+	layer._process(1.0)
+	eq(layer.riders.keys(), [7])
+	var high := body.position.y
+	body.set_script(preload("res://tests/fixtures/plain_body.gd"))
+	layer._process(0.01)
+	eq(layer.riders.keys(), [7])
+	near(body.position.y - high, Grid.units(7.0), 0.01)
+	body.free()
+	layer.free()
+
+
 func test_the_camera_of_who_rides_stays_inside_the_car() -> void:
 	const Rig := preload("res://Scenes/camera_rig.gd")
 	var room := Rails.cabin()
@@ -138,3 +188,16 @@ func test_who_rides_is_followed_without_lag_and_gets_the_street_camera_back() ->
 	rig.stop_riding()
 	check(not rig.riding)
 	rig.queue_free()
+
+
+func test_the_spring_of_a_cell_is_the_same_as_in_the_whole_map() -> void:
+	const Water := preload("res://Scenes/render/water_renderer.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var rivers := {}
+	for i in 220:
+		rivers[Vector2i(rng.randi_range(0, 39), rng.randi_range(0, 39))] = true
+	var springs: Dictionary = Water.split(rivers).springs
+	check(springs.size() > 20 and springs.size() < rivers.size())
+	for cell: Vector2i in rivers:
+		eq(Water.in_spring(rivers, cell), springs.has(cell), str(cell))

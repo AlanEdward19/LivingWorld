@@ -2,6 +2,7 @@ extends Node3D
 ## #1369: as plantações do campo (`Presentation.fields`): talhões inteiros de milho, trigo, soja, girassol ou feno, desenhados pé a pé de perto e em fileiras de longe. Só imagem:
 ## a lavoura que o motor planta e colhe (`crop_renderer.gd`) continua sendo a dele, por cima. O talhão respeita o que já está ali: rua, água, casa e terra de outro tipo ficam limpos.
 
+const Keep := preload("res://Scenes/render/scenery_keep.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Country := preload("res://Scenes/render/country_front.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
@@ -37,16 +38,15 @@ static func parse(raw: Variant) -> Array:
 
 ## Põe as plantações no mundo (`app`), no lugar das que havia.
 static func plant(app, raw: Variant) -> void:
-	var old = app.world_view.get_node_or_null("Fields")
-	if old != null:
-		old.name = "OldFields"
-		old.queue_free()
+	if Keep.same(app, "Fields", Keep.part(raw, "fields")) != null:
+		return
 	var fields := parse(raw)
 	if fields.is_empty():
 		return
 	var layer: Node3D = new()
 	layer.name = "Fields"
 	layer.view = app.world_view
+	layer.set_meta("drawn", Keep.part(raw, "fields"))
 	layer.sow(fields)
 	app.world_view.add_child(layer)
 

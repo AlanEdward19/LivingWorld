@@ -483,6 +483,56 @@ public class MealsOut349Tests
         Assert.Equal(1, MealsOut.AtBreak(world, marina, null, noon, now));
     }
 
+    /// <summary>#1505: uma casa de comida de verdade (com prédio) a <paramref name="far"/> células do corpo, e a casa com comida a 444.</summary>
+    private static (WorldState World, Npc Body, Workplace Diner) Town(int far, int hour = 12, long wallet = 200, int type = Snack)
+    {
+        var (run, home, _) = House(hour: hour, body: true);
+        var (world, body) = (run.World, run.Marina);
+        home.Deposit(new ResourceType(Food.Id), 20);
+        if (body.Wallet.Amount > wallet) body.TryDebitWallet(new Money(body.Wallet.Amount - wallet)); else body.CreditWallet(new Money(wallet - body.Wallet.Amount));
+        SetHunger(world, body, 10);
+        var diner = world.Workplaces.Single(w => w.LocationType.Id == type);
+        var at = PlayerGround.PoseOf(world, body);
+        var shelf = HomeStorage.Of(world, home)?.Cell ?? home.Location;
+        var built = new Workplace(world.NextWorkplaceIdAndAdvance(), diner.LocationType, new CellCoord(shelf.X + 60 + far, shelf.Y), 2, [], new Dictionary<ResourceType, long>(diner.Stock), new Money(0),
+            new Dictionary<ResourceType, long>(diner.Prices), body.City, building: world.Buildings.First().Id);
+        world.AddWorkplace(built);
+        Players.PlayerControlTests.Place(world, body, new CellCoord(shelf.X + 60, shelf.Y));
+        Assert.NotEqual(at, PlayerGround.PoseOf(world, body));
+        return (world, body, built);
+    }
+
+    private static GoalStep Hungry(WorldState world, Npc body) => PlayerGoals.Of(world, body).Single(g => g.Kind == "need.hunger").Step!;
+
+    [Fact]
+    public void The_hungry_player_is_sent_to_the_nearest_open_place_and_home_when_it_pays_off()
+    {
+        var near = Town(far: 4);
+        Assert.Equal((near.Diner.Location.X, near.Diner.Location.Y), (Hungry(near.World, near.Body).X, Hungry(near.World, near.Body).Y));
+        var poor = Town(far: 4, wallet: 30); // a refeição levaria metade da carteira: a despensa, de graça, compensa
+        Assert.Equal("Despensa de casa", Hungry(poor.World, poor.Body).Label);
+        var shut = Town(far: 4, hour: 4);
+        Assert.Equal("Despensa de casa", Hungry(shut.World, shut.Body).Label);
+        var sunday = Town(far: 4, type: Restaurant); // o mundo começa num domingo, o dia em que o restaurante não abre
+        Assert.Equal("Despensa de casa", Hungry(sunday.World, sunday.Body).Label);
+        var far = Town(far: 50); // a casa está a 60: perto o bastante para a comida de graça
+        Assert.Equal("Despensa de casa", Hungry(far.World, far.Body).Label);
+    }
+
+    [Fact]
+    public void At_the_counter_the_player_eats_there_and_then()
+    {
+        var (world, body, diner) = Town(far: 1);
+        var step = Hungry(world, body);
+        Assert.Equal(("interact", "eatery", "eat"), (step.Command, step.Kind, step.Verb));
+        long wallet = body.Wallet.Amount, till = diner.Treasury.Amount, meals = diner.Stock.Values.Sum();
+        var done = PlayerInteractions.Interact(world, Ctx(world), body, "eatery", diner.Id.Value, "eat", null, null);
+        Assert.True(done.IsSuccess, done.Error);
+        long paid = wallet - body.Wallet.Amount;
+        Assert.True(paid > 0 && diner.Treasury.Amount - till == paid && diner.Stock.Values.Sum() == meals - 1);
+        Assert.InRange(HomeLife.Value(world, body, "hunger", world.CurrentDate.TotalMilliseconds)!.Value, 50, 60);
+    }
+
     [Fact]
     public void The_goal_never_sends_the_player_to_a_stall_that_is_not_there()
     {

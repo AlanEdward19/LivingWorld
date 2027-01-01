@@ -6,6 +6,7 @@ const Kit := preload("res://Scenes/render/country_kit.gd")
 const Clock := preload("res://Scenes/render/rail_clock.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Keep := preload("res://Scenes/render/scenery_keep.gd")
 const Avenue := preload("res://Scenes/render/avenue_layer.gd")
 
 const CAR_M := 20.0
@@ -51,17 +52,18 @@ static func cabin() -> AABB:
 
 
 static func open(app, raw: Variant) -> void:
-	var old = app.world_view.get_node_or_null("Railways")
-	if old != null:
-		old.name = "OldRailways"
-		old.queue_free()
+	var found: Variant = Keep.part(raw, "trains")
+	var kept := Keep.same(app, "Railways", found)
+	if kept != null: # a vista trocou de cidade e as linhas são as mesmas: quem viaja segue no lugar
+		kept.rig = app.rig
+		return
 	Avenue.bare = {}
-	var found: Variant = raw.get("trains") if raw is Dictionary else null
 	if not found is Array or found.is_empty():
 		return
 	var layer: Node3D = new()
 	layer.view = app.world_view
 	layer.rig = app.rig
+	layer.set_meta("drawn", found)
 	app.world_view.add_child(layer)
 	for one: Dictionary in found:
 		layer._lay(one)
@@ -462,7 +464,13 @@ func _aboard(id: Variant) -> bool:
 	var body = view.npcs.nodes.get(id)
 	if riders.has(id) and is_instance_valid(body) and body.has_meta("orphan"):
 		return true # o corpo de quem joga atravessa a troca de vista sem a ficha: segue no lugar até o retrato novo dizer onde ele está
-	return is_instance_valid(body) and body.get("power") != null and view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") == "rail"
+	return is_instance_valid(body) and view.store.npcs.get(id, {}).get("power", {}).get("air", {}).get("kind", "") == "rail"
+
+
+## Esta pessoa vai num trem que este mundo desenha?
+static func carries(world, id: int) -> bool:
+	var layer = world.get_node_or_null("Railways")
+	return layer != null and not layer.lines.is_empty() and layer._aboard(id)
 
 
 func _board() -> void:
@@ -487,7 +495,7 @@ func _ride(now: float, delta: float) -> void:
 		var body: Node3D = view.npcs.nodes[id]
 		if not body.has_meta("aboard"):
 			body.set_meta("aboard", true) # a câmera o segue no lugar dele no vagão, longe do meio do trilho (`app.gd`)
-		body.position = car.transform * ((place - Vector3(0, float(line.raw.heightM), 0)) / Grid.cell_meters)
+		body.position = car.transform * ((place - Vector3(0, float(line.raw.heightM) if body.get("power") != null else 0.0, 0)) / Grid.cell_meters) # a altura do trilho quem põe é o corpo no ar, se já há um
 		if rig != null and rig.following == body:
 			mine = id
 			var ahead: Vector3 = car.transform.basis.z * (1.0 if line.clock.where(riders[id][1], now).forward else -1.0)
