@@ -104,13 +104,15 @@ public class JumpOver1441Tests(ITestOutputHelper output)
                 Assert.Equal(from, PlayerGround.PoseOf(world, who));
                 Assert.True(service.Jump(world, "alan").IsSuccess);
                 int over = -1;
+                CellCoord? landed = null; // a primeira célula depois da cerca: correndo, no fim do tempo ele já vai adiante
                 for (int ms = 0; ms < 1200; ms += 50)
                 {
                     if (ms >= 100 && ms % 100 == 0) Assert.True(service.Walk(world, "alan", dx, dy, run: skew > 0, push: true).IsSuccess); // uma das vezes ele aperta correr já no ar
                     clock.Tick(world, 50);
-                    if (over < 0 && PlayerGround.PoseOf(world, who) != from) over = ms + 50;
+                    if (over < 0 && PlayerGround.PoseOf(world, who) != from) (over, landed) = (ms + 50, PlayerGround.PoseOf(world, who));
                 }
-                Assert.Equal(new CellCoord(from.X + side.X, from.Y + side.Y), PlayerGround.PoseOf(world, who));
+                Assert.Equal(new CellCoord(from.X + side.X, from.Y + side.Y), landed);
+                Assert.NotEqual(from, PlayerGround.PoseOf(world, who));
                 Assert.InRange(over, 1, PlayerJump.AirMs(world, who) + 50); // ainda no voo, e não no último instante
             }
     }
