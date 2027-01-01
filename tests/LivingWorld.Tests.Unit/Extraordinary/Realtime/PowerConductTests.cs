@@ -156,6 +156,17 @@ public class PowerConductTests
         Assert.Equal(0, a.Hero.Combat!.RetaliateAtMs);
     }
 
+    [Theory]
+    [InlineData(1.0, true)]
+    [InlineData(0.05, false)]
+    public void Without_the_energy_it_costs_a_power_gives_no_courage(double start, bool counts)
+    {
+        string ray = Power("raio", "\"combat.beam:luz:40:20\"", costs: "\"energy.spend:30\"", extra: FormattableString.Invariant($"\"Energy\": {{ \"Max\": 100, \"Start\": {start} }}"));
+        var a = Cautious(ray, "raio");
+        Assert.Equal(counts, PowerConduct.Backing(a.World, a.Ctx, a.Other, a.Hero) > 1.5);
+        Assert.Equal(counts ? CombatReaction.Retaliate : CombatReaction.Flee, Decides(a));
+    }
+
     [Fact]
     public void What_recharges_or_what_one_hides_from_onlookers_does_not_count()
     {

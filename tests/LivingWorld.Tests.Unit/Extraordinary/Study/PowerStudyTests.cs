@@ -270,6 +270,25 @@ public partial class PowerStudyTests
         Assert.Equal(1, PowerCombat.Passes(s.World, s.Folk, "impact"));
     }
 
+    /// <summary>#1426: o que o feitiço de duelo pesa na decisão de brigar: a chance de acertar, e nada fora do alcance ou sem a varinha na mão.</summary>
+    [Fact]
+    public void A_duel_spell_counts_by_its_chance_and_not_at_all_out_of_reach_or_disarmed()
+    {
+        var s = new Scene();
+        var other = s.World.Npcs.First(n => n.Id != s.Folk.Id && n.Household != s.Folk.Household && s.Has(n, "mao-vazia"));
+        s.Face(s.Folk, other, 3);
+        var rules = s.World.Extraordinary.Study!;
+        double Chance(string power) => 1 - SpellCasting.MissPm(s.World, s.Folk, rules.Spells.First(x => x.Power == power)) / 1000.0;
+        double near = SpellCasting.Dueling(s.World, s.Ctx, s.Folk, other);
+        Assert.Contains(rules.Spells, x => Math.Abs(Chance(x.Power) - near) < 1e-9);
+        Assert.InRange(near, 0.05, 1);
+        s.Face(s.Folk, other, 90);
+        Assert.Equal(0, SpellCasting.Dueling(s.World, s.Ctx, s.Folk, other));
+        s.Face(s.Folk, other, 3);
+        StudyPeople.Edit(s.World, s.Folk.Id).DisarmedUntilMs = s.World.CurrentDate.TotalMilliseconds + 5000;
+        Assert.Equal(0, SpellCasting.Dueling(s.World, s.Ctx, s.Folk, other));
+    }
+
     [Fact]
     public void In_a_duel_a_resident_wards_disarms_or_throws_by_the_same_rules()
     {

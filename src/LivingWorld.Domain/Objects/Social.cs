@@ -115,7 +115,12 @@ public sealed record MoodDef(double ValenceWeight, IReadOnlyList<MoodNeedTerm> N
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MoodLabel? Struck { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double StruckMinutes { get; init; }
+
+    /// <summary>O ícone, o rosto e a cor do mesmo momento; nulo = ficam os da emoção.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MoodLook? StruckLook { get; init; }
 }
+
+public sealed record MoodLook(string Icon, string Face, string Color);
 
 public sealed record MoodNeedTerm(string Need, double Weight);
 

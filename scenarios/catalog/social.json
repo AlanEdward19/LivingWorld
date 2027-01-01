@@ -231,7 +231,10 @@
    "struck": {
     "minutes": 30,
     "label": "Abalado",
-    "labelFemale": "Abalada"
+    "labelFemale": "Abalada",
+    "icon": "tense",
+    "face": "fear",
+    "color": "b58ae0"
    },
    "labels": [
     {
