@@ -44,7 +44,9 @@ func test_every_model_is_drawn_at_its_own_size_on_the_ground_and_one_mesh_serves
 
 
 func test_the_car_the_player_drives_shows_the_dent_as_soon_as_the_engine_says_it() -> void: # #1433
-	_models()
+	var before := VehicleModels.catalog.duplicate()
+	for model in _models():
+		VehicleModels.catalog[model.id] = model
 	var holder := Node3D.new()
 	var layer = preload("res://Scenes/home_freight_layer.gd").new()
 	tree.root.add_child(holder)
@@ -56,6 +58,7 @@ func test_the_car_the_player_drives_shows_the_dent_as_soon_as_the_engine_says_it
 	layer.apply({"haul": {"couriers": [], "car": data.merged({"dent": 40}), "parcels": []}})
 	check(is_equal_approx(dent.call(), 0.4), "o amassado que o motor diz, ainda ao volante")
 	holder.queue_free()
+	VehicleModels.catalog = before
 
 
 func test_the_car_of_the_street_wears_the_model_the_engine_sends_and_an_unknown_one_keeps_the_old_car() -> void:
