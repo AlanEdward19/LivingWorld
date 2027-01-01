@@ -1118,7 +1118,7 @@ func _spring_arm(delta: float) -> void:
 	# própria casa colava a câmera nela (e a volta devagar passava pela verga da porta)
 	var ahead := boxes.filter(func(entry): return not (entry[1] as AABB).has_point(eye)) if not within.is_empty() or _indoor else boxes
 	_reach = _next_reach(ahead, row if street else ahead, 0.0 if was_snap else delta)
-	_next_open(row if street else boxes, street and _talk_step < 0 and arm > cap * 0.995 and _reach > 0.999 and _slide == Vector3.ZERO and _swing_goal == 0.0 and lift < 0.01, 0.0 if was_snap else delta)
+	_next_open(row if street else boxes, street and _talk_step < 0 and arm > cap * 0.995 and _reach > 0.999 and _slide.length_squared() < 0.0004 and _swing_goal == 0.0 and lift < 0.01, 0.0 if was_snap else delta)
 	var head := view_target + Vector3(0, eye_height() + shoulder_height(), 0)
 	var spot := head + (third_offset() + _slide) * _reach
 	_hop = _past_walls(spot, body_center, boxes) if (_entering > 0.0 or _trans > 0.0) and not was_snap else Vector3.ZERO

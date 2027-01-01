@@ -315,6 +315,8 @@ static func lens(app: Node, arg: String) -> void:
 		await RenderingServer.frame_post_draw
 		app.get_viewport().get_texture().get_image().save_png("%s-%d.png" % [parts[0], take + 1])
 		print("lens: %s-%d fov=%.1f %s" % [parts[0].get_file(), take + 1, rig.camera.fov, lens_of(rig)])
+		if rig.get("_wide") != null:
+			print("lens: recuo=%.2f braço=%.3f de %.3f alcance=%.3f deslize=%s giro=%.3f subida=%.3f inclinação=%.2f" % [rig._wide, rig.arm, rig.third_distance() * rig.arm_scale(), rig._reach, rig._slide, rig._swing_goal, rig.lift, rig.view_pitch])
 	await app.get_tree().create_timer(seconds * 0.2 + 1.5).timeout
 
 
