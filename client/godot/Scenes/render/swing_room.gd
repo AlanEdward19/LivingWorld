@@ -135,11 +135,11 @@ func obstacles(cell: Vector2i) -> Array[Rect2]:
 
 
 ## A cerca e o portão da célula `at`, na planta.
-static func add_fences(out: Array[Rect2], at: Vector2i, fence_bits: Dictionary, gate_rects: Dictionary) -> void:
+static func add_fences(out: Array[Rect2], at: Vector2i, fence_bits: Dictionary, gate_rects: Dictionary, steps = null) -> void:
 	var mask := int(fence_bits.get(at, 0))
 	if mask != 0:
 		for i in 4:
-			if mask & (1 << i):
+			if mask & (1 << i) and not (steps != null and steps.is_valid() and steps.covers(at) and steps.covers(at + DIRS[i]) and steps.can_step(at, at + DIRS[i])):
 				out.append(_edge(at, DIRS[i], FENCE_AT, FENCE_HALF))
 	if gate_rects.has(at):
 		out.append_array(gate_rects[at])

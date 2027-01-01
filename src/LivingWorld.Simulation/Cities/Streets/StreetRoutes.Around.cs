@@ -37,7 +37,7 @@ public static partial class StreetRoutes
         return known;
     }
 
-    private static double Length(IReadOnlyList<CellCoord> cells)
+    internal static double Length(IReadOnlyList<CellCoord> cells)
     {
         double sum = 0;
         for (int i = 1; i < cells.Count; i++) sum += cells[i].X != cells[i - 1].X && cells[i].Y != cells[i - 1].Y ? Math.Sqrt(2) : 1;
