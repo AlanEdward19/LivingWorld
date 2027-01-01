@@ -97,6 +97,8 @@ public class FairMorningTests
         var stall = FairGround.StallOf(world, other)!.Value.Cell;
         if (run.Marina.Interior is not null) run.Marina.ExitBuilding();
         run.Marina.MoveTo(stall, world.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, run.Marina, false); // o corpo fica com o jogador: com livre-arbítrio ela voltava para casa sozinha, e a conversa acabava com razão
+        run.Marina.SetBodyTask(null);
         run.Host.SetAccelerated(false);
         Assert.True(run.Service.SetTickDelta(world, "alan", 1000).IsSuccess); // a 1x: a conversa se confere a cada segundo
         var said = run.Service.Interact(world, "alan", "person", other.Id.Value, "talk");
@@ -105,7 +107,7 @@ public class FairMorningTests
         {
             run.Clock.Run(world, 1, 1000);
             Assert.NotNull(FairGround.StallOf(world, other));
-            Assert.Equal(other, Talks.PartnerOf(world, run.Marina));
+            Assert.True(Talks.PartnerOf(world, run.Marina) == other, $"passo {i}: «{run.Marina.Talk?.Words}»; ela {run.Marina.CurrentAction}/{run.Marina.ControlledAction}, {run.Marina.CurrentLocation}, prédio {PlayerGround.InsideBuilding(world, run.Marina)}; outra {other.CurrentAction}, barraca {FairGround.StallOf(world, other)}");
         }
 
         Assert.Null(run.Marina.Talk!.ApartMs);
