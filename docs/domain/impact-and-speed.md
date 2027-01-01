@@ -12,7 +12,7 @@ poder, defesa, gravidez, corrida) dá a resposta: balança, dá passos, cai ou �
 
 | Vem de | Como vira impulso |
 |---|---|
-| soco e projétil | `MomentumPerHarm` × o dano que passou; a briga de mãos leva alguém a no máximo `BlowMps`, vezes a força do poder |
+| soco (na briga e na agressão em casa, #1387) e projétil | `MomentumPerHarm` × o dano que passou; a briga de mãos leva alguém a no máximo `BlowMps`, vezes a força do poder |
 | explosão | `BlastMomentumPerHarm` × o dano; cai com a distância até `BlastReach` raios; parede no meio protege |
 | corpo lançado ou correndo | massa × velocidade, repartidas com quem é atingido |
 | vendaval | a força do vento no corpo por `GustSeconds` |

@@ -68,6 +68,25 @@ public class Aftershock1460Tests
         Assert.NotEqual(CombatReaction.None, hit.Value.Reaction);
     }
 
+    [Fact]
+    public void A_blow_does_not_take_a_prisoner_out_of_the_cell()
+    {
+        var (arm, _, target, service) = Scene();
+        var w = arm.World;
+        var cell = PlayerGround.PoseOf(w, target);
+        Assert.NotNull(w.Crime);
+        CourtCustody.Put(w, target, CustodyKind.Sentence, 0, cell, w.CurrentDate.TotalHours + 2400, w.CurrentDate.TotalHours);
+        Temper(target, risk: 95, stability: 10, impulsivity: 5, extroversion: 90); // solto, fugiria
+        Hit(service, w, target);
+        Assert.Equal(CombatReaction.Cower, target.Combat!.Reaction);
+        for (int i = 0; i < 200; i++)
+        {
+            Assert.Equal(cell, PlayerGround.PoseOf(w, target));
+            Fast(arm, service, 1);
+        }
+        Assert.True(w.IsHeld(target.Id));
+    }
+
     // ------------------------------------------------------------------------------------------------ larga o que fazia
 
     [Theory]

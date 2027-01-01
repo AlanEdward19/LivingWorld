@@ -354,9 +354,9 @@ public static class Aftershock
         && !Fire.Fires.Holds(npc) && !(world.Crime is { AnyHeld: true } crime && crime.Holds(npc.Id.Value)) && !(world.Multiverse?.Ongoing is not null && Passages.Holds(world, npc.Id))
         && !Burials.Serves(world, npc.Id.Value) && !CannotRun(world, npc);
 
-    /// <summary>Não sai dali por si: está no colo de alguém, ainda não anda, ou está de cama.</summary>
+    /// <summary>Não sai dali por si: está no colo de alguém, ainda não anda, está de cama, ou preso (na cela ou num cativeiro; o fogo o solta).</summary>
     internal static bool CannotRun(WorldState world, Npc npc) =>
-        npc.CarriedBy is not null || npc.AgeYears(world.CurrentDate) < (Population.Family.ChildCare.RulesOf(world)?.WalksFromAgeYears ?? 1) || Health.SickBehavior.IsBedridden(world, npc.Id);
+        npc.CarriedBy is not null || world.IsHeld(npc.Id) && !Fire.FireRescue.Opened(world, npc.Id) || npc.AgeYears(world.CurrentDate) < (Population.Family.ChildCare.RulesOf(world)?.WalksFromAgeYears ?? 1) || Health.SickBehavior.IsBedridden(world, npc.Id);
 
     /// <summary>Apanhou e não pode correr: encolhe-se onde está; quem o tem no colo reage por ele e foge com ele.</summary>
     internal static CombatReaction Endure(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)

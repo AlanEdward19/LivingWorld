@@ -31,6 +31,7 @@ public static class NpcDeath
         var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, by); // #1188
         bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
         if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
+        if (world.Crime?.Court?.CustodyOf(npc.Id.Value) is { } cell) LivingWorld.Simulation.Crime.PrisonVisits.GiveBackFood(world, cell); // #1022: antes das mãos e do espólio, para os herdeiros
         var pocket = PocketReturn.Empty(world, npc); // #853: antes do espólio, para a casa e os herdeiros receberem
         npc.Die(world.CurrentDate);
         if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body, npc, by);

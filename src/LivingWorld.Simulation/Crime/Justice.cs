@@ -115,7 +115,7 @@ internal static class Justice
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
         // #165: a ronda que passa na hora vê quem foi (o crime de dentro de casa ou às escondidas a rua não vê)
-        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, offender, victim, rng) is { } guard && !knowers.Exists(k => k.Npc == guard.Id.Value))
+        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, where, offender, victim, rng) is { } guard && !knowers.Exists(k => k.Npc == guard.Id.Value))
         {
             seers++;
             named[offender.Id.Value] = named.GetValueOrDefault(offender.Id.Value) + 1;
@@ -287,14 +287,15 @@ internal static class Justice
             bool quiet = IsPersonal(crime.Kind) && crime.ReportedBy < 0 && crime.Witnesses == 0;
             if (!quiet && now - crime.Tick <= (long)rules.RumorLifeDays * world.Calendar.HoursPerDay) Spread(world, ctx, crime, rng);
             if (crime.ReportedBy < 0) TryReport(world, ctx, crime, rng);
-            else if (courtDay && court is not null) CourtSession.Try(world, ctx, crime, rng);
-            else if (courtDay) Try(world, ctx, crime, rng);
+            else if (courtDay && court is { Patrol: null }) CourtSession.Try(world, ctx, crime, rng);
+            else if (courtDay && court is null) Try(world, ctx, crime, rng);
         }
         if (world.CultureModel?.Rules.Opinions is not null) // #1226: antes de o caso sair do livro
             foreach (var crime in ledger.Cases)
                 if (crime.Closed || now - crime.Tick > AgeLimit(crime)) LivingWorld.Simulation.Cultures.PeopleOpinions.Blame(world, crime);
         ledger.Cases.RemoveAll(c => c.Closed || now - c.Tick > AgeLimit(c));
         if (court is not null) CourtSession.Daily(world, ctx, day, courtDay);
+        CivicDuty.Daily(world, ctx, courtDay); // #1020: com a hora da corte, o julgamento é nela
         ledger.Records.RemoveAll(r => r.Convictions == 0 && InfamyOf(world, r.Npc, now).All < 1);
     }
 
