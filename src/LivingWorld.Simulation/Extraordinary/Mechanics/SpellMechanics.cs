@@ -90,7 +90,7 @@ public sealed class SpellMendMechanic() : SpellMechanic(Key, "spell.mend:<alcanc
 {
     public const string Key = "spell.mend";
     protected override Result<Action> Plan(ExtraordinaryMechanicContext ctx, double[] n) =>
-        SpellActs.Broken(ctx.World, ctx.Carrier, ctx.Invocation.TargetCell, n[0]) is { } building ? Do(() => SpellActs.Mend(ctx.World, building, (int)n[1])) : No("x, y: nada quebrado ao alcance");
+        SpellActs.Broken(ctx.World, ctx.Carrier, ctx.Invocation.TargetCell, n[0]) is { } building ? Do(() => SpellActs.Mend(ctx.World, ctx.Tick, building, (int)n[1])) : No("x, y: nada quebrado ao alcance");
 }
 
 /// <summary><c>spell.compel:&lt;alcance m&gt;:&lt;segundos&gt;</c>: dobra a vontade do alvo por esse tempo; ele pode resistir.</summary>

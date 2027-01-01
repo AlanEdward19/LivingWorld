@@ -116,6 +116,23 @@ public class UnsafeBuildingTests
         Assert.Equal(0, house.DamagePm);
     }
 
+    /// <summary>#1371 com #754: o feitiço que conserta também reabre, assim que o dano volta a menos do limite; sem isso não sobraria dano para a obra e a família nunca voltaria.</summary>
+    [Fact]
+    public void A_closed_house_mended_by_a_spell_opens_again_and_the_family_comes_back()
+    {
+        var v = Town();
+        var (house, home) = Lived(v.World);
+        Hit(v, house, 600);
+        Assert.NotEqual(house.Id, home.Dwelling);
+
+        LivingWorld.Simulation.Extraordinary.Study.SpellActs.Mend(v.World, v.Ctx, house, 100);
+        Assert.NotNull(v.World.Ground!.Closed); // no limite ainda é perigoso
+        LivingWorld.Simulation.Extraordinary.Study.SpellActs.Mend(v.World, v.Ctx, house, 1);
+
+        Assert.Null(v.World.Ground.Closed);
+        Assert.Equal(house.Id, home.Dwelling);
+    }
+
     [Fact]
     public void A_closed_workshop_makes_nothing_and_keeps_its_people_home_until_it_is_repaired()
     {
