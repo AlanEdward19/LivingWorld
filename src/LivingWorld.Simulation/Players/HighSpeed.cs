@@ -34,11 +34,13 @@ public static partial class HighSpeed
     public static double ScalePercent(WorldState world)
     {
         if (!world.Extraordinary.Enabled || !TimeScaleMechanic.Exists(world) || PlayerService.PlayersPresent(world) != 1) return 100;
+        // #1369: no céu aberto não há parede de que desviar: o mundo cede menos sozinho, e o voo se sente rápido; quem quer mais devagar pede
         foreach (var npc in world.Npcs)
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
-            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor dos dois
-            return own;
+            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
+            if (own < SkyPercent && Soars(world, npc)) own = SkyPercent;
+            return PowerCommands.FocusOf(world, npc) is { } focus ? Math.Min(own, focus.Percent) : own;
         }
         return 100;
     }
@@ -47,6 +49,7 @@ public static partial class HighSpeed
     internal static double ScaleAt(WorldState world, Npc npc, double mps) =>
         world.CarrierOf(npc.Id) is { IsManifested: true } carrier ? SmoothAt(world, npc, carrier, mps) : 100;
 
+    private const double SkyPercent = 40;
     private const double Gains = 1.05; // de um degrau ao seguinte, quem corre se vê pelo menos 5% mais rápido
 
     /// <summary>#1361: a escala sem degraus. Quem corre se vê à velocidade dele vezes a escala: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e
@@ -217,6 +220,7 @@ public static partial class HighSpeed
         if (world.Players.Fast is not { TurnM: > 0 } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
         var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
+        if (world.GroundMarks is not null && PowerElements.Iced(world, cell)) return (fast.DayGrip ?? Usual).Ice; // #1369
         if (fast.RampS > 0 && ground.HasWater) return WaterGrip;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
         if (world.Snares is not null && leaves is null) grip = Math.Min(grip, SnareGrip(world, cell)); // quem sai de casa não sabe do que lhe armaram
@@ -663,6 +667,9 @@ public static partial class HighSpeed
 
     /// <summary>O olho comum só vê um rastro dele agora?</summary>
     public static bool Blurred(WorldState world, Npc npc) => world.Players.Fast is { } fast && world.CarrierOf(npc.Id) is not null && MpsOf(world, npc) >= fast.BlurMps;
+
+    /// <summary>#1369: o olho acompanha este corpo agora?</summary>
+    internal static bool Follows(WorldState world, Npc observer, Npc npc) => world.Players.Fast is null || Follows(world, observer, MpsOf(world, npc));
 
     private static bool Follows(WorldState world, Npc observer, double mps) =>
         mps < world.Players.Fast!.BlurMps || mps < world.Players.Fast.BlurMps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, observer));

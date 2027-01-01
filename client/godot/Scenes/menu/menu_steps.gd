@@ -1,7 +1,7 @@
 extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
-## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
+## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) · career[:id] (#1435, Modo carreira) ·
 ##         custom (Personalizar) · trade[:Nome] (#96: um ofício próprio nele) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
 ##         novsync · perf:S[,rótulo] (#575: quadros do menu por S s, pelo relógio) ·
@@ -98,8 +98,20 @@ static func run(boot: Node, steps: Array) -> void:
 					return
 			"pack":
 				menu.wizard.pack_picker.toggle(arg, true)
+			"career": # #1435: abre o Modo carreira; `career:<período>,<vida>` escolhe o lugar e a vida
+				await menu.show_career()
+				if arg != "":
+					menu.career.select(arg.get_slice(",", 0))
+				if "," in arg:
+					menu.career.pick_life(arg.get_slice(",", 1))
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
+			"population": # #1435: em Personalizar, `population:N` troca o número de pessoas
+				menu.wizard.custom.population_spin.value = int(arg)
+			"settlement": # #1435: em Personalizar, funda mais uma vila em `settlement:x,y`
+				var customs = menu.wizard.custom
+				customs.add_settlement()
+				customs.change_settlement(load("res://Scenes/world_editor.gd").read(menu.wizard.draft).settlements.size() - 1, {"x": int(arg.get_slice(",", 0)), "y": int(arg.get_slice(",", 1))})
 			"trade": # #96: em Personalizar, cria um ofício próprio (com o nome, se vier) e rola até ele
 				var trades = menu.wizard.custom.trades
 				trades.add_trade()
@@ -137,7 +149,7 @@ static func run(boot: Node, steps: Array) -> void:
 				return
 			"sandbox", "quick": # #252: "Sandbox: casal" do título e entra no mundo; o resto são passos do jogo. #539: `sandbox` cria sempre um
 				# do zero (o "Novo"; o client-stress mede a mesma casa nova a cada rodada), `quick` é o botão principal (retoma o salvo)
-				await menu.quick_start(arg if arg != "" else "sandbox-casal", name == "sandbox")
+				await menu.quick_start(arg.get_slice(",", 0) if arg != "" else "sandbox-casal", name == "sandbox", arg.get_slice(",", 1) if "," in arg else "") # `quick:<lugar>,<vida>` (#1435)
 				await _entered(boot)
 				await boot.get_tree().create_timer(0.5).timeout
 				for _i in 400: # #256: o início rápido entra sozinho no corpo da primeira pessoa da casa; espera isso terminar (até ~40 s)

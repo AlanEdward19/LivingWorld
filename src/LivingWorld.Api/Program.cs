@@ -202,7 +202,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
     var world = worldHost.Current;
     return Results.Ok(new
     {
-        worldId = savedWorlds.CurrentId, // #1447: cada linha do tempo é um mundo com o próprio número
+        worldId = savedWorlds.CurrentId, // #1447: cada linha do tempo é um mundo com o próprio número; #1369: e o cliente guarda por ele o filme que já passou
         name = world.Name,
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
@@ -238,6 +238,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
                 }).ToList(),
             },
         },
+        nature = LivingWorld.Api.World.NatureView.Of(world), // #1427: que cara têm os bichos e a flora de chão deste mundo
     });
 }).WithDescription("`technologyAxes` está obsoleto: vem sempre vazio desde a #175 e só fica para não quebrar quem o lê.");
 
@@ -323,6 +324,7 @@ LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app);
 var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
 LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
 playerGateway.Catalog = new PowerCatalogService(packLibrary, creatorTemplates, playerPolicy); // #1368
+LivingWorld.Api.Creator.PowerMakerEndpoints.MapPowerMakerEndpoints(app, playerGateway.Catalog); // #1440
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapCultureEndpoints(worldHost); // #115
 app.MapOrganizationEndpoints(worldHost); // #116

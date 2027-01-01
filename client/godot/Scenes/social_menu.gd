@@ -3,6 +3,8 @@ extends RefCounted
 ## `available` e o `reason` das que não valem agora) e `relation`; o cliente só agrupa por categoria, esmaece o que não vale e diz o motivo ao tocar.
 ## O texto de cada interação e de cada categoria é do catálogo do cenário, não daqui.
 
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
+
 
 ## A linha "Interagir ▸" da pessoa (vazia se o motor não oferece interações sociais).
 static func main_entry(offer: Dictionary, title: String) -> Dictionary:
@@ -44,7 +46,7 @@ static func interaction_entries(cat_entry: Dictionary) -> Array:
 		if String(option.get("category", "")) != String(cat_entry.get("cat", "")):
 			continue
 		var ok := bool(option.get("available", false))
-		list.append({"text": "%s · %s" % [String(option.name), duration_text(int(option.get("seconds", 0)))], "kind": "person", "id": int(cat_entry.id),
+		list.append({"text": SuspicionView.marked("%s · %s" % [String(option.name), duration_text(int(option.get("seconds", 0)))], option.get("odd")), "kind": "person", "id": int(cat_entry.id),
 			"verb": "social:" + String(option.id), "resource": -1, "disabled": not ok, "dim": not ok, "reason": String(option.get("reason", "")) if not ok else ""})
 	var callable := (cat_entry.get("social", []) as Array).filter(func(o): return String(o.get("category", "")) == String(cat_entry.get("cat", "")) and bool(o.get("canCall", false)))
 	if not callable.is_empty(): # #268: a pessoa está num móvel: chamá-la (ela levanta se quiser, o motor decide) ou esperar terminar (a hora é do motor)

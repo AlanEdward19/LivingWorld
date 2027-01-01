@@ -5,10 +5,13 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Simulation.Packs;
 
 /// <summary>#106 (ADR-0070): um pacote de mundo lido de <c>pack.json</c>: só dado, nunca script. <see cref="Replaces"/> lista o que ele troca:
-/// <c>Lista/id</c> troca o item inteiro, <c>Bloco.campo</c> troca o valor.</summary>
+/// <c>Lista/id</c> troca o item inteiro, <c>Bloco.campo</c> troca o valor. <see cref="Menu"/> diz onde ele entra ao criar um mundo (#1435):
+/// <see cref="Era"/> = uma época a escolher; nulo = um pacote como outro qualquer.</summary>
 public sealed record WorldPack(
-    string Id, int Version, string Name, string Description, IReadOnlyList<string> Requires, IReadOnlyList<string> Replaces, JsonObject Blocks)
+    string Id, int Version, string Name, string Description, IReadOnlyList<string> Requires, IReadOnlyList<string> Replaces, JsonObject Blocks, string? Menu = null)
 {
+    public const string Era = "era";
+
     /// <summary>#1373: as traduções que o pacote traz, por idioma: texto em português → texto traduzido. Só tela: nunca entra no mundo nem no hash.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Translated { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, string>>();
 
@@ -18,7 +21,7 @@ public sealed record WorldPack(
     public const int MaxBytes = 1024 * 1024, MaxItems = 2000, MaxPacksPerWorld = 16, MaxFieldName = 100;
     public const int MaxReplaceText = 200, MaxReplacesText = 64 * 1024, MaxErrorText = 300, MaxLabelText = 100;
 
-    private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks", "texts"];
+    private static readonly string[] Fields = ["format", "id", "version", "name", "description", "requires", "replaces", "blocks", "texts", "menu"];
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
 
     /// <summary>Lê e confere o arquivo. <paramref name="label"/> é como o erro chama o pacote enquanto o id dele não é conhecido (o nome da pasta).</summary>
@@ -54,6 +57,7 @@ public sealed record WorldPack(
             description = about;
         }
 
+        if (root["menu"] is not null && Text(root["menu"]) != Era) return Fail(label, $"menu: só \"{Era}\" (o pacote é uma época a escolher ao criar o mundo)");
         if (!Texts(root["requires"], out var requires) || requires.Count >= MaxPacksPerWorld || requires.Any(r => !PackIds.IsValid(r)))
             return Fail(label, $"requires: lista de ids de pacote, sem repetir (até {MaxPacksPerWorld - 1})");
         if (requires.Contains(id)) return Fail(label, "requires: o pacote não pode exigir a si mesmo");
@@ -79,7 +83,7 @@ public sealed record WorldPack(
         if (items > MaxItems) return Fail(label, $"blocks: {items} itens (limite: {MaxItems})");
         if (!Translations(root["texts"], out var texts))
             return Fail(label, $"texts: objeto de idioma (como en_US) para lista de pares [português, tradução], sem repetir (até {MaxLanguages} idiomas, {MaxTranslations} textos de até {MaxTranslationText} caracteres)");
-        return Result<WorldPack>.Ok(new WorldPack(id, version, name, description, requires, replaces, blocks) { Translated = texts });
+        return Result<WorldPack>.Ok(new WorldPack(id, version, name, description, requires, replaces, blocks, Text(root["menu"])) { Translated = texts });
     }
 
     private static bool Translations(JsonNode? node, out Dictionary<string, IReadOnlyDictionary<string, string>> texts)

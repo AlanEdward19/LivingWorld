@@ -1,5 +1,6 @@
 {
   "Packs": ["doze-vidas"],
+  "Emergencies": {"Enabled": true, "HoldupPerYear": 240, "RobberyPerYear": 80, "LedgePerYear": 12},
   "Fire": {
     "Causes": [
       {"Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80},
@@ -20,10 +21,11 @@
   "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia"], "Jail": [{ "From": 1.6, "Days": 90 }, { "From": 2.6, "Days": 500 }, { "From": 3.8, "Days": 630 }], "Gravest": { "homicidio": { "Execution": 0, "Banishment": 0, "JailDays": 6300 }, "violencia_sexual": { "Execution": 0, "Banishment": 0, "JailDays": 2590 }, "sequestro": { "Execution": 0, "Banishment": 0, "JailDays": 1150 }, "incendio": { "Execution": 0, "Banishment": 0, "JailDays": 630 } } } } },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "Bairro das Horas",
-    "Era": "Bairro de cidade, hoje",
-    "Description": "O avô de Nuno deixou um relógio que ninguém conseguiu consertar. Agora ele acordou, com doze corpos dentro. O vigia do museu procura a peça que sumiu, e gente com pele de vidro ronda a rua. Três minutos por corpo: escolha bem.",
-    "Technology": "Casas de hoje, um museu de relógios e uma peça que não é daqui."
+    "Name": "Nuno, o garoto de doze corpos",
+    "Menu": "career",
+    "Era": "Dias de hoje",
+    "Description": "Você é Nuno, 17 anos, e o relógio do seu avô troca o seu corpo por doze outros. Cada corpo dura três minutos e tem o seu poder.",
+    "Technology": "O relógio do seu avô, já no seu braço."
   },
   "Descriptors": {
     "Resource": [
@@ -1745,7 +1747,6 @@
     {"Member": "Fátima", "Career": "vendas", "Level": 0, "Employer": 3}
   ],
   "Cities": [{"Name": "Bairro das Horas", "X": 32, "Y": 32, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}}],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

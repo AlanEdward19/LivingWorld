@@ -31,6 +31,12 @@
     "want": {"base": 70, "terms": [{"of": "target.mood", "weight": 0.3, "from": 50}, {"of": "relation.affection", "weight": 0.2, "from": 20}, {"of": "actor.trait.extroversion", "weight": 0.3, "from": 50}]},
     "effects": {"actor": {"affection": 1, "trust": 0.5, "needs": {"social": 6}}, "target": {"affection": 1, "trust": 0.5, "needs": {"social": 6}}}
    },
+   "leave": {
+    "distanceM": 6, "seconds": 3, "stayMin": 30,
+    "minds": {"base": 45, "terms": [{"of": "target.trait.agreeableness", "weight": -0.3, "from": 50}, {"of": "target.trait.emotionalstability", "weight": -0.2, "from": 50}, {"of": "target.trait.impulsivity", "weight": 0.15, "from": 50}, {"of": "target.mood", "weight": -0.2, "from": 50}, {"of": "relation.affection", "weight": -0.2, "from": 20}]},
+    "effects": {"affection": -2, "trust": -1, "mood": {"anger": 0.1}, "salience": 5},
+    "reactions": [{"below": 30, "text": "{target} acenou de longe"}, {"below": 50, "text": "{target} ficou olhando, sem entender"}, {"below": 101, "text": "{target} não gostou: ficou falando sem ninguém", "hurts": true}]
+   },
    "outing": {"aloneGiveUpMin": 20, "emptyMemoryHours": 168, "emptyHourSpan": 2, "emptyFactor": 0.15, "worthMin": 60},
    "visits": {
     "custom": {"darkFactor": 0.3, "awakeMin": 120, "duskHours": 2.5, "nearM": 60, "afterMeal": true}, "need": "social", "needBelow": 90, "minMood": 40, "cooldownHours": 20, "maxDistanceM": 80, "answerReachM": 12,

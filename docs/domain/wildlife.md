@@ -55,4 +55,5 @@ rareia o coelho; o lobo some e volta; o inverno mata e adoece mais que o verão,
 
 ## Limites
 - A praga de coelho na lavoura, a pele como mercadoria e o lobo perto de gente e rebanho não existem ainda (#943).
+- Lugar da hora, aparência e habitat das espécies: [nature-by-data.md](nature-by-data.md).
 - Veado e javali podem entrar por cenário (`Species` + `Life`); os presets só trazem coelho e lobo.

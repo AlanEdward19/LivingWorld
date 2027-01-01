@@ -15,6 +15,8 @@ const GROUPS: Array[String] = [BODY, ROOF, WINDOWS, LAMPS]
 
 static var _arrays: Dictionary = {} ## chave da forma -> [vértices, normais] já sem índice (a mesma forma em mil prédios gera uma vez)
 static var _by_mesh: Dictionary = {} ## malha compartilhada -> as mesmas [vértices, normais]
+const OWN := "own_paint" ## #1369: meta do material que o lote guarda como é (fachada, vitrine, luz da torre): a peça vai num grupo só dele
+const KEEP := "keep_piece" ## meta da peça que se mexe sozinha e fica fora do lote
 const SHARED := "shared_shape" ## meta da malha que vive o jogo inteiro (cache de caixas, poste): pode ser chave
 const Solid := preload("res://Scenes/render/solid_material.gd")
 static var _body_material: ShaderMaterial
@@ -47,11 +49,14 @@ static func collapse(root: Node3D) -> Dictionary:
 	var parts := {}
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var piece := node as MeshInstance3D
-		if piece.mesh == null or piece.mesh.get_surface_count() == 0:
+		if piece.has_meta(KEEP) or piece.mesh == null or piece.mesh.get_surface_count() == 0:
 			continue
 		var group := group_of(piece)
 		var material: Material = piece.material_override if piece.material_override != null else piece.mesh.surface_get_material(0)
-		var color := Solid.paint_of(material)
+		var own := material != null and material.has_meta(OWN)
+		if own:
+			group = "%s%d" % [OWN, material.get_instance_id()]
+		var color := Color.WHITE if own else Solid.paint_of(material)
 		var into: Dictionary = parts.get(group, {})
 		if into.is_empty():
 			into = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "material": material, "shadow": false}
@@ -68,7 +73,7 @@ static func collapse(root: Node3D) -> Dictionary:
 ## `window_material` = o das janelas agora (acesas ou apagadas). Já existentes, só troca o material das janelas.
 static func attach(root: Node3D, parts: Dictionary, window_material: Material) -> void:
 	var index := 0
-	for group in GROUPS:
+	for group: String in GROUPS + own_groups(parts):
 		if not parts.has(group):
 			continue
 		var instance := root.get_node_or_null(NodePath(group)) as MeshInstance3D
@@ -85,8 +90,9 @@ static func attach(root: Node3D, parts: Dictionary, window_material: Material) -
 			instance.name = group
 			instance.mesh = mesh
 			instance.material_override = body_material() if group in [BODY, ROOF] else into.material
+			var solid := group in [BODY, ROOF] or group.begins_with(OWN)
 			# vidro rente à parede e lâmpada de 10 cm não deixam sombra que se veja (a da parede cobre): sem draw call no mapa de sombra
-			var casts: bool = into.shadow and group in [BODY, ROOF]
+			var casts: bool = into.shadow and solid
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.set_meta("casts", casts)
 			root.add_child(instance)
@@ -94,6 +100,20 @@ static func attach(root: Node3D, parts: Dictionary, window_material: Material) -
 		if group == WINDOWS:
 			instance.material_override = window_material
 		index += 1
+
+
+static func own_groups(parts: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for group: String in parts:
+		if group.begins_with(OWN):
+			out.append(group)
+	return out
+
+
+## Os grupos de material próprio de um prédio, somados aos do lote: {material: [partes]}.
+static func gather_own(into: Dictionary, parts: Dictionary) -> void:
+	for group in own_groups(parts):
+		(into.get_or_add(parts[group].material, []) as Array).append(parts[group])
 
 
 ## Transformação da peça até a raiz do prédio (os enfeites ficam dentro de `Dress`).

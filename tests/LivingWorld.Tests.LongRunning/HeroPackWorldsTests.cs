@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning;
 
-/// <summary>#694: os quatro mundos de teste vivem sozinhos e saem iguais em dois processos. A noite roda um mês de cada um; o aceite de cinco anos
+/// <summary>#694: os mundos de carreira vivem sozinhos e saem iguais em dois processos. A noite roda um mês de cada um; o aceite de cinco anos
 /// leva horas e se pede com <c>LW_HERO_PACKS_MONTHS=60</c> (e outra semente com <c>LW_HERO_PACKS_SEED</c>).</summary>
 [Trait("Category", "Heavy")]
 public class HeroPackWorldsTests(ITestOutputHelper output)
@@ -21,6 +21,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
     public static TheoryData<string, string> Worlds => new()
     {
         { "vale-da-brasa", "brasa-interior" }, { "bairro-das-horas", "doze-vidas" }, { "altos-do-varal", "fio-e-telhado" }, { "campina-do-poente", "filho-do-poente" },
+        { "ladeira-das-andorinhas", "varinha-e-vassoura" },
     };
 
     private static System.Text.Json.Nodes.JsonObject Period(string id)
@@ -66,7 +67,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         else packed = Live(period, id);
         string line = $"{period} + {id} (semente {Seed}, poder com {packed!.Bearer}): vivos {packed.Alive} de {packed.Started} (sem pacote {plain?.Alive}), portadores {packed.Carriers}, "
             + $"homicídios {packed.Homicides} (sem pacote {plain?.Homicides}), formas assumidas {packed.Forms}, mortes por fome {packed.Starved} e sede {packed.Parched}, "
-            + $"fome a zero em duas amostras seguidas {packed.LastingHunger} (numa amostra só: {packed.ZeroHunger}, teto {MaxZeroSamples(period)}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
+            + $"fome a zero em duas amostras seguidas {packed.LastingHunger} (numa amostra só: {packed.ZeroHunger}, teto {MaxZeroSamples(period)}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms), bichos caçados {packed.Hunted}, de caça vivos {packed.Game}";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
         Assert.True(packed.Alive >= packed.Started * MinAliveShare, $"{id}: {packed.Alive} vivos de {packed.Started}: a vila está acabando");
@@ -77,6 +78,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.ZeroHunger <= MaxZeroSamples(period), line);
         Assert.True(packed.Poor <= MaxPoorShare, line);
         Assert.True(packed.Empty.Length == 0, line);
+        Assert.True(packed.Game is not 0, line); // #1435: onde se caça, sobra bicho
     }
 
     /// <summary>#694: de quantas em quantas horas a fome é olhada. O teste conta as vezes em que a mesma pessoa está a zero em duas amostras seguidas. É uma amostra, e não a medida da duração: entre as duas ela pode ter
@@ -130,7 +132,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
     private const double MinAliveShare = 2.0 / 3;
 
     private sealed record Life(
-        int Started, int Alive, int Carriers, int Homicides, int Forms, int Starved, int Parched, int ZeroHunger, int LastingHunger, double Poor, string Broke, string Empty, long Ms, string Bearer);
+        int Started, int Alive, int Carriers, int Homicides, int Forms, int Starved, int Parched, int ZeroHunger, int LastingHunger, double Poor, string Broke, string Empty, long Ms, string Bearer, int Hunted, int? Game);
 
     private static Life Live(string period, string? id)
     {
@@ -191,8 +193,12 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
             if (world.ActiveCities().First().Treasury.Amount <= 0) empty.Add("cidade");
         }
         return new Life(started, world.AliveNpcIndex.Alive.Count, world.ExtraordinaryCarriers.Count(c => world.FindNpc(c.CarrierId) is { IsAlive: true }), counts.Homicides, counts.Forms,
-            counts.Starved, counts.Parched, zero, lasting, poor, string.Join(", ", broke), string.Join(", ", empty), watch.ElapsedMilliseconds, bearer is null ? "ninguém" : $"{bearer.Id.Value} {bearer.Name}");
+            counts.Starved, counts.Parched, zero, lasting, poor, string.Join(", ", broke), string.Join(", ", empty), watch.ElapsedMilliseconds, bearer is null ? "ninguém" : $"{bearer.Id.Value} {bearer.Name}", counts.Hunted, GameAlive(world));
     }
+
+    /// <summary>Os bichos de caça vivos; nulo no mundo em que não se caça.</summary>
+    private static int? GameAlive(WorldState world) => world.WildlifeRules is not { Hunting.Enabled: true } rules ? null
+        : world.Fauna.Count(a => a.IsAlive && rules.Species.Any(s => s.Game && s.Species == a.Species));
 
     /// <summary>A casa tem de onde tirar o sustento: alguém empregado, um aposentado ou uma casa alugada a outra família.</summary>
     private static bool Earns(WorldState world, LivingWorld.Domain.Population.Family.Household home) => home.Members.Any(m =>
@@ -205,12 +211,14 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         public int Forms { get; private set; }
         public int Starved { get; private set; }
         public int Parched { get; private set; }
+        public int Hunted { get; private set; }
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Homicide) Homicides++;
             else if (evt.Kind == WorldEventKind.Starvation) Starved++;
             else if (evt.Kind == WorldEventKind.Dehydration) Parched++;
+            else if (evt.Kind == WorldEventKind.AnimalHunted) Hunted++;
             else if (evt.Kind == WorldEventKind.PowerFormChanged && evt.Payload.EndsWith("|assumiu", StringComparison.Ordinal)) Forms++;
         }
     }

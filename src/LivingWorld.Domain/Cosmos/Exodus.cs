@@ -83,7 +83,7 @@ internal static class Exodus
 {
     /// <summary>Quem sai de <paramref name="system"/> (de <paramref name="body"/>, ou de todo mundo habitado dele) para o planeta do mundo entre
     /// o aviso e o fim.</summary>
-    public static IEnumerable<Castaway> Flee(CosmosWorld world, CosmosEvent end, PlanetarySystem system, CelestialBody? body)
+    public static IEnumerable<Castaway> Flee(CosmosWorld world, CosmosEvent end, PlanetarySystem system, CelestialBody? body, int? sends = null)
     {
         var (rules, life) = (world.Rules.Events.Flight, world.Rules.Life);
         if (body is null && system.Id == world.Home.Id) yield break; // a estrela de casa morrendo leva também o destino
@@ -92,7 +92,7 @@ internal static class Exodus
             if (from.Id == world.WorldBodyId || from.Civilization is not { } people || people.Stage < life.InterstellarStage) continue;
             ulong rng = CosmosMath.Mix(world.Seed, 0xF1EE);
             foreach (char c in $"{end.Id}|{from.Id}") rng = CosmosMath.Mix(rng, c);
-            int count = CosmosMath.Poisson(ref rng, rules.PerEnd);
+            int drawn = CosmosMath.Poisson(ref rng, rules.PerEnd), count = sends ?? drawn;
             for (int i = 0; i < count; i++)
             {
                 double age = CosmosMath.Range(ref rng, rules.AgeYears.Min, rules.AgeYears.Max);

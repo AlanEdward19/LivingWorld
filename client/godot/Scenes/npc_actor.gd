@@ -1398,7 +1398,7 @@ func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
 	var label := _get_label()
-	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
+	var shown: String = Registry.shown_name(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
 	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 
@@ -2565,6 +2565,7 @@ const DEFENSE_TIME := {"dodge": 0.38, "block": 0.32, "hurt": 0.4, "recoil": 0.3}
 var _defense := ""
 var _defense_from := -1.0
 var carrier: Node3D = null ## #869: quem leva este corpo no colo agora (o motor diz): a posição e o rumo são os dele
+var raising := false ## #1369: tem um carro erguido sobre a cabeça: os braços para o alto
 var carrying := false ## #869: leva alguém no colo: os braços à frente, também andando
 const LAP_UP := 0.42 ## unidades do boneco adulto: o quanto os pés de quem vai no colo ficam acima do chão
 var on_back := false ## #869: a segunda criança vai às costas, não no mesmo lugar da primeira
@@ -3075,6 +3076,12 @@ func _animate(dt: float) -> void:
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
 	elif rig_on and _rig.gather > 0.0:
 		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
+	if raising: # #1369
+		if rig_on:
+			_rig.raise()
+		else:
+			for i in 2:
+				_arms[i].rotation.x = -PI + 0.1
 	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
 		for i in 2:
 			_arms[i].rotation.x = -1.15

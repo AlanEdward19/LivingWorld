@@ -1,6 +1,7 @@
 using System.Globalization;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
@@ -12,8 +13,10 @@ namespace LivingWorld.Simulation.Players;
 
 /// <summary>#455: uma fala que o jogador pode escolher na conversa. <c>Text</c>: o que ele diz. <c>Interaction</c>: a interação social do catálogo que ela dispara (nula: só
 /// conversa). <c>Effect</c>: o que o motor faz ao escolhê-la (<c>social</c>, <c>apply</c>, <c>repay</c>, <c>collect</c>; nulo: nada além da fala). <c>Available</c>/<c>Reason</c>: se vale agora
-/// e, se não, o motivo do motor. <c>End</c>: a despedida (encerra a conversa depois de dita).</summary>
-public sealed record DialogueChoice(string Id, string Text, string? Interaction, bool Available, string? Reason, string? Effect, bool End);
+/// e, se não, o motivo do motor. <c>End</c>: a despedida (encerra a conversa depois de dita). #1462: <c>More</c>: não cabe entre as da frente, fica em "mais".</summary>
+public sealed record DialogueChoice(string Id, string Text, string? Interaction, bool Available, string? Reason, string? Effect, bool End,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool More = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Odd = null); // #1462: não é do jeito da pessoa possuída, e por quê
 
 /// <summary>#455 (AD-342): as falas da conversa do jogador vêm do motor, derivadas do estado (a relação, as metas do jogador, o que a outra pessoa sabe e a hora), com o texto
 /// do catálogo (<c>Social.dialogue</c>). Só lê, sem sorteio, e só sob pedido (nunca por tick): a mesma situação dá a mesma lista. Escolher uma fala (<see cref="Choose"/>) faz a
@@ -24,14 +27,7 @@ public static class DialogueOffers
     /// <summary>O <c>kind</c> do <c>interact</c> que escolhe uma fala: <c>id</c> é a pessoa, <c>verb</c> é o id da fala.</summary>
     public const string Kind = "dialogue";
 
-    public const string Social = "social", Apply = "apply", Repay = "repay", Collect = "collect", Name = "name";
-
-    /// <summary>Sem o bloco no cenário (mundo sem vida social): as falas de sempre, todas só conversa.</summary>
-    private static readonly DialogueRules Plain = new(9,
-    [
-        new("greet", "Oi, {target}! Como vai?"), new("news", "Tem alguma novidade por aqui?"), new("help", "Preciso de ajuda."),
-        new("offer-help", "Posso ajudar em algo?"), new("bye", "Até logo.", End: true),
-    ], new Dictionary<string, string>());
+    public const string Social = "social", Apply = "apply", Repay = "repay", Collect = "collect", Name = "name", Talk = "talk", AskName = "ask-name";
 
     /// <summary>O que <paramref name="actor"/> (o corpo do jogador) pode dizer a <paramref name="other"/> agora, na ordem do catálogo, até o máximo do dado. Passando do máximo,
     /// ficam a despedida e as falas que o estado pediu (fome, vaga, dívida, parente, briga), depois as que só a relação permite; as demais entram na ordem até encher.</summary>
@@ -39,37 +35,30 @@ public static class DialogueOffers
     {
         if (!actor.IsAlive || !other.IsAlive || actor.Id == other.Id) return [];
         var catalog = SocialInteractions.CatalogOf(world);
-        var rules = catalog?.Dialogue ?? Plain;
+        var rules = catalog?.Dialogue ?? SocialLoader.DefaultDialogue;
         var scene = new Scene(world, actor, other, catalog);
         var eligible = new List<(DialogueLineDef Line, DialogueChoice Choice)>();
-        bool named = !PossessorLore.NameUnknown(world, actor, other); // #209: sem saber o nome, a primeira fala que o usaria vira a escolha dele
         foreach (var line in rules.Lines)
-        {
-            if (Offer(scene, rules, line) is not { } choice) continue;
-            if (!named && line is { End: false, Interaction: null, Topic: null } && line.Say.Contains("{target}", StringComparison.Ordinal))
-            {
-                foreach (var guess in PossessorLore.NameChoices(world, actor, other))
-                    eligible.Add((line, new DialogueChoice(PossessorLore.NameVerb + guess.Id.Value.ToString(CultureInfo.InvariantCulture),
-                        line.Say.Replace("{target}", guess.Name).Replace("{actor}", actor.Name), null, true, null, Name, false)));
-                named = true;
-            }
-            eligible.Add((line, choice));
-        }
-        if (eligible.Count <= rules.Max) return eligible.ConvertAll(e => e.Choice);
+            if (Offer(scene, rules, line) is { } choice) eligible.Add((line, choice));
 
         // passando do máximo: a despedida e o que o estado pediu ficam; depois o que só a relação de vocês permite (o abraço do amigo, o beijo do cônjuge); o resto na ordem até encher
-        var keep = new bool[eligible.Count];
-        int room = rules.Max;
-        for (int tier = 0; tier < 3 && room > 0; tier++)
-            for (int i = 0; i < eligible.Count && room > 0; i++)
-                if (!keep[i] && (eligible[i].Choice.Effect == Name ? 0 : Tier(eligible[i].Line)) == tier) { keep[i] = true; room--; }
-        var kept = new List<DialogueChoice>(rules.Max);
-        for (int i = 0; i < eligible.Count; i++)
-            if (keep[i]) kept.Add(eligible[i].Choice);
-        return kept;
+        var keep = Pick(eligible, rules.Max);
+        var kept = eligible.Where((_, i) => keep[i]).ToList();
+        var front = Pick(kept, rules.Front ?? DialogueRules.ModelFront); // #1462: as que aparecem de saída, pela mesma ordem de importância
+        return kept.Select((e, i) => front[i] ? e.Choice : e.Choice with { More = true }).ToList();
     }
 
-    private static int Tier(DialogueLineDef line) => line.End || line.Topic is not null ? 0 : line.States is not null ? 1 : 2;
+    private static bool[] Pick(List<(DialogueLineDef Line, DialogueChoice Choice)> from, int room)
+    {
+        var keep = new bool[from.Count];
+        for (int tier = 0; tier < 3 && room > 0; tier++)
+            for (int i = 0; i < from.Count && room > 0; i++)
+                if (!keep[i] && Tier(from[i].Line) == tier) { keep[i] = true; room--; }
+        return keep;
+    }
+
+    private static int Tier(DialogueLineDef line) =>
+        line.End || line is { Topic: { } topic, Regard: >= 0 } && !DialogueTopics.Background.Contains(topic) ? 0 : line.States is not null ? 1 : 2;
 
     /// <summary>A fala <paramref name="choiceId"/> dita a <paramref name="otherId"/>: validada contra a oferta deste instante (fora dela ou indisponível, 409 com o motivo) e feita pelo
     /// caminho de sempre. A recusa da outra pessoa não é erro: é <c>refused</c> com a frase do motor. Só conversa: <c>said</c>, sem mudar o mundo.</summary>
@@ -81,14 +70,14 @@ public static class DialogueOffers
         if (choice is null) return Fail($"{PlayerCommands.Conflict} fala: '{choiceId}' não está na conversa de agora");
         if (!choice.Available) return Fail($"{PlayerCommands.Conflict} fala: {choice.Reason}");
         long now = world.CurrentDate.TotalMilliseconds;
-        var rules = SocialInteractions.CatalogOf(world)?.Dialogue ?? Plain;
+        var rules = SocialInteractions.CatalogOf(world)?.Dialogue ?? SocialLoader.DefaultDialogue;
         switch (choice.Effect)
         {
             case Name:
                 if (!PlayerInteractions.Offers(world, actor).Any(o => o.Kind == "person" && o.Id == otherId)) // chama-se pelo nome quem está ao alcance
                     return Fail($"{PlayerCommands.Conflict} fala: {PossessorLore.NameFor(world, actor, other)} está longe");
-                var guess = world.FindNpc(new NpcId(long.Parse(choiceId[PossessorLore.NameVerb.Length..], CultureInfo.InvariantCulture)))!;
-                var (right, note) = PossessorLore.CallByName(world, ctx, actor, other, guess);
+                var named = world.FindNpc(new NpcId(long.Parse(choiceId[PossessorLore.NameVerb.Length..], CultureInfo.InvariantCulture)))!;
+                var (right, note) = PossessorLore.CallByName(world, ctx, actor, other, named);
                 return Done(otherId, choiceId, 0, right ? "done" : "refused", note);
             case Social:
                 var social = PlayerInteractions.Interact(world, ctx, actor, "person", otherId, "social:" + choice.Interaction);
@@ -107,14 +96,38 @@ public static class DialogueOffers
                 long got = Shortfall.Settle(world, other, actor, ownWallet: false, now);
                 return got > 0 ? Done(otherId, choiceId, got, "done", Say(rules, "collected", "{target} pagou {coins} moedas a {actor}", actor, other, got))
                     : Done(otherId, choiceId, 0, "refused", Say(rules, "cannotPay", "{target} ainda não tem como pagar", actor, other, 0));
+            case AskName:
+                return Done(otherId, choiceId, 0, "done", PossessorLore.AskName(world, ctx, actor, other, Say(rules, "remembered", "{target} achou graça e disse o nome", actor, other, 0)));
+            case Talk:
+                bool first = !PossessorLore.Acquainted(world, actor, other);
+                double regard = rules.Lines.First(l => l.Id == choiceId).Regard;
+                Regard(world, actor, other, regard);
+                if (regard < 0) PossessionWitness.OnHarsh(world, ctx, actor, other);
+                return Done(otherId, choiceId, 0, first ? "done" : "said", first ? Say(rules, "introduced", "{target} se apresentou", actor, other, 0) : null);
             default:
                 return Done(otherId, choiceId, 0, "said", null);
         }
     }
 
+    /// <summary>#1462: a fala que muda alguma coisa: os dois passam a se conhecer, e o apreço de quem ouve por quem fala anda o que o dado diz, uma vez por hora do par
+    /// (repetir não rende; a provocação sempre pesa).</summary>
+    private static void Regard(WorldState world, Npc actor, Npc other, double regard)
+    {
+        long tick = world.CurrentDate.TotalHours;
+        bool met = world.Relationships.ContainsKey(new RelationshipKey(other.Id, actor.Id));
+        var theirs = world.GetOrCreateRelationship(new RelationshipKey(other.Id, actor.Id), tick);
+        var mine = world.GetOrCreateRelationship(new RelationshipKey(actor.Id, other.Id), tick);
+        bool fresh = actor.Talk is { EndedMs: null, Fresh: true } talk && talk.With == other.Id.Value; // abrir a conversa já marcou o contato desta hora
+        if (!met || regard < 0 || fresh || theirs.LastContactTick < tick) theirs.Shift(RelationshipAxis.Affection, regard);
+        if (fresh && regard > 0) actor.SetTalk(actor.Talk! with { Fresh = false });
+        mine.Nameless = false;
+        theirs.MarkContact(tick);
+        mine.MarkContact(tick);
+    }
+
     /// <summary>#707: no texto livre chama-se por qualquer nome de gente do mundo, não só pelos da oferta; vale enquanto há o que aprender.</summary>
     private static DialogueChoice? Called(WorldState world, Npc actor, Npc other, string choiceId) =>
-        choiceId.StartsWith(PossessorLore.NameVerb, StringComparison.Ordinal) && PossessorLore.NameUnknown(world, actor, other)
+        choiceId.StartsWith(PossessorLore.NameVerb, StringComparison.Ordinal) && PossessorLore.Unreached(world, actor, other)
         && long.TryParse(choiceId.AsSpan(PossessorLore.NameVerb.Length), NumberStyles.None, CultureInfo.InvariantCulture, out long id)
         && id != actor.Id.Value && world.FindNpc(new NpcId(id)) is { IsAlive: true } named
             ? new DialogueChoice(choiceId, named.GivenName, null, true, null, Name, false) : null;
@@ -143,11 +156,21 @@ public static class DialogueOffers
             case DialogueTopics.Quarrel when s.Quarrel: break;
             case DialogueTopics.Favor when s.Favor(s.Other, s.Actor): break; // #206
             case DialogueTopics.FavorOwed when s.Favor(s.Actor, s.Other): break;
+            case DialogueTopics.Stranger when !s.Known: break;
+            case DialogueTopics.Known when s.Known: break;
+            case DialogueTopics.Forgot when PossessorLore.Unreached(s.World, s.Actor, s.Other): break;
+            case DialogueTopics.Home when s.Actor.Household is { } home && s.Other.Household == home: break;
+            case DialogueTopics.Friend when s.Known && s.Fond: break;
+            case DialogueTopics.Working when s.Other.CurrentAction == Domain.Behavior.ActionType.Work: break;
+            case DialogueTopics.Grieving when s.Affect.Grief >= Felt: break;
+            case DialogueTopics.Upset when Math.Max(s.Affect.Fear, s.Affect.Anger) >= Felt: break;
+            case DialogueTopics.Ill when s.Other.Health < WeakBelow: break;
+            case DialogueTopics.Children when s.Child(s.Actor) && s.Child(s.Other): break;
             default: return null;
         }
 
         if (PossessorLore.NameUnknown(s.World, s.Actor, s.Other)) // #209: fala sem dizer o nome que não sabe
-            text = text.Replace(", {target}", "").Replace("{target}", PossessorLore.RulesFor(s.World, s.Actor)!.Text("you"));
+            text = text.Replace(", {target}", "").Replace("{target}", PossessorLore.Texts(s.World).Text("you"));
         text = text.Replace("{target}", s.Other.Name).Replace("{actor}", s.Actor.Name);
         string? reason = null, effect = null;
         if (line.Interaction is { } id)
@@ -163,9 +186,18 @@ public static class DialogueOffers
             if (s.Actor.Wallet.Amount <= 0) reason = Say(rules, "noMoney", "você não tem dinheiro na carteira", s.Actor, s.Other, 0);
         }
         else if (line.Topic == DialogueTopics.Owed) effect = Collect;
+        else if (line.Topic == DialogueTopics.Forgot) effect = AskName;
+        else if (line.Regard != 0) effect = Talk;
 
-        return new DialogueChoice(line.Id, text, line.Interaction, reason is null, reason, effect, line.End);
+        bool harsh = line.Regard < 0 || line.Interaction is { } act && s.Catalog?.Find(act) is { } deed && PossessionManner.Hurts(deed);
+        string? odd = effect == AskName ? PossessionManner.Odd(s.World, s.Actor, s.Other, PossessionManner.AskedName)
+            : harsh ? PossessionManner.Odd(s.World, s.Actor, s.Other, PossessionManner.Harsh) : null;
+        return new DialogueChoice(line.Id, text, line.Interaction, reason is null, reason, effect, line.End, Odd: odd);
     }
+
+    /// <summary>A partir de quanto uma emoção (0 a 1) ou a fraqueza (saúde) da outra pessoa se vê de fora: as mesmas linhas da mente possuída (<see cref="PossessionMind"/>).</summary>
+    private static readonly double Felt = PossessionMind.Default.FeelingFloor;
+    private static readonly int WeakBelow = PossessionMind.Default.WeakBelow;
 
     private static bool InHours(int hour, int from, int to) => from <= to ? hour >= from && hour < to : hour >= from || hour < to;
 
@@ -186,7 +218,8 @@ public static class DialogueOffers
         public readonly long Now;
         public readonly int Hour;
         public readonly string? State;
-        public readonly bool Hungry, Quarrel;
+        public readonly bool Hungry, Quarrel, Known, Fond;
+        public readonly LivingWorld.Domain.Cognition.Affect Affect;
         public readonly CareerWork.Vacancy? Vacancy;
         public readonly long Owe, Owed;
         public readonly Npc? Relative;
@@ -198,6 +231,9 @@ public static class DialogueOffers
             Hour = world.CurrentDate.Hour;
             State = catalog is null ? null : SocialInteractions.StateOf(world, catalog, other, actor)?.Id;
             Hungry = PlayerGoals.Deficit(actor.HungerAt(world.CurrentDate.TotalHours)) >= PlayerGoals.MinNeedDeficit; // a meta need.hunger, pela mesma linha
+            Known = PossessorLore.Acquainted(world, actor, other);
+            Fond = world.Relationships.TryGetValue(new RelationshipKey(other.Id, actor.Id), out var felt) && felt.Affection >= Disappearance.CloseBond;
+            Affect = Cognition.PsycheMechanic.AffectOf(world, other, world.CurrentDate.TotalHours);
             Vacancy = VacancyWith(world, actor, other);
             Owe = Shortfall.OwedTo(world, actor.Id.Value, other.Id.Value);
             Owed = Shortfall.OwedTo(world, other.Id.Value, actor.Id.Value);
@@ -208,6 +244,8 @@ public static class DialogueOffers
         /// <summary>#206: a casa de <paramref name="debtor"/> recebeu ajuda numa obra da casa de <paramref name="creditor"/> e não a devolveu no tempo.</summary>
         public bool Favor(Npc debtor, Npc creditor) =>
             debtor.Household is { } owes && creditor.Household is { } gave && LivingWorld.Simulation.Cities.Works.WorkFavors.Overdue(World, owes.Value, gave.Value);
+
+        public bool Child(Npc who) => World.LifeStageRules.LifeStageOf(who.AgeYears(World.CurrentDate)) == LifeStage.Child;
 
         /// <summary>A vaga para o jogador sem emprego onde a outra pessoa trabalha (o emprego dela, a casa de comércio de que é dona, ou o posto em que está empregada).</summary>
         private static CareerWork.Vacancy? VacancyWith(WorldState world, Npc actor, Npc other)

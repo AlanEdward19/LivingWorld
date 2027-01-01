@@ -19,7 +19,7 @@ abra `LivingWorld.exe` / `LivingWorld.app` / `LivingWorld.x86_64` (ADR-0066). Do
 | Linux | `bash scripts/play.sh` | `GODOT_BIN`, `godot` / `godot4` no PATH, `~/Downloads`, `~/Applications` |
 
 3. Na primeira vez ele compila a API (~1 min). Depois liga o mundo, abre o menu e, ao fechar o jogo, desliga só o que ligou.
-4. No menu: **Novo mundo** (ou o início rápido) cria o mundo. **Continuar** só aparece quando há um mundo seu para voltar.
+4. No menu: **Mundo livre** cria o mundo, e **Modo carreira** começa no corpo de alguém com poderes. **Continuar** só aparece quando há um mundo seu para voltar.
 
 Se o Godot não for achado, o lançador explica: defina `GODOT_BIN` com o caminho do executável e abra de novo
 (Windows: `set GODOT_BIN=C:\caminho\Godot_v4.7-stable_win64.exe`; macOS/Linux: `export GODOT_BIN=/caminho/Godot`).

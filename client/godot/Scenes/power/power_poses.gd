@@ -5,9 +5,9 @@ extends RefCounted
 
 const Pose := preload("res://Scenes/body_pose.gd")
 
-const NAMES: Array[String] = ["charge", "fire", "cast", "fly", "hover", "glide", "swing", "land", "dash"]
+const NAMES: Array[String] = ["charge", "fire", "cast", "fly", "hover", "glide", "swing", "land", "dash", "weak"]
 const AIRBORNE: Array[String] = ["fly", "hover", "glide", "swing"] ## sem pé no chão: as pernas seguem o tronco
-const RATE := {"charge": 11.0, "fire": 26.0, "cast": 26.0, "fly": 9.0, "hover": 8.0, "glide": 8.0, "swing": 10.0, "land": 34.0, "dash": 14.0, "climb": 20.0} ## 1/s: a pressa de chegar ao alvo
+const RATE := {"charge": 11.0, "fire": 26.0, "cast": 26.0, "fly": 9.0, "hover": 8.0, "glide": 8.0, "swing": 10.0, "land": 34.0, "dash": 14.0, "weak": 4.5, "climb": 20.0} ## 1/s: a pressa de chegar ao alvo
 const LAND_S := 0.95 ## a aterrissagem inteira: bate, segura, levanta
 const SOLE := Pose.ANKLE_H
 const HIP_Y := Pose.CHILD_HIP_Y ## #592: os alvos abaixo são os do corpo de perna curta; `_on_legs` leva-os à perna de quem faz a pose
@@ -37,6 +37,8 @@ static func _target(name: String, t: float, k: float, turn: float) -> Dictionary
 			return _land(t)
 		"dash":
 			return _dash(t, turn)
+		"weak":
+			return _weak(t, k)
 	return _hover(t)
 
 
@@ -190,6 +192,20 @@ static func _land(t: float) -> Dictionary:
 	out.feet = [Vector3(-0.13, SOLE, 0.13).lerp(Vector3(-0.09, SOLE, 0.02), up), Vector3(0.13, SOLE + 0.045 * (1.0 - up), -0.21).lerp(Vector3(0.09, SOLE, 0.0), up)]
 	out.toes = [0.0, 0.75 * (1.0 - up)]
 	out.knees = [Vector3(-0.35, 0.25, 1), Vector3(0.75, 0.45, 1)]
+	return out
+
+
+## #1369: sem força: os joelhos cedem, o tronco cai para a frente, uma mão aperta o peito e a outra procura apoio no joelho. Respira curto, com tranco de dor.
+static func _weak(t: float, k: float) -> Dictionary:
+	var breath := sin(t * 3.6)
+	var pang := exp(-fmod(t, 1.9) * 5.0) * k
+	var sway := sin(t * 0.9) * 0.035
+	var out := _make(Vector3(sway, lerpf(0.33, 0.235, k) - 0.02 * pang, -0.05), Vector3(lerpf(0.28, 0.72, k) + 0.04 * breath + 0.10 * pang, 0.10, sway * 1.5), Vector3(lerpf(0.15, 0.42, k) - 0.18 * pang, -0.12, sway * 2.0))
+	_arms(out, Vector3(-0.05, 0.70, 0.17), Vector3(0.20, 0.50, 0.16))
+	out.hands[1] = Vector3(0.17, lerpf(0.34, 0.26, k), 0.17)
+	out.planted = 1.0
+	out.feet = [Vector3(-0.15, SOLE, 0.05), Vector3(0.16, SOLE, -0.03)]
+	out.knees = [Vector3(-0.3, 0, 1), Vector3(0.5, 0, 1)]
 	return out
 
 

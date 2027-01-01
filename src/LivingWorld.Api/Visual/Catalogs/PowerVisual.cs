@@ -48,12 +48,15 @@ public sealed record PowerVisual(
     bool Manifested,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FormId,
     double Charge, int Energy, int EnergyMax, ValueList<PowerCastVisual> Casts,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerAirVisual? Air = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerAirVisual? Air = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerWeakVisual? Weak = null)
 {
     /// <summary>Nulo para quem não porta poder. Só lê; quem não porta custa uma busca na lista de portadores.</summary>
     public static PowerVisual? Of(WorldState world, NpcId npcId)
     {
-        if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc) return null;
+        if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc)
+            return LivingWorld.Simulation.Emergencies.EmergencyOffers.LedgeOf(world, npcId) is { } ledge // #1369: sem poder nenhum, no alto de um prédio
+                ? new PowerVisual(false, null, 0, 0, 0, ValueList<PowerCastVisual>.Empty, new PowerAirVisual("roof", ledge.HeightM, AnchorBuildingId: ledge.Building)) : null;
         long now = world.CurrentDate.TotalMilliseconds;
         double energy = PowerEnergy.NowMilli(world, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
         var casts = (carrier.Runtime?.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now)
@@ -62,7 +65,7 @@ public sealed record PowerVisual(
                 c.Strike is { } hit ? new PowerHitVisual(hit.X / 1000.0, hit.Y / 1000.0, hit.H / 1000.0) : null)).ToList();
         return new PowerVisual(carrier.IsManifested, carrier.Runtime?.FormId ?? LivingWorld.Simulation.Extraordinary.Study.StudyKits.LookOf(world, npc),
             max > 0 && carrier.Runtime?.ChargeFromMs is not null ? Math.Round(energy / max, 2) : 0,
-            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc));
+            (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(carrier));
     }
 
     private static PowerAirVisual? AirOf(WorldState world, LivingWorld.Domain.Population.Npc npc)
@@ -83,5 +86,19 @@ public sealed record PowerVisual(
                 air.FromCm > 0 ? air.FromCm / 100.0 : null,
                 air.AnchorBuilding is null ? null : new PowerAnchorVisual(air.AnchorX / cell, air.AnchorY / cell, air.AnchorCm / 100.0),
                 ToHeight: air.ToCm > 0 ? air.ToCm / 100.0 : null);
+    }
+}
+
+/// <summary>#1369: o que se vê de fora em quem está enfraquecido: <see cref="Strength"/> de 0 a 100 e, do que o atinge, o tipo mais forte (o cliente só o usa para a cor da luz).</summary>
+public sealed record PowerWeakVisual(string Type, int Strength)
+{
+    /// <summary>De quanto em quanto a força muda para quem olha: cada passo perto da pedra não vira uma mensagem.</summary>
+    private const int Step = 5;
+
+    public static PowerWeakVisual? Of(ExtraordinaryCarrierState carrier)
+    {
+        if (carrier.Runtime?.WeakenedBy is { } silenced) return new(silenced, 100);
+        return carrier.Runtime?.Weakened?.MaxBy(w => w.StrengthPm) is { StrengthPm: > 0 } strongest
+            ? new(strongest.Type, (int)Math.Ceiling(strongest.StrengthPm / 10.0 / Step) * Step) : null;
     }
 }

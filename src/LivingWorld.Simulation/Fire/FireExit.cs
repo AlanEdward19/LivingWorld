@@ -15,7 +15,7 @@ namespace LivingWorld.Simulation.Fire;
 internal static class FireExit
 {
     /// <summary>A rota de quem está numa cena de incêndio, ou corre do vendaval por cima de uma cerca (nulo para todos os outros: a rota de sempre).</summary>
-    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) ? Objects.CarWalk.Round(world, Path(world, npc, npc.TravelOrigin, to)) // #1417
+    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) || Emergencies.Scenes.Holds(npc) ? Objects.CarWalk.Round(world, Path(world, npc, npc.TravelOrigin, to)) // #1417
         : npc.TravelLegTo == to && npc.TravelLegEndMs - npc.ActionStartedAtMs <= WorldMillis.PerHour && Escape.FromTheGale(world, npc, npc.TravelOrigin, to) is { } run ? Objects.CarWalk.Round(world, run.Cells) : null;
 
     internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)
@@ -176,14 +176,32 @@ internal static class FireExit
 
     /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>
     private const int Margin = 48;
+    private const int RunCells = 384, EndCells = 96; // #1369: até onde se procura a corrida inteira de uma vez; além disso, só o começo e o fim dela
 
     /// <summary>Pela rua: a rota de sempre; se ela passa por cima de algum prédio (casa colada, ou o outro lado da própria casa), o contorno.</summary>
     private static IReadOnlyList<CellCoord> Outdoors(WorldState world, CellCoord from, CellCoord to)
     {
         var usual = StreetRoutes.PathOf(world, from, to);
         for (int i = 1; i < usual.Count; i++)
-            if (!Free(world, usual[i].X, usual[i].Y) && BuildingGroundIndex.Covering(world, usual[i]) is not null) return Around(world, from, to) ?? usual;
+            if (!Free(world, usual[i].X, usual[i].Y) && BuildingGroundIndex.Covering(world, usual[i]) is not null)
+                return Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y)) > RunCells ? Patched(world, usual) : Around(world, from, to) ?? usual;
         return OverFences(world, from, to, usual) ?? usual;
+    }
+
+    /// <summary>#1369: numa rota de quilômetros, o contorno só do trecho que passa por um prédio, e não a viagem toda procurada de novo.</summary>
+    private static List<CellCoord> Patched(WorldState world, IReadOnlyList<CellCoord> usual)
+    {
+        var path = new List<CellCoord>(usual.Count + 16) { usual[0] };
+        for (int i = 1; i < usual.Count; i++)
+        {
+            int next = i;
+            while (next < usual.Count - 1 && !Free(world, usual[next].X, usual[next].Y) && BuildingGroundIndex.Covering(world, usual[next]) is not null) next++;
+            if (next > i && Around(world, usual[i - 1], usual[next]) is { } over) path.AddRange(over.Skip(1));
+            else for (int k = i; k <= next; k++) path.Add(usual[k]);
+            i = next;
+        }
+
+        return path;
     }
 
     /// <summary>#674: por cima da cerca, se isso poupa caminho a quem corre; nulo se a rota de sempre, pelo portão, não é mais longa.</summary>
@@ -192,6 +210,16 @@ internal static class FireExit
         if (!StreetRoutes.AnyYard(world)) return null;
         double steps = Escape.Steps(world, usual);
         int dx = Math.Abs(from.X - to.X), dy = Math.Abs(from.Y - to.Y);
+        if (Math.Max(dx, dy) > RunCells) // #1369: de uma cidade a outra, a cerca que se pula é a da saída ou a da chegada
+        {
+            if (usual.Count <= 2 * EndCells + 1) return null; // sem rota (água funda, fora do mapa)
+            int cut = usual.Count - 1 - EndCells;
+            var leaving = OverFences(world, from, usual[EndCells], [.. usual.Take(EndCells + 1)]);
+            var arriving = OverFences(world, usual[cut], to, [.. usual.Skip(cut)]);
+            return leaving is null && arriving is null ? null
+                : [.. leaving ?? usual.Take(EndCells + 1), .. usual.Skip(EndCells + 1).Take(cut - EndCells - 1), .. arriving ?? usual.Skip(cut)];
+        }
+
         if (steps <= Math.Max(dx, dy) + (Math.Sqrt(2) - 1) * Math.Min(dx, dy) + Escape.HopCells(world)) return null;
         return Around(world, from, to) is { } over && Escape.Fences(world, over) > 0 && Escape.Steps(world, over) < steps ? over : null;
     }

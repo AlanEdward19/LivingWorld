@@ -82,7 +82,7 @@ public sealed class ResourceProcessSystem : ISimulationSystem
     {
         if (recipe.Kind == ProcessKind.CollectWater)
         {
-            if (!world.Map.TryGetCell(npc.CurrentLocation, out var cell) || !cell.HasWater)
+            if (!world.Map.TryGetCell(npc.CurrentLocation, out var cell) || !world.Map.IsFresh(cell))
                 return "source: NPC fora da fonte de água";
             return null;
         }

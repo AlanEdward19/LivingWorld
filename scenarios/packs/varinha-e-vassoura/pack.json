@@ -3,7 +3,7 @@
   "id": "varinha-e-vassoura",
   "version": 1,
   "name": "Varinha e vassoura",
-  "description": "Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
+  "description": "Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.",
   "blocks": {
     "Arcana": {"Enabled": true},
     "Invention": {"Enabled": true, "Chemistry": {}},
@@ -795,7 +795,6 @@
   "texts": {
     "en_US": [
       ["Varinha e vassoura", "Wand and Broom"],
-      ["Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.", "A folk with a gift study spells with wands, fly on brooms, brew potions and hide it all from the neighbors."],
       ["Dom de Dentro", "Inner Gift"],
       ["magia de Dentro", "Inner magic"],
       ["Acendalha", "Kindle"],
@@ -940,7 +939,8 @@
       ["«fica comigo», uma volta larga, com uma lembrança boa", "“stay with me”, a wide turn, with a happy memory"],
       ["«a minha vontade», dois dedos que puxam", "“my will”, two fingers that pull"],
       ["«dói mais», a ponta que gira devagar", "“hurt more”, the tip turning slowly"],
-      ["«acabou a luz», um corte para baixo", "“lights out”, a downward cut"]
+      ["«acabou a luz», um corte para baixo", "“lights out”, a downward cut"],
+      ["Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.", "People with a gift study wand spells, fly on brooms, brew potions and hide it all from the neighbors."]
     ]
   }
 }

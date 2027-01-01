@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Ecology;
 
 /// <summary>O corpo de uma espécie (#167): quanto pesa ao nascer e adulta, quando cresce, cruza e morre de velha, a que horas está de pé
@@ -5,6 +7,10 @@ namespace LivingWorld.Domain.Ecology;
 public sealed record SpeciesBody
 {
     public string Species { get; init; } = "";
+
+    /// <summary>Como a notícia chama um deles, com artigo ("uma lebre-do-mato"); ausente, vale <see cref="Species"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; init; }
     public int BirthGrams { get; init; } = 1;
     public int AdultGrams { get; init; } = 1;
 
@@ -45,6 +51,13 @@ public sealed record SpeciesBody
 
     /// <summary>Risco de o caçador sair ferido quando um animal desta espécie está por perto, por dia de caça.</summary>
     public double DangerPerHunt { get; init; }
+
+    /// <summary>#1427: onde vive e que cara tem; nulos = bicho de terra pelo porte, com a aparência do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SpeciesHabitat? Habitat { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnimalLook? Look { get; init; }
 }
 
 /// <summary>De quem é a caça (AD-150: a norma da época pune).</summary>
@@ -119,6 +132,18 @@ public sealed record WildlifeRules
     /// cinco anos das pessoas juntavam mais de mil mortos para cada vinte vivos.</summary>
     public int DeadKeptYears { get; init; }
 
+    /// <summary>#1427: a aparência de espécies pelo nome, sem repetir o corpo delas; nulo = a do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SpeciesLook>? Looks { get; init; }
+
+    /// <summary>#1427: a flora de chão do cenário (aparência); nulo = a do catálogo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PlantLook>? Plants { get; init; }
+
+    /// <summary>#1427: sem <see cref="Plants"/>, este mundo mostra a flora de chão do catálogo? Nulo = o que o catálogo diz para todos (<c>PlantsEverywhere</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CatalogPlants { get; init; }
+
     public static WildlifeRules Disabled { get; } = new() { Enabled = false };
 
     public static WildlifeRules Default { get; } = new()
@@ -158,7 +183,12 @@ public sealed record WildlifeRules
             if (s.ArrivalGroup is < 1 or > 50) return $"{at}.ArrivalGroup: deve ficar em 1..50";
             if (s.InitialCount is < 0 or > 400) return $"{at}.InitialCount: deve ficar em 0..400";
             if (!Share(s.DangerPerHunt)) return $"{at}.DangerPerHunt: deve ficar em 0..1";
+            if (s.Habitat?.Problem() is { } place) return $"{at}.Habitat.{place}";
+            if (s.Look?.Problem() is { } look) return $"{at}.Look.{look}";
         }
+        for (int i = 0; i < (Looks?.Count ?? 0); i++)
+            if ((Looks![i] is { } given ? given.Problem() : "Species: obrigatório") is { } wrong) return $"Looks[{i}].{wrong}";
+        if (Plants is { } plants && PlantLook.Problem(plants) is { } plant) return "Plants" + plant;
         if (InitialPasture is < 0 or > 2_000) return "InitialPasture: deve ficar em 0..2000";
         if (!double.IsFinite(YoungCatchFactor) || YoungCatchFactor < 1) return "YoungCatchFactor: deve ser >= 1";
         if (DeadKeptYears is < 0 or > 100) return "DeadKeptYears: deve ficar em 0..100";
