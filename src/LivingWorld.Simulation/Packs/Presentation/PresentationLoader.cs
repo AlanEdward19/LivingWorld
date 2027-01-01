@@ -84,6 +84,8 @@ public static partial class PresentationLoader
         Unique((stones ?? []).Select(s => s.Type), $"{at}.stones");
         return effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) + (places?.Count ?? 0) + (rails?.Count ?? 0) == 0 ? null
             : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null, places is { Count: > 0 } ? places : null, rails is { Count: > 0 } ? rails : null);
+    }
+
     public const int MaxStones = 32;
     public static readonly IReadOnlyList<string> StoneFeels = ["pain", "euphoria", "numb", "hollow", "dread", "other"];
 
