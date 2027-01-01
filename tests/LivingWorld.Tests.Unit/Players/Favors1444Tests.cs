@@ -145,7 +145,7 @@ public class Favors1444Tests
         var (arm, me, friend, _) = Pair();
         var w = arm.World;
         w.Crime!.Grudges.Clear();
-        var target = w.Npcs.First(n => n.IsAlive && n.City == friend.City && n.Id != me.Id && n.Id != friend.Id && n.Household != friend.Household && n.Household != me.Household && FavorNeeds.Grown(w, n));
+        var target = w.Npcs.First(n => n.IsAlive && n.City == friend.City && n.Id != me.Id && n.Id != friend.Id && n.Household != friend.Household && n.Household != me.Household && FavorNeeds.OfAge(w, n));
         Violence.AddGrudge(w, friend.Id.Value, target.Id.Value, "vinganca", 90, arm.Ctx.CurrentTick);
         friend.CreditWallet(new Money(1000));
         var favor = Asked(arm, friend, FavorKinds.Revenge);
@@ -172,7 +172,7 @@ public class Favors1444Tests
         var (arm, me, friend, _) = Pair();
         var w = arm.World;
         w.Crime!.Grudges.Clear();
-        var target = w.Npcs.First(n => n.IsAlive && n.City == friend.City && n.Id != me.Id && n.Id != friend.Id && n.Household != friend.Household && n.Household != me.Household && FavorNeeds.Grown(w, n));
+        var target = w.Npcs.First(n => n.IsAlive && n.City == friend.City && n.Id != me.Id && n.Id != friend.Id && n.Household != friend.Household && n.Household != me.Household && FavorNeeds.OfAge(w, n));
         var child = w.Npcs.First(n => n.IsAlive && n.AgeYears(w.CurrentDate) < 14);
         Violence.AddGrudge(w, friend.Id.Value, child.Id.Value, "vinganca", 95, arm.Ctx.CurrentTick);
         Assert.DoesNotContain(FavorNeeds.All(w, Rules, friend), n => n.Kind == FavorKinds.Revenge);
@@ -184,6 +184,75 @@ public class Favors1444Tests
         Strike(arm, me, target);
         Assert.Equal(OathState.Kept, favor.Of(me.Id.Value)!.State);
     }
+
+    /// <summary>A vila trata alguém como adulto aos 15; na vingança contam os 18 anos de quem pede, de quem ajuda e do alvo.</summary>
+    [Theory]
+    [InlineData("from", 15)]
+    [InlineData("from", 17)]
+    [InlineData("helper", 15)]
+    [InlineData("helper", 17)]
+    [InlineData("target", 15)]
+    [InlineData("target", 17)]
+    public void Nobody_under_eighteen_asks_for_revenge_takes_it_or_is_its_target(string who, int age)
+    {
+        var (arm, me, friend, _) = Pair();
+        var w = arm.World;
+        w.Crime!.Grudges.Clear();
+        var target = Stranger(w, friend, me);
+        var young = who switch { "from" => friend, "helper" => me, _ => target };
+        foreach (var npc in new[] { me, friend, target }) Aged(w, npc, 30);
+        Violence.AddGrudge(w, friend.Id.Value, target.Id.Value, "vinganca", 90, arm.Ctx.CurrentTick);
+        var of = new Favor { Kind = FavorKinds.Revenge, From = friend.Id.Value, Subject = target.Id.Value };
+        bool Possible() => FavorNeeds.All(w, Rules, friend).Exists(n => n.Kind == FavorKinds.Revenge) && FavorBook.CanAsk(w, of, friend, me);
+        Assert.True(Possible());
+        Aged(w, young, 18);
+        Assert.True(Possible());
+        Aged(w, young, age);
+        Assert.True(FavorNeeds.Grown(w, young)); // adulto para a vila
+        Assert.False(Possible());
+        FavorBook.Daily(w, arm.Ctx);
+        Assert.DoesNotContain(w.Favors?.Entries ?? [], f => f.Kind == FavorKinds.Revenge && (who != "helper" || f.Of(me.Id.Value) is not null));
+
+        // uma promessa que já estivesse de pé também não vira golpe
+        Aged(w, young, 30);
+        w.RestoreFavors(null);
+        var favor = Asked(arm, friend, FavorKinds.Revenge);
+        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
+        target.MoveTo(me.CurrentLocation, w.CurrentDate.TotalHours);
+        Aged(w, young, age);
+        arm.Sink.Events.Clear();
+        Assert.NotNull(FavorBook.Fulfil(w, arm.Ctx, Rules, favor, favor.Of(me.Id.Value)!, friend, me));
+        Assert.DoesNotContain(arm.Sink.Events, e => e.Kind is WorldEventKind.Assault);
+        Assert.NotEqual(OathState.Kept, favor.Of(me.Id.Value)!.State);
+    }
+
+    /// <summary>Dois jogadores: o pedido espera a resposta do outro, e só o dono da carteira sobe a própria oferta.</summary>
+    [Fact]
+    public void Between_two_players_the_answer_is_still_to_come_and_nobody_raises_the_others_offer()
+    {
+        var (arm, me, friend, _) = Pair();
+        var w = arm.World;
+        w.Crime!.Grudges.Clear();
+        var target = Stranger(w, friend, me);
+        foreach (var npc in new[] { me, friend, target }) Aged(w, npc, 30);
+        friend.CreditWallet(new Money(1000));
+        Violence.AddGrudge(w, friend.Id.Value, target.Id.Value, "vinganca", 90, arm.Ctx.CurrentTick);
+        Assert.True(friend.Incarnate("other-player").IsSuccess);
+        string said = FavorBook.PlayerAsks(w, arm.Ctx, friend, me, FavorBook.Paying + FavorKinds.Revenge).Value!;
+        Assert.StartsWith("done|", said, StringComparison.Ordinal);
+        Assert.Contains("ainda vai responder", said, StringComparison.Ordinal);
+        var favor = Assert.Single(w.Favors!.Entries, f => f.Kind == FavorKinds.Revenge);
+        var oath = favor.Of(me.Id.Value)!;
+        Assert.Equal(OathState.Asked, oath.State);
+        long offer = oath.Reward;
+        Assert.True(offer > 0);
+        Assert.DoesNotContain(Assert.Single(FavorsView.For(w, me).Cards).Choices, c => c.Verb == FavorBook.Haggle);
+        Assert.False(Say(arm, me, favor.Id, FavorBook.Haggle).IsSuccess);
+        Assert.Equal(offer, oath.Reward);
+    }
+
+    private static void Aged(WorldState w, Npc npc, int years) =>
+        typeof(Npc).GetProperty(nameof(Npc.BirthDate))!.SetValue(npc, w.CurrentDate.AddHours(-(years * (long)w.Calendar.HoursPerYear + w.Calendar.HoursPerDay)));
 
     /// <summary>O golpe da luta de sempre: é ela que avisa o livro dos pedidos.</summary>
     private static void Strike(Arm arm, Npc who, Npc whom) => Violence.Wound(arm.World, arm.Ctx, who, whom, "vinganca", 1, false, arm.Ctx.OneShot("favor-test"), false);

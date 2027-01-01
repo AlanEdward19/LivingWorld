@@ -56,6 +56,12 @@ func test_a_request_shows_who_what_how_long_and_the_answers_go_to_the_engine() -
 	for line in ["Ana · Falta comida", "Em casa falta comida: 12 porções", "Espera a sua resposta · Faltam 2 dias", "Dívida vencida", "No que deu", "Você prometeu e não fez: a confiança caiu"]:
 		check(line in text, "%s em:\n%s" % [line, text])
 	check(warned == ["Ana"], "o pedido novo avisa uma vez só")
+	var elsewhere := _favors()
+	elsewhere["favors"]["cards"][0]["who"] = "Caio"
+	frame.set_goals(elsewhere)
+	check(warned == ["Ana", "Caio"], "noutro mundo o número se repete, e o pedido de outra pessoa avisa")
+	frame.set_goals(_favors())
+	warned.clear()
 	check(frame.person.tab_buttons["favors"].text == "Pedidos (1)", "a aba diz quantos esperam resposta")
 	frame.goals.favors_box.find_child("pin_favor_9_accept", true, false).pressed.emit()
 	check(said == [[9, "accept"]], "a resposta vai ao motor")

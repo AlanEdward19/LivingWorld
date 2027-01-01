@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Health;
+using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
@@ -100,9 +101,9 @@ internal static class FavorNeeds
                     return missing > 0 ? missing : null;
                 }
             case FavorKinds.Revenge:
-                return world.CrimeOn && world.Crime!.GrudgeOf(from.Id.Value, subject) is { Motive: "vinganca" } grudge
+                return world.CrimeOn && OfAge(world, from) && world.Crime!.GrudgeOf(from.Id.Value, subject) is { Motive: "vinganca" } grudge
                     && Violence.Intensity(world.CrimeRules!.Violence, grudge, world.CurrentDate.TotalHours, world.Calendar.HoursPerDay) is var heat && heat >= kind.Line
-                    && world.FindNpc(new NpcId(subject)) is { IsAlive: true, IsAway: false } target && Grown(world, target) && !world.IsHeld(target.Id) ? heat : null;
+                    && world.FindNpc(new NpcId(subject)) is { IsAlive: true, IsAway: false } target && OfAge(world, target) && !world.IsHeld(target.Id) ? heat : null;
             default:
                 return null;
         }
@@ -114,6 +115,9 @@ internal static class FavorNeeds
         loan.Borrower == from.Id.Value && loan.Missed >= kind.Line && Math.Min(loan.Installment, loan.Balance) is > 0 and var due && from.Wallet.Amount < due ? due : null;
 
     internal static bool Grown(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder;
+
+    /// <summary>Maior de 18, seja qual for a idade em que a vila trata alguém como adulto: na vingança ninguém pede, aceita ou apanha antes disso.</summary>
+    internal static bool OfAge(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) >= ChemistryRules.LegalAdultYears;
 
     internal static long UnitPrice(WorldState world) => Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1));
 

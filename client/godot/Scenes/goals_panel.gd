@@ -24,7 +24,7 @@ var life: VBoxContainer ## #1444: o que a aba Vida mostra no alto (a janela da p
 var favors_box: VBoxContainer ## #1444: a aba Pedidos
 var favors: Dictionary = {} ## #1444: os pedidos (`favors` da resposta de metas)
 var story: Array = [] ## #1444: os capítulos do passado (`story` do diário)
-var _known_favors := {} ## os pedidos que já foram avisados
+var _known_favors := {} ## os pedidos abertos que já foram avisados; noutro mundo os números recomeçam, então a pessoa e o tipo entram na chave
 var power: Dictionary = {} ## #1444: os poderes, cada um com o seu nível (`power` da resposta de metas)
 var open_power := "" ## #1444: o poder aberto na tela; vazio = o primeiro que ainda sobe
 var pinned := "" ## #1444: o objetivo escolhido (o `kind` da meta ou `PowerCard.PIN` com o id do poder); vazio = o mais urgente
@@ -203,10 +203,14 @@ func set_goals(body: Dictionary) -> void:
 	urgent_line = int(body.get("urgencyLine", URGENT))
 	_rebuild()
 	favors_changed.emit()
+	var before := _known_favors
+	_known_favors = {}
 	for card: Dictionary in favors.get("cards", []):
-		if String(card.get("state", "")) == "open" and not bool(card.get("mine", false)) and not _known_favors.has(card.id):
-			_known_favors[card.id] = true
-			favor_arrived.emit(card)
+		if String(card.get("state", "")) == "open" and not bool(card.get("mine", false)):
+			var key := "%s|%s|%s" % [card.get("id", ""), card.get("who", ""), card.get("name", "")]
+			_known_favors[key] = true
+			if not before.has(key):
+				favor_arrived.emit(card)
 
 
 func set_diary(body: Dictionary) -> void:

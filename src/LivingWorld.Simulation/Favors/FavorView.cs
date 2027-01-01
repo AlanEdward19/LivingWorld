@@ -72,7 +72,7 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
         bool live = state is "open" or "promised";
         return new FavorCard(favor.Id, favor.Kind, rule.Name, Text(world, npc, rule, favor.Subject, favor.Amount), who, false, state, status, live ? Part(world, start, until) : 0, live ? Deadline(world, until) : "",
             oath.Reward <= 0 ? "" : oath.State == OathState.Kept ? $"Recebeu {oath.Reward} moedas" : live ? $"Oferece {oath.Reward} moedas" : "", [],
-            [.. FavorBook.Choices(FavorBook.Rules, favor, oath).Select(v => new FavorChoice(v, Words(v)))], state == "promised" ? GoalOf(favor) : null);
+            [.. FavorBook.Choices(world, FavorBook.Rules, favor, oath).Select(v => new FavorChoice(v, Words(v)))], state == "promised" ? GoalOf(favor) : null);
     }
 
     private static FavorCard Mine(WorldState world, Npc npc, Favor favor, FavorKindRule rule)

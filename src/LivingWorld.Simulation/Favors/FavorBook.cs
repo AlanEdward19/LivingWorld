@@ -118,7 +118,7 @@ internal static class FavorBook
     }
 
     internal static bool CanAsk(WorldState world, Favor favor, Npc from, Npc other) =>
-        other.IsAlive && !other.IsAway && other.Id != from.Id && other.City == from.City && !world.IsHeld(other.Id) && FavorNeeds.Grown(world, other)
+        other.IsAlive && !other.IsAway && other.Id != from.Id && other.City == from.City && !world.IsHeld(other.Id) && FavorNeeds.Grown(world, other) && (favor.Kind != FavorKinds.Revenge || FavorNeeds.OfAge(world, other))
         && (from.Household is null || other.Household != from.Household) && !(favor.Kind is FavorKinds.Fear or FavorKinds.Revenge && other.Id.Value == favor.Subject) && other.Id.Value != FavorDeeds.Partner(favor)
         && !(favor.Kind is FavorKinds.News or FavorKinds.Loss && Unheard(world, favor.Subject, other)) // quem também espera a notícia não a recebe por um pedido
         && favor.Of(other.Id.Value) is null && Messages.Near(world, from.CurrentLocation, other.CurrentLocation);
@@ -325,7 +325,7 @@ internal static class FavorBook
     {
         var rules = Rules;
         if (world.Favors?.Entries.Find(f => f.Id == id) is not { Open: true } favor || favor.Of(npc.Id.Value) is not { } oath || world.FindNpc(new NpcId(favor.From)) is not { IsAlive: true } from
-            || !Choices(rules, favor, oath).Contains(verb) || verb == Claim && world.IsHeld(npc.Id)) return Result<string>.Fail($"{PlayerCommands.Conflict} este pedido já não está de pé");
+            || !Choices(world, rules, favor, oath).Contains(verb) || verb == Claim && world.IsHeld(npc.Id)) return Result<string>.Fail($"{PlayerCommands.Conflict} este pedido já não está de pé");
         world.FavorBook();
         string who = PossessorLore.NameFor(world, npc, from);
         switch (verb)
@@ -353,9 +353,10 @@ internal static class FavorBook
         }
     }
 
-    internal static IReadOnlyList<string> Choices(FavorRules rules, Favor favor, FavorOath oath) => !favor.Open ? [] : oath.State switch
+    /// <summary>O que dá para responder. A carteira de quem outro jogador conduz só ele abre: a ela não se pede mais.</summary>
+    internal static IReadOnlyList<string> Choices(WorldState world, FavorRules rules, Favor favor, FavorOath oath) => !favor.Open ? [] : oath.State switch
     {
-        OathState.Asked => !rules.Find(favor.Kind)!.Pays || oath.Haggled ? [Accept, Refuse, Excuse] : [Accept, Haggle, Refuse, Excuse],
+        OathState.Asked => !rules.Find(favor.Kind)!.Pays || oath.Haggled || world.FindNpc(new NpcId(favor.From)) is { ControllerId: not null } ? [Accept, Refuse, Excuse] : [Accept, Haggle, Refuse, Excuse],
         OathState.Promised => rules.Find(favor.Kind)!.CanClaim ? [Quit, Claim] : [Quit],
         _ => [],
     };
@@ -399,7 +400,13 @@ internal static class FavorBook
         var favor = Latest(world, need) is { Open: true } standing ? standing : Begin(world, ctx, Rules, need);
         var oath = Ask(world, ctx, Rules, favor, npc, other, pays);
         string who = PossessorLore.NameFor(world, npc, other);
-        return Result<string>.Ok(oath.State == OathState.Promised ? $"done|{who} prometeu ajudar{(oath.Reward > 0 ? $" por {oath.Reward} moedas" : "")}." : $"refused|{who} disse que não pode.");
+        var (how, text) = oath.State switch
+        {
+            OathState.Promised => ("done", oath.Reward > 0 ? $"{who} prometeu ajudar por {oath.Reward} moedas." : $"{who} prometeu ajudar."),
+            OathState.Asked => ("done", $"{who} recebeu o seu pedido e ainda vai responder."), // outro jogador conduz essa pessoa
+            _ => ("refused", $"{who} disse que não pode."),
+        };
+        return Result<string>.Ok($"{how}|{text}");
     }
 }
 

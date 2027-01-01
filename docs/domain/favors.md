@@ -14,7 +14,7 @@ responde por si, e só pede se o jogador mandar. Sem LLM, sem sorteio fora do RN
 | `company` | solidão que ficou, ou convívio quase no fim | uma visita: os dois conversam e a solidão baixa |
 | `news` | alguém sabe de uma morte e a família não (#144) | contar a quem espera |
 | `repair` | casa própria quebrada e a obra não cabe no bolso | moedas para a obra |
-| `revenge` | mágoa forte de motivo `vinganca` (#165), nunca com menor | o golpe, pela luta de sempre |
+| `revenge` | mágoa forte de motivo `vinganca` (#165); quem pede, quem ajuda e o alvo têm 18 anos ou mais | o golpe, pela luta de sempre |
 
 `Days` é o prazo, `Line` o limiar na medida da necessidade, `Relief` quanto a ajuda repõe, `MinCare` o afeto mínimo para pedir (0: na
 falta de alguém querido, pede ao vizinho mais perto), `CanClaim` se dá para mentir que fez, `Pays` se há moedas em troca, `Low` o convívio baixo que já conta como solidão. O carregador (`FavorLoader`) é estrito: tipo desconhecido ou campo a mais reprova.

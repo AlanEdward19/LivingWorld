@@ -503,5 +503,15 @@
 "…%d minutos": "%d minutes",
 "…%d mês": "%d month",
 "…%d semana": "%d week",
-"…%d semanas": "%d weeks"
+"…%d semanas": "%d weeks",
+"filhos": "children",
+"%s cumpriu": "%s kept their word",
+"%s ainda vai responder": "%s hasn't answered yet",
+"%s prometeu ajudar (%s)": "%s promised to help (%s)",
+"%s cumpriu e recebeu %s moedas": "{1} kept their word and received {2} {2|coin|coins}",
+"%s disse que já fez": "%s said they've done it",
+"%s prometeu e não fez": "%s promised and didn't do it",
+"%s mentiu para você": "%s lied to you",
+"%s não precisou mais ajudar": "%s no longer had to help",
+"%s disse que não pode": "%s said they can't"
 }
