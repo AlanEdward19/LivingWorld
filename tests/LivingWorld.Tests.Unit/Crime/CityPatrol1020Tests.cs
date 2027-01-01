@@ -118,6 +118,27 @@ public class CityPatrol1020Tests(ITestOutputHelper output)
         Assert.True(on.Work < off.Work, $"horas no outro ofício {on.Work} e {off.Work}");
     }
 
+    /// <summary>#1428: o chamado da guarda, uma hora antes do turno, não apaga a chegada de quem está a segundos do fim de uma ida; ele é acordado de novo quando o turno começa.</summary>
+    [Fact]
+    public void The_call_to_the_shift_leaves_an_earlier_wake_alone_and_comes_again_at_the_hour()
+    {
+        var (world, clock, city, _) = Village(3, new PatrolRules());
+        clock.Run(world, 24); // os chamados do dia são marcados à meia-noite, com a guarda já contratada
+        while (world.CurrentDate.Hour != 12) clock.Run(world, 1);
+        clock.Run(world, 1, 2000); // passo fino
+        var guard = Guards(world, city)[0]; // o primeiro posto começa às 14h: o chamado é às 13h
+        long called = WorldMillis.FromHours(world.CurrentDate.TotalHours + 1), starts = WorldMillis.FromHours(world.CurrentDate.TotalHours + 2);
+        while (world.CurrentDate.TotalMilliseconds < called - 2000) clock.Run(world, 1, 2000);
+        world.ReplaceNpcWakeAtMs(guard.Id.Value, called + 30_000);
+        while (world.CurrentDate.TotalMilliseconds < called + 2000) clock.Run(world, 1, 2000);
+        Assert.Equal(called + 30_000, world.PendingWakeMsOf(guard.Id.Value));
+
+        while (world.CurrentDate.TotalMilliseconds < starts - 2000) clock.Run(world, 1, 2000);
+        world.ReplaceNpcWakeAtMs(guard.Id.Value, starts + 3 * WorldMillis.PerHour); // ocupado com outra coisa por horas
+        while (world.CurrentDate.TotalMilliseconds < starts) clock.Run(world, 1, 2000);
+        Assert.InRange(world.PendingWakeMsOf(guard.Id.Value)!.Value, starts, starts + 2000);
+    }
+
     /// <summary>#1428: o guarda com um poder, só com falta de gente, segue a ronda: nem a conversa nem o poder o tiram do caminho.</summary>
     [Fact]
     public void A_lonely_guard_with_a_power_keeps_walking_the_round()
