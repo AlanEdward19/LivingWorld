@@ -68,6 +68,7 @@ internal static class CarBays
         public readonly CarGround Ground = ground;
         public short[]?[] Room = []; // por fileira: o carro de vaga em que a manobra esbarra, mais 3; 0: ainda não olhada
         public uint[]?[] Known = []; // por fileira: um bit por manobra já olhada e, 16 acima, um por manobra que cabe entre o que não sai do lugar
+        public CarGround.Foot[]?[] Feet = []; // as células que cada manobra toca
         public int Checks; // quantas manobras foram conferidas canto por canto
         /// <summary>Mudou uma vaga: em que carro cada manobra esbarra se olha de novo.</summary>
         public void Forget()

@@ -19,9 +19,7 @@ internal static class CarRoad
     private static readonly (int Turn, int Steps, int Then)[] Moves =
         [(0, 1, 0), .. new[] { 1, -1 }.SelectMany(t => new[] { (t, 0, 0), (t, 1, -t), (t, 2, -t), (t, 3, -t), (t, 2, t), (t, 3, t) })];
 
-    private readonly record struct Pose(double X, double Y, double Cos, double Sin);
-
-    private sealed record Move((int X, int Y)[] Steps, int Way, Pose[] Poses, int Cost);
+    private sealed record Move((int X, int Y)[] Steps, int Way, (double X, double Y, double Cos, double Sin)[] Poses, int Cost);
 
     /// <summary>As manobras de cada rumo, com a lataria de um tamanho de carro: feitas uma vez por tamanho.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(double Axle, int Settled), Move[][]> Made = new();
@@ -45,9 +43,9 @@ internal static class CarRoad
                 var line = new List<(double X, double Y)>();
                 for (int i = -Lead; i <= 0; i++) line.Add((Ways[way].X * i / 2.0, Ways[way].Y * i / 2.0));
                 foreach (var (x, y) in steps) line.Add((line[^1].X + x / 2.0, line[^1].Y + y / 2.0));
-                var poses = new List<Pose>();
+                var poses = new List<(double X, double Y, double Cos, double Sin)>();
                 double end = Lead + steps.Count - (settled ? 0 : axle); // o resto confere quem vem depois
-                for (double s = Lead - axle; s < end + Fine; s += Fine) { var p = CarGround.PoseOn(line, Math.Min(s, end), axle); poses.Add(new Pose(p.X, p.Y, p.Cos, p.Sin)); }
+                for (double s = Lead - axle; s < end + Fine; s += Fine) { var p = CarGround.PoseOn(line, Math.Min(s, end), axle); poses.Add((p.X, p.Y, p.Cos, p.Sin)); }
                 return new Move([.. steps], now, [.. poses], TurnCost * (Math.Abs(m.Turn) + Math.Abs(m.Then)) + (m.Then != 0 ? BendCost : 0));
             })];
         return all;
@@ -81,7 +79,7 @@ internal static class CarRoad
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
         int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1;
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (fit.Known.Length == 0) (fit.Known, fit.Room) = (new uint[h][], new short[h][]);
+        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h][], new short[h][], new CarGround.Foot[8 * Moves.Length * 4][]);
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
@@ -111,13 +109,13 @@ internal static class CarRoad
                 if ((known & 1u << k) == 0)
                 {
                     fit.Checks++;
-                    known |= (Stands(ax, ay, move) ? 1u << 16 | 1u : 1u) << k;
+                    known |= (ground.Passes(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) ? 1u << 16 | 1u : 1u) << k;
                 }
                 if ((known & 1u << k + 16) == 0) continue;
                 if (ground.BayNear(CellOf(world, ax, ay)))
                 {
                     ref short room = ref (fit.Room[ay] ??= new short[w * 8 * Moves.Length])[(ax * 8 + way) * Moves.Length + k];
-                    if (room == 0) room = (short)(Blocker(ax, ay, move) + 3);
+                    if (room == 0) room = (short)(ground.BayOn(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) + 3);
                     int hit = room - 3;
                     if (hit == -2 || hit >= 0 && hit != own && hit != aim) continue;
                 }
@@ -164,17 +162,8 @@ internal static class CarRoad
             return true;
         }
 
-        int Blocker(int ax, int ay, Move move)
-        {
-            int only = -1;
-            foreach (var p in move.Poses)
-            {
-                int hit = ground.Bay(ax / 2.0 + p.X, ay / 2.0 + p.Y, p.Cos, p.Sin);
-                if (hit == -2 || hit >= 0 && only >= 0 && hit != only) return -2;
-                if (hit >= 0) only = hit;
-            }
-            return only;
-        }
+        CarGround.Foot[] FeetOf(int ax, int ay, int way, int k) =>
+            fit.Feet[((way * Moves.Length + k) * 2 + (ay & 1)) * 2 + (ax & 1)] ??= ground.FeetOf((ax & 1) / 2.0, (ay & 1) / 2.0, moves[way][k].Poses);
 
         bool Clear(int ax, int ay, Move move)
         {

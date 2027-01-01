@@ -32,6 +32,7 @@ internal sealed class CarGround
     private readonly Land _land;
     private readonly int _round; // em células: nenhum canto deste carro passa disto, contado da célula do meio
     private readonly Dictionary<CellCoord, List<Block>> _bays = [];
+    private readonly byte[] _bay; // quantos carros parados tocam esta célula
     private readonly byte[] _near; // quantas vagas há ao alcance de uma manobra que começa nesta célula
     private readonly int _reach; // em células: a manobra mais comprida deste carro e meio do maior parado
     public Body Car { get; }
@@ -102,6 +103,7 @@ internal sealed class CarGround
         (Car, _land, _width, _height) = (car, land, world.Map.Width, world.Map.Height);
         _round = (int)Math.Ceiling(Math.Sqrt((car.Half + Gap) * (car.Half + Gap) + (car.Side + Gap) * (car.Side + Gap)));
         _near = new byte[_width * _height];
+        _bay = new byte[_width * _height];
         _reach = (int)Math.Ceiling(1.5 + 2 * car.Axle + car.Half); // três meios passos e a reta até a curva seguinte (CarRoad)
     }
 
@@ -109,6 +111,7 @@ internal sealed class CarGround
     public void Park(CellCoord at, (int X, int Y) axis, int bay, Body body)
     {
         Add(_bays, new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, body.Half, body.Side, bay));
+        Count();
         Mark(at, body, 1);
     }
 
@@ -116,7 +119,95 @@ internal sealed class CarGround
     public void Leave(CellCoord at, int bay, Body body)
     {
         foreach (var list in _bays.Values) list.RemoveAll(b => b.Bay == bay);
+        Count();
         Mark(at, body, -1);
+    }
+
+    private void Count()
+    {
+        foreach (var (cell, list) in _bays)
+            if (cell.X >= 0 && cell.Y >= 0 && cell.X < _width && cell.Y < _height) _bay[cell.Y * _width + cell.X] = (byte)Math.Min(byte.MaxValue, list.Count);
+    }
+
+    /// <summary>Uma célula que a lataria toca em algum ponto de uma manobra, contada da célula em que ela começa; <paramref name="Shuts"/>: se ela é parede, a manobra não passa.</summary>
+    internal readonly record struct Foot(int X, int Y, bool Shuts);
+
+    /// <summary>As células que a lataria toca ao longo de <paramref name="poses"/>, com o começo em (<paramref name="fx"/>, <paramref name="fy"/>) dentro da célula.</summary>
+    public Foot[] FeetOf(double fx, double fy, IReadOnlyList<(double X, double Y, double Cos, double Sin)> poses)
+    {
+        double half = Car.Half + Gap, side = Car.Side + Gap;
+        var feet = new SortedDictionary<(int Y, int X), bool>();
+        foreach (var p in poses)
+        {
+            double x = fx + p.X, y = fy + p.Y, ex = Math.Abs(p.Cos) * half + Math.Abs(p.Sin) * side, ey = Math.Abs(p.Sin) * half + Math.Abs(p.Cos) * side;
+            for (int cy = (int)Math.Floor(y - ey); cy <= y + ey; cy++)
+                for (int cx = (int)Math.Floor(x - ex); cx <= x + ex; cx++)
+                    feet[(cy, cx)] = feet.GetValueOrDefault((cy, cx)) || Cross(x, y, p.Cos, p.Sin, half, side, cx + 0.5, cy + 0.5, 1, 0, 0.5, 0.5);
+        }
+        return [.. feet.Select(f => new Foot(f.Key.X, f.Key.Y, f.Value))];
+    }
+
+    /// <summary>O mesmo que <see cref="Clear"/> em cada ponto da manobra, mas olhando cada célula dela uma vez só; só o tronco e o poste, mais finos que a célula, se conferem ponto por ponto.</summary>
+    public bool Passes(int cx, int cy, double fx, double fy, Foot[] feet, IReadOnlyList<(double X, double Y, double Cos, double Sin)> poses)
+    {
+        bool thin = false;
+        foreach (var foot in feet)
+        {
+            int x = cx + foot.X, y = cy + foot.Y;
+            if (x < 0 || y < 0 || x >= _width || y >= _height) continue;
+            int kind = _land.Solid(new CellCoord(x, y));
+            if (kind == 2 && foot.Shuts) return false;
+            thin |= kind > 2;
+        }
+        if (!thin) return true;
+        double half = Car.Half + Gap, side = Car.Side + Gap;
+        foreach (var foot in feet)
+        {
+            var cell = new CellCoord(cx + foot.X, cy + foot.Y);
+            if (cell.X < 0 || cell.Y < 0 || cell.X >= _width || cell.Y >= _height || _land.Solid(cell) is not (> 2 and var kind)) continue;
+            if (kind == 4 && _land.Tree(cell) is var (tx, ty) && Hits(new Block(tx, ty, 1, 0, Trunk, Trunk, -1))) return false;
+            if (_land.Posts.TryGetValue(cell, out var posts)) foreach (var post in posts) if (Hits(post)) return false;
+        }
+        return true;
+
+        bool Hits(Block b)
+        {
+            double wide = b.Half + b.Side;
+            for (int i = 0; i < poses.Count; i++)
+            {
+                var (px, py, cos, sin) = poses[i];
+                double x = cx + fx + px, y = cy + fy + py, dx = b.X - x, dy = b.Y - y;
+                if (Math.Abs(dx * cos + dy * sin) <= half + wide && Math.Abs(dy * cos - dx * sin) <= side + wide && Cross(x, y, cos, sin, half, side, b.X, b.Y, b.Cos, b.Sin, b.Half, b.Side)) return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>O mesmo que <see cref="Bay"/> ao longo da manobra: em que carro parado ela esbarra. -1: em nenhum; -2: em mais de um.</summary>
+    public int BayOn(int cx, int cy, double fx, double fy, Foot[] feet, IReadOnlyList<(double X, double Y, double Cos, double Sin)> poses)
+    {
+        int only = -1;
+        double half = Car.Half + Gap, side = Car.Side + Gap;
+        foreach (var foot in feet)
+        {
+            int x = cx + foot.X, y = cy + foot.Y;
+            if (x < 0 || y < 0 || x >= _width || y >= _height || _bay[y * _width + x] == 0) continue;
+            foreach (var b in _bays[new CellCoord(x, y)])
+            {
+                if (b.Bay == only) continue;
+                double wide = b.Half + b.Side;
+                for (int i = 0; i < poses.Count; i++)
+                {
+                    var (px, py, cos, sin) = poses[i];
+                    double ox = cx + fx + px, oy = cy + fy + py, dx = b.X - ox, dy = b.Y - oy;
+                    if (Math.Abs(dx * cos + dy * sin) > half + wide || Math.Abs(dy * cos - dx * sin) > side + wide || !Cross(ox, oy, cos, sin, half, side, b.X, b.Y, b.Cos, b.Sin, b.Half, b.Side)) continue;
+                    if (only >= 0) return -2;
+                    only = b.Bay;
+                    break;
+                }
+            }
+        }
+        return only;
     }
 
     private void Mark(CellCoord at, Body body, int by)
