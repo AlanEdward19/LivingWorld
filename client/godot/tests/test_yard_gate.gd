@@ -246,7 +246,8 @@ func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
 			for ankle: Node3D in actor._rig._ankles:
 				if absf(ankle.global_position.x - fence) < 0.05:
 					low = minf(low, ankle.global_position.y - 0.02 * actor.scale.y)
-		print("joelho: ", who, " ", snappedf(rad_to_deg(bent), 1.0), " graus, tornozelo ", snappedf(rad_to_deg(crushed), 1.0), "; folga ", snappedf(low - Actor.FENCE_TOP, 0.01))
+		print("joelho: ", who, " ", snappedf(rad_to_deg(bent), 1.0), " tornozelo ", snappedf(rad_to_deg(crushed), 1.0), " folga ", snappedf(low - Actor.FENCE_TOP, 0.01))
+		check(bent < deg_to_rad(110.0) and crushed < deg_to_rad(80.0), "%s: nem o joelho (%.0f) nem o tornozelo (%.0f) dobram até amassar a malha" % [who[0], rad_to_deg(bent), rad_to_deg(crushed)])
 		check(low >= Actor.FENCE_TOP and low < INF, "%s: o pé passa a %.2f, a cerca tem %.2f" % [who[0], low, Actor.FENCE_TOP])
 		check(absf(angle_difference(actor.rotation.y, PI / 2.0)) < 0.1, "%s: virado para onde salta (%.2f)" % [who[0], actor.rotation.y])
 		actor.free()

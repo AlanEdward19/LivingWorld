@@ -92,7 +92,7 @@ var _ik_w: Array[float] = [0.0, 0.0]
 var _ik_target: Array = [null, null]
 var _air := 0.0
 var _tuck := 0.0
-const HOP_FEET: Array[float] = [0.24, 0.16]
+const HOP_FEET: Array[float] = [0.3, 0.2] ## em alturas do quadril
 var feet_ahead := 0.0 ## ... e por cima da cerca os dois pés vão à frente do corpo: debaixo dele a canela deitava e a bota amassava
 var gather := 0.0 ## #1441: no salto a perna de trás vem para baixo do corpo (1), em vez de seguir a passada: era ela que descia em cima da cerca
 var _stride := 0.3
@@ -633,7 +633,7 @@ func finalize(a, lying: bool) -> void:
 			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz: float = (_plant(a, i, fp.x * g, u < _duty) if a.probe_now else fp.x * g) + _foot_dz[i]
 		if gather > 0.0:
-			tz = lerpf(tz if tz > 0.0 else tz * (1.0 - gather), HOP_FEET[i], gather * feet_ahead)
+			tz = lerpf(tz * (1.0 - gather), HOP_FEET[i] * _hip, gather * feet_ahead)
 		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
 			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé

@@ -189,16 +189,17 @@ public class WayOut1448Tests(ITestOutputHelper output)
         var at = new CellCoord(start.X + 5, start.Y);
         Raise(a, new CellCoord(at.X + 1, at.Y - 1), 3, 3, 1);
         Raise(a, new CellCoord(at.X - 3, at.Y - 1), 3, 3, 1);
-        Raise(a, new CellCoord(at.X - 1, at.Y - 4), 3, 3, 1);
-        Raise(a, new CellCoord(at.X - 1, at.Y + 1), 3, 3, 1);
+        Raise(a, new CellCoord(at.X - 2, at.Y - 4), 3, 3, 1); // de lado: a porta de uma e de outra não dá para ele
+        Raise(a, new CellCoord(at.X - 2, at.Y + 1), 3, 3, 1);
         Place(a.World, a.Hero, at);
+        Assert.False(PlayerGround.LeadsOut(a.World, a.Hero, at, PlayerJump.Clearable(a.World, a.Hero)));
         Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
         int first = PlayerGround.Searches;
         for (int i = 0; i < 20; i++) Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
         Assert.Equal(first, PlayerGround.Searches);
         Raise(a, new CellCoord(at.X + 10, at.Y - 1), 3, 3, 1);
         Assert.Null(PlayerGround.WayOut(a.World, a.Hero));
-        Assert.Equal(first + 1, PlayerGround.Searches);
+        Assert.True(first + 1 == PlayerGround.Searches, $"DBG in {PlayerGround.InsideBuilding(a.World, a.Hero)} cov {BuildingGroundIndex.Covering(a.World, at)?.Id} fine {a.Hero.Fine} at {at} start {start} map {a.World.Map.Width}x{a.World.Map.Height} n {a.World.Buildings.Count} floor {PlayerGround.FloorOf(a.Hero)} out {PlayerGround.LeadsOut(a.World, a.Hero, at, false)} s {PlayerGround.Searches}");
     }
 
     /// <summary>O que barra vai à tela sem o «move: »: cada uma dessas frases tem inglês assim, e não só com o prefixo.</summary>
@@ -217,7 +218,7 @@ public class WayOut1448Tests(ITestOutputHelper output)
         var phrases = System.Text.RegularExpressions.Regex.Matches(code, "\"move: ([^\"]{3,})\"").Select(m => m.Groups[1].Value).Where(p => !p.StartsWith("cerca do quintal"))
             .Append("%s está ali").Select(p => char.ToUpperInvariant(p[0]) + p[1..]).Distinct().ToList();
         Assert.True(phrases.Count >= 7, string.Join(" / ", phrases));
-        Assert.Empty(phrases.Where(p => !p.Contains('{') && !said.Contains(p)));
+        Assert.DoesNotContain(phrases, p => !p.Contains('{') && !said.Contains(p));
     }
 
     /// <summary>No ar, só a cerca do rumo pedido deixa de segurar: a mesa ou a folha do portão que o desenho segura continua segurando, também no quintal.</summary>
