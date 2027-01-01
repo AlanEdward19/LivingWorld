@@ -7,11 +7,14 @@ extends Node3D
 ## Rota (AD-181): quem viaja anda célula a célula pela `npc.route`, chegando no `routeArrivalTick` pelo relógio do mundo
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
+const LostLimb := preload("res://Scenes/lost_limb.gd")
+const PersonaMask := preload("res://Scenes/persona_mask.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const HouseRoom := preload("res://Scenes/render/house_room.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CombatPose := preload("res://Scenes/combat_pose.gd")
 const SpeedNotice := preload("res://Scenes/speed/speed_notice.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
@@ -1116,13 +1119,27 @@ func spawn_step(budget_ms: float = SPAWN_SLICE_MS) -> void:
 var interior_hidden: Dictionary = {}
 
 
+## #1460: saiu a pé da casa aberta: o boneco da rua, que esperava coberto na entrada, segue de onde o de dentro estava. Quem tem rota do motor já anda por ela.
+func step_out(id: int, from: Vector3) -> void:
+	var actor = nodes.get(id)
+	if actor == null or actor.driven or actor.routed or actor.aloft or not store.npcs.get(id, {}).get("route", []).is_empty():
+		return
+	_finishing.erase(id)
+	_departing.erase(id)
+	actor.walk = null
+	actor.post_way = []
+	actor.place(from)
+	if not room.walls.has(actor.cell):
+		_go(id, actor, null, actor.cell)
+
+
 func set_interior_hidden(ids: Dictionary) -> void:
 	var before := interior_hidden
 	interior_hidden = ids
 	for id in before:
 		if not ids.has(id) and nodes.has(id):
 			nodes[id].show_if(true)
-			if powers != null: # #722: saiu da casa aberta: o poder dela volta a ser deste boneco
+			if powers != null or thrown != null: # #722: saiu da casa aberta: o poder dela (e o tranco) volta a ser deste boneco
 				apply_observable(id)
 	for id in ids:
 		if nodes.has(id):
@@ -1140,6 +1157,7 @@ var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido dema
 var streaks_wanted := Callable()
 var arms_told := Callable() ## #1361: (id, quem o leva nos braços; -1 = ninguém)
 var thrown_wanted := Callable() ## () -> cria-o
+var figure_of := Callable() ## #1461: (id) -> o boneco que se vê: na casa aberta é o de dentro, não o da rua
 var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
 const ALL := -1
 var powers_heard := Callable() ## #692: (id, ou ALL num retrato novo) o observável chegou: acorda o painel do corpo do jogador
@@ -1230,8 +1248,15 @@ func apply_observable(id: int) -> void:
 		if not held.is_empty():
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
+	if String(obs.get("combat", "")) != "" or actor.combat_to != null:
+		CombatPose.tell(actor, obs, nodes) # #1460: apanhou, ou viu alguém apanhar
+		if actor.combat_to == null and lying != null and lying.bodies.has(int(obs.get("combat_with", -1))): # #1461: olha para o corpo
+			actor.combat_to = weakref(lying.bodies[int(obs.combat_with)].actor)
 	_apply_body(actor, obs.get("body"))
-	tell_thrown(id, actor, obs.get("thrown", {}))
+	PersonaMask.tell(actor, obs.get("persona", {})) # #1369
+	LostLimb.tell(actor, String(obs.get("missing", ""))) # #1369
+	if not interior_hidden.has(id): # na casa aberta, o boneco de lá é que balança ou cai
+		tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
 		arms_told.call(id, int(obs.get("held_by", -1)))
 	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
@@ -1264,6 +1289,7 @@ func _lying_people():
 	if lying == null:
 		lying = LyingPeople.new()
 		lying.layer = self
+		lying.bearer_of = func(id: int) -> Variant: return figure_of.call(id) if figure_of.is_valid() else nodes.get(id)
 		if thrown == null and thrown_wanted.is_valid():
 			thrown_wanted.call()
 		if thrown != null:
@@ -1435,9 +1461,7 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		if actor.walk.cells[-1] == to_cell: # #772: a rota do motor já acaba no posto: sai dele pelo caminho até a entrada (`set_route`)
 			actor.post_way = store.npcs[id].get("post_route", [])
 		return
-	if old_cell != to_cell and _out_of_fire(actor, old_cell, to_cell): # #210
-		actor.cell = to_cell
-		_finishing[id] = to_cell
+	if old_cell != to_cell and _out_of_fire(actor, old_cell, to_cell): # #1018
 		return
 	if (_dashed.has(id) or _sprints(id)) and _dash(id, actor, to_cell):
 		return
@@ -1514,7 +1538,7 @@ func _go(id: int, actor, was, to_cell: Vector2i) -> void:
 		var length := 0.0
 		for i in range(1, way.size()):
 			length += Vector2(way[i] - way[i - 1]).length()
-		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0
+		var hours := length * Grid.cell_meters / float(_pace.get(id, WALK_MPS)) / 3600.0 * CombatPose.hurry(store.npcs[id].get("obs", {}))
 		actor.walk = was # a perna que ele ainda andava: acaba-a, ou volta por ela
 		if actor.set_route(way, clock.tick, clock.tick + hours):
 			actor.walk.own = true
@@ -1547,27 +1571,16 @@ func _way_to(actor, was, post: Array, to_cell: Vector2i) -> Array:
 	return line if line.size() < 3 else line.slice(1) # sem voltar ao centro da célula de onde sai
 
 
-## #210: quem o motor tirou de dentro de um prédio em chamas sem dizer a rota (desmaiado, carregado) sai desenhado pela porta e pela soleira,
-## nunca em linha reta pela parede. Quem corre sozinho já traz a rota do motor. Devolve se a saída começou.
+## #1018: quem o motor pôs fora de um prédio em chamas sem dizer a rota aparece lá fora: o caminho é do motor, e o cliente não inventa um pela parede.
+## Quem corre, e quem é levado, traz a rota. Devolve se foi esse o caso.
 func _out_of_fire(actor, from_cell: Vector2i, to_cell: Vector2i) -> bool:
-	if store.fires.is_empty() or clock.paused or clock.rate <= 0.0:
-		return false
 	for fire in store.fires.values():
 		var building = store.buildings.get(int(fire.building_id))
 		if building == null or not _covers(building, from_cell) or _covers(building, to_cell):
 			continue
-		for door in building.get("doors", []):
-			var way := doorway(building, door)
-			if way.is_empty():
-				continue
-			var cells: Array = [from_cell]
-			for cell in [way[0], way[1], to_cell]:
-				if cell != cells[cells.size() - 1]:
-					cells.append(cell)
-			var meters := 0.0
-			for i in range(1, cells.size()):
-				meters += ground_meters(Grid.to_world(cells[i - 1]), Grid.to_world(cells[i]))
-			return actor.set_route(cells, clock.tick, clock.tick + maxf(meters, 0.1) / float(_pace.get(actor.npc_id, WALK_MPS)) / 3600.0)
+		actor.clear_route()
+		actor.move_to(to_cell, 0.001)
+		return true
 	return false
 
 
@@ -1576,16 +1589,6 @@ static func _covers(building: Dictionary, cell: Vector2i) -> bool:
 		if building.cell + entry.cell == cell:
 			return true
 	return false
-
-
-## As duas células de uma abertura (aresta {a, b} em células locais): [a de dentro, a soleira]; vazio se ela não dá para fora.
-static func doorway(building: Dictionary, door: Dictionary) -> Array:
-	var a: Vector2i = building.cell + door.a
-	var one := a
-	var other := a + (Vector2i(-1, 0) if door.a.x == door.b.x else Vector2i(0, -1))
-	if _covers(building, one) == _covers(building, other):
-		return []
-	return [one, other] if _covers(building, one) else [other, one]
 
 
 ## #695: o primeiro delta depois de entrar num mundo pode trazer a vila inteira (~50 ms num quadro): passada a fatia, o resto entra na fila
@@ -1612,7 +1615,7 @@ var _born_usec := 0
 ## relógio: a 300× o mesmo trecho passa em menos quadros, nunca mais depressa que andar. Antes, 1 s real fixo: a 1× uma troca de 30 m
 ## saía a 30 m/s. Pausado (ritmo 0), o passo de antes.
 func walk_seconds(actor, to_cell: Vector2i) -> float:
-	return pace_seconds(actor.npc_id, actor.position, Grid.to_world(to_cell) + actor.spread)
+	return pace_seconds(actor.npc_id, actor.position, Grid.to_world(to_cell) + actor.spread) * CombatPose.hurry(store.npcs.get(actor.npc_id, {}).get("obs", {}))
 
 
 ## #627/#616 (AD-407): segundos REAIS para a pessoa `id` andar de `from` a `to` (no chão) no passo dela (a última perna; sem ela, o de

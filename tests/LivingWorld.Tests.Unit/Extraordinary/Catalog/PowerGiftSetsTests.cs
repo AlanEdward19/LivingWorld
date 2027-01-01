@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -57,6 +58,67 @@ public class PowerGiftSetsTests
             Assert.True(alone.Give(Speed).IsSuccess);
             Assert.Equal(BodyOf(alone.World, alone.Hero), BodyOf(v.World, v.Hero)); // e o que sobra é o de quem só ganhou a corrida
         }
+    }
+
+    /// <summary>#1435: chega-se com o domínio escolhido, cada poder com o seu, em qualquer ordem, e o replay repete a escolha.</summary>
+    [Fact]
+    public void Each_power_comes_with_the_mastery_that_was_chosen_for_it()
+    {
+        string LevelsWith(string origin, params (string Power, string? Level)[] gifts)
+        {
+            var v = new GiftVillage();
+            foreach (var (power, level) in gifts)
+                Assert.True(v.Service.GivePower(v.World, "local", v.Hero.Id, power, origin, GiftVillage.ParcelOf(power, v.World), level).IsSuccess);
+            Assert.Equal(gifts.Select(g => g.Level), v.Service.Log.Records.Where(r => r.Kind == PlayerCommandKind.GivePower).Select(r => r.Mastery));
+            return string.Join(" ", PowerMasteryView.For(v.World, v.Hero)!.Powers.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => $"{p.Id}={p.Level}"));
+        }
+
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("acidente", (Beam, null)));
+        Assert.Equal($"{Beam}=domina", LevelsWith("acidente", (Beam, "domina")));
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("nascenca", (Beam, "descobriu"))); // nasceu com ele e ainda não o controla
+        string both = LevelsWith("acidente", (Beam, "descobriu"), (Flight, "mestre"));
+        Assert.Contains($"{Beam}=descobriu", both);
+        Assert.Contains($"{Flight}=mestre", both);
+        Assert.Equal(both, LevelsWith("acidente", (Flight, "mestre"), (Beam, "descobriu")));
+    }
+
+    /// <summary>#1435: o poder que já era da pessoa ao chegar não entra de novo, e o nível que o jogador disse vale; sem dizer nada, fica como estava.</summary>
+    [Theory]
+    [InlineData("mestre", "mestre")]
+    [InlineData("descobriu", "descobriu")]
+    [InlineData(null, "controla")]
+    public void A_power_already_theirs_takes_the_chosen_mastery_and_does_not_come_twice(string? chosen, string level)
+    {
+        var v = new GiftVillage();
+        Assert.True(v.Give(Beam, "nascenca").IsSuccess);
+        var before = v.World.CarrierOf(v.Hero.Id)!;
+        v.Sink.Events.Clear();
+        Assert.True(PowerGifts.Arrive(v.World, v.Context, v.Hero.Id, new CharacterPower(Beam, "nascenca", Mastery: chosen)).IsSuccess);
+        Assert.Equal(before.PowerIds, v.World.CarrierOf(v.Hero.Id)!.PowerIds);
+        Assert.DoesNotContain(v.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryAcquired);
+        Assert.Equal(level, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
+    /// <summary>O nível que o catálogo diz para cada origem é o que o motor dá a quem não escolhe.</summary>
+    [Theory]
+    [InlineData("nascenca")]
+    [InlineData("acidente")]
+    public void The_start_told_for_an_origin_is_the_one_the_engine_gives(string origin)
+    {
+        var v = new GiftVillage();
+        string told = PowerMastery.StartFor(v.World, PowerCatalogData.Embedded.Origin(origin)!.Born);
+        Assert.True(v.Give(Beam, origin).IsSuccess);
+        Assert.Equal(told, PowerMasteryView.For(v.World, v.Hero)!.Powers.Single(p => p.Id == Beam).Level);
+    }
+
+    [Fact]
+    public void An_unknown_mastery_changes_nothing()
+    {
+        var v = new GiftVillage();
+        var no = v.Service.GivePower(v.World, "local", v.Hero.Id, Beam, "acidente", GiftVillage.ParcelOf(Beam, v.World), "deus");
+        Assert.False(no.IsSuccess);
+        Assert.Contains("descobriu, controla, domina, mestre", no.Error);
+        Assert.Null(v.World.CarrierOf(v.Hero.Id));
     }
 
     [Theory]
@@ -255,10 +317,25 @@ public class PowerGiftSetsTests
                 break;
             }
         if (power.Mode == "Passive") return;
+        if (power.Effects.Any(e => e.StartsWith(SpellOpenMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellMendMechanic.Key, StringComparison.Ordinal))) // #1371: porta trancada e parede machucada ao alcance
+        {
+            var house = a.World.Buildings.First(b => Doors.FrontOf(b) is not null && b.UnderWork is null);
+            var front = Doors.FrontOf(house)!.Value;
+            house.TakeDamage(300);
+            a.World.SetDoor(new DoorMark { Building = house.Id.Value, Ax = front.A.X, Ay = front.A.Y, Bx = front.B.X, By = front.B.Y, State = Doors.Locked, Who = -1, Why = Doors.WhyNight }, Doors.Open);
+            Players.PlayerControlTests.Place(a.World, a.Hero, PlayerGround.DoorOf(house)!.Value.Doorstep);
+            here = PlayerGround.PoseOf(a.World, a.Hero);
+        }
         double before = a.Energy;
-        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _));
+        bool atOther = power.Effects.Any(e => PowerCombat.Touches(e) || GrabMechanic.Grab.TryParse(e, out _) || e.StartsWith(SpellMoveMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal)
+            || e.StartsWith(SpellCompelMechanic.Key, StringComparison.Ordinal) || e.StartsWith(SpellTormentMechanic.Key, StringComparison.Ordinal));
         bool moves = power.Effects.Any(e => e.StartsWith("movement.", StringComparison.Ordinal));
         var used = a.Service.UsePower(a.World, "alan", id, atOther ? a.Other.Id.Value : null, atOther ? null : here.X, atOther ? null : moves ? here.Y - 2 : here.Y, moves ? 8 : null);
+        if (power.Effects.Any(e => e.StartsWith(SpellDisarmMechanic.Key, StringComparison.Ordinal))) // #1371: de mãos vazias não há o que tirar; o desarme de fato é de PowerStudyTests
+        {
+            Assert.Contains("não tem na mão", used.Error ?? used.Value!.Reason);
+            return;
+        }
         Assert.True(used.IsSuccess, used.Error);
         Assert.True(used.Value!.Applied, used.Value.Reason);
         if (power.Costs.Any(c => c.StartsWith("energy.spend", StringComparison.Ordinal))) Assert.True(a.Energy < before, "não cobrou");

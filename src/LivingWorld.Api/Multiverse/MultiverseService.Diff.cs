@@ -13,11 +13,12 @@ public sealed partial class MultiverseService
 {
     /// <summary>Compara <paramref name="a"/> (o aberto, sem id) e <paramref name="b"/> no mesmo instante: o pedido, ou o último que os dois
     /// já viveram. De cada lado vale o último instante gravado até ali. Nada é simulado nem gravado, e o mundo aberto só para enquanto os
-    /// bytes são lidos. Com <paramref name="playerId"/>, diz quem o corpo dele conhece no mundo aberto.</summary>
-    public Outcome<DiffView> Diff(Guid? a, Guid b, long? atMs, int limit, string? playerId = null)
+    /// bytes são lidos. Com <paramref name="playerId"/>, diz quem o corpo dele conhece no mundo aberto.
+    /// Sem <paramref name="strangers"/>, quem ele não conhece só entra nas contas (#1064).</summary>
+    public Outcome<DiffView> Diff(Guid? a, Guid b, long? atMs, int limit, string? playerId = null, bool strangers = true)
     {
         var found = Compare(a, b, atMs, playerId);
-        return found.Ok ? View(found.Value!, limit) : Outcome<DiffView>.Refuse(found.Status, found.Error);
+        return found.Ok ? View(found.Value!, limit, strangers) : Outcome<DiffView>.Refuse(found.Status, found.Error);
     }
 
     /// <summary>A comparação do console (#62, fatia E): a mesma do jogo e, de cada lado, os fatos que o outro não viveu, os mais marcantes primeiro. É a
@@ -35,8 +36,8 @@ public sealed partial class MultiverseService
 
     private sealed record Compared(Guid A, string NameA, Func<long, bool> KnowsInA, Guid B, string NameB, Func<long, bool> KnowsInB, LineComparison Lines);
 
-    private static DiffView View(Compared c, int limit) => new(c.A, c.B, c.Lines.SharedUntilMs, Side(c.NameA, c.Lines.A, c.Lines.OnlyInA, c.Lines.FactsOnlyInA, limit, c.KnowsInA),
-        Side(c.NameB, c.Lines.B, c.Lines.OnlyInB, c.Lines.FactsOnlyInB, limit, c.KnowsInB), c.Lines.SameInBoth);
+    private static DiffView View(Compared c, int limit, bool strangers = true) => new(c.A, c.B, c.Lines.SharedUntilMs, Side(c.NameA, c.Lines.A, c.Lines.OnlyInA, c.Lines.FactsOnlyInA, limit, c.KnowsInA, strangers),
+        Side(c.NameB, c.Lines.B, c.Lines.OnlyInB, c.Lines.FactsOnlyInB, limit, c.KnowsInB, strangers), c.Lines.SameInBoth);
 
     private Outcome<Compared> Compare(Guid? a, Guid b, long? atMs, string? playerId = null)
     {
@@ -86,9 +87,9 @@ public sealed partial class MultiverseService
         return _library.ReadBlocks(id, atMs) is { } blocks ? () => new LineDigest(RestoredWorld.Of(blocks).World) : null;
     }
 
-    private static DiffSide Side(string name, LineFigures figures, IReadOnlyList<OnlyHere> only, IReadOnlyList<Fact> facts, int limit, Func<long, bool> knows) => new(
+    private static DiffSide Side(string name, LineFigures figures, IReadOnlyList<OnlyHere> only, IReadOnlyList<Fact> facts, int limit, Func<long, bool> knows, bool strangers) => new(
         name, figures.AtMs, figures.Population, figures.Births, figures.Deaths, figures.Wealth, figures.Cities, figures.Technologies, only.Count,
-        [.. only.Select(p => new DiffPerson(p.Id.Value, p.Name, p.AgeYears, p.Elsewhere, knows(p.Id.Value))).OrderByDescending(p => p.Known).Take(limit)],
-        facts is not [var first, ..] ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first),
+        [.. only.Select(p => new DiffPerson(p.Id.Value, p.Name, p.AgeYears, p.Elsewhere, knows(p.Id.Value))).Where(p => strangers || p.Known).OrderByDescending(p => p.Known).Take(limit)],
+        facts is not [var first, ..] || !strangers && !first.Participants.Any(p => knows(p.Value)) ? null : new DiffFact(first.Tick * WorldMillis.PerHour, first.Kind.ToString(), LivingEventPresentationCatalog.Describe(first),
             [.. first.Participants.Select(p => p.Value)], first.Participants.Any(p => knows(p.Value))));
 }

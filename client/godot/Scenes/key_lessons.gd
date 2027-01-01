@@ -6,9 +6,9 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const LEARNED := 3 ## usos até a dica sair
 const RECALL_S := 10.0 ## segundos com a faixa inteira depois de uma tecla errada
 ## As dicas da faixa (`player_frame.HINTS_*`) que se aprendem, pela ação. "Subir", "parar" e o resto do que só vale num momento não saem.
-const TAUGHT := ["move", "run", "jump", "interact", "click", "person_menu", "camera", "zoom", "help", "time", "strike", "block", "dodge", "interact_hold"]
+const TAUGHT := ["move", "run", "jump", "interact", "person_menu", "camera", "zoom", "help", "time", "slots", "use", "strike", "block", "dodge", "interact_hold"]
 const MOMENT := ["subir", "descer", "parar"] ## as palavras das que ficam
-const SAME := {"zoom_in": "zoom", "zoom_out": "zoom", "go": "click", "time_up": "time", "time_down": "time"}
+const SAME := {"zoom_in": "zoom", "zoom_out": "zoom", "time_up": "time", "time_down": "time", "slot_next": "slots", "slot_prev": "slots", "zoom_hold": "zoom"}
 
 var settings ## game_settings.gd: guarda `lessons`
 var recalled_until := 0 ## ms de relógio: até quando a faixa mostra tudo
@@ -51,12 +51,14 @@ static func lesson_of(code: int) -> String:
 		return "other"
 	if PlayPrefs.step_keys().has(code):
 		return "move"
-	if code >= KEY_0 and code <= KEY_9:
-		return "time"
 	for action in PlayPrefs.PAD if code >= PlayPrefs.PAD_CODE else PlayPrefs.ACTIONS:
 		if PlayPrefs.situation(action[0]) == PlayPrefs.WATCH or code != (PlayPrefs.pad_code(action[0]) if code >= PlayPrefs.PAD_CODE else PlayPrefs.code(action[0])):
 			continue
 		var id: String = SAME.get(action[0], action[0])
+		if id.begins_with("slot_"):
+			id = "slots" # #1452
+		elif id.begins_with("speed_"):
+			id = "time"
 		return id if id in TAUGHT or id == "show_all" else "other" # `show_all`: a dica dela mora no cartão
 	return "other" if PlayPrefs.RESERVED.has(code) or code >= KEY_F1 and code <= KEY_F35 or code >= PlayPrefs.PAD_CODE else ""
 

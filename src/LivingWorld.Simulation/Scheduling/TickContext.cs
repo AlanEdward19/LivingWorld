@@ -59,6 +59,7 @@ public sealed class TickContext(WorldState world, WorldRngRegistry rng, EventSch
             LivingWorld.Simulation.Crime.UnwantedPregnancies.OnLoss(world, payload);
         // #115: o que a cidade viveu empurra os valores dela na virada do ano
         if (world.Cultures is not null) LivingWorld.Simulation.Cultures.CultureMechanic.OnEvent(world, kind, payload, sourceSystem, eventId);
+        if (world.Multiverse is { Travelers.Count: > 0 }) LivingWorld.Simulation.Multiverse.Alterations.OnEvent(world, this, kind, payload, sourceSystem); // #1173: quem é de fora deixa rastro
         return eventId;
     }
 

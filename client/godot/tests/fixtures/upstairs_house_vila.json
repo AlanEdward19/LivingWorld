@@ -743,9 +743,22 @@
             "pose": "eat"
           }
         ],
+        "name": "Mesa",
         "rooms": [
           "cozinha"
-        ]
+        ],
+        "model": {
+          "kind": "table",
+          "sizeM": [
+            1.12,
+            0.75,
+            0.75
+          ],
+          "style": {
+            "wood": "8a6a43"
+          },
+          "align": "center"
+        }
       },
       {
         "id": "bench",
@@ -781,9 +794,22 @@
             "pose": "socialize"
           }
         ],
+        "name": "Banco",
         "rooms": [
           "sala"
-        ]
+        ],
+        "model": {
+          "kind": "bench",
+          "sizeM": [
+            1.1,
+            0.36,
+            0.45
+          ],
+          "style": {
+            "wood": "7a5a38"
+          },
+          "align": "center"
+        }
       },
       {
         "id": "crate",
@@ -806,7 +832,20 @@
           }
         ],
         "variationSeed": 0,
-        "usePoints": []
+        "usePoints": [],
+        "name": "Caixote",
+        "model": {
+          "kind": "crate",
+          "sizeM": [
+            0.6,
+            0.6,
+            0.55
+          ],
+          "style": {
+            "wood": "a27b52"
+          },
+          "align": "back"
+        }
       },
       {
         "id": "barrel",
@@ -830,9 +869,23 @@
         ],
         "variationSeed": 0,
         "usePoints": [],
+        "name": "Barril",
         "rooms": [
           "cozinha"
-        ]
+        ],
+        "model": {
+          "kind": "barrel",
+          "sizeM": [
+            0.55,
+            0.55,
+            0.8
+          ],
+          "style": {
+            "wood": "7d5733",
+            "metal": "4c4a47"
+          },
+          "align": "back"
+        }
       },
       {
         "id": "counter",
@@ -867,7 +920,20 @@
             "action": 2,
             "pose": "work"
           }
-        ]
+        ],
+        "name": "Balc\u00E3o",
+        "model": {
+          "kind": "counter",
+          "sizeM": [
+            1.14,
+            0.5,
+            0.95
+          ],
+          "style": {
+            "wood": "6d5238"
+          },
+          "align": "center"
+        }
       },
       {
         "id": "shelf",
@@ -891,9 +957,24 @@
         ],
         "variationSeed": 0,
         "usePoints": [],
+        "name": "Prateleira",
         "rooms": [
           "cozinha"
-        ]
+        ],
+        "model": {
+          "kind": "shelf",
+          "sizeM": [
+            1.05,
+            0.36,
+            1.5
+          ],
+          "style": {
+            "wood": "7a5b3a",
+            "fabric": "b59a6a",
+            "ceramic": "b87955"
+          },
+          "align": "back"
+        }
       },
       {
         "id": "bed",
@@ -928,7 +1009,22 @@
             "action": 1,
             "pose": "sleep"
           }
-        ]
+        ],
+        "name": "Cama",
+        "model": {
+          "kind": "bed",
+          "sizeM": [
+            0.95,
+            1.46,
+            0.8
+          ],
+          "style": {
+            "wood": "6b4a2b",
+            "fabric": "d8cfb8",
+            "accent": "8c6f52"
+          },
+          "align": "center"
+        }
       },
       {
         "id": "couple-bed",
@@ -1099,9 +1195,23 @@
         ],
         "variationSeed": 0,
         "usePoints": [],
+        "name": "Ba\u00FA",
         "rooms": [
           "quarto"
-        ]
+        ],
+        "model": {
+          "kind": "chest",
+          "sizeM": [
+            0.85,
+            0.5,
+            0.55
+          ],
+          "style": {
+            "wood": "5f4329",
+            "metal": "6f6a60"
+          },
+          "align": "back"
+        }
       },
       {
         "id": "anvil",
@@ -1136,7 +1246,21 @@
             "action": 2,
             "pose": "work"
           }
-        ]
+        ],
+        "name": "Bigorna",
+        "model": {
+          "kind": "anvil",
+          "sizeM": [
+            0.6,
+            0.35,
+            0.75
+          ],
+          "style": {
+            "wood": "5c4630",
+            "metal": "5b6068"
+          },
+          "align": "center"
+        }
       },
       {
         "id": "food",

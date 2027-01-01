@@ -222,7 +222,7 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore] public int ExertionMinHealth => ExertionMinHealthValue ?? 30;
     [System.Text.Json.Serialization.JsonIgnore] public double JumpMinSleep => JumpMinSleepValue ?? 15.0;
     [System.Text.Json.Serialization.JsonIgnore] public double JumpSleepCost => JumpSleepCostValue ?? 0.5;
-    [System.Text.Json.Serialization.JsonIgnore] public int JumpAirMs => JumpAirMsValue ?? 500;
+    [System.Text.Json.Serialization.JsonIgnore] public int JumpAirMs => JumpAirMsValue ?? 560;
     [System.Text.Json.Serialization.JsonIgnore] public double JumpMaxBodyCost => JumpMaxBodyCostValue ?? 1.8; // #222: 1,2 recusava adulto alto ou pesado comum
     [System.Text.Json.Serialization.JsonIgnore] public double JumpMinCapacity => JumpMinCapacityValue ?? 0.55;
 
@@ -287,6 +287,13 @@ public sealed record PlayerRules
 
     [System.Text.Json.Serialization.JsonIgnore] public LyingDeadRules DeadRules => Dead ?? StandardDead;
     private static readonly LyingDeadRules StandardDead = new();
+
+    /// <summary>#1369: o que o frio e o calor de um disparo fazem com o mundo; nulo (fora do JSON) = o padrão.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ElementRules? Elements { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public ElementRules ElementsNow => Elements ?? StandardElements;
+    private static readonly ElementRules StandardElements = new();
 
     [System.Text.Json.Serialization.JsonIgnore] public bool CombatOn => Enabled && (CombatTiming ?? true);
     [System.Text.Json.Serialization.JsonIgnore] public double StrikeReachM => StrikeReachMeters ?? 2.2;

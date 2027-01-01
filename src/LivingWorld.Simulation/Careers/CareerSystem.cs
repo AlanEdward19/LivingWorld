@@ -36,7 +36,11 @@ public sealed class CareerSystem : ISimulationSystem
         LivingWorld.Simulation.Objects.Making.Hourly(world, ctx, ledger, catalog, nowMs); // #304: quem tem oficina e um motivo começa um protótipo
         Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, nowMs); // #1426: a casa nova escolhe o veículo dela
+        LivingWorld.Simulation.Objects.CarCrash.Hourly(world, ctx, nowMs); // #1433: o conserto do que bateu
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
+        if (hod == catalog.Rules.BillHour) Phones.RentalWork.Daily(world, nowMs); // #1366: as moradias para alugar
+        Phones.PhoneWork.Hourly(world, ctx, nowMs, hod); // #1366: as mensagens do celular
         if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
         if (catalog.Plain is { } plain && world.ObjectCatalog?.Needs is not null) // #279: o turno comum (sem carreira) tem pausas e efeitos hora a hora; só quem tem catálogo de necessidades (o sandbox)
             foreach (var npc in world.AliveNpcIndex.Alive)
@@ -59,7 +63,7 @@ public sealed class CareerSystem : ISimulationSystem
         CareerWork.RefreshCommute(world, npc, job, def); // #278: o tempo de ida do emprego é do livro (renovado uma vez por dia), não conta a cada leitura
         if (def.OnSite) { CareerWork.TickOnSite(world, ctx, npc, job, def, level, catalog, nowMs); return; } // #285: o posto no bairro: o corpo vai a pé e trabalha no mapa
         if (job.ReturnMs > 0) { CareerWork.ApplyAway(world, npc, job, level, nowMs, nowMs); return; } // #270: o turno em curso dá fome, bexiga e pausas hora a hora
-        if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day) return;
+        if (!CareerWork.IsWorkday(world, catalog, level, day) || job.ShiftDay == day || LivingWorld.Simulation.Cities.Works.UnsafeBuildings.ShutOut(world, npc)) return; // #754: com o prédio fechado não há turno nem falta
         int leave = CareerWork.LeaveHour(world, npc, def, level, job.Employer);
         long leaveMs = CareerWork.LeaveMs(world, npc, def, level, job.Employer, day);
         if (world.FineTime && nowMs < leaveMs && leaveMs - nowMs < WorldMillis.PerHour) ctx.ScheduleEventAtMs(leaveMs, SystemName, $"w|{npc.Id.Value}|{leaveMs}"); // #263: sai no minuto da caminhada

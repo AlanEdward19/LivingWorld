@@ -9,6 +9,8 @@ using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Venture;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Favors;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -33,6 +35,7 @@ internal static class LifeRequests
         var now = world.CurrentDate;
         bool grown = Grown(world, npc), otherGrown = Grown(world, other);
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
+        Extraordinary.Study.StudyWheel.WithPerson(world, npc, other, uses); // #1371
         if (grown && otherGrown)
         {
             if (npc.Spouse == other.Id)
@@ -47,6 +50,18 @@ internal static class LifeRequests
                     Add(string.Create(CultureInfo.InvariantCulture, $"lend:{amount}"), $"Emprestar {amount} moedas");
         }
         else if (grown && NeedsHome(world, npc, other)) Add("takein", $"Acolher {(other.Sex == Sex.Female ? "a menina" : "o menino")}");
+        if (other.ControllerId is null && PowerLessons.Aware(npc, other)) // quem outro jogador conduz não ensina nem aprende sem ele mandar; #1444: um pedido por poder que se pode aprender
+        {
+            foreach (var power in PowerLessons.Teachable(world, other, npc)) Add($"{PowerLessons.Learn}:{power.Id}", $"Pedir que ensine: {PowerLessons.NameOf(power)}");
+            foreach (var power in PowerLessons.Teachable(world, npc, other)) Add($"{PowerLessons.Teach}:{power.Id}", $"Oferecer-se para ensinar: {PowerLessons.NameOf(power)}");
+        }
+        foreach (var (favor, rule) in FavorBook.Here(world, npc, other)) Add(string.Create(CultureInfo.InvariantCulture, $"{FavorBook.Kind}:{favor.Id}"), $"{rule.Act} (o que você prometeu)"); // #1444
+        foreach (var need in FavorBook.CouldAsk(world, npc, other))
+        {
+            string what = FavorBook.Rules.Find(need.Kind)!.Name.ToLowerInvariant();
+            Add($"{FavorBook.AskFor}:{need.Kind}", $"Pedir ajuda: {what}");
+            if (FavorBook.Offered(FavorBook.Rules, need.Kind, npc) is > 0 and var coins) Add($"{FavorBook.AskFor}:{FavorBook.Paying}{need.Kind}", $"Pedir ajuda: {what}, por {coins} moedas");
+        }
         return uses;
     }
 
@@ -55,6 +70,8 @@ internal static class LifeRequests
         var uses = new List<OfferUse>();
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
+        Extraordinary.Study.StudyWheel.ForSelf(world, npc, uses); // #1371
+        if (LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareOffer(world, npc) is { } treats) Add(LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb, treats); // #1323
         if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
@@ -71,9 +88,11 @@ internal static class LifeRequests
                 Add("house-price", "Ver quanto custa uma casa");
                 Add("house-build", $"Encomendar uma casa (cerca de {BuildWorks.PriceOf(world, city)} moedas)");
             }
-            if (home?.Dwelling is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
+            // #754: a casa interditada segue sendo a que ele pode mandar consertar
+            if ((LivingWorld.Simulation.Fire.FireHomes.ClosedHomeOf(world, home) ?? home?.Dwelling) is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
         }
+        LodgingRequests.Offer(world, npc, home, Add); // #941: o quarto da pensão
         foreach (var (building, host) in OpenHouses.AtDoor(world, npc)) // #186: à porta de uma casa que atende
         {
             var house = building.Open!;
@@ -98,7 +117,7 @@ internal static class LifeRequests
         };
 
     private static bool HasOwnHouse(WorldState world, Household home) => home.Dwelling is { } d
-        && !world.Households.Any(o => o.Id.Value < home.Id.Value && !o.IsEmpty && o.Dwelling == d) && PlayerInteractions.OwnedHome(world, d);
+        && !world.Households.Any(o => o.Id != home.Id && !o.IsEmpty && o.Dwelling == d && LivingWorld.Simulation.Economy.Tenure.Deeds.Before(world, o, home)) && PlayerInteractions.OwnedHome(world, d);
 
     private static bool Grown(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder;
 
@@ -125,6 +144,7 @@ internal static class LifeRequests
         var other = target >= 0 ? world.FindNpc(new NpcId(target)) : null;
         if (!(other is null ? ForSelf(world, npc) : WithPerson(world, npc, other)).Exists(u => u.Id == verb)) return No("isto não cabe agora");
         string head = verb.Split(':')[0], arg = verb.Contains(':') ? verb[(head.Length + 1)..] : "";
+        if (Extraordinary.Study.StudyWheel.Owns(head)) return Extraordinary.Study.StudyWheel.Do(world, ctx, npc, other, head, arg); // #1371
         switch (head)
         {
             case "court":
@@ -152,12 +172,26 @@ internal static class LifeRequests
                     return Said("refused", $"{other!.Name} prefere esperar: falta trabalho ou comida em casa.");
                 LifeOffers.Agree(world, npc, LifeOfferActs.Child, other!.Id.Value, 0, 0, ctx.CurrentTick + (long)LifeOffers.RulesOf(world).ChildMonths * world.Calendar.HoursPerMonth);
                 return Said("done", $"Você e {other.Name} vão tentar ter um filho.");
+            case PowerLessons.Learn or PowerLessons.Teach: // #1444: a mesma regra dos moradores entre si; aqui é o jogador que pede ou oferece
+                bool learns = head == PowerLessons.Learn;
+                if (learns && !PowerLessons.Willing(world, other!, npc)) return Said("refused", $"{other!.Name} não tem confiança em você para isso.");
+                if (!learns && !PowerLessons.Willing(world, other!, npc)) return Said("refused", $"{other!.Name} não quer aprender com você.");
+                PowerLessons.Give(world, ctx, learns ? other! : npc, learns ? npc : other!, arg);
+                return Said("done", learns ? $"{other!.Name} mostrou a você como lidar com o poder." : $"Você mostrou a {other!.Name} como lidar com o poder.");
+            case FavorBook.Kind: // #1444: cumprir o que se prometeu, ou pedir o que falta
+                return FavorBook.Act(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture)) is { } did && did.IsSuccess ? Said("done", did.Value!) : did;
+            case FavorBook.AskFor:
+                return FavorBook.PlayerAsks(world, ctx, npc, other!, arg);
             case "takein":
                 return Done(LifeOfferActs.TakeIn(world, ctx, npc, other!), $"{other!.Name} agora mora com você.");
             case "lend":
                 return LendTo(world, ctx, npc, other!, long.Parse(arg, CultureInfo.InvariantCulture));
             case "occupy":
                 return Done(Occupy(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "Vocês se mudaram para a casa.");
+            case LodgingRequests.RoomVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Take(world, npc, arg)), "O quarto é de vocês. O aluguel sai da carteira de quem chefia a casa, uma vez por mês.");
+            case LodgingRequests.LeaveVerb:
+                return Done(Ordered(world, ctx, npc, "não se muda", () => LodgingRequests.Leave(world, npc)), "Você saiu do quarto. O aluguel parou.");
             case "shelter":
                 return Done(Ordered(world, ctx, npc, "não levanta o abrigo", () => ShelterSystem.Raise(world, ctx, world.FindHousehold(npc.Household!.Value)!)), "O abrigo está de pé: vocês dormem no chão, sem o vento e a chuva.");
             case "table" or "door":
@@ -178,6 +212,9 @@ internal static class LifeRequests
             case "quit-service":
                 ServiceSystem.End(world, ctx, npc, "saiu");
                 return Said("done", "Você deixou o serviço, recebeu o que lhe deviam e voltou para casa.");
+            case LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.CareVerb: // #1323
+                var (unwell, cared) = LivingWorld.Simulation.Extraordinary.Realtime.PowerSickness.AskCare(world, ctx, npc);
+                return Done(unwell, cared);
             case "venture":
                 return OpenVenture(world, ctx, npc);
             default:

@@ -1,8 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
-using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
@@ -119,7 +117,8 @@ public static class PlayerCombat
             }
         }
         var (harm, lethal) = Violence.Fight(world, ctx, body, target, "jogador",
-            ctx.OneShot($"player-strike-{body.Id.Value}-{target.Id.Value}-{ctx.CurrentTick}"));
+            ctx.OneShot($"player-strike-{body.Id.Value}-{target.Id.Value}-{ctx.CurrentTick}"),
+            victimKnows: world.FineTime && Extraordinary.Realtime.PowerWitness.InView(world, target, body)); // #1460: cara a cara, sabe quem lhe bateu
         var reaction = CombatReaction.None;
         long until = 0;
         if (rules.CombatOn && target.IsAlive)
@@ -239,17 +238,36 @@ public static class PlayerCombat
         return flee >= recoil ? CombatReaction.Flee : CombatReaction.Recoil;
     }
 
-    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
+    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now, bool answers = true, int? hurt = null)
     {
-        if (Impacts.Down(world, victim)) return CombatReaction.None; // #1191: reage ao se levantar
+        if (Impacts.Down(world, victim) || LivingWorld.Simulation.Objects.Fainting.Down(victim)) return CombatReaction.None; // #1191: reage ao se levantar; #1460: desmaiado, não
         var reaction = Decide(world, ctx, victim, aggressor, now);
+        bool stays = Aftershock.Applies(world, victim);
+        if (stays && Aftershock.CannotRun(world, victim)) return Aftershock.Endure(world, ctx, victim, aggressor, now); // #1460: no colo, de cama ou sem andar ainda
+        if (stays && Aftershock.AtTheWheel(world, victim)) // #1460: não larga o volante: segue em frente, assustado, e o abalo o espera quando descer
+        {
+            Aftershock.Begin(world, ctx, victim, aggressor, CombatReaction.Flee, now);
+            victim.SetCombat(victim.Combat! with { Reaction = CombatReaction.Flee, ReactionUntilMs = now + 2000 });
+            return CombatReaction.Flee;
+        }
+        if (stays)
+        {
+            Impacts.LetGo(world, ctx, victim, now); // #1460: antes de tudo, larga o que fazia
+            reaction = Aftershock.Suits(world, victim, aggressor, reaction, ctx.CurrentTick);
+            if (hurt is not null) reaction = CombatReaction.Flee; // com a criança no colo, primeiro a tira dali
+            if (!answers && reaction == CombatReaction.Retaliate) reaction = CombatReaction.Wary; // levou o troco: a briga não recomeça sozinha
+        }
         long until;
         switch (reaction)
         {
             case CombatReaction.Retaliate:
                 until = ScheduleRetaliation(world, victim, aggressor, now);
                 break;
+            case CombatReaction.Argue or CombatReaction.Wary:
+                until = now + 3000;
+                break;
             case CombatReaction.Flee:
+                var stood = PlayerGround.PoseOf(world, victim);
                 if (!LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.Escape(world, ctx, victim, aggressor)) StepAway(world, ctx, victim, aggressor, 2);
                 if (!victim.IsAlive) return reaction; // #1158: o próprio poder o matou ao fugir
                 until = now + 2000;
@@ -257,16 +275,16 @@ public static class PlayerCombat
                     && Helpers(world, ctx, victim, aggressor) is { Count: > 0 } helpers)
                 {
                     reaction = CombatReaction.CallHelp; // grita por ajuda enquanto foge: quem se importa acode (e revida)
-                    int threshold = LlmRules.Default.CanonicalMemoryImportanceThreshold;
                     foreach (var helper in helpers)
                     {
                         ScheduleRetaliation(world, helper, aggressor, now, victim);
-                        world.AddNpcMemory(helper.Id, MemoryCategory.Episodic, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
-                            70, ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
+                        FightMemories.Remember(world, helper, $"{helper.Name} ouviu {victim.Name} pedir ajuda e foi contra {aggressor.Name}",
+                            ctx.CurrentTick, [victim.Id, aggressor.Id], victim.CurrentLocation, aggressor);
                     }
-                    world.AddNpcMemory(victim.Id, MemoryCategory.Episodic, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
-                        70, ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, threshold, KnowledgeKind.Danger, aggressor.Id);
+                    FightMemories.Remember(world, victim, $"{victim.Name} pediu ajuda: {aggressor.Name} {LivingWorld.Domain.Objects.Gendered.Pick("o", "a", victim.Sex)} atacou",
+                        ctx.CurrentTick, [aggressor.Id], victim.CurrentLocation, aggressor);
                 }
+                else if (stays && PlayerGround.PoseOf(world, victim) == stood && !LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, victim)) reaction = CombatReaction.Cower; // #1460: sem para onde ir, encolhe-se
                 break;
             default:
                 StepAway(world, ctx, victim, aggressor, 1);
@@ -274,6 +292,7 @@ public static class PlayerCombat
                 break;
         }
         victim.SetCombat((victim.Combat ?? new CombatState()) with { Reaction = reaction, ReactionUntilMs = until });
+        if (stays) Aftershock.Begin(world, ctx, victim, aggressor, reaction, now, hurt);
         if (reaction != CombatReaction.Retaliate) PlayerCommands.WakeNow(world, victim); // quem foge ou recua repensa já; o revide tem hora marcada
         return reaction;
     }
@@ -317,16 +336,16 @@ public static class PlayerCombat
     }
 
     /// <summary>Afasta a pessoa do agressor até <paramref name="cells"/> células, pela mesma regra de chão do passo do jogador (parede,
-    /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
+    /// porta, gente na célula). Quem caminhava para onde está. #1460: no passo fino também dentro de um prédio e no posto do campo, de onde antes não saía.</summary>
     internal static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
-        if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
+        if (who.Interior is not null && !world.FineTime || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
             || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar
         var threat = Where(world, from);
         static double Sq(double a, double b) => (a - b) * (a - b);
         for (int i = 0; i < cells; i++)
         {
-            var here = world.AliveNpcIndex.PoseOf(who) ?? who.CurrentLocation;
+            var here = who.Interior is not null ? PlayerGround.PoseOf(world, who) : world.AliveNpcIndex.PoseOf(who) ?? who.CurrentLocation;
             CellCoord? best = null;
             double bestD = Sq(here.X + 0.5, threat.X) + Sq(here.Y + 0.5, threat.Y);
             for (int dx = -1; dx <= 1; dx++)
@@ -340,6 +359,11 @@ public static class PlayerCombat
                     bestD = d;
                 }
             if (best is not { } step) return;
+            if (who.Interior is not null)
+            {
+                Multiverse.PassageWitnesses.StepOnto(world, ctx, who, step);
+                continue;
+            }
             if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, Now(world));
             var left = who.CurrentLocation;
             who.MoveTo(step, ctx.CurrentTick);

@@ -88,4 +88,15 @@ public sealed record CreditRules
     public double HiringPayrollMonths { get; init; }
 
     public static CreditRules Default { get; } = new();
+
+    /// <summary>O campo que não faz sentido e o motivo; nulo = pode rodar.</summary>
+    public string? Invalid() =>
+        MaxAnnualCharge < Math.Max(AnnualCharge, KinAnnualCharge) ? "MaxAnnualCharge: o teto é menor que o acréscimo do contrato"
+        : FoundingTermMonths < 1 ? "FoundingTermMonths: deve ser >= 1"
+        : WorkingTermMonths < 1 ? "WorkingTermMonths: deve ser >= 1"
+        : FoodTermMonths < 1 ? "FoodTermMonths: deve ser >= 1"
+        : MaxFoundingTermMonths < FoundingTermMonths ? "MaxFoundingTermMonths: menor que FoundingTermMonths"
+        : DefaultAfterMissedMonths < 1 ? "DefaultAfterMissedMonths: deve ser >= 1"
+        : BankruptcyMonths < 1 ? "BankruptcyMonths: deve ser >= 1"
+        : null;
 }

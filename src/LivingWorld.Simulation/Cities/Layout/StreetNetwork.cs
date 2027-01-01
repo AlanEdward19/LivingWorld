@@ -91,11 +91,35 @@ internal sealed class StreetNetwork
     public static StreetNetwork Build(WorldMap map, CellCoord center, CityLayoutRules rules)
     {
         if (!rules.Enabled) return Empty;
+        if (map.Settlements.FirstOrDefault(s => s.Cell == center && s.Streets.Count > 0) is { } drawn) return Drawn(map, center, drawn.Streets, rules);
         var eastWest = new Builder(map, center, rules, horizontal: true).Build();
         var northSouth = new Builder(map, center, rules, horizontal: false).Build();
         if (eastWest.Count != northSouth.Count) return eastWest.Count > northSouth.Count ? eastWest : northSouth;
         ulong h = StableHash.Mix(((long)center.X << 32) ^ (uint)center.Y);
         return h % 2 == 0 ? eastWest : northSouth;
+    }
+
+    /// <summary>#1369: a rua que o cenário desenhou (<c>Settlements[].Streets</c>) no lugar da que o motor traçaria: o largo e as células declaradas ligadas a ele, pela
+    /// distância a pé. A rua desenhada que não encosta no resto não entra: ninguém chegaria nela.</summary>
+    private static StreetNetwork Drawn(WorldMap map, CellCoord center, IReadOnlyList<CellCoord> streets, CityLayoutRules rules)
+    {
+        int radius = rules.SquareRadiusOn(map.Width, map.Height);
+        var wanted = new HashSet<CellCoord>(streets) { center };
+        for (int dy = -radius; dy <= radius; dy++)
+            for (int dx = -radius; dx <= radius; dx++) wanted.Add(new CellCoord(center.X + dx, center.Y + dy));
+        wanted.RemoveWhere(c => !map.TryGetCell(c, out var cell) || !map.IsBuildable(cell));
+        if (!wanted.Remove(center)) return Empty;
+        List<CellCoord> cells = [center];
+        List<int> depth = [0], parent = [-1];
+        for (int i = 0; i < cells.Count; i++)
+            foreach (var near in (CellCoord[])[new(cells[i].X + 1, cells[i].Y), new(cells[i].X - 1, cells[i].Y), new(cells[i].X, cells[i].Y + 1), new(cells[i].X, cells[i].Y - 1)])
+                if (wanted.Remove(near))
+                {
+                    cells.Add(near);
+                    depth.Add(depth[i] + 1);
+                    parent.Add(i);
+                }
+        return new StreetNetwork([.. cells], [.. depth], [.. parent], [.. cells.Select(_ => true)], center, radius, rules.MaxStreetCells, map.Width, map.Height);
     }
 
     private sealed class Builder(WorldMap map, CellCoord center, CityLayoutRules rules, bool horizontal)

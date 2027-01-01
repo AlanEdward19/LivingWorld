@@ -9,6 +9,48 @@ const OK := Color("9fe0a8")
 const PANEL := Color(0.06, 0.08, 0.12, 0.86)
 const FADE := 0.18 ## segundos das transições entre telas
 const SCREEN_MARGIN := 24 ## margem de cada lado da tela cheia (`screen`)
+const WIDEST := 2.0 ## #1442: a interface ocupa no máximo esta proporção (largura por altura), no meio da tela: no ultrawide, nada nos cantos
+const BASE := Vector2(1600.0, 900.0) ## a tela para a qual a interface foi desenhada (`project.godot`)
+const GROWS_FULL := 1.2 ## #1442: até a tela de 1080 linhas a interface cresce junto com ela; daí em diante, só EASE do que a tela cresce
+const EASE := 0.6
+
+
+## #1442: o que sobra de cada lado de uma tela `view` larga demais.
+static func side_room(view: Vector2) -> float:
+	return maxf(floorf((view.x - view.y * WIDEST) * 0.5), 0.0)
+
+
+## #1442: quanto encolher a interface numa janela de `pixels`, além do que o motor já a amplia: numa tela grande, crescer sempre na mesma
+## proporção a deixava gigante (em 3840x2160, cada letra 2,4 vezes maior).
+static func comfort(pixels: Vector2) -> float:
+	var grown := minf(pixels.x / BASE.x, pixels.y / BASE.y)
+	return 1.0 if grown <= GROWS_FULL else (GROWS_FULL + (grown - GROWS_FULL) * EASE) / grown
+
+
+## #1442: o desenho 3D de `port` dentro de `frame`, com um pixel da imagem para cada pixel da tela. Um SubViewportContainer que estica dá à
+## imagem o tamanho lógico da interface, e a tela grande a ampliava borrada.
+static func sharp_port(frame: TextureRect, port: SubViewport) -> void:
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	frame.add_child(port)
+	frame.texture = port.get_texture()
+	var held := [weakref(frame), weakref(port)] # a medida adiada pode chegar depois de a tela ter sido solta
+	var fit := func() -> void:
+		var shown: TextureRect = held[0].get_ref()
+		var drawn: SubViewport = held[1].get_ref()
+		if shown == null or drawn == null or not shown.is_inside_tree():
+			return
+		var wanted := Vector2i((shown.size * shown.get_viewport().get_screen_transform().get_scale()).round()).maxi(2)
+		if drawn.size != wanted:
+			drawn.size = wanted
+	frame.resized.connect(fit)
+	frame.tree_entered.connect(func() -> void:
+		fit.call_deferred()
+		if not frame.get_viewport().size_changed.is_connected(fit):
+			frame.get_viewport().size_changed.connect(fit))
+	frame.tree_exiting.connect(func() -> void:
+		if frame.get_viewport().size_changed.is_connected(fit):
+			frame.get_viewport().size_changed.disconnect(fit))
 
 
 ## Tela cheia que centraliza uma coluna de largura máxima `width`; devolve a coluna (VBox).
@@ -107,7 +149,7 @@ static func spacer(parent: Control, height: float) -> void:
 
 
 ## Cartão escolhível (botão alto com imagem, título e frase). `toggle` marca o escolhido.
-static func card(heading: String, line: String, picture: Texture2D, parent: Control, action: Callable) -> Button:
+static func card(heading: String, line: String, picture: Texture2D, parent: Control, action: Callable, data := "") -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_ALL
@@ -121,6 +163,7 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 8)
 	b.add_child(box)
+	_fits(b, box, 12)
 	if picture != null:
 		var image := TextureRect.new()
 		image.texture = picture
@@ -134,6 +177,55 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	var body := text(line, box, 14)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if data != "": # os números do lugar, no pé do cartão e fora da frase
+		body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var facts := text(data, box, 13, GOLD)
+		facts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return b
+
+
+## #1405: o cartão cresce com o que tem dentro: um texto maior nunca passa do pé dele.
+static func _fits(card: Button, inside: Control, margin: float) -> void:
+	var least := card.custom_minimum_size.y
+	inside.minimum_size_changed.connect(func(): card.custom_minimum_size.y = maxf(least, inside.get_combined_minimum_size().y + margin * 2.0))
+
+
+## Cartão largo (#1435): a foto à esquerda; à direita o título, a frase e, separados dela, os dados.
+static func wide_card(heading: String, line: String, data: String, picture: Texture2D, parent: Control, action: Callable) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_ALL
+	b.custom_minimum_size = Vector2(420, 212)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(action)
+	parent.add_child(b)
+	var box := HBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 12)
+	b.add_child(box)
+	_fits(b, box, 10)
+	var image := TextureRect.new()
+	image.texture = picture
+	image.custom_minimum_size.x = 236
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.clip_contents = true
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(image)
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	side.add_theme_constant_override("separation", 6)
+	box.add_child(side)
+	var head := title(heading, 19, side, GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var body := text(line, side, 15, Color(1, 1, 1, 0.92))
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var facts := text(data, side, 13)
+	for label in [head, body, facts]:
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
 

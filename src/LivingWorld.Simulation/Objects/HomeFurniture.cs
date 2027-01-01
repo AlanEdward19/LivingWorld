@@ -60,7 +60,7 @@ public static class HomeFurniture
         var result = new List<HomePiece>(planned);
         for (int i = building.FamilyBeds; i < familyMax; i++) result[familyStart + i] = result[familyStart + i] with { Spot = null };
         ApplyEdit(building, result);
-        if (building.Edit is not null) YieldToEdits(building, catalog, result, familyStart, familyMax);
+        if (building.Edit is not null) YieldToEdits(building, catalog, result, planned.Count); // #1234: nem a peça que ganhou lugar depois
         return result;
     }
 
@@ -88,7 +88,9 @@ public static class HomeFurniture
         string[] onGround = [.. Enumerable.Repeat("bed", lodgingBeds), .. furnishing, .. Enumerable.Repeat(family?.Object ?? "", familyMax)];
         // #266: com cômodos no catálogo (ou pegada declarada) cada peça entra com a pegada dela; sem isso, o plano de uma célula por peça de sempre
         bool footprints = catalog.Rooms is not null || onGround.Concat(upper).Any(id => SizeOf(catalog, id) != (1, 1));
-        var ground = PlanFloor(0, onGround, NearOf(catalog, furnishing, lodgingBeds, familyMax));
+        var near = NearOf(catalog, furnishing, lodgingBeds, familyMax);
+        var ground = PlanFloor(0, onGround, near);
+        if (layout.Floors == 1) ground = HomeEssentials.Yield(catalog, onGround, ground, near, (ids, close, rooms) => PlanFloor(0, ids, close, rooms)); // #1234: sem andar de cima para onde levar, quem cede é o que não faz falta
         for (int slot = 0; slot < furnishing.Count; slot++) result.Add(Piece(furnishing[slot], slot, ground[lodgingBeds + slot]));
 
         // #516: os andares de cima: os leitos que faltam, a mobília de cima e as camas da gente da casa que não couberam no quarto de baixo, nessa ordem (as camas são reservadas até o máximo do dado: antes da mobília, tomavam o lugar do banco)
@@ -117,6 +119,7 @@ public static class HomeFurniture
         }
 
         for (int i = 0; i < upper.Count; i++) result.Add(Piece(upper[i], furnishing.Count + i, upperSpots[i]));
+        Repeat();
         int familyStart = result.Count;
         for (int i = 0; i < familyMax; i++) result.Add(Piece(family!.Object, familyStart + i, i < familySpots.Count ? familySpots[i] : null));
         var lodging = new List<HomePiece>();
@@ -125,26 +128,65 @@ public static class HomeFurniture
         foreach (var spot in lodgingUp) lodging.Add(new HomePiece("bed", 0, spot));
         return (result, familyStart, familyMax, lodging);
 
+        // #1369: o prédio alto: o andar que se repete é planejado uma vez e copiado; o último pode ter o dele
+        void Repeat()
+        {
+            IReadOnlyList<FurnitureSpot?>? each = null;
+            for (int floor = 1; floor < layout.Floors; floor++)
+            {
+                bool top = floor > 1 && floor == layout.Floors - 1;
+                var ids = catalog.RepeatedFurnishingFor(building, top);
+                if (ids.Count == 0) continue;
+                bool own = top && !ReferenceEquals(ids, catalog.RepeatedFurnishingFor(building, false));
+                var spots = own ? PlanFloor(floor, [.. ids], NearOf(catalog, ids, 0, 0)) : each ??= PlanFloor(floor, [.. ids], NearOf(catalog, ids, 0, 0));
+                for (int i = 0; i < ids.Count; i++) result.Add(Piece(ids[i], i, spots[i] is { } spot ? spot with { Floor = floor } : null));
+            }
+        }
+
         HomePiece Piece(string id, int slot, FurnitureSpot? spot) => new(id, ObjectVariation.Index(catalog.Find(id)?.VariationSeed ?? 0, slot), spot);
 
-        IReadOnlyList<FurnitureSpot?> PlanFloor(int floor, string[] ids, IReadOnlyList<IReadOnlyList<int>?>? near)
+        IReadOnlyList<FurnitureSpot?> PlanFloor(int floor, string[] ids, IReadOnlyList<IReadOnlyList<int>?>? near, IReadOnlyList<string>? lastIn = null)
         {
             var wanted = ids.Select(id => RoomCells(rooms.Floors[floor], catalog, id)).ToList();
+            if (lastIn is not null) wanted[^1] = rooms.Floors[floor].Rooms.Where(r => lastIn.Contains(r.Kind)).SelectMany(r => r.Cells).ToHashSet();
             return footprints
-                ? FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted, ids.Select(id => SizeOf(catalog, id)).ToList(), near)
+                ? FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted, ids.Select(id => SizeOf(catalog, id)).ToList(), near, PlacesOf(catalog, ids))
                 : FurniturePlanner.Plan(layout, rooms.Floors[floor], floor, ids.Length, seed, wanted);
         }
     }
 
-    /// <summary>#516: a cama da gente da casa cujo lugar o morador já ocupou com outra peça (comprada ou mudada) não aparece em cima dela.</summary>
-    private static void YieldToEdits(Building building, ObjectCatalog catalog, List<HomePiece> pieces, int start, int count)
+    /// <summary>#516, #1234: a peça do plano (o móvel do catálogo ou a cama da gente da casa) cujo lugar o morador já ocupou com outra, comprada ou mudada, não aparece em cima dela. Entre si as do plano
+    /// nunca se sobrepõem, então basta olhar o que ele pôs.</summary>
+    private static void YieldToEdits(Building building, ObjectCatalog catalog, List<HomePiece> pieces, int planned)
     {
-        for (int i = start; i < start + count; i++)
+        var edit = building.Edit!;
+        if (edit.Moved.Count == 0 && edit.Added.Count == 0 && edit.Stair is null) return;
+        var taken = new HashSet<(int, CellCoord)>();
+        void Take(int piece)
         {
-            if (pieces[i].Spot is not { } spot || building.Edit!.Moved.Any(m => m.Piece == i)) continue;
-            var others = CellsOf(pieces, catalog, spot.Floor, i);
-            if (FurnitureBody.Of(catalog.Find(pieces[i].Id), spot.Cell, spot.Facing).Cells.Any(others.Contains)) pieces[i] = pieces[i] with { Spot = null };
+            if (piece < 0 || piece >= pieces.Count || pieces[piece].Spot is not { } at) return;
+            foreach (var cell in FurnitureBody.Of(catalog.Find(pieces[piece].Id), at.Cell, at.Facing).Cells) taken.Add((at.Floor, cell));
         }
+
+        foreach (var move in edit.Moved) Take(move.Piece);
+        for (int i = planned; i < pieces.Count; i++) Take(i);
+        for (int i = 0; i < planned; i++)
+        {
+            if (pieces[i].Spot is not { } spot || edit.Moved.Exists(m => m.Piece == i)) continue;
+            foreach (var cell in FurnitureBody.Of(catalog.Find(pieces[i].Id), spot.Cell, spot.Facing).Cells)
+                if (edit.Stair == cell || taken.Contains((spot.Floor, cell))) // #1365: nem em cima da escada que ele levantou
+                {
+                    pieces[i] = pieces[i] with { Spot = null };
+                    break;
+                }
+        }
+    }
+
+    /// <summary>#1365: as células que o plano da casa guarda para as camas da gente dela no andar, postas ou não.</summary>
+    internal static HashSet<CellCoord> FamilyBedCells(Building building, ObjectCatalog catalog, int floor)
+    {
+        var (all, start, max, _) = Planned(building, catalog, 0);
+        return CellsOf(all.GetRange(start, max), catalog, floor);
     }
 
     /// <summary>#264: por cima da mobília do catálogo, o que o morador fez: a peça vendida some (o índice fica), a movida muda de lugar e as compradas entram no fim, na ordem da compra.</summary>
@@ -192,7 +234,23 @@ public static class HomeFurniture
 
     /// <summary>#516: o índice da primeira cama da gente da casa na mobília.</summary>
     internal static int FamilyBedStart(Building building, ObjectCatalog catalog) =>
-        catalog.FurnishingFor(building).Count + catalog.UpperFurnishingFor(building).Count;
+        catalog.FurnishingFor(building).Count + catalog.UpperFurnishingFor(building).Count + RepeatedCount(building, catalog);
+
+    private static int RepeatedCount(Building building, ObjectCatalog catalog)
+    {
+        int floors = BuildingLayoutCache.BaseOf(building).Layout.Floors;
+        if (floors < 2) return 0;
+        int each = catalog.RepeatedFurnishingFor(building, top: false).Count;
+        return floors == 2 ? each : each * (floors - 2) + catalog.RepeatedFurnishingFor(building, top: true).Count;
+    }
+
+    private static string?[]? PlacesOf(ObjectCatalog catalog, string[] ids)
+    {
+        string?[]? places = null;
+        for (int i = 0; i < ids.Length; i++)
+            if (catalog.Find(ids[i])?.Place is { } place) (places ??= new string?[ids.Length])[i] = place;
+        return places;
+    }
 
     /// <summary>As células dos cômodos do andar que atendem a algum uso do objeto (pontos de uso com ação, no catálogo, contra os usos do cômodo); nulo = sem
     /// restrição (objeto sem uso declarado, andar sem divisão ou nenhum cômodo que o atenda). Os cômodos nomeados da peça (<c>rooms</c>) vêm antes; sem

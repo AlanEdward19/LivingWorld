@@ -91,6 +91,10 @@ public sealed record NeedsRules(
     [System.Text.Json.Serialization.JsonIgnore]
     public DyingInSightRules DyingInSightOrDefault => DyingInSight ?? DyingInSightRules.Default;
 
+    /// <summary>O cuidado de si e da casa no dia a dia (<c>SelfCare</c>). Nulo = o mundo de antes dele (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SelfCareRules? SelfCare { get; init; }
+
     /// <summary>Horas com a fome em zero até a morte. 0 = regra antiga (o tempo que a fome leva de 100 a 0, uns dois dias): o
     /// corpo aguenta semanas sem comer, e o cenário declara quantas (AD-128). A sede continua matando em dias.</summary>
     public long StarvationTicks =>

@@ -2,11 +2,26 @@
   "has": [
     "string"
   ],
+  "mastery": [
+    {
+      "cooldownPercent": "number",
+      "costPercent": "number",
+      "from": "number",
+      "id": "string",
+      "marks": "number",
+      "name": "string",
+      "slipPercent": "number",
+      "text": "string"
+    }
+  ],
+  "masteryMax": "string",
+  "mayArrive": "boolean",
   "mayGive": "boolean",
   "origins": [
     {
       "description": "string",
       "id": "string",
+      "mastery": "string",
       "name": "string"
     }
   ],
@@ -19,6 +34,12 @@
       "description": "string",
       "does": [
         "string"
+      ],
+      "facts": [
+        {
+          "label": "string",
+          "value": "string"
+        }
       ],
       "find": [
         "string"
@@ -33,6 +54,8 @@
         "string"
       ],
       "passive": "boolean",
+      "sameAs": "string",
+      "trains": "boolean",
       "type": "string",
       "weakTo": "[]"
     }

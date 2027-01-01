@@ -182,6 +182,53 @@ public class PersonCrimeTests
         Assert.Equal(("vinganca", kid.Id), (motive, victim!.Id));
     }
 
+    /// <summary>#1367: com <c>PossessionMinVictimAgeYears</c>, quem ainda não tem a idade do dado nunca é a vítima de quem «quer alguém que não o quer».</summary>
+    [Theory]
+    [InlineData(16, 0, false)] // #164: nem quando o dado não diz idade nenhuma
+    [InlineData(17, 18, false)]
+    [InlineData(18, 18, true)]
+    public void The_one_he_wants_is_never_younger_than_the_scenario_says(int age, int minimum, bool taken)
+    {
+        var world = New(crime: Rules() with { Kidnapping = new KidnappingRules { PossessionAffectionMin = 0, PossessionMinVictimAgeYears = minimum } });
+        var rules = world.CrimeRules!;
+        var captor = Add(world, Hot, wallet: 10_000, at: Away);
+        Home(world, Away, captor);
+        var wanted = Add(world, Average, sex: Sex.Female, age: age);
+        Home(world, Here, wanted);
+        world.GetOrCreateRelationship(new RelationshipKey(captor.Id, wanted.Id), 0);
+        double chance = Kidnapping.ChancePerYear(world, rules.Kidnapping!, rules.Violence, captor, world.CurrentDate.TotalHours, 0, out string motive, out var victim, out _);
+        Assert.Equal(taken, chance > 0);
+        Assert.Equal((taken ? "posse" : "", taken ? wanted.Id : (NpcId?)null), (motive, victim?.Id));
+    }
+
+    /// <summary>#1367: no crime que é só entre adultos, diga o dado o que disser (#164), quem viu mal não aponta um menor, nem o de pior fama. No homicídio, aponta.</summary>
+    [Theory]
+    [InlineData(15)]
+    [InlineData(18)]
+    public void A_mistaken_witness_never_points_at_a_minor_where_it_is_adults_only(int from)
+    {
+        var world = New(crime: Rules(new JusticeRules { WitnessSeeChance = 1, MisidentifyChance = 1 }) with
+        {
+            SexualViolence = new SexualViolenceRules { MinAgeYears = from, MinVictimAgeYears = from == 18 ? 18 : 4 },
+            Kidnapping = new KidnappingRules { PossessionMinVictimAgeYears = from == 18 ? 18 : 0 },
+        });
+        var offender = Add(world, Hot);
+        var victim = Add(world, Average, sex: Sex.Female);
+        var witness = Add(world, Average);
+        var teen = Add(world, Average, age: 16, at: Away);
+        var grown = Add(world, Average, age: 40, at: Away);
+        world.GetOrCreateRelationship(new RelationshipKey(witness.Id, teen.Id), 0);
+        world.GetOrCreateRelationship(new RelationshipKey(witness.Id, grown.Id), 0);
+        Justice.AddInfamy(world, teen.Id.Value, 80, violent: true, world.CurrentDate.TotalHours);
+
+        foreach (var (kind, motive, spared) in new[] { (CrimeKind.SexualAssault, "temperamento", true), (CrimeKind.Kidnapping, "posse", true), (CrimeKind.Homicide, "rixa", false) })
+        {
+            var seen = Justice.OnCrime(world, Ctx(world), kind, offender, victim, victim.Id.Value, Here, 0, "adulto", motive, caught: false, world.Rng.OneShot("t"));
+            var told = world.Crime!.Cases.Single(c => c.Id == seen.CaseId).Knowers.Single(k => k.Npc == witness.Id.Value);
+            Assert.Equal(spared ? grown.Id.Value : teen.Id.Value, told.Accused);
+        }
+    }
+
     [Fact]
     public void A_ransom_kidnapping_holds_the_child_at_the_captor_s_house_fed_from_his_pantry_and_the_paid_ransom_moves_coin_without_creating_it()
     {

@@ -85,6 +85,7 @@ func build_headers(extra_headers: Dictionary = {}) -> PackedStringArray:
 	var admin_token := OS.get_environment("LW_ADMIN_TOKEN")
 	if admin_token != "":
 		headers.append("X-Admin-Token: " + admin_token)
+	headers.append_array(preload("res://lang/lang.gd").header()) # #1373: o morador responde no idioma de quem joga
 	for name in extra_headers:
 		headers.append("%s: %s" % [name, extra_headers[name]])
 	return headers
@@ -205,6 +206,8 @@ func open_channel(path: String, extra_headers: Dictionary = {}):
 	var channel := WsChannel.new()
 	if not extra_headers.is_empty():
 		var handshake := PackedStringArray()
+		if OS.get_environment("LW_ADMIN_TOKEN") != "": # #1458: a mente possuída só responde pela conta de quem abriu o servidor
+			handshake.append("X-Admin-Token: " + OS.get_environment("LW_ADMIN_TOKEN"))
 		for name in extra_headers:
 			handshake.append("%s: %s" % [name, extra_headers[name]])
 		channel.peer.handshake_headers = handshake

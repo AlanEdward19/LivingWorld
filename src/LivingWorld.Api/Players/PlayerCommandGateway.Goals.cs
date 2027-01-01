@@ -67,9 +67,15 @@ public sealed partial class PlayerCommandGateway
             var fields = System.Text.Json.JsonSerializer.SerializeToElement(main);
             var result = new Dictionary<string, object?>();
             foreach (var property in fields.EnumerateObject()) result[property.Name] = property.Value;
+            if (PossessorLore.ViewOf(world, npc) is { } access) result["mindAccess"] = access; // #1462: até onde quem possui alcança a mente da pessoa
+            if (PossessionManner.ViewOf(world, npc) is { } suspicion) result["suspicion"] = suspicion; // #1462: quem estranhou, por quê e o que vem depois
+            if (PossessorLore.StrangersAround(world, npc) is { Count: > 0 } strangers) result["strangers"] = strangers.Select(p => new { id = p.Id, label = p.Label }).ToList(); // #1462: quem o corpo vê e de quem não tem o nome
+            if (PossessorLore.Borrowed(world, npc) is { } borrowed) result["borrowed"] = new { homeUnknown = borrowed.HomeUnknown, craftUnknown = borrowed.CraftUnknown }; // #1447: o mapa só mostra o que quem possui já sabe
             if (start) result["start"] = PlayerStartQuery.Of(world, npc);
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
+            if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMasteryView.For(world, npc) is { } power) result["power"] = power; // #1444: o nível no poder, o que falta e como treinar
+            result["favors"] = LivingWorld.Simulation.Favors.FavorsView.For(world, npc); // #1444: o que lhe pediram, o que ele pediu e o que falta
             return new PlayerReply(StatusCodes.Status200OK, result, null);
         }
     }
@@ -82,9 +88,15 @@ public sealed partial class PlayerCommandGateway
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
             if (world.FindNpc(new NpcId(npcId)) is not { } other) return new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} pessoa desconhecida");
-            return new PlayerReply(StatusCodes.Status200OK, PossessorLore.RulesFor(world, npc) is null // #209: só onde a regra vale a resposta diz por que nome chamar a pessoa
-                ? new { playerId, npcId, choices = DialogueOffers.For(world, npc, other) }
-                : (object)new { playerId, npcId, name = PossessorLore.NameFor(world, npc, other), choices = DialogueOffers.For(world, npc, other) }, null);
+            var reply = new Dictionary<string, object?>
+            {
+                ["playerId"] = playerId,
+                ["npcId"] = npcId,
+                ["name"] = PossessorLore.LabelFor(world, npc, other), // #1462: o nome aparece quando os dois se conhecem; até lá, como se vê a pessoa
+                ["choices"] = DialogueOffers.For(world, npc, other),
+            };
+            if (PossessorLore.UnreachedText(world, npc, other) is { } missing) reply["unreached"] = missing;
+            return new PlayerReply(StatusCodes.Status200OK, reply, null);
         }
     }
 
@@ -117,6 +129,7 @@ public sealed partial class PlayerCommandGateway
                 npcId = npc.Id.Value,
                 name = npc.Name,
                 controlledSinceMs = since ?? 0L,
+                story = LivingWorld.Simulation.Favors.LifeStory.Of(world, npc), // #1444: os capítulos que o passado dele já tem
                 entries = PlayerDiary.Of(world, npc, playerId, players.Log, since).Select(e =>
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;

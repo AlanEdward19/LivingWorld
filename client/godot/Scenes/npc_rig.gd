@@ -5,6 +5,7 @@ extends RefCounted
 ## contínua, passo pela velocidade real) e IK de pé no chão (degrau) e de mão no objeto (gestos), com a parte de cima independente das pernas.
 ## Pivôs `Node3D` (sem Skeleton3D: a hierarquia de 4 membros já existia e um esqueleto custaria mais para o mesmo resultado).
 
+const LostLimb := preload("res://Scenes/lost_limb.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
@@ -92,6 +93,9 @@ var _ik_w: Array[float] = [0.0, 0.0]
 var _ik_target: Array = [null, null]
 var _air := 0.0
 var _tuck := 0.0
+const HOP_FEET: Array[float] = [0.3, 0.2] ## em alturas do quadril
+var feet_ahead := 0.0 ## ... e por cima da cerca os dois pés vão à frente do corpo: debaixo dele a canela deitava e a bota amassava
+var gather := 0.0 ## #1441: no salto a perna de trás vem para baixo do corpo (1), em vez de seguir a passada: era ela que descia em cima da cerca
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
 var _open := 0.0 ## #1361: a corrida extrema em uso na passada
@@ -103,6 +107,7 @@ var _planted: Array[Vector2] = [Vector2.INF, Vector2.INF] ## #592: onde cada pé
 var _lift := 0.05
 var _duty := 0.6
 var sit_w := 0.0 ## #315: peso do assento (0 em pé .. 1 sentado): os pés vão ao lugar do assento e voltam ao chão sem estalo
+var splay := Vector2.ZERO ## #1426: montado (moto, bicicleta): quanto cada perna abre para o lado dela (rad): em volta do quadril para a frente, e para fora
 var _sit_on := false
 var _sit_foot := Vector2(Pose.ANKLE_H, 0.0) ## altura e avanço do tornozelo sentado (o último pedido, para o levantar)
 var _sit_toe := 0.0 ## #320: giro do pé no assento (rad): ajoelhado, o peito do pé deita no chão com os dedos para trás
@@ -123,6 +128,7 @@ func activate(a) -> void:
 		_knees[i].visible = true
 	for node in _extras:
 		node.visible = true
+	LostLimb.refresh(a) # #1369
 	_attach_props(a, true)
 	_own = own_swing(a.npc_id)
 	refit(a)
@@ -502,8 +508,10 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 	_sit_on = true
 	_sit_foot = Vector2(foot_y, foot_z)
 	_sit_toe = toe
+	splay = Vector2.ZERO
 
 
+## `tuck`: quanto o pé sobe além do corpo (unidades do boneco).
 func air(lift: float, tuck: float) -> void:
 	_air = lift
 	_tuck = tuck
@@ -572,6 +580,12 @@ func gesture(a) -> void:
 const LAP: Array[Vector3] = [Vector3(-0.17, 0.57, 0.31), Vector3(0.17, 0.63, 0.29)] ## as mãos sob os joelhos e nas costas de quem vai no colo
 
 
+## #1369: as duas mãos espalmadas para o alto, por baixo do que se ergue.
+func raise() -> void:
+	for i in 2:
+		_aim(i, Vector3((-1 if i == 0 else 1) * 0.24, 1.62, 0.04), 1.0)
+
+
 func cradle() -> void:
 	for i in 2:
 		_aim(i, LAP[i], 1.0)
@@ -628,6 +642,8 @@ func finalize(a, lying: bool) -> void:
 			_foot_dy[i] += (_sit_foot.x - Pose.ANKLE_H) * sit_w
 			_foot_dz[i] += _sit_foot.y * sit_w
 		var tz: float = (_plant(a, i, fp.x * g, u < _duty) if a.probe_now else fp.x * g) + _foot_dz[i]
+		if gather > 0.0:
+			tz = lerpf(tz * (1.0 - gather), HOP_FEET[i] * _hip, gather * feet_ahead)
 		if tz > 0.0 and not a.near_pieces.is_empty() and a.driven and sit_w == 0.0 and g > 0.0: # #592: junto do móvel o último passo sai mais curto
 			tz = minf(tz, a.foot_room((-1.0 if i == 0 else 1.0) * _leg_x))
 		var across := (-1.0 if i == 0 else 1.0) * _leg_x if a.probe_now else 0.0 # no chão medido, o chão sob o próprio pé
@@ -636,17 +652,20 @@ func finalize(a, lying: bool) -> void:
 			ground = maxf(ground, a.foot_ground(_stride * 0.5, across))
 		if not a.probe_now: # a rota só vale andando; o chão medido vale parado também (o pé na margem)
 			ground *= g
-		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
+		var swing: float = fp.y * g * (1.0 - gather) # no ar a passada não soma ao encolher: as duas juntas dobravam o joelho até a malha rasgar
+		var y := Pose.ANKLE_H + ground + floor_lift + swing + _foot_dy[i] + _air * 0.9 + _tuck
 		if _open > 0.0:
 			y += _kick(fp.x * g)
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
-		var foot_pitch := -0.35 * (fp.y / _lift) * g if _lift > 0.0 else 0.0
+		var foot_pitch := -0.35 * swing / _lift if _lift > 0.0 else 0.0
 		foot_pitch += _sit_toe * sit_w
 		if _sit_toe != 0.0 and sit_w > 0.0: # #589: ao ajoelhar, o pé que já gira (a ponta para baixo) sobe o que a malha dele pede
 			y = maxf(y, ground + floor_lift + _ankle_for(foot_pitch))
-		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y + _air, hip_z)
-		var sol := Pose.limb(Vector3(0, y - (hip_y + _air), tz), _thigh, _shin, Vector3(0, 0, 1))
+		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y, hip_z) # a altura do pulo já está no corpo: somada de novo, a coxa nascia no peito
+		var sol := Pose.limb(Vector3(0, y - hip_y, tz), _thigh, _shin, Vector3(0, 0, 1))
 		var knee := Basis(Vector3.RIGHT, sol.origin.x)
+		if splay != Vector2.ZERO and sit_w > 0.0:
+			sol.basis = Basis.from_euler(Vector3(0.0, splay.x, splay.y) * (-sit_w if i == 0 else sit_w)) * sol.basis
 		a._legs[i].basis = sol.basis
 		_knees[i].basis = knee
 		_ankles[i].basis = (sol.basis * knee).inverse() * Basis(Vector3.RIGHT, foot_pitch)

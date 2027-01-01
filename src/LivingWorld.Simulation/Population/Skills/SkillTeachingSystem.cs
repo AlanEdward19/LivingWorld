@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
@@ -90,6 +91,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (!npc.IsAlive) continue; // o índice só sabe da morte registrada no mundo
             double age = (double)(world.CurrentDate.TotalHours - npc.BirthDate.TotalHours) / calendar.HoursPerYear;
             var stage = _lifeStageRules.LifeStageOf((int)age);
+            if (stage == LifeStage.Child && _rearing.Enabled && world.BrainRules is { LearnFromCaregivers: true })
+                FamilyLessons += ObserveFamily(world, npc);
             if (stage == LifeStage.Child && _rearing.Enabled && Due(day, npc, _rearing.SampleEveryDays))
                 SampleRearing(world, npc);
             else if (stage != LifeStage.Child && npc.Rearing is { } record)
@@ -412,6 +415,48 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                 age, _rules.Keeps(practiced, skill), _rules.IsPhysical(skill), learning.MaintenanceEveryDays, daysPerYear);
             if (loss > 0) _pending.Add((skill, -loss));
         }
+    }
+
+    // Sonda por instância para o sandbox. O contador nunca participa da decisão.
+    internal long FamilyLessons { get; private set; }
+
+    /// <summary>#1546. Uma expectativa inicial apenas para a atividade presenciada em casa.
+    /// A soma inteira independe da ordem dos cuidadores. Experiências anteriores prevalecem.</summary>
+    internal int ObserveFamily(WorldState world, Npc child)
+    {
+        if (child.CurrentAction == ActionType.Sleep || child.Household is not { } id
+            || world.FindHousehold(id) is not { } home || child.CurrentLocation != home.Location) return 0;
+        Span<long> sums = stackalloc long[BrainState.Actions];
+        Span<int> counts = stackalloc int[BrainState.Actions];
+        sums.Clear();
+        counts.Clear();
+        var family = home.Members;
+        for (int i = 0; i < family.Count; i++)
+        {
+            var adult = world.FindNpc(family[i]);
+            if (adult is not { IsAlive: true, Brain: { } source, CurrentAction: { } action }
+                || adult.CurrentLocation != child.CurrentLocation || adult == child
+                || adult.Household != child.Household
+                || !IsCaregiverAge(world, adult)) continue;
+            int a = (int)action;
+            if (source.ActionMeans[a] == BrainState.Unknown) continue;
+            sums[a] += source.ActionMeans[a];
+            counts[a]++;
+        }
+
+        int learned = 0;
+        for (int a = 0; a < counts.Length; a++)
+        {
+            if (counts[a] == 0 || child.Brain?.ActionMeans[a] is not (null or BrainState.Unknown)) continue;
+            short estimate = (short)Math.Round((double)sums[a] / counts[a], MidpointRounding.AwayFromZero);
+            if (estimate == BrainState.Unknown) continue;
+            if (child.Brain is null) child.SetBrain(BrainState.Neutral());
+            child.Brain!.ActionMeans[a] = estimate;
+            learned++;
+        }
+
+        if (learned > 0) child.TouchBrain();
+        return learned;
     }
 
     /// <summary>Uma amostra da criação: os adultos e idosos vivos da casa onde a criança mora hoje, em ordem de id.</summary>

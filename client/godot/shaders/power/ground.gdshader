@@ -1,5 +1,5 @@
 // #692: no chão. p0.x = estilo: 0 marca (chão queimado com rachaduras em brasa que esfriam), 1 anel da onda que corre, 2 clarão sob a aura
-// com anéis de vento, 3 círculo traçado (transformação, portal). p0.y = meio lado do quadro (u); p0.z = quanto ainda está quente 0..1.
+// com anéis de vento, 4 geada que cresce do meio para fora em cristais (#1369), 3 círculo traçado (transformação, portal). p0.y = meio lado do quadro (u); p0.z = quanto ainda está quente 0..1.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform;
 #include "common.gdshaderinc"
@@ -50,6 +50,16 @@ void fragment() {
 		float flame = smoothstep(0.62, 0.20, r + (lick - 0.5) * 0.55) * smoothstep(0.05, 0.30, r);
 		col = (c0.rgb * pool * 0.55 + heat(flame * 0.6) * flame * 0.45 + mix(c0.rgb, vec3(1.0), 0.4) * ring * 0.8) * fx.w;
 		cover = clamp(pool * 0.15 + flame * 0.2 + ring * 0.25, 0.0, 1.0);
+	} else if (p0.x > 3.5) {
+		float n = noise4(p * 0.35 + s).r;
+		float crack = noise4(p * 0.8 + s).b;
+		float fern = noise4(p * 1.3 - s).g;
+		float shape = r + (n - 0.5) * 0.55 - (fern - 0.5) * 0.25;
+		float film = smoothstep(fx.y * 0.95, fx.y * 0.95 - 0.35, shape);
+		float crystal = smoothstep(0.16, 0.02, crack) + smoothstep(0.62, 0.9, fern) * 0.7;
+		float glint = step(0.93, noise4(p * 3.1 + s).a) * (0.5 + 0.5 * sin(t * 5.0 + n * 40.0));
+		col = (mix(c0.rgb, vec3(1.0), 0.45) * (0.45 + 0.35 * n) + vec3(0.55) * crystal + vec3(1.2) * glint) * film;
+		cover = film * (0.5 + 0.35 * crystal);
 	} else {
 		float px = fwidth(r) * 1.5;
 		float turn = a + t * 0.05;

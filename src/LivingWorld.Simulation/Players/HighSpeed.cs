@@ -34,10 +34,13 @@ public static partial class HighSpeed
     public static double ScalePercent(WorldState world)
     {
         if (!world.Extraordinary.Enabled || !TimeScaleMechanic.Exists(world) || PlayerService.PlayersPresent(world) != 1) return 100;
+        // #1369: no céu aberto não há parede de que desviar: o mundo cede menos sozinho, e o voo se sente rápido; quem quer mais devagar pede
         foreach (var npc in world.Npcs)
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
-            return ScaleAt(world, npc, -1);
+            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor deles
+            if (own < SkyPercent && Soars(world, npc)) own = SkyPercent;
+            return PowerCommands.FocusOf(world, npc) is { } focus ? Math.Min(own, focus.Percent) : own;
         }
         return 100;
     }
@@ -46,6 +49,7 @@ public static partial class HighSpeed
     internal static double ScaleAt(WorldState world, Npc npc, double mps) =>
         world.CarrierOf(npc.Id) is { IsManifested: true } carrier ? SmoothAt(world, npc, carrier, mps) : 100;
 
+    private const double SkyPercent = 40;
     private const double Gains = 1.05; // de um degrau ao seguinte, quem corre se vê pelo menos 5% mais rápido
 
     /// <summary>#1361: a escala sem degraus. Quem corre se vê à velocidade dele vezes a escala: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e
@@ -107,7 +111,7 @@ public static partial class HighSpeed
         else
         {
             var (brake, passed) = SeenBrake(world, npc, ux, uy, mps);
-            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed, eases: world.Players.Fast is { RampS: > 0 } ? Braces(world, npc, mps, null) : null); // quem solta já não se força: volta a ter a folga de sempre
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed, eases: Rests(world, npc, mps) ? StopsSoftly : world.Players.Fast is { RampS: > 0 } ? Braces(world, npc, mps, null) : null); // quem solta já não se força: volta a ter a folga de sempre
         }
         Unmasked(world, ctx, npc, mps);
     }
@@ -166,7 +170,7 @@ public static partial class HighSpeed
     internal static double Ramped(WorldState world, Npc npc, FinePose pose, double mps, long elapsedMs)
     {
         double run = world.Players.RunMaxMps;
-        if (world.Players.Fast is not { RampS: > 0 }) return mps;
+        if (world.Players.Fast is not { RampS: > 0 } || pose.Hold is not null && pose.Run && mps >= (pose.Cmps ?? 0) / 100.0 && LiftedPeople.GentleOf(world, npc) is null && Keeps(world, npc)) return mps; // #1456: no tempo dele a arrancada é a de uma pessoa: já se vê correr
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
         double eased = Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
@@ -203,7 +207,8 @@ public static partial class HighSpeed
     private static double BrakeOf(WorldState world, Npc npc, double mps)
     {
         var fast = world.Players.Fast!;
-        double brake = fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
+        double stop = Keeps(world, npc) ? Math.Min(fast.StopM, KeptStopM) : fast.StopM;
+        double brake = stop > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * stop)) : fast.BrakeG;
         if (LiftedPeople.GentleOf(world, npc) is { } stands) brake = Math.Min(brake, stands); // #1361
         return brake * Grip(world, npc);
     }
@@ -215,6 +220,7 @@ public static partial class HighSpeed
         if (world.Players.Fast is not { TurnM: > 0 } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
         var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
+        if (world.GroundMarks is not null && PowerElements.Iced(world, cell)) return (fast.DayGrip ?? Usual).Ice; // #1369
         if (fast.RampS > 0 && ground.HasWater) return WaterGrip;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
         if (world.Snares is not null && leaves is null) grip = Math.Min(grip, SnareGrip(world, cell)); // quem sai de casa não sabe do que lhe armaram
@@ -254,7 +260,7 @@ public static partial class HighSpeed
         if ((long)pose.HeadingX * hy < (long)pose.HeadingY * hx) turned = -turned; // para o outro lado: desfaz a curva que o embalo ainda não fez
         double before = pose.Lean / 10.0, after = before + turned, most = LeanFor(world, npc, mps, 1);
         if (Skid(world, npc, mps, after) < 1) return (pose with { Lean = Tenths(after) }, TurnEnd.Holds);
-        return Skid(world, npc, mps, before) > 0 && Math.Abs(after) > Math.Abs(before) ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
+        return Skid(world, npc, mps, before) > 0 && Math.Abs(after) > Math.Abs(before) ? (pose, Minds(world, npc) && Grip(world, npc) >= Slick ? TurnEnd.Stops : TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
     }
 
     private static int Tenths(double degrees) => (int)Math.Round(degrees * 10);
@@ -275,6 +281,7 @@ public static partial class HighSpeed
     private static double Skid(WorldState world, Npc npc, double mps, double lean)
     {
         var fast = world.Players.Fast!;
+        mps = Felt(world, npc, mps); // #1456
         double over = mps - world.Players.RunMaxMps, from = fast.SkidDeg ?? 60, to = fast.FallDeg ?? 130;
         if (lean == 0 || over <= 0) return 0;
         return Math.Clamp((Math.Abs(lean) * over / mps / Grip(world, npc) - from) / (to - from), 0, 1);
@@ -306,7 +313,7 @@ public static partial class HighSpeed
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
     {
         var (setter, unseen, news) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news,
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news, eases: Rests(world, npc, mps) ? StopsSoftly : null,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
         Unmasked(world, ctx, npc, mps);
     }
@@ -471,7 +478,7 @@ public static partial class HighSpeed
     /// <summary>#1441: quantas vezes mais tempo do que uma pessoa ele tem a esta velocidade: o mundo devagar que o poder lhe dá, vezes o quanto reage depressa. É dele, haja ou não outro jogador
     /// (com outro o relógio de todos não muda, mas o corpo continua a ver assim).</summary>
     private static double Quickness(WorldState world, Npc npc, double mps) =>
-        Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) * (world.Players.Fast is { RampS: > 0 } ? 100 / Math.Max(1, ScaleAt(world, npc, mps)) : 1);
+        Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) * (world.Players.Fast is { RampS: > 0 } ? Math.Max(100 / Math.Max(1, ScaleAt(world, npc, mps)), Minds(world, npc) ? mps / Math.Max(1, SeemsMps(world, npc, mps)) : 1) : 1);
 
     /// <summary>#1441: por quanto a freada de última hora divide o choque: no tempo dele, ele vê e segura o corpo. Quem se força além do limite não tem folga para isso.</summary>
     internal static double Braces(WorldState world, Npc npc, double mps, int? pace) =>
@@ -547,7 +554,8 @@ public static partial class HighSpeed
     public static double? LeftSeconds(WorldState world, Npc npc, bool felt = false)
     {
         bool alone = felt && TimeScaleMechanic.Exists(world) && PlayerService.PlayersPresent(world) == 1;
-        double Clock(double at) => alone ? ScaleAt(world, npc, at) / 100 : 1;
+        double kept = alone && Keeps(world, npc) ? KeptScale(world, npc) / 100 : 0; // #1456
+        double Clock(double at) => kept > 0 ? kept : alone ? ScaleAt(world, npc, at) / 100 : 1;
         double mps = MpsOf(world, npc), run = world.Players.RunMaxMps;
         if (world.Players.Fast is not { } fast || HungerPerMeter(world, npc, mps) * mps is not (> 0 and var each)) return null;
         double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), whole = Math.Max(fast.FaintHunger, Math.Min(has, fast.WeakHunger));
@@ -659,6 +667,9 @@ public static partial class HighSpeed
 
     /// <summary>O olho comum só vê um rastro dele agora?</summary>
     public static bool Blurred(WorldState world, Npc npc) => world.Players.Fast is { } fast && world.CarrierOf(npc.Id) is not null && MpsOf(world, npc) >= fast.BlurMps;
+
+    /// <summary>#1369: o olho acompanha este corpo agora?</summary>
+    internal static bool Follows(WorldState world, Npc observer, Npc npc) => world.Players.Fast is null || Follows(world, observer, MpsOf(world, npc));
 
     private static bool Follows(WorldState world, Npc observer, double mps) =>
         mps < world.Players.Fast!.BlurMps || mps < world.Players.Fast.BlurMps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, observer));

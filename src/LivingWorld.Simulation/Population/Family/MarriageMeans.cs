@@ -151,7 +151,7 @@ public static class MarriageMeans
         double demand = 0;
         foreach (var b in world.Buildings)
         {
-            if (b.City != city || b.UnderWork is not null || b.Position is null || tenants.ContainsKey(b.Id) || !BuildWorks.IsHouseType(world, b.BuildingTypeId) || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) continue;
+            if (b.City != city || b.UnderWork is not null || b.Position is null || world.Careers?.Lets(b.Id.Value) == true || tenants.ContainsKey(b.Id) || !BuildWorks.IsHouseType(world, b.BuildingTypeId) || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) continue;
             var title = world.TenureOn ? world.Titles?.HomeOf(b.Id.Value) : null;
             if (title is not null && demand == 0) demand = HousePricing.Demand(world, city, tenants);
             vacant.Add((title, title is null ? 0 : HousePricing.RentOf(world, HousePricing.Of(world, b, demand))));

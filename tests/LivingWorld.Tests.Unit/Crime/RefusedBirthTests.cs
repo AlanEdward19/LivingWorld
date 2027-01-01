@@ -423,7 +423,7 @@ public class RefusedBirthTests
     public void Where_nobody_is_hanged_or_banished_the_sentence_is_jail()
     {
         var bairro = WorldRulesScenarioLoader.LoadCrime(DefaultPeriodSeeder.DataPayloadFor("bairro")!).Value!;
-        var world = New(crime: bairro with { RefusedBirth = bairro.RefusedBirth! with { InfanticideChance = 1, NeighbourNoticeChance = 1 }, Justice = bairro.Justice with { ReportChance = 1, FearSilence = 0, ConvictBase = 1, CourtEveryDays = 1 } });
+        var world = New(crime: bairro with { RefusedBirth = bairro.RefusedBirth! with { InfanticideChance = 1, NeighbourNoticeChance = 1 }, Justice = bairro.Justice with { ReportChance = 1, FearSilence = 0, ConvictBase = 1, CourtEveryDays = 1 }, Court = bairro.Court! with { Patrol = null } }); // sem a hora da corte (#1020): julga no fecho do dia
         var city = new LivingWorld.Domain.Cities.City(world.NextCityId(), Here, 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
         world.AddCity(city);
         var father = Add(world, Average);
@@ -449,6 +449,40 @@ public class RefusedBirthTests
         for (int day = 1; day <= 6; day++) Justice.Daily(world, Ctx(world, sink), day);
         var verdict = Only(sink, WorldEventKind.Verdict);
         Assert.Equal(("culpado", "cadeia"), (verdict[4], verdict[5]));
+    }
+
+    /// <summary>O boato troca a pessoa, mas nunca por alguém com menos de 18 anos; nem põe uma gestação na conta de um homem.</summary>
+    [Theory]
+    [InlineData(CrimeKind.EndedPregnancy)]
+    [InlineData(CrimeKind.Infanticide)]
+    public void Gossip_about_these_cases_never_points_at_a_minor(CrimeKind kind)
+    {
+        var world = New(crime: Rules(Sure) with { Justice = CrimeRules.Default.Justice with { RumorTellsPerDay = 1, RumorDistortChance = 1, CourtEveryDays = 1000 } });
+        long now = world.CurrentDate.TotalHours;
+        var mother = Mother(world);
+        var teller = Add(world, Honest, sex: Sex.Female);
+        var girl = Add(world, Average, sex: Sex.Female, age: 16);
+        var man = Add(world, Average, sex: Sex.Male);
+        var woman = Add(world, Average, sex: Sex.Female);
+        foreach (var other in new[] { girl, man, woman }) world.GetOrCreateRelationship(new RelationshipKey(teller.Id, other.Id), 0);
+        Justice.Shame(world, girl.Id.Value, 90, now); // a de pior fama: é nela que o boato cairia
+        Justice.Shame(world, man.Id.Value, 60, now);
+        var crime = new CrimeCase
+        {
+            Id = 1,
+            Kind = kind,
+            Offender = mother.Id.Value,
+            Accused = mother.Id.Value,
+            Victim = -1,
+            Tick = now,
+            ReportedBy = teller.Id.Value,
+            Knowers = [new CaseKnower { Npc = teller.Id.Value, Accused = mother.Id.Value }]
+        };
+        world.Crime!.Cases.Add(crime);
+        for (int day = 1; day <= 8; day++) Justice.Daily(world, Ctx(world), day);
+        var pointed = crime.Knowers.Select(k => k.Accused).ToHashSet();
+        Assert.DoesNotContain(girl.Id.Value, pointed);
+        Assert.Contains((kind == CrimeKind.EndedPregnancy ? woman : man).Id.Value, pointed); // e o boato trocou mesmo a pessoa
     }
 
     // --- o mundo sem a regra ---

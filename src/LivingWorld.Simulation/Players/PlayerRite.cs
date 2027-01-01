@@ -47,18 +47,18 @@ public static class PlayerRite
             var refused = world.PossessionBook().CaseOf(id)!;
             var healer = refused.Stage == RiteStage.Holding ? world.FindNpc(new NpcId(refused.Healer)) : null;
             PossessionTreatment.End(world, ctx, rules, refused, PossessionTreatment.Declined, now);
-            PossessionWitness.OnGap(world, ctx, npc, world.Players.Possession.OffRoutineDeviation, healer);
+            PossessionWitness.OnGap(world, ctx, npc, world.Players.Possession.OffRoutineDeviation, healer, PossessionManner.Order);
             return Say("done", NoteFor(world, npc)!.Text);
         }
 
         if (verb != SeekVerb || known.Suspicions.Find(s => s.Observer == npc.Id.Value && s.Body == id) is not { } belief || Suspect(world, npc, belief) is not { } body) return gone;
         string name = PossessorLore.NameFor(world, npc, body);
-        if (PossessionTreatment.Jailed(world, body)) return Say("refused", $"{name} está {Gendered.Pick("preso", "presa", body.Sex)}: ninguém entra para tratar");
+        if (PossessionTreatment.Jailed(world, body) && !RiteVisits.LetsIn(world, body)) return Say("refused", $"{name} está {Gendered.Pick("preso", "presa", body.Sex)}: {(RiteVisits.InCell(world, body) ? "a guarda não abre a cela de noite" : "ninguém entra para tratar")}");
         var open = known.CaseOf(id);
         if (open is { Stage: not RiteStage.Waiting }) return Say("refused", $"Já há quem trate {name}");
         if (open is { How: not null } last && last.SinceMs + rules.EveryHours * WorldMillis.PerHour is var again && again > now)
             return Say("refused", $"O último ritual por {name} foi há pouco: dá para tentar de novo em {Hours(again - now)}");
-        var (best, someone) = PossessionTreatment.FindHealer(world, rules, body);
+        var (best, someone) = PossessionTreatment.FindHealer(world, rules, body, npc);
         if (!someone) return Say("refused", "Ninguém na cidade sabe tratar isso");
         if (best is not null && PossessionTreatment.Short(world, rules, npc, best) is { } lacking)
             return Say("refused", lacking == PossessionTreatment.NoPay ? $"Faltam {rules.Fee - npc.Wallet.Amount} moedas para a paga de {Name(world, npc, best.Id.Value)}" : "Falta o material que o ritual gasta");

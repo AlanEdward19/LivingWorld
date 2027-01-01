@@ -62,6 +62,8 @@ public static class ExtraordinaryInvocationEngine
         return result;
     }
 
+    internal static readonly string HealthCost = CarrierCostMechanic.KeyPrefix + NpcStatAccessors.Health.Key + ":";
+
     public static Result<ExtraordinaryInvocationResult> Invoke(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
         IExtraordinaryMechanicRegistry? registry = null,
@@ -72,7 +74,7 @@ public static class ExtraordinaryInvocationEngine
         var attemptId = ctx.LogEvent(
             WorldEventKind.ExtraordinaryUseAttempted, $"{prefix}attempt", source, causeEventId);
 
-        var prepared = Prepare(world, ctx, invocation, registry ?? ExtraordinaryMechanicRegistry.Default);
+        var prepared = Prepare(world, ctx, invocation, registry ?? ExtraordinaryMechanicRegistry.Default, attemptId);
         if (!prepared.IsSuccess)
             return Fail(ctx, prefix, prepared.Error!, attemptId);
 
@@ -80,8 +82,10 @@ public static class ExtraordinaryInvocationEngine
         long priorId = attemptId;
         var toll = world.FindNpc(invocation.CarrierId) is { } body && PowerEffects.Find(world, invocation.PowerId) is { Toll: not null } tolled ? (Body: body, Power: tolled) : default; // #1158
         int health = toll.Body?.Health ?? 0;
+        bool real = PowerMastery.IsReal(world, invocation.CarrierId, invocation.PowerId, invocation.TargetId); // #1444: antes de o efeito mudar a cena
         foreach (var cost in plan.Costs)
         {
+            if (plan.Slipped && cost.Token.StartsWith(HealthCost, StringComparison.Ordinal)) continue; // #1444: escapar cansa e gasta, nunca tira saúde
             cost.Apply(ResolutionResult.Success);
             priorId = ctx.LogEvent(
                 WorldEventKind.ExtraordinaryCostPaid, $"{prefix}{cost.Token}", source, priorId);
@@ -90,9 +94,11 @@ public static class ExtraordinaryInvocationEngine
         bool bled = toll.Body?.Health < health;
         if (plan.Resolution is ResolutionResult.Failure or ResolutionResult.CriticalFailure)
         {
-            ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId);
-            if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
-            return Fail(ctx, prefix, $"resolution:{plan.Resolution}", attemptId);
+            if (!plan.Slipped) ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId); // #1444: escapar assusta, não fere
+            if (toll.Body is not null && plan.Slipped) PowerToll.Tire(world, invocation.CarrierId, toll.Power); // só o cansaço: sem ferida, sem idade, sem saúde a cobrir o que faltou
+            else if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
+            if (plan.Slipped) PowerMastery.Slipped(world, ctx, invocation.CarrierId, invocation.PowerId, attemptId);
+            return Fail(ctx, prefix, plan.Slipped ? PowerMastery.SlipReason : $"resolution:{plan.Resolution}", attemptId);
         }
 
         foreach (var effect in plan.Effects)
@@ -104,10 +110,11 @@ public static class ExtraordinaryInvocationEngine
         PowerUseCounter.RecordSuccessfulUse(world, invocation.CarrierId);
         if (world.Multiverse is { } multiverse && (multiverse.Requests.Count > 0 || multiverse.Ongoing is not null) && plan.Costs.Count > 0) // #690: o hospedeiro pode recusar a travessia: o que ela custou vai com o pedido
             world.TouchMultiverse().Charged(invocation.CarrierId, invocation.PowerId, [.. plan.Costs.Select(c => c.Token)]);
-        if (PowerEffects.Find(world, invocation.PowerId) is { } used)
-            PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
+        if (PowerEffects.Find(world, invocation.PowerId) is { } used
+            && PowerCasts.Record(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell, attemptId,
                 PowerShots.Expected(world, used, invocation.CarrierId, invocation.TargetId, invocation.TargetCell),
-                paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0));
+                paid: plan.Costs.Any(cost => EnergyCostMechanic.Spend.TryParse(cost.Token, out var spent) && spent.Amount > 0), real))
+            PowerMastery.Lived(world, ctx, invocation.CarrierId, invocation.PowerId, real ? PowerMarks.Real : PowerMarks.Train, attemptId);
         if (invocation.Origin == ExtraordinaryInvocationOrigin.Authored && PowerEffects.Find(world, invocation.PowerId) is { Manifestations.Count: > 0 } shown
             && world.FindNpc(invocation.CarrierId) is { IsAlive: true } user) PowerWitness.Shown(world, ctx, user, shown);
         if (plan.Resolution == ResolutionResult.PartialSuccess)
@@ -129,7 +136,7 @@ public static class ExtraordinaryInvocationEngine
 
     private static Result<InvocationPlan> Prepare(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
-        IExtraordinaryMechanicRegistry registry)
+        IExtraordinaryMechanicRegistry registry, long attemptId)
     {
         if (!world.Extraordinary.Enabled)
             return Result<InvocationPlan>.Fail("Extraordinary.Enabled: false");
@@ -168,7 +175,7 @@ public static class ExtraordinaryInvocationEngine
         var primaryTarget = world.FindNpc(invocation.TargetId) ?? carrier;
         var mechanicCtx = new ExtraordinaryMechanicContext(
             world, ctx, invocation, carrier, primaryTarget, ExtraordinaryMechanicKind.Effect);
-        var effects = PrepareEffectsForTargets(registry, mechanicCtx, effectDeclarations, effectTargets.Value!);
+        var effects = PrepareEffectsForTargets(registry, mechanicCtx, effectDeclarations, effectTargets.Value!, AreaTargetResolver.HasSelector(descriptor.Effects));
         if (!effects.IsSuccess) return Result<InvocationPlan>.Fail(effects.Error!);
         var costs = PrepareCosts(registry, mechanicCtx with { Kind = ExtraordinaryMechanicKind.Cost }, descriptor.Costs);
         if (!costs.IsSuccess) return Result<InvocationPlan>.Fail(costs.Error!);
@@ -178,8 +185,9 @@ public static class ExtraordinaryInvocationEngine
         var resolution = ResolveDeclaredOutcome(
             world, descriptor, invocation, carrier, primaryTarget, ctx);
         if (!resolution.IsSuccess) return Result<InvocationPlan>.Fail(resolution.Error!);
+        bool slipped = invocation.Origin == ExtraordinaryInvocationOrigin.Authored && costs.Value.Missing == 0 && PowerMastery.Slips(world, ctx, carrierState, descriptor, attemptId); // #1444: nunca quando a saúde já paga o que falta
         return Result<InvocationPlan>.Ok(new InvocationPlan(
-            costs.Value.Paid, effects.Value!, failureModes.Value!, resolution.Value, costs.Value.Missing));
+            costs.Value.Paid, effects.Value!, failureModes.Value!, slipped ? ResolutionResult.Failure : resolution.Value, costs.Value.Missing, slipped));
     }
 
     /// <summary>Quem o uso alcança. O efeito que fere de perto só vale ao alcance do braço e à vista (ADR-0073): com alvo, a recusa sai antes de
@@ -211,16 +219,23 @@ public static class ExtraordinaryInvocationEngine
         return Result<IReadOnlyList<Npc>>.Ok([target]);
     }
 
+    /// <summary>Em área (<paramref name="around"/>), o que é de cada um se repete em cada pessoa alcançada; o que sai uma vez por uso (<see cref="IExtraordinaryMechanic.OncePerUse"/>)
+    /// vai só para onde o uso mira (#1440: antes, uma explosão com cura em volta explodia uma vez por pessoa, pagando uma).</summary>
     private static Result<IReadOnlyList<PreparedMutation>> PrepareEffectsForTargets(
         IExtraordinaryMechanicRegistry registry,
         ExtraordinaryMechanicContext ctx,
         IReadOnlyList<string> declarations,
-        IReadOnlyList<Npc> targets)
+        IReadOnlyList<Npc> targets,
+        bool around)
     {
-        if (targets.Count == 0)
-            return Result<IReadOnlyList<PreparedMutation>>.Ok([]);
-
         var result = new List<PreparedMutation>();
+        if (around && declarations.Any(Once))
+        {
+            var aimed = PrepareEffects(registry, ctx with { Target = ctx.Target.IsAlive ? ctx.Target : ctx.Carrier }, [.. declarations.Where(Once)]);
+            if (!aimed.IsSuccess) return aimed;
+            result.AddRange(aimed.Value!);
+            declarations = [.. declarations.Where(d => !Once(d))];
+        }
         foreach (var target in targets)
         {
             var perTarget = PrepareEffects(registry, ctx with { Target = target }, declarations);
@@ -229,6 +244,8 @@ public static class ExtraordinaryInvocationEngine
             result.AddRange(perTarget.Value!);
         }
         return Result<IReadOnlyList<PreparedMutation>>.Ok(result);
+
+        bool Once(string declaration) => registry.Resolve(declaration)?.OncePerUse == true;
     }
 
     private static Result<IReadOnlyList<PreparedMutation>> PrepareEffects(
@@ -327,13 +344,14 @@ public static class ExtraordinaryInvocationEngine
 
     /// <summary>Paga os custos fora de uma invocação, com o mesmo registro; o que não couber é o erro, sem pagar nada.</summary>
     /// <param name="use">É um uso do poder: cansa e pode ferir (#1158). Falso = mais uma parte de um uso que já fez isso (a etapa de uma travessia).</param>
+    /// <param name="eased">O desconto do domínio (#1444) já está nestes custos.</param>
     /// <returns>O que foi cobrado, na medida cobrada.</returns>
-    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs, bool use = true)
+    internal static Result<IReadOnlyList<string>> PayCosts(WorldState world, TickContext ctx, Npc carrier, string powerId, IReadOnlyList<string> costs, bool use = true, bool eased = false)
     {
         var power = PowerEffects.Find(world, powerId);
         if (costs.Count == 0 && (power?.Toll is null || !use)) return Result<IReadOnlyList<string>>.Ok([]);
         var context = CostContext(world, ctx, carrier, powerId, world.NextEventId);
-        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs);
+        var prepared = PrepareCosts(ExtraordinaryMechanicRegistry.Default, context, costs, eased);
         if (!prepared.IsSuccess) return Result<IReadOnlyList<string>>.Fail(prepared.Error!);
         world.NextEventIdAndAdvance(); // só quem paga gasta o número
         int health = carrier.Health;
@@ -410,7 +428,7 @@ public static class ExtraordinaryInvocationEngine
 
     /// <summary>Os custos como são cobrados agora: a fraqueza ao tipo e o esforço (#1158) já contados.</summary>
     private static Result<List<(string Declaration, string Key, int Amount)>> ScaleCosts(
-        IExtraordinaryMechanicRegistry registry, ExtraordinaryMechanicContext ctx, IReadOnlyList<string> declarations, double more = 0)
+        IExtraordinaryMechanicRegistry registry, ExtraordinaryMechanicContext ctx, IReadOnlyList<string> declarations, double more = 0, bool eased = false)
     {
         var parsedCosts = new List<(string Declaration, string Key, int Amount)>();
         var power = PowerEffects.Find(ctx.World, ctx.Invocation.PowerId);
@@ -422,6 +440,7 @@ public static class ExtraordinaryInvocationEngine
                 return Result<List<(string, string, int)>>.Fail(scaled.Error!);
             var cost = scaled.Value;
             if (strain > 0 && PowerToll.Raised(power!.Toll!, strain, cost.Amount) is var raised && raised != cost.Amount) cost = ($"{cost.Key}:{raised}", cost.Key, raised);
+            if (!eased && cost.Key == EnergyCostMechanic.Key && PowerMastery.Cost(ctx.World, ctx.World.CarrierOf(ctx.Carrier.Id), ctx.Invocation.PowerId, cost.Amount) is var now && now != cost.Amount) cost = ($"{cost.Key}:{now}", cost.Key, now); // #1444
             parsedCosts.Add(cost);
         }
         return Result<List<(string, string, int)>>.Ok(parsedCosts);
@@ -431,10 +450,11 @@ public static class ExtraordinaryInvocationEngine
     private static Result<(IReadOnlyList<PreparedMutation> Paid, int Missing)> PrepareCosts(
         IExtraordinaryMechanicRegistry registry,
         ExtraordinaryMechanicContext ctx,
-        IReadOnlyList<string> declarations)
+        IReadOnlyList<string> declarations,
+        bool eased = false)
     {
         static Result<(IReadOnlyList<PreparedMutation>, int)> Refused(string error) => Result<(IReadOnlyList<PreparedMutation>, int)>.Fail(error);
-        var scaled = ScaleCosts(registry, ctx, declarations);
+        var scaled = ScaleCosts(registry, ctx, declarations, eased: eased);
         if (!scaled.IsSuccess) return Refused(scaled.Error!);
         var parsedCosts = scaled.Value!;
         double perMissing = parsedCosts.Count == 0 ? 0 : PowerEffects.Find(ctx.World, ctx.Invocation.PowerId)?.Toll?.HealthPerMissing ?? 0, uncovered = 0;
@@ -508,6 +528,8 @@ public static class ExtraordinaryInvocationEngine
         WorldState world, PowerDescriptor descriptor, ExtraordinaryInvocation invocation,
         Npc carrier, Npc target, TickContext ctx)
     {
+        if (Study.SpellCasting.Misses(world, ctx, carrier, descriptor.Id, invocation.InvocationId)) // #1371: quem treinou pouco erra o feitiço
+            return Result<ResolutionResult>.Ok(ResolutionResult.Failure);
         if (descriptor.Reliability == "Guaranteed")
             return Result<ResolutionResult>.Ok(ResolutionResult.Success);
         if (descriptor.Reliability == "ResolutionCheck" && invocation.Resolution is { } resolution)
@@ -576,5 +598,6 @@ public static class ExtraordinaryInvocationEngine
         IReadOnlyList<PreparedMutation> Effects,
         IReadOnlyList<PreparedFailureMode> FailureModes,
         ResolutionResult Resolution,
-        int Missing);
+        int Missing,
+        bool Slipped);
 }

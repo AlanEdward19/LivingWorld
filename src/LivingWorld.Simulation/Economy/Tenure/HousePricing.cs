@@ -41,7 +41,7 @@ internal static class HousePricing
 
     public static int Cells(Building house) => house.Shape is { } s ? s.Width * s.Depth * s.Floors : 0;
 
-    /// <summary>De 1 (nova) ao pior estado, pela idade; e só a parte que o fogo deixou de pé (#1434), até o conserto ou o fim da obra.</summary>
+    /// <summary>De 1 (nova) ao pior estado, pela idade; e só a parte que está de pé, seja qual for o dano (#1434), até o conserto ou o fim da obra.</summary>
     public static double State(WorldState world, Building house)
     {
         var rules = world.EconomyRules.Tenure!;

@@ -121,7 +121,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         try
         {
             var world = World();
-            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge { Access = new LivingWorld.Domain.Population.MindAccessRules { Modes = new Dictionary<string, LivingWorld.Domain.Population.MindModeLimits> { ["full"] = new(0, 0) } } } } });
             long tick = world.CurrentDate.TotalHours;
             var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
             var loved = world.FindNpc(body.Spouse!.Value)!;
@@ -144,7 +144,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
             string unknown = PossessorLore.NameFor(world, body, loved);
             Assert.Contains(unknown, heard[0].About);
             Assert.Contains(unknown, heard[2].About);
-            string inside = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(gateway.EnterMind(me, null, true).Body))!.ToJsonString();
+            string inside = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(gateway.EnterMind(me, null).Body))!.ToJsonString();
             var captive = gateway.Captive(me)!;
             Assert.Equal((loved.Id.Value, unknown), (captive.LastObjectionTarget, captive.LastObjectionTargetName)); // a objeção é mesmo contra quem ela ama
             Assert.DoesNotContain(System.Text.Json.JsonSerializer.Serialize(loved.Name).Trim('"'), inside + System.Text.Json.JsonSerializer.Serialize(heard));
@@ -179,7 +179,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         try
         {
             var world = World();
-            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge { Access = new LivingWorld.Domain.Population.MindAccessRules { Modes = new Dictionary<string, LivingWorld.Domain.Population.MindModeLimits> { ["full"] = new(0, 0) } } } } });
             var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
             var loved = world.FindNpc(body.Spouse!.Value)!;
             foreach (var one in (LivingWorld.Domain.Population.Npc[])[body, loved]) if (one.Interior is not null) one.ExitBuilding();
@@ -225,6 +225,20 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "oi", playerId = "outro" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/conversations/send", new { sessionId = talk, message = "oi" })).StatusCode);
         socket.Dispose();
+    }
+
+    [Fact]
+    public async Task In_another_language_the_captive_mind_answers_with_the_engine_and_no_llm_is_called()
+    {
+        int asked = 0;
+        var hub = new MindHub { ProviderName = "scripted", Provider = new Scripted(_ => { Interlocked.Increment(ref asked); return "Estou com medo."; }), Emotions = ["concerned"] };
+        var mind = new MindSnapshot(1, "Ana", LivingWorld.Domain.Population.Sex.Female, LivingWorld.Domain.Population.PossessionMind.Default, [new("anger", "Estou com raiva."), new("fear", "Estou com medo.")], "afraid");
+        var heard = new TaskCompletionSource<MindMessage>();
+        using var listening = hub.Listen("alan", m => heard.TrySetResult(m));
+        Assert.True(hub.Say("alan", mind, "Are you afraid?", () => true, rulesOnly: true));
+        var reply = await heard.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal(("engine", "Estou com medo."), (reply.Source, reply.Text)); // responde ao que foi perguntado
+        Assert.Equal(0, asked);
     }
 
     [Fact]

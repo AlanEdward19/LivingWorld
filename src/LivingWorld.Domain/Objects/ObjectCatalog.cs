@@ -2,7 +2,13 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>Parte primitiva de um objeto. <c>Shape</c>: box [x,y,z] · cylinder [raio,altura] · sphere [raio] · capsule [raio,altura].
 /// <c>Symmetry</c>: none | x | z | xz (a parte é espelhada nos eixos citados). Só dado de forma: quem desenha é o cliente.</summary>
-public sealed record ObjectPart(string Shape, IReadOnlyList<double> Size, IReadOnlyList<double> Offset, string Color, string Symmetry = "none");
+public sealed record ObjectPart(string Shape, IReadOnlyList<double> Size, IReadOnlyList<double> Offset, string Color, string Symmetry = "none",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Material = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<double>? Turn = null)
+{
+    /// <summary>#1369: de que a parte é feita (só aparência, quando <c>model.kind</c> é <c>parts</c>); <c>glow</c> e <c>screen</c> brilham.</summary>
+    public static readonly IReadOnlyList<string> Materials = ["wood", "fabric", "metal", "ceramic", "glass", "screen", "glow", "leaf", "plastic"];
+}
 
 /// <summary>Onde o corpo encosta no objeto (offset local em metros, a partir da base) e para onde olha (graus em torno de Y).
 /// <c>Action</c> (id de <c>ActionType</c>) é a ação que o ponto atende; <c>Pose</c> é a pose do NPC ali (vocabulário em <see cref="ObjectPoses"/>).
@@ -51,7 +57,21 @@ public sealed record ObjectDescriptor(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ObjectLight? Light = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? Footprint = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Near = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ObjectModel? Model = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ObjectModel? Model = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Place = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ObjectPost? Post = null);
+
+/// <summary>#1369: onde a gente do lugar trabalha nesta peça: a célula da pegada (<c>I</c> à direita, <c>J</c> à frente) e o uso do catálogo (<c>uses</c>)
+/// que diz a pose e onde o corpo fica.</summary>
+public sealed record ObjectPost(int I, int J, string Use);
+
+/// <summary>#1369: como a peça se arruma no cômodo (<c>place</c>): <c>head</c> = no meio da parede do fundo (o altar, o quadro, o balcão); <c>rows</c> = em fileiras com a
+/// frente para ela (o banco da igreja, a poltrona); <c>rows-back</c> = em fileiras com o fundo para ela (a mesa com a cadeira atrás).</summary>
+public static class ObjectPlaces
+{
+    public const string Head = "head", Rows = "rows", RowsBack = "rows-back";
+    public static readonly IReadOnlyList<string> Known = [Head, Rows, RowsBack];
+}
 
 /// <summary>#266: o modelo procedural do móvel como dado: <c>Kind</c> escolhe o gerador genérico do cliente (cama, sofá, geladeira...), <c>SizeM</c> é [largura, profundidade, altura]
 /// em metros (cabe na pegada: <see cref="ObjectFootprint"/>, célula de 1,5 m) <c>Style</c> dá as cores por material (madeira, tecido, metal, cerâmica, destaque) e <c>Align</c> diz onde o modelo fica na pegada (<c>back</c>: encostado no fundo, junto à parede; <c>center</c>: no meio). O código do cliente só
@@ -120,6 +140,10 @@ public sealed record ObjectCatalog(
 {
     public const int CurrentFormat = 1;
 
+    /// <summary>#1366: o celular do mundo; nulo = não há.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PhoneCatalog? Phone { get; init; }
+
     public ObjectDescriptor? Find(string id) => IndexOf(this).ById.GetValueOrDefault(id);
 
     /// <summary>Descritor do recurso do cenário (objeto com <c>ResourceId</c>), ou nulo se o recurso não tem descritor.</summary>
@@ -147,6 +171,20 @@ public sealed record ObjectCatalog(
             : Array.Empty<string>();
     }
 
+    /// <summary>#1369: a mobília que se repete em cada andar de cima (<c>"&lt;tipo&gt;@each"</c>); com <c>"@top"</c>, o último andar tem a dele. Vazia sem ela.</summary>
+    public IReadOnlyList<string> RepeatedFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool top)
+    {
+        if (building.Shape?.Plan is not null || !HasRepeated) return Array.Empty<string>();
+        string type = building.BuildingTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (top && Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, out var last)) return last;
+        return Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, out var each) ? each : Array.Empty<string>();
+    }
+
+    /// <summary>#1369: algum objeto tem lugar de trabalho (<see cref="ObjectPost"/>).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasPosts => IndexOf(this).Posts;
+
+    private bool HasRepeated => IndexOf(this).Repeated;
+
     /// <summary>#516: a regra das camas pela gente da casa para o tipo de prédio; nula = só as camas da mobília.</summary>
     public FamilyBedRule? FamilyBedsFor(int buildingTypeId) => FamilyBeds is null ? null : IndexOf(this).Beds.GetValueOrDefault(buildingTypeId);
 
@@ -162,7 +200,7 @@ public sealed record ObjectCatalog(
     // decisão de dormir/comer, então busca por id e por tipo de prédio não pode alocar nem varrer texto.
     private sealed record Index(
         Dictionary<string, ObjectDescriptor> ById, Dictionary<int, IReadOnlyList<string>> ByType, Dictionary<int, ObjectDescriptor> ByResource,
-        Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds);
+        Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds, bool Repeated, bool Posts);
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ObjectCatalog, Index> Indexes = new();
 
@@ -188,7 +226,12 @@ public sealed record ObjectCatalog(
         if (c.FamilyBeds is not null)
             foreach (var (key, rule) in c.FamilyBeds)
                 if (int.TryParse(key, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int bedType)) beds[bedType] = rule;
-        return new Index(byId, byType, byResource, byTypeUp, beds);
+        bool repeated = false;
+        foreach (var key in c.Furnishings.Keys)
+            repeated |= key.EndsWith(LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, StringComparison.Ordinal) || key.EndsWith(LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, StringComparison.Ordinal);
+        bool posts = false;
+        foreach (var item in c.Objects) posts |= item.Post is not null;
+        return new Index(byId, byType, byResource, byTypeUp, beds, repeated, posts);
     });
 }
 

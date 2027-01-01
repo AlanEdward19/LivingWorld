@@ -14,7 +14,7 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cosmos;
 
-/// <summary>#688: as consequências do céu, sempre pelos sistemas que já existem: a morte por <see cref="NpcDeath"/> (herança, luto, órfãos), a
+/// <summary>#688: as consequências do céu, sempre pelos sistemas que já existem (#739: também a oficina, a mata, os bichos e o ozônio): a morte por <see cref="NpcDeath"/> (herança, luto, órfãos), a
 /// casa perdida pelo sem-teto que a cidade reabriga, a comida queimada pelo estoque, o frio pelo tempo do dia e pela safra.</summary>
 internal static class SkyDamage
 {
@@ -96,6 +96,15 @@ internal static class SkyDamage
                 var (pressure, heat) = Hit(cell);
                 return (ImpactPhysics.Curve(effects.HousesByPressure, pressure), ImpactPhysics.Curve(effects.FiresByHeat, heat));
             });
+            Wilds(world, ctx, e.Id, cause, cell =>
+            {
+                var (pressure, heat) = Hit(cell);
+                return 1 - (1 - ImpactPhysics.Curve(effects.HousesByPressure, pressure)) * (1 - ImpactPhysics.Curve(effects.FiresByHeat, heat));
+            }, cell =>
+            {
+                var (pressure, heat) = Hit(cell);
+                return 1 - (1 - ImpactPhysics.Curve(effects.DeathsByPressure, pressure)) * (1 - ImpactPhysics.Curve(effects.DeathsByHeat, heat));
+            });
             Feel(world, ctx.CurrentTick, LifeEventKind.SkyStruck, cosmos.Rules.Events.Omens.Struck, cosmos.Rules.Events.Omens,
                 npc => Math.Clamp(Hit(npc.CurrentLocation).Pressure / 7, 0, 1)); // 7 kPa já derruba gente
         }
@@ -109,12 +118,14 @@ internal static class SkyDamage
     /// (nulo: só sai dela); <paramref name="fireCause"/> é o nome da causa no incêndio (#210).</summary>
     internal static void Ruin(WorldState world, TickContext ctx, string id, long cause, Func<CellCoord, (double Fall, double Burn)> chance, Action<Npc>? inside = null, string source = Source, string fireCause = "impacto")
     {
-        // oficina, celeiro e prédio público ficam de pé (perdem o que guardam): só a casa some do mapa
+        // #739: a casa some do mapa; a oficina, o celeiro e o prédio público ficam em ruína no lugar até quem trabalha neles os consertar, e isso é do bloco Fire: sem ele, ficam de pé
         var working = world.Workplaces.Where(w => w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
         var homes = world.Households.Where(h => h.Dwelling is not null).OrderBy(h => h.Id.Value).ToLookup(h => h.Dwelling!.Value);
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value).ToList())
         {
-            if (building.Position is not { } at || building.UnderWork is not null || working.Contains(building.Id) || !IsHome(world, building, homes.Contains(building.Id))) continue;
+            if (building.Position is not { } at || building.UnderWork is not null) continue;
+            bool house = !working.Contains(building.Id) && IsHome(world, building, homes.Contains(building.Id));
+            if (!house && (world.FireRules is not { } fires || world.Fire!.DamageOf(building.Id.Value) >= fires.RuinPm)) continue;
             var (fall, burn) = chance(at);
             if (fall <= 0 && burn <= 0) continue;
             var rng = ctx.OneShot($"{id}-house-{building.Id.Value}");
@@ -123,6 +134,11 @@ internal static class SkyDamage
             // #210: com o incêndio ligado a casa queima de verdade, e quem está dentro é do fogo: acorda, corre ou se fere (o inside é só de quem estava na que caiu)
             if (!blast && (world.Fire?.OfBuilding(building.Id.Value) is not null
                 || LivingWorld.Simulation.Fire.Fires.IgniteBuilding(world, ctx, fireCause, building, world.FireRules?.ImpactHeatPm, cause) is not null)) continue;
+            if (!house)
+            {
+                if (blast) LivingWorld.Simulation.Fire.FireLosses.Collapse(world, ctx, building, source, cause);
+                continue;
+            }
             // de hora em hora ninguém tem o interior marcado: em casa é estar na célula dela
             var resting = inside is null ? [] : homes[building.Id].SelectMany(h => h.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.Interior is null && n.CurrentLocation == h.Location)).ToList();
             foreach (var household in homes[building.Id])
@@ -157,6 +173,50 @@ internal static class SkyDamage
             long grain = crop.LoseStanding((long)(crop.Standing * lost)) + crop.TakeBarn((long)(crop.Barn * burnt)) + crop.TakeSeed((long)(crop.SeedReserve * burnt));
             if (grain > 0) Lose(ctx, crop.Id.Value, crop.CropResourceId, grain);
         }
+    }
+
+    /// <summary>#739: a mata e os bichos: a árvore que a onda deita ou o calor queima vira toco e volta a crescer no ritmo dela; o bicho está sempre ao ar livre.</summary>
+    private static void Wilds(WorldState world, TickContext ctx, string id, long cause, Func<CellCoord, double> felled, Func<CellCoord, double> killed)
+    {
+        foreach (var animal in world.Fauna.Where(a => a.IsAlive).ToList())
+            if (killed(animal.Position) is > 0 and var chance && ctx.OneShot($"{id}-animal-{animal.Id.Value}").NextDouble() < chance)
+                Ecology.FaunaLifecycleSystem.Kill(world, ctx, animal, WorldEventKind.Death, source: Source);
+        foreach (var plant in world.Flora.ToList())
+            if (felled(plant.Position) is > 0 and var chance && ctx.OneShot($"{id}-plant-{plant.Id.Value}").NextDouble() < chance)
+                Ecology.FloraLifecycleSystem.Kill(world, ctx, plant);
+
+        var rng = ctx.OneShot($"{id}-woods");
+        for (int y = 0; y < world.Map.Height; y++)
+            for (int x = 0; x < world.Map.Width; x++)
+                if (new CellCoord(x, y) is var cell && Players.PlayerNature.TreeAt(world, cell) is not null && felled(cell) is > 0 and var chance && rng.NextDouble() < chance)
+                    Players.PlayerNature.Take(world, cell, ctx.CurrentMs, long.MaxValue);
+    }
+
+    /// <summary>#739: a luz de uma supernova perto chegou com a radiação: o ozônio que ela leva.</summary>
+    public static void Irradiate(WorldState world, CosmosEvent e, double loss) =>
+        (world.SkyBook().Ozone ??= []).Add(new OzoneLoss { Id = e.Id, StartMs = e.StartMs, Peak = (int)Math.Round(loss * 1e4) });
+
+    /// <summary>#739: a chance por ano de morrer do sol sem ozônio, agora; 0 com o céu inteiro.</summary>
+    public static double SunRisk(WorldState world, long ms) =>
+        world.Sky?.Ozone is null || world.CosmosRules is not { } rules ? 0 : (rules.Events.Supernovae.Radiation ?? NovaRadiation.Usual).DeathsPerYear * world.OzoneMissing(ms);
+
+    /// <summary>#739: um dia de sol sem ozônio: gente e bicho morrem a mais, e o buraco vai fechando.</summary>
+    public static void Sunburn(WorldState world, TickContext ctx)
+    {
+        var rules = world.CosmosRules!.Events.Supernovae.Radiation ?? NovaRadiation.Usual;
+        double chance = SunRisk(world, ctx.CurrentMs) * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
+        if (chance > 0)
+        {
+            foreach (var npc in world.AliveNpcIndex.Alive.ToList())
+                if (npc.IsAlive && ctx.DrawFor("sky-radiation", unchecked(npc.Id.Value * 1_000_003L + ctx.CurrentTick)) < chance) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "radiacao");
+            foreach (var animal in world.Fauna.Where(a => a.IsAlive).ToList())
+                if (ctx.DrawFor("sky-radiation-animal", unchecked(animal.Id.Value * 1_000_003L + ctx.CurrentTick)) < chance)
+                    Ecology.FaunaLifecycleSystem.Kill(world, ctx, animal, WorldEventKind.Death, source: Source);
+        }
+
+        var sky = world.SkyBook();
+        sky.Ozone!.RemoveAll(o => rules.LossAfter(o.Peak / 1e4, (ctx.CurrentMs - o.StartMs) / CosmosEvents.DayMs) < 0.01);
+        if (sky.Ozone.Count == 0) sky.Ozone = null;
     }
 
     private static bool IsHome(WorldState world, Building building, bool lived) =>

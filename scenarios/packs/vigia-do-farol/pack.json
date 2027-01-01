@@ -2,8 +2,8 @@
   "format": 1,
   "id": "vigia-do-farol",
   "version": 1,
-  "name": "Vigia do Farol",
-  "description": "Uma linhagem rara acende a própria luz: aquece e cura quem está perto, ao preço do próprio fôlego.",
+  "name": "Os que curam com luz",
+  "description": "Pessoas raras curam quem está perto com a luz do próprio corpo. Cada cura custa sono e fome.",
   "blocks": {
     "Extraordinary": {
       "Enabled": true,
@@ -41,7 +41,7 @@
       "forms": [
         {
           "id": "farol-aceso",
-          "name": "Farol aceso",
+          "name": "Corpo de luz",
           "scale": 1.05, "eyes": "ffd27a", "glow": { "color": "ffb648", "strength": 0.4 }, "auraId": "lume-aura",
           "outfit": "2f3a4a",
           "parts": [
@@ -52,5 +52,17 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Vigia do Farol", "Lighthouse Keeper"],
+      ["Uma linhagem rara acende a própria luz: aquece e cura quem está perto, ao preço do próprio fôlego.", "A rare lineage lights its own light: it warms and heals those nearby, at the cost of its own breath."],
+      ["linhagem do farol", "lighthouse lineage"],
+      ["luz âmbar na pele", "amber light on the skin"],
+      ["Farol aceso", "Lighthouse lit"],
+      ["Os que curam com luz", "Those who heal with light"],
+      ["Pessoas raras curam quem está perto com a luz do próprio corpo. Cada cura custa sono e fome.", "Rare people heal those nearby with the light of their own body. Each healing costs sleep and hunger."],
+      ["Corpo de luz", "Light body"]
+    ]
   }
 }

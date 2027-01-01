@@ -10,6 +10,7 @@ public static partial class CosmosValidation
         ?? Showers(e.Showers) ?? Impacts(e.Impacts) ?? Storms(e.Storms)
         ?? In("Events.Supernovae.PerCentury", e.Supernovae.PerCentury, 0, 1000) ?? In("Events.Supernovae.AbsoluteMagnitude", e.Supernovae.AbsoluteMagnitude, -25, 0)
         ?? In("Events.Supernovae.ExtinctionPer1000Ly", e.Supernovae.ExtinctionPer1000Ly, 0, 100) ?? In("Events.Supernovae.FadePerDay", e.Supernovae.FadePerDay, 1e-4, 10)
+        ?? Radiation(e.Supernovae.Radiation ?? NovaRadiation.Usual)
         ?? Ends(e.Ends) ?? Flight(e.Flight) ?? Falls(e.Falling) ?? Omens(e.Omens) ?? Voyages(e.Voyages);
 
     private static string? Ids<T>(string at, IReadOnlyList<T> items, Func<T, string> id)
@@ -61,6 +62,7 @@ public static partial class CosmosValidation
             ?? Curve($"{At}.Effects.DeathsByHeat", e.DeathsByHeat, 1) ?? Curve($"{At}.Effects.FiresByHeat", e.FiresByHeat, 1)
             ?? Curve($"{At}.Effects.CoolingByEnergy", e.CoolingByEnergy, 60) ?? In($"{At}.Effects.DustOnsetDays", e.DustOnsetDays, 0.1, 1000)
             ?? In($"{At}.Effects.DustDecayDays", e.DustDecayDays, 1, 100_000) ?? In($"{At}.Effects.LuminousShare", e.LuminousShare, 0, 1)
+            ?? In($"{At}.Effects.HarvestLossPerC", e.HarvestLossPerC ?? 0, 0, 1)
             ?? Ids($"{At}.Declared", r.Declared, d => d.Id)) is { } bad) return bad;
         for (int i = 0; i < r.Declared.Count; i++)
         {
@@ -72,6 +74,11 @@ public static partial class CosmosValidation
         }
         return null;
     }
+
+    private static string? Radiation(NovaRadiation r) =>
+        In("Events.Supernovae.Radiation.OzoneLoss", r.OzoneLoss, 0, 1) ?? In("Events.Supernovae.Radiation.AtLy", r.AtLy, 0.1, 10_000)
+        ?? In("Events.Supernovae.Radiation.RecoveryDays", r.RecoveryDays, 1, 1e6) ?? In("Events.Supernovae.Radiation.DeathsPerYear", r.DeathsPerYear, 0, 1)
+        ?? In("Events.Supernovae.Radiation.HarvestLoss", r.HarvestLoss, 0, 1);
 
     private static string? Storms(SolarStormRules s) =>
         In("Events.Storms.PerYear", s.PerYear, 0, 1000) ?? In("Events.Storms.ReferenceNt", s.ReferenceNt, 1, 1e4) ?? In("Events.Storms.Exponent", s.Exponent, 0.1, 10)
@@ -102,7 +109,8 @@ public static partial class CosmosValidation
             var d = e.Declared[i];
             string at = $"{At}.Declared[{i}]";
             if (!Enum.IsDefined(d.Cause)) return $"{at}.Cause: desconhecida";
-            if ((In($"{at}.AtDay", d.AtDay, 0, 1e8) ?? In($"{at}.WarningDays", d.WarningDays, 0.01, 1e6) ?? In($"{at}.ImpactorMassKg", d.ImpactorMassKg, 0, 1e28)
+            // antes do primeiro dia vale: quem fugiu já pode estar a caminho (#1369)
+            if ((In($"{at}.AtDay", d.AtDay, -1e8, 1e8) ?? In($"{at}.Sends", d.Sends ?? 0, 0, 100) ?? In($"{at}.WarningDays", d.WarningDays, 0.01, 1e6) ?? In($"{at}.ImpactorMassKg", d.ImpactorMassKg, 0, 1e28)
                 ?? In($"{at}.ImpactorVelocityKmS", d.ImpactorVelocityKmS, 1, 200)) is { } wrong) return wrong;
         }
         return null;

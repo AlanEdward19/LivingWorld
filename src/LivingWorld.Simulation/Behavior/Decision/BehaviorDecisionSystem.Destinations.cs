@@ -79,6 +79,9 @@ public sealed partial class BehaviorDecisionSystem
     internal static CellCoord? TravelDestinationFor(WorldState world, Npc npc, MarketIndex marketIndex) => TravelDestinationOf(world, npc, marketIndex);
 
     internal static CellCoord? TravelDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
+        AnyDestinationOf(world, npc, marketIndex) is { } to && !LivingWorld.Simulation.Extraordinary.Study.StudySecrets.Hidden(world, npc, to) ? to : null; // #1371: o bairro que quem é de fora não acha
+
+    private static CellCoord? AnyDestinationOf(WorldState world, Npc npc, MarketIndex marketIndex) =>
         // #317: no vendaval, o abrigo vem antes de tudo
         LivingWorld.Simulation.Climate.Gales.RefugeFor(world, npc) is { } refuge ? refuge
         // AD-185: a ida à fonte (e a volta com a água) vem antes de tudo, até da mudança de cidade: quem tem sede bebe primeiro
@@ -90,6 +93,8 @@ public sealed partial class BehaviorDecisionSystem
             ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro
+        : LivingWorld.Simulation.Crime.CivicDuty.Destination(world, npc) is { } duty && duty != npc.CurrentLocation
+            ? duty // #1020: a ronda da guarda e a hora da corte
         : RelocationDestinationOf(world, npc) is { } relocationDest
             ? relocationDest
             // AD-186: quem saiu atrás de companhia e a achou no caminho (ou perdeu o rumo) fica onde está, não segue à cama nem à banca
@@ -125,6 +130,7 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
             return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
+        if (LivingWorld.Simulation.Crime.CivicDuty.Destination(world, npc) is { } duty && duty != here) return CellKey("site", duty); // #1020
         if (RelocationDestinationOf(world, npc) is { } moving)
             return HomeOf(world, npc) is { } old && old.Location == moving ? Key("household", old.Id.Value) // #201: passa em casa para buscar a pequena
                 : world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;
@@ -234,21 +240,21 @@ public sealed partial class BehaviorDecisionSystem
         if (WhyNotSeeking(world, npc, home, now) != SeekGate.Open) return null;
         // a mesma pergunta volta no refino, na saída, na chegada agendada e na conclusão do mesmo tick: só memória do tick
         var last = _company;
-        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds && last.From == npc.CurrentLocation)
+        if (ReferenceEquals(last.WorldKey, world.CacheKey) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds && last.From == npc.CurrentLocation)
             return last.Result;
         var result = ComputeCompanyDestination(world, npc, home, bonds);
-        _company = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, result);
+        _company = (world.CacheKey, npc.Id.Value, world.CurrentDate.TotalMilliseconds, npc.CurrentLocation, result);
         return result;
     }
 
-    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, CellCoord? Result) _company; // #771: a chave é o instante, não a hora
+    [ThreadStatic] private static (object? WorldKey, long Npc, long AtMs, CellCoord From, CellCoord? Result) _company; // #771: a chave é o instante, não a hora
 
     /// <summary>Por que quem conversa sozinho não sai atrás de alguém (AD-186; só a medida conta): fora de casa, sem falta de gente,
     /// ainda sem solidão, ou passa nas três (e então faltou aonde ir).</summary>
     internal enum SeekGate : byte { Open, Away, Content, NotLonely }
 
     /// <summary>#426: (mundo, NPC, instante em ms) de quem a decisão em curso achou fora de casa, de folga, querendo conversar. Só vale para essa pessoa nesse instante (#771).</summary>
-    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs) _offDutyAway;
+    [ThreadStatic] private static (object? WorldKey, long Npc, long AtMs) _offDutyAway;
 
     internal static SeekGate WhyNotSeeking(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household home, long now)
     {
@@ -257,7 +263,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Psyche is not { } stored || now >= stored.CalmFromTick || stored.Loneliness < threshold * 1000) return SeekGate.NotLonely;
         if (100 - npc.SocialAt(now) <= world.NeedsRules.UrgencyThreshold) return SeekGate.Content;
         // #426: longe de casa só procura quem a decisão deste tick achou de folga (no turno, a pessoa fica no posto)
-        if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.World, world) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.AtMs == world.CurrentDate.TotalMilliseconds)) return SeekGate.Away;
+        if (npc.CurrentLocation != home.Location && !(ReferenceEquals(_offDutyAway.WorldKey, world.CacheKey) && _offDutyAway.Npc == npc.Id.Value && _offDutyAway.AtMs == world.CurrentDate.TotalMilliseconds)) return SeekGate.Away;
         // e só quem já se sente só (a solidão das conversas sem ninguém): uma noite sozinho em casa não tira ninguém de casa
         if (LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, now).Loneliness < threshold) return SeekGate.NotLonely;
         return SeekGate.Open;
@@ -278,12 +284,12 @@ public sealed partial class BehaviorDecisionSystem
     internal static void PinCompanyTarget(WorldState world, Npc npc, long now)
     {
         var last = _company;
-        CellCoord? chosen = !ReferenceEquals(last.World, world) || last.Npc != npc.Id.Value || last.AtMs != world.CurrentDate.TotalMilliseconds ? null : last.Result;
+        CellCoord? chosen = !ReferenceEquals(last.WorldKey, world.CacheKey) || last.Npc != npc.Id.Value || last.AtMs != world.CurrentDate.TotalMilliseconds ? null : last.Result;
         if (chosen is null)
         {
             // #242: sem ida atrás de companhia, o destino do tempo livre (casa, largo, mercado, conhecido, passeio) que a escolha deste tick deu
             var leisure = _leisure;
-            if (ReferenceEquals(leisure.World, world) && leisure.Npc == npc.Id.Value && leisure.AtMs == world.CurrentDate.TotalMilliseconds) chosen = leisure.Result;
+            if (ReferenceEquals(leisure.WorldKey, world.CacheKey) && leisure.Npc == npc.Id.Value && leisure.AtMs == world.CurrentDate.TotalMilliseconds) chosen = leisure.Result;
         }
         if (chosen is not { } cell) return;
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent is ActionType.Buy or ActionType.Eat) return;

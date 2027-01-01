@@ -185,6 +185,7 @@
     "carUpserts?": [
       {
         "color": "string",
+        "dent?": "number",
         "headX": "number",
         "headY": "number",
         "id": "number",
@@ -192,6 +193,7 @@
           "x": "number",
           "y": "number"
         },
+        "model?": "string",
         "sizeM": [
           "number"
         ],
@@ -202,6 +204,12 @@
           "cellMs": "number",
           "driver": "number",
           "homeMs": "number",
+          "line?": [
+            {
+              "x": "number",
+              "y": "number"
+            }
+          ],
           "off": "boolean",
           "outMs": "number",
           "route": [
@@ -209,8 +217,21 @@
               "x": "number",
               "y": "number"
             }
+          ],
+          "waits?": [
+            {
+              "at": "number",
+              "ms": "number"
+            }
+          ],
+          "waitsBack?": [
+            {
+              "at": "number",
+              "ms": "number"
+            }
           ]
-        }
+        },
+        "wear?": "number"
       }
     ],
     "cityRemoved": [
@@ -261,6 +282,7 @@
       "seasonKey": "string",
       "temperatureC": "number",
       "weather?": {
+        "cloudPm?": "number",
         "coldWave": "boolean",
         "daylightHours": "number",
         "drought": "boolean",
@@ -320,6 +342,8 @@
         "thirsty": "boolean"
       }
     ],
+    "emergencyRemoved?": "[]",
+    "emergencyUpserts?": "[]",
     "events": [
       {
         "atMs": "number",

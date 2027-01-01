@@ -13,7 +13,8 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 
 ## Preço
 - **Casa** = jornais e material da obra × tamanho × estado (idade) × procura (famílias sem casa menos casas vazias).
-  A casa que o fogo estragou vale só a parte de pé, até o conserto ou o fim da obra; em chamas ou em ruína, ninguém a vende.
+  A casa estragada (fogo, vento, batida, poder) vale só a parte de pé, até o conserto ou o fim da obra; em chamas, em ruína ou
+  interditada, ninguém a vende.
   Se o cenário dá preço ao imóvel (`Pricing`), a base é ele. O jogador vende pelo mesmo preço (AD-197d).
 - Quem mora de favor não é o inquilino: o trato é da família que acolheu, enquanto ela estiver na casa.
 - **Terra** = renda de um ano × 15. A renda é 10% da última colheita que cabe à parcela.
@@ -33,7 +34,8 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
   *virgate* inglesa). Sem isso, na vila 10 o mais rico comprou as 20 parcelas à venda antes do ano 5.
 - **Herança:** pela norma do cenário (AD-150). A casa fica com quem já mora nela. A cota de sócio se divide no espólio.
   Sem herdeiro, a casa e a terra voltam à comuna.
-- **Penhora:** a garantia passa ao credor pelo preço do dia; o que passa da dívida ele devolve até onde tem moeda.
+- **Penhora:** a garantia passa ao credor pelo preço do dia; o que passa da dívida ele devolve até onde tem moeda. Casa em chamas,
+  em ruína, interditada ou sendo refeita não se penhora: a dívida espera, e o credor tenta de novo todo mês.
 
 ## Quando a família muda (#192, #173)
 - **Criança chefe da casa:** a casa e o contrato ficam no nome do adulto da família que mora ali, se houver.
@@ -45,7 +47,7 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
 - **Casa vazia como teto:** só conta para quem quer casar ou mudar de cidade se o dono a venderia, alugaria ou cederia a eles.
 
 ## Morar (`HouseOccupied`)
-O aluguel sai da família para o dono todo mês. Com mais de 3 meses de atraso, ou com a casa penhorada, a família tem
+O aluguel sai da família para o dono todo mês. O combinado vale até o contrato mudar, mesmo que a casa se estrague. Com mais de 3 meses de atraso, ou com a casa penhorada, a família tem
 30 dias para achar outra: vazia, de parente, ou de favor na menos cheia. Ninguém fica sem teto ao fim do prazo.
 Quem junta os meses devidos antes dele paga e fica. O jogador vê o aviso, o que deve e os dias que faltam: a mensagem
 quando chega e na última semana, a barra e a lista de metas (`homeNotice` em `GET /players/{id}/time`).

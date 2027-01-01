@@ -74,6 +74,15 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(19, Cell, 1, 0, "5b7fa6", new(1, 0, 3_600_000, 375, true) { Route = [Cell, new(5, 4)] })
         { SizeM = [4.2, 1.8, 1.5], Style = new Dictionary<string, string> { ["glass"] = "34495c" } };
 
+        // #1432: a ida com os pontos exatos da rota (a guardada antes não os tem)
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual FittedCar = Car with { Id = 21, Trip = Car.Trip! with { Line = [new(9, 9), new(10, 9)] } };
+
+        // #1426: o modelo da casa e o desgaste, e a forma que o cliente monta uma vez por modelo
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual OwnCar = Car with { Id = 22, Model = "car", Wear = 12, Dent = 30 };
+        public static readonly LivingWorld.Api.Visual.Observable.VehicleModelVisual VehicleModel = new("car", "Carro", [4.2, 1.8, 1.5], new Dictionary<string, string> { ["glass"] = "34495c" },
+            [new("drive", [0.1, 0.4, 0.3], 0, 1, "sit"), new("hands", [0.5, 0.9, 0.3], 0)],
+            [new("box", [1, 1, 1], [0, 0, 0], "5b7fa6", "porta", "paint", "x", [0, 0, 0], [0, 0, 0], "glass", 5, 2, new("spin", [0, 0], 3, 1, 1), "dent", 900), new("sphere", [1], [0, 0, 0], "5b7fa6")], true);
+
         // #194: poço de casa com todo campo preenchido
         public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
         { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
@@ -222,7 +231,8 @@ public class ApiContractTests
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
-            Cars = [ObservableSample.Car], // #296
+            Cars = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar], // #296
+            VehicleModels = [ObservableSample.VehicleModel],
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -251,6 +261,8 @@ public class ApiContractTests
     [InlineData("action-catalog", "/visual/catalog/actions")]
     [InlineData("world-subscribe", "/visual/subscribe?scope=World&mode=Spectator")]
     [InlineData("simulation-status", "/simulation/status")]
+    [InlineData("advance", "/simulation/advance")] // #1466: sem avanço nenhum; a tela trata o que falta
+    [InlineData("advance-options", "/simulation/advance/options")]
     [InlineData("world-calendar", "/world/calendar")]
     [InlineData("world-trees", "/world/trees")] // #243: as árvores cortadas (esparso: só as tocadas)
     [InlineData("world-info", "/world/info")]
@@ -290,23 +302,52 @@ public class ApiContractTests
             if (shape!["longPaces"]?[0] is JsonObject observed) Optional(observed, "hoursPerSecond", "number");
             Optional(shape!, "longPaces", new JsonArray { pace });
             Optional(shape!, "achievedHoursPerSecond", "number");
+            Optional(shape!, "advance", "string"); // #1466: a fase do «avançar até»; só com um em curso
             Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
         if (name == "world-info")
         {
             if (shape!["names"] is JsonObject) shape["names"] = "object"; // #205: os ids são dados do mundo (aqui, a habilidade de obra)
+            Optional(shape!, "worldId", "string"); // #1447: servidor de antes não o diz
             Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
+            // #1427: o servidor sempre manda a natureza; opcional porque o cliente novo abre um servidor de antes dela. Sem limite de distância, nulo
+            // e a flora do catálogo só vai no mundo que a pede (Wildlife.CatalogPlants); neste a lista vem vazia, e a forma é a de uma planta do catálogo
+            shape!["nature"]!["plants"] = ShapeOf(JsonNode.Parse(JsonSerializer.Serialize(LivingWorld.Simulation.Wildlife.NatureCatalog.DefaultPlants, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            foreach (var far in new[] { "maxSeaDistanceM", "maxWaterDistanceM", "minSeaDistanceM" }) Optional(shape!["nature"]!["plants"]![0]!, far, "number");
+            Optional(shape!, "nature", shape!["nature"]!.DeepClone());
+        }
+        if (name == "llm-status") // #1458: só o jogador que abriu o servidor, no mesmo computador, recebe a conta
+            Optional(shape!, "account", new JsonObject
+            {
+                ["accepted"] = "boolean",
+                ["keySaved"] = "boolean",
+                ["vault"] = "string",
+                ["dailyCapCents"] = "number",
+                ["spentTodayMicros"] = "number",
+                ["lastTest"] = "string",
+                ["chronicles"] = "boolean",
+                ["models"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["perConversationMicros"] = "number" }),
+            });
+        if (name == "saved-worlds") // #1437: só no mundo que não abre
+        {
+            Optional(shape![0]!, "unopenable", "string");
+            Optional(shape![0]!, "unopenableCause", "string");
+            Optional(shape![0]!, "lifeId", "string"); // #1435: só no mundo do Modo carreira
         }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
+        if (name == "periods") Optional(shape![0]!["card"]!, "menu", "string"); // #1435: ausente = Mundo livre
         if (name == "packs")
         {
             shape![0]!["requires"] = new JsonArray("string");
             shape[0]!["replaces"] = new JsonArray("string");
             Optional(shape[0]!, "error", "string");
+            Optional(shape[0]!, "menu", "string"); // #1435: só o pacote que é uma época
+            shape[0]!.AsObject().Remove("texts");
+            Optional(shape[0]!, "texts", "object"); // #1373: idioma → texto em português → tradução; opcional: servidor anterior não o traz
         }
         if (name == "extraordinary-primitives")
         {
@@ -374,12 +415,13 @@ public class ApiContractTests
         Optional(shape, "money", "number"); // #222: a carteira (omitida no morador anônimo do pool)
         Optional(shape, "carrying", new JsonObject { ["quantity"] = "number", ["resourceId"] = "number" }); // #222: o que leva agora
         // #456: a mochila (recipiente ou mãos, capacidade, uso e conteúdos); item e design só fora das mãos, nome pelo catálogo
-        var packItem = new JsonObject { ["grams"] = "number", ["inHands"] = "boolean", ["liquid"] = "boolean", ["ml"] = "number", ["name?"] = "string", ["quantity"] = "number", ["resourceId"] = "number" };
+        var packItem = new JsonObject { ["grams"] = "number", ["inHands"] = "boolean", ["kind?"] = "string", ["liquid"] = "boolean", ["ml"] = "number", ["name?"] = "string", ["quantity"] = "number", ["resourceId"] = "number" };
         if (shape["pack"] is JsonObject pack)
         {
             if (pack["contents"] is JsonArray { Count: > 0 } items && items[0] is JsonObject first)
             {
                 Optional(first, "name", "string");
+                Optional(first, "kind", "string");
                 Assert.Equal(Normalize(packItem).ToJsonString(), Normalize(first).ToJsonString());
             }
             pack["contents"] = new JsonArray(packItem.DeepClone());
@@ -545,7 +587,7 @@ public class ApiContractTests
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
-            CarUpserts = [ObservableSample.Car],
+            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar, ObservableSample.OwnCar],
             FairRemoved = [17L],
             CarRemoved = [17L],
             FireUpserts = [ObservableSample.Fire],

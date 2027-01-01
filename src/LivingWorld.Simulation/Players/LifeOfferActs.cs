@@ -192,7 +192,11 @@ internal static class LifeOfferActs
 
     /// <summary>Quem responde pela casa quando um jogador conduz alguém dela: o adulto conduzido de menor id; nulo se não há.</summary>
     internal static Npc? DeciderOf(WorldState world, Household household) =>
-        world.AliveNpcIndex.Driven.Count == 0 ? null : Adults(world, household).Where(n => !LeavesToFamily(world, household, n)).OrderBy(n => n.Id.Value).FirstOrDefault();
+        world.AliveNpcIndex.Driven.Count == 0 ? null : DrivenDecider(world, household);
+
+    // separado (custo): a captura de quem procura nasce na entrada do método, e a pergunta acima se faz a cada decisão, quase sempre sem jogador
+    private static Npc? DrivenDecider(WorldState world, Household household) =>
+        Adults(world, household).Where(n => !LeavesToFamily(world, household, n)).OrderBy(n => n.Id.Value).FirstOrDefault();
 
     /// <summary>#171: quem deve ao jogador deu calote: ele cobra (a garantia, a corte) ou perdoa. Falso se não há o que cobrar: a dívida se perde.</summary>
     internal static bool AskDebt(WorldState world, Loan loan)
@@ -350,6 +354,8 @@ internal static class LifeOfferActs
         long pledge = now + (long)rules.PledgeDays * world.Calendar.HoursPerDay;
         switch (offer.Kind)
         {
+            case RiteVisits.Offer:
+                return RiteVisits.Accept(world, npc, offer.From!.Value, offer.Subject); // #1279
             case Courtship:
                 return CourtshipSystem.Begin(world, ctx, npc, from!);
             case Marriage:
@@ -449,7 +455,7 @@ internal static class LifeOfferActs
         Welcome => "você não tem como receber ninguém",
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
-        Custom => "você não tem como ir",
+        Custom or RiteVisits.Offer => "você não tem como ir",
         Orphan => "você não tem como cuidar de ninguém",
         Serve or Servant => "o serviço espera você sair",
         Fish or Piece or Material or Meal or Goods => "você não tem como buscar a compra",

@@ -20,6 +20,9 @@ namespace LivingWorld.Api.Visual.Scope;
 
 public static class LivingScopeProjector
 {
+    /// <summary>#1427: até quantas células além da borda da cidade o retrato dela mostra os bichos (96 m), o alcance da vista.</summary>
+    public const int NatureReach = 64;
+
     public static LivingScopeState Build(
         WorldState world,
         VisualScope scope,
@@ -136,6 +139,10 @@ public static class LivingScopeProjector
         // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
         bool InScope(CellCoord cell) => (focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell)))
             || BodyReach.Near(bodies, cell);
+        // #1427: o bicho vive fora da rua: a cidade vê também os da mata e da água em volta
+        bool InNature(CellCoord cell) => InScope(cell) || (focusedBounds is { } mine
+            && cell.X >= mine.Origin.X - NatureReach && cell.X < mine.Origin.X + mine.Width + NatureReach
+            && cell.Y >= mine.Origin.Y - NatureReach && cell.Y < mine.Origin.Y + mine.Height + NatureReach);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
@@ -144,16 +151,19 @@ public static class LivingScopeProjector
             BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
-            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
+            Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InNature) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
             Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
             Objects = focusedCity is { } objectCity ? ObservableProjector.Objects(observable, objectCity) : [],
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),
+            Avenues = focusedCity is { } avenueCity ? AvenueRows.In(world, world.ActiveCities().Where(c => c.Id == avenueCity)) : isWorld ? AvenueRows.In(world, world.ActiveCities()) : null,
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
             Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
+            VehicleModels = focusedCity is not null ? CarProjector.Models(world) : [],
+            Emergencies = focusedCity is { } alarmed ? EmergencyProjector.InCity(world, alarmed) : [], // #1369
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,
@@ -163,16 +173,17 @@ public static class LivingScopeProjector
     private static NpcVisual NpcVisualOf(ScopeProjectionFrame frame, ScopedNpc scoped, NpcVisual? previous)
     {
         var npc = scoped.Npc;
+        var shown = LivingWorld.Simulation.Players.Talks.ShownAction(frame.World, npc); // #1450: «Conversando» só com alguém ali
         var observable = ObservableProjector.Npc(frame.Observable, npc, previous?.Observable);
         var target = TargetOf(frame.World, npc, previous);
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
-        var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
+        var carrier = npc.CarriedBy is null ? LivingWorld.Simulation.Fire.FireRescue.BearerOf(frame.World, npc) : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
         if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == shown && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
             && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
@@ -180,7 +191,7 @@ public static class LivingScopeProjector
             return previous; // AD-172: nada visível mudou desde o tick anterior
         var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
-            npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
+            npc.Id, stand, shown, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,
@@ -243,6 +254,7 @@ public static class LivingScopeProjector
             ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
             stairs: leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc)); // a mesma da pose
         if (leg is not null && npc.TravelStand == to) cells = LivingWorld.Simulation.Cities.StandReservation.WayTo(world, cells); // #772: contorna os prédios de pé, como a pose e o tempo
+        cells = LivingWorld.Simulation.Objects.CarWalk.Round(world, cells); // #1417: e os carros parados, como a pose
         long? arrival = leg?.Item2 ?? (world.FineTime
             ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)
             : LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets) is { } hour
@@ -255,9 +267,9 @@ public static class LivingScopeProjector
     /// <summary>AD-176: as ruas do escopo, em ordem de célula (linha, coluna).</summary>
     private static IReadOnlyList<StreetCellView> RoadsOf(WorldState world, CityId? focusedCity, bool isWorld)
     {
-        if (focusedCity is { } id) return world.FindActiveCity(id) is { } city ? Weathered(world, CityStreets.RoadsOf(world, city)) : [];
+        if (focusedCity is { } id) return world.FindActiveCity(id) is { } city ? Weathered(world, AvenueRows.RestOf(world, city)) : [];
         if (!isWorld) return [];
-        return Weathered(world, world.ActiveCities().SelectMany(c => CityStreets.RoadsOf(world, c)).OrderBy(r => r.Cell.Y).ThenBy(r => r.Cell.X).ToList());
+        return Weathered(world, world.ActiveCities().SelectMany(c => AvenueRows.RestOf(world, c)).OrderBy(r => r.Cell.Y).ThenBy(r => r.Cell.X).ToList());
     }
 
     /// <summary>AD-180: cada célula de rua com o chão do dia (molhado, lama, neve); sem o tempo, a lista como está.</summary>

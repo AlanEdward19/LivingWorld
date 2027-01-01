@@ -77,6 +77,31 @@ public sealed partial class CreditTests
         Assert.Empty(v.World.Ground!.OnLeave);
     }
 
+    /// <summary>#96: quem virou pedreiro durante a licença volta à forja como ferreiro: o ofício sem lugar próprio não fica com quem tem emprego.</summary>
+    [Fact]
+    public void Who_became_a_builder_during_the_leave_comes_back_with_the_trade_of_the_place()
+    {
+        var (v, shop, _, smith) = ShopAndSeeker(2);
+        var builder = new LivingWorld.Domain.Population.Trades.EmergentTrade
+        {
+            Key = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork),
+            Activity = LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork,
+            ProfessionId = 7001,
+            SkillId = 7002,
+            City = smith.City,
+        };
+        v.World.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        v.World.TradesToWrite().Trades.Add(builder);
+        var forge = smith.Profession;
+        smith.ChangeTrade(new ProfessionType(builder.ProfessionId), 0);
+        v.World.Ground!.OnLeave.Add([smith.Id.Value, shop.Id.Value]);
+
+        LivingWorld.Simulation.Cities.Works.BuildWorks.Tick(v.World, v.Ctx);
+
+        Assert.Equal(shop.Id, smith.Employer);
+        Assert.Equal(forge, smith.Profession);
+    }
+
     /// <summary>A oficina que acaba de abrir ainda não vendeu nada: o capital de giro da abertura já paga a primeira pessoa além do dono.</summary>
     [Fact]
     public void A_shop_that_just_opened_can_take_its_first_hand_before_selling_anything()

@@ -13,7 +13,17 @@ namespace LivingWorld.Simulation.Objects;
 internal static class FurnitureLack
 {
     /// <summary>A falta sentida não espera o intervalo entre compras (<c>goals.wishGapDays</c>): a necessidade, o humor, o momento e a peça quebrada (a geladeira parada estraga a comida hoje).</summary>
-    public static bool Felt(string kind) => kind is "need" or "mood" or "moment" or "broken" or "walked" or "cramped";
+    public static bool Felt(string kind) => kind is "need" or "mood" or "moment" or "broken" or Burnt or "walked" or "cramped";
+
+    /// <summary>#745: a falta da peça que o fogo levou. Só o plano a escreve (<c>goals.burnt</c>): uma por peça queimada.</summary>
+    internal const string Burnt = "burnt";
+
+    private const string BurntGoal = "burnt-";
+
+    /// <summary>#745: os desejos da casa: primeiro o que o fogo levou, uma vez cada objeto, e depois os do dado. Sem fogo, a lista do dado, a mesma.</summary>
+    public static IReadOnlyList<PlanGoal> Wishes(PlanGoals goals, Building home) =>
+        goals.Burnt is not { } rule || home.Edit?.Burnt is not { } burnt ? goals.Items
+            : [.. burnt.Select(b => b.Id).Distinct().Select(id => new PlanGoal(BurntGoal + id, id, rule.Reason, rule.Chance, [new PlanClause(Burnt, id)], Save: true)), .. goals.Items];
 
     /// <summary>A cláusula vale agora para <paramref name="npc"/> na casa <paramref name="home"/>.</summary>
     public static bool Holds(WorldState world, Npc npc, Building home, ObjectCatalog catalog, PlanClause c)
@@ -34,6 +44,8 @@ internal static class FurnitureLack
                 return worst is { } v && Band(v);
             case "worn": // #424: o desgaste da peça mais gasta do objeto na casa (o fogão que já cansou), a fração da vida já usada
                 return FurnitureWear.WornOf(world, npc, home, catalog, c.Id) is { } wear && Band(wear);
+            case Burnt: // o que falta além do que já foi pedido
+                return home.Edit is { Burnt: { } burnt } edit && burnt.Count(b => b.Id == c.Id) > edit.Parcels.Count(p => p.Id == c.Id);
             case "aspiration":
                 return MoodMechanic.AspirationOf(world, npc)?.Id == c.Id;
             default:

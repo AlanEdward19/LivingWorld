@@ -10,10 +10,11 @@
     "PersonalSpread": 0,
     "SplitDistance": 100
   },
-  "Crime": { "RefusedBirth": { "EndingNorm": "Shameful", "InfanticideNorm": "Crime", "FailChance": 0.02, "HarmChance": 0.02, "Harm": 5, "DeathRisk": 0.000007, "ExecutionShare": 0, "BanishShare": 0 } },
+  "Crime": { "RefusedBirth": { "EndingNorm": "Shameful", "InfanticideNorm": "Crime", "FailChance": 0.02, "HarmChance": 0.02, "Harm": 5, "DeathRisk": 0.000007, "ExecutionShare": 0, "BanishShare": 0 }, "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "cadeia"], "Jail": [{ "From": 1.6, "Days": 90 }, { "From": 2.6, "Days": 500 }, { "From": 3.8, "Days": 630 }], "Gravest": { "homicidio": { "Execution": 0, "Banishment": 0, "JailDays": 6300 }, "violencia_sexual": { "Execution": 0, "Banishment": 0, "JailDays": 2590 }, "sequestro": { "Execution": 0, "Banishment": 0, "JailDays": 1150 }, "incendio": { "Execution": 0, "Banishment": 0, "JailDays": 630 } } } } },
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Sandbox: casal",
+    "Menu": "hidden",
     "QuickStart": true,
     "Era": "Subúrbio de hoje",
     "Description": "Um casal numa casa de subúrbio, com quarto, cozinha, sala e banheiro. Controle qualquer um dos dois, use os móveis e veja o outro viver por conta própria.",
@@ -203,6 +204,7 @@
   "Width": 56,
   "Height": 56,
   "Seed": 252,
+  "Emergencies": {"Enabled": true},
   "Fire": {
     "Causes": [
       { "Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80 },
@@ -675,6 +677,10 @@
       "Prices": { "3": 15 }
     }
   ],
+  "Rentals": [
+    { "Name": "Casa do pomar", "X": 24, "Y": 48, "Orientation": 180, "Rent": 240 },
+    { "Name": "Casa da esquina", "X": 42, "Y": 6, "Orientation": 0, "Rent": 320 }
+  ],
   "Tenancies": [
     { "Tenant": "Helena", "Landlord": "Seu Joaquim" }
   ],
@@ -714,6 +720,7 @@
     "PathLotsKeepFrontYard": true,
     "SidewalkCells": 1,
     "Streets": {
+      "Unsafe": {"ClosedPm": 500, "LostPm": 600, "HurtPerFloor": 20},
       "Pavement": { "Street": "Stone", "Sidewalk": "Gravel", "SidewalkWidth": 1 },
       "ClearAroundBuildingsCells": 4
     }
@@ -743,7 +750,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith", "making"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "phone", "home-build", "clothes", "faith", "making"],
   "Furnishings": {
     "default": [
       "table",

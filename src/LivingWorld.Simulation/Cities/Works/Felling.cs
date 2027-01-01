@@ -154,7 +154,7 @@ internal static class Felling
             foreach (long mate in list)
                 if (world.FindNpc(new NpcId(mate)) is { IsAlive: true, Household: { } mh } && !Played(world, mh) && HomeWithTool(world, mh.Value, tool) is { } lent)
                     return new(lent.Id.Value, -1, lent.Location, true, false);
-        if (npc.Employer is { } job && world.FindWorkplace(job) is { Closed: false } place && place.Stock.GetValueOrDefault(tool) > InUse(world, -1, job.Value)
+        if (npc.Employer is { } job && ShopWithTool(world, job.Value, tool) is { } place
             && !place.Prices.ContainsKey(tool)) // a do estoque de quem a vende compra-se
             return new(-1, job.Value, place.Location, true, false);
         if (FriendWithTool(world, npc, tool) is { } friend) return new(friend.Id.Value, -1, friend.Location, true, false);
@@ -182,9 +182,18 @@ internal static class Felling
     private static bool Holds(WorldState world, HaulTrip trip) =>
         world.FindNpc(new NpcId(trip.Npc)) is not { ControllerId: not null } led || led.CurrentLocation == new CellCoord(trip.X, trip.Y);
 
-    /// <summary>A peça da casa que esta viagem contava usar já está toda com outros (ou não existe mais).</summary>
-    internal static bool Taken(WorldState world, HaulTrip trip) =>
-        trip.ToolHome is { } home && ToolOf(world) is { } id && HomeWithTool(world, home, new ResourceType(id), trip.Npc) is null;
+    /// <summary>O local aberto se tem uma peça livre (a que já está com <paramref name="asks"/> serve a ele).</summary>
+    private static LivingWorld.Domain.Economy.Workplace? ShopWithTool(WorldState world, long shop, ResourceType tool, long asks = -1) =>
+        world.FindWorkplace(new WorkplaceId(shop)) is { Closed: false } place && place.Stock.GetValueOrDefault(tool) > InUse(world, -1, shop, asks) ? place : null;
+
+    /// <summary>A peça com que esta viagem conta já não é dela: foi levada, está toda com outros, ou a casa ou o local acabou.</summary>
+    internal static bool Taken(WorldState world, HaulTrip trip)
+    {
+        if (trip.ToolBuy || ToolOf(world) is not { } id) return false;
+        var tool = new ResourceType(id);
+        return (trip.ToolHome is { } home && HomeWithTool(world, home, tool, trip.Npc) is null)
+            || (trip.ToolShop is { } shop && ShopWithTool(world, shop, tool, trip.Npc) is null);
+    }
 
     /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata: quem corta para uma obra e o corpo conduzido que corta para si.</summary>
     private static int InUse(WorldState world, long home, long shop, long asks = -1)
@@ -228,7 +237,8 @@ internal static class Felling
         return best is not null && WorkMaterial.CanPay(world, work, price) ? best : null;
     }
 
-    /// <summary>Dá a ferramenta à viagem que vai cortar: já na mão (a da casa dele), por pegar no caminho, ou nenhuma (o pedido fica).</summary>
+    /// <summary>Dá a ferramenta à viagem que vai cortar: já na mão (a da casa dele), por pegar no caminho, ou nenhuma (o pedido fica). A que se
+    /// compra passa sempre por <see cref="Collect"/>, que a paga, mesmo de quem já está na loja.</summary>
     public static void Equip(WorldState world, BuildWork work, HaulTrip trip, Npc npc)
     {
         trip.ToolHome = trip.ToolShop = null;
@@ -242,7 +252,7 @@ internal static class Felling
             if (p.Home >= 0) trip.ToolHome = p.Home;
             if (p.Shop >= 0) trip.ToolShop = p.Shop;
             trip.ToolBuy = p.Buy;
-            if (p.Detour && npc.CurrentLocation != p.At) (trip.ToolX, trip.ToolY) = (p.At.X, p.At.Y);
+            if (p.Buy || (p.Detour && npc.CurrentLocation != p.At)) (trip.ToolX, trip.ToolY) = (p.At.X, p.At.Y);
         }
         Retime(world, work, trip, npc);
     }
@@ -280,7 +290,8 @@ internal static class Felling
     {
         if (ToolOf(world) is null) return;
         Practice(world, npc, 1);
-        if (!HasTool(trip) || !Wear(world, trip.ToolHome ?? -1, trip.ToolShop ?? -1, 1)) return;
+        if (Taken(world, trip)) Equip(world, work, trip, npc); // furtada, ou o local fechou: procura outra, ou segue sem
+        if (trip.ToolX is not null || !HasTool(trip) || !Wear(world, trip.ToolHome ?? -1, trip.ToolShop ?? -1, 1)) return;
         if (trip.ToolHome is { } lender && lender != WorkHaul.HomeOf(world, work)) Replace(world, ctx, city, work, lender);
         Equip(world, work, trip, npc);
     }

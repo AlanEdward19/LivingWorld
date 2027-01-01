@@ -19,7 +19,7 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>ADR-0073: o objeto que dá poder é uma peça comum (<see cref="CraftedItem"/>): tem casa dona, gasta, cai no chão com quem morre
 /// longe, é achado e furtado pelos mesmos caminhos. Aqui só se decide quem o porta, se ele aceita a pessoa e o que dá e tira.</summary>
-public static class PowerArtifacts
+public static partial class PowerArtifacts
 {
     /// <summary>Por que o cenário não comporta os objetos que declara (o campo e o motivo), ou nulo.</summary>
     internal static string? Problem(WorldState world)
@@ -126,6 +126,7 @@ public static class PowerArtifacts
         {
             if (world.Households.All(h => h.IsEmpty)) return; // sem casa nenhuma ainda não há quem o tenha
             PlaceAll(world, ctx, rules);
+            Study.StudyKits.Start(world, ctx); // #1371: a peça de cada um do povo
         }
         if (world.PowerOrigins!.Artifacts.Count == 0) return; // nada chegou ainda
         foreach (var state in world.PowerOrigins!.Artifacts.ToList())
@@ -157,7 +158,7 @@ public static class PowerArtifacts
     }
 
     private static void PlaceAll(WorldState world, TickContext ctx, PowerOriginRules rules) =>
-        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null).Select(a => Place(world, ctx, a))], Placed = true });
+        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null && !Study.StudyKits.Owns(world, a.Id)).Select(a => Place(world, ctx, a))], Placed = true });
 
     /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
     private static void Wait(WorldState world, PowerArtifactState state)
@@ -289,6 +290,17 @@ public static class PowerArtifacts
         var free = new PowerArtifactState(state.ItemId, state.ArtifactId) { Event = state.Event };
         Put(world, free);
         return free;
+    }
+
+    /// <summary>#1323: a casa leva a peça embora e a deixa no chão de <paramref name="at"/>, sem dono.</summary>
+    internal static bool CastOut(WorldState world, TickContext ctx, PowerArtifactState state, CellCoord at)
+    {
+        if (!world.InventionRules!.Leavings.Enabled || ItemOf(world, state.ItemId) is not { } item) return false;
+        long by = state.BearerId;
+        Release(world, ctx, state, "largou");
+        world.Invention!.LetGo(item.Id);
+        world.Invention.PutLeaving(new Leaving(++world.Invention.LastLeavingId, at.X, at.Y, -1, -1, by, ctx.CurrentTick, item.Id));
+        return true;
     }
 
     /// <summary>#825: outro objeto que a pessoa porta, e que já a aceitou, dá o mesmo poder? Então é ele que o dá daqui em diante.</summary>

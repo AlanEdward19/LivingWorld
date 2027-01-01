@@ -128,6 +128,12 @@ public sealed record ImpactEffectRules
 
     /// <summary>Fração da energia que vira luz e calor.</summary>
     public double LuminousShare { get; init; } = 0.003;
+
+    /// <summary>#739: quanto da safra se perde por grau a menos na média do ano, onde o tempo do dia está desligado (ligado, a safra já sai dele). Nulo = <see cref="UsualHarvestLoss"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? HarvestLossPerC { get; init; }
+
+    /// <summary>O cereal do clima temperado perde perto de um décimo da colheita a cada grau que falta no verão.</summary>
+    public const double UsualHarvestLoss = 0.1;
 }
 
 /// <summary>Tempestades solares: N(&gt;|Dst|) = <see cref="PerYear"/>·(|Dst|/<see cref="ReferenceNt"/>)^(−<see cref="Exponent"/>) por ano.</summary>
@@ -163,6 +169,34 @@ public sealed record SupernovaRules
     public double AbsoluteMagnitude { get; init; } = -17.5;
     public double ExtinctionPer1000Ly { get; init; } = 0.5;
     public double FadePerDay { get; init; } = 0.018;
+
+    /// <summary>#739: o que a explosão perto demais faz à vida. Nulo = <see cref="NovaRadiation"/> de fábrica.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public NovaRadiation? Radiation { get; init; }
+}
+
+/// <summary>#739: a radiação de uma supernova perto come a camada de ozônio, e o sol passa a queimar gente, bicho e lavoura até ela se refazer. A dose cai com o quadrado da
+/// distância: a 26 anos-luz, quase metade do ozônio; a 200, nada que se note.</summary>
+public sealed record NovaRadiation
+{
+    public static NovaRadiation Usual { get; } = new();
+
+    /// <summary>A fração do ozônio que some com a explosão a <see cref="AtLy"/> anos-luz (0 = a radiação não faz nada).</summary>
+    public double OzoneLoss { get; init; } = 0.47;
+    public double AtLy { get; init; } = 26;
+
+    /// <summary>Dias para o ozônio recuperar perto de dois terços do que perdeu.</summary>
+    public double RecoveryDays { get; init; } = 1800;
+
+    /// <summary>Com o ozônio todo perdido: quantos de cada cem morrem por ano a mais, e quanto da safra se perde.</summary>
+    public double DeathsPerYear { get; init; } = 0.12;
+    public double HarvestLoss { get; init; } = 0.5;
+
+    /// <summary>A fração do ozônio que falta logo depois de uma explosão a <paramref name="distanceLy"/>; abaixo de um centésimo ninguém nota, e é zero.</summary>
+    public double LossAt(double distanceLy) =>
+        Math.Min(0.95, OzoneLoss * AtLy * AtLy / Math.Max(1e-6, distanceLy * distanceLy)) is >= 0.01 and var loss ? loss : 0;
+
+    /// <summary>A que falta <paramref name="days"/> dias depois.</summary>
+    public double LossAfter(double peak, double days) => days < 0 ? 0 : peak * CosmosMath.Exp(-days / RecoveryDays);
 }
 
 /// <summary>O céu como presságio: quanto cada sinal marca quem o vê (0 = ninguém repara). Escala o medo de <see cref="Sign"/>.</summary>
@@ -217,6 +251,10 @@ public sealed record WorldEndSpec
     /// <summary>Só no impacto gigante: massa (kg) e velocidade (km/s) do que bate.</summary>
     public double ImpactorMassKg { get; init; }
     public double ImpactorVelocityKmS { get; init; } = 20;
+
+    /// <summary>#1369: quantos saem dali a tempo; nulo = o sorteio de <see cref="ExodusRules.PerEnd"/>. É o que um mundo que começa por uma chegada declara.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Sends { get; init; }
 }
 
 /// <summary>Viagem entre sistemas, com aceleração constante até o meio e freio no resto (ou até a velocidade máxima).</summary>

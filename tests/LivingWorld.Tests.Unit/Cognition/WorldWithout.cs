@@ -74,18 +74,23 @@ internal static class WorldWithout
         SexualViolence = new SexualViolenceRules { MinAgeYears = 15, MinVictimAgeYears = 4 },
     };
 
+    /// <summary>#764: as doenças de antes de a família fugir da epidemia.</summary>
+    internal static readonly DiseaseRules BeforeTheFlight = DiseasePresets.PreIndustrial with { Evolution = DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null } };
+
     /// <summary>A vila daquele tempo. A de antes da conversa também não tinha o lugar da oficina (#195), o poço (#194), a cozinha da carestia (#191), a
     /// corte (#165) nem a história das cidades (#827); a de antes dos vieses já tinha tudo isso.</summary>
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
-        var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
+        var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche, SelfCare = null };
         // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro, o inverno que adoece (#167) nem o trabalho de obra (#205)
         var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets.With205Mode("off") with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
         var crime = CrimeBeforeConduct;
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
-            return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, crimeRules: crime, needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
-        return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: crime with { Court = null },
+            return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = HistoryRules.Default.Towns! with { Memory = null } }, // #987: nem a história da cidade pesava na mudança
+                crimeRules: crime, diseaseRules: BeforeTheFlight,
+                needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky));
+        return BeforeFavors(ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: crime with { Court = null },
             // #170, #168 e #172: nem o salário e o preço que reagem, nem o destino da moeda, nem o trabalho por dia; #903: a oficina contratava sem olhar o caixa
             economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = CreditRules.Default },
             needsRules: needs with
@@ -97,8 +102,12 @@ internal static class WorldWithout
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null }, // #151, #192, #173 e #201: nem o cuidado de gestante e idoso, nem o casamento tardio, nem a criação fora de casa, nem a criança no colo
             cityLayout: layout with { Streets = layout.Streets with { Places = null, Wells = null } },
-            dearthRules: new DearthRules(), hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);
+            dearthRules: new DearthRules(), hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky));
     }
+
+    /// <summary>#1444: em nenhuma delas os moradores se pediam ajuda (o pedido não tem chave no mundo: aqui sai o sistema).</summary>
+    private static (WorldState World, WorldClock Clock) BeforeFavors((WorldState World, WorldClock Clock) village) =>
+        (village.World, new WorldClock([.. ScenarioRunner.DefaultSystems().Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]));
 
     public static void MatchesBefore(string rule) => BaselineFixture.AssertMatches(BaselinesDir, $"world-without-{rule}", Hashes(rule));
 

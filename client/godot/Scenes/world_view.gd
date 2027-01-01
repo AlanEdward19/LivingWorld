@@ -15,6 +15,7 @@ const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
 const WellRenderer := preload("res://Scenes/render/well_renderer.gd")
+const GroundMarks := preload("res://Scenes/render/ground_marks.gd")
 const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
@@ -62,6 +63,7 @@ var _ground_dirty := false
 var ground_life: GroundLife ## #1320: capim, pegada, folha ao vento
 var air_light: AirLight ## #1320: a luz que se vê no ar
 var mist: DawnMist ## #926: a névoa baixa do amanhecer e do anoitecer
+var marks: GroundMarks ## #1369: o gelo e a queimadura de um poder no chão
 var fires: FireRenderer ## #210: chamas, fumaça e fuligem do incêndio que o motor diz
 var weather: WeatherRenderer ## chuva, neve e granizo do tempo do motor (AD-180)
 var snow: GPUParticles3D:
@@ -115,8 +117,10 @@ func build_next() -> bool:
 			ground = GroundRenderer.new()
 			ground.name = "GroundRenderer"
 			ground.under_water = terrain.under_water
+			add_child(preload("res://Scenes/render/bridges.gd").new()) # #1369
 			terrain.attached.connect(_on_terrain)
 			add_child(ground)
+			ground.add_child(preload("res://Scenes/render/avenue_layer.gd").new()) # #1369: asfalto, faixa, calçada, placa e semáforo
 		1:
 			building_labels = BuildingLabels.new()
 			building_labels.name = "BuildingLabels"
@@ -149,6 +153,8 @@ func build_next() -> bool:
 			fauna = FaunaRenderer.new()
 			fauna.name = "FaunaRenderer"
 			fauna.ground_at = ground_at
+			fauna.blocked = func(cell: Vector2i) -> bool: return _house_cells().has(cell) # #1427
+			fauna.roof_at = _roof_at
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
@@ -167,6 +173,7 @@ func build_next() -> bool:
 			cars = CarLayer.new() # #296
 			cars.name = "CarLayer"
 			cars.people = npcs.nodes
+			cars.indoors = func(at: Vector3) -> bool: return _house_cells().has(Grid.to_cell(at)) # #1418
 			add_child(cars)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
@@ -177,6 +184,8 @@ func build_next() -> bool:
 			fires = FireRenderer.new()
 			fires.name = "FireRenderer"
 			add_child(fires)
+			marks = GroundMarks.new()
+			add_child(marks)
 			air_light = AirLight.new()
 			add_child(air_light)
 			ground_life = GroundLife.new()
@@ -204,6 +213,7 @@ func bind(p_store, p_labels) -> void:
 	items.store = store
 	wells.store = store
 	fires.store = store
+	marks.store = store
 	ground.store = store
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
@@ -223,6 +233,7 @@ func bind(p_store, p_labels) -> void:
 	store.fairs_changed.connect(_rebuild_fairs)
 	store.cars_changed.connect(_rebuild_cars)
 	store.fires_changed.connect(fires.rebuild)
+	store.marks_changed.connect(marks.rebuild)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
@@ -317,6 +328,7 @@ func _on_reloaded(kind: String) -> void:
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
 	fires.rebuild()
+	marks.rebuild()
 	_apply_climate()
 	FrameCost.add("reload.climate", started)
 	if staged and not await _next_stage(generation):
@@ -347,6 +359,7 @@ func relief_changed() -> void:
 	_rebuild_cars()
 	mines.redraw()
 	fires.relift()
+	marks.rebuild()
 	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)
@@ -391,6 +404,12 @@ func _on_terrain() -> void:
 var _houses = null ## #611: célula -> prédio (para a margem e a névoa); null = mudaram, refaz na próxima
 
 
+## #1427: a natureza que o motor descreve (`nature` de `GET /world/info`).
+func use_nature(nature: Dictionary) -> void:
+	fauna.use_nature(nature.get("animals", []))
+	ground_life.flora.use(nature.get("plants", []))
+
+
 func _house_cells() -> Dictionary:
 	if _houses == null:
 		_houses = {}
@@ -398,6 +417,16 @@ func _house_cells() -> Dictionary:
 			for entry in building.footprint:
 				_houses[building.cell + entry.cell] = int(building.id)
 	return _houses
+
+
+## #1427: a altura do telhado sobre a célula, para a ave passar por cima; sem prédio, -INF.
+func _roof_at(cell: Vector2i) -> float:
+	var id = _house_cells().get(cell)
+	if id == null:
+		return -INF
+	var node = buildings.nodes.get(id)
+	var box: AABB = node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+	return box.end.y if box.size.y > 0.0 else Grid.lift_of(cell) + Grid.units(6.0) # ainda não está de pé no desenho
 
 
 ## #926: a caixa do prédio em volta do ponto (o olho de quem está dentro de casa); vazia na rua.
@@ -445,7 +474,7 @@ func _rebuild_crops() -> void:
 
 
 func _rebuild_fauna() -> void:
-	fauna.bounds_filter = _reach_bounds()
+	fauna.bounds_filter = Rect2i() # #1427: o motor já manda só os bichos em volta da cidade, mais longe que a borda dela
 	fauna.rebuild()
 
 
@@ -635,6 +664,8 @@ func _process(delta: float) -> void:
 	if store != null:
 		cars.step(store.cars, npcs.clock.tick, delta) # antes das pessoas: quem dirige já está no banco ao posar
 	npcs.advance(delta, view_center, view_radius, far_zoom, bubble_zoom)
+	if store != null:
+		cars.carry(delta) # #1369: o carro erguido vai no corpo de agora
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)
 	started = Time.get_ticks_usec()

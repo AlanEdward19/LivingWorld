@@ -25,6 +25,7 @@ public static class PlayerAway
         var rules = world.Players;
         Impacts.CutShort(world, ctx, npc);
         if (!npc.IsAlive) return; // a queda o matou: é a morte de sempre, com quem responde por ela, e não um sumiço
+        PlayerService.PutAway(world, npc); // #1452
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
@@ -54,6 +55,7 @@ public static class PlayerAway
         world.AliveNpcIndex.OnBorn(npc);
         LivingWorld.Simulation.Population.Family.ServiceSystem.SkipAway(npc, ctx.CurrentTick, away); // #192
         PowerAbsence.Return(world, ctx, npc, away);
+        Crime.JailBreak.Resumed(world, npc, away); // #1247
         LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
         LivingWorld.Simulation.Multiverse.LostInTime.LiveADay(world, ctx, npc); // #1167: o dia que faltava viver aqui recomeça
         return away;

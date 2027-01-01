@@ -21,19 +21,24 @@ public sealed partial class WorldState
     /// <summary>O ano da safra: vai de um inverno ao outro (no sul, de julho a junho), então a semeadura e a colheita dela não se partem.</summary>
     public long ClimateYearOf(long tick) => (tick + SeasonShiftHours) / Calendar.HoursPerYear;
 
-    /// <summary>Fator de safra da região no ano, em milésimos: o sorteado, ou 1000 (ano médio) com clima desligado ou sem
-    /// sorteio ainda.</summary>
-    public int ClimateFactorMilli(RegionId region, long year)
+    /// <summary>Fator de safra da região no ano, em milésimos: o do clima vezes o que o céu deixou (#739).</summary>
+    public int ClimateFactorMilli(RegionId region, long year) => UnderSky(DrawnClimateMilli(region, year), year);
+
+    /// <summary>O fator depois da poeira e da radiação; com o céu limpo é ele mesmo, sem conta.</summary>
+    private int UnderSky(int factor, long year) => Sky is { Dust: null, Ozone: null } or null ? factor : (int)((long)factor * SkyHarvestMilli(year) / 1000);
+
+    /// <summary>O fator que o clima deu, sem o céu: o sorteado, ou 1000 (ano médio) com clima desligado ou sem sorteio ainda. É dele que sai o do ano seguinte.</summary>
+    internal int DrawnClimateMilli(RegionId region, long year)
     {
         if (!ClimateRules.Enabled) return 1000;
         int index = _climateYears.FindIndex(c => c.Region == region && c.Year == year);
         return index < 0 ? 1000 : _climateYears[index].FactorMilli;
     }
 
-    /// <summary>Fator de safra no ponto e no tick; com clima desligado volta 1000 sem tocar no mapa (caminho quente da colheita),
+    /// <summary>Fator de safra no ponto e no tick; com clima desligado e o céu limpo volta 1000 sem tocar no mapa (caminho quente da colheita),
     /// e um ponto fora de qualquer região vale 1000 em vez de estourar.</summary>
     public int ClimateFactorAt(CellCoord at, long tick) =>
-        !ClimateRules.Enabled || !Map.TryGetBaseClimate(at, out _, out var region) ? 1000 : ClimateFactorMilli(region, ClimateYearOf(tick));
+        !ClimateRules.Enabled || !Map.TryGetBaseClimate(at, out _, out var region) ? UnderSky(1000, ClimateYearOf(tick)) : ClimateFactorMilli(region, ClimateYearOf(tick));
 
     /// <summary>Grava o fator do (região, ano); um fator por par, nunca reescrito depois de sorteado.</summary>
     public void SetClimateYear(RegionId region, long year, int factorMilli)

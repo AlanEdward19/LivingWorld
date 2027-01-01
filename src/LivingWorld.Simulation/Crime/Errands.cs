@@ -39,11 +39,17 @@ internal static class Errands
         && !LivingWorld.Simulation.Objects.Visits.Holds(world, npc) && !LivingWorld.Simulation.Objects.HomeHaulTrip.Holds(world, npc)
         && LivingWorld.Simulation.Cities.Visits.CityVisits.Of(world, npc.Id.Value) is null && !LivingWorld.Simulation.Cosmos.Landings.Holds(world, npc)
         && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id))
+        && npc.Combat?.Shaken is null && !LivingWorld.Simulation.Players.Burials.Serves(world, npc.Id.Value) // #1461: abalado com o que viu, ou a caminho de um corpo
         && !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours)
         && !(world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, npc));
 
-    public static long WalkMs(WorldState world, Npc npc, CellCoord to) =>
-        Mobility.TravelMs(world, npc, npc.CurrentLocation, to, BodyMechanic.MovementCostMultiplier(world, npc));
+    /// <summary>Quanto a ida a pé leva, com a volta nos carros parados, como a de qualquer pessoa (#1417).</summary>
+    public static long WalkMs(WorldState world, Npc npc, CellCoord to)
+    {
+        long walk = Mobility.TravelMs(world, npc, npc.CurrentLocation, to, BodyMechanic.MovementCostMultiplier(world, npc));
+        return npc.CurrentLocation == to || LivingWorld.Simulation.Objects.CarBays.Of(world) is null ? walk
+            : (long)Math.Ceiling(walk * LivingWorld.Simulation.Objects.CarWalk.Longer(world, LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, to)));
+    }
 
     /// <summary>Sai (ou segue) para <paramref name="to"/>: o corpo em viagem, a perna gravada e o evento da chegada.</summary>
     public static void Walk(WorldState world, TickContext ctx, Npc npc, Errand errand, CellCoord to)
@@ -187,10 +193,10 @@ internal static class TheftTrip
         return seen;
     }
 
-    /// <summary>O caminho real pela rua; sem rua de verdade, a reta entre os dois lugares.</summary>
+    /// <summary>O caminho real pela rua, com a volta nos carros parados; sem rua de verdade, a reta entre os dois lugares.</summary>
     private static IReadOnlyList<CellCoord> Path(WorldState world, CellCoord from, CellCoord to)
     {
-        if (world.StreetsOn) return LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, from, to);
+        if (world.StreetsOn) return LivingWorld.Simulation.Objects.CarWalk.Round(world, LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, from, to));
         int n = Math.Max(1, Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)));
         var line = new List<CellCoord>(n + 1);
         for (int i = 0; i <= n; i++)

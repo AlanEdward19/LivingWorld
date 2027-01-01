@@ -77,7 +77,7 @@ public static class CityProjector
         var residents = world.Npcs
             .Where(n => n.IsAlive && n.City == cityId && (!LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, n) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(world, n))) // #263: quem está no turno de trabalho não está no mapa; #296: quem dirige na rota, sim
             .Select(n => new CityResidentMarker(
-                n.Id, LivingWorld.Simulation.Objects.FairGround.StallOf(world, n)?.Cell ?? n.CurrentLocation, n.CurrentAction, ExtraordinaryNpcVisualProjector.Build(world, n.Id), n.Appearance))
+                n.Id, LivingWorld.Simulation.Objects.FairGround.StallOf(world, n)?.Cell ?? n.CurrentLocation, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), ExtraordinaryNpcVisualProjector.Build(world, n.Id), n.Appearance))
             .ToList();
 
         // Bounds resolvidos antes dos marcadores de prédio -- Resolve agora precisa deles pra
@@ -101,7 +101,7 @@ public static class CityProjector
             {
                 if (BuildingPlacementResolver.Resolve(b, city, world, boundsForPlacement) is not { } resolved)
                     return null;
-                var layout = BuildingLayoutGenerator.Generate(b.Id, b.BuildingTypeId, resolved.Orientation, b.Shape);
+                var layout = HomeEditor.ApplyLayout(BuildingLayoutGenerator.Generate(b.Id, b.BuildingTypeId, resolved.Orientation, b.Shape), b.Edit, BuildingFootprintGenerator.WallMaterialOf(b.BuildingTypeId)); // #1365: com a obra do morador
                 var footprint = layout.FloorLayouts[0].Cells
                     .Select(cell => new CellCoord(
                         resolved.Position.X + cell.Cell.X,

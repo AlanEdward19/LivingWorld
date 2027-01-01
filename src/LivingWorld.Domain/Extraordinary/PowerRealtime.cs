@@ -26,7 +26,8 @@ public sealed record PowerBreathDescriptor(double Max, double SpendPerSecond, do
 /// <see cref="Powers"/>, muda o tamanho (<see cref="Scale"/>) e a reserva (<see cref="EnergyFactor"/>). A troca paga
 /// <see cref="Costs"/>, gasta <see cref="DrainPerSecond"/>, dura <see cref="DurationMs"/> (0 = sem prazo) e recarrega em
 /// <see cref="CooldownMs"/>. <see cref="Learn"/> (vazio = já sabe) e <see cref="Loss"/> são tokens de <c>PowerFormTokens</c>.
-/// <see cref="EffectId"/> só aponta o efeito do bloco <c>Presentation</c>, que é de outro contrato.</summary>
+/// <see cref="EffectId"/> só aponta o efeito do bloco <c>Presentation</c>, que é de outro contrato. <see cref="Persona"/>
+/// (#1369): a forma esconde quem a veste, e é assim que o chamam.</summary>
 public sealed record PowerFormDescriptor(
     string Id,
     IReadOnlyList<string> Effects,
@@ -40,10 +41,19 @@ public sealed record PowerFormDescriptor(
     double Scale = 1,
     double EnergyFactor = 1,
     string? EffectId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Persona = null);
 
-/// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
-public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);
+/// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha. <c>Manner</c> (#1452, opcional): o jeito de usar
+/// (<c>tap</c>, <c>hold</c> ou <c>charge</c>); omitido, sai do tipo do disparo e dos tempos.</summary>
+public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Manner = null);
+
+/// <summary>#1452: o poder que se segura agora: desde quando, até onde o tempo já foi cobrado e o último aviso de que ainda se segura. <c>KeepMs</c>: quanto silêncio vale
+/// (nulo = o de sempre; maior com o tempo acelerado). <c>FirstCase</c>: o primeiro caso de crime que este uso poderia abrir.</summary>
+public sealed record PowerHeld(string PowerId, long StartMs, long PaidMs, long LastMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? KeepMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? FirstCase = null);
 
 /// <summary>ADR-0073: instante (ms de mundo) em que <see cref="Key"/> (<c>power:id</c> ou <c>form:id</c>) volta a valer.</summary>
 public sealed record PowerTimer(string Key, long ReadyAtMs);
@@ -110,11 +120,17 @@ public sealed record PowerRuntime
     /// <summary>Quanto dele entra (ou, negativo, sai) por hora.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double SunPerHour { get; set; }
 
-    /// <summary>Domínio em milésimos de ponto (0 a 100 000).</summary>
+    /// <summary>A prática do corpo inteiro em milésimos de ponto (0 a 100 000): faz crescer a reserva e abre formas. O nível de cada poder está em <see cref="Paths"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int MasteryMilli { get; init; }
+
+    /// <summary>#1444: o que a pessoa viveu com cada poder, em ordem de poder; o que falta aqui já vivia com ela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerPath>? Paths { get; init; }
 
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
+
+    /// <summary>#1369: desde quando segura o mundo em câmera lenta (<c>time.focus</c>); nulo = não segura.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? FocusFromMs { get; init; }
 
     /// <summary>#1361: o fôlego da corrida em milésimos, no instante <see cref="BreathAtMs"/>; nulo = cheio, nunca gasto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? BreathMilli { get; init; }
@@ -134,6 +150,9 @@ public sealed record PowerRuntime
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTimer>? Timers { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
+
+    /// <summary>#1452: o poder que ele segura; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerHeld? Held { get; init; }
 
     /// <summary>#1158: o esforço de cada poder que cansa; nulo = descansado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerStrain>? Strain { get; init; }

@@ -20,12 +20,6 @@ public enum KnowledgeKind : byte
 
     /// <summary>Ajuda recebida de alguém.</summary>
     Aid = 4,
-
-    /// <summary>Sabe de um mercado com comida.</summary>
-    FoodMarket = 5,
-
-    /// <summary>Sabe de uma vaga de trabalho.</summary>
-    JobOpening = 6,
 }
 
 /// <summary>#145: o que a decisão recebe de uma memória ou crença: tipo, pessoa, lugar, importância e quando. Não carrega texto de
@@ -63,7 +57,7 @@ public static class KnowledgeCatalog
     public static KnowledgeKind Of(LifeEventKind lived) => lived switch
     {
         LifeEventKind.Violence or LifeEventKind.SexualAssault or LifeEventKind.Kidnapped or LifeEventKind.KinMurdered
-            or LifeEventKind.KinAssaulted or LifeEventKind.HouseFire => KnowledgeKind.Danger,
+            or LifeEventKind.KinAssaulted or LifeEventKind.HouseFire or LifeEventKind.SawViolence => KnowledgeKind.Danger,
         LifeEventKind.Famine => KnowledgeKind.Scarcity,
         LifeEventKind.Betrayed or LifeEventKind.Robbed or LifeEventKind.Abandoned => KnowledgeKind.Betrayal,
         LifeEventKind.AidReceived => KnowledgeKind.Aid,

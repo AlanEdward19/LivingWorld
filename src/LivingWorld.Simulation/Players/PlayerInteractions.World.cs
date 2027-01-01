@@ -34,22 +34,21 @@ public static partial class PlayerInteractions
             var verbs = new List<string>();
             if (floor + 1 < floors) verbs.Add("up");
             if (floor > 0) verbs.Add("down");
-            if (verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
+            if (world.ObjectCatalog?.Rooms?.HasElevator(floors) != true && verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
         }
+        if (LiftBeside(world, at, floor) is var (tower, cabin)) // #1369: chama-se o elevador da porta dele, e escolhe-se o andar
+            offers.Add(Offer("elevator", tower.Id.Value, "", ["ride"], cabin,
+                Enumerable.Range(0, Cities.BuildingLayoutCache.Of(tower).Layout.Floors).Where(level => level != floor).Select(level => new InteractionResource(level, 1, 0)).ToList()));
         ObjectOffers(world, npc, at, inside, household, offers);
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
 
         bool steal = CanSteal(world, npc);
-        bool lost = PossessorLore.CraftUnknown(world, npc); // #209: quem possui não sabe o que o corpo faz aqui: escolhe o serviço
-        if (lost && world.FindWorkplace(npc.Employer!.Value) is { } post && Near(at, inside, post.Location, post.Building))
-            offers.Add(Offer(post.LocationType.Id == Economy.Production.CropSystem.DefaultFarmLocationTypeId ? "field" : "workshop", post.Id.Value, "",
-                [PossessorLore.CraftVerb], post.Location, PossessorLore.CraftChoices(world)));
         if (steal)
             foreach (var other in world.Households.OrderBy(h => h.Id.Value))
             {
                 if (other.Id == npc.Household || other.City != npc.City || other.IsEmpty || !Near(at, inside, other.Location, other.Dwelling)) continue;
                 var stock = other.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
-                if (stock.Count > 0) offers.Add(Offer("stock", other.Id.Value, "", ["steal"], other.Location, stock));
+                if (stock.Count > 0 && StockOffer(world, npc, at, inside, other, ["steal"], stock, " de outra família") is { } theirs) offers.Add(theirs);
             }
 
         foreach (var farm in world.Workplaces.OrderBy(w => w.Id.Value))
@@ -58,7 +57,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, farm.Location, farm.Building)) continue;
             var stock = farm.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == farm.Id && !lost) verbs.Add("work");
+            if (npc.Employer == farm.Id) verbs.Add("work");
             if (steal && Outsider(npc, farm) && stock.Count > 0 && farm.Prices.Count == 0) verbs.Add("steal"); // com preço, a banca oferece
             if (verbs.Count > 0) offers.Add(Offer("field", farm.Id.Value, "", verbs, farm.Location, stock));
         }
@@ -70,7 +69,7 @@ public static partial class PlayerInteractions
                 || !Near(at, inside, shop.Location, shop.Building)) continue;
             var stock = shop.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (npc.Employer == shop.Id && !lost) verbs.Add("work");
+            if (npc.Employer == shop.Id) verbs.Add("work");
             if (steal && Outsider(npc, shop) && stock.Count > 0) verbs.Add("steal");
             if (verbs.Count > 0) offers.Add(Offer("workshop", shop.Id.Value, "", verbs, shop.Location, stock));
         }
@@ -115,7 +114,7 @@ public static partial class PlayerInteractions
     {
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
-        if (!mine) return;
+        if (!mine && !Objects.PlacePantry.Open(world, building)) return; // #1371: o lugar com peças de quem chega
         var baseFurnishing = catalog.FurnishingFor(building);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
@@ -130,19 +129,20 @@ public static partial class PlayerInteractions
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
-                var catalogUses = allUses.Where(u => !u.Hidden && !NoToggle(world, here, i, u) && !Running(npc, here, i, u)).ToList(); // #258: ligar o que já está ligado não é oferta; #259: os usos de convite (atividade conjunta) não entram na roda do objeto
+                var catalogUses = allUses.Where(u => !u.Hidden && (mine || u.Place is not null) && !NoToggle(world, here, i, u) && !Running(npc, here, i, u)).ToList(); // #258: ligar o que já está ligado não é oferta; #259: os usos de convite (atividade conjunta) não entram na roda do objeto
                 if (catalogUses.Count == 0) continue;
                 // #255: os usos vêm do catálogo; cada um com o nome, os minutos e o que mais sobe. Só peças com lugar na planta (o corpo anda até elas).
                 if (i >= pieces.Count || pieces[i].Id != furnishing[i] || pieces[i].Spot is not { } placed || building.Position is not { } where) continue;
                 var spotCell = new CellCoord(where.X + placed.Cell.X, where.Y + placed.Cell.Y);
                 long ddx = spotCell.X - at.X, ddy = spotCell.Y - at.Y;
-                var offerUses = catalogUses.Select(u => new OfferUse(u.Id, u.Name, ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
+                var offerUses = catalogUses.Select(u => new OfferUse(u.Id, Objects.PlacePantry.Label(world, building, u), ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
                     u.Occupies && ObjectUsage.OccupiedBy(world, here.Value, i, npc) is not null)).ToList();
-                found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
+                found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
                     ddx * ddx + ddy * ddy, i));
                 continue;
             }
 
+            if (!mine) continue; // #1371
             var verbs = descriptor.UsePoints.Where(p => p.Action is int a && PlayerCommands.Choosable.Contains((ActionType)a)
                     && (ActionType)a != ActionType.UsePower && Objects.ObjectUse.Allows(world, descriptor, (ActionType)a, npc))
                 .Select(p => ((ActionType)p.Action!.Value).ToString().ToLowerInvariant()).Distinct().ToList();
@@ -151,7 +151,7 @@ public static partial class PlayerInteractions
             if (i < pieces.Count && pieces[i].Id == furnishing[i] && pieces[i].Spot is { } spot && building.Position is { } origin)
                 cell = new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y);
             long dx = cell.X - at.X, dy = cell.Y - at.Y;
-            found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
+            found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
         }
         foreach (var entry in found.OrderBy(f => f.Distance).ThenBy(f => f.Index)) offers.Add(entry.Offer);
     }
@@ -203,7 +203,7 @@ public static partial class PlayerInteractions
     /// ou o passo longo. O "ir até" e o passatempo por vontade (#279) cedem ao comando.</summary>
     private static bool HeldFromGather(WorldState world, Npc npc, long nowMs)
     {
-        if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.ObjectUsage.Action, Auto: true }) return false;
+        if (LivingWorld.Simulation.Objects.ObjectUsage.GivesWay(npc)) return false; // #830: a ida até um móvel também cede, como a do "ir até"
         if (LongStep(npc, nowMs) || LivingWorld.Simulation.Objects.Fainting.Holds(npc)) return true;
         return PlayerTasks.Of(world, npc) is { } busy && busy.Action != PlayerGo.Action;
     }
@@ -217,7 +217,7 @@ public static partial class PlayerInteractions
 
     /// <summary>A célula d'água ao alcance do corpo agora (a mais perto; empate: menor linha, depois coluna), ou nula.</summary>
     private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at,
-        c => c.HasWater || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
+        c => world.Map.IsFresh(c) || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
 
     /// <summary>#194: o jogador tira do poço de quem deixa: de graça, pago ou o da própria casa.</summary>
     private static bool MayDraw(WorldState world, Npc npc, LivingWorld.Simulation.Cities.Wells.Well well) =>
@@ -281,7 +281,7 @@ public static partial class PlayerInteractions
     {
         if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} gather_fuel: o corpo ainda está ocupado");
         if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} gather_fuel: não dá para catar lenha agora");
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, new ResourceType(offer.Resources[0].ResourceId), new CellCoord(offer.X, offer.Y), session.Units, session.PerUnitMs, PlayerFirewood.Verb);
         return Done(offer, PlayerFirewood.Verb, session.Units, 0);
@@ -305,7 +305,7 @@ public static partial class PlayerInteractions
         if (left <= 0) return Fail($"{PlayerCommands.Conflict} gather: a árvore já não tem madeira");
         if (PlayerTasks.Room(world, npc, resource) <= 0) return Fail($"{PlayerCommands.Conflict} gather: as mãos estão cheias");
         var (units, perUnitMs) = PlayerTasks.CutSession(world, npc, resource, home ?? wood, wood, quantity, left);
-        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        LivingWorld.Simulation.Objects.ObjectUsage.GiveWay(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, resource, wood, units, perUnitMs);
         return Done(offer, "gather", units, 0);
@@ -324,6 +324,24 @@ public static partial class PlayerInteractions
 
     /// <summary>Nem dono nem empregado da oficina (de quem é da casa não se furta).</summary>
     private static bool Outsider(Npc npc, Workplace shop) => shop.Owner != npc.Id && !shop.Employees.Contains(npc.Id);
+
+    /// <summary>#1369: o prédio com elevador em que o corpo está e a célula da cabine, se ela fica ao lado dele; nulo longe ou sem elevador.</summary>
+    private static (LivingWorld.Domain.Cities.Buildings.Building Building, CellCoord Cabin)? LiftBeside(WorldState world, CellCoord at, int floor)
+    {
+        if (world.ObjectCatalog?.Rooms is not { ElevatorFrom: not null } rooms || PlayerGround.At(world, at, floor) is not { } here || here.Building.Position is not { } origin
+            || !rooms.HasElevator(Cities.BuildingLayoutCache.Of(here.Building).Layout.Floors)) return null;
+        foreach (var cell in BuildingFootprintGenerator.Generate(here.Building))
+            if (cell.Material == BuildingMaterial.Stair && new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y) is var cabin && Chebyshev(cabin, at) <= 1) return (here.Building, cabin);
+        return null;
+    }
+
+    /// <summary>#1369: o elevador: vai direto ao andar escolhido.</summary>
+    private static Result<InteractionResult> Ride(WorldState world, Npc npc, InteractionOffer offer, int? floor)
+    {
+        if (floor is not { } to || offer.Resources.All(r => r.ResourceId != to)) return Fail("resourceId: escolha um andar deste elevador");
+        var done = Climb(world, npc, offer, to - PlayerGround.FloorOf(npc));
+        return done.IsSuccess ? Done(offer, "ride", 0, 0) : done;
+    }
 
     /// <summary>Subir ou descer pela escada: o mesmo lugar no andar de cima ou de baixo, se ninguém está ali.</summary>
     private static Result<InteractionResult> Climb(WorldState world, Npc npc, InteractionOffer offer, int step)

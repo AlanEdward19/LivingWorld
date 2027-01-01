@@ -182,7 +182,7 @@ public class LivelinessMutationTests
         Assert.Empty(LivelinessVerdict.Compare(before, Reseeded(metric, (v, _) => v - step)));
     }
 
-    /// <summary>Os dois casos que passavam: população 22 para 17 e emprego 1,00 para 0,82. O emprego 5% menor cabe na faixa entre sementes, e também é acusado.</summary>
+    /// <summary>Os dois casos que passavam: população 22 para 17 e emprego 1,00 para 0,82. O emprego 5% menor também é acusado, e a despensa 5% menor, que cabe na faixa entre sementes.</summary>
     [Fact]
     public void A_village_with_five_people_less_or_a_fifth_less_jobs_does_not_pass()
     {
@@ -193,6 +193,9 @@ public class LivelinessMutationTests
         var wide = Village; // a vila gravada pode ter emprego pleno em todas as sementes: a faixa larga é posta aqui, e só o par pode acusar
         wide["guard_employment"] = wide["guard_employment"] with { Min = Math.Min(wide["guard_employment"].Min, 0.9) };
         Assert.InRange(fewerJobs["guard_employment"].Median, wide["guard_employment"].Min, wide["guard_employment"].Max);
+        var leaner = Reseeded("guard_pantry_days", (v, _) => v * 0.95); // dentro da faixa entre sementes, e também acusado (o emprego hoje é 1,00 em todas: não tem faixa)
+        Assert.InRange(leaner["guard_pantry_days"].Median, Village["guard_pantry_days"].Min, Village["guard_pantry_days"].Max);
+        Assert.Equal("guard_pantry_days", Assert.Single(LivelinessVerdict.Compare(Village, leaner)).Metric);
         Assert.Equal("guard_population", Assert.Single(LivelinessVerdict.Compare(Village, smaller)).Metric);
         Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, jobless)).Metric);
         Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, fewerJobs)).Metric);

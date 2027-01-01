@@ -14,6 +14,7 @@ const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sor
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
 const TRUNK_RADIUS := 0.07 ## a malha do tronco (unidades); a árvore a escala até os metros do motor (#214)
 const TRUNK_HEIGHT := 0.5
+const ROOT_SPREAD := 2.2 ## quanto a raiz do tronco de perto (`tree_shapes.gd`) abre além do raio dele
 const ROCK_RADIUS := 0.16
 const CROWN_RADIUS := 0.34 ## a malha da copa (cone)
 const CROWN_HEIGHT := 0.9
@@ -21,6 +22,7 @@ const BROADLEAF_SPREAD := 0.3 ## raio da copa da folhosa pela altura (copa de ~0
 const CONIFER_SPREAD := 0.18 ## raio da copa da conífera pela altura (cone estreito)
 const STUMP_METERS := 0.5 ## #243/#214: o toco fica a meio metro do chão, qualquer que seja a árvore
 
+var _sunk := PackedFloat32Array() ## #1427: quanto cada árvore desceu na encosta (unidades)
 var _crown_colors: Array = [] ## cor de verão de cada copa (a estação recolore a partir dela)
 var _crown_transforms: Array = [] ## AD-189: a copa cheia de cada árvore (a folhagem do motor encolhe a partir dela)
 var _evergreen: PackedByteArray = PackedByteArray() ## #639: 1 na conífera (a espécie do motor): a agulha fica no inverno, a folhagem não a encolhe
@@ -44,6 +46,7 @@ var _base: PackedFloat32Array = PackedFloat32Array() ## #448: a altura onde a co
 var _spread: PackedFloat32Array = PackedFloat32Array() ## #448: o raio da copa de cada árvore (unidades)
 var _chunks: Dictionary = {} ## #448: pedaço de CHUNK×CHUNK células -> índices das árvores nele (o recorte só olha os pedaços perto)
 var _tallest := 0.0
+var _stone_cells: Array[Vector2i] = [] ## #1369: a célula de cada pedra, na ordem da malha
 var _stones: Dictionary = {} ## #1188: célula -> a planta da pedra dela (x/z do mundo)
 const CHUNK := 8
 const CUT_TRUNK_METERS := 1.0 ## #448: a árvore recortada fica com um metro de tronco (como a parede recortada da casa): o lugar dela segue à vista
@@ -121,6 +124,15 @@ static func _foot_of(cell: Vector2i, jitter: Vector3) -> Vector3:
 	return Grid.on_ground(at) if Grid.hilly() else at
 
 
+## #1427: quanto a árvore desce na encosta para a raiz não ficar no ar: até o chão mais baixo em volta da base.
+static func _sink(trunk: Transform3D) -> float:
+	var wide := TRUNK_RADIUS * trunk.basis.x.length() * ROOT_SPREAD
+	var low := trunk.origin.y
+	for k in 8:
+		low = minf(low, Grid.lift_at(trunk.origin.x + cos(TAU * k / 8.0) * wide, trunk.origin.z + sin(TAU * k / 8.0) * wide))
+	return trunk.origin.y - low
+
+
 ## `terrain`: Vector2i -> id; `rivers`: Vector2i -> true; `cities`: Array[Rect2i] (sem árvores dentro).
 ## `treeless` (#308): por célula do mapa de `width`, 1 onde o motor diz que a encosta não sustenta árvore; vazio no mundo plano.
 func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := PackedByteArray(), width := 0) -> void:
@@ -131,6 +143,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	var barks: Array = []
 	near = null # saiu com os outros filhos
 	_tree_index = {}
+	_sunk = PackedFloat32Array()
 	_evergreen = PackedByteArray()
 	_stage_of = {}
 	_hidden = {}
@@ -138,6 +151,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_chunks = {}
 	_bare = PackedInt32Array()
 	_stones = {}
+	_stone_cells = []
 	var rocks: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
@@ -159,6 +173,10 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 			var conifer := bool(tree_species(cell_hash(cell, 7)).get("conifer", false))
 			var color := leaf_color(cell, conifer)
 			var made := tree_transforms(cell, _foot_of(cell, jitter))
+			var sunk := _sink(made[0]) if Grid.hilly() else 0.0
+			made[0].origin.y -= sunk
+			made[1].origin.y -= sunk
+			_sunk.append(sunk)
 			_evergreen.append(1 if conifer else 0)
 			barks.append(Bark.tone(conifer, species_place(cell_hash(cell, 7)), cell_hash(cell, 8)))
 			trunks.append(made[0])
@@ -166,6 +184,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 		elif roll < 0.2:
 			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), _foot_of(cell, jitter) + Vector3(0, 0.04, 0)))
 			_stones[cell] = _plan(rocks[-1], ROCK_RADIUS)
+			_stone_cells.append(cell)
 	_trunk_raw = trunks.duplicate()
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
@@ -350,22 +369,16 @@ func apply_clear(zones: Array) -> void:
 	var trunks := get_node_or_null("Trunks") as MultiMeshInstance3D
 	var want: Dictionary = {}
 	if not zones.is_empty():
-		var rects: Array = [] # #639: a zona de uma célula só (a árvore cuja copa entra num prédio) vai direto ao índice, sem varrer a lista
+		var rects := _zones_by_block(zones) # #639: a zona de uma célula só (a árvore cuja copa entra num prédio) vai direto ao índice, sem varrer a lista
 		for zone in zones:
-			if not zone is Dictionary:
-				continue
-			if int(zone.get("w", 0)) == 1 and int(zone.get("h", 0)) == 1:
+			if zone is Dictionary and int(zone.get("w", 0)) == 1 and int(zone.get("h", 0)) == 1:
 				var one := Vector2i(int(zone.get("x", 0)), int(zone.get("y", 0)))
 				if _tree_index.has(one):
 					want[int(_tree_index[one])] = true
-			else:
-				rects.append(zone)
-		for cell in _tree_index:
-			for zone in rects:
-				if cell.x >= int(zone.get("x", 0)) and cell.x < int(zone.get("x", 0)) + int(zone.get("w", 0)) \
-						and cell.y >= int(zone.get("y", 0)) and cell.y < int(zone.get("y", 0)) + int(zone.get("h", 0)):
-					want[int(_tree_index[cell])] = true
-					break
+		for cell: Vector2i in _tree_index:
+			if _in_zone(rects, cell):
+				want[int(_tree_index[cell])] = true
+	_clear_stones(zones)
 	for i in _hidden.keys():
 		if not want.has(i):
 			_hidden.erase(i)
@@ -379,6 +392,44 @@ func apply_clear(zones: Array) -> void:
 			_place_crown(crowns.multimesh, i)
 		if trunks != null:
 			_place_trunk(trunks.multimesh, i, false)
+
+
+const ZONE_BLOCK := 5 ## lado do quadrado do índice de zonas, em potência de 2 (32 células)
+static var zone_checks := 0 ## #1505: quantas vezes uma célula foi conferida contra uma zona (o teste limita a conta, não o relógio)
+
+
+## #1505: as zonas maiores que `skip` células, por quadrado do mapa. Num mapa de várias cidades são milhares de zonas e de árvores: conferir todas contra todas congelava o jogo por minutos.
+static func _zones_by_block(zones: Array, skip := 1) -> Dictionary:
+	var out := {}
+	for zone in zones:
+		if not zone is Dictionary:
+			continue
+		var rect := Rect2i(int(zone.get("x", 0)), int(zone.get("y", 0)), int(zone.get("w", 0)), int(zone.get("h", 0)))
+		if rect.size.x <= 0 or rect.size.y <= 0 or rect.size.x * rect.size.y <= skip:
+			continue
+		for x in range(rect.position.x >> ZONE_BLOCK, ((rect.end.x - 1) >> ZONE_BLOCK) + 1):
+			for y in range(rect.position.y >> ZONE_BLOCK, ((rect.end.y - 1) >> ZONE_BLOCK) + 1):
+				out.get_or_add(Vector2i(x, y), []).append(rect)
+	return out
+
+
+static func _in_zone(by_block: Dictionary, cell: Vector2i) -> bool:
+	for rect: Rect2i in by_block.get(Vector2i(cell.x >> ZONE_BLOCK, cell.y >> ZONE_BLOCK), []):
+		zone_checks += 1
+		if rect.has_point(cell):
+			return true
+	return false
+
+
+## #1369: nem pedra no meio da rua, do quintal ou da estrada: a da zona limpa some (e não volta: o chão continua limpo até o terreno ser refeito).
+func _clear_stones(zones: Array) -> void:
+	var rocks := get_node_or_null("Rocks") as MultiMeshInstance3D
+	if rocks == null or _stones.is_empty() or zones.is_empty():
+		return
+	var rects := _zones_by_block(zones, 0)
+	for i in _stone_cells.size():
+		if _in_zone(rects, _stone_cells[i]) and _stones.erase(_stone_cells[i]):
+			rocks.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -5, 0)))
 
 
 ## Quantas árvores da regra do cliente o motor deixou de aceitar (zona limpa) (testável).
@@ -410,6 +461,7 @@ func trunk_at(i: int, stump: bool) -> Transform3D:
 		var tall := TRUNK_HEIGHT * xf.basis.y.y # a altura do tronco agora, em unidades
 		var shown := minf(STUMP_HEIGHT, Grid.units(STUMP_METERS) / maxf(tall, 0.001)) if stump \
 			else minf(1.0, Grid.units(CUT_TRUNK_METERS) / maxf(tall, 0.001)) # #448: recortada da vista: um metro de tronco
+		shown = minf(1.0, shown + _sunk[i] / maxf(tall, 0.001)) # #1427: na encosta, o que está enterrado não conta na altura do toco
 		xf.basis = xf.basis.scaled(Vector3(1.0, shown, 1.0))
 	xf.origin.y += TRUNK_LIFT * xf.basis.y.y
 	return xf

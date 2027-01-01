@@ -53,7 +53,7 @@ internal static class WaterErrand
         from.Stock.GetValueOrDefault(WaterFetch.Water(world)) - Math.Max(1, from.Members.Count) * (long)world.PresenceRules!.Water!.ReserveDays;
 
     /// <summary>Horas a pé entre dois pontos pela rua de verdade.</summary>
-    private static long Hours(WorldState world, CellCoord a, CellCoord b) =>
+    internal static long Hours(WorldState world, CellCoord a, CellCoord b) =>
         a == b ? 0 : world.StreetsOn ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, a, b)
         : LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, a, b);
 
@@ -235,7 +235,7 @@ internal static class WaterErrand
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { IsHomeless: false } own) return default;
         long units = Math.Min(e.Units, WaterFetch.RoomForWater(world, npc, own));
-        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && here.HasWater) return (LoadWay.FromSource, units, default);
+        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && world.Map.IsFresh(here)) return (LoadWay.FromSource, units, default);
         if (WaterFetch.NearHome(world, npc, own) && Math.Min(units, Spare(world, own)) is > 0 and var fromPantry) return (LoadWay.FromPantry, fromPantry, default);
         if (e.Stage == EncounterStage.Fetching) return (LoadWay.OnTheWay, 0, default); // a caminho da fonte
         return WaterFetch.SourceFor(world, own.Location) is { } source ? (LoadWay.ToSource, 0, source.Cell) : default;

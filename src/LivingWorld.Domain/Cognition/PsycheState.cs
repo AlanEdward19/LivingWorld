@@ -104,9 +104,15 @@ public enum LifeEventKind : byte
     GainedPower = 51,
     /// <summary>#1368: perdeu um poder que tinha (<c>Other</c> é ele mesmo).</summary>
     LostPower = 52,
+    /// <summary>#1444: o próprio poder escapou do controle (<c>Other</c> é ele mesmo; o impacto vem de <c>Extraordinary.Mastery.SlipFear</c>).</summary>
+    PowerSlipped = 53,
+    /// <summary>#1460: viu alguém ser agredido (<c>Other</c> é quem bateu; o impacto vem do tamanho do que viu).</summary>
+    SawViolence = 54,
+    /// <summary>#1461: topou com um morto que não era dos seus (<c>Other</c> é quem morreu).</summary>
+    SawDeath = 55,
 
     /// <summary>#1436: interrompeu uma gestação ou não deixou viver um recém-nascido (o impacto vem de <c>CrimeRules.RefusedBirth</c>).</summary>
-    RefusedBirth = 53,
+    RefusedBirth = 56,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

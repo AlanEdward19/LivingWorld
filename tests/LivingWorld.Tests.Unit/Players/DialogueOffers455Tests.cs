@@ -216,8 +216,10 @@ public class DialogueOffers455Tests
         var (world, _, body, helena) = Playing("Helena", edit: r => LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutFaith(r)["CatalogExtends"] = new JsonArray("home-life", "moods", "careers", "home-build", "clothes")); // sem vida social (nem a fé, #305)
         Assert.Null(world.ObjectCatalog!.Social);
         var plain = Offer(world, body, helena);
-        Assert.Equal(["greet", "news", "help", "offer-help", "bye"], Ids(plain)); // as falas de sempre, só conversa
-        Assert.All(plain, c => Assert.Null(c.Effect));
+        Assert.Equal(["greet", "news", "offer-help", "tease", "bye"], Ids(plain)); // #1462: as falas padrão do dado (scenarios/catalog/dialogue.json), só conversa
+        Assert.All(plain, c => Assert.True(c.Interaction is null && c.Effect is null or DialogueOffers.Talk));
+        Assert.Single(plain, c => c.Text.StartsWith("Oi", StringComparison.Ordinal)); // uma saudação só
+        Assert.InRange(plain.Count(c => !c.More), 3, 5);
 
         var bad = SandboxFixtures.Parse();
         bad["Social"] = JsonNode.Parse("""{"dialogue":{"lines":[{"id":"x","say":"Oi","topic":"nada"},{"id":"bye","say":"Tchau","end":true}]}}""");

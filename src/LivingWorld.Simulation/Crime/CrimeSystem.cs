@@ -20,7 +20,7 @@ namespace LivingWorld.Simulation.Crime;
     WorldEventKind.CrimeReported, WorldEventKind.Verdict, WorldEventKind.Executed, WorldEventKind.Banished,
     WorldEventKind.InheritanceDisputed, WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded,
     WorldEventKind.SexualAssault, WorldEventKind.OfficeTaken, WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned,
-    WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.FledHome,
+    WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, WorldEventKind.PrisonVisited, WorldEventKind.FledHome,
     WorldEventKind.UnwantedPregnancy, WorldEventKind.UnwantedChild,
     WorldEventKind.PregnancyEnded, WorldEventKind.NewbornRefused], Consumers = ["timeline.crime"])]
 public sealed class CrimeSystem : ISimulationSystem
@@ -314,7 +314,7 @@ public sealed class CrimeSystem : ISimulationSystem
     public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt)
     {
         var parts = (evt.Payload ?? "").Split('|');
-        if (parts.Length < 3) return;
+        if (parts.Length < 3 || CivicDuty.Handle(world, ctx, parts[0], parts[1])) return; // #1020
         // #164: a gravidez que aparece e a criança que nasceu são da vida da mãe, não um crime dela: seguem valendo para quem é conduzida
         // e a ida que já começou acaba aqui (Errands.OnEvent): senão o corpo, solto pelo jogador depois da hora, ficaria nela
         if (parts[0] is not (UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix or Errands.Prefix)
@@ -345,7 +345,7 @@ public sealed class CrimeSystem : ISimulationSystem
             if (Find(world, parts[1]) is not { IsAlive: true } aggressor || Find(world, parts[2]) is not { IsAlive: true } victim) return;
             if (aggressor.City != victim.City || Violence.Domestic(aggressor, victim) || Held(world, aggressor) || Held(world, victim) || !Players.HandReach.Level(world, aggressor, victim)) return; // #1368
             // #165: a ronda que chega na hora aparta (metade do dano) e testemunha
-            Violence.Fight(world, ctx, aggressor, victim, parts[3], rng, CityWatch.OnRound(world, victim.City, aggressor, victim, rng) is null ? 1.0 : 0.5);
+            Violence.Fight(world, ctx, aggressor, victim, parts[3], rng, CityWatch.OnRound(world, victim.City, victim.CurrentLocation, aggressor, victim, rng) is null ? 1.0 : 0.5);
         }
         else if (world.CrimeOn)
             HandlePersonCrime(world, ctx, parts, rng);
@@ -380,10 +380,10 @@ public sealed class CrimeSystem : ISimulationSystem
             case "D" when rules.DomesticOn && Violence.Domestic(offender, victim) && offender.Household == victim.Household:
                 DomesticViolence.Assault(world, ctx, offender, victim, parts[3], rng);
                 return;
-            case "K" when rules.KidnappingOn && parts.Length >= 5:
+            case "K" when rules.KidnappingOn && parts.Length >= 5 && (parts[3] != "posse" || victim.AgeYears(world.CurrentDate) >= rules.Kidnapping!.PossessionFromYears):
                 Kidnapping.Abduct(world, ctx, offender, victim, parts[3], long.Parse(parts[4], CultureInfo.InvariantCulture), rng);
                 return;
-            case "S" when rules.SexualViolenceOn && offender.City == victim.City && !SexualViolence.Watched(world, offender, victim):
+            case "S" when rules.SexualViolenceOn && offender.AgeYears(world.CurrentDate) >= rules.SexualViolence!.MinAgeYears && victim.AgeYears(world.CurrentDate) >= rules.SexualViolence.MinVictimAgeYears && offender.City == victim.City && !SexualViolence.Watched(world, offender, victim):
                 SexualViolence.Commit(world, ctx, offender, victim, rng);
                 return;
         }

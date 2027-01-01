@@ -727,6 +727,19 @@ public class ConductTests
         world.Crime.Captives = [new Captivity { Victim = victim.Id.Value, Offender = captor.Id.Value, Motive = "posse", StartTick = world.CurrentDate.TotalHours }];
         Kidnapping.Daily(world, Ctx(world, sink), 1);
         Assert.Equal(holds, world.Crime.CaptivityOf(victim.Id.Value) is not null);
+        Assert.DoesNotContain(world.Crime.Cases, c => !holds && c.Motive == "posse");
+        if (!holds) Assert.Contains(world.Crime.Cases, c => c.Kind == CrimeKind.Kidnapping && c.Motive == "a-forca");
+    }
+
+    /// <summary>#1461: quem vai buscar um corpo para enterrar não sai para outra coisa.</summary>
+    [Fact]
+    public void Who_is_on_the_way_to_a_body_does_not_leave_on_an_errand()
+    {
+        var world = New(crime: Rules());
+        var bearer = Add(world, Average);
+        Assert.True(Errands.Free(world, bearer));
+        world.SetLyingDead([new LivingWorld.Domain.Population.LyingBody(99, 0, long.MaxValue, 0, 0) { Taker = bearer.Id.Value }]);
+        Assert.False(Errands.Free(world, bearer));
     }
 
     /// <summary>#192: o jovem que serve na casa de outro e apanha nela larga o serviço e volta para a casa dele.</summary>

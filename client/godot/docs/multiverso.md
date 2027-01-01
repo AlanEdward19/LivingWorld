@@ -4,8 +4,7 @@
 
 ## Para quem joga
 
-1. Em **Novo mundo**, no resumo, marque **Linhas do tempo** (ou escolha o pacote **Fio das Horas**, que também traz gente que nasce com o
-   poder de voltar). Sem isso, o jogo é o de sempre e nada aparece.
+1. Em **Mundo livre**, no resumo, marque **Linhas do tempo**, e dê a alguém o poder **Viagem no tempo**. Sem isso, o jogo é o de sempre e nada aparece.
 2. **Pelo meio**: use o poder que volta no tempo ou muda de linha (**segure a tecla dos poderes e escolha**), ou **E → Concentrar-se em …** com o objeto
    nas mãos. O tempo para e abre a régua com só o que esse meio alcança, e com só o que o personagem sabe da história; ou as linhas que ele conhece.
 3. O custo, o risco e quanto dura cada etapa estão sempre à vista. **Segure** o botão, Enter ou a tecla dos poderes: a janela some e o corpo se concentra no
@@ -18,7 +17,7 @@
 
 ## Para quem administra o mundo
 
-Sem conduzir ninguém, **F8 → Linhas do tempo** (ou **Tab** › Tempo) abre a tela inteira: qualquer dia gravado, sem custo e sem risco, com pergunta e nome para a linha
+Sem conduzir ninguém, **☰ → Linhas do tempo** (ou **Tab** › Tempo) abre a tela inteira: qualquer dia gravado, sem custo e sem risco, com pergunta e nome para a linha
 nova (sem nome, ela se chama «Isgard, 1ª mudança», contando da primeira); a árvore das linhas, a comparação no último dia que as duas viveram, **Ir para esta linha** e **Apagar esta linha**. Chega olhando para o mesmo lugar.
 A aba **Colisão** mostra etapas, prazo, causa e desfecho provável (uma faixa sob a barra conta os dias), e tem **Fazer colidir** e **Fechar a fenda de vez**.
 

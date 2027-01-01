@@ -14,8 +14,8 @@ public sealed record PlayerSwitchRequest(long NpcId);
 /// <c>PowerId</c> (AD-196, opcional) é o poder que o NPC porta, exigido com UsePower.</summary>
 public sealed record PlayerActionRequest(string? Action, string? PowerId = null);
 /// <summary>Passo do jogador (AD-197e): direção −1..1 em cada eixo, intenção e não posição.</summary>
-/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #1361: <c>Pace</c> (opcional) separa a corrida comum (0) da supervelocidade (1 a 100, quanto dela; até 130, forçando o corpo além do que ele aguenta). #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
-public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null, int? Pace = null);
+/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #1448: <c>Push</c> (opcional) diz que o corpo já está encostado e só quer ir para lá: ele não anda, e a pose diz o que o barra. #1361: <c>Pace</c> (opcional) separa a corrida comum (0) da supervelocidade (1 a 100, quanto dela; até 130, forçando o corpo além do que ele aguenta). #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
+public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null, int? Pace = null, bool? Push = null);
 /// <summary>Golpe do jogador (AD-197e) no NPC ao alcance.</summary>
 public sealed record PlayerStrikeRequest(long NpcId);
 /// <summary>AD-197d: interagir com o que está perto (<c>GET /players/{playerId}/reach</c> diz o quê): <c>Kind</c> (door, stock, stall,
@@ -97,14 +97,14 @@ public static class PlayerEndpoints
             if (Identify(http, tokens, policy.Required, playerId) is { } refused) return refused;
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
             if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
-            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: nem a prévia lê o catálogo por ele
+            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return Reply(mayNot); // #1368: nem a prévia lê o catálogo por ele
             return Reply(gateway.Preview(playerId, spec));
         });
         app.MapPost("/players/{playerId}/character", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
             if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
-            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: visitante não chega com poder
+            if (gateway.Arrive(http, config, ref spec) is { } mayNot) return Reply(mayNot); // #1368: visitante não chega com poder
             return Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
         });
 
@@ -128,7 +128,7 @@ public static class PlayerEndpoints
 
         // AD-197k: o passo solto (rumo em milésimos); o canal é o caminho de sempre, a rota serve a quem não o abre
         app.MapPost("/players/{playerId}/walk", (HttpContext http, string playerId, PlayerMoveRequest request) =>
-            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: request.Dx, Dy: request.Dy, Run: request.Run == true, Seq: request.Wseq ?? 0, Pace: request.Pace)));
+            Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Walk, Dx: request.Dx, Dy: request.Dy, Run: request.Run == true, Seq: request.Wseq ?? 0, Pace: request.Pace, Push: request.Push == true)));
 
         // AD-197u: pular (corpo vazio ou {}): o motor decide pelo corpo e pelo fôlego; 409 com o motivo; 200 = a pose e airMs
         app.MapPost("/players/{playerId}/jump", (HttpContext http, string playerId) =>
@@ -207,6 +207,8 @@ public static class PlayerEndpoints
         });
 
         app.MapPlayerHomeEndpoints(gateway, tokens, policy); // #264: modo comprar e construir (leitura)
+        app.MapPlayerHotbarEndpoints(gateway, tokens, policy); // #1452: a barra de atalhos e a mão
+        app.MapPlayerPhoneEndpoints(gateway, tokens, policy); // #1366: celular (leitura)
         app.MapPlayerPowerEndpoints(gateway, tokens, policy); // ADR-0073: poderes, energia e formas
         app.MapPlayerGoalsEndpoints(gateway, tokens, policy); // #235: metas, habilidades e diário (só leitura)
 

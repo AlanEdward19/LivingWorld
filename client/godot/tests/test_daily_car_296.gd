@@ -45,6 +45,21 @@ func test_the_position_is_the_engines_clock_over_the_route() -> void:
 	eq([parked.away, parked.moving, parked.at], [false, false, Vector2(6.5, 2.5)], "destino no mapa: fica parado lá, vazio")
 
 
+## #1433: as esperas da rota: a posição para no ponto e a perna dura mais, na ida e na volta.
+func test_the_car_stops_where_the_engine_says_it_waits() -> void:
+	var raw := car(true)
+	raw.trip.waits = [{"at": 2, "ms": HOUR / 5}]
+	raw.trip.waitsBack = [{"at": 1, "ms": HOUR / 5}]
+	eq(Validator.validate([raw], Validator.load_shape("visual-delta").payload["carUpserts?"]), [], "no contrato")
+	var trip := CarBook.parse(raw)
+	var at := func(hour: float) -> Vector2: return CarBook.at(trip, hour).at
+	check(at.call(10.1).is_equal_approx(Vector2(3.5, 2.5)), "antes da espera, como sempre")
+	check(at.call(10.25).is_equal_approx(Vector2(4.5, 2.5)) and at.call(10.35).is_equal_approx(Vector2(4.5, 2.5)), "parado no ponto da espera")
+	check(at.call(10.5).is_equal_approx(Vector2(5.5, 2.5)), "e segue depois dela")
+	check(CarBook.at(trip, 10.55).moving and CarBook.at(trip, 10.65).away, "a ida dura mais o tempo da espera")
+	check(at.call(12.8).is_equal_approx(Vector2(3.5, 2.5)) and at.call(12.6).is_equal_approx(Vector2(4.5, 2.5)), "a volta também")
+
+
 func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_the_map() -> void:
 	var app = await Sites.city_app(tree)
 	var layer = app.world_view.cars
@@ -70,6 +85,26 @@ func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_th
 	app.stream.delta_applied.emit(Sites.delta(14, {"carRemoved": [HOUSE]}))
 	await tree.process_frame
 	eq(layer.get_child_count(), 0, "alguém o dirige na busca do móvel: quem desenha é o transporte")
+
+
+func test_who_parks_gets_out_beside_the_car_and_not_through_it() -> void: # #1418: descia na célula de trás e atravessava a lataria até a porta
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	var trip := car(true)
+	trip.trip.homeMs = 13 * HOUR
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [trip]}))
+	var node := layer.get_child(0) as MeshInstance3D
+	var actor = app.world_view.npc_nodes[DRIVER]
+	layer.step(app.store.cars, 12.9, 0.1)
+	check(actor.seated, "volta dirigindo")
+	actor.cell = Vector2i(3, 2) # a última célula que o motor mandou: a de trás do carro
+	layer.step(app.store.cars, 13.0, 0.1)
+	check(actor.seated, "parou, e ainda não se sabe onde ele desceu: segue no banco")
+	actor.cell = Vector2i(2, 3) # ao lado do carro
+	layer.step(app.store.cars, 13.01, 0.1)
+	check(not actor.seated, "desceu")
+	check(absf(actor.position.z - node.position.z) > Grid.units(0.9), "fora da lataria: %.2f" % absf(actor.position.z - node.position.z))
+	app.queue_free()
 
 
 func test_a_car_nobody_drives_stands_where_it_stopped_and_nobody_sits_in_it() -> void: # os ids começam em 0: a pessoa 0 não é "ninguém"
@@ -175,3 +210,96 @@ func test_a_burst_of_deltas_rebuilds_the_cars_and_the_fairs_once() -> void: # #8
 	app.store.burst.hold(app.store, false)
 	eq([told.cars, told.fairs], [1, 1], "um aviso no fim dela")
 	check(not app.store.cars[HOUSE].trip.is_empty(), "com o último estado")
+
+
+## #1418: com gente na frente o carro para; quando ela passa, segue, e chega à vaga andando mesmo que o motor já tenha acabado a ida.
+func test_the_car_waits_for_whoever_is_in_front_and_still_drives_home() -> void:
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	var driver = app.world_view.npc_nodes[DRIVER]
+	var walker := Walker.new()
+	tree.root.add_child(walker)
+	layer.people = {DRIVER: driver, 99: walker}
+	var trip := car(true, false)
+	trip.trip.outMs = 10 * HOUR
+	trip.trip.homeMs = 10 * HOUR + 60000
+	trip.trip.cellMs = 2000 # 8 s por perna
+	var cars := {HOUSE: CarBook.parse(trip)}
+	var second := 1.0 / 3600.0
+	var home := 10.0 + 60.0 * second
+	layer.rebuild(cars, home - 7.0 * second)
+	var node := layer.get_child(0) as MeshInstance3D
+	layer.step(cars, home - 6.9 * second, 0.1)
+	layer.step(cars, home - 6.8 * second, 0.1)
+	walker.position = node.position + Vector3(-Grid.units(3.0), 0.0, 0.0) # volta para a esquerda
+	var stopped := node.position
+	for i in 67: # até a hora em que o motor já o tem na vaga
+		layer.step(cars, home - (6.7 - i * 0.1) * second, 0.1)
+	check(node.position.distance_to(stopped) < Grid.units(0.3), "freou: %.2f" % node.position.distance_to(stopped))
+	walker.position = Vector3(500.0, 0.0, 500.0)
+	var done := {HOUSE: CarBook.parse(car())}
+	layer.rebuild(done, home)
+	check(node.position.distance_to(Grid.to_world(Vector2i(2, 2))) > Grid.units(1.0), "não salta para a vaga")
+	var at := node.position
+	for i in 80:
+		layer.step(done, home + i * 0.1 * second, 0.1)
+		check(node.position.distance_to(at) < Grid.units(0.7), "anda, sem salto")
+		at = node.position
+	check(Vector2(node.position.x, node.position.z).distance_to(Vector2(2.5, 2.5) * Grid.CELL) < 0.05, "na vaga")
+	check(not driver.seated, "e desceu")
+	walker.queue_free()
+
+
+class Walker extends Node3D:
+	var seated := false
+
+
+func test_on_a_curve_the_two_axles_ride_the_line_as_in_the_engine() -> void: # #1432: a lataria desenhada é a que o motor mediu
+	var raw := car(true)
+	raw.trip.line = [{"x": 5, "y": 5}, {"x": 6, "y": 5}, {"x": 7, "y": 5}, {"x": 8, "y": 6}, {"x": 8, "y": 7}]
+	var bent := CarBook.parse(raw)
+	var axle := 4.2 / Grid.cell_meters * CarBook.AXLE_SHARE * 2.0
+	for step in 4:
+		var spot := CarBook.at(bent, 10.0 + step * 0.1)
+		var front: Vector2 = CarBook._on(bent.trip.points, step + axle)
+		var rear: Vector2 = CarBook._on(bent.trip.points, step - axle)
+		check(spot.at.is_equal_approx((front + rear) * 0.5), "passo %d: o meio fica entre os eixos" % step)
+		check(spot.head.is_equal_approx((front - rear).normalized()), "passo %d: o rumo é o dos eixos" % step)
+	check(CarBook.at(bent, 10.3).head.y > 0.3, "no meio da curva já virou")
+	eq(CarBook.at(bent, 10.0).at, Vector2(2.5, 2.5), "e sai do meio da vaga")
+
+
+func test_whoever_is_indoors_does_not_stop_the_car() -> void: # #1418: gente em casa, junto da parede, prendia o carro na rua
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [car(true)]}))
+	layer.step(app.store.cars, 10.1, 0.1)
+	var node := layer.get_child(0) as MeshInstance3D
+	var someone := Walker.new()
+	app.add_child(someone)
+	someone.position = node.position + Vector3(Grid.units(2.5), 0, 0)
+	layer.people = {DRIVER: app.world_view.npc_nodes[DRIVER], 99: someone}
+	layer.indoors = func(_at: Vector3) -> bool: return false
+	check(layer._someone_ahead(node, DRIVER), "na rua: para")
+	layer.indoors = func(_at: Vector3) -> bool: return true
+	check(not layer._someone_ahead(node, DRIVER), "em casa: segue")
+	app.queue_free()
+
+
+func test_a_crash_dents_the_car_with_a_sound_and_a_loose_piece_only_when_it_happens() -> void: # #1433
+	var layer := preload("res://Scenes/render/car_layer.gd").new()
+	tree.root.add_child(layer)
+	var whole := CarBook.parse(car())
+	var hit := car()
+	hit.dent = 40
+	layer.rebuild({HOUSE: whole}, 9.0)
+	eq(layer.get_child_count(), 1, "inteiro: só o carro")
+	layer.rebuild({HOUSE: CarBook.parse(hit)}, 9.0)
+	eq(layer.get_child_count(), 3, "bateu: o som e a peça que solta")
+	check(is_equal_approx(layer.get_child(0).get_instance_shader_parameter("dent"), 0.4), "o amassado que o motor diz")
+	layer.free()
+	var later := preload("res://Scenes/render/car_layer.gd").new()
+	tree.root.add_child(later)
+	later.rebuild({HOUSE: CarBook.parse(hit)}, 9.0)
+	eq(later.get_child_count(), 1, "quem chega depois só vê o amassado")
+	later.free()

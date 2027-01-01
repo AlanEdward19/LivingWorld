@@ -5,8 +5,8 @@ trocar de pessoa. O mundo grande ficou de lado (parece morto: dezenas de pessoas
 motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
 
 ## O período (dados)
-- `Presentation.QuickStart: true`: o cartão (`GET /periods` → `card.quickStart`) vira o botão **Sandbox: casal** no título, que cria e
-  abre o mundo direto (semente nova a cada criação); o assistente de "Novo mundo" não o lista. O arquivo é embutido na API
+- `Presentation.Menu: "hidden"` (#1435): não aparece no menu; os mundos salvos e os roteiros o abrem pelo id. `QuickStart: true` diz que ele
+  cria e abre o mundo direto (semente nova a cada criação). O arquivo é embutido na API
   (todo arquivo de `scenarios/periods` com `Presentation.Name`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
 - `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa; o comerciante, o filho dele (Paulo, 27, ofício `reparos` na loja, #431), o marceneiro e (#272) três vizinhos. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
   "Jardim das Acácias", autorada, porque sem população sorteada nenhuma cidade seria criada.
@@ -93,7 +93,7 @@ Segurar **E** em casa › "Comprar para a casa": a câmera sobe sobre a casa e o
 Helena, Marcos e Dona Lúcia moram em lotes vizinhos e o motor decide as visitas (campainha, receber, mandar embora, ir visitar); a casa cresce por anexo: [neighbors-and-visits.md](neighbors-and-visits.md). Ainda sem: instalação pública (banheiro de rua), mercado além de comida e água, entrega por telefone; emprego e contas em [careers-and-bills.md](careers-and-bills.md); supermercado, feira de sábado, lanchonete e marmita em [meals-out.md](meals-out.md); o carro nas idas do dia em [daily-car.md](daily-car.md).
 
 ## 3º teste de jogo (#267, AD-234)
-**Clique = ir até/interagir**: pessoa, móvel ou prédio sob a mira (ou o cursor livre): ao alcance abre a roda dele; senão `POST /players/{id}/go` (`{npcId}`, `{buildingId}` ou `{x,y}`) leva o corpo pela rota do motor e a roda abre ao chegar;
+**Clique, andando com o corpo = só a ação do momento** (golpe, ou usar o que leva nas mãos; #1446); interagir é **E**. `POST /players/{id}/go` (`{npcId}`, `{buildingId}` ou `{x,y}`) ainda leva o corpo pela rota do motor (idas do menu);
 WASD e Espaço param. Golpe: clique com a guarda erguida (#1361). **Turno**: o aviso `shift-soon` vale também a quem assume depois; "Ir agora", "Pular para a volta do turno" (`accelerate` com `untilReturn`) e a cena "Os dois estão fora";
 `Careers.rules.stopKinds` diz que avisos descem o tempo. **Casa**: o corpo volta do trabalho para dentro, pela porta; vender a casa só do menu dela. **Aparência**: `Appearance` por membro autorado (olhos, rosto, traje, arcabouço). **5º teste (AD-237)**: `Players.LogoutKeepsLife` (o sandbox liga): sair do jogo solta o corpo sem `Disappearance` (casa e emprego ficam; antes o Continuar achava Marina sem casa). **5º passo (#268, AD-236)**: candidatura guiada, necessidade crítica + livre-arbítrio (U), entrega com hora, social com custo e "Chamar", faixa de pausa, realce do corpo: ver
 [careers-and-bills.md](careers-and-bills.md), [moods-and-aspirations.md](moods-and-aspirations.md), [social-interactions.md](social-interactions.md) e [buy-and-build.md](buy-and-build.md).

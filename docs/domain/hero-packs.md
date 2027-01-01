@@ -9,16 +9,17 @@ tokens de poder, em [powers-realtime.md](powers-realtime.md); as teclas, em [pod
 | `bairro-das-horas` | `doze-vidas` | Nuno tem um relógio com doze corpos de três minutos e um a ler de outra pessoa | caçadores, furto do relógio, gente assustada |
 | `altos-do-varal` | `fio-e-telhado` | Lívia: corpo leve, fio, salto e um arrepio que avisa do ataque | soro no chão muda quem trabalha perto; prender gente dá má fama |
 | `campina-do-poente` | `filho-do-poente` | Elias: força de outra gravidade, sol como energia, calor nos olhos, voo | cacos que o enfraquecem e mudam os vizinhos |
+| `noite-do-berco` | `filho-do-poente` + `noite-do-berco` | Alzira ou Firmino, sem filhos: na primeira noite cai um bebê do céu | quem o acha o cria; a força acorda dos 4 aos 16 anos |
 
 O pacote não leva mapa nem gente; o período leva: 64 × 64 células de 1,5 m, 67 ou 68 moradores em 21 ou 22 famílias, um largo de 11 × 11
 células no centro com mercado, trabalho, escola e loja nas quinas, e quatro lojas sem prédio, como no [sandbox](sandbox.md).
 
 ## Jogar
 
-1. Novo mundo → escolha o período: ele já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Entre na pessoa que o cartão apresenta: a primeira da
-   **primeira família** é quem recebe o objeto. O pacote também soma a outro mundo: marque-o no passo Começo e entre na casa mais antiga.
-2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
-3. **R** usa o poder escolhido e, segurado, abre a roda de poderes e formas; **F** segurado concentra energia, em quem sabe (Caio); dois toques em **Shift**, segurando o
+1. Modo carreira → escolha quem ser: o período já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Você já entra na pessoa que o cartão apresenta: a primeira da
+   **primeira família**, que recebe o objeto, ou a vida escolhida entre as do cartão ([campaigns.md](campaigns.md)). Num Mundo livre, dê o poder a quem quiser ([power-catalog.md](power-catalog.md)).
+2. O poder chega na primeira hora do mundo; no Modo carreira ela já passou quando você entra (`WorldCreation`, #1435).
+3. Os poderes já estão na barra: **1** a **9** escolhem e o **clique** usa; **R** abre a roda de poderes e formas; **F** segurado concentra energia, em quem sabe (Caio); dois toques em **Shift**, segurando o
    segundo, correm por poder. Nos corpos do relógio, os poderes mudam com a forma.
 
 ## Como cada peça vira regra
@@ -34,6 +35,11 @@ células no centro com mercado, trabalho, escola e loja nas quinas, e quatro loj
 | forma por tempo | `Forms[].DurationMs` e `CooldownMs` |
 | a cidade reagir | `Manifestations` no descritor e `CulturalResponses[]` com `Reaction` |
 | o balanço ter onde prender | no período, `Rooms.shapes` com `floors` 2 ou 3 (o fio pede 5 m de altura) |
+| três fraquezas, cada uma a seu modo | tipo sem regra cala tudo de perto; com `Origins.Weaknesses[]`, corta uma parte (`CutPercent`) ou só muda o gênio (`Trait`, `Emotion`) |
+| força que vem do sol | `Energy.Sun`: a cor da estrela (`Stars`), a altura, o tempo, o eclipse e a reserva (`Store`) |
+| ver através da parede | `perception.see-through:<m>`: parado um instante, o jogador vê o contorno de quem está dentro das casas |
+| chegar do céu em criança | `Cosmos.Events.Ends.Declared[]` com `Sends: 1` e `AtDay` antes do primeiro dia (a viagem leva anos), e `Exodus` com a idade e o casco |
+| poder que acorda com a idade | `Origins.Biology[]`: `Powers`, `GravityRatio` e `FromAgeYears`; só em quem veio de fora |
 | aparência | `Presentation.forms[]` com o **mesmo id e a mesma escala** da forma; `Cast.EffectId` e `Forms[].EffectId` apontam `Presentation.effects[]` |
 
 A ordem das teclas é a ordem alfabética dos ids. Uma pessoa tem uma reserva só: a do poder de maior `Energy.Max`.

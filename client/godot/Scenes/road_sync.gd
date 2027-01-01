@@ -50,7 +50,7 @@ func refresh() -> void:
 	if _busy:
 		return
 	_busy = true
-	var response: Dictionary = await app.api.world_snapshot()
+	var response: Dictionary = await (app.api.world_snapshot(app.stream.viewer) if app.stream != null and app.stream.viewer >= 0 else app.api.world_snapshot())
 	_busy = false
 	if not response.get("errors", []).is_empty():
 		app._on_contract_error(response.errors) # mesma faixa do topo do stream: divergência nunca fica muda

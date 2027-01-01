@@ -1,7 +1,7 @@
 extends PanelContainer
 ## #238: o guia da primeira posse. Na primeira vez que o jogador toma alguém num mundo, passos curtos dizem o que fazer e com que
 ## tecla, montados só com o que o motor diz (`GET /players/{id}/goals?start=true`): casa e família, despensa, emprego ou vaga, a mata
-## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. F1 (ajuda) reabre.
+## para coletar, o que mais aperta. Nada aqui é inventado: sem o dado, o passo não aparece. A ajuda reabre.
 
 signal closed()
 
@@ -44,6 +44,7 @@ func _init() -> void:
 	_title = _label("", 20, Color("ffe9a6"))
 	_text = _label("", 16, Color.WHITE)
 	_text.custom_minimum_size.x = WIDTH - 32.0
+	minimum_size_changed.connect(func() -> void: reset_size.call_deferred()) # o texto que quebra só sabe a altura depois de desenhado: sem isso o painel ficava até o pé da tela
 	for label in [_counter, _title, _text]:
 		box.add_child(label)
 	var row := HBoxContainer.new()
@@ -184,8 +185,8 @@ static func _who(start: Dictionary, home: Variant, name: String, fine: Vector2, 
 		for member in members.slice(0, 4):
 			names.append("%s (%s)" % [member.get("name", ""), _relation(String(member.get("relation", "")), member.get("sex"))])
 		return "%s Você mora com %s. %s" % [who, ", ".join(names), place]
-	if start.get("homeUnknown") == true: # #209: quem possui não sabe onde a pessoa mora: as portas das casas perguntam
-		return "%s Você não sabe onde essa pessoa mora, nem o nome de quem ela conhece. Errar faz quem convive com ela estranhar." % who
+	if String(start.get("homeUnreached", "")) != "": # #1462: a casa é uma lembrança que quem possui ainda não alcança; o motor diz como
+		return "%s Você não sabe onde essa pessoa mora. %s" % [who, start.homeUnreached]
 	if bool(start.get("homeless", false)):
 		return "%s Você está sem teto: não há casa nem despensa para você. Arrume trabalho e dinheiro, e durma onde der." % who
 	return who

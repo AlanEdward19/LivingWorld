@@ -17,6 +17,8 @@ const StepArgs := preload("res://Scenes/dev/step_args.gd")
 const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
 const Intro := preload("res://Scenes/intro/intro.gd")
 
+const Lang := preload("res://lang/lang.gd")
+
 const APP := "res://Scenes/app.gd"
 const TITLE_FRAMES := 2 ## quadros até o título estar desenhado
 const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
@@ -53,6 +55,7 @@ func _ready() -> void:
 	add_child(UiSounds.new()) # sons de interface do menu e da pausa (gerados por código; volume das Opções)
 	settings = GameSettings.load_from()
 	var steps := StepArgs.parse(OS.get_cmdline_user_args())
+	Lang.start(settings, not steps.is_empty()) # #1373
 	if not steps.is_empty():
 		print("user-dir: ", UserDir.dir()) # #587: onde esta execução guarda as preferências (nunca a pasta do jogador)
 	if not steps.is_empty() and String(steps[0]) == "menu":
@@ -65,6 +68,7 @@ func _ready() -> void:
 	settings.apply(get_tree())
 	prefs_applied = true
 	_show_menu()
+	preload("res://lang/pick.gd").first(self, settings) # #1373: na primeira abertura, por cima do título
 	if intro_wanted.call(): # #1374: por cima do menu, que continua se montando
 		add_child(Intro.new())
 
@@ -148,6 +152,7 @@ func _play() -> void:
 	# antes da espera: o menu apaga estas marcas assim que o pedido de entrar volta
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
+	var quick_npc: int = menu.quick_npc() if menu != null else -1 # #1435
 	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
 	if menu != null and app_reading.call():
 		_entering = true
@@ -159,10 +164,11 @@ func _play() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
-	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
+	_open_app({"quick_start": quick, "quick_npc": quick_npc, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
 
 
 func _open_app(entry: Dictionary) -> void:
+	Lang.fetch_packs(ApiClient.new(_transport)) # #1373: os textos que os pacotes trazem
 	app = _app_script().new()
 	app.settings = settings
 	for key in entry:
@@ -178,6 +184,7 @@ func _open_app(entry: Dictionary) -> void:
 ## #587: a pasta descartável de uma execução `--steps` não sobra no temporário.
 func _exit_tree() -> void:
 	WarmReader.finish()
+	Lang.dump_misses()
 	UserDir.discard()
 
 

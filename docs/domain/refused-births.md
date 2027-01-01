@@ -4,7 +4,7 @@ Continuação de [crime-journeys-and-aftermath.md](crime-journeys-and-aftermath.
 raro, um recém-nascido que ninguém acolhe pode não ser deixado viver. O dono decidiu em 31/12/2026 que isso entra no mundo.
 
 **Limites.** Só estado e consequência: nenhum evento, tela, log ou documento diz como. Decide só a adulta de 18 anos ou mais, e cenário abaixo
-disso é erro de validação. Quem o jogador conduz nunca decide por esta regra.
+disso é erro de validação. Quem o jogador conduz nunca decide por esta regra. O boato que troca a pessoa nunca aponta alguém com menos de 18.
 
 ## Onde liga
 Bloco `RefusedBirth` de `CrimeRules` (`RefusedBirthRules.cs`). Nulo ou `Enabled: false` = o mundo de antes, com o mesmo hash. É **nulo no
@@ -15,7 +15,7 @@ padrão do código** (vila de código, `default.json`, cenários de exemplo) e *
 |---|---|---|---|---|
 | Aldeias: vila, cidade, metrópole, Vale da serra | vergonha | crime | 0,0052 | forca 0,3; banimento 0,7 |
 | Acampamento (ninguém manda) | tolerado | tolerado | 0,0052 | não há corte |
-| Hoje: Bairro, Sandbox e os quatro mundos de heróis | vergonha | crime | 0,000007 | cadeia |
+| Hoje: todos os outros do menu | vergonha | crime | 0,000007 | cadeia |
 
 Cada ato tem o seu costume:
 

@@ -51,7 +51,7 @@ public static class LiftedPeople
     internal static double MostKg(WorldState world, Npc npc) => npc.MuscleMass * KgPerMuscleKg * AttributeMechanic.StrengthMultiplier(world, npc);
 
     /// <summary>Quanto da velocidade sobra com o peso (1 = tudo).</summary>
-    internal static double Share(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 - 0.5 * Math.Min(1, held.Weight / Math.Max(1, MostKg(world, npc))) : 1;
+    internal static double Share(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 - 0.5 * Math.Min(1, held.Weight / Math.Max(1, MostKg(world, npc))) : CarLift.Share(world, npc);
 
     /// <summary>Quantas vezes mais a corrida custa com o peso.</summary>
     internal static double Toil(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 + held.Weight / Math.Max(20, npc.Weight) : 1;
@@ -187,10 +187,12 @@ public static class LiftedPeople
         npc.SetArms(arms with { Forced = true });
         if (!world.CrimeOn) return;
         string category = world.LifeStageRules.LifeStageOf(held.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
-        var outcome = Crime.Justice.OnCrime(world, ctx, Crime.CrimeKind.Kidnapping, npc, held, held.Id.Value, npc.CurrentLocation, 0, category, "posse", caught: false,
+        int adult = world.CrimeRules!.Kidnapping?.PossessionFromYears ?? LivingWorld.Domain.Crime.SexualViolenceRules.AdultYears; // #1367: levar um menor à força não é «querer a pessoa»
+        string motive = Math.Min(npc.AgeYears(world.CurrentDate), held.AgeYears(world.CurrentDate)) < adult ? "a-forca" : "posse";
+        var outcome = Crime.Justice.OnCrime(world, ctx, Crime.CrimeKind.Kidnapping, npc, held, held.Id.Value, npc.CurrentLocation, 0, category, motive, caught: false,
             ctx.OneShot($"arms-taken-{held.Id.Value}-{since}"), victimKnows: true);
-        ctx.LogEvent(WorldEventKind.Kidnapped, $"{npc.Id.Value}|{held.Id.Value}|posse|{category}|0|{outcome.Seers}|{outcome.CaseId}", ImpactSystem.SystemName);
-        Crime.Violence.AddGrudge(world, held.Id.Value, npc.Id.Value, "sequestro", world.CrimeRules!.Violence.AssaultGrudge, ctx.CurrentTick);
+        ctx.LogEvent(WorldEventKind.Kidnapped, $"{npc.Id.Value}|{held.Id.Value}|{motive}|{category}|0|{outcome.Seers}|{outcome.CaseId}", ImpactSystem.SystemName);
+        Crime.Violence.AddGrudge(world, held.Id.Value, npc.Id.Value, "sequestro", world.CrimeRules.Violence.AssaultGrudge, ctx.CurrentTick);
         if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, held, LifeEventKind.Kidnapped, npc.Id.Value, ctx.CurrentTick, place: npc.CurrentLocation);
     }
 

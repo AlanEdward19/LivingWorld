@@ -31,6 +31,7 @@ public static partial class PowerMobility
     public static double HeightM(WorldState world, Npc npc)
     {
         if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return moving.H; // #1191
+        if (npc.BodyTask is { Action: Emergencies.Scenes.Action } && world.Emergencies?.Find(npc.BodyTask.Units) is { Kind: Emergencies.EmergencyScene.Ledge, Stage: Emergencies.EmergencyScene.On } ledge && ledge.Who == npc.Id.Value) return ledge.HeightM; // #1369
         if (!world.Extraordinary.Enabled || !npc.IsAlive) return 0;
         if (Impacts.BearerOf(world, npc) is { } bearer) return HeightM(world, bearer); // #1368: nos braços de quem voa, no alto com ele
         if (world.CarrierOf(npc.Id) is not { } carrier) return 0;
@@ -91,7 +92,7 @@ public static partial class PowerMobility
         return Result<PowerLaunch>.Ok(new(new PowerAir(powerId, PowerAir.Flight, now, now + ClimbMs(Math.Abs(height - from), ascend.ClimbMps), Cm(from), Cm(height))
         {
             ClimbMps = ascend.ClimbMps,
-            EnergyPerSecond = ascend.EnergyPerSecond,
+            EnergyPerSecond = PowerMastery.InAir(world, npc.Id, powerId, ascend.EnergyPerSecond),
         }, null));
     }
 

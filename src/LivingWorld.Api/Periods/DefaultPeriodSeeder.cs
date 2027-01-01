@@ -19,18 +19,29 @@ public static class DefaultPeriodSeeder
     private sealed record Preset(string Id, string Name, int Width, int Height, ulong Seed, int InitialPopulation, string CardName, string Description);
 
     /// <summary>Os três presets são a mesma época em três tamanhos: o cartão diz isso, sem prometer outra época.</summary>
-    private const string Era = "Aldeias agrícolas, antes da indústria";
+    private const string Era = "Aldeia agrícola";
     private const string Technology = "Ferramentas de mão e fogo. O resto os moradores inventam com o tempo.";
+    private const string FormerEra = "Aldeias agrícolas, antes da indústria"; // o cartão de antes da #1435
 
     private static readonly Preset[] Presets =
     [
-        new("vila-pequena", "Vila pequena", Width: 10, Height: 10, Seed: 1, InitialPopulation: 40, "Vila pequena",
-            "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome."),
-        new("cidade-media", "Cidade média", Width: 20, Height: 20, Seed: 2, InitialPopulation: 150, "Vila",
-            "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
-        new("grande-metropole", "Grande metrópole", Width: 32, Height: 32, Seed: 3, InitialPopulation: 400, "Cidade",
-            "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+        new("vila-pequena", "Vila pequena", Width: 10, Height: 10, Seed: 1, InitialPopulation: 40, "Vila",
+            "Uma vila de lavradores com uma ferraria. Dá para conhecer cada morador pelo nome."),
+        new("cidade-media", "Cidade média", Width: 20, Height: 20, Seed: 2, InitialPopulation: 150, "Cidade",
+            "Uma cidade cercada de lavouras, com ferraria e gente na rua. Viva como um morador qualquer ou só observe."),
+        new("grande-metropole", "Grande metrópole", Width: 32, Height: 32, Seed: 3, InitialPopulation: 400, "Metrópole",
+            "O maior lugar para começar, com gente por todo lado. Siga muitas vidas ao mesmo tempo. Pede um computador melhor."),
     ];
+
+    /// <summary>#1435: os cartões que os presets tinham antes, por id. Quem ainda os tem gravados ganha os textos novos.</summary>
+    private static readonly Dictionary<string, (string Name, string Era, string Description)[]> FormerCards = new()
+    {
+        ["vila-pequena"] = [("Vila pequena", FormerEra, "Poucas famílias num vale tranquilo. Dá para conhecer cada pessoa pelo nome.")],
+        ["cidade-media"] = [("Vila", FormerEra, "Lavradores e artesãos lado a lado: vizinhos, ofícios e conversa."),
+            ("Cidade", Era, "Uma cidade com várias lavouras e duas ferrarias. Dá para viver como um morador qualquer ou só observar.")],
+        ["grande-metropole"] = [("Cidade", FormerEra, "Centenas de vidas ao mesmo tempo, para quem gosta de observar multidões."),
+            ("Metrópole", Era, "O maior lugar para começar, com centenas de moradores. Dá para seguir muitas vidas ao mesmo tempo, e pede um computador melhor.")],
+    };
 
     /// <summary>Ids dos períodos do menu, na ordem do cartão.</summary>
     public static IReadOnlyList<string> PresetIds { get; } = Presets.Select(p => p.Id).ToList();
@@ -118,6 +129,8 @@ public static class DefaultPeriodSeeder
                 continue;
             }
 
+            if (PeriodCards.UnknownMenu(payload) is { } place)
+                log?.LogWarning("Período {Id}: Presentation.Menu '{Menu}' não existe (use {Career} ou {Hidden}); ele fica no Mundo livre", id, place, PeriodCards.Career, PeriodCards.Hidden);
             var latest = repository.FindLatestVersion(id);
             if (latest is null) Save(repository, id, SourceOf(id), 1, payload);
             else if (IsOurs(latest) && latest.PayloadJson != payload) Save(repository, id, SourceOf(id), latest.Version + 1, payload); // o arquivo mudou
@@ -226,7 +239,10 @@ public static class DefaultPeriodSeeder
             if (coldHouses) LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.FeelTheCold(stored);
             bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
             LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
-            bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            // #1435: o cartão gravado com os textos de antes ganha os de hoje (versão nova); o que alguém escreveu fica
+            bool oldCard = FormerCards[preset.Id].Any(c => JsonNode.DeepEquals(stored["Presentation"], CardOf(c.Name, c.Era, c.Description)));
+            if (oldCard) stored["Presentation"] = PresentationOf(preset);
+            bool incomplete = oldCard || !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             incomplete |= bodyOnly || noAspirations || ordinary;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
@@ -237,6 +253,8 @@ public static class DefaultPeriodSeeder
             if (allKnowing) stored["Players"] = PlayersOf(rite: HasHealer(stored));
             bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
             if (fireless) stored["Fire"] = FireOf();
+            bool calm = !stored.ContainsKey("Emergencies"); // #1369: o preset gravado antes não tinha emergências (versão nova)
+            if (calm) stored["Emergencies"] = On();
             // #208: o preset gravado sem o curandeiro ganha o ofício, a crença e o ritual (versão nova), só se os ofícios e o bloco do jogador forem os do código
             bool riteless = UneditedButForTheRite(stored);
             if (riteless)
@@ -249,7 +267,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!coldHouses && !tame && !calm && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -336,7 +354,6 @@ public static class DefaultPeriodSeeder
     private const string PresenceKey = "Presence";
     private const string DearthKey = "Dearth";
     private const string PoolLifeKey = "PoolLife";
-    private const string CrimeKey = "Crime";
     private const string TownHistoryKey = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Key;
 
     private const string ExtraordinaryKey = "Extraordinary";
@@ -368,9 +385,9 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(PresenceKey)) full[PresenceKey] = PresenceOf(); // #202
         if (!full.ContainsKey(DearthKey)) full[DearthKey] = DearthOf(); // #191
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
-        if (!full.ContainsKey(CrimeKey)) full[CrimeKey] = CrimeOf(); // #1436
         if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
+        CrimeMenu.Complete(full); // #1022, #1020 e #1436
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (!full.ContainsKey("Marriage")) full["Marriage"] = MarriageOf(preset); // #192
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
@@ -392,9 +409,6 @@ public static class DefaultPeriodSeeder
     private static JsonObject DearthOf() => new() { ["Kitchen"] = new JsonObject(), ["Theft"] = new JsonObject() };
     /// <summary>#212: famílias e lembranças do agregado com os números padrão de <c>PoolLifeRules</c>.</summary>
     private static JsonObject PoolLifeOf() => new() { ["Families"] = new JsonObject(), ["Memories"] = new JsonObject() };
-
-    /// <summary>#1436: o filho que não se pode ter, com o costume de uma aldeia de antes da indústria: interromper é vergonha, infanticídio é crime.</summary>
-    private static JsonObject CrimeOf() => new() { ["RefusedBirth"] = new JsonObject { ["EndingNorm"] = "Shameful", ["InfanticideNorm"] = "Crime" } };
 
     /// <summary>#311 e #312: o planeta do mundo do menu: placas, atmosfera e mar da Terra com a geografia da semente, e a vila na terra
     /// temperada mais próxima da latitude do tempo.</summary>
@@ -526,11 +540,13 @@ public static class DefaultPeriodSeeder
     /// <summary>#251: o alcance dos lotes por raiz da população com uma família por casa (ver <see cref="CityLayoutOf"/>).</summary>
     public const double FamilyHouseChain = 3.5;
 
-    private static JsonObject PresentationOf(Preset preset) => new()
+    private static JsonObject PresentationOf(Preset preset) => CardOf(preset.CardName, Era, preset.Description);
+
+    private static JsonObject CardOf(string name, string era, string description) => new()
     {
-        ["Name"] = preset.CardName,
-        ["Era"] = Era,
-        ["Description"] = preset.Description,
+        ["Name"] = name,
+        ["Era"] = era,
+        ["Description"] = description,
         ["Technology"] = Technology,
     };
 
@@ -656,6 +672,7 @@ public static class DefaultPeriodSeeder
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
             ["Fire"] = FireOf(),
+            ["Emergencies"] = On(), // #1369
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             ["Hearth"] = HearthOf(),
             ["Wildlife"] = On(),
@@ -663,7 +680,6 @@ public static class DefaultPeriodSeeder
             [PresenceKey] = PresenceOf(), // #202: a água entre casas só chega com alguém que a leva
             [DearthKey] = DearthOf(), // #191: na carestia o celeiro serve comida, e o furto procura o que compensa
             [PoolLifeKey] = PoolLifeOf(), // #212: quem sai do agregado traz a casa e o que a cidade viveu
-            [CrimeKey] = CrimeOf(), // #1436
             [TownHistoryKey] = new JsonObject(), // #827: os moradores contam a fundação, a fome e o surto da cidade
             [CosmosKey] = CosmosOf(),
             ["StartHour"] = StartOfDay, // #225: o mundo novo abre de manhã, pelo nascer do sol do lugar e da estação
@@ -807,6 +823,7 @@ public static class DefaultPeriodSeeder
         // #147: as necessidades são dado do cenário: as do corpo (fome, sede, sono, convívio) e as de dentro (segurança, pertencer, estima, propósito, descanso, lazer)
         LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(root);
         LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(root); // #148: o que as pessoas podem querer da vida
+        CrimeMenu.Complete(root); // #1022 e #1020: a visita ao preso e a ronda da guarda
         return root;
     }
 }

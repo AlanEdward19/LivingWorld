@@ -61,7 +61,7 @@ public static class PlayerTasks
         if (task.Action == LivingWorld.Simulation.Objects.Visits.Action && LivingWorld.Simulation.Objects.Visits.ViewOf(world, task) is { } visit)
             return view with { Use = task.Use, Label = visit.Label, Phase = visit.Phase, With = task.Partner }; // #272
         if (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } body) return view with { Use = task.Action, Label = body.Label, Phase = "do", Pose = body.Pose, With = body.With }; // #320: caído ou acudindo
-        if (LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc) is { } fire) return view with { Use = task.Use, Label = fire.Label, Phase = "do", Pose = fire.Pose }; // #210
+        if (LivingWorld.Simulation.Fire.FireCrew.ViewOf(world, npc) is { } fire) return view with { Use = task.Use, Label = fire.Label, Phase = "do", Pose = fire.Pose }; // #210
         if (LivingWorld.Simulation.Objects.HomeHaulTrip.ViewOf(world, task) is { } haul) return view with { Use = task.Action, Label = haul.Label, Phase = "walk", SlotFx = haul.Fx, SlotFy = haul.Fy }; // #422: buscando o móvel na loja
         if (PlayerGo.View(task) is { } go) return view with { Use = PlayerGo.Action, Label = go.Label, Phase = "walk", SlotFx = go.Fx, SlotFy = go.Fy }; // #267
         return task is { Action: Gather or PlayerFirewood.Verb, PerUnitMs: > 0 }
@@ -72,7 +72,8 @@ public static class PlayerTasks
     /// <summary>#271: o que o motor diz que a pessoa faz ou vai fazer (o uso do catálogo, a conversa, o "ir até"), com "Indo: " enquanto o corpo anda até lá; sem tarefa, parada, o porquê do motor (#289, <see cref="LivingWorld.Simulation.Objects.IdleWhy"/>);
     /// nulo sem nada disso (o cliente cai no rótulo da ação). Alimenta o balão sobre a cabeça.</summary>
     public static string? ThoughtOf(WorldState world, Npc npc) =>
-        Of(world, npc) is { Label: { Length: > 0 } label } busy ? (busy.Phase == "walk" ? "Indo: " + label : label) : LivingWorld.Simulation.Objects.IdleWhy.Text(world, npc);
+        Of(world, npc) is { Label: { Length: > 0 } label } busy ? (busy.Phase == "walk" ? "Indo: " + label : label) : LivingWorld.Simulation.Objects.IdleWhy.Text(world, npc)
+            ?? (npc.CurrentAction == Domain.Behavior.ActionType.Eat ? LivingWorld.Simulation.Behavior.Decision.RoutineWhy.Text(world, npc) : null); // #1392: bebe ou come
 
     /// <summary>O que uma sessão de corte rende e dura: o tempo de cortar por unidade é o dos NPCs da obra (<c>WorkHaul.CutHours</c> da carga
     /// que o corpo aguenta, sem a viagem: o jogador anda de verdade, em ms inteiros) e a sessão é o período todo até a árvore acabar:
@@ -177,6 +178,7 @@ public static class PlayerTasks
         if (Of(world, npc) is not { } busy || npc.BodyTask is not { } task)
             return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: não há ação em andamento");
         if (task.Action == LivingWorld.Simulation.Objects.Fainting.FaintAction) return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: sem sentidos"); // #320: desmaiado não se levanta por ordem
+        if (task.Action == LivingWorld.Simulation.Fire.FireCrew.Action && npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: saindo do fogo"); // #746: não se para no meio das chamas, com alguém nos braços
         long now = world.CurrentDate.TotalMilliseconds;
         if (task.Action == LivingWorld.Simulation.Objects.ObjectUsage.Action) // #255: o que já subiu fica; a fila vai embora com o uso
         {

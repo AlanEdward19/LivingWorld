@@ -27,7 +27,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure; // AD-157b: a saída acabou de calcular destino e ida (mesma pessoa, mesmo tick)
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.TravelOrigin && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.WorldKey, world.CacheKey) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.TravelOrigin && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination == npc.CurrentLocation) return null;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return null;
@@ -64,7 +64,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure;
-        bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.TravelOrigin && departed.Purpose == npc.TravelPurpose;
+        bool known = ReferenceEquals(departed.WorldKey, world.CacheKey) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.TravelOrigin && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
         if (destination != npc.CurrentLocation && OnHourlyLegTo(npc, destination)) return (destination, npc.TravelLegEndMs);
         if (reserve) LivingWorld.Simulation.Cities.StandReservation.Hold(world, npc, destination);
@@ -379,6 +379,8 @@ public sealed partial class BehaviorDecisionSystem
             || LivingWorld.Simulation.Hearth.HearthNow.TooColdToGoOut(world, npc))) return ActionType.Idle; // #149: o dia de festa de quem foi à mata começa quando volta
         if (routine == ActionType.Work)
         {
+            if (LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)) return ActionType.Idle; // #1460: apanhou hoje e não volta ao posto
+            if (LivingWorld.Simulation.Cities.Works.UnsafeBuildings.ShutOut(world, npc)) return ActionType.Idle; // #754: a oficina está interditada
             if (LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, day)) return ActionType.Idle; // #189, #167: na mata, ou frio demais para a roupa
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
             byBody = routine != ActionType.Work;

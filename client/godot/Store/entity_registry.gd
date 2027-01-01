@@ -30,7 +30,10 @@ const LOCAL_KINDS := {"npc": PERSON, "pessoa": PERSON, "building": BUILDING, "pr
 const STAGE_NAMES := {"unsown": "sem semear", "planted": "plantado", "growing": "crescendo", "mature": "maduro",
 	"harvested": "colhido", "fallow": "pousio"}
 const SPECIES_NAMES := {"rabbit": "Coelho", "wolf": "Lobo", "deer": "Cervo", "fox": "Raposa", "sheep": "Ovelha", "cow": "Vaca",
-	"pig": "Porco", "chicken": "Galinha", "boar": "Javali", "bear": "Urso", "horse": "Cavalo", "dog": "Cão", "goat": "Cabra"}
+	"pig": "Porco", "chicken": "Galinha", "boar": "Javali", "bear": "Urso", "horse": "Cavalo", "dog": "Cão", "goat": "Cabra",
+	"cat": "Gato", "squirrel": "Esquilo", "turtle": "Tartaruga", "beaver": "Castor", "seagull": "Gaivota", "songbird": "Passarinho", "crow": "Corvo",
+	"hawk": "Gavião", "duck": "Pato", "heron": "Garça", "parrot": "Arara", "fish": "Peixe", "dolphin": "Golfinho",
+	"lebre-de-lume": "Lebre-de-lume", "potro-de-neblina": "Potro-de-neblina", "serpe-do-telhado": "Serpe-do-telhado"}
 
 const PROCESS_NAMES := {
 	"rest": "Descanso", "food": "Refeição", "cook-food": "Cozinhar", "collect-water": "Buscar água",
@@ -117,9 +120,30 @@ static func learn_names(offers: Array) -> void:
 			unnamed.erase(int(offer.id))
 
 
+## #1462: quem está à vista e de quem o corpo não tem o nome, dito com as metas: o rótulo, o mapa e as fichas chamam a pessoa como o motor a descreve.
+static func learn_strangers(list: Array) -> void:
+	for person in list:
+		if person is Dictionary and person.has("id"):
+			unnamed[int(person.id)] = String(person.get("label", ""))
+
+
+## #1462: o administrador lê também o nome que o corpo não sabe, sempre marcado como dele; desliga na janela da pessoa.
+static var admin_names := false
+const ADMIN_MARK := "%s [admin: %s]"
+
+
+## O nome de `id` como quem joga o tem; `real` é o do mundo.
+static func shown_name(id: int, real: String) -> String:
+	if not unnamed.has(id):
+		return real
+	return ADMIN_MARK % [unnamed[id], real] if admin_names and real != "" else String(unnamed[id])
+
+
 func person_name(id: int) -> String:
-	if unnamed.has(id):
-		return String(unnamed[id])
+	return shown_name(id, _real_name(id)) if unnamed.has(id) else _real_name(id)
+
+
+func _real_name(id: int) -> String:
 	if store != null and store.names.has(id):
 		return String(store.names[id])
 	var detail = details.get(id)
@@ -309,6 +333,8 @@ func learn_entity(body: Dictionary) -> void:
 
 func _learn_name(kind: String, id: Variant, name: String) -> void:
 	entity_names[key(ref(kind, id_for(kind, id)))] = name
+	if kind == PERSON:
+		preload("res://lang/lang.gd").person(name) # #1373
 	if kind == PERSON and store != null and not store.names.has(int(id_for(kind, id))):
 		store.names[int(id_for(kind, id))] = name
 
@@ -374,7 +400,7 @@ func work_kind_text(kind: String) -> String:
 
 ## Motivo do evento (`involved.motive`, AD-183/186) em palavras; motivo novo que o cliente não conhece vai como veio.
 const MOTIVES := {"xara": "leva o nome de quem morreu", "mesmo-nome": "mesmo nome na família", "fundador": "liderou a fundação",
-	"temperamento": "temperamento", "desemprego": "sem trabalho", "resgate": "resgate", "posse": "para ficar com a pessoa",
+	"temperamento": "temperamento", "desemprego": "sem trabalho", "resgate": "resgate", "posse": "para ficar com a pessoa", "a-forca": "levou à força",
 	"fome": "fome", "miseria": "miséria", "oportunidade": "oportunidade", "ofensa": "ofensa", "ciume": "ciúme",
 	"traicao": "traição", "heranca": "herança", "denuncia": "denúncia", "vinganca": "vingança",
 	"procurar-companhia": "procurar companhia", "acolher-crianca": "acolher criança"}

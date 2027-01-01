@@ -1,0 +1,946 @@
+{
+  "format": 1,
+  "id": "varinha-e-vassoura",
+  "version": 1,
+  "name": "Varinha e vassoura",
+  "description": "Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.",
+  "blocks": {
+    "Arcana": {"Enabled": true},
+    "Invention": {"Enabled": true, "Chemistry": {}},
+    "Crime": {"Enabled": true},
+    "Players": {"Impact": {}},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "dom-de-dentro",
+          "Name": "Dom de Dentro",
+          "Source": "magia de Dentro",
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Effects": ["attribute.reaction-speed:1.02"],
+          "Energy": {"Max": 100, "Start": 1, "Regen": ["base:40", "rest:80", "food:30"], "MasteryScale": 1},
+          "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0.02, "Penetrance": 0.95, "OnsetAgeMeanYears": 10}
+        },
+        {
+          "Id": "acendalha",
+          "Name": "Acendalha",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.light:30"],
+          "Costs": ["energy.spend:2"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 350, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "abre-tranca",
+          "Name": "Abre-tranca",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.open:8"],
+          "Costs": ["energy.spend:6"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 500, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "casca-de-ar",
+          "Name": "Casca de ar",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.ward:20:60"],
+          "Costs": ["energy.spend:10"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "casca", "WindupMs": 250, "CooldownMs": 9000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "junta-caco",
+          "Name": "Junta-caco",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.mend:10:120"],
+          "Costs": ["energy.spend:15"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 900, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "mao-vazia",
+          "Name": "Mão-vazia",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.disarm:15:12"],
+          "Costs": ["energy.spend:12"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-rubra", "WindupMs": 300, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "puxa-e-leva",
+          "Name": "Puxa-e-leva",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.move:12:260"],
+          "Costs": ["energy.spend:8"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-azul", "WindupMs": 350, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "bicho-de-luz",
+          "Name": "Bicho de luz",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.guard:14:180"],
+          "Costs": ["energy.spend:20"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "bicho-claro", "WindupMs": 700, "CooldownMs": 15000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "ferrao",
+          "Name": "Ferrão",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["combat.projectile:faisca:18:9:30"],
+          "Costs": ["energy.spend:8"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-rubra", "WindupMs": 300, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "fio-de-marionete",
+          "Name": "Fio de marionete",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.compel:12:20"],
+          "Costs": ["energy.spend:25"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "fumo-verde", "WindupMs": 500, "CooldownMs": 20000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "espinho-fundo",
+          "Name": "Espinho-fundo",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.torment:12:12"],
+          "Costs": ["energy.spend:25"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-rubra", "WindupMs": 500, "CooldownMs": 15000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "apaga-lume",
+          "Name": "Apaga-lume",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["combat.beam:sombra:14:200"],
+          "Costs": ["energy.spend:45", "carrier.health:12", "carrier.sleep:20"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "raio-sem-cor", "WindupMs": 900, "CooldownMs": 60000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "mal-da-lua",
+          "Name": "Mal da lua",
+          "Source": "mordida",
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Effects": ["attribute.reaction-speed:1.05"],
+          "Manifestations": ["corpo de lobo"],
+          "Energy": {"Max": 100, "Regen": ["base:40"]},
+          "Forms": [
+            {
+              "Id": "lobo-de-lua",
+              "Name": "Lobo de lua",
+              "EffectId": "vira-lobo",
+              "Effects": ["attribute.strength:3", "movement.sprint:12", "combat.resist:impact:30"],
+              "Learn": ["training:100"],
+              "Scale": 1.25
+            }
+          ]
+        },
+        {
+          "Id": "apego-a-casa",
+          "Name": "Apego à casa",
+          "Source": "magia de Dentro",
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Effects": ["soul.persist-as-ghost", "soul.haunt:24:30"]
+        },
+        {
+          "Id": "some-na-nevoa",
+          "Name": "Some na névoa",
+          "Source": "manto",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.veil:90"],
+          "Costs": ["energy.spend:10"],
+          "Manifestations": ["gente sumindo"],
+          "Cast": {"EffectId": "nevoa", "WindupMs": 300, "CooldownMs": 120000}
+        },
+        {
+          "Id": "voo-de-carro",
+          "Name": "Voo de carro",
+          "Source": "carro alado",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["movement.ascend:70:6:0.5"],
+          "Costs": ["energy.spend:2"],
+          "Manifestations": ["gente voando"],
+          "Cast": {"EffectId": "rastro-de-palha", "WindupMs": 600, "CooldownMs": 2000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "faisca",
+          "Name": "Faísca",
+          "Source": "varinha",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.light:1"],
+          "Costs": ["energy.spend:1"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-azul", "WindupMs": 150, "CooldownMs": 800}
+        },
+        {
+          "Id": "voo-de-vassoura",
+          "Name": "Voo de vassoura",
+          "Source": "vassoura",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["movement.ascend:45:12:0.3"],
+          "Costs": ["energy.spend:3"],
+          "Manifestations": ["gente voando"],
+          "Cast": {"EffectId": "rastro-de-palha", "WindupMs": 200, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        }
+      ],
+      "CulturalResponses": [
+        {"CultureId": 1, "Manifestation": "luz na ponta da varinha", "Response": "juram que viram uma luz sair de um graveto", "Reaction": "fear:40"},
+        {"CultureId": 1, "Manifestation": "gente voando", "Response": "apontam para o céu e chamam os outros", "Reaction": "awe:55"},
+        {
+          "CultureId": 1,
+          "Manifestation": "corpo de lobo",
+          "Response": "trancam a porta e falam de um lobo do tamanho de gente",
+          "Reaction": "fear:70"
+        },
+        {"CultureId": 1, "Manifestation": "gente sumindo", "Response": "esfregam os olhos: havia alguém ali", "Reaction": "fear:30"}
+      ],
+      "Origins": {
+        "Artifacts": [
+          {
+            "Id": "varinha",
+            "Parts": [
+              {"Shape": "Cylinder", "LengthMm": 310, "WidthMm": 12, "HeightMm": 12, "Material": 1, "ZMm": 0},
+              {"Shape": "Cylinder", "LengthMm": 90, "WidthMm": 20, "HeightMm": 20, "Material": 1, "ZMm": 14}
+            ],
+            "Powers": ["faisca"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 20,
+            "Value": 60
+          },
+          {
+            "Id": "vassoura",
+            "Parts": [
+              {"Shape": "Cylinder", "LengthMm": 1400, "WidthMm": 32, "HeightMm": 32, "Material": 1, "ZMm": 0},
+              {"Shape": "Cylinder", "LengthMm": 420, "WidthMm": 190, "HeightMm": 190, "Material": 1, "ZMm": 100}
+            ],
+            "Powers": ["voo-de-vassoura"],
+            "Bond": "touch",
+            "LifeHours": 175200,
+            "WearHoursPerUse": 10,
+            "Value": 140
+          },
+          {
+            "Id": "manto-de-nevoa",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 900, "WidthMm": 300, "HeightMm": 300, "Material": 1, "ZMm": 0}],
+            "Powers": ["some-na-nevoa"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 50,
+            "Value": 900
+          },
+          {
+            "Id": "carro-alado",
+            "Parts": [{"Shape": "Cylinder", "LengthMm": 3800, "WidthMm": 1500, "HeightMm": 1500, "Material": 1, "ZMm": 0}],
+            "Powers": ["voo-de-carro"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 5,
+            "Value": 3000
+          }
+        ]
+      },
+      "Study": {
+        "Folk": {
+          "Power": "dom-de-dentro",
+          "Share": 300,
+          "Born": [
+            {"Power": "apaga-lume", "People": ["Bento"]},
+            {"Power": "apego-a-casa", "People": ["Xavier"]},
+            {"Power": "dom-de-dentro", "People": ["Pedro", "Tarsila", "Jurema", "Malu", "Gaspar", "Hélio", "Ester", "Matias", "Nestor", "Clarice", "Raul", "Dora", "Elisa", "Flora", "Silas", "Janete", "Ubaldo", "Lídia", "Valter", "Xavier", "Mirela", "Pilar", "Bento", "Cícero", "Quitéria", "Edgar", "Tainá", "Firmino", "Úrsula", "Violeta"]},
+            {"Power": "mal-da-lua", "People": ["Edgar"]}
+          ]
+        },
+        "Spells": [
+          {
+            "Power": "acendalha",
+            "Conduit": "varinha",
+            "Word": "lume, sobe",
+            "Gesture": "a ponta para cima, sem pressa",
+            "Difficulty": 450,
+            "Floor": 5,
+            "FromAgeYears": 11
+          },
+          {
+            "Power": "puxa-e-leva",
+            "Conduit": "varinha",
+            "Word": "vem que eu levo",
+            "Gesture": "um laço no ar",
+            "Difficulty": 600,
+            "Floor": 10,
+            "FromAgeYears": 11,
+            "Backfire": [{"Harm": "wound:2", "Chance": 150, "CareDays": 1}]
+          },
+          {
+            "Power": "abre-tranca",
+            "Conduit": "varinha",
+            "Word": "dá licença",
+            "Gesture": "meia volta, como chave",
+            "Difficulty": 650,
+            "Floor": 10,
+            "FromAgeYears": 12
+          },
+          {
+            "Power": "casca-de-ar",
+            "Conduit": "varinha",
+            "Word": "daqui não passa",
+            "Gesture": "um círculo curto",
+            "Difficulty": 700,
+            "Floor": 15,
+            "FromAgeYears": 13
+          },
+          {
+            "Power": "junta-caco",
+            "Conduit": "varinha",
+            "Word": "volta a ser um",
+            "Gesture": "dois pontos e uma linha",
+            "Difficulty": 750,
+            "Floor": 15,
+            "FromAgeYears": 13,
+            "Backfire": [{"Harm": "wound:3", "Chance": 200, "CareDays": 2}]
+          },
+          {
+            "Power": "mao-vazia",
+            "Conduit": "varinha",
+            "Word": "larga",
+            "Gesture": "um golpe seco de lado",
+            "Difficulty": 800,
+            "Floor": 20,
+            "FromAgeYears": 14,
+            "Backfire": [{"Harm": "wound:5", "Chance": 250, "CareDays": 3}]
+          },
+          {
+            "Power": "ferrao",
+            "Conduit": "varinha",
+            "Word": "sai de perto",
+            "Gesture": "a ponta reta, sem piscar",
+            "Difficulty": 700,
+            "Floor": 20,
+            "FromAgeYears": 14,
+            "Backfire": [{"Harm": "wound:4", "Chance": 250, "CareDays": 2}]
+          },
+          {
+            "Power": "bicho-de-luz",
+            "Conduit": "varinha",
+            "Word": "fica comigo",
+            "Gesture": "uma volta larga, com uma lembrança boa",
+            "Difficulty": 850,
+            "Floor": 25,
+            "FromAgeYears": 14
+          },
+          {
+            "Power": "fio-de-marionete",
+            "Conduit": "varinha",
+            "Word": "a minha vontade",
+            "Gesture": "dois dedos que puxam",
+            "Difficulty": 850,
+            "Floor": 40,
+            "FromAgeYears": 18,
+            "Backfire": [{"Harm": "wound:6", "Chance": 300, "CareDays": 3}]
+          },
+          {
+            "Power": "espinho-fundo",
+            "Conduit": "varinha",
+            "Word": "dói mais",
+            "Gesture": "a ponta que gira devagar",
+            "Difficulty": 850,
+            "Floor": 40,
+            "FromAgeYears": 18,
+            "Backfire": [{"Harm": "wound:6", "Chance": 300, "CareDays": 3}]
+          },
+          {
+            "Power": "apaga-lume",
+            "Conduit": "varinha",
+            "Word": "acabou a luz",
+            "Gesture": "um corte para baixo",
+            "Difficulty": 920,
+            "Floor": 60,
+            "FromAgeYears": 18,
+            "Backfire": [{"Harm": "wound:15", "Chance": 500, "CareDays": 7}]
+          }
+        ],
+        "Kits": [
+          {"Artifact": "varinha", "FromAgeYears": 11, "Shop": 10, "Price": 60, "Look": "varinha-na-mao"},
+          {"Artifact": "vassoura", "FromAgeYears": 12, "Shop": 14, "Price": 140, "Look": "na-vassoura", "Ride": true},
+          {"Artifact": "manto-de-nevoa", "FromAgeYears": 14, "PerHome": true, "SharePm": 80, "Shop": 14, "Price": 900},
+          {
+            "Artifact": "carro-alado",
+            "FromAgeYears": 18,
+            "PerHome": true,
+            "SharePm": 250,
+            "Shop": 14,
+            "Price": 3000,
+            "Look": "no-carro-alado",
+            "Ride": true
+          }
+        ],
+        "Classes": [
+          {
+            "Id": "primeiras-luzes",
+            "Name": "Primeiras luzes",
+            "Days": [0, 2, 4],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["acendalha", "puxa-e-leva", "abre-tranca"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "guarda-e-reparo",
+            "Name": "Guarda e reparo",
+            "Days": [1, 3],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco", "ferrao", "bicho-de-luz"],
+            "FromAgeYears": 13,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "caldeirao",
+            "Name": "Caldeirão",
+            "Days": [5],
+            "Hour": 10,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte", "cha-de-lua-mansa"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 60
+          },
+          {
+            "Id": "luz-e-vento",
+            "Name": "Luz e vento",
+            "Days": [0, 2, 4],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 15,
+            "Teaches": ["acendalha", "puxa-e-leva", "abre-tranca"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "contra-sombras",
+            "Name": "Contra as sombras",
+            "Days": [1, 3],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 15,
+            "Teaches": ["casca-de-ar", "mao-vazia", "ferrao", "bicho-de-luz"],
+            "FromAgeYears": 13,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "folhas-e-vapores",
+            "Name": "Folhas e vapores",
+            "Days": [5],
+            "Hour": 10,
+            "Hours": 2,
+            "Place": 15,
+            "Teaches": ["xarope-de-peito", "cha-de-lua-mansa", "tinta-de-sumir"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 60
+          }
+        ],
+        "Secrecy": {"FinePerWitness": 15},
+        "Brews": [
+          {
+            "Id": "xarope-de-peito",
+            "Name": "xarope de peito",
+            "Axis": "peito",
+            "Substances": [{"Substance": 5, "Doses": 3}, {"Substance": 6, "Doses": 3}],
+            "Minutes": 90,
+            "Difficulty": 400,
+            "PerBrew": 70,
+            "FromAgeYears": 11,
+            "Effects": ["npc.health:+18"]
+          },
+          {
+            "Id": "agua-de-folego",
+            "Name": "água de fôlego",
+            "Axis": "febre",
+            "Substances": [{"Substance": 1, "Doses": 3}, {"Substance": 2, "Doses": 2}],
+            "Minutes": 60,
+            "Difficulty": 500,
+            "PerBrew": 70,
+            "FromAgeYears": 12,
+            "Effects": ["energy.restore:60"]
+          },
+          {
+            "Id": "caldo-forte",
+            "Name": "caldo forte",
+            "Axis": "dor",
+            "Substances": [{"Substance": 2, "Doses": 3}, {"Substance": 8, "Doses": 1}],
+            "Minutes": 180,
+            "Difficulty": 700,
+            "PerBrew": 80,
+            "FromAgeYears": 14,
+            "Effects": ["npc.health:+40"]
+          },
+          {
+            "Id": "cha-de-lua-mansa",
+            "Name": "chá de lua mansa",
+            "Axis": "febre",
+            "Substances": [{"Substance": 2, "Doses": 3}, {"Substance": 6, "Doses": 2}],
+            "Minutes": 240,
+            "Difficulty": 700,
+            "PerBrew": 80,
+            "FromAgeYears": 14,
+            "Effects": ["energy.restore:10"]
+          },
+          {
+            "Id": "tinta-de-sumir",
+            "Name": "tinta de sumir",
+            "Axis": "dor",
+            "Substances": [{"Substance": 2, "Doses": 2}, {"Substance": 1, "Doses": 3}],
+            "Minutes": 180,
+            "Difficulty": 800,
+            "PerBrew": 80,
+            "FromAgeYears": 16,
+            "Effects": ["spell.veil:300"]
+          }
+        ],
+        "Society": {
+          "Kin": {"Old": "casa antiga", "Mixed": "gente dos dois lados", "First": "primeiro da família", "Outside": "gente de fora"},
+          "Coin": {
+            "Pieces": [
+              {"Name": "sol", "Plural": "sóis", "Worth": 240},
+              {"Name": "lua", "Plural": "luas", "Worth": 12},
+              {"Name": "cobre", "Plural": "cobres", "Worth": 1}
+            ],
+            "PerCoin": 24,
+            "Place": 12
+          },
+          "Schools": [
+            {
+              "Id": "escola-de-dentro",
+              "Name": "Escola de Dentro",
+              "Place": 11,
+              "Letter": "Traga uma varinha, roupa quente e coragem para errar. O portão só aparece para quem tem o dom.",
+              "Classes": ["primeiras-luzes", "guarda-e-reparo", "caldeirao"],
+              "Houses": [
+                {"Id": "brasa", "Name": "Brasa", "Trait": "Impulsivity", "Motto": "primeiro o passo"},
+                {"Id": "raiz", "Name": "Raiz", "Trait": "Loyalty", "Motto": "ninguém fica para trás"},
+                {"Id": "vidro", "Name": "Vidro", "Trait": "Openness", "Motto": "olhe de novo"},
+                {"Id": "lamina", "Name": "Lâmina", "Trait": "Ambition", "Motto": "até o fim"}
+              ]
+            },
+            {
+              "Id": "colegio-do-vento-alto",
+              "Name": "Colégio do Vento Alto",
+              "Place": 15,
+              "Letter": "As aulas são de janela aberta. Venha com o cabelo preso e a cabeça solta.",
+              "Classes": ["luz-e-vento", "contra-sombras", "folhas-e-vapores"],
+              "Houses": [
+                {"Id": "gaivota", "Name": "Gaivota", "Trait": "Extroversion", "Motto": "alto e em bando"},
+                {"Id": "farol", "Name": "Farol", "Trait": "Conscientiousness", "Motto": "aceso a noite inteira"}
+              ]
+            }
+          ],
+          "Exams": {
+            "EveryDays": 56,
+            "Grades": [
+              {"Name": "brilhante", "FromPm": 800},
+              {"Name": "firme", "FromPm": 600},
+              {"Name": "passável", "FromPm": 400},
+              {"Name": "fraco", "FromPm": 200},
+              {"Name": "apagado", "FromPm": 0}
+            ]
+          },
+          "Match": {"Name": "arco-e-vento", "Kit": "vassoura", "Days": [6], "Hour": 15},
+          "Council": {"Name": "Conselho de Dentro", "Forbidden": ["fio-de-marionete", "espinho-fundo", "apaga-lume"], "Prison": 16, "PrisonName": "Casa Calada"},
+          "Circle": {"Name": "Círculo da Cinza"},
+          "Curses": [{"Id": "mal-da-lua", "Name": "o mal da lua", "Power": "mal-da-lua", "Form": "lobo-de-lua", "Remedy": "cha-de-lua-mansa"}],
+          "Passages": {"Name": "pó de lareira", "Price": 6, "Stops": [10, 11, 12, 13, 14, 15]},
+          "Wands": {
+            "Artifact": "varinha",
+            "Woods": [
+              {"Name": "ipê", "Trait": "Ambition"},
+              {"Name": "jabuticabeira", "Trait": "Loyalty"},
+              {"Name": "cedro", "Trait": "Conscientiousness"},
+              {"Name": "goiabeira", "Trait": "Impulsivity"},
+              {"Name": "embaúba", "Trait": "Openness"},
+              {"Name": "aroeira", "Trait": "EmotionalStability"},
+              {"Name": "ingá", "Trait": "Altruism"}
+            ],
+            "Cores": ["pena de coruja-do-mato", "fio de teia fria", "escama de peixe-lua", "crina de cavalo d'água"]
+          },
+          "Paper": {"Name": "A Andorinha Noturna"}
+        }
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "lume-sobe",
+          "kind": "burst",
+          "colors": ["ffe9a8", "ffb84d", "ffffff"],
+          "width": 0.12,
+          "scale": 0.9,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 700,
+          "sound": {"wave": "sine", "baseHz": 620, "sweep": 0.5, "gain": 0.45}
+        },
+        {
+          "id": "faisca-azul",
+          "kind": "burst",
+          "colors": ["9fd4ff", "4c8dff", "ffffff"],
+          "width": 0.12,
+          "scale": 0.8,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 500,
+          "sound": {"wave": "triangle", "baseHz": 480, "sweep": 0.8, "gain": 0.5}
+        },
+        {
+          "id": "faisca-rubra",
+          "kind": "burst",
+          "colors": ["ff8a7a", "d63a3a", "ffe6dc"],
+          "width": 0.12,
+          "scale": 1.0,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 500,
+          "sound": {"wave": "saw", "baseHz": 360, "sweep": -0.5, "gain": 0.5}
+        },
+        {
+          "id": "casca",
+          "kind": "burst",
+          "colors": ["bfe8ff", "7fb6e6", "ffffff"],
+          "width": 0.12,
+          "scale": 1.8,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 900,
+          "sound": {"wave": "sine", "baseHz": 240, "sweep": 0.3, "gain": 0.5}
+        },
+        {
+          "id": "rastro-de-palha",
+          "kind": "trail",
+          "colors": ["e8c980", "a9803f", "fff4d6"],
+          "width": 0.35,
+          "scale": 0.7,
+          "intensity": 2,
+          "light": 0.5,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 260, "sweep": 0.2, "gain": 0.4}
+        },
+        {
+          "id": "bicho-claro",
+          "kind": "burst",
+          "colors": ["e6f4ff", "a9d8ff", "ffffff"],
+          "width": 0.12,
+          "scale": 2.6,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 1400,
+          "sound": {"wave": "sine", "baseHz": 520, "sweep": 0.4, "gain": 0.5}
+        },
+        {
+          "id": "fumo-verde",
+          "kind": "burst",
+          "colors": ["7fae6a", "36573a", "d7e8c6"],
+          "width": 0.12,
+          "scale": 1.0,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 800,
+          "sound": {"wave": "sine", "baseHz": 150, "sweep": -0.3, "gain": 0.45}
+        },
+        {
+          "id": "raio-sem-cor",
+          "kind": "beam",
+          "colors": ["d9d9d9", "4b4b55", "ffffff"],
+          "width": 0.12,
+          "scale": 1.2,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 450,
+          "sound": {"wave": "saw", "baseHz": 90, "sweep": -0.6, "gain": 0.6}
+        },
+        {
+          "id": "vira-lobo",
+          "kind": "burst",
+          "colors": ["c9d3e6", "5a6278", "ffffff"],
+          "width": 0.12,
+          "scale": 1.8,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 1200,
+          "sound": {"wave": "saw", "baseHz": 110, "sweep": 0.4, "gain": 0.6}
+        },
+        {
+          "id": "nevoa",
+          "kind": "burst",
+          "colors": ["dfe6ee", "b6c0cc", "ffffff"],
+          "width": 0.12,
+          "scale": 1.6,
+          "intensity": 2,
+          "light": 4,
+          "durationMs": 900,
+          "sound": {"wave": "noise", "baseHz": 200, "sweep": -0.2, "gain": 0.35}
+        }
+      ],
+      "forms": [
+        {
+          "id": "varinha-na-mao",
+          "name": "Varinha na mão",
+          "parts": [
+            {"shape": "cylinder", "anchor": "handR", "size": [0.018, 0.3, 0.018], "at": [0, -0.17, 0.04], "color": "5a3a22"},
+            {"shape": "cylinder", "anchor": "handR", "size": [0.03, 0.09, 0.03], "at": [0, -0.04, 0.01], "color": "8a5f34"},
+            {"shape": "sphere", "anchor": "handR", "size": [0.03, 0.03, 0.03], "at": [0, -0.33, 0.07], "color": "ffe9a8", "glow": 1.2}
+          ]
+        },
+        {
+          "id": "na-vassoura",
+          "name": "Na vassoura",
+          "parts": [
+            {"shape": "box", "anchor": "waist", "size": [0.045, 0.045, 1.5], "at": [0, -0.12, 0.15], "color": "6b4526"},
+            {"shape": "box", "anchor": "waist", "size": [0.2, 0.16, 0.4], "at": [0, -0.12, -0.72], "color": "c79a4b"},
+            {"shape": "box", "anchor": "waist", "size": [0.1, 0.09, 0.06], "at": [0, -0.12, -0.5], "color": "8a2f2f"}
+          ]
+        },
+        {
+          "id": "no-carro-alado",
+          "name": "No carro alado",
+          "parts": [
+            {"shape": "box", "anchor": "waist", "size": [1.6, 0.5, 1.8], "at": [0, -0.25, 1.0], "color": "2f7f86"},
+            {"shape": "box", "anchor": "waist", "size": [1.6, 0.5, 1.8], "at": [0, -0.25, -0.8], "color": "2f7f86"},
+            {"shape": "box", "anchor": "waist", "size": [1.5, 0.06, 1.6], "at": [0, 0.95, -0.2], "color": "e9e2cf"},
+            {"shape": "box", "anchor": "waist", "size": [1.7, 0.12, 1.9], "at": [0, -0.42, 0.1], "color": "c9ccd0"},
+            {"shape": "sphere", "anchor": "waist", "size": [0.2, 0.2, 0.1], "at": [0.55, -0.2, 1.9], "color": "fff1c4", "glow": 2, "mirror": true},
+            {"shape": "cylinder", "anchor": "waist", "size": [0.6, 0.2, 0.6], "at": [0.75, -0.55, 1.3], "color": "26262b", "mirror": true},
+            {"shape": "cylinder", "anchor": "waist", "size": [0.6, 0.2, 0.6], "at": [0.75, -0.55, -1.1], "color": "26262b", "mirror": true}
+          ]
+        },
+        {
+          "id": "lobo-de-lua",
+          "name": "Lobo de lua",
+          "scale": 1.25,
+          "tint": "5a5450",
+          "hair": {"color": "3c3734", "style": "crest"},
+          "eyes": "ffd34d",
+          "outfit": "4a4038",
+          "parts": [
+            {"shape": "box", "anchor": "head", "size": [0.11, 0.1, 0.2], "at": [0, -0.03, 0.15], "color": "4a4440"},
+            {"shape": "sphere", "anchor": "head", "size": [0.05, 0.04, 0.04], "at": [0, 0, 0.26], "color": "1b1918"},
+            {"shape": "box", "anchor": "head", "size": [0.05, 0.13, 0.04], "at": [0.08, 0.16, -0.01], "color": "3c3734", "mirror": true},
+            {"shape": "box", "anchor": "back", "size": [0.34, 0.34, 0.14], "at": [0, 0.05, -0.05], "color": "4a4440"},
+            {"shape": "box", "anchor": "handR", "size": [0.12, 0.09, 0.16], "at": [0, -0.05, 0.05], "color": "2b2725", "mirror": true},
+            {"shape": "cylinder", "anchor": "waist", "size": [0.09, 0.5, 0.09], "at": [0, -0.2, -0.22], "color": "4a4440"}
+          ]
+        }
+      ]
+    }
+  },
+  "texts": {
+    "en_US": [
+      ["Varinha e vassoura", "Wand and Broom"],
+      ["Dom de Dentro", "Inner Gift"],
+      ["magia de Dentro", "Inner magic"],
+      ["Acendalha", "Kindle"],
+      ["luz na ponta da varinha", "light at the tip of the wand"],
+      ["Abre-tranca", "Lock-Opener"],
+      ["Casca de ar", "Shell of Air"],
+      ["Junta-caco", "Shard-Mender"],
+      ["Mão-vazia", "Empty Hand"],
+      ["Puxa-e-leva", "Push and Pull"],
+      ["Bicho de luz", "Beast of Light"],
+      ["Ferrão", "Stinger"],
+      ["Fio de marionete", "Puppet String"],
+      ["Espinho-fundo", "Deep Thorn"],
+      ["Apaga-lume", "Snuff"],
+      ["Mal da lua", "Moon Curse"],
+      ["corpo de lobo", "wolf body"],
+      ["Lobo de lua", "Moon Wolf"],
+      ["Apego à casa", "Tied to the House"],
+      ["Some na névoa", "Vanish into Mist"],
+      ["gente sumindo", "people vanishing"],
+      ["Voo de carro", "Car Flight"],
+      ["carro alado", "winged car"],
+      ["gente voando", "people flying"],
+      ["Faísca", "Spark"],
+      ["Voo de vassoura", "Broom Flight"],
+      ["juram que viram uma luz sair de um graveto", "swear they saw a light come out of a twig"],
+      ["apontam para o céu e chamam os outros", "point at the sky and call the others"],
+      ["trancam a porta e falam de um lobo do tamanho de gente", "lock their doors and talk about a wolf the size of a person"],
+      ["esfregam os olhos: havia alguém ali", "rub their eyes: there was someone there"],
+      ["Bento", "Bento"],
+      ["Xavier", "Xavier"],
+      ["Pedro", "Pedro"],
+      ["Tarsila", "Tarsila"],
+      ["Jurema", "Jurema"],
+      ["Malu", "Malu"],
+      ["Gaspar", "Gaspar"],
+      ["Hélio", "Hélio"],
+      ["Ester", "Ester"],
+      ["Matias", "Matias"],
+      ["Nestor", "Nestor"],
+      ["Clarice", "Clarice"],
+      ["Raul", "Raul"],
+      ["Dora", "Dora"],
+      ["Elisa", "Elisa"],
+      ["Flora", "Flora"],
+      ["Silas", "Silas"],
+      ["Janete", "Janete"],
+      ["Ubaldo", "Ubaldo"],
+      ["Lídia", "Lídia"],
+      ["Valter", "Valter"],
+      ["Mirela", "Mirela"],
+      ["Pilar", "Pilar"],
+      ["Cícero", "Cícero"],
+      ["Quitéria", "Quitéria"],
+      ["Edgar", "Edgar"],
+      ["Tainá", "Tainá"],
+      ["Firmino", "Firmino"],
+      ["Úrsula", "Úrsula"],
+      ["Violeta", "Violeta"],
+      ["lume, sobe", "glow, rise"],
+      ["a ponta para cima, sem pressa", "tip up, no rush"],
+      ["vem que eu levo", "come, I'll carry you"],
+      ["um laço no ar", "a loop in the air"],
+      ["dá licença", "if you please"],
+      ["meia volta, como chave", "a half turn, like a key"],
+      ["daqui não passa", "no further"],
+      ["um círculo curto", "a short circle"],
+      ["volta a ser um", "be one again"],
+      ["dois pontos e uma linha", "two dots and a line"],
+      ["um golpe seco de lado", "a sharp blow to the side"],
+      ["sai de perto", "get away"],
+      ["a ponta reta, sem piscar", "tip straight, no blinking"],
+      ["fica comigo", "stay with me"],
+      ["uma volta larga, com uma lembrança boa", "a wide turn, with a happy memory"],
+      ["a minha vontade", "my will"],
+      ["dois dedos que puxam", "two fingers that pull"],
+      ["dói mais", "hurt more"],
+      ["a ponta que gira devagar", "the tip turning slowly"],
+      ["acabou a luz", "lights out"],
+      ["um corte para baixo", "a downward cut"],
+      ["Primeiras luzes", "First Lights"],
+      ["Guarda e reparo", "Ward and Repair"],
+      ["Caldeirão", "Cauldron"],
+      ["Luz e vento", "Light and Wind"],
+      ["Contra as sombras", "Against the Shadows"],
+      ["Folhas e vapores", "Leaves and Vapors"],
+      ["xarope de peito", "chest syrup"],
+      ["água de fôlego", "breath water"],
+      ["caldo forte", "strong broth"],
+      ["chá de lua mansa", "gentle moon tea"],
+      ["tinta de sumir", "vanishing ink"],
+      ["casa antiga", "old house"],
+      ["gente dos dois lados", "folk from both sides"],
+      ["primeiro da família", "first in the family"],
+      ["gente de fora", "outsider"],
+      ["sóis", "suns"],
+      ["Escola de Dentro", "Inner School"],
+      ["Traga uma varinha, roupa quente e coragem para errar. O portão só aparece para quem tem o dom.", "Bring a wand, warm clothes and the courage to make mistakes. The gate only appears to those with the gift."],
+      ["Brasa", "Ember"],
+      ["primeiro o passo", "first, the step"],
+      ["Raiz", "Root"],
+      ["ninguém fica para trás", "no one is left behind"],
+      ["olhe de novo", "look again"],
+      ["Lâmina", "Blade"],
+      ["até o fim", "to the end"],
+      ["Colégio do Vento Alto", "High Wind College"],
+      ["As aulas são de janela aberta. Venha com o cabelo preso e a cabeça solta.", "Classes are held with the windows open. Come with your hair tied back and your mind loose."],
+      ["Gaivota", "Seagull"],
+      ["alto e em bando", "high, and together"],
+      ["aceso a noite inteira", "lit all night long"],
+      ["passável", "passable"],
+      ["Conselho de Dentro", "Inner Council"],
+      ["Casa Calada", "The Quiet House"],
+      ["Círculo da Cinza", "Circle of Ash"],
+      ["o mal da lua", "the moon curse"],
+      ["pó de lareira", "hearth powder"],
+      ["ipê", "ipê"],
+      ["embaúba", "embaúba"],
+      ["ingá", "ingá"],
+      ["pena de coruja-do-mato", "tawny owl feather"],
+      ["fio de teia fria", "cold web strand"],
+      ["escama de peixe-lua", "moonfish scale"],
+      ["crina de cavalo d'água", "water horse hair"],
+      ["A Andorinha Noturna", "The Night Swallow"],
+      ["Varinha na mão", "Wand in hand"],
+      ["Na vassoura", "On the broom"],
+      ["No carro alado", "In the winged car"],
+      ["larga", "let go"],
+      ["brilhante", "brilliant"],
+      ["firme", "steady"],
+      ["fraco", "weak"],
+      ["cobre", "copper"],
+      ["Vidro", "Glass"],
+      ["Farol", "Lighthouse"],
+      ["«lume, sobe», a ponta para cima, sem pressa", "“glow, rise”, tip up, no rush"],
+      ["«vem que eu levo», um laço no ar", "“come, I'll carry you”, a loop in the air"],
+      ["«dá licença», meia volta, como chave", "“if you please”, a half turn, like a key"],
+      ["«daqui não passa», um círculo curto", "“no further”, a short circle"],
+      ["«volta a ser um», dois pontos e uma linha", "“be one again”, two dots and a line"],
+      ["«larga», um golpe seco de lado", "“let go”, a sharp blow to the side"],
+      ["«sai de perto», a ponta reta, sem piscar", "“get away”, tip straight, no blinking"],
+      ["«fica comigo», uma volta larga, com uma lembrança boa", "“stay with me”, a wide turn, with a happy memory"],
+      ["«a minha vontade», dois dedos que puxam", "“my will”, two fingers that pull"],
+      ["«dói mais», a ponta que gira devagar", "“hurt more”, the tip turning slowly"],
+      ["«acabou a luz», um corte para baixo", "“lights out”, a downward cut"],
+      ["Pessoas com um dom estudam feitiços com varinha, voam de vassoura, fazem poções e escondem tudo dos vizinhos.", "People with a gift study wand spells, fly on brooms, brew potions and hide it all from the neighbors."]
+    ]
+  }
+}

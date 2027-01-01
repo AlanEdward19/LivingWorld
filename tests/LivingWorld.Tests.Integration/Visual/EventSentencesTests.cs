@@ -81,6 +81,17 @@ public class EventSentencesTests
         Assert.Empty(bad);
     }
 
+    /// <summary>#754: a interdição e o desabamento têm a frase deles: o que caiu pode ser uma oficina, não uma casa.</summary>
+    [Fact]
+    public void A_dangerous_building_is_said_closed_and_a_fallen_one_is_not_called_a_house()
+    {
+        var home = _world.Buildings.First(b => b.Position is not null);
+        string at = $"{home.Id.Value}|{home.City.Value}";
+        Assert.StartsWith("Um prédio perigoso foi interditado", Show(WorldEventKind.BuildingClosed, $"{at}|{home.Position!.Value.X}|{home.Position.Value.Y}|-1|600").Told!.Text);
+        Assert.StartsWith("Um prédio desabou", Show(WorldEventKind.HouseDestroyed, $"collapse|{at}").Told!.Text);
+        Assert.StartsWith("Uma casa foi destruída", Show(WorldEventKind.HouseDestroyed, $"blast|{at}").Told!.Text);
+    }
+
     [Fact]
     public void A_birth_says_who_of_whom_and_where_and_leads_to_the_people()
     {

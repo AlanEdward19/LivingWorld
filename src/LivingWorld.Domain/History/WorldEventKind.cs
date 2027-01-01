@@ -429,7 +429,7 @@ public enum WorldEventKind
     /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
     AsteroidImpact,
 
-    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire; #754: collapse)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
     HouseDestroyed,
 
     /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
@@ -834,6 +834,89 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#1444: alguém subiu de nível no domínio de um dos seus poderes — payload: <c>npcId|nível (id do dado)|poderId</c>.</summary>
+    PowerMastered,
+
+    /// <summary>#1444: alguém ensinou outro a lidar com o poder — payload: <c>npcId|mestreId|poderId</c>.</summary>
+    PowerTaught,
+
+    /// <summary>#1371: o feitiço errado voltou contra quem lançou — payload: <c>quem|poder|dano</c>.</summary>
+    SpellBackfired,
+
+    /// <summary>#1371: uma turma teve aula — payload: <c>quem ensinou|turma|quantos aprenderam</c>.</summary>
+    PowerLessonHeld,
+
+    /// <summary>#1371: gente de fora viu — payload: <c>quem mostrou|poder|quantas testemunhas|multa paga</c>.</summary>
+    PowerSecretBroken,
+
+    /// <summary>#1371: a testemunha esqueceu — payload: <c>quem apagou|testemunhaId</c>.</summary>
+    PowerSecretErased,
+
+    /// <summary>#1371: uma poção saiu do fogo — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>
+    PotionBrewed,
+
+    /// <summary>#1371: alguém bebeu — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>
+    PotionDrunk,
+
+    /// <summary>#1371: a carta chegou, e a pessoa entrou numa escola do povo — payload: <c>quem|escola|casa</c>.</summary>
+    PowerSchoolEntered,
+
+    /// <summary>#1371: a pessoa fez a prova — payload: <c>quem|escola|nota (‰)|passou (1 ou 0)</c>.</summary>
+    PowerExamHeld,
+
+    /// <summary>#1371: a casa com mais pontos ganhou a taça — payload: <c>escolaId|casa|pontos</c>.</summary>
+    PowerCupWon,
+
+    /// <summary>#1371: duas casas jogaram no ar — payload: <c>escolaId|casa|pontos|outra casa|pontos</c>.</summary>
+    PowerMatchPlayed,
+
+    /// <summary>#1371: o conselho julgou quem lançou o proibido — payload: <c>quem|poder|testemunhas|dias de pena (0 = absolvido)</c>.</summary>
+    PowerTrialHeld,
+
+    /// <summary>#1371: alguém entrou para o círculo que usa o proibido — payload: <c>quem|quem chamou (-1 = ninguém)</c>.</summary>
+    PowerCircleJoined,
+
+    /// <summary>#1371: o mal que muda o corpo passou numa mordida — payload: <c>quem|mal|agressorId</c>.</summary>
+    PowerCurseCaught,
+
+    /// <summary>#1371: abriu uma escola fundada no jogo — payload: <c>quem|escolaId|local de trabalho (-1 = no largo)|cidade</c>.</summary>
+    PowerSchoolFounded,
+
+    /// <summary>#1371: uma escola veio abaixo — payload: <c>escolaId|prédio</c>.</summary>
+    PowerSchoolFell,
+
+    /// <summary>#739: uma oficina ou um prédio público veio abaixo e ficou em ruína no lugar — payload: <c>causa (blast)|prédioId|x|y</c>. Nada se produz ali até o
+    /// conserto, que é de quem trabalha nele.</summary>
+    BuildingWrecked,
+
+    /// <summary>#1174: o guardião do jogo agiu — payload: <c>quemId (-1 = ainda não se sabe quem)|observadorId (o agente; -1 = nenhum)|degrau|resultado</c>.</summary>
+    GuardianActed,
+
+    /// <summary>#1444: alguém pediu ajuda a outra pessoa — payload: <c>quemPede|paraQuemId|tipo|pedidoId</c>.</summary>
+    FavorAsked,
+
+    /// <summary>#1444: a resposta a um pedido, ou o que foi feito dele — payload: <c>ajudanteId|quemPede|tipo|pedidoId|Promised, Refused, Claimed, Kept, Broken ou Caught</c>.</summary>
+    FavorAnswered,
+
+    /// <summary>#1444: um pedido acabou — payload: <c>quemPede|ajudanteId|tipo|pedidoId|cumprido, resolvido ou prazo</c> (ajudante -1 = ninguém).</summary>
+    FavorEnded,
+
+    /// <summary>#1022: alguém visitou quem está preso — payload: <c>visitanteId|presoId|porções de comida que deixou|casoId</c>.</summary>
+    PrisonVisited,
+
+    /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
+    BuildingClosed,
+
+    /// <summary>#1461: quem morreu foi enterrado — payload: <c>mortoId|quemId (-1 = a cidade)|1 se era da família|x|y|marca</c>.</summary>
+    Buried,
+
+    /// <summary>#1433: um veículo bateu — payload: <c>quemId|donoId (ou quem foi atingido; -1 = ninguém)|x|y|em quê (person, vehicle, tree, building, none)|alvoId|causa (sono, chuva, noite, pressa, impericia, distracao)|estrago do veículo (milésimos)|saúde perdida
+    /// por quem dirigia|desfecho (pagou, deve, fugiu, nada)</c>.</summary>
+    VehicleCrashed,
+
+    /// <summary>#1433: o veículo da casa voltou do conserto — payload: <c>casaId|x|y|moedas|estrago que sobrou (milésimos)</c>.</summary>
+    VehicleMended,
 
     /// <summary>#164: quem apanhava em casa fugiu — payload: <c>npcId|agressorId|laco (filho, pai, outro)|casaId nova|para (parente, vizinho, outra-vila)|donoDaCasaId (-1 em outra vila)</c>.</summary>
     FledHome,

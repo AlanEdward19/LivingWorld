@@ -141,6 +141,35 @@ public class WorksLabourTests
         Assert.True(Felling.HasTool(trip));
     }
 
+    /// <summary>Quem já está na loja quando a viagem começa também paga: na hora seguinte a peça é da casa, não um corte com ferramenta que ninguém comprou.</summary>
+    [Fact]
+    public void Who_starts_the_trip_already_at_the_shop_still_pays_for_the_tool()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        StripTools(world);
+        var host = Homes(world)[0];
+        var work = Work(world, host);
+        var npc = AdultOf(world, host);
+        world.RemoveRelationshipsOf(npc.Id);
+        npc.Fire();
+        var shop = world.Workplaces.First(w => w.City == host.City && !w.Closed);
+        shop.Deposit(Tool, 1, world.EconomyRules);
+        shop.SetPrice(Tool, 5);
+        npc.CreditWallet(new Money(500));
+        long till = shop.Treasury.Amount;
+        npc.MoveTo(shop.Location, world.CurrentDate.TotalHours);
+        var tree = TreeNear(world, host.Location);
+        var trip = new HaulTrip { Npc = npc.Id.Value, Source = "natureza", Units = 2, X = tree.X, Y = tree.Y };
+        Felling.Equip(world, work, trip, npc);
+        Assert.True(trip.ToolBuy);
+        Assert.Equal((shop.Location.X, shop.Location.Y), (trip.ToolX, trip.ToolY)); // a viagem passa pela coleta
+        Assert.True(Felling.Collect(world, Ctx(world, sink), world.FindActiveCity(host.City)!, work, trip, npc));
+        Assert.Equal((1, till + 5), (host.Stock.GetValueOrDefault(Tool), shop.Treasury.Amount));
+        Assert.True(Felling.HasTool(trip));
+        Assert.Null(trip.ToolX);
+    }
+
     [Fact]
     public void The_treasury_buys_the_tool_of_a_work_of_the_city_and_who_cuts_keeps_it()
     {
@@ -431,9 +460,7 @@ public class WorksLabourTests
     [Fact]
     public void The_turn_goes_to_the_house_when_people_have_no_place_and_the_other_lets_its_crew_and_loads_go()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "test-civilization.json"))).Value;
+        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(File.ReadAllText(LivingWorld.Tests.Shared.RepoFolder.Of("scenarios", "test-civilization.json"))).Value;
         var sink = new Sink();
         var city = world.ActiveCities().First();
         var recipes = world.CityCatalog.BuildingRecipes;
@@ -534,6 +561,47 @@ public class WorksLabourTests
         Assert.Equal(home.Id.Value, work.Hauls.Single(h => h.Npc == mate.Id.Value).ToolHome); // quem a tem continua com ela
     }
 
+    /// <summary>A peça some no meio do corte (furto, ou o local fecha): a hora seguinte já é sem ferramenta. Enquanto está lá, gasta-se.</summary>
+    [Theory]
+    [InlineData("casa")]
+    [InlineData("furto")]
+    [InlineData("fechou")]
+    public void Who_cuts_with_a_tool_that_is_gone_stops_using_it(string how)
+    {
+        var (world, sink, work, home, led, mate) = LedAtWork();
+        led.Disappear(world.CurrentDate.TotalHours);
+        work.Crew.Remove(led.Id.Value);
+        var shop = world.Workplaces.First(w => !w.Closed && w.City == mate.City);
+        bool lent = how != "casa";
+        if (lent)
+        {
+            home.Withdraw(Tool, home.Stock.GetValueOrDefault(Tool));
+            shop.Deposit(Tool, 1, world.EconomyRules);
+        }
+        var tree = TreeNear(world, home.Location);
+        var trip = new HaulTrip { Npc = mate.Id.Value, Source = "natureza", Units = 4, X = tree.X, Y = tree.Y, Reached = true, Started = world.CurrentDate.TotalHours };
+        if (lent) trip.ToolShop = shop.Id.Value; else trip.ToolHome = home.Id.Value;
+        work.Hauls.Add(trip);
+        mate.MoveTo(tree, world.CurrentDate.TotalHours);
+        Felling.Retime(world, work, trip, mate);
+        var (city, tooled) = (world.FindActiveCity(new CityId(work.City))!, trip.GatherHours);
+        long key = lent ? -shop.Id.Value - 1 : home.Id.Value;
+        long Worn() => world.Ground!.ToolWear?.Find(r => r[0] == key)?[1] ?? 0;
+
+        Felling.Hour(world, Ctx(world, sink), city, work, trip, mate);
+        Assert.True(Felling.HasTool(trip));
+        long worn = Worn();
+        Assert.True(worn > 0);
+
+        if (how == "fechou") shop.SetClosed(true);
+        else if (lent) shop.Withdraw(Tool, 1);
+        else home.Withdraw(Tool, 1);
+        Felling.Hour(world, Ctx(world, sink), city, work, trip, mate);
+        Assert.False(Felling.HasTool(trip));
+        Assert.Equal(worn, Worn());
+        Assert.True(trip.GatherHours > tooled, $"{tooled} -> {trip.GatherHours}");
+    }
+
     [Fact]
     public void Nobody_takes_the_tool_of_a_players_home_without_asking()
     {
@@ -602,6 +670,7 @@ public class WorksLabourTests
         Assert.True(rules is { Felling: null, Queue: null, Favors: null, PavingNeed: null, WorkSkillId: null, WorkSkillName: null, WorkSkillPerHour: null, WorkSkillGain: null });
         // com as regras desligadas nada novo entra no estado: um ano depois o retrato ainda é o de antes
         var (off, clock) = MenuWorlds.Load("vila-pequena", 1, streets: r => r.With205Mode("off"));
+        clock = new WorldClock([.. clock.Systems.Where(s => s is not LivingWorld.Simulation.Favors.FavorSystem)]); // #1444: o livro dos pedidos também se chama Favors
         clock.Run(off, off.Calendar.HoursPerYear);
         var (extra, unchanged, _) = SavedBefore.Reopen(off, "ToolWear", "MudPm", "Favors", "EarlyMinutes", "ToolHome", "ToolShop", "ToolX", "ToolY",
             "ToolBuy", "ToolShort", "CutBegun", "WorthPm", "Current", "SinceMeal");

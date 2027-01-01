@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const LoadSpot := preload("res://Scenes/load_spot.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
+const CombatPose := preload("res://Scenes/combat_pose.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
@@ -27,6 +28,8 @@ const HomeFoodMarks := preload("res://Scenes/render/home_food_marks.gd")
 const HomeWearMarks := preload("res://Scenes/render/home_wear_marks.gd")
 const PowerRoom := preload("res://Scenes/power/power_room.gd")
 const ClotheslineRack := preload("res://Scenes/render/clothesline_rack.gd")
+const LiftCabin := preload("res://Scenes/render/lift_cabin.gd")
+const LAZY_FROM := 4 ## #1369: a partir de tantos andares só se monta o andar em que se entra (e os de baixo não aparecem)
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)] ## a mesma ordem da fachada (building_renderer.gd): a janela de dentro é a de fora
 const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge", "freezer"] ## #306: cômodo com uma destas peças (o motor as pôs ali) tem piso de azulejo
 const BASEBOARD := Color("5e4630")
@@ -90,10 +93,26 @@ var _center := Vector3.ZERO
 var _span := 0.0
 var walls_by_level: Dictionary = {} ## #869: nível -> [{a, b}] (as paredes do motor, de fora e de dentro): por onde o fogo e a fumaça não passam
 var rooms_by_level: Dictionary = {} ## #869: nível -> [[células locais de um cômodo]]
+var _waiting: Dictionary = {} ## #1369: nível -> planta do andar do prédio alto que ainda não foi montado
+var _info: Dictionary = {} ## o retrato da casa aberta, para montar esses andares
+var _factory = null
+var _lifts: Array = [] ## as cabines montadas (`lift_cabin.gd`)
 var _plans: Dictionary = {} ## nível -> {célula local: material} (a planta do motor, para saber se uma célula é parede)
 var _panels: Dictionary = {} ## nível -> [Rect2] painéis finos de parede (células absolutas) para a colisão do corpo (#226)
 var _view_dir := Vector3.ZERO
 var beside_of: Callable = func(_id: int) -> Dictionary: return {} ## #913: o palco liga: as janelas que os prédios colados tapam (`party_walls.gd`, `blind`: (célula absoluta, lado) -> primeiro andar livre)
+const Looks := preload("res://Scenes/home_build/home_looks.gd")
+const StairPlan := preload("res://Scenes/stairs/stair_plan.gd")
+const StairClimb := preload("res://Scenes/stairs/stair_climb.gd")
+const StairMesh := preload("res://Scenes/stairs/stair_mesh.gd")
+var stairs: Array = [] ## #182: os lances da casa (`stair_plan.gd`), um por andar que tem outro em cima; vazio com elevador
+var _top_drawn := 0 ## o andar mais alto desenhado agora
+var _seen_from_above := false ## a câmera está acima do andar do corpo
+var _flights: Dictionary = {} ## nível de onde o lance sai -> a malha dele
+var _well: MeshInstance3D ## o vão visto de baixo, com o andar de cima fora da tela
+var _pit: MeshInstance3D ## e o de baixo, no prédio que só mostra um andar
+var climb_height := NAN ## #182: a altura do corpo na escada, acima do térreo (unidades); NAN fora dela
+var _windows: Dictionary = {} ## #1365: as que o morador abriu ou fechou
 var _beside: Dictionary = {} ## as da casa aberta, lidas uma vez ao abrir
 var _tint: Dictionary = {} ## célula local -> cor do piso do cômodo (#226: só apresentação: o cômodo e o tipo são do motor)
 var _paint_floor: Dictionary = {} ## #264: "andar|x|y" -> cor que o morador deu ao piso (o motor diz; o cliente só pinta)
@@ -119,6 +138,7 @@ var sparkles_shown := 0 ## quantas vezes a partícula de fim de uso saiu (testá
 var _materials: Dictionary = {} ## #306: material por cor e superfície, compartilhado (antes um material novo por célula)
 var _pane_material: StandardMaterial3D ## #306: a janela por dentro: o céu do dia ou da noite que o relógio do motor dá
 var _daylight := -1.0
+var _laid: Dictionary = {} ## #1369: célula com o andar -> o tipo de piso que o cenário deu ao cômodo
 var _wet: Dictionary = {} ## #306: células locais do andar em construção com piso de azulejo
 var _room_cells := {} ## #722: por andar, célula absoluta -> número do cômodo do motor (0 no andar sem cômodos)
 var _spaces := {} ## #722: célula com o andar -> o espaço livre em volta dela (feito na primeira pergunta)
@@ -144,25 +164,25 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 	position.y = Grid.lift_of(p_origin) # #308: a casa em foco é montada no plano e fica no patamar do lote
 	if _adopted != null and is_instance_valid(_adopted): # #1243: o corpo é adotado antes de a casa ter a altura dela: sobe ou desce com ela
 		place_guided(int(_adopted.get_meta("floor", 0)))
+	_windows = Looks.marks(info.get("windows"))
 	_beside = beside_of.call(int(info.get("building", -1)))
 	_labels = labels
 	floor_count = int(info.floors)
+	_info = info
 	_read_paint(info)
 	_read_rooms(info)
+	_plan_stairs(info)
 	for floor_layout in info.layout:
 		var level := int(floor_layout.level)
 		var node := Node3D.new()
 		node.name = "Floor_%d" % level
 		node.position.y = level * Grid.floor_height()
-		var plan := {}
-		_tint = _tints_of(info, level)
-		_wet = _wet_cells(info, level)
-		for entry in floor_layout.cells:
-			plan[Vector2i(int(entry.cell.x), int(entry.cell.y))] = int(entry.material)
-			_add_cell(node, entry, level)
 		walls_by_level[level] = _walls_of(floor_layout, info, level)
 		rooms_by_level[level] = _rooms_of(info, level).get("rooms", []).map(func(room): return room.get("cells", []).map(func(cell): return Vector2i(int(cell.x), int(cell.y))))
-		_add_panels(node, plan, level, walls_by_level[level], _doors_of(floor_layout, info, level))
+		if floor_count >= LAZY_FROM:
+			_waiting[level] = floor_layout
+		else:
+			_draw_floor(node, floor_layout, level)
 		add_child(node)
 		floor_nodes[level] = node
 	roof = Node3D.new()
@@ -192,12 +212,277 @@ func show_interior(info: Dictionary, p_origin: Vector2i, labels, building_type: 
 		lid.material_override = _material(Color("c8bba2"))
 		lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # o forro não escurece a casa: o sol segue o do mundo
 		lid.position = Grid.flat(cell)
+		if not stairs.is_empty() and stairs[0].cell == cell:
+			lid.set_meta("stair", true)
 		ceiling.add_child(lid)
 	add_child(roof)
 	add_child(ceiling)
+	_draw_stairs()
 	_place_furniture(info, building_type, lodging_units)
 	set_occupants(info.occupants)
 	set_floor(floor_count - 1 if current_floor >= floor_count else current_floor)
+
+
+## O chão, as paredes e as janelas de um andar.
+func _draw_floor(node: Node3D, floor_layout: Dictionary, level: int) -> void:
+	var plan := {}
+	_tint = _tints_of(_info, level)
+	_wet = _wet_cells(_info, level)
+	for entry in floor_layout.cells:
+		plan[Vector2i(int(entry.cell.x), int(entry.cell.y))] = int(entry.material)
+		_add_cell(node, entry, level)
+	_add_panels(node, plan, level, walls_by_level[level], _doors_of(floor_layout, _info, level))
+
+
+## #1369: o andar do prédio alto, montado quando o corpo (ou a vista) chega nele: o chão, as paredes, os móveis e quem está lá.
+func _raise_floor(level: int) -> void:
+	if not _waiting.has(level):
+		return
+	var floor_layout: Dictionary = _waiting[level]
+	_waiting.erase(level)
+	_draw_floor(floor_nodes[level], floor_layout, level)
+	if _factory != null:
+		_place_planned(_info, _info.objects, _factory, level)
+	_add_lifts(floor_layout, level)
+	_lit_key = "" # as luzes, as peças em uso e a hora valem também para as peças que chegaram agora
+	_in_use_key = ""
+	_in_use_raw = null
+	_lamp_level = -1.0
+	_view_dir = Vector3.ZERO
+	_apply_daylight()
+	set_occupants(_occupants)
+
+
+## A chave da aresta entre duas células vizinhas, na ordem do motor (por linha e coluna).
+static func _edge(a: Vector2i, b: Vector2i) -> String:
+	var first := a.y < b.y or a.y == b.y and a.x < b.x
+	return WallPanels.edge_key(a if first else b, b if first else a)
+
+
+## #1369: a cabine do elevador na célula da escada, com a porta para o lado por onde se chega (sem parede nem móvel).
+func _add_lifts(floor_layout: Dictionary, level: int) -> void:
+	if _info.get("elevator") != true:
+		return
+	for entry in floor_layout.cells:
+		if int(entry.material) != STAIR:
+			continue
+		var local := Vector2i(int(entry.cell.x), int(entry.cell.y))
+		var blocked := {}
+		for wall in walls_by_level[level]:
+			blocked[WallPanels.edge_key(wall.a, wall.b)] = true
+		var side := Vector2i.ZERO
+		for dir in DIRS:
+			var next := local + dir
+			if not _plans[level].has(next) or blocked.has(_edge(local, next)):
+				continue
+			if side == Vector2i.ZERO or furniture_near(Vector2(origin + next), 0.3, wall_height(), level).is_empty() and not furniture_near(Vector2(origin + local + side), 0.3, wall_height(), level).is_empty():
+				side = dir
+		if side == Vector2i.ZERO:
+			side = Vector2i(0, 1)
+		var lift := LiftCabin.new()
+		lift.position = Grid.flat(origin + local)
+		lift.rotation.y = atan2(float(side.x), float(side.y))
+		floor_nodes[level].add_child(lift)
+		lift.setup(level, floor_count, wall_height())
+		_lifts.append(lift)
+		for dir in DIRS: # os lados abertos da cabine: parede de aço, que some na frente da câmera como as outras
+			var next := local + dir
+			if dir == side or not _plans[level].has(next) or blocked.has(_edge(local, next)):
+				continue
+			var node := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(0.05 if dir.x != 0 else 1.0, wall_height(), 0.05 if dir.y != 0 else 1.0)
+			node.mesh = box
+			node.material_override = _material(Color(LiftCabin.STEEL))
+			node.position = Grid.flat(origin + local, wall_height() / 2.0) + Vector3(dir.x, 0, dir.y) * 0.475
+			floor_nodes[level].add_child(node)
+			_walls.append({"node": node, "mesh": box, "cell": origin + local, "edge": Vector3(dir.x, 0, dir.y) * 0.475, "level": level})
+			_panels[level].append(Rect2(Vector2(origin + local) + Vector2(dir) * 0.475 - Vector2(box.size.x, box.size.z) / 2.0, Vector2(box.size.x, box.size.z)))
+
+
+## #182: os lances da casa, pela planta, pelas paredes e pelos móveis que o motor deu.
+func _plan_stairs(info: Dictionary) -> void:
+	stairs = []
+	climb_height = NAN
+	if info.get("elevator") == true or floor_count < 2:
+		return
+	var sizes := {}
+	var objects = info.get("objects")
+	if objects is Dictionary:
+		for descriptor in objects.get("catalog", []):
+			sizes[String(descriptor.id)] = FurnitureFootprint.size_of(descriptor)
+	var floors: Array = []
+	for floor_layout in info.layout:
+		var level := int(floor_layout.level)
+		var entry := {"cells": {}, "shut": {}, "busy": {}}
+		for cell in floor_layout.cells:
+			entry.cells[Vector2i(int(cell.cell.x), int(cell.cell.y))] = int(cell.material)
+		for wall in _walls_of(floor_layout, info, level):
+			entry.shut[_edge(WallPanels.cell(wall.a), WallPanels.cell(wall.b))] = true
+		for placed in objects.get("furniture", []) if objects is Dictionary else []:
+			if placed is Dictionary and placed.get("cell") != null and int(placed.get("floor", 0)) == level:
+				for taken in FurnitureFootprint.cells(Vector2i(int(placed.cell.x), int(placed.cell.y)), sizes.get(String(placed.id), Vector2i.ONE), int(placed.get("facing", 0))):
+					entry.busy[taken] = true
+		floors.append(entry)
+	stairs = StairPlan.of(floors, origin, STAIR)
+
+
+## #182: madeira na casa de madeira e na de hoje; pedra, com a guarda de madeira, na de pedra dos tempos antigos. O corrimão de hoje é de metal.
+func _draw_stairs() -> void:
+	_flights = {}
+	_well = null
+	_pit = null
+	if stairs.is_empty():
+		return
+	var old: bool = preload("res://Scenes/npc_look.gd").era != "modern"
+	var stone := false
+	for entry in _info.layout[0].cells:
+		if int(entry.material) == WALL_STONE:
+			stone = true
+			break
+	var steps := _material(Color("a9a59b"), "plaster") if old and stone else _material(Color("8f6a42") if old else Color("b98d5f"), "wood")
+	var frame := _material(Color("5f4329"), "wood") if old else _material(Color("3b3f45"))
+	for plan in stairs:
+		var node := MeshInstance3D.new()
+		node.name = "Stairs_%d" % plan.level
+		node.mesh = StairMesh.flight(plan, steps, frame)
+		node.position = Vector3(plan.center.x * Grid.CELL, plan.level * Grid.floor_height(), plan.center.y * Grid.CELL)
+		add_child(node)
+		_flights[plan.level] = node
+		var guard := MeshInstance3D.new()
+		guard.name = "StairGuard"
+		guard.mesh = StairMesh.guard(plan, frame)
+		guard.position = Vector3(plan.center.x * Grid.CELL, FLOOR_TOP, plan.center.y * Grid.CELL)
+		floor_nodes[plan.level + 1].add_child(guard)
+	var middle := Grid.flat(stairs[0].cell)
+	_well = MeshInstance3D.new()
+	_well.name = "StairWell"
+	_well.mesh = StairMesh.well(Grid.floor_height() * 0.95, true, _material(Color("b9ad97")))
+	_well.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_well.position = middle
+	add_child(_well)
+	if floor_count >= LAZY_FROM:
+		_pit = MeshInstance3D.new()
+		_pit.mesh = StairMesh.well(Grid.floor_height(), false, _material(Color("b9ad97")))
+		_pit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_pit.position = middle
+		add_child(_pit)
+
+
+## #182: o corpo na escada, à altura `height` do térreo (NAN = saiu): ele pisa o degrau, o andar de cima aparece e a caixa da câmera sobe junto.
+func climb_to(height: float) -> void:
+	climb_height = height
+	if _top_shown() != _top_drawn:
+		_show_floors()
+		_apply_occupant_visibility()
+	if _adopted != null and is_instance_valid(_adopted):
+		_set_height(_adopted, position.y + (height if not is_nan(height) else int(_adopted.get_meta("floor", current_floor)) * Grid.floor_height()))
+
+
+## O piso em que a câmera se apoia, em andares: inteiro, ou no meio do lance com o corpo.
+func stand_level() -> float:
+	return float(current_floor) if is_nan(climb_height) else climb_height / Grid.floor_height()
+
+
+## #182: quem está no andar à vista, no outro de que a escada já mostra o vão, ou no meio do lance entre os dois.
+func _floor_seen(actor) -> bool:
+	var level := int(actor.get_meta("floor", 0))
+	var ride: Dictionary = _riders.get(actor.npc_id, {})
+	return level == current_floor or not ride.is_empty() and ride.plan.level in [current_floor, current_floor - 1] or not is_nan(climb_height) and level == _top_shown()
+
+
+const RIDE_LEAST_S := 0.5 ## com o tempo depressa o lance inteiro passa num piscar: quem muda de andar aparece lá, como antes
+var _riders: Dictionary = {} ## #182: id -> {plan, at, way, mps}: quem está nos degraus agora
+
+
+## O morador que trocou de andar vai pelos degraus; verdade enquanto ele está neles.
+func _rides(actor, id: int, level: int) -> bool:
+	if _riders.has(id):
+		return int(actor.get_meta("floor", 0)) == level
+	var from := int(actor.get_meta("floor", level))
+	if absi(from - level) != 1 or not immersive or actor.driven:
+		return false
+	for plan in stairs:
+		if plan.level != mini(from, level):
+			continue
+		var span := Vector3(plan.length() * Grid.CELL, 0, 0)
+		var seconds: float = pace_seconds.call(id, Vector3.ZERO, span) / StairClimb.SPEED
+		if seconds < RIDE_LEAST_S:
+			return false
+		_riders[id] = {"plan": plan, "at": 0.0 if level > from else plan.length(), "way": 1 if level > from else -1, "pace": plan.length() / seconds}
+		actor.routed = false
+		return true
+	return false
+
+
+func _step_riders(delta: float) -> void:
+	var done := false
+	for id in _riders.keys():
+		var ride: Dictionary = _riders[id]
+		var actor = occupant_nodes.get(id)
+		if actor == null:
+			_riders.erase(id)
+			continue
+		ride.at += ride.way * ride.pace * delta
+		var on: Vector3 = ride.plan.spot(ride.at)
+		actor.set_fine(Vector2(on.x, on.z))
+		_set_height(actor, on.y + ride.plan.level * ride.plan.tall)
+		if ride.at <= 0.0 or ride.at >= ride.plan.length():
+			_riders.erase(id)
+			done = true
+	if done:
+		set_occupants(_occupants) # dali cada um segue para o lugar que o motor deu
+		_apply_occupant_visibility()
+
+
+## O andar mais alto à vista: o de cima aparece assim que o corpo sai do chão da escada.
+func _top_shown() -> int:
+	if is_nan(climb_height):
+		return current_floor
+	var at := climb_height / Grid.floor_height()
+	if _seen_from_above and at - floorf(at + 0.001) < 0.6: # a laje de cima taparia o corpo de quem olha por cima da casa
+		return clampi(floori(at + 0.001), 0, maxi(floor_count - 1, 0))
+	return clampi(ceili(at - 0.001), 0, maxi(floor_count - 1, 0))
+
+
+func _show_floors() -> void:
+	var top := _top_shown()
+	_top_drawn = top
+	var lazy := floor_count >= LAZY_FROM
+	var low := current_floor if is_nan(climb_height) else mini(current_floor, floori(climb_height / Grid.floor_height() + 0.001))
+	for level in range(low, top + 1):
+		_raise_floor(level)
+	for key in floor_nodes:
+		floor_nodes[key].visible = key <= top and (not lazy or key >= low)
+	for key in _flights:
+		_flights[key].visible = key <= top and (not lazy or key >= low - 1)
+	if _well != null:
+		_well.position.y = top * Grid.floor_height() + wall_height()
+		_well.visible = false # `update_ceiling` diz, com o forro
+	if _pit != null:
+		_pit.position.y = (low - 1) * Grid.floor_height()
+		_pit.visible = low > 0
+	if ceiling != null:
+		ceiling.position.y = top * Grid.floor_height() + wall_height() + 0.05 # assenta sobre as paredes do andar
+		if not stairs.is_empty():
+			for lid in ceiling.get_children():
+				if lid.has_meta("stair"):
+					lid.visible = top >= floor_count - 1
+
+
+## Os lados abertos da escada, do tamanho do guarda-corpo: o corpo contorna, não atravessa.
+func _stair_sides(level: int) -> Array:
+	var out: Array = []
+	for plan in stairs:
+		if plan.level != level and not (plan.top and plan.level + 1 == level):
+			continue
+		var gate: Vector2i = plan.side if plan.level == level else plan.side_up
+		var middle := Vector2(plan.cell) + Vector2(0.5, 0.5)
+		for dir: Vector2i in plan.open if plan.level == level else plan.open_up:
+			if dir != gate and not dir in (plan.cut if plan.level == level else plan.cut_up):
+				var size := Vector2(0.06, 1.0) if dir.x != 0 else Vector2(1.0, 0.06)
+				out.append(Rect2(middle + Vector2(dir) * 0.47 - size * 0.5, size))
+	return out
 
 
 ## Leitos usam o piso livre de todos os andares; outras peças do catálogo ficam no térreo.
@@ -214,7 +499,14 @@ func _place_furniture(info: Dictionary, building_type: int, lodging_units: int =
 				_beds[String(descriptor.id)] = true
 	if objects is Dictionary and factory != null and _any_planned(objects):
 		_planned = true
-		_place_planned(info, objects, factory) # #237: o motor diz onde cada peça fica; o cliente só desenha
+		_factory = factory
+		for level in floor_nodes:
+			if not _waiting.has(level):
+				_place_planned(info, objects, factory, level)
+		if _waiting.is_empty():
+			for floor_layout in info.layout:
+				_add_lifts(floor_layout, int(floor_layout.level))
+		# #237: o motor diz onde cada peça fica; o cliente só desenha
 		return
 	var remaining := lodging_units
 	for floor_layout in info.layout:
@@ -287,7 +579,7 @@ func _any_planned(objects: Dictionary) -> bool:
 
 
 ## #237: desenha cada peça no andar, célula e giro que o motor deu; peça sem `cell` não coube (o motor não a pôs). O uso (cama etc.) vale em qualquer andar.
-func _place_planned(info: Dictionary, objects: Dictionary, factory) -> void:
+func _place_planned(info: Dictionary, objects: Dictionary, factory, only: int) -> void:
 	var containers := {}
 	var piece_index := -1
 	for placed in objects.furniture:
@@ -296,7 +588,7 @@ func _place_planned(info: Dictionary, objects: Dictionary, factory) -> void:
 			continue
 		var level := int(placed.get("floor", 0))
 		var floor_node: Node3D = floor_nodes.get(level)
-		if floor_node == null:
+		if floor_node == null or level != only:
 			continue
 		if not containers.has(level):
 			var container := Node3D.new()
@@ -325,6 +617,12 @@ func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, pare
 	var center := _footprint_center(factory, piece_id, yaw)
 	node.position += Grid.flat(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 	node.rotation.y = yaw
+	var made: Variant = factory.descriptor_of(piece_id).get("model")
+	if made is Dictionary and String(made.get("kind", "")) == "parts": # #1369: a parede de fora fica toda para dentro da célula (a de dentro, só meia): a peça encosta na face dela
+		var behind := Vector2i(roundi(-sin(yaw)), roundi(-cos(yaw)))
+		var plan: Dictionary = _plans.get(int(round(parent.get_parent().position.y / Grid.floor_height())) if parent.get_parent() is Node3D else 0, {})
+		if not plan.is_empty() and not plan.has(cell - origin + behind):
+			node.position -= Vector3(behind.x, 0, behind.y) * WallPanels.THICKNESS * 0.5
 	parent.add_child(node)
 	var light: Dictionary = factory.light_of(piece_id)
 	if not light.is_empty():
@@ -497,20 +795,13 @@ func _add_cell(parent: Node3D, entry: Dictionary, level: int) -> void:
 			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level)
 			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
-		STAIR: # #222: degraus que sobem até o andar de cima (antes um bloco chato)
+		STAIR: # #182: o lance é uma malha só (`_draw_stairs`); em cima dele a laje é o vão. #1369: com elevador a célula é a cabine (`_add_lifts`)
+			if level > 0 and not stairs.is_empty():
+				node.free()
+				return
 			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
-			node.material_override = _material(Color("c9b896"), "planks")
+			node.material_override = _floor_material(Vector2i(int(entry.cell.x), int(entry.cell.y)), level) if not stairs.is_empty() else _material(Color("c9b896"), "planks")
 			node.position = Grid.flat(cell, FLOOR_TOP - FLOOR_SLAB / 2.0)
-			var steps := 6
-			for k in steps:
-				var step := MeshInstance3D.new()
-				var box := BoxMesh.new()
-				var rise := Grid.floor_height() / float(steps)
-				box.size = Vector3(Grid.CELL * 0.85, rise * (k + 1), Grid.CELL / float(steps))
-				step.mesh = box
-				step.material_override = _material(Color("b08a5a"), "wood")
-				step.position = Grid.flat(cell, rise * (k + 1) / 2.0) + Vector3(0, 0, -Grid.CELL / 2.0 + Grid.CELL / float(steps) * (k + 0.5))
-				parent.add_child(step)
 		DOOR: # #226: a célula da porta é piso inteiro (a abertura e a verga ficam na aresta, ver _add_panels)
 			mesh.size = Vector3(Grid.CELL, FLOOR_SLAB, Grid.CELL)
 			node.material_override = _material(Color("8a6a43"), "planks")
@@ -551,9 +842,14 @@ func _read_rooms(info: Dictionary) -> void:
 func _tints_of(info: Dictionary, level: int) -> Dictionary:
 	var tints := {}
 	var rooms: Array = _rooms_of(info, level).get("rooms", [])
-	if rooms.size() < 2:
+	if rooms.size() < 2 and (rooms.is_empty() or not rooms[0].get("floor") is Dictionary):
 		return tints
 	for room in rooms:
+		if room.get("floor") is Dictionary: # #1369: o piso que o cenário deu ao cômodo
+			for cell in room.cells:
+				tints[Vector2i(int(cell.x), int(cell.y))] = Color(String(room.floor.color))
+				_laid[Vector3i(int(cell.x), int(cell.y), level)] = String(room.floor.kind)
+			continue
 		var tone := floor_tone(String(room.get("kind", "")), _wet_room(info, room, level))
 		for cell in room.cells:
 			tints[Vector2i(int(cell.x), int(cell.y))] = tone
@@ -619,7 +915,7 @@ func _wet_room(info: Dictionary, room: Dictionary, level: int) -> bool:
 
 ## #306: o material do piso da célula: a cor do cômodo (ou a tinta do morador) em tábuas de madeira, ou azulejo no cômodo molhado.
 func _floor_material(local: Vector2i, level: int) -> StandardMaterial3D:
-	return _material(_floor_color(local, true, level), "tiles" if _wet.has(local) else "planks")
+	return _material(_floor_color(local, true, level), String(_laid.get(Vector3i(local.x, local.y, level), "tiles" if _wet.has(local) else "planks")))
 
 
 func _floor_color(local: Vector2i, even: bool, level: int = 0) -> Color:
@@ -706,7 +1002,7 @@ func _add_panels(parent: Node3D, plan: Dictionary, level: int, walls: Array, doo
 ## mostra o céu da hora do motor (`set_daylight`). #913, #965: onde o prédio colado cobre a janela não há nenhuma, como na fachada. Devolve o vidro e o peitoril (somem com a parede baixa, ficam translúcidos com ela).
 func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2, size: Vector3) -> Array:
 	var outward: Vector2i = panel.get("outward", Vector2i.ZERO)
-	if outward == Vector2i.ZERO or Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) >= 0.5:
+	if outward == Vector2i.ZERO or not Looks.wants(_windows, level, String(panel.get("edge", "")), Scenery.cell_hash(origin + Vector2i(panel.cell), level * 4 + DIRS.find(outward) + 11) < 0.5): # #1365
 		return []
 	var cell := origin + Vector2i(panel.cell)
 	if level < int(_beside.get(Vector4i(cell.x, cell.y, outward.x, outward.y), 0)):
@@ -844,6 +1140,9 @@ func furniture_near(center: Vector2, reach: float, top: float, level: int = -1) 
 		var rect := Rect2(box.position.x / Grid.CELL, box.position.z / Grid.CELL, box.size.x / Grid.CELL, box.size.z / Grid.CELL)
 		if area.intersects(rect):
 			out.append(rect)
+	for rect: Rect2 in _stair_sides(current_floor if level < 0 else level):
+		if area.intersects(rect):
+			out.append(rect)
 	return out
 
 
@@ -895,7 +1194,7 @@ func open_direction(from: Vector2, heading: Vector2) -> Vector2:
 
 ## #227: a caixa do andar visível no mundo (a câmera do jogador não sai dela) e as caixas dos painéis finos desse andar.
 func floor_box() -> AABB:
-	var base := position.y + current_floor * Grid.floor_height()
+	var base := position.y + stand_level() * Grid.floor_height()
 	return AABB(Vector3(_bounds.position.x * Grid.CELL, base, _bounds.position.y * Grid.CELL),
 		Vector3(_bounds.size.x * Grid.CELL, Grid.floor_height(), _bounds.size.y * Grid.CELL))
 
@@ -903,8 +1202,8 @@ func floor_box() -> AABB:
 ## #268: as caixas dos cômodos do andar visível (a planta do motor: o retângulo que cobre as células de cada um), no mesmo espaço de `floor_box`.
 func room_boxes() -> Array:
 	var out: Array = []
-	var base := position.y + current_floor * Grid.floor_height()
-	for rect: Rect2 in _room_rects.get(current_floor, []):
+	var base := position.y + stand_level() * Grid.floor_height()
+	for rect: Rect2 in _room_rects.get(roundi(stand_level()), []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, Grid.floor_height(), rect.size.y * Grid.CELL)))
 	return out
 
@@ -967,8 +1266,8 @@ func walls_between(ear: Vector3, at: Vector3) -> int:
 
 func wall_boxes() -> Array:
 	var out: Array = []
-	var base := position.y + current_floor * Grid.floor_height()
-	for rect: Rect2 in _panels.get(current_floor, []):
+	var base := position.y + stand_level() * Grid.floor_height()
+	for rect: Rect2 in _panels.get(roundi(stand_level()), []):
 		out.append(AABB(Vector3(rect.position.x * Grid.CELL, base, rect.position.y * Grid.CELL), Vector3(rect.size.x * Grid.CELL, wall_height(), rect.size.y * Grid.CELL)))
 	return out
 
@@ -1010,6 +1309,9 @@ static func surface_material(color: Color, surface: String = "") -> StandardMate
 		"planks":
 			material.roughness = 0.7
 			SurfaceTextures.apply(material, "planks", 1.0, true)
+		"carpet": # #1369
+			material.roughness = 1.0
+			SurfaceTextures.apply(material, "fabric", 2.0, true)
 		"plaster":
 			SurfaceTextures.apply(material, "plaster", 0.8, true)
 		"wood":
@@ -1045,6 +1347,11 @@ func _clear() -> void:
 	_in_use_raw = null
 	_lamp_level = -1.0
 	_lit_key = ""
+	_waiting.clear()
+	_laid.clear()
+	_info = {}
+	_factory = null
+	_lifts.clear()
 	_panels.clear()
 	_plans.clear()
 	walls_by_level.clear()
@@ -1056,6 +1363,14 @@ func _clear() -> void:
 	for node in floor_nodes.values():
 		node.free()
 	floor_nodes.clear()
+	for node in _flights.values() + [_well, _pit]:
+		if node != null:
+			node.free()
+	_flights = {}
+	_well = null
+	_pit = null
+	stairs = []
+	_riders.clear()
 	if roof != null:
 		roof.free()
 		roof = null
@@ -1071,19 +1386,19 @@ func _clear() -> void:
 ## Andar visível = `level`: andares acima e o teto somem; só os ocupantes desse andar aparecem.
 func set_floor(level: int) -> void:
 	current_floor = clampi(level, 0, maxi(floor_count - 1, 0))
-	for key in floor_nodes:
-		floor_nodes[key].visible = key <= current_floor
+	_show_floors()
 	if roof != null:
 		roof.visible = false
-	if ceiling != null:
-		ceiling.position.y = current_floor * Grid.floor_height() + wall_height() + 0.05 # assenta sobre as paredes do andar
 	_apply_occupant_visibility()
 
 
 ## #227: o forro aparece só com o jogador dentro e a câmera abaixo dele; de cima (maquete ou câmera alta) some e a casa se vê aberta.
 func update_ceiling(camera_y: float) -> void:
 	if ceiling != null:
+		_seen_from_above = not is_nan(climb_height) and camera_y > position.y + climb_height + Grid.units(2.4) # os olhos de quem está na casa ficam abaixo disto
 		ceiling.visible = immersive and camera_y < position.y + ceiling.position.y # #308: a câmera vem em altura do mundo; a casa, no patamar do lote
+		if _well != null:
+			_well.visible = ceiling.visible and _top_drawn < floor_count - 1
 
 
 const FADE_WALL_NEAR := 0.5 ## unidades: parede mais perto que isto da câmera some; some por inteiro e volta opaca até FADE_WALL_FAR
@@ -1438,7 +1753,7 @@ func release_guided() -> void:
 func place_guided(level: int) -> void:
 	if _adopted == null or not is_instance_valid(_adopted):
 		return
-	_set_height(_adopted, position.y + level * Grid.floor_height())
+	_set_height(_adopted, position.y + (climb_height if not is_nan(climb_height) else level * Grid.floor_height()))
 	_adopted.set_meta("floor", level)
 
 
@@ -1449,8 +1764,44 @@ func _set_height(actor: Node3D, height: float) -> void:
 	actor._to.y = height
 
 
+## #1460: quem apanha, ou vê, dentro de casa reage como na rua: o retrato da casa não traz a briga, o do mundo sim.
+func _on_observed(id: int) -> void:
+	var actor = occupant_nodes.get(id)
+	var npc = figure_context.store.npcs.get(id)
+	if actor == null or npc == null:
+		return
+	var obs: Dictionary = npc.get("obs", {})
+	if String(obs.get("combat", "")) == "" and actor.combat_reaction == "":
+		return
+	var people := occupant_nodes.duplicate()
+	if _adopted != null and is_instance_valid(_adopted):
+		people[int(_adopted.npc_id)] = _adopted
+	CombatPose.tell(actor, obs, people)
+
+
+var left_at: Dictionary = {} ## #1460: id -> onde estava, nesta casa, quem acabou de sair dela: o boneco da rua segue dali
+
+
+## Abalada por um golpe, a pessoa vai correndo (ou andando, na volta ao posto) de uma célula à outra. Falso para quem não está abalado e para o que não é um passo.
+func _runs_to(actor, id: int, to: Vector3) -> bool:
+	var store = figure_context.get("store")
+	if store == null or actor.routed or actor.position.distance_to(to) > Grid.CELL * 3.0 or not _same_level(actor, to):
+		return false
+	var obs: Dictionary = store.npcs.get(id, {}).get("obs", {})
+	if String(obs.get("combat", "")) == "":
+		return false
+	var hurry := CombatPose.hurry(obs) # quem volta ao posto depois do susto anda; quem foge ou acode corre
+	if not actor.is_moving() or actor._to.distance_to(to) > 0.02:
+		actor.glide_to(to, pace_seconds.call(id, actor.position, to) * hurry)
+	return true
+
+
 func set_occupants(occupants: Array) -> void:
+	left_at.clear()
 	_occupants = occupants
+	var store = figure_context.get("store")
+	if store != null and not store.npc_observed.is_connected(_on_observed):
+		store.npc_observed.connect(_on_observed)
 	var wanted := {}
 	var rank := _use_ranks(occupants)
 	var bodies: Array = [] # #320: caídos e quem acode, postos depois de todos (quem acode se ajoelha ao lado de quem caiu)
@@ -1492,6 +1843,11 @@ func set_occupants(occupants: Array) -> void:
 		actor.enable_bed(not use.active) # a cama do catálogo substitui a do NPC
 		actor.use_boxes = anchor_boxes(use.position, use.facing) if use.active else [] # #589: senta, deita e se apoia no que a peça mede
 		_apply_thought(actor, occupant)
+		if body.is_empty() and not fresh and _rides(actor, id, level): # #182
+			actor.rest_yaw = NAN
+			actor.set_meta("floor", level)
+			continue
+		_riders.erase(id)
 		if actor.driven: # #226: o corpo do jogador anda pela posição fina (colisão nos painéis); a célula do motor só corrige o andar
 			actor.position.y = level * Grid.floor_height()
 		elif not body.is_empty():
@@ -1502,10 +1858,14 @@ func set_occupants(occupants: Array) -> void:
 			var on_the_way: bool = use.active and actor.is_moving() and actor._to.distance_to(use.position) < 0.02
 			if arriving: # #315: entra no uso andando até a peça; ao parar vira para onde ela manda e a pose mistura (sentar, deitar)
 				actor.glide_to(use.position, pace_seconds.call(id, actor.position, use.position))
+			elif not on_the_way and not use.active and not fresh and _runs_to(actor, id, Grid.flat(cell, level * Grid.floor_height())):
+				pass # #1460: quem foge ou acode corre até a célula nova, não aparece nela
 			elif not on_the_way:
 				actor.place(use.position if use.active else Grid.flat(cell, level * Grid.floor_height()))
 				actor.rotation.y = use.facing if use.active else actor.rotation.y
 			actor.rest_yaw = use.facing if use.active else NAN
+			if actor.has_meta("fell_at"): # levantou-se: se cair de novo, mesmo ali, procura lugar outra vez
+				actor.remove_meta("fell_at")
 			_fit_work(actor, cell, level, use)
 			_apply_social(actor, occupant.get("social"))
 		actor.set_meta("floor", level)
@@ -1515,6 +1875,7 @@ func set_occupants(occupants: Array) -> void:
 	for id in occupant_nodes.keys():
 		if not wanted.has(id):
 			_untell(id)
+			left_at[id] = occupant_nodes[id].position
 			occupant_nodes[id].free()
 			occupant_nodes.erase(id)
 	_apply_occupant_visibility()
@@ -1915,11 +2276,49 @@ static func _same_level(actor: Node3D, at: Vector3) -> bool:
 	return absf(actor.position.y - at.y) < Grid.floor_height() * 0.5
 
 
+## #1461: quem cai onde há um móvel (o posto de trabalho é a célula da peça) fica no chão livre mais perto, ao lado dela: dentro da peça o corpo sumia.
+## Verdadeiro se o lugar dele é esse. Conta uma vez por lugar: o retrato da casa que chega de novo não o mexe.
+const FALL_REACH: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+func _beside_furniture(actor: Node3D, spot: Vector3, fresh: bool) -> bool:
+	var key := [actor.npc_id, spot, _pieces.size(), current_floor, is_visible_in_tree()] # só conta a peça à vista: noutro andar, ou com a casa fechada, a resposta é outra
+	if actor.get_meta("fell_at", []) == key and not fresh:
+		return actor.get_meta("fell_beside", false)
+	actor.set_meta("fell_at", key)
+	actor.set_meta("fell_beside", false)
+	var level := roundi(spot.y / Grid.floor_height())
+	var lies: Vector3 = spot if fresh or not _same_level(actor, spot) else actor.spot()
+	var here := Vector2(lies.x, lies.z)
+	var things := furniture_near(here, 3.0, Grid.units(0.6), level)
+	var covered := func(at: Vector2, yaw: float, rects: Array) -> bool:
+		var body := LoadSpot.ground(LoadSpot.body_part("fallen"), at, yaw, actor.scale.x)
+		return rects.any(func(rect: Rect2) -> bool: return rect.intersects(body))
+	var walls: Array = obstacles_near(here, 3.0, level).map(func(entry: Array) -> Rect2: return entry[0])
+	if not covered.call(here, actor.rotation.y, things) and not covered.call(here, actor.rotation.y, walls):
+		return false
+	for reach in FALL_REACH:
+		for side in 8 if reach > 0.0 else 1:
+			var at := here + Vector2.RIGHT.rotated(side * PI / 4.0) * reach
+			if not covers(Vector2i((at / Grid.CELL).floor()), level):
+				continue
+			for turn in 4:
+				var yaw: float = actor.rotation.y if turn == 0 else turn * PI / 2.0
+				if covered.call(at, yaw, things) or covered.call(at, yaw, walls):
+					continue
+				actor.place(Vector3(at.x, spot.y, at.y))
+				actor.rotation.y = yaw
+				actor.rest_yaw = yaw
+				actor.set_meta("fell_beside", true)
+				return true
+	return false
+
+
 ## #320: quem caiu fica no chão onde estava (sem saltar para o meio da célula, virado como vinha); quem acode se ajoelha ao lado do peito de
 ## quem caiu (pelo lado em que chegou), de frente para ele, e chega andando. Sem o caído à vista, ajoelha na própria célula.
 func _place_body(actor: Node3D, body: Dictionary, spot: Vector3, fresh: bool, entering: bool) -> void:
 	actor.breathless = String(body.get("state", "")) == "dead" # #1188
 	if body.pose != "kneel":
+		if _beside_furniture(actor, spot, fresh):
+			return
 		if fresh or not _same_level(actor, spot) or Vector2(actor.spot().x - spot.x, actor.spot().z - spot.z).length() > 0.75:
 			actor.place(spot)
 		if entering or fresh:
@@ -1997,7 +2396,7 @@ func _use_point(object_id: String, action: int) -> Dictionary:
 
 func _apply_occupant_visibility() -> void:
 	for actor in occupant_nodes.values():
-		actor.show_if(int(actor.get_meta("floor", 0)) == current_floor)
+		actor.show_if(_floor_seen(actor))
 	tell_powers()
 	for occupant in _occupants:
 		if arms_told.is_valid() and (occupant.get("heldBy") != null or occupant_nodes.get(_id_of(occupant)) != null and occupant_nodes[_id_of(occupant)].seated):
@@ -2111,10 +2510,18 @@ func apply_names(names: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _riders.is_empty():
+		_step_riders(delta)
 	for actor in occupant_nodes.values():
 		actor.advance_motion(delta)
 		if actor.visible:
 			actor.animate(delta)
+	for lift in _lifts:
+		if is_instance_valid(lift) and lift.is_visible_in_tree():
+			var people: Array = occupant_nodes.values().filter(func(actor) -> bool: return actor.visible).map(func(actor) -> Vector3: return actor.position)
+			if _adopted != null and is_instance_valid(_adopted) and _adopted.is_inside_tree():
+				people.append(to_local(_adopted.global_position))
+			lift.tick(delta, people)
 	if not _fx.is_empty():
 		var seconds := Time.get_ticks_msec() / 1000.0
 		for fx in _fx:
