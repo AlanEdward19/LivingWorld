@@ -11,7 +11,7 @@ public sealed record SetSpeedRequest(double TicksPerSecond);
 
 /// <summary>Duração do tick do mundo em milissegundos de mundo (ADR-0050): divide a hora (1 a 3.600.000; 50 serve).</summary>
 /// AD-197c: o Δ do admin fica fixo acima do ritmo automático; <c>0</c> devolve o Δ ao ritmo do mundo.
-public sealed record SetTickDeltaRequest(int DeltaMs);
+public sealed record SetTickDeltaRequest(int DeltaMs, bool FollowRun = false);
 
 /// <summary>AD-197c: o admin acelera o mundo (uma hora por tick), com ou sem jogador.</summary>
 /// #1466: <paramref name="Rung"/> é o ritmo longo (o <c>rung</c> de <see cref="LongPaceView"/>); sem ele, o do pulo.
@@ -96,7 +96,7 @@ public static class SimulationControlEndpoints
             }
             var reply = gateway.SetTickDelta(access.Actor, request.DeltaMs);
             if (!reply.Ok) return Results.BadRequest(reply.Error);
-            host.SetManualDelta(request.DeltaMs);
+            host.SetManualDelta(request.DeltaMs, request.FollowRun);
             audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.tick-delta", "world",
                 $"deltaMs={request.DeltaMs}");
             return Results.Ok(reply.Body);

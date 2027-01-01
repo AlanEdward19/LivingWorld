@@ -141,6 +141,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.SocialInteractions.Action }) LivingWorld.Simulation.Objects.SocialInteractions.SettleDue(world, ctx, npc); // #259
             // #298 (#320): o desmaio vencido acorda aqui (tonto, o episódio do dado), antes de a decisão da hora pôr outro uso no lugar: o evento de volta a si da mesma hora pode vir depois
             if (npc.BodyTask is { Action: LivingWorld.Simulation.Objects.Fainting.FaintAction } fainted && nowMs >= fainted.UntilMs) LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, npc, fainted.StartedAtMs);
+            // #1505: quem está numa viagem de trem fica fora da rotina até voltar (o passo da viagem o solta)
+            if (LivingWorld.Simulation.Railways.RailTrips.Holds(npc))
+            {
+                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
             // #273: a necessidade crítica interrompe a ação longa (cozinhar, andar, conversar, usar, refeição, viagem): cuida primeiro, retoma depois
             if (npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.CriticalNeeds.InterruptLong(world, ctx, npc, nowMs))
             {

@@ -162,6 +162,28 @@ static func baby_lie(r: Rig, form: Dictionary, kick := 0.0) -> void:
 		grip(r, arm + 2, 0.55)
 
 
+## Deitado de costas numa cama, dormindo: costas, pernas e braços no colchão (o chão da pessoa é o alto dele), a cabeça para -Z.
+static func lie_flat(r: Rig, form: Dictionary, breath := 0.0) -> void:
+	r.reset()
+	var k := float(form.size.tall) / 1.755
+	r.hip = Vector3(0, 0.108 * k - r.hip_y, 0)
+	r.rot[Rig.PELVIS] = e(-PI / 2)
+	r.rot[Rig.CHEST] = e(0.02 + 0.012 * breath)
+	r.rot[Rig.HEAD] = e(0.10, 0.16, 0)
+	r.apply(false)
+	var hip: Vector3 = r.at[Rig.PELVIS]
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var leg := Rig.THIGH_L if side == 0 else Rig.THIGH_R
+		r.reach(leg, Vector3(s * 0.13 * k, 0.07 * k, hip.z + (r.thigh + r.shin) * 0.998), Vector3(s, 0.25, 0))
+		r.rot[leg + 2] = r.turn[leg + 1].inverse() * e(-PI / 2 + 0.35, 0.25 * s, 0)
+		var arm := Rig.ARM_L if side == 0 else Rig.ARM_R
+		var long := (r.upper + r.fore) * 0.97
+		r.reach(arm, Vector3(r.at[arm].x + s * long * 0.22, 0.08 * k, r.at[arm].z + long * 0.95), Vector3(s, 0.1, 0))
+		r.rot[arm + 2] = e(-0.12, 0, 0)
+		grip(r, arm + 2, 0.12)
+
+
 ## De gatinhas; `phase` anda com o passo.
 static func crawl(r: Rig, form: Dictionary, phase := 0.0) -> void:
 	r.reset()

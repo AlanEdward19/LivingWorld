@@ -21,7 +21,10 @@ Como encher de móvel e equipamento qualquer prédio: redação, hospital, escol
 | `head` | no meio da parede do fundo: altar, quadro, balcão |
 | `rows` | em fileiras, de frente para ela: banco, poltrona |
 | `rows-back` | em fileiras, de costas para ela: a mesa com a cadeira atrás |
+| `spread` | solta no meio da sala, longe das outras: a vitrine, a sala de estar |
 | ausente | encostada na parede, como antes |
+
+O salão maior recebe mais peças pela regra `HomesBySize` ([house-rooms.md](house-rooms.md)).
 
 `rooms` escolhe o cômodo e `near` a junta a outra peça. A peça que não cabe fica de fora: o caminho até a porta vale mais.
 

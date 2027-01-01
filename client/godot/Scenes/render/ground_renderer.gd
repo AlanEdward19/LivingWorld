@@ -76,7 +76,14 @@ func _instance(label: String) -> MultiMeshInstance3D:
 ## estava desenhado entra/sai em transição (delta); sem ele (retrato novo), troca na hora.
 func rebuild(animate := false) -> void:
 	var before := drawn_roads
-	_select_roads()
+	var ready_for = _prepared
+	_prepared = null
+	if ready_for == null or not is_same(ready_for.roads, store.roads if store != null else null):
+		ready_for = await _sort_roads()
+	drawn_roads = ready_for.drawn
+	reserved = ready_for.reserved
+	fords = ready_for.fords
+	top_wear = ready_for.top_wear
 	if animate:
 		_start_transitions(before)
 	else:
@@ -87,24 +94,40 @@ func rebuild(animate := false) -> void:
 
 
 ## Ruas do escopo: na cidade, as dela (pelo id ou dentro dos limites); no mapa-múndi, todas. Reserva sem uso fica de fora.
-func _select_roads() -> void:
-	drawn_roads = {}
-	reserved = {}
-	fords = {}
-	top_wear = 0
+func _sort_roads(slice_us := 0) -> Dictionary:
+	var out := {"roads": store.roads if store != null else null, "drawn": {}, "reserved": {}, "fords": {}, "top_wear": 0}
+	var until := Time.get_ticks_usec() + slice_us
+	var done := 0
 	if store != null and store.kind in ["World", "City"]:
 		var bounds: Rect2i = store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
 		var city_id := String(store.city.get("id", "")) if store.kind == "City" else ""
-		for cell in store.roads:
-			var road: Dictionary = store.roads[cell]
+		var all: Dictionary = store.roads
+		for cell in all.keys() if slice_us > 0 else all: # entre um quadro e outro uma rua pode mudar
+			done += 1
+			if slice_us > 0 and done & 127 == 0 and Time.get_ticks_usec() > until:
+				await get_tree().process_frame
+				until = Time.get_ticks_usec() + slice_us
+			if not all.has(cell):
+				continue
+			var road: Dictionary = all[cell]
 			if city_id == "" or String(road.city) == city_id or bounds.has_point(cell):
 				if Roads.is_reserve(road):
-					reserved[cell] = road
+					out.reserved[cell] = road
 				elif under_water.is_valid() and under_water.call(cell): # #611: chão batido não fica boiando sobre a água
-					fords[cell] = road
+					out.fords[cell] = road
 				else:
-					drawn_roads[cell] = road
-					top_wear = maxi(top_wear, int(road.get("wear", 0)))
+					out.drawn[cell] = road
+					out.top_wear = maxi(out.top_wear, int(road.get("wear", 0)))
+	return out
+
+
+var _prepared = null
+
+
+## #1505: separa as ruas aos poucos, antes do `rebuild` da troca de escopo: numa cidade grande são 160 mil células, e de uma vez o jogo parava.
+func prepare() -> void:
+	_prepared = null
+	_prepared = await _sort_roads(4000)
 
 
 ## #611: há trilha desenhada sobre a água, ou trilha a vau guardada de um terreno que saiu (o terreno novo entrou depois das ruas).

@@ -66,11 +66,11 @@ public sealed record ObjectDescriptor(
 public sealed record ObjectPost(int I, int J, string Use);
 
 /// <summary>#1369: como a peça se arruma no cômodo (<c>place</c>): <c>head</c> = no meio da parede do fundo (o altar, o quadro, o balcão); <c>rows</c> = em fileiras com a
-/// frente para ela (o banco da igreja, a poltrona); <c>rows-back</c> = em fileiras com o fundo para ela (a mesa com a cadeira atrás).</summary>
+/// frente para ela (o banco da igreja, a poltrona); <c>rows-back</c> = em fileiras com o fundo para ela (a mesa com a cadeira atrás). <c>spread</c> (#1505) = solta no meio da sala, longe das outras (a vitrine do museu).</summary>
 public static class ObjectPlaces
 {
-    public const string Head = "head", Rows = "rows", RowsBack = "rows-back";
-    public static readonly IReadOnlyList<string> Known = [Head, Rows, RowsBack];
+    public const string Head = "head", Rows = "rows", RowsBack = "rows-back", Spread = "spread";
+    public static readonly IReadOnlyList<string> Known = [Head, Rows, RowsBack, Spread];
 }
 
 /// <summary>#266: o modelo procedural do móvel como dado: <c>Kind</c> escolhe o gerador genérico do cliente (cama, sofá, geladeira...), <c>SizeM</c> é [largura, profundidade, altura]
@@ -140,6 +140,12 @@ public sealed record ObjectCatalog(
 {
     public const int CurrentFormat = 1;
 
+    /// <summary>#1505: <c>FurnishingSwaps</c>: o móvel da lista e os que podem vir no lugar dele. Cada casa (e, no prédio, cada andar) fica com a sua escolha, tirada do id do prédio, no lugar que o plano
+    /// deu ao móvel da lista (<c>swapped: false</c>): nenhum móvel de precisão perde o seu. Sem sorteio e sem
+    /// nada gravado. Nulo = toda casa do mesmo tipo tem os mesmos móveis.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, IReadOnlyList<string>>? Swaps { get; init; }
+
     /// <summary>#1366: o celular do mundo; nulo = não há.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PhoneCatalog? Phone { get; init; }
@@ -159,8 +165,8 @@ public sealed record ObjectCatalog(
     }
 
     /// <summary>A mobília de partida do prédio: a da planta desenhada (#46), senão a do tipo.</summary>
-    public IReadOnlyList<string> FurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
-        building.Shape?.Plan?.FurnitureIds ?? FurnishingFor(building.BuildingTypeId);
+    public IReadOnlyList<string> FurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool swapped = true) =>
+        building.Shape?.Plan?.FurnitureIds ?? Sized(building, FurnishingFor(building.BuildingTypeId), "", swapped, HouseChoice.Of(building.Id.Value, 0));
 
     /// <summary>#516: a mobília dos andares de cima (chave <c>"&lt;tipo&gt;@up"</c> ou <c>"default@up"</c>, como o plano dos cômodos); vazia sem ela.</summary>
     public IReadOnlyList<string> UpperFurnishingFor(int buildingTypeId)
@@ -172,12 +178,13 @@ public sealed record ObjectCatalog(
     }
 
     /// <summary>#1369: a mobília que se repete em cada andar de cima (<c>"&lt;tipo&gt;@each"</c>); com <c>"@top"</c>, o último andar tem a dele. Vazia sem ela.</summary>
-    public IReadOnlyList<string> RepeatedFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool top)
+    public IReadOnlyList<string> RepeatedFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool top, int floor = 1, bool swapped = true)
     {
+        int choice = HouseChoice.Of(building.Id.Value, top ? 0 : HouseChoice.PlanOf(floor));
         if (building.Shape?.Plan is not null || !HasRepeated) return Array.Empty<string>();
         string type = building.BuildingTypeId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (top && Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, out var last)) return last;
-        return Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, out var each) ? each : Array.Empty<string>();
+        if (top && Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, out var last)) return Sized(building, last, LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, swapped, choice);
+        return Furnishings.TryGetValue(type + LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, out var each) ? Sized(building, each, LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, swapped, choice) : Array.Empty<string>();
     }
 
     /// <summary>#1369: algum objeto tem lugar de trabalho (<see cref="ObjectPost"/>).</summary>
@@ -189,8 +196,20 @@ public sealed record ObjectCatalog(
     public FamilyBedRule? FamilyBedsFor(int buildingTypeId) => FamilyBeds is null ? null : IndexOf(this).Beds.GetValueOrDefault(buildingTypeId);
 
     /// <summary>#46: a planta desenhada diz todos os móveis de todos os andares: não ganha os dos andares de cima do tipo.</summary>
-    public IReadOnlyList<string> UpperFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
-        building.Shape?.Plan is null ? UpperFurnishingFor(building.BuildingTypeId) : Array.Empty<string>();
+    public IReadOnlyList<string> UpperFurnishingFor(LivingWorld.Domain.Cities.Buildings.Building building, bool swapped = true) =>
+        building.Shape?.Plan is not null ? Array.Empty<string>()
+            : Sized(building, UpperFurnishingFor(building.BuildingTypeId), LivingWorld.Domain.Cities.Buildings.RoomCatalog.UpperSuffix, swapped, HouseChoice.Of(building.Id.Value, 0));
+
+    /// <summary>#1505: o tamanho do andar, em células, do prédio com medida declarada; 0 = o de sempre, que não cresce.</summary>
+    public static int CellsOf(LivingWorld.Domain.Cities.Buildings.Building building) => building.Shape is { Plan: null } shape ? shape.Width * shape.Depth : 0;
+
+    /// <summary>A lista do dado com o que o tamanho do andar acrescenta e as trocas desta casa.</summary>
+    private IReadOnlyList<string> Sized(LivingWorld.Domain.Cities.Buildings.Building building, IReadOnlyList<string> ids, string suffix, bool swapped, int choice)
+    {
+        var index = IndexOf(this);
+        if (Rooms?.Growth is not null && ids.Count > 0 && CellsOf(building) is > 0 and var cells) ids = index.Grown(Rooms, ids, building.BuildingTypeId, suffix, cells);
+        return swapped ? index.Swapped(ids, choice) : ids;
+    }
 
     /// <summary>#46: na planta desenhada as camas são as que o jogador pôs, e não uma por pessoa da casa.</summary>
     public FamilyBedRule? FamilyBedsFor(LivingWorld.Domain.Cities.Buildings.Building building) =>
@@ -200,7 +219,29 @@ public sealed record ObjectCatalog(
     // decisão de dormir/comer, então busca por id e por tipo de prédio não pode alocar nem varrer texto.
     private sealed record Index(
         Dictionary<string, ObjectDescriptor> ById, Dictionary<int, IReadOnlyList<string>> ByType, Dictionary<int, ObjectDescriptor> ByResource,
-        Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds, bool Repeated, bool Posts);
+        Dictionary<int, IReadOnlyList<string>> ByTypeUp, Dictionary<int, FamilyBedRule> Beds, bool Repeated, bool Posts, IReadOnlyDictionary<string, IReadOnlyList<string>>? Swaps)
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(IReadOnlyList<string> List, int Choice), IReadOnlyList<string>> _swapped = new();
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(int Type, string Suffix, int Cells), IReadOnlyList<string>> _grown = new();
+
+        /// <summary>A lista com os móveis que o tamanho do andar pede, feita uma vez por tipo, andar e tamanho.</summary>
+        public IReadOnlyList<string> Grown(LivingWorld.Domain.Cities.Buildings.RoomCatalog rooms, IReadOnlyList<string> ids, int type, string suffix, int cells)
+        {
+            if (_grown.TryGetValue((type, suffix, cells), out var known)) return known;
+            var plan = rooms.WrittenPlan(type, suffix);
+            string[] more = [.. rooms.Growth!.Where(g => LivingWorld.Domain.Cities.Buildings.RoomCatalog.Applies(g, plan, cells)).SelectMany(g => g.FurnitureFor(cells))];
+            return _grown.GetOrAdd((type, suffix, cells), more.Length == 0 ? ids : [.. ids, .. more]);
+        }
+
+        /// <summary>A mesma lista, com as trocas desta escolha. Feita uma vez por lista e escolha; quem consulta não aloca.</summary>
+        public IReadOnlyList<string> Swapped(IReadOnlyList<string> ids, int choice)
+        {
+            if (Swaps is null || ids.Count == 0) return ids;
+            if (_swapped.TryGetValue((ids, choice), out var known)) return known;
+            return _swapped.GetOrAdd((ids, choice), [.. ids.Select((id, slot) => Swaps.TryGetValue(id, out var others) && HouseChoice.Mix(choice, slot) % (uint)(others.Count + 1) is > 0 and var n ? others[(int)n - 1] : id)]);
+        }
+    }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ObjectCatalog, Index> Indexes = new();
 
@@ -231,8 +272,34 @@ public sealed record ObjectCatalog(
             repeated |= key.EndsWith(LivingWorld.Domain.Cities.Buildings.RoomCatalog.EachSuffix, StringComparison.Ordinal) || key.EndsWith(LivingWorld.Domain.Cities.Buildings.RoomCatalog.TopSuffix, StringComparison.Ordinal);
         bool posts = false;
         foreach (var item in c.Objects) posts |= item.Post is not null;
-        return new Index(byId, byType, byResource, byTypeUp, beds, repeated, posts);
+        return new Index(byId, byType, byResource, byTypeUp, beds, repeated, posts, c.Swaps);
     });
+}
+
+/// <summary>#1505: a escolha de uma casa entre as que o dado oferece (móveis, estilo): sai do id do prédio e do andar, sempre a mesma.</summary>
+public static class HouseChoice
+{
+    /// <summary>Quantas casas diferentes há por lista de móveis, e quantos andares diferentes num prédio de andares iguais.</summary>
+    public const int Count = 24, Plans = 3;
+
+    /// <summary>Qual das plantas mobiliadas do prédio vale neste andar de cima (0 a <see cref="Plans"/> - 1).</summary>
+    public static int PlanOf(int floor) => Math.Max(0, floor - 1) % Plans;
+
+    /// <summary>A escolha do prédio; os andares do mesmo prédio nunca caem na mesma.</summary>
+    public static int Of(long building, int floor) => (int)((Mix((int)building, 0) + (uint)floor * 7) % Count);
+
+    public static uint Mix(int a, int b)
+    {
+        unchecked
+        {
+            uint mixed = (uint)(a + 1) * 2654435761u ^ (uint)(b + 1) * 2246822519u;
+            mixed ^= mixed >> 16;
+            mixed *= 2246822507u;
+            mixed ^= mixed >> 13;
+            mixed *= 3266489909u;
+            return mixed ^ mixed >> 16;
+        }
+    }
 }
 
 /// <summary>Variação determinística: mesma (seed, posição) → mesmo índice. Seed 0 nunca varia.</summary>

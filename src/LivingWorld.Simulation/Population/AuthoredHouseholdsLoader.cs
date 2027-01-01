@@ -161,14 +161,33 @@ public static class AuthoredHouseholdsLoader
             powers = [];
             foreach (var entry in list)
             {
-                if (entry is not JsonValue pv || !pv.TryGetValue(out string? power) || !powerIds.Contains(power))
+                if (Optional(entry) is { } maybe && !powerIds.Contains(maybe)) continue;
+                if (entry is not JsonValue pv || !pv.TryGetValue(out string? written) || (Optional(entry) ?? written) is not { } power || !powerIds.Contains(power))
                     return Result<AuthoredPerson>.Fail($"{at}.Powers: poder ausente em Extraordinary.Descriptors[]: {entry?.ToJsonString() ?? "null"}");
                 if (!powers.Contains(power)) powers.Add(power);
             }
         }
 
-        return Result<AuthoredPerson>.Ok(new AuthoredPerson(name, sex, age, profession, personality, spouse, mother, father, appearance, skills, workplace, powers));
+        List<string>? holds = null;
+        if (o["Holds"] is { } held)
+        {
+            if (held is not JsonArray things || things.Any(t => t is not JsonValue tv || !tv.TryGetValue(out string? _))) return Result<AuthoredPerson>.Fail($"{at}.Holds: precisa ser uma lista de ids de objeto");
+            holds = [.. things.Select(t => t!.GetValue<string>()).Distinct()]; // se o objeto existe, quem confere é PowerArtifacts.Opening
+        }
+        AuthoredPersona? persona = null;
+        if (o["Persona"] is { } hidden)
+        {
+            if (hidden is not JsonObject h || h["Side"] is not JsonValue sv || !sv.TryGetValue(out string? side) || h["Name"] is not null && (h["Name"] is not JsonValue hv || !hv.TryGetValue(out string? _)))
+                return Result<AuthoredPerson>.Fail($"{at}.Persona: um objeto com Side e, se quiser, Name");
+            persona = new AuthoredPersona(side, h["Name"]?.GetValue<string>());
+            if (new LivingWorld.Simulation.Players.CharacterPersona(side, persona.Name).Problem() is { } wrong) return Result<AuthoredPerson>.Fail($"{at}.{wrong}");
+        }
+
+        return Result<AuthoredPerson>.Ok(new AuthoredPerson(name, sex, age, profession, personality, spouse, mother, father, appearance, skills, workplace, powers, persona, holds));
     }
+
+    /// <summary>#1505: o id com <c>?</c> no fim só vale se algum pacote do mundo o traz: o mesmo mapa abre com e sem o pacote. Nulo = não é desses.</summary>
+    internal static string? Optional(JsonNode? entry) => entry is JsonValue v && v.TryGetValue(out string? id) && id.EndsWith('?') ? id[..^1] : null;
 
     private static string? ValidateLinks(List<AuthoredPerson> members, string at)
     {
