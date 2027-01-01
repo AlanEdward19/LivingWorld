@@ -84,6 +84,7 @@ A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visi
 ## Problemas conhecidos
 
 - Moto e bicicleta ainda não levam você à loja nem para casa: só ao trabalho e aos passeios.
+- Não dá para terminar de descer a escada enquanto houver alguém parado no pé dela.
 - Virar de repente para trás na supervelocidade pode dar um tranco na imagem.
 - O suporte ao controle de videogame é novo. Se um botão falhar, [conte para nós](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.

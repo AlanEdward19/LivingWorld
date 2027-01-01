@@ -17,6 +17,8 @@ public static class WorkersProcess
             FileName = "dotnet",
             Arguments = $"\"{WorkersDll.Value}\" {arguments}",
             RedirectStandardOutput = true,
+            // civ-report escreve o relatório em UTF-8, mesmo quando o Windows usa outra página de código.
+            StandardOutputEncoding = arguments.StartsWith("civ-report ", StringComparison.Ordinal) ? System.Text.Encoding.UTF8 : null,
             RedirectStandardError = true,
             UseShellExecute = false,
             WorkingDirectory = from ?? "",

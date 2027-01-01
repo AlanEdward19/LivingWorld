@@ -35,7 +35,6 @@ internal static class PersonalRhythm
         public long Owner, BaseDay, Spouse, Now, Employer, SpouseRaw;
         public int Tired, Daylight, Profession, Dark;
         public LazyNeed SleepNeed;
-        public Npc? MateRef;
         /// <summary>#189: a casa dela e o número da luz do livro da lenha (<c>LightVersion</c>) quando <see cref="Dark"/> foi lido: enquanto os dois não mudam, a luz
         /// de hoje é a guardada, sem procurar a linha da casa a cada pergunta da decisão.</summary>
         public long Home;
@@ -89,7 +88,7 @@ internal static class PersonalRhythm
     /// 5 e 10 mil pessoas.</summary>
     private sealed class Memo
     {
-        public WorldState? World;
+        public object? WorldKey;
         /// <summary>#189: o livro da lenha de que veio a luz guardada; trocado (regra ligada ou desligada no meio), nada do que se guardou vale.</summary>
         public LivingWorld.Simulation.Hearth.HearthLedger? Hearth;
         public Plan[]?[] Pages = new Plan[]?[64];
@@ -106,7 +105,7 @@ internal static class PersonalRhythm
                 if (_spare.Count < 128) _spare.Push(page);
             }
             Array.Clear(Pages);
-            (World, Hearth, Used) = (world, world.Hearth, 0);
+            (WorldKey, Hearth, Used) = (world.CacheKey, world.Hearth, 0);
             _reapHour = long.MinValue;
         }
 
@@ -369,7 +368,7 @@ internal static class PersonalRhythm
     /// <summary>#167 (custo): a pessoa <paramref name="npc"/> decide daqui a pouco: o plano dela de <paramref name="day"/> vem vindo da memória. Não o lê nem o cria.</summary>
     internal static void Expect(WorldState world, NpcId npc, long day)
     {
-        if (_memo is not { } memo || !ReferenceEquals(memo.World, world)) return;
+        if (_memo is not { } memo || !ReferenceEquals(memo.WorldKey, world.CacheKey)) return;
         long slot = npc.Value * 2 + (day & 1), page = slot / PagePlans;
         if (page < memo.Pages.Length && memo.Pages[page] is { } plans) MemoryHint.Fetch(ref plans[slot % PagePlans]);
     }
@@ -395,7 +394,7 @@ internal static class PersonalRhythm
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
         // #147 (custo): direto no lugar do plano dela para o dia pedido, não só no último pedido: a decisão alterna entre hoje e amanhã
         var memo = _memo ??= new Memo();
-        if (!ReferenceEquals(memo.World, world) || !ReferenceEquals(memo.Hearth, world.Hearth)) memo.Reset(world);
+        if (!ReferenceEquals(memo.WorldKey, world.CacheKey) || !ReferenceEquals(memo.Hearth, world.Hearth)) memo.Reset(world);
         bool reaping = memo.ReapMonth(world, now) && SocialDays.Reaping(world, npc);
         int light = memo.Hearth?.LightVersion ?? 0;
         // #204, #1338: a luz é a de onde ela dorme; de visita noutra cidade, a de casa não vale (LivingWorld.Simulation.Hearth.HearthNow.FeltHouse)
@@ -410,7 +409,7 @@ internal static class PersonalRhythm
                 && last.Daylight == daylight && last.Home == home && last.Light == light && last.Away == away && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
                 && last.Extra == extra && last.Ordered == ordered && last.Reaping == reaping && ReferenceEquals(last.Invitation, npc.Invitation)
                 && last.SleepNeed.Equals(npc.SleepNeed)
-                && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
+                && last.Spouse == (npc.Spouse is { } partner && world.FindNpc(partner) is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
                 return ref last;
         }
 
@@ -429,7 +428,7 @@ internal static class PersonalRhythm
         int dark = !MemoOff && plan.Owner == id + 1 && plan.Home == home && plan.Light == light && plan.Away == away ? plan.Dark : LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc);
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;
-        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef; plan.Home = home; plan.Light = light; plan.Away = away;
+        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.Home = home; plan.Light = light; plan.Away = away;
         var band = LivingWorld.Simulation.Behavior.Decision.SelfCare.SleepOf(world, npc, stage);
         if (!MemoOff && ReferenceEquals(plan.Band, band) && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage

@@ -6,7 +6,10 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 16499.4
+      "BytesPerTick": 15810.2
+    },
+    "Burials": {
+      "BytesPerTick": 0
     },
     "Impact": {
       "Time": 0,
@@ -174,6 +177,9 @@
       "Time": 1E-05,
       "BytesPerTick": 0
     },
+    "emergency": {
+      "BytesPerTick": 0
+    },
     "emergent-naming": {
       "Time": 1E-05,
       "BytesPerTick": 0
@@ -326,11 +332,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1708.7
+      "BytesPerTick": 1266
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2741.4
+      "BytesPerTick": 2184.1
     },
     "population-union": {
       "Time": 0.00368,
