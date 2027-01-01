@@ -60,13 +60,8 @@ class SlowApi extends Hud.FakeApi:
 		return {"ok": true, "status": 200, "body": {"powers": view}}
 
 
-class RunnerHud extends Hud.FakeHud:
-	var run := preload("res://Scenes/speed/run_intent.gd").new()
-	var run_ceiling := 0.0
-
-
 func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
-	var hud := RunnerHud.new()
+	var hud := Hud.FakeHud.new()
 	hud.api = SlowApi.new()
 	tree.root.add_child(hud)
 	var play := PowerPlay.new()
