@@ -53,15 +53,15 @@ Start from a prehistoric, medieval, modern, futuristic or creature setting, then
 
 ```json
 {
-  "Id": "olhar-de-brasa", "Source": "sangue do poente", "Mode": "Active", "Reliability": "Guaranteed",
+  "Id": "olhar-de-brasa", "Source": "sangue de Kriptar", "Mode": "Active", "Reliability": "Guaranteed",
   "Effects": ["combat.beam:calor:70:26"], "Costs": ["energy.spend:12"],
-  "IntrinsicVulnerabilities": ["caco-do-poente:3"], "Manifestations": ["força que não é daqui"],
+  "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"], "Manifestations": ["força que não é daqui"],
   "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
   "Energy": {"Max": 1, "MasteryPerUse": 1}
 }
 ```
 
-It has a cost, a cooldown, practice that improves it, a shard that weakens him, and a visible sign the town can react to. Packs combine the effects the engine already knows; a brand-new kind of effect still needs code. A complete fifth world, ready to paste, is in [hero-packs.md](docs/domain/hero-packs.md), and the file format is in [packs.md](docs/domain/packs.md).
+It has a cost, a cooldown, practice that improves it, six kinds of stone that affect him, and a visible sign the town can react to. Packs combine the effects the engine already knows; a brand-new kind of effect still needs code. A complete fifth world, ready to paste, is in [hero-packs.md](docs/domain/hero-packs.md), and the file format is in [packs.md](docs/domain/packs.md).
 
 ## How it works
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/engine-diagram-dark.svg"><img alt="World data enters a deterministic engine, the only part that writes the world. The Godot client sends orders and shows the result. An optional language model proposes words that the engine checks, and cannot write to the world." src="docs/media/engine-diagram-light.svg" width="100%"></picture></p>
