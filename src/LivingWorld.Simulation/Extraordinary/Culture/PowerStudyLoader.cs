@@ -26,7 +26,7 @@ internal static class PowerStudyLoader
                 new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000),
                     folk["Born"] is null ? null : List(folk, $"{Root}.Folk", "Born", Born)),
                 spells, List(block, Root, "Kits", Kit), List(block, Root, "Classes", Class), List(block, Root, "Hidden", Hidden), brews, Secrecy(block["Secrecy"]));
-            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers), Desks = block["Desks"] is null ? null : List(block, Root, "Desks", Desk) };
+            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers, origins), Desks = block["Desks"] is null ? null : List(block, Root, "Desks", Desk) };
             Unique(rules.Spells.Select(s => s.Power), "Spells", "Power");
             Unique(rules.Kits.Select(k => k.Artifact), "Kits", "Artifact");
             Unique(rules.Classes.Select(c => c.Id), "Classes", "Id");

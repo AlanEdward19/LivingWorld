@@ -19,7 +19,7 @@ internal static class StudyGoals
         var page = StudyPeople.Of(world, npc.Id);
         var school = rules.Society?.School(page?.School);
         var at = PlayerGround.PoseOf(world, npc);
-        foreach (var kit in rules.Kits)
+        foreach (var kit in StudyKits.All(rules))
         {
             if (kit.SharePm < 1000 || !StudyKits.Lacks(world, npc, kit)) continue; // a que nem todos chegam a ter não é meta
             bool needed = rules.Spells.Any(s => s.Conduit == kit.Artifact);

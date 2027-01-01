@@ -33,6 +33,8 @@ internal static class StudySocietyLife
                 StudyCircles.Join(world, ctx, council, npc, null); // o cenário já o fez sabendo o proibido
         }
         StudyCurses.Start(world, ctx, society, folk);
+        StudyFigures.Settle(world, ctx, rules, society, folk);
+        StudyLegends.Start(world, ctx, society, folk, opening: true);
     }
 
     internal static void Hourly(WorldState world, TickContext ctx, PowerStudyRules rules, List<Npc> folk, long hour)
@@ -49,6 +51,12 @@ internal static class StudySocietyLife
                 StudySchools.Enroll(world, ctx, rules, society, npc, opening: false);
                 StudyWands.Choose(world, ctx, society, npc);
             }
+        if (hour == SchoolHour)
+        {
+            StudyFigures.Settle(world, ctx, rules, society, folk);
+            StudyLegends.Start(world, ctx, society, folk, opening: false); // o mundo que já andava
+        }
+        StudyLegends.Hourly(world, ctx, hour);
         foreach (var npc in folk) StudySchools.KeepLetter(world, rules, society, npc);
         if (hour != NoonHour) return;
         StudySchools.Exams(world, ctx, rules, society, folk);

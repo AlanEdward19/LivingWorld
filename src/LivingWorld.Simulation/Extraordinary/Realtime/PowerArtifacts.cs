@@ -158,7 +158,7 @@ public static partial class PowerArtifacts
     }
 
     private static void PlaceAll(WorldState world, TickContext ctx, PowerOriginRules rules) =>
-        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null && !Study.StudyKits.Owns(world, a.Id)).Select(a => Place(world, ctx, a))], Placed = true });
+        world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], [])) with { Artifacts = [.. world.PowerOrigins?.Artifacts ?? [], .. rules.Artifacts.Where(a => a.Arrival is null && !Study.StudyKits.Owns(world, a.Id) && !Study.StudyLegends.Owns(world, a.Id)).Select(a => Place(world, ctx, a))], Placed = true });
 
     /// <summary>Uma hora fora do mundo: a peça não envelhece nem o laço avança.</summary>
     private static void Wait(WorldState world, PowerArtifactState state)

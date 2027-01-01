@@ -118,7 +118,13 @@
    "match": "Jogo de vassoura",
    "circle": "Círculo das sombras",
    "paper": "Jornal",
-   "powder": "Pó de viagem"
+   "powder": "Pó de viagem",
+   "head": "Grande mestre das escolas (título)",
+   "lord": "Grande vilão (nome que ele usa)",
+   "relics": "História das três relíquias",
+   "relic-arm": "Relíquia: a arma que não perde",
+   "relic-stone": "Relíquia: a que traz a voz dos mortos",
+   "relic-cloak": "Relíquia: a que esconde"
   },
   "Traits": {
    "Ambition": "ambição",
@@ -159,6 +165,12 @@
    "circle": ["Círculo da Cinza", "Mão Fechada", "Os Sem-Sombra", "Irmandade do Poço", "A Noite Longa"],
    "paper": ["A Andorinha Noturna", "O Lampião", "Folha do Avesso", "O Sussurro Diário"],
    "powder": ["pó de lareira", "cinza andante", "pó de brasa verde", "sal de chaminé"],
+   "head": ["grão-mestre das escolas", "guardião do primeiro sino", "mestre-mor", "voz das torres"],
+   "lord": ["Dom Sem-Rosto", "O Apagador", "A Boca da Noite", "Rei de Cinza", "Aquele do Poço"],
+   "relics": ["as três pagas do viajante", "os três presentes da neve", "as três sobras do mundo velho"],
+   "relic-arm": ["a Vara do Primeiro Raio", "a Varinha Sem Dono", "a Lasca da Tempestade", "o Galho que Não Quebra"],
+   "relic-stone": ["a Pedra do Eco", "o Seixo das Vozes", "a Conta da Saudade"],
+   "relic-cloak": ["o Manto da Hora Vazia", "a Capa de Ninguém", "o Pano da Meia-Sombra"],
    "coins": [[["sol", "sóis", 240], ["lua", "luas", 12], ["cobre", "cobres", 1]], [["coroa", "coroas", 300], ["asa", "asas", 20], ["pena", "penas", 1]], [["escama", "escamas", 196], ["concha", "conchas", 14], ["grão", "grãos", 1]], [["estrela", "estrelas", 360], ["faísca", "faíscas", 18], ["cinza", "cinzas", 1]]],
    "woods": ["ipê", "jabuticabeira", "cedro", "goiabeira", "embaúba", "aroeira", "ingá", "jacarandá", "pitangueira", "araucária", "mangue-vermelho", "pau-de-chuva", "sucupira", "cajueiro"],
    "cores": ["pena de coruja-do-mato", "fio de teia fria", "escama de peixe-lua", "crina de cavalo d'água", "casca de ovo de serpe", "brasa dormida", "bigode de onça-parda", "raiz de mandrágora-brava", "gota de orvalho preso", "pó de asa de mariposa"],

@@ -86,6 +86,19 @@ public class ArcanaTests
         Assert.Equal(names.Count, names.Distinct().Count());
     }
 
+    [Fact]
+    public void Every_magic_world_has_its_own_relics_grand_master_and_dark_lord()
+    {
+        var names = Enumerable.Range(1, 6).Select(seed =>
+        {
+            var society = JsonNode.Parse(Expanded(seed))!["Extraordinary"]!["Study"]!["Society"]!;
+            return string.Join('|', society["Relics"]!["Items"]!.AsArray().Select(r => (string)r!["Name"]!).Append((string)society["Figures"]!["Head"]!["Title"]!).Append((string)society["Figures"]!["Lord"]!["Assumed"]!));
+        }).ToList();
+        Assert.True(names.Distinct().Count() >= 5, string.Join('\n', names));
+        var study = World("campina-do-poente", 3).Extraordinary.Study!.Society!;
+        Assert.Equal((3, true, true), (study.Relics!.Items.Count, study.Robes!.Styles.Count > 5, study.Figures is { Head: not null, Lord: not null }));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]

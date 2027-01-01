@@ -11,23 +11,24 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 internal static class StudyWheel
 {
     private const string Grades = "study-grades", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
-        Paper = "study-paper", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found", Ride = "study-ride";
+        Paper = "study-paper", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found", Ride = "study-ride", Tale = "study-tale";
     internal const string Buy = "study-buy", Change = "study-change";
     private const int ShopCells = 8, TrustToAsk = 30;
     private const int NewsShown = 5;
     internal static readonly long[] Changes = [10, 50, 200];
 
-    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found or Ride;
+    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found or Ride or Tale;
 
     internal static void ForSelf(WorldState world, Npc npc, List<OfferUse> uses)
     {
         if (world.PowerStudy is null || StudyPeople.Rules(world) is not { } rules || !StudyPeople.Folk(world, rules, npc)) return;
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
         Add(Grades, "Ver o que você já sabe de magia");
-        foreach (var kit in rules.Kits)
+        foreach (var kit in StudyKits.All(rules))
             if (StudyKits.Lacks(world, npc, kit) && AtShop(world, npc, kit)) Add($"{Buy}:{kit.Artifact}", kit.Price > 0 ? $"Comprar {kit.Artifact} ({StudyMoney.Price(world, kit.Price)})" : $"Pegar {kit.Artifact}");
         if (rules.Society is { } society)
         {
+            if (society.Relics is not null || society.Figures is not null) Add(Tale, society.Relics is { } relics ? $"Ouvir a história: {relics.Name}" : "Perguntar quem é quem");
             if (society.Paper is { } paper && world.PowerStudy.Commons is { News.Count: > 0 }) Add(Paper, $"Ler {paper.Name}");
             if (society.Coin is { } coin && StudyMoney.AtBank(world, coin, npc))
             {
@@ -79,7 +80,7 @@ internal static class StudyWheel
         switch (head)
         {
             case Grades: return Result<string>.Ok($"done|{Report(world, rules, npc)}");
-            case Buy: return Said(StudyKits.Buy(world, ctx, npc, rules.Kits.First(k => k.Artifact == arg)), $"Você agora tem {arg}.");
+            case Buy: return Said(StudyKits.Buy(world, ctx, npc, StudyKits.All(rules).First(k => k.Artifact == arg)), $"Você agora tem {arg}.");
             case Brew:
                 var brew = rules.Brew(arg)!;
                 return Said(StudyBrews.Start(world, ctx, npc, brew), $"O caldeirão está no fogo: {brew.Name}.");
@@ -91,6 +92,7 @@ internal static class StudyWheel
             case Back: return Said(StudyMoney.Sell(world, rules.Society!.Coin!, npc), "Você trocou tudo por moedas comuns.");
             case Travel: return Said(StudyChimneys.Go(world, ctx, rules, npc, int.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Um punhado de {rules.Society!.Passages!.Name}, e você já chegou.");
             case Ride: return Said(StudyTrains.Board(world, ctx, rules, npc), $"Espere na beira: {rules.Society!.Line!.Name} já vem.");
+            case Tale: return Result<string>.Ok($"done|{StudyLegends.Tale(world, rules.Society!)}");
             case Found: return Said(StudyFoundations.Refusal(world, rules, npc) ?? StudyFoundations.Found(world, ctx, rules, npc, []), "A obra da sua escola começou.");
             case Join:
                 StudyCircles.Join(world, ctx, rules.Society!.Council!, npc, other);
@@ -124,6 +126,7 @@ internal static class StudyWheel
     private static string Report(WorldState world, PowerStudyRules rules, Npc npc)
     {
         string belongs = StudyPeople.Of(world, npc.Id) is { } mine ? Belongs(rules.Society, mine) : "";
+        if (string.Join(", ", StudyLegends.NamesOf(world, npc)) is { Length: > 0 } relics) belongs += $"Com você está {relics}. ";
         if (StudyPeople.Of(world, npc.Id) is not { Skill.Count: > 0 } page) return $"{belongs}Você ainda não aprendeu nada.{Next(world, rules, npc)}";
         var lines = page.Skill.Select(s => $"{(rules.Spell(s.Key) is { Word.Length: > 0 } spell ? $"{Realtime.PowerEffects.Find(world, s.Key)?.Name ?? s.Key} («{spell.Word}»{(spell.Gesture.Length > 0 ? $", {spell.Gesture}" : "")})" : rules.Brew(s.Key)?.Name ?? s.Key)}: {s.Value / 10}%");
         return $"{belongs}Aulas: {page.LessonHours} h. {string.Join("; ", lines)}.{Next(world, rules, npc)}";

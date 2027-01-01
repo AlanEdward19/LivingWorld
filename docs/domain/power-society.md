@@ -18,6 +18,9 @@ dado: o motor não conhece nome nenhum. Exemplo: `scenarios/packs/varinha-e-vass
 | `Line` | De onde sai o trem, aonde chega, de quantos em quantos minutos, quanto leva | Leva os alunos e quem estiver na plataforma na hora |
 | `Passages` | Preço do pó e onde se sai | De uma lareira a outra, na hora |
 | `Wands` | Madeiras (cada uma com um traço), miolos | A peça escolhe o dono: a que combina erra menos. Perde a confiança num duelo e pode partir |
+| `Robes` | Loja, preço, duração, uniforme, modelos (por lugar, figura ou traço), cores | Veste comprada e gasta. Aluno usa a da escola com as cores da casa (`Houses[].Colors` ou `Palette`); quem vive só entre o povo anda sempre com ela, os outros só no chão do povo |
+| `Relics` | História e peças de que há uma só: dono inicial, a peça que substitui (`As`), ajuda | A que serve de arma obedece a quem vence o dono (desarme, morte ou ataque). São objetos de poder: caem e são herdadas |
+| `Figures` | Grão-mestre (`Head`) e quem chefia o círculo (`Lord`): título, nome que assume, idade, domínio | São moradores. Morto um, outro toma o lugar; o nome do vilão circula, a pessoa não |
 | `Paper` | Nome, intervalo, quantas notícias guarda | Provas, jogos, julgamentos e fugas viram notícia na roda «Sua vida» |
 
 O leitor recusa campo desconhecido e casa, turma, poder ou forma que não existe, com o caminho do campo. Campo que falta vale o padrão
@@ -30,6 +33,7 @@ de `PowerSocietyLoader`; o pacote só escreve o que difere, porque a prévia de 
 | `spell.torment:<m>:<dano>` | Dor e medo, com trauma |
 | `spell.guard:<m>:<s>` | Solta quem está preso ou mandado, tira o medo e afasta o que ronda |
 | `spell.veil:<s>` | Ninguém o vê, nem para o segredo |
+| `spell.echo:<alívio %>` | Ouve a voz de quem perdeu: o luto alivia, e a solidão cresce um pouco |
 
 O feitiço que mata usa o dano comum do motor. Todo feitiço proibido **cobra de quem lança**: a mancha cresce, tira a alegria e afasta os outros.
 
@@ -47,6 +51,7 @@ Vale para qualquer mundo com `Study`, com ou sem `Society` (`StudyFoundations`).
   lareira e se entra no círculo.
 
 ## No mundo pronto (nomes nossos)
+As três pagas do viajante (Vara do Primeiro Raio, Pedra do Eco, Manto da Hora Vazia), o grão-mestre e Dom Sem-Rosto.
 Escola de Dentro e Colégio do Vento Alto; casas Raiz, Vidro, Lâmina, Brasa, Farol e Gaivota; Rua de Dentro com a loja de varinhas; Conselho de
 Dentro e a Casa Calada (prisão); carro alado; mal-da-lua; um fantasma; e três bichos soltos (`Wildlife`): lebre-de-lume,
 potro-de-neblina e serpe-do-telhado.

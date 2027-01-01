@@ -8,7 +8,8 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record StudySociety(
     IReadOnlyList<StudySchool> Schools, IReadOnlyList<StudyCurse> Curses,
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
-    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null)
+    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null,
+    StudyWardrobe? Robes = null, StudyRelics? Relics = null, StudyFigures? Figures = null)
 {
     public StudySchool? School(string? id)
     {
@@ -59,7 +60,11 @@ public sealed record StudyFounding(int Pupils, int FromAgeYears, long Cost, int 
 }
 
 /// <summary>Uma casa da escola e o traço de quem ela recebe (<c>ambition</c>, <c>loyalty</c>...).</summary>
-public sealed record StudyHouse(string Id, string Name, string Trait, string Motto);
+public sealed record StudyHouse(string Id, string Name, string Trait, string Motto)
+{
+    /// <summary>As duas cores da casa (<c>rrggbb/rrggbb</c>); nula: a da vez em <see cref="StudyWardrobe.Palette"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Colors { get; init; }
+}
 
 /// <summary>As provas: de quantos em quantos dias, a nota (‰) que aprova, os conceitos do maior para o menor, quanto a aprovação vale para a casa, e em quantas provas a taça se decide.</summary>
 public sealed record StudyExams(int EveryDays, int PassPm, IReadOnlyList<StudyGrade> Grades, int PassPoints, int CupEvery, string Cup);

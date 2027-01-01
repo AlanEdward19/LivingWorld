@@ -11,18 +11,20 @@ internal static class PowerSocietyLoader
 {
     private const string Root = $"{PowerStudyLoader.Root}.Society";
 
-    internal static StudySociety? Load(JsonNode? node, PowerStudyRules study, IReadOnlyList<PowerDescriptor> powers)
+    internal static StudySociety? Load(JsonNode? node, PowerStudyRules study, IReadOnlyList<PowerDescriptor> powers, PowerOriginRules? origins)
     {
         if (node is null) return null;
-        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding", "Line");
+        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding", "Line", "Robes", "Relics", "Figures");
         var society = new StudySociety(List(block, Root, "Schools", School), List(block, Root, "Curses", Curse), Kin(Part("Kin")), Coin(Part("Coin")), Exams(Part("Exams")), Match(Part("Match")),
-            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")), Line(Part("Line")));
+            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")), Line(Part("Line")),
+            PowerLegendsLoader.Robes(Part("Robes")), PowerLegendsLoader.Relics(Part("Relics"), study, origins), PowerLegendsLoader.Figures(Part("Figures")));
         Unique(society.Schools.Select(s => s.Id), "Society.Schools", "Id");
         Unique(society.Schools.SelectMany(s => s.Houses).Select(h => h.Id), "Society.Schools[].Houses", "Id");
         Unique(society.Schools.SelectMany(s => s.Classes), "Society.Schools[].Classes", "Id");
         Unique(society.Curses.Select(c => c.Id), "Society.Curses", "Id");
         if (society.Match is not null && society.Schools.All(s => s.Houses.Count < 2)) throw new FieldError($"{Root}.Match: nenhuma escola tem duas casas para jogar");
         if (society.Circle is not null && society.Council is null) throw new FieldError($"{Root}.Circle: diga em Council.Forbidden o que ele usa");
+        if (society.Figures?.Lord is not null && society.Circle is null) throw new FieldError($"{Root}.Figures.Lord: falta o Circle que ele chefia");
         return society;
 
         (JsonNode Node, string At)? Part(string field) => block[field] is { } part ? (part, $"{Root}.{field}") : null;
@@ -107,7 +109,7 @@ internal static class PowerSocietyLoader
         }
     }
 
-    private static string Trait(JsonObject o, string at)
+    internal static string Trait(JsonObject o, string at)
     {
         string raw = Need(o, at, "Trait");
         return MindMechanic.TryCanonicalTrait(raw, out string trait) ? trait : throw new FieldError($"{at}.Trait: traço desconhecido '{raw}'");
@@ -115,9 +117,9 @@ internal static class PowerSocietyLoader
 
     private static StudyHouse House(JsonNode? entry, string at)
     {
-        var o = Object(entry, at, "Id", "Name", "Trait", "Motto");
+        var o = Object(entry, at, "Id", "Name", "Trait", "Motto", "Colors");
         string id = Need(o, at, "Id");
-        return new StudyHouse(id, Text(o, at, "Name") ?? id, Trait(o, at), Text(o, at, "Motto") ?? "");
+        return new StudyHouse(id, Text(o, at, "Name") ?? id, Trait(o, at), Text(o, at, "Motto") ?? "") { Colors = PowerLegendsLoader.Pair(o, at, "Colors") };
     }
 
     private static StudyKin? Kin((JsonNode Node, string At)? part)

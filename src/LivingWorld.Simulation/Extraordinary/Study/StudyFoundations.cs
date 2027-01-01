@@ -164,7 +164,7 @@ internal static class StudyFoundations
             if (raiders.Count < 2) continue; // sozinho ninguém ataca uma escola
             var guards = folk.Where(n => n.City == hall.City && StudyPeople.Of(world, n.Id) is { Circle: false } page && page.School == school.Id && n.AgeYears(world.CurrentDate) >= GrownYears && !world.IsHeld(n.Id))
                 .OrderByDescending(n => Best(world, n)).ThenBy(n => n.Id.Value).Take(3).ToList();
-            double attack = raiders.Sum(n => 100.0 + council.Forbidden.Max(f => StudyPeople.Skill(world, n.Id, f))), defence = guards.Sum(n => 50.0 + Best(world, n) / 2.0);
+            double attack = raiders.Sum(n => 100.0 + council.Forbidden.Max(f => StudyPeople.Skill(world, n.Id, f)) + StudyLegends.Help(world, n.Id)), defence = guards.Sum(n => 50.0 + Best(world, n) / 2.0 + StudyLegends.Help(world, n.Id));
             bool won = luck.NextDouble() * (attack + defence) < attack;
             foreach (var npc in raiders)
             {
@@ -172,6 +172,9 @@ internal static class StudyFoundations
                 if (guards.Count > 0 && luck.NextDouble() < 0.4) StudyCouncils.Accuse(world, ctx, council, npc, council.Forbidden[0], guards.Count);
             }
             StudySocietyLife.Tell(world, ctx, won ? $"{circle.Name} atacou {school.Name} de madrugada." : $"{circle.Name} atacou {school.Name} de madrugada, e foi posto para correr.");
+            // quem levou a melhor fica com a arma do outro lado
+            foreach (var loser in won ? guards : raiders)
+                if (StudyLegends.AtStake(world, loser) is { } stake && (won ? raiders : guards).OrderByDescending(n => Best(world, n)).ThenBy(n => n.Id.Value).FirstOrDefault() is { } best) StudyLegends.Won(world, ctx, best, loser, stake);
             if (won) StructureDamage.Hurt(world, ctx, building, Full, raiders[0].Id.Value, StudySystem.SystemName);
             return;
         }

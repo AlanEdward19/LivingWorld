@@ -157,6 +157,7 @@ internal sealed record ArcanaEdits(bool Enabled = false, bool Own = false)
         foreach (var (part, field, key) in new[] { ("Council", "Name", "council"), ("Council", "PrisonName", "prison"), ("Circle", "Name", "circle"), ("Paper", "Name", "paper"), ("Passages", "Name", "powder"),
             ("Match", "Name", "match"), ("Line", "Name", "line"), ("Line", "Platform", "platform") })
             if (society[part] is JsonObject named && Say.TryGetValue(key, out var title)) named[field] = title;
+        ArcanaGenesis.Legends(society, key => Say.GetValueOrDefault(key));
         if (society["Coin"] is JsonObject coin && Coin.Count > 0)
             coin["Pieces"] = new JsonArray([.. Coin.Select(p => (JsonNode)new JsonObject { ["Name"] = p.Name, ["Plural"] = p.Plural, ["Worth"] = p.Worth })]);
         if (society["Kin"] is JsonObject kin)

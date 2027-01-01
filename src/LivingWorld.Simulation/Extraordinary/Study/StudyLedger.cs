@@ -56,6 +56,9 @@ public sealed class StudyPerson
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long VeilUntilMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GuardUntilMs { get; set; }
+
+    /// <summary>A veste serve até esta hora do mundo; 0 = não tem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RobeUntilTick { get; set; }
 }
 
 /// <summary>A peça que escolheu a pessoa: a madeira, o miolo, quanto combina com ela e quanto lhe é fiel (‰).</summary>
@@ -90,6 +93,11 @@ public sealed class StudyCommons
     /// <summary>As escolas fundadas no jogo e as que estão no chão (do dado ou fundadas).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyFounded>? Founded { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? Fallen { get; set; }
+
+    /// <summary>O grande mestre e quem chefia o círculo (o morto fica até outro tomar o lugar), e se as relíquias já têm dono.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Head { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Lord { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Legends { get; set; }
 }
 
 /// <summary>Uma escola que alguém fundou: quem, onde, quando abre, o prédio (-1 = no largo), as casas e as turmas.</summary>

@@ -36,7 +36,8 @@ internal static class StudyLessons
                 var free = folk.FindAll(n => n.City == city && !busy.Contains(n.Id.Value) && !Customs.Called(world, n, day) && !world.IsHeld(n.Id));
                 var roster = world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id && r.City == where);
                 var teachers = free.FindAll(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears && Mastery(world, n, lesson) > 0 && StudySchools.MayTeach(world, lesson, n));
-                var teacher = teachers.Find(n => n.Id.Value == roster?.Teacher) ?? teachers.OrderByDescending(n => Mastery(world, n, lesson)).ThenBy(n => n.Id.Value).FirstOrDefault();
+                var teacher = teachers.Find(n => n.Id.Value == roster?.Teacher) ?? teachers.OrderBy(n => StudyFigures.Any(world, n)) // o grão-mestre e quem chefia o círculo só dão aula se não há outro
+                    .ThenByDescending(n => Mastery(world, n, lesson)).ThenBy(n => n.Id.Value).FirstOrDefault();
                 if (teacher is null || PlaceOf(world, lesson.Place, teacher) is not { } place) continue;
                 var students = free.Where(n => n.Id != teacher.Id && Fits(world, lesson, n))
                     .OrderByDescending(n => roster?.Students.Contains(n.Id.Value) == true).ThenBy(n => n.Id.Value).Take(lesson.Size).ToList();

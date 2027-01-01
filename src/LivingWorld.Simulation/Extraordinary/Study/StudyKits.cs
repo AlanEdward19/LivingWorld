@@ -52,6 +52,9 @@ internal static class StudyKits
             foreach (var npc in folk)
                 foreach (var kit in rules.Kits)
                     if (Lacks(world, npc, kit) && !Newcomer(world, rules, npc, kit) && Wants(world, ctx, npc, kit)) PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: true);
+        if (rules.Society?.Robes is { } robes)
+            foreach (var npc in folk)
+                if (Lacks(world, npc, StudyRobes.Kit(rules)!) && !Newcomer(world, rules, npc, StudyRobes.Kit(rules)!)) StudyRobes.Hand(world, ctx, robes, npc, opening: true);
         StudySocietyLife.Start(world, ctx, rules, folk);
     }
 
@@ -68,7 +71,9 @@ internal static class StudyKits
     /// <summary>Tem idade e está sem a peça (a de uma por casa, só quem manda na casa a leva).</summary>
     internal static bool Lacks(WorldState world, Npc npc, StudyKit kit)
     {
-        if (npc.AgeYears(world.CurrentDate) < kit.FromAgeYears || PowerArtifacts.Bears(world, npc.Id, kit.Artifact)) return false;
+        if (npc.AgeYears(world.CurrentDate) < kit.FromAgeYears) return false;
+        if (StudyRobes.Is(StudyPeople.Rules(world)!, kit)) return !StudyRobes.Has(world, npc);
+        if (PowerArtifacts.Bears(world, npc.Id, kit.Artifact)) return false;
         if (!kit.PerHome) return true;
         return npc.Household is { } h && world.FindHousehold(h) is { } home && !home.Members.Any(m => PowerArtifacts.Bears(world, m, kit.Artifact))
             && !home.Members.Any(m => m.Value < npc.Id.Value && world.FindNpc(m) is { IsAlive: true } other && other.AgeYears(world.CurrentDate) >= kit.FromAgeYears && StudyPeople.Has(world, m, StudyPeople.Rules(world)!.Folk.Power));
@@ -81,11 +86,14 @@ internal static class StudyKits
     /// <summary>Todo dia: quem fez a idade, perdeu ou gastou a peça compra outra, se a família paga. Quem um jogador conduz compra quando quiser (<see cref="StudyWheel"/>).</summary>
     internal static void Daily(WorldState world, TickContext ctx, PowerStudyRules rules)
     {
-        if (rules.Kits.Count == 0 || !Outfits(world)) return;
+        bool outfits = Outfits(world);
         foreach (var npc in StudyPeople.All(world, rules))
-            foreach (var kit in rules.Kits)
-                if (npc.ControllerId is null && Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) Buy(world, ctx, npc, kit);
+            foreach (var kit in All(rules))
+                if (npc.ControllerId is null && (outfits || StudyRobes.Is(rules, kit)) && Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) Buy(world, ctx, npc, kit);
     }
+
+    /// <summary>As peças de todos e a veste.</summary>
+    internal static IEnumerable<StudyKit> All(PowerStudyRules rules) => StudyRobes.Kit(rules) is { } robe ? rules.Kits.Append(robe) : rules.Kits;
 
     /// <summary>A loja que vende a peça; nula se não há nenhuma.</summary>
     internal static LivingWorld.Domain.Economy.Workplace? ShopOf(WorldState world, StudyKit kit) => world.Workplaces.Where(w => !w.Closed && w.LocationType.Id == kit.Shop).OrderBy(w => w.Id.Value).FirstOrDefault();
@@ -115,6 +123,11 @@ internal static class StudyKits
             else if (!payer.TryDebitWallet(price).IsSuccess) return $"custa {kit.Price} moedas, e falta dinheiro";
             else if (shop is not null) shop.CreditTreasury(price);
             else world.FindActiveCity(npc.City)?.CreditTreasury(price); // sem loja no mundo, a encomenda vem de fora
+        }
+        if (StudyPeople.Rules(world) is { Society.Robes: { } robes } rules && StudyRobes.Is(rules, kit))
+        {
+            StudyRobes.Hand(world, ctx, robes, npc, opening: false);
+            return null;
         }
         PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: false);
         if (StudySocietyLife.Rules(world) is { } society) StudyWands.Choose(world, ctx, society, npc); // é na loja que ela escolhe o dono

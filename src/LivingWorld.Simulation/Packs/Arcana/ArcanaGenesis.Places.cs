@@ -114,6 +114,7 @@ public static partial class ArcanaGenesis
         if (society["Council"] is JsonObject council) (council["Name"], council["PrisonName"]) = (names["council"], names["prison"]);
         foreach (var (part, list) in new[] { ("Circle", "circle"), ("Paper", "paper"), ("Passages", "powder"), ("Match", "match") })
             if (society[part] is JsonObject named) named["Name"] = draw.Text(bank[list]);
+        Legends(society, key => draw.Text(bank[key]));
         if (society["Kin"] is JsonObject kin)
         {
             var words = bank["kin"]!.AsArray()[draw.Next(bank["kin"]!.AsArray().Count)]!;
@@ -124,6 +125,18 @@ public static partial class ArcanaGenesis
         var woods = draw.Shuffled(bank["woods"]!.AsArray().Select(Text));
         wands["Woods"] = new JsonArray([.. draw.Shuffled(Traits).Take(6 + draw.Next(4)).Select(trait => (JsonNode)new JsonObject { ["Name"] = Pop(woods), ["Trait"] = trait })]);
         wands["Cores"] = new JsonArray([.. draw.Shuffled(bank["cores"]!.AsArray().Select(Text)).Take(3 + draw.Next(4)).Select(c => (JsonNode)c)]);
+    }
+
+    /// <summary>Os nomes das figuras e das relíquias: a arma é a que serve de varinha; das outras, na ordem do dado, a que traz a voz e a que esconde.</summary>
+    internal static void Legends(JsonObject society, Func<string, string?> named)
+    {
+        if (society["Figures"]?["Head"] is JsonObject head && named("head") is { } title) head["Title"] = title;
+        if (society["Figures"]?["Lord"] is JsonObject lord && named("lord") is { } assumed) lord["Assumed"] = assumed;
+        if (society["Relics"] is not JsonObject relics) return;
+        if (named("relics") is { } tale) relics["Name"] = tale;
+        int other = 0;
+        foreach (var item in (relics["Items"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((item["As"] is not null ? "relic-arm" : other++ switch { 0 => "relic-stone", 1 => "relic-cloak", _ => null }) is { } key && named(key) is { } name) item["Name"] = name;
     }
 
     /// <summary>As plantas e os móveis dos lugares, e os objetos que eles usam. O que o cenário já declara para o mesmo tipo de lugar vence.</summary>
