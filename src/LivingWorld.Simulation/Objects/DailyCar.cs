@@ -152,7 +152,7 @@ public static class DailyCar
 
         CarTrip Made(Way by, bool leaves) =>
             new(npc.Id.Value, nowMs + walked, backMs - walked, by.Cells.Count > 1 ? Math.Max(1, Math.Min(cellMs, goMs / (by.Cells.Count - 1))) : cellMs, // na chegada marcada o carro já está lá
-                rest.X, rest.Y, by.Cells, leaves, foot, foot is null ? 0 : stepMs) 
+                rest.X, rest.Y, by.Cells, leaves, foot, foot is null ? 0 : stepMs)
             {
                 Line = by.Line
             };
