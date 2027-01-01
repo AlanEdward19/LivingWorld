@@ -25,7 +25,8 @@ public sealed record BorrowedKnowledge(bool HomeUnknown, bool CraftUnknown);
 /// <see cref="PossessionRules.Knowledge"/>; o personagem próprio (não é possuído) sabe tudo.</summary>
 public static class PossessorLore
 {
-    /// <summary>#1447: o que falta a quem possui o corpo para se achar na cidade; nulo no personagem próprio, que sabe tudo o que é dele.</summary>
+    /// <summary>#1447: o que falta a quem possui o corpo para se achar na cidade; nulo no personagem próprio, que sabe tudo o que é dele. É o único lugar que
+    /// decide isso para o mapa: o sucesso da possessão (#1462) entra aqui, e o cliente só lê a resposta.</summary>
     public static BorrowedKnowledge? Borrowed(WorldState world, Npc body) =>
         RulesFor(world, body) is null ? null : new(HomeUnknown(world, body), CraftUnknown(world, body));
 
