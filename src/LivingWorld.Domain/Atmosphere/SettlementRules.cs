@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LivingWorld.Domain.Tectonics;
 
 namespace LivingWorld.Domain.Atmosphere;
@@ -17,6 +18,14 @@ public sealed record SettlementRules
     public double MaxRainMm { get; init; } = 1600;
     public double MaxElevationM { get; init; } = 500;
 
+    /// <summary>#875: quanto cada falta pesa ao escolher o lugar: tantos °C, mm ou m fora do limite contam como um passo. Menor = pesa mais. Nulos = os padrões ao lado, e fora do
+    /// snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? StepC { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? StepRainMm { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? StepElevationM { get; init; }
+
+    private const double DefaultStepC = 5, DefaultStepRainMm = 200, DefaultStepElevationM = 500;
+
     public static string? Validate(SettlementRules r)
     {
         foreach (var (name, lo, hi, min, max) in new[]
@@ -25,12 +34,15 @@ public sealed record SettlementRules
         })
             if (!(lo >= min && lo <= hi && hi <= max)) return $"{name}: fora de {min} ≤ mín ≤ máx ≤ {max}";
         if (!(r.MinColdestMonthC is >= -90 and <= 60)) return "MinColdestMonthC: fora de [-90, 60]";
+        foreach (var (name, step, max) in new[] { ("StepC", r.StepC, 100.0), ("StepRainMm", r.StepRainMm, 20_000), ("StepElevationM", r.StepElevationM, 10_000) })
+            if (step is { } v && !(v > 0 && v <= max)) return $"{name}: maior que 0, até {max}";
         return r.MaxElevationM is >= 0 and <= 10_000 ? null : "MaxElevationM: fora de [0, 10000]";
     }
 
     /// <summary>A célula do mapa em que a vila fica; −1 se o planeta não tem terra.</summary>
     public int Choose(TectonicMap map, PlanetClimate climate, double latitudeDeg, double longitudeDeg)
     {
+        double stepC = StepC ?? DefaultStepC, stepRain = StepRainMm ?? DefaultStepRainMm, stepElevation = StepElevationM ?? DefaultStepElevationM;
         int best = -1;
         double bestMiss = double.PositiveInfinity, bestKm = double.PositiveInfinity;
         for (int i = 0; i < map.Width * map.Height; i++)
@@ -46,9 +58,9 @@ public sealed record SettlementRules
                 coldest = Math.Min(coldest, t);
             }
             double rain = climate.AnnualRainMm(cell);
-            // quanto falta, em passos comparáveis: 5 °C, 200 mm, 500 m
-            double miss = Outside(year, MinMeanC, MaxMeanC) / 5 + Math.Max(0, MinColdestMonthC - coldest) / 5
-                + Outside(rain, MinRainMm, MaxRainMm) / 200 + Math.Max(0, elevation - MaxElevationM) / 500;
+            // quanto falta, em passos comparáveis
+            double miss = Outside(year, MinMeanC, MaxMeanC) / stepC + Math.Max(0, MinColdestMonthC - coldest) / stepC
+                + Outside(rain, MinRainMm, MaxRainMm) / stepRain + Math.Max(0, elevation - MaxElevationM) / stepElevation;
             if (miss > bestMiss) continue;
             double km = Storm.DistanceKm(latitudeDeg, longitudeDeg, lat, lon, map.RadiusKm);
             if (miss == bestMiss && km >= bestKm) continue;

@@ -43,6 +43,12 @@ public static class EventInvolvementReader
             WorldEventKind.StreakSeen => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var runner ? runner : null), // #1163
             WorldEventKind.RunnerSeen => new(SubjectId: L(1), AuthorId: L(0) is >= 0 and var fast ? fast : null), // #1361
             WorldEventKind.SnareSet => new(AuthorId: L(0)), // #1361
+            WorldEventKind.PowerSecretErased => new(AuthorId: L(0), VictimId: L(1)), // #1371
+            WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk
+                or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerCircleJoined or WorldEventKind.PowerSchoolFounded => new(AuthorId: L(0)),
+            WorldEventKind.PowerTrialHeld => new(L(0)), // o réu: quem decide é o conselho
+            WorldEventKind.PowerSchoolFell => new(BuildingId: L(1)),
+            WorldEventKind.PowerCurseCaught => new(AuthorId: L(2), VictimId: L(0)),
             WorldEventKind.BodyTaken => new(SubjectId: L(0), OtherId: L(1), BuildingId: L(5) is >= 0 and var home ? home : null), // #1188
             WorldEventKind.BodyThrown => new(SubjectId: L(0), AuthorId: L(1) is >= 0 and var by ? by : null, Amount: L(5), Outcome: S(2), Motive: S(3), BuildingId: L(8) is > 0 and var hit ? hit : null), // #1191
             WorldEventKind.SexualAssault => new(AuthorId: L(0), VictimId: L(1), CaseId: L(4), RecordOnly: true),
@@ -136,6 +142,7 @@ public static class EventInvolvementReader
             // #210: o foco não é pessoa; o prédio (quando é um) e a causa
             WorldEventKind.FireStarted or WorldEventKind.FireSpread => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5)),
             WorldEventKind.FireOut => new(BuildingId: S(3) == "building" ? L(4) : null, Motive: S(5), Outcome: S(10)),
+            WorldEventKind.BuildingWrecked => new(BuildingId: L(1), Motive: S(0)), // #739
             WorldEventKind.BuildingBurned => new(BuildingId: L(0), HouseholdId: L(4) is >= 0 and var home ? home : null, WorkId: L(5) is >= 0 and var site ? site : null, Motive: S(6)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
@@ -178,6 +185,7 @@ public static class EventInvolvementReader
                 or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
             WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut or WorldEventKind.BuildingBurned => (1, 2), // #210
+            WorldEventKind.BuildingWrecked => (2, 3), // #739
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),
             WorldEventKind.StrangerFell => (5, 6), // #697: onde caiu

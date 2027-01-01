@@ -253,6 +253,31 @@ public class MealsOut349Tests
         Assert.Equal(1, food.MealsOut);
     }
 
+    /// <summary>#836: com pouco dinheiro a oferta diz o custo de todos e avisa; com folga, só o custo; e a ida continua permitida.</summary>
+    [Fact]
+    public void The_player_reads_what_eating_out_costs_and_when_it_takes_the_food_money()
+    {
+        var (run, home, food) = House(hour: 18, body: true);
+        var (world, marina) = (run.World, run.Marina);
+        long meal = world.Workplaces.Single(w => w.LocationType.Id == Snack).Prices[Meal];
+        SetHunger(world, run.Rafael, 20);
+        Assert.True(CriticalNeeds.AtHomeNow(world, run.Rafael));
+        foreach (var n in new[] { marina, run.Rafael }) n.TryDebitWallet(n.Wallet);
+        string Label() => PlayerInteractions.Offers(world, marina).Single(o => o.Kind == PlayerInteractions.ErrandsKind).Uses!.Single(u => u.Id == PlayerInteractions.EatOutPrefix + Snack).Name;
+
+        marina.CreditWallet(new Money(100_000));
+        Assert.Contains($"{2 * meal} moedas para 2 pessoas, ", Label());
+        Assert.DoesNotContain("renda", Label());
+        marina.TryDebitWallet(marina.Wallet);
+        marina.CreditWallet(new Money(meal * 2)); // o bastante para as duas refeições e mais nada
+        Assert.Contains($"{2 * meal} moedas para 2 pessoas; o que sobra não paga a comida", Label());
+        marina.TryDebitWallet(new Money(meal));
+        Assert.Contains($"({meal} moedas; o que sobra", Label()); // só dá para a dela
+        var went = PlayerInteractions.Interact(world, Ctx(world), marina, PlayerInteractions.ErrandsKind, home.Id.Value, PlayerInteractions.EatOutPrefix + Snack);
+        Assert.True(went.IsSuccess, went.Error);
+        Assert.Equal(MealsOut.Ordered, food.Trip!.Meal);
+    }
+
     /// <summary>A Dona Lúcia (a renda dela é a aposentadoria) com fome e a casa vazia: o dinheiro da comida até a renda fica para o mercado; só com uma refeição a mais na carteira ela come fora.</summary>
     [Theory]
     [InlineData(-1, false)]
@@ -353,7 +378,7 @@ public class MealsOut349Tests
             Assert.True(BodySymptoms.Start(world, rafael, new LivingWorld.Domain.Objects.SymptomCause("test-sick", [new(nausea ? "nausea" : "weakness", 100)], RiseMin: 0, HoldMin: 600, FallMin: 60), now));
             EmptyPantry(world, home);
             SetHunger(world, marina, 30);
-            SetHunger(world, rafael, 20);
+            SetHunger(world, rafael, nausea ? 45 : 20); // #837: abaixo do piso do dado a fome vence o enjoo
             if (!nausea) Assert.False(TryGo(world, rafael, home, food)); // de cama, não sai
             Assert.True(TryGo(world, marina, home, food));
             var trip = food.Trip!;

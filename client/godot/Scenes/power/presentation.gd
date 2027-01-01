@@ -6,7 +6,7 @@ extends RefCounted
 const SpeedLook := preload("res://Scenes/speed/speed_look.gd")
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
 const CreatureMesh := preload("res://Scenes/power/creature_mesh.gd")
-const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"]
+const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal", "breath"]
 const WAVES: Array[String] = ["sine", "triangle", "saw", "square", "noise"]
 const DEFAULT_COLORS: Array[Color] = [Color("8fd0ff"), Color("3a6bff"), Color("ffffff")]
 ## Campo numérico -> [padrão, mínimo, máximo]. `width` em metros; `scale` multiplica o tamanho; `intensity` o brilho; `noise` 0..1 a

@@ -457,12 +457,18 @@ public static class WorldSnapshot
         rehydrated.RestoreSnares( // #1361: ausente = ninguém armou nada contra quem corre
             node.TryGetPropertyValue("Snares", out var snaresNode) && snaresNode is not null
                 ? snaresNode.Deserialize<LivingWorld.Simulation.Players.SnareLedger>(JsonOptions) : null);
+        rehydrated.SetGroundMarks( // #1369: ausente = nenhum gelo nem queimadura de poder no chão
+            node.TryGetPropertyValue("GroundMarks", out var marksNode) && marksNode is not null
+                ? marksNode.Deserialize<List<LivingWorld.Simulation.Extraordinary.Realtime.ElementMark>>(JsonOptions) : null);
         rehydrated.RestoreDoubleLives( // #1369: ausente = ninguém leva vida dupla
             node.TryGetPropertyValue("DoubleLives", out var doublesNode) && doublesNode is not null
                 ? doublesNode.Deserialize<List<LivingWorld.Simulation.Players.HiddenLife>>(JsonOptions) : null);
         rehydrated.RestoreLifts( // #1361: ausente = ninguém espera resposta para levar alguém nos braços
             node.TryGetPropertyValue("Lifts", out var liftsNode) && liftsNode is not null
                 ? liftsNode.Deserialize<LivingWorld.Simulation.Players.LiftLedger>(JsonOptions) : null);
+        rehydrated.RestoreHotbars( // #1452: ausente = ninguém arrumou a barra de atalhos
+            node.TryGetPropertyValue("Hotbars", out var hotbarsNode) && hotbarsNode is not null
+                ? hotbarsNode.Deserialize<LivingWorld.Simulation.Players.HotbarLedger>(JsonOptions) : null);
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);
@@ -472,6 +478,9 @@ public static class WorldSnapshot
         rehydrated.SetPowerOrigins( // ADR-0073: ausente = nenhuma origem declarada
             node.TryGetPropertyValue("PowerOrigins", out var originsNode) && originsNode is not null
                 ? originsNode.Deserialize<LivingWorld.Domain.Extraordinary.PowerOriginState>(JsonOptions) : null);
+        rehydrated.SetPowerStudy( // #1371: ausente = ninguém estuda poder
+            node.TryGetPropertyValue("PowerStudy", out var studyNode) && studyNode is not null
+                ? studyNode.Deserialize<LivingWorld.Simulation.Extraordinary.Study.StudyLedger>(JsonOptions) : null);
         rehydrated.RestoreLights( // #258: ausente = nenhuma luz de catálogo ligada
             node.TryGetPropertyValue("Lights", out var lightsNode) && lightsNode is not null
                 ? lightsNode.Deserialize<LivingWorld.Simulation.Objects.LightLedger>(JsonOptions) : null);
@@ -521,6 +530,9 @@ public static class WorldSnapshot
         rehydrated.SetTownYear( // #827: ausente = nada em série no ano
             node.TryGetPropertyValue("TownYear", out var townYearNode) && townYearNode is not null
                 ? townYearNode.Deserialize<List<LivingWorld.Simulation.History.Towns.TownSeries>>(JsonOptions) : null);
+        rehydrated.SetCityYears( // #1195: ausente = nenhuma virada anotada ainda
+            node.TryGetPropertyValue("CityYears", out var cityYearsNode) && cityYearsNode is not null
+                ? cityYearsNode.Deserialize<List<LivingWorld.Simulation.History.Trajectory.CityYear>>(JsonOptions) : null);
         rehydrated.UseCosmos( // #688: ausente = mundo sem cosmos
             node.TryGetPropertyValue("CosmosRules", out var cosmosNode) && cosmosNode is not null
                 ? cosmosNode.Deserialize<LivingWorld.Domain.Cosmos.CosmosRules>(JsonOptions) : null);

@@ -16,5 +16,11 @@ public readonly record struct BuildingShape(int Width, int Depth, int Floors)
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public DrawnPlan? Plan { get; init; }
 
+    /// <summary>#1371: o lado que o cenário pode declarar em <c>Rooms.shapes</c> (um castelo): maior que o de quem desenha a planta ou o do dimensionamento.</summary>
+    public const int MaxDeclaredSide = 28;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsDeclarable => Width is >= 3 and <= MaxDeclaredSide && Depth is >= 3 and <= MaxDeclaredSide && Floors is >= 1 and <= MaxDeclaredFloors;
+
     public bool IsValid => Width is >= 3 and <= MaxSide && Depth is >= 3 and <= MaxSide && Floors is >= 1 and <= MaxDeclaredFloors;
 }

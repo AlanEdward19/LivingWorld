@@ -5,6 +5,7 @@ extends RefCounted
 ## contínua, passo pela velocidade real) e IK de pé no chão (degrau) e de mão no objeto (gestos), com a parte de cima independente das pernas.
 ## Pivôs `Node3D` (sem Skeleton3D: a hierarquia de 4 membros já existia e um esqueleto custaria mais para o mesmo resultado).
 
+const LostLimb := preload("res://Scenes/lost_limb.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
@@ -123,6 +124,7 @@ func activate(a) -> void:
 		_knees[i].visible = true
 	for node in _extras:
 		node.visible = true
+	LostLimb.refresh(a) # #1369
 	_attach_props(a, true)
 	_own = own_swing(a.npc_id)
 	refit(a)

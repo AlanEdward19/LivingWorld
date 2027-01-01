@@ -185,7 +185,9 @@ public static class ObjectCatalogScenarioLoader
 
         var making = MakingLoader.Parse(root["Making"], home.Value, needCatalog, careers.Value, moods.Value); // #304: depois da loja, da oficina e das aspirações
         if (!making.IsSuccess) return Fail(making.Error!);
-        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value));
+        var phone = SocialLoader.ParsePhone(root["Phone"], needCatalog, social.Value); // #1366
+        if (!phone.IsSuccess) return Fail(phone.Error!);
+        return Result<ObjectCatalog?>.Ok(new ObjectCatalog(format, objects, furnishings, rooms.Value, needCatalog, social.Value, moods.Value, careers.Value, home.Value, leftOut, familyBeds.Value, making.Value) { Phone = phone.Value });
     }
 
     private static bool IsTypeKey(string key) =>
@@ -302,8 +304,8 @@ public static class ObjectCatalogScenarioLoader
                 if (s["floors"] is not null && !(s["floors"] is JsonValue fv && fv.TryGetValue(out floors)))
                     return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}.floors: inteiro inválido");
                 var shape = new BuildingShape(width, depth, floors);
-                if (!shape.IsValid)
-                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
+                if (!shape.IsDeclarable)
+                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxDeclaredSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
                 shapes[key] = shape;
             }
         }

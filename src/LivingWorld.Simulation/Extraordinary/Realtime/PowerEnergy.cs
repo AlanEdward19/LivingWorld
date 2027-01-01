@@ -86,6 +86,7 @@ public static class PowerEnergy
         if (carrier.Runtime?.ChargeFromMs is not null) rate += energy.ChargePerSecond * 3600;
         if (PowerEffects.ActiveForm(world, carrier) is { } form) rate -= form.DrainPerSecond * 3600;
         if (carrier.Runtime?.Air is { } air) rate -= air.EnergyPerSecond * 3600;
+        if (carrier.Runtime?.FocusFromMs is not null && Mechanics.TimeFocusMechanic.Of(world, carrier) is { } focus) rate -= focus.EnergyPerSecond * 3600; // #1369
         return (rate, energy.Sun?.Store is { } store ? PowerSun.StoreRate(world, carrier, store, sun * left, rate, left) : 0);
     }
 

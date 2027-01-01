@@ -146,6 +146,7 @@ func world_identity(on_named: Callable = Callable()) -> Dictionary:
 	out.period_id = String(info.body.get("periodId", ""))
 	out.name = String(info.body.get("name", ""))
 	out.world_id = String(info.body.get("worldId", ""))
+	out.veil = info.body.get("veil") == true # #1371
 	out.scale = info.body.get("scale", {}) if info.body.get("scale") is Dictionary else {} # ADR-0052
 	if on_named.is_valid():
 		on_named.call(out)

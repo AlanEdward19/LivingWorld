@@ -1,0 +1,57 @@
+using System.Text.Json.Serialization;
+
+namespace LivingWorld.Simulation.Careers;
+
+/// <summary>#1366: uma moradia para alugar (o bloco <c>Rentals</c> do cenário): o prédio, o nome no anúncio, o aluguel por período da conta de aluguel e o dono (-1 = a cidade).
+/// O prédio tem tantas vagas quantas famílias cabem nele; cheio, o anúncio some até alguém sair.</summary>
+public sealed class Rental
+{
+    public long Building { get; set; }
+    public string Name { get; set; } = "";
+    public long Rent { get; set; }
+    public long Landlord { get; set; } = -1;
+}
+
+/// <summary>#1366: uma mensagem ou transferência do celular em que alguém conduzido por jogador tomou parte (entre os outros fica só o efeito, sem registro).
+/// <see cref="Reply"/> nula = ainda sem resposta.</summary>
+public sealed class PhoneNote
+{
+    public long Id { get; set; }
+    public long From { get; set; }
+    public long To { get; set; }
+    public string Kind { get; set; } = "";
+    public string Text { get; set; } = "";
+    public long SentMs { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Amount { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reply { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long ReplyMs { get; set; }
+}
+
+public sealed partial class CareerLedger
+{
+    /// <summary>#1366: as moradias para alugar, em ordem de prédio. Nulo sem nenhuma.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Rental>? Rentals { get; set; }
+
+    /// <summary>#1366: as mensagens do celular de quem algum jogador conduz, da mais antiga à mais nova. Nulo até a primeira.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PhoneNote>? Phone { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long NextPhone { get; set; }
+
+    /// <summary>O prédio está anunciado para alugar? Então ninguém o ocupa como casa vazia: entra quem aluga.</summary>
+    public bool Lets(long building)
+    {
+        if (Rentals is not { } list) return false;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Building == building) return true;
+        return false;
+    }
+}

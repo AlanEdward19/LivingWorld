@@ -131,7 +131,7 @@ internal static class Holdups
         }
         if (scene.Kind == EmergencyScene.Holdup && (victims.Count == 0 || Scenes.Cells(at, PlayerGround.PoseOf(world, victims[0])) > LostCells))
         {
-            Scenes.End(world, ctx, scene, victims.Count == 0 ? $"{npc.Name} fugiu do lugar do assalto" : $"{victims[0].Name} escapou de um assalto", victims.Count > 0, now, npc, victims.FirstOrDefault());
+            Scenes.End(world, ctx, scene, victims.Count == 0 ? "Quem assaltava fugiu do lugar do assalto" : $"{victims[0].Name} escapou de um assalto", victims.Count > 0, now, npc, victims.FirstOrDefault());
             return;
         }
         if (now < scene.EndMs) { Scenes.Next(ctx, scene, Math.Min(scene.EndMs, now + Scenes.BeatMs)); return; }

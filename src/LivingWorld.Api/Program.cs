@@ -110,8 +110,9 @@ var playerService = new LivingWorld.Simulation.Players.PlayerService(worldSink);
 builder.Services.AddSingleton(playerService);
 // ADR-0048 (AD-197a): sessão do jogador por token do hospedeiro (quando ela é exigida: PlayerAuthPolicy, AD-197e)
 var playerTokens = new LivingWorld.Api.Players.PlayerSessionTokens(TimeProvider.System);
+var playerLog = new LivingWorld.Api.Players.PlayerLogStore(savedWorlds.WorldsDirectory);
 var playerGateway = new LivingWorld.Api.Players.PlayerCommandGateway(
-    worldHost, simulationHost, playerService, savedWorlds, new LivingWorld.Api.Players.PlayerLogStore(savedWorlds.WorldsDirectory), sessions);
+    worldHost, simulationHost, playerService, savedWorlds, playerLog, sessions);
 builder.Services.AddSingleton(playerTokens);
 builder.Services.AddSingleton(playerGateway);
 builder.Services.AddSingleton(simulationHost);
@@ -205,6 +206,7 @@ app.MapGet("/world/info", () =>
         worldId = LivingWorld.Api.World.WorldIdentity.WorldIdFor(world.Seed), // #1369: o cliente guarda por mundo o filme que já passou
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
+        veil = LivingWorld.Simulation.Extraordinary.Study.StudyVeil.Any(world) ? true : (bool?)null, // #1371: há lugar que nem todos acham: o cliente diz com que corpo olha
         names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença
         technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
@@ -316,7 +318,7 @@ var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, p
     app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor, app.Services.GetRequiredService<ILogger<MultiverseService>>());
 app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
-LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
+LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary, savedWorlds.Gate);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
 LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
@@ -333,7 +335,7 @@ app.MapActionLabelEndpoints();
 app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
-LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
+LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost, playerLog); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Advance.AdvanceEndpoints.MapAdvanceEndpoints(app, app.Services.GetRequiredService<LivingWorld.Api.Advance.AdvanceService>(), worldHost, playerTokens, playerPolicy); // #1466
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens, claudeAccount);

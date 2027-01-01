@@ -150,6 +150,8 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			if state.casts[key].when > 0.0:
 				state.casts[key].cast = cast # o ponto e a hora do golpe chegam quando ele sai
 				state.casts[key].when = _when(cast, data.kind)
+			elif state.casts[key].has("cast"):
+				_go_on(state, state.casts[key], cast, data.kind, now_ms)
 			continue
 		if first and cast.duration > 0.0 and cast.start + cast.duration < now_ms:
 			state.casts[key] = {"fx": 0, "held": false, "when": 0.0} # já tinha acabado quando a pessoa apareceu
@@ -164,6 +166,30 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			if entry.held:
 				layer.stop(entry.fx)
 			state.casts.erase(key)
+
+
+## #1452: o poder que se segura não acaba: o motor estica o mesmo uso e diz a mira de agora. O feixe segue vivo e vai para ela; o que estoura
+## (o sopro) sai outra vez a cada duração. A pose do disparo fica enquanto dura.
+func _go_on(state: Dictionary, entry: Dictionary, cast: Dictionary, kind: String, now_ms: float) -> void:
+	var before: Dictionary = entry.cast
+	if cast.duration <= before.duration and cast.target == before.target and cast.get("cell") == before.get("cell"):
+		return
+	if not entry.has("base"):
+		entry.base = maxf(before.duration, 60.0)
+		entry.again = now_ms + entry.base
+	entry.cast = cast.merged({"guessed": before.guessed, "hit_at": null}, true) # o ponto do primeiro golpe já passou: vale a mira de agora
+	var left: float = (cast.start + cast.duration - now_ms) / 1000.0
+	state.body.aim = _target(state, entry.cast, kind)
+	if kind in TWO_HANDS or kind in ONE_HAND:
+		state.fire_left = maxf(state.fire_left, minf(left, FIRE_HOLD_S))
+	var spec := {"actor": state.actor}
+	var to: Variant = _aim(entry.cast, kind, spec)
+	if kind in HELD:
+		entry.held = true
+		layer.go_on(entry.fx, left, spec.get("target") if to == null else null, to)
+	elif now_ms >= entry.again:
+		entry.again = now_ms + entry.base
+		entry.fx = layer.play(cast.effect, {"actor": state.actor, "ms": entry.base, "charge": state.power.charge}.merged(spec).merged({} if to == null else {"to": to}))
 
 
 ## Sem a hora do motor, o que bate (explosão, marca no chão, feixe) bate no fim do uso: quem usa se prepara e dispara a tempo disso.
@@ -181,7 +207,7 @@ static func _when(cast: Dictionary, kind: String) -> float:
 	var release: float = cast.get("release", 0.0)
 	if kind in AT_HIT and cast.get("hit", 0.0) > 0.0:
 		return cast.hit
-	return release if kind in TWO_HANDS or kind in ONE_HAND or kind == "tether" else 0.0
+	return release if kind in TWO_HANDS or kind in ONE_HAND or kind in ["tether", "breath"] else 0.0
 
 
 ## Chegou a hora? A pose do disparo entra um pouco antes dele; o golpe que estoura longe já sai com a mão estendida.

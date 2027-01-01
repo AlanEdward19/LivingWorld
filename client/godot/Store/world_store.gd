@@ -21,6 +21,7 @@ signal building_states_changed(ids: Array) ## função, dono, moradores, estoque
 signal crops_changed()
 signal fauna_changed() ## animais (cidade) ou bandos (mundo)
 signal lying_changed() ## #1188: um corpo caiu ou foi levado
+signal marks_changed() ## #1369: gelo ou queimadura no chão (surgiu, sumiu)
 signal fires_changed() ## #210: focos de incêndio (nasceu, mudou de força, apagou)
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
@@ -65,6 +66,7 @@ var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
 var lying: Dictionary = {} ## #1188: id -> o corpo de quem morreu, no chão
 var fires: Dictionary = {} ## #210: id do foco -> Parse.fire
+var marks: Dictionary = {} ## #1369: id -> gelo (`ice`) ou queimadura (`scorch`) que um poder deixou no chão (Parse.fire)
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
@@ -185,7 +187,7 @@ func _read(envelope: Dictionary) -> void:
 ## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
 func _adopt(draft, scope: String) -> void:
 	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
-	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, fires, leavings, objects, works, wells,
+	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, fires, marks, leavings, objects, works, wells,
 		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
 	kind = draft.kind
 	last_tick = draft.last_tick
@@ -201,6 +203,7 @@ func _adopt(draft, scope: String) -> void:
 	animals = draft.animals
 	fauna_groups = draft.fauna_groups
 	fires = draft.fires
+	marks = draft.marks
 	leavings = draft.leavings
 	lying = draft.lying
 	objects = draft.objects
@@ -324,7 +327,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, fires, leavings, lying, objects, works, wells, fairs, emergencies, cars]:
+	for bag in [building_states, crops, animals, fauna_groups, fires, marks, leavings, lying, objects, works, wells, fairs, emergencies, cars]:
 		bag.clear()
 	climate = {}
 
@@ -344,7 +347,7 @@ func _load_observable(state: Dictionary) -> void:
 		var group := Parse.fauna_group(raw)
 		fauna_groups[group.key] = group
 	for raw in _list(state, "fires"):
-		fires[int(raw.id)] = Parse.fire(raw)
+		(marks if Parse.is_mark(raw) else fires)[int(raw.id)] = Parse.fire(raw)
 	for raw in _list(state, "leavings"):
 		leavings[int(raw.id)] = Parse.leaving(raw)
 	for raw in _list(state, "lying"):

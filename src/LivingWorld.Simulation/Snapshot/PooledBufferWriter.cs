@@ -5,9 +5,11 @@ namespace LivingWorld.Simulation.Snapshot;
 /// <summary><see cref="IBufferWriter{T}"/> sobre o <see cref="ArrayPool{T}"/>: crescer aluga o dobro e devolve o antigo, e
 /// <see cref="Dispose"/> devolve o último. Uma gravação de snapshot reaproveita os mesmos megabytes da anterior em vez de
 /// alocá-los de novo (#156).</summary>
-internal sealed class PooledBufferWriter(int initialCapacity = 1 << 16) : IBufferWriter<byte>, IDisposable
+/// <param name="pool">De onde sai a memória; nulo = o pool do processo, que a guarda por muito tempo.</param>
+internal sealed class PooledBufferWriter(int initialCapacity = 1 << 16, ArrayPool<byte>? pool = null) : IBufferWriter<byte>, IDisposable
 {
-    private byte[] _buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
+    private readonly ArrayPool<byte> _pool = pool ?? ArrayPool<byte>.Shared;
+    private byte[] _buffer = (pool ?? ArrayPool<byte>.Shared).Rent(initialCapacity);
     private int _written;
 
     public int WrittenCount => _written;
@@ -49,16 +51,16 @@ internal sealed class PooledBufferWriter(int initialCapacity = 1 << 16) : IBuffe
         if (_buffer.Length - _written >= sizeHint) return;
 
         int wanted = Math.Max(_buffer.Length * 2, _written + sizeHint);
-        var next = ArrayPool<byte>.Shared.Rent(wanted);
+        var next = _pool.Rent(wanted);
         _buffer.AsSpan(0, _written).CopyTo(next);
-        ArrayPool<byte>.Shared.Return(_buffer);
+        _pool.Return(_buffer);
         _buffer = next;
     }
 
     public void Dispose()
     {
         if (_buffer.Length == 0) return;
-        ArrayPool<byte>.Shared.Return(_buffer);
+        _pool.Return(_buffer);
         _buffer = [];
         _written = 0;
     }

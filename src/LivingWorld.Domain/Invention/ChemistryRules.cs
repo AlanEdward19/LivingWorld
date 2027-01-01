@@ -69,6 +69,23 @@ public sealed record ChemistryRules
     public int HealthLossMilliPerPm { get; init; } = 20;
     public int PoisonDeathPpm { get; init; } = 20;
 
+    /// <summary>#937: na gestação, cada ‰ de toxicidade acima do seguro soma este risco (partes por milhão) de perdê-la e tira esta saúde
+    /// (milésimos de ponto) de quem vai nascer. A perda vista pesa contra o preparado como tantos pontos de saúde.</summary>
+    public int GestationLossPpmPerPm { get; init; } = 400;
+    public int NewbornHealthMilliPerPm { get; init; } = 60;
+    public int GestationLossWeighsHealth { get; init; } = 20;
+
+    // --- preparar custa (#936) ---
+
+    /// <summary>Minutos de mão para fazer um preparado com a substância já colhida, e quantos dias de horas livres quem prepara dá aos outros
+    /// antes de recomeçar a conta.</summary>
+    public int PrepareMinutes { get; init; } = 20;
+    public int PreparerDays { get; init; } = 7;
+
+    /// <summary>Quantas doses se colhem de uma vez (o que sobra fica guardado) e por quantos dias o guardado ainda serve.</summary>
+    public int GatherDoses { get; init; } = 3;
+    public int StockKeepDays { get; init; } = 60;
+
     // --- o problema que motiva ---
 
     /// <summary>Filhos vivos em casa a partir dos quais outro parto pesa.</summary>
@@ -83,6 +100,9 @@ public sealed record ChemistryRules
     /// <summary>Frustração (minutos) por ponto da lembrança de quem perdeu alguém para a doença (AD-138), e por ponto de saúde que
     /// uma doença de cama tira de quem a sofre e de quem cuida.</summary>
     public int GriefMinutesPerSalience { get; init; } = 6;
+
+    /// <summary>Sem vida interior no mundo, a força da perda para quem morava com o morto.</summary>
+    public int HomeLossSalience { get; init; } = 50;
     public int IllnessMinutesPerPenalty { get; init; } = 2;
 
     /// <summary>Parte da frustração (‰) que fica de um mês para o outro e o limiar a partir do qual se busca solução.</summary>
@@ -117,6 +137,10 @@ public sealed record ChemistryRules
     /// <summary>Efeito (‰ por dose) que quem não tem habilidade nenhuma pode ver onde não há (ou deixar de ver onde há): é por ele que a
     /// maioria das misturas provadas não serve.</summary>
     public int IllusionPm { get; init; } = 350;
+
+    /// <summary>O que quem imagina uma mistura desconta do efeito esperado: por ‰ de veneno que supõe (‰) e por minuto de trabalho (‰).</summary>
+    public int DoubtPerToxicityPm { get; init; } = 500;
+    public int DoubtPerMinutePm { get; init; } = 50;
 
     /// <summary>Quanto a norma do lugar aceita não querer filhos (‰; 0 = proibido, 1000 = ninguém repara), e a de cada cultura que
     /// destoa. Pesa em inventar, ensinar e usar.</summary>
@@ -178,6 +202,16 @@ public sealed record ChemistryRules
         if (MaxDoses is < 1 or > 20) return "MaxDoses: fora de 1..20";
         if (HealthLossMilliPerPm < 0) return "HealthLossMilliPerPm: deve ser >= 0";
         if (PoisonDeathPpm < 0) return "PoisonDeathPpm: deve ser >= 0";
+        if (GestationLossPpmPerPm < 0) return "GestationLossPpmPerPm: deve ser >= 0";
+        if (NewbornHealthMilliPerPm < 0) return "NewbornHealthMilliPerPm: deve ser >= 0";
+        if (GestationLossWeighsHealth < 0) return "GestationLossWeighsHealth: deve ser >= 0";
+        if (PrepareMinutes < 0) return "PrepareMinutes: deve ser >= 0";
+        if (PreparerDays < 1) return "PreparerDays: deve ser >= 1";
+        if (GatherDoses < 1) return "GatherDoses: deve ser >= 1";
+        if (StockKeepDays < 0) return "StockKeepDays: deve ser >= 0";
+        if (HomeLossSalience < 0) return "HomeLossSalience: deve ser >= 0";
+        if (DoubtPerToxicityPm < 0) return "DoubtPerToxicityPm: deve ser >= 0";
+        if (DoubtPerMinutePm < 0) return "DoubtPerMinutePm: deve ser >= 0";
         if (DesiredChildren < 0) return "DesiredChildren: deve ser >= 0";
         if (BirthFrustrationMinutes < 0) return "BirthFrustrationMinutes: deve ser >= 0";
         if (GriefMinutesPerSalience < 0) return "GriefMinutesPerSalience: deve ser >= 0";

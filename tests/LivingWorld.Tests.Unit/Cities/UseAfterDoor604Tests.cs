@@ -87,6 +87,45 @@ public class UseAfterDoor604Tests
         else Assert.Equal(began, marina.BodyTask!.StartedAtMs);
     }
 
+    /// <summary>#830: quem ninguém conduz, no meio de um passo curto, também começa a conversa, que espera o passo acabar.</summary>
+    [Fact]
+    public void An_npc_mid_step_starts_the_talk_when_the_step_ends()
+    {
+        var (world, clock, _, marina, _, _, _) = House(throughDoor: false);
+        var other = world.Npcs.Single(n => n.IsAlive && n.Id != marina.Id && n.Household == marina.Household);
+        long now = world.CurrentDate.TotalMilliseconds, ready = now + 1000;
+        foreach (var n in new[] { marina, other }) { n.SetBodyTask(null); n.SetCurrentActionAtMs(Domain.Behavior.ActionType.Idle, now); n.Step(now, 0, now); }
+        marina.Step(ready, 0, now);
+
+        var talk = SocialInteractions.Start(world, Ctx(world), marina, other, "chat");
+
+        Assert.True(talk.IsSuccess, talk.Error); // antes: ocupada até o passo acabar
+        Assert.True(talk.Value!.Accepted, talk.Value.Note);
+        Assert.False(marina.BodyTask!.Doing);
+        for (int i = 0; i < 8 && marina.BodyTask is { Doing: false }; i++) clock.Tick(world, Fine);
+        Assert.True(marina.BodyTask is { Doing: true, Use: "chat" });
+        Assert.InRange(marina.BodyTask!.StartedAtMs, ready, ready + Fine);
+    }
+
+    /// <summary>#830: a ida até um móvel cede ao corte, como a do "ir até"; o uso já começado não.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void On_the_way_to_a_piece_the_tree_is_still_offered(bool doing)
+    {
+        var (arm, npc, service, _) = InTheWoods(3);
+        long now = arm.World.CurrentDate.TotalMilliseconds;
+        npc.SetBodyTask(new BodyTask(ObjectUsage.Action, now, now + 600_000) { Use = "relax", Building = -1, Doing = doing, LastMs = now });
+
+        var tree = PlayerService.Reach(arm.World, "alan")!.SingleOrDefault(o => o.Kind == "nature");
+
+        Assert.Equal(doing, tree is null);
+        if (tree is null) return;
+        var cut = service.Interact(arm.World, "alan", "nature", tree.Id, "gather");
+        Assert.True(cut.IsSuccess, cut.Error);
+        Assert.NotEqual(ObjectUsage.Action, npc.BodyTask!.Action);
+    }
+
     [Fact]
     public void A_long_task_still_refuses_the_use_and_the_gather()
     {

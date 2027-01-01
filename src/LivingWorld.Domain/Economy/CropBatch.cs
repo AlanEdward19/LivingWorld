@@ -153,6 +153,14 @@ public sealed class CropBatch
         return lost;
     }
 
+    /// <summary>#1369: a geada mata esta parte (milésimos) da lavoura: do grão em pé, ou do que a planta nova ainda ia dar.</summary>
+    public void Blight(int pm)
+    {
+        long left = 1000 - Math.Clamp(pm, 0, 1000);
+        Standing = Standing * left / 1000;
+        EffectiveSeedMilli = EffectiveSeedMilli * left / 1000;
+    }
+
     /// <summary>Fim do ano agrícola: o que restou em pé se perde; devolve o perdido.</summary>
     public long LayFallow()
     {

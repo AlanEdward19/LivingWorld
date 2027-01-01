@@ -157,7 +157,9 @@ public class HeroPacksTests
         Assert.Null(scene.State.Runtime?.WeakenedBy);
         var families = world.Households.Where(h => !h.IsEmpty).ToList();
         int homes = world.Buildings.Count(b => b.BuildingTypeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId);
-        Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
+        int toLet = System.Text.Json.Nodes.JsonNode.Parse(text)!["Rentals"]?.AsArray().Count ?? 0; // #1366: as casas vazias que o mundo oferece para alugar
+        Assert.Equal(families.Count, families.Select(h => h.Dwelling).Distinct().Count());
+        Assert.True(families.Count + toLet == homes, $"{homes} casas para {families.Count} famílias e {toLet} para alugar: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
         Assert.Equal(big ? 10 : 4, staffed.Count);
@@ -994,6 +996,7 @@ public class HeroPacksTests
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
             "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),
+            "time.focus" => PowerCommands.FocusOf(world, hero) is null && TimeFocusMechanic.Of(world, s.State) is { Percent: < 50 }, // só quando quer: PowerFocusTests
             "time.scale" => PowerMobility.SprintOf(world, hero) is { } run && run.Mps >= double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), // a escala em si: HighSpeedTests
             "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
             "perception.see-through" => SeeThroughMechanic.Reaches(world, hero, hero.CurrentLocation, new CellCoord(hero.CurrentLocation.X + (int)(number / world.Players.CellM), hero.CurrentLocation.Y)),

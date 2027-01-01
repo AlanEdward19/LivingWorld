@@ -7,6 +7,7 @@ extends Node3D
 ## Rota (AD-181): quem viaja anda célula a célula pela `npc.route`, chegando no `routeArrivalTick` pelo relógio do mundo
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
+const LostLimb := preload("res://Scenes/lost_limb.gd")
 const PersonaMask := preload("res://Scenes/persona_mask.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
@@ -1233,6 +1234,7 @@ func apply_observable(id: int) -> void:
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
 	PersonaMask.tell(actor, obs.get("persona", {})) # #1369
+	LostLimb.tell(actor, String(obs.get("missing", ""))) # #1369
 	tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
 		arms_told.call(id, int(obs.get("held_by", -1)))

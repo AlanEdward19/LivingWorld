@@ -109,6 +109,7 @@ static func observable(raw: Variant) -> Dictionary:
 		"run": raw.run if raw.get("run") is String else "", # #1361: a aparência da corrida dele (`Presentation.runs`)
 		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1, # #1361: quem o leva nos braços
 		"persona": raw.persona if raw.get("persona") is Dictionary else {}, # #1369: mascarado: {name, side?}
+		"missing": raw.missing if raw.get("missing") is String else "", # #1369: o membro que ele já não tem (arm, arms, leg, legs)
 		"thrown": LoosePath.parse(raw.get("thrown")), # #1192: o trajeto de quem um impacto move ({} de pé)
 		"notice": raw.notice if raw.get("notice") is Dictionary else {}, # #1361: a reação a quem passou correndo ({} fora dela)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
@@ -192,6 +193,11 @@ static func building_state(raw: Dictionary) -> Dictionary:
 
 
 ## #210: foco de incêndio: o que queima (building, crop, woods), o retângulo no mapa, a força e o já queimado (milésimos) e quem apaga.
+## #1369: marca de um poder no chão, e não um foco.
+static func is_mark(raw: Dictionary) -> bool:
+	return raw.get("kind") in ["ice", "scorch"]
+
+
 static func fire(raw: Dictionary) -> Dictionary:
 	return {
 		"id": int(raw.id), "kind": _s(raw, "kind", "building"),

@@ -71,6 +71,25 @@ public static class Fires
         if (building is not null) fire.Case = LivingWorld.Simulation.Crime.Justice.OpenCaseOf(world, author, building.City, ctx.CurrentTick);
     }
 
+    /// <summary>#1369: um frio que passou por aqui: tira calor de cada foco ao alcance (até <paramref name="radiusM"/> metros do ponto); o que cai abaixo do que se sustenta apaga na
+    /// hora, com as contas de sempre.</summary>
+    internal static void Quench(WorldState world, TickContext ctx, double x, double y, double radiusM, int pm)
+    {
+        if (world.Fire is not { Active.Count: > 0 } ledger || pm <= 0) return;
+        var cell = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
+        bool cooled = false;
+        foreach (var fire in ledger.Active.ToArray())
+        {
+            if (Gap(world, fire, cell) * world.Players.CellM > radiusM) continue;
+            fire.HeatPm = Math.Max(0, fire.HeatPm - pm);
+            cooled = true;
+            if (fire.HeatPm < world.FireRules!.OutBelowPm) FireSpread.Extinguish(world, ctx, fire, "frio", new FireCrowd(world), ctx.CurrentMs);
+        }
+
+        if (!ledger.Burning && cooled) ledger.StepDue = true;
+        if (cooled) world.TouchFire();
+    }
+
     internal static ActiveFire? Start(WorldState world, TickContext ctx, FireTarget kind, long target, CellCoord at, string cause, int? heatPm,
         ActiveFire? parent, long? causeEventId, long? startMs = null)
     {
@@ -107,7 +126,7 @@ public static class Fires
         bool first = ledger.Active.Count == 0;
         ledger.Active.Add(fire);
         ledger.Total++;
-        if (first) ctx.ScheduleEventAtMs(now + rules.StepMinutes * 60_000L, FireSystem.SystemName, FireSystem.StepPayload);
+        if (first && !ledger.StepDue) ctx.ScheduleEventAtMs(now + rules.StepMinutes * 60_000L, FireSystem.SystemName, FireSystem.StepPayload);
         world.TouchFire();
         return fire;
     }
