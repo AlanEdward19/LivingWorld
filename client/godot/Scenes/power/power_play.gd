@@ -197,7 +197,8 @@ func input(event: InputEvent) -> bool:
 		return true
 	if PlayPrefs.is_key(event, "power"):
 		return power_key(event.pressed)
-	if PlayPrefs.is_key(event, PlayPrefs.slow_key()) and view.slowing != null: # #1369: na mesma tecla de concentrar, o toque curto é o do tempo
+	var forces: bool = event.pressed and PlayPrefs.slow_key() == "charge" and hud.get("run") != null and hud.run.full and hud.run_ceiling > 0.0 # #1456: com a supervelocidade segurada, a mesma tecla força o corpo
+	if PlayPrefs.is_key(event, PlayPrefs.slow_key()) and view.slowing != null and not forces: # #1369: na mesma tecla de concentrar, o toque curto é o do tempo
 		if event.pressed:
 			_slow_at = Time.get_ticks_msec()
 			if charges and PlayPrefs.is_key(event, "charge"):

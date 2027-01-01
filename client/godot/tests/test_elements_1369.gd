@@ -60,8 +60,13 @@ class SlowApi extends Hud.FakeApi:
 		return {"ok": true, "status": 200, "body": {"powers": view}}
 
 
+class RunnerHud extends Hud.FakeHud:
+	var run := preload("res://Scenes/speed/run_intent.gd").new()
+	var run_ceiling := 0.0
+
+
 func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
-	var hud := Hud.FakeHud.new()
+	var hud := RunnerHud.new()
 	hud.api = SlowApi.new()
 	tree.root.add_child(hud)
 	var play := PowerPlay.new()
@@ -100,6 +105,14 @@ func test_one_key_slows_the_world_and_the_same_key_gives_it_back() -> void:
 	play.input(up)
 	await tree.process_frame
 	eq(hud.api.sent[-1], ["focus", false], "e desligou")
+	hud.api.sent.clear()
+	hud.run.full = true
+	hud.run_ceiling = 0.8
+	play.input(key)
+	play.input(up)
+	await tree.process_frame
+	eq(hud.api.sent, [], "#1456: com a supervelocidade segurada a tecla força o corpo, não o tempo")
+	hud.run.full = false
 	play.slow._process(1.0)
 	play.view.charges = true
 	hud.api.sent.clear()
