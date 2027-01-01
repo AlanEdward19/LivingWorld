@@ -333,10 +333,10 @@
     {"Settlement": "parada", "Members": [{"Name": "Cida", "Sex": "Female", "AgeYears": 31, "ProfessionId": 1, "Personality": {"Extroversion": 64, "Agreeableness": 54, "Conscientiousness": 60, "EmotionalStability": 60, "Openness": 39, "Ambition": 37, "Loyalty": 51, "Altruism": 59, "Impulsivity": 35, "RiskAversion": 48}, "Appearance": {"SkinTone": 22, "HairTone": 25, "HairCurl": 40, "Build": 55, "EyeTone": 47, "FaceShape": 75, "Outfit": 5, "BodyFrame": 53}, "Spouse": 1}, {"Name": "Everaldo", "Sex": "Male", "AgeYears": 35, "ProfessionId": 1, "Personality": {"Extroversion": 44, "Agreeableness": 58, "Conscientiousness": 41, "EmotionalStability": 69, "Openness": 40, "Ambition": 58, "Loyalty": 40, "Altruism": 48, "Impulsivity": 52, "RiskAversion": 41}, "Appearance": {"SkinTone": 18, "HairTone": 40, "HairCurl": 59, "Build": 62, "EyeTone": 62, "FaceShape": 61, "Outfit": 2, "BodyFrame": 65}, "Spouse": 0}, {"Name": "Tico", "Sex": "Male", "AgeYears": 9, "Personality": {"Extroversion": 41, "Agreeableness": 55, "Conscientiousness": 37, "EmotionalStability": 63, "Openness": 72, "Ambition": 63, "Loyalty": 57, "Altruism": 55, "Impulsivity": 47, "RiskAversion": 71}, "Appearance": {"SkinTone": 75, "HairTone": 64, "HairCurl": 78, "Build": 52, "EyeTone": 49, "FaceShape": 25, "Outfit": 4, "BodyFrame": 43}}]},
     {"Settlement": "parada", "Members": [{"Name": "Osório", "Sex": "Male", "AgeYears": 66, "ProfessionId": 1, "Personality": {"Extroversion": 45, "Agreeableness": 72, "Conscientiousness": 60, "EmotionalStability": 45, "Openness": 57, "Ambition": 36, "Loyalty": 69, "Altruism": 70, "Impulsivity": 45, "RiskAversion": 40}, "Appearance": {"SkinTone": 31, "HairTone": 86, "HairCurl": 38, "Build": 35, "EyeTone": 83, "FaceShape": 29, "Outfit": 5, "BodyFrame": 49}}]},
     {"Settlement": "prumo", "Members": [{"Name": "Marília", "Sex": "Female", "AgeYears": 34, "ProfessionId": 1, "Spouse": 1, "Skills": {"14": 26}}, {"Name": "Rubens", "Sex": "Male", "AgeYears": 36, "ProfessionId": 1, "Spouse": 0, "Skills": {"4": 34}}, {"Name": "Selma", "Sex": "Female", "AgeYears": 57, "ProfessionId": 1, "Skills": {"14": 44}}], "Home": {"X": 1502, "Y": 6, "Orientation": 0, "Width": 6, "Depth": 4, "Floors": 2}},
-    {"Settlement": "prumo", "Members": [{"Name": "Ivone", "Sex": "Female", "AgeYears": 41, "ProfessionId": 1, "Spouse": 1, "Skills": {"14": 38}}, {"Name": "Ciro", "Sex": "Male", "AgeYears": 44, "ProfessionId": 1, "Spouse": 0, "Skills": {"4": 40}}], "Home": {"X": 1502, "Y": 20, "Orientation": 180, "Width": 6, "Depth": 4, "Floors": 2}},
-    {"Settlement": "prumo", "Members": [{"Name": "Adélia", "Sex": "Female", "AgeYears": 38, "ProfessionId": 1, "Spouse": 1, "Skills": {"11": 42}}, {"Name": "Túlio", "Sex": "Male", "AgeYears": 39, "ProfessionId": 1, "Spouse": 0, "Skills": {"11": 24}}], "Home": {"X": 1493, "Y": 6, "Orientation": 0, "Width": 6, "Depth": 4, "Floors": 2}},
+    {"Settlement": "prumo", "Members": [{"Name": "Ivone", "Sex": "Female", "AgeYears": 41, "ProfessionId": 1, "Spouse": 1, "Skills": {"14": 38}}, {"Name": "Benício", "Sex": "Male", "AgeYears": 44, "ProfessionId": 1, "Spouse": 0, "Skills": {"4": 40}}], "Home": {"X": 1502, "Y": 20, "Orientation": 180, "Width": 6, "Depth": 4, "Floors": 2}},
+    {"Settlement": "prumo", "Members": [{"Name": "Norma", "Sex": "Female", "AgeYears": 38, "ProfessionId": 1, "Spouse": 1, "Skills": {"11": 42}}, {"Name": "Evandro", "Sex": "Male", "AgeYears": 39, "ProfessionId": 1, "Spouse": 0, "Skills": {"11": 24}}], "Home": {"X": 1493, "Y": 6, "Orientation": 0, "Width": 6, "Depth": 4, "Floors": 2}},
     {"Settlement": "prumo", "Members": [{"Name": "Jandira", "Sex": "Female", "AgeYears": 29, "ProfessionId": 1, "Spouse": 1, "Skills": {"3": 22}}, {"Name": "Osmar", "Sex": "Male", "AgeYears": 31, "ProfessionId": 1, "Spouse": 0, "Skills": {"3": 28}}], "Home": {"X": 1493, "Y": 20, "Orientation": 180, "Width": 6, "Depth": 4, "Floors": 2}},
-    {"Settlement": "vila", "Members": [{"Name": "Lino", "Sex": "Male", "AgeYears": 47, "ProfessionId": 1, "Spouse": 1, "Skills": {"13": 46}}, {"Name": "Nilce", "Sex": "Female", "AgeYears": 45, "ProfessionId": 1, "Spouse": 0, "Skills": {"13": 24}}], "Home": {"X": 98, "Y": 68, "Orientation": 180, "Width": 6, "Depth": 4, "Floors": 2}}
+    {"Settlement": "vila", "Members": [{"Name": "Leandro", "Sex": "Male", "AgeYears": 47, "ProfessionId": 1, "Spouse": 1, "Skills": {"13": 46}}, {"Name": "Nilce", "Sex": "Female", "AgeYears": 45, "ProfessionId": 1, "Spouse": 0, "Skills": {"13": 24}}], "Home": {"X": 98, "Y": 68, "Orientation": 180, "Width": 6, "Depth": 4, "Floors": 2}}
   ],
   "MaxLongevityYears": 90,
   "LifeTableBrackets": [
@@ -477,15 +477,15 @@
     {"Member": "Selma", "Career": "enfermagem", "Level": 0, "Employer": 14},
     {"Member": "Ivone", "Career": "enfermagem", "Level": 0, "Employer": 14},
     {"Member": "Rubens", "Career": "seguranca-publica", "Level": 0, "Employer": 15},
-    {"Member": "Ciro", "Career": "seguranca-publica", "Level": 0, "Employer": 15},
+    {"Member": "Benício", "Career": "seguranca-publica", "Level": 0, "Employer": 15},
     {"Member": "Otávio", "Career": "seguranca-publica", "Level": 0, "Employer": 15},
-    {"Member": "Adélia", "Career": "cozinha", "Level": 0, "Employer": 16},
-    {"Member": "Túlio", "Career": "cozinha", "Level": 0, "Employer": 16},
+    {"Member": "Norma", "Career": "cozinha", "Level": 0, "Employer": 16},
+    {"Member": "Evandro", "Career": "cozinha", "Level": 0, "Employer": 16},
     {"Member": "Rute", "Career": "supermercado", "Level": 0, "Employer": 9},
     {"Member": "Anselmo", "Career": "supermercado", "Level": 0, "Employer": 9},
     {"Member": "Jandira", "Career": "lanchonete", "Level": 0, "Employer": 17},
     {"Member": "Osmar", "Career": "lanchonete", "Level": 0, "Employer": 17},
-    {"Member": "Lino", "Career": "beleza", "Level": 1, "Employer": 18}
+    {"Member": "Leandro", "Career": "beleza", "Level": 1, "Employer": 18}
   ],
   "Cities": [{"Name": "Miudópolis", "X": 32, "Y": 36, "FoundedAtTick": 0, "Treasury": 20000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}},
     {"Name": "Megalópolis", "X": 1785, "Y": 89, "FoundedAtTick": 0, "Treasury": 4000000, "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}},
