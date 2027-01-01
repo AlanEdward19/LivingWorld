@@ -42,7 +42,9 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NoticeVisual? Notice = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    long? HeldBy = null, PersonaVisual? Persona = null);
+    long? HeldBy = null, PersonaVisual? Persona = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Missing = null);
 
 /// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
 public sealed record PersonaVisual(string Name, string? Side)
@@ -125,7 +127,7 @@ public sealed record BuildingStateVisual(
     public BuildingLookVisual? Look { get; init; }
 }
 
-/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
+/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>; #1369: <c>ice</c> e <c>scorch</c> são marcas de um poder no chão), o retângulo no mapa, a força das chamas
 /// e quanto já se foi (milésimos, em degraus de <see cref="FireProjector.Step"/>), a causa do dado e quanta gente já está apagando.</summary>
 public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
 {

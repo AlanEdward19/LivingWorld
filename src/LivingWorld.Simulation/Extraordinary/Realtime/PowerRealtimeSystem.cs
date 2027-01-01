@@ -30,6 +30,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerSickness.Hourly(world, ctx, origins); // #1323
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
+        PowerElements.Fade(world); // #1369
         PowerSun.Schedule(world, ctx); // #1156
         if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerToll.Daily(world, ctx); // #1158
         if (world.Players.Fast is not null) LivingWorld.Simulation.Players.HighSpeed.ArmSnares(world, ctx); // #1361

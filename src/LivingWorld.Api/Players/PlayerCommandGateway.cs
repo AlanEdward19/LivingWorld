@@ -294,6 +294,7 @@ public sealed partial class PlayerCommandGateway(
                 // ADR-0073: a resposta é a lista de poderes já com o efeito do comando (energia, recarga, forma)
                 PlayerCommandKind.UsePower => Map(players.UsePower(world, playerId, command.PowerId ?? "", command.NpcId, command.X, command.Y, command.Z, command.SeenDeathPercent, command.Aloft),
                     use => new { playerId, use, powers = players.Powers(world, playerId) }),
+                PlayerCommandKind.Charge when command.Label == "focus" => Map(players.Focus(world, playerId, command.On ?? true), _ => new { playerId, powers = players.Powers(world, playerId) }), // #1369
                 PlayerCommandKind.Charge => Map(players.Charge(world, playerId, command.On ?? true), _ => new { playerId, powers = players.Powers(world, playerId) }),
                 PlayerCommandKind.Form => Map(players.Form(world, playerId, command.Label, command.SeenDeathPercent), _ => new { playerId, powers = players.Powers(world, playerId) }),
                 PlayerCommandKind.Interrupt => Map(players.Interrupt(world, playerId), _ => PoseOf(world, playerId)),

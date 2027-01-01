@@ -121,6 +121,9 @@ public sealed record PowerRuntime
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
 
+    /// <summary>#1369: desde quando segura o mundo em câmera lenta (<c>time.focus</c>); nulo = não segura.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? FocusFromMs { get; init; }
+
     /// <summary>#1361: o fôlego da corrida em milésimos, no instante <see cref="BreathAtMs"/>; nulo = cheio, nunca gasto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? BreathMilli { get; init; }
 

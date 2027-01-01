@@ -131,6 +131,7 @@ public static class PlayerChannelEndpoints
                     PowerId: powerId.GetValue<string>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(), Z: node?["z"]?.GetValue<double>(),
                     SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>(), Aloft: node?["aloft"]?.GetValue<bool>() ?? false),
                 "charge" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true),
+                "focus" => new PlayerCommandRequest(PlayerCommandKind.Charge, On: node?["on"]?.GetValue<bool>() ?? true, Label: "focus"), // #1369
                 "form" => new PlayerCommandRequest(PlayerCommandKind.Form, Label: node?["formId"]?.GetValue<string>(), SeenDeathPercent: node?["seenDeathPercent"]?.GetValue<double>()),
                 "go" => new PlayerCommandRequest(PlayerCommandKind.Go, NpcId: node?["npcId"]?.GetValue<long>(), X: node?["x"]?.GetValue<int>(), Y: node?["y"]?.GetValue<int>(),
                     BuildingId: node?["buildingId"]?.GetValue<long>(), Label: node?["label"]?.GetValue<string>()), // #267: ir até

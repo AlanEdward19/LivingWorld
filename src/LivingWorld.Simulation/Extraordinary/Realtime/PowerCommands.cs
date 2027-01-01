@@ -133,6 +133,26 @@ public static class PowerCommands
         return Result<Unit>.Ok(Unit.Value);
     }
 
+    /// <summary>#1369: liga ou desliga a câmera lenta. Só quem joga sozinho segura o relógio de todos.</summary>
+    public static Result<Unit> Focus(WorldState world, TickContext ctx, Npc npc, bool on)
+    {
+        if (TimeFocusMechanic.Of(world, world.CarrierOf(npc.Id)) is not { } focus && on) return Result<Unit>.Fail($"{PlayerCommands.NotFound} focus: {npc.Name} não sabe fazer o mundo andar devagar");
+        if (world.CarrierOf(npc.Id) is not { } carrier || on == carrier.Runtime?.FocusFromMs is not null) return Result<Unit>.Ok(Unit.Value);
+        if (on && PlayerService.PlayersPresent(world) > 1) return Result<Unit>.Fail($"{PlayerCommands.Conflict} focus: com outra pessoa jogando, o relógio é de todos");
+        if (on && Spent(world, carrier)) return Result<Unit>.Fail($"{PlayerCommands.Conflict} energy: falta energia para segurar o tempo");
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { FocusFromMs = on ? world.CurrentDate.TotalMilliseconds : null } });
+        PowerForms.Reschedule(world, ctx, npc);
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>A câmera lenta que ele segura agora; nulo = nenhuma, ou acabou a energia dela.</summary>
+    internal static PowerFocus? FocusOf(WorldState world, Npc npc) =>
+        world.CarrierOf(npc.Id) is { Runtime.FocusFromMs: not null } carrier && TimeFocusMechanic.Of(world, carrier) is { } focus
+            && (focus.EnergyPerSecond <= 0 || !Spent(world, carrier)) ? focus : null;
+
+    private static bool Spent(WorldState world, ExtraordinaryCarrierState carrier) =>
+        PowerEnergy.DescriptorOf(world, carrier) is not null && PowerEnergy.NowMilli(world, carrier) <= 0;
+
     /// <summary>#958: quando a reserva que ele carrega enche, no saldo de agora; nulo se não carrega ou se o gasto vence a carga.</summary>
     internal static long? FullAtMs(WorldState world, Npc npc)
     {

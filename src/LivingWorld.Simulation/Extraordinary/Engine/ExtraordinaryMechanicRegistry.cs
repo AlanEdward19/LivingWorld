@@ -82,6 +82,7 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new ClimbMechanic(),
         new SprintMechanic(),
         new TimeScaleMechanic(),
+        new TimeFocusMechanic(),
         new EnergyCostMechanic(),
         new EnergyRestoreMechanic(),
         new NpcCloneMechanic(),

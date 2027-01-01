@@ -82,7 +82,8 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecretView? Secret = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Emergencies.EmergencyAlert>? Alerts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Emergencies.EmergencyEnd? News = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Emergencies.EmergencyEnd? News = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Focus = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
@@ -123,6 +124,7 @@ public sealed record PowersView(
             Mechanics.SeeThroughMechanic.RangeM(world, npc),
             DoubleLife.View(world, npc), // #1369
             LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc),
-            LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc));
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc),
+            Mechanics.TimeFocusMechanic.Of(world, carrier) is null ? null : PowerCommands.FocusOf(world, npc) is not null); // #1369: nulo = não tem a câmera lenta
     }
 }

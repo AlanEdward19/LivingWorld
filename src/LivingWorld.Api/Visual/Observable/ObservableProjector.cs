@@ -124,7 +124,8 @@ public static class ObservableProjector
             : new NoticeVisual(n.Kind.ToString().ToLowerInvariant(), n.At.X + 0.5, n.At.Y + 0.5, n.AtMs, n.Gust, n.Talks); // #1361
         long? heldBy = LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, npc)?.Id.Value; // #1361
         var persona = PersonaVisual.Of(world, npc); // #1369
-        if (previous is not null && previous.Persona == persona && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        string? missing = MissingOf(npc); // #1369
+        if (previous is not null && previous.Persona == persona && previous.Missing == missing && ReferenceEquals(previous.Notice, notice) && previous.HeldBy == heldBy && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -132,7 +133,15 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy, persona);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur, run, notice, heldBy, persona, missing);
+    }
+
+    /// <summary>#1369: os membros que ele já não tem: <c>arm</c> ou <c>arms</c>, <c>leg</c> ou <c>legs</c>, separados por espaço; nulo = inteiro.</summary>
+    private static string? MissingOf(Npc npc)
+    {
+        if (npc.Harms is null) return null;
+        string arms = npc.Left(BodyHarm.Arm) switch { > 50 => "", > 0 => "arm", _ => "arms" }, legs = npc.Left(BodyHarm.Leg) switch { > 50 => "", > 0 => "leg", _ => "legs" };
+        return arms.Length + legs.Length == 0 ? null : arms.Length == 0 ? legs : legs.Length == 0 ? arms : $"{arms} {legs}";
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso

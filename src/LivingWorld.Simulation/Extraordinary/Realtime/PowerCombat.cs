@@ -240,6 +240,13 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(target, CombatOutcome.Dodged, 0, npc.Id.Value, now);
             return;
         }
+        Seize(world, ctx, npc, target, (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target))));
+    }
+
+    /// <summary>O corpo de <paramref name="target"/> fica onde está por este tempo (#1369: agarrado, atado ou gelado).</summary>
+    internal static void Seize(WorldState world, TickContext ctx, Npc npc, Npc target, long holdMs)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
         var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, target);
         if (!PowerMobility.StopFlight(world, ctx, target)) PowerMobility.ForceDown(world, ctx, target);
         PowerCommands.StopCharge(world, ctx, target);
@@ -253,8 +260,8 @@ public static class PowerCombat
         }
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, target, road); // #872: o que já andou da ida
         if (target.Fine is { } pose) target.SetFine(pose with { HeadingX = 0, HeadingY = 0, Run = false, AtMs = now });
-        long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target)));
-        PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
+        long until = now + Math.Max(1, holdMs);
+        if (target.Combat?.LastIncomingAtMs != now) PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
         target.SetCombat(target.Combat! with { HeldUntilMs = until, HeldBy = npc.Id.Value });
         Crime.Seizure.Grabbed(world, ctx, target); // #1264: nem o carro nem a caminhada o levam dali
         if (world.CrimeOn) Violence.AddGrudge(world, target.Id.Value, npc.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);

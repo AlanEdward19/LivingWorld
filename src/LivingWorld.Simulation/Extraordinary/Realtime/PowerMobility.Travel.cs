@@ -29,15 +29,20 @@ public static partial class PowerMobility
         return found with { Mps = HighSpeed.Fed(world, npc, mps, leaves) }; // #1361: cada um tem o seu teto; com fome ou frio, corre menos
     }
 
+    private static PowerSprint TopOf(string effect) => AscendMechanic.Ascend.TryParse(effect, out var wings) ? new PowerSprint(wings.FastMps, wings.EnergyPerSecond) : default;
+
     /// <summary>A corrida como o dado a declara.</summary>
     private static PowerSprint? Pick(WorldState world, Npc npc, double under, double reach)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
         PowerSprint? best = null;
         double each = reach > 0 ? HighSpeed.Reach(world, npc) : 1;
+        bool aloft = carrier.Runtime?.Air is { Kind: PowerAir.Flight };
         foreach (string effect in PowerEffects.Of(world, carrier))
         {
-            if (!SprintMechanic.Sprint.TryParse(effect, out var sprint) || sprint.EnergyPerSecond >= under
+            bool dives = aloft && AscendMechanic.Ascend.TryParse(effect, out var wings) && wings.FastMps > 0; // #1369: no ar, a ponta do voo
+            var sprint = dives ? TopOf(effect) : default;
+            if (!dives && !SprintMechanic.Sprint.TryParse(effect, out sprint) || sprint.EnergyPerSecond >= under
                 || !Charged(world, npc, carrier, sprint)) continue;
             if (best is not { } had) best = sprint;
             else if (reach > 0 && had.Mps * each >= reach && sprint.Mps * each >= reach ? sprint.EnergyPerSecond < had.EnergyPerSecond
