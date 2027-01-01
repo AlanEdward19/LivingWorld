@@ -158,7 +158,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             for (int i = 0; i < 30; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, pace);
             double seen = Seen(a.World, a.Hero), scale = HighSpeed.ScalePercent(a.World);
             output.WriteLine($"ritmo {pace}: {HighSpeed.MpsOf(a.World, a.Hero):0} m/s, mundo a {scale:0.0}%, na tela {seen:0.0} m/s");
-            Assert.InRange(seen, 2, a.World.Players.RunMaxMps * HighSpeed.BriskMost * 1.02);
+            Assert.InRange(seen, 2, a.World.Players.RunMaxMps * 1.02);
             Assert.True(seen > Math.Min(a.World.Players.RunMaxMps, PlayerWalk.PersonMps(a.World, a.Hero)) * 1.2, $"{seen:0.0}"); // o dono pediu: um pouco mais rápido
             Assert.True(scale < last);
             last = scale;
@@ -214,8 +214,8 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             seen.Add(Seen(a.World, a.Hero));
         }
         output.WriteLine(string.Join(" ", seen.Where((_, i) => i % 5 == 0).Select(v => $"{v:0.0}")));
-        Assert.True(seen.Max() > a.World.Players.RunMaxMps * HighSpeed.BriskMost * 1.3, $"{seen.Max():0.0}");
-        Assert.True(seen[^1] <= a.World.Players.RunMaxMps * HighSpeed.BriskMost * 1.05, $"{seen[^1]:0.0}");
+        Assert.True(seen.Max() > a.World.Players.RunMaxMps * 1.3, $"{seen.Max():0.0}");
+        Assert.True(seen[^1] <= a.World.Players.RunMaxMps * 1.05, $"{seen[^1]:0.0}");
         for (int i = 0; i < 100; i++) Play(a.World, a.Clock, a.Service, 1000, 0, true, 100);
         Assert.True(a.Hero.Combat?.Thrown is null && a.Hero.Health == 100, $"encostou e parou: {a.Hero.Combat?.Thrown}");
     }
