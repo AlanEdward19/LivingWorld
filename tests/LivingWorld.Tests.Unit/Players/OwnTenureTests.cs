@@ -139,6 +139,37 @@ public sealed class OwnTenureTests
         Assert.Equal(hands, shop.Employees.Count);
     }
 
+    [Fact]
+    public void Saying_yes_to_a_pledge_that_was_closed_since_tells_him_the_debt_waits()
+    {
+        var s = Village();
+        var debtor = Stranger(s);
+        var house = Empty(s, debtor.Id.Value);
+        var loan = s.World.CreditBook.Add(new Loan
+        {
+            Lender = s.Me.Id.Value,
+            Borrower = debtor.Id.Value,
+            Principal = 500,
+            Balance = 500,
+            Installment = 10,
+            Purpose = LoanPurpose.Founding,
+            StartTick = s.World.CurrentDate.TotalHours,
+            House = house.Id.Value
+        });
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        var asked = Assert.Single(Open(s, LifeOfferActs.Debt));
+        s.World.Ground!.Closed = [house.Id.Value]; // o estrago veio depois da pergunta
+        var said = Say(s, asked.Id, "accept");
+        Assert.True(said.IsSuccess, said.Error);
+        Assert.Contains("A dívida continua", said.Value!.Note, StringComparison.Ordinal);
+        Assert.Contains(loan, s.World.Credit!.Loans);
+        Assert.Equal(debtor.Id.Value, s.World.Titles!.HomeOf(house.Id.Value)!.Owner);
+
+        s.World.Ground.Closed = null;
+        Debts.WriteOff(s.World, s.Ctx, loan, 0, "penhora");
+        Assert.Single(Open(s, LifeOfferActs.Debt)); // de pé outra vez, a pergunta volta
+    }
+
     [Theory]
     [InlineData("accept")]
     [InlineData("decline")]

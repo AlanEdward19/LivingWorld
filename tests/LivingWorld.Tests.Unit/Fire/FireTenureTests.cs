@@ -138,6 +138,29 @@ public sealed class FireTenureTests
         house.Mend(300);
         Assert.Equal(whole, PlayerOrders.ListedPrice(world, house, recipe));
         Assert.Equal(0, PlayerOrders.ListedPrice(world, house, null));
+        house.TakeDamage(1000);
+        Assert.Equal(1, PlayerOrders.ListedPrice(world, house, recipe)); // no chão ainda tem preço: não vira a conta da carteira
+    }
+
+    [Fact]
+    public void Without_titles_or_a_listed_price_the_offer_from_the_purse_falls_with_the_damage()
+    {
+        long Sold(int damage)
+        {
+            var (world, _, ctx) = Village(tenure: false);
+            var home = Alone(world)[0];
+            var house = world.FindBuilding(home.Dwelling!.Value)!;
+            var other = world.Households.First(h => !h.IsEmpty && h.Id != home.Id && h.City == home.City && world.FindNpc(h.Head) is { IsAlive: true });
+            if (other.Dwelling is not null) other.Evict(ctx.CurrentTick);
+            world.FindNpc(other.Head)!.CreditWallet(new Money(1_000_000));
+            house.TakeDamage(damage);
+            var sold = PlayerOrders.SellHouse(world, ctx, world.FindNpc(home.Head)!, home, house);
+            Assert.True(sold.IsSuccess, sold.Error);
+            return sold.Value;
+        }
+
+        long whole = Sold(0);
+        Assert.InRange(Sold(300), whole * 0.69, whole * 0.71);
     }
 
     [Theory]
@@ -190,6 +213,45 @@ public sealed class FireTenureTests
         Debts.WriteOff(world, ctx, loan, 0, "penhora");
         Assert.Equal(lender.Id.Value, title.Owner);
         Assert.DoesNotContain(loan, world.Credit.Loans);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // quem devia morreu: ninguém conserta nem paga, e o prazo anda do mesmo jeito
+    public void The_lender_does_not_wait_forever_for_a_house_nobody_repairs(bool debtorLives)
+    {
+        var (world, _, ctx) = Village();
+        var home = Alone(world).First(h => h.Members.Count > 1);
+        var house = world.FindBuilding(home.Dwelling!.Value)!;
+        var title = world.Titles!.HomeOf(house.Id.Value)!;
+        var debtor = world.FindNpc(home.Head)!;
+        title.Owner = debtor.Id.Value;
+        var lender = world.Npcs.First(n => n.IsAlive && Deeds.TieOf(world, n.Id.Value, home).Length == 0 && Deeds.Grown(world, n));
+        int months = world.EconomyRules.Credit!.DefaultAfterMissedMonths;
+        var loan = world.CreditBook.Add(new Loan
+        {
+            Lender = lender.Id.Value,
+            Borrower = debtor.Id.Value,
+            Purpose = LoanPurpose.Founding,
+            Principal = 50_000_000,
+            Balance = 50_000_000,
+            Installment = 1_000_000,
+            StartTick = world.CurrentDate.TotalHours,
+            House = house.Id.Value,
+            Missed = months,
+        });
+        house.TakeDamage(600);
+        world.Ground!.Closed = [house.Id.Value];
+        if (!debtorLives)
+        {
+            title.Owner = home.Members.First(m => m != debtor.Id).Value; // a herança já passou a casa
+            debtor.Die(world.CurrentDate);
+        }
+
+        int waited = 0;
+        var credit = new CreditSystem();
+        while (title.Owner != lender.Id.Value && waited < 3 * months) { credit.Tick(world, ctx); waited++; }
+        Assert.InRange(waited, months - 1, months + 1);
     }
 
     private static void Break(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.Buildings.Building house, string why)
