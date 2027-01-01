@@ -278,9 +278,15 @@ internal static class FireExit
                     bool slant = dx != 0 && dy != 0;
                     float total = here + (slant ? MathF.Sqrt(2) : 1);
                     if (climb > 0) total += Math.Max(0, HeightOf(nx + x0, ny + y0) - level) * climb;
-                    if (yards && StreetRoutes.FenceBetween(world, new CellCoord(cx + x0, cy + y0), new CellCoord(nx + x0, ny + y0))) total += hop; // #674
                     if (cost[next] != 0 && cost[next] <= total || !Free(world, nx + x0, ny + y0)) continue;
                     if (slant && (!Free(world, nx + x0, cy + y0) || !Free(world, cx + x0, ny + y0))) continue;
+                    // #674, #1505: a cerca só encarece, e perguntar por ela é o mais caro da busca: só para a célula que ainda pode melhorar
+                    if (yards && StreetRoutes.FenceBetween(world, new CellCoord(cx + x0, cy + y0), new CellCoord(nx + x0, ny + y0)))
+                    {
+                        total += hop;
+                        if (cost[next] != 0 && cost[next] <= total) continue;
+                    }
+
                     cost[next] = total;
                     before[next] = cell;
                     open.Enqueue(next, (total + Left(nx + x0, ny + y0), order++));
