@@ -1,7 +1,7 @@
 {
   "Careers": {
     "careers": [
-      {"id": "bombeiro-dia-a", "name": "Bombeiros (dia, turma A)", "employerType": 10, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
+      {"id": "bombeiro-dia-a", "name": "Bombeiros (dia, turma A)", "employerType": 30, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
        "awayMood": {"fun": 0.4, "social": 0.4}, "search": {"baseChance": 0.5, "perSkill": 0.01},
        "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.4, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
        "levels": [
@@ -12,7 +12,7 @@
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
-      {"id": "bombeiro-dia-b", "name": "Bombeiros (dia, turma B)", "employerType": 10, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
+      {"id": "bombeiro-dia-b", "name": "Bombeiros (dia, turma B)", "employerType": 30, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
        "awayMood": {"fun": 0.4, "social": 0.4}, "search": {"baseChance": 0.5, "perSkill": 0.01},
        "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.4, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
        "levels": [
@@ -23,7 +23,7 @@
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
-      {"id": "bombeiro-noite-a", "name": "Bombeiros (noite, turma A)", "employerType": 10, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
+      {"id": "bombeiro-noite-a", "name": "Bombeiros (noite, turma A)", "employerType": 30, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
        "awayMood": {"fun": 0.4, "social": 0.4}, "search": {"baseChance": 0.5, "perSkill": 0.01},
        "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.4, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
        "levels": [
@@ -34,7 +34,7 @@
                     {"name": "Pausa", "afterHours": 7, "gains": [{"need": "bladder", "amount": 20}, {"need": "thirst", "amount": 10}, {"need": "fun", "amount": 3}]},
                     {"name": "Segunda refeição", "afterHours": 9, "gains": [{"need": "hunger", "amount": 25}, {"need": "thirst", "amount": 8}, {"need": "bladder", "amount": 20}]}]}
        ]},
-      {"id": "bombeiro-noite-b", "name": "Bombeiros (noite, turma B)", "employerType": 10, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
+      {"id": "bombeiro-noite-b", "name": "Bombeiros (noite, turma B)", "employerType": 30, "commuteMin": 10, "onSite": true, "skillId": 12, "skillName": "Combate a incêndio",
        "awayMood": {"fun": 0.4, "social": 0.4}, "search": {"baseChance": 0.5, "perSkill": 0.01},
        "performance": {"needs": {"sleep": 1.5, "hunger": 1.0, "hygiene": 0.4, "fun": 0.4}, "skill": 0.8, "practice": 0.8, "mood": 0.6},
        "levels": [

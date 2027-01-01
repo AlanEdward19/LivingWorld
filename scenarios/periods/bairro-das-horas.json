@@ -9,7 +9,7 @@
       {"Id": "criminoso", "Kind": "arson", "Rate": 0.0005, "HeatPm": 160}
     ],
     "PipedLitresPerMinute": 15,
-    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000, "Station": 10, "Crew": 2, "TurnoutSeconds": 60}
+    "Brigade": {"ArrivesMinutes": 10, "LitresPerMinute": 1000, "Station": 30, "Crew": 2, "TurnoutSeconds": 60}
   },
   "Players": {
     "LogoutKeepsLife": true,
@@ -73,9 +73,9 @@
       {"Id": 7, "Name": "Feira do Largo"},
       {"Id": 8, "Name": "Lanchonete do Bonde"},
       {"Id": 9, "Name": "Bistrô da Meia-Hora"},
-      {"Id": 10, "Name": "Quartel da Hora"}
+      {"Id": 30, "Name": "Quartel da Hora"}
     ],
-    "BuildingType": [{"Id": 5, "Name": "Mercado da Hora Certa"}, {"Id": 2, "Name": "Museu da Capela"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 10, "Name": "Quartel da Hora"}]
+    "BuildingType": [{"Id": 5, "Name": "Mercado da Hora Certa"}, {"Id": 2, "Name": "Museu da Capela"}, {"Id": 3, "Name": "Escola"}, {"Id": 4, "Name": "Loja de móveis"}, {"Id": 30, "Name": "Quartel da Hora"}]
   },
   "Climate": {
     "Enabled": true,
@@ -1692,7 +1692,7 @@
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 35, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
-    {"LocationTypeId": 10, "X": 8, "Y": 23, "Orientation": 0, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 30, "X": 8, "Y": 23, "Orientation": 0, "MaxVacancies": 6, "Treasury": 600000, "Stock": {}, "Prices": {}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
@@ -1700,7 +1700,7 @@
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28},
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
-    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 10, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
+    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}, {"employerType": 30, "perPerson": 45, "everyDays": 7, "firstDay": 5, "minAgeYears": 0, "maxAgeYears": 150}]
   },
   "Tenancies": [{"Tenant": "Hermes", "Landlord": "Joana"}, {"Tenant": "Ulla", "Landlord": "Celeste"}, {"Tenant": "Helga", "Landlord": "Celeste"}],
   "CareerStart": [
