@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Catalog;
 
@@ -17,6 +18,9 @@ public sealed record PowerCatalogEntry(
     IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits, string Brings,
     string Type, string Icon, IReadOnlyList<string> Find, IReadOnlyList<PowerFact> Facts, string SameAs)
 {
+    /// <summary>#1435: usar este poder ensina, então ele tem nível de domínio; o que age sozinho não tem.</summary>
+    public bool Trains { get; init; }
+
     /// <summary>O que o mundo precisa receber para ter este poder; nulo se já o tem.</summary>
     [JsonIgnore] public JsonObject? Parcel { get; init; }
 }
@@ -79,7 +83,7 @@ public static class PowerCatalog
                 string.Join(", ", data.Along([power], [power]).Select(r => (string?)r["Name"])),
                 sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()],
                 data.FactsOf(power, id => world.Presentation?.Forms.FirstOrDefault(f => f.Id == id)?.Name ?? FormName(parcel, id)), label?.SameAs ?? "")
-            { Parcel = parcel });
+            { Parcel = parcel, Trains = PowerMastery.Teaches(power) });
         }
 
         IReadOnlyList<string> Lines(IReadOnlyList<string> tokens) => [.. tokens.Select(data.Say).Where(t => t.Length > 0)];

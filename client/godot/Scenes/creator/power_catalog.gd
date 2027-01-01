@@ -29,7 +29,7 @@ var loading := false ## a primeira leitura ainda não voltou
 var showing: Callable = func(_power: Dictionary) -> bool: return true ## quais entram na lista
 var boxes := false ## #1435: cada linha leva uma caixa: um clique nela, dois na linha, Enter ou A marcam; dá para levar vários
 var arriving := false ## a pessoa ainda vai chegar: vale a licença de quem cria um personagem, não a de quem conduz o mundo
-var picked: Array = [] ## os marcados, em ordem de nome: {id, name, origin, mastery}
+var picked: Array = [] ## os marcados, em ordem de nome: {id, name, origin, mastery, chosen: o jogador escolheu o nível}
 var levels: Array = [] ## os níveis de domínio que o servidor tem, do menor ao maior: {id, name, text}; vazio num servidor sem eles
 var top_mastery := "" ## o maior nível que o servidor deixa escolher; vazio = ele não deixa (ou ainda não sabe) escolher, e a escolha nem aparece
 var action_of: Callable = func(_power: Dictionary) -> String: return "Escolher" ## o texto do botão
@@ -53,6 +53,7 @@ var origin_text: Label
 var level_box: Control ## #1435: quanto a pessoa já domina este poder ao chegar
 var level_pick: OptionButton
 var level_text: Label
+var _level_chosen := false ## o jogador mexeu no nível do poder à vista: trocar a origem não desfaz a escolha dele
 var action: Button
 var _shown: Array = []
 var _rows: Array = [] ## o que há em cada linha: o poder, ou {} no nome do grupo
@@ -128,13 +129,15 @@ func _init() -> void:
 	var from := _half(origin_row, "De onde veio")
 	origin_pick = OptionButton.new()
 	origin_pick.custom_minimum_size.y = 38
-	origin_pick.item_selected.connect(func(_i: int): _retune())
+	origin_pick.item_selected.connect(func(_i: int): _origin_changed())
 	from.add_child(origin_pick)
 	origin_text = Kit.text("", from, 14)
 	level_box = _half(origin_row, "Quanto já domina")
 	level_pick = OptionButton.new()
 	level_pick.custom_minimum_size.y = 38
-	level_pick.item_selected.connect(func(_i: int): _retune())
+	level_pick.item_selected.connect(func(_i: int):
+		_level_chosen = true
+		_retune())
 	level_box.add_child(level_pick)
 	level_text = Kit.text("", level_box, 14)
 	action = Kit.big_button("", right, press, 46)
@@ -183,7 +186,7 @@ func toggle(p: Dictionary) -> void:
 	elif picked.size() < MAX_PICKED:
 		var shown := String(p.id) == String(power().get("id", ""))
 		var from := origin() if shown else String(p.origins[0]) if not p.origins.is_empty() else ""
-		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown or not level_box.visible else String(levels[0].id)})
+		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown else start_level(from) if has_levels(p) else "", "chosen": shown and _level_chosen})
 		picked.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
 	else:
 		refused.emit("Uma pessoa chega com no máximo %d poderes: desmarque um para marcar “%s”." % [MAX_PICKED, p.name])
@@ -198,6 +201,22 @@ func clear_picks() -> void:
 	list.queue_redraw()
 	if not power().is_empty():
 		_show_details()
+
+
+## Este poder se treina, e o servidor deixa escolher o começo. O que age sozinho não tem nível.
+func has_levels(p: Dictionary) -> bool:
+	return levels.size() > 1 and top_mastery != "" and p.get("trains", true) != false
+
+
+## O nível que o motor daria a quem ganha o poder assim, até onde o servidor deixa.
+func start_level(from: String) -> String:
+	var ids: Array = levels.map(func(l): return String(l.id))
+	var at := 0
+	for o in origins:
+		if String(o.id) == from:
+			at = maxi(ids.find(String(o.get("mastery", ""))), 0)
+	var top := ids.find(top_mastery)
+	return ids[at if top < 0 else mini(at, top)] if not ids.is_empty() else ""
 
 
 ## O nível à vista; vazio quando não há o que escolher: o motor decide.
@@ -221,6 +240,18 @@ func pick_name(p: Dictionary) -> String:
 	return String(p.name)
 
 
+func _origin_changed() -> void:
+	if not _level_chosen:
+		_show_level(start_level(origin()))
+	_retune()
+
+
+func _show_level(id: String) -> void:
+	for i in level_pick.item_count:
+		if String(level_pick.get_item_metadata(i)) == id:
+			level_pick.select(i)
+
+
 ## Trocou a origem ou o domínio do que está à vista: se já está marcado, a escolha dele muda junto.
 func _retune() -> void:
 	_say_origin()
@@ -228,13 +259,14 @@ func _retune() -> void:
 	if at >= 0:
 		picked[at].origin = origin()
 		picked[at].mastery = level()
+		picked[at].chosen = _level_chosen
 		picks_changed.emit()
 
 
 ## O domínio com que se chega com este poder: cada poder tem o seu.
 func _list_levels(p: Dictionary) -> void:
 	level_pick.clear()
-	level_box.visible = levels.size() > 1 and top_mastery != ""
+	level_box.visible = has_levels(p)
 	var at := pick_at(String(p.id))
 	var over := false # já passou do que o administrador deixa
 	for l in levels:
@@ -242,9 +274,9 @@ func _list_levels(p: Dictionary) -> void:
 		var i := level_pick.item_count - 1
 		level_pick.set_item_metadata(i, String(l.id))
 		level_pick.set_item_disabled(i, over)
-		if at >= 0 and String(picked[at].get("mastery", "")) == String(l.id):
-			level_pick.select(i)
 		over = over or String(l.id) == top_mastery
+	_level_chosen = at >= 0 and bool(picked[at].get("chosen", false))
+	_show_level(String(picked[at].get("mastery", "")) if at >= 0 else start_level(origin()))
 
 
 # --- teclado e controle ---------------------------------------------------------------
@@ -395,7 +427,7 @@ func pick(id: String, from: String = "") -> bool:
 			for at in origin_pick.item_count:
 				if String(origin_pick.get_item_metadata(at)) == from:
 					origin_pick.select(at)
-					_retune()
+					_origin_changed()
 			return true
 	return false
 
@@ -526,7 +558,6 @@ func _show_details() -> void:
 	action.disabled = not may_give
 	var at := pick_at(String(p.id))
 	var chosen_from := String(picked[at].origin) if at >= 0 else ""
-	_list_levels(p)
 	origin_pick.clear()
 	for o in origins:
 		if String(o.id) in p.origins:
@@ -534,6 +565,7 @@ func _show_details() -> void:
 			origin_pick.set_item_metadata(origin_pick.item_count - 1, String(o.id))
 			if String(o.id) == chosen_from:
 				origin_pick.select(origin_pick.item_count - 1)
+	_list_levels(p) # depois da origem: o nível de começo sai dela
 	_say_origin()
 
 
