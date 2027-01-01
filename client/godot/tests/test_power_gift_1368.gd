@@ -19,12 +19,12 @@ const REVOKE := "POST /authoring/npcs/7/extraordinary/revoke"
 
 static func power(id: String, name: String, kind: String = "pack") -> Dictionary:
 	return {"id": id, "name": name, "description": "Frase de %s." % name, "kind": kind, "from": "Pacote A", "passive": false, "does": ["faz %s" % id], "costs": ["12 de energia"],
-		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"], "facts": [], "sameAs": ""}
+		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"], "facts": [], "sameAs": "", "trains": true}
 
 
 static func catalog(has: Array = [], may: bool = true, extra: Array = []) -> Dictionary:
-	return {"mayGive": may, "origins": [{"id": "nascenca", "name": "Nasceu com ele", "description": "Desde o berço."}, {"id": "acidente", "name": "Um acidente", "description": "Foi de repente."}],
-		"powers": [power("a", "Asa"), power("b", "Brasa")] + extra, "has": has, "skipped": [], "mastery": [], "types": [{"id": "movimento", "name": "Movimento", "color": "#6cc7ff"},
+	return {"mayGive": may, "origins": [{"id": "nascenca", "name": "Nasceu com ele", "description": "Desde o berço.", "mastery": ""}, {"id": "acidente", "name": "Um acidente", "description": "Foi de repente.", "mastery": ""}],
+		"powers": [power("a", "Asa"), power("b", "Brasa")] + extra, "has": has, "skipped": [], "mastery": [], "mayArrive": may, "masteryMax": "mestre", "types": [{"id": "movimento", "name": "Movimento", "color": "#6cc7ff"},
 			{"id": "ataque", "name": "Ataque", "color": "#ff8a4c"}, {"id": "outros", "name": "Outros", "color": "#c8c8c8"}]}
 
 
@@ -564,7 +564,7 @@ func test_the_same_name_is_not_offered_to_who_has_its_twin() -> void:
 
 
 func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
-	var body := catalog().merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
+	var body := catalog([], true, [power("c", "Couro").merged({"trains": false}, true)]).merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
 	var shelf := await _shelf(body)
 	shelf.pick("a", "acidente")
 	check(shelf.level_box.visible, "o servidor deixa escolher")
@@ -580,11 +580,55 @@ func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows()
 	eq(shelf.picked.map(shelf.pick_name), ["Asa (Controla)", "Brasa (Descobriu)"])
 	shelf.pick("a")
 	eq([shelf.level(), shelf.origin()], ["l2", "acidente"], "voltar a ele mostra o que se escolheu")
+	shelf.pick("c")
+	check(not shelf.level_box.visible, "o que age sozinho não tem nível")
+	shelf.toggle(shelf.power())
+	eq(Catalog.to_send(shelf.picked.back()), {"id": "c", "origin": "nascenca"}, "e vai sem ele")
+	shelf.free()
+
+
+## #1435: «De nascença» começa onde o motor começa quem nasceu com o poder; o que o jogador escolheu fica, troque ele a origem ou não.
+func test_the_starting_mastery_follows_the_origin_until_the_player_chooses() -> void:
+	var starts := [{"id": "nascenca", "name": "Nasceu com ele", "description": "", "mastery": "l2"}, {"id": "acidente", "name": "Um acidente", "description": "", "mastery": "l1"}]
+	var shelf := await _shelf(catalog().merged({"mastery": LEVELS, "masteryMax": "l3", "origins": starts}, true))
+	var set_origin := func(at: int):
+		shelf.origin_pick.select(at)
+		shelf.origin_pick.item_selected.emit(at)
+	shelf.pick("a")
+	eq([shelf.origin(), shelf.level()], ["nascenca", "l2"], "quem nasceu com ele já o controla")
+	set_origin.call(1)
+	eq(shelf.level(), "l1")
+	shelf.toggle(shelf.power())
+	set_origin.call(0)
+	eq(Catalog.to_send(shelf.picked[0]), {"id": "a", "origin": "nascenca", "mastery": "l2"}, "marcado, ainda segue a origem")
+	shelf.level_pick.select(2)
+	shelf.level_pick.item_selected.emit(2)
+	set_origin.call(1)
+	eq(Catalog.to_send(shelf.picked[0]), {"id": "a", "origin": "acidente", "mastery": "l3"}, "a escolha do jogador fica")
+	shelf.toggle(shelf.entries[1])
+	shelf.pick("b")
+	shelf.pick("a")
+	set_origin.call(0)
+	eq([shelf.level(), shelf.picked[1].mastery], ["l3", "l2"], "e fica ao voltar a ele; o marcado pela caixa começa pela origem")
+	shelf.free()
+	shelf = await _shelf(catalog().merged({"mastery": LEVELS, "masteryMax": "l1", "origins": starts}, true))
+	shelf.pick("a")
+	eq(shelf.level(), "l1", "nunca acima do que o administrador deixa")
+	shelf.free()
+
+
+func test_a_server_from_before_the_field_offers_no_mastery() -> void:
+	var body := catalog().merged({"mastery": LEVELS}, true)
+	body.erase("masteryMax")
+	body.erase("mayArrive")
+	var shelf := await _shelf(body)
+	shelf.toggle(shelf.power())
+	eq([shelf.level_box.visible, shelf.picked.map(Catalog.to_send)], [false, [{"id": "a", "origin": "nascenca"}]])
 	shelf.free()
 
 
 func test_without_the_servers_word_there_is_no_mastery_to_choose() -> void:
-	var shelf := await _shelf(catalog().merged({"mastery": LEVELS}))
+	var shelf := await _shelf(catalog().merged({"mastery": LEVELS, "masteryMax": ""}, true))
 	shelf.toggle(shelf.power())
 	eq([shelf.level_box.visible, shelf.picked.map(Catalog.to_send)], [false, [{"id": "a", "origin": "nascenca"}]])
 	shelf.free()
