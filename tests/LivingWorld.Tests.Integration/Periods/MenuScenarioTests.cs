@@ -39,7 +39,9 @@ public class MenuScenarioTests
     [MemberData(nameof(Careers))]
     public void A_world_with_hunting_has_game(string id)
     {
-        var wild = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.DataPayloadFor(id)!).Value!.World.WildlifeRules;
+        var opened = new LivingWorld.Api.Packs.PackLibrary(null).Open(DefaultPeriodSeeder.DataPayloadFor(id)!); // estes mundos abrem com o pacote deles
+        Assert.True(opened.IsSuccess, opened.Error);
+        var wild = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(opened.Value!).Value!.World.WildlifeRules;
         Assert.True(wild is not { Hunting.Enabled: true } || wild.Species.Any(s => s.Game && s.InitialCount > 0), id);
     }
 
