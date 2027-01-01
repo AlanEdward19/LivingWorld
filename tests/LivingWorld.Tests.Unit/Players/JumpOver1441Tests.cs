@@ -92,27 +92,27 @@ public class JumpOver1441Tests(ITestOutputHelper output)
                       select (From: cell, Side: side)).Take(8).ToList();
         Assert.Equal(8, fences.Count);
         foreach (var (from, side) in fences)
-        foreach (int skew in new[] { 0, 35, -35 }) // ninguém aponta reto: uns dois graus para cada lado
-        {
-            var (dx, dy) = (side.X * 1000 + side.Y * skew, side.Y * 1000 + side.X * skew);
-            (dx, dy) = (Math.Clamp(dx, -1000, 1000), Math.Clamp(dy, -1000, 1000));
-            Place(world, who, from);
-            who.SetSleep(100, world.CurrentDate.TotalHours);
-            who.SetFine(new FinePose(from.X * FinePose.PerCell + 500 + side.X * 250, from.Y * FinePose.PerCell + 500 + side.Y * 250, 0, 0, world.CurrentDate.TotalMilliseconds));
-            who.Jump(0, 0, world.CurrentDate.TotalMilliseconds);
-            Assert.True(service.Walk(world, "alan", dx, dy, push: true).IsSuccess);
-            Assert.Equal(from, PlayerGround.PoseOf(world, who));
-            Assert.True(service.Jump(world, "alan").IsSuccess);
-            int over = -1;
-            for (int ms = 0; ms < 1200; ms += 50)
+            foreach (int skew in new[] { 0, 35, -35 }) // ninguém aponta reto: uns dois graus para cada lado
             {
-                if (ms >= 100 && ms % 100 == 0) Assert.True(service.Walk(world, "alan", dx, dy, run: skew > 0, push: true).IsSuccess); // uma das vezes ele aperta correr já no ar
-                clock.Tick(world, 50);
-                if (over < 0 && PlayerGround.PoseOf(world, who) != from) over = ms + 50;
+                var (dx, dy) = (side.X * 1000 + side.Y * skew, side.Y * 1000 + side.X * skew);
+                (dx, dy) = (Math.Clamp(dx, -1000, 1000), Math.Clamp(dy, -1000, 1000));
+                Place(world, who, from);
+                who.SetSleep(100, world.CurrentDate.TotalHours);
+                who.SetFine(new FinePose(from.X * FinePose.PerCell + 500 + side.X * 250, from.Y * FinePose.PerCell + 500 + side.Y * 250, 0, 0, world.CurrentDate.TotalMilliseconds));
+                who.Jump(0, 0, world.CurrentDate.TotalMilliseconds);
+                Assert.True(service.Walk(world, "alan", dx, dy, push: true).IsSuccess);
+                Assert.Equal(from, PlayerGround.PoseOf(world, who));
+                Assert.True(service.Jump(world, "alan").IsSuccess);
+                int over = -1;
+                for (int ms = 0; ms < 1200; ms += 50)
+                {
+                    if (ms >= 100 && ms % 100 == 0) Assert.True(service.Walk(world, "alan", dx, dy, run: skew > 0, push: true).IsSuccess); // uma das vezes ele aperta correr já no ar
+                    clock.Tick(world, 50);
+                    if (over < 0 && PlayerGround.PoseOf(world, who) != from) over = ms + 50;
+                }
+                Assert.Equal(new CellCoord(from.X + side.X, from.Y + side.Y), PlayerGround.PoseOf(world, who));
+                Assert.InRange(over, 1, PlayerJump.AirMs(world, who) + 50); // ainda no voo, e não no último instante
             }
-            Assert.Equal(new CellCoord(from.X + side.X, from.Y + side.Y), PlayerGround.PoseOf(world, who));
-            Assert.InRange(over, 1, PlayerJump.AirMs(world, who) + 50); // ainda no voo, e não no último instante
-        }
     }
 
     /// <summary>A parede não se pula.</summary>
