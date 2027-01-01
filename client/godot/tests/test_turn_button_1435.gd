@@ -5,6 +5,8 @@ const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SecretView := preload("res://Scenes/secret_view.gd")
 const EmergencyView := preload("res://Scenes/emergency_view.gd")
 const WaitLine := preload("res://Scenes/incursion_wait.gd")
+const RiftStep := preload("res://Scenes/dev/rift_step.gd")
+const S := preload("res://tests/test_street_life.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
 const SIZES := [Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(3440, 1440)]
 const AWAY := {"job": {"away": true}}
@@ -148,3 +150,37 @@ func test_without_the_button_everything_stays_where_it_was() -> void:
 	await _settle()
 	eq(made[1].pause_band.offset_top, PlayerFrame.PAUSE_BAND_TOP, "e a faixa de pausa também")
 	made[0].free()
+
+
+## A árvore do jogo (`app_ui.gd`, `incursion_sky.gd`), e não uma montada aqui: quem nascer em outra camada sai da pilha e aparece nesta conta.
+func test_in_the_game_tree_the_wait_line_covers_nothing() -> void:
+	var list := RiftStep.body(0.6, 0.9, Vector3(15, 15, 16))
+	list[0].waiting = true
+	list[0].daysLeft = 20
+	var fake = S.transport()
+	fake.on("GET /multiverse/incursions", {"status": 200, "body": list})
+	fake.on("GET /multiverse/universes", {"status": 200, "body": [{"id": "aqui", "isCurrent": true, "kind": "branch"}, {"id": "outro", "kind": "foreign"}]})
+	fake.on("GET /multiverse/jobs/current", {"status": 404, "body": null})
+	var app = await S.T.make_app(tree, fake)
+	for i in 4:
+		await app.incursion_sky.ask()
+	var frame = app.player_frame
+	var layer: Node = frame.get_parent()
+	var wait: Control = app.incursion_sky._wait
+	var secret = layer.get_node("SecretView")
+	var emergency = layer.get_node("EmergencyView")
+	for one in [secret, emergency]:
+		one._left = 1e9 # aqui ninguém pergunta ao motor
+	frame.visible = true
+	frame.can_skip_time = true
+	frame._set_turn_buttons(AWAY)
+	secret.tell(1, {"masked": false, "watchers": 0, "known": []})
+	app.player_hud.is_active = true
+	emergency.tell({"alerts": [{"id": 1, "kind": "fire", "text": "Fogo na padaria", "left": 30}]})
+	frame.return_panel.open({"name": "Marina", "daysAway": 400, "ageYears": 31, "employed": false})
+	await _settle()
+	var pieces := {"botão": frame.turn_box, "colisão": wait, "vida dupla": secret, "socorro": emergency, "pausa": frame.pause_band, "volta": frame.return_panel}
+	for key in pieces:
+		check(pieces[key].is_visible_in_tree(), "%s à vista" % key)
+	_apart("no jogo", pieces, Vector2i(app.get_viewport().get_visible_rect().size))
+	app.queue_free()
