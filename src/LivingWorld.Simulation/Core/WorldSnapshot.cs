@@ -406,6 +406,11 @@ public static class WorldSnapshot
         rehydrated.RestoreHouseholdCare( // #151: ausente = ninguém precisa de cuidado
             node.TryGetPropertyValue("HouseholdCare", out var careNode) && careNode is not null
                 ? careNode.Deserialize<LivingWorld.Simulation.Population.Family.CareLedger>(JsonOptions) : null);
+        rehydrated.UseEmergencies( // #1369: ausente = mundo sem emergências
+            node.TryGetPropertyValue("EmergencyRules", out var emergencyRulesNode) && emergencyRulesNode is not null
+                ? emergencyRulesNode.Deserialize<LivingWorld.Domain.Emergencies.EmergencyRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Emergencies", out var emergenciesNode) && emergenciesNode is not null
+                ? emergenciesNode.Deserialize<LivingWorld.Simulation.Emergencies.EmergencyLedger>(JsonOptions) : null);
         rehydrated.UseFire( // #210: ausente = mundo que não pega fogo
             node.TryGetPropertyValue("FireRules", out var fireRulesNode) && fireRulesNode is not null
                 ? fireRulesNode.Deserialize<LivingWorld.Domain.Fire.FireRules>(JsonOptions) : null,
@@ -461,6 +466,12 @@ public static class WorldSnapshot
         rehydrated.RestoreSnares( // #1361: ausente = ninguém armou nada contra quem corre
             node.TryGetPropertyValue("Snares", out var snaresNode) && snaresNode is not null
                 ? snaresNode.Deserialize<LivingWorld.Simulation.Players.SnareLedger>(JsonOptions) : null);
+        rehydrated.SetGroundMarks( // #1369: ausente = nenhum gelo nem queimadura de poder no chão
+            node.TryGetPropertyValue("GroundMarks", out var marksNode) && marksNode is not null
+                ? marksNode.Deserialize<List<LivingWorld.Simulation.Extraordinary.Realtime.ElementMark>>(JsonOptions) : null);
+        rehydrated.RestoreDoubleLives( // #1369: ausente = ninguém leva vida dupla
+            node.TryGetPropertyValue("DoubleLives", out var doublesNode) && doublesNode is not null
+                ? doublesNode.Deserialize<List<LivingWorld.Simulation.Players.HiddenLife>>(JsonOptions) : null);
         rehydrated.RestoreLifts( // #1361: ausente = ninguém espera resposta para levar alguém nos braços
             node.TryGetPropertyValue("Lifts", out var liftsNode) && liftsNode is not null
                 ? liftsNode.Deserialize<LivingWorld.Simulation.Players.LiftLedger>(JsonOptions) : null);

@@ -204,20 +204,38 @@ func test_world_info_and_pause_status_shapes_are_frozen() -> void:
 	var transport := FakeTransport.new()
 	var scale := {"cellMeters": 1.5, "doorMeters": 2.0, "doorWidthMeters": 0.9, "floorMeters": 3.0, "windowMeters": 1.0, "windowSillMeters": 1.0,
 		"trees": {"oldYears": 120.0, "youngShare": 0.3, "broadleafSpread": 0.3, "coniferSpread": 0.18, "species": [{"id": "carvalho", "weight": 1.0, "adultMinMeters": 15.0, "adultMaxMeters": 25.0, "adultYears": 40.0, "trunkFraction": 0.4, "conifer": false}]}}
-	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": scale}})
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": scale}})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": 3 * 3600000, "tickDeltaMs": 3600000, "year": 0, "playerSpeed": 1, "pausedBy": "alan", "pauseReason": "x", "pausedAtMs": 3 * 3600000, "pauseMaxMs": 48 * 3600000}})
 	var api := ApiClient.new(transport)
 	eq((await api.world_info()).ok, true)
 	eq((await api.clock_status()).ok, true, "pausa de admin preenchida passa")
+	# #1427: a natureza é opcional (o servidor de antes dela não a manda), mas quando vem tem de cumprir a forma inteira
+	var look := {"belly": "ffffff", "body": "bird", "coat": "888888", "ears": 0.0, "flightM": 9.0, "girth": 0.4, "head": 0.3, "heightM": 0.3, "hops": false,
+		"hornSize": 0.0, "horns": "none", "leg": 0.3, "lengthM": 0.4, "mark": "222222", "neck": 0.1, "neckUp": 0.5, "runMps": 9.0, "snout": 0.1, "tail": 0.2,
+		"tailWidth": 0.1, "walkMps": 1.0, "wingspanM": 1.2}
+	var plant := {"accent": "e8d27a", "bloomSeasons": [1], "color": "6a8a3a", "density": 0.5, "evergreen": false, "form": "grass", "heightM": 0.4, "id": "junco",
+		"light": "any", "maxSeaDistanceM": null, "maxWaterDistanceM": 6.0, "minSeaDistanceM": null, "patchM": 8.0, "terrains": [1], "widthM": 0.4}
+	var nature := {"animals": [{"look": look, "medium": "Air", "species": "gaivota"}], "plants": [plant]}
+	var world := {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": scale, "nature": nature}
+	transport.on("GET /world/info", {"status": 200, "body": world})
+	eq((await api.world_info()).ok, true, "com a natureza passa")
+	var wrong := world.duplicate(true)
+	wrong["nature"]["plants"][0]["maxWaterDistanceM"] = "perto"
+	transport.on("GET /world/info", {"status": 200, "body": wrong})
+	eq((await api.world_info()).ok, false, "distância com tipo errado reprova")
+	wrong = world.duplicate(true)
+	wrong["nature"]["animals"][0].erase("look")
+	transport.on("GET /world/info", {"status": 200, "body": wrong})
+	eq((await api.world_info()).ok, false, "bicho sem aparência reprova")
 	# #639 (AD-411): a largura da copa do motor faz parte do contrato; sem ela o cliente desenharia a copa por conta própria
 	var no_spread := scale.duplicate(true)
 	no_spread["trees"].erase("broadleafSpread")
-	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": no_spread}})
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "periodId": "", "technologyAxes": ["pace"], "veil": false, "scale": no_spread}})
 	eq((await api.world_info()).ok, false, "sem a largura da copa reprova")
 
-	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "technologyAxes": ["pace"], "veil": false, "scale": scale}})
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "technologyAxes": ["pace"], "veil": false, "scale": scale}})
 	eq((await api.world_info()).ok, false, "sem periodId reprova")
-	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "scale": scale}})
+	transport.on("GET /world/info", {"status": 200, "body": {"name": "Vale", "worldId": "11111111-1111-1111-1111-111111111111", "periodId": "", "technologyAxes": ["pace"], "scale": scale}})
 	eq((await api.world_info()).ok, false, "sem dizer se há lugar escondido reprova (#1371)")
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": 3 * 3600000, "tickDeltaMs": 3600000, "year": 0, "playerSpeed": 1, "pausedBy": 7}})
 	eq((await api.clock_status()).ok, false, "pausedBy com tipo errado reprova (opcional tipado)")

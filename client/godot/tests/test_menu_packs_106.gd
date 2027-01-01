@@ -9,9 +9,9 @@ const MenuTest := preload("res://tests/test_main_menu.gd")
 const Menu539 := preload("res://tests/test_menu_wizard_539.gd")
 
 
-func _pack(id: String, requires: Array = [], error: Variant = null) -> Dictionary:
-	return {"id": id, "version": 1, "name": id.capitalize(), "description": "Traz %s." % id, "builtIn": true, "requires": requires, "replaces": [],
-		"blocks": ["Presentation"], "error": error}
+func _pack(id: String, requires: Array = [], error: Variant = null, more := {}) -> Dictionary:
+	return {"id": id, "version": 1, "name": id.capitalize(), "description": "Traz %s." % id, "builtIn": false, "requires": requires, "replaces": [],
+		"blocks": ["Presentation"], "error": error}.merged(more, true)
 
 
 func _wizard(packs: Variant) -> Control:
@@ -161,21 +161,37 @@ func test_a_pack_the_server_lacks_stays_in_sight_and_can_be_taken_off() -> void:
 	wizard.free()
 
 
-func test_quick_start_takes_the_packs_of_its_place_and_the_wizard_offers_it_too() -> void:
+## #1435: o que vem com o jogo não é pergunta; a época é uma escolha só, com a do lugar ao lado.
+func test_packs_of_the_game_are_not_asked_and_the_era_is_one_choice() -> void:
+	var game := {"builtIn": true}
+	var wizard: Control = await _wizard({"status": 200, "body": [_pack("heroi", [], null, game), _pack("dura", [], null, {"builtIn": true, "menu": "era"}),
+		_pack("branda", [], null, {"builtIn": true, "menu": "era"})]})
+	var picker = wizard.pack_picker
+	check(picker.visible and picker.era_row.visible, "há época para escolher")
+	check(not picker.shelf.visible and not picker.boxes["heroi"].visible, "o pacote do jogo não aparece")
+	eq(picker.era_row.get_children().filter(func(n): return n is Button).map(func(b): return b.text), [MenuTest.CARD.era, "Dura", "Branda"], "a do lugar e as dos pacotes")
+
+	picker.pick_era("dura")
+	picker.pick_era("branda")
+	eq(picker.ids(), ["branda"] as Array[String], "uma época por vez")
+	check("Traz branda." in picker.era_note.text, "a descrição dela fica à vista")
+	await wizard.go_to(wizard.SUMMARY_STEP)
+	check("Branda" in wizard.summary_label.text and not "Pacotes" in wizard.summary_label.text, "o resumo diz a época, não um pacote: " + wizard.summary_label.text)
+	await wizard.create()
+	eq(_sent(wizard, "/worlds/create/async").get("packIds"), ["branda"], "e ela vai no pedido")
+
+	picker.pick_era("")
+	eq(picker.ids(), [] as Array[String], "a do lugar: nenhum pacote")
+	wizard.free()
+
+
+func test_quick_start_takes_the_packs_of_its_place_and_not_those_of_the_wizard() -> void:
 	var wizard: Control = await _wizard_with_period_packs(["vento", "farol"], [_pack("bruma"), _pack("farol"), _pack("vento")], true)
-	check("ilha" in wizard.period_ids, "o início rápido com pacotes também é um cartão, para dar como mudá-los")
+	check(not "ilha" in wizard.period_ids, "a vida pronta mora no Modo carreira, não no Mundo livre")
 	wizard.pack_picker.boxes["bruma"].button_pressed = true
 	await wizard.quick_create("ilha", "Ilha")
 	eq(_sent(wizard, "/worlds/create/async").get("packIds"), ["vento", "farol"], "os do lugar, sem o que ficou marcado no assistente")
 	wizard.free()
-
-	var title := preload("res://Scenes/menu/title_screen.gd").new()
-	tree.root.add_child(title)
-	title.set_quick_starts([{"periodId": "ilha", "card": {"name": "Ilha", "quickStart": true, "packs": [{"id": "farol", "name": "Farol"}]}},
-		{"periodId": "casa", "card": {"name": "Casa", "quickStart": true}}])
-	check("Vem com: Farol" in title.quick_buttons[0].tooltip_text, "o botão diz com que pacotes o mundo vem")
-	check(not "Vem com" in title.quick_buttons[1].tooltip_text, "e nada, se não vem com nenhum")
-	title.free()
 
 
 func test_many_places_scroll_instead_of_widening_the_window() -> void:

@@ -561,6 +561,12 @@ func player_wake(player_id: String) -> Dictionary:
 	return _checked("/players/wake", {"status": response.status, "body": response.body}, "player-time")
 
 
+## #1462: vasculhar a memória da pessoa possuída: ela cede um pouco e lembra uma coisa (`told`), uma vez por hora do mundo.
+func player_persuade(player_id: String) -> Dictionary:
+	var response: Dictionary = await _player_command({"command": "persuade"}, "POST", "/players/%s/persuade" % player_id.uri_encode(), null)
+	return {"ok": response.status == 200, "status": response.status, "body": response.body}
+
+
 func player_logout(player_id: String) -> Dictionary:
 	var response: Dictionary = await _player_command({"command": "logout"}, "POST", "/players/%s/logout" % player_id.uri_encode(), null)
 	# #63 (AD-366): o carimbo do sumiço é opcional na forma (a pessoa possuída retoma a vida e não some); `away` e `dazed` dizem o que houve
@@ -659,7 +665,7 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
 func world_snapshot(viewer := -1) -> Dictionary: # viewer: #1371, o corpo com que se olha (-1 = nenhum)
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator&map=rows" + ("&playerNpcId=%d" % viewer if viewer >= 0 else ""), "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:
@@ -749,6 +755,16 @@ func check_creator_block(kind: String, block: String, scenario: String = "") -> 
 	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
 
 
+## #1440: os cartões, as matérias, os preços e os poderes prontos com que se monta um poder.
+func power_maker() -> Dictionary:
+	return await _fetch("/creator/power-maker")
+
+
+## O que o motor diz do poder em construção: se serve, o que faz e quanto deveria custar. Não guarda nada.
+func weigh_power(block: String) -> Dictionary:
+	return _said(await transport.request("POST", "/creator/power-maker/weigh", {"block": block}))
+
+
 ## #1371: o que se pode mudar no mundo mágico, com nomes de exemplo.
 func creator_magic() -> Dictionary:
 	return await _fetch("/creator/magic")
@@ -792,14 +808,14 @@ func cancel_world_preview() -> void:
 
 
 ## `start_running` (AD-175) pede o mundo já rodando; o servidor exige o token de admin da sessão (403 sem ele).
-func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
+func world_create(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = [], life_id := "") -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}.merged({"lifeId": life_id} if life_id != "" else {}), pack_ids))
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 
 ## Criação em segundo plano (AD-175): 202 com `jobId`, `statusUrl` e as etapas; o andamento vem de `world_create_job`.
-func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = []) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}, pack_ids))
+func world_create_async(scenario_json: String, world_name: String, period_id: String = "", start_running := false, pack_ids: Array[String] = [], life_id := "") -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/worlds/create/async" + _running_query(start_running), _with_packs({"scenarioJson": scenario_json, "name": world_name, "periodId": period_id}.merged({"lifeId": life_id} if life_id != "" else {}), pack_ids))
 	return {"ok": response.status == 202, "status": response.status, "body": response.body}
 
 
@@ -884,6 +900,11 @@ func player_power_charge(player_id: String, on: bool) -> Dictionary:
 	return await _power_command("charge", "charge", player_id, {"on": on})
 
 
+## #1369: liga ou desliga a câmera lenta de quem tem o poder.
+func player_power_focus(player_id: String, on: bool) -> Dictionary:
+	return await _power_command("focus", "focus", player_id, {"on": on})
+
+
 func player_power_form(player_id: String, form_id: String, risk: float = -1.0) -> Dictionary:
 	var body := {"formId": form_id} if form_id != "" else {}
 	if risk >= 0.0:
@@ -903,10 +924,12 @@ func powers_to_give(npc_id: int = -1) -> Dictionary:
 
 
 ## `origin` = um id das origens do catálogo; sem ela é o comando antigo, só com poder que o mundo já tem.
-func grant_power(npc_id: int, power_id: String, origin: String = "") -> Dictionary:
+func grant_power(npc_id: int, power_id: String, origin: String = "", mastery: String = "") -> Dictionary:
 	var body := {"powerId": power_id}
 	if origin != "":
 		body["origin"] = origin
+	if mastery != "":
+		body["mastery"] = mastery
 	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, body)
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 

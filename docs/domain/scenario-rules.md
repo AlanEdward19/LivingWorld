@@ -53,6 +53,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Dearth` | `Dearth` | sem cozinha do celeiro | = | desligado | desligado | desligado | = | = | = | = |
 | `Disease` | `Disease` | desligada | desligado | próprio | desligado | próprio | desligado | desligado | desligado | desligado |
 | `Economy` | campos de raiz | sem crédito, oficina nova nem ferramenta | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
+| `Emergency` | `Emergencies` | ninguém assalta, sobe ao telhado nem voa | = | = | = | = | próprio | próprio | próprio | próprio |
 | `EmergentName` | `EmergentNames` | ninguém dá nome | = | = | = | = | = | = | = | = |
 | `EmergentTrade` | `EmergentTrades` | nenhum ofício nasce | = | = | = | = | = | = | = | = |
 | `Family` | `Naming`, `Marriage`, `Kin`, `SmallChild`, `Engagement`, `HouseholdCare`, `Family`, `Unions` | da vila | = | próprio | próprio | próprio | próprio | próprio | próprio | próprio |

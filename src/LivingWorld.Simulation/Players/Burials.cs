@@ -248,7 +248,7 @@ public static class Burials
     }
 
     private static bool CanBear(WorldState world, Npc other, long dead) =>
-        other.Arms is null && !Serves(world, other.Id.Value, dead) && Aftershock.MayServe(world, other, dead) && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+        other.Arms is null && other.Left(LivingWorld.Domain.Population.BodyHarm.Arm) > 0 && !Serves(world, other.Id.Value, dead) && Aftershock.MayServe(world, other, dead) && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
         && !world.IsHeld(other.Id) && !Health.SickBehavior.IsBedridden(world, other.Id)
         && !Population.Family.StrandedChildren.Fetches(world, other.Id) && !Population.Family.ChildCare.WouldBeAlone(world, other);
 

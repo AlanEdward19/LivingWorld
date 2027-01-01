@@ -63,6 +63,7 @@ public static partial class ScenarioRunner
         new ShelterSystem(), // #831: quem perdeu a casa de dia se abriga antes da noite (a geada é cobrada pelo WeatherSystem)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
         new LivingWorld.Simulation.Hearth.HearthSystem(), // #189: lenha, roupa de inverno e luz de cada casa, com o tempo do dia
+        new LivingWorld.Simulation.Emergencies.EmergencySystem(), // #1369
         new LivingWorld.Simulation.Fire.FireSystem(), // #210: as causas do dia leem o tempo já sorteado
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),

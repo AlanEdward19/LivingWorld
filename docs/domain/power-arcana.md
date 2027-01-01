@@ -1,6 +1,6 @@
 # O mundo mágico sorteado (`Arcana`, #1371)
 
-Quem marca o pacote «Varinha e vassoura» no criador do mundo recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
+Quem marca **Magia escondida neste mundo** no "Personalizar" (o pacote «Varinha e vassoura») recebe um mundo mágico inteiro, em **qualquer** período. O bloco `"Arcana": {"Enabled": true}` do
 pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
 
 ## O que nunca falta

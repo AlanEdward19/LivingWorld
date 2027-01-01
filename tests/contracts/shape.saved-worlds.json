@@ -5,6 +5,7 @@
     "isCurrent": "boolean",
     "lastPlayedAtUtc": "string",
     "lastSavedAtUtc": "string",
+    "lifeId?": "string",
     "name": "string",
     "origin": "string",
     "periodId": "string",

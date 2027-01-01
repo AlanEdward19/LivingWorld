@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace LivingWorld.Simulation.Packs.Presentation;
@@ -6,6 +7,10 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationStone>? Stones = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationPlace>? Places = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRail>? Rails = null)
 {
@@ -15,6 +20,16 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
+
+/// <summary>#1369: a pedra que emana um tipo (<c>Origins.Emitters[].Type</c>), em <c>Presentation.stones</c>: três cores (miolo, corpo, luz), o tamanho, a força da luz e como a fraqueza se sente na tela (<see cref="Feel"/>). <see cref="At"/> é preenchido pelo
+/// motor, com onde ela está agora no mapa: x, y e o alcance, em células.</summary>
+public sealed record PresentationStone(string Type, IReadOnlyList<string> Colors, double SizeM, double Light, string Feel,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<double>>? At = null);
+
+/// <summary>#1369: um talhão do campo (<c>Presentation.fields</c>), do canto <see cref="X"/>,<see cref="Y"/>, com as fileiras ao longo de <see cref="Along"/> (<c>x</c> ou <c>y</c>).
+/// <see cref="Soil"/>: só nasce planta na célula desse terreno; nulo = em qualquer chão livre. Só imagem: a comida vem das lavouras do motor.</summary>
+public sealed record PresentationField(string Crop, int X, int Y, int Width, int Depth, string Along,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Soil);
 
 /// <summary>#1371: o feitio de um tipo de prédio (castelo, loja torta, cofre...): por fora, no cliente. A planta e as paredes são as do motor.</summary>
 public sealed record PresentationPlace(
@@ -36,7 +51,11 @@ public sealed record PresentationRun(
 /// tamanho; <see cref="Noise"/> é a turbulência; <see cref="Light"/> é a luz lançada no lugar.</summary>
 public sealed record PresentationEffect(
     string Id, string Kind, IReadOnlyList<string> Colors, double Width, double Scale, double Intensity, double Noise, double Light,
-    int DurationMs, EffectSound? Sound, EffectCamera? Camera);
+    int DurationMs, EffectSound? Sound, EffectCamera? Camera)
+{
+    /// <summary>#1440: <c>hands</c>, <c>eyes</c> ou <c>chest</c>; nulo = de onde o tipo do efeito sempre sai.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Socket { get; init; }
+}
 
 /// <summary>Som por síntese: onda, altura em Hz, quanto a altura varre (oitavas), mistura de ruído e volume.</summary>
 public sealed record EffectSound(string Id, string Wave, double BaseHz, double Sweep, double Noise, double Gain);
@@ -59,3 +78,10 @@ public sealed record FormOutfit(string? Color, double Glow);
 /// <summary>Uma peça montada no corpo: primitiva, onde se prende, tamanho e posição em metros, giro em graus. <see cref="Mirror"/> repete do outro lado.</summary>
 public sealed record FormPart(
     string Shape, string Anchor, IReadOnlyList<double> Size, IReadOnlyList<double> At, IReadOnlyList<double> Rot, string? Color, double Glow, bool Mirror);
+
+/// <summary>#1369: uma rodovia desenhada por cima das células de rua (que são de <c>Settlements[].Streets</c>, com o mesmo <c>Path</c>): a linha do meio, a largura em cada ponta
+/// (<see cref="From"/> e <see cref="To"/>, para a pista que abre e fecha), o jeito (<c>highway</c> ou <c>boulevard</c>) e as placas.</summary>
+public sealed record PresentationHighway(string Name, string Style, double Width, double From, double To, int Speed, IReadOnlyList<IReadOnlyList<double>> Path, IReadOnlyList<PresentationSign> Signs);
+
+/// <summary>Uma placa: a quantas células do começo da linha (<see cref="At"/>), para quem vai até o fim (<c>end</c>) ou volta (<c>start</c>), o tipo, as linhas de texto e a seta.</summary>
+public sealed record PresentationSign(double At, string Toward, string Kind, IReadOnlyList<string> Text, string Arrow);

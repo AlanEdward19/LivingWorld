@@ -175,6 +175,8 @@ public class PositionalSnapshotTests
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreStranded(new LivingWorld.Simulation.Population.Family.StrandedLedger { Children = [new() { Child = 1, Carrier = 2, SinceTick = 3 }] }); // #201
+        world.SetDoubleLife(new LivingWorld.Simulation.Players.HiddenLife(1, "a", "vigilant") { Knowers = [new(2, 40, 1)] }); // #1369: sem vida dupla some do snapshot
+        world.SetGroundMarks([new LivingWorld.Simulation.Extraordinary.Realtime.ElementMark(1, "ice", 2, 3, 4, 5)]); // #1369: sem marca de poder no chão some do snapshot
         LivingWorld.Simulation.Extraordinary.Study.StudyPeople.Edit(world, new(1)).Skill["x"] = 5; // #1371: sem quem estude poder some do snapshot
         world.SetSnares([new LivingWorld.Simulation.Players.Snare(1, 2, 3, 4, 5, 0.2)]); // #1361: sem armadilha no chão some do snapshot
         world.SetHotbar(new LivingWorld.Simulation.Players.Hotbar(world.Npcs[0].Id.Value, ["item:1", null, null, null, null, null, null, null, null])); // #1452
@@ -208,6 +210,7 @@ public class PositionalSnapshotTests
         world.LegacyCityTechnology = "{}"; // #175: só um mundo da época da tecnologia por cidade tem
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
         world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: incêndio desligado some do snapshot
+        world.UseEmergencies(new LivingWorld.Domain.Emergencies.EmergencyRules()); // #1369: emergências desligadas somem do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
         var expected = WorldSnapshot.ReflectedProperties

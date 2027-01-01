@@ -175,7 +175,7 @@ public static class ExtraordinaryInvocationEngine
         var primaryTarget = world.FindNpc(invocation.TargetId) ?? carrier;
         var mechanicCtx = new ExtraordinaryMechanicContext(
             world, ctx, invocation, carrier, primaryTarget, ExtraordinaryMechanicKind.Effect);
-        var effects = PrepareEffectsForTargets(registry, mechanicCtx, effectDeclarations, effectTargets.Value!);
+        var effects = PrepareEffectsForTargets(registry, mechanicCtx, effectDeclarations, effectTargets.Value!, AreaTargetResolver.HasSelector(descriptor.Effects));
         if (!effects.IsSuccess) return Result<InvocationPlan>.Fail(effects.Error!);
         var costs = PrepareCosts(registry, mechanicCtx with { Kind = ExtraordinaryMechanicKind.Cost }, descriptor.Costs);
         if (!costs.IsSuccess) return Result<InvocationPlan>.Fail(costs.Error!);
@@ -219,16 +219,23 @@ public static class ExtraordinaryInvocationEngine
         return Result<IReadOnlyList<Npc>>.Ok([target]);
     }
 
+    /// <summary>Em área (<paramref name="around"/>), o que é de cada um se repete em cada pessoa alcançada; o que sai uma vez por uso (<see cref="IExtraordinaryMechanic.OncePerUse"/>)
+    /// vai só para onde o uso mira (#1440: antes, uma explosão com cura em volta explodia uma vez por pessoa, pagando uma).</summary>
     private static Result<IReadOnlyList<PreparedMutation>> PrepareEffectsForTargets(
         IExtraordinaryMechanicRegistry registry,
         ExtraordinaryMechanicContext ctx,
         IReadOnlyList<string> declarations,
-        IReadOnlyList<Npc> targets)
+        IReadOnlyList<Npc> targets,
+        bool around)
     {
-        if (targets.Count == 0)
-            return Result<IReadOnlyList<PreparedMutation>>.Ok([]);
-
         var result = new List<PreparedMutation>();
+        if (around && declarations.Any(Once))
+        {
+            var aimed = PrepareEffects(registry, ctx with { Target = ctx.Target.IsAlive ? ctx.Target : ctx.Carrier }, [.. declarations.Where(Once)]);
+            if (!aimed.IsSuccess) return aimed;
+            result.AddRange(aimed.Value!);
+            declarations = [.. declarations.Where(d => !Once(d))];
+        }
         foreach (var target in targets)
         {
             var perTarget = PrepareEffects(registry, ctx with { Target = target }, declarations);
@@ -237,6 +244,8 @@ public static class ExtraordinaryInvocationEngine
             result.AddRange(perTarget.Value!);
         }
         return Result<IReadOnlyList<PreparedMutation>>.Ok(result);
+
+        bool Once(string declaration) => registry.Resolve(declaration)?.OncePerUse == true;
     }
 
     private static Result<IReadOnlyList<PreparedMutation>> PrepareEffects(

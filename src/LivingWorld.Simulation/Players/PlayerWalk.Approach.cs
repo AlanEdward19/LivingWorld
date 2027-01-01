@@ -130,6 +130,7 @@ public static partial class PlayerWalk
 
     private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
+        if (Far(from, to)) return FarSearch(world, npc, floor, from, to, at, blocked, maxSteps, skirt, hops, cars, beside, ref met); // #1369
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
         var own = npc.Interior?.Building;
         var (previous, queue) = (_previous ?? [], _queue ?? new()); // #296 (custo): a busca corre em cada saída de carro: as tabelas são as da busca anterior
@@ -179,8 +180,9 @@ public static partial class PlayerWalk
             path.Reverse();
         }
 
+        bool gaveUp = path is null && queue.Count > 0; // #1369: parou no limite, não por falta de passagem
         (_previous, _queue) = (previous, queue);
-        return path;
+        return gaveUp ? FarSearch(world, npc, floor, from, to, at, blocked, maxSteps, skirt, hops, cars, beside, ref met) : path;
     }
 
     /// <summary>#1461: tudo a que ele chega a pé de <paramref name="from"/>, até onde a busca de <c>Route</c> vai.</summary>

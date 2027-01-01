@@ -138,20 +138,25 @@ internal static class Violence
         {
             NpcDeath.Apply(world, ctx, victim, WorldEventKind.Homicide, killer: aggressor.Id);
             foreach (var kin in KinOf(world, victim))
-                DeathNews.KinMurdered(world, kin, victim, aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber
+                DeathNews.KinMurdered(world, kin, victim, LivingWorld.Simulation.Players.DoubleLife.Fools(world, kin, aggressor) ? -1 : aggressor.Id.Value, rules.KinKilledGrudge, now, where); // #144: ao saber; #1369: do mascarado não se sabe quem é
             return;
         }
 
         victim.SetHealth(victim.Health - harm);
         LivingWorld.Simulation.Extraordinary.Study.StudyCurses.Bitten(world, ctx, aggressor, victim); // #1371
-        var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
-        bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
-        bond.MarkContact(now);
-        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, aggressor.Id.Value, now, place: where);
-        AddGrudge(world, victim.Id.Value, aggressor.Id.Value, "agressao", rules.AssaultGrudge, now);
-        if (harm >= 2 * rules.HarmMean)
-            foreach (var kin in KinOf(world, victim))
-                AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinWoundedGrudge, now);
+        bool fooled = LivingWorld.Simulation.Players.DoubleLife.Fools(world, victim, aggressor); // #1369: apanhou do mascarado, e não sabe de quem guardar mágoa
+        if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Violence, fooled ? -1 : aggressor.Id.Value, now, place: where);
+        if (!fooled)
+        {
+            var bond = world.GetOrCreateRelationship(new RelationshipKey(victim.Id, aggressor.Id), now);
+            bond.ApplyEvent(RelationshipEventType.Betrayal, world.FamilyRules);
+            bond.MarkContact(now);
+            AddGrudge(world, victim.Id.Value, aggressor.Id.Value, "agressao", rules.AssaultGrudge, now);
+            if (harm >= 2 * rules.HarmMean)
+                foreach (var kin in KinOf(world, victim).Where(k => !LivingWorld.Simulation.Players.DoubleLife.Fools(world, k, aggressor)))
+                    AddGrudge(world, kin.Id.Value, aggressor.Id.Value, "vinganca", rules.KinWoundedGrudge, now);
+        }
+
         LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Wounded(world, ctx, victim);
         if (!defense) LivingWorld.Simulation.Extraordinary.Realtime.PowerConduct.OnWounded(world, ctx, aggressor, victim);
     }

@@ -178,6 +178,9 @@ public interface IExtraordinaryMechanic
     /// <summary>Tokens que esta mecânica aceita. Fonte única do catálogo e da validação na carga.</summary>
     IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; }
 
+    /// <summary>#1440: sai uma vez por uso, para onde ele mira (um disparo, um salto), e não uma vez em cada pessoa que a área alcança.</summary>
+    bool OncePerUse => false;
+
     Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration);
 
     Result<long> CostAvailable(ExtraordinaryMechanicContext ctx, string key);
@@ -195,6 +198,7 @@ public abstract class ExtraordinaryMechanic : IExtraordinaryMechanic
     public abstract string Prefix { get; }
     public abstract ExtraordinaryMechanicKind Kind { get; }
     public abstract IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; }
+    public virtual bool OncePerUse => false;
 
     public virtual Result<PreparedMutation?> PrepareEffect(
         ExtraordinaryMechanicContext ctx, string declaration)

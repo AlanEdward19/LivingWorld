@@ -1,0 +1,195 @@
+{
+  "format": 1,
+  "id": "noite-do-berco",
+  "version": 1,
+  "name": "A noite do berço",
+  "description": "Um mundo de outra estrela acaba, e um berço de pedra traz uma criança de lá. Quem a achar e criar decide que pessoa ela vai ser. A força acorda aos poucos, com a idade.",
+  "requires": [
+    "filho-do-poente"
+  ],
+  "replaces": [
+    "Extraordinary.Origins.Artifacts/berco-de-pedra"
+  ],
+  "blocks": {
+    "Cosmos": {
+      "Systems": [
+        {
+          "Id": "poente",
+          "Name": "Poente",
+          "PositionLy": [
+            26672,
+            10,
+            55
+          ],
+          "Star": {
+            "MassSolar": 0.6,
+            "AgeGyr": 8
+          },
+          "Bodies": [
+            {
+              "Id": "casa",
+              "Name": "Casa do Poente",
+              "Kind": "Rocky",
+              "SemiMajorAxisKm": 52000000.0,
+              "MassKg": 4.2e+25,
+              "RadiusKm": 8900,
+              "RotationHours": 31,
+              "Civilization": {
+                "Species": "povo-do-poente",
+                "Population": 6000000000.0,
+                "Stage": 4
+              }
+            }
+          ]
+        }
+      ],
+      "Events": {
+        "Ends": {
+          "PerCentury": 0,
+          "Declared": [
+            {
+              "Id": "poente",
+              "Target": "poente_casa",
+              "Cause": "GiantImpact",
+              "AtDay": -5040.357,
+              "WarningDays": 0.02,
+              "ImpactorMassKg": 6e+24,
+              "Sends": 1
+            }
+          ]
+        },
+        "Exodus": {
+          "PerEnd": 1,
+          "AgeYears": {
+            "Min": 0.5,
+            "Max": 1.5
+          },
+          "AgingAboard": 0.05,
+          "AimErrorKm": 0.03,
+          "RescueBond": 80,
+          "Capsule": [
+            {
+              "Shape": "Capsule",
+              "LengthMm": 2100,
+              "WidthMm": 1100,
+              "HeightMm": 1100,
+              "WallMm": 12,
+              "Material": 5,
+              "Parent": -1
+            },
+            {
+              "Shape": "Box",
+              "LengthMm": 700,
+              "WidthMm": 60,
+              "HeightMm": 500,
+              "Material": 5,
+              "OffsetXMm": -800
+            }
+          ]
+        },
+        "Falls": {
+          "SeenKm": 15,
+          "NoticeKm": 0.3,
+          "GoChance": 0.7,
+          "WillWeight": 0.7,
+          "BusyShare": 0.5
+        }
+      }
+    },
+    "Extraordinary": {
+      "Origins": {
+        "Biology": [
+          {
+            "Powers": [
+              "corpo-de-outro-sol"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 4
+          },
+          {
+            "Powers": [
+              "ouvido-do-poente"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 7
+          },
+          {
+            "Powers": [
+              "passo-do-poente"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 9
+          },
+          {
+            "Powers": [
+              "olhar-de-brasa"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 12
+          },
+          {
+            "Powers": [
+              "olhos-do-poente"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 13
+          },
+          {
+            "Powers": [
+              "sopro-de-inverno"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 14
+          },
+          {
+            "Powers": [
+              "voo-do-poente"
+            ],
+            "GravityRatio": 1.2,
+            "FromAgeYears": 16
+          }
+        ],
+        "Artifacts": [
+          {
+            "Id": "berco-de-pedra",
+            "Parts": [
+              {
+                "Shape": "Capsule",
+                "LengthMm": 900,
+                "WidthMm": 500,
+                "HeightMm": 400,
+                "WallMm": 40,
+                "Material": 5
+              },
+              {
+                "Shape": "Cylinder",
+                "LengthMm": 300,
+                "WidthMm": 40,
+                "HeightMm": 40,
+                "WallMm": 0,
+                "Material": 5,
+                "XMm": 0,
+                "YMm": 0,
+                "ZMm": 230
+              }
+            ],
+            "LifeHours": 8760000,
+            "Value": 500,
+            "Arrival": {
+              "From": "stranger",
+              "Share": 1
+            }
+          }
+        ]
+      }
+    }
+  },
+  "texts": {
+    "en_US": [
+      ["A noite do berço", "The night of the cradle"],
+      ["Um mundo de outra estrela acaba, e um berço de pedra traz uma criança de lá. Quem a achar e criar decide que pessoa ela vai ser. A força acorda aos poucos, com a idade.", "A world of another star ends, and a stone cradle brings a child from there. Whoever finds and raises the child decides who they will become. The strength awakens little by little, with age."],
+      ["Poente", "Sunset"],
+      ["Casa do Poente", "House of Sunset"]
+    ]
+  }
+}

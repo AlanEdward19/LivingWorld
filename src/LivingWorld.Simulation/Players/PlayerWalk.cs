@@ -247,7 +247,7 @@ public static partial class PlayerWalk
         long distance = (long)Math.Round(cellsPerMs * elapsed * FinePose.PerCell); // milésimos de célula
         long x = pose.X, y = pose.Y, walked = 0, moved = 0; // #1361: raspando numa parede só anda o eixo livre
         bool came = pose.Cmps > world.Players.RunMaxMps * 100; // #1361: encostado na parede (barrado, ou ainda parado) ele empurra, não bate
-        bool fast = running && !flying && HighSpeed.Fast(world, mps), crashed = false; // #1163
+        bool fast = running && !flying && HighSpeed.Fast(world, mps), crashed = false, scrapes = false; // #1163
         var others = fast ? HighSpeed.InTheWay(world, npc, cell, distance * world.Players.CellM / FinePose.PerCell) : null;
         Npc? struck = null;
         while (walked < distance)
@@ -258,7 +258,9 @@ public static partial class PlayerWalk
             if (!TryEnter(world, ctx, npc, ref x, ref y, nx, ny))
             {
                 bool alongX = TryEnter(world, ctx, npc, ref x, ref y, nx, y), alongY = !alongX && TryEnter(world, ctx, npc, ref x, ref y, x, ny);
-                crashed = fast && OnMap(world, nx, ny) && (came || moved >= FinePose.PerCell) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
+                bool headOn = fast && OnMap(world, nx, ny) && !DeepSea(world, nx, ny) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
+                crashed = headOn && !scrapes && (came || moved >= FinePose.PerCell);
+                scrapes |= headOn && !crashed; // #1456: já encostado, de viés, ele raspa: isso não é embalo
                 if (flying && !alongX && !alongY && PowerMobility.StepOff(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
                 if (crashed || !alongX && !alongY) break; // barrado nos dois eixos: para onde está
                 moved += chunk * Math.Abs(alongX ? pose.HeadingX : pose.HeadingY) / 1000;
@@ -288,7 +290,7 @@ public static partial class PlayerWalk
         LiftedPeople.Rode(world, ctx, npc, real, elapsed);
         if (HighSpeed.Soars(world, npc)) pose = distance > 0 ? pose with { Cmps = (int)Math.Round(held * moved / distance * 100), Lean = 0 } : pose with { Lean = 0 }; // #1361: no ar guarda a velocidade, e não há chão em que derrapar
         else if (world.Players.Fast is not null && (!running || flying)) pose = pose with { Cmps = null, Lean = 0 }; // #1361: acabou o fôlego: a velocidade não é mais a desta corrida
-        else if (world.Players.Fast is not null && distance > 0) pose = HighSpeed.Settled(world, npc, pose with { Cmps = crashed ? 0 : (int)Math.Round(held * moved / distance * 100) }, meters);
+        else if (world.Players.Fast is not null && distance > 0) pose = HighSpeed.Settled(world, npc, pose with { Cmps = crashed ? 0 : (int)Math.Round(Math.Min(held * moved / distance, scrapes ? world.Players.RunMaxMps : double.MaxValue) * 100) }, meters);
         if (fast)
         {
             HighSpeed.Exert(world, ctx, npc, real, meters);
@@ -416,6 +418,10 @@ public static partial class PlayerWalk
     /// <summary>#1361: o mapa acaba ali? Na borda não há em que bater: o corpo para.</summary>
     private static bool OnMap(WorldState world, long x, long y) =>
         world.Map.TryGetCell(new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell)), out _);
+
+    /// <summary>#1427: ali é mar fundo? O mar barra quem anda, mas não é parede: ninguém bate nele.</summary>
+    private static bool DeepSea(WorldState world, long x, long y) =>
+        world.Map.Geology?.IsDeepSea(new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell))) == true;
 
     /// <summary>ADR-0073: o corpo no ar cabe neste trecho? Nulo para quem está no chão (vale a regra do chão).</summary>
     private static bool? Airborne(WorldState world, Npc npc, long x, long y, long nx, long ny) =>

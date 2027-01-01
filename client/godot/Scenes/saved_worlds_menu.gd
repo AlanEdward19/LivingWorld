@@ -77,7 +77,7 @@ func refresh_worlds() -> void:
 		message.text = "Não deu para ver a lista de mundos. Tente de novo daqui a pouco."
 		return
 	var shown: Array = response.body.filter(func(world): return is_listed(world, settings))
-	message.text = "Nenhum mundo salvo ainda. Crie um em Novo mundo!" if shown.is_empty() else "Escolha um mundo para jogar."
+	message.text = "Nenhum mundo salvo ainda. Crie um em Mundo livre ou Modo carreira." if shown.is_empty() else "Escolha um mundo para jogar."
 	for world in shown:
 		_card(world, bool(world.get("isCurrent", false)))
 	focus_default()
@@ -228,7 +228,7 @@ func _delete_confirmed() -> void:
 	busy = false
 	if response.ok:
 		await refresh_worlds()
-		message.text = "“%s” foi apagado." % preload("res://lang/lang.gd").speech(pending_name) if rows.get_child_count() > 0 else "Nenhum mundo salvo ainda. Crie um em Novo mundo!"
+		message.text = "“%s” foi apagado." % preload("res://lang/lang.gd").speech(pending_name) if rows.get_child_count() > 0 else "Nenhum mundo salvo ainda. Crie um em Mundo livre ou Modo carreira."
 	else:
 		message.text = "Este mundo está aberto agora e não pode ser apagado." if response.status == 409 else "Não deu para apagar o mundo. Tente de novo."
 
