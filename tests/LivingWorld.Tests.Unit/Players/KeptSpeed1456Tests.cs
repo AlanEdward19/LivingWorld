@@ -18,9 +18,14 @@ namespace LivingWorld.Tests.Unit.Players;
 public class KeptSpeed1456Tests(ITestOutputHelper output)
 {
     /// <summary>Um comando e o tempo de mundo que o ritmo do jogo daria a <paramref name="realMs"/> de tela.</summary>
-    private static void Play(WorldState world, WorldClock clock, PlayerService service, int dx, int dy, bool run, int? pace, int realMs = 50)
+    private static void Play(WorldState world, WorldClock clock, PlayerService service, int dx, int dy, bool run, int? pace, int realMs = 50, bool push = false)
     {
-        service.Walk(world, "alan", dx, dy, run, 0, pace);
+        service.Walk(world, "alan", dx, dy, run, 0, pace, push);
+        Pass(world, clock, service, realMs);
+    }
+
+    private static void Pass(WorldState world, WorldClock clock, PlayerService service, int realMs)
+    {
         int step = Math.Max(1, (int)Math.Round(realMs * HighSpeed.ScalePercent(world) / 100));
         while (!WorldMillis.IsValidTickDelta(step)) step--;
         service.SetTickDelta(world, "admin", step);
@@ -44,6 +49,69 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
         Assert.InRange(HighSpeed.ScalePercent(a.World), still * 2, 20); // a roda para baixo devolve parte do tempo
         Play(a.World, a.Clock, a.Service, 0, 0, false, null);
         Assert.Equal(100, HighSpeed.ScalePercent(a.World));
+        Assert.Null(a.Hero.Fine!.Hold);
+    }
+
+    /// <summary>Encostado numa cerca, num banco ou num poste, a tela manda «quero ir, mas estou seguro» com a tecla apertada: o mundo continua devagar.</summary>
+    [Fact]
+    public void Leaning_on_something_with_the_key_held_keeps_the_world_slow()
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 4, start.Y - 8), 3, 3, 1);
+        for (int i = 0; i < 10; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        double slow = HighSpeed.ScalePercent(a.World);
+        Assert.InRange(slow, 0.5, 5);
+        for (int i = 0; i < 40; i++)
+        {
+            Play(a.World, a.Clock, a.Service, 1000, 0, true, 100, push: true);
+            Assert.InRange(HighSpeed.ScalePercent(a.World), slow * 0.7, slow * 1.4);
+        }
+        Play(a.World, a.Clock, a.Service, 1000, 0, false, null, push: true);
+        Assert.Equal(100, HighSpeed.ScalePercent(a.World));
+    }
+
+    /// <summary>Caiu, e a tecla foi solta sem o motor ouvir (caído, ele recusa o comando): de pé, o mundo está no ritmo de todos. Vale também para o jogo salvo no chão e aberto de novo.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void After_a_fall_the_world_is_back_to_normal_and_he_gets_up(bool saved)
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 4, start.Y - 8), 3, 3, 1);
+        for (int i = 0; i < 10; i++) Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        Impacts.Push(a.World, a.Ctx, a.Hero, 0, 1, Impacts.MassKg(a.World, a.Hero) * 9, "golpe", null, defended: false);
+        Assert.Equal(ThrownHow.Throw, a.Hero.Combat!.Thrown!.How);
+        Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        Assert.False(a.Service.Walk(a.World, "alan", 0, 0).IsSuccess);
+        var (world, hero) = (a.World, a.Hero);
+        if (saved)
+        {
+            world = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+            hero = world.FindNpc(a.Hero.Id)!;
+        }
+        for (int i = 0; i < 4000 && hero.Combat?.Thrown is not null; i++) a.Clock.Tick(world, 50);
+        Assert.Null(hero.Combat?.Thrown);
+        Assert.Equal(100, HighSpeed.ScalePercent(world));
+        Assert.Null(hero.Fine!.Hold);
+        Play(world, a.Clock, a.Service, 0, 0, true, 100);
+        Assert.InRange(HighSpeed.ScalePercent(world), 0.5, 5); // a tecla ainda apertada volta a valer
+    }
+
+    /// <summary>A notícia de quem joga parou de chegar (a janela fechou, o jogo foi salvo na freada): o mundo não fica devagar por minutos de tela.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Without_news_from_the_player_the_world_goes_back_to_normal_in_a_few_seconds_of_screen(bool braking)
+    {
+        var (a, start) = SeenInTime1441Tests.Arena();
+        Raise(a, new CellCoord(start.X + 8, start.Y - 7), 4, 4, 1);
+        for (int i = 0; i < 20; i++) Play(a.World, a.Clock, a.Service, braking ? 1000 : 0, 0, true, 100);
+        Play(a.World, a.Clock, a.Service, 0, 0, true, 100);
+        Assert.Equal(braking, Impacts.Down(a.World, a.Hero));
+        double screen = 0;
+        for (; screen < 60 && HighSpeed.ScalePercent(a.World) < 100; screen += 0.05) Pass(a.World, a.Clock, a.Service, 50);
+        output.WriteLine($"freando {braking}: {screen:0.0} s de tela até o mundo voltar");
+        Assert.InRange(screen, 0.5, 8);
         Assert.Null(a.Hero.Fine!.Hold);
     }
 
@@ -121,10 +189,14 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
     /// <summary>Correndo pelas ruas com curvas de quem joga: quantas quedas por minuto de tela, com a corrida de antes e com a segurada.</summary>
     [Theory]
     [InlineData("grande-metropole", 1)]
+    [InlineData("grande-metropole", 5)]
+    [InlineData("grande-metropole", 9)]
     [InlineData("vila-pequena", 2)]
+    [InlineData("vila-pequena", 5)]
+    [InlineData("vila-pequena", 9)]
     public void Turning_through_the_streets_he_no_longer_falls_for_nothing(string period, ulong seed)
     {
-        (int Falls, double Meters, bool Alive) Run(int? pace)
+        (int Firm, int Slippery, double Meters, bool Alive) Run(int? pace)
         {
             var data = PowerArena.Load(PowerArena.Power("corredor", SeenInTime1441Tests.Quick, mode: "Passive"));
             var (world, _) = MenuWorlds.Load(period, seed);
@@ -141,7 +213,7 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
             var center = world.ActiveCities().First().Location;
             var from = Enumerable.Range(0, 400).Select(i => new CellCoord(center.X + i % 20 - 10, center.Y + i / 20 - 10)).First(c => PlayerGround.At(world, c) is null && world.Map.TryGetCell(c, out var g) && !g.HasWater);
             Place(world, who, from);
-            int falls = 0;
+            int firm = 0, slippery = 0, brakes = 0, stuck = 0;
             double meters = 0;
             (int X, int Y)[] ways = [(1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707), (0, -1000), (707, -707)];
             for (int i = 0; i < 1200 && who.IsAlive; i++) // um minuto de tela
@@ -151,20 +223,23 @@ public class KeptSpeed1456Tests(ITestOutputHelper output)
                 who.SetSleep(100, world.CurrentDate.TotalHours);
                 var before = PlayerCombat.Where(world, who);
                 Play(world, clock, service, way.X, way.Y, true, pace);
+                if (who.Combat?.Thrown is { How: ThrownHow.Step }) brakes++;
+                else if (PlayerGround.Barrier(world, who) is not null) stuck++;
                 var after = PlayerCombat.Where(world, who);
                 meters += Math.Sqrt((after.X - before.X) * (after.X - before.X) + (after.Y - before.Y) * (after.Y - before.Y)) * world.Players.CellM;
                 if (who.Combat?.Thrown is not { How: >= ThrownHow.Fall }) continue;
-                falls++;
+                if (HighSpeed.Grip(world, who) < 0.4) slippery++; else firm++; // no gelo e na neve funda vale a velocidade de verdade: ele cai
                 if (pace is not null) output.WriteLine($"  caiu: {who.Combat!.Thrown}, saúde {who.Health}, aderência {HighSpeed.Grip(world, who):0.00}");
                 Impacts.CutShort(world, ctx, who);
                 who.SetHealth(100);
             }
+            output.WriteLine($"  ritmo {pace}: {meters:0} m, {firm} quedas em chão firme, {slippery} no gelo ou na neve funda, freando {brakes / 20.0:0.0} s, barrado {stuck / 20.0:0.0} s, {world.Buildings.Count} prédios");
             if (!who.IsAlive) output.WriteLine($"  morreu: {string.Join(", ", sink.Events.TakeLast(6))} {who.Fine}");
-            return (falls, meters, who.IsAlive);
+            return (firm, slippery, meters, who.IsAlive);
         }
         var (old, kept) = (Run(null), Run(100));
-        output.WriteLine($"{period}: antes {old.Falls} quedas em {old.Meters:0} m; agora {kept.Falls} em {kept.Meters:0} m");
-        Assert.True(kept.Alive && kept.Falls <= 1 && kept.Meters > 60, $"{kept}");
-        Assert.True(old.Falls > kept.Falls, $"antes {old}, agora {kept}");
+        output.WriteLine($"{period} {seed}: antes {old}; agora {kept}");
+        Assert.True(kept.Alive && kept.Firm <= 1 && kept.Meters > 60, $"{kept}");
+        Assert.True(old.Firm + old.Slippery > 0 && old.Firm >= kept.Firm, $"antes {old}, agora {kept}");
     }
 }

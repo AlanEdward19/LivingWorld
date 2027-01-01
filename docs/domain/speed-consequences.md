@@ -44,18 +44,20 @@ dentro. O que está ao lado do caminho ou atrás não o segura. A pose diz `weak
 
 ## A supervelocidade segurada (`HighSpeed.Kept.cs`, #1456)
 
-- O comando de andar com `run` e `pace` acima de 0 a segura, também parado (`FinePose.Hold`). Só soltar a tecla a desliga; soltar o passo freia em 4 m.
+- O comando de andar com `run` e `pace` acima de 0 a segura, também parado (`FinePose.Hold`). Só soltar a tecla a desliga; soltar o passo freia em 4 m, e encostar em algo só para o corpo.
+- Cair também a desliga, e a tecla ainda apertada a liga de novo de pé. Sem notícia de quem joga por uns 2 s da tela dele, o mundo volta ao normal (`KeptIdleMs`).
 - Quem a segura se vê no ritmo da corrida comum do corpo dele, e o mundo anda essa velocidade dividida pela real. A roda muda a real: o mundo fica mais ou menos lento.
 - A mais de 12 m das casas, a velocidade aparece aos poucos: o corpo chega ao que está livre à frente e em volta em não menos de 1,5 s. Perto de casa, gente ou parede, volta.
 - Dentro do limite, a curva e o tropeço contam a velocidade que ele vê, e encostar numa parede só o para. Na neve rasa e na lama ele freia escorregando; no gelo, na neve funda e na lama grossa conta a de verdade, e ele cai.
 - Parado também custa: fôlego, fome e energia da velocidade que ele segura. Com outro jogador no mundo, o relógio de todos não muda.
+- O ritmo do mundo sai de um lugar só (`HighSpeed.ScalePercent`): entre os que pedem o mundo devagar, vale o menor. F com a supervelocidade segurada força o corpo; sem ela, F é dos outros poderes.
 
 ## Além do limite (`HighSpeed.Beyond.cs`)
 
 - `pace` vai até 130. De 101 em diante a corrida passa do teto e ignora a falta de fôlego, e o corpo paga: até 8 de saúde por segundo, na medida do que passa do que ele aguenta agora.
 - A chance de apagar cresce com a saúde perdida; quem apaga correndo leva o embalo. Quem se força e sobrevive ganha domínio, que soma ao teto. Sem saúde, morre, com a causa `uso-de-poder`.
 - O NPC que corre por poder acode correndo quem caiu. Por quem ama mais do que teme (`CareFor` ≥ 60), e inteiro (saúde ≥ 50), passa do limite.
-- No cliente: dois toques em Shift e a roda do mouse para cima, ou segurar a tecla de concentrar com a roda no limite; o medidor fica vermelho e diz que bater mata.
+- No cliente: dois toques em Shift, segurando, e a tecla de concentrar (F) com a roda no limite: a roda sozinha para em 100; o medidor fica vermelho e diz que bater mata.
 
 ## Armadilhas (`HighSpeed.Snares.cs`)
 

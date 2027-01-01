@@ -24,6 +24,10 @@ public static partial class HighSpeed
         world.Players.Fast is { RampS: > 0 } && world.FineTime && npc.IsAlive && npc.Combat?.Thrown is not { How: not (ThrownHow.Step or ThrownHow.Stagger) } && !Objects.ObjectUsage.Active(npc) && !Drives(world, npc)
         && PowerMobility.AirOf(world, npc) is null && TimeScaleMechanic.Exists(world) && ScaleAt(world, npc, double.MaxValue) < 100 && PowerMobility.SprintOf(world, npc) is { } sprint && sprint.Mps > world.Players.RunMaxMps && PlayerWalk.CanExert(world, npc);
 
+    /// <summary>Quanto tempo de mundo sem notícia de quem joga solta a supervelocidade: uns 2 s da tela dele, que com o mundo devagar são poucos milésimos.</summary>
+    internal static long KeptIdleMs(WorldState world, Npc npc) =>
+        Math.Min(world.Players.WalkIdleStop, Math.Max(40L * world.TickDeltaMs, (long)Math.Ceiling(2 * world.Players.WalkIdleStop * (Keeps(world, npc) ? KeptScale(world, npc) / 100 : 1))));
+
     /// <summary>O que fica guardado na pose de quem pede este ritmo; nulo para quem não corre por poder.</summary>
     internal static int? HoldFor(WorldState world, Npc npc, bool run, int? pace) => run && pace > 0 && Holds(world, npc) ? pace : null;
 

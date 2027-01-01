@@ -69,6 +69,7 @@ func test_landing_raises_dust_of_the_ground_and_none_from_dry_paving() -> void:
 	var dust: CPUParticles3D = fb._puffs[0]
 	check(Color(dust.color, 1.0).is_equal_approx(Color(0.3, 0.2, 0.1)) and dust.color.a < 0.3, "da cor do chão, e fraca (%s)" % dust.color)
 	check(dust.mesh.material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED, "à luz da cena: no escuro não brilha")
+	check(dust.mesh.material.vertex_color_is_srgb and dust.emission_shape != CPUParticles3D.EMISSION_SHAPE_POINT, "nem mais clara do que o chão, nem um ponto só")
 	fb.queue_free()
 
 

@@ -48,15 +48,23 @@ func test_two_taps_standing_still_wait_for_the_step() -> void:
 	eq([run.on, run.full], [false, false])
 
 
-func test_the_wheel_goes_past_what_the_body_stands() -> void:
+func test_the_wheel_stops_at_the_limit_and_only_the_key_goes_past_it() -> void:
 	var run := RunIntent.new()
 	run.press(1000, 300)
 	run.release()
 	run.press(1150, 300)
 	run.hold(1)
-	eq(run.asked(), 110, "mais um clique força o corpo")
+	eq(run.asked(), 100, "mais um clique não força o corpo")
 	run.hold(20)
-	eq(run.asked(), 130, "até onde ele dá")
+	eq(run.asked(), 100, "nem muitos")
+	run.force(true, 5.0)
+	run.hold(1)
+	eq(run.asked(), 130, "a tecla de concentrar, sim; e a roda no meio não a desfaz")
+	run.hold(-1)
+	run.force(false, 0.1)
+	eq(run.asked(), 100, "solta a tecla, volta ao limite")
+	run.hold(-1)
+	eq(run.asked(), 90, "e para baixo a roda sempre vale")
 	run.release()
 	run.press(5000, 300)
 	run.release()

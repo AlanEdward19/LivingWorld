@@ -154,6 +154,13 @@ public static partial class PlayerWalk
         return pose with { PumpMs = at };
     }
 
+    /// <summary>#1456: acabou a freada de quem segurava a supervelocidade: ela volta a depender de quem joga, que no meio não era ouvido. Sem notícia dele, o mundo volta ao normal.</summary>
+    internal static void Steadied(WorldState world, TickContext ctx, Npc npc)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (npc.Fine is { Hold: not null } pose) npc.SetFine(HighSpeed.Keeps(world, npc) && world.FineTime ? Pumped(world, ctx, npc, pose with { AtMs = now, CmdMs = now }) : pose with { Hold = null });
+    }
+
     /// <summary>#248: o passo agendado (<see cref="PlayerWalkSystem"/>): anda o corpo pelo rumo mantido até agora e agenda o seguinte; para
     /// se o cliente sumiu (<see cref="PlayerRules.WalkIdleStop"/>), o corpo ficou ocupado, perdeu o jogador ou o tempo deixou de ser fino.</summary>
     public static void Pump(WorldState world, TickContext ctx, long npcId, long at)
@@ -162,7 +169,7 @@ public static partial class PlayerWalk
         long now = world.CurrentDate.TotalMilliseconds;
         bool kept = pose is { HeadingX: 0, HeadingY: 0, Hold: not null } && HighSpeed.Keeps(world, npc); // #1456: parado, com o mundo devagar
         bool stop = npc.ControllerId is null || !world.FineTime || (pose.HeadingX == 0 && pose.HeadingY == 0 && !kept)
-            || now - pose.CmdMs > world.Players.WalkIdleStop
+            || now - pose.CmdMs > (pose.Hold is null ? world.Players.WalkIdleStop : HighSpeed.KeptIdleMs(world, npc))
             || PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now);
         if (!stop && PlayerGround.PoseOf(world, npc) is var cell && (pose.CellX != cell.X || pose.CellY != cell.Y))
             stop = true; // a grade moveu o corpo (porta, escada, outro mando): a pose fina não vale mais
@@ -184,7 +191,7 @@ public static partial class PlayerWalk
     private static bool Tumbled(WorldState world, Npc npc, FinePose pose, long now)
     {
         if (world.Players.Fast is null || npc.IsAlive && !Impacts.Down(world, npc)) return false;
-        npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now, PumpMs = 0, Run = false, Cmps = null, Lean = 0 });
+        npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now, PumpMs = 0, Run = false, Cmps = null, Lean = 0, Hold = npc.Combat?.Thrown is { How: ThrownHow.Step } ? pose.Hold : null }); // #1456: freando ainda a segura; caído, não
         return true;
     }
 

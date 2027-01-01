@@ -101,7 +101,9 @@ func _ready() -> void:
 		puff.explosiveness = 1.0
 		puff.mesh = puff_mesh
 		puff.direction = Vector3.UP
-		puff.spread = 70.0
+		puff.spread = 80.0
+		puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE # espalhada: os oito grãos num ponto só somavam um ponto claro
+		puff.emission_sphere_radius = 0.16
 		puff.initial_velocity_min = 0.3
 		puff.initial_velocity_max = 0.9
 		puff.gravity = Vector3(0, -0.6, 0)
@@ -415,6 +417,7 @@ static func dust_mesh() -> QuadMesh:
 		_dust = UseFx._puff(0.24).duplicate()
 		_dust.material = _dust.material.duplicate()
 		_dust.material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+		_dust.material.vertex_color_is_srgb = true # sem isto a cor do chão saía bem mais clara do que o chão
 	return _dust
 
 

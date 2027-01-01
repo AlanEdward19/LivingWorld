@@ -4,11 +4,12 @@ extends RefCounted
 
 const STEP := 10 ## quanto cada clique da roda muda o ritmo
 const SLOWEST := 10
+const LIMIT := 100
 const FASTEST := 130 ## acima de 100 é o corpo que paga: o motor fere, apaga e mata quem insiste
 
 var on := false ## correndo
 var full := false ## pede a corrida por poder: até soltar a tecla, andando ou parado (#1456)
-var pace := 100 ## quanto dela (10 a 130): a roda do mouse segura um ritmo menor ou força o corpo
+var pace := 100 ## quanto dela (10 a 130): a roda do mouse escolhe até 100, e só a tecla de concentrar força o corpo além
 var _down := false
 var _forced := 100.0 ## #1456: quanto a tecla de concentrar já o levou além do limite
 var _last_press := -100000
@@ -66,7 +67,8 @@ func force(down: bool, delta: float) -> void:
 func hold(clicks: int) -> bool:
 	if not full:
 		return false
-	pace = clampi(pace + clicks * STEP, SLOWEST, FASTEST)
+	if clicks < 0 or pace < LIMIT:
+		pace = clampi(pace + clicks * STEP, SLOWEST, LIMIT) # a roda vai até o limite; dele para cima, só a tecla
 	return true
 
 

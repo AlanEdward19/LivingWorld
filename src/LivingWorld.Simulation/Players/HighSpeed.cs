@@ -37,7 +37,8 @@ public static partial class HighSpeed
         foreach (var npc in world.Npcs)
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
-            return Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1);
+            double own = Keeps(world, npc) ? KeptScale(world, npc) : ScaleAt(world, npc, -1); // #1456: quem mais pedir o mundo devagar entra aqui, com o menor dos dois
+            return own;
         }
         return 100;
     }
