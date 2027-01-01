@@ -1,4 +1,8 @@
 {
+  "borrowed?": {
+    "craftUnknown": "boolean",
+    "homeUnknown": "boolean"
+  },
   "favors": {
     "cards": "[]",
     "hint": "string",

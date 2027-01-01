@@ -80,6 +80,7 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         }
         else suspicion["who"] = JsonNode.Parse("""[{"id":"number","label":"string","level":"string","say?":"string","value":"number","why?":"string"}]""");
         ApiContractTests.Optional(shape, "strangers", JsonNode.Parse("""[{"id":"number","label":"string"}]""")!); // só com alguém sem nome à vista
+        ApiContractTests.Optional(shape, "borrowed", shape["borrowed"]!.DeepClone()); // #1447: o personagem próprio sabe tudo, e o campo não vem
         ApiContractTests.Optional(shape, "mindAccess", mind.DeepClone());
         ApiContractTests.Optional(shape, "suspicion", suspicion.DeepClone());
         return shape;
