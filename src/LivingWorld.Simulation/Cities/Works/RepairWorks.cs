@@ -36,7 +36,7 @@ internal static class RepairWorks
 
     /// <summary>#754: a casa está interditada, quem a conserta recusou (ou deixou vencer a proposta) e há com ele quem não pode encomendar: a cidade conserta, para não esperarem sem prazo.</summary>
     private static bool Stranded(WorldState world, Building building, Npc conducted) =>
-        Refused(world, building, conducted) && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) is { } home && home.Id == conducted.Household
+        Refused(world, building, conducted) && LivingWorld.Simulation.Fire.FireHomes.Awaits(world, building, conducted.Household) && world.FindHousehold(conducted.Household!.Value) is { } home
         && home.Members.Any(id => id != conducted.Id && world.FindNpc(id) is { IsAlive: true });
 
     /// <summary>A casa está interditada e quem a conserta disse não, ou deixou vencer a proposta.</summary>
@@ -45,7 +45,7 @@ internal static class RepairWorks
 
     private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
         conducted.Household is { } h && world.FindHousehold(h) is { } home
-            && (home.Dwelling == building.Id || UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) == home)
+            && (home.Dwelling == building.Id || UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Fire.FireHomes.Awaits(world, building, h))
             ? home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null
                 && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder).OrderBy(n => n.Id.Value).FirstOrDefault()
             : null;

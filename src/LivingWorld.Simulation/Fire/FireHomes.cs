@@ -106,6 +106,10 @@ internal static class FireHomes
         return null;
     }
 
+    /// <summary>#754: esta família saiu deste prédio e espera voltar (a primeira que saiu pode ser outra: a do inquilino, no andar de baixo do dono).</summary>
+    internal static bool Awaits(WorldState world, Building building, HouseholdId? home) =>
+        home is { } id && world.Fire?.Displaced.Exists(d => d.Building == building.Id.Value && d.Household == id.Value && !d.Released) == true;
+
     /// <summary>#754: todas as famílias que saíram deste prédio e esperam voltar, na ordem em que saíram.</summary>
     internal static List<Household> AllAwaiting(WorldState world, Building building) =>
         [.. (world.Fire?.Displaced ?? []).Where(d => d.Building == building.Id.Value).Select(d => world.FindHousehold(new HouseholdId(d.Household))).OfType<Household>().Where(h => !h.IsEmpty && !Settled(world, h))];
@@ -144,7 +148,7 @@ internal static class FireHomes
             if (home is not null) Succeed(world, gone, home);
             rented |= gone.Landlord is not null;
             if (home is not { IsEmpty: false } || home.City != building.City) continue;
-            if (Settled(world, home)) continue; // já arrumou outra casa
+            if (Settled(world, home) || gone.Released && world.Ground?.Builds.Exists(w => w.Kind == BuildKind.House && w.Household == gone.Household) == true) continue; // #754: liberada, já ergue a dela // já arrumou outra casa
             world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, at));
             world.Ground?.Lodgers.Remove(gone.Household);
             world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));

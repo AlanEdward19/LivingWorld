@@ -3,6 +3,7 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -222,19 +223,65 @@ public class UnsafeBuildingTests
         else Assert.Empty(works); // sozinho, a casa fica como ele quis
     }
 
+    /// <summary>Uma casa alugada de um jogador, interditada, com a proposta do conserto já feita. Com <paramref name="together"/>, a família dele mora no mesmo prédio.</summary>
+    private static (Building House, Household Tenant, Npc Landlord) Rented(FireWorlds v, bool together = false)
+    {
+        var world = v.World;
+        var (house, home) = Lived(world);
+        var player = world.AliveNpcIndex.Alive.First(n => n.City == house.City && n.Household is { } h && h.Value > home.Id.Value && BuildWorks.IsAdult(world, n) && world.FindHousehold(h) is { } own && own.Dwelling != house.Id
+            && (!together || own.Members.Count(m => world.FindNpc(m) is { IsAlive: true }) > 1));
+        if (together) world.MoveHousehold(world.FindHousehold(player.Household!.Value)!, house.Id, house.Position!.Value);
+        world.CareersLedger().SetTenancy(home.Id.Value, player.Id.Value);
+        Assert.True(player.Incarnate("p1").IsSuccess);
+        player.MarkPlayerCharacter("p1");
+        Hit(v, house, 600);
+        RepairWorks.Start(world, v.Ctx);
+        return (house, home, player);
+    }
+
+    private static void Decline(FireWorlds v, Building house, Npc player)
+    {
+        var offer = Assert.Single(v.World.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
+        Assert.True(LifeOffers.Answer(v.World, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        RepairWorks.Start(v.World, v.Ctx);
+    }
+
+    /// <summary>O dono mora no prédio que aluga: o inquilino, o primeiro a sair, não esconde a família dele, que não fica à espera sem prazo.</summary>
+    [Fact]
+    public void A_landlord_who_lives_in_the_same_building_still_has_his_family_looked_after()
+    {
+        var v = Town();
+        var (house, tenant, player) = Rented(v, together: true);
+        Assert.Equal(tenant.Id, FireHomes.AwaitingOf(v.World, house)!.Id);
+        if (!v.World.Ground!.Builds.Any(w => w.Building == house.Id.Value)) Decline(v, house, player); // com outro adulto em casa, é ele quem encomenda
+        Assert.Contains(v.World.Ground.Builds, w => w.Building == house.Id.Value);
+    }
+
+    /// <summary>Liberado, o inquilino já ergue a casa dele quando o dono resolve consertar: não volta para o aluguel, e o mundo salvo nesse estado reabre igual.</summary>
+    [Fact]
+    public void A_released_tenant_who_is_building_does_not_go_back_to_the_rented_house()
+    {
+        var v = Town();
+        var (house, home, player) = Rented(v);
+        Decline(v, house, player);
+        string hash = WorldSnapshot.CanonicalHash(v.World);
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World))));
+        Assert.Contains("\"Released\":true", WorldSnapshot.Serialize(v.World));
+
+        v.World.Ground!.Builds.Add(new BuildWork { Id = 9_000, City = home.City.Value, Kind = BuildKind.House, Building = -1, Household = home.Id.Value, Owner = home.Head.Value, HoursTotal = 10, HoursLeft = 10 });
+        Assert.Null(RepairWorks.Order(v.World, v.Ctx, player, house.Id.Value));
+        BuildWorks.Finish(v.World, v.Ctx, Assert.Single(v.World.Ground.Builds, w => w.Building == house.Id.Value));
+        Assert.NotEqual(house.Id, home.Dwelling);
+        Assert.Null(v.World.Careers!.TenancyOf(home.Id.Value)); // nem volta a dever aluguel
+    }
+
     /// <summary>O jogador é o senhorio: dizer não ao conserto é direito dele, mas o inquilino não espera para sempre.</summary>
     [Fact]
     public void The_tenant_of_a_player_who_refuses_the_repair_stops_waiting_and_finds_another_home()
     {
         var v = Town();
         var world = v.World;
-        var (house, home) = Lived(world);
-        var player = world.AliveNpcIndex.Alive.First(n => n.City == house.City && n.Household is { } h && h != home.Id && BuildWorks.IsAdult(world, n) && world.FindHousehold(h)!.Dwelling != house.Id);
-        world.CareersLedger().SetTenancy(home.Id.Value, player.Id.Value);
-        Assert.True(player.Incarnate("p1").IsSuccess);
-        player.MarkPlayerCharacter("p1");
-        Hit(v, house, 600);
-        RepairWorks.Start(world, v.Ctx);
+        var (house, home, player) = Rented(v);
         Assert.True(FireHomes.IsAwaiting(world, home.Id.Value)); // enquanto o dono decide, a família espera
         var offer = Assert.Single(world.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
         Assert.Equal(player.Id.Value, offer.To);
@@ -255,13 +302,7 @@ public class UnsafeBuildingTests
     {
         var v = Town();
         var world = v.World;
-        var (house, home) = Lived(world);
-        var player = world.AliveNpcIndex.Alive.First(n => n.City == house.City && n.Household is { } h && h != home.Id && BuildWorks.IsAdult(world, n) && world.FindHousehold(h)!.Dwelling != house.Id);
-        world.CareersLedger().SetTenancy(home.Id.Value, player.Id.Value);
-        Assert.True(player.Incarnate("p1").IsSuccess);
-        player.MarkPlayerCharacter("p1");
-        Hit(v, house, 600);
-        RepairWorks.Start(world, v.Ctx);
+        var (house, home, player) = Rented(v);
         var offer = Assert.Single(world.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
         Assert.True(LifeOffers.Answer(world, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
         RepairWorks.Start(world, v.Ctx);
