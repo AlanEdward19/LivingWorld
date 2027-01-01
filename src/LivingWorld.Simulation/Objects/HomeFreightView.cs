@@ -24,7 +24,17 @@ public sealed record HomeCourierView(int Seq, string Id, string Item, string Nam
 /// <c>Away</c> (#296): saiu do mapa com alguém da casa (<c>With</c>, o nome; <c>BackText</c>, a hora da volta) e não se desenha.</summary>
 public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
     IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null,
-    HomeSpotView? Course = null, bool Away = false, string? With = null, string? BackText = null);
+    HomeSpotView? Course = null, bool Away = false, string? With = null, string? BackText = null)
+{
+    /// <summary>#1426: o modelo com forma no dado (a do retrato da cidade); nulo num mundo de um carro só.</summary>
+    public string? Model { get; init; }
+
+    /// <summary>#1426: o desgaste pela idade, de 0 (novo) a 100.</summary>
+    public int Wear { get; init; }
+
+    /// <summary>#1433: o amassado da batida, de 1 a 100 (o mesmo do retrato da cidade); nulo com a lataria inteira.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? Dent { get; init; }
+}
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -94,8 +104,9 @@ public static class HomeFreightViews
         }
 
         HomeCarView? car = null;
-        if (HomeFreight.VehicleOf(haul) is { } v)
+        if (HomeFreight.VehicleOf(haul) is not null)
         {
+            var (v, color, wear) = Vehicles.Look(world, haul, building);
             var driver = HomeFreight.DriverOf(world, building);
             var spot = HomeFreight.CarCell(world, building);
             double x = spot.X + 0.5, y = spot.Y + 0.5;
@@ -115,8 +126,9 @@ public static class HomeFreightViews
             var course = driver?.Fine is { } moving && (moving.HeadingX != 0 || moving.HeadingY != 0) ? new HomeSpotView(moving.HeadingX, moving.HeadingY) : null; // #306: o rumo andando é o do motor
             if (road is { } dir) course = new HomeSpotView(dir.DirX * 1000, dir.DirY * 1000);
             if (trip is { Route.Count: > 1 } && road is null) heading = trip.EndHeading; // parado no destino, como chegou
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null || road is not null, driver?.Id.Value ?? (road is null ? -1 : trip!.Driver), v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course,
-                trip is { Off: true } && road is null, trip is null ? null : NameOf(trip.Driver), trip is null || trip.Lost && now >= trip.HomeMs ? null : LivingWorld.Simulation.Careers.CareerWork.When(world, trip.HomeMs));
+            car = new HomeCarView(v.Id, v.Name, color, x, y, driver is not null || road is not null, driver?.Id.Value ?? (road is null ? -1 : trip!.Driver), v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course,
+                trip is { Off: true } && road is null, trip is null ? null : NameOf(trip.Driver), trip is null || trip.Lost && now >= trip.HomeMs ? null : LivingWorld.Simulation.Careers.CareerWork.When(world, trip.HomeMs))
+            { Model = v.Shape is null ? null : v.Id, Wear = wear, Dent = building.Vehicle?.DamagePm is > 0 and var pm ? Math.Max(1, pm / 10) : null };
         }
 
         var items = new Dictionary<string, HomeHeftView>();

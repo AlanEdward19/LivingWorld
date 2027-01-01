@@ -11,17 +11,16 @@ internal static class CarRoad
 {
     private const int Street = 1, Paved = 8, Rough = 24, Wild = 120; // o peso de uma célula: a rua, a calçada a beira de terra rente à rua, e o que não encosta nela longe das pontas
     private const int Yard = 5; // a quantas células da vaga a meia-volta pela terra ainda conta como beira: numa rua estreita ela não cabe, e dá-la mais adiante só alonga a ida
+    private const int MostEnclosed = 1500; // até quantos pontos e rumos se anda de trás para a frente para saber que a chegada está cercada
     private const int TurnCost = 6, BendCost = 12; // por oitavo de volta, e a mais se há outro logo em seguida
-    private const double Fine = 0.25; // de quanto em quanto passo se confere a lataria
+    private const double Fine = 0.125; // de quanto em quanto passo se confere a lataria: na curva, a cada 0,25 um canto entrava até 7 cm sem ser visto
     private static readonly (int X, int Y)[] Ways = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
 
     /// <summary>Uma manobra: as voltas (em oitavos) e os passos de cada trecho reto. A primeira é seguir em frente.</summary>
     private static readonly (int Turn, int Steps, int Then)[] Moves =
         [(0, 1, 0), .. new[] { 1, -1 }.SelectMany(t => new[] { (t, 0, 0), (t, 1, -t), (t, 2, -t), (t, 3, -t), (t, 2, t), (t, 3, t) })];
 
-    private readonly record struct Pose(double X, double Y, double Cos, double Sin);
-
-    private sealed record Move((int X, int Y)[] Steps, int Way, Pose[] Poses, int Cost);
+    private sealed record Move((int X, int Y)[] Steps, int Way, (double X, double Y, double Cos, double Sin)[] Poses, int Cost);
 
     /// <summary>As manobras de cada rumo, com a lataria de um tamanho de carro: feitas uma vez por tamanho.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(double Axle, int Settled), Move[][]> Made = new();
@@ -45,9 +44,9 @@ internal static class CarRoad
                 var line = new List<(double X, double Y)>();
                 for (int i = -Lead; i <= 0; i++) line.Add((Ways[way].X * i / 2.0, Ways[way].Y * i / 2.0));
                 foreach (var (x, y) in steps) line.Add((line[^1].X + x / 2.0, line[^1].Y + y / 2.0));
-                var poses = new List<Pose>();
+                var poses = new List<(double X, double Y, double Cos, double Sin)>();
                 double end = Lead + steps.Count - (settled ? 0 : axle); // o resto confere quem vem depois
-                for (double s = Lead - axle; s < end + Fine; s += Fine) { var p = CarGround.PoseOn(line, Math.Min(s, end), axle); poses.Add(new Pose(p.X, p.Y, p.Cos, p.Sin)); }
+                for (double s = Lead - axle; s < end + Fine; s += Fine) { var p = CarGround.PoseOn(line, Math.Min(s, end), axle); poses.Add((p.X, p.Y, p.Cos, p.Sin)); }
                 return new Move([.. steps], now, [.. poses], TurnCost * (Math.Abs(m.Turn) + Math.Abs(m.Then)) + (m.Then != 0 ? BendCost : 0));
             })];
         return all;
@@ -66,37 +65,47 @@ internal static class CarRoad
 
     [ThreadStatic] private static Book? _book;
 
+    /// <summary>Quantos pontos e rumos as buscas desta linha de execução já abriram: o trabalho, que não muda com a carga da máquina.</summary>
+    [field: ThreadStatic] internal static int Pops { get; private set; }
+
+    private const int Page = 32; // pontos lado a lado que se guardam juntos
+
     /// <summary>O começo de uma série de buscas nesta linha de execução.</summary>
     internal static int Series => (_book?.Last ?? 0) + 1;
 
     /// <summary>Os pontos de <paramref name="from"/> até <paramref name="to"/> (as pontas inclusive); nulos sem passagem em que o carro caiba. <paramref name="leaves"/> e <paramref name="enters"/> são os eixos das vagas das pontas (nulo:
     /// qualquer rumo e, na chegada, também a célula ao lado: é a saída do mapa). <paramref name="parked"/>: onde o meio do carro não passa, por um carro largado fora de vaga. Os das vagas o <see cref="CarBays.Lot"/> já conta.
+    /// <paramref name="resume"/>: o ponto da linha e o rumo de quem já está na rua (#1433).
     /// <paramref name="since"/> (<see cref="Series"/>): a busca faz parte de uma série com os mesmos carros e a mesma chegada, em que as de antes falharam: por onde elas passaram não há saída.
     /// <paramref name="away"/> (#1369): só se quer saber se há saída. O peso do chão escolhe o caminho, não se ele existe: a resposta é a mesma, e a busca desce por estas distâncias (<see cref="Away"/>) em vez de varrer um mapa de quilômetros.</summary>
-    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue, int[]? away = null)
+    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue, (CellCoord Point, int X, int Y)? resume = null, int[]? away = null)
     {
-        var ground = lot.Ground;
+        var fit = lot.FitOf(body);
+        var ground = fit.Ground;
         double axle = ground.Car.Axle * 2;
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
-        int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1;
+        int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1, pages = w / Page + 1; // #1369: num mapa de quilômetros, a linha inteira custaria quase 1 MB
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (lot.Known.Length == 0) lot.Known = new byte[h][];
+        if (fit.Known.Length == 0) (fit.Known, fit.Room, fit.Feet) = (new uint[h * pages][], new short[h * pages][], new CarGround.Foot[8 * Moves.Length * 4][]);
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
         open.Clear();
-        int entered = 0, settle = Settle(axle), start = (from.Y * 2 + 1) * w + from.X * 2 + 1;
+        int entered = 0, settle = Settle(axle), start = resume is { } on ? on.Point.Y * w + on.Point.X : (from.Y * 2 + 1) * w + from.X * 2 + 1;
         for (int d = 0; d < 8; d++)
         {
             if (leaves is { } axis && (Ways[d].X * axis.Y != 0 || Ways[d].Y * axis.X != 0)) continue;
+            if (resume is { } facing && Ways[d] != (facing.X, facing.Y)) continue; // já na rua: segue no rumo em que está
             int x = start % w + Ways[d].X * settle, y = start / w + Ways[d].Y * settle;
             bool free = true;
             for (double s = 0; free && s <= settle - axle + Fine; s += Fine) free = Fits(start % w + Ways[d].X * s, start / w + Ways[d].Y * s, d);
             if (free) Push(x, y, d, 0, settle * 5, -1, d);
         }
 
+        if (enters is not null && open.Count > 0 && Enclosed()) return null;
         while (open.TryDequeue(out int at, out long rank))
         {
+            Pops++;
             int spent = book.Cost[at];
             int node = at / 8, way = at % 8, ax = node % w, ay = node / w;
             if (away is null && (int)(rank >> 28) != spent + Left(ax, ay)) continue;
@@ -105,15 +114,7 @@ internal static class CarRoad
             {
                 var move = moves[way][k];
                 if (enters is { } end && Arrives(ax, ay, last[way][k], end) && Clear(ax, ay, last[way][k])) return Path(at, last[way][k]);
-                var row = lot.Known[ay] ??= new byte[w * 8 * Moves.Length];
-                ref byte known = ref row[(ax * 8 + way) * Moves.Length + k];
-                if (known == 0) known = Stands(ax, ay, move) ? (byte)1 : (byte)2;
-                if (known == 2) continue;
-                if (ground.BayNear(CellOf(world, ax, ay)))
-                {
-                    if (!lot.Room.TryGetValue(((long)at << 5) | (uint)k, out int hit)) lot.Room[((long)at << 5) | (uint)k] = hit = Blocker(ax, ay, move);
-                    if (hit == -2 || hit >= 0 && hit != own && hit != aim) continue;
-                }
+                if (!Passable(ax, ay, way, k)) continue;
                 int x = ax, y = ay, cost = spent + move.Cost;
                 bool passes = true;
                 foreach (var (sx, sy) in move.Steps)
@@ -127,6 +128,62 @@ internal static class CarRoad
             }
         }
         return null;
+
+        bool Passable(int ax, int ay, int way, int k) // a manobra cabe ali, entre o que não sai do lugar e os carros parados?
+        {
+            var move = moves[way][k];
+            ref uint known = ref (fit.Known[ay * pages + ax / Page] ??= new uint[Page * 8])[ax % Page * 8 + way];
+            if ((known & 1u << k) == 0)
+            {
+                fit.Checks++;
+                known |= (ground.Passes(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) ? 1u << 16 | 1u : 1u) << k;
+            }
+            if ((known & 1u << k + 16) == 0) return false;
+            if (!ground.BayNear(CellOf(world, ax, ay))) return true;
+            ref short room = ref (fit.Room[ay * pages + ax / Page] ??= new short[Page * 8 * Moves.Length])[(ax % Page * 8 + way) * Moves.Length + k];
+            if (room == 0) room = (short)(ground.BayOn(ax >> 1, ay >> 1, (ax & 1) / 2.0, (ay & 1) / 2.0, FeetOf(ax, ay, way, k), move.Poses) + 3);
+            int hit = room - 3;
+            return hit != -2 && (hit < 0 || hit == own || hit == aim);
+        }
+
+        // A vaga da chegada está cercada? Anda de trás para a frente a partir dela: se o que chega nela acaba logo, sem passar por onde o carro sai, não há caminho, e não se olha a cidade inteira para saber.
+        bool Enclosed()
+        {
+            var seen = new HashSet<int>();
+            var queue = new Queue<int>();
+            int gx = to[0].X * 2 + 1, gy = to[0].Y * 2 + 1;
+            for (int way = 0; way < 8; way++)
+                for (int k = 0; k < Moves.Length; k++)
+                    if (Before(gx, gy, last[way][k]) is var (x, y) && Inside(x, y) && Arrives(x, y, last[way][k], enters!.Value) && Clear(x, y, last[way][k]) && seen.Add((y * w + x) * 8 + way)) queue.Enqueue((y * w + x) * 8 + way);
+            while (queue.TryDequeue(out int at))
+            {
+                if (book.Turn[at] == turn || seen.Count > MostEnclosed) return false; // é por onde o carro sai, ou é grande demais para dizer
+                for (int way = 0; way < 8; way++)
+                    for (int k = 0; k < Moves.Length; k++)
+                    {
+                        var move = moves[way][k];
+                        if (move.Way != at % 8) continue;
+                        var (x, y) = Before(at / 8 % w, at / 8 / w, move);
+                        if (!Inside(x, y) || seen.Contains((y * w + x) * 8 + way) || !Passable(x, y, way, k)) continue;
+                        bool passes = true;
+                        var (sx, sy) = (x, y);
+                        foreach (var step in move.Steps)
+                        {
+                            (sx, sy) = (sx + step.X, sy + step.Y);
+                            if (!Inside(sx, sy) || Weigh(sx, sy) == 0) { passes = false; break; }
+                        }
+                        if (passes && seen.Add((y * w + x) * 8 + way)) queue.Enqueue((y * w + x) * 8 + way);
+                    }
+            }
+            return true;
+
+            bool Inside(int x, int y) => x >= 0 && y >= 0 && x < w && y < h;
+            static (int X, int Y) Before(int x, int y, Move move)
+            {
+                foreach (var (dx, dy) in move.Steps) (x, y) = (x - dx, y - dy);
+                return (x, y);
+            }
+        }
 
         bool Ends(int ax, int ay, int way) // o carro inteiro cabe também parado no ponto de saída
         {
@@ -157,17 +214,8 @@ internal static class CarRoad
             return true;
         }
 
-        int Blocker(int ax, int ay, Move move)
-        {
-            int only = -1;
-            foreach (var p in move.Poses)
-            {
-                int hit = ground.Bay(ax / 2.0 + p.X, ay / 2.0 + p.Y, p.Cos, p.Sin);
-                if (hit == -2 || hit >= 0 && only >= 0 && hit != only) return -2;
-                if (hit >= 0) only = hit;
-            }
-            return only;
-        }
+        CarGround.Foot[] FeetOf(int ax, int ay, int way, int k) =>
+            fit.Feet[((way * Moves.Length + k) * 2 + (ay & 1)) * 2 + (ax & 1)] ??= ground.FeetOf((ax & 1) / 2.0, (ay & 1) / 2.0, moves[way][k].Poses);
 
         bool Clear(int ax, int ay, Move move)
         {
@@ -235,7 +283,7 @@ internal static class CarRoad
                 steps.AddRange(moves[by % 8][move].Steps.Reverse());
             }
             steps.Reverse();
-            var line = new List<CellCoord>(steps.Count + 1) { new(from.X * 2 + 1, from.Y * 2 + 1) };
+            var line = new List<CellCoord>(steps.Count + 1) { new(start % w, start / w) };
             foreach (var (x, y) in steps) line.Add(new CellCoord(line[^1].X + x, line[^1].Y + y));
             return line;
         }

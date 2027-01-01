@@ -27,6 +27,7 @@ public class FilmsTests
     [InlineData("\"pieces\": [{\"copies\": {\"count\": 9000}}]", "count")]
     [InlineData("\"people\": [{\"pose\": \"danca\"}]", "pose")]
     [InlineData("\"camera\": {\"from\": [1, 2]}", "from")]
+    [InlineData("\"camera\": {\"blur\": 3}", "blur")]
     [InlineData("\"fx\": [{\"effect\": \"nao-existe\"}]", "nao-existe")]
     public void What_does_not_fit_is_refused_by_its_path(string fields, string named)
     {
@@ -35,6 +36,14 @@ public class FilmsTests
         Assert.Contains("films[0]", loaded.Error);
         Assert.Contains(named, loaded.Error);
     }
+
+    [Theory]
+    [InlineData("cradle")]
+    [InlineData("carried")]
+    [InlineData("beside")]
+    [InlineData("ground")]
+    public void The_family_poses_are_part_of_the_format(string pose) =>
+        Assert.True(PresentationLoader.Load(Shot("\"camera\": {\"blur\": 0.5}, \"people\": [{\"pose\": \"" + pose + "\"}]")).IsSuccess);
 
     [Fact]
     public void A_film_needs_a_shot_and_its_own_id()

@@ -56,7 +56,7 @@ lado, `main` 7d1a3c932f → aqui.
 |---|---|---|---|---|---|---|
 | Altos do Varal | 9 → 0 | 554 → 46 | 822 → 279 | 72,3 → 72,4 | 62 → 50 | 151 → 127 |
 | Bairro das Horas | 9 → 0 | 223 → 6 | 709 → 61 | 75,6 → 75,6 | 70 → 41 | 173 → 147 |
-| Campina do Poente | 9 → 0 | 345 → 24 | 872 → 179 | 74,0 → 70,8 | 69 → 46 | 149 → 114 |
+| Miudópolis | 9 → 0 | 345 → 24 | 872 → 179 | 74,0 → 70,8 | 69 → 46 | 149 → 114 |
 | Vale da Brasa | 9 → 0 | 115 → 19 | 400 → 105 | 73,2 → 75,2 | 70 → 57 | 160 → 148 |
 
 - Sem o pacote (12 rodadas: 694, 303 e 402): caixa vazio 12 → 1, fome em duas amostras 435 → 29, empregados no ano 5 de 8 → 30,

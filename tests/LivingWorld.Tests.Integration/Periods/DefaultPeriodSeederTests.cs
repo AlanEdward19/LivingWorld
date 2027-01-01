@@ -234,6 +234,31 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#1435: quem tem gravado o cartão que saiu na versão anterior ganha o texto de hoje; o que alguém escreveu à mão fica.</summary>
+    [Theory]
+    [InlineData("Uma cidade com várias lavouras e duas ferrarias. Dá para viver como um morador qualquer ou só observar.", true)]
+    [InlineData("A minha cidade.", false)]
+    public void SeedIfEmpty_refreshes_the_card_of_the_last_release_and_keeps_a_handwritten_one(string text, bool replaced)
+    {
+        var (repository, _) = EmptyRepository();
+        var old = JsonNode.Parse(DefaultPeriodSeeder.PayloadFor("cidade-media"))!.AsObject();
+        string today = (string)old["Presentation"]!["Description"]!;
+        old["Presentation"]!["Description"] = text;
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = "cidade-media",
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = "Cidade média",
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+
+        var latest = repository.FindLatestVersion("cidade-media")!;
+        Assert.Equal(replaced ? today : text, (string?)JsonNode.Parse(latest.PayloadJson)!["Presentation"]!["Description"]);
+    }
+
     /// <summary>#147: o preset gravado só com as quatro necessidades soltas ganha o catálogo numa versão nova, com as quedas que ele tinha; o resto fica intacto.</summary>
     [Fact]
     public void SeedIfEmpty_gives_a_preset_stored_with_the_four_needs_the_catalog_as_a_new_version()
