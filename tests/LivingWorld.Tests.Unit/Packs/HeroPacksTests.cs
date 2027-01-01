@@ -463,6 +463,37 @@ public class HeroPacksTests
             $"{id} a {easy:0} m/s: com fome {starved.Seconds:0} s (fôlego acabou={starved.Winded}, fome {starved.Hunger:0}); alimentado {full.Seconds:0} s");
     }
 
+    /// <summary>#1369 e #1456 juntos: o mundo anda no ritmo do pedido mais lento (a corrida segurada ou a câmera lenta), e largar um devolve o outro.</summary>
+    [Fact]
+    public void With_the_run_held_and_slow_motion_on_the_world_follows_the_slowest_of_the_two()
+    {
+        var scene = Runner("filho-do-poente", "campina-do-poente");
+        var (world, hero) = (scene.World, scene.Hero);
+        var service = new PlayerService(scene.Sink);
+        scene.Reset(3);
+        Place(world, scene.Other, new CellCoord(1, 1));
+        Rest(scene);
+        double Now(bool run, int? pace)
+        {
+            Assert.True(service.Walk(world, "alan", 0, 0, run, 0, pace).IsSuccess);
+            scene.Clock.Tick(world, 1);
+            return HighSpeed.ScalePercent(world);
+        }
+        Assert.True(service.SetTickDelta(world, "admin", 1).IsSuccess);
+        Assert.True(service.Walk(world, "alan", 1000, 0).IsSuccess); // usava um móvel da casa: um passo o larga
+        Assert.Equal(100, Now(false, null));
+        double full = Now(true, 100), light = Now(true, 5);
+        PowerCommands.Focus(world, scene.Ctx, hero, true);
+        double focus = PowerCommands.FocusOf(world, hero)!.Value.Percent;
+        Assert.True(full < focus && focus < light, $"corrida {full}% e {light}%, câmera lenta {focus}%: nada a comparar; {hero.Fine} {hero.BodyTask?.Action}");
+        Assert.Equal(focus, Now(false, null));
+        Assert.Equal(full, Now(true, 100));
+        Assert.Equal(focus, Now(true, 5));
+        PowerCommands.Focus(world, scene.Ctx, hero, false);
+        Assert.Equal(light, Now(true, 5));
+        Assert.Equal(100, Now(false, null));
+    }
+
     /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), sem forma: a velocidade na tela sobe sem parar até o teto; o fôlego acaba no tempo
     /// que o pacote diz e ele desce aos poucos, sem cair; a energia dos outros poderes não é tocada; a fome fica para a corrida seguinte.</summary>
     [Theory]

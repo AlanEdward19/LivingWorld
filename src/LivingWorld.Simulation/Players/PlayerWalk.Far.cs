@@ -1,5 +1,7 @@
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 
@@ -11,6 +13,7 @@ public static partial class PlayerWalk
 {
     private const int FarCells = 110; // daqui para cima, direto; de menos, só quando a busca de sempre desiste no limite dela: a rota que ela acha é a de antes
     private const int MaxFarCells = 120_000;
+    private const int DoubtCells = 4_000, ShutCells = 800; // abriu tanto e não chegou: olha se o destino está fechado, antes de varrer o mapa
 
     private static bool Far(CellCoord from, CellCoord to) => Away(from, to) > FarCells;
 
@@ -26,12 +29,17 @@ public static partial class PlayerWalk
         int turn = 0, nearest = int.MaxValue, best = beside is { Count: > 0 } ? beside.Values.Min() : -1;
         var end = to;
         open.Enqueue((from, 0), (Away(from, to), Away(from, to), turn++));
-        bool found = false;
+        bool found = false, asked = false;
         while (!found && seen.Count < MaxFarCells && open.TryDequeue(out var step, out _))
         {
             var (cell, steps) = step;
             if (seen[cell].Steps < steps) continue; // já se chegou a ela por menos
             if (beside is null && cell == to) { found = true; break; }
+            if (!asked && seen.Count > DoubtCells)
+            {
+                asked = true;
+                if (Shut(world, own, floor, from, beside?.Keys ?? [to], at, blocked, hops, cars)) return null;
+            }
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
@@ -58,5 +66,24 @@ public static partial class PlayerWalk
         for (var c = end; c != from; c = seen[c].By) path.Add(c);
         path.Reverse();
         return path;
+    }
+
+    /// <summary>De trás para a frente: o lugar está cercado por todos os lados, e quem vem de longe não entra? Falso também quando o pedaço é grande demais para dizer depressa.</summary>
+    private static bool Shut(WorldState world, BuildingId? own, int floor, CellCoord from, IEnumerable<CellCoord> ends, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, bool hops, Objects.ParkedCars cars)
+    {
+        var reached = new HashSet<CellCoord>(ends);
+        var queue = new Queue<CellCoord>(reached);
+        while (queue.TryDequeue(out var cell))
+        {
+            if (cell == from || reached.Count > ShutCells) return false;
+            if (blocked?.Contains(cell) == true) continue; // nela ninguém pisa, então por ela ninguém vem
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var before = new CellCoord(cell.X + dx, cell.Y + dy);
+                    if (!reached.Contains(before) && PlayerGround.GroundRefusal(world, floor, own, before, cell, at, hops) is null && !cars.Bar(before, cell) && reached.Add(before)) queue.Enqueue(before);
+                }
+        }
+        return true;
     }
 }
