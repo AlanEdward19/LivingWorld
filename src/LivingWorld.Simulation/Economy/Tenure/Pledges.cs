@@ -45,6 +45,11 @@ internal static class Pledges
         return best;
     }
 
+    /// <summary>#1434: a casa dada em garantia está em chamas, em ruína, interditada ou sendo refeita: o credor espera que ela volte a valer.</summary>
+    internal static bool Waits(WorldState world, Loan loan) =>
+        loan is { House: > 0, Balance: > 0 } && world.TenureOn && world.Titles?.HomeOf(loan.House) is { Owner: not HomeTitle.Commune } title && title.Owner != loan.Lender
+        && world.FindBuilding(new BuildingId(loan.House)) is { } house && (house.UnderWork is not null || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, loan.House));
+
     /// <summary>Executa a garantia do contrato; devolve quanto ela abateu. A posse só passa se ainda é de alguém que não o credor.</summary>
     /// <remarks>#1088: o que passa da dívida sai da carteira do credor; quando um jogador o conduz, só com a ordem dele (<paramref name="ordered"/>).</remarks>
     public static long Foreclose(WorldState world, TickContext ctx, Loan loan, bool ordered = true, long maxBack = long.MaxValue)
