@@ -15,7 +15,10 @@ public class MenuScenarioTests
     [Theory]
     [MemberData(nameof(Offered))]
     public void A_world_of_the_menu_turns_no_system_off(string id) =>
-        Assert.Empty(Off(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id) ?? DefaultPeriodSeeder.PayloadFor(id))!));
+        Assert.Empty(Off(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id) ?? DefaultPeriodSeeder.PayloadFor(id))!).Except(ChosenOff));
+
+    /// <summary>O que um mundo pode deixar de fora por escolha de conteúdo, e não por esquecimento: a vida íntima entre os moradores (#1367).</summary>
+    private static readonly string[] ChosenOff = ["$.Unions.Intimacy.Enabled"];
 
     private static readonly string[] CareerIds =
         [.. DefaultPeriodSeeder.DataPeriodIds.Where(id => (string?)JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["Presentation"]!["Menu"] == PeriodCards.Career)];
@@ -29,10 +32,15 @@ public class MenuScenarioTests
         var all = CareerIds.Select(id => (Id: id, Has: Catalogs(id))).ToList();
         Assert.Contains(all, c => c.Id == "ladeira-das-andorinhas");
         Assert.True(all.Count >= 5);
-        Assert.All(all, c => Assert.Equal(all[0].Has, c.Has));
+        Assert.All(all, c => Assert.Equal(all[0].Has.Where(n => n != Firefighters), c.Has.Where(n => n != Firefighters)));
+        Assert.All(all, c => Assert.Equal(HasStation(c.Id), c.Has.Contains(Firefighters))); // #748: bombeiro empregado pede um quartel no mapa; a ladeira ainda não tem (#1435)
 
         static string[] Catalogs(string id) => [.. JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["CatalogExtends"]!.AsArray().Select(n => (string)n!).Order(StringComparer.Ordinal)];
+        static bool HasStation(string id) => JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["Workplaces"]!.AsArray().Any(w => (int)w!["LocationTypeId"]! == Station);
     }
+
+    private const string Firefighters = "firefighters";
+    private const int Station = 30;
 
     /// <summary>Caça ligada sem bicho de caça não é caça: quem a liga diz o que se caça.</summary>
     [Theory]
