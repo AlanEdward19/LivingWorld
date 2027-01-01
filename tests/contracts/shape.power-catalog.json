@@ -54,6 +54,7 @@
       ],
       "passive": "boolean",
       "sameAs": "string",
+      "trains": "boolean",
       "type": "string",
       "weakTo": "[]"
     }
