@@ -136,7 +136,7 @@ public static partial class PlayerGround
     public static Result<Unit> Step(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc)) is { } refusal)
+        if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc), npc) is { } refusal)
             return Result<Unit>.Fail(refusal);
         if (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to)) return Result<Unit>.Fail(CarThere);
         if (Extraordinary.Study.StudySecrets.Hidden(world, npc, to)) return Result<Unit>.Fail(Extraordinary.Study.StudySecrets.TurnedBack); // #1371
@@ -155,7 +155,7 @@ public static partial class PlayerGround
     private static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to, LivingWorld.Simulation.Objects.ParkedCars cars)
     {
         int floor = FloorOf(npc);
-        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc))
+        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc), npc)
             ?? (floor == 0 && cars.Bar(from, to) ? CarThere : null)
             ?? (Extraordinary.Study.StudySecrets.Hidden(world, npc, to) ? Extraordinary.Study.StudySecrets.TurnedBack : null); // #1371
     }
@@ -182,7 +182,7 @@ public static partial class PlayerGround
             {
                 if (dx == 0 && dy == 0) continue;
                 var next = new CellCoord(from.X + dx, from.Y + dy);
-                if (GroundRefusal(world, floor, npc.Interior?.Building, from, next, Lookup, hops) is not null || cars.Bar(from, next)) continue;
+                if (GroundRefusal(world, floor, npc.Interior?.Building, from, next, Lookup, hops, npc) is not null || cars.Bar(from, next)) continue;
                 long d = (long)(next.X - toward.X) * (next.X - toward.X) + (long)(next.Y - toward.Y) * (next.Y - toward.Y);
                 if (d < bestDistance) { best = next; bestDistance = d; }
             }
@@ -195,19 +195,20 @@ public static partial class PlayerGround
 
     /// <summary>#684: a regra do passo a pé: a parede (<see cref="TerrainRefusal"/>) e a cerca do quintal, que só se cruza pelo portão
     /// (<see cref="StreetRoutes.FenceBetween"/>, o mesmo dado das rotas dos moradores). Conversar por cima da cerca pode: a linha de vista lê só a parede.
-    /// <paramref name="hops"/>: o corpo corre por risco de vida (<see cref="Escape.Hops"/>) e pula a cerca.</summary>
-    internal static string? GroundRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at, bool hops = false) =>
-        TerrainRefusal(world, floor, ownBuilding, from, to, at)
+    /// <paramref name="hops"/>: o corpo corre por risco de vida (<see cref="Escape.Hops"/>) e pula a cerca. <paramref name="body"/>: de quem é o passo, quando a velocidade dele conta.</summary>
+    internal static string? GroundRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at, bool hops = false, Npc? body = null) =>
+        TerrainRefusal(world, floor, ownBuilding, from, to, at, body)
         ?? (floor == 0 && !hops && StreetRoutes.FenceBetween(world, from, to) && at(from) is null && at(to) is null ? "move: cerca do quintal (entra e sai pelo portão)" : null);
 
     /// <summary>#248: a regra do chão (sem gente) do passo de <paramref name="from"/> a <paramref name="to"/> no andar
     /// <paramref name="floor"/>; o motivo da recusa ou nulo. <paramref name="at"/> diz o prédio em cada célula nesse andar: é a MESMA regra
     /// do passo do corpo e da máscara que o cliente consulta (<see cref="Mask"/>), então o cliente nunca prevê com regra própria.</summary>
-    internal static string? TerrainRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at)
+    internal static string? TerrainRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at, Npc? body = null)
     {
         if (!world.Map.TryGetCell(to, out _)) return "move: fora do mapa";
         if (floor == 0 && world.Mines is not null && LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, to)
             && !LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, from)) return "move: a mina (o poço ou o monte de rejeito)"; // #308: quem já estava ali sai
+        if (floor == 0 && world.Map.Geology?.CanWade(from, to) == false && !(body is not null && Extraordinary.Realtime.PowerMobility.Skims(world, body))) return "move: água funda demais para andar"; // #1427: quem caiu ali volta para a beira
         var here = at(from);
         var there = at(to);
         long hereId = here?.Building.Id.Value ?? -1, thereId = there?.Building.Id.Value ?? -1;
@@ -318,7 +319,7 @@ public static partial class PlayerGround
                         if (dx == 0 && dy == 0) continue;
                         var step = new CellCoord(from.X + dx, from.Y + dy);
                         if (body is not null && !PlayerCustody.KeepsIn(world, body, step)) continue; // #165: a beira da cela, para o cliente prever como a parede
-                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops) is null && !(parked is not null && parked[(j + 1 + dy) * side + i + 1 + dx] && !parked[(j + 1) * side + i + 1])) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
+                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup, hops, body) is null && !(parked is not null && parked[(j + 1 + dy) * side + i + 1 + dx] && !parked[(j + 1) * side + i + 1])) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
                     }
                 mask[j * inner + i] = bits;
             }

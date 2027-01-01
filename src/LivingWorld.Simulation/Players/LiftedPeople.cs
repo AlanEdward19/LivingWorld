@@ -51,7 +51,7 @@ public static class LiftedPeople
     internal static double MostKg(WorldState world, Npc npc) => npc.MuscleMass * KgPerMuscleKg * AttributeMechanic.StrengthMultiplier(world, npc);
 
     /// <summary>Quanto da velocidade sobra com o peso (1 = tudo).</summary>
-    internal static double Share(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 - 0.5 * Math.Min(1, held.Weight / Math.Max(1, MostKg(world, npc))) : 1;
+    internal static double Share(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 - 0.5 * Math.Min(1, held.Weight / Math.Max(1, MostKg(world, npc))) : CarLift.Share(world, npc);
 
     /// <summary>Quantas vezes mais a corrida custa com o peso.</summary>
     internal static double Toil(WorldState world, Npc npc) => Held(world, npc) is { } held ? 1 + held.Weight / Math.Max(20, npc.Weight) : 1;

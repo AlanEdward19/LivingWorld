@@ -22,6 +22,25 @@ public static class WorldRulesScenarioLoader
         return DiseaseScenarioJson.Load(block, enabled); // #166: todos os campos da regra e do perfil
     }
 
+    /// <summary>#1369: o bloco opcional <c>Emergencies</c> (ausente ou <c>Enabled: false</c> = desligado).</summary>
+    public static Result<LivingWorld.Domain.Emergencies.EmergencyRules?> LoadEmergencies(string json)
+    {
+        var block = Block(json, "Emergencies", out var error);
+        if (error is not null) return Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Fail(error);
+        if (block is null) return Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Ok(null);
+        try
+        {
+            var rules = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Emergencies.EmergencyRules>(block.ToJsonString(), FireJson);
+            return rules is null ? Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Fail("Emergencies: bloco inválido")
+                : rules.Problem() is { } wrong ? Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Fail(wrong)
+                : Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Ok(rules.Enabled ? rules : null);
+        }
+        catch (System.Text.Json.JsonException e)
+        {
+            return Result<LivingWorld.Domain.Emergencies.EmergencyRules?>.Fail($"Emergencies: {e.Message}");
+        }
+    }
+
     /// <summary>#210: o bloco opcional <c>Fire</c> (ausente ou <c>Enabled: false</c> = desligado). O que está fora do domínio falha apontando o campo.</summary>
     public static Result<LivingWorld.Domain.Fire.FireRules?> LoadFire(string json)
     {

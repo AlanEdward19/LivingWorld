@@ -35,7 +35,7 @@ const PERIOD_HINT := "Escolha o lugar. Ele já traz o tamanho do mapa e quantas 
 
 
 static func period(w) -> Control:
-	var page := _page(w, "Onde a história começa?", PERIOD_HINT)
+	var page := _page(w, "Que tamanho de lugar?", PERIOD_HINT)
 	w.period_hint = page.get_node("hint")
 	w.period_cards = HBoxContainer.new()
 	w.period_cards.add_theme_constant_override("separation", 14)
@@ -55,20 +55,16 @@ static func period(w) -> Control:
 
 
 ## Cartões dos períodos que o servidor oferece (GET /periods), com nome, descrição, pessoas e o mapa (em metros) do cartão dele.
-## Se todos são da mesma época, a frase do passo diz isso em vez de prometer épocas que não existem.
+## #1435: os dados vêm numa linha à parte, fora da frase.
 static func fill_periods(w, periods: Array) -> void:
 	for child in w.period_cards.get_children():
 		w.period_cards.remove_child(child) # já: a escolha acha o cartão pela posição na fileira
 		child.queue_free()
-	var era := PeriodArt.shared_era(periods)
-	w.period_hint.text = PERIOD_HINT if era == "" or periods.size() < 2 else \
-		"Todos começam na mesma época: %s. O que muda é o tamanho." % era
 	for i in periods.size():
 		var item: Dictionary = periods[i]
 		var id := String(item.periodId)
-		var houses := clampi(int(item.get("width", 10)) / 6, 2, 14)
-		var card := Kit.card(PeriodArt.name_for(item), PeriodArt.line_for(item), PeriodArt.picture(houses, i + 3), w.period_cards,
-			func(): w.pick_period(id))
+		var card := Kit.card(PeriodArt.name_for(item), PeriodArt.description_for(item), PeriodArt.photo(item), w.period_cards,
+			func(): w.pick_period(id), PeriodArt.data_for(item))
 		card.name = "period_" + id
 		card.focus_entered.connect(func(): w.focus_period(id)) # #645: o foco e a escolha andam juntos (um destaque só)
 

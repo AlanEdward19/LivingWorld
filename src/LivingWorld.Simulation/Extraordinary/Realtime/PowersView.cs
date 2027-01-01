@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -82,13 +83,18 @@ public sealed record PowersView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<BodyHarmView>? Harms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunView? Sun = null,
     bool Charges = false, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SeesThroughM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SecretView? Secret = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Emergencies.EmergencyAlert>? Alerts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Emergencies.EmergencyEnd? News = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Focus = null)
 {
     public static PowersView Of(WorldState world, TickContext ctx, Npc npc)
     {
-        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []);
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { } carrier) return new(false, 0, 0, 0, false, 0, null, null, [], []) { Secret = DoubleLife.View(world, npc), Alerts = LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc), News = LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc) };
         long now = world.CurrentDate.TotalMilliseconds;
         var energy = PowerEnergy.DescriptorOf(world, carrier);
+        var words = PowerCatalogData.Embedded;
         return new PowersView(
             carrier.IsManifested,
             Math.Round(PowerEnergy.NowMilli(world, carrier) / 1000.0, 1),
@@ -100,17 +106,17 @@ public sealed record PowersView(
             carrier.Runtime is { FormUntilMs: > 0 } runtime ? Math.Max(0, runtime.FormUntilMs - now) : null,
             PowerEffects.Powers(world, carrier).Select(power =>
             {
-                string? refusal = PowerCommands.UseRefusal(world, ctx, npc, power.Id);
+                string? refusal = words.Explain(PowerCommands.UseRefusal(world, ctx, npc, power.Id), power.Effects);
                 var aim = PowerAim.Of(power, world.Players.StrikeReachM);
                 return new PowerView(power.Id, power.Mode, power.Effects, PowerMastery.Costs(world, carrier, power.Id, power.Costs), !carrier.PowerIds.Contains(power.Id, StringComparer.Ordinal),
                     PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(power.Id)), refusal is null, power.Cast?.EffectId, refusal, aim.Kind, aim.RangeM, aim.Required,
-                    power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
+                    words.Label(power.Id)?.Name ?? power.Name, aim.RadiusM, PowerMobility.CeilingM(power.Effects) is > 0 and var ceiling ? ceiling : null,
                     PowerPriceView.OfUse(world, ctx, npc, power), PowerHolds.MannerOf(power) is not PowerHolds.Tap and var manner ? manner : null,
                     PowerHolds.MannerOf(power) == PowerHolds.Charge ? power.Cast!.WindupMs : null);
             }).ToList(),
             PowerForms.All(world, carrier).Select(found =>
             {
-                string? refusal = PowerForms.Refusal(world, ctx, npc, found.Form.Id);
+                string? refusal = words.Explain(PowerForms.Refusal(world, ctx, npc, found.Form.Id), []);
                 return new PowerFormView(found.Form.Id, found.Power.Id, PowerForms.Knows(carrier, found.Form), carrier.Runtime?.FormId == found.Form.Id,
                     found.Form.Learn, found.Form.Costs, found.Form.Scale, found.Form.DrainPerSecond, found.Form.DurationMs,
                     PowerCasts.ReadyInMs(world, carrier, PowerForms.TimerKey(found.Form.Id)), refusal is null, found.Form.EffectId, refusal, found.Form.Name,
@@ -121,6 +127,10 @@ public sealed record PowersView(
             PowerSun.View(world, npc, carrier),
             energy is { ChargePerSecond: > 0 }, // #1361: só quem o dado diz concentra a energia
             PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null,
-            Mechanics.SeeThroughMechanic.RangeM(world, npc));
+            Mechanics.SeeThroughMechanic.RangeM(world, npc),
+            DoubleLife.View(world, npc), // #1369
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.Alerts(world, npc),
+            LivingWorld.Simulation.Emergencies.EmergencyOffers.NewsOf(world, npc),
+            Mechanics.TimeFocusMechanic.Of(world, carrier) is null ? null : PowerCommands.FocusOf(world, npc) is not null); // #1369: nulo = não tem a câmera lenta
     }
 }

@@ -5,6 +5,7 @@ extends RefCounted
 ## Também guarda onde acabou a última obra de cada cidade: o evento `StreetWorkDone` não traz lugar (lacuna do contrato).
 
 const Ground := preload("res://Store/city_ground.gd")
+const Avenues := preload("res://Store/avenue_book.gd")
 
 ## Tipos de evento da obra de rua (`WorldEventKind`: o contrato manda o número). Sem lugar no evento: o marcador vai para as
 ## células da obra que o próprio motor mandou nas ruas.
@@ -15,7 +16,9 @@ const STREET_WORK_DONE := 102
 ## Retrato: `livingState.roads` quando veio (lista, mesmo vazia) -> {roads, live: true}; senão a camada `Roads` (live: false).
 static func from_snapshot(state: Variant, layer: Variant = null) -> Dictionary:
 	if state is Dictionary and state.get("roads") is Array:
-		return {"roads": Ground.road_list(state.roads), "live": true}
+		var roads := Ground.road_list(state.roads)
+		Avenues.lay(roads, state.get("avenues"))
+		return {"roads": roads, "live": true}
 	return {"roads": Ground.roads(layer), "live": false}
 
 
@@ -28,7 +31,8 @@ static func apply_delta(roads: Dictionary, upserts: Array, removed: Array) -> Di
 		var cell = Ground._cell(raw)
 		if cell != null and roads.has(cell):
 			_note_finished(finished, roads[cell], {})
-			roads.erase(cell)
+			if not Avenues.back(roads, cell):
+				roads.erase(cell)
 			changed = true
 	for raw in upserts:
 		var parsed = raw[Ground.READY] if raw is Dictionary and raw.has(Ground.READY) else Ground.road(raw)
@@ -37,6 +41,7 @@ static func apply_delta(roads: Dictionary, upserts: Array, removed: Array) -> Di
 		var before = roads.get(parsed.cell)
 		if before is Dictionary:
 			_note_finished(finished, before, parsed)
+			Avenues.keep(before, parsed)
 		if before != parsed:
 			roads[parsed.cell] = parsed
 			changed = changed or not _looks_same(before, parsed)

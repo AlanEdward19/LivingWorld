@@ -10,19 +10,21 @@ jogador guardou no editor. A definição continua onde está; `scenarios/catalog
 
 | Bloco | Para quê |
 |---|---|
-| `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source` |
+| `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source`. `SameAs`: faz quase o mesmo que outro, e só o outro é oferecido |
 | `Origins` | as origens: se é de nascença, se quem está perto vê, e o que a pessoa sente |
 | `Reserves` | o que vem junto: o corpo que aguenta um efeito (`Effect` acima de `Above`), o fôlego da corrida que não traz o seu, e a reserva quando a energia não paga |
 | `Words` | cada token em português; `""` esconde o que não interessa a quem joga |
 | `Types` | os grupos da lista, em ordem, com nome e cor; o último recebe o que ninguém classificou |
-| `Sorts` | de cada efeito: o tipo, o desenho e as palavras de quem procura ("correr", "voar") |
+| `Sorts` | de cada efeito: o tipo, o desenho, as palavras de quem procura ("correr", "voar") e o verbo |
+| `Facts` | de cada efeito: que números mostrar ("Alcance", "Dano"); o valor sai da definição do poder, nunca do texto |
+| `Lacks` | o que falta a quem não pode pagar: "energia insuficiente para voar" |
 | `Seen`, `Lost` | o que sente quem viu e quem perdeu |
 
 O tipo não se escreve em cada poder: sai do primeiro efeito dele que esteja em `Sorts` (num corpo passivo com formas, as formas).
 Poder de pacote ou criado pelo jogador entra no grupo certo sozinho. A procura lê nome, frase, efeitos e essas palavras, sem acento.
 
 ## Só com o teclado
-Setas na lista, Enter leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
+Setas na lista, Enter, Espaço ou A marcam (vários de uma vez; no mouse, a caixa ou dois cliques), a seta da direita leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
 pontas, A confirma e B fecha. O foco não passa para o que está atrás. Conferido por teste automático, inclusive com botões de controle simulados; falta
 experimentar com um controle de verdade.
 

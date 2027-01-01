@@ -17,7 +17,7 @@ public static class WaterLogistics
         double bestCost = double.PositiveInfinity;
         foreach (var cell in map.Cells.OrderBy(item => item.Coord.Y).ThenBy(item => item.Coord.X))
         {
-            if (!cell.HasWater) continue;
+            if (!map.IsFresh(cell)) continue;
             var path = MapPathfinder.ShortestCost(map, from, cell.Coord);
             if (!path.IsSuccess) continue;
             if (path.Value < bestCost)

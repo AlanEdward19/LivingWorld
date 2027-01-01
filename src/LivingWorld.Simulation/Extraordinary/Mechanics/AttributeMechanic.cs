@@ -19,6 +19,8 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
     // Parsers únicos dos valores (carga, invocação e leitores de efeito dos sistemas consumidores).
     public static readonly ExtraordinaryPrimitive<double> Fertility = Multiplier("attribute.fertility");
     public static readonly ExtraordinaryPrimitive<double> Strength = Multiplier("attribute.strength");
+    /// <summary>#1369: quantas vezes mais peso ergue; o soco segue <see cref="Strength"/>: quem ergue um carro não bate na gente com essa força.</summary>
+    public static readonly ExtraordinaryPrimitive<double> Lift = Multiplier("attribute.lift");
     public static readonly ExtraordinaryPrimitive<double> ReactionSpeed = Multiplier("attribute.reaction-speed");
 
     public static readonly ExtraordinaryPrimitive<int> Perception = new(
@@ -27,12 +29,12 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
 
     private static readonly HashSet<string> Keys =
     [
-        "attribute.fertility", "attribute.strength", "attribute.perception", "attribute.reaction-speed",
+        "attribute.fertility", "attribute.strength", "attribute.perception", "attribute.reaction-speed", "attribute.lift",
     ];
 
-    /// <summary>A invocação aceita o token cuja chave (antes do último <c>:</c>) é um dos quatro atributos,
+    /// <summary>A invocação aceita o token cuja chave (antes do último <c>:</c>) é um dos cinco atributos,
     /// mesmo com valor ausente ou inválido: o leitor do sistema consumidor ignora o lixo (ADR-0040).
-    /// Fora do catálogo; os quatro parsers acima valem para quem lê o valor.</summary>
+    /// Fora do catálogo; os cinco parsers acima valem para quem lê o valor.</summary>
     public static readonly ExtraordinaryPrimitive<string> KeyOnly = new(
         "attribute.", [],
         static token =>
@@ -45,7 +47,7 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
         });
 
     public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } =
-        [Fertility, Strength, Perception, ReactionSpeed, KeyOnly];
+        [Fertility, Strength, Lift, Perception, ReactionSpeed, KeyOnly];
 
     private static ExtraordinaryPrimitive<double> Multiplier(string key)
     {
@@ -111,6 +113,8 @@ public sealed class AttributeMechanic : ExtraordinaryMechanic
 
     public static double ReactionSpeedMultiplier(WorldState world, Npc npc) =>
         ProductMultiplier(world, npc, ReactionSpeed);
+
+    public static double LiftMultiplier(WorldState world, Npc npc) => ProductMultiplier(world, npc, Lift);
 
     private static double ProductMultiplier(WorldState world, Npc npc, ExtraordinaryPrimitive<double> primitive)
     {

@@ -914,8 +914,9 @@ public sealed class Npc
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
         EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0,
         LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null,
-        LivingWorld.Domain.Behavior.Invitation? invitation = null, PaidNight? paidNight = null)
+        LivingWorld.Domain.Behavior.Invitation? invitation = null, PaidNight? paidNight = null, TalkState? talk = null)
     {
+        Talk = talk;
         PaidNight = paidNight;
         Engagement = engagement;
         Service = service;
@@ -1463,6 +1464,17 @@ public sealed class Npc
     /// <c>UntilMs</c>) vale como livre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BodyTask? BodyTask { get; private set; }
+
+    /// <summary>#1450: a conversa em curso (ou como a última acabou). Nula enquanto nunca houve.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TalkState? Talk { get; private set; }
+
+    public void SetTalk(TalkState? talk)
+    {
+        if (Talk == talk) return;
+        Talk = talk;
+        TouchCanonical();
+    }
 
     public void SetBodyTask(BodyTask? task)
     {

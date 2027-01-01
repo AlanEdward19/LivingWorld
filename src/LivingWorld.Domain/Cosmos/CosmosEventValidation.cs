@@ -109,7 +109,8 @@ public static partial class CosmosValidation
             var d = e.Declared[i];
             string at = $"{At}.Declared[{i}]";
             if (!Enum.IsDefined(d.Cause)) return $"{at}.Cause: desconhecida";
-            if ((In($"{at}.AtDay", d.AtDay, 0, 1e8) ?? In($"{at}.WarningDays", d.WarningDays, 0.01, 1e6) ?? In($"{at}.ImpactorMassKg", d.ImpactorMassKg, 0, 1e28)
+            // antes do primeiro dia vale: quem fugiu já pode estar a caminho (#1369)
+            if ((In($"{at}.AtDay", d.AtDay, -1e8, 1e8) ?? In($"{at}.Sends", d.Sends ?? 0, 0, 100) ?? In($"{at}.WarningDays", d.WarningDays, 0.01, 1e6) ?? In($"{at}.ImpactorMassKg", d.ImpactorMassKg, 0, 1e28)
                 ?? In($"{at}.ImpactorVelocityKmS", d.ImpactorVelocityKmS, 1, 200)) is { } wrong) return wrong;
         }
         return null;

@@ -44,7 +44,19 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     long? HeldBy = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PersonaVisual? Persona = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Missing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     long? CombatWith = null);
+
+/// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
+public sealed record PersonaVisual(string Name, string? Side)
+{
+    public static PersonaVisual? Of(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc) =>
+        LivingWorld.Simulation.Players.DoubleLife.Masked(world, npc) && LivingWorld.Simulation.Players.DoubleLife.NameOf(world, npc) is { } name
+            ? new PersonaVisual(name, world.DoubleLifeOf(npc.Id.Value) is { Masked: true } life ? life.Side : null) : null;
+}
 
 /// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
 /// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>
@@ -119,7 +131,7 @@ public sealed record BuildingStateVisual(
     public BuildingLookVisual? Look { get; init; }
 }
 
-/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
+/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>; #1369: <c>ice</c> e <c>scorch</c> são marcas de um poder no chão), o retângulo no mapa, a força das chamas
 /// e quanto já se foi (milésimos, em degraus de <see cref="FireProjector.Step"/>), a causa do dado e quanta gente já está apagando.</summary>
 public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
 {
@@ -167,7 +179,7 @@ public sealed record CropVisual(
     double SownHectares, double ArableHectares, long Standing, string? ResourceName, long? FarmId, long? OwnerId, long ExpectedHarvest);
 
 /// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador. #167: com a vida selvagem
-/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee); nulos sem ela.</summary>
+/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee, Fly, Swim, Hide); nulos sem ela. #1427: <see cref="Position"/> é onde ele está nesta hora.</summary>
 public sealed record AnimalVisual(
     long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf, double? Size = null, bool? Young = null, string? Activity = null);
 

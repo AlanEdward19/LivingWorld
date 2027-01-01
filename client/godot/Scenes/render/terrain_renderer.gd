@@ -8,6 +8,8 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const Bridges := preload("res://Scenes/render/bridges.gd") ## #1369
+const Sea := preload("res://Scenes/render/sea_renderer.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
 const MistSheets := preload("res://Scenes/render/mist_sheets.gd")
@@ -55,10 +57,12 @@ var _drawn_signature := "" ## #249: o que o chão desenhado representa (terreno,
 
 func rebuild(p_store) -> void:
 	store = p_store
+	Bridges.learn(store) # #1369
+	var rivers: Dictionary = Bridges.water_of(store.rivers)
 	var rects_now: Array = []
 	for id in store.cities:
 		rects_now.append(store.cities[id].bounds)
-	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), store.rivers.size(), relief_version]
+	var signature := "%d|%s|%d|%d|%d|%s" % [store.terrain_rev, store.map_size, rects_now.hash(), store.terrain.size(), rivers.size(), relief_version]
 	if signature == _drawn_signature:
 		return # troca de escopo (mundo, cidade, reenvio do canal): o terreno é o mesmo, fica como está
 	_drawn_signature = signature
@@ -66,7 +70,7 @@ func rebuild(p_store) -> void:
 	if store.terrain.is_empty():
 		_drop_root()
 		return
-	var job := _job(store.terrain, store.rivers, rects_now)
+	var job := _job(store.terrain, rivers, rects_now)
 	if FrameCost.unbounded_slices or not is_inside_tree() or not FrameCost.render_off_thread(): # sem placa: nós e malhas só no fio principal
 		_attach(job.call())
 		return
@@ -104,6 +108,7 @@ func use_relief(view: Dictionary) -> bool:
 	Grid.use_hills(Marshalls.base64_to_raw(String(view.corners)), int(view.width), int(view.height))
 	bare_rock = Marshalls.base64_to_raw(String(view.rock))
 	treeless = Marshalls.base64_to_raw(String(view.treeless))
+	Grid.use_sea(float(view.get("seaLevelMeters", 0.0)), Marshalls.base64_to_raw(String(view.sea)) if view.get("sea") is String else PackedByteArray())
 	return true
 
 
@@ -116,6 +121,8 @@ static func _rock_tones(bare: PackedByteArray, width: int) -> Dictionary:
 	return out
 
 
+var fresh_far := PackedFloat32Array() ## #1427: distância de cada célula à água doce e ao mar (unidades); vazias sem relevo (ou sem mar)
+var sea_far := PackedFloat32Array()
 var _building := 0
 var _tasks: Array = [] ## [{task, box, mine}]: toda tarefa é unida (nenhuma fica solta no WorkerThreadPool)
 
@@ -167,10 +174,19 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 	var bare := bare_rock
 	var no_trees := treeless
 	var hill_width := Grid.hill_nx - 1
+	var hill_height := Grid.hill_ny - 1
+	var ocean := Grid.sea # #1427: vazio sem mar
+	var ocean_level := Grid.sea_level
 	return func() -> Dictionary:
 		var root := Node3D.new()
 		root.name = "Terrain"
-		var parts := Water.split(rivers) # #537: só lago e rio cavam leito e molham a margem; a fonte fica rente ao chão, sem mancha
+		var sweet := rivers # #1427: o mar tem folha própria (`sea_renderer.gd`); o leito dele é o chão do motor, não margem de rio
+		if not ocean.is_empty():
+			sweet = {}
+			for cell: Vector2i in rivers:
+				if ocean[cell.y * hill_width + cell.x] == 0:
+					sweet[cell] = rivers[cell]
+		var parts := Water.split(sweet) # #537: só lago e rio cavam leito e molham a margem; a fonte fica rente ao chão, sem mancha
 		parts.bodies = Water.past_edge(parts.bodies, cells) # o rio que chega à borda segue para fora do mapa (só desenho)
 		var data := Surface.build(cells, parts.bodies, TERRAIN_COLORS, _rock_tones(bare, hill_width) if not hills.is_empty() else {})
 		var made_material := Surface.material(data)
@@ -198,7 +214,11 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		var made_water = Water.new()
 		made_water.name = "WaterRenderer"
 		root.add_child(made_water)
-		made_water.rebuild(rivers, parts, func(at: Vector3) -> float: return Surface.bed_at(data, at))
+		if not ocean.is_empty():
+			var sheet := Sea.made(hills, hill_width + 1, hill_height + 1, ocean_level)
+			if sheet != null:
+				root.add_child(sheet)
+		made_water.rebuild(sweet, parts, func(at: Vector3) -> float: return Surface.bed_at(data, at))
 		if not data.is_empty():
 			made_water.set_map(Rect2(Vector2(data.lo) * Grid.CELL, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
 		var made_scenery = Scenery.new()
@@ -211,6 +231,12 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		land["skirt"] = reach
 		if not blocks.is_empty(): # #926: a névoa baixa segue a encosta
 			land["mist"] = MistSheets.build(Rect2(Vector2.ZERO, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
+		var fresh := PackedByteArray() # #1427: a que distância da água doce e do mar cada célula está: onde o junco e a planta da praia nascem
+		fresh.resize(hill_width * hill_height if hill_width > 0 else 0)
+		for cell: Vector2i in sweet if not fresh.is_empty() else {}:
+			fresh[cell.y * hill_width + cell.x] = 1
+		land["fresh_far"] = Sea.distances(fresh, hill_width, hill_height) if not fresh.is_empty() else PackedFloat32Array()
+		land["sea_far"] = Sea.distances(ocean, hill_width, hill_height) if not ocean.is_empty() else PackedFloat32Array()
 		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land, "blocks": blocks}
 
 
@@ -242,6 +268,8 @@ func _attach(made: Dictionary) -> void:
 	scenery = made.scenery
 	_surface = made.data
 	_blocks = made.blocks
+	fresh_far = made.land.get("fresh_far", PackedFloat32Array())
+	sea_far = made.land.get("sea_far", PackedFloat32Array())
 	_fill_relief()
 	var picker := StaticBody3D.new()
 	picker.set_meta("ground", true)
@@ -290,7 +318,7 @@ func _fill_relief() -> void:
 
 ## #611: a célula tem água do rio ou do lago desenhada (o leito desce nela); a fonte é rente ao chão (#537) e não conta.
 func under_water(cell: Vector2i) -> bool:
-	return _surface.has("centers") and _surface.centers.has(cell)
+	return _surface.has("centers") and _surface.centers.has(cell) and not Grid.spans.has(cell) # #1369: na ponte se anda em cima
 
 
 func quoin_count() -> int:
@@ -321,6 +349,8 @@ func solid_near(cell: Vector2i) -> Array[Rect2]:
 ## fora das células com relevo (lá o chão é o plano 0). Além da borda do mapa, só onde o rio chega a ela. #308: no mundo com serra o chão
 ## inteiro tem altura: a da encosta, mais o que a margem do rio desce nela; nunca NAN.
 func height_at(point: Vector3) -> float:
+	if not Grid.spans.is_empty() and Grid.spans.has(Grid.to_cell(point)):
+		return Grid.lift_at(point.x, point.z)
 	var bank := _bank_at(point)
 	if not Grid.hilly():
 		return bank

@@ -1,6 +1,61 @@
 {
   "name": "string",
   "names?": "object",
+  "nature?": {
+    "animals": [
+      {
+        "look": {
+          "belly": "string",
+          "body": "string",
+          "coat": "string",
+          "ears": "number",
+          "flightM": "number",
+          "girth": "number",
+          "head": "number",
+          "heightM": "number",
+          "hops": "boolean",
+          "hornSize": "number",
+          "horns": "string",
+          "leg": "number",
+          "lengthM": "number",
+          "mark": "string",
+          "neck": "number",
+          "neckUp": "number",
+          "runMps": "number",
+          "snout": "number",
+          "tail": "number",
+          "tailWidth": "number",
+          "walkMps": "number",
+          "wingspanM": "number"
+        },
+        "medium": "string",
+        "species": "string"
+      }
+    ],
+    "plants": [
+      {
+        "accent": "string",
+        "bloomSeasons": [
+          "number"
+        ],
+        "color": "string",
+        "density": "number",
+        "evergreen": "boolean",
+        "form": "string",
+        "heightM": "number",
+        "id": "string",
+        "light": "string",
+        "maxSeaDistanceM?": "number",
+        "maxWaterDistanceM?": "number",
+        "minSeaDistanceM?": "number",
+        "patchM": "number",
+        "terrains": [
+          "number"
+        ],
+        "widthM": "number"
+      }
+    ]
+  },
   "packs?": [
     {
       "id": "string",

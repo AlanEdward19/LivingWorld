@@ -243,3 +243,29 @@ func test_an_invented_piece_is_drawn_with_the_other_one_on_top_and_the_ride_has_
 	eq(node.find_children("*", "MeshInstance3D", true, false).size(), 7, "quatro rodas, a trave, o assento e o guia")
 	check(absf(box.position.y) < 0.01 and box.end.y <= Grid.units(0.85), "as rodas pousam no chão: %s" % str(box))
 	node.free()
+
+
+## #1451: os móveis de um bloco só (mundo simples, acampamento, bairro) e o saco têm nome e modelo próprio, do chão para cima e dentro da célula deles.
+func test_the_plain_pieces_have_a_look_that_fits_their_cell() -> void:
+	var looks: Dictionary = JSON.parse_string(FileAccess.open("res://../../scenarios/catalog/object-looks.json", FileAccess.READ).get_as_text()).looks
+	var pieces: Array = [preload("res://Scenes/ground_sacks.gd").LOOK]
+	for id in looks:
+		check(String(looks[id].name) != "", "%s: tem nome" % id)
+		pieces.append({"id": id, "model": looks[id].model})
+	for piece in pieces:
+		check(FurnitureModels.supports(piece), "%s: o gerador existe" % piece.id)
+		var inside := 0.5 if String(piece.id) in ["bed", "hide_bed"] else 0.5 - WALL_HALF # a cama do adulto encosta nas duas paredes
+		var box := _bounds_in_world(piece, Vector2i.ZERO, 0)
+		check(box.position.x >= 0.5 - inside - EPS and box.end.x <= 0.5 + inside + EPS, "%s: cabe na largura: %s" % [piece.id, box])
+		check(box.position.z >= 0.5 - inside - EPS and box.end.z <= 0.5 + inside + EPS, "%s: cabe na profundidade: %s" % [piece.id, box])
+		check(absf(box.position.y) < 0.02, "%s: assenta no chão: %s" % [piece.id, box])
+
+
+func test_the_sack_of_who_sleeps_rough_follows_the_offer() -> void:
+	var sacks: Node3D = preload("res://Scenes/ground_sacks.gd").new()
+	tree.root.add_child(sacks)
+	sacks.sync([{"kind": "stock", "id": 1, "x": 3, "y": 4, "sack": true}, {"kind": "door", "id": 2, "x": 5, "y": 4}], 0.0)
+	eq(sacks.sacks.keys(), [Vector2i(3, 4)], "um saco no lugar da oferta")
+	sacks.sync([], 0.0)
+	eq(sacks.sacks.size(), 0, "longe dele, sai")
+	sacks.queue_free()

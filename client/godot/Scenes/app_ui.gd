@@ -10,11 +10,14 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
+const Registry := preload("res://Store/entity_registry.gd")
 const Minimap := preload("res://Scenes/minimap.gd")
 const PlayMinimap := preload("res://Scenes/minimap_play.gd")
 const MapWindow := preload("res://Scenes/map_window.gd")
 const Shortcuts := preload("res://Scenes/shortcuts.gd")
 const Toasts := preload("res://Scenes/toasts.gd")
+const SecretView := preload("res://Scenes/secret_view.gd")
+const EmergencyView := preload("res://Scenes/emergency_view.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const StreetStyle := preload("res://Scenes/render/street_style.gd")
 const SeasonPalette := preload("res://Scenes/render/season_palette.gd")
@@ -37,6 +40,7 @@ const PlayerMenu := preload("res://Scenes/player_menu.gd") ## #1189
 const KeyLessons := preload("res://Scenes/key_lessons.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
 const AimHighlight := preload("res://Scenes/aim_highlight.gd")
+const GroundSacks := preload("res://Scenes/ground_sacks.gd")
 const ReachRing := preload("res://Scenes/reach_ring.gd")
 const HomeFreightLayer := preload("res://Scenes/home_freight_layer.gd")
 const CharacterCreator := preload("res://Scenes/character_creator.gd")
@@ -371,6 +375,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
 	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
+	Registry.admin_names = app.admin_enabled # #1462: o administrador vê, marcado, o nome que o corpo não sabe
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.wheel.window_open = func() -> bool: return app.player_hud.body_keys_off() or app.player_frame.menu_open() # #1452: a roda tem um dono só (`wheel_turn.gd`)
 	app.player_hud.wheel.super_on = func() -> bool: return app.player_hud.run_ceiling > 0.0 and app.player_hud.run.full
@@ -415,6 +420,11 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.offset_right = -316
 	app.player_hud.offset_top = 60
 	ui.add_child(app.player_hud)
+	var sacks := GroundSacks.new() # #1451
+	app.world_view.add_child(sacks)
+	app.player_hud.offered.connect(func(offers: Array):
+		var own: Node3D = app.player_actor()
+		sacks.sync(offers, own.position.y if own != null else 0.0))
 	# AD-197d/197j: WASD relativo ao olhar da câmera; o passo previsto e corrigido pelo motor; golpe, nomes e mira
 	app.player_hud.heading = app.rig.heading
 	# #633: o aviso de "Sem personagem" (aberto sem o jogador pedir) recolhe quando a cena muda ou uma janela de informação toma a área
@@ -670,6 +680,13 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.conversation.closed.connect(func():
 		app._on_player_menu(false) # AD-197k: fechada a conversa, o cursor volta a ser o olhar
 		app._unframe_conversation()) # #631: e a câmera volta a seguir só o corpo
+	app.conversation.walked.connect(func(): # #1450: andar larga o mundo, o olhar e o corpo; a janela fica até o motor encerrar
+		app.modal.close(app.conversation)
+		app._on_player_menu(false)
+		app._unframe_conversation())
+	app.conversation.stayed.connect(func():
+		app.modal.open(app.conversation)
+		app._on_player_menu(true))
 	if app.player_frame != null:
 		app.modal.cover(app.player_frame.hints) # #237/#240: a dica de teclas fica atrás de qualquer popup: some enquanto ele está aberto
 	place_conversation(app)
@@ -718,8 +735,8 @@ const CONVERSATION_W := 440.0 ## #631: px da coluna da conversa no modo jogador 
 const CONVERSATION_TOP := 64.0 ## #631: px do alto até a coluna: abaixo do relógio, da meta e dos botões de tempo
 
 
-## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, do alto
-## (abaixo dos botões de tempo) até a base, como a mochila: o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
+## A conversa: faixa fixa na base da tela, entre a lista e o inspetor do observador. #631: no modo jogador é uma coluna à direita, da base
+## para cima até caber o que foi dito (#1462): o miolo da tela fica para os dois corpos, que a câmera enquadra juntos (antes, a
 ## faixa de 900 px na base cobria o corpo de quem joga e deixava o realce dele vazar pelo painel). Nunca cobre o cartão do corpo.
 static func place_conversation(app) -> void:
 	var talk: Control = app.conversation
@@ -728,12 +745,15 @@ static func place_conversation(app) -> void:
 	talk.offset_top = -262
 	if app.player_mode:
 		talk.anchor_left = 1.0
-		talk.anchor_top = 0.0
 		talk.offset_left = -PlayerFrame.EDGE - CONVERSATION_W
 		talk.offset_right = -PlayerFrame.EDGE
-		talk.offset_top = CONVERSATION_TOP
 		talk.offset_bottom = -PlayerFrame.EDGE
+		talk.offset_top = talk.offset_bottom # #1462: a altura é a do que foi dito, crescendo para cima até CONVERSATION_TOP: sem vão vazio
+		talk.top_room = CONVERSATION_TOP
+		talk.fit()
 	else:
+		talk.top_room = -1.0
+		talk.fit()
 		talk.offset_left = 310
 		talk.offset_right = -430
 		talk.offset_bottom = -34
@@ -775,6 +795,8 @@ static func _bottom(app, ui: Control) -> void:
 	app.toasts.offset_top = 64
 	app.toasts.offset_bottom = 240
 	ui.add_child(app.toasts)
+	SecretView.attach(app, ui) # #1369: a vida dupla de quem joga
+	EmergencyView.attach(app, ui) # #1369: os pedidos de socorro
 	if app.player_frame != null:
 		app.player_frame.toasts = app.toasts # #543: no modo jogador o HUD põe os avisos à direita do cartão, acima da faixa de teclas
 	var help := Label.new()

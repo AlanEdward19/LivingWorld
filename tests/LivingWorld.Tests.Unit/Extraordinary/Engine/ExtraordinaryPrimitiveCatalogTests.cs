@@ -153,7 +153,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "npc.health:15", "npc.hunger:-10", "npc.health:sunlight:-10", "npc.teleport:5",
         "npc.force-action:1", "construct.create:1x1:10:5:stone", "movement.flight:1",
         "movement.speed-multiplier:3", "gravity.self:0.5", "gravity.target:2", "attribute.fertility:2.5",
-        "attribute.strength:2", "attribute.perception:3", "attribute.reaction-speed:2", "area:radius:3",
+        "attribute.strength:2", "attribute.lift:8", "attribute.perception:3", "attribute.reaction-speed:2", "area:radius:3",
         "area:region:2", "transfer.health:20", "transfer.thirst:5:from-target", "transfer.lifespan-years:2",
         "mind.read", "mind.read-memory", "mind.commune", "mind.erase-memory:5", "mind.implant-memory:5",
         "mind.alter-trait:agreeableness:-5", "luck.capacity-bonus:10", "luck.curse:10", "luck.curse:10:100",
@@ -173,7 +173,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
-        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "movement.trail:rastro",
+        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "time.focus:12:4", "movement.trail:rastro",
         "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
         "combat.danger-sense:15", "perception.see-through:20", "body.native:3:0.5",
     ];
@@ -209,6 +209,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["gravity.target"] = ("gravity.target:2", "gravity.target:-1"),
         ["attribute.fertility"] = ("attribute.fertility:2.5", "attribute.fertilityx:2"),
         ["attribute.strength"] = ("attribute.strength:2", "attribute.strengthx:2"),
+        ["attribute.lift"] = ("attribute.lift:8", "attribute.liftx:8"),
         ["attribute.perception"] = ("attribute.perception:3", "attribute.perceptionx:3"),
         ["attribute.reaction-speed"] = ("attribute.reaction-speed:2", "attribute.reaction-speedx:2"),
         ["area:radius:"] = ("area:radius:3", "area:radius:abc"),
@@ -245,6 +246,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.danger-sense"] = ("combat.danger-sense:15", "combat.danger-sense:0"),
         ["perception.see-through"] = ("perception.see-through:20", "perception.see-through:0"),
         ["body.native"] = ("body.native:3:0.5", "body.native:3"),
+        ["time.focus"] = ("time.focus:12:4", "time.focus:140"),
         ["time.scale"] = ("time.scale:12:40", "time.scale:12:140"),
         ["movement.trail"] = ("movement.trail:rastro", "movement.trail:Rastro Longo"),
         ["movement.sprint"] = ("movement.sprint:20:1", "movement.sprint:0"),

@@ -74,7 +74,7 @@ public sealed class DeathNews : ISimulationSystem
             waiting.Grudge = grudge;
             return;
         }
-        Violence.AddGrudge(world, kin.Id.Value, killer, "vinganca", grudge, tick);
+        if (killer >= 0) Violence.AddGrudge(world, kin.Id.Value, killer, "vinganca", grudge, tick);
         if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, kin, LifeEventKind.KinMurdered, killer, tick, place: place);
     }
 
@@ -195,7 +195,7 @@ public sealed class DeathNews : ISimulationSystem
         PsycheMechanic.Experience(world, mourner, waiter.Kind, entry.Dead, now, waiter.Scale);
         if (waiter.Killer is { } killer)
         {
-            Violence.AddGrudge(world, id, killer, "vinganca", waiter.Grudge, now);
+            if (killer >= 0) Violence.AddGrudge(world, id, killer, "vinganca", waiter.Grudge, now);
             PsycheMechanic.Experience(world, mourner, LifeEventKind.KinMurdered, killer, now, place: entry.Place);
         }
         ctx.LogEvent(WorldEventKind.DeathNewsHeard,

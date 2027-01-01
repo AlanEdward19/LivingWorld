@@ -47,6 +47,11 @@ conversas como qualquer outro: pode chegar com a pessoa ou com o tipo trocado, e
 Numa briga, o NPC pesa em dobro o poder cujo tipo de dano é o que ele **acredita** que enfraquece o alvo (ou que a regra desse tipo conta como contato).
 Quem ouviu errado escolhe errado; quem não sabe escolhe como antes.
 
+## Em outro mapa
+
+O mesmo pacote serve a qualquer mundo: a fonte escrita com um endereço (`place:<x>:<y>`) que o mapa não tem cai perto da cidade, a 8 células a primeira, 16 a segunda, e assim por diante. No
+criador de poderes, o campo «Fraco perto de» é o `IntrinsicVulnerabilities`.
+
 ## Como roda
 
 Nada roda por tick. O contato é conferido quando a pessoa muda de célula e na hora cheia; dose e saúde são contas a partir do último acerto. No passo fino,
@@ -55,6 +60,11 @@ por célula e de novo quando um prédio muda. Quem só anda para mais perto ou m
 
 O estado (`Runtime.Weakened`) só existe enquanto há efeito. Quem sai do jogo para no ponto em que estava; quem parte para outro universo leva o que faltava.
 Perder o poder no meio devolve o traço.
+
+## O que se vê e se sente
+
+O pacote diz em `Presentation.stones[]`, por tipo, as três cores do cristal (`colors`), o tamanho (`sizeM`), a luz (`light`) e o que se sente (`feel`): `pain` (dor), `euphoria`, `numb`
+(dormência), `hollow` (vazio), `dread` (pavor) ou `other` (não é mais ele). O cliente põe os cristais onde os emissores estão e pinta a tela de quem os sente.
 
 O jogador lê em `GET /players/{id}/powers` o campo `weakened`: a força de cada uma agora (0 a 100) e o tipo, este só depois que ele descobriu. Omitido sem
 fraqueza; não diz quando passa, porque ele não tem como saber.

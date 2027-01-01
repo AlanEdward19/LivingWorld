@@ -25,7 +25,8 @@ public class FireStationTownTests
         var (world, clock) = loaded.Value;
         world.UseFire(world.FireRules! with { Causes = [.. world.FireRules.Causes.Select(c => c with { Rate = 0 })] });
         var brigade = world.FireRules!.Brigade!;
-        var station = Assert.Single(world.Workplaces, w => w.LocationType.Id == brigade.Station);
+        var town = world.ActiveCities().First();
+        var station = Assert.Single(world.Workplaces, w => w.LocationType.Id == brigade.Station && w.City == town.Id); // #1369: num mundo de várias cidades, cada uma tem o seu
         Assert.NotNull(world.FindBuilding(station.Building!.Value)!.Position);
         Assert.Equal(6, station.Employees.Count);
 
@@ -43,7 +44,7 @@ public class FireStationTownTests
 
         while (Crew(world, station) == 0) clock.Tick(world);
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
-        var home = world.Buildings.Where(b => b.UnderWork is null && b.Position is not null && world.Workplaces.All(w => w.Building != b.Id)).OrderBy(b => b.Id.Value).First();
+        var home = world.Buildings.Where(b => b.UnderWork is null && b.Position is not null && b.City == town.Id && world.Workplaces.All(w => w.Building != b.Id)).OrderBy(b => b.Id.Value).First();
         var fire = Fires.IgniteBuilding(world, ctx, "cozinha", home, 500)!;
         fire.NoticedMs = ctx.CurrentMs;
         clock.Tick(world, 5 * 60_000);
