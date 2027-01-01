@@ -35,15 +35,34 @@ public static class ServiceIncome
             if (day < service.FirstDay || (day - service.FirstDay) % service.EveryDays != 0) continue;
             foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value).ToList())
             {
-                var places = world.Workplaces.Where(w => !w.Closed && w.City == city.Id && w.LocationType.Id == service.EmployerType).OrderBy(w => w.Id.Value).ToList();
-                long people = places.Count == 0 ? 0 : Served(world, service, city);
-                for (int i = 0; i < places.Count; i++)
-                {
-                    long mine = people / places.Count + (i < people % places.Count ? 1 : 0);
-                    Transfer(world, ctx, city, places[i], Math.Min(mine * service.PerPerson, city.Treasury.Amount - CareerWork.PensionReserve(world, catalog, city)));
-                }
+                foreach (var (place, coins) in Due(world, catalog, service, city))
+                    Transfer(world, ctx, city, place, Math.Min(coins, city.Treasury.Amount - CareerWork.PensionReserve(world, catalog, city)));
             }
         }
+    }
+
+    /// <summary>O repasse de um período a cada local do serviço na cidade: por pessoa atendida; com <see cref="PublicServiceDef.KeepDays"/>, repartido pelo quadro de cada local, nunca menos que a folha de quem está com o caixa baixo e nunca mais que ela para quem tem reserva de sobra.</summary>
+    private static List<(Workplace Place, long Coins)> Due(WorldState world, CareerCatalog catalog, PublicServiceDef service, City city)
+    {
+        var places = world.Workplaces.Where(w => !w.Closed && w.City == city.Id && w.LocationType.Id == service.EmployerType).OrderBy(w => w.Id.Value).ToList();
+        var due = new List<(Workplace, long)>(places.Count);
+        if (places.Count == 0) return due;
+        long people = Served(world, service, city);
+        if (service.KeepDays == 0 || world.Careers is not { } ledger)
+        {
+            for (int i = 0; i < places.Count; i++) due.Add((places[i], (people / places.Count + (i < people % places.Count ? 1 : 0)) * service.PerPerson));
+            return due;
+        }
+
+        long staff = places.Sum(w => (long)ledger.StaffOf(w.Id.Value)), week = Math.Max(1, catalog.Rules.WeekDays);
+        foreach (var place in places)
+        {
+            long coins = people * service.PerPerson * ledger.StaffOf(place.Id.Value) / staff, payroll = CareerWork.WeeklyWages(ledger, catalog, place.Id.Value);
+            long wages = payroll * service.EveryDays / week;
+            due.Add((place, place.Treasury.Amount < payroll * service.KeepDays / week ? Math.Max(coins, wages) : Math.Min(coins, wages)));
+        }
+
+        return due;
     }
 
     /// <summary>O que a próxima folha de serviço público pede à bolsa: a economia de fora não gasta esta moeda.</summary>
@@ -52,7 +71,7 @@ public static class ServiceIncome
         if (catalog.PublicServices is not { } services) return 0;
         long sum = 0;
         foreach (var service in services)
-            if (world.Workplaces.Any(w => !w.Closed && w.City == city.Id && w.LocationType.Id == service.EmployerType)) sum += Served(world, service, city) * service.PerPerson;
+            sum += Due(world, catalog, service, city).Sum(d => d.Coins);
         return sum;
     }
 

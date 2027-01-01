@@ -14,7 +14,7 @@ namespace LivingWorld.Simulation.Careers;
 internal static class CityBudget
 {
     private const int SpendingMonths = 3; // a média que diz o gasto da cidade
-    private const int NewsStepPm = 250; // a notícia sai a cada quarto do teto
+    private const int NewsStepPm = 250; // a notícia sai a cada quarto do teto, e quando o imposto começa ou acaba
 
     internal static void Tick(WorldState world, TickContext ctx, CareerCatalog catalog, long day)
     {
@@ -23,13 +23,8 @@ internal static class CityBudget
         {
             long target = Target(world, rules, city, day);
             int before = PmOf(world, city), wanted = target <= 0 ? 0 : (int)Math.Clamp(1000 * (target - city.Treasury.Amount) / target, 0, 1000);
-            int now = before + Math.Clamp(wanted - before, -rules.StepPm, rules.StepPm);
-            if (now != before)
-            {
-                Set(world, city, now);
-                if (now / NewsStepPm != before / NewsStepPm)
-                    ctx.LogEvent(WorldEventKind.CityTaxChanged, $"{city.Id.Value}|{before}|{now}|{city.Treasury.Amount}|{target}|{(now > before ? "subiu" : "baixou")}", sourceSystem: CareerSystem.SystemName);
-            }
+            int now = Math.Abs(wanted - before) < rules.StepPm && wanted > 0 ? before : before + Math.Clamp(wanted - before, -rules.StepPm, rules.StepPm); // a folga de um passo: perto da reserva o imposto não sobe e desce todo mês
+            if (now != before) Set(world, ctx, city, now, target);
 
             if (now > 0) Collect(world, ctx, catalog, rules, city, now);
         }
@@ -74,15 +69,22 @@ internal static class CityBudget
 
     internal static int PmOf(WorldState world, City city) => world.Careers?.CityTaxes?.Find(t => t.City == city.Id.Value)?.Pm ?? 0;
 
-    private static void Set(WorldState world, City city, int pm)
+    private static void Set(WorldState world, TickContext ctx, City city, int pm, long target)
     {
         var ledger = world.CareersLedger();
         ledger.CityTaxes ??= [];
-        if (ledger.CityTaxes.Find(t => t.City == city.Id.Value) is { } tax) tax.Pm = pm;
-        else
+        if (ledger.CityTaxes.Find(t => t.City == city.Id.Value) is not { } tax)
         {
-            ledger.CityTaxes.Add(new CityTax { City = city.Id.Value, Pm = pm });
+            ledger.CityTaxes.Add(tax = new CityTax { City = city.Id.Value });
             ledger.CityTaxes.Sort((a, b) => a.City.CompareTo(b.City));
+        }
+
+        tax.Pm = pm;
+        if (pm != tax.ToldPm && (pm == 0 || tax.ToldPm == 0 || Math.Abs(pm - tax.ToldPm) >= NewsStepPm))
+        {
+            string what = tax.ToldPm == 0 ? "comecou" : pm == 0 ? "acabou" : pm > tax.ToldPm ? "subiu" : "baixou";
+            ctx.LogEvent(WorldEventKind.CityTaxChanged, $"{city.Id.Value}|{tax.ToldPm}|{pm}|{city.Treasury.Amount}|{target}|{what}", sourceSystem: CareerSystem.SystemName);
+            tax.ToldPm = pm;
         }
 
         world.CareersChanged();

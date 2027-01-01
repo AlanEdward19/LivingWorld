@@ -27,17 +27,17 @@ public sealed class CityBudget1426Tests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static JsonObject Json()
+    private static JsonObject Json(string period = "noite-do-berco")
     {
         string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
-        var (json, ids) = PeriodPacks.Split(File.ReadAllText(Path.Combine(scenarios, "periods", "noite-do-berco.json"))).Value;
+        var (json, ids) = PeriodPacks.Split(File.ReadAllText(Path.Combine(scenarios, "periods", $"{period}.json"))).Value;
         var packs = ids.Select(id => WorldPack.Parse(File.ReadAllText(Path.Combine(scenarios, "packs", id, "pack.json"))).Value!).ToList();
         return JsonNode.Parse(WorldPackMerger.Apply(json, packs).Value!.Json)!.AsObject();
     }
 
-    private static WorldState Town()
+    private static WorldState Town(string period = "noite-do-berco")
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(Json().ToJsonString());
+        var loaded = ScenarioLoaderV2.LoadWorld(Json(period).ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value.World;
     }
@@ -77,7 +77,7 @@ public sealed class CityBudget1426Tests
 
     private static void Spend(WorldState world, CityId city, long coins)
     {
-        for (int month = 0; month < 12; month++) world.RecordTreasury(city, month * world.Calendar.HoursPerMonth, 0, coins);
+        for (int month = 0; month < 48; month++) world.RecordTreasury(city, month * world.Calendar.HoursPerMonth, 0, coins);
     }
 
     /// <summary>Saiu uma pessoa da redação: quem procura emprego vê a vaga dela, e só ela. Sem o dado, a vaga só abre quando a redação fica vazia; sem caixa para a folha com mais um, não abre.</summary>
@@ -88,7 +88,7 @@ public sealed class CityBudget1426Tests
     public void A_post_left_in_a_staffed_building_opens_again(bool data, bool rich, bool opens)
     {
         var json = Json();
-        if (!data) json["Careers"]!["rules"]!.AsObject().Remove("posts");
+        if (!data) json["Careers"]!["rules"]!.AsObject().Remove("openingStaffIsPost");
         var loaded = ScenarioLoaderV2.LoadWorld(json.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var world = loaded.Value.World;
@@ -106,16 +106,56 @@ public sealed class CityBudget1426Tests
         else Assert.Empty(open);
     }
 
+    /// <summary>Cada turma de cada prédio (os dois quartéis, o hospital, a delegacia, a redação): o quadro é a equipe da abertura e cabe no prédio; cheia, não chama ninguém; vazia, chama o quadro inteiro, e as outras turmas não
+    /// tomam o lugar dela.</summary>
     [Theory]
-    [InlineData("redacao", 0)]
-    [InlineData("nao-existe", 2)]
-    public void The_posts_data_is_checked(string career, int people)
+    [InlineData("noite-do-berco")]
+    [InlineData("campina-do-poente")]
+    public void Every_crew_of_every_building_keeps_its_own_posts(string period)
+    {
+        var world = Town(period);
+        var ledger = world.Careers!;
+        var catalog = CareerWork.CatalogOf(world)!;
+        var seeker = world.AliveNpcIndex.Alive.First(n => CareerWork.WorkingAge(world, n) && n.Household is not null && ledger.JobOf(n.Id.Value) is null);
+        foreach (var place in world.Workplaces) place.CreditTreasury(new Money(1_000_000));
+        var crews = ledger.Jobs.Where(j => catalog.Find(j.Career)!.OnSite).GroupBy(j => (j.Employer, j.Career)).ToList();
+        Assert.Contains(crews, c => c.Count() > 1);
+        foreach (var building in crews.GroupBy(c => c.Key.Employer))
+            Assert.True(building.Sum(c => c.Count()) <= world.FindWorkplace(new WorkplaceId(building.Key))!.MaxVacancies);
+        foreach (var crew in crews)
+        {
+            var (employer, career) = crew.Key;
+            var people = crew.ToList();
+            List<CareerWork.Vacancy> Open() => CareerWork.Vacancies(world, seeker).Where(v => v.Employer.Id.Value == employer && v.Career.OnSite && ledger.Posts!.Exists(p => p.Employer == employer && p.Career == v.Career.Id)).ToList();
+            Assert.Empty(Open());
+            foreach (var job in people) ledger.RemoveJob(job.Npc);
+            var open = Assert.Single(Open());
+            Assert.Equal((career, people.Count), (open.Career.Id, open.Free));
+            foreach (var job in people) ledger.AddJob(job);
+        }
+    }
+
+    /// <summary>A noite e o dia do quartel pagam o mesmo: a vaga vai primeiro para a turma a que falta mais gente do quadro.</summary>
+    [Fact]
+    public void The_crew_that_misses_more_of_its_people_is_filled_first()
+    {
+        var world = Town("campina-do-poente");
+        var ledger = world.Careers!;
+        var station = world.Workplaces.Where(w => w.LocationType.Id == 30).OrderByDescending(w => w.MaxVacancies).First();
+        long id = station.Id.Value;
+        var seeker = world.AliveNpcIndex.Alive.First(n => CareerWork.WorkingAge(world, n) && n.Household is not null && ledger.JobOf(n.Id.Value) is null);
+        foreach (string crew in new[] { "bombeiro-dia-a", "bombeiro-noite-b", "bombeiro-noite-b" }) ledger.RemoveJob(ledger.Jobs.First(j => j.Employer == id && j.Career == crew).Npc);
+        var open = CareerWork.Vacancies(world, seeker).Where(v => v.Employer.Id.Value == id).ToList();
+        Assert.Equal(["bombeiro-dia-a", "bombeiro-noite-b"], open.Select(v => v.Career.Id).Order());
+        Assert.Equal("bombeiro-noite-b", CareerWork.BestVacancy(world, seeker, open)!.Career.Id);
+    }
+
+    [Fact]
+    public void The_opening_staff_data_is_checked()
     {
         var json = Json();
-        json["Careers"]!["rules"]!["posts"] = new JsonObject { [career] = people };
-        var loaded = ScenarioLoaderV2.LoadWorld(json.ToJsonString());
-        Assert.False(loaded.IsSuccess);
-        Assert.Contains($"Careers.rules.posts.{career}", loaded.Error);
+        json["Careers"]!["rules"]!["openingStaffIsPost"] = 3;
+        Assert.Contains("openingStaffIsPost", ScenarioLoaderV2.LoadWorld(json.ToJsonString()).Error);
     }
 
     [Fact]
@@ -127,13 +167,16 @@ public sealed class CityBudget1426Tests
         foreach (var n in members) HomeLife.Add(world, n, "fun", -60, world.CurrentDate.TotalMilliseconds);
         double fun = HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds)!.Value;
         BillToday(world, home, Spare);
-        long all = Coins(world), till = paper.Treasury.Amount, rich = members.Sum(n => n.Wallet.Amount), due = (long)((rich - 4000L * members.Count) * 0.05);
+        var surplus = CareerWork.CatalogOf(world)!.FindBill(Spare)!.Surplus!;
+        long all = Coins(world), till = paper.Treasury.Amount, purse = world.FindCity(home.City)!.Treasury.Amount, rich = members.Sum(n => n.Wallet.Amount), due = (long)((rich - 4000L * members.Count) * 0.05);
 
         CareerWork.TickBills(world, Ctx(world), BillTime(world));
 
         Assert.True(due > 0);
         Assert.Equal(rich - due, members.Sum(n => n.Wallet.Amount));
-        Assert.Equal(till + (long)(due * 0.2), paper.Treasury.Amount);
+        long tax = (long)(due * surplus.SalesTax);
+        Assert.Equal(till + (long)((due - tax) * surplus.PayTo.Single(p => p.LocationType == Newspaper).Share), paper.Treasury.Amount);
+        Assert.Equal(purse + tax, world.FindCity(home.City)!.Treasury.Amount); // a cidade só fica com o imposto da compra
         Assert.Equal(all, Coins(world));
         Assert.True(HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds) > fun);
     }
@@ -150,17 +193,142 @@ public sealed class CityBudget1426Tests
     }
 
     [Fact]
-    public void A_shop_with_nobody_working_sells_nothing()
+    public void A_shop_with_nobody_working_sells_nothing_and_the_house_keeps_that_part()
     {
         var world = Town();
-        var (home, _) = House(world, 10_000);
+        var (home, members) = House(world, 10_000);
         var paper = Place(world, Newspaper);
-        foreach (var job in world.Careers!.Jobs.Where(j => j.Employer == paper.Id.Value).ToList()) world.Careers.RemoveJob(job.Npc);
+        Empty(world, paper);
         BillToday(world, home, Spare);
-        long till = paper.Treasury.Amount, all = Coins(world);
+        long till = paper.Treasury.Amount, all = Coins(world), rich = members.Sum(n => n.Wallet.Amount);
+        double open = CareerWork.CatalogOf(world)!.FindBill(Spare)!.Surplus!.PayTo.Where(p => p.LocationType != Newspaper).Sum(p => p.Share);
         CareerWork.TickBills(world, Ctx(world), BillTime(world));
         Assert.Equal(till, paper.Treasury.Amount);
+        Assert.InRange(rich - members.Sum(n => n.Wallet.Amount), 1, (long)(6000L * members.Count * 0.05 * open) + 1);
         Assert.Equal(all, Coins(world));
+    }
+
+    /// <summary>Tudo fechado: não há passeio, nem gasto, nem diversão, nem moeda para a bolsa. Vale também para a conta que já estava aberta.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(500)]
+    public void With_every_shop_shut_the_house_spends_nothing_and_gains_nothing(long billed)
+    {
+        var world = Town();
+        var (home, members) = House(world, 10_000);
+        foreach (var payee in CareerWork.CatalogOf(world)!.FindBill(Spare)!.Surplus!.PayTo)
+            foreach (var place in world.Workplaces.Where(w => w.LocationType.Id == payee.LocationType)) Empty(world, place);
+        foreach (var n in members) HomeLife.Add(world, n, "fun", -60, world.CurrentDate.TotalMilliseconds);
+        double fun = HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds)!.Value;
+        BillToday(world, home, Spare);
+        var state = world.Careers!.BillOf(home.Id.Value, Spare)!;
+        if (billed > 0) (state.Open, state.DueMs, state.NextIssueDay) = (billed, BillTime(world), 28);
+        long rich = members.Sum(n => n.Wallet.Amount), purse = world.FindCity(home.City)!.Treasury.Amount;
+        CareerWork.TickBills(world, Ctx(world), BillTime(world));
+        Assert.Equal(0, state.Open);
+        Assert.Equal(rich, members.Sum(n => n.Wallet.Amount));
+        Assert.Equal(purse, world.FindCity(home.City)!.Treasury.Amount);
+        Assert.Equal(fun, HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds)!.Value, 6);
+    }
+
+    /// <summary>A casa com alguém conduzido por um jogador: nenhum passeio sai sozinho, e o imposto sobre a poupança vem escrito na conta, que espera por ele.</summary>
+    [Fact]
+    public void The_players_house_sees_the_savings_tax_written_in_the_bill()
+    {
+        var world = Town();
+        var (home, members) = House(world, 100_000);
+        Assert.True(members[0].Incarnate("jogador").IsSuccess);
+        world.Careers!.CityTaxes = [new CityTax { City = home.City.Value, Pm = 1000, ToldPm = 1000 }];
+        BillToday(world, home, CityBill);
+        world.Careers.AddBill(new BillState { Household = home.Id.Value, Bill = Spare, NextIssueDay = 0 });
+        long rich = members.Sum(n => n.Wallet.Amount);
+        CareerWork.TickBills(world, Ctx(world), BillTime(world));
+        Assert.Equal(rich, members.Sum(n => n.Wallet.Amount));
+        Assert.Equal(0, world.Careers.BillOf(home.Id.Value, Spare)!.Open);
+        var state = world.Careers.BillOf(home.Id.Value, CityBill)!;
+        Assert.True(state.SavingsTax > 0);
+        Assert.Equal(CareerWork.CatalogOf(world)!.FindBill(CityBill)!.Fixed, state.Open - state.SavingsTax);
+        Assert.Contains(world.Careers.Notices, n => n.Kind == "bill-issued" && n.Text.Contains($"{state.SavingsTax} são imposto sobre a poupança da casa.", StringComparison.Ordinal));
+        Assert.Equal(state.SavingsTax, CareerViews.Of(world, members[0])!.Bills.Single(b => b.Id == CityBill).SavingsTax);
+
+        var back = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)); // salvar e carregar guarda o imposto, a conta e o quadro dos locais
+        Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
+        Assert.Equal(1000, CityBudget.PmOf(back, back.FindCity(home.City)!));
+        Assert.Equal(1000, back.Careers!.CityTaxes![0].ToldPm);
+        Assert.Equal(state.SavingsTax, back.Careers.BillOf(home.Id.Value, CityBill)!.SavingsTax);
+        Assert.Equal(world.Careers.Posts!.Count, back.Careers.Posts!.Count);
+        Assert.True(CareerWork.PayBill(world, Ctx(world), members[0], CityBill, BillTime(world)).IsSuccess);
+        Assert.Equal(0, state.SavingsTax);
+    }
+
+    /// <summary>A notícia sai quando o imposto começa, a cada quarto do teto e quando acaba; e perto da reserva ele não sobe e desce todo mês.</summary>
+    [Fact]
+    public void The_news_tells_when_the_tax_starts_and_ends_and_it_does_not_flicker()
+    {
+        var world = Town();
+        var catalog = CareerWork.CatalogOf(world)!;
+        var (rules, city) = (catalog.CityBudget!, BigCity(world));
+        foreach (var place in world.Workplaces.Where(w => w.City == city.Id)) place.TryDebitTreasury(place.Treasury); // ninguém a cobrar: a bolsa é a que o teste põe
+        Spend(world, city.Id, 30_000);
+        long target = 30_000L * rules.ReserveDays / world.Calendar.DaysPerMonth;
+        var log = new Log();
+        long day = rules.FirstDay;
+        void Month(double full)
+        {
+            city.TryDebitTreasury(city.Treasury);
+            city.CreditTreasury(new Money((long)(target * full)));
+            CityBudget.Tick(world, Ctx(world, log), catalog, day);
+            day += rules.EveryDays;
+        }
+
+        string[] News() => log.Events.Where(e => e.Kind == WorldEventKind.CityTaxChanged && e.Payload.StartsWith(city.Id.Value.ToString(), StringComparison.Ordinal)).Select(e => e.Payload.Split('|')[^1]).ToArray();
+        for (int i = 0; i < 6; i++) Month(i % 2 == 0 ? 0.98 : 1.0); // falta menos de um passo: nada
+        Assert.Empty(News());
+        for (int i = 0; i < 8; i++) Month(0.5);
+        Assert.Equal(["comecou", "subiu"], News());
+        int pm = CityBudget.PmOf(world, city);
+        for (int i = 0; i < 6; i++) Month(1 - (pm + (i % 2 == 0 ? 20 : -20)) / 1000.0); // a bolsa oscila em volta do mesmo ponto: o imposto fica
+        Assert.Equal(pm, CityBudget.PmOf(world, city));
+        for (int i = 0; i < 9; i++) Month(1.1);
+        Assert.Equal(["comecou", "subiu", "baixou", "acabou"], News());
+    }
+
+    /// <summary>Dois quartéis da mesma cidade: o repasse se divide pelo quadro; o que está com o caixa abaixo de um ano de folha recebe ao menos a folha da semana.</summary>
+    [Fact]
+    public void A_short_service_gets_its_payroll_and_a_full_one_no_more_than_that()
+    {
+        var world = Town("campina-do-poente");
+        var catalog = CareerWork.CatalogOf(world)!;
+        var service = catalog.PublicServices!.Single(s => s.EmployerType == 30);
+        var stations = world.Workplaces.Where(w => w.LocationType.Id == 30).OrderBy(w => w.MaxVacancies).ToList();
+        long week = catalog.Rules.WeekDays;
+        long Payroll(Workplace w) => CareerWork.WeeklyWages(world.Careers!, catalog, w.Id.Value) * service.EveryDays / week;
+        long Share(Workplace w)
+        {
+            var same = stations.Where(o => o.City == w.City).ToList();
+            return ServiceIncome.Served(world, service, world.FindCity(w.City)!) * service.PerPerson * world.Careers!.StaffOf(w.Id.Value) / same.Sum(o => world.Careers.StaffOf(o.Id.Value));
+        }
+
+        long[] Paid()
+        {
+            var before = stations.Select(w => w.Treasury.Amount).ToArray();
+            ServiceIncome.PayPublicServices(world, Ctx(world), catalog, service.FirstDay);
+            return stations.Select((w, i) => w.Treasury.Amount - before[i]).ToArray();
+        }
+
+        foreach (var city in world.Cities) city.CreditTreasury(new Money(1_000_000));
+        Assert.Equal([6, 8], stations.Select(w => world.Careers!.StaffOf(w.Id.Value)));
+        foreach (var w in stations) w.CreditTreasury(new Money(5_000_000));
+        Assert.Equal(stations.Select(w => Math.Min(Share(w), Payroll(w))), Paid()); // com reserva de sobra, no máximo a folha
+        foreach (var w in stations) w.TryDebitTreasury(w.Treasury);
+        long all = Coins(world);
+        Assert.Equal(stations.Select(w => Math.Max(Share(w), Payroll(w))), Paid()); // com o caixa baixo, ao menos a folha
+        Assert.Equal(all, Coins(world));
+    }
+
+    private static void Empty(WorldState world, Workplace place)
+    {
+        foreach (var job in world.Careers!.Jobs.Where(j => j.Employer == place.Id.Value).ToList()) world.Careers.RemoveJob(job.Npc);
     }
 
     [Fact]
@@ -188,7 +356,7 @@ public sealed class CityBudget1426Tests
         Assert.Equal(shop, small.Treasury.Amount); // abaixo do que a regra deixa guardar
         Assert.Equal(all, Coins(world));
         var news = Assert.Single(log.Events, e => e.Kind == WorldEventKind.CityTaxChanged && e.Payload.StartsWith(city.Id.Value.ToString(), StringComparison.Ordinal));
-        Assert.EndsWith("|subiu", news.Payload);
+        Assert.EndsWith("|comecou", news.Payload);
     }
 
     [Fact]

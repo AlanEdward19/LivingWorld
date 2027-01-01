@@ -3,7 +3,8 @@
   "bills": [
    {"id": "folga", "name": "Lazer e serviços", "everyDays": 28, "dueDays": 1, "firstIssueDay": 28, "allHouses": true,
     "surplus": {"keepPerPerson": 4000, "share": 0.05,
-     "payTo": [{"locationType": 26, "share": 0.2}, {"locationType": 25, "share": 0.2}, {"locationType": 2, "share": 0.1}, {"locationType": 50, "share": 0.04}, {"locationType": 62, "share": 0.03}, {"locationType": 4, "share": 0.05}, {"locationType": 81, "share": 0.01}],
+     "salesTax": 0.15,
+     "payTo": [{"locationType": 26, "share": 0.28}, {"locationType": 25, "share": 0.35}, {"locationType": 2, "share": 0.17}, {"locationType": 50, "share": 0.06}, {"locationType": 62, "share": 0.05}, {"locationType": 4, "share": 0.08}, {"locationType": 81, "share": 0.01}],
      "gains": [{"need": "fun", "amount": 20}, {"need": "social", "amount": 10}]}}
   ],
   "cityBudget": {"everyDays": 28, "firstDay": 112, "reserveDays": 2160, "stepPm": 50, "companyKeepDays": 360, "companyKeep": 60000, "companyPerYear": 0.06, "houseBill": "iptu", "houseKeepPerPerson": 8000, "housePerYear": 0.04, "contractCut": 0.1},

@@ -84,8 +84,6 @@ public static class CareerLoader
         if (!sales.IsSuccess) return Fail(sales.Error!);
         var services = ParsePublicServices(block["publicServices"]);
         if (!services.IsSuccess) return Fail(services.Error!);
-        foreach (string id in (rules.Value!.Posts ?? new Dictionary<string, int>()).Keys)
-            if (!careers.Exists(c => c.Id == id && c.OnSite)) return Fail($"Careers.rules.posts.{id}: sem carreira do bairro (onSite) com esse id");
         var budget = ParseCityBudget(block["cityBudget"], bills);
         if (!budget.IsSuccess) return Fail(budget.Error!);
         return careers.Count == 0 && bills.Count == 0 ? Result<CareerCatalog?>.Ok(null) : Result<CareerCatalog?>.Ok(new CareerCatalog(rules.Value!, careers, bills, plain.Value, places.Value, pensionDef) { OutsideSales = sales.Value, PublicServices = services.Value, CityBudget = budget.Value });
@@ -108,12 +106,14 @@ public static class CareerLoader
         return Result<CityBudgetDef?>.Ok(new CityBudgetDef((int)every, (int)first, (int)reserve, (int)step, (int)days, (long)keep, company, bill, (long)homeKeep, home, cut));
     }
 
-    /// <summary>#1426: <c>bills[].surplus</c> = {keepPerPerson, share, payTo?: [{locationType, share}], gains?: [{need, amount}]}: a conta do que sobra.</summary>
+    /// <summary>#1426: <c>bills[].surplus</c> = {keepPerPerson, share, payTo: [{locationType, share}], salesTax?, gains?: [{need, amount}]}: a conta do que sobra.</summary>
     private static Result<BillSurplus?> ParseSurplus(JsonNode? node, string at, Func<string, bool> knownNeed)
     {
         if (node is null) return Result<BillSurplus?>.Ok(null);
         if (node is not JsonObject o || !Number(o["keepPerPerson"], out var keep) || keep < 0 || keep != Math.Floor(keep) || !Number(o["share"], out var share) || share is <= 0 or > 1)
             return Result<BillSurplus?>.Fail($"{at}.surplus: {{keepPerPerson: moeda inteira, share: acima de 0 até 1}}");
+        double tax = 0;
+        if (o["salesTax"] is not null && (!Number(o["salesTax"], out tax) || tax is < 0 or > 1)) return Result<BillSurplus?>.Fail($"{at}.surplus.salesTax: de 0 a 1");
         var payees = new List<BillPayee>();
         foreach (var item in o["payTo"] as JsonArray ?? [])
         {
@@ -122,7 +122,7 @@ public static class CareerLoader
             payees.Add(new BillPayee((int)type, part));
         }
 
-        if (payees.Sum(p => p.Share) > 1 + 1e-9) return Result<BillSurplus?>.Fail($"{at}.surplus.payTo: as partes somam no máximo 1");
+        if (Math.Abs(payees.Sum(p => p.Share) - 1) > 1e-9) return Result<BillSurplus?>.Fail($"{at}.surplus.payTo: as partes somam 1");
         var gains = new List<ShiftGain>();
         foreach (var item in o["gains"] as JsonArray ?? [])
         {
@@ -131,7 +131,7 @@ public static class CareerLoader
             gains.Add(new ShiftGain(need, amount));
         }
 
-        return Result<BillSurplus?>.Ok(new BillSurplus((long)keep, share, payees, gains));
+        return Result<BillSurplus?>.Ok(new BillSurplus((long)keep, share, payees, gains, tax));
     }
 
     /// <summary>#694: <c>Careers.outsideSales</c> = [{career, markup, fundsShare}]: o cargo que vende para fora do mapa as horas cumpridas.</summary>
@@ -168,7 +168,9 @@ public static class CareerLoader
                 return Result<IReadOnlyList<PublicServiceDef>?>.Fail($"{at}: {{employerType: tipo de local sem repetir, perPerson: moeda inteira de 1 a 1000000, everyDays: 1 a 365, firstDay?: 0 a 365, minAgeYears e maxAgeYears: 0 a 150}}");
             bool consults = false;
             if (o["consults"] is not null && (o["consults"] is not JsonValue flag || !flag.TryGetValue(out consults))) return Result<IReadOnlyList<PublicServiceDef>?>.Fail($"{at}.consults: true ou false");
-            services.Add(new PublicServiceDef((int)type, (long)coins, (int)every, (int)first, (int)min, (int)max, consults));
+            double keep = 0;
+            if (o["keepDays"] is not null && !Whole("keepDays", 1, 3650, out keep)) return Result<IReadOnlyList<PublicServiceDef>?>.Fail($"{at}.keepDays: dias de folha, 1 a 3650");
+            services.Add(new PublicServiceDef((int)type, (long)coins, (int)every, (int)first, (int)min, (int)max, consults, (int)keep));
         }
 
         return Result<IReadOnlyList<PublicServiceDef>?>.Ok(services);
@@ -314,19 +316,10 @@ public static class CareerLoader
         double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
         if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
         if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
-        Dictionary<string, int>? posts = null; // #1426: quantas pessoas de cada carreira do bairro cabem no mesmo local
-        if (o["posts"] is not null)
-        {
-            if (o["posts"] is not JsonObject postNode) return Result<CareerRules>.Fail("Careers.rules.posts: objeto {carreira: pessoas}");
-            posts = [];
-            foreach (var (career, value) in postNode)
-            {
-                if (!Number(value, out var people) || people is < 1 or > 1000 || people != Math.Floor(people)) return Result<CareerRules>.Fail($"Careers.rules.posts.{career}: inteiro de 1 a 1000");
-                posts[career] = (int)people;
-            }
-        }
+        bool opening = false; // #1426: a equipe da abertura é o quadro de cada local
+        if (o["openingStaffIsPost"] is { } openingNode && (openingNode is not JsonValue openingValue || !openingValue.TryGetValue(out opening))) return Result<CareerRules>.Fail("Careers.rules.openingStaffIsPost: true ou false");
 
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { Posts = posts, InterviewLateHours = interviewLate, CommuteMarginMin = margin, UnpaidShiftsToLeave = unpaid, CashReserveDays = reserve });
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { OpeningStaffIsPost = opening, InterviewLateHours = interviewLate, CommuteMarginMin = margin, UnpaidShiftsToLeave = unpaid, CashReserveDays = reserve });
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)
