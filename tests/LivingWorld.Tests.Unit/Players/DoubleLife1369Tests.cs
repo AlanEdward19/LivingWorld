@@ -131,4 +131,25 @@ public class DoubleLife1369Tests
         Assert.StartsWith("Vulto atacou", hit.Content, StringComparison.Ordinal);
         Assert.DoesNotContain(hero.Id, hit.Participants);
     }
+
+    /// <summary>Ferido ou morto pelo mascarado, ninguém guarda mágoa da pessoa por baixo da máscara; sem a máscara, guarda.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void A_wound_from_the_masked_one_leaves_no_grudge_against_the_person(bool lethal, bool masked)
+    {
+        var (world, ctx, hero, other, _) = Scene();
+        var kin = Violence.KinOf(world, other);
+        if (masked)
+        {
+            DoubleLife.Begin(world, hero, HiddenLife.Outlaw, "Vulto");
+            world.SetDoubleLife(world.DoubleLifeOf(hero.Id.Value)! with { Masked = true });
+        }
+
+        Violence.Wound(world, ctx, hero, other, "briga", 20, lethal, ctx.OneShot("t"), defense: false, victimKnows: true);
+
+        Assert.Equal(!masked, world.Crime!.GrudgeOf(other.Id.Value, hero.Id.Value) is not null);
+        if (masked) Assert.All(kin, k => Assert.Null(world.Crime!.GrudgeOf(k.Id.Value, hero.Id.Value)));
+    }
 }
