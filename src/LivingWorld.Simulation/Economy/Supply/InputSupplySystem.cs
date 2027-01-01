@@ -30,6 +30,7 @@ public sealed class InputSupplySystem : ISimulationSystem
     {
         var rules = world.EconomyRules;
         if (!rules.Enabled) return;
+        LivingWorld.Simulation.Objects.PlacePantry.Daily(world, ctx); // #1371: a mesa e o barril de quem chega
 
         var catalog = world.EconomyCatalog;
         bool workplacesNeedInputs = catalog.Recipes.Values.Any(recipe => recipe.Inputs.Count > 0 || recipe.Tool is not null);
@@ -40,7 +41,7 @@ public sealed class InputSupplySystem : ISimulationSystem
         if (freight) Freight.Day(world);
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
-            var workplaces = world.Workplaces.Where(w => w.City == city.Id).OrderBy(w => w.Id.Value).ToList();
+            var workplaces = world.Workplaces.Where(w => w.City == city.Id && !LivingWorld.Simulation.Objects.PlacePantry.Keeps(world, w)).OrderBy(w => w.Id.Value).ToList();
             if (workplaces.Count == 0) continue;
 
             if (workplacesNeedInputs)
@@ -118,7 +119,7 @@ public sealed class InputSupplySystem : ISimulationSystem
     /// <summary>Compra até <paramref name="wanted"/> unidades dos vendedores mais baratos (desempate pelo menor id),
     /// limitado ao caixa do comprador. Retira o estoque e credita o caixa de cada vendedor; devolve a quantidade e o
     /// total pago, que o chamador debita do comprador.</summary>
-    private static long Buy(
+    internal static long Buy(
         EconomyRules rules, List<Workplace> workplaces, Workplace? buyer, ResourceType resource, long wanted,
         Money buyerTreasury, out Money paid)
     {
