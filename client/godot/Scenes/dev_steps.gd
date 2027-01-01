@@ -265,7 +265,7 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
-			"streetcar": # #296: `streetcar[:casa[,distância]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+			"streetcar": # #296: `streetcar[:casa[,distância[,altura]]|wait|ride|near|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
 				if arg in ["on", "off"]:
 					app.world_view.cars.visible = arg == "on"
 				elif arg == "go": # o corpo sai de carro para as compras, pela ordem do menu "Sair ▸" (para o `perf` da saída)
@@ -293,11 +293,15 @@ static func run(app: Node, steps: Array) -> void:
 							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
 							await app.get_tree().create_timer(0.2).timeout
 						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 10})
 						await app.player_hud.set_speed(10)
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.1): # poucos minutos para a volta (um quadro lento a 10× anda minutos)
 								break
 							await app.get_tree().create_timer(0.05).timeout
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
 						await app.player_hud.set_speed(1) # a 1× a volta na rua dura uns segundos
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):
@@ -305,6 +309,30 @@ static func run(app: Node, steps: Array) -> void:
 							await app.get_tree().create_timer(0.05).timeout
 						app.get_tree().create_timer(1.5).timeout.connect(func(): app.get_tree().paused = true) # o desenho para com o carro onde está (só captura)
 						arg = ""
+					elif arg.begins_with("ride"): # #1418: `ride[,distância[,altura]]` adianta o mundo até um carro voltar e segue com ele em tempo real (para o vídeo)
+						var hours = app.world_view.npcs.clock
+						var due := func(c, left: float) -> bool: return not c.trip.is_empty() and c.trip.home > hours.tick and c.trip.home - hours.tick < left
+						for pace in [[300, due.bind(0.5)], [60, due.bind(0.06)], [10, func(c): return layer.CarBook.at(c, hours.tick).moving]]:
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": pace[0]})
+							for i in 9000:
+								if app.store.cars.values().any(pace[1]):
+									break
+								await app.get_tree().create_timer(0.03).timeout
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
+						arg = arg.replace("ride", "-1")
+					elif arg.begins_with("near"): # #1417: `near[,distância[,altura]]` adianta o mundo até alguém passar a pé rente a um carro parado e olha para esse carro em tempo real
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 10})
+						var beside := -1
+						for i in 9000:
+							for id in app.store.cars:
+								var parked: Node3D = layer.get_node_or_null("Car%d" % id)
+								if parked != null and parked.visible and app.world_view.npc_nodes.values().any(func(n): return n.visible and not n.seated and n.is_moving() and n.position.distance_to(parked.position) < 3.0 * parked.scale.x):
+									beside = id
+							if beside >= 0:
+								break
+							await app.get_tree().create_timer(0.03).timeout
+						await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
+						arg = arg.replace("near", str(beside))
 					var picked := int(arg.get_slice(",", 0)) if arg != "" else -1
 					for id in app.store.cars:
 						var spot: Dictionary = layer.CarBook.at(app.store.cars[id], app.world_view.npcs.clock.tick)
@@ -316,12 +344,13 @@ static func run(app: Node, steps: Array) -> void:
 						print("streetcar: nenhum carro na rua")
 					else:
 						var near := float(arg.get_slice(",", 1)) if arg.contains(",") else 3.0
+						var high := float(arg.get_slice(",", 2)) if arg.count(",") > 1 else 1.7 # #1418: de cima, para ver onde ele parou
 						var follow: Camera3D = car.get_node_or_null("CarEye")
 						if follow == null:
 							follow = Camera3D.new()
 							follow.name = "CarEye"
 							car.add_child(follow)
-						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, 1.7, -near)), car.to_global(Vector3(0, 0.9, 0)))
+						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, high, -near)), car.to_global(Vector3(0, 0.9, 0)))
 						follow.current = true
 			"zoom":
 				app.rig.zoom_by(float(arg))
@@ -1110,6 +1139,8 @@ static func run(app: Node, steps: Array) -> void:
 				await app.creator.designer.go_to(int(arg) - 1)
 			"account": # #1458: `account:linked+cronicas` (Scenes/dev/account_steps.gd)
 				load("res://Scenes/dev/account_steps.gd").run(app, arg)
+			"camtrail": # #1443: grava e mede o balanço da câmera da 3ª pessoa num trajeto
+				await preload("res://Scenes/dev/camera_trail.gd").run(app, arg)
 			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)

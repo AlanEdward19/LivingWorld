@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Scheduling;
@@ -29,7 +30,7 @@ public static partial class PlayerWalk
         double reference = Math.Max(1.0, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, from, to) * WorldMillis.PerHour);
         // a rua calçada encurta a viagem longa (menos desvio, chão firme), mas ninguém anda mais que um passo largo: piso de 0,8
         // (1,4 m/s → no máximo 1,75 m/s)
-        double factor = Math.Max(0.8, PlayerCommands.PaceMs(world, npc, from, to) / reference);
+        double factor = Math.Max(0.8, StepMs(world, npc, from, to) / reference);
         var ahead = to;
         if (factor > 1.5 && PlayerGround.StepRefusal(world, npc, from, to) is not null)
         {
@@ -38,7 +39,7 @@ public static partial class PlayerWalk
             if (PlayerGround.OpenNeighbour(world, npc, from, to) is not { } open) return running ? Math.Min(world.Players.WalkMps * world.Players.RunFactor, world.Players.RunMaxMps) : world.Players.WalkMps;
             to = open;
             reference = Math.Max(1.0, LivingWorld.Domain.Geography.Spatial.MovementCost.Between(world.Map, from, to) * WorldMillis.PerHour);
-            factor = Math.Max(0.8, PlayerCommands.PaceMs(world, npc, from, to) / reference);
+            factor = Math.Max(0.8, StepMs(world, npc, from, to) / reference);
         }
         double walk = PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false) / factor / LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc); // #265: o móvel nas mãos atrasa o passo
         if (!running) return walk;
@@ -49,6 +50,10 @@ public static partial class PlayerWalk
             return PowerMobility.Sinks(world, npc, from, ahead, Math.Min(wanted, (npc.Fine?.Cmps ?? 0) / 100.0)) ? run : Math.Max(run, wanted);
         return Math.Max(run, wanted / (world.Players.Fast is null ? factor : Math.Max(1, factor))); // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
     }
+
+    /// <summary>O tempo do passo de uma célula à vizinha. #1441: quem está pulando por cima da cerca não paga o tempo de trepar nela (#674).</summary>
+    private static double StepMs(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
+        PlayerCommands.PaceMs(world, npc, from, to) / (PlayerJump.Clears(world, npc) && StreetRoutes.FenceBetween(world, from, to) ? 1 + Escape.HopCells(world) : 1);
 
     /// <summary>A velocidade do passo agora: no ar é a do voo (sem chão); no chão, <see cref="SpeedMps"/>.</summary>
     private static double PaceOf(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running, bool flying, int? pace) =>
@@ -99,6 +104,7 @@ public static partial class PlayerWalk
         if ((dx != 0 || dy != 0) && (PlayerTasks.Of(world, npc) is not null || PlayerInteractions.LongStep(npc, now)))
             return Result<Unit>.Fail($"{PlayerCommands.Conflict} walk: o corpo está ocupado (faltam {npc.StepReadyAtMs - now} ms)");
         var pose = FineOf(world, npc, now);
+        if ((dx != 0 || dy != 0) && NewSecond(now, pose.CmdMs) && PlayerGround.Barrier(world, npc) is not null && Frees(world, ctx, npc)) pose = FineOf(world, npc, now);
         if (dx != 0 || dy != 0 || pose.HeadingX != 0 || pose.HeadingY != 0) PlayerCommands.TakeTheWheel(world, npc);
         if (PowerMobility.ArcPoint(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo, por cima de um prédio: cai até a rua
         if (PowerMobility.AirOf(world, npc) is not null) pose = FineOf(world, npc, now);
@@ -318,6 +324,28 @@ public static partial class PlayerWalk
             walked += chunk;
         }
         return pose with { X = x, Y = y };
+    }
+
+    private static bool NewSecond(long nowMs, long lastMs) => nowMs / WorldMillis.PerSecond != lastMs / WorldMillis.PerSecond;
+
+    /// <summary>#1448: a pessoa empurra para lá e o desenho já a segura: o corpo não anda, mas quem está preso num vão sem saída se solta.</summary>
+    /// <param name="lastMs">O instante do comando anterior: a saída se procura uma vez por segundo do mundo, com ou sem passo.</param>
+    internal static void Push(WorldState world, TickContext ctx, Npc npc, int dx, int dy, long lastMs)
+    {
+        if (NewSecond(world.CurrentDate.TotalMilliseconds, lastMs) && npc.Fine is { HeadingX: 0, HeadingY: 0 } && PlayerGround.Barrier(world, npc, Normalized(dx, dy)) is not null) Frees(world, ctx, npc);
+    }
+
+    /// <summary>#1448: num vão sem saída o corpo não fica preso: vai ao ponto livre mais perto, com quem leva nos braços.</summary>
+    private static bool Frees(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (PlayerGround.WayOut(world, npc) is not { } free) return false;
+        var from = npc.CurrentLocation;
+        PlayerCommands.TakeTheWheel(world, npc);
+        npc.MoveTo(free, ctx.CurrentTick);
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, ctx.CurrentTick);
+        npc.SetFine(FineOf(world, npc, world.CurrentDate.TotalMilliseconds));
+        return true;
     }
 
     /// <summary>Como <see cref="TryEnter"/>, sem mover o corpo na grade.</summary>
