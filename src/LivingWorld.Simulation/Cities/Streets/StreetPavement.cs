@@ -34,6 +34,7 @@ public static class StreetPavement
             ground.SetSurface(i, surface);
         }
 
+        var drawn = world.Map.Settlements.SelectMany(s => s.Streets).ToHashSet(); // #1369: a calçada de um lugar não corta a estrada do outro
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
             if ((world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location)?.Pavement ?? world.StreetRules.Pavement) is not { } seed) continue; // #1369
@@ -42,16 +43,18 @@ public static class StreetPavement
             if (street == GroundSurface.None) continue;
             var network = CityStreets.Of(world, city);
             var streetCells = new HashSet<CellCoord>(network.Cells);
-            foreach (var cell in network.Cells) Pave(cell, street);
+            var dirt = world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location)?.Dirt?.ToHashSet(); // #1369
+            foreach (var cell in network.Cells) if (dirt?.Contains(cell) != true) Pave(cell, street);
             if (sidewalk == GroundSurface.None) continue;
             // a calçada: as células ao lado da rua, até a largura declarada (de 4 em 4 vizinhos), fora prédio e água
             var ring = new HashSet<CellCoord>(streetCells);
+            if (dirt is not null) ring.ExceptWith(dirt);
             for (int step = 0; step < Math.Clamp(seed.SidewalkWidth, 0, 4); step++)
             {
                 var next = new List<CellCoord>();
                 foreach (var cell in ring.OrderBy(c => c.Y).ThenBy(c => c.X))
                     foreach (var near in (ReadOnlySpan<CellCoord>)[new(cell.X, cell.Y + 1), new(cell.X + 1, cell.Y), new(cell.X, cell.Y - 1), new(cell.X - 1, cell.Y)])
-                        if (!ring.Contains(near) && !streetCells.Contains(near) && Open(near)) next.Add(near);
+                        if (!ring.Contains(near) && !streetCells.Contains(near) && !drawn.Contains(near) && Open(near)) next.Add(near);
                 foreach (var cell in next)
                 {
                     ring.Add(cell);
@@ -78,7 +81,7 @@ public static class StreetPavement
 
     /// <summary>As células das ruas desenhadas com asfalto: a estrada continua estrada no trecho mais perto da vila de terra.</summary>
     public static IReadOnlySet<CellCoord> DrawnLanes(WorldState world) =>
-        world.Map.Settlements.Where(s => s.Pavement is { } own && Asphalt(own.Street)).SelectMany(s => s.Streets).ToHashSet();
+        world.Map.Settlements.Where(s => s.Pavement is { } own && Asphalt(own.Street)).SelectMany(s => s.Dirt is { } dirt ? s.Streets.Except(dirt) : s.Streets).ToHashSet();
 
     private static bool Asphalt(string name) => name.Trim().ToLowerInvariant() is "asphalt" or "asfalto";
 

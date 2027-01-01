@@ -4,13 +4,13 @@ A estrada entre duas cidades e as lavouras em volta delas são **só dado do mun
 O exemplo inteiro é `scenarios/periods/campina-do-poente.json`: vila, parada no meio do caminho e metrópole.
 
 ## A rua que o motor conhece
-`Settlements[].Streets[]` aceita três formas:
+`Settlements[].Streets[]` aceita duas formas, e o piso:
 
 | Forma | O que é |
 |---|---|
 | `{"X", "Y", "Width", "Depth"}` | um retângulo de rua |
 | `{"Path": [[x, y], …], "Width": n}` | uma rua de curvas: a linha dada, com `n` células de largura (2 a 400 pontos, largura até 24) |
-| `Surface` | o piso, como antes |
+| `"Surface": "Dirt"` em qualquer das duas | rua de terra, sem calçamento nem calçada: a estradinha até a fazenda |
 
 É nela que se anda, dirige e escolhe caminho. Onde uma avenida reta passa entre dois trechos de rio, o cliente ergue a ponte sozinho.
 

@@ -38,6 +38,8 @@ internal static class CarBays
         private readonly Dictionary<CellCoord, int> _at = [];
         private int _next;
         public readonly Dictionary<long, bool> Leaves = [];
+        private readonly Dictionary<CellCoord, int[]> _away = []; // #1369: as distâncias até as saídas de cada cidade, pela primeira delas
+        public int[] Away(WorldState world, CellCoord[] exits) => _away.TryGetValue(exits[0], out var away) ? away : _away[exits[0]] = CarRoad.Away(world, Ground, exits);
         public int BayAt(CellCoord at) => _at.TryGetValue(at, out int bay) ? bay : -1;
         public void Park(Bay bay)
         {
@@ -183,7 +185,7 @@ internal static class CarBays
             lot.Of[building.Id.Value] = bay;
             lot.Park(bay);
 
-            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, from.At, from.Axis, exits, null, None, since) is not null;
+            bool Out(Bay from, int since = int.MaxValue) => CarRoad.Find(world, net, lot, from.At, from.Axis, exits, null, None, since, lot.Away(world, exits)) is not null;
         }
 
         foreach (var bay in lot.Of.Values)
@@ -304,7 +306,7 @@ internal static class CarBays
         {
             if (lot.Leaves.TryGetValue(home.Id.Value, out bool known)) return known;
             var net = CityStreets.Of(world, city);
-            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, bay.At, bay.Axis, exits, null, None) is not null;
+            return lot.Leaves[home.Id.Value] = CarRoad.Exits(net, world.Map.Width, world.Map.Height) is { Length: > 0 } exits && CarRoad.Find(world, net, lot, bay.At, bay.Axis, exits, null, None, away: lot.Away(world, exits)) is not null;
         }
     }
 
