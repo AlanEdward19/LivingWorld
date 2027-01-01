@@ -55,11 +55,12 @@ public static class PastimeOuting
     {
         if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Visits.Receives(world, npc)) return false;
         if (!Sky(world, npc, o, nowMs)) return false;
+        if (o.Place != Venue && MateOut(world, npc) && LeavesSmall(world, npc, nowMs, nowMs)) return false; // #1371: o outro saiu contando com ela em casa
         return o.Place switch
         {
             Square => SquareOf(world, npc) is not null && Fits(world, npc, (o.StayMaxMin + 2L * o.WalkMin + slackMin) * MinuteMs, nowMs),
             Venue => VenueOf(world, npc, o) is { } venue && !StudySecrets.Hidden(world, npc, venue.Location) && !BodySymptoms.WantsRest(world, npc, nowMs)
-                && (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var takes && Fits(world, npc, takes, nowMs) && !Expected(world, npc, nowMs, nowMs + takes) && !LeavesSmall(world, npc),
+                && (o.StayMaxMin + slackMin) * MinuteMs + 2 * ShopTrip.WalkToMs(world, npc, venue, o.WalkMin) is var takes && Fits(world, npc, takes, nowMs) && !Expected(world, npc, nowMs, nowMs + takes) && !LeavesSmall(world, npc, nowMs, nowMs + takes) && PlacePantry.Affords(world, npc, venue, nowMs),
             Fair => FairSellers.Stroll(world, npc, o, slackMin, o.StayMinMin, nowMs) is not null,
             Shop => StoreOf(world, o) is { } store && ShopTrip.Plan(world, npc, store, o.WalkMin, o.StayMinMin, slackMin, nowMs, onFoot: true) is not null,
             Trip => TripPlan(world, npc, o, o.StayMinMin, slackMin, nowMs) is not null,
@@ -174,14 +175,28 @@ public static class PastimeOuting
 
     /// <summary>#1371: no lugar que escolheu, e de mãos livres, ela pede alguma coisa, se quer. Verdadeiro se pediu.</summary>
     internal static bool Enjoy(WorldState world, TickContext ctx, Npc npc) =>
-        npc.ControllerId is null && npc.BodyTask is null && Of(world, npc) is { Place: Venue, Stage: There } o && world.FindWorkplace(new WorkplaceId(o.Store)) is { } venue && PlacePantry.Order(world, ctx, npc, venue);
+        npc.ControllerId is null && npc.BodyTask is null && Of(world, npc) is { Place: Venue, Stage: There } o && world.CurrentDate.TotalMilliseconds < o.BackMs && !SocialOuting.GaveUpHere(world, npc)
+        && world.FindWorkplace(new WorkplaceId(o.Store)) is { } venue && Stands(world, venue) && PlacePantry.Order(world, ctx, npc, venue);
+
+    /// <summary>De pé, aberto, sem fogo e sem virar ruína.</summary>
+    private static bool Stands(WorldState world, Workplace venue) =>
+        !venue.Closed && venue.Building is { } id && StudyFoundations.HurtPm(world, venue) < 1000 && !LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, id.Value);
+
+    /// <summary>Alguém da casa dela está num lugar desses agora.</summary>
+    private static bool MateOut(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } h || world.Careers?.Outings is not { } list) return false;
+        foreach (var o in list)
+            if (o.Place == Venue && o.Npc != npc.Id.Value && world.FindNpc(new NpcId(o.Npc))?.Household == h) return true;
+        return false;
+    }
 
     /// <summary>O lugar do tipo do dado, de pé, na cidade dela (o de menor id).</summary>
     private static Workplace? VenueOf(WorldState world, Npc npc, PlanOuting o)
     {
         Workplace? best = null;
         foreach (var w in world.Workplaces)
-            if (!w.Closed && w.LocationType.Id == o.Store && w.City == npc.City && w.Building is { } id && world.FindBuilding(id) is not null && (world.Fire?.DamageOf(id.Value) ?? 0) < 1000 && (best is null || w.Id.Value < best.Id.Value)) best = w;
+            if (w.LocationType.Id == o.Store && w.City == npc.City && Stands(world, w) && (best is null || w.Id.Value < best.Id.Value)) best = w;
         return best;
     }
 
@@ -193,8 +208,8 @@ public static class PastimeOuting
         return false;
     }
 
-    /// <summary>Há em casa quem é novo demais para ficar só, e ninguém de idade fica com ele: nem quem está fora, nem quem está de saída.</summary>
-    internal static bool LeavesSmall(WorldState world, Npc npc)
+    /// <summary>Há em casa quem é novo demais para ficar só, e ninguém de idade fica com ele: nem quem está fora ou de saída, nem quem tem turno ou chamado antes de <paramref name="untilMs"/>.</summary>
+    internal static bool LeavesSmall(WorldState world, Npc npc, long nowMs, long untilMs)
     {
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         int minds = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).MinderFromAgeYears;
@@ -203,7 +218,8 @@ public static class PastimeOuting
         {
             if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, IsAway: false } other) continue;
             if (other.AgeYears(world.CurrentDate) < minds) small = true;
-            else if (!world.IsHeld(id) && !HouseholdCare.IsDependent(world, id) && Of(world, other) is null && !CareerWork.IsAway(world, other) && CriticalNeeds.AtHomeNow(world, other)) return false;
+            else if (!world.IsHeld(id) && !HouseholdCare.IsDependent(world, id) && Of(world, other) is null && !CareerWork.IsAway(world, other) && CriticalNeeds.AtHomeNow(world, other)
+                && !(HomePlan.NextCommitment(world, other, nowMs) is { } next && next.Leave < untilMs) && !Expected(world, other, nowMs, untilMs)) return false;
         }
 
         return small;

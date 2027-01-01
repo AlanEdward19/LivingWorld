@@ -118,9 +118,26 @@ internal static class PlacePantry
         return false;
     }
 
-    /// <summary>O que ela pode gastar por gosto: o que passa da reserva da casa.</summary>
-    private static long Purse(WorldState world, Npc npc, long now) =>
-        Groceries.RulesOf(world) is { Groceries: { } g } && npc.Household is { } h && world.FindHousehold(h) is { } home ? Math.Min(npc.Wallet.Amount, Groceries.Spendable(world, g, npc, home, now)) : npc.Wallet.Amount;
+    /// <summary>O bolso dela cobre alguma coisa do que o lugar serve (ou ele não cobra nada)?</summary>
+    internal static bool Affords(WorldState world, Npc npc, Workplace shop, long now)
+    {
+        if (world.ObjectCatalog is not { } catalog || Pieces(catalog, served: true) is not { Count: > 0 } serving || shop.Building is not { } id || world.FindBuilding(id) is not { } building) return true;
+        long? cheapest = null;
+        foreach (var piece in HomeFurniture.Of(building, catalog))
+            if (serving.Contains(piece.Id))
+                foreach (var use in catalog.Find(piece.Id)!.Uses!)
+                    if (use.Place is { } place && Of(world, building, use) is not null && !(place.Price >= cheapest)) cheapest = place.Price;
+        return cheapest is not > 0 || cheapest <= Purse(world, npc, now);
+    }
+
+    /// <summary>O que ela pode gastar por gosto: o que passa das contas da casa e da comida que ainda falta na despensa.</summary>
+    internal static long Purse(WorldState world, Npc npc, long now)
+    {
+        long kept = HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, now) : 0;
+        if (Groceries.RulesOf(world)?.Groceries is { } g && npc.Household is { } h && world.FindHousehold(h) is { } home)
+            kept += (long)Math.Ceiling(Math.Max(0, g.Big.BelowDays - Groceries.DaysOf(world, g, home, now)) * Groceries.PerDay(g, home) * Groceries.FreshPrice(world, g));
+        return HomePlan.AboveReserve(world, npc, kept);
+    }
 
     /// <summary>Quantos pontos o uso daria a ela agora. Zero se o corpo não pede: de barriga cheia, ninguém come nem bebe só por comer.</summary>
     private static double Worth(WorldState world, Npc npc, ObjectUseDef use, long now)

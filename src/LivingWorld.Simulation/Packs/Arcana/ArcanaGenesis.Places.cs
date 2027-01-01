@@ -150,7 +150,7 @@ public static partial class ArcanaGenesis
         root["objectsFormat"] ??= 1;
         var objects = Child(root, "Objects", () => new JsonArray()).AsArray();
         var known = objects.Select(o => Text(o!["id"])).ToHashSet(StringComparer.Ordinal);
-        var needs = (root["Needs"] as JsonArray ?? []).Select(n => n?["id"] is { } id ? Text(id) : "").Concat(["hunger", "thirst", "sleep", "social"]).ToHashSet(StringComparer.Ordinal);
+        var needs = NeedsOf(root);
         foreach (var item in recipe["Objects"]!.AsArray().OfType<JsonObject>())
         {
             if (!known.Add(Text(item["id"]))) continue;
@@ -167,15 +167,21 @@ public static partial class ArcanaGenesis
         }
     }
 
+    /// <summary>As necessidades deste mundo: o efeito numa que ele não tem sai.</summary>
+    private static HashSet<string> NeedsOf(JsonObject root) =>
+        (root["Needs"] as JsonArray ?? []).Select(n => n?["id"] is { } id ? Text(id) : "").Concat(["hunger", "thirst", "sleep", "social"]).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>O lugar que também é passatempo (a taverna) entra na lista de que cada morador escolhe o que fazer com o tempo livre, num mundo que tem essa lista.</summary>
     private static void Invite(JsonObject root, JsonObject recipe, IReadOnlyList<Place> places)
     {
         if (root["DayPlan"]?["pastimes"]?["items"] is not JsonArray items) return;
+        var needs = NeedsOf(root);
         foreach (var place in places)
         {
             if (place.Rule["pastime"] is not JsonObject model || items.Any(i => Text(i!["id"]) == Text(model["id"]))) continue;
             var item = model.DeepClone().AsObject();
             item["outing"]!["store"] = place.Type;
+            if (item["outing"]!["effects"] is JsonArray effects) foreach (var lost in effects.Where(e => !needs.Contains(Text(e!["need"]))).ToList()) effects.Remove(lost);
             items.Add(item);
         }
     }
