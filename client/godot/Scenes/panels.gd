@@ -319,7 +319,8 @@ class NpcDetailPanel extends PanelContainer:
 			has_technologies = false
 		employer_id = int(npc.employer.value) if npc.get("employer") is Dictionary else -1
 		var named := String(npc.get("name", "")) != ""
-		_title.text = npc.name if named and not anonymous else "Pessoa anônima" # #593/#602: sem gênero suposto e sem o id interno
+		_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # nome de gente não se traduz
+		_title.text = npc.name if named and not anonymous else tr("Pessoa anônima") # #593/#602: sem gênero suposto e sem o id interno
 		_subtitle.text = "faz parte da multidão da cidade" if anonymous else "%d anos%s" % [int(npc.ageYears), (" · " + action_text) if action_text != "" else ""]
 		_why.text = "" if anonymous else why_of(npc)
 		_why.visible = _why.text != ""
@@ -537,6 +538,7 @@ class CityPanel extends PanelContainer:
 
 
 class ClockPanel extends HBoxContainer:
+	const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 	const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
 	var api
 	var rungs: Array = [1, TimeRuler.SKIP] ## #535: o valor de cada item do seletor, da lista do motor (`speeds`) e o pulo; antes da 1ª leitura, só 1× e Pular
@@ -556,6 +558,7 @@ class ClockPanel extends HBoxContainer:
 
 	var play_button: Button ## #222: um botão só: ▶ quando pausado, ⏸ quando rodando
 	var speed_picker: OptionButton ## #222: a velocidade num seletor (cabia mal em cinco botões)
+	var pace_label: Label ## #1466: num ritmo longo, quanto o mundo anda de fato (o pedido pode passar do que a máquina aguenta)
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 4)
@@ -575,6 +578,11 @@ class ClockPanel extends HBoxContainer:
 		speed_picker.item_selected.connect(func(index: int): choose(int(rungs[index])))
 		add_child(speed_picker)
 		_speed_buttons.append(speed_picker)
+		pace_label = Label.new()
+		pace_label.tooltip_text = "Quanto tempo de jogo passa de fato por segundo nesta máquina"
+		pace_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		pace_label.visible = false
+		add_child(pace_label)
 		_timer = Timer.new()
 		_timer.wait_time = 1.0
 		_timer.autostart = true
@@ -612,12 +620,16 @@ class ClockPanel extends HBoxContainer:
 		await refresh()
 		changed.emit()
 
-	## #535: as teclas do observador são as do jogador: 0 pausa, 1..N as velocidades, N+1 o pulo (só com a barra do observador à vista).
+	## #535, #1452: as teclas do tempo são as do jogador (F1 pausa, F2 em diante os degraus); observando não há barra de atalhos, e os números valem
+	## também: 0 pausa, 1 a 9 os primeiros degraus (só com a barra do observador à vista).
 	func _unhandled_key_input(event: InputEvent) -> void:
 		if not (event is InputEventKey) or not event.pressed or event.echo or event.shift_pressed or event.ctrl_pressed or event.alt_pressed:
 			return
-		var digit: int = event.keycode - KEY_0
-		if digit < 0 or digit > 9 or not is_visible_in_tree() or not can_control or digit > rungs.size():
+		var digit: int = event.keycode - KEY_0 if event.keycode >= KEY_0 and event.keycode <= KEY_9 else -1
+		for rung in PlayPrefs.RUNGS:
+			if PlayPrefs.is_key(event, "speed_%d" % rung):
+				digit = rung
+		if digit < 0 or not is_visible_in_tree() or not can_control or digit > rungs.size():
 			return
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus is LineEdit or focus is TextEdit:
@@ -677,6 +689,8 @@ class ClockPanel extends HBoxContainer:
 					speed_picker.select(i)
 			if can_control:
 				speed_picker.tooltip_text = "Velocidade do tempo · " + TimeRuler.tooltip(now, rungs.find(now) + 1, live)
+			pace_label.text = "" if bool(status.isPaused) else TimeRuler.achieved_text(status)
+			pace_label.visible = pace_label.text != ""
 			play_button.text = "▶" if bool(status.isPaused) else "⏸"
 			status_changed.emit(status)
 		_label.text = status_text

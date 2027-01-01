@@ -21,7 +21,7 @@ que uma vila vivesse de um trabalho novo, ele nunca virava ofício, e o autor de
 
 ## Escolhas da orquestração, por delegação do dono (reversíveis)
 1. O bloco `EmergentTrades` nasce **desligado**; ligar por padrão depende de a corrida de 100 anos passar em 20 sementes.
-2. O nome proposto por LLM só existe na conta do jogador e só se ele ligou a LLM (`LLM_PROVIDER` `claude` ou `ollama`; o padrão é regra).
+2. O nome é sempre o composto pela regra ou o que o autor escreveu; a LLM não dá nome (#1458, emenda da [ADR-0013](ADR-0013-emergencia-aberta-motor-estrutura-llm-nome.md)).
 3. O contrato novo (campos em `Dynamics`, o bloco e `GET /world/catalog`) é só adição opcional.
 4. Este número de ADR.
 

@@ -13,12 +13,20 @@ public static class SpokenName
 
     private static readonly string[] Possessive = ["meu", "minha", "seu", "sua", "nosso", "nossa", "dele", "dela", "teu", "tua"];
 
+    /// <summary>Gente que o nome explica: "minha irmã, Ana, chegou". Já "cadê minha bolsa, Ana" chama a Ana, porque bolsa não tem nome de gente.</summary>
+    private static readonly HashSet<string> Relations = new(StringComparer.Ordinal)
+    {
+        "mae", "pai", "irma", "irmao", "filha", "filho", "esposa", "esposo", "mulher", "marido", "tia", "tio", "prima", "primo", "avo", "neta", "neto", "sogra", "sogro", "nora", "genro",
+        "cunhada", "cunhado", "madrasta", "padrasto", "enteada", "enteado", "amiga", "amigo", "vizinha", "vizinho", "patroa", "patrao", "chefe", "colega", "noiva", "noivo", "namorada", "namorado",
+        "madrinha", "padrinho", "afilhada", "afilhado", "crianca", "menina", "menino", "bebe",
+    };
+
     /// <summary>De quem é o nome por que <paramref name="other"/> foi chamado; nulo se o texto não chama ninguém, ou se não há o que aprender
-    /// (<see cref="PossessorLore.NameUnknown"/>). Dito o nome certo em qualquer ponto, vale o certo.</summary>
+    /// (<see cref="PossessorLore.Unreached"/>). Dito o nome certo em qualquer ponto, vale o certo.</summary>
     public static Npc? Of(WorldState world, Npc body, Npc other, string text)
     {
-        if (!PossessorLore.NameUnknown(world, body, other)) return null;
-        var greetings = PossessorLore.RulesFor(world, body)!.AllGreetings().Select(Words).Where(g => g.Length > 0).ToList();
+        if (!PossessorLore.Unreached(world, body, other)) return null;
+        var greetings = PossessorLore.Texts(world).AllGreetings().Select(Words).Where(g => g.Length > 0).ToList();
         var people = new Dictionary<string, Npc>(StringComparer.Ordinal);
         foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.Id != body.Id)
                      .OrderByDescending(n => n.Id == other.Id).ThenByDescending(n => n.City == body.City).ThenBy(n => n.Id.Value))
@@ -30,8 +38,13 @@ public static class SpokenName
         people.Remove("");
 
         Npc? called = null;
-        foreach (string sentence in text.Split(SentenceEnds.ToCharArray()))
+        for (int start = 0; start < text.Length;)
         {
+            int stop = text.IndexOfAny(SentenceEnds.ToCharArray(), start);
+            if (stop < 0) stop = text.Length;
+            string sentence = text[start..stop];
+            bool asks = stop < text.Length && text[stop] == '?';
+            start = stop + 1;
             string[][] clauses = [.. sentence.Split(ClauseEnds.ToCharArray()).Select(Words).Where(c => c.Length > 0)];
             for (int i = 0; i < clauses.Length; i++)
             {
@@ -41,14 +54,21 @@ public static class SpokenName
                 bool alone = end == clause.Length;
                 // "Vi Ana, Bruno e Carla": quem está numa lista não foi chamado
                 bool listed = end < clause.Length && clause[end] == "e" || from == 0 && (Ends(clauses, i - 1, people) || i + 1 < clauses.Length && Name(clauses[i + 1], 0, people) is not null);
-                // "Minha irmã, Ana, chegou": o nome explica de quem se fala
-                bool explained = from == 0 && i > 0 && clauses[i - 1].TakeLast(3).Any(Possessive.Contains);
+                // "Minha irmã, Ana, chegou": o nome explica de quem se fala. "Cadê sua mãe, Ana?" pergunta à Ana (#1001)
+                bool explained = from == 0 && i > 0 && ExplainsKin(clauses[i - 1]) && !(asks && i == clauses.Length - 1);
                 if (!alone && from == 0 || listed || explained) continue;
                 if (named.Id == other.Id) return named;
                 called ??= named;
             }
         }
         return called;
+    }
+
+    /// <summary>O trecho acaba em alguém de alguém ("a minha irmã mais nova")?</summary>
+    private static bool ExplainsKin(string[] clause)
+    {
+        var tail = clause.TakeLast(4).ToArray();
+        return tail.Any(Possessive.Contains) && tail.Any(Relations.Contains);
     }
 
     private static int Greeted(string[] clause, List<string[]> greetings)

@@ -29,15 +29,20 @@ public static partial class PowerMobility
         return found with { Mps = HighSpeed.Fed(world, npc, mps, leaves) }; // #1361: cada um tem o seu teto; com fome ou frio, corre menos
     }
 
+    private static PowerSprint TopOf(string effect) => AscendMechanic.Ascend.TryParse(effect, out var wings) ? new PowerSprint(wings.FastMps, wings.EnergyPerSecond) : default;
+
     /// <summary>A corrida como o dado a declara.</summary>
     private static PowerSprint? Pick(WorldState world, Npc npc, double under, double reach)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
         PowerSprint? best = null;
         double each = reach > 0 ? HighSpeed.Reach(world, npc) : 1;
+        bool aloft = carrier.Runtime?.Air is { Kind: PowerAir.Flight };
         foreach (string effect in PowerEffects.Of(world, carrier))
         {
-            if (!SprintMechanic.Sprint.TryParse(effect, out var sprint) || sprint.EnergyPerSecond >= under
+            bool dives = aloft && AscendMechanic.Ascend.TryParse(effect, out var wings) && wings.FastMps > 0; // #1369: no ar, a ponta do voo
+            var sprint = dives ? TopOf(effect) : default;
+            if (!dives && !SprintMechanic.Sprint.TryParse(effect, out sprint) || sprint.EnergyPerSecond >= under
                 || !Charged(world, npc, carrier, sprint)) continue;
             if (best is not { } had) best = sprint;
             else if (reach > 0 && had.Mps * each >= reach && sprint.Mps * each >= reach ? sprint.EnergyPerSecond < had.EnergyPerSecond
@@ -226,7 +231,7 @@ public static partial class PowerMobility
     /// <summary>As células do caminho de quem viaja: as do voo, se vai voando, ou as do chão.</summary>
     internal static IReadOnlyList<CellCoord> TripCells(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
         FlightPlan(world, npc, from, to)?.Cells
-        ?? (npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772
+        ?? Objects.CarWalk.Round(world, npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772, #1417
 
     /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
     public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>
@@ -241,6 +246,8 @@ public static partial class PowerMobility
         bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
         long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
         if (!toStand && Cities.Streets.Escape.FromTheGale(world, npc, from, to) is { } run && (long)Math.Ceiling(walk * run.Share) is var ms0 && ms0 <= WorldMillis.PerHour) walk = ms0; // #317 e #674: por cima da cerca
+        else if (from != to && FlightPlan(world, npc, from, to) is null) // #1417: a volta comprida nos carros parados leva o tempo dela
+            walk = (long)Math.Ceiling(walk * Objects.CarWalk.Longer(world, toStand ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)));
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
         // #1361: quem corre por poder escolheu o passo na saída: a fome, o frio, a fraqueza e a energia do caminho não mudam a hora da chegada (senão ele mudaria de lugar);
         // quem perde a corrida no meio para e sai de novo de onde está

@@ -13,6 +13,7 @@ const Grips := preload("res://Scenes/npc_grips.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
+const CombatPose := preload("res://Scenes/combat_pose.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
 const BedRest := preload("res://Scenes/bed_rest.gd")
@@ -211,6 +212,8 @@ var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): ma
 var _belly: MeshInstance3D
 var _sack: Node3D
 var _held: MeshInstance3D
+var _load: MeshInstance3D ## #1273: a carga que vai nas mãos, fora do recipiente
+var in_hands: MeshInstance3D ## o que as mãos seguram: `_load` se houver, senão `_held`
 var _pulled: Variant = null ## #47: onde a peça puxada fica no plano (Transform3D); null se não puxa nada
 var _held_design: Dictionary = {} ## #47: o design da peça levada, quando o motor diz como ela se leva
 var _face: Node3D
@@ -887,6 +890,8 @@ func _apply_look(before: Dictionary) -> void:
 			_sack = null
 		if not spec.sack.is_empty():
 			_sack = Props.sack(_body, spec.sack)
+	if before.get("load", {}) != spec.get("load", {}):
+		_refresh_load(spec.get("load", {}))
 	_refresh_held()
 	if spec.sick_pose == "bed" or _sickbed != null:
 		if _sickbed == null:
@@ -953,14 +958,41 @@ func wants_held() -> bool:
 ## #1188: a forma da carga que vai na mão: {box, turn, way (`Grips.carry_of`), handle}; vazio se vai nas costas ou puxada.
 var load_shape: Dictionary = {}
 func _measure_load() -> void:
-	var in_hand := held_pose() in ["", DesignMesh.HOLD]
-	if _held == null or _held.mesh == null or not in_hand:
+	if _load == null and (_held == null or _held.mesh == null or not held_pose() in ["", DesignMesh.HOLD]):
 		load_shape = {}
 		return
+	var turn: Basis = in_hands.get_meta("turn", Basis.IDENTITY)
+	var box: AABB = Transform3D(turn) * in_hands.mesh.get_aabb()
+	var handle: Variant = Grips.handle_of(_held_design) if _load == null else null
+	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+
+
+const LOAD_AT := Vector3(0, 0.62, 0.24) ## a carga à frente da barriga de quem é visto de longe, sem os braços dobrados
+
+## #1273: a carga das mãos entra ou sai: o recipiente que ia na mão passa para as costas, e volta.
+func _refresh_load(spec_load: Dictionary) -> void:
+	if _load != null:
+		_load.free()
+		_load = null
+	if not spec_load.is_empty():
+		_load = Props.load_in_hands(_body, spec_load)
+	in_hands = _load if _load != null else _held
+	if _held != null:
+		_held.set_meta("unit", 0.0)
+		if _held_design.is_empty() and _load == null:
+			_held.transform = Transform3D(Basis(), Vector3(0, -0.4, 0.06))
+			_reparent_held(_arms[0])
+			if _rig != null and _rig.active:
+				_rig.attach_new_prop(self, _held)
+	_measure_load()
+
+
+## O recipiente às costas de quem tem as mãos cheias: a borda de cima no ombro, encostado no corpo.
+func _held_to_back() -> void:
+	_reparent_held(_body)
 	var turn: Basis = _held.get_meta("turn", Basis.IDENTITY)
 	var box: AABB = Transform3D(turn) * _held.mesh.get_aabb()
-	var handle: Variant = Grips.handle_of(_held_design)
-	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+	_held.transform = Transform3D(turn, Vector3(-box.get_center().x, DesignMesh.SHOULDER - box.end.y, -DesignMesh.BACK - box.end.z))
 
 
 func _refresh_held() -> void:
@@ -968,6 +1000,8 @@ func _refresh_held() -> void:
 	var wants: bool = not spec.get("held", {}).is_empty()
 	if wants and _held == null:
 		_held = Props.held(_arms[0], "cylinder", held_color)
+		if _load == null:
+			in_hands = _held
 		if _rig != null and _rig.active:
 			_rig.attach_new_prop(self, _held)
 		if not _held_design.is_empty():
@@ -981,8 +1015,13 @@ func _refresh_held() -> void:
 				_measure_load()
 		elif wants:
 			_place_held()
+		if _load != null and held_pose() in ["", DesignMesh.HOLD]:
+			_held_to_back()
+	if _load != null and (_rig == null or not _rig.active): # com o rig quem a mostra e a leva é `npc_holding`
+		_load.visible = has_hand(0) or has_hand(1)
+		_load.position = LOAD_AT
 	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
-		_sack.visible = not (_held != null and _held.visible and held_pose() == DesignMesh.WEAR)
+		_sack.visible = not (_held != null and _held.visible and (held_pose() == DesignMesh.WEAR or _load != null and held_pose() != DesignMesh.PULL))
 
 
 ## #47: como o corpo leva a peça (`hold`, `wear`, `pull`); vazio = a forma genérica na mão (design ainda não lido, ou motor antigo).
@@ -1009,7 +1048,7 @@ func _place_held() -> void:
 			_reparent_held(_arms[0])
 			_held.position = Vector3(0, -0.4, 0.06) + place.origin
 		return
-	load_shape = {}
+	_measure_load()
 	_reparent_held(_body if pose == DesignMesh.WEAR else self)
 	_held.transform = place
 	_pulled = place if pose == DesignMesh.PULL else null
@@ -1085,6 +1124,7 @@ func set_held_look(shape: String, color: Color) -> void:
 		if _held != null:
 			_held.free()
 			_held = null
+			in_hands = _load
 			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
@@ -1358,7 +1398,7 @@ func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
 	var label := _get_label()
-	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
+	var shown: String = Registry.shown_name(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
 	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 
@@ -1373,7 +1413,7 @@ func name_clear_of(rect: Rect2) -> void:
 		var zoom := camera.get_camera_projection().y.y if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else 1.0
 		var unit := _label.pixel_size * zoom * get_viewport().get_visible_rect().size.y / 2.0 # px de tela por px do texto (`fixed_size`)
 		var text_size := _label.font if _label.font != null else ThemeDB.fallback_font
-		var half := text_size.get_multiline_string_size(_label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
+		var half := text_size.get_multiline_string_size(tr(_label.text), HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
 		shift = shift_for(camera.unproject_position(_label.global_position), half, rect) / unit
 	if absf(shift - _label.offset.x) > 0.5:
 		_label.offset.x = shift
@@ -1853,15 +1893,17 @@ func clear_route() -> void:
 	walk = null
 
 
+var ride: Dictionary = {} ## #1426: o lugar de quem dirige no modelo do veículo (`VehicleRider`)
 var seated := false ## #296: ao volante: quem põe o corpo é o carro (`CarLayer`), não a célula nem a rota
 
 
 ## Ao volante: sentado em `at`, virado para `yaw` e inclinado com o banco (`pitch`, a ladeira), até `leave_seat`.
-func sit_in(at: Vector3, yaw: float, pitch := 0.0) -> void:
+func sit_in(at: Vector3, yaw: float, pitch := 0.0, p_ride: Dictionary = {}) -> void:
+	ride = p_ride
 	if not seated:
 		seated = true
 		walk = null
-		set_use_motion("sit")
+		set_use_motion(String(ride.get("pose", "sit")))
 	position = at
 	rotation.y = yaw
 	rotation.x = pitch
@@ -2525,12 +2567,16 @@ const DEFENSE_TIME := {"dodge": 0.38, "block": 0.32, "hurt": 0.4, "recoil": 0.3}
 var _defense := ""
 var _defense_from := -1.0
 var carrier: Node3D = null ## #869: quem leva este corpo no colo agora (o motor diz): a posição e o rumo são os dele
+var raising := false ## #1369: tem um carro erguido sobre a cabeça: os braços para o alto
 var carrying := false ## #869: leva alguém no colo: os braços à frente, também andando
 const LAP_UP := 0.42 ## unidades do boneco adulto: o quanto os pés de quem vai no colo ficam acima do chão
 var on_back := false ## #869: a segunda criança vai às costas, não no mesmo lugar da primeira
 const LAP_AHEAD := 0.31 ## e à frente do peito de quem leva (as duas malhas não se cruzam)
 var guarding := false ## #234: a guarda do motor vale agora (braços cruzados à frente)
-var combat_reaction := "" ## #234: a reação de briga em curso que o motor projetou (retaliate, flee, callHelp, recoil)
+var combat_reaction := "" ## #234: a reação de briga em curso que o motor projetou (retaliate, flee, callHelp, recoil; #1460: cower, argue, wary, watch, aid)
+var combat_to: WeakRef = null ## #1460: quem ele encara enquanto dura (`combat_pose.gd`)
+var combat_drawn := "" ## a postura desenhada e o quanto dela (0 a 1)
+var combat_w := 0.0
 
 
 ## #234: reação do corpo ao golpe recebido: esquiva (desvia e agacha), bloqueio (braços à frente), ferida (tranco para trás)
@@ -2568,10 +2614,15 @@ func set_combat_reaction(kind: String) -> void:
 			play_defense("recoil")
 
 
-## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto.
-func play_jump(air_s: float) -> void:
+## #222: o pulo que o motor deixou: o corpo sobe e desce em `air_s` segundos (parábola), pernas encolhidas no alto. #1441: a altura sai do tempo de mundo no ar, a mesma do motor.
+## `hold_s`: o quanto as mãos na cerca o seguram no alto além do voo.
+func play_jump(air_s: float, hold_s := 0.0) -> void:
+	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
+	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
-	_jump_air = maxf(0.15, air_s)
+	_jump_at = position
+	_jump_hold = hold_s
+	_jump_air = maxf(0.15, air_s) + hold_s
 
 
 ## #224: gesto curto por cima da pose (o verbo que o motor aceitou: pegar, dar, beber, comer, empurrar a porta, subir, conversar,
@@ -2759,8 +2810,32 @@ func _apply_defense() -> void:
 
 
 var _jump_from := -1.0
-var _jump_air := 0.0
-const JUMP_HEIGHT := 0.22 ## altura do salto em unidades do boneco (~0,4 m num adulto)
+var _jump_air := 0.0 ## o voo e a parada
+var _jump_hold := 0.0
+var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
+var _jump_at := Vector3.ZERO ## #1441: de onde saiu: quem salta para a frente encolhe as pernas
+const FENCE_TOP := 0.4 ## o alto da cerca de quintal (`ground_renderer._fence`)
+const HOP_TUCK := 0.1
+
+
+## #1441: o quanto o corpo já saiu do lugar neste pulo (0 = pula parado; 1 = 10 cm à frente).
+func _jump_ahead() -> float:
+	return Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.1)
+
+
+## Quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
+func _jump_tuck(t: float) -> float:
+	return lerpf(HOP_TUCK, clampf(_jump_over(), HOP_TUCK, hip_y * TUCK_MAX), minf(_jump_ahead(), 1.0)) * smoothstep(0.0, 0.6, sin(t * PI))
+
+
+const TUCK_MAX := 0.45 ## quanto da altura do quadril a perna encolhe sem o joelho dobrar até amassar
+func _jump_over() -> float:
+	return (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
+
+
+## A perna curta não chega: as mãos na cerca erguem o corpo pelo que falta.
+func _jump_push(t: float) -> float:
+	return maxf(_jump_over() - hip_y * TUCK_MAX, 0.0) * minf(_jump_ahead(), 1.0) * smoothstep(0.0, 0.6, sin(t * PI))
 
 
 var _strike_until := -1.0
@@ -2989,19 +3064,32 @@ func _animate(dt: float) -> void:
 			for i in 2:
 				_arms[i].rotation.x = -1.15
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
-		var t := (_clock - _jump_from) / _jump_air
-		var lift := 4.0 * JUMP_HEIGHT * t * (1.0 - t)
+		var spent := _clock - _jump_from
+		var t := (spent - clampf(spent - (_jump_air - _jump_hold) * 0.5, 0.0, _jump_hold)) / (_jump_air - _jump_hold)
+		var lift := 4.0 * _jump_rise * t * (1.0 - t) + _jump_push(t)
 		_body.position.y += lift
 		if rig_on:
-			_rig.air(lift, sin(t * PI))
+			_rig.air(lift, _jump_tuck(t))
+			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
+			_rig.feet_ahead = smoothstep(1.0, 2.5, _jump_ahead()) * smoothstep(0.2, 0.45, t) * (1.0 - smoothstep(0.6, 0.95, t)) # só depois de o pé subir: antes, a ponta furava a cerca
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
 				_legs[i].rotation.x = -0.5 * sin(t * PI) * (1 if i == 0 else 0.6)
+	elif rig_on and _rig.gather > 0.0:
+		_rig.gather = maxf(0.0, _rig.gather - dt * 6.0)
+	if raising: # #1369
+		if rig_on:
+			_rig.raise()
+		else:
+			for i in 2:
+				_arms[i].rotation.x = -PI + 0.1
 	if carrying: # #869: os dois antebraços por baixo de quem vai no colo
 		for i in 2:
 			_arms[i].rotation.x = -1.15
 			_arms[i].rotation.z = 0.2 if i == 0 else -0.2
+	if combat_reaction != "" or combat_w > 0.0: # #1460
+		CombatPose.apply(self, moving, dt)
 	if guarding: # #234: a guarda do motor: braços cruzados à frente, corpo firme
 		_arms[0].rotation.x = -1.7
 		_arms[1].rotation.x = -1.7

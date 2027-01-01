@@ -3,6 +3,7 @@ extends RefCounted
 ## pose faz. Só reage ao que o motor projeta; a escolha é pelo `kind` do dado, nunca pelo nome do poder. Sem ninguém com poder à vista,
 ## `busy()` é falso e nada roda por quadro.
 
+const WeakView := preload("res://Scenes/power/weak_view.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Room := preload("res://Scenes/power/power_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
@@ -149,6 +150,8 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			if state.casts[key].when > 0.0:
 				state.casts[key].cast = cast # o ponto e a hora do golpe chegam quando ele sai
 				state.casts[key].when = _when(cast, data.kind)
+			elif state.casts[key].has("cast"):
+				_go_on(state, state.casts[key], cast, data.kind, now_ms)
 			continue
 		if first and cast.duration > 0.0 and cast.start + cast.duration < now_ms:
 			state.casts[key] = {"fx": 0, "held": false, "when": 0.0} # já tinha acabado quando a pessoa apareceu
@@ -163,6 +166,30 @@ func _casts(state: Dictionary, first: bool, now_ms: float) -> void:
 			if entry.held:
 				layer.stop(entry.fx)
 			state.casts.erase(key)
+
+
+## #1452: o poder que se segura não acaba: o motor estica o mesmo uso e diz a mira de agora. O feixe segue vivo e vai para ela; o que estoura
+## (o sopro) sai outra vez a cada duração. A pose do disparo fica enquanto dura.
+func _go_on(state: Dictionary, entry: Dictionary, cast: Dictionary, kind: String, now_ms: float) -> void:
+	var before: Dictionary = entry.cast
+	if cast.duration <= before.duration and cast.target == before.target and cast.get("cell") == before.get("cell"):
+		return
+	if not entry.has("base"):
+		entry.base = maxf(before.duration, 60.0)
+		entry.again = now_ms + entry.base
+	entry.cast = cast.merged({"guessed": before.guessed, "hit_at": null}, true) # o ponto do primeiro golpe já passou: vale a mira de agora
+	var left: float = (cast.start + cast.duration - now_ms) / 1000.0
+	state.body.aim = _target(state, entry.cast, kind)
+	if kind in TWO_HANDS or kind in ONE_HAND:
+		state.fire_left = maxf(state.fire_left, minf(left, FIRE_HOLD_S))
+	var spec := {"actor": state.actor}
+	var to: Variant = _aim(entry.cast, kind, spec)
+	if kind in HELD:
+		entry.held = true
+		layer.go_on(entry.fx, left, spec.get("target") if to == null else null, to)
+	elif now_ms >= entry.again:
+		entry.again = now_ms + entry.base
+		entry.fx = layer.play(cast.effect, {"actor": state.actor, "ms": entry.base, "charge": state.power.charge}.merged(spec).merged({} if to == null else {"to": to}))
 
 
 ## Sem a hora do motor, o que bate (explosão, marca no chão, feixe) bate no fim do uso: quem usa se prepara e dispara a tempo disso.
@@ -180,7 +207,7 @@ static func _when(cast: Dictionary, kind: String) -> float:
 	var release: float = cast.get("release", 0.0)
 	if kind in AT_HIT and cast.get("hit", 0.0) > 0.0:
 		return cast.hit
-	return release if kind in TWO_HANDS or kind in ONE_HAND or kind == "tether" else 0.0
+	return release if kind in TWO_HANDS or kind in ONE_HAND or kind in ["tether", "breath"] else 0.0
 
 
 ## Chegou a hora? A pose do disparo entra um pouco antes dele; o golpe que estoura longe já sai com a mão estendida.
@@ -189,7 +216,7 @@ func _due(state: Dictionary, entry: Dictionary, now_ms: float) -> void:
 	var release: float = entry.cast.get("release", 0.0)
 	if not entry.posed and now_ms >= release - LEAD_MS:
 		entry.posed = true
-		if data.kind in TWO_HANDS or data.kind in ONE_HAND:
+		if (data.kind in TWO_HANDS or data.kind in ONE_HAND) and not data.get("socket", "") in ["eyes", "chest"]: # #1440: o que sai dos olhos não levanta a mão
 			state.body.aim = _target(state, entry.cast, data.kind)
 			_strike(state, data.kind, entry.cast.duration / 1000.0 if data.kind == "beam" else 0.0)
 	if now_ms >= entry.when:
@@ -442,7 +469,11 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 	_hurry(state, next == "dash")
 	if next == "dash" and body._rigged(): # #1361: com as juntas quem corre é a passada de sempre (cotovelo dobrado, punho junto ao corpo); a pose abria os braços como asas
 		next = ""
-	if next == "charge":
+	var weak := WeakView.slumps(power.get("weak", {})) if next == "" and state.speed < WeakView.STILL_MPS else 0.0 # #1369: parado e sem força, o corpo cede
+	if weak > 0.0:
+		next = "weak"
+		body.power = weak
+	elif next == "charge":
 		body.power = maxf(maxf(power.charge, body.heat), state.wind)
 	else:
 		body.power = clampf(state.speed / 9.0, 0.0, 1.0)

@@ -71,6 +71,25 @@ public static class Fires
         if (building is not null) fire.Case = LivingWorld.Simulation.Crime.Justice.OpenCaseOf(world, author, building.City, ctx.CurrentTick);
     }
 
+    /// <summary>#1369: um frio que passou por aqui: tira calor de cada foco ao alcance (até <paramref name="radiusM"/> metros do ponto); o que cai abaixo do que se sustenta apaga na
+    /// hora, com as contas de sempre.</summary>
+    internal static void Quench(WorldState world, TickContext ctx, double x, double y, double radiusM, int pm)
+    {
+        if (world.Fire is not { Active.Count: > 0 } ledger || pm <= 0) return;
+        var cell = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
+        bool cooled = false;
+        foreach (var fire in ledger.Active.ToArray())
+        {
+            if (Gap(world, fire, cell) * world.Players.CellM > radiusM) continue;
+            fire.HeatPm = Math.Max(0, fire.HeatPm - pm);
+            cooled = true;
+            if (fire.HeatPm < world.FireRules!.OutBelowPm) FireSpread.Extinguish(world, ctx, fire, "frio", new FireCrowd(world), ctx.CurrentMs);
+        }
+
+        if (!ledger.Burning && cooled) ledger.StepDue = true;
+        if (cooled) world.TouchFire();
+    }
+
     internal static ActiveFire? Start(WorldState world, TickContext ctx, FireTarget kind, long target, CellCoord at, string cause, int? heatPm,
         ActiveFire? parent, long? causeEventId, long? startMs = null)
     {
@@ -107,7 +126,7 @@ public static class Fires
         bool first = ledger.Active.Count == 0;
         ledger.Active.Add(fire);
         ledger.Total++;
-        if (first) ctx.ScheduleEventAtMs(now + rules.StepMinutes * 60_000L, FireSystem.SystemName, FireSystem.StepPayload);
+        if (first && !ledger.StepDue) ctx.ScheduleEventAtMs(now + rules.StepMinutes * 60_000L, FireSystem.SystemName, FireSystem.StepPayload);
         world.TouchFire();
         return fire;
     }
@@ -139,9 +158,9 @@ public static class Fires
         return false;
     }
 
-    /// <summary>Ninguém se muda para lá: queima agora ou o fogo o deixou em ruína.</summary>
+    /// <summary>Ninguém se muda para lá: queima agora, o fogo o deixou em ruína ou o dano o interditou (#754).</summary>
     public static bool Uninhabitable(WorldState world, long building) =>
-        world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
+        Cities.Works.UnsafeBuildings.Closed(world, building) || world.Fire is { } ledger && (ledger.Active.Count > 0 && ledger.OfBuilding(building) is not null || ledger.Damage.Count > 0 && ledger.DamageOf(building) >= world.FireRules!.RuinPm);
 
     /// <summary>Quem apaga ou foge de um incêndio está fora da rotina até ele acabar.</summary>
     public static bool Holds(Npc npc) => npc.BodyTask is { Action: FireCrew.Action };
@@ -149,6 +168,7 @@ public static class Fires
     /// <summary>Quanto a oficina rende com o estrago do fogo (1 = inteira, 0 = queimando ou em ruína).</summary>
     public static double OutputFactor(WorldState world, Workplace workplace)
     {
+        if (workplace.Building is { } shut && Cities.Works.UnsafeBuildings.Closed(world, shut.Value)) return 0; // #754
         if (world.Fire is not { } ledger || workplace.Building is not { } building || ledger.Active.Count == 0 && ledger.Damage.Count == 0) return 1;
         if (ledger.Active.Count > 0 && ledger.OfBuilding(building.Value) is not null) return 0;
         int damage = ledger.DamageOf(building.Value);

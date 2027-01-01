@@ -6,7 +6,8 @@ mede a mistura; quem vive o problema prova. São efeitos abstratos do motor: nom
 ## Ligar
 Bloco opcional `Invention.Chemistry` do cenário. Ausente = sem química: snapshot e hash iguais aos de antes. `{}` = a química
 padrão (`ChemistryRules`); cada campo presente troca o do padrão. Validado na borda (`ChemistryScenarioBlock`): campo
-desconhecido, fora da faixa ou doença que não existe no cenário vira erro com o nome do campo.
+desconhecido, fora da faixa ou doença que não existe no cenário vira erro com o nome do campo. Sem `Targets` escrito, o cenário cujo
+número de doença é outra doença é recusado: o remédio trataria a errada.
 
 ## Peças
 - **`SubstanceSpec`**: efeito por eixo (‰ por dose; negativo piora), toxicidade (‰ por dose), minutos de colheita, se só há
@@ -20,7 +21,8 @@ desconhecido, fora da faixa ou doença que não existe no cenário vira erro com
 ## Avaliador (`ChemistryEvaluator`, só inteiros)
 Efeito = Σ doses × (eixos · pesos), menos 8% por substância além da primeira, até o teto. Serve se passar de 150 ‰ e a
 toxicidade não passar de 600 ‰. É a verdade do mundo: **ninguém a lê**, só o corpo a sente. Mal de um tratamento (ou mês de uso) com `x` ‰ acima de 300: `x` × 0,02 pontos de saúde e
-`x²`/1000 × 20 por milhão de risco de morte (`Death` com a causa `intoxicacao`).
+`x²`/1000 × 20 por milhão de risco de morte (`Death` com a causa `intoxicacao`). Na gestação (#937), cada ‰ acima do seguro soma 400 por milhão
+de risco de perdê-la e tira 0,06 ponto de saúde de quem vai nascer; a perda pesa contra o preparado como 20 pontos.
 
 ## O problema (evento, nunca varredura)
 - **Morte por doença**: a casa, os pais, o cônjuge e os amigos ganham frustração na força da lembrança do morto (AD-138).
@@ -40,8 +42,11 @@ o dobro da parte do tempo que encurtou. No uso contra gravidez, 4 meses sem engr
 contra. O efeito percebido é a esperança (peso de dois casos) com os casos vistos. Com 3 casos, acima de 500 ‰ confirma; abaixo,
 larga (e segue contando depois). Assim **se acredita às vezes no que não serve** e se larga às vezes o que serve.
 
+A prova usa a bancada (#936): colhe na margem ou na mata e prepara em casa, nas horas em que está lá (`PrototypeBench.OpenMixture`).
+
 A suspeita só se usa em casa. O confirmado se ensina a casa e amigos com perda (`PickLearner`), e quem não tem quem lhe dê compra
-na cidade, pelo tempo de preparo ao salário do ofício. Entre vários, vale o maior efeito percebido × fidelidade − mal percebido
+de quem a casa conhece ou um amigo indica, pelo tempo de preparo ao salário do ofício. **Preparar custa** a quem faz: 20 min e a colheita do
+que não tem guardado, das horas livres de sete dias; de cama, sem horas ou sem a substância por perto, não há preparado (`Preparer`). Entre vários, vale o maior efeito percebido × fidelidade − mal percebido
 (50 ‰ por ponto de saúde que se viu perder). Sem moeda, fica sem. Quem morre leva o saber; o último leva o preparado (lápide, se foi confirmado). O que matou
 um doente a casa deixa de fazer.
 
@@ -53,9 +58,9 @@ um doente a casa deixa de fazer.
   provar, aprender, ensinar, fornecer e usar. Começa por mês quem quer parar e tem de quem receber: chance × norma (`AcceptancePm`, por cultura em
   `AcceptanceByCulturePm`) × abertura × amigas que usam. Larga ao engravidar, sem quem faça ou sem moeda, ao sentir que
   faz mal, por si (1%/mês) ou aos 50 anos.
-- O corpo que um jogador conduz não prova, não toma e não começa a usar nada sozinho.
-- Com química no mundo, a categoria de tecnologia `fertility-control` (AD-139) não conta; sem química, o gancho antigo fica
-  como estava, para não mudar o hash.
+- O corpo que um jogador conduz não prova, não toma e não usa nada sozinho; quem já usava para ao ser conduzido.
+- Com química no mundo, a categoria de tecnologia `fertility-control` (AD-139) não conta; sem química, vale o gancho
+  antigo, também só para adultas (`Contraception.AdultAgeYears`, 18; #992).
 
 ## Ver e medir
 `GET /designs` lista os preparados (`function` "remedy" ou "contraceptive") e `GET /designs/{id}` traz `preparation` (o que

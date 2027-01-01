@@ -38,7 +38,13 @@ public class PlayerRunJumpTests
         Place(w, others[^1], target);
         var full = PlayerGround.Step(w, npc, start, target);
         Assert.False(full.IsSuccess);
-        Assert.Contains(others.OrderBy(o => o.Id.Value).First().Name, full.Error!); // a recusa diz quem está ali
+        var first = others.OrderBy(o => o.Id.Value).First();
+        Assert.False(PossessorLore.Acquainted(w, npc, first));
+        Assert.Contains(PossessorLore.NameFor(w, npc, first), full.Error!); // a recusa diz quem está ali, como o corpo possuído o vê (#1462)
+        Assert.DoesNotContain(first.Name, full.Error!);
+        npc.MarkPlayerCharacter(npc.ControllerId!);
+        w.GetOrCreateRelationship(new(npc.Id, first.Id), w.CurrentDate.TotalHours);
+        Assert.Contains(first.Name, PlayerGround.Step(w, npc, start, target).Error!); // e o personagem próprio, pelo nome de quem ele conhece
         Assert.Equal(others.Count, PlayerGround.CrowdAt(w, npc, target, 0, null, out _));
     }
 

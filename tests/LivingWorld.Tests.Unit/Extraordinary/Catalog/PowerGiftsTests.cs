@@ -43,7 +43,7 @@ public class PowerGiftsTests
             Assert.All(e.Origins, o => Assert.NotNull(PowerCatalogData.Embedded.Origin(o)));
             Assert.DoesNotContain(e.Does.Concat(e.Costs), line => line.Contains(':') || line.Contains('{'));
         });
-        Assert.Contains("caco do poente (pedra)", entries.Single(e => e.Id == Speed).WeakTo);
+        Assert.Contains("pedra de Kriptar", entries.Single(e => e.Id == Speed).WeakTo);
     }
 
     [Fact]
@@ -62,6 +62,43 @@ public class PowerGiftsTests
         Assert.Contains(entries, e => e.Id == Flight && e.Find.Contains("voar"));
         Assert.DoesNotContain(entries, e => e.Id == Beam && e.Find.Contains("voar"));
     }
+
+    [Fact]
+    public void Every_shipped_power_tells_its_deciding_numbers_and_the_ones_that_do_almost_the_same_point_to_one()
+    {
+        var entries = GiftVillage.Catalog(new GiftVillage(0).World);
+        Assert.All(entries, e =>
+        {
+            Assert.NotEmpty(e.Facts);
+            Assert.All(e.Facts, f => Assert.False(f.Label.Length == 0 || f.Value.Length == 0 || f.Value.IndexOfAny(['{', '}', ':']) >= 0, $"{e.Id}: {f}"));
+            Assert.InRange(e.Description.Length, 20, 140);
+        });
+        var offered = entries.Where(e => e.SameAs == "").ToList();
+        Assert.All(entries.Where(e => e.SameAs != ""), e => Assert.Contains(offered, o => o.Id == e.SameAs)); // aponta para um que se oferece
+        Assert.Equal(offered.Count, offered.Select(e => e.Name).Distinct().Count());
+    }
+
+    /// <summary>#1435: os números da tela saem da definição do poder, não de um texto à parte.</summary>
+    [Fact]
+    public void The_numbers_of_a_power_follow_its_definition()
+    {
+        PowerFact[] Of(string effects, string more = "") => [.. GiftVillage.Catalog(new GiftVillage(0).World, JsonNode.Parse(
+            $$"""{"Id":"feito","Source":"x","Effects":[{{effects}}],"Mode":"Active","Costs":["energy.spend:9"],"Reliability":"Guaranteed"{{more}}}""")!.AsObject())
+            .Single(e => e.Id == "feito").Facts];
+        Assert.Equal([new("Dano", "17"), new("Alcance", "33 m"), new("Pode repetir em", "1,5 s")],
+            Of("\"combat.projectile:calor:20:33:17\"", ",\"Cast\":{\"EffectId\":null,\"WindupMs\":200,\"DurationMs\":300,\"CooldownMs\":1500}"));
+        Assert.Equal([new("Alcance", "12 m"), new("Prende por", "2,5 s")], Of("\"combat.grab:12:2500\""));
+        Assert.Equal("Efeito", Assert.Single(Of("\"npc.teleport:10\"")).Label); // sem rótulo próprio, a frase dele
+    }
+
+    [Theory]
+    [InlineData("Costs[energy.spend]: insuficiente", "movement.ascend:40:12:3", "Costs[energy.spend]: energia insuficiente para voar")]
+    [InlineData("Costs[energy.spend]: insuficiente", "", "Costs[energy.spend]: energia insuficiente para mudar de forma")]
+    [InlineData("Costs[carrier.sleep]: insuficiente", "npc.health:+8", "Costs[carrier.sleep]: descanso insuficiente para curar")]
+    [InlineData("Costs[outra]: insuficiente", "attribute.fertility:2", "Costs[outra]: reserva insuficiente para usar este poder")]
+    [InlineData("longe demais", "movement.ascend:40:12:3", "longe demais")]
+    public void A_refusal_for_lack_says_what_is_missing_and_for_what(string refusal, string effect, string said) =>
+        Assert.Equal(said, PowerCatalogData.Embedded.Explain(refusal, effect == "" ? [] : [effect]));
 
     [Theory]
     [InlineData("attribute.fertility:2", PowerCatalogData.NoType)] // nenhum tipo o conhece
@@ -287,7 +324,7 @@ public class PowerGiftsTests
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(opened));
         Assert.NotNull(opened.Presentation!.Effect("quartzo-raio"));
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(extraordinary: opened.Extraordinary), sink: new AllEvents());
-        Assert.Equal(new WorldClock(ScenarioRunner.DefaultSystems()).Systems.Count + 8, clock.Systems.Count);
+        Assert.Equal(new WorldClock(ScenarioRunner.DefaultSystems()).Systems.Count + 9, clock.Systems.Count);
         v.Clock.Run(v.World, 72);
         clock.Run(opened, 72);
         Assert.Equal(v.Clock.Systems.Select(s => s.Name), clock.Systems.Select(s => s.Name)); // os mesmos sistemas, na mesma ordem

@@ -43,7 +43,8 @@ public sealed class MultiverseRegistry
         IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null,
         IncursionBook? incursions = null,
         IReadOnlyList<LostTraveler>? lost = null,
-        IReadOnlyList<UniverseSlice>? slices = null)
+        IReadOnlyList<UniverseSlice>? slices = null,
+        Guardian? guardian = null)
     {
         RootId = rootId;
         ActiveId = activeId;
@@ -56,6 +57,7 @@ public sealed class MultiverseRegistry
         Incursions = incursions;
         _lost = [.. lost ?? []];
         Slices = slices;
+        Guardian = guardian;
     }
 
     public Guid RootId { get; }
@@ -70,6 +72,12 @@ public sealed class MultiverseRegistry
     /// <summary>As colisões entre universos (#691); nulo enquanto nenhum mundo daqui as liga.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IncursionBook? Incursions { get; private set; }
+
+    /// <summary>Quem zela por este jogo (#1174): o primeiro universo aberto o sorteia, e vale para todos. Nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guardian? Guardian { get; private set; }
+
+    public Guardian UseGuardian(Guardian drawn) => Guardian ??= drawn;
 
     public IncursionBook UseIncursions() => Incursions ??= new IncursionBook(wornToEvent: 0, healedToMs: ElapsedMs);
     public IReadOnlyList<LostTraveler> Lost => _lost;

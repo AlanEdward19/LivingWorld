@@ -180,7 +180,7 @@ public class PeriodPacksEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
         var periods = JsonNode.Parse(await client.GetStringAsync("/periods"))!.AsArray();
         var card = periods.Single(p => (string)p!["periodId"]! == "farol-812")!["card"]!;
-        Assert.Equal("""[{"id":"vigia-do-farol","name":"Vigia do Farol"}]""", card["packs"]!.ToJsonString());
+        Assert.Equal("""[{"id":"vigia-do-farol","name":"Os que curam com luz"}]""", card["packs"]!.ToJsonString());
         Assert.All(periods.Where(p => DefaultPeriodSeeder.PresetIds.Contains((string)p!["periodId"]!)), p => Assert.False(p!["card"]!.AsObject().ContainsKey("packs")));
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/periods/farol-812/catalog")).StatusCode);

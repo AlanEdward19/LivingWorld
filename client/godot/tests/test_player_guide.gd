@@ -99,8 +99,8 @@ func _hud(settings, world: String, start: Dictionary = FAMILY) -> Array:
 	var transport := FakeTransport.new()
 	transport.on("POST /players/7/incarnate", {"status": 200, "body": {"npcId": 7, "playerId": "p-1"}})
 	transport.on("GET /players/p-1/goals?start=true", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70,
-		"goals": [], "skills": [], "start": start}})
-	transport.on("GET /players/p-1/goals", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "goals": [], "skills": []}})
+		"favors": {"cards": [], "needs": [], "hint": ""}, "goals": [], "skills": [], "start": start}})
+	transport.on("GET /players/p-1/goals", {"status": 200, "body": {"playerId": "p-1", "npcId": 7, "urgencyLine": 70, "favors": {"cards": [], "needs": [], "hint": ""}, "goals": [], "skills": []}})
 	transport.on("GET /players/p-1/diary", {"status": 200, "body": {"entries": []}})
 	var hud := PlayerHud.new()
 	hud.api = ApiClient.new(transport)
@@ -148,6 +148,28 @@ func test_the_guide_opens_on_the_first_possession_in_a_world_and_not_again_until
 		await tree.process_frame
 	check(other[0].frame.guide.visible, "outro mundo: o guia abre de novo")
 	_free(other)
+	DirAccess.remove_absolute(PATH)
+
+
+func test_the_guide_of_one_body_does_not_stay_over_the_next() -> void:
+	DirAccess.remove_absolute(PATH)
+	var made: Array = await _hud(GameSettings.load_from(PATH), "Vila 1")
+	var hud = made[0]
+	made[1].on("POST /players/p-1/logout", {"status": 200, "body": {"npcId": 7, "playerId": "p-1", "away": false, "dazed": false, "disappearedAtMs": null}})
+	made[1].on("POST /players/8/incarnate", {"status": 200, "body": {"npcId": 8, "playerId": "p-1"}})
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	for i in 10:
+		await tree.process_frame
+	check(hud.frame.guide.visible, "o guia da Ana está aberto")
+	await hud.logout()
+	check(not hud.frame.guide.visible, "saiu do corpo: o guia dele fecha (e solta o tempo)")
+	await hud.show_guide()
+	await hud.incarnate(8, "Rui")
+	for i in 10:
+		await tree.process_frame
+	check(not hud.frame.guide.visible, "o corpo novo não herda o guia do outro")
+	_free(made)
 	DirAccess.remove_absolute(PATH)
 
 

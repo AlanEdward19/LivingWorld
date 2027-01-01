@@ -53,7 +53,7 @@ public static class ChemistryInvention
             if (npc.Psyche is { } psyche)
                 foreach (var memory in psyche.Memories)
                     if (memory.Other == dead.Id.Value && memory.Tick == now) salience = Math.Max(salience, memory.Salience);
-            if (!world.NeedsRules.Psyche.Enabled && npc.Household == dead.Household) salience = 50; // sem vida interior: só a casa sente
+            if (!world.NeedsRules.Psyche.Enabled && npc.Household == dead.Household) salience = rules.HomeLossSalience; // sem vida interior: só a casa sente
             Frustrate(world, npc, disease, (long)salience * rules.GriefMinutesPerSalience);
         }
     }
@@ -109,6 +109,7 @@ public static class ChemistryInvention
             if (mind.Target == ChemistryRules.Fertility && npc.Sex == Sex.Female && mind.FrustrationMinutes >= rules.FrustrationThresholdMinutes / 2)
                 Adopt(world, ctx, rules, ledger, npc, now);
             if (mind.BusyUntilTick > now || mind.FrustrationMinutes < rules.FrustrationThresholdMinutes) continue;
+            if (PrototypeBench.Busy(world, npc.Id.Value) || PrototypeBench.TooFrail(world, npc)) continue; // já tem outra peça por fazer
             if (npc.ControllerId is not null || !Allowed(world, rules, npc, mind.Target)) continue; // quem o jogador conduz não prova nada por conta própria
             if (npc.Household is null || HomeKnower(world, rules, ledger, npc, mind.Target).WorthPm > 0) continue; // a casa já sabe, ou acha que sabe
 
@@ -156,18 +157,24 @@ public static class ChemistryInvention
             if (mix.Count == 0 || Preparation.Encode(mix) == mind.LastTried) continue; // a que já não serviu, não
             var guess = ChemistryEvaluator.Evaluate(mix, target, rules, belief);
             if (!guess.Works) continue;
-            int score = guess.EfficacyPm - guess.ToxicityPm / 2 - guess.Minutes / 20;
+            int score = guess.EfficacyPm - (int)((long)guess.ToxicityPm * rules.DoubtPerToxicityPm / 1000) - (int)((long)guess.Minutes * rules.DoubtPerMinutePm / 1000);
             if (score > bestScore) (best, bestScore, bestParent, hope) = (mix, score, parent, guess.EfficacyPm);
         }
 
         mind = mind with { Attempts = mind.Attempts + 1 };
         if (best is null) { world.InventionTally.Chemistry.IdeasDiscarded++; ledger.PutMind(mind); return; }
         world.InventionTally.Chemistry.Attempts++;
+        string payload = string.Create(CultureInfo.InvariantCulture, $"{EventPrefix}|{npc.Id.Value}|{mind.Target}|{Preparation.Encode(best)}|{bestParent}|{hope}");
+        if (PrototypeBench.On(world)) // #936: colhe onde a substância nasce e prepara na bancada, pelas horas em que está lá
+        {
+            ledger.PutMind(mind);
+            PrototypeBench.OpenMixture(world, ctx, npc, payload, [.. best.Select(p => (rules.Substance(p.Substance)!, (int)p.Doses))], rules.PrepareMinutes);
+            return;
+        }
         long hours = Math.Max(1, ChemistryEvaluator.Evaluate(best, target, rules).Minutes / 60);
         long until = now + InventionSystem.DurationTicks(world, npc, hours);
         ledger.PutMind(mind with { BusyUntilTick = until });
-        ctx.ScheduleEvent(until, InventionSystem.SystemName, string.Create(CultureInfo.InvariantCulture,
-            $"{EventPrefix}|{npc.Id.Value}|{mind.Target}|{Preparation.Encode(best)}|{bestParent}|{hope}"));
+        ctx.ScheduleEvent(until, InventionSystem.SystemName, payload);
     }
 
     private static List<Ingredient> Variant(IReadOnlyList<Ingredient> seed, IReadOnlyList<SubstanceSpec> usable, ChemistryRules rules, WorldRng rng)
@@ -195,10 +202,11 @@ public static class ChemistryInvention
     }
 
     /// <summary>A prova: quem fez só sente o mal que a mistura lhe faz. Passou mal → larga e aprende de onde não partir; não passou → é uma
-    /// suspeita, com a esperança que ela já tinha (<paramref name="hopePm"/>). Se serve, só os casos dizem.</summary>
-    internal static void Complete(WorldState world, TickContext ctx, Npc npc, int targetId, IReadOnlyList<Ingredient> mix, int parent, int hopePm)
+    /// suspeita, com a esperança que ela já tinha (<paramref name="hopePm"/>). Se serve, só os casos dizem.
+    /// Devolve o preparado de que agora suspeita; 0 = passou mal.</summary>
+    internal static int Complete(WorldState world, TickContext ctx, Npc npc, int targetId, IReadOnlyList<Ingredient> mix, int parent, int hopePm)
     {
-        if (Rules(world) is not { } rules || rules.Target(targetId) is not { } target) return;
+        if (Rules(world) is not { } rules || rules.Target(targetId) is not { } target) return 0;
         var ledger = world.Invention!.Chemistry ??= new ChemistryLedger();
         long now = ctx.CurrentTick;
         int toxicity = ChemistryEvaluator.Evaluate(mix, target, rules).ToxicityPm; // o corpo sente; o efeito contra o problema, não
@@ -206,13 +214,14 @@ public static class ChemistryInvention
         bool sickened = toxicity > rules.TolerablePm;
         if (sickened) Drop(world, ctx, ledger, npc.Id.Value, targetId, mix, FailureMode.Poisons);
         int lost = Harm(world, ctx, rules, npc, toxicity, "prova");
-        if (sickened || !npc.IsAlive) return;
+        if (sickened || !npc.IsAlive) return 0;
         var made = Preparation.Create(targetId, mix, npc.Id.Value, now, parent);
         ledger.Add(made);
         ledger.Learn(new KnownPreparation(npc.Id.Value, made.Id, 1000, DesignOrigin.Invented, now, hopePm, lost * rules.HarmWeightPm));
         Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfRemedy(made.Id), npc.Culture.Id, npc.Id.Value); // #61
         ledger.PutMind(mind with { LastTried = null });
         world.InventionTally.Chemistry.Suspicions++;
+        return made.Id;
     }
 
     private static void Drop(WorldState world, TickContext ctx, ChemistryLedger ledger, long npcId, int target, IReadOnlyList<Ingredient> mix, FailureMode why)
@@ -361,6 +370,7 @@ public static class ChemistryInvention
         foreach (var use in ledger.Users.ToList())
         {
             if (world.FindNpc(new NpcId(use.NpcId)) is not { IsAlive: true } woman) { ledger.StopUse(use.NpcId); continue; }
+            if (woman.ControllerId is not null) { tally.UseStopsOther++; ledger.StopUse(use.NpcId); continue; } // #1120: o corpo conduzido não toma nem paga nada sozinho
             if (woman.PregnantUntil is not null)
             {
                 tally.UseFailures++;
@@ -433,13 +443,82 @@ public static class ChemistryInvention
             world.InventionTally.Chemistry.HealthLost += npc.Health - health;
             npc.SetHealth(health);
         }
-        if (deathPpm <= 0 || ctx.OneShot($"chemistry-poison-{when}-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1_000_000 >= deathPpm) return before - npc.Health;
+        int seen = before - npc.Health + Gestation(world, ctx, rules, npc, toxicityPm);
+        if (deathPpm <= 0 || ctx.OneShot($"chemistry-poison-{when}-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1_000_000 >= deathPpm) return seen;
         world.InventionTally.Chemistry.PoisonDeaths++;
         NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, PoisonCause);
         return before;
     }
 
+    /// <summary>#937: o veneno na gestação em curso: pode acabá-la agora; senão tira saúde de quem vai nascer. Devolve quanto a perda pesa, aos olhos
+    /// da casa, em pontos de saúde.</summary>
+    private static int Gestation(WorldState world, TickContext ctx, ChemistryRules rules, Npc npc, int toxicityPm)
+    {
+        long over = toxicityPm - rules.SafeToxicityPm;
+        if (over <= 0 || npc.Reproduction is not { Pregnancy: { } pregnancy } body) return 0;
+        var tally = world.InventionTally.Chemistry;
+        if (ctx.OneShot($"chemistry-gestation-{npc.Id.Value}-{ctx.CurrentTick}").NextDouble() * 1_000_000 < over * rules.GestationLossPpmPerPm)
+        {
+            tally.GestationsLost++;
+            NatalitySystem.LosePregnancy(world, ctx, npc);
+            return rules.GestationLossWeighsHealth;
+        }
+        int harm = (int)Math.Min(99, pregnancy.PoisonHarm + over * rules.NewbornHealthMilliPerPm / 1000);
+        if (harm == pregnancy.PoisonHarm) return 0;
+        tally.NewbornsHarmed++;
+        npc.SetReproduction(body with { Pregnancy = pregnancy with { PoisonHarm = harm } });
+        return 0;
+    }
+
     // --- de onde vem o preparado ---
+
+    /// <summary>#936: o que custaria a <paramref name="who"/> fazer este preparado agora: colhe o que não tem guardado (se nasce por perto) e prepara.
+    /// Nulo = não dá: de cama, sem a substância ou sem horas livres.</summary>
+    private static Preparer? Making(WorldState world, ChemistryRules rules, ChemistryLedger ledger, Npc who, Preparation preparation)
+    {
+        if (Health.SickBehavior.IsBedridden(world, who.Id)) return null;
+        long now = world.CurrentDate.TotalHours, day = world.Calendar.HoursPerDay;
+        var was = ledger.Preparers?.GetValueOrDefault(who.Id.Value) ?? new Preparer(who.Id.Value, now, 0, [], now);
+        if (now - was.SinceTick >= rules.PreparerDays * day) was = was with { SinceTick = now, Minutes = 0 };
+        if (now - was.StockTick > rules.StockKeepDays * day) was = was with { Stock = [] };
+        var stock = new SortedDictionary<short, int>();
+        foreach (var held in was.Stock) stock[held.Substance] = held.Doses;
+        long minutes = rules.PrepareMinutes;
+        long picked = was.Stock.Count == 0 ? now : was.StockTick; // o guardado vale pela dose mais velha
+        foreach (var part in preparation.Ingredients)
+        {
+            int have = stock.GetValueOrDefault(part.Substance);
+            if (have < part.Doses)
+            {
+                if (rules.Substance(part.Substance) is not { } substance || (substance.NeedsWaterNearby && !InventionSystem.NearWater(world, who))) return null;
+                int gather = Math.Max(rules.GatherDoses, part.Doses - have);
+                minutes += (long)gather * substance.GatherMinutes;
+                have += gather;
+            }
+            stock[part.Substance] = have - part.Doses;
+        }
+        long free = rules.PreparerDays * 60L * InventionSystem.FreeHours(world, who, world.InventionRules!);
+        if (was.Minutes + minutes > free) return null;
+        return was with
+        {
+            Minutes = was.Minutes + (int)minutes,
+            Stock = [.. stock.Where(s => s.Value > 0).Select(s => new Ingredient(s.Key, (short)Math.Min(s.Value, short.MaxValue)))],
+            StockTick = picked,
+        };
+    }
+
+    /// <summary>O doente (ou alguém da casa dele) conhece quem prepara, ou um amigo dele conhece e indica.</summary>
+    private static bool Reaches(WorldState world, Npc npc, NpcId healer)
+    {
+        if (world.Relationships.ContainsKey(new RelationshipKey(npc.Id, healer))) return true;
+        foreach (var member in HomeOf(world, npc))
+            if (world.Relationships.ContainsKey(new RelationshipKey(member, healer))) return true;
+        var targets = world.RelationshipTargetsOf(npc.Id);
+        for (int i = 0; i < targets.Count; i++)
+            if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, targets[i]), out var tie) && tie.Affection >= world.InventionRules!.TeachAffection
+                && world.Relationships.ContainsKey(new RelationshipKey(targets[i], healer))) return true;
+        return false;
+    }
 
     private readonly record struct Supplied(Preparation Preparation, short FidelityPm, long From);
 
@@ -461,34 +540,50 @@ public static class ChemistryInvention
         return best;
     }
 
-    /// <summary>De graça em casa ou de um amigo que já confirmou, o que valer mais (<see cref="KnownPreparation.WorthPm"/>); senão, de quem na cidade
-    /// tem o melhor, pelo tempo que leva ao salário dele. Quem não tem a moeda (nem alguém de casa) fica sem.</summary>
+    /// <summary>De graça em casa ou de um amigo que já confirmou, o que valer mais (<see cref="KnownPreparation.WorthPm"/>); senão compra de quem ele
+    /// conhece ou lhe indicaram, pelo tempo que leva ao salário dele. Só vale quem pode fazê-lo agora (#936), e fazê-lo gasta as horas e a
+    /// substância dele. Quem não tem a moeda (nem alguém de casa) fica sem.</summary>
     private static Supplied? Supply(WorldState world, TickContext ctx, ChemistryRules rules, ChemistryLedger ledger, Npc npc, int target)
     {
         var tally = world.InventionTally.Chemistry;
-        var known = HomeKnower(world, rules, ledger, npc, target);
+        KnownPreparation known = default;
+        Npc? seller = null;
+        Preparer? making = null;
+        bool refused = false;
+        void Consider(KnownPreparation k, Npc who, bool sells)
+        {
+            if (k.WorthPm < known.WorthPm || k.WorthPm <= 0 || (k.WorthPm == known.WorthPm && (sells || k.NpcId >= known.NpcId))) return;
+            if (Making(world, rules, ledger, who, ledger.Find(k.DesignId)!) is not { } cost) { refused = true; return; }
+            (known, seller, making) = (k, sells ? who : null, cost);
+        }
+
+        foreach (var member in HomeOf(world, npc))
+            if (ledger.KnownFor(member.Value, target) is { WorthPm: > 0 } k && world.FindNpc(member) is { IsAlive: true } who && Allowed(world, rules, who, target)) Consider(k, who, sells: false);
         var targets = world.RelationshipTargetsOf(npc.Id);
         for (int i = 0; i < targets.Count; i++)
-        {
-            var friend = ledger.KnownFor(targets[i].Value, target, confirmed: true);
-            if (friend.WorthPm <= known.WorthPm) continue;
-            if (world.FindNpc(targets[i]) is { IsAlive: true } who && who.City == npc.City && Allowed(world, rules, who, target)
+            if (ledger.KnownFor(targets[i].Value, target, confirmed: true) is { WorthPm: > 0 } k
+                && world.FindNpc(targets[i]) is { IsAlive: true } who && who.City == npc.City && Allowed(world, rules, who, target)
                 && world.Relationships.TryGetValue(new RelationshipKey(who.Id, npc.Id), out var tie)
-                && tie.Affection >= world.InventionRules!.TeachAffection) known = friend;
-        }
-        if (known.WorthPm > 0)
-        {
-            tally.FreeSupplies++;
-            return new Supplied(ledger.Find(known.DesignId)!, known.FidelityPm, known.NpcId);
-        }
-        if (!world.EconomyRules.Enabled) return null;
+                && tie.Affection >= world.InventionRules!.TeachAffection) Consider(k, who, sells: false);
+        if (known.WorthPm <= 0 && world.EconomyRules.Enabled)
+            foreach (var k in ledger.Known)
+                if (k.Confirmed && k.WorthPm > known.WorthPm && ledger.Find(k.DesignId)?.Target == target
+                    && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true } who && who.City == npc.City && Allowed(world, rules, who, target)
+                    && Reaches(world, npc, who.Id)) Consider(k, who, sells: true);
+        if (making is not { } made) { if (refused) tally.NoHandsFree++; return null; }
 
-        Npc? seller = null;
-        foreach (var k in ledger.Known)
-            if (k.Confirmed && k.WorthPm > known.WorthPm && ledger.Find(k.DesignId)?.Target == target
-                && world.FindNpc(new NpcId(k.NpcId)) is { IsAlive: true } who && who.City == npc.City && Allowed(world, rules, who, target)) (known, seller) = (k, who);
-        if (seller is null) return null;
         var preparation = ledger.Find(known.DesignId)!;
+        if (seller is null) tally.FreeSupplies++;
+        else if (!Pay(world, ctx, rules, npc, seller, preparation)) { tally.CouldNotPay++; return null; }
+        tally.Prepared++;
+        tally.PreparerMinutes += made.Minutes - (ledger.Preparers?.GetValueOrDefault(made.NpcId) is { } was && was.SinceTick == made.SinceTick ? was.Minutes : 0);
+        ledger.PutPreparer(made);
+        return new Supplied(preparation, known.FidelityPm, known.NpcId);
+    }
+
+    private static bool Pay(WorldState world, TickContext ctx, ChemistryRules rules, Npc npc, Npc seller, Preparation preparation)
+    {
+        var tally = world.InventionTally.Chemistry;
         long price = Math.Max(1, (long)Math.Ceiling(EffectOf(rules, preparation).Minutes / 60.0 * InventionMarket.HourlyWage(world, seller)));
         var payer = npc.Wallet.Amount >= price ? npc : null;
         if (payer is null && npc.Household is { } h && world.FindHousehold(h) is { } home)
@@ -496,13 +591,13 @@ public static class ChemistryInvention
                 if (world.FindNpc(member) is { IsAlive: true } other && other.Wallet.Amount >= price
                     && (payer is null || other.Wallet.Amount > payer.Wallet.Amount || (other.Wallet.Amount == payer.Wallet.Amount && other.Id.Value < payer.Id.Value)))
                     payer = other;
-        if (payer is null || !payer.TryDebitWallet(new Money(price)).IsSuccess) { tally.CouldNotPay++; return null; }
+        if (payer is null || !payer.TryDebitWallet(new Money(price)).IsSuccess) return false;
         seller.CreditWallet(new Money(price));
         tally.Sales++;
         tally.SaleCoins += price;
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{payer.Id.Value}|{seller.Id.Value}|{preparation.Id}|{price}"), InventionSystem.SystemName);
-        return new Supplied(preparation, known.FidelityPm, known.NpcId);
+        return true;
     }
 
     // --- quem morre leva o que sabia ---

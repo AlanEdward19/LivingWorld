@@ -23,6 +23,7 @@ public class WorldPackTests
     [InlineData("""{"format":1,"id":"a","version":0,"name":"A","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': version: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': name: ")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A"}""", "pacote 'a': blocks: ")]
+    [InlineData("""{"format":1,"id":"a","version":1,"name":"A","menu":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': menu:")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","script":"x","blocks":{"Theft":{"Enabled":false}}}""", "pacote 'a': script: campo desconhecido")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Seed":7}}""", "pacote 'a': blocks.Seed: bloco não suportado (é a escolha de quem cria o mundo")]
     [InlineData("""{"format":1,"id":"a","version":1,"name":"A","blocks":{"Theft":null}}""", "pacote 'a': blocks.Theft: vazio")]
@@ -44,6 +45,21 @@ public class WorldPackTests
 
         Assert.False(parsed.IsSuccess);
         Assert.Contains(expected, parsed.Error);
+    }
+
+    /// <summary>#1373: a tradução do pacote é só tela: é lida e conferida, e o mundo montado com ou sem ela é o mesmo.</summary>
+    [Fact]
+    public void Translations_are_read_checked_and_never_reach_the_world()
+    {
+        const string body = """{"format":1,"id":"a","version":1,"name":"Lume","blocks":{"Theft":{"Enabled":false}},"replaces":["Theft.Enabled"]""";
+        var plain = WorldPack.Parse(body + "}").Value!;
+        var translated = WorldPack.Parse(body + ""","texts":{"en_US":[["Lume","Glow"],["Lume de %s","%s's glow"]]}}""").Value!;
+
+        Assert.Equal("Glow", translated.Translated["en_US"]["Lume"]);
+        Assert.Empty(plain.Translated);
+        Assert.Equal(PackFixtures.Merged(PackFixtures.Village, plain).ToJsonString(), PackFixtures.Merged(PackFixtures.Village, translated).ToJsonString());
+        foreach (var wrong in new[] { "[]", """{"en_US":{}}""", """{"en_US":[["Lume"]]}""", """{"en_US":[["Lume",""]]}""", """{"en_US":[["Lume","A"],["Lume","B"]]}""", """{"../x":[]}""" })
+            Assert.Contains("texts: ", WorldPack.Parse(body + ",\"texts\":" + wrong + "}").Error);
     }
 
     [Fact]
@@ -277,7 +293,8 @@ public class WorldPackTests
     [InlineData("""{"Presentation":{"effects":[{"id":"x","kind":"explosao","colors":["112233"]}]}}""", "blocks.Presentation.effects[0].kind: use aura|")]
     [InlineData("""{"Presentation":{"Titulo":"Outro menu"}}""", "blocks.Presentation.Titulo: campo desconhecido")]
     [InlineData("""{"Dynamics":{"ProfessionBiases":[{"ProfessionId":77,"Weight":1}]}}""", "ProfessionId 77 não existe")]
-    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "blocks.Credit.AnnualCharge: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"Juro":0.5}}""", "blocks.Credit.Juro: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "MaxAnnualCharge: o teto é menor")]
     [InlineData("""{"Climate":{"Weather":{"Planet":{"DayHour":30}}}}""", "blocks.Climate.Weather.Planet.DayHour: campo desconhecido")]
     [InlineData("""{"UrgencyThreshold":"alto"}""", "blocks.UrgencyThreshold: precisa ser um número")]
     public void An_invalid_field_is_refused_naming_the_pack_and_the_path_inside_it(string blocks, string expected)
@@ -411,12 +428,28 @@ public class WorldPackTests
         var pack = PackFixtures.Pack("memoria", """{"Theft":{"Enabled":true}}""");
         int calls = 0;
         string? Check(PackProbe.Budget budget) => calls++ == 0 ? throw new OutOfMemoryException() : "a resposta de verdade";
-        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None);
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(); // só dele: a de todos se esvazia quando os testes ao lado a enchem
+        string? Ask() => WorldPackMerger.Unread(pack, Check, [], new PackProbe.Budget(100), CancellationToken.None, kept);
 
         Assert.Throws<OutOfMemoryException>(Ask);
         Assert.Equal("a resposta de verdade", Ask());
         Assert.Equal("a resposta de verdade", Ask());
         Assert.Equal(2, calls); // e a boa, sim, fica guardada
+    }
+
+    /// <summary>#1435: a última vaga da guarda é da própria pergunta: repeti-la não esvazia a guarda nem refaz a conta.</summary>
+    [Fact]
+    public void Asking_again_does_not_empty_a_full_shelf()
+    {
+        var kept = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<WorldPackMerger.Answer>>(StringComparer.Ordinal);
+        for (int i = 0; i < 255; i++) kept[$"outra {i}"] = new(() => new WorldPackMerger.Answer(null, 0, 0));
+        var pack = PackFixtures.Pack("cheia", """{"Theft":{"Enabled":true}}""");
+        int calls = 0;
+        string? Ask() => WorldPackMerger.Unread(pack, _ => { calls++; return "a resposta"; }, [], new PackProbe.Budget(100), CancellationToken.None, kept);
+
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal("a resposta", Ask());
+        Assert.Equal((1, 256), (calls, kept.Count));
     }
 
     private sealed class UnreadableBlock : IPackBlock
@@ -447,6 +480,8 @@ public class WorldPackTests
         var root = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var folders = Directory.GetDirectories(Path.Combine(root, "packs"));
         Assert.NotEmpty(folders);
+        WorldPack Named(string id) => WorldPack.Parse(File.ReadAllText(Path.Combine(root, "packs", id, "pack.json"))).Value!;
+        IEnumerable<WorldPack> WithNeeds(WorldPack pack) => pack.Requires.SelectMany(id => WithNeeds(Named(id))).Append(pack).DistinctBy(p => p.Id); // #1369: um pacote que se soma a outro entra depois dele
         foreach (var folder in folders)
         {
             var pack = WorldPack.Parse(File.ReadAllText(Path.Combine(folder, "pack.json")));
@@ -456,7 +491,7 @@ public class WorldPackTests
             {
                 var period = PeriodPacks.Split(File.ReadAllText(file)); // o período que já liga um pacote (#822): aqui entra só o que se testa
                 Assert.True(period.IsSuccess, $"{Path.GetFileName(file)}: {period.Error}");
-                PackFixtures.World(period.Value.Json, pack.Value);
+                PackFixtures.World(period.Value.Json, [.. WithNeeds(pack.Value)]);
             }
         }
     }

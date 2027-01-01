@@ -1754,6 +1754,7 @@
   },
   "goals": {
    "reserve": 60, "maxPending": 1, "recheckMin": 30, "shopRecheckMin": 60, "placeMin": 1, "placeRetryMin": 20, "minAgeYears": 18, "traitScale": 100, "billsAheadDays": 7, "helpShare": 0.5, "saveDays": 14, "smallShare": 0.2, "wishGapDays": 7,
+   "burnt": {"chance": 60, "reason": "o fogo levou o que havia em casa e {item} fazia falta"},
    "income": {"foodShare": 1, "fixedKeep": 0.2, "fixedTraits": {"conscientiousness": 0.5, "riskaversion": 0.3, "impulsivity": -0.3}, "fixedPerYear": 0.02},
    "items": [
     {"id": "gift-plant", "buy": "plant", "room": "sala", "gift": "compliment", "chance": 30, "traits": {"altruism": 0.3, "agreeableness": 0.2},
@@ -1785,7 +1786,7 @@
  },
  "Symptoms": {
   "defs": [
-   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}, "yields": {"hunger": 45}},
+   {"id": "nausea", "name": "Náusea", "refuse": {"hunger": 40}, "yields": {"hunger": 45}, "floor": {"hunger": 20}},
    {"id": "fever", "name": "Febre", "restAbove": 40, "skipShiftAbove": 45, "workLoss": 0.4},
    {"id": "dizziness", "name": "Tontura", "walkLoss": 0.5, "workLoss": 0.2},
    {"id": "pain", "name": "Dor", "restAbove": 70, "workLoss": 0.3},
@@ -1886,7 +1887,7 @@
     {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 4, "targetDays": 5, "stayMin": 30, "stalls": 4,
      "sellers": {"minAgeYears": 18, "chance": 0.4, "jobless": 0.5, "cut": 0.5, "homesPerStall": 5, "perStall": 30, "setupMin": 15, "minHours": 2, "pauseHours": 2, "snack": 12,
       "pauseGains": [{"need": "thirst", "amount": 30}, {"need": "bladder", "amount": 60}],
-      "effects": [{"need": "social", "perHour": 5}, {"need": "fun", "perHour": 2}, {"need": "sleep", "perHour": -1}]}}}]},
+      "effects": [{"need": "social", "perHour": 5}, {"need": "fun", "perHour": 2}, {"need": "sleep", "perHour": -1}], "greets": true}}}]},
   "mealsOut": {"resource": 3, "hungerBelow": 65, "cookMin": 60, "slackMin": 10, "tiredBelow": 40, "tiredEveryHours": 72, "pointCoins": 0.15, "takeaway": true, "takeawayHoldMin": 120, "choresWait": true,
    "places": [
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
@@ -1937,6 +1938,8 @@
    "eatOutEmpty": "{who} saiu para comer fora ({place}): não há comida em casa.",
    "eatOutTime": "{who} saiu para comer fora ({place}): não dá tempo de cozinhar.",
    "eatOutTired": "{who} saiu para comer fora ({place}): cansaço demais para cozinhar.",
+   "eatOutCost": "{coins} moedas para {n} pessoas",
+   "eatOutTight": "o que sobra não paga a comida até a próxima renda",
    "ateOut": "{who} comeu fora ({place}): {coins} moedas, {n} de refeição.",
    "noMeal": "{who} saiu para comer fora, mas não conseguiu a refeição.",
    "lunchBought": "{who} almoçou perto do trabalho ({place}, {coins} moedas): não levou marmita.",

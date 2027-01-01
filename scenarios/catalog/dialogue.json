@@ -1,0 +1,27 @@
+{
+  "dialogue": {
+    "max": 9,
+    "front": 5,
+    "lines": [
+      { "id": "introduce", "say": "Oi! Acho que ainda não nos conhecemos. Sou {actor}.", "topic": "stranger", "regard": 2 },
+      { "id": "greet", "say": "Oi, {target}! Como vai?", "topic": "known", "regard": 1 },
+      { "id": "ask-name", "say": "Hoje estou com a cabeça longe... como é mesmo o seu nome?", "topic": "forgot" },
+      { "id": "comfort", "say": "Você parece triste. Quer conversar?", "topic": "grieving", "regard": 3 },
+      { "id": "calm", "say": "Aconteceu alguma coisa? Pode me contar.", "topic": "upset", "regard": 2 },
+      { "id": "ask-health", "say": "Você não parece bem. O que está sentindo?", "topic": "ill", "regard": 2 },
+      { "id": "ask-day", "say": "Como foi seu dia?", "topic": "home", "regard": 1 },
+      { "id": "play", "say": "Vamos brincar?", "topic": "children", "regard": 2 },
+      { "id": "ask-work", "say": "Como vai o trabalho por aqui?", "topic": "working", "regard": 1 },
+      { "id": "ask-food", "say": "Estou com fome. Você me ajuda?", "topic": "hungry" },
+      { "id": "news", "say": "Tem alguma novidade por aqui?" },
+      { "id": "offer-help", "say": "Posso ajudar em algo?", "regard": 1 },
+      { "id": "thanks", "say": "Gosto de conversar com você.", "topic": "friend", "regard": 2 },
+      { "id": "tease", "say": "Aposto que você não ri nem com cócegas.", "topic": "known", "regard": -1 },
+      { "id": "bye", "say": "Até logo, {target}.", "end": true }
+    ],
+    "texts": {
+      "introduced": "{target} se apresentou",
+      "remembered": "{target} achou graça e disse o nome"
+    }
+  }
+}

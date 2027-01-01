@@ -280,6 +280,7 @@ func _render(candidates: Array) -> void:
 		var box := VBoxContainer.new()
 		card.add_child(box)
 		var name := Label.new()
+		name.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		name.text = String(c.name)
 		name.add_theme_font_size_override("font_size", 17)
 		box.add_child(name)

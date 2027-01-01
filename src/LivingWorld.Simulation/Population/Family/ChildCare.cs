@@ -552,7 +552,7 @@ public static class ChildCare
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         if (thirsty)
         {
-            if (world.Map.TryGetCell(child.CurrentLocation, out var here) && here.HasWater) child.SetThirst(100, now);
+            if (world.Map.TryGetCell(child.CurrentLocation, out var here) && world.Map.IsFresh(here)) child.SetThirst(100, now);
             else if (FromCarrier(world, carrier, water)) child.SetThirst(Math.Max(child.ThirstAt(now), ObjectUse.ConsumeLevel(world, water, ObjectEffectTargets.Thirst)), now);
         }
         if (hungry && FromCarrier(world, carrier, food))

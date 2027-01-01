@@ -3,15 +3,15 @@
 > Parte do [README](../README.md).
 
 **Menu (AD-174, `Scenes/menu/`)**: título sobre uma vila do jogo girando (#575) · Continuar (só com mundo do jogador, AD-335; nome, ano,
-pessoas) · Novo mundo em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
+pessoas) · Modo carreira (#1435, `career_screen.gd`: um cartão por vida pronta) · Mundo livre em passos (começo → nome e semente → pessoas → planta de `/worlds/preview`, que também vira o fundo 3D → resumo),
 com Voltar/Avançar, barra e "Surpreenda-me"; "Personalizar" (mapa, vilas, prédios, famílias, retoques) é desvio opcional ·
 carregamento por etapas reais · Meus mundos (jogar, apagar com confirmação pelo nome; o aberto diz à vista por que não se
-apaga) · Opções em abas (#574, AD-395: **Geral** tamanho da interface, volume, efeitos, tremor, idioma só português com o aviso à vista; **Gráficos** tela cheia, vsync, resolução da janela, sombras, escala 3D e detalhe do espaço (#689); **Controles** sensibilidade e inversão do mouse, tamanho das legendas e teclas remapeáveis; tudo vale na hora e fica em `user://settings.cfg`) · Conta Claude (#329: se o servidor tem a conta do dono ligada para
-conversar pelo Claude, o passo `ant auth login` e "Verificar de novo"; lê `GET /llm/status`, nunca token; ver [server.md](../../../docs/server.md)). Mouse, teclado (setas, Enter, Esc) e controle. No jogo: dicas da
-primeira vez (6, puláveis, lembradas), **?**/F1 ajuda, **Esc** menu de pausa (pausa o tempo se o jogador pode).
+apaga) · Opções em abas (#574, AD-395: **Geral** tamanho da interface, volume, efeitos, tremor, idioma português ou inglês; **Gráficos** tela cheia, vsync, resolução da janela, sombras, escala 3D e detalhe do espaço (#689); **Controles** sensibilidade e inversão do mouse, tamanho das legendas e teclas remapeáveis; tudo vale na hora e fica em `user://settings.cfg`) · Conta Claude (#1458: o jogador liga a conta dele com a chave
+do Console, testa, troca modelo e teto por dia, desliga e esquece; também abre da janela de conversa; ver [server.md](../../../docs/server.md)). Mouse, teclado (setas, Enter, Esc) e controle. No jogo: dicas da
+primeira vez (6, puláveis, lembradas), **?** ajuda, **Esc** menu de pausa (pausa o tempo se o jogador pode).
 
 **O que vem do servidor (AD-175)**: o cartão de cada lugar (`GET /periods` → `card`: nome, época, descrição, pessoas, vilas,
-ofícios, tecnologia de partida; os três de hoje são a mesma época em três tamanhos, e o passo diz isso); a lista de mundos
+ofícios, tecnologia de partida; e em que entrada do menu fica); a lista de mundos
 (`GET /worlds`: período, ano, aberto agora, quando foi jogado, origem `player`/`automatic`), que Continuar e Meus mundos usam
 sem adivinhar; Renomear (`POST /worlds/{id}/rename`, o erro do servidor aparece no diálogo); as etapas da criação
 (`POST /worlds/create/async` e `GET /worlds/create/jobs/{id}`, mostradas na tela de carregamento); "Salvar agora" na pausa
@@ -28,8 +28,8 @@ boneco usa `lifeStage` (fase da vida pela regra do mundo) e o sexo da resposta, 
 quando o nome escrito soa do outro sexo.
 
 **#539 (AD-390)**: nenhum botão do título muda de lugar depois do 1º quadro (vaga fixa do Continuar; "Início rápido…" desativado
-até o servidor responder). O botão do sandbox retoma o mundo do jogador daquele período e trava enquanto pede; "Novo" cria outro
-("Sandbox: casal 2"). Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
+até o servidor responder). Cada cartão do Modo carreira (#1435) retoma o mundo salvo daquele período ou começa outro do zero; o
+sandbox saiu do menu e só os roteiros o criam. Meus mundos esconde o mundo `automatic` até o jogador entrar nele. A planta desenha os locais de trabalho
 onde a criação os põe (`workplaces` de `/worlds/preview`: lote e células de cada prédio) e a água do mapa; lugares do menor ao
 maior; Personalizar rola por dentro e cabe em 1280, 1600 e 1920. Passos de teste: `quick` (o botão) e `sandbox` (sempre novo).
 
@@ -56,6 +56,6 @@ Passos: `opened`, `novsync`, `perf:S[,rótulo]`.
 
 **#546**: a partida até o título só lê o que o título usa. `boot.gd` não faz `preload` do jogo nem dos roteiros (`test_boot_start_546`
 percorre o grafo de scripts); com o título na tela, o `App` é lido em segundo plano (`_warm_app`), e quem clica antes espera só o que
-falta. Enquanto o motor parte, a janela mostra o ícone na cor do céu (`boot_splash`, `icon/splash.png`, gerado por
+falta. Enquanto o motor parte, a janela mostra o ícone no azul-escuro do espaço (`boot_splash`, `icon/splash.png`, gerado por
 `scripts/make-icon.sh`). Medida e alvo (a parte do jogo, sobre
 um projeto vazio: ≤ 1000 ms ociosa, ≤ 1500 ms carregada): `bash scripts/client-open.sh [--loaded]`.

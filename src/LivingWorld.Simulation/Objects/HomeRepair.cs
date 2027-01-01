@@ -57,7 +57,7 @@ public static class HomeRepair
 
     private static bool Adult(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) >= 16;
 
-    private static long Wallets(WorldState world, Household household)
+    internal static long Wallets(WorldState world, Household household)
     {
         long sum = 0;
         foreach (var m in household.Members)
@@ -66,7 +66,7 @@ public static class HomeRepair
     }
 
     /// <summary>Tira até <paramref name="amount"/> das carteiras da casa (em ordem de id); devolve quanto tirou.</summary>
-    private static long Charge(WorldState world, Household household, long amount)
+    internal static long Charge(WorldState world, Household household, long amount)
     {
         long left = amount;
         foreach (var n in household.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n is { IsAlive: true, Service: null }))

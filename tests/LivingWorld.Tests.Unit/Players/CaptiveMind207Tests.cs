@@ -153,6 +153,44 @@ public class CaptiveMind207Tests
         foreach (var fact in all) Assert.True(MindSpeech.Check(fact.Text, none) is not null, fact.Text);
     }
 
+    /// <summary>#859: cada assunto que se pergunta com sim ou não, com e sem o fato. A resposta curta só passa quando diz o que o estado diz.</summary>
+    [Fact]
+    public void A_short_answer_only_passes_when_it_agrees_with_the_state()
+    {
+        var rules = PossessionMind.Default;
+        (string Topic, string Ask)[] asked =
+        [
+            ("hunger", "Você está com fome?"), ("thirst", "Você está com sede?"), ("sleep", "Está com sono?"), ("social", "Você se sente sozinha?"), ("grief", "Você está triste?"),
+            ("fear", "Você está com medo?"), ("anger", "Está com raiva?"), ("joy", "Você está feliz?"), ("shame", "Sente vergonha?"), ("weak", "Você está fraca?"),
+            ("resist", "Você ainda resiste?"), ("distress.high", "Você está sofrendo?"),
+        ];
+        foreach (var (topic, ask) in asked)
+        {
+            string key = topic;
+            var other = new MindFact(topic == "fear" ? "anger" : "fear", rules.Text(topic == "fear" ? "anger" : "fear"));
+            // "sofrendo" serve aos dois graus de aflição: com o fato, os dois estão no estado
+            MindFact[] facts = topic == "distress.high" ? [other, new(key, rules.Text(key)), new("distress.some", rules.Text("distress.some"))] : [other, new(key, rules.Text(key))];
+            var (with, without) = (new MindSnapshot(1, "Ana", Sex.Female, rules, facts, "neutral"), new MindSnapshot(1, "Ana", Sex.Female, rules, [other], "neutral"));
+            foreach (string yes in (string[])["Sim.", "Sim, muito.", "Sinto sim."])
+            {
+                Assert.True(MindSpeech.Check(yes, with, ask) is null, $"{ask} {yes}: {MindSpeech.Check(yes, with, ask)}");
+                Assert.True(MindSpeech.Check(yes, without, ask) is not null, $"sem o fato, {ask} {yes}");
+            }
+            foreach (string no in (string[])["Não.", "Nunca!", "Não, obrigada."])
+            {
+                Assert.True(MindSpeech.Check(no, with, ask) is not null, $"{ask} {no}");
+                Assert.True(MindSpeech.Check(no, without, ask) is null, $"sem o fato, {ask} {no}: {MindSpeech.Check(no, without, ask)}");
+            }
+            foreach (var mind in new[] { with, without }) Assert.NotNull(MindSpeech.Check("Talvez.", mind, ask));
+            Assert.Null(MindSpeech.Check("Não.", with, "Quem é você?")); // a pergunta não toca o estado
+            if (topic != "distress.high") Assert.Equal(rules.Text(key).Replace("{sozinho|sozinha}", "sozinha"), MindState.Fill(MindSpeech.Reply(with, ask, 0).Text, Sex.Female)); // recusada, vale a frase do motor sobre o assunto
+        }
+        var home = new MindSnapshot(1, "Ana", Sex.Female, rules, [new("spouse", "Sou casada com Bruno.", "Bruno"), new("hunger", "Estou com fome.")], "neutral");
+        foreach (string ask in (string[])["Você é casada com Davi?", "Bruno é seu marido?", "Você não está com fome?", "Ela está com fome?", "Você tem comida?", "Quer o seu corpo de volta?"])
+            foreach (string answer in (string[])["Sim.", "Não."])
+                Assert.True(MindSpeech.Check(answer, home, ask) is not null, $"{ask} {answer}");
+    }
+
     [Fact]
     public void Every_sentence_of_the_engine_passes_its_own_validator()
     {
@@ -182,7 +220,7 @@ public class CaptiveMind207Tests
         bool Named(Npc who) => MindState.Of(world, body)!.Facts.Any(f => f.Text.Contains(who.Name, StringComparison.Ordinal));
         Assert.Contains(family, Named);
 
-        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Knowledge = new PossessionKnowledge() } });
+        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Knowledge = new PossessionKnowledge { Access = new MindAccessRules { Modes = new Dictionary<string, MindModeLimits> { ["full"] = new(0, 0) } } } } });
 
         Assert.DoesNotContain(family, Named);
         var mind = MindState.Of(world, body)!;

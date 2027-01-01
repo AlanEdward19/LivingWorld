@@ -7,23 +7,25 @@ extends PanelContainer
 
 signal closed()
 signal warning(text: String)
+signal stayed() ## #1450: parou de andar ainda perto: a conversa segue, e a janela volta a segurar o mundo
+signal walked() ## #1450: o jogador apertou para andar: a janela larga o mundo e o corpo; quem encerra é o motor, ao se afastar
 
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
-## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`). #329: `no-credential` e
-## `auth-expired` dizem que a conta Claude do servidor não está ligada ou expirou ("no-key" é o código dos servidores antigos).
+## #303: por que a resposta veio das regras e não da LLM (o código vem do servidor em `fallback`; só com a conta do jogador ligada: sem
+## conta, #1458, as regras respondem e nada avisa).
 ## #60: a conta é do jogador: limite de pedidos, sem crédito, sem conexão e API sobrecarregada têm nome; `HINTS` diz o que fazer.
 const FALLBACKS := {
-	"no-credential": "o servidor não tem conta Claude ligada", "auth-expired": "o login da conta Claude venceu",
-	"no-key": "sem chave do Claude", "budget": "o teto de tokens do dia acabou", "timeout": "o Claude demorou demais",
+	"no-credential": "nenhuma conta Claude ligada", "auth-expired": "a Anthropic recusou a sua chave", "budget": "o seu teto de gasto de hoje acabou", "timeout": "o Claude demorou demais",
 	"error": "o Claude falhou", "invalid": "o Claude propôs algo que o mundo não aceita", "unconscious": "a pessoa está sem sentidos",
 	"rate-limited": "a conta Claude bateu o limite de pedidos", "no-credit": "a conta Claude está sem crédito",
 	"offline": "sem conexão com o Claude", "overloaded": "o Claude está sobrecarregado",
 }
 const HINTS := {
-	"no-credential": "rode `ant auth login` no computador do servidor", "auth-expired": "rode `ant auth login` de novo; não precisa reiniciar",
-	"no-credit": "adicione crédito à organização no Console da Anthropic", "offline": "confira a internet do computador do servidor",
+	"auth-expired": "ligue outra em Conta Claude, aqui em cima", "budget": "mude o teto em Conta Claude ou espere amanhã",
+	"no-credit": "adicione crédito no Console da Anthropic", "offline": "confira a internet",
 }
 const WARN := Color(0.95, 0.78, 0.42) ## #60: o aviso da reserva em âmbar: visível sem gritar
 ## #455: as falas que o jogador escolhe vêm do motor (`GET /players/{id}/dialogue/{npc}`): texto, a interação do catálogo que disparam, se valem e o motivo.
@@ -50,7 +52,12 @@ var usage_text := "" ## #60: o que a conta Claude do jogador gastou (turno, conv
 var input: LineEdit
 var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolhas numeradas (1–9) e texto livre com Enter
 var player_id := "" ## #455: quem joga (as falas são do corpo dele); vazio = sem falas prontas, só o texto livre
-var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor
+var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor; #1462: só as que estão na tela
+var _all: Array = [] ## #1462: todas as do motor; as `more` ficam em "Mais"
+var _told := {} ## #1462: as falas de só conversa já ditas nesta conversa: não se repetem
+var _expanded := false
+var top_room := -1.0 ## #1462: até que altura da tela a janela cresce; negativo: a faixa fixa do observador
+var _gap: Label ## #1462: a lembrança que falta ("Você ainda não alcança esta lembrança...")
 var choices_row: VBoxContainer ## #631: as falas numa lista (uma por linha, quebrando), como cabe na coluna da direita do modo jogador
 var _said: Label ## #543: a última fala do NPC no histórico, em destaque (antes uma segunda cópia dela ficava embaixo: a fala aparecia duas vezes)
 const SAID_SIZE := 17 ## px da fala em destaque
@@ -63,6 +70,11 @@ var _send_button: Button
 var _scroll: ScrollContainer
 var _deadline: Timer
 var _request := 0
+const WATCH_S := 0.5 ## #1450: s entre perguntas ao motor se os dois ainda conversam
+var walking := false ## #1450: saiu andando com a conversa aberta
+var _stick := {} ## eixo do analógico esquerdo → ainda empurrado
+var _watch: Timer
+var _known := false ## o motor já disse que esta conversa existe (servidor antigo não diz nada)
 
 
 func _init() -> void:
@@ -79,10 +91,23 @@ func _init() -> void:
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: nome comprido quebra a linha em vez de alargar a coluna
 	header.add_child(_title)
+	var account_button := Button.new() # #1458: ligar a conta sem sair da conversa; discreto, e nunca um aviso para quem não quer
+	account_button.text = "Conta Claude"
+	account_button.tooltip_text = "Ligar ou desligar as respostas pelo Claude, com a sua conta"
+	account_button.focus_mode = Control.FOCUS_NONE
+	account_button.modulate = Color(1, 1, 1, 0.6)
+	account_button.pressed.connect(open_account)
+	header.add_child(account_button)
 	var end_button := Button.new()
 	end_button.text = "Encerrar (Esc)"
 	end_button.pressed.connect(func(): end_conversation())
 	header.add_child(end_button)
+	_gap = Label.new()
+	_gap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gap.add_theme_font_size_override("font_size", 14)
+	_gap.add_theme_color_override("font_color", Color("c9b6f2"))
+	_gap.visible = false
+	box.add_child(_gap)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -93,6 +118,8 @@ func _init() -> void:
 	_history.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_history.alignment = BoxContainer.ALIGNMENT_END # #631: as falas assentam embaixo, junto das escolhas (a coluna alta não deixa um vão entre elas)
 	_scroll.add_child(_history)
+	_history.minimum_size_changed.connect(func(): fit.call_deferred())
+	box.minimum_size_changed.connect(func(): fit.call_deferred())
 	_status = Label.new()
 	_status.modulate = Color(1, 1, 1, 0.7)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -126,14 +153,67 @@ func _init() -> void:
 	_deadline.wait_time = REPLY_TIMEOUT
 	_deadline.timeout.connect(_on_deadline)
 	add_child(_deadline)
+	_watch = Timer.new()
+	_watch.wait_time = WATCH_S
+	_watch.timeout.connect(check_talk)
+	add_child(_watch)
 
 
 const UiTheme := preload("res://Scenes/ui_theme.gd")
+const ACCOUNT_LAYER := 100 ## acima do HUD e dos outros popups
+
+var account: Control ## a tela da conta aberta por cima, ou nulo
+
+
+## #1458: a mesma tela do menu, por cima da conversa, que continua aberta atrás. Carregada aqui e não no topo: ela usa as frases desta janela.
+func open_account() -> void:
+	if account != null:
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = ACCOUNT_LAYER
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shade)
+	account = load("res://Scenes/menu/claude_account_screen.gd").new()
+	account.api = api
+	layer.add_child(account)
+	add_child(layer)
+	account.closed.connect(_close_account)
+	if is_inside_tree():
+		account.focus_default()
+	await account.refresh()
+
+
+func _close_account() -> void:
+	if account == null:
+		return
+	account.get_parent().queue_free()
+	account = null
+	if is_inside_tree() and is_open and not game_style:
+		input.grab_focus()
 
 
 ## #631: o painel do tema (mesma cor, borda e cantos), só que quase opaco.
 static func _panel_style() -> StyleBoxFlat:
 	return UiTheme._box(Color(0.07, 0.09, 0.13, 0.96), 10)
+
+
+## #1462: a altura do histórico é a do que foi dito, até o que a tela dá; além disso, rola. Sem fala nenhuma, não ocupa nada.
+func fit() -> void:
+	if top_room < 0.0:
+		_scroll.visible = true
+		_scroll.custom_minimum_size.y = HISTORY_MIN_HEIGHT
+		return
+	if not is_inside_tree():
+		return
+	_scroll.visible = not lines.is_empty()
+	var others := get_combined_minimum_size().y - (_scroll.get_combined_minimum_size().y if _scroll.visible else 0.0)
+	var room := maxf(get_viewport_rect().size.y - top_room + offset_bottom - others, HISTORY_MIN_HEIGHT)
+	var wanted := minf(_history.get_combined_minimum_size().y, room)
+	if not is_equal_approx(_scroll.custom_minimum_size.y, wanted):
+		_scroll.custom_minimum_size.y = wanted
+		_scroll_down()
 
 
 ## Pede a conversa; só `Accepted` abre a janela, os demais mostram o motivo em português.
@@ -165,13 +245,19 @@ func _open(id: int, name: String, session: int) -> void:
 	lines = []
 	waiting = false
 	is_open = true
+	walking = false
+	_stick.clear()
+	_known = false
 	visible = true
 	_title.text = "Conversando com %s" % name
 	_rebuild()
 	fallback_text = ""
 	_set_status("")
 	_show_usage(null)
-	choices = []
+	_all = []
+	_told = {}
+	_expanded = false
+	_gap.visible = false
 	_show_choices()
 	choices_row.visible = game_style
 	_said = null
@@ -179,7 +265,30 @@ func _open(id: int, name: String, session: int) -> void:
 	if is_inside_tree() and not game_style:
 		input.grab_focus()
 	if game_style:
+		if player_id != "" and _watch.is_inside_tree():
+			_watch.start()
 		await refresh_choices()
+
+
+## #1450: a conversa é do motor: se um dos dois foi embora, a janela fecha e diz como acabou.
+func check_talk() -> void:
+	if not is_open or player_id == "":
+		return
+	var asked := session_id
+	var response: Dictionary = await api.player_pose(player_id)
+	if not is_open or session_id != asked or not response.ok or not response.body is Dictionary:
+		return
+	var talk: Variant = response.body.get("talk")
+	var on: bool = talk is Dictionary and int(talk.get("with", -1)) == npc_id and not bool(talk.get("ended", false))
+	if on:
+		_known = true
+		if walking and not bool(talk.get("apart", false)) and not _stick.values().has(true) and not PlayPrefs.step_keys().keys().any(PlayPrefs.is_down):
+			walking = false
+			stayed.emit()
+	elif _known or talk is Dictionary and int(talk.get("with", -1)) == npc_id:
+		var words: Variant = talk.get("words") if talk is Dictionary else null
+		_finish("%s." % words if words != null else "A conversa acabou.")
+		await api.conversation_end(asked)
 
 
 ## #455: relê do motor as falas de agora (a relação, as metas, a hora mudam a cada fala); sem resposta válida, nenhuma fala pronta (o texto livre continua).
@@ -194,11 +303,38 @@ func refresh_choices() -> void:
 	if known != "" and known != npc_name: # #209: quem possui não sabia o nome (ou acaba de aprender): o título segue o que o motor diz que se sabe
 		npc_name = known
 		_title.text = "Conversando com %s" % known
-	choices = (response.body.get("choices", []) as Array).slice(0, MAX_KEYS) if response.ok and response.body is Dictionary and response.body.get("choices") is Array else []
+	_all = response.body.get("choices", []) if response.ok and response.body is Dictionary and response.body.get("choices") is Array else []
+	var missing: Variant = response.body.get("unreached") if response.ok and response.body is Dictionary else null
+	_gap.text = String(missing) if missing != null else ""
+	_gap.visible = _gap.text != ""
+	_show_choices()
+
+
+## #1462: as falas da tela: as que o motor pôs na frente, menos as já ditas, com as seguintes no lugar destas; "Mais" mostra o resto.
+func _arrange() -> bool:
+	var fresh: Array = _all.filter(func(c: Dictionary) -> bool: return not _told.has(c.get("id")))
+	var front: int = _all.filter(func(c: Dictionary) -> bool: return not c.get("more", false)).size()
+	var room: int = front - fresh.filter(func(c: Dictionary) -> bool: return not c.get("more", false)).size()
+	var hidden := false
+	choices = []
+	for choice: Dictionary in fresh:
+		if choice.get("more", false) and not _expanded:
+			if room <= 0:
+				hidden = true
+				continue
+			room -= 1
+		choices.append(choice)
+	choices = choices.slice(0, MAX_KEYS)
+	return hidden
+
+
+func _show_more() -> void:
+	_expanded = true
 	_show_choices()
 
 
 func _show_choices() -> void:
+	var hidden := _arrange()
 	for child in choices_row.get_children():
 		choices_row.remove_child(child)
 		child.queue_free()
@@ -208,6 +344,9 @@ func _show_choices() -> void:
 		var button := Button.new()
 		var reason := String(choice.get("reason", "")) if choice.get("reason") != null else ""
 		button.text = "%d  %s" % [i + 1, String(choice.get("text", ""))] + ("  (%s)" % reason if not ok and reason != "" else "")
+		if choice.get("odd") != null: # #1462: foge do jeito da pessoa possuída: dito antes de escolher
+			button.text = SuspicionView.marked(button.text, choice.odd)
+			button.add_theme_color_override("font_color", SuspicionView.AMBER)
 		button.tooltip_text = reason
 		button.modulate = Color.WHITE if ok else DIM # a que não vale agora fica esmaecida, com o motivo do motor
 		button.focus_mode = Control.FOCUS_NONE
@@ -215,6 +354,13 @@ func _show_choices() -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: a fala longa quebra dentro da coluna
 		button.pressed.connect(func(): pick(i))
 		choices_row.add_child(button)
+	if hidden:
+		var more := Button.new()
+		more.text = "%d  Mais" % (choices.size() + 1)
+		more.focus_mode = Control.FOCUS_NONE
+		more.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		more.pressed.connect(_show_more)
+		choices_row.add_child(more)
 
 
 func send(text: String) -> void:
@@ -282,20 +428,39 @@ func pick(index: int) -> void:
 			return
 		if done.body is Dictionary and done.body.get("note") != null:
 			_add_line("", String(done.body.note), "") # o que aconteceu, com as palavras do motor
+	if choice.get("effect") in [null, "talk"] and not bool(choice.get("end", false)):
+		_told[choice.get("id")] = true
 	await send(String(choice.get("text", "")))
 	if bool(choice.get("end", false)) and is_open:
 		await end_conversation()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (is_open and game_style and event is InputEventKey and event.pressed and not event.echo) or input.has_focus():
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		_stick[event.axis] = absf(event.axis_value) > 0.25
+	if account == null and is_open and game_style and not walking and not input.has_focus() and _walks(event):
+		walking = true
+		walked.emit() # #1450: a tecla segue para o corpo
+		return
+	if walking: # as teclas são do corpo
+		return
+	if account != null or not (is_open and game_style and event is InputEventKey and event.pressed and not event.echo) or input.has_focus():
 		return
 	if event.keycode >= KEY_1 and event.keycode < KEY_1 + choices.size():
 		get_viewport().set_input_as_handled()
 		pick(event.keycode - KEY_1)
+	elif event.keycode == KEY_1 + choices.size() and choices_row.get_child_count() > choices.size():
+		get_viewport().set_input_as_handled()
+		_show_more()
 	elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 		get_viewport().set_input_as_handled()
 		input.grab_focus()
+
+
+static func _walks(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and PlayPrefs.step_keys().keys().any(func(code): return event.keycode == code or event.physical_keycode == code)
+	return event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] and absf(event.axis_value) > 0.5
 
 
 func end_conversation() -> void:
@@ -321,7 +486,10 @@ func _finish(reason: String) -> void:
 
 func _close() -> void:
 	is_open = false
+	_close_account()
 	waiting = false
+	walking = false
+	_watch.stop()
 	_request += 1
 	visible = false
 	session_id = -1
@@ -337,6 +505,7 @@ func _add_line(who: String, text: String, emotion: String) -> void:
 		_said = node
 		_size_line(_said, true)
 	_history.add_child(node)
+	fit.call_deferred() # #1462: escondido, o histórico não avisa que cresceu
 	_scroll_down.call_deferred()
 
 
@@ -388,7 +557,7 @@ func _line_node(line: Dictionary) -> Control:
 		tag = " (%s)" % (known[0] if known != null else line.emotion)
 		if known != null:
 			label.add_theme_color_override("font_color", Color(known[1]))
-	label.text = "%s%s: %s" % [line.who, tag, line.text]
+	label.text = "%s%s: %s" % [line.who, tag, preload("res://lang/lang.gd").speech(line.text)] # #1373: a fala digitada fica como foi dita
 	return label
 
 

@@ -55,7 +55,7 @@ internal static class FireSpread
         return water >= rain && water > 0 ? "agua" : rain > 0 ? "chuva" : "fim";
     }
 
-    private static void Extinguish(WorldState world, TickContext ctx, ActiveFire fire, string how, FireCrowd crowd, long now)
+    internal static void Extinguish(WorldState world, TickContext ctx, ActiveFire fire, string how, FireCrowd crowd, long now)
     {
         world.Fire!.Active.Remove(fire);
         int helpers = FireCrew.Release(world, fire, crowd, now);

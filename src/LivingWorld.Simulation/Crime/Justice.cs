@@ -87,6 +87,14 @@ internal static class Justice
         record.InfamyTick = now;
     }
 
+    /// <summary>#1367: onde o dado diz que o crime é só entre adultos (a violência sexual, o sequestro por posse), ninguém mais novo é apontado por engano. Zero = qualquer um, como antes.</summary>
+    private static int AccusedFrom(WorldState world, CrimeKind kind, string motive) => kind switch
+    {
+        CrimeKind.SexualAssault when world.CrimeRules!.SexualViolence is { MinVictimAgeYears: >= 18 } rules => rules.MinAgeYears,
+        CrimeKind.Kidnapping when motive == "posse" => world.CrimeRules!.Kidnapping?.PossessionMinVictimAgeYears ?? 0,
+        _ => 0,
+    };
+
     /// <summary>O crime aconteceu: quem estava na célula vê (acordado ou dormindo) e aponta alguém (às vezes a pessoa errada);
     /// sem ninguém, a vítima suspeita de quem tem má fama; sem acusado, impunidade. Com acusado, o caso abre, o boato começa
     /// com quem viu e a má fama do apontado sobe.</summary>
@@ -96,7 +104,9 @@ internal static class Justice
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
         long now = ctx.CurrentTick;
-        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
+        victimKnows = LivingWorld.Simulation.Players.DoubleLife.Crime(world, ctx, offender, victim, caught, victimKnows); // #1369: mascarado
+        var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive, open: world.FineTime && (kind is CrimeKind.Assault or CrimeKind.Homicide)); // #1460: a agressão na rua se vê // #825: o golpe de poder se vê de longe
+        int minAge = AccusedFrom(world, kind, motive);
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();
         int seers = 0;
@@ -110,12 +120,12 @@ internal static class Justice
             seers++;
             long pointed = offender.Id.Value;
             if (!caught && rng.NextDouble() < rules.MisidentifyChance)
-                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now);
+                pointed = Testimony.WrongPerson(world, witness.Id, offender.Id, present.Where(p => p != victim).ToList(), now, minAge);
             named[pointed] = named.GetValueOrDefault(pointed) + 1;
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
         // #165: a ronda que passa na hora vê quem foi (o crime de dentro de casa ou às escondidas a rua não vê)
-        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, offender, victim, rng) is { } guard && !knowers.Exists(k => k.Npc == guard.Id.Value))
+        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, where, offender, victim, rng) is { } guard && !LivingWorld.Simulation.Players.DoubleLife.Fools(world, guard, offender) && !knowers.Exists(k => k.Npc == guard.Id.Value))
         {
             seers++;
             named[offender.Id.Value] = named.GetValueOrDefault(offender.Id.Value) + 1;
@@ -135,7 +145,7 @@ internal static class Justice
         // sem testemunha: a vítima (ou, na morte, a família) desconfia de quem tem má fama
         var suspector = victim is { IsAlive: true } ? victim : kind == CrimeKind.Homicide && victim is not null ? Violence.KinOf(world, victim).FirstOrDefault() : null;
         string? why = null;
-        if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now) is { } suspect
+        if (accused < 0 && suspector is not null && Suspect(world, suspector, offender, now, minAge) is { } suspect
             && rng.NextDouble() < rules.SuspicionPerInfamy * ReputationOf(world, suspect, now))
         {
             accused = suspect;
@@ -252,13 +262,13 @@ internal static class Justice
         AddInfamy(world, accused.Id.Value, Math.Max(1, world.CrimeRules.Justice.InfamyPerCrime / 10), !IsProperty(kind), ctx.CurrentTick); // ouvi dizer, como em todo boato
     }
 
-    private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
+    private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now, int minAge)
     {
         long? best = null;
         double worst = 0;
         foreach (var id in world.RelationshipTargetsOf(suspector.Id))
         {
-            if (world.FindNpc(id) is not { IsAlive: true }) continue;
+            if (world.FindNpc(id) is not { IsAlive: true } known || minAge > 0 && known.AgeYears(world.CurrentDate) < minAge) continue;
             double infamy = ReputationOf(world, id.Value, now);
             if (infamy > worst) { worst = infamy; best = id.Value; }
         }
@@ -287,11 +297,15 @@ internal static class Justice
             bool quiet = IsPersonal(crime.Kind) && crime.ReportedBy < 0 && crime.Witnesses == 0;
             if (!quiet && now - crime.Tick <= (long)rules.RumorLifeDays * world.Calendar.HoursPerDay) Spread(world, ctx, crime, rng);
             if (crime.ReportedBy < 0) TryReport(world, ctx, crime, rng);
-            else if (courtDay && court is not null) CourtSession.Try(world, ctx, crime, rng);
-            else if (courtDay) Try(world, ctx, crime, rng);
+            else if (courtDay && court is { Patrol: null }) CourtSession.Try(world, ctx, crime, rng);
+            else if (courtDay && court is null) Try(world, ctx, crime, rng);
         }
+        if (world.CultureModel?.Rules.Opinions is not null) // #1226: antes de o caso sair do livro
+            foreach (var crime in ledger.Cases)
+                if (crime.Closed || now - crime.Tick > AgeLimit(crime)) LivingWorld.Simulation.Cultures.PeopleOpinions.Blame(world, crime);
         ledger.Cases.RemoveAll(c => c.Closed || now - c.Tick > AgeLimit(c));
         if (court is not null) CourtSession.Daily(world, ctx, day, courtDay);
+        CivicDuty.Daily(world, ctx, courtDay); // #1020: com a hora da corte, o julgamento é nela
         ledger.Records.RemoveAll(r => r.Convictions == 0 && InfamyOf(world, r.Npc, now).All < 1);
     }
 
@@ -314,7 +328,7 @@ internal static class Justice
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now);
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive));
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });
@@ -472,7 +486,7 @@ internal static class Justice
         long now = ctx.CurrentTick;
         var record = Mark(world, convict, crime, now);
 
-        if (crime.Kind == CrimeKind.Homicide)
+        if (crime.Kind == CrimeKind.Homicide && crime.Motive != Objects.CarCrash.Motive) // #1433: quem matou sem querer, ao volante, paga a multa
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
@@ -526,6 +540,7 @@ internal static class Justice
             other.SetUnion(theirs with { AffairWith = null });
         if (npc.ControllerId is not null) // quem conduzia fica sem corpo e pode tomar outro: o banido que voltar não é mais dele
         {
+            LivingWorld.Simulation.Players.PlayerService.PutAway(world, npc); // #1452: o que ele pôs na mão volta para o que a pessoa leva
             LivingWorld.Simulation.Players.PossessionWill.Release(world, npc, ctx.CurrentTick);
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();

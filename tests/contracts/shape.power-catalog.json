@@ -2,6 +2,18 @@
   "has": [
     "string"
   ],
+  "mastery": [
+    {
+      "cooldownPercent": "number",
+      "costPercent": "number",
+      "from": "number",
+      "id": "string",
+      "marks": "number",
+      "name": "string",
+      "slipPercent": "number",
+      "text": "string"
+    }
+  ],
   "mayGive": "boolean",
   "origins": [
     {
@@ -20,6 +32,12 @@
       "does": [
         "string"
       ],
+      "facts": [
+        {
+          "label": "string",
+          "value": "string"
+        }
+      ],
       "find": [
         "string"
       ],
@@ -33,6 +51,7 @@
         "string"
       ],
       "passive": "boolean",
+      "sameAs": "string",
       "type": "string",
       "weakTo": "[]"
     }

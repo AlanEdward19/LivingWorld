@@ -38,6 +38,7 @@ internal static class PowerAbsence
                 Timers = runtime.Timers?.Select(t => t with { ReadyAtMs = t.ReadyAtMs + awayMs }).ToList(),
                 Strain = runtime.Strain?.Select(t => t with { AtMs = t.AtMs + awayMs }).ToList(), // #1158: fora do mundo o corpo não descansa
                 Casts = casts is { Count: > 0 } ? casts : null,
+                Held = null, // #1452
                 Air = runtime.Air is { } air ? air with { StartMs = air.StartMs + awayMs, EndMs = air.EndMs + awayMs, DueMs = 0 } : null,
                 Weakened = PowerWeakness.Resumed(runtime, awayMs),
                 WeakDueMs = 0,
@@ -98,7 +99,7 @@ internal static class PowerAbsence
         long hours = WorldMillis.ToHourFloor(awayMs);
         world.SetPowerOrigins((origins ?? new PowerOriginState([], [])) with
         {
-            Doses = [.. (origins?.Doses ?? []).Where(d => d.NpcId != id.Value).Concat(doses.Select(d => new PowerDose(id.Value, d.Type, d.Milli, d.Tick + hours)))
+            Doses = [.. (origins?.Doses ?? []).Where(d => d.NpcId != id.Value).Concat(doses.Select(d => d with { NpcId = id.Value, Tick = d.Tick + hours, BlamedTick = d.Blames is null ? 0 : d.BlamedTick + hours, TreatedTick = d.TreatedTick is { } seen ? seen + hours : null }))
                 .OrderBy(d => d.NpcId).ThenBy(d => d.Type, StringComparer.Ordinal)],
         });
     }

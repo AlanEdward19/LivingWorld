@@ -70,6 +70,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     if (npc.IsAlive && npc.BodyTask is { Action: ObjectUsage.Action, Building: var used, UntilMs: var until } && used == inside.Building.Value
                         && until > world.CurrentDate.TotalMilliseconds + world.TickDeltaMs) continue;
                     if (LivingWorld.Simulation.Climate.Gales.KeepsInside(world, npc)) continue; // #317
+                    if (LivingWorld.Simulation.Crime.CaptiveRoom.Keeps(world, npc)) continue; // #1123
 
                     Release(world, npc, crowd);
                     npc.ExitBuilding();
@@ -87,6 +88,12 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
             if (npc.Interior is null && DailyCar.Drives(world, npc)) continue; // #296: num chamado longe com o carro da casa: a hora cheia não o põe no posto antes de ele voltar
             if (target.Value.Workplace is { } workplace && target.Value.Building.Position is not null)
             {
+                if (npc.CurrentAction == ActionType.Work && WorkPosts.For(world, npc, target.Value.Building, workplace) is not null) // #1369: a mesa, o balcão ou a máquina dele
+                {
+                    Release(world, npc, crowd);
+                    if (WorkPosts.Seat(world, npc, target.Value.Building, workplace)) continue;
+                }
+
                 // #223: o posto vem do ofício e do lugar, com lotação por célula
                 crowd ??= CrowdOnGround(world);
                 Release(world, npc, crowd);
@@ -241,6 +248,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
         if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building) is not null && household.Dwelling == building.Id)
             return FloorRank(world, npc, building, catalog, HomeFurniture.BedSpots(building, catalog).Count + (FamilyBeds.FloorTurnOf(world, npc, household, building) ?? 0));
+        // #1367: sem a regra das camas, quem divide o prédio com outra família e não achou cama deita no piso livre, não na cama do vizinho
+        if (npc.ExtraNeeds is not null && npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } shared && household.Dwelling == building.Id && world.HouseholdsIn(building.Id).Count > 1)
+            return FloorRank(world, npc, building, shared, HomeFurniture.BedSpots(building, shared).Count);
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)

@@ -15,8 +15,16 @@ const Grid := preload("res://Scenes/grid.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
+const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd") ## #1371: os lugares e o trem do mundo mágico
 
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
+const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
+const SenseView := preload("res://Scenes/power/sense_view.gd")
+const HighwayLayer := preload("res://Scenes/render/highway_layer.gd")
+const FieldLayer := preload("res://Scenes/render/field_layer.gd")
+const StoneLayer := preload("res://Scenes/render/stone_layer.gd")
+const EmergencyLayer := preload("res://Scenes/render/emergency_layer.gd")
+const WeakView := preload("res://Scenes/power/weak_view.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
 const AIM_HELP := 0.14 ## da altura da tela
 const AIM_M := 14.0 ## sem ninguém sob a mira, o poder vai para a célula a esta distância à frente
@@ -27,10 +35,16 @@ static func load_into(app, mine: int) -> void:
 	var response: Dictionary = await app.api.power_presentation()
 	if mine != app._starts:
 		return
+	if app.get_node_or_null("VeilSync") == null: # com lugar escondido, é ele quem pede, dizendo com que corpo se olha
+		ArcaneWire.learn(app, response.body if response.ok else null)
 	var catalog = Presentation.parse(response.body if response.ok else null)
 	for line in catalog.errors:
 		push_warning("Presentation: " + line)
 	attach(app, catalog)
+	HighwayLayer.open(app, response.body if response.ok else null) # #1369: e as rodovias
+	EmergencyLayer.open(app) # #1369
+	StoneLayer.open(app, response.body if response.ok else null) # #1369: os cacos que enfraquecem
+	FieldLayer.plant(app, response.body if response.ok else null) # #1369: as plantações do mesmo bloco
 
 
 ## `asked`: o que já se pediu de novo ao servidor e ele também não conhece (#1368); vale enquanto o mundo for o mesmo.
@@ -75,7 +89,10 @@ static func _build(app, catalog) -> void:
 	director.building_at = func(id: int) -> Variant: return app.world_view.building_nodes.get(id)
 	director.roof_at = func(at: Vector3) -> float: return ClimbSkin.roof_under(app.world_view.building_nodes, at)
 	app.world_view.npcs.powers = director
+	var own: Array = [FlightFeel.attach(app, layer), SenseView.attach(app, layer), WeakView.attach(app, layer)] # #1369: o voo e a visão de quem joga
 	director.woke = func(on: bool) -> void:
+		for one in own:
+			one.wake(on)
 		app.world_view.npcs.powers_on = on
 		app.rig.fx_lifts = on
 	app.power_layer = layer
@@ -121,6 +138,9 @@ static func _player_panel(app, has: bool) -> void:
 	play.catalog = func() -> Variant: return app.power_layer.catalog if app.power_layer != null else null
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
+	play.sight = func(_power: Dictionary) -> float: return sight_of(app)
+	play.clock_changed = app.clock_panel.refresh
+	play.calm = func() -> bool: return app.settings != null and app.settings.reduce_flash
 	play.setup(hud, app.player_frame)
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
@@ -197,6 +217,20 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))
+
+
+## #1452: a quantos metros está o que se aponta (a pessoa ou o chão); -1 = o céu, ou nada que a mira alcance.
+static func sight_of(app) -> float:
+	var body = app.world_view.npc_nodes.get(app.player_hud.npc_id)
+	if body == null:
+		return -1.0
+	var at: Vector2 = app.aim_point()
+	var hit: Dictionary = app.selection.hit_at(at)
+	if not hit.is_empty() and String(hit.kind) == Registry.PERSON:
+		var other = Indoors.body_of(app, int(hit.id))
+		return _flat(body.position, other.position) / Grid.units(1.0) if other != null and other != body else -1.0
+	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
+	return _flat(body.position, ground.position) / Grid.units(1.0) if ground.has("position") else -1.0
 
 
 ## A pessoa à vista mais perto da mira, até AIM_HELP da altura da tela; -1 = nenhuma.

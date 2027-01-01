@@ -153,7 +153,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "npc.health:15", "npc.hunger:-10", "npc.health:sunlight:-10", "npc.teleport:5",
         "npc.force-action:1", "construct.create:1x1:10:5:stone", "movement.flight:1",
         "movement.speed-multiplier:3", "gravity.self:0.5", "gravity.target:2", "attribute.fertility:2.5",
-        "attribute.strength:2", "attribute.perception:3", "attribute.reaction-speed:2", "area:radius:3",
+        "attribute.strength:2", "attribute.lift:8", "attribute.perception:3", "attribute.reaction-speed:2", "area:radius:3",
         "area:region:2", "transfer.health:20", "transfer.thirst:5:from-target", "transfer.lifespan-years:2",
         "mind.read", "mind.read-memory", "mind.commune", "mind.erase-memory:5", "mind.implant-memory:5",
         "mind.alter-trait:agreeableness:-5", "luck.capacity-bonus:10", "luck.curse:10", "luck.curse:10:100",
@@ -163,7 +163,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         "combat.strike:8", "combat.engage:3", "npc.clone:1", "npc.split-on-death:2", "npc.reincarnate:50",
         "bond.share:health", "bond.share:social:50", "bond.oath:npc.health:-5", "soul.persist-as-ghost",
         "control.possess", "control.possess:Sleep", "control.body-swap", "appearance.impersonate:5",
-        "foresight.preview:death", "illness.ease:35", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25",
+        "foresight.preview:death", "illness.ease:35", "spell.light:30", "spell.move:12:400", "spell.open:8", "spell.disarm:15:12", "spell.ward:20:60", "spell.mend:10:120", "spell.compel:12:20", "spell.torment:12:12", "spell.guard:14:180", "spell.veil:90", "multiverse.jump:360", "multiverse.cross", "multiverse.tear:60", "multiverse.mend:25",
         // Forma tipada: o motor reduz `chave:tipo:n` para toda mecânica antes de resolver.
         "npc.force-action:fire:1", "gravity.target:fire:2", "luck.curse:fire:10",
         "mind.alter-trait:agreeableness:fire:-5", "bond.share:health:fire:1", "npc.teleport:fire:5",
@@ -173,7 +173,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         // Mecânicas que só leem a magnitude e não conferem a chave.
         "npc.teleportx:5", "construct.create :1x1:10:5:stone", "combat.strike:8:1",
         "combat.engage:8:1", "npc.force-actionx:1",
-        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "movement.trail:rastro",
+        "energy.restore:-5", "movement.ascend:30:5:2", "movement.leap:30:5", "movement.tether:30:9:12", "movement.climb:2:3", "movement.sprint:20", "time.scale:12:40", "time.focus:12:4", "movement.trail:rastro",
         "combat.projectile:fogo:30:40:12", "combat.beam:luz:60:20", "combat.burst:fogo:4:30:25", "combat.grab:20:3000", "combat.resist:all:30",
         "combat.danger-sense:15", "perception.see-through:20", "body.native:3:0.5",
     ];
@@ -209,6 +209,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["gravity.target"] = ("gravity.target:2", "gravity.target:-1"),
         ["attribute.fertility"] = ("attribute.fertility:2.5", "attribute.fertilityx:2"),
         ["attribute.strength"] = ("attribute.strength:2", "attribute.strengthx:2"),
+        ["attribute.lift"] = ("attribute.lift:8", "attribute.liftx:8"),
         ["attribute.perception"] = ("attribute.perception:3", "attribute.perceptionx:3"),
         ["attribute.reaction-speed"] = ("attribute.reaction-speed:2", "attribute.reaction-speedx:2"),
         ["area:radius:"] = ("area:radius:3", "area:radius:abc"),
@@ -245,6 +246,7 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["combat.danger-sense"] = ("combat.danger-sense:15", "combat.danger-sense:0"),
         ["perception.see-through"] = ("perception.see-through:20", "perception.see-through:0"),
         ["body.native"] = ("body.native:3:0.5", "body.native:3"),
+        ["time.focus"] = ("time.focus:12:4", "time.focus:140"),
         ["time.scale"] = ("time.scale:12:40", "time.scale:12:140"),
         ["movement.trail"] = ("movement.trail:rastro", "movement.trail:Rastro Longo"),
         ["movement.sprint"] = ("movement.sprint:20:1", "movement.sprint:0"),
@@ -274,6 +276,16 @@ public sealed class ExtraordinaryPrimitiveCatalogTests
         ["multiverse.mend:"] = ("multiverse.mend:25", "multiverse.mend:501"),
         ["bond.oath:"] = ("bond.oath:npc.health:-5", "bond.oath:"),
         ["illness.ease:"] = ("illness.ease:35", "illness.ease:0"), // #305
+        ["spell.light"] = ("spell.light:30", "spell.light"), // #1371
+        ["spell.move"] = ("spell.move:12:400", "spell.move:12"),
+        ["spell.open"] = ("spell.open:8", "spell.open:perto"),
+        ["spell.disarm"] = ("spell.disarm:15:12", "spell.disarm:15"),
+        ["spell.ward"] = ("spell.ward:20:60", "spell.ward:20"),
+        ["spell.mend"] = ("spell.mend:10:120", "spell.mend:10"),
+        ["spell.compel"] = ("spell.compel:12:20", "spell.compel:12"),
+        ["spell.torment"] = ("spell.torment:12:12", "spell.torment:12"),
+        ["spell.guard"] = ("spell.guard:14:180", "spell.guard:14"),
+        ["spell.veil"] = ("spell.veil:90", "spell.veil:0"),
     };
 
     internal static (string Valid, string Invalid) CaseFor(string head)

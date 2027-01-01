@@ -86,6 +86,7 @@ public static class WorldAuthoringCommands
 
         var drawnLot = DrawnPlanRules.HomeLot(world, city, family, "AuthoredHouseholds[0]"); // #46: a recusa vem antes de criar qualquer coisa
         if (!drawnLot.IsSuccess) return Result<AuthoredHouseholdCreated>.Fail(drawnLot.Error!);
+        if (Objects.Vehicles.Unknown(world, family.Vehicle) is { } unknown) return Result<AuthoredHouseholdCreated>.Fail($"AuthoredHouseholds[0].Vehicle: {unknown}"); // #1426
         long firstNpc = world.NextNpcId, firstHousehold = world.NextHouseholdId;
         try
         {
@@ -96,6 +97,7 @@ public static class WorldAuthoringCommands
             return Result<AuthoredHouseholdCreated>.Fail($"AuthoredHouseholds: {ex.Message}");
         }
 
+        Objects.Vehicles.Give(world, new NpcId(firstNpc), family.Vehicle);
         var newcomers = world.Npcs.Where(n => n.Id.Value >= firstNpc).ToList();
         if (world.EconomyRules.Enabled)
         {
@@ -112,7 +114,7 @@ public static class WorldAuthoringCommands
             sourceSystem: "WorldAuthoringCommands");
         for (int i = 0; i < family.Members.Count; i++) // #825: os ids seguem a ordem da lista
             foreach (string power in family.Members[i].Powers ?? [])
-                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived);
+                ExtraordinaryStateSystem.Acquire(world, ctx, world.FindNpc(new NpcId(firstNpc + i))!, power, "authoring:web", arrived, settled: true); // quem se muda para cá já vivia com ele
         return Result<AuthoredHouseholdCreated>.Ok(new AuthoredHouseholdCreated(firstHousehold, city.Id.Value.ToString(), ids));
     }
 

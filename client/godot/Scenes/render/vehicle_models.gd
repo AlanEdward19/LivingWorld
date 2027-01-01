@@ -7,6 +7,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
+const VehicleShape := preload("res://Scenes/render/vehicle_shape.gd")
 
 const FALLBACK_SIZE_M := [4.2, 1.8, 1.5] ## só para catálogo antigo sem `sizeM`: um sedã de verdade
 const WHEEL_R := 0.31 ## m: pneu de passeio
@@ -14,7 +15,16 @@ const WHEEL_W := 0.22 ## m: largura do pneu
 const GROUND_GAP := 0.2 ## m: vão do chão à soleira da lataria
 const DRIVER_SEAT_M := Vector3(0.12, -0.24, -0.38) ## #296: onde fica quem dirige (m, no referencial do carro): à esquerda, atrás do para-brisa e baixo o bastante para o chapéu caber sob o teto
 
+static var catalog: Dictionary = {} ## #1426: os modelos do mundo (id -> forma, tamanho e lugares), do retrato do lugar
 static var _merged: Dictionary = {} ## #296: desenho do veículo -> malha única (uma por aparência na sessão)
+
+
+## #1426: o modelo deste veículo, se ele tem forma no dado; senão vazio (o sedã de sempre, pelo tamanho).
+static func model_of(data: Dictionary) -> Dictionary:
+	if VehicleShape.has_shape(data):
+		return data
+	var known: Variant = catalog.get(data.get("model", ""))
+	return known if VehicleShape.has_shape(known) else {}
 
 
 ## O veículo do motor traz o que precisamos desenhar: pelo menos a cor.
@@ -55,6 +65,10 @@ static func course_from_engine(data: Dictionary, current: float) -> float:
 	return atan2(-cy, cx)
 
 
+static func _dent(data: Dictionary) -> float: # #1433: nulo é lataria inteira
+	return float(data.dent) if data.get("dent") != null else 0.0
+
+
 ## O nó do carro: origem no chão, no centro; frente para +x; em unidades da grade (uma célula = 1).
 static func build(data: Dictionary) -> Node3D:
 	var size := size_m(data)
@@ -65,6 +79,13 @@ static func build(data: Dictionary) -> Node3D:
 	body.name = "Body"
 	body.scale = Vector3.ONE / Grid.cell_meters # os geradores trabalham em metros
 	root.add_child(body)
+	if not model_of(data).is_empty():
+		var shaped := MeshInstance3D.new()
+		shaped.name = "Shape"
+		shaped.mesh = VehicleShape.mesh_of(model_of(data))
+		VehicleShape.dress(shaped, String(data.get("color", "5b7fa6")), float(data.get("wear", 0)) * 0.01, _dent(data) * 0.01)
+		body.add_child(shaped)
+		return root
 	_sedan(body, size, Color(String(data.get("color", "5b7fa6"))), style)
 	return root
 
@@ -72,6 +93,8 @@ static func build(data: Dictionary) -> Node3D:
 ## #296: o mesmo carro numa malha só, em metros: a superfície 0 é a lataria (as cores no vértice) e a 1 os vidros, translúcidos, com os bancos à vista: quem
 ## dirige aparece lá dentro. Os carros da rua são desenhados assim (dois desenhos cada, em vez de um por peça).
 static func merged(data: Dictionary) -> ArrayMesh:
+	if not model_of(data).is_empty():
+		return VehicleShape.mesh_of(model_of(data))
 	var key := JSON.stringify([data.get("color"), data.get("sizeM"), data.get("style")])
 	if _merged.has(key):
 		return _merged[key]
@@ -116,7 +139,7 @@ static func _paint(color: Color) -> Material:
 
 
 static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary, open_cabin := false) -> void:
-	var length := s.x
+	var length := s.x - 0.13 # o para-choque e a placa saem 6,5 cm de cada ponta: com eles, o carro tem o comprimento do dado
 	var height := s.y
 	var width := s.z
 	var hx := length / 2.0

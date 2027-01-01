@@ -12,6 +12,7 @@ var app
 var target: Dictionary = {} ## {kind, id}; vazio = não segue
 var last_point := Vector3.INF
 var _clock := 0.0
+var _held: Node3D = null ## #1467: o nó que a câmera segue por ordem daqui
 var _last_cells: Dictionary = {} ## npc id -> Vector3 da última ficha lida
 
 
@@ -25,6 +26,7 @@ func active() -> bool:
 
 func follow(entity: Dictionary) -> void:
 	target = entity
+	_held = null
 	_clock = DETAIL_SECONDS # já busca a posição na primeira passada, se precisar
 	step(0.0)
 
@@ -32,6 +34,7 @@ func follow(entity: Dictionary) -> void:
 func release() -> void:
 	target = {}
 	last_point = Vector3.INF
+	_held = null
 	app.rig.release()
 
 
@@ -91,12 +94,17 @@ func step(delta: float) -> void:
 	if String(target.kind) == Registry.PERSON:
 		var node := person_node(int(target.id))
 		if node != null and is_instance_valid(node):
+			if app.rig.following == null and _held == node: # #1467: arrastaram a câmera (ela solta quem seguia): o observador quis olhar outra coisa
+				release()
+				return
 			if app.rig.following != node:
 				app.rig.follow(node)
+				_held = node
 			last_point = node.position
 			return
 		if app.player_hud != null and app.player_hud.is_active and app.player_hud.npc_id == int(target.id):
 			return # #237: o corpo do jogador sumiu do escopo desenhado (cidade ↔ mundo): a câmera fica com o ponto de apoio do app, não é solta
+		_held = null
 		app.rig.release()
 		if _clock >= DETAIL_SECONDS:
 			_clock = 0.0
@@ -131,6 +139,9 @@ func goto_event(id: int) -> void:
 	jump_cursor = id
 	_watched[id] = true
 	var people: Array = app.registry.event_people(event)
+	for person in event.get("told", {}).get("people", []): # #1465: primeiro quem a frase diz
+		people.erase(int(person))
+	people = event.get("told", {}).get("people", []) + people
 	var followed := false
 	for person in people:
 		if person_node(int(person)) != null:
@@ -140,7 +151,10 @@ func goto_event(id: int) -> void:
 	if not followed:
 		target = {}
 		app.rig.release()
-		if bool(event.get("has_cell", false)):
+		if not bool(event.get("has_cell", false)) and not people.is_empty(): # #1465: sem lugar, a ficha da pessoa diz onde ela está
+			target = Registry.ref(Registry.PERSON, int(people[0]))
+			_clock = DETAIL_SECONDS
+		elif bool(event.get("has_cell", false)):
 			app.rig.focus(Grid.to_world(event.cell) + Vector3(0.5, 0, 0.5))
 	app.inspect(Registry.ref(Registry.EVENT, id))
 

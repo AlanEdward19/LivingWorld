@@ -98,8 +98,9 @@ func _on_transport_progress(path: String, phase: String, bytes: int, total: int)
 ## cidade do corpo enquanto o mundo baixa e é desenhado). A próxima assinatura desse escopo usa esta resposta em vez de pedir de novo;
 ## resposta velha (> PREFETCH_TTL_MS) é descartada; a que falhou conta como a 1ª tentativa (aviso e espera de reconexão, como sempre). O canal abre na assinatura: a lacuna
 ## entre o snapshot e o canal é coberta pelo replay, como sempre.
-func prefetch(kind: String, id: String = "") -> void:
-	var query := _query_of(kind, id)
+## #1371: `with` é o corpo com que se vai olhar (na entrada ele ainda não é o `viewer`): sem ele, viria o que ele não acha, e a resposta não serviria.
+func prefetch(kind: String, id: String = "", with: int = -1) -> void:
+	var query := _seen_by(_query_of(kind, id), with)
 	var slot := {"done": false, "response": {}, "at": 0}
 	_prefetched[query] = slot
 	var response: Dictionary = await transport.request("GET", "/visual/subscribe?" + query)
@@ -176,12 +177,19 @@ func _close_channel() -> void:
 		_channel = null
 
 
+var viewer := -1 ## #1371: o corpo com que se olha, num mundo em que há lugar que nem todos acham (-1 = sem corpo, ou mundo sem isso)
+
+
 func _scope_query() -> String:
-	return _query_of(scope_kind, ref_id)
+	return _seen_by(_query_of(scope_kind, ref_id), viewer)
+
+
+static func _seen_by(query: String, body: int) -> String:
+	return query + ("&playerNpcId=%d" % body if body >= 0 else "")
 
 
 static func _query_of(kind: String, id: String) -> String:
-	return "scope=%s&refId=%s&mode=Spectator" % [kind, id.uri_encode()]
+	return "scope=%s&refId=%s&mode=Spectator%s" % [kind, id.uri_encode(), "&map=rows" if kind == "World" else ""] # #1369: o chão em linhas, não célula a célula
 
 
 func _set_state(new_state: String, retry_in: float = 0.0) -> void:
@@ -313,10 +321,13 @@ func _joined_off_frame(work: Callable) -> void:
 ## (com o trabalho preso nela) era solta depois de o Godot desligar a linguagem, e o processo caía ao sair.
 static var _reads: Array[int] = []
 static var _reaping := false
+## #846: quantas tarefas já entraram no recolhedor. `_reads` só diz as que ainda correm: a que acaba depressa sai dela antes de alguém contar.
+static var _tracked := 0
 
 
 static func track(tree: SceneTree, task: int) -> void:
 	_reads.append(task)
+	_tracked += 1
 	if not _reaping:
 		_reaping = true
 		tree.process_frame.connect(_reap)

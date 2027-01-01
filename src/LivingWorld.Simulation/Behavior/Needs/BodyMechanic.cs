@@ -32,7 +32,7 @@ public static class BodyMechanic
         // AD-134: com crescimento, a referência é o adulto médio da vila, e a saúde fraca tira capacidade
         double mean = Math.Max(rules.Growth.Enabled ? rules.Growth.ReferenceAdultMuscleMass : rules.MuscleMassMean, 1e-9);
         // Em mean → 1.0; ±100% da média → ±0.5 no fator (faixa típica ~0.5–1.5).
-        return (1.0 + 0.5 * ((npc.MuscleMass - mean) / mean)) * world.NeedsRules.Physiology.WorkFactor(npc.Health);
+        return (1.0 + 0.5 * ((npc.MuscleMass - mean) / mean)) * world.NeedsRules.Physiology.WorkFactor(npc.Health) * Hands(npc);
     }
 
     /// <summary>Ofensa em combate — reusa a curva de MuscleMass de
@@ -57,15 +57,21 @@ public static class BodyMechanic
             double bmi = npc.Weight / (height * height);
             double bmiFactor = 0.3 * Math.Max(0, bmi - growth.ReferenceAdultBmi) / growth.ReferenceAdultBmi;
             double stride = height < growth.ShortStrideHeight ? 0.5 * (growth.ShortStrideHeight - height) / growth.ShortStrideHeight : 0;
-            return Math.Max(0.1, (1.0 + bmiFactor + stride) * world.NeedsRules.Physiology.MovementFactor(npc.Health));
+            return Math.Max(0.1, (1.0 + bmiFactor + stride) * world.NeedsRules.Physiology.MovementFactor(npc.Health) * Limp(npc));
         }
 
         double weightMean = Math.Max(rules.WeightMean, 1e-9);
         double heightMean = Math.Max(rules.HeightMean, 1e-9);
         double weightFactor = 0.3 * ((npc.Weight - weightMean) / weightMean);
         double heightFactor = 0.2 * ((npc.Height - heightMean) / heightMean);
-        return Math.Max(0.1, 1.0 + weightFactor + heightFactor);
+        return Math.Max(0.1, (1.0 + weightFactor + heightFactor) * Limp(npc));
     }
+
+    /// <summary>#1369: o que faz quem perdeu um braço (três quartos do trabalho) ou os dois (metade).</summary>
+    private static double Hands(Npc npc) => npc.Harms is null ? 1 : 0.5 + 0.5 * npc.Left(BodyHarm.Arm) / 100;
+
+    /// <summary>#1369: quanto custa o passo de quem perdeu uma perna e anda de muleta, ou as duas.</summary>
+    private static double Limp(Npc npc) => npc.Harms is null ? 1 : 1 / (0.3 + 0.7 * npc.Left(BodyHarm.Leg) / 100);
 
     /// <summary>Dano recebido: massa/altura acima da média absorvem um pouco mais
     /// (multiplicador &lt; 1); abaixo da média sofrem mais. Neutro 1.0 se BodyRules off

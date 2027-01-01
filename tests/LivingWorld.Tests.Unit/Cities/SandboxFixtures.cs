@@ -6,12 +6,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// objetos, interações do casal) querem só o casal: esta edição tira o comerciante e o mercado do JSON, sem mudar mais nada do cenário.</summary>
 public static class SandboxFixtures
 {
-    public static string RepoRoot()
-    {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
-        return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
-    }
+    public static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     /// <summary>#341: o tempo de antes, uma região a cada 5 células (7,5 m) em vez de uma para o bairro: o controle do frio de dentro de casa, e o mundo dos testes que precisam de duas soleiras com tempo
     /// diferente ou cujo achado (uma manhã fria, um dia de chuva da semente) é do tempo que aquelas regiões sorteavam.</summary>
@@ -208,6 +203,15 @@ public static class SandboxFixtures
         }
     }
 
+    /// <summary>#1234: o bairro de antes da pia que faltava na casa de Seu Tomás (sem <c>Home.build.essentials</c>, peça nenhuma cede a vez). Com ela a agenda dos vizinhos muda um pouco em toda semente; a medida
+    /// que é de outra coisa, com o limite achado naquele mundo, corre nele. A pia no lugar e ao alcance é cobrada em <c>HomeEssentials1234Tests</c>.</summary>
+    public static JsonObject WithoutEssentials1234(JsonObject root)
+    {
+        root["Home"] ??= JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+        root["Home"]!["build"]!.AsObject().Remove("essentials");
+        return root;
+    }
+
     /// <summary>#349: o bloco <c>Shopping</c> do cenário (o do catálogo, copiado para a raiz, se ele não o declara), para o teste mexer.</summary>
     public static JsonObject Shopping349(JsonObject root)
     {
@@ -320,5 +324,17 @@ public static class SandboxFixtures
         var households = root["AuthoredHouseholds"]!.AsArray();
         while (households.Count > 1) households.RemoveAt(households.Count - 1);
         return DropOrphanTenancies(root); // #263: sem os vizinhos, sem o aluguel deles
+    }
+
+    /// <summary>#1426/#1433: a frota da Campina do Poente com a batida e a conta de combustível ligadas, que nenhum cenário traz ainda.</summary>
+    public static void WithCrash(JsonObject root)
+    {
+        var town = JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", "campina-do-poente.json")))!;
+        root["Home"] = town["Home"]!.DeepClone();
+        root["Home"]!["haul"]!["crash"] = new JsonObject();
+        foreach (var family in root["AuthoredHouseholds"] as JsonArray ?? []) family!["Vehicle"] ??= "sedan"; // quem bate pesa sempre o mesmo
+        var careers = root["Careers"] as JsonObject ?? (JsonObject)(root["Careers"] = new JsonObject());
+        var bills = careers["bills"] as JsonArray ?? (JsonArray)(careers["bills"] = new JsonArray());
+        bills.Add(JsonNode.Parse("""{"id": "combustivel", "name": "Combustível", "fixed": 0, "perHour": 4, "meterUses": ["vehicle:fuel"], "everyDays": 7, "dueDays": 3, "lateFeeRate": 0.05, "cutAfterDays": 2, "blocks": ["vehicle:fuel"], "firstIssueDay": 1, "allHouses": true}"""));
     }
 }

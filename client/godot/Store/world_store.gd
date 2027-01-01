@@ -1,7 +1,9 @@
 extends RefCounted
 ## Estado local do cliente: espelho do que o servidor projeta, reconstruível por snapshot + replay.
 ## Nenhuma regra de simulação aqui; só aplicar snapshot/deltas e avisar a cena.
+const MapRows := preload("res://Store/map_rows.gd")
 const LateFree := preload("res://Contract/late_free.gd")
+const Lang := preload("res://lang/lang.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 
 signal reloaded(kind: String)
@@ -19,6 +21,7 @@ signal building_states_changed(ids: Array) ## função, dono, moradores, estoque
 signal crops_changed()
 signal fauna_changed() ## animais (cidade) ou bandos (mundo)
 signal lying_changed() ## #1188: um corpo caiu ou foi levado
+signal marks_changed() ## #1369: gelo ou queimadura no chão (surgiu, sumiu)
 signal fires_changed() ## #210: focos de incêndio (nasceu, mudou de força, apagou)
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
@@ -37,6 +40,7 @@ const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
 const Wells := preload("res://Store/well_book.gd")
 const Fairs := preload("res://Store/fair_book.gd")
+const Emergencies := preload("res://Store/emergency_book.gd")
 const Cars := preload("res://Store/car_book.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
@@ -62,14 +66,17 @@ var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
 var lying: Dictionary = {} ## #1188: id -> o corpo de quem morreu, no chão
 var fires: Dictionary = {} ## #210: id do foco -> Parse.fire
+var marks: Dictionary = {} ## #1369: id -> gelo (`ice`) ou queimadura (`scorch`) que um poder deixou no chão (Parse.fire)
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
 var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
+var emergencies: Dictionary = {} ## #1369: id -> emergência de agora (Emergencies.parse), só no escopo Cidade
 var fairs: Dictionary = {} ## #788: id do local -> feira de rua aberta agora (Fairs.parse), só no escopo Cidade
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
 var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
 var burst := Burst.new() ## #838: numa fatia de deltas, junta os avisos: cada pessoa e cada camada redesenha uma vez
+var lapse := preload("res://Store/time_lapse.gd").new() ## #1466: com o tempo corrido, o clima e a lavoura mudam na tela devagar
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
 var climate_regions: Array = [] ## camada Climate do mundo (Parse.climate_regions): [{region, cell, temperature, drought, weather}]
 
@@ -106,7 +113,7 @@ func weather_at(cell: Vector2i) -> Dictionary:
 				best_d = d
 				best = region.weather
 		if not best.is_empty():
-			return best
+			return lapse.calm(best) if lapse.on else best
 	return climate.get("weather", {})
 
 
@@ -180,7 +187,7 @@ func _read(envelope: Dictionary) -> void:
 ## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
 func _adopt(draft, scope: String) -> void:
 	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
-	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, fires, leavings, objects, works, wells,
+	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, fires, marks, leavings, objects, works, wells,
 		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
 	kind = draft.kind
 	last_tick = draft.last_tick
@@ -196,14 +203,16 @@ func _adopt(draft, scope: String) -> void:
 	animals = draft.animals
 	fauna_groups = draft.fauna_groups
 	fires = draft.fires
+	marks = draft.marks
 	leavings = draft.leavings
 	lying = draft.lying
 	objects = draft.objects
 	works = draft.works
 	wells = draft.wells
 	fairs = draft.fairs
+	emergencies = draft.emergencies
 	cars = draft.cars
-	climate = draft.climate
+	lapse.climate(self, draft.climate)
 	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
@@ -226,12 +235,14 @@ func _load_world(payload: Dictionary) -> void:
 	var layer = payload.get("layers", {}).get("Terrain")
 	var fresh_terrain: Dictionary = terrain
 	if layer != null and layer.get("isModeled", false):
-		fresh_terrain = {}
+		fresh_terrain = MapRows.cells(layer.rows) if layer.get("rows") is Array else {}
 		for entry in layer.payload:
 			fresh_terrain[cell_of(entry.key)] = int(entry.value.id)
 	var river_layer = payload.get("layers", {}).get("Rivers")
 	var fresh_rivers := {}
 	if river_layer != null and river_layer.get("isModeled", false):
+		if river_layer.get("rows") is Array:
+			fresh_rivers = MapRows.wet(river_layer.rows)
 		for entry in river_layer.payload:
 			fresh_rivers[cell_of(entry)] = true
 	if fresh_terrain != terrain or fresh_rivers != rivers:
@@ -253,6 +264,7 @@ func _load_world(payload: Dictionary) -> void:
 			"id": id, "name": marker.name, "location": cell_of(marker.location),
 			"population": int(marker.population), "bounds": rect_of(marker.bounds), "density": densities.get(id, {}),
 		}
+		Lang.place(str(marker.name)) # #1373
 	npcs.clear()
 	buildings.clear()
 	var living: Dictionary = {}
@@ -281,6 +293,7 @@ func _load_city(payload: Dictionary) -> void:
 		"id": id_of(payload.id), "name": payload.name, "location": cell_of(payload.location),
 		"bounds": bounds, "indicators": payload.indicators,
 	}
+	Lang.place(str(payload.name)) # #1373
 	npcs.clear()
 	# Os deltas do servidor descrevem o estado "vivo" do escopo (NPC fora dos limites ou dentro de um prédio
 	# sai da cidade); o snapshot usa a mesma fonte para o cliente e o servidor concordarem sobre quem é visível.
@@ -299,6 +312,8 @@ func _load_city(payload: Dictionary) -> void:
 	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
 		if buildings.has(id_of(raw.get("id"))):
 			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
+			if raw.get("lot") != null: # #1448: nem o lote: sem isto a cerca que barra o corpo não aparece na tela
+				buildings[id_of(raw.id)].lot = Ground.lot(raw.lot)
 	_load_processes(living if living != null else {})
 	_load_observable(living if living is Dictionary else {})
 	if living is Dictionary and living.get("roads") is Array: # servidor antigo: ficam as ruas do retrato do mundo
@@ -314,7 +329,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, fires, leavings, lying, objects, works, wells, fairs, cars]:
+	for bag in [building_states, crops, animals, fauna_groups, fires, marks, leavings, lying, objects, works, wells, fairs, emergencies, cars]:
 		bag.clear()
 	climate = {}
 
@@ -334,7 +349,7 @@ func _load_observable(state: Dictionary) -> void:
 		var group := Parse.fauna_group(raw)
 		fauna_groups[group.key] = group
 	for raw in _list(state, "fires"):
-		fires[int(raw.id)] = Parse.fire(raw)
+		(marks if Parse.is_mark(raw) else fires)[int(raw.id)] = Parse.fire(raw)
 	for raw in _list(state, "leavings"):
 		leavings[int(raw.id)] = Parse.leaving(raw)
 	for raw in _list(state, "lying"):
@@ -345,6 +360,7 @@ func _load_observable(state: Dictionary) -> void:
 	Works.load_snapshot(self, state)
 	Wells.load_snapshot(self, state)
 	Fairs.load_snapshot(self, state)
+	Emergencies.load_snapshot(self, state)
 	Cars.load_snapshot(self, state)
 
 
@@ -405,6 +421,7 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
+		Lang.person(npc.obs.name) # #1373
 	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
 
 func _load_interior(payload: Dictionary) -> void:
@@ -414,6 +431,7 @@ func _load_interior(payload: Dictionary) -> void:
 		"layout": layout.floorLayouts, "occupants": payload.occupants,
 		"objects": payload.get("objects"), ## catálogo + mobília do servidor (ADR-0034); null = cai no assets.json
 		"rooms": payload.get("rooms"), ## #226: cômodos, paredes e portas de dentro por andar (o motor diz); null = mundo sem cômodos
+		"elevator": payload.get("elevator"), ## #1369: a caixa da escada é um elevador (o motor diz)
 		"inUse": payload.get("inUse", []) if payload.get("inUse") is Array else [], ## #306: as peças em uso agora (índice e uso); vazio = nada em uso
 	}
 
@@ -589,6 +607,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	Works.apply_delta(self, delta)
 	Wells.apply_delta(self, delta)
 	Fairs.apply_delta(self, delta)
+	Emergencies.apply_delta(self, delta)
 	Cars.apply_delta(self, delta)
 	if kind == "City" and not delta.get("indicators", []).is_empty() and city.has("indicators"):
 		for update in delta.indicators:
@@ -607,6 +626,7 @@ func apply_delta(envelope: Dictionary) -> void:
 				"population": Parse._i(upsert, "population", 0), "bounds": rect_of(upsert.bounds),
 				"density": Parse.density(upsert.get("density")) if upsert.get("density") is Dictionary else known_density,
 			}
+			Lang.place(cities[id].name) # #1373
 		for removed in _list(delta, "cityRemoved"):
 			cities.erase(id_of(removed))
 		burst.tell(self, &"cities_changed")

@@ -4,6 +4,7 @@ extends VBoxContainer
 ## vai ao motor (`/players/{id}/character/preview`, com atraso de ~0,4 s ou ao trocar de etapa), que valida e devolve a pessoa; a prévia,
 ## o resumo e o que as barras mostram do que ficou em branco vêm dessa resposta, nunca da escolha local. Criar só vale com a prévia aceita.
 
+const PersonaRow := preload("res://Scenes/persona_row.gd")
 const Preview := preload("res://Scenes/character_preview.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const MenuKit := preload("res://Scenes/menu/menu_kit.gd")
@@ -62,6 +63,7 @@ const DEFAULT_HEALTH_MIN := 90
 var seed_number := 1 ## #566: a 1ª pessoa sugerida parte de `startSeed` do motor (o mundo); 1 só se o motor não o diz
 var fields: Dictionary = {} ## chave -> {check, input, label, swatch, known}
 var name_edit: LineEdit
+var persona_row: PersonaRow ## #1369: a vida dupla
 var sex_select: OptionButton
 var profession_select: OptionButton
 var role_select: OptionButton
@@ -78,7 +80,8 @@ var create_button: Button ## o mesmo botão do rodapé (só vale criar com a pr�
 var attrs_toggle: Button
 var reroll_button: Button
 var powers: PowerCatalog
-var chosen_powers: Array = [] ## #1368: [{id, origin, name}], na ordem em que foram escolhidos
+var chosen_powers: Array: ## #1368: os marcados no catálogo, em ordem de nome: {id, name, origin, mastery}
+	get: return powers.picked
 var _powers_note: Label
 var _powers_read := false
 var figure
@@ -330,6 +333,9 @@ func _build_identity(box: VBoxContainer) -> void:
 	_money_range = Label.new()
 	_money_range.modulate = Color(1, 1, 1, 0.7)
 	box.add_child(_money_range)
+	persona_row = PersonaRow.new() # #1369: em qualquer mundo, com ou sem poderes
+	persona_row.changed.connect(_changed)
+	box.add_child(persona_row)
 
 
 func _build_look(box: VBoxContainer) -> void:
@@ -393,39 +399,23 @@ func _build_powers(box: VBoxContainer) -> void:
 	box.add_child(_powers_note)
 	powers = PowerCatalog.new()
 	powers.custom_minimum_size.y = 455
-	powers.marked = func(id: String) -> bool: return _power_at(id) >= 0
-	powers.action_of = func(p: Dictionary) -> String: return "Chegar sem ele" if _power_at(String(p.id)) >= 0 else "Chegar com este poder"
-	powers.origin_of = func(id: String) -> String: return String(chosen_powers[_power_at(id)].origin) if _power_at(id) >= 0 else ""
-	powers.chosen.connect(toggle_power)
+	powers.boxes = true
+	powers.arriving = true
+	powers.action_of = func(p: Dictionary) -> String: return "Desmarcar" if powers.pick_at(String(p.id)) >= 0 else "Marcar este poder"
+	powers.chosen.connect(func(p: Dictionary, _origin: String): powers.toggle(p))
+	powers.picks_changed.connect(func(): _say_powers(); _changed())
 	powers.loaded.connect(_say_powers)
+	powers.refused.connect(func(text: String): _powers_note.text = text)
 	box.add_child(powers)
 
 
-func _power_at(id: String) -> int:
-	for i in chosen_powers.size():
-		if chosen_powers[i].id == id:
-			return i
-	return -1
-
-
-func toggle_power(power: Dictionary, origin: String) -> void:
-	var at := _power_at(String(power.id))
-	if at >= 0:
-		chosen_powers.remove_at(at)
-	else:
-		chosen_powers.append({"id": String(power.id), "origin": origin, "name": String(power.name)})
-	powers.sync()
-	_say_powers()
-	_changed()
-
-
 func _power_names() -> String:
-	return ", ".join(PackedStringArray(chosen_powers.map(func(p): return p.name)))
+	return ", ".join(PackedStringArray(chosen_powers.map(powers.pick_name)))
 
 
 func _say_powers() -> void:
 	_powers_note.text = "Neste servidor, só quem administra dá poderes." if not powers.may_give and powers.error == "" else \
-		"Nenhum escolhido." if chosen_powers.is_empty() else "Vai chegar com: %s." % _power_names()
+		"Marque quantos quiser: na caixa, com dois cliques ou com Enter." if chosen_powers.is_empty() else "Vai chegar com %d: %s." % [chosen_powers.size(), _power_names()]
 
 
 func _build_review(box: VBoxContainer) -> void:
@@ -691,7 +681,7 @@ func open_city(id: String) -> void:
 func restart() -> void:
 	step = 0
 	reached = 0
-	chosen_powers = []
+	powers.clear_picks()
 	_powers_read = false
 	state = {}
 	error_step = -1
@@ -925,6 +915,8 @@ func spec() -> Dictionary:
 	var profession = profession_select.get_item_metadata(max(0, profession_select.selected))
 	if profession != null and int(profession) >= 0:
 		result["professionId"] = int(profession)
+	if not persona_row.value().is_empty():
+		result["persona"] = persona_row.value()
 	if _on("health"):
 		result["health"] = int(_value("health"))
 	if _on("money"):
@@ -957,7 +949,7 @@ func spec() -> Dictionary:
 			role["viaId"] = int(via_select.get_item_metadata(via_select.selected))
 	result["role"] = role
 	if not chosen_powers.is_empty():
-		result["powers"] = chosen_powers.map(func(p): return {"id": p.id, "origin": p.origin})
+		result["powers"] = chosen_powers.map(PowerCatalog.to_send)
 	return result
 
 

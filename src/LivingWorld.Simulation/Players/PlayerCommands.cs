@@ -81,7 +81,7 @@ public static class PlayerCommands
         if (target is null || !target.IsAlive) return Result<Unit>.Fail($"{NotFound} NPC ausente ou morto");
         if (target.Id == current.Id) return Result<Unit>.Fail($"{Conflict} jogador já controla este NPC");
         if (target.ControllerId is not null) return Result<Unit>.Fail($"{Conflict} NPC já tem controlador");
-        if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, target)) return Result<Unit>.Fail($"{Conflict} {target.Name} está no trabalho"); // #263: fora do mapa
+        if (world.Careers is not null && LivingWorld.Simulation.Careers.CareerWork.IsAway(world, target)) return Result<Unit>.Fail($"{Conflict} {target.Name} {AwayWords.Of(world, target)}"); // #263, #868: fora do mapa
         var mode = current.ControlMode ?? PossessionMode.Common;
         if (mode == PossessionMode.Common && PossessionContest.Prevents(world, target, ctx.CurrentTick))
             return Result<Unit>.Fail($"{Refused} a vontade de {target.Name} impede a posse");
@@ -111,7 +111,6 @@ public static class PlayerCommands
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
-        if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
         bool caring = action != npc.CurrentAction && BodyCare.Underway(world, npc);
         npc.SetControlledAction(action, powerId);
         if (action == ActionType.Idle) BodyCare.Yield(world, npc); // #908: parar é parar: nem o cuidado segue, nem a refeição ou o sono ordenados viram cuidado
@@ -120,8 +119,7 @@ public static class PlayerCommands
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    /// <summary>Por que a ordem não vale para este corpo agora, sem mudar o mundo; nulo se vale. O que quem possui ainda não sabe
-    /// do ofício (#209) fica com quem chama.</summary>
+    /// <summary>Por que a ordem não vale para este corpo agora, sem mudar o mundo; nulo se vale.</summary>
     internal static Result<Unit>? ActRefusal(WorldState world, Npc npc, ActionType? action, string? powerId = null)
     {
         if (PossessedByPower(world, npc) is { } taken) return taken;
@@ -352,6 +350,17 @@ public static class PlayerCommands
         }
     }
 
+    /// <summary>#1466: o corpo segue no mundo por conta própria, envelhece e pode morrer, também quando é o personagem do jogador (que ao sair do jogo sairia
+    /// do mundo, <see cref="PlayerAway"/>). Ele continua sendo o personagem dele: quem volta o encarna de novo.</summary>
+    public static Result<Npc> LetLive(WorldState world, TickContext ctx, string playerId)
+    {
+        if (ControlledBy(world, playerId) is not { } npc) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
+        PossessionWill.Release(world, npc, ctx.CurrentTick);
+        PossessionContest.End(world, npc, ctx.CurrentTick);
+        ReleaseBody(world, npc);
+        return Result<Npc>.Ok(npc);
+    }
+
     /// <summary>#690, #691: quem esperava fora do mundo pelo jogador volta a ele e retoma a própria vida.</summary>
     internal static void Rejoin(WorldState world, TickContext ctx, Npc npc)
     {
@@ -366,6 +375,7 @@ public static class PlayerCommands
     internal static void ReleaseBody(WorldState world, Npc npc)
     {
         if (npc.CurrentAction != ActionType.Sleep) npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+        PlayerService.PutAway(world, npc); // #1452
         npc.ReleaseController();
         WakeNow(world, npc);
     }

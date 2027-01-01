@@ -28,7 +28,8 @@ public class ChemistryTests(ITestOutputHelper output)
 
     private static ChemistryRules Eager => new() { BaseAttemptChancePm = 1000, JudgmentNoisePm = 0, IllusionPm = 0, VariantsPerAttempt = 60, GriefMinutesPerSalience = 30, FrustrationKeepPm = 1000 };
 
-    private static WorldState World(ChemistryRules? chemistry, ulong seed = 7, DiseaseRules? diseases = null, ReproductionRules? reproduction = null)
+    /// <summary>Sem bancada e com toda substância à mão (o mapa de teste não tem água por perto): só a regra que cada teste olha.</summary>
+    internal static WorldState World(ChemistryRules? chemistry, ulong seed = 7, DiseaseRules? diseases = null, ReproductionRules? reproduction = null, bool keepWater = false)
     {
         var family = ScenarioRunner.DefaultFamilyRules with
         {
@@ -43,14 +44,18 @@ public class ChemistryTests(ITestOutputHelper output)
             economyRules: ScenarioRunner.DefaultEconomyRules, familyRules: family, diseaseRules: diseases ?? DiseasePresets.PreIndustrial);
         world.CurrentDate = WorldDate.Epoch(Calendar).AddYears(80);
         world.AdvanceNpcIdTo(1);
-        world.UseInvention(ScenarioRunner.DefaultInventionRules with { Chemistry = chemistry });
+        world.UseInvention(ScenarioRunner.DefaultInventionRules with
+        {
+            Chemistry = keepWater ? chemistry : chemistry is null ? null : chemistry with { Substances = [.. chemistry.Substances.Select(s => s with { NeedsWaterNearby = false })] },
+            PrototypeNeedsPresence = false,
+        });
         return world;
     }
 
     private static Npc Person(WorldState world, Sex sex = Sex.Female, double age = 30, Npc? mother = null, Npc? father = null) =>
         HormonesTests.Person(world, sex, age, mother: mother, father: father);
 
-    private static Preparation Give(WorldState world, int target, Ingredient[] mix, params Npc[] knowers)
+    internal static Preparation Give(WorldState world, int target, Ingredient[] mix, params Npc[] knowers)
     {
         var ledger = world.Invention!.Chemistry ??= new ChemistryLedger();
         var made = Preparation.Create(target, mix, knowers[0].Id.Value, 0, 0);
@@ -567,6 +572,7 @@ public class ChemistryTests(ITestOutputHelper output)
             HormonesTests.Home(world, sick);
             HormonesTests.Home(world, healer);
             var p = Give(world, Flux, Clay, healer);
+            world.GetOrCreateRelationship(new LivingWorld.Domain.Population.Family.RelationshipKey(sick.Id, healer.Id), 0); // #936: só se procura quem se conhece
             sick.CreditWallet(new Money(coins));
             long now = world.CurrentDate.TotalHours;
             world.AddInfection(new Infection(sick.Id, Flux, now + 7 * 24) { InfectedTick = now, OnsetTick = now });
@@ -725,12 +731,7 @@ public class ChemistryTests(ITestOutputHelper output)
         return (result.IsSuccess ? result.Value.World : null, result.Error ?? "");
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent!;
-        return dir.FullName;
-    }
+    private static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     /// <summary>Um mundo gravado pela <c>main</c> de antes da #177 reabre com o mesmo hash e segue sem química: ninguém passa a inventar preparado nele.</summary>
     [Fact]

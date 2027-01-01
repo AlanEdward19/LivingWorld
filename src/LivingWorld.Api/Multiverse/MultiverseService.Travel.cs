@@ -141,7 +141,7 @@ public sealed partial class MultiverseService
                     long number = registry.TakeForkNumber();
                     Persist(registry); // o número está gasto antes de a linha existir: nem uma queda aqui o repete
                     plan = _library.PlanFork(from.Owner, from.Tick, checked((int)number), numbered ? $"{source}-{number}" : source,
-                        UniqueName(string.IsNullOrWhiteSpace(name) ? $"{Short(registry.Find(from.Owner)!.Name)} · linha {number}" : name.Trim()));
+                        UniqueName(string.IsNullOrWhiteSpace(name) ? LineNames.Of(OriginOf(registry, from.Owner).Name, number) : name.Trim()));
                 }
                 if (plan is null) continue;
                 var built = plan.Build();
@@ -168,7 +168,13 @@ public sealed partial class MultiverseService
         catch (InvalidDataException e) { return Outcome<Branch>.Refuse(409, e.Message); }
     }
 
-    private static string Short(string name) => name.Length <= 20 ? name : name[..20].TrimEnd();
+    /// <summary>O universo de que <paramref name="id"/> descende, por quantas linhas forem.</summary>
+    private static UniverseRecord OriginOf(MultiverseRegistry registry, Guid id)
+    {
+        var record = registry.Find(id)!;
+        while (record.ParentId is { } parent && registry.Find(parent) is { } mother) record = mother;
+        return record;
+    }
 
     /// <summary>Entra em <paramref name="id"/>. Se ele ficou parado, vive antes o que faltou (até o orçamento do cenário por pedido),
     /// em segundo plano; o universo de partida espera. <paramref name="voyager"/> paga e rola antes (só quando dá para chegar
@@ -262,12 +268,16 @@ public sealed partial class MultiverseService
         return new JumpResponse(View(registry, registry.Find(registry.ActiveId)!), from, job);
     }
 
+    /// <summary>A linha parada que se passa a viver, para os testes: ninguém a segura depois.</summary>
+    public Action<WorldState>? Visiting { get; set; }
+
     /// <summary>Enquanto a simulação corre, o mundo aberto espera (<see cref="SavedWorldLibrary.Waits"/>) e não pode ser trocado
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
     private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost)
     {
         (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
-        Running = Task.Run(() =>
+        if (sink is not null) Visiting?.Invoke(world);
+        Running = Task.Factory.StartNew(() => // #870: numa thread só dela, que leva consigo a memória por thread que o motor guarda do mundo que viveu
         {
             try
             {
@@ -297,7 +307,7 @@ public sealed partial class MultiverseService
                 lock (_library.Gate) _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
             }
             finally { if (sink is not null) _library.KeepOpen(null); } // só o parado tem arquivo preso; o do aberto não é daqui, e pode ser o de uma fatia
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>Vive <paramref name="world"/> hora a hora até o alvo; falso se parou antes (cancelado). O aberto (sem

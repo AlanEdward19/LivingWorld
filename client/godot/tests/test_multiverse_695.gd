@@ -16,7 +16,7 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const DAY := 86400000
 const CALENDAR := {"hours": 24, "days": 30, "months": 12}
 const HOME := {"id": "mae", "parentId": null, "name": "Vila", "divergeMs": 0, "isCurrent": false, "nowMs": 400 * DAY, "simulatedToMs": 400 * DAY}
-const LINE := {"id": "filha", "parentId": "mae", "name": "Vila · linha 1", "divergeMs": 0, "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
+const LINE := {"id": "filha", "parentId": "mae", "name": "Vila, 1ª mudança", "divergeMs": 0, "isCurrent": true, "nowMs": 90 * DAY, "simulatedToMs": 90 * DAY}
 const RISK := {"means": "power", "name": "fio-das-horas", "consumed": false, "costs": ["carrier.health:8", "carrier.sleep:25"], "mayFizzle": false,
 	"reachMs": null, "refusal": null, "difficulty": 8, "success": 0.75, "partial": 0.2, "failure": 0.0, "critical": 0.05, "injury": 20, "driftDays": 30}
 
@@ -29,7 +29,7 @@ func _transport(universes: Array, passage: Variant = null, home: Variant = null)
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": true, "ticksPerSecond": 1.0, "atMs": 90 * DAY, "tickDeltaMs": 3600000, "year": 0}})
 	transport.on("GET /visual/subscribe?scope=World", {"status": 200, "body": world})
 	transport.on("GET /multiverse/universes", {"status": 200, "body": universes})
-	transport.on("GET /multiverse/timeline", {"status": 200, "body": {"universeId": "filha", "parentId": "mae", "name": "Vila · linha 1", "divergeMs": 0, "nowMs": 90 * DAY,
+	transport.on("GET /multiverse/timeline", {"status": 200, "body": {"universeId": "filha", "parentId": "mae", "name": "Vila, 1ª mudança", "divergeMs": 0, "nowMs": 90 * DAY,
 		"simulatedToMs": 90 * DAY, "instants": [{"atMs": 0}, {"atMs": 30 * DAY}, {"atMs": 60 * DAY}], "branches": [], "events": [],
 		"facts": [{"id": 1, "atMs": 45 * DAY, "kind": "Death", "label": "Um habitante faleceu", "names": ["Ana Prado"], "significance": 0.9, "inherited": false}]}})
 	transport.on("GET /multiverse/preview", {"status": 200, "body": {"universeId": "filha", "atMs": 60 * DAY, "population": 12, "populationNow": 11, "goneCount": 1,
@@ -183,18 +183,18 @@ func test_without_a_way_to_cross_the_screen_says_why_and_does_not_go() -> void:
 
 
 func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
-	old_keys()
+	preload("res://Scenes/play_prefs.gd").use(1.0, false, 1.0, {"timeline": KEY_SEMICOLON}) # #1452: a de antes, F6, é do tempo
 	var app = await _app(_transport([HOME, LINE]))
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = KEY_F6
+	key.keycode = KEY_SEMICOLON
 	app.clock_panel.can_control = false
 	app._unhandled_input(key)
 	check(await wait_until(func(): return not app.toasts.history.is_empty()), "quem só assiste ouve por que não")
 	check(app.multiverse.screen == null and "Só quem criou" in app.toasts.history.back(), app.toasts.history.back())
 	app.clock_panel.can_control = true
 	app._unhandled_input(key)
-	check(await wait_until(func(): return app.multiverse.active()), "F6 abre para quem administra")
+	check(await wait_until(func(): return app.multiverse.active()), "a tecla abre para quem administra")
 	app.multiverse.close()
 	check(not app.multiverse.active(), "e fecha")
 	app.queue_free()
@@ -204,14 +204,14 @@ func test_the_key_opens_the_screen_and_no_player_key_may_take_it() -> void:
 
 func test_a_jump_ends_in_another_world_and_says_where() -> void:
 	var transport := _transport([HOME, LINE])
-	transport.on("POST /multiverse/jump", {"status": 200, "body": {"universe": {"id": "nova", "name": "Vila · linha 2"}, "atMs": 60 * DAY, "job": null, "npcId": null}})
+	transport.on("POST /multiverse/jump", {"status": 200, "body": {"universe": {"id": "nova", "name": "Vila, 2ª mudança"}, "atMs": 60 * DAY, "job": null, "npcId": null}})
 	var app = await _app(transport)
 	var arrivals: Array = []
 	app.crossed.connect(func(arrival): arrivals.append(arrival))
 	_hurry(app.multiverse)
 	await app.multiverse.travel({"kind": "jump", "atMs": 60 * DAY, "asPlayer": false, "title": "Voltando"})
 	eq(arrivals.size(), 1, "o Boot é avisado uma vez")
-	check("linha 2" in arrivals[0].text and "dia 1 do mês 3" in arrivals[0].text, arrivals[0].text)
+	check("2ª mudança" in arrivals[0].text and "dia 1 do mês 3" in arrivals[0].text, arrivals[0].text)
 	check(arrivals[0].passage.undone >= 1.0, "o mundo só é trocado com a tela toda coberta")
 	check(arrivals[0].has("view"), "e a câmera volta ao mesmo lugar")
 	arrivals[0].passage.queue_free()
@@ -332,7 +332,7 @@ func test_an_arrival_whose_answer_was_lost_still_opens_the_new_world() -> void:
 	transport.on("POST /multiverse/jump", func(_path): # o servidor trocou de mundo e a resposta não voltou
 		var left := LINE.duplicate()
 		left.isCurrent = false
-		transport.on("GET /multiverse/universes", {"status": 200, "body": [HOME, left, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
+		transport.on("GET /multiverse/universes", {"status": 200, "body": [HOME, left, {"id": "nova", "parentId": "filha", "name": "Vila, 2ª mudança", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
 		return {"status": 0, "body": null})
 	transport.on("GET /players/p1/diary", {"status": 200, "body": {"npcId": 41}})
 	var arrivals: Array = []
@@ -340,7 +340,7 @@ func test_an_arrival_whose_answer_was_lost_still_opens_the_new_world() -> void:
 	_hurry(app.multiverse)
 	await app.multiverse.travel({"kind": "jump", "atMs": 60 * DAY, "asPlayer": true, "title": "Voltando"})
 	eq(arrivals.size(), 1, "chegou")
-	check("linha 2" in arrivals[0].text, arrivals[0].text)
+	check("2ª mudança" in arrivals[0].text, arrivals[0].text)
 	eq(arrivals[0].npcId, 41, "no corpo que o servidor diz")
 	arrivals[0].passage.queue_free()
 	app.player_hud.is_active = false

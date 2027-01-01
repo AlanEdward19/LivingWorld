@@ -46,7 +46,8 @@ public static class WorldPackMerger
             try { merge.Apply(pack, registry); }
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
             var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
-            mapless.Remove(Map);
+            foreach (var drawn in Map) mapless.Remove(drawn);
+            WithoutDrawings(mapless, before, pack);
             long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
             if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
@@ -72,7 +73,9 @@ public static class WorldPackMerger
         return Result<PackedScenario>.Ok(new PackedScenario(root!.ToJsonString(), [.. packs.Select(p => new AppliedPack(p.Id, p.Version, p.Name))]));
     }
 
-    private const string Map = "Cells";
+    /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
+    private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
+    private static readonly string[] Shown = ["films", "fields", "highways", "stones"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
     internal static string? Sum(string scenarioJson, IReadOnlyList<WorldPack> packs)
@@ -91,21 +94,36 @@ public static class WorldPackMerger
     }
 
     /// <summary>A conferência de um pacote já feita: o erro (ou nulo), o que ela gastou e o que tinha para gastar.</summary>
-    private sealed record Answer(string? Error, long Spent, long Given);
+    internal sealed record Answer(string? Error, long Spent, long Given);
 
     /// <summary>As conferências já feitas: a prévia do mapa repete a mesma a cada passo do menu, e pedidos ao mesmo tempo esperam uma só. A resposta é sempre a que a conta
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
-    internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel)
+    /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
+    private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
     {
+        if (!pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block) && scenario[Presentation.PresentationLoader.Block] is JsonObject shown)
+            foreach (var drawn in Shown) shown.Remove(drawn);
+        if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
+        var ids = known.OfType<JsonObject>().Select(o => o["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in objects.OfType<JsonObject>()) // o que não é ficha de móvel quem recusa é o leitor
+            if (item["shape"] is JsonArray { Count: > 1 } shape && ids.Contains(item["id"]?.ToString()))
+                for (int i = shape.Count - 1; i > 0; i--) shape.RemoveAt(i);
+    }
+
+    /// <param name="kept">Onde guardar; sem dizer, a guarda de todos, que se esvazia ao encher. Quem confere o que fica guardado traz a sua.</param>
+    internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel,
+        ConcurrentDictionary<string, Lazy<Answer>>? kept = null)
+    {
+        kept ??= Answers;
         // semente, tamanho e pessoas mudam a cada prévia e não mudam que campos existem
         var rules = new JsonObject(before.Where(p => !ScenarioPackBlocks.NotForPacks.ContainsKey(p.Key)).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{pack.Blocks.ToJsonString()}\n{string.Join('\n', pack.Replaces)}\n{rules.ToJsonString()}")));
         while (true)
         {
-            if (Answers.Count >= 256) Answers.Clear();
-            var waiting = Answers.GetOrAdd(key, _ => new(() =>
+            if (kept.Count >= 256 && !kept.ContainsKey(key)) kept.Clear(); // a pergunta já guardada não esvazia a guarda
+            var waiting = kept.GetOrAdd(key, _ => new(() =>
             {
                 var own = new PackProbe.Budget(budget.Left);
                 var error = check(own);
@@ -115,11 +133,11 @@ public static class WorldPackMerger
             {
                 var answer = waiting.Value;
                 if (answer.Error != PackProbe.Budget.Over || answer.Given >= budget.Left) return budget.Spend(answer.Spent) ? answer.Error : PackProbe.Budget.Over;
-                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // parou no teto com menos do que este pedido tem: refaz
+                kept.TryRemove(KeyValuePair.Create(key, waiting)); // parou no teto com menos do que este pedido tem: refaz
             }
             catch (Exception e)
             {
-                Answers.TryRemove(KeyValuePair.Create(key, waiting)); // o Lazy guardaria a exceção para todo pedido seguinte
+                kept.TryRemove(KeyValuePair.Create(key, waiting)); // o Lazy guardaria a exceção para todo pedido seguinte
                 if (e is not OperationCanceledException) throw;
                 cancel.ThrowIfCancellationRequested(); // quem fazia a conta desistiu: quem só esperava refaz
             }
@@ -135,7 +153,7 @@ public static class WorldPackMerger
         long own = value.ToJsonString().Length + (old?.ToJsonString().Length ?? 0);
         var tries = new JsonObject();
         var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
-        var scenario = merged.DeepClone().AsObject();
+        var scenario = block.ReadsItself ? [] : merged.DeepClone().AsObject();
         scenario.Remove(key);
         bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
         string? Read(JsonNode tried)
@@ -157,7 +175,8 @@ public static class WorldPackMerger
             return portrait;
         }
 
-        long cost = scenario.ToJsonString().Length + own;
+        // o bloco sozinho é copiado, escrito e relido a cada tentativa: são três passadas nele; no cenário inteiro, a releitura do resto é que pesa
+        long cost = block.ReadsItself ? 3 * own : scenario.ToJsonString().Length + own;
         return new PackProbe(Read, cost, budget).FirstUnread(value, key, trustScenario ? before[key] : null);
     }
 

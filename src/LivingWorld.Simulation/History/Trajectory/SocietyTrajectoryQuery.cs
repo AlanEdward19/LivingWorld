@@ -24,6 +24,31 @@ public sealed record SocietyMilestone(
 /// toca o estado. Os eventos vêm de quem os guarda (o log), porque o mundo em memória não os tem.</summary>
 public static class SocietyTrajectoryQuery
 {
+    /// <summary>Do log inteiro, só o que pode entrar na história de <paramref name="city"/>: fora ficam a fome, a sede e as partidas das outras cidades e as causas que
+    /// só elas têm. Não olha o mundo, então quem o lê com ele parado pode fazer isto antes (#1194): num log grande é o que custa.</summary>
+    public static IReadOnlyList<WorldEvent> OnlyOf(CityId city, IReadOnlyList<WorldEvent> events)
+    {
+        string id = city.Value.ToString();
+        var byId = new Dictionary<long, WorldEvent>();
+        foreach (var evt in events)
+            if (!byId.TryGetValue(evt.EventId, out var seen) || evt.Tick < seen.Tick) byId[evt.EventId] = evt;
+
+        var kept = new HashSet<WorldEvent>(ReferenceEqualityComparer.Instance);
+        var causes = new Stack<WorldEvent>();
+        foreach (var evt in events)
+            if (SocietyMilestones.Of(evt) is { } kind && !(kind.Episode && OfAnotherCity(evt, id)) && kept.Add(evt)) causes.Push(evt);
+        while (causes.TryPop(out var evt))
+            if (evt.CauseEventId is { } from && byId.TryGetValue(from, out var cause) && kept.Add(cause)) causes.Push(cause);
+        return [.. events.Where(kept.Contains)];
+    }
+
+    /// <summary>O evento diz de que cidade é, e não é desta. O de antes da #125 não diz (a cidade é a da pessoa, que só o mundo sabe) e fica.</summary>
+    private static bool OfAnotherCity(WorldEvent evt, string id)
+    {
+        int second = evt.Payload.IndexOf('|', evt.Payload.IndexOf('|') + 1);
+        return second > 0 && Guid.TryParse(evt.Payload.AsSpan(second + 1), out _) && !evt.Payload.Contains(id, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <param name="events">O log, em qualquer ordem. Precisa trazer também os eventos de causa, não só os de marco.</param>
     /// <param name="series">A série anual do observatório, se houver: dela saem o antes e o depois.</param>
     public static Result<IReadOnlyList<SocietyMilestone>> Of(

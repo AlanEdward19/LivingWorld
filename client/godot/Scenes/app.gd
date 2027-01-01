@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const VeilSync := preload("res://Scenes/veil_sync.gd")
 const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
@@ -27,6 +28,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
 const CarriedPeople := preload("res://Scenes/carried_people.gd") ## #1361: quem vai nos braços de alguém
 const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
+const FilmWire := preload("res://Scenes/film/film_wire.gd")
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -38,6 +40,7 @@ const Session := preload("res://Scenes/session.gd")
 const Selection := preload("res://Scenes/selection.gd")
 const WindowRouter := preload("res://Scenes/window_router.gd")
 const FollowDirector := preload("res://Scenes/follow_director.gd")
+const FollowIndoors := preload("res://Scenes/follow_indoors.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const CameraRig := preload("res://Scenes/camera_rig.gd")
@@ -64,12 +67,16 @@ var session
 var selection
 var router
 var director
+var indoors ## #1467: FollowIndoors, a vista entra e sai com quem se segue
 var world_view
 var rig
 var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var play_map ## #1447: o minimapa de quem joga
+var map_window ## #1447: o mapa grande de quem joga
+var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
 var incursion_sky ## #912
@@ -135,6 +142,7 @@ var selected_npc := -1
 var power_layer: Node3D = null ## #692: a camada de efeitos de poder; nula sem `Presentation` no cenário
 var settings ## preferências locais (GameSettings) vindas do Boot; nulo nos testes e nas medidas
 var pause_menu ## PauseMenu (Esc)
+var phone_button ## #1366: o botão do celular (Scenes/phone/phone_button.gd)
 var buy_mode ## #264: BuyMode, o modo comprar e construir
 var home_freight ## #265: HomeFreightLayer, o transporte do móvel (nas mãos, carro, entregador)
 var modal ## #240: Modal, o registro único de popup aberto
@@ -158,6 +166,7 @@ var resource_names: Dictionary:
 var _local_event_id := 0 ## evento sem id do servidor (servidor antigo): ids negativos locais
 var contract_errors: Array = [] ## última divergência de contrato do stream (faixa do topo)
 var _ui: Control
+var wide_ui: Control ## #1442: as janelas de tela cheia, por cima do que mora na área central (`app_ui.gd`)
 var _hover_clock := 0.0
 var _sun: DirectionalLight3D
 var _environment: Environment
@@ -165,6 +174,7 @@ var _environment: Environment
 
 ## #256: veio do botão de início rápido (sandbox): ao abrir, o jogo já está no corpo de uma pessoa da casa, sem passo extra.
 var quick_start := false
+var quick_npc := -1 ## #1435: em quem o Modo carreira entra; -1 = a primeira pessoa da casa
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
@@ -200,6 +210,7 @@ func _ready() -> void:
 	if not steps.is_empty() and not MenuSteps.is_menu(steps): # roteiro do menu roda o resto ele mesmo
 		await DevSteps.run(self, steps)
 	elif steps.is_empty():
+		await FilmWire.open(self) # #1369: o filme do cenário, uma vez por mundo, antes de o tempo correr
 		await start_clock_on_entry()
 
 
@@ -234,6 +245,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	selection = Selection.new(self)
 	router = WindowRouter.new()
 	director = FollowDirector.new(self)
+	indoors = FollowIndoors.new(self)
 	stream = CursorStream.new(transport, get_tree())
 	stream.validate_shapes = validate_shapes
 	stream.prepare_delta = DeltaPrep.prepare # #1092
@@ -363,7 +375,9 @@ func _load_world_info(mine: int) -> void:
 	if mine != _starts:
 		return # #563: outro `start` (os testes trocam o transporte) já manda: esta resposta é de um app que não existe mais
 	Grid.use_scale(identity.get("scale", {})) # ADR-0052: andar, porta e janela nas medidas do motor
+	world_view.use_nature(identity.get("nature", {}))
 	period_id = identity.period_id
+	VeilSync.watch(self, identity.get("veil", false)) # #1371
 	NpcLook.set_era(NpcLook.era_for(String(identity.catalog.get("wardrobe", "")) if identity.catalog is Dictionary else "")) # #254: roupa do período (moderno x medieval)
 	_on_world_named(identity, mine)
 
@@ -429,6 +443,7 @@ func _on_world_named(identity: Dictionary, mine: int) -> void:
 	if mine != _starts:
 		return
 	player_hud.world_key = String(identity.get("name", "")) if String(identity.get("name", "")) != "" else String(identity.period_id)
+	player_hud.world_id = String(identity.get("world_id", ""))
 	_world_named = true
 
 
@@ -451,6 +466,7 @@ func note_home_food(sheet: Dictionary) -> void:
 
 
 const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
+var advance_window = null ## #1466: «Avançar até» (Scenes/advance_window.gd)
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -459,7 +475,13 @@ func _on_clock_status(status: Dictionary) -> void:
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	incursion_sky.heard(status.get("incursion") == true) # #912
-	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
+	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status), {},
+		status.get("speed") != null and preload("res://Scenes/time_ruler.gd").is_long(int(status.speed)))
+	store.lapse.set_on(store, day_cycle.steady) # #1466
+	world_view.set_steady(day_cycle.steady)
+	world_view.npcs.visible = not day_cycle.steady or player_hud.is_active # #1466: com os dias correndo, ninguém dá um passo que se veja
+	if advance_window != null:
+		advance_window.heard(status.get("advance"))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
@@ -485,7 +507,7 @@ func _on_clock_status(status: Dictionary) -> void:
 static func speed_suffix(status: Dictionary) -> String:
 	if clock_paused(status):
 		return "  ·  ⏸ pausado"
-	if status.get("speed") != null and int(status.speed) == preload("res://Scenes/time_ruler.gd").SKIP:
+	if status.get("speed") != null and int(status.speed) <= preload("res://Scenes/time_ruler.gd").SKIP:
 		return "  ·  pulando" # #535: no pulo o relógio não diz a velocidade de antes ("300×"), diz que pula
 	var speed := int(status.get("playerSpeed", 1)) if status.get("playerSpeed") != null else 1
 	return "  ·  %d×" % speed if speed > 1 else ""
@@ -502,7 +524,7 @@ static func player_suffix(status: Dictionary, state: String) -> String:
 static func realtime_notice(status: Dictionary) -> String:
 	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
 	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % preload("res://Scenes/num_text.gd").decimal(scale)
-	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
+	return "Agora o tempo corre em tempo real (%s). As teclas F mudam a velocidade." % pace
 
 
 ## #260: o relógio parado: a pausa do admin ou a do jogador (velocidade 0, ele sozinho no mundo).
@@ -546,6 +568,10 @@ func _update_house_lights() -> void:
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
 	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
 	view.shine_windows(day_cycle.air) # #1320: o sol que entra pela janela
+	if day_cycle.steady: # #1466: com dias por segundo a tela ligada e a luz de cada cômodo piscariam
+		view.set_in_use(null)
+		view.set_lit([])
+		return
 	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 
@@ -651,11 +677,11 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	# #557: o ano também sai da data mostrada (a partir de 1, `calendar_text.gd`) e do mesmo relógio do dia e da hora: na virada do ano,
 	# no pulo, o `year` do status ficava para trás do "Mês 1 · Dia 1"
 	var day: String = ("Ano %d · Mês %d · Dia %d" % [date.year, date.month, date.day]) if date_known else "Que dia é hoje?"
-	time_label.text = "%s · %s · %s%s" % [day, day_cycle.clock_text(),
-		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
+	var at := "" if day_cycle.steady else " · %s · %s" % [day_cycle.clock_text(), day_cycle.phase_name()] # #1466: no tempo corrido, só a data
+	time_label.text = "%s%s%s" % [day, at, "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
-		player_frame.set_clock("%s · %s · %s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", day_cycle.clock_text(), day_cycle.phase_name(),
+		player_frame.set_clock("%s%s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", at,
 			(" · " + weather) if weather != "" else "", player_suffix(s, player_frame.clock_state())])
 
 
@@ -696,7 +722,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 		return 0.0
 	var font: Font = label.get_theme_font("font")
 	var size := label.get_theme_font_size("font_size")
-	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
+	return ceilf(font.get_string_size(label.tr(WeatherLook.state_text(weather) + " · …"), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:
@@ -778,6 +804,8 @@ func _process(delta: float) -> void:
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
+	if play_map != null:
+		play_map.follow(delta)
 	if minimap != null:
 		minimap.set_camera_target(rig.target)
 		if minimap.visible:
@@ -789,6 +817,7 @@ func _process(delta: float) -> void:
 	if director != null:
 		director.watch_step(delta)
 		director.step(delta)
+		indoors.step(delta)
 		follow_label.text = director.label()
 	selection.keep_name_clear()
 	_hover_clock += delta
@@ -800,7 +829,9 @@ func _process(delta: float) -> void:
 ## #540: a caixa do prédio aberto em foco (vazia fora de casa).
 func _open_house_box() -> AABB:
 	if not stage.active or stage.covered_building < 0:
-		return AABB()
+		if world_view.weather.ratio <= 0.0 or rig.mode == rig.ISO: # de cima a casa tem o telhado dela; sem chuva nem neve, nada a perguntar
+			return AABB()
+		return world_view.house_box_at(rig.target + Vector3(0, 0.3, 0)) # #1099: quem observa e segue alguém para dentro vê a casa cortada sem ela entrar em foco
 	var node = world_view.buildings.nodes.get(stage.covered_building)
 	return node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
 
@@ -840,9 +871,7 @@ func _on_events(events: Array) -> void:
 		multiverse.note(event)
 		ids.append(int(event.id))
 	if timeline != null:
-		timeline.refresh()
-		if player_mode:
-			timeline.visible = false # AD-197p: a lista de acontecimentos é do espectador
+		timeline.refresh() # AD-197p: no modo jogador ela mesma se esconde
 	director.on_events(ids)
 	FrameCost.add("events", started) # AD-189: diagnóstico do bench
 
@@ -877,8 +906,19 @@ func _leave_space_for(id: int) -> void:
 	var event: Dictionary = registry.events.get(id, {})
 	if bool(event.get("has_cell", false)):
 		cosmos.visit(Grid.to_world(event.cell))
+	elif not director.target.is_empty():
+		cosmos.view.go_home() # #1465: sem lugar, mas com gente: a câmera do mapa já segue a pessoa
 	elif not event.is_empty():
 		cosmos.view.hud.say("Este acontecimento não tem um lugar no mapa.")
+
+
+## #1465: a notícia do personagem leva ao lugar, se ele sabe onde foi; onde a pessoa está agora ele não sabe, e a tela não entrega.
+func goto_news(event: Dictionary) -> void:
+	if bool(event.get("has_cell", false)):
+		director.release()
+		rig.focus(Grid.to_world(event.cell) + Vector3(0.5, 0, 0.5))
+	else:
+		toasts.push("Você não sabe onde foi.")
 
 
 func next_event() -> void:
@@ -890,7 +930,7 @@ func toggle_watch() -> void:
 	timeline.set_watching(director.watching)
 	timeline.visible = true
 	if director.watching and cosmos != null and cosmos.active():
-		cosmos.view.go_home() # #1376: o que se assiste está no mapa
+		cosmos.view.go_world() # #1376: o que se assiste está no mapa
 
 
 ## Design de uma invenção (`/designs/{id}`), lido uma vez: o recipiente na mão e a peça no chão ganham forma e cor.
@@ -1027,8 +1067,9 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		indoors.begin()
 		if cosmos != null and cosmos.active():
-			cosmos.view.go_home() # #1376: quem se segue está no mapa
+			cosmos.view.go_world() # #1376: quem se segue está no mapa
 		if player_hud != null:
 			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
@@ -1187,7 +1228,7 @@ func toggle_people(focus: bool = false) -> void:
 		list_panel.focus_list()
 
 
-func toggle_minimap() -> void: # #222: minimapa sob demanda (K)
+func toggle_minimap() -> void: # #222: o de quem observa, sob demanda (K)
 	minimap_wanted = not minimap_wanted
 	minimap.visible = minimap_wanted
 
@@ -1295,6 +1336,8 @@ func incarnate(id: int) -> void:
 	await resume_for_play()
 	if await player_hud.incarnate(id, registry.person_name(id)):
 		mark_entry("incarnate")
+		if stage != null and stage.active:
+			player_hud.sync_pose() # #1243: com a casa da pessoa anterior em foco, ninguém mais perguntaria onde este corpo está
 		if player_actor() != null:
 			await clock_panel.refresh() # #256: com jogador o ritmo muda; o relógio da tela relê já, não extrapola o ritmo velho até o próximo ciclo
 			await _drive(id)
@@ -1406,7 +1449,7 @@ func _resume_early() -> void:
 				job.city = await _body_city(id)
 				mark_entry("cidade_do_corpo")
 				if job.city != "" and not _city_drawn(job.city):
-					stream.prefetch("City", job.city)
+					stream.prefetch("City", job.city, id if has_node("VeilSync") else -1) # #1371
 					job.asked = true
 			else:
 				_seeking_body = false
@@ -1417,6 +1460,7 @@ func _name_of(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id)
 	if detail.ok and detail.body is Dictionary and String(detail.body.get("name", "")) != "":
 		store.names[id] = String(detail.body.name)
+		preload("res://lang/lang.gd").person(store.names[id]) # #1373
 
 
 func _clock_for_play() -> void:
@@ -1432,13 +1476,18 @@ func enter_first_of_family() -> bool:
 	var first := -1
 	var first_name := ""
 	if page.ok and page.body is Dictionary:
-		for item in page.body.get("items", []):
+		for item in page.body.get("items", []) if quick_npc < 0 else []:
 			var id := int(item.id.value)
 			if first < 0 or id < first:
 				first = id
 				first_name = String(item.name)
-	if first >= 0:
+	if quick_npc >= 0:
+		first = quick_npc
+		await _name_of(first)
+	elif first >= 0:
 		store.names[first] = first_name
+		preload("res://lang/lang.gd").person(first_name) # #1373
+	if first >= 0:
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
@@ -1482,7 +1531,7 @@ func open_powers(id: int, who: String, take: bool = false) -> void:
 		power_gift = load("res://Scenes/creator/power_gift.gd").new()
 		power_gift.api = api
 		power_gift.before = resume_for_play
-		router.host.add_child(power_gift)
+		wide_ui.add_child(power_gift)
 		router.floating[power_gift] = true
 		power_gift.closed.connect(func(): router.closed(power_gift))
 		power_gift.changed.connect(_on_powers_given)
@@ -1543,6 +1592,7 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
+	preload("res://lang/lang.gd").person(name) # #1373
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)
@@ -1738,7 +1788,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	if old_node != null and is_instance_valid(old_node):
 		old_node.driven = false
 		old_node.set_use_motion("") # #315: a animação do uso era do corpo conduzido; quem fica volta à pose do motor
-		old_node.rest_yaw = NAN
+		old_node.rest_yaw = world_view.npcs.home_yaw(old_node)
 		old_node.set_self(false)
 		old_node.set_first_person(false)
 		if not old_node.visible: # #263: o corpo de antes estava no turno de trabalho (fora do mapa): a figura some de vez; o motor a traz de volta à soleira no fim do turno
@@ -1753,6 +1803,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	var old_scale: Vector3 = old_node.scale if old_node != null and is_instance_valid(old_node) else Vector3.ONE
 	_glide_anchor.scale = old_scale
 	add_child(_glide_anchor)
+	rig.stand_up() # #1443: a vista do chão era do corpo que ficou
 	rig.follow(_glide_anchor)
 	_glide_t = 0.0
 	var detail: Dictionary = await api.npc_detail(new_id) # os poderes da pessoa nova viram botões do HUD
@@ -1804,13 +1855,15 @@ func player_released() -> void:
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):
 			_glide_anchor.queue_free()
 		_glide_anchor = null
+	inspector.left_body = player_hud.npc_id
+	inspector.refresh(true)
 	if stage != null:
 		stage.interior_view.release_guided() # #227: o corpo guiado da casa não fica como fantasma
 	var node = world_view.npc_nodes.get(player_hud.npc_id)
 	if node != null:
 		node.driven = false
 		node.set_use_motion("")
-		node.rest_yaw = NAN
+		node.rest_yaw = world_view.npcs.home_yaw(node)
 		node.set_self(false)
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
@@ -1899,7 +1952,7 @@ func player_neighborhood(center: Vector2) -> Array:
 					people.append(Vector2(other.position.x, other.position.z) / Grid.CELL)
 	# #636: o poste de lampião é planta para o rumo (como o móvel da #538): o corpo contorna, o motor recebe o mesmo rumo
 	var plan := LampPosts.obstacles(world_view.buildings.posts.around(center, NEAR_REACH), PlayerBody.FURNITURE_RADIUS)
-	plan.append_array(world_view.ground.fence_rects(base)) # #684: e a cerca do quintal, com o portão
+	plan.append_array(world_view.ground.fence_rects(base, player_hud.ground)) # #684: e a cerca do quintal, com o portão; #1441: menos a que o motor deixa passar agora, no pulo
 	return [obstacles, people, plan]
 
 
@@ -1911,16 +1964,40 @@ func _on_player_fine(at: Vector2) -> void:
 			node.set_self(true) # AD-197q: a pessoa nova chega ao desenho depois de entrar (corpo materializado agora)
 			node.set_first_person(rig.mode == rig.FIRST) # AD-197s: e a própria cabeça some se já está na 1ª pessoa
 		node.driven = true
+		if node.seated:
+			node.cell = Vector2i(floori(at.x), floori(at.y)) # o carro parado sabe por ela que ele já desceu
+			node.set_meta("at_wheel", at) # e o carro que ele mesmo dirige vai para onde o motor o tem
+			return # #1426: ao volante, quem o põe no lugar é o carro: a posição de quem anda o tirava do banco, para cima do capô
 		node.near_pieces = player_hud.body.furniture # #592: o pé da frente para antes do móvel
 		node.set_fine(at)
 		if not node.use_boxes.is_empty() and node.global_position.distance_to(node.get_meta("anchor_at", node.global_position)) > 0.02:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
 
-## AD-197k: menu de interações ou conversa abertos soltam o cursor; fechados (ainda no modo jogador), prendem de novo.
+var _mouse_loose := false ## há janela com o mouse solto
+var _mouse_back := false ## e, fechada a última, ele volta a olhar
+
+
+## #1449: a regra única do mouse: com qualquer janela aberta ele fica solto; quando a última fecha, volta a como estava. Janela nova só
+## precisa entrar no `modal`: nenhuma mexe no cursor por conta própria.
+func sync_cursor() -> void:
+	if rig == null or modal == null:
+		return
+	var open: bool = modal.active or (player_hud != null and (player_hud.orders_open() or player_hud.menu != null and player_hud.menu.visible)) or (mind != null and mind.is_open)
+	if open:
+		if rig.cursor_captured or not _mouse_loose: # a câmera entrou no corpo com a janela já aberta: o mouse é dela quando fechar
+			_mouse_back = rig.cursor_captured
+		_mouse_loose = true
+		rig.set_cursor_captured(false)
+	elif _mouse_loose:
+		_mouse_loose = false
+		if _mouse_back:
+			rig.set_cursor_captured(true)
+
+
+## AD-197k: com a roda ou outra janela da pessoa aberta, a etiqueta dos nomes sai de cena.
 func _on_player_menu(open: bool) -> void:
-	if rig.mode != rig.ISO:
-		rig.set_cursor_captured(not open)
+	sync_cursor()
 	NpcActor.labels_muted = open # #260: a roda aberta esconde o nome sobre a pessoa
 	for node in world_view.npc_nodes.values():
 		if is_instance_valid(node):
@@ -1994,7 +2071,7 @@ func _on_player_target(kind: String, id: int, cell: Vector2) -> void:
 	if person != null and person.seated and own.carries: # #1361: quem vai no colo não tem anel no chão
 		aim_highlight.clear()
 		return
-	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y), person)
+	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y, own.position), person)
 
 
 ## AD-197j: a mira do modo jogador é o centro da tela.
@@ -2007,13 +2084,15 @@ func aim_point() -> Vector2:
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "gather_fuel": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
-	"lift": "lift", "putdown": "putdown", "letlift": "talk", "getdown": "talk", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
+	"confess": "talk", "lift": "lift", "putdown": "putdown", "throw": "push", "letlift": "talk", "getdown": "talk", "douse": "reach", "pour": "give", "bucket": "reach", "rescue": "lift", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo
 
 
 func _on_player_acted(verb: String) -> void:
+	if verb.begins_with("drive:") and home_freight != null:
+		home_freight.read_soon() # #1426: o motor já o pôs ao volante: o carro sai com ele, não na próxima leitura
 	var node = player_actor()
 	if node != null and GESTURE_BY_VERB.has(verb):
 		node.play_gesture(GESTURE_BY_VERB[verb])
@@ -2089,7 +2168,7 @@ func _face_each_other(node: Node3D, other_id: int, other_pose: String, seconds: 
 func _on_player_jumped(air_s: float) -> void:
 	var node = player_actor()
 	if node != null:
-		node.play_jump(air_s)
+		node.play_jump(air_s, player_hud.vault_hold(world_view.ground))
 
 
 func _on_player_struck(_target: int) -> void:
@@ -2098,9 +2177,15 @@ func _on_player_struck(_target: int) -> void:
 		node.play_strike()
 
 
+## #1460: o boneco da pessoa onde ela estiver desenhada: na rua ou na casa aberta (dentro dela o golpe não tinha tranco nem som no lugar).
+func person_node(id: int) -> Node3D:
+	var node = stage.interior_view.occupant_nodes.get(id) if stage != null and stage.interior_view != null else null
+	return node if node != null else world_view.npc_nodes.get(id) # na casa aberta quem se vê é o de dentro; o da rua, da mesma pessoa, espera escondido
+
+
 ## #234: o que o motor respondeu ao golpe vira reação no alvo (ferida, esquiva ou bloqueio distintos) e, num acerto, o alvo olha para quem bateu.
 func _on_player_struck_result(target: int, body: Dictionary) -> void:
-	var node = world_view.npc_nodes.get(target)
+	var node = person_node(target)
 	if node != null:
 		node.play_defense(DEFENSE_BY_OUTCOME.get(String(body.get("outcome", "Hit")), "hurt"))
 
@@ -2147,6 +2232,7 @@ func _show_crosshair() -> void:
 
 
 func _on_modal(active: bool) -> void:
+	sync_cursor()
 	_show_crosshair()
 	if active: # #1308: a tecla que estava segurada antes da janela já não abre outra por cima
 		watch_keys.drop()
@@ -2213,7 +2299,7 @@ var minimap_wanted := false ## #222: o minimapa só aparece quando pedido (K)
 var _timeline_was_visible := false
 
 
-const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (F1 e o guia seguem explicando)
+const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (a ajuda e o guia seguem explicando)
 
 
 ## #246: a faixa de teclas do rodapé (13 atalhos) poluía a tela para sempre; depois de alguns segundos de jogo ela esmaece e deixa de competir com a cena.
@@ -2259,6 +2345,8 @@ func set_player_mode(on: bool) -> void:
 		world_window.close()
 	if minimap != null:
 		minimap.visible = not on and minimap_wanted
+	if map_window != null and not on:
+		map_window.close()
 	if timeline != null:
 		if on:
 			_timeline_was_visible = timeline.visible
@@ -2435,9 +2523,15 @@ func player_actor() -> Node3D:
 
 ## #237: o corpo cruzou a borda da cidade (ou entrou nela): pede já o escopo certo, sem esperar o boneco sumir. Não mexe dentro de casa.
 func _follow_body_scope() -> void:
-	if _seeking_body or _inside_busy or (stage != null and stage.active) or _inside_by_body >= 0 or not store.kind in ["City", "World"]:
+	if _inside_by_body < 0:
+		await ask_scope(player_hud.fine)
+
+
+## O escopo que esta posição pede: a do corpo do jogador ou, #1467, a de quem se segue.
+func ask_scope(fine: Vector2) -> void:
+	if _seeking_body or _inside_busy or (stage != null and stage.active) or not store.kind in ["City", "World"]:
 		return
-	var want: Array = BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach)
+	var want: Array = BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach)
 	if want.is_empty() or not body_scope.may_ask(Time.get_ticks_msec()):
 		return
 	_seeking_body = true
@@ -2446,18 +2540,24 @@ func _follow_body_scope() -> void:
 
 
 func _seek_body() -> void:
+	await seek_scope_of(player_hud.npc_id, player_hud.fine)
+	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
+
+
+## Quem não está desenhado (o corpo do jogador ou, #1467, quem se segue): a ficha diz em que cidade está, e a vista vai para lá.
+func seek_scope_of(id: int, fine: Vector2) -> void:
 	_seeking_body = true
-	api.invalidate_npc(player_hud.npc_id)
-	var detail: Dictionary = await api.npc_detail(player_hud.npc_id)
-	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active:
+	var driving: bool = player_hud.is_active
+	api.invalidate_npc(id)
+	var detail: Dictionary = await api.npc_detail(id)
+	if detail.ok and detail.body is Dictionary and detail.body.get("currentScope") is Dictionary and player_hud.is_active == driving:
 		var scope: Dictionary = detail.body.currentScope
 		var city_id := String(scope.get("cityId", {}).get("value", "")) if scope.get("cityId") is Dictionary else ""
 		if int(scope.get("kind", 0)) == 1 and city_id != "" and (store.kind != "City" or String(store.city.get("id", "")) != city_id):
 			await enter_scope("City", city_id)
-		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (player_hud.fine == Vector2.INF \
-				or not BodyScope.wanted(store.kind, player_hud.fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
+		elif int(scope.get("kind", 0)) == 0 and store.kind != "World" and (fine == Vector2.INF \
+				or not BodyScope.wanted(store.kind, fine, store.city, store.cities, store.body_reach).is_empty()): # #956: perto da borda a cidade serve
 			await enter_scope("World", "")
-	_body_missing_since = Time.get_ticks_msec() # dá tempo ao novo fluxo de trazer o corpo antes de perguntar de novo
 	_seeking_body = false
 
 
@@ -2518,7 +2618,7 @@ func _player_view_effects() -> void:
 		player_hud.sync_pose()
 	var own: Node3D = player_actor() if player_hud != null and player_hud.is_active else null
 	var inside: bool = stage != null and stage.active # #227: dentro da casa o mundo não é desenhado; ninguém ao redor para esconder
-	var talking: bool = conversation != null and conversation.is_open # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
+	var talking: bool = conversation != null and conversation.is_open and not conversation.walking # #631: a câmera enquadra o par: quem conversa nunca some, e o realce e o anel do corpo saem (vazavam pelo painel)
 	var partner: int = conversation.npc_id if talking else -1
 	if talking and own != null:
 		_keep_talk_framed(partner)
@@ -2627,26 +2727,6 @@ func _near_buildings() -> Array:
 
 var side_panel: Control ## AD-197p: inspetor e ficha (lado direito do espectador)
 var help_label: Label ## AD-197p: rodapé de atalhos (espectador ou jogador)
-
-
-## #267: o clique encarnado é "ir até / interagir" com o que está sob a mira (pessoa, móvel ou prédio), como o Sims: a roda daquele alvo abre se ele está ao alcance, senão o corpo
-## anda até lá pela rota do motor. O golpe é guarda + clique (`Shortcuts.click`).
-func click_at(screen_position: Vector2) -> void:
-	var hit: Dictionary = selection.hit_at(screen_position)
-	if hit.is_empty():
-		return
-	var kind := String(hit.get("kind", ""))
-	var label := ""
-	match kind:
-		Registry.PERSON:
-			label = registry.person_name(int(hit.id))
-		Registry.BUILDING:
-			label = String(registry.entity_names.get("building:%d" % int(hit.id), ""))
-			if label == "":
-				label = world_view.building_labels.text_for(store.buildings.get(int(hit.id), {"id": int(hit.id)}), store.building_states.get(int(hit.id), {}), registry) if store != null else "o prédio"
-		Registry.OBJECT:
-			label = String(hit.get("name", ""))
-	await player_hud.click_target(hit, label)
 
 
 ## AD-197d: golpe no NPC sob a mira (a tecla de golpe das Opções); o motor valida o alcance.
@@ -2763,6 +2843,10 @@ func _date_text(tick: int) -> String:
 
 
 # --- teclado e mouse (Shortcuts) ---------------------------------------------
+
+func _notification(what: int) -> void:
+	window_return.note(what)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	Shortcuts.handle(self, event)

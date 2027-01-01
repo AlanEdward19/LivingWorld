@@ -55,6 +55,11 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 : along < 2 * world.Map.Width ? new CellCoord(along - world.Map.Width, world.Map.Height - 1)
                 : along < 2 * world.Map.Width + world.Map.Height ? new CellCoord(0, along - 2 * world.Map.Width)
                 : new CellCoord(world.Map.Width - 1, along - 2 * world.Map.Width - world.Map.Height);
+            if (body.Habitat is not null) // #1427: entra pela beira onde pode estar: o peixe pelo mar, o bicho de terra pelo seco
+            {
+                if (Entrance(world, body, along) is not { } entrance) continue;
+                edge = entrance;
+            }
             for (int i = 0; i < body.ArrivalGroup && CountAlive(world) < MaxAliveFauna; i++)
                 world.AddAnimal(new Animal(world.NextAnimalIdAndAdvance(), body.Species, edge, true, null, LazyNeed.Initial(80, tick, rules.HungerDecayPerTick))
                 {
@@ -62,6 +67,25 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 });
         }
     }
+
+    /// <summary>#1427: a primeira célula da borda que serve à espécie, a partir da sorteada; nula se nenhuma serve.</summary>
+    private static CellCoord? Entrance(WorldState world, LivingWorld.Domain.Ecology.SpeciesBody body, int from)
+    {
+        int w = world.Map.Width, h = world.Map.Height, around = 2 * (w + h);
+        for (int k = 0; k < around; k++)
+        {
+            int along = (from + k) % around;
+            var cell = along < w ? new CellCoord(along, 0) : along < 2 * w ? new CellCoord(along - w, h - 1)
+                : along < 2 * w + h ? new CellCoord(0, along - 2 * w) : new CellCoord(w - 1, along - 2 * w - h);
+            if (AnimalRoutine.Fits(world, body, cell)) return cell;
+        }
+        return null;
+    }
+
+    /// <summary>#1427: quem tem lugar próprio não sai dele a pé nem nasce fora dele; quem não tem, como antes.</summary>
+    private static bool Livable(WorldState world, string species, CellCoord cell) =>
+        world.Map.TryGetCell(cell, out _)
+        && (AnimalBody.BodyOf(world, species) is not { Habitat: not null } body || AnimalRoutine.Fits(world, body, cell, strict: false));
 
     /// <summary>Morte por idade, doença ou acidente: chance diária = mortalidade anual da espécie / dias do ano.</summary>
     public static void ApplyNaturalMortality(WorldState world, TickContext ctx)
@@ -223,7 +247,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
                 for (int k = 0; k < Math.Max(1, rules.LitterSize); k++)
                 {
                     if (CountAlive(world) >= MaxAliveFauna) break;
-                    var childPos = BirthPosition(world, ctx, a.Position, b.Position, a.Id.Value, b.Id.Value, tick + k);
+                    var childPos = BirthPosition(world, ctx, a.Species, a.Position, b.Position, a.Id.Value, b.Id.Value, tick + k);
                     var childId = world.NextAnimalIdAndAdvance();
                     var child = new Animal(
                         childId,
@@ -251,7 +275,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
         AnimalBody.BodyOf(world, animal.Species) is not { } body || AnimalBody.AgeDays(world, animal, tick) >= body.BreedAgeDays;
 
     private static CellCoord BirthPosition(
-        WorldState world, TickContext ctx, CellCoord a, CellCoord b, long idA, long idB, long tick)
+        WorldState world, TickContext ctx, string species, CellCoord a, CellCoord b, long idA, long idB, long tick)
     {
         int midX = (a.X + b.X) / 2;
         int midY = (a.Y + b.Y) / 2;
@@ -260,7 +284,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             for (int dy = -1; dy <= 1; dy++)
             {
                 var cell = new CellCoord(midX + dx, midY + dy);
-                if (world.Map.TryGetCell(cell, out _))
+                if (Livable(world, species, cell))
                     candidates.Add(cell);
             }
 
@@ -362,7 +386,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             var to = new CellCoord(
                 predator.Position.X + Math.Clamp(other.Position.X - predator.Position.X, -steps, steps),
                 predator.Position.Y + Math.Clamp(other.Position.Y - predator.Position.Y, -steps, steps));
-            if (world.Map.TryGetCell(to, out _)) world.ReplaceAnimal(predator with { Position = to });
+            if (Livable(world, predator.Species, to)) world.ReplaceAnimal(predator with { Position = to });
             return;
         }
 
@@ -379,7 +403,7 @@ public sealed class FaunaLifecycleSystem : ISimulationSystem
             {
                 if (dx == 0 && dy == 0) continue;
                 var cell = new CellCoord(animal.Position.X + dx, animal.Position.Y + dy);
-                if (world.Map.TryGetCell(cell, out _)) options[count++] = cell;
+                if (Livable(world, animal.Species, cell)) options[count++] = cell;
             }
 
         if (count == 0) return;

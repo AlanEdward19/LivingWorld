@@ -1,82 +1,82 @@
 {
   "1": {
-    "PerAdult": 2267,
-    "OutsidePerThousand": 62
+    "PerAdult": 2258,
+    "OutsidePerThousand": 60
   },
   "2": {
-    "PerAdult": 2306,
-    "OutsidePerThousand": 48
+    "PerAdult": 2360,
+    "OutsidePerThousand": 62
   },
   "3": {
-    "PerAdult": 2260,
-    "OutsidePerThousand": 65
+    "PerAdult": 2117,
+    "OutsidePerThousand": 40
   },
   "4": {
-    "PerAdult": 2355,
-    "OutsidePerThousand": 68
+    "PerAdult": 2254,
+    "OutsidePerThousand": 61
   },
   "5": {
-    "PerAdult": 2330,
-    "OutsidePerThousand": 65
+    "PerAdult": 2358,
+    "OutsidePerThousand": 36
   },
   "6": {
-    "PerAdult": 2253,
-    "OutsidePerThousand": 50
+    "PerAdult": 2347,
+    "OutsidePerThousand": 57
   },
   "7": {
-    "PerAdult": 2041,
-    "OutsidePerThousand": 83
+    "PerAdult": 2127,
+    "OutsidePerThousand": 50
   },
   "8": {
-    "PerAdult": 2350,
-    "OutsidePerThousand": 46
+    "PerAdult": 2196,
+    "OutsidePerThousand": 45
   },
   "9": {
-    "PerAdult": 2310,
-    "OutsidePerThousand": 32
+    "PerAdult": 2230,
+    "OutsidePerThousand": 42
   },
   "10": {
-    "PerAdult": 2353,
-    "OutsidePerThousand": 64
+    "PerAdult": 2288,
+    "OutsidePerThousand": 53
   },
   "11": {
-    "PerAdult": 2373,
-    "OutsidePerThousand": 38
+    "PerAdult": 2386,
+    "OutsidePerThousand": 51
   },
   "12": {
-    "PerAdult": 2279,
-    "OutsidePerThousand": 56
+    "PerAdult": 2290,
+    "OutsidePerThousand": 44
   },
   "13": {
-    "PerAdult": 2317,
-    "OutsidePerThousand": 43
-  },
-  "14": {
-    "PerAdult": 2450,
-    "OutsidePerThousand": 58
-  },
-  "15": {
-    "PerAdult": 2460,
-    "OutsidePerThousand": 43
-  },
-  "16": {
-    "PerAdult": 2227,
+    "PerAdult": 2401,
     "OutsidePerThousand": 52
   },
+  "14": {
+    "PerAdult": 2382,
+    "OutsidePerThousand": 47
+  },
+  "15": {
+    "PerAdult": 2593,
+    "OutsidePerThousand": 53
+  },
+  "16": {
+    "PerAdult": 2221,
+    "OutsidePerThousand": 46
+  },
   "17": {
-    "PerAdult": 2205,
+    "PerAdult": 2277,
     "OutsidePerThousand": 55
   },
   "18": {
-    "PerAdult": 2383,
-    "OutsidePerThousand": 26
+    "PerAdult": 2300,
+    "OutsidePerThousand": 50
   },
   "19": {
-    "PerAdult": 2220,
-    "OutsidePerThousand": 46
+    "PerAdult": 2267,
+    "OutsidePerThousand": 42
   },
   "20": {
-    "PerAdult": 2530,
-    "OutsidePerThousand": 49
+    "PerAdult": 2445,
+    "OutsidePerThousand": 74
   }
 }

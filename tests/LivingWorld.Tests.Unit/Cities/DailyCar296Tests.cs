@@ -249,7 +249,7 @@ public class DailyCar296Tests
         }
 
         Assert.True(gone > 0);
-        Assert.True(cells.Count >= trip.Route.Count - 1, $"{cells.Count} de {trip.Route.Count} células à vista");
+        Assert.True(cells.Count >= trip.Route.Distinct().Count() - 1, $"{cells.Count} de {trip.Route.Distinct().Count()} células à vista");
         Until(run, () => home.Edit?.Trip is null, 1);
         Assert.False(CareerWork.IsAway(world, marina));
         var back = CityOf(world).Cars.Single(c => c.Id == home.Id.Value);
@@ -274,12 +274,12 @@ public class DailyCar296Tests
             {
                 if (b.Edit?.Trip is not { } trip || !routes.Add($"{b.Id.Value}:{string.Join(" ", trip.Route)}")) continue;
                 Assert.True(trip.Route.Count > 3, $"a casa {b.Id.Value} não saiu da vaga");
+                var line = CarBays1418Tests.LineOf(trip);
                 foreach (var other in parked.Where(p => p.Home != b.Id.Value))
-                    foreach (var c in trip.Route)
+                    for (double at = 0; at <= line.Count - 1; at += 0.2) // #1432: a lataria dos dois, também na curva
                     {
-                        double x = Math.Abs(c.X - other.Cell.X) * 1.5, y = Math.Abs(c.Y - other.Cell.Y) * 1.5;
-                        double nearX = other.HeadX != 0 ? 4.2 : 3.0, nearY = other.HeadX != 0 ? 3.0 : 4.2; // meia pegada de cada um: 2,1 no comprimento, 0,9 na largura
-                        Assert.True(x >= nearX || y >= nearY, $"o carro da casa {b.Id.Value} passa em {c}, em cima do da casa {other.Home}, parado em {other.Cell}");
+                        var car = CarBays1418Tests.CarOn(line, at);
+                        Assert.False(CarBays1418Tests.Cross(car, CarBays1418Tests.CarAt(other.Cell, other.HeadX)), $"o carro da casa {b.Id.Value} passa em {car}, em cima do da casa {other.Home}, parado em {other.Cell}");
                     }
             }
         });
@@ -1034,16 +1034,17 @@ public class DailyCar296Tests
         CellCoord from = HomeFreight.FrontOf(world, home)!.Value.Park, to = HomeFreight.ShopFront(world, shop).Park;
 
         var before = DailyCar.Road(world, npc, from, to, [])!;
-        Assert.Equal(HomeFreight.Path(world, npc, from, to), before);
+        Assert.Equal(DailyCar.Search(world, npc, from, to, [])!.Line, before.Line); // #1418: a busca do carro segue a rua
         Assert.Same(before, DailyCar.Road(world, npc, from, to, [])); // a segunda ida não procura de novo
-        var car = new HashSet<CellCoord> { before[before.Count / 2] };
-        Assert.Equal(HomeFreight.Path(world, npc, from, to, car), DailyCar.Road(world, npc, from, to, car)); // com um carro parado no meio, a rua é outra
-        Assert.DoesNotContain(car.Single(), DailyCar.Road(world, npc, from, to, car)!);
+        var middle = before.Cells[before.Cells.Count / 2];
+        var car = new HashSet<CellCoord> { middle };
+        Assert.Equal(DailyCar.Search(world, npc, from, to, car)!.Line, DailyCar.Road(world, npc, from, to, car)!.Line); // com um carro parado no meio, a rua é outra
+        Assert.DoesNotContain(car.Single(), DailyCar.Road(world, npc, from, to, car)!.Cells);
 
-        world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), home.City, home.BuildingTypeId, world.CurrentDate.TotalHours, before[before.Count / 2], home.Orientation, shape: home.Shape)); // uma casa nova no meio da rua
+        world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), home.City, home.BuildingTypeId, world.CurrentDate.TotalHours, middle, home.Orientation, shape: home.Shape)); // uma casa nova no meio da rua
         var after = DailyCar.Road(world, npc, from, to, []);
-        Assert.NotEqual(before, after);
-        Assert.Equal(HomeFreight.Path(world, npc, from, to), after);
+        Assert.NotEqual(before.Line, after?.Line);
+        Assert.Equal(DailyCar.Search(world, npc, from, to, [])?.Line, after?.Line);
     }
 
     [Fact]
@@ -1053,5 +1054,27 @@ public class DailyCar296Tests
         SandboxFixtures.Daily296(root);
         root["Home"]!["haul"]!["fleet"] = new JsonArray();
         Assert.Contains("Home.haul.daily", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    /// <summary>#1460: ao volante, quem leva um golpe não larga o carro: segue, assustada, e o carro chega como chegaria.</summary>
+    [Fact]
+    public void Who_is_struck_at_the_wheel_drives_on_frightened()
+    {
+        var (run, home, trip) = Out();
+        var (world, marina) = (run.World, run.Marina);
+        run.Host.SetAccelerated(false);
+        run.Host.SetManualDelta(500);
+        Until(run, () => Now(world) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2); // no meio da ida
+        Assert.True(DailyCar.OnRoad(world, marina));
+        Assert.True(world.FineTime);
+        var by = world.Npcs.First(n => n.IsAlive && n.Id != marina.Id);
+        PlayerCombat.React(world, Ctx(world), marina, by, Now(world));
+        Assert.Equal(CombatReaction.Flee, marina.Combat!.Reaction);
+        Assert.NotNull(marina.Combat.Shaken);
+        Assert.Equal(trip, home.Edit!.Trip); // a ida não mudou
+        Assert.True(DailyCar.OnRoad(world, marina));
+        run.Host.SetAccelerated(true);
+        Until(run, () => home.Edit?.Trip is null);
+        Assert.True(marina.IsAlive);
     }
 }

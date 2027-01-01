@@ -12,7 +12,7 @@ poder, defesa, gravidez, corrida) dá a resposta: balança, dá passos, cai ou �
 
 | Vem de | Como vira impulso |
 |---|---|
-| soco e projétil | `MomentumPerHarm` × o dano que passou; a briga de mãos leva alguém a no máximo `BlowMps`, vezes a força do poder |
+| soco (na briga e na agressão em casa, #1387) e projétil | `MomentumPerHarm` × o dano que passou; a briga de mãos leva alguém a no máximo `BlowMps`, vezes a força do poder |
 | explosão | `BlastMomentumPerHarm` × o dano; cai com a distância até `BlastReach` raios; parede no meio protege |
 | corpo lançado ou correndo | massa × velocidade, repartidas com quem é atingido |
 | vendaval | a força do vento no corpo por `GustSeconds` |
@@ -76,18 +76,8 @@ Um token por degrau no poder; entre dois degraus a passagem é contínua, e quem
 - **Quem corre**: a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, linhas, som abafado, câmera; na freada, o corpo se joga para trás e
   risca o chão. Com fome, o rastro falha, a respiração pesa e um aviso diz para comer.
 - `speed_trail.gd` desenha os dois casos; `speed_body.gd` tira a silhueta (corpo de peças ou de pele e osso). Nasce ao correr muito e se desfaz ao parar.
-- Fotos e vídeo: `Scenes/dev/speed_shots.gd`. Para jogar: Novo mundo → Campina do Poente; a primeira pessoa já corre.
+- Fotos e vídeo: `Scenes/dev/speed_shots.gd`. Para jogar: Novo mundo → Modo carreira → "Liga dos Supers"; Elias já corre.
 
-## `Players.Dead` (#1188): o corpo de quem morreu
+## Depois do golpe e da morte
 
-Vale em todo cenário, no passo fino (com alguém olhando). Ausente, os números abaixo.
-
-| Campo | Efeito |
-|---|---|
-| `Hours` (24) | o prazo: ninguém o levou, o corpo sai; 0 = some na hora |
-| `TakeAfterMinutes` (60) | o velório: antes disso ninguém se dispõe a levá-lo |
-
-- **Onde**: no ponto em que o motor tinha a pessoa ao morrer (`WorldState.LyingDead`), virada pelo golpe ou pelo voo. Dentro de casa, no andar e na célula.
-- **Quem leva**: um adulto livre a até 40 m, da família primeiro. Ele anda até o corpo (`BodyTaken` no registro); sem ninguém, tenta de novo a cada meia hora.
-- **Custo**: só eventos agendados; nada por NPC nem por tick. Quem volta à vida deixa de ser corpo.
-- **Na tela**: `lying` do escopo. Quem morre à vista cai da pose em que estava e descansa; assentado, sai do quadro (`Scenes/render/lying_people.gd`).
+O abalo de quem apanha ou vê, e o corpo de quem morre até o túmulo: [blow-and-burial.md](blow-and-burial.md) (#1188, #1460, #1461).

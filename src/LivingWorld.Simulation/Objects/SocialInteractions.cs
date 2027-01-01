@@ -15,7 +15,8 @@ namespace LivingWorld.Simulation.Objects;
 /// <summary>Uma interação social como o cliente a lê para quem está perto: id, nome, categoria, se vale agora e, se não, o motivo.</summary>
 public sealed record SocialOption(string Id, string Name, string Category, string CategoryName, bool Available, string? Reason, int Seconds,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanCall = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FreeAtText = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FreeAtText = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Odd = null); // #1462
 
 /// <summary>A relação vista de quem pergunta: o que a outra pessoa sente (afeto e confiança, 0–100), o que quem pergunta sente, o estado do par, o humor dela
 /// e a última coisa que aconteceu entre os dois (texto do catálogo, com o instante em ms de mundo).</summary>
@@ -159,10 +160,16 @@ public static partial class SocialInteractions
 
     // ---------------- disponibilidade (sem sorteio) ----------------
 
+    /// <summary>#1367: a trava do motor para quem se deita junto na cama: vale também no save antigo e no pacote que não a declaram.</summary>
+    private static bool Minor(WorldState world, Npc npc) => npc.AgeYears(world.CurrentDate) < LivingWorld.Domain.Invention.ChemistryRules.LegalAdultYears;
+
     private static bool Adult(WorldState world, SocialCatalog catalog, Npc npc) => npc.AgeYears(world.CurrentDate) >= catalog.Rules.AdultYears;
 
+    /// <summary>#830: no passo fino, também quem ninguém conduz espera o próprio passo acabar e conversa (com <c>SelfCare</c>; mundo salvo antes segue como era).</summary>
+    private static bool WaitsForStep(WorldState world) => world.FineTime && world.NeedsRules.SelfCare is not null;
+
     private static bool Busy(WorldState world, Npc npc, long nowMs, bool starts = false) =>
-        PlayerTasks.Of(world, npc) is not null || (starts && npc.ControllerId is not null ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
+        PlayerTasks.Of(world, npc) is not null || (starts && (npc.ControllerId is not null || WaitsForStep(world)) ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
         || (npc.Fine is { } f && (f.HeadingX != 0 || f.HeadingY != 0) && npc.ControllerId is not null);
 
     /// <summary>#300: o par ainda está na pausa entre uma interação e outra (<see cref="SocialRules.CooldownMin"/>), a mesma da iniciativa.</summary>
@@ -252,7 +259,7 @@ public static partial class SocialInteractions
         // #261: o alvo sentado ou usando um móvel só conversa o que o catálogo declara compatível com o uso (quem começa levanta sozinho, como no Sims)
         if (!def.CompatibleWithUse && Sitting(world, target, nowMs) && !Joins(def, target)) return new("targetUsing", "{target} está usando um móvel agora");
         var req = def.Requires;
-        if (req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
+        if (def.Joint is { } lying && (Minor(world, actor) || Minor(world, target)) && SleepPlace.LiesTogether(world, lying.Use) || req.AdultsOnly && !(Adult(world, catalog, actor) && Adult(world, catalog, target))) return new("adults", "só entre adultos", req.Reason);
         var theirs = Rel(world, target, actor);
         if (req.States is { Count: > 0 } states && (StateOf(world, catalog, target, actor) is not { } state || !states.Contains(state.Id)))
             return new("state", "a relação de vocês não chega a isso", req.Reason);
@@ -424,7 +431,7 @@ public static partial class SocialInteractions
         }
 
         bool light = def.CompatibleWithUse && targetSits; // o alvo segue no uso dele; só quem começou anda até ele
-        long start = actor.ControllerId is not null && world.FineTime ? Math.Max(now, actor.StepReadyAtMs) : now; // #604: o passo em curso acaba primeiro; a ida até a pessoa conta dali
+        long start = world.FineTime && (actor.ControllerId is not null || WaitsForStep(world)) ? Math.Max(now, actor.StepReadyAtMs) : now; // #604, #830 (e o morador): o passo em curso acaba primeiro; a ida até a pessoa conta dali
         var mine = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = target.Id.Value, Initiator = true, LastMs = start };
         var theirs = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = actor.Id.Value };
         if (!light)
@@ -437,7 +444,7 @@ public static partial class SocialInteractions
         }
         if (actor.ControllerId is not null) PlayerCommands.TakeTheWheel(world, actor);
         actor.SetBodyTask(mine);
-        if (actor.ControllerId is null || !world.FineTime)
+        if (start == now && (actor.ControllerId is null || !world.FineTime))
         {
             PlaceBeside(world, actor, target);
             Arrive(world, ctx, actor, target, def, now);
@@ -567,6 +574,13 @@ public static partial class SocialInteractions
         {
             if (now >= task.UntilMs) Complete(world, ctx, def, actor, partner, 1.0, now);
             else ctx.ScheduleEventAtMs(task.UntilMs, BodyTaskSystem.SystemName, Payload(actor, task.StartedAtMs));
+            return;
+        }
+
+        if (actor.ControllerId is null) // #830: o morador esperou o próprio passo acabar; a ida dele é na hora, como sempre
+        {
+            PlaceBeside(world, actor, partner);
+            Arrive(world, ctx, actor, partner, def, now);
             return;
         }
 

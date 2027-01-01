@@ -24,7 +24,7 @@ public sealed record ConversationSendRequest(long SessionId, string Message, str
 /// <c>no-credential</c>, <c>auth-expired</c>, <c>budget</c>, <c>timeout</c>, <c>error</c>, <c>invalid</c>; #60: <c>rate-limited</c>, <c>no-credit</c>,
 /// <c>offline</c>, <c>overloaded</c>) e <c>ended</c> se o motor fechou a conversa pela proposta validada. #60: <c>usage</c> é o que a conta Claude do
 /// jogador gastou (latência e tokens do turno, da conversa e da sessão, e quanto falta para voltar a chamar a API); nulo quando o
-/// servidor conversa sem o Claude. #707: <c>note</c> é o que o motor viu na fala do jogador (chamou a pessoa pelo nome certo ou errado). Campo
+/// jogador conversa sem o Claude. #707: <c>note</c> é o que o motor viu na fala do jogador (chamou a pessoa pelo nome certo ou errado). Campo
 /// novo opcional: o cliente antigo o ignora.</summary>
 public sealed record ConversationSendResponse(
     string Dialogue, string Emotion, string Intent, IReadOnlyList<string> ProposedActions, string Source, string Fallback, bool Ended,
@@ -49,7 +49,7 @@ public static class ConversationEndpoints
 
     public static void MapConversationEndpoints(
         this WebApplication app, WorldHost host, ConversationSessionStore sessions, ConversationOrchestrator orchestrator,
-        object? worldGate = null, string providerName = "rules", AnthropicLlmProvider? claude = null, PlayerCommandGateway? players = null,
+        object? worldGate = null, string providerName = "rules", ClaudeAccount? account = null, PlayerCommandGateway? players = null,
         PlayerSessionTokens? tokens = null, PlayerAuthPolicy? policy = null)
     {
         app.MapPost("/conversations/start", (HttpContext http, ConversationStartRequest request) =>
@@ -66,7 +66,7 @@ public static class ConversationEndpoints
             return Results.Ok(new ConversationStartResponse(decision.ToString(), session?.SessionId, decision == ConversationStartDecision.RejectedHostile ? why : null));
         });
 
-        app.MapPost("/conversations/send", async (HttpContext http, ConversationSendRequest request) =>
+        app.MapPost("/conversations/send", async (HttpContext http, IConfiguration config, ConversationSendRequest request) =>
         {
             string? playerId = request.PlayerId ?? tokens?.PlayerOf(PlayerEndpoints.BearerOf(http)); // #707
             if (request.PlayerId is not null && tokens is not null && PlayerEndpoints.Identify(http, tokens, policy?.Required ?? false, request.PlayerId) is { } refused) return refused;
@@ -81,7 +81,10 @@ public static class ConversationEndpoints
                 return Results.Conflict("npc-dead");
             }
 
-            if (!session.IsActive) return Results.Conflict("session-ended");
+            // #1450: um dos dois já foi embora: quem diz é o mundo
+            if (session is { IsActive: true, Player: { } speaker } && players?.StillTalks(speaker, npc.Id.Value) == false)
+                sessions.EndConversation(session.SessionId);
+            if (sessions.Find(session.SessionId) is not { IsActive: true }) return Results.Conflict("session-ended");
 
             string? note = playerId is null ? null : players?.CallInText(playerId, npc.Id.Value, request.Message); // antes da resposta: quem foi chamado já reagiu
             var ctx = NewRequestScopedTickContext(world);
@@ -92,8 +95,11 @@ public static class ConversationEndpoints
                 actions = ConversationProposals.ActionsFor(world, npc);
             }
 
-            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, worldGate);
-            string source = turn.Fallback == LlmFallbackReason.None ? providerName : "rules";
+            // #1458: o Claude só fala com quem ligou a conta dele neste computador; os outros seguem pelo provedor do servidor, sem aviso
+            var claude = account?.Voice is { } voice && AccountOwner.Is(http, config) ? voice : null;
+            var turn = await orchestrator.SendMessageAsync(world, npc, session, request.Message, intents, actions, ctx, worldGate,
+                claude, claude is null ? null : VoiceBudget(claude), SpeechLanguage.Of(http.Request.Headers.AcceptLanguage));
+            string source = turn.Fallback != LlmFallbackReason.None ? "rules" : claude is null ? providerName : AnthropicLlmProvider.ProviderName;
             if (turn.Fallback != LlmFallbackReason.None)
                 app.Logger.LogInformation("LLM: conversa {Session} caiu nas regras ({Reason})", session.SessionId, turn.Fallback);
             // #60: o gasto do turno na conta do jogador (só medida: nada disto entra no mundo).
@@ -105,10 +111,14 @@ public static class ConversationEndpoints
 
         app.MapPost("/conversations/end", (ConversationEndRequest request) =>
         {
+            if (sessions.Find(request.SessionId) is { IsActive: true, Player: { } speaker } session) players?.SayGoodbye(speaker, session.NpcId.Value); // #1450
             var result = sessions.EndConversation(request.SessionId);
             return result == EndConversationResult.Ok ? Results.Ok(new ConversationEndResponse("Ok")) : Results.NotFound();
         });
     }
+
+    /// <summary>O prazo da chamada mais folga: quem corta primeiro é o provedor, que diz o motivo.</summary>
+    internal static TimeSpan VoiceBudget(AnthropicLlmProvider claude) => claude.Options.Timeout + TimeSpan.FromSeconds(1);
 
     /// <summary>O motivo da reserva em código curto para o cliente (nunca a mensagem da exceção).</summary>
     internal static string FallbackCode(LlmFallbackReason reason) => LlmFallbackCodes.Of(reason);

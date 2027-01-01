@@ -1,0 +1,19 @@
+{
+  "askedBy": "null",
+  "births": "number",
+  "deaths": "number",
+  "ended": "null",
+  "endedText": "null",
+  "fromMs": "number",
+  "goal": "null",
+  "hoursPerSecond": "null",
+  "leftSeconds": "null",
+  "nowMs": "number",
+  "people": "number",
+  "phase": "string",
+  "players": "null",
+  "progress": "null",
+  "returnMs": "null",
+  "summary": "null",
+  "untilMs": "number"
+}

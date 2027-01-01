@@ -18,9 +18,9 @@ public sealed partial class PlayerCommandGateway
     /// <summary>#783: o fantasma que o corpo conduzido vê ou ouve.</summary>
     public GhostHub Ghosts { get; } = new();
 
-    /// <summary>Entra (ou sai, com <paramref name="inside"/> falso) na mente de <paramref name="npcId"/>, ou da pessoa que o jogador possui. 403 se
+    /// <summary>Entra na mente de <paramref name="npcId"/>, ou da pessoa que o jogador possui. 403 se
     /// quem a possui é outro; 404 sem posse.</summary>
-    public PlayerReply EnterMind(string playerId, long? npcId, bool inside)
+    public PlayerReply EnterMind(string playerId, long? npcId)
     {
         lock (library.Gate)
         {
@@ -28,7 +28,7 @@ public sealed partial class PlayerCommandGateway
             if (refused is not null) return refused;
             var world = host.Current;
             var mind = MindState.Of(world, npc!)!;
-            var lines = Mind.Enter(playerId, mind, inside);
+            var lines = Mind.Enter(playerId, mind);
             return new(StatusCodes.Status200OK, new
             {
                 npcId = mind.NpcId,
@@ -41,7 +41,7 @@ public sealed partial class PlayerCommandGateway
     }
 
     /// <summary>Uma fala de quem possui para a pessoa presa. Aceita, a resposta vem depois pelo canal.</summary>
-    public PlayerReply SayToMind(string playerId, long? npcId, string? text)
+    public PlayerReply SayToMind(string playerId, long? npcId, string? text, MindVoice? own = null, bool rulesOnly = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return new(StatusCodes.Status400BadRequest, null, "text: vazio");
         if (text.Length > MindTextLimit) return new(StatusCodes.Status400BadRequest, null, $"text: até {MindTextLimit} letras");
@@ -52,14 +52,21 @@ public sealed partial class PlayerCommandGateway
             if (refused is not null) return refused;
             mind = MindState.Of(host.Current, npc!)!;
         }
-        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId))
+        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId), own, rulesOnly)
             ? new(StatusCodes.Status200OK, new { npcId = mind.NpcId, accepted = true }, null)
             : new(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} {mind.Name} ainda responde");
     }
 
+    /// <summary>#1442: quem joga com o próprio personagem não passa a outro corpo nem entra na mente dele; nulo para quem possui alguém. Fica
+    /// aqui, e não no motor, para o registro de comandos de um mundo já jogado dar no mesmo mundo.</summary>
+    private static PlayerReply? OwnBody(WorldState world, string playerId) =>
+        PlayerCommands.ControlledBy(world, playerId) is { } body && BodyCare.IsOwn(body)
+            ? new(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} só vale ao possuir outra pessoa; {body.Name} é o seu personagem") : null;
+
     private (Npc? Npc, PlayerReply? Refused) MindOf(string playerId, long? npcId)
     {
         var world = host.Current;
+        if (OwnBody(world, playerId) is { } own) return (null, own);
         Mind.InWorld(library.CurrentId);
         if (npcId is not { } id)
             return MindState.HeldBy(world, playerId) is { } held ? (held, null) : (null, new(StatusCodes.Status404NotFound, null, $"{PlayerCommands.NotFound} sem posse plena"));
@@ -72,10 +79,11 @@ public sealed partial class PlayerCommandGateway
         lock (library.Gate) return host.Current.FindNpc(new NpcId(npcId)) is { } npc && MindState.Reads(host.Current, playerId, npc);
     }
 
-    /// <summary>A mente presa antes de uma ordem ao corpo; nula se o comando não é ordem (andar é contínuo) ou se não há posse plena.</summary>
+    /// <summary>A mente presa antes de uma ordem ao corpo; nula se o comando não é ordem (andar é contínuo), se não há posse plena ou se
+    /// o corpo é o personagem do jogador: não há outra pessoa presa ali.</summary>
     private (Npc Npc, CaptiveMind Captive, ActionType? Urgent)? BeforeOrder(WorldState world, string playerId, PlayerCommandKind kind) =>
         kind is PlayerCommandKind.Act or PlayerCommandKind.Strike or PlayerCommandKind.Interact or PlayerCommandKind.Go or PlayerCommandKind.Sleep
-        && PlayerCommands.ControlledBy(world, playerId) is { Captive: { } captive } npc ? (npc, captive, MindState.Urgent(world, npc)) : null;
+        && PlayerCommands.ControlledBy(world, playerId) is { Captive: { } captive } npc && !BodyCare.IsOwn(npc) ? (npc, captive, MindState.Urgent(world, npc)) : null;
 
     /// <summary>A ordem foi cumprida: a pessoa pensa sobre ela. Nunca muda o mundo nem a resposta do comando.</summary>
     private void AfterOrder(WorldState world, string playerId, PlayerCommandRequest command, (Npc Npc, CaptiveMind Captive, ActionType? Urgent) before)
@@ -92,7 +100,7 @@ public sealed partial class PlayerCommandGateway
         };
         var order = MindState.Judge(world, before.Npc, before.Captive, action, before.Urgent);
         if (MindState.Of(world, before.Npc, order) is not { } mind) return;
-        Mind.Think(playerId, mind, OrderText(world, players.Log.Last, before.Npc), () => Holds(playerId, mind.NpcId));
+        Mind.Think(playerId, mind, OrderText(world, players.Log.Last, before.Npc));
     }
 
     /// <summary>O que o corpo fez, com as mesmas palavras do diário e sem o nome que o possuidor ainda não sabe (#209).</summary>

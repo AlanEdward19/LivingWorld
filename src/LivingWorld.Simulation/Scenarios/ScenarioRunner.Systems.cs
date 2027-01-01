@@ -63,6 +63,7 @@ public static partial class ScenarioRunner
         new ShelterSystem(), // #831: quem perdeu a casa de dia se abriga antes da noite (a geada é cobrada pelo WeatherSystem)
         new WeatherSystem(), // AD-180: o tempo do dia antes de quem o lê
         new LivingWorld.Simulation.Hearth.HearthSystem(), // #189: lenha, roupa de inverno e luz de cada casa, com o tempo do dia
+        new LivingWorld.Simulation.Emergencies.EmergencySystem(), // #1369
         new LivingWorld.Simulation.Fire.FireSystem(), // #210: as causas do dia leem o tempo já sorteado
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),
@@ -141,9 +142,11 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cognition.DeathNews(), // #144: só por evento agendado
         new LivingWorld.Simulation.Multiverse.PassageSystem(), // #1166: a travessia em etapas (só eventos agendados)
         new PossessionSystem(), // AD-197f: a disputa de vontade da posse comum (só eventos agendados)
+        new BurialSystem(), // #1461: a ida ao velório, o velório e o enterro (só eventos agendados)
         new LyingBodySystem(), // #1188: o corpo de quem morreu, até alguém o levar (só eventos agendados)
         new ImpactSystem(), // #1191: o corpo que um impacto moveu para, é acudido e se levanta (só eventos agendados)
         new LifeOfferSystem(), // #955: as propostas da vida a quem um jogador conduz (sem jogador, não há livro e nada roda)
+        new LivingWorld.Simulation.Favors.FavorSystem(), // #1444: os pedidos entre moradores, uma vez por dia
         new PlayerWalkSystem(), // #248: o corpo conduzido anda a cada tick fino pelo rumo mantido (só eventos agendados)
         new BodyTaskSystem(), // #243: cortar madeira rende unidade a unidade, no instante em que sai (só eventos agendados)
         chronicles ?? new ChronicleGenerationSystem(),
@@ -161,6 +164,7 @@ public static partial class ScenarioRunner
         new ExtraordinaryPassiveTickSystem(),
         new LivingWorld.Simulation.Extraordinary.Realtime.PowerRealtimeSystem(), // ADR-0073: energia, formas e combate de poder
         new LivingWorld.Simulation.Extraordinary.Afterlife.AfterlifeSystem(), // #217: só eventos agendados
+        new LivingWorld.Simulation.Extraordinary.Study.StudySystem(), // #1371: aulas, poções e segredo
         new DimensionPortalSystem(),
         new FaunaDominateSystem(),
         new FloraGrowthSystem(),

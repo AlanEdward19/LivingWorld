@@ -83,6 +83,8 @@ static func observable(raw: Variant) -> Dictionary:
 	for load in raw.get("carried", []) if raw.get("carried") is Array else []:
 		carried.append({"resource_id": _i(load, "resourceId", -1), "quantity": _i(load, "quantity", 0),
 			"name": _s(load, "resourceName", "") if load.get("resourceName") != null else ""})
+		if load.get("inHands") == true: # #1273: o que vai nas mãos; sem o campo (motor antigo), tudo vai nas costas
+			carried[-1]["in_hands"] = true
 	var pregnancy = raw.get("pregnancy")
 	var illness = raw.get("illness")
 	var held = raw.get("held")
@@ -100,12 +102,15 @@ static func observable(raw: Variant) -> Dictionary:
 		"dominant": _s(raw, "dominantEmotion", "") if raw.get("dominantEmotion") != null else "",
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
+		"combat_with": int(raw.combatWith) if raw.get("combatWith") != null else -1, # #1460: a quem a pessoa abalada olha
 		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0),
 			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)
 		"blur": raw.get("blur") == true, # #1163: corre rápido demais para o olho comum
 		"run": raw.run if raw.get("run") is String else "", # #1361: a aparência da corrida dele (`Presentation.runs`)
 		"held_by": int(raw.heldBy) if raw.get("heldBy") != null else -1, # #1361: quem o leva nos braços
+		"persona": raw.persona if raw.get("persona") is Dictionary else {}, # #1369: mascarado: {name, side?}
+		"missing": raw.missing if raw.get("missing") is String else "", # #1369: o membro que ele já não tem (arm, arms, leg, legs)
 		"thrown": LoosePath.parse(raw.get("thrown")), # #1192: o trajeto de quem um impacto move ({} de pé)
 		"notice": raw.notice if raw.get("notice") is Dictionary else {}, # #1361: a reação a quem passou correndo ({} fora dela)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
@@ -124,7 +129,8 @@ static func power(raw: Variant) -> Dictionary:
 				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
 	var air: Variant = raw.get("air")
 	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
-		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {}}
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {},
+		"weak": raw.weak if raw.get("weak") is Dictionary else {}} # #1369: {type, strength 0..100}
 
 
 ## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros, a
@@ -183,10 +189,16 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
 		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
 		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
+		"look": preload("res://Scenes/home_build/home_looks.gd").parse(raw.get("look")), # #1365: o telhado e as janelas que o morador mudou
 	}
 
 
 ## #210: foco de incêndio: o que queima (building, crop, woods), o retângulo no mapa, a força e o já queimado (milésimos) e quem apaga.
+## #1369: marca de um poder no chão, e não um foco.
+static func is_mark(raw: Dictionary) -> bool:
+	return raw.get("kind") in ["ice", "scorch"]
+
+
 static func fire(raw: Dictionary) -> Dictionary:
 	return {
 		"id": int(raw.id), "kind": _s(raw, "kind", "building"),
@@ -281,6 +293,7 @@ static func climate(raw: Variant) -> Dictionary:
 static func weather(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
+	var cloud := {"cloud": _f(raw, "cloudPm", 0.0) / 1000.0} if raw.has("cloudPm") else {} # #1250: ausente = servidor antigo
 	return {"precipitation": _s(raw, "precipitation", "none"), "intensity": _s(raw, "intensity", "none"),
 		"mm": _f(raw, "precipitationMm", 0.0), "storm": _b(raw, "storm", false), "hail": _b(raw, "hail", false),
 		"frost": _b(raw, "frost", false), "drought": _b(raw, "drought", false), "heat_wave": _b(raw, "heatWave", false),
@@ -292,7 +305,7 @@ static func weather(raw: Variant) -> Dictionary:
 		# AD-189: de onde o vento vem (graus do norte = −y do mapa; -1 = o motor não disse), a folhagem e a curva do dia por hora
 		"wind_from": _f(raw, "windFromDeg", -1.0) if raw.get("windFromDeg") != null else -1.0,
 		"foliage": foliage(raw.get("foliage")), "hourly": _floats(raw.get("hourlyC")),
-		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}
+		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}.merged(cloud)
 
 
 ## AD-189: folhagem da região {fraction 0..1, phase bare|budding|full|falling, turning 0..1}; {} = o motor não mandou.
@@ -358,7 +371,16 @@ static func event(raw: Dictionary, fallback_id: int) -> Dictionary:
 	return {"id": int(raw.eventId) if raw.get("eventId") != null else fallback_id, "label": _s(raw, "label", ""),
 		"kind": _i(raw, "kind", 0), "tick": WorldTime.hours_of(raw, "atMs"), "cell": cell_of(location),
 		"has_cell": location is Dictionary, "involved": involved,
-		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false)}
+		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false), "told": told(raw.get("told"))}
+
+
+## #1465: a frase da API ({text, topic, weight, group, many, small, count, people, source}); vazio = servidor antigo.
+static func told(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or _s(raw, "text", "") == "":
+		return {}
+	return {"text": String(raw.text), "topic": _s(raw, "topic", ""), "weight": _i(raw, "weight", 0), "group": _s(raw, "group", ""),
+		"many": _s(raw, "many", ""), "small": _b(raw, "small", false), "count": maxi(_i(raw, "count", 1), 1), "source": _s(raw, "source", ""),
+		"people": _ids(raw.people) if raw.get("people") is Array else []}
 
 
 ## AD-172: `rest` e `food` com tempo restante não são reenviados quando só andaram no relógio; o cliente faz a mesma conta

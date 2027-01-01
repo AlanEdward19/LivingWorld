@@ -16,7 +16,7 @@ namespace LivingWorld.Simulation.Fire;
 /// dentro vai até onde a pessoa está e a traz; se não há, um dos que já estão na rua entra, a família primeiro, e pode se queimar. Um por viagem:
 /// quem tem três filhos volta duas vezes, se o fogo deixar. #1338: o preso e o sequestrado só saem se alguém abrir: os seus sempre abrem, os outros se quiserem
 /// (<see cref="Opens"/>), e quem ninguém abre morre ali.</summary>
-internal static class FireRescue
+public static class FireRescue
 {
     internal const string Fetch = "fetch", Carry = "carry", Carried = "carried";
 
@@ -91,6 +91,18 @@ internal static class FireRescue
         return ctx.OneShot($"fire-open:{fire.Outbreak}:{npc.Id.Value}:{locked.Id.Value}").NextDouble()
             < (captor ? 0 : rules.HelpWill) + rules.HelpWillAltruism * npc.Personality.Altruism / 100.0;
     }
+
+    /// <summary>#1018: quem está tirando este caído do fogo agora: ele faz o mesmo caminho, na mesma hora, embora a cena do desmaio dele siga. Nulo para todos os outros.</summary>
+    public static Npc? BearerOf(WorldState world, Npc npc)
+    {
+        if (world.Fire is not { Burning: true } || !Fainting.Holds(npc)) return null;
+        foreach (var other in world.AliveNpcIndex.Alive)
+            if (other is { CurrentAction: ActionType.Travel, BodyTask: { Action: FireCrew.Action, Use: Carry } task } && task.Partner == npc.Id.Value) return other;
+        return null;
+    }
+
+    /// <summary>#1018: o corpo do caído enquanto o tiram dali: nos braços de quem o leva. Nulo para todos os outros.</summary>
+    public static BodyView? HeldView(WorldState world, Npc npc) => BearerOf(world, npc) is { } bearer ? new BodyView("carried", "No colo", "carried", bearer.Id.Value) : null;
 
     /// <summary>A cela deste preso foi aberta por causa do fogo: até o último foco apagar ele não está trancado; depois volta para ela.</summary>
     internal static bool Opened(WorldState world, NpcId npc) => world.Fire is { Opened: { } list } && list.Contains(npc.Value);
@@ -167,6 +179,36 @@ internal static class FireRescue
         who.SetFine(null);
         FireCrew.Shift(world, who, from, ctx.CurrentTick);
         FireCrew.Escort(world, ctx, rules, fire, who, Carried, to, arrives, npc.Id.Value); // no colo: o mesmo caminho, na mesma hora
+    }
+
+    /// <summary>#746: esta pessoa, no prédio em chamas, precisa que <paramref name="npc"/> a tire de lá: dorme, está caída, é pequena, está presa. Quem já corre, está no colo de alguém
+    /// ou pode sair por si não precisa.</summary>
+    internal static bool NeedsHand(WorldState world, Npc npc, Npc who, long building) =>
+        who.IsAlive && who.Id != npc.Id && who.CarriedBy is null && who.CurrentAction != ActionType.Travel && !Fires.Holds(who) && !FireCrew.Pinned(world, who)
+        && PlayerGround.InsideBuilding(world, who) == building && BearerOf(world, who) is null
+        && (who.ControllerId is null ? who.CurrentAction == ActionType.Sleep || FireCrew.Locked(world, who) || !FireCrew.Able(world, who) : !FireCrew.Able(world, who));
+
+    /// <summary>#746: o jogador, ao lado da pessoa, a tira do fogo. Quem só dormia acorda e sai com as próprias pernas, e ele fica livre para buscar outro; quem não anda vai nos braços
+    /// dele, porta afora, pelo mesmo caminho e no mesmo tempo dos moradores.</summary>
+    internal static bool ByHand(WorldState world, TickContext ctx, Npc npc, Npc who)
+    {
+        if (world.FireRules is not { } rules || PlayerGround.InsideBuilding(world, npc) is not { } house || world.Fire?.OfBuilding(house) is not { } fire
+            || world.FindBuilding(new BuildingId(house)) is not { } building || !NeedsHand(world, npc, who, house)) return false;
+        FireCrew.Helped(world, fire, npc, ctx.CurrentMs);
+        if (who.ControllerId is null && FireCrew.Able(world, who) && !FireCrew.Locked(world, who))
+        {
+            FireCrew.Shaken(world, rules, who, fire, ctx.CurrentTick);
+            FireCrew.Out(world, ctx, rules, fire, who, null, () => FireCrew.SpotsAround(world, fire, building), ctx.CurrentMs);
+            Grateful(world, ctx, npc, who);
+            return true;
+        }
+
+        var from = FireCrew.IndoorCell(world, npc, fire);
+        npc.ExitBuilding();
+        npc.SetFine(null);
+        FireCrew.Shift(world, npc, from, ctx.CurrentTick);
+        Reached(world, ctx, npc, new BodyTask(FireCrew.Action, ctx.CurrentMs, ctx.CurrentMs + 1) { Use = Fetch, Units = fire.Id, Building = house, Partner = who.Id.Value }, ctx.CurrentMs);
+        return true;
     }
 
     internal static Npc? Nursling(WorldState world, ActiveFire fire, Domain.Cities.Buildings.Building building, Npc mother)

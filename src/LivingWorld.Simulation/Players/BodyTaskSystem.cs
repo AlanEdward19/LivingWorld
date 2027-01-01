@@ -130,9 +130,21 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
+        if (parts.Length == 3 && parts[2] == Talks.EventKind && long.TryParse(parts[0], out long speakerId) && long.TryParse(parts[1], out long talkSince))
+        {
+            if (world.FindNpc(new NpcId(speakerId)) is { } speaker) Talks.Step(world, ctx, speaker, talkSince); // #1450: afastar-se encerra a conversa
+            return;
+        }
+
         if (parts.Length == 3 && parts[2] == "s" && long.TryParse(parts[0], out long actorId) && long.TryParse(parts[1], out long met))
         {
             if (world.FindNpc(new NpcId(actorId)) is { IsAlive: true } actor) LivingWorld.Simulation.Objects.SocialInteractions.Step(world, ctx, actor, met); // #259: interação social
+            return;
+        }
+
+        if (parts.Length == 4 && parts[3] == LivingWorld.Simulation.Objects.CarCrash.EventKind && long.TryParse(parts[0], out long crashHome) && long.TryParse(parts[1], out long crashOut) && int.TryParse(parts[2], out int crashCell))
+        {
+            if (world.FindBuilding(new BuildingId(crashHome)) is { } wrecked) LivingWorld.Simulation.Objects.CarCrash.OnEvent(world, ctx, wrecked, crashOut, crashCell); // #1433
             return;
         }
 

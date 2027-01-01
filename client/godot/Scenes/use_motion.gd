@@ -10,6 +10,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const BedRest := preload("res://Scenes/bed_rest.gd")
+const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 
 const STAND := "stand"
 const SIT := "sit"
@@ -24,7 +25,7 @@ const PELVIS_LOW := 0.075
 const KNEE_CLEAR := 0.07
 const SEAT_COVER := 0.25 ## #600: a parte só é assento se cobre este tanto do quadril (cada metade do sofá cobre 45%; a almofada solta, 8%)
 const BLEND_RATE := 7.0 ## 1/s: as mãos entram no alvo do uso em ~0,4 s (sem estalo ao chegar e ao levantar)
-const BODY_TASKS := ["faint", "aid", "retch"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
+const BODY_TASKS := ["faint", "aid", "retch", "fire"] ## #320: tarefas do corpo do jogador que não são uso de móvel, mas têm pose do motor (caído, acudindo; #322: vomitando na rua)
 const FALLEN_Y := 0.12 ## altura do eixo do corpo caído no chão (unidades do boneco): as costas encostam no piso, sem colchão
 const FALLEN_CHEST := Vector3(0.0, 0.2, -0.12) ## o peito de quem caiu no referencial dele (unidades do boneco): onde quem acode põe as mãos
 const KNEEL_KNEE := 0.04 ## ajoelhado, a junta do joelho fica a esta altura do chão (a grossura dele) e a coxa quase em pé por cima
@@ -39,6 +40,9 @@ const MOTIONS := {
 	"eat": {"base": STAND, "builtin": true},
 	"cuddle": {"base": LIE},
 	"sit": {"base": SIT},
+	"steer": {"base": SIT}, # #1426: ao volante, montado na moto e na bicicleta (`VehicleRider`)
+	"straddle": {"base": SIT},
+	"pedal": {"base": SIT},
 	"lounge": {"base": SIT, "recline": 0.24},
 	"sit-talk": {"base": SIT, "recline": 0.06},
 	"pray": {"base": SIT, "recline": -0.12}, # #305: rezando sentado
@@ -65,6 +69,9 @@ const MOTIONS := {
 	"retch": {"base": STAND, "recline": -1.25, "crouch": 0.09, "heave": 0.1}, # #322: vomitando na rua, em pé onde parou: joelhos dobrados, curvado para a frente, mãos nos joelhos
 	"backache": {"base": STAND, "recline": 0.16}, # #323: a gestante parada com dor nas costas: inclinada para trás, as mãos apoiadas na lombar
 	"douse": {"base": STAND, "recline": -0.14}, # #210: jogando água no fogo: as duas mãos no balde, de baixo para a frente
+	"handsup": {"base": STAND, "recline": 0.05}, # #1369: rendido: as duas mãos para o alto
+	"threaten": {"base": STAND, "recline": -0.06}, # #1369: apontando para quem está à frente
+	"ledge": {"base": STAND, "recline": -0.03}, # #1369: parado à beira do telhado, abraçado ao próprio corpo
 	"carry": {"base": STAND, "recline": 0.05}, # #869: com alguém no colo (os braços são do ator, também andando)
 	"riding": {"base": STAND, "recline": 0.0}, # #869: às costas de quem já leva outra no colo
 	"carried": {"base": STAND, "recline": 0.0}, # #869: as pernas soltas, no colo de quem o tira do fogo
@@ -155,6 +162,9 @@ static func _at(a, x: float, y: float, z: float) -> Vector3:
 
 ## Desenha o uso `name` no ator `a` (depois do reset de pose do quadro). `w` = peso das mãos no alvo (0..1, sobe ao chegar).
 static func apply(a, name: String, rig_on: bool, w: float) -> void:
+	if VehicleRider.LEAN.has(name) and not a.ride.is_empty():
+		VehicleRider.apply(a, rig_on, w, _aim_hand)
+		return
 	var spec: Dictionary = MOTIONS[name]
 	var t: float = a._clock + float(a.npc_id) * 0.37
 	if rig_on:
@@ -323,6 +333,20 @@ static func apply(a, name: String, rig_on: bool, w: float) -> void:
 			var throw := smoothstep(0.35, 0.55, swing) * (1.0 - smoothstep(0.7, 1.0, swing))
 			_both(a, Vector3(0.06 * (1.0 - throw), 0.46 + 0.26 * throw, 0.16 + 0.2 * throw) + back, 0.2, rig_on, w)
 			a._head.rotation.x = -0.12 * throw
+		"handsup": # #1369: as mãos abertas acima dos ombros, tremendo de leve
+			var shake := sin(t * 11.0 + float(a.npc_id)) * 0.008
+			_hand(a, 0, Vector3(-0.24, 1.06 + shake, 0.1) + back, rig_on, w)
+			_hand(a, 1, Vector3(0.24, 1.06 - shake, 0.1) + back, rig_on, w)
+			a._head.rotation.x = 0.12
+		"threaten": # #1369: a direita estendida para a frente, a esquerda recolhida; a cabeça vigia os lados
+			_hand(a, 1, Vector3(0.1, 0.84, 0.42) + back, rig_on, w)
+			_hand(a, 0, Vector3(-0.2, 0.6, 0.16) + back, rig_on, w)
+			a._head.rotation.y = 0.5 * sin(t * 0.8) * maxf(0.0, sin(t * 0.31))
+		"ledge": # #1369: os braços cruzados sobre o peito, a cabeça baixa, o corpo balançando devagar
+			_hand(a, 0, Vector3(0.08, 0.72, 0.17) + back, rig_on, w)
+			_hand(a, 1, Vector3(-0.08, 0.68, 0.18) + back, rig_on, w)
+			a._head.rotation.x = 0.34
+			a._body.rotation.z = 0.025 * sin(t * 0.9)
 		"carried", "riding": # #869: agarrado ao pescoço de quem o leva, a cabeça no ombro
 			_hand(a, 0, Vector3(-0.14, 0.72, 0.2) + back, rig_on, w)
 			_hand(a, 1, Vector3(0.14, 0.72, 0.2) + back, rig_on, w)

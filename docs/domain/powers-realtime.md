@@ -24,11 +24,11 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 | Token | O que faz |
 |---|---|
-| `movement.ascend:<m>:<m/s>[:<energia/s>]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão seguro |
+| `movement.ascend:<m>:<m/s>[:<energia/s>[:<ponta m/s>]]` | voa a uma altura; passa por cima do que é mais baixo; pousa em chão seguro |
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
-| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>`, `movement.trail:<id>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre; a aparência da corrida ([impact-and-speed](impact-and-speed.md)) |
+| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>`, `time.focus:<%>[:<energia/s>]` (câmera lenta por vontade, [power-elements.md](power-elements.md)), `movement.trail:<id>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre; a aparência da corrida ([impact-and-speed](impact-and-speed.md)) |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
@@ -71,9 +71,9 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 - `Environment {GravityG, Star}` (omitido = o planeta do cosmo) e o token herdável `body.native:<g>:<estrela>`: a diferença dá ou tira força, rapidez e energia do sol.
 - `Emitters[] {Id, Type, Source, RadiusM, DosePerHour}`, com `Source` = `resource:<id>`, `place:<x>:<y>`, `near:town:<n>`, `animal:<espécie>`
-  ou `artifact:<id>`. `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
+  `artifact:<id>` ou `sky:<eclipse, storm, comet, shower ou supernova>` (#1012: sem `RadiusM`; só enquanto o evento dura, em quem está ao ar livre). `near:town:<n>` é a `n` células do centro da cidade, em qualquer mapa; o rumo sai do `Id`.
   Perto do tipo que está em `IntrinsicVulnerabilities`, nenhum poder do portador age e a forma com `weakness` cai; o efeito próprio de cada tipo: [power-weakness.md](power-weakness.md). O que usar um poder cobra do corpo (`Toll`): [power-toll.md](power-toll.md).
-- `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela.
+- `Exposures[] {Type, Threshold, Powers[], HealthPerDose, DecayPerDay}`: a dose de qualquer pessoa, pesada pelo gene dela; com `Sickness`, adoece: [power-sickness.md](power-sickness.md).
 - `Artifacts[] {Id, Parts[], Powers[], Bond, Keeps, LifeHours, WearHoursPerUse, Value, At}`: peça comum, com casa dona, desgaste, queda com o
   morto, achado e furto. `Bond` = `touch`, `hours:<n>` ou `genotype`. `At` é `{X, Y}` ou `near:town:<n>` (chão aberto);
   sem ele, começa na casa mais antiga. Vai com quem o porta quando muda de casa; dois que dão o mesmo poder o mantêm até o último sair.
@@ -89,7 +89,7 @@ dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro
 Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
 está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou a cercou, ou se é água; quem saiu de dentro de casa volta para dentro dela.
 
-`aloft` em `use` só vale para quem já voa pelo poder; sem `z`, fica na altura de agora. `GET /players/{id}/powers` (`charges`: sabe concentrar energia; `breath`: o fôlego, de 0 a 1; `sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
+`aloft` em `use` só vale para quem já voa pelo poder; sem `z`, fica na altura de agora. `GET /players/{id}/powers` (`charges`: sabe concentrar energia; `breath`: o fôlego, de 0 a 1; `sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100, e `type` e `name` (o nome de tela) se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo, `needsTarget` e `manner` (`hold` age enquanto se segura, `charge` carrega; ausente = um toque); a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?, held?}` (`held`: verdadeiro repete o uso enquanto se segura, falso ao soltar, #1452), `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
 
 `air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da

@@ -45,7 +45,7 @@ public class PackEndpointsTests : IClassFixture<LivingWorldApiFactory>
 
         Assert.Contains(Current.Extraordinary.Descriptors, d => d.Id == "lume-do-farol");
         var info = JsonNode.Parse(await client.GetStringAsync("/world/info"))!;
-        Assert.Equal("""[{"id":"vigia-do-farol","version":1,"name":"Vigia do Farol"}]""", System.Text.RegularExpressions.Regex.Unescape(info["packs"]!.ToJsonString()));
+        Assert.Equal("""[{"id":"vigia-do-farol","version":1,"name":"Os que curam com luz"}]""", System.Text.RegularExpressions.Regex.Unescape(info["packs"]!.ToJsonString()));
         var catalog = JsonNode.Parse(await client.GetStringAsync("/extraordinary/presentation"))!;
         Assert.Equal(["lume-aura", "lume-pulso"], catalog["effects"]!.AsArray().Select(e => (string)e!["id"]!));
         Assert.Equal("lume-aura", (string)catalog["forms"]![0]!["auraId"]!);

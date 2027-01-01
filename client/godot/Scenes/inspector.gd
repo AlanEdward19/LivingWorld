@@ -41,6 +41,7 @@ var watching_only: Callable = func() -> bool: return false ## #1190: só assisti
 var is_followed: Callable = func(_entity: Dictionary) -> bool: return false
 var city_is_open: Callable = func(_id: String) -> bool: return false
 var current: Dictionary = {} ## {kind, id}; vazio = fechado
+var left_body := -1 ## #1452: de quem se largou o corpo. O personagem próprio sai do mundo com o jogador: a ficha dele fecha, em vez de dizer que não o achou
 var history: Array = [] ## referências anteriores (Voltar)
 var text := "" ## corpo da ficha genérica (o que não é pessoa nem cidade), testável
 var link_refs: Array = [] ## referências dos links mostrados agora, na ordem
@@ -252,6 +253,9 @@ func refresh(auto: bool = false) -> void:
 			else:
 				response = await reader.npc_detail(int(current.id))
 			if ticket != _request:
+				return
+			if int(response.status) == 404 and int(current.id) == left_body:
+				close()
 				return
 			if response.ok and response.body is Dictionary:
 				npc_panel._present(int(current.id), response.body, auto)
@@ -485,6 +489,11 @@ func _describe_object(object_id: String) -> Dictionary:
 	return {"text": "\n".join(lines), "links": links}
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_link_keys = [] # #1373: os vínculos são escritos uma vez; a próxima atualização os refaz no idioma
+
+
 func _set_links(links: Array) -> void:
 	var wanted: Array = links.map(func(link): return "%s|%s|%s" % [link[0], Registry.key(link[1]), registry.title_of(link[1])])
 	if wanted == _link_keys:
@@ -505,7 +514,7 @@ func _set_links(links: Array) -> void:
 			_links.newline()
 		_links.push_meta(link_refs.size() - 1)
 		_links.push_color(Color(LINK_COLOR))
-		_links.add_text("› " + line)
+		_links.add_text(tr("› " + line))
 		_links.pop()
 		_links.pop()
 

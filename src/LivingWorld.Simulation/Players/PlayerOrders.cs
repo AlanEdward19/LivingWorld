@@ -45,6 +45,7 @@ public static class PlayerOrders
     {
         if (home.Dwelling != house.Id) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa não é dela");
         if (LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, house.Id.Value)) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa está em chamas ou em ruína"); // #1434
+        if (LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, seller, house.Id.Value)) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é alugada: só o dono vende"); // #1366
         var title = world.TenureOn ? world.Titles?.HomeOf(house.Id.Value) : null; // #171: só o dono vende, e quem compra fica dono
         if (title is not null && LivingWorld.Simulation.Economy.Tenure.Deeds.TieOf(world, title.Owner, home) != "propria")
             return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é de outra pessoa");

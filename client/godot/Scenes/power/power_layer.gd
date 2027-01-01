@@ -15,13 +15,14 @@ const Room := preload("res://Scenes/power/power_room.gd")
 const WallPanels := preload("res://Scenes/wall_panels.gd")
 ## Um interpretador por `kind`. Efeito novo é só dado; `kind` novo é um arquivo a mais aqui.
 const NATURAL_MS := {"aura": 4000.0, "beam": 1600.0, "projectile": 900.0, "burst": 1600.0, "trail": 2000.0, "tether": 1500.0,
-	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0}
+	"transform": 2200.0, "shield": 4000.0, "eyes": 4000.0, "ground": 6000.0, "sky": 8000.0, "portal": 4000.0, "breath": 1400.0}
 const KINDS := {"aura": preload("res://Scenes/power/kinds/aura.gd"), "beam": preload("res://Scenes/power/kinds/beam.gd"),
 	"projectile": preload("res://Scenes/power/kinds/projectile.gd"), "burst": preload("res://Scenes/power/kinds/burst.gd"),
 	"trail": preload("res://Scenes/power/kinds/trail.gd"), "tether": preload("res://Scenes/power/kinds/tether.gd"),
 	"transform": preload("res://Scenes/power/kinds/transform.gd"), "shield": preload("res://Scenes/power/kinds/shield.gd"),
 	"eyes": preload("res://Scenes/power/kinds/eyes.gd"), "ground": preload("res://Scenes/power/kinds/ground.gd"),
-	"sky": preload("res://Scenes/power/kinds/sky.gd"), "portal": preload("res://Scenes/power/kinds/portal.gd")}
+	"sky": preload("res://Scenes/power/kinds/sky.gd"), "portal": preload("res://Scenes/power/kinds/portal.gd"),
+	"breath": preload("res://Scenes/power/kinds/breath.gd")} # #1369
 
 const MAX_EFFECTS := 64
 const MAX_DRAWS := 200
@@ -32,7 +33,7 @@ const SHAKE_FULL_U := 8.0 ## até aqui o tremor chega inteiro; some em SHAKE_GON
 const SHAKE_GONE_U := 40.0
 const NEAR_TIE_U := 0.5 ## dois efeitos a esta diferença de distância estão "igualmente longe": sai o golpe mais velho
 const NEXT_TO_U := 1.6 ## u: o alvo a mais que isto do ponto do impacto não foi atingido
-const ACROSS := ["beam", "projectile", "tether"] ## vão de um ponto a outro: o espaço deles é o das duas pontas
+const ACROSS := ["beam", "projectile", "tether", "breath"] ## vão de um ponto a outro: o espaço deles é o das duas pontas
 const UNDER_SKY := ["sky"] ## #722: é do céu da cidade: não cabe num cômodo
 const WALL_FRONT := WallPanels.THICKNESS + Kit.ROOM_FADE ## u: o golpe para a isto do limite do cômodo: na frente da parede, sem que o recorte o apague
 const STUB := 0.05 ## u: quem dispara colado na parede ainda tem um risco de golpe
@@ -41,6 +42,8 @@ const FOV_BACK := 5.0 ## por segundo: a volta do campo de visão
 
 signal sounded(fx, stage: String, at: Vector3) ## o som liga aqui: stage = charge, fire, impact, loop
 signal landed(at: Vector3, strength: float) ## alguém pousou com força
+
+const SWEEP := 14.0 ## 1/s: a ponta do feixe segurado chega à mira nova
 
 var catalog = Presentation.new()
 var ground_at := Callable() ## (Vector3) -> altura do chão ou NAN
@@ -174,6 +177,27 @@ func stop(id: int) -> void:
 			fx.leaving = 0.0
 
 
+## #1452: o mesmo efeito dura mais `seconds` e passa a apontar para `target` ou para o ponto `to` (os dois nulos: para onde já apontava).
+func go_on(id: int, seconds: float, target: Node3D, to: Variant) -> void:
+	var fx = find(id)
+	if fx == null or fx.leaving >= 0.0:
+		return
+	if fx.life < INF:
+		fx.life = maxf(fx.life, fx.age + seconds)
+	if target != null:
+		fx.target = target
+		fx.had_target = true
+		fx.memory.fixed_to = false
+	elif to != null:
+		fx.target = null
+		fx.memory.fixed_to = true
+		fx.memory.sweep = to # vai até lá em alguns quadros, em vez de saltar
+	var far: float = fx.from.distance_to(to if to != null else fx.aim) + fx.kind.BOUNDS * fx.size() + 2.0
+	for node: MeshInstance3D in fx.parts:
+		if node.custom_aabb.size.x < far * 2.0:
+			node.custom_aabb = AABB(Vector3.ONE * -far, Vector3.ONE * far * 2.0)
+
+
 func clear() -> void:
 	while not _live.is_empty():
 		_drop(_live[0])
@@ -271,6 +295,8 @@ func advance(delta: float) -> void:
 		if not fx.alive():
 			_drop(fx)
 			continue
+		if fx.memory.has("sweep"):
+			fx.aim = fx.aim.lerp(fx.memory.sweep, 1.0 - exp(-SWEEP * dt))
 		_anchor(fx)
 		if fx.had_actor and room_of.is_valid() and _spot(fx.from) != fx.spot:
 			_move_in(fx)
@@ -304,7 +330,7 @@ func _anchor(fx) -> void:
 		var lift: float = body.power.lift * unit if body.get("power") != null and fx.data.kind != "ground" else 0.0 # quem voa leva a aura junto; a marca fica no chão
 		var at := Room.at_of(body)
 		fx.feet = at + Vector3(0, lift, 0)
-		fx.from = at + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
+		fx.from = at + _socket(body, String(fx.data.get("socket", "")) if fx.data.get("socket", "") != "" else String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:

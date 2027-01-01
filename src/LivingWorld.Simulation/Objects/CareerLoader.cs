@@ -53,7 +53,7 @@ public static class CareerLoader
                 careers.Add(parsed.Value!);
             }
 
-        var useIds = objects.SelectMany(o => o.Uses ?? []).SelectMany(u => new[] { u.Id, u.Toggle ?? "" }).ToHashSet();
+        var useIds = objects.SelectMany(o => o.Uses ?? []).SelectMany(u => new[] { u.Id, u.Toggle ?? "" }).Append(Vehicles.Fuel).ToHashSet(); // #1426: o veículo da casa também gasta
         var bills = new List<BillDef>();
         if (block["bills"] is JsonArray billList)
             for (int i = 0; i < billList.Count; i++)
@@ -305,7 +305,8 @@ public static class CareerLoader
         for (int i = 0; i < levelArray.Count; i++)
         {
             var path = $"{at}.levels[{i}]";
-            if (levelArray[i] is not JsonObject l || !Text(l["id"], out var lid) || lid.Length == 0 || !Text(l["title"], out var title) || title.Length is 0 or > 40)
+            if (LikeAnother(o, levelArray[i], path, out var copied) is { } unlike) return Result<CareerDef>.Fail(unlike); // #1366
+            if (copied is not JsonObject l || !Text(l["id"], out var lid) || lid.Length == 0 || !Text(l["title"], out var title) || title.Length is 0 or > 40)
                 return Result<CareerDef>.Fail($"{path}: {{id, title (1 a 40 caracteres)}}");
             if (levels.Any(x => x.Id == lid)) return Result<CareerDef>.Fail($"{path}.id: '{lid}' duplicado");
             if (!Number(l["wagePerHour"], out var wage) || wage < 0 || wage != Math.Floor(wage)) return Result<CareerDef>.Fail($"{path}.wagePerHour: moeda inteira por hora, 0 ou mais");
@@ -438,6 +439,30 @@ public static class CareerLoader
 
         return Result<CareerDef>.Ok(new CareerDef(id, name, (int)type, (int)commute, levels, new CareerPerformance(needs, skillWeight, practice, moodWeight), new CareerSearch(baseChance, perSkill), skill, skillName, careerMood, onSite, calls,
             workshop, outside));
+    }
+
+    /// <summary>#1366: <c>"like": "cargo"</c>: o que o nível não escreve vem do cargo de mesmo id da própria carreira (só dela: um pacote que troque outra carreira não quebra esta). <c>"like": "plainShift"</c>
+    /// traz as pausas e o que o turno comum do catálogo dá ao corpo. O cargo copiado pode, ele mesmo, partir do turno comum, e só dele. O dado não muda.</summary>
+    private static string? LikeAnother(JsonObject career, JsonNode? level, string path, out JsonNode? copied)
+    {
+        const string Plain = "plainShift";
+        copied = level;
+        if (level is not JsonObject o || o["like"] is not { } like) return null;
+        var plain = career.Parent?.Parent?[Plain] as JsonObject;
+        var full = (JsonObject)o.DeepClone();
+        copied = full;
+        if (like.ToString() == Plain) return plain is null ? $"{path}.like: o catálogo não tem Careers.plainShift" : Fill(plain);
+        var model = (career["levels"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(l => l["id"]?.ToString() == like.ToString() && (l["like"] is null || l["like"]!.ToString() == Plain));
+        if (model is null) return $"{path}.like: '{like}' não é um cargo completo desta carreira";
+        Fill(model);
+        return model["like"] is null ? null : plain is null ? $"{path}.like: o catálogo não tem Careers.plainShift" : Fill(plain);
+
+        string? Fill(JsonObject from)
+        {
+            foreach (var (key, value) in from)
+                if (key is not ("id" or "title" or "titleFemale" or "minSkill" or "like") && !full.ContainsKey(key)) full[key] = value?.DeepClone();
+            return null;
+        }
     }
 
     private static Result<BillDef> ParseBill(JsonNode? node, string at, HashSet<string> useIds)

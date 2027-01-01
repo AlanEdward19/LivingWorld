@@ -41,9 +41,12 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.Saving = (_, world) => _asSaved = (world, world.CurrentDate.TotalHours, TravelersOf(world));
+        library.SavesEachDay = () => _store.Of(_library.CurrentId) is { } known && (known.Universes.Count() > 1 || known.Crossings.Any() || known.Lost.Any());
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
+        library.Leaving = () => Busy || _waiting > 0;
         library.Settling = Quiet;
         library.Closing = Finish;
         library.Opened = Reopened;
@@ -52,15 +55,26 @@ public sealed partial class MultiverseService
         host.OnDayTurned(DayTurned);
         host.OnHourTurned(HourTurned);
         players.LostAbroad = LostAbroad;
+        Unharmed(Redo);
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
         Reopened();
     }
 
-    private void Reopened()
+    private void Reopened() => Unharmed(() =>
     {
+        Redo();
         LeaveEnded();
         Resume();
+    });
+
+    private void Unharmed(Action reopen)
+    {
+        try { reopen(); }
+        catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _log?.LogError(error, "Um universo parado não abre; o mundo aberto segue sem ele"); // #1437: não derruba o jogo
+        }
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>
@@ -92,6 +106,8 @@ public sealed partial class MultiverseService
         _store.Save(registry);
     }
 
+    private (WorldState World, long Tick, IReadOnlyList<SavedTraveler> Travelers)? _asSaved; // #985: quem de fora estava vivo no instante que se grava
+    private (WeakReference<WorldState> World, long Ms)? _mourned; // sem segurar o mundo: a última virada em que se olhou quem de fora vivia: um save que acaba depois dela conta um instante mais velho
     private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
     private bool _behindWorld; // um parado se grava fora do portão, e o registro já sabe do dia dele: ninguém o grava antes (KeepAside). Só com o portão
     private MultiverseRegistry? _gathered;
@@ -138,6 +154,7 @@ public sealed partial class MultiverseService
         if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
+        if (Guardians.Of(world) is { } drawn) Guardians.Adopt(world, registry.UseGuardian(drawn)); // #1174: um por jogo, o mesmo em todos os universos dele
         Prune(registry, keep: id);
         return registry;
     }
@@ -177,6 +194,8 @@ public sealed partial class MultiverseService
 
     private void Told(Guid id, WorldState world)
     {
+        var then = _asSaved is { } saved && ReferenceEquals(saved.World, world) && saved.Tick == _library.Info(id)?.CurrentDate ? saved.Travelers : TravelersOf(world);
+        _asSaved = null;
         if (_turn is { } turn && ReferenceEquals(turn.World, world))
         {
             _turn = null;
@@ -187,7 +206,8 @@ public sealed partial class MultiverseService
         if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
         registry.Incursions?.Saved(id, world.Multiverse!, _library.Info(id)!.CurrentDate * WorldMillis.PerHour, DayMs(world)); // o save do dia corre ao lado: o mundo pode já estar adiante dele
-        if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        bool old = _mourned is { } seen && seen.World.TryGetTarget(out var turned) && ReferenceEquals(turned, world) && then.Any(t => t.AtMs < seen.Ms);
+        if (!Slicing && !old) Mourn(registry, id, then); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
 
@@ -391,7 +411,7 @@ public sealed partial class MultiverseService
                 [.. (registry?.Universes ?? []).Where(u => u.ParentId == id && Reads(u.Id)).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
                 [],
                 [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id) && (known is null || Heard(e))).Select(e =>
-                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
+                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, LineNames.Modern(e.Payload), e.CauseId))]);
         }
         if (blocks is not null) // fora do portão: abrir o bloco é o que demora
         {
@@ -452,6 +472,7 @@ public sealed partial class MultiverseService
             if (world.Multiverse is null) world.UseMultiverse(_host.Current.Multiverse!.Rules with { Words = null }); // de dentro dele também se volta; o que os números dele querem dizer, só ele diria
             if (_library.Contains(world.Seed)) return Outcome<UniverseView>.Refuse(409, "Já existe um universo com esta seed.");
             if (Full(registry, _host.Current.Multiverse!.Rules) is { } full) return Outcome<UniverseView>.Refuse(409, full);
+            if (registry.Guardian is { } guardian) Guardians.Adopt(world, guardian);
             world.Rename(UniqueName(string.IsNullOrWhiteSpace(request.Name) ? $"Universo {registry.Universes.Count + 1}" : request.Name.Trim()));
             world.AssignPeriod(periodId);
             world.AssignPacks(packed.Value!.Packs);

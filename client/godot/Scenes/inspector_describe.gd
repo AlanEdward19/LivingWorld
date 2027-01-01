@@ -12,7 +12,8 @@ const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, 
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
 const Style := preload("res://Scenes/render/street_style.gd")
-const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo"} ## #167
+const ACTIVITY_NAMES := {"Rest": "descansando", "Sleep": "dormindo", "Graze": "pastando", "Hunt": "caçando", "Flee": "fugindo",
+	"Fly": "voando", "Swim": "nadando", "Hide": "escondido"} ## #167
 
 
 static func _person(label: String, id: int) -> Array:
@@ -224,7 +225,7 @@ static func event(registry, id: int, date_of: Callable) -> Dictionary:
 	var event: Dictionary = registry.events.get(id, {})
 	if event.is_empty():
 		return {"text": "Evento", "links": []}
-	var lines: Array[String] = [registry.event_title(event), "%s · tipo %d" % [date_of.call(int(event.tick)), int(event.kind)]]
+	var lines: Array[String] = [registry.event_title(event), date_of.call(int(event.tick))]
 	var involved: Dictionary = event.get("involved", {})
 	if bool(event.record_only):
 		lines.append("Só registro: sem cena nem descrição (autor, vítima, caso e desfecho abaixo).")
@@ -236,8 +237,6 @@ static func event(registry, id: int, date_of: Callable) -> Dictionary:
 		lines.append("Motivo: %s" % Registry.motive_text(String(involved.motive)))
 	if involved.has("amount"):
 		lines.append("Valor: %d" % int(involved.amount))
-	if not bool(event.has_cell):
-		lines.append("Sem lugar no mapa.")
 	return {"text": "\n".join(lines), "links": registry.event_links(event)}
 
 

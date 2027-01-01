@@ -23,9 +23,9 @@ Each retelling can bend the story in a specific way. The deed moves to someone m
 
 ## Reading it in the game
 
-- Press **Tab** and open **Histórias** (stories) to see what is going around and how much each is believed.
+- Press **Tab** and open **Stories** to see what is going around and how much each is believed.
 - A person's sheet has a biography, and a town's sheet has a chronicle by month, year or decade.
-- **O que a cidade acredita** (what the town believes) shows how far a belief is from the fact.
+- **What the city believes** shows how far a belief is from the fact.
 
 ## More
 

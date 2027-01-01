@@ -11,6 +11,8 @@
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
 | `power_landing.gd` | o anel no chão, ou deitado na água do telhado, de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
+| `flight_feel.gd` | #1369: voar na tela de quem joga: pó na arrancada, vento, riscos das mãos, câmera que abre, deita e fecha, anel no pouso forte |
+| `sense_view.gd` | #1369: ver através da parede: parado 0,9 s, o contorno de quem está nas casas até a distância do dado (um desenho só) |
 | `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
@@ -49,12 +51,13 @@ No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
-**R**: um toque usa o poder escolhido; segurada, abre a roda única com os poderes e as formas daquele corpo (mouse ou 1–8; a roda do mouse ou
-o 9 passa a página; Esc cancela): soltar num poder o escolhe, numa forma a veste · **F** segurada concentra energia, só em quem sabe
+O **clique** usa o que está na mão, na direção da mira (#1452). O jeito vem do dado (`manner`): `hold` age enquanto se segura, `charge` carrega e sai ao
+soltar, o resto é um por clique; a forma um clique veste e outro tira. A mira ganha a cor do poder e o alcance. **R**, com um toque, abre a roda única com os
+poderes e as formas daquele corpo (mouse ou 1–8; a roda do mouse ou o 9 passa a página; Esc cancela): escolher põe na mão, não dispara · **F** segurada concentra energia, só em quem sabe
 (`charges`); nos outros não faz nada nem aparece · **Shift** duas vezes, segurando a segunda: supervelocidade, e a roda do mouse segura um ritmo
 menor · quem voa decola com **dois toques em Espaço** (#1308); no ar, **Espaço** segurado sobe, **Ctrl** desce, soltar fica na altura; descer até o chão pousa. Quem corre tem a barra de **fôlego** (`breath`). Painel aberto, texto, janela sem
 foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
-alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões** vale na hora, também
+alvo (explosão) sai em volta de si. O motor decide; a recusa aparece na barra de atalhos. Opções > Vídeo: **Reduzir clarões** vale na hora, também
 no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra ação numa destas teclas fica com ela; a ação nova vai para uma livre, e quem já jogava é avisado uma vez.
 
 ## Ver e medir sem jogar

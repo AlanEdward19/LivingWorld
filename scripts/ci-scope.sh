@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 UNIT_PARTS=5; INTEGRATION_PARTS=2; CLIENT_PARTS=2 # escolhidos pelo tempo medido (docs/harness-speed.md)
 # Quem no Unit lê client/ (test-ci-parts.sh reprova se um teste novo ler e não estiver aqui).
-CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests"
+CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests CareerCardTests WayOut1448Tests"
 if [ "${1:-}" = "--client-readers" ]; then
   for name in $CLIENT_READERS; do printf '%s' "${sep:-}FullyQualifiedName~.$name."; sep='|'; done; echo; exit 0
 fi
@@ -22,7 +22,7 @@ fi
 kind_of() { # docs, client ou all, por caminho; na dúvida, all
   case "$1" in
     # Textos que os testes do .NET leem.
-    docs/domain/hero-packs.md|docs/domain/neural-brain-numbers.md|docs/domain/period-authoring-example.md|docs/domain/scenario-rules.md|docs/roadmap/phase-07-family.md) echo all;;
+    docs/domain/hero-packs.md|docs/domain/neural-brain-numbers.md|docs/domain/packs.md|docs/domain/period-authoring-example.md|docs/domain/scenario-rules.md|docs/roadmap/phase-07-family.md) echo all;;
     client/godot/README.md|client/godot/docs/*.md) echo docs;;
     client/godot/*) echo client;;
     docs/*.md|docs/media/*.webp|docs/media/*.svg|docs/media/*.png|docs/media/*.jpg|docs/media/*.gif|docs/media/*.mp4|docs/media/*.webm|rules/*.md|.specs/*.md|site/*|scripts/README.md) echo docs;;

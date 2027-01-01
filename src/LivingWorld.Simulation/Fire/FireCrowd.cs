@@ -27,9 +27,8 @@ internal sealed class FireCrowd
     private List<CropBatch>? _ripe;
     private readonly List<Building> _standing = [];
 
-    /// <summary>Quem já atende algum foco, e os corpos de jogador.</summary>
+    /// <summary>Quem já atende algum foco.</summary>
     public List<Npc> Held { get; } = [];
-    public List<Npc> Players { get; } = [];
 
     public FireCrowd(WorldState world)
     {
@@ -38,7 +37,6 @@ internal sealed class FireCrowd
         {
             if (CareerWork.IsAway(world, npc)) continue; // fora do mapa
             if (Fires.Holds(npc)) Held.Add(npc);
-            if (npc.ControllerId is not null) Players.Add(npc);
             bool walking = npc.CurrentAction == ActionType.Travel; // já saiu de onde a posição guardada diz
             _all.Add(new Body(npc, PlayerGround.PoseOf(world, npc), walking ? null : PlayerGround.InsideBuilding(world, npc)));
         }

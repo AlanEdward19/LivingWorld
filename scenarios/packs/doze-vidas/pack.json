@@ -2,8 +2,8 @@
   "format": 1,
   "id": "doze-vidas",
   "version": 1,
-  "name": "Doze Vidas",
-  "description": "Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.",
+  "name": "O relógio das transformações",
+  "description": "Um relógio troca o corpo de quem o usa por doze outros. Cada corpo dura três minutos e tem o seu poder.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
@@ -832,7 +832,7 @@
       "forms": [
         {
           "id": "barro-antigo",
-          "name": "Barro antigo",
+          "name": "Gigante de barro",
           "scale": 2,
           "tint": "9a6236",
           "hair": {"color": "5a3a1c", "style": "crest"},
@@ -847,7 +847,7 @@
         },
         {
           "id": "vento-fino",
-          "name": "Vento fino",
+          "name": "Corredor do vento",
           "scale": 0.95,
           "tint": "cfeee8",
           "hair": {"color": "bfeee6", "style": "mane", "lift": 0.4, "glow": 0.4},
@@ -868,7 +868,7 @@
         },
         {
           "id": "asa-de-ardosia",
-          "name": "Asa de ardósia",
+          "name": "Criatura alada",
           "scale": 1.2,
           "tint": "7d8da6",
           "hair": {"color": "2f3d55", "style": "crest", "lift": 0.2},
@@ -890,7 +890,7 @@
         },
         {
           "id": "casco-de-mare",
-          "name": "Casco de maré",
+          "name": "Criatura do mar",
           "scale": 1.4,
           "tint": "3a9bb5",
           "hair": {"color": "0f4f73", "style": "crest"},
@@ -904,7 +904,7 @@
         },
         {
           "id": "lume-errante",
-          "name": "Lume errante",
+          "name": "Corpo de fogo",
           "scale": 1,
           "tint": "ff9a4a",
           "hair": {"color": "ffb13b", "style": "flame", "lift": 0.7, "glow": 2.6},
@@ -916,7 +916,7 @@
         },
         {
           "id": "mola-do-brejo",
-          "name": "Mola do brejo",
+          "name": "Sapo saltador",
           "scale": 0.7,
           "tint": "8fbf4a",
           "hair": {"color": "3d6b14", "style": "crest"},
@@ -938,7 +938,7 @@
         },
         {
           "id": "fiandeira-lunar",
-          "name": "Fiandeira lunar",
+          "name": "Criatura das teias",
           "scale": 1.1,
           "tint": "d9cdf0",
           "hair": {"color": "efe2ff", "style": "mane", "glow": 0.5},
@@ -970,7 +970,7 @@
         },
         {
           "id": "geodo-rosa",
-          "name": "Geodo rosa",
+          "name": "Criatura de cristal",
           "scale": 1.5,
           "tint": "8a7f8c",
           "hair": {"color": "ff9fd6", "style": "spikes", "glow": 1},
@@ -1002,7 +1002,7 @@
         },
         {
           "id": "sussurro",
-          "name": "Sussurro",
+          "name": "Corpo minúsculo",
           "scale": 0.45,
           "tint": "f2e2a0",
           "hair": {"color": "c9a227", "style": "crest", "lift": 0.3},
@@ -1033,7 +1033,7 @@
         },
         {
           "id": "raiz-mansa",
-          "name": "Raiz mansa",
+          "name": "Gigante de madeira",
           "scale": 1.6,
           "tint": "7a6a44",
           "hair": {"color": "6fae5a", "style": "mane", "lift": 0.5},
@@ -1048,7 +1048,7 @@
         },
         {
           "id": "trovao-oco",
-          "name": "Trovão oco",
+          "name": "Criatura do trovão",
           "scale": 1.3,
           "tint": "6a66b0",
           "hair": {"color": "ffe14d", "style": "spikes", "lift": 0.8, "glow": 1.6},
@@ -1063,7 +1063,7 @@
         },
         {
           "id": "noite-liquida",
-          "name": "Noite líquida",
+          "name": "Corpo de sombra",
           "scale": 1,
           "tint": "2a2350",
           "hair": {"color": "4b3b8f", "style": "mane", "lift": 0.3, "glow": 0.4},
@@ -1075,7 +1075,7 @@
         },
         {
           "id": "vidro-lido",
-          "name": "Vidro lido",
+          "name": "Corpo de vidro",
           "scale": 1.15,
           "tint": "a8e6dc",
           "hair": {"color": "a8fff0", "style": "crest", "glow": 1},
@@ -1113,5 +1113,59 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Doze Vidas", "Twelve Lives"],
+      ["Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.", "An old watch chose a resident and holds twelve bodies: clay, wind, tide, silk, thunder and more. Each body lasts three minutes and has its own power. Some hunt the watch, and what it learns from the hunters becomes the thirteenth life."],
+      ["relógio das doze vidas", "watch of twelve lives"],
+      ["corpo que não é o seu", "a body that isn't their own"],
+      ["barro antigo", "ancient clay"],
+      ["vento fino", "fine wind"],
+      ["asa de ardósia", "slate wing"],
+      ["casco de maré", "tide shell"],
+      ["lume errante", "wandering flame"],
+      ["mola do brejo", "swamp spring"],
+      ["fiandeira lunar", "moon spinner"],
+      ["geodo rosa", "pink geode"],
+      ["raiz mansa", "gentle root"],
+      ["mão que cura", "a healing hand"],
+      ["trovão oco", "hollow thunder"],
+      ["noite líquida", "liquid night"],
+      ["caçadores de vidro", "glass hunters"],
+      ["pele de vidro", "glass skin"],
+      ["as pessoas se afastam e comentam que não era ele", "people back away and whisper that it wasn't him"],
+      ["trazem os doentes à porta", "they bring the sick to the door"],
+      ["apedrejam quem tem pele de vidro", "they stone whoever has glass skin"],
+      ["Barro antigo", "Ancient clay"],
+      ["Vento fino", "Fine wind"],
+      ["Asa de ardósia", "Slate wing"],
+      ["Casco de maré", "Tide shell"],
+      ["Lume errante", "Wandering flame"],
+      ["Mola do brejo", "Swamp spring"],
+      ["Fiandeira lunar", "Moon spinner"],
+      ["Geodo rosa", "Pink geode"],
+      ["Sussurro", "Whisper"],
+      ["Raiz mansa", "Gentle root"],
+      ["Trovão oco", "Hollow thunder"],
+      ["Noite líquida", "Liquid night"],
+      ["Vidro lido", "Glass read"],
+      ["Caçador de vidro", "Glass hunter"],
+      ["O relógio das transformações", "The watch of transformations"],
+      ["Um relógio troca o corpo de quem o usa por doze outros. Cada corpo dura três minutos e tem o seu poder.", "A watch swaps the body of whoever wears it for twelve others. Each body lasts three minutes and has its own power."],
+      ["Gigante de barro", "Clay giant"],
+      ["Corredor do vento", "Wind runner"],
+      ["Criatura alada", "Winged creature"],
+      ["Criatura do mar", "Sea creature"],
+      ["Corpo de fogo", "Fire body"],
+      ["Sapo saltador", "Leaping frog"],
+      ["Criatura das teias", "Web creature"],
+      ["Criatura de cristal", "Crystal creature"],
+      ["Corpo minúsculo", "Tiny body"],
+      ["Gigante de madeira", "Wooden giant"],
+      ["Criatura do trovão", "Thunder creature"],
+      ["Corpo de sombra", "Shadow body"],
+      ["Corpo de vidro", "Glass body"]
+    ]
   }
 }

@@ -67,6 +67,9 @@ public static class ScenarioLoaderV2
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
+        var whole = LivingWorld.Simulation.Packs.Arcana.ArcanaGenesis.Expand(json); // #1371: o mundo mágico entra antes de o mundo existir; sem o bloco, o mesmo texto
+        if (!whole.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(whole.Error!);
+        json = whole.Value!;
         var definitionResult = PeriodDefinitionValidator.Validate(json, codeRules);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);
@@ -107,6 +110,8 @@ public static class ScenarioLoaderV2
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        if (definition.Rules.Fire?.Brigade?.Station is { } station && definition.Economy.Workplaces.All(w => w.LocationType.Id != station)) // #748
+            return Result<(WorldState, WorldClock)>.Fail($"Fire.Brigade.Station: nenhum lugar de Workplaces é do tipo {station}");
         // #189: lenha, roupa de inverno e luz da casa; bloco opcional Hearth, ausente = o mundo de antes
         var hearth = definition.Hearth;
         var actions = definition.Behavior.ActionCatalog;
@@ -161,6 +166,7 @@ public static class ScenarioLoaderV2
         // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
         world.UseFire(rules.Fire); // #210
+        world.UseEmergencies(rules.Emergencies); // #1369
         world.UseBrain(rules.Brain);
         // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
         var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
@@ -223,7 +229,7 @@ public static class ScenarioLoaderV2
         {
             var createdBuilding = new Building(
                 world.NextBuildingIdAndAdvance(), createdCityIds[building.CityIndex], building.BuildingTypeId,
-                completedAtTick: 0, position: building.Position, orientation: building.Orientation);
+                completedAtTick: 0, position: building.Position, orientation: building.Orientation, shape: world.ObjectCatalog?.Rooms?.ShapeFor(building.BuildingTypeId)); // #1369: a torre tem o tamanho declarado
             world.AddBuilding(createdBuilding);
             createdBuildingIds.Add(createdBuilding.Id);
         }
@@ -334,6 +340,8 @@ public static class ScenarioLoaderV2
             powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        var rentalsRaised = LivingWorld.Simulation.Phones.RentalSeeding.RaiseLived(world, System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), authoredResult.Value!); // #1367
+        if (!rentalsRaised.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(rentalsRaised.Error!);
         int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
@@ -347,7 +355,11 @@ public static class ScenarioLoaderV2
             var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
             if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
+            var rented = LivingWorld.Simulation.Phones.RentalSeeding.HomeOf(world, rentalsRaised.Value!, family, home); // #1367
+            if (!rented.IsSuccess) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Rental: {rented.Error}");
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value, rented.Value);
+            if (rented.Value is { } flat) LivingWorld.Simulation.Phones.RentalSeeding.Let(world, flat, new NpcId(firstId));
+            if (LivingWorld.Simulation.Objects.Vehicles.Give(world, new NpcId(firstId), family.Vehicle) is { } vehicleError) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Vehicle: {vehicleError}"); // #1426
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
@@ -384,8 +396,9 @@ public static class ScenarioLoaderV2
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
+        if (LivingWorld.Simulation.Extraordinary.Study.StudyBrews.Problem(world) is { } brews) return Result<(WorldState, WorldClock)>.Fail(brews); // #1371
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
-            foreach (var (id, powers) in gifted)
+            foreach (var (id, powers) in gifted.Concat(LivingWorld.Simulation.Extraordinary.Study.StudyPeople.Born(world))) // #1371: e quem o estudo do poder marca pelo nome
             {
                 LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
                 LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
@@ -414,6 +427,8 @@ public static class ScenarioLoaderV2
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.
         if (world.WeatherOn && world.CurrentDate.Hour != 0)
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
+
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds); // #1426: cada casa já começa com o veículo dela: escolhido na primeira hora, a vaga pularia de lugar
 
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
     }

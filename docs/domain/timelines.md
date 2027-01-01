@@ -32,12 +32,11 @@ linha A  ──●───────●───────●────�
 ## Nada garantido
 
 O salto não é um botão. É uma rolagem, e a **inércia histórica** do destino é a
-dificuldade. Todos os números já são calculados pelo modelo de história degradável:
+dificuldade (`Multiverse.Travel`, #1070; o grau causal ainda não entra, porque o fato não guarda a causa):
 
 ```
-resistência(alvo) = f(significância, nº de testemunhas,
-                      densidade de registro escrito,
-                      grau causal no grafo de eventos posteriores)
+dificuldade = BaseDifficulty + PerDecade × décadas + FactWeight × √( Σ significância × (1 + escrito + viu) )
+escrito = WrittenBonus se há livro; viu = WitnessBonus × √(testemunhas vivas que não são do próprio fato)
 ```
 
 Matar um camponês anônimo do ano 12 é barato. Impedir a fundação de Valen — 400 anos de
@@ -63,10 +62,10 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); `/admin/diff` traz também os fatos mais marcantes que só um lado viveu; o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
-o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
+o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato (o que só volta no tempo também leva para casa); o admin manda sem rolar. Ramificar uma
 linha com um visitante dentro faz dele dois, com a mesma casa: o corpo de lá espera o original, e a cópia chega como outro eu.
 O poder vai no ponto em que estava (recarga, energia, forma), e o objeto que o dá vai no corpo; o que as leis de lá não conhecem
-espera em casa. Quem morre longe não volta: o jogador dele fica sabendo, e em casa ele segue sumido. As lembranças e
+espera em casa. Quem morre longe não volta: o jogador dele fica sabendo, e em casa ele segue sumido; numa linha aberta antes dessa morte ele está vivo, e esse pode voltar. As lembranças e
 crenças vão com ele, mas o lugar ou a pessoa que não existe lá não pesa no que ele decide; em casa volta a pesar.
 
 ## Colapso de branch
@@ -91,7 +90,7 @@ contradizem a própria memória, e não tem como provar nada.
 Conquistadores entre linhas, artefatos que ramificam ao serem usados e cultos de uma linha perdida saem do mesmo mecanismo.
 
 ## Ver também
-- [timelines-words.md](timelines-words.md) — quem vem de outro período · [timelines-passages.md](timelines-passages.md) — a travessia que leva tempo
+- [timelines-words.md](timelines-words.md) — quem vem de outro período · [timelines-passages.md](timelines-passages.md) — a travessia que leva tempo · [timelines-signature.md](timelines-signature.md) — o preço de ficar longe de casa · [timelines-alteration.md](timelines-alteration.md) — o rastro de quem muda a história · [timelines-guardian.md](timelines-guardian.md) — quem zela por ela
 - [historical-memory.md](historical-memory.md) — inércia histórica e degradação do passado
 - [powers.md](powers.md) — custo, rolagem e falha valem para qualquer potência
 - [time-and-ticks.md](time-and-ticks.md) — relógio, snapshot e agendamento

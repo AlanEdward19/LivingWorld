@@ -43,8 +43,8 @@ e pousar correndo não mudam a velocidade, e soltar a corrida no ar é uma desci
 Em qualquer mundo, quem corre se vê a velocidade dele vezes a escala, e essa conta só sobe: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e o degrau
 que faria a conta cair vale só até onde ela ainda sobe 5%. Vale para o dado de qualquer poder. Assim, 1% pede muita velocidade: a 260 m/s, 7% dá 18 m/s na tela.
 
-O degrau mais baixo é 1%. Zero não existe: o relógio é um só, e parado ele pararia também quem corre (ADR-0089). A 2%, uma gota leva
-quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem teto para isso, e a fome cobra.
+O mundo nunca para: o relógio é um só, e parado ele pararia também quem corre (ADR-0089). O mais lento é 0,5%, uma gota leva minutos para cair. O jogador
+que segura a corrida por poder tem a conta dele: [a supervelocidade segurada](speed-consequences.md).
 
 ## O que o derruba ou segura
 
@@ -57,7 +57,7 @@ quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem te
 | perder a corrida | nenhum: o embalo | a forma acabou: freia em `StopM`; a energia: desce até a corrida que não a gasta; enfraquecido ou desmaiado, cai e se fere pela velocidade (`ScrapeShare`) |
 | chão | `DayGrip` (o tempo do dia) e `TerrainGrip` | lama, neve e gelo encolhem a curva segura e alongam a freada; a rua calçada segura na lama |
 | parada | `StopM` | em chão firme para nesta distância, por mais depressa que vá |
-| parede e gente | `Players.Impact` | o choque da velocidade, nos dois; a borda do mapa só o para |
+| parede e gente | `Players.Impact` | o choque do que ele [não segurou a tempo](speed-consequences.md), nos dois; a borda do mapa só o para |
 | o poder | `Origins.Emitters`, `Origins.Weaknesses` | cada poder com o seu: ver [powers.md](powers.md) |
 
 Os dois exemplos têm pontos fracos diferentes. Em `filho-do-poente`, o caco cala a corrida enquanto está perto. Em `doze-vidas`, o vidro dos caçadores corta
@@ -72,7 +72,7 @@ comando após comando, e some conforme ele anda; virar para o outro lado desfaz.
 ## Por cima da água e parede acima
 
 Só a velocidade segura o corpo ali (`PowerMobility.Surfaces.cs`), pelo peso com o que ele leva, pela gravidade do mundo e pelo atrito. O pé que bate na água iguala o peso perto de
-30 m/s num adulto; mais devagar ele vadeia, e quem perde a corrida no meio afunda (`agua`) e sai pela margem. Pular contra a parede vira metade do embalo para cima: ou acaba de
+30 m/s num adulto; mais devagar ele vadeia, e quem solta a corrida no meio afunda (`agua`) e sai pela margem. O mar fundo barra quem anda, nunca quem vem a essa velocidade (`Skims`), e não é parede: ninguém bate nele. Pular contra a parede vira metade do embalo para cima: ou acaba de
 pé no telhado, ou cai da altura a que chegou (`parede`). Sem o pulo, bate. Do telhado sai caindo (`telhado`): correndo, com o embalo; andando, pendura-se antes e se fere
 menos. A ida do NPC cruza a água pela mesma conta.
 

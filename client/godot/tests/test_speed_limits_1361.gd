@@ -728,3 +728,22 @@ func test_who_fell_is_not_running_any_more() -> void:
 	hud._halted({"status": 409, "body": {"error": "Conflict Elias está caído: espere levantar"}})
 	eq([hud.run_mps, hud.run_ceiling], [0.0, 0.0], "caído, sem velocidade e sem mostrador")
 	hud.free()
+
+
+## #1456: visto em jogo: soltar o passo com a supervelocidade segura é só frear. O mostrador fica, a roda continua dela e ninguém lê que ele caiu.
+func test_who_only_brakes_keeps_the_gauge_and_the_wheel() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	var said: Array = []
+	hud.warning.connect(func(text: String) -> void: said.append(text))
+	hud.run_mps = 50.0
+	hud.run_ceiling = 0.3
+	var braking := {"status": 409, "body": {"error": "Conflict Elias está freando: espere parar"}}
+	hud.run.full = true
+	hud._halted(braking)
+	hud._refused_step(braking)
+	eq([hud.run_mps, hud.run_ceiling, hud.run_kept], [0.0, 0.3, 50.0], "freando: segura a mesma velocidade")
+	eq(said, [], "nada a avisar")
+	hud.run.full = false
+	hud._halted(braking)
+	eq(hud.run_ceiling, 0.0, "soltou a tecla: o mostrador sai")
+	hud.free()

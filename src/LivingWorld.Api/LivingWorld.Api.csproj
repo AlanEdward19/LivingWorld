@@ -22,14 +22,14 @@
     <EmbeddedResource Include="..\..\scenarios\cosmos\menu.json" LogicalName="cosmos.menu.json" />
     <!-- #697: de onde um poder pode vir nos mundos do menu, e com que raridade -->
     <EmbeddedResource Include="..\..\scenarios\extraordinary\menu.json" LogicalName="extraordinary.menu.json" />
+    <!-- #1465: as frases da lista de acontecimentos -->
+    <EmbeddedResource Include="Visual\Events\sentences.json" LogicalName="event.sentences.json" />
   </ItemGroup>
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <!-- #303: `dotnet user-secrets set Anthropic:ApiKey ...` guarda a chave do Claude no perfil do usuário, fora do repositório -->
-    <UserSecretsId>livingworld-api</UserSecretsId>
   </PropertyGroup>
 
 </Project>

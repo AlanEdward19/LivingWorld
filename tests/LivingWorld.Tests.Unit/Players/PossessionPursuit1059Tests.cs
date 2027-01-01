@@ -131,7 +131,7 @@ public sealed partial class PossessionPursuit954Tests
 
     private static Suspicion? Heard(PowerArena a, Npc who) => a.World.Possession!.Suspicions.Find(s => s.Observer == who.Id.Value && s.Body == a.Hero.Id.Value);
 
-    private static void Gap(PowerArena a) => PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, a.World.Players.Possession.RumorAt, a.Other);
+    private static void Gap(PowerArena a) => PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, a.World.Players.Possession.RumorAt, a.Other, PossessionManner.WrongName);
 
     [Fact]
     public void The_rumour_carries_the_place_to_who_can_hear()
@@ -260,7 +260,7 @@ public sealed partial class PossessionPursuit954Tests
         var a = Scene(7);
         foreach (var n in a.World.AliveNpcIndex.Alive) if (n.Id != a.Hero.Id && n.Household == a.Hero.Household) n.JoinHousehold(Housemate(a).Household!.Value);
         Place(a.World, a.Hero, FarFrom(a, 5, a.World.AliveNpcIndex.Alive.Where(n => n.Id != a.Hero.Id).Select(n => n.CurrentLocation).ToArray()));
-        PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, 10, null);
+        PossessionWitness.OnGap(a.World, a.Ctx, a.Hero, 10, null, PossessionManner.Order);
         Assert.Null(a.World.Possession);
         Assert.Equal(a.Hash(), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World))));
     }

@@ -15,7 +15,7 @@ internal static class PowerRealtimeLoader
     private const long MaxMs = 86_400_000;
 
     /// <summary>Efeitos que algum sistema lê enquanto a forma está ativa. O resto só age ao ser usado e numa forma não faria nada.</summary>
-    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", TimeScaleMechanic.Key, ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
+    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", TimeScaleMechanic.Key, TimeFocusMechanic.Key, ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
 
     /// <summary>O que só sai quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
     private static readonly string[] Willed =
@@ -107,7 +107,7 @@ internal static class PowerRealtimeLoader
         foreach (var entry in array)
         {
             string any = At(id, "Forms[]");
-            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name");
+            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name", "Persona");
             string formId = Text(block, any, "Id") ?? throw new FieldError($"{any}.Id: campo obrigatório ausente");
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
@@ -123,7 +123,8 @@ internal static class PowerRealtimeLoader
                 Number(block, at, "Scale", 1, 0.1, 20),
                 Number(block, at, "EnergyFactor", 1, 0.01, 1000),
                 Text(block, at, "EffectId"),
-                Text(block, at, "Name")));
+                Text(block, at, "Name"),
+                Text(block, at, "Persona")));
         }
         return forms;
     }
@@ -131,8 +132,11 @@ internal static class PowerRealtimeLoader
     private static PowerCastDescriptor? Cast(JsonNode? node, string at)
     {
         if (node is null) return null;
-        var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs");
-        return new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"));
+        var block = Object(node, at, "EffectId", "WindupMs", "DurationMs", "CooldownMs", "Manner");
+        var cast = new PowerCastDescriptor(Text(block, at, "EffectId"), Whole(block, at, "WindupMs"), Whole(block, at, "DurationMs"), Whole(block, at, "CooldownMs"), Text(block, at, "Manner"));
+        if (cast.Manner is { } manner && !PowerHolds.IsManner(manner)) throw new FieldError($"{at}.Manner: use {PowerHolds.Tap}, {PowerHolds.Hold} ou {PowerHolds.Charge}");
+        if (cast is { Manner: PowerHolds.Hold, DurationMs: 0 }) throw new FieldError($"{at}.Manner: {PowerHolds.Hold} pede DurationMs, o tempo que o custo e o dano de um uso pagam");
+        return cast;
     }
 
     private static PowerTollDescriptor? Toll(JsonNode? node, string at)

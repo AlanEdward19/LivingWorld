@@ -9,7 +9,7 @@ namespace LivingWorld.Api.Visual.Observable;
 // mudou de um jeito que se vê.
 
 /// <summary>Sinais visíveis de um NPC no escopo que mudam devagar: nome, sexo, idade e estágio, ofício, corpo, gravidez já aparente,
-/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. #316: <c>Outfit</c> é a roupa vestida (a do ocupante do interior, com a sujeira e a conservação em degraus de 10), omitida sem o catálogo de roupa. #322/#320: <c>Body</c> é o corpo como o motor o tem agora (vomitando na rua, caído, acudindo: <c>{state, label, pose, with}</c>, o mesmo do ocupante do interior), omitido fora disso. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
+/// doença, emoções e o que leva consigo. #234: <c>Combat</c> é a reação de briga em curso (retaliate, flee, callHelp, recoil), omitida sem briga. #1460: depois dela, o abalo (cower, argue, wary; de quem viu, watch e aid), e <c>CombatWith</c> é a quem a pessoa abalada olha. #316: <c>Outfit</c> é a roupa vestida (a do ocupante do interior, com a sujeira e a conservação em degraus de 10), omitida sem o catálogo de roupa. #322/#320: <c>Body</c> é o corpo como o motor o tem agora (vomitando na rua, caído, acudindo: <c>{state, label, pose, with}</c>, o mesmo do ocupante do interior), omitido fora disso. A ação com alvo, o início e a intenção ficam no próprio <c>NpcVisual</c> (mudam junto com a
 /// posição).</summary>
 public sealed record NpcObservable(
     string Name,
@@ -42,7 +42,21 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NoticeVisual? Notice = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    long? HeldBy = null);
+    long? HeldBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PersonaVisual? Persona = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Missing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? CombatWith = null);
+
+/// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
+public sealed record PersonaVisual(string Name, string? Side)
+{
+    public static PersonaVisual? Of(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc) =>
+        LivingWorld.Simulation.Players.DoubleLife.Masked(world, npc) && LivingWorld.Simulation.Players.DoubleLife.NameOf(world, npc) is { } name
+            ? new PersonaVisual(name, world.DoubleLifeOf(npc.Id.Value) is { Masked: true } life ? life.Side : null) : null;
+}
 
 /// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
 /// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>
@@ -58,8 +72,10 @@ public sealed record IllnessVisual(int DiseaseId, bool Symptomatic, bool Bedridd
 /// <summary>As seis emoções do <c>PsycheState</c> já decaídas para o tick, em décimos (0..1).</summary>
 public sealed record EmotionsVisual(double Grief, double Fear, double Anger, double Joy, double Shame, double Loneliness);
 
-/// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
-public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
+/// <summary>Carga pessoal (AD-147): recurso e unidades. #1273: <c>InHands</c> é verdadeiro no que vai nas mãos (a madeira da obra, o insumo do
+/// frete), como na ficha (<c>NpcPackView</c>); ausente no que vai no recipiente.</summary>
+public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? InHands = null);
 
 /// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
 /// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>
@@ -109,9 +125,13 @@ public sealed record BuildingStateVisual(
     /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+
+    /// <summary>#1365: o telhado e as janelas que o morador mudou; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingLookVisual? Look { get; init; }
 }
 
-/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
+/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>; #1369: <c>ice</c> e <c>scorch</c> são marcas de um poder no chão), o retângulo no mapa, a força das chamas
 /// e quanto já se foi (milésimos, em degraus de <see cref="FireProjector.Step"/>), a causa do dado e quanta gente já está apagando.</summary>
 public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
 {
@@ -159,7 +179,7 @@ public sealed record CropVisual(
     double SownHectares, double ArableHectares, long Standing, string? ResourceName, long? FarmId, long? OwnerId, long ExpectedHarvest);
 
 /// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador. #167: com a vida selvagem
-/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee); nulos sem ela.</summary>
+/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee, Fly, Swim, Hide); nulos sem ela. #1427: <see cref="Position"/> é onde ele está nesta hora.</summary>
 public sealed record AnimalVisual(
     long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf, double? Size = null, bool? Young = null, string? Activity = null);
 
@@ -212,7 +232,7 @@ public sealed record WeatherVisual(
     bool HeatWave, bool ColdWave, double WindMs, double TemperatureNowC, double FeelsLikeC, double MinC, double MaxC,
     double DaylightHours, double SunriseHour, double SunsetHour, string Ground, int SnowCm, int GroundWetPm, int OutdoorLostDays,
     int? WindFromDeg = null, FoliageVisual? Foliage = null,
-    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null)
+    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null, int CloudPm = 0) // #1250: quanto do céu está coberto (0 a 1000)
 {
     /// <summary>AD-189: o mesmo tempo, sem a hora (a temperatura e a sensação de agora saem de <see cref="HourlyC"/>): o delta só
     /// reenvia o clima quando isto muda.</summary>

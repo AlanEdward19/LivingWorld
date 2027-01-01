@@ -59,7 +59,7 @@ public static class TravelPose
     /// <summary>As células da viagem em curso: a gravada de hora em hora (<see cref="HourlyLeg"/>) segue a pé pela escada de antes, mesmo que um
     /// poder apareça no meio dela (#660); as outras, as do voo ou as do chão (ADR-0073: quem voa vai por cima).</summary>
     internal static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) ?? (HourlyLeg(npc) // #210: quem foge do fogo sai pela porta
-        ? PathOf(world, npc.TravelOrigin, to, stairs: true)
+        ? LivingWorld.Simulation.Objects.CarWalk.Round(world, PathOf(world, npc.TravelOrigin, to, stairs: true)) // #1417
         : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.TravelOrigin, to));
 
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas

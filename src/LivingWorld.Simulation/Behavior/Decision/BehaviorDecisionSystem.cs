@@ -209,7 +209,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #234: quem apanhou do jogador e marcou o revide (ou acode a quem pediu ajuda) golpeia na hora marcada
             if (npc.Combat is { RetaliateAtMs: > 0 }) LivingWorld.Simulation.Players.PlayerCombat.OnWake(world, ctx, npc, nowMs);
-            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: o poder com que revidou o matou
+            if (npc.Combat?.Shaken is not null && LivingWorld.Simulation.Players.Aftershock.Holds(world, ctx, npc, nowMs)) continue; // #1460: quem apanhou, ou viu, ainda não voltou ao que fazia
+            if (!npc.IsAlive && (rules.SelfCare is { DeathEndsTheDecision: true } || LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc))) continue; // #1232; #1158: o poder com que revidou o matou
             // AD-197f: a disputa de vontade da posse comum é checada quando o possuído desperta (sem evento agendado)
             if (npc.Will is { Controlled: true }) LivingWorld.Simulation.Players.PossessionContest.OnWake(world, ctx, npc, now);
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
@@ -229,7 +230,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             bool justCompleted = TryCompleteAction(
                 world, npc, rules, catalog, now, nowMs, marketIndex, ctx, occupancy,
                 cityPopulationCache, cityBoundsCache);
-            if (!npc.IsAlive && LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc)) continue; // #1158: morreu de usar o próprio poder
+            if (!npc.IsAlive && (rules.SelfCare is { DeathEndsTheDecision: true } || LivingWorld.Simulation.Extraordinary.Realtime.PowerToll.Weighs(world, npc))) continue; // #1232; #1158: morreu de usar o próprio poder
             if (unsettled) StandWhereTheBodyIs(world, npc, now, nowMs, occupancy); // #317
             if (npc.ExtraNeeds is not null)
             {
@@ -249,6 +250,14 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (carrier is null) world.ReplaceNpcWakeAtMs(npc.Id.Value, nowMs + LivingWorld.Simulation.Population.Family.StrandedChildren.StepMs(world));
                 else if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
+                continue;
+            }
+            // #1450: quem aceitou conversar para onde está; o trabalho ou a refeição em curso segue, a ida não
+            if (npc.Talk is not null && LivingWorld.Simulation.Players.Talks.StaysUntil(world, npc, nowMs) is { } stays)
+            {
+                if (justCompleted || npc.CurrentAction is null or ActionType.Travel) StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
+                world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
+                world.ReplaceNpcWakeAtMs(npc.Id.Value, Math.Min(stays, nowMs + 60_000));
                 continue;
             }
             // #246 (6º teste): o sono que a cama delegou (uso do catálogo ou livre-arbítrio) acabou: a ordem volta a "à toa". Sem isto o corpo ficava com a ordem Sono para sempre,
@@ -277,9 +286,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 PendingPowerInvocation? pendingPower = null;
                 ActionType candidate;
                 int buySource = 0; // AD-148, só contagem: 1 utilidade, 2 rotina (despensa baixa ou choro)
+                bool civic = false; // #1020: de guarda no turno, ou chamado à corte
                 ActionType? routineNow = null; // #353: a rotina com a antecipação da ida, contada uma vez por decisão (a escolha e o _onDuty)
                 bool urgent = HasUrgentNeedForDecision(npc, rules, now)
                     || LivingWorld.Simulation.Extraordinary.Opportunity.AfterlifeOpportunity.Presses(world, npc, now); // #217: o morto que ela quer de volta tira da rotina
+                if (urgent && SelfCare.OnlyLonelyTooYoung(world, npc, rules, now)) urgent = false; // #978
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 var diag = world.PurchaseTally;
@@ -301,7 +312,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else if (urgent)
                 {
-                    bool recordTrace = ShouldRecordCognitionTrace(world, npc);
+                    var probe = world.DecisionProbe is { Listening: true } listening ? listening : null; // #143: só no observatório
+                    bool logTrace = ShouldRecordCognitionTrace(world, npc), recordTrace = logTrace || probe is not null;
                     var provision = ProvisionViewFor(world, npc, marketIndex); // AD-148
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
@@ -379,9 +391,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                                 EligibilityOf(world, npc), candidate, now);
                     }
 
-                    if (recordTrace)
+                    probe?.Urgent(decision.Terms, decision.Action, candidate);
+                    if (logTrace)
                         world.CognitionLog.Record(npc.Id, now, decision.Trace);
                 }
+                else if (LivingWorld.Simulation.Crime.CivicDuty.Now(world, npc, now, justCompleted) is { } duty) (candidate, buySource, civic) = (duty, 2, true); // #1020: a ronda e a corte
                 else
                 {
                     // despensa baixa para a distância do mercado: quem tem dinheiro vai repor sem esperar a sede (à noite dorme)
@@ -399,21 +413,28 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
-                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now, out bool byBody); // AD-138: luto e vergonha recolhem
+                    var afterMood = candidate; // #143
                     // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
                     // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
                     bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
                     if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
+                    bool bySelf = candidate != afterMood; // #143: o que falta por dentro escolheu; a ceia, logo abaixo, é costume da casa
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
+                    var beforeBrain = candidate;
                     if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, byBody, bySelf: bySelf || candidate != beforeBrain); // #143
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
+                if (SelfCare.SupperBeforeBed(world, npc, candidate, catalog, stage, now)) candidate = ActionType.Eat; // #999
                 if (MealTimeAtHome(world, npc, candidate, now)) candidate = ActionType.Eat; // AD-157b
                 if (npc.ControllerId is null && (candidate is ActionType.Idle or ActionType.Socialize) && LivingWorld.Simulation.Objects.CriticalNeeds.HungryAwayFromPantry(world, npc, nowMs)) candidate = ActionType.Eat; // #1147
                 candidate = LivingWorld.Simulation.Objects.BodySymptoms.Constrain(world, npc, candidate, nowMs); // #320: a náusea tira a vontade de comer, a febre pede deitar
                 if (npc.ControlledAction is null && HouseHungerSendsShopper(world, npc, candidate, now)) candidate = ActionType.Buy; // AD-184, #1215
+                if (candidate == ActionType.Sleep && npc.ControlledAction is null && SelfCare.AnswersCall(world, npc, now) is { } answer) candidate = answer; // #1292
+                else if (urgent) SelfCare.WakesSomeone(world, npc, now);
                 // #191: na carestia, a fome de quem não tem comida nem como comprar vai à cozinha do celeiro, a qualquer hora em que chame
                 if (world.Dearth is { Over: not null }) LivingWorld.Simulation.Economy.Relief.DearthKitchen.Hears(world, npc);
                 bool toKitchen = world.Dearth is not null && npc.ControlledAction is null
@@ -457,17 +478,19 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
                 LivingWorld.Simulation.Objects.SocialOuting.Look(world, npc, nowMs, marketIndex); // #378: o que a pessoa vê no lugar de ver gente (a espera sem ninguém, a desistência)
                 if (world.Careers is { Outings.Count: > 0 }) LivingWorld.Simulation.Objects.PastimeOuting.Look(world, npc, nowMs); // #297: a chegada ao largo, a estada, a volta
+                bool lesson = !civic && npc.Invitation is not null && !(urgent && candidate == ActionType.Idle) && LivingWorld.Simulation.Extraordinary.Study.StudyLessons.Calls(world, npc, candidate, nowMs); // #1371: a hora da aula vem antes do lazer, dos cuidados da casa e do fim do turno; urgência com "à toa" é fome ou sede de quem espera o mercado
+                if (lesson) candidate = ActionType.Socialize;
                 // #242: quem está de folga sai; quem deixou o turno por humor, corpo ou cuidado de doente (a rotina diz trabalho) fica onde está
-                _onDuty = candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings
+                _onDuty = civic || !lesson && candidate is ActionType.Idle or ActionType.Socialize && world.StreetRules.AfterWorkOutings && !LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
                 // #426: quem quer conversar fora de casa e não está na hora do turno pode sair atrás de companhia de onde está (a casa do conhecido, o largo, a casa com a família)
                 _offDutyAway = candidate == ActionType.Socialize && npc.Household is { } offHh && world.FindHousehold(offHh) is { } offHome && npc.CurrentLocation != offHome.Location
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work
-                    ? (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds) : default;
+                    ? (world.CacheKey, npc.Id.Value, world.CurrentDate.TotalMilliseconds) : default;
                 // #255: sem nada urgente, quem ninguém conduz e está à toa em casa cuida das necessidades do catálogo (banho, vaso, TV) pelos usos dos objetos,
                 // antes de sair a passeio ou de se deitar (quem vai dormir passa no vaso)
                 // #258: o parceiro fora de casa com uma necessidade da casa urgente (bexiga, higiene) volta para ela: o destino é a cama da casa, e lá o cuidado acontece
-                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && CareCallsHome(world, npc, nowMs))
+                if (npc.ControllerId is null && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize && !lesson && CareCallsHome(world, npc, nowMs))
                     candidate = ActionType.Sleep;
                 // #258: a casa que a pessoa mantém (luz ao escurecer, apagar ao dormir ou sair, preparar a refeição) pelos usos do catálogo
                 // #872: quem larga a ida no meio para onde está, e o que escolheu começa dali (a volta para casa é uma ida nova). Antes o corpo voltava num tick à célula de onde tinha saído
@@ -477,7 +500,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     world.ReplaceNpcWakeAtMs(npc.Id.Value, landing); // ADR-0073: ia voando: desce ali e decide no chão
                     continue;
                 }
-                bool tended = !urgent && npc.ControllerId is null && LivingWorld.Simulation.Objects.HomeTending.Applies(world)
+                bool tended = !lesson && !urgent && npc.ControllerId is null && LivingWorld.Simulation.Objects.HomeTending.Applies(world)
                     && LivingWorld.Simulation.Objects.HomeTending.TryTend(world, ctx, npc, candidate,
                         world.Lights is not null && candidate != ActionType.Sleep && RefineForLocation(world, npc, candidate, marketIndex) == ActionType.Travel);
                 // AD-322: o interruptor é instantâneo (o uso acaba ao chegar à peça): quem acendeu a luz ao lado de onde está segue no mesmo despertar (o cuidado, o passatempo, a conversa). Antes o gesto
@@ -486,7 +509,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // #404: a casa sem o que comer: a ida ao mercado vem antes do cuidado que pode esperar (o banho, a roupa, a TV); o crítico do corpo vem antes dela. Quem acabou de
                 // levantar descansado (o sono completou neste despertar) já está de pé: com o mercado aberto vai agora, em vez de perder a última hora dele para a conversa
                 // #317: no vendaval ninguém sai para a compra, salvo quem está à beira de morrer ou sai por quem está
-                bool shopped = !tended && !(gale && LivingWorld.Simulation.Climate.Gales.Shelters(world, npc, now)) && (npc.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep && (npc.CurrentAction != ActionType.Sleep || justCompleted)
+                bool shopped = !lesson && !tended && !(gale && LivingWorld.Simulation.Climate.Gales.Shelters(world, npc, now)) && (npc.ControllerId is null || LivingWorld.Simulation.Objects.CriticalNeeds.FreeBody(world, npc)) && npc.ExtraNeeds is not null && candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep && (npc.CurrentAction != ActionType.Sleep || justCompleted)
                     && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc) && !LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs, LivingWorld.Simulation.Objects.Groceries.CriticalFirst(world, npc, nowMs))
                     && LivingWorld.Simulation.Objects.Groceries.ShopsFirst(world, ctx, npc, nowMs, woke: justCompleted && npc.CurrentAction == ActionType.Sleep);
                 // #412 (bedtime.chain): de hora em hora a rotina da noite cabe na hora: o cuidado seguinte começa quando o anterior acabou, e só o que passa de agora ocupa a próxima
@@ -497,7 +520,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 int chained = 0;
                 do
                 {
-                    cared = tended || shopped || npc.ExtraNeeds is not null && npc.ControllerId is null && (candidate == ActionType.Sleep ? npc.SleepAt(now) > 15 && npc.CurrentAction != ActionType.Sleep && !LivingWorld.Simulation.Objects.CriticalNeeds.LateForBed(world, npc, nowMs) && !LivingWorld.Simulation.Objects.CriticalNeeds.BackToBed(world, npc, nowMs) : !urgent || LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs))
+                    cared = tended || shopped || !lesson && npc.ExtraNeeds is not null && npc.ControllerId is null && (candidate == ActionType.Sleep ? npc.SleepAt(now) > 15 && npc.CurrentAction != ActionType.Sleep && !LivingWorld.Simulation.Objects.CriticalNeeds.LateForBed(world, npc, nowMs) && !LivingWorld.Simulation.Objects.CriticalNeeds.BackToBed(world, npc, nowMs) : !urgent || LivingWorld.Simulation.Objects.ObjectUsage.HasCriticalNeed(world, npc, nowMs))
                         && candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep
                         && LivingWorld.Simulation.Objects.ObjectUsage.TryCare(world, ctx, npc, candidate == ActionType.Sleep ? 25 : 0,
                             candidate == ActionType.Sleep ? LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world)?.Bedtime?.Before : null, // #271: antes de deitar, o que o dado manda (vaso, banho)
@@ -532,7 +555,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (beforeShift && candidate == ActionType.Work && npc.CurrentAction == ActionType.Sleep && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                         npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
                     caredBefore = cared; // pela procura (TryCare/TryTend): o OnWake abaixo não roda
-                    if (!cared && npc.ExtraNeeds is not null && (npc.ControllerId is not null || (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep or ActionType.Eat || beforeShift) && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
+                    if (!cared && !lesson && npc.ExtraNeeds is not null && (npc.ControllerId is not null || (candidate is ActionType.Idle or ActionType.Socialize or ActionType.Sleep or ActionType.Eat || beforeShift) && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                         && LivingWorld.Simulation.Objects.CriticalNeeds.OnWake(world, ctx, npc, nowMs)) cared = true;
                     if (!cared || freeMs >= nowMs || ++chained > MaxChainedCares || npc.BodyTask is null || !LivingWorld.Simulation.Objects.ObjectUsage.FollowOn(world, ctx, npc, freeMs, nowMs)) break;
                     freeMs = bedChain || LivingWorld.Simulation.Objects.ObjectUsage.PressingSinceMs(world, npc, nowMs) is not null ? npc.StepReadyAtMs : nowMs;
@@ -543,10 +566,11 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 // sem nada a procurar revia: quem chegava do turno e emendava banho e TV nunca pesava a diversão baixa da volta
                 if (caredBefore && npc.ControllerId is null && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.HomePlan.Of(world) is not null && LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc))
                     LivingWorld.Simulation.Objects.HomePlan.Goals(world, ctx, npc, nowMs);
+                if (!cared && !lesson && !urgent && candidate is ActionType.Idle or ActionType.Socialize && world.Careers is { Outings.Count: > 0 }) cared = LivingWorld.Simulation.Objects.PastimeOuting.Enjoy(world, ctx, npc); // #1371: na taverna que escolheu, pede o que quer
                 // #259: sem nada a cuidar, quem está só e à toa procura companhia (interação social do catálogo, o mesmo caminho do jogador)
-                if (!cared && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
+                if (!cared && !lesson && !urgent && npc.ControllerId is null && candidate is ActionType.Idle or ActionType.Socialize && world.ObjectCatalog?.Social is not null)
                     cared = LivingWorld.Simulation.Objects.SocialInteractions.TryInitiate(world, ctx, npc) // #272: sem a quem chamar em casa, o vizinho; #357: só e com a companhia abaixo da linha do dado, a procura já é a decisão de ir
-                        || !gale && LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc, planned: LivingWorld.Simulation.Objects.HomePlan.Lonely(world, npc, nowMs));
+                        || !gale && !civic && LivingWorld.Simulation.Objects.Visits.TryDecide(world, ctx, npc, planned: LivingWorld.Simulation.Objects.HomePlan.Lonely(world, npc, nowMs));
                 // #297: o passatempo escolheu sair ao largo: este despertar é a ida, pela viagem da folga (o destino vem da saída guardada; a porta, a roupa e o caminho são os de sempre)
                 if (cared && world.Careers is { Outings.Count: > 0 } && LivingWorld.Simulation.Objects.PastimeOuting.HeadsOut(world, npc) && npc.BodyTask is null) { cared = false; candidate = ActionType.Idle; }
                 chosen = cared ? ActionType.Idle
@@ -659,7 +683,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
             // #151: quem conduz a mudança de cidade já chegou, mas a casa só muda na hora cheia: até lá todo destino é o da mudança, onde a pessoa já está. Espera ali à toa; antes quem queria ir
             // trabalhar ou comprar ficava "em viagem" sem perna até o próximo despertar (78 min, semente 11 da Vila)
-            else if (departing && fine && leg is null && RelocationDestinationOf(world, npc) == npc.CurrentLocation)
+            // o mesmo para quem busca a criança que ficou: por um instante o destino não é mais o da mudança, e a ida à toa acabava onde começou
+            else if (departing && fine && leg is null && (RelocationDestinationOf(world, npc) == npc.CurrentLocation || rules.SelfCare is not null && TravelDestinationOf(world, npc, marketIndex) == npc.CurrentLocation))
             {
                 departing = false;
                 StartAction(world, ctx, npc, ActionType.Idle, now, nowMs, fine);
@@ -743,6 +768,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (action == ActionType.Work && !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return ActionType.Idle;
         var ontogeny = world.OntogenyRules;
         if (!ontogeny.Enabled || ontogeny.IsEligible(npc.Development, action)) return action;
+        if (action == ActionType.Buy && SelfCare.BuysForSelf(world, npc)) return action; // #1229
         return ActionType.Idle;
     }
 
@@ -751,6 +777,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     internal static ActionEligibility EligibilityOf(WorldState world, Npc npc)
     {
         var eligibility = LivingWorld.Simulation.Ontogeny.OntogenyMechanic.EligibilityFor(world.OntogenyRules, npc.Development);
+        if (!eligibility.Allows(ActionType.Buy) && SelfCare.BuysForSelf(world, npc)) eligibility = eligibility with { BlockedMask = eligibility.BlockedMask & ~(1u << (int)ActionType.Buy) }; // #1229
         return world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))
             ? eligibility
             : eligibility with { BlockedMask = eligibility.BlockedMask | (1u << (int)ActionType.Work) };

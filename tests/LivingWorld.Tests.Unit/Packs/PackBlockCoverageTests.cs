@@ -22,8 +22,12 @@ public class PackBlockCoverageTests
         ["BiomeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
+        ["Emergencies"] = new("""{"Flights":[{"Id":"linha","Name":"Linha","From":[0,10],"To":[60,10],"HeightM":100,"Mps":60,"Hours":[9]}]}""", Invalid: """{"HelpCells":-1}"""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
+        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"rabbit","BirthGrams":40,"AdultGrams":1600,"InitialCount":6,"Habitat":{"HomeRangeCells":4},"Look":{"LengthM":0.4}},{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0},{"Species":"rabbit","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}],"Looks":[{"Species":["wolf"],"Look":{"Coat":"222222"}}],"Plants":[{"Id":"cacto","Form":"bush","HeightM":1.5}]}""",
+            Invalid: """{"Enabled":true,"Plants":[{"Id":"cacto","Form":"nuvem"}]}"""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
+        ["Arcana"] = new("""{"Enabled":true}""", Invalid: """{"Names":"meu"}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
         ["CultureValues"] = new("""{"Axes":[{"Id":"apego"}],"Cultures":[{"Culture":1,"Values":{"apego":70}}],"Effects":[{"Target":"belief.possession","Axis":"apego","Weight":0.1}],"Experiences":[]}"""),
@@ -61,6 +65,7 @@ public class PackBlockCoverageTests
         ["MaxDurationHours"] = new("""{"Eat":1}""", "\"MaxDurationHours.Eat\""),
         ["Rhythm"] = new("""{"Shifts":[{"LocationTypeId":91,"ProfessionId":91,"FromSunrise":false,"StartHour":9,"Hours":6,"FlexHours":1,"RestWeekdays":[],"Season":{"DaylightShare":0.5,"MinHours":5,"MaxHours":9}}],"Calendar":{"Days":[{"Id":"romaria","Name":"Romaria","DaysOfMonth":[3],"Month":5,"Square":100}]}}"""),
         ["NeedCatalog"] = new("""{"Needs":[{"Id":"devocao","DecayPerHour":0.5,"Low":40,"SatisfiedBy":[{"Place":"Square","PerHour":10}],"Places":{"Square":50}}]}"""), // #147
+        ["SelfCare"] = new("""{"MealMinutes":45}"""), // #1390
         ["Aspirations"] = new("""{"Types":[{"Id":"peregrino","Name":"Conhecer o mundo","Goal":"Move","Traits":{"Openness":0.5}}]}"""), // #148
         ["DefaultAction"] = new("\"Socialize\"", "\"DefaultAction\""),
         ["RoutineSlots"] = new("""[{"Stage":"Adult","HourStart":9,"HourEnd":11,"Action":"Socialize"}]""", "\"RoutineSlots\""),
@@ -94,6 +99,7 @@ public class PackBlockCoverageTests
         ["Resources"] = new("""[{"Id":91,"Preparation":"Prepared","Edible":true}]"""),
         ["ProcessRecipes"] = new("""[{"Kind":"CollectWater","OutputResourceId":91,"OutputQuantity":2,"DurationTicks":3}]"""),
         ["Extraordinary"] = new("""{"Enabled":true,"Descriptors":[{"Id":"brisa","Source":"dom","Effects":["npc.thirst:-20"],"Mode":"Active","Reliability":"Guaranteed"}]}"""),
+        ["PowerMaker"] = new("""{"Matters":[{"Id":"vidro","Name":"Vidro","Of":"de vidro","Type":"corte","Colors":["cfe8ff","8fb7d9","ffffff"],"Noise":0.1,"Light":1.5,"Intensity":1.6,"Sound":{"baseHz":900}}],"Cards":[{"Id":"estilhacar","Name":"Estilhaçar","Description":"Lança cacos que cortam.","Icon":"projectile","Effects":["combat.projectile:{materia}:31:{alcance}:9"],"Mode":"Active","Matter":"vidro","Call":"Caco","Price":4,"Cast":{"DurationMs":500},"Camera":{"shake":0.1},"Shapes":[{"Id":"caco","Name":"Caco","Kind":"projectile","Width":0.2,"Scale":1.2}],"Controls":[{"Id":"alcance","Name":"Alcance","Min":2,"Max":20,"Step":1,"Start":8,"Unit":"m","Measure":"distancia"}]}],"Sources":["um espelho partido"]}""", Invalid: """{"Cards":[{"Id":"atirar"}]}"""), // #1440
         ["Paving"] = new("""{"Enabled":true,"MinSkill":77}"""),
         ["Ontogeny"] = new("""{"Enabled":false}"""),
         ["Appearance"] = new("""{"Heritability":0.5}"""),
@@ -141,6 +147,7 @@ public class PackBlockCoverageTests
         ["Spoilage"] = new("""{"eatFirst":2}""", "\"Spoilage.eatFirst\"", Sandbox: true),
         ["Shopping"] = new("""{"groceries":{"perMemberPerDay":4}}""", "\"Shopping.groceries.perMemberPerDay\"", Sandbox: true),
         ["Faith"] = new("""{"base":77}""", "\"Faith.base\"", Sandbox: true), // #305
+        ["Phone"] = new("""{"messages":[{"id":"parabens","label":"Dar parabéns","text":"Parabéns, {target}!","accept":{"base":90},"effects":{"actor":{},"target":{"affection":1}},"refused":{"actor":{},"target":{}},"yes":["Valeu!"],"no":["Hum."],"cooldownMin":60}]}""", Sandbox: true), // #1366
         ["Making"] = new("""{"wish":{"chance":9}}""", "\"Making.wish.chance\"", Sandbox: true),
         ["Illness"] = new("""{"carerFactor":3}""", "\"Illness.carerFactor\"", Sandbox: true),
         ["Pregnancy"] = new("""{"weekOffset":3}""", "\"Pregnancy.weekOffset\"", Sandbox: true),
@@ -157,7 +164,7 @@ public class PackBlockCoverageTests
     }
 
     /// <summary>O que só dá nome ou desenho e nenhum sistema lê: chega ao cenário validado, não ao estado do motor.</summary>
-    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation"];
+    private static readonly string[] NotInWorldHash = ["Descriptors", "Presentation", "PowerMaker"];
 
     public static TheoryData<string> Blocks() => [.. PackBlockRegistry.Default.Blocks.Select(b => b.Id).Where(id => id != "Descriptors")];
 
@@ -232,7 +239,11 @@ public class PackBlockCoverageTests
 
     private static string ScenarioFor(string id) => Samples[id].Sandbox ? PackFixtures.Sandbox
         : id == "RoutineSlots" ? PackFixtures.Edit(PackFixtures.Village, r => { r.Remove("Rhythm"); r["RoutineSlots"] = new JsonArray(); }) // a grade de horas só vale sem Rhythm
+        : id == "Arcana" ? WithSpells.Value // o mundo mágico precisa de feitiços e escolas
         : PackFixtures.Village;
+
+    private static readonly Lazy<string> WithSpells = new(() => WorldPackMerger.Apply(PackFixtures.Village,
+        [WorldPack.Parse(PackFixtures.Edit(PackFixtures.Read("packs", "varinha-e-vassoura", "pack.json"), r => r["blocks"]!.AsObject().Remove("Arcana"))).Value!]).Value!.Json);
 
     /// <summary>A vila, o sandbox e, #183, todo período que se declara inteiro (<c>Epoch</c>): cada campo que uma época escreve tem de ter leitor.</summary>
     public static TheoryData<string> ShippedScenarios() => ["default.json", "periods/sandbox-casal.json",
@@ -261,12 +272,12 @@ public class PackBlockCoverageTests
         Assert.Empty(refused);
     }
 
-    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 900 mil letras de comentário a mais, cada tentativa
+    /// <summary>O teto da conferência não atrapalha dado bom: o cenário inteiro do jogo, num pacote só, passa. Com 800 mil letras de comentário a mais, cada tentativa
     /// fica cara e a conta para no teto, em vez de seguir.</summary>
     [Theory]
     [InlineData(true, 0)]
     [InlineData(false, 0)]
-    [InlineData(true, 900_000)]
+    [InlineData(true, 800_000)] // com 900 mil o pacote já passava, por poucas letras, do limite de tamanho, e a recusa era a outra
     [Trait("Speed", "Slow")]
     public void A_whole_shipped_scenario_fits_in_one_pack_and_the_check_has_a_ceiling(bool sandbox, int comment)
     {

@@ -10,11 +10,12 @@ public sealed record PowerSource(string Id, string Name, JsonObject Blocks);
 
 /// <summary>Um poder do catálogo, pronto para a tela: o que faz, quanto custa e o que o enfraquece já em frases. <see cref="Kind"/>: <c>world</c>, <c>pack</c> ou
 /// <c>own</c> (criado pelo jogador). <see cref="Brings"/>: o que vem junto com ele, se o corpo não tiver ("" = nada). <see cref="Type"/> e
-/// <see cref="Icon"/> saem do efeito principal; <see cref="Find"/>: as palavras de quem procura por qualquer efeito dele.</summary>
+/// <see cref="Icon"/> saem do efeito principal; <see cref="Find"/>: as palavras de quem procura por qualquer efeito dele. <see cref="Facts"/>: os números que decidem,
+/// lidos da definição. <see cref="SameAs"/>: o poder que se oferece no lugar deste, que faz quase o mesmo ("" = é este mesmo).</summary>
 public sealed record PowerCatalogEntry(
     string Id, string Name, string Description, string Kind, string From, bool Passive, IReadOnlyList<string> Does, IReadOnlyList<string> Costs,
     IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits, string Brings,
-    string Type, string Icon, IReadOnlyList<string> Find)
+    string Type, string Icon, IReadOnlyList<string> Find, IReadOnlyList<PowerFact> Facts, string SameAs)
 {
     /// <summary>O que o mundo precisa receber para ter este poder; nulo se já o tem.</summary>
     [JsonIgnore] public JsonObject? Parcel { get; init; }
@@ -76,12 +77,17 @@ public static class PowerCatalog
                 Lines(power.Effects), [.. power.Breath is null ? [] : Lines(["breath"]), .. Lines(power.Costs)], [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
                 label?.Origins ?? [.. data.Origins.Select(o => o.Id)], rules?.PerPower?.GetValueOrDefault(power.Id) is { Penetrance: > 0 },
                 string.Join(", ", data.Along([power], [power]).Select(r => (string?)r["Name"])),
-                sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()])
+                sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()],
+                data.FactsOf(power, id => world.Presentation?.Forms.FirstOrDefault(f => f.Id == id)?.Name ?? FormName(parcel, id)), label?.SameAs ?? "")
             { Parcel = parcel });
         }
 
         IReadOnlyList<string> Lines(IReadOnlyList<string> tokens) => [.. tokens.Select(data.Say).Where(t => t.Length > 0)];
     }
+
+    /// <summary>O nome que o recorte dá à forma, na aparência que vem com ele.</summary>
+    private static string? FormName(JsonObject? parcel, string id) =>
+        ((parcel?["Presentation"] as JsonObject)?["forms"] as JsonArray)?.FirstOrDefault(f => (string?)f?["id"] == id)?["name"]?.GetValue<string>();
 
     /// <summary>O nome de um poder que este mundo pode não conhecer.</summary>
     internal static string NameOf(string id) => PowerCatalogData.Embedded.Label(id)?.Name ?? Title(id);

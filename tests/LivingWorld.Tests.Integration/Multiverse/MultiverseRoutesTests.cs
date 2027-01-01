@@ -67,10 +67,14 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
 
         var diff = await admin.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}");
         Assert.Equal(HttpStatusCode.OK, diff.StatusCode);
-        Contract("multiverse-diff", await Json(diff));
+        // #1463: dois universos sem raiz comum não têm "até quando foi uma só": o cliente recusava a resposta inteira
+        Contract("multiverse-diff", await Json(diff), ("sharedUntilMs", "number"));
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/multiverse/diff?b={Guid.NewGuid()}")).StatusCode);
 
-        Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?toMs=0")));
+        // #1463: por um dia e por uma linha. Para uma linha não há instante, e o cliente recusava toda prévia de volta para casa (atMs nulo onde a forma pedia número)
+        Assert.Null((await Json(await admin.GetAsync($"/multiverse/preview?universeId={universes[1]!["id"]}")))["atMs"]);
+        foreach (string where in new[] { "toMs=0", $"universeId={universes[1]!["id"]}" })
+            Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?" + where)), ("atMs", "number"), ("homeId", "string"), ("full", "string"), ("diedIn", "string"));
         // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê (#1167: a linha do tempo filtrada por ele, também)
         var me = _factory.CreateClient();
         var session = await Json(await me.PostAsync("/sessions", null));
@@ -109,6 +113,69 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Contract("multiverse-collect", await Json(await admin.PostAsync("/multiverse/collect", null)));
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/enter", new { universeId = root })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
+    }
+
+    /// <summary>#1064: quem só vive numa das linhas. O servidor diz o nome a quem administra; a quem joga, só o de quem ele conhece; a quem não diz quem é, quantos são.</summary>
+    [Fact]
+    public async Task Strangers_are_named_to_the_admin_and_only_counted_to_players_and_anonymous()
+    {
+        using var own = new LivingWorldApiFactory(); // mundo próprio: a linha e as mortes não pesam nos outros testes
+        var admin = own.CreateAdminClient();
+        var world = own.Services.GetRequiredService<WorldHost>().Current;
+        if (world.Multiverse is null) world.UseMultiverse(new MultiverseRules());
+        var library = own.Services.GetRequiredService<SavedWorldLibrary>();
+        var gateway = own.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        var jumped = await Json(await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false }));
+        string line = jumped["universe"]!["id"]!.GetValue<string>();
+
+        var player = own.CreateClient();
+        var session = await Json(await player.PostAsync("/sessions", null));
+        string mine = session["playerId"]!.GetValue<string>();
+        player.DefaultRequestHeaders.Authorization = new("Bearer", session["sessionToken"]!.GetValue<string>());
+        string friend, stranger;
+        lock (library.Gate)
+        {
+            var alive = world.Npcs.Where(n => n.IsAlive).ToList();
+            var me = alive.First(n => alive.Count(o => o != n && !Knows(n, o)) > 1 && n.AgeYears(world.CurrentDate) > 20);
+            var (one, other) = (alive.First(o => o != me && !Knows(me, o)), alive.Last(o => o != me && !Knows(me, o)));
+            world.GetOrCreateRelationship(new(me.Id, one.Id), world.CurrentDate.TotalHours);
+            me.MarkPlayerCharacter(mine);
+            Assert.True(gateway.Embody(mine, me.Id, LivingWorld.Domain.Population.PossessionMode.Common));
+            foreach (var gone in new[] { one, other }) gone.Die(world.CurrentDate);
+            (friend, stranger) = (one.Name, other.Name);
+        }
+        try
+        {
+            foreach (string path in new[] { $"/multiverse/diff?b={line}", "/multiverse/preview?toMs=0" })
+            {
+                async Task<(List<string> People, int Count, bool Fact)> Ask(HttpClient who, string more = "")
+                {
+                    var answer = await who.GetAsync(path + more);
+                    Assert.True(answer.IsSuccessStatusCode, $"{path}{more}: {(int)answer.StatusCode} {await answer.Content.ReadAsStringAsync()}");
+                    var node = await Json(answer);
+                    var side = node["inB"] ?? node;
+                    var people = (side["onlyHere"] ?? side["gone"])!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToList();
+                    return (people, (side["onlyHereCount"] ?? side["goneCount"])!.GetValue<int>(), node["inA"]?["firstDivergence"] is not null);
+                }
+                var whole = await Ask(admin);
+                Assert.Contains(friend, whole.People);
+                Assert.Contains(stranger, whole.People);
+                var known = await Ask(player, $"&playerId={mine}");
+                Assert.Equal([friend], known.People);
+                var asPlayer = await Ask(admin, "&playerId=ninguem"); // o dono jogando pergunta como o personagem
+                var anonymous = await Ask(own.CreateClient());
+                foreach (var (people, _, fact) in new[] { asPlayer, anonymous })
+                {
+                    Assert.Empty(people);
+                    Assert.False(fact);
+                }
+                Assert.True(whole.Count >= 2);
+                Assert.Equal((whole.Count, whole.Count), (known.Count, anonymous.Count)); // o número é de todos
+            }
+        }
+        finally { gateway.ReleaseBodiesOnOpen(); }
+
+        bool Knows(LivingWorld.Domain.Population.Npc from, LivingWorld.Domain.Population.Npc to) => world.Relationships.ContainsKey(new(from.Id, to.Id));
     }
 
     /// <summary>#691: as rotas da incursão: quem pode, o que respondem e a forma que a tela do multiverso (#695) lê.</summary>
@@ -240,5 +307,11 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
-    private static void Contract(string name, JsonNode body) => ApiContractTests.AssertMatchesContract($"shape.{name}.json", ApiContractTests.ShapeOf(body));
+    /// <param name="optional">O que o servidor pode mandar nulo ou omitir, com o tipo de quando vem.</param>
+    private static void Contract(string name, JsonNode body, params (string Key, string Type)[] optional)
+    {
+        var shape = ApiContractTests.ShapeOf(body);
+        foreach (var (key, type) in optional) ApiContractTests.Optional(shape, key, type);
+        ApiContractTests.AssertMatchesContract($"shape.{name}.json", shape);
+    }
 }

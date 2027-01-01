@@ -32,10 +32,12 @@ Gravidade = (dano 0–2 + 0,6 × condenações anteriores − 1 se foi fome) × 
   quebra de safra da semente 8 matava 5 vezes mais crianças: o preso era quem levava comida para casa.
 - Homicídio, sequestro e violência sexual mantêm forca e banimento nas frações deles.
 
+As penas que cada época tem e os dias de cadeia dela: [penalties-by-era.md](penalties-by-era.md) (#1023).
+
 ## Guarda (`CityWatch`)
 Moradores adultos contratados pela cidade (1 por 100, um quarto do menor salário), revistos a cada 30 dias; sem caixa, não há guarda.
 Cada unidade de densidade tira 20% do sucesso do furto e dissuade; a ronda passa na hora com 15% de chance: vê o autor e aparta a
-briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho no mapa.
+briga (metade do dano). Com o bloco `Patrol` a ronda [anda no mapa](watch-rounds-and-prison-visits.md), no lugar da chance.
 
 ## Prisão, fiança e asilo (`CourtCustody`)
 - Denunciado por crime grave ou reincidente: preso se foi pego no ato, pela guarda (60% por densidade) ou pelos vizinhos (30%,
@@ -57,6 +59,11 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - **Fora da lei**: o banido com família na cidade pode voltar escondido (15% ao ano, uma vez), vive da comida da casa, pode ser
   reconhecido, e a corte o perdoa ou bane de novo. Também quem fugiu da cela por uma passagem ([timelines-passages.md](timelines-passages.md)).
 
+- **Fuga por poder** (`JailBreak`, #1247): quem tem um poder ativo que atravessa, voa ou salta, e com que pagar o uso, pensa nisso uma vez por dia (o uso cobra o de sempre). Pesam a coragem, a
+  pena que falta, quem deixa em casa e o preço no corpo; a guarda pode apanhá-lo (mais 10 dias; antes do julgamento, a corte os soma se condenar, salvo na época sem cadeia). Desmaiado, não tenta. Fugindo, vira fora da lei. Dado: `Court.Breakout`.
+- Quem sai do jogo preso acha na volta a mesma cela, o mesmo caso e o mesmo tempo por cumprir. Quem parte para outro mundo sob fiança a perde.
+- **Ritual na cela** (`RiteVisits`, #1279): das 7 às 21 h a guarda deixa entrar quem trata um possuído; o preso não sai.
+
 ## O jogador diante da corte (`PlayerCustody`)
 Preso, a ordem que o tiraria dali é recusada com o motivo e o prazo, sem mudar o mundo; ele anda pela cela (3 × 3 células; no asilo e no
 esconderijo, pelo prédio). A pose e a ficha levam `custody` (texto, quanto falta, quanto já cumpriu). Pela roda do E ele paga a fiança
@@ -76,8 +83,8 @@ criança na casa, metade do peso). A fama violenta pesa 1,3×.
 de socorro; `CrimeReported` ganha `tardia`. O cenário muda cada campo de crime em `{"Crime": {"Court": {...}, "Justice": {"BanishBundleCoin": 5}}}`; campo errado falha pelo nome.
 Custo: por caso, por preso e por revista mensal; sem preso, a decisão faz uma checagem nula.
 
-## Fontes (de memória; precisam de conferência)
-Asilo de 40 dias e abjuração do reino, fiança por fiadores, clamor público e cadeia curta à espera da corte: costume inglês dos
+## Fontes
+De memória, a conferir: asilo de 40 dias e abjuração do reino, fiança por fiadores, clamor público e cadeia curta à espera da corte: costume inglês dos
 séculos XIII–XIV. As taxas e chances são calibração, não medida histórica.
 
 Lida: crianças pequenas iam para a prisão com a mãe, nunca com o pai, sobretudo sem outro lugar para ficar, na Irlanda do século XIX

@@ -95,6 +95,8 @@ public static class MindState
         if (npc.Household is { } home && world.FindHousehold(home) is { IsHomeless: false } && world.FindCity(npc.City) is { } city)
             Say("home", "home", place: city.Name);
 
+        if (PossessorLore.LevelOf(world, npc) == MindLevel.Open && Secret(world, npc) is { } loved) Say("secret.love", "secret.love", loved.Name); // #1462: só a mente aberta
+
         string emotion = felt.Count == 0 ? distress >= 20 ? "concerned" : "neutral" : felt[0].Topic switch
         {
             "grief" or "shame" => "sad",
@@ -129,6 +131,13 @@ public static class MindState
         }.MinBy(n => n.Item2);
         return level < Rules(world).NeedBelow ? action : null;
     }
+
+    /// <summary>De quem ela gosta e não diz: o maior afeto por alguém de fora da família, a partir do vínculo próximo.</summary>
+    private static Npc? Secret(WorldState world, Npc npc) =>
+        world.RelationshipsFrom(npc.Id) is not { } ties ? null
+            : world.RelationshipTargetsOf(npc.Id).Zip(ties).Where(t => t.Second.Affection >= Disappearance.CloseBond)
+                .Select(t => (Who: world.FindNpc(t.First), t.Second.Affection)).Where(t => t.Who is { IsAlive: true } who && !PossessorLore.Family(npc, who))
+                .OrderByDescending(t => t.Affection).ThenBy(t => t.Who!.Id.Value).Select(t => t.Who).FirstOrDefault();
 
     private static IEnumerable<(string Topic, Npc Who)> Household(WorldState world, Npc npc)
     {

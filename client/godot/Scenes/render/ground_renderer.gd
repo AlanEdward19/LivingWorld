@@ -37,6 +37,7 @@ var under_water := Callable() ## #611: (célula) -> bool, o leito desenhado (`Te
 var reserved: Dictionary = {} ## célula -> rua do traçado reservado sem uso (só a planta mostra, como traço)
 var road_pieces := 0 ## testável: quantas peças a malha de ruas tem
 var lot_pieces := 0
+var steady := false ## #1466: tempo corrido: a rua não segue a lama e a neve de cada dia
 var heat := false ## mapa de calor do pisoteio
 var top_wear := 0 ## o mais pisado do escopo (escala do mapa de calor)
 var anims: Dictionary = {} ## célula -> {t, w0, c0, road (só de quem some), leaving}
@@ -306,11 +307,11 @@ func _animated(cell: Vector2i, style: Dictionary) -> Dictionary:
 
 func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	var w := float(style.width)
-	if w <= 0.01:
+	if w <= 0.01 or (style.road.has("avenue") and not heat and style.work.is_empty()): # #1369: a avenida é da `avenue_layer.gd`
 		return
 	var jitter := float(style.jitter)
 	var shade := 0.93 + Scenery.cell_hash(cell, 5) * 0.12
-	var ground := "" if heat else WeatherLook.road_ground(style.road)
+	var ground := "" if heat or steady else WeatherLook.road_ground(style.road)
 	var color: Color = _season(Color(style.color) * shade, true) if ground == "" \
 		else WeatherLook.ground_tint(Color(style.color) * shade, ground, float(style.road.get("snow_cm", 0.0)))
 	color.a = 1.0
@@ -500,13 +501,14 @@ func _solid(rects: Array[Rect2], at: Vector3, size: Vector3, color: Color) -> vo
 
 
 ## #684: a cerca e o portão em volta de `cell` (ela e as vizinhas), na planta: o corpo do jogador desvia deles como do móvel.
-func fence_rects(cell: Vector2i) -> Array[Rect2]:
+## #1441: `steps`, o que o motor deixa passar agora: a cerca que ele deixa cruzar (no meio de um pulo) não desvia ninguém; mourão e folha do portão, sempre.
+func fence_rects(cell: Vector2i, steps = null) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	if fences.is_empty():
 		return out
 	for dy: int in [-1, 0, 1]:
 		for dx: int in [-1, 0, 1]:
-			SwingRoom.add_fences(out, cell + Vector2i(dx, dy), fences, gates)
+			SwingRoom.add_fences(out, cell + Vector2i(dx, dy), fences, gates, steps)
 	return out
 
 

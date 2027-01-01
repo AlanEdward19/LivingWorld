@@ -9,7 +9,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const Prewarm := preload("res://Scenes/render/prewarm.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
-const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
+const AnimalMesh := preload("res://Scenes/render/animal_mesh.gd")
 const WorldView := preload("res://Scenes/world_view.gd")
 const Feedback := preload("res://Scenes/feedback.gd")
 const Synth := preload("res://Scenes/feedback_synth.gd")
@@ -74,8 +74,8 @@ func test_a_new_box_size_or_a_built_person_never_reads_back_from_the_card() -> v
 func test_a_fauna_form_keeps_its_shape_without_reading_back() -> void:
 	MeshArrays.loose(BoxMesh.new())
 	var before := MeshArrays.readbacks
-	var mesh := FaunaRenderer.form_mesh("quad")
-	eq(MeshArrays.readbacks, before, "a forma do animal junta as caixas pelas listas")
+	var mesh := AnimalMesh.build({})
+	eq(MeshArrays.readbacks, before, "o animal montado pelas medidas não lê da placa")
 	eq(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() > 0, true, "a forma tem vértices")
 
 

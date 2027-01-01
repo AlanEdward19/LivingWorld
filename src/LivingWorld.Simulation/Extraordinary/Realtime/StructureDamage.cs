@@ -22,6 +22,9 @@ internal static class StructureDamage
     /// <summary>Dano que derruba uma célula de um andar.</summary>
     private const int PointsPerCell = 10;
 
+    /// <summary>O dano que derruba um prédio deste tamanho.</summary>
+    internal static int PointsOf(int cells, int floors) => Math.Max(1, cells * floors * PointsPerCell);
+
     /// <summary>Até esta altura (m) o disparo que não achou parede alcança a lavoura e a mata do chão.</summary>
     internal const double GroundM = 2;
 
@@ -34,7 +37,7 @@ internal static class StructureDamage
     private static long? Break(WorldState world, TickContext ctx, Npc? author, Building building, double damage)
     {
         var layout = BuildingLayoutCache.Of(building);
-        int points = Math.Max(1, layout.GroundCells.Count * layout.Layout.Floors * PointsPerCell);
+        int points = PointsOf(layout.GroundCells.Count, layout.Layout.Floors);
         int pm = (int)Math.Round(damage * 1000 / points);
         if (pm <= 0 || building.DamagePm >= 1000) return null;
         long hit = Hurt(world, ctx, building, pm, author?.Id.Value ?? NoAuthor, PowerRealtimeSystem.SystemName);
@@ -55,12 +58,13 @@ internal static class StructureDamage
     /// <summary>O dano no prédio e o registro dele, seja qual for a causa. Devolve o evento.</summary>
     internal static long Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
     {
-        bool stood = building.DamagePm < 1000;
+        int before = building.DamagePm;
         building.TakeDamage(pm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
         long hurt = ctx.LogEvent(WorldEventKind.StructureDamaged,
             $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author}|{building.Position?.X}|{building.Position?.Y}", source, cause);
-        if (stood && building.DamagePm >= 1000 && world.Players.Impact is not null)
+        UnsafeBuildings.Struck(world, ctx, building, before, hurt); // #754
+        if (before < 1000 && building.DamagePm >= 1000 && world.Players.Impact is not null)
             Impacts.Collapse(world, ctx, building, author == NoAuthor ? null : world.FindNpc(new NpcId(author))); // #1191: veio abaixo com gente dentro
         return hurt;
     }

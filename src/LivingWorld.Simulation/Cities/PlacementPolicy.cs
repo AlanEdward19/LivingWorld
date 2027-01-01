@@ -88,17 +88,24 @@ internal sealed class GroundGuard(HashSet<CellCoord> streets, HashSet<CellCoord>
     /// <summary>#308: em degrau nenhum a planta cai na mina nem encosta nela.</summary>
     private LivingWorld.Simulation.Economy.Mining.MineLedger? _mines;
 
-    /// <summary><paramref name="guard"/> com as minas do mundo; o mesmo (ou nulo) sem mina.</summary>
+    /// <summary>#1461: nem em cima de um túmulo.</summary>
+    private HashSet<CellCoord>? _graves;
+
+    /// <summary><paramref name="guard"/> com as minas e os túmulos do mundo; o mesmo (ou nulo) sem nenhum.</summary>
     public static GroundGuard? WithMines(GroundGuard? guard, LivingWorld.Simulation.Core.WorldState world)
     {
-        if (world.Mines is not { } mines) return guard;
+        if (world.Mines is null && world.Graves is null) return guard;
         guard ??= new GroundGuard([], [], null);
-        guard._mines = mines;
+        guard._mines = world.Mines;
+        guard._graves = world.Graves?.Select(LivingWorld.Simulation.Players.Burials.CellOf).ToHashSet();
         return guard;
     }
 
     public bool Allows(IReadOnlyList<CellCoord> shape, CellCoord origin, HashSet<CellCoord> occupied, HashSet<CellCoord>? water)
     {
+        if (_graves is { } graves)
+            for (int i = 0; i < shape.Count; i++)
+                if (graves.Contains(new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;
         if (_mines is { } mines)
             for (int i = 0; i < shape.Count; i++)
                 if (mines.KeepsClear(new CellCoord(shape[i].X + origin.X, shape[i].Y + origin.Y))) return false;

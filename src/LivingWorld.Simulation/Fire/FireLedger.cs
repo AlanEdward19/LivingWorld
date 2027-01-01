@@ -10,6 +10,10 @@ public sealed class FireHand
 {
     public long Npc { get; set; }
     public long ArrivesMs { get; set; }
+
+    /// <summary>#748: veio do quartel, de turno: traz a mangueira, não o balde.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Brigade { get; set; }
 }
 
 /// <summary>#210: um foco aceso, estado canônico do mundo. Milésimos: <see cref="HeatPm"/> o fogo agora, <see cref="BurntPm"/> o que já queimou.</summary>
@@ -32,10 +36,15 @@ public sealed class ActiveFire
     /// <summary>Quando alguém viu e gritou (0 = ninguém viu).</summary>
     public long NoticedMs { get; set; }
     public int Dead { get; set; }
+    /// <summary>#745: as peças e os objetos da casa que este foco levou, e quanto valiam na loja.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int GoodsLost { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long GoodsValue { get; set; }
     /// <summary>Quem pôs o fogo (mão ou poder; 0 = ninguém) e o caso da justiça que ele abriu: passam para os focos que nascem deste.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Author { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Case { get; set; }
     public List<FireHand> Crew { get; set; } = [];
+    /// <summary>#746: quem um jogador conduz e ajudou neste foco (jogou água, tirou alguém), ainda que já tenha largado o balde: a casa agradece no fim.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? Helped { get; set; }
 }
 
 /// <summary>#210: onde um foco já acabou enquanto outros ainda ardem: queimado ou encharcado e vigiado, não reacende por fagulha. O livro se
@@ -65,6 +74,10 @@ public sealed class FireDisplaced
     public long? Landlord { get; set; }
     /// <summary>O aluguel era conta do livro das carreiras: volta a correr com a casa de pé. O do registro das posses (#171) se refaz sozinho.</summary>
     public bool Leased { get; set; }
+    /// <summary>#1366: o contrato por anúncio (aluguel e prédio), que volta inteiro. Nulo sem um.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LivingWorld.Simulation.Careers.Tenancy? Lease { get; set; }
+    /// <summary>#754: o dono não vai consertar: a casa segue dele e, se um dia reabrir, a família que ainda estiver de favor volta; até lá ela procura outra.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Released { get; set; }
     public long SinceMs { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }
@@ -86,6 +99,9 @@ public sealed class FireLedger
     /// <summary>Quantos focos já houve e quantos prédios se perderam (relatório e leitura).</summary>
     public long Total { get; set; }
     public long Ruined { get; set; }
+
+    /// <summary>#1369: o frio apagou o último foco e o passo marcado dele ainda vem: o foco novo o espera, sem marcar outro.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StepDue { get; set; }
 
     [JsonIgnore] public bool Burning => Active.Count > 0;
 

@@ -16,11 +16,16 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
 
     private sealed class Tally : IWorldEventSink
     {
-        public int Assaults, Homicides, Deaths, Falls, Throws, ByWind, ByRubble, Hurt, GaleHurt, FallDeaths;
+        public int Assaults, Domestic, DomesticDeaths, Homicides, Deaths, Falls, Throws, ByWind, ByRubble, Hurt, GaleHurt, FallDeaths;
 
         public void Record(WorldEvent e)
         {
             if (e.Kind == WorldEventKind.Assault) Assaults++;
+            else if (e.Kind == WorldEventKind.DomesticViolence)
+            {
+                Domestic++;
+                if (e.Payload.Split('|')[5] == "morto") DomesticDeaths++;
+            }
             else if (e.Kind == WorldEventKind.GaleInjury) GaleHurt++;
             else if (e.Kind == WorldEventKind.BodyThrown)
             {
@@ -39,7 +44,7 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
             }
         }
 
-        public override string ToString() => $"brigas {Assaults}, homicídios {Homicides}, mortes {Deaths} (de queda {FallDeaths}), feridos do vento {GaleHurt}; quedas {Falls}, "
+        public override string ToString() => $"brigas {Assaults}, agressões em casa {Domestic} (mortes {DomesticDeaths}), homicídios {Homicides}, mortes {Deaths} (de queda {FallDeaths}), feridos do vento {GaleHurt}; quedas {Falls}, "
             + $"lançados {Throws}, do vento {ByWind}, de desabamento {ByRubble}, com ferimento no choque {Hurt}";
     }
 
@@ -79,7 +84,7 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
         int Sum(Func<Tally, int> of) => runs.Sum(r => of(r.On.Tally));
         Assert.Equal(0, runs.Sum(r => r.Off.Tally.Falls + r.Off.Tally.Throws));
         Assert.Equal(0, Sum(t => t.Throws)); // sem poder, ninguém voa
-        Assert.True(Sum(t => t.Falls - t.ByWind - t.ByRubble) <= Sum(t => t.Assaults) / 2, "a maior parte dos golpes não derruba");
+        Assert.True(Sum(t => t.Falls - t.ByWind - t.ByRubble) <= Sum(t => t.Assaults + t.Domestic) / 2, "a maior parte dos golpes não derruba");
     }
 
     /// <summary>A diversidade das trajetórias (a de <c>civilization-diversity.json</c>, 20 sementes × 10 anos) em quatro blocos de sementes, com e sem a regra: a regra

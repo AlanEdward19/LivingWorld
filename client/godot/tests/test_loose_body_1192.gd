@@ -77,6 +77,31 @@ func test_the_body_ends_where_the_engine_said_without_a_jump_and_stands_up() -> 
 			scene.free_all()
 
 
+## #1273: a madeira que ia nas mãos voa com quem é lançado, também se o motor já a tira dele no meio da queda.
+func test_the_load_in_the_hands_flies_too() -> void:
+	for gone in [false, true]:
+		var scene := _scene()
+		var look := {"age": 30, "stage": "Adult", "height_cm": 175, "carried": [{"resource_id": 3, "quantity": 8, "name": "Madeira", "in_hands": true}]}
+		var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+		actor.apply_observable(look)
+		for i in 20:
+			scene.frame()
+		check(actor._load != null and actor._load.visible, "leva a madeira")
+		var path := scene.hit(1, Vector2(1, 0.0), 6.0)
+		for i in 20:
+			scene.frame()
+		var props: Array = scene.people._people[1].props
+		eq(props.size(), 1, "uma peça no ar")
+		check(not actor._load.visible, "e não mais nas mãos")
+		if gone:
+			look.carried = []
+			actor.apply_observable(look)
+		while scene.clock < path.up + 900.0:
+			scene.frame()
+		check(actor.loose == null and (actor._load == null) == gone, "de pé, com a carga que o motor diz")
+		scene.free_all()
+
+
 func test_bones_keep_their_size() -> void:
 	var scene := _scene()
 	var actor := scene.add(1, Vector2(4.5, 4.5))
@@ -103,6 +128,25 @@ func test_who_staggers_stays_on_the_feet_and_who_steps_arrives() -> void:
 	while scene.clock < path.up + 300.0:
 		scene.frame()
 	check(Vector2(actor.position.x, actor.position.z).distance_to(Path.ending(path) * Grid.CELL) < 0.05, "os passos acabam onde o motor disse")
+	scene.free_all()
+
+
+## #1460: como o motor o manda de verdade: quem só balança não tem trajeto, e x e y vêm zerados. O boneco ia para a origem do mapa: para quem jogava, sumia.
+func test_who_staggers_without_a_path_does_not_leave_for_the_corner_of_the_map() -> void:
+	var scene := _scene()
+	var actor := scene.add(1, Vector2(4.5, 4.5))
+	var at: Vector3 = actor.position
+	scene.people.observe(1, actor, Path.parse({"how": "stagger", "cause": "blow", "startMs": scene.clock, "landMs": scene.clock, "upMs": scene.clock + 400.0,
+		"wayX": 1.0, "wayY": 0.0, "speed": 1.0, "x": 0.0, "y": 0.0, "h": 0.0, "legs": []}), scene.clock)
+	var far := 0.0
+	var leaned := 0.0
+	for i in 60:
+		scene.frame()
+		far = maxf(far, actor.position.distance_to(at))
+		leaned = maxf(leaned, actor.sway.length())
+	check(far < 0.01, "ficou onde estava (saiu %.2f)" % far)
+	check(leaned > 0.05 and actor.sway == Vector3.ZERO, "balançou e voltou")
+	check(not actor.routed and not scene.people.busy(), "e acabou")
 	scene.free_all()
 
 

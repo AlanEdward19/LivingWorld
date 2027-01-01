@@ -112,6 +112,7 @@
               "regionId": "number",
               "temperatureC": "number",
               "weather?": {
+                "cloudPm?": "number",
                 "coldWave": "boolean",
                 "daylightHours": "number",
                 "drought": "boolean",
@@ -339,6 +340,7 @@
       "cars?": [
         {
           "color": "string",
+          "dent?": "number",
           "headX": "number",
           "headY": "number",
           "id": "number",
@@ -346,6 +348,7 @@
             "x": "number",
             "y": "number"
           },
+          "model?": "string",
           "sizeM": [
             "number"
           ],
@@ -356,6 +359,12 @@
             "cellMs": "number",
             "driver": "number",
             "homeMs": "number",
+            "line?": [
+              {
+                "x": "number",
+                "y": "number"
+              }
+            ],
             "off": "boolean",
             "outMs": "number",
             "route": [
@@ -363,8 +372,21 @@
                 "x": "number",
                 "y": "number"
               }
+            ],
+            "waits?": [
+              {
+                "at": "number",
+                "ms": "number"
+              }
+            ],
+            "waitsBack?": [
+              {
+                "at": "number",
+                "ms": "number"
+              }
             ]
-          }
+          },
+          "wear?": "number"
         }
       ],
       "cities": [
@@ -407,6 +429,7 @@
         "seasonKey": "string",
         "temperatureC": "number",
         "weather?": {
+          "cloudPm?": "number",
           "coldWave": "boolean",
           "daylightHours": "number",
           "drought": "boolean",
@@ -463,6 +486,7 @@
           "thirsty": "boolean"
         }
       ],
+      "emergencies?": "[]",
       "events": [
         {
           "atMs": "number",
@@ -494,6 +518,19 @@
           "location?": {
             "x": "number",
             "y": "number"
+          },
+          "told?": {
+            "count?": "number",
+            "group": "string",
+            "many": "string",
+            "people?": [
+              "number"
+            ],
+            "small": "boolean",
+            "source?": "string",
+            "text": "string",
+            "topic": "string",
+            "weight": "number"
           }
         }
       ],
@@ -641,6 +678,7 @@
             },
             "carried": [
               {
+                "inHands?": "boolean",
                 "quantity": "number",
                 "resourceId": "number",
                 "resourceName?": "string"
@@ -678,6 +716,7 @@
               "kind": "string",
               "name": "string"
             },
+            "persona?": "null",
             "pregnancy?": {
               "babies": "number",
               "fraction": "number"
@@ -831,6 +870,65 @@
             "workId": "number",
             "workerIds": "[]"
           }
+        }
+      ],
+      "vehicleModels?": [
+        {
+          "id": "string",
+          "name": "string",
+          "open": "boolean",
+          "shape": [
+            {
+              "accent?": "string",
+              "breaks?": "string",
+              "color": "string",
+              "material?": "string",
+              "motion?": {
+                "deg": "number",
+                "kind": "string",
+                "phaseDeg": "number",
+                "pivot": [
+                  "number"
+                ],
+                "radPerM": "number"
+              },
+              "name?": "string",
+              "offset": [
+                "number"
+              ],
+              "posts?": "number",
+              "rotation?": [
+                "number"
+              ],
+              "shape": "string",
+              "size": [
+                "number"
+              ],
+              "spokes?": "number",
+              "strengthJ?": "number",
+              "symmetry?": "string",
+              "taper?": [
+                "number"
+              ]
+            }
+          ],
+          "sizeM": [
+            "number"
+          ],
+          "style?": {
+            "glass": "string"
+          },
+          "usePoints": [
+            {
+              "action?": "number",
+              "facing": "number",
+              "name": "string",
+              "offset": [
+                "number"
+              ],
+              "pose?": "string"
+            }
+          ]
         }
       ],
       "wells?": [

@@ -14,8 +14,12 @@ public sealed record PowerOriginKind(string Id, string Name, string Description,
 /// <summary>O que uma pessoa sente: <see cref="Strength"/> escala tudo.</summary>
 public sealed record PowerFeeling(int Salience, double Joy = 0, double Fear = 0, double Grief = 0, double Strength = 1);
 
-/// <summary>O nome, a descrição e as origens de um poder que um pacote define; a definição continua só no pacote.</summary>
-public sealed record PowerLabel(string Id, string Name, string Description, IReadOnlyList<string> Origins);
+/// <summary>O nome, a descrição e as origens de um poder que um pacote define; a definição continua só no pacote. <see cref="SameAs"/> (#1435): faz quase
+/// o mesmo que este outro, que é o que se oferece a quem escolhe; o poder em si continua a valer em saves, pacotes e formas.</summary>
+public sealed record PowerLabel(string Id, string Name, string Description, IReadOnlyList<string> Origins, string? SameAs = null);
+
+/// <summary>Um dado do poder, lido da definição dele: "Alcance", "36 m".</summary>
+public sealed record PowerFact(string Label, string Value);
 
 /// <summary>O que vem junto com um poder. Sem energia declarada é o corpo que o aguenta: vem sempre que algum poder tem <see cref="Effect"/> acima de
 /// <see cref="Above"/> e nenhum já o protege assim. Com fôlego (#1361) é o de quem corre: só quando a corrida
@@ -46,13 +50,15 @@ public sealed record PowerReserve(string? Effect, JsonObject Power, double Above
 /// <summary>Um tipo de poder, na ordem em que a lista os mostra.</summary>
 public sealed record PowerType(string Id, string Name, string Color);
 
-/// <summary>O que um efeito diz do poder a quem o procura: o tipo, o desenho e as palavras de sempre ("correr", "voar").</summary>
-public sealed record PowerSort(string Effect, string Type, string Icon, IReadOnlyList<string> Find);
+/// <summary>O que um efeito diz do poder a quem o procura: o tipo, o desenho, as palavras de sempre ("correr", "voar") e
+/// o verbo do que se faz com ele.</summary>
+public sealed record PowerSort(string Effect, string Type, string Icon, IReadOnlyList<string> Find, string? Verb = null);
 
 /// <summary>#1368: o dado de <c>scenarios/catalog/powers.json</c>: nomes, origens, reservas e as palavras com que um token vira frase.</summary>
 public sealed record PowerCatalogData(
     IReadOnlyList<PowerOriginKind> Origins, int NearTownCells, PowerFeeling Seen, PowerFeeling Lost, IReadOnlyList<PowerReserve> Reserves,
-    IReadOnlyList<PowerLabel> Powers, IReadOnlyDictionary<string, string> Words, IReadOnlyList<PowerType> Types, IReadOnlyList<PowerSort> Sorts)
+    IReadOnlyList<PowerLabel> Powers, IReadOnlyDictionary<string, string> Words, IReadOnlyList<PowerType> Types, IReadOnlyList<PowerSort> Sorts,
+    IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyList<string>>> Facts, IReadOnlyDictionary<string, string> Lacks)
 {
     private static readonly Lazy<PowerCatalogData> Shipped = new(() =>
         HomeLifeLoader.Embedded("powers")?["PowerCatalog"].Deserialize<PowerCatalogData>() ?? throw new InvalidOperationException("powers.json: vazio"));
@@ -113,8 +119,60 @@ public sealed record PowerCatalogData(
         string head = parts[0];
         string[] rest = parts[1..];
         if (!Words.TryGetValue($"{head}/{rest.Length}", out var format) && !Words.TryGetValue(head, out format)) return token;
-        for (int i = 0; i < rest.Length; i++) format = format.Replace($"{{{i}}}", Words.GetValueOrDefault(rest[i], rest[i]));
+        return Fill(format, rest);
+    }
+
+    /// <summary>Os números que decidem a escolha, lidos dos efeitos, do preparo, da recarga, do fôlego e das formas do poder (#1435): o que muda no dado muda aqui.
+    /// O efeito sem rótulo em <c>Facts</c> aparece com a frase dele.</summary>
+    /// <param name="formName">O nome que a tela dá à forma, ou nulo.</param>
+    public IReadOnlyList<PowerFact> FactsOf(PowerDescriptor power, Func<string, string?> formName)
+    {
+        var facts = new List<PowerFact>();
+        foreach (string effect in power.Effects) Add(effect, Say(effect));
+        if (power.Cast is { WindupMs: >= 500 and var windup }) Add($"windup:{windup}");
+        if (power.Cast is { CooldownMs: > 0 and var wait }) Add($"cooldown:{wait}");
+        if (power.Breath is { StillPerSecond: > 0 } breath) Add(string.Create(CultureInfo.InvariantCulture, $"breath:{breath.Max / breath.StillPerSecond * 1000}"));
+        if (power.Forms is { Count: > 0 } forms)
+        {
+            facts.Add(new PowerFact(Facts["forms"][0][0], string.Join(", ", forms.Select(f => f.Name ?? formName(f.Id) ?? f.Id.Replace('-', ' ')))));
+            if (forms.Select(f => f.DurationMs).Distinct().ToList() is [> 0 and var lasts]) Add($"form-time:{lasts}");
+        }
+        return facts;
+
+        void Add(string token, string otherwise = "")
+        {
+            string[] parts = token.Split(':');
+            string[] rest = parts[1..];
+            if (Facts.TryGetValue($"{parts[0]}/{rest.Length}", out var lines) || Facts.TryGetValue(parts[0], out lines))
+                foreach (var line in lines) facts.Add(new PowerFact(line[0], Fill(line[1], rest)));
+            else if (otherwise.Length > 0) facts.Add(new PowerFact("Efeito", otherwise));
+        }
+    }
+
+    /// <summary><c>{0}</c> = o número ou a palavra dele; <c>{0:s}</c> = milissegundos ditos em segundos ou minutos; <c>{0:c}</c> = células ditas em metros.</summary>
+    private string Fill(string format, string[] rest)
+    {
+        for (int i = 0; i < rest.Length; i++)
+            format = format.Replace($"{{{i}}}", Words.GetValueOrDefault(rest[i], rest[i].Replace('.', ','))).Replace($"{{{i}:s}}", Time(Number(rest[i])))
+                .Replace($"{{{i}:c}}", Short(Number(rest[i]) * LivingWorld.Domain.Geography.WorldScale.CellMeters));
         return format;
+    }
+
+    private static string Time(double ms) => ms >= 120_000 ? $"{Short(ms / 60_000)} minutos" : $"{Short(ms / 1000)} s";
+
+    private static string Short(double value) => Math.Round(value, 1).ToString("0.#", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    private const string Costs = "Costs[", Lacking = "]: insuficiente";
+
+    /// <summary>A recusa de quem não tem com que pagar, dita por inteiro: "energia insuficiente para voar" no lugar de só "insuficiente". As outras passam como estão.</summary>
+    /// <param name="effects">Os do poder que se tentou usar; vazio = trocar de forma.</param>
+    public string? Explain(string? refusal, IReadOnlyList<string> effects)
+    {
+        if (refusal is null || refusal.IndexOf(Costs, StringComparison.Ordinal) is not (>= 0 and var at) || !refusal.EndsWith(Lacking, StringComparison.Ordinal)) return refusal;
+        string key = refusal[(at + Costs.Length)..^Lacking.Length];
+        string verb = (effects.Count == 0 ? Sorts.FirstOrDefault(s => s.Effect == Forms) : effects.Select(e => Sorts.FirstOrDefault(s => s.Effect == Head(e))).FirstOrDefault(s => s is not null))?.Verb
+            ?? "usar este poder";
+        return $"{refusal[..^Lacking.Length]}]: {Lacks.GetValueOrDefault(key, "reserva")} insuficiente para {verb}";
     }
 
     public string NameOf(string token) => Words.GetValueOrDefault(token, token.Replace('-', ' '));
