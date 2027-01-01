@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 16420.5
+      "BytesPerTick": 15666.6
     },
     "Impact": {
       "Time": 0,
@@ -18,7 +18,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 4046.5
+      "BytesPerTick": 3288.4
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -72,7 +72,7 @@
       "BytesPerTick": 10.7
     },
     "cities-open-houses": {
-      "BytesPerTick": 47.4
+      "BytesPerTick": 42.7
     },
     "cities-relocation-arrival": {
       "Time": 0.00052,
