@@ -48,7 +48,11 @@ internal static class RefusedBirths
         mother is { IsAlive: true, IsAway: false, ControllerId: null, PlayerCharacterOf: null }
         && mother.AgeYears(world.CurrentDate) >= Math.Max(RefusedBirthRules.AdultYears, rules.MinAgeYears);
 
-    /// <summary>Quem pode saber de um caso destes: só adulto, e nunca o personagem de um jogador, que não denuncia nem guarda mágoa sem escolher.
+    /// <summary>Quem o boato pode apontar por engano num caso destes: quem poderia saber dele e, na gestação interrompida, só mulher. Nulo nos outros crimes.</summary>
+    internal static Func<Npc, bool>? Blamable(WorldState world, CrimeKind kind) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide) ? null
+        : npc => MayHear(world, kind, npc) && (kind == CrimeKind.Infanticide || npc.Sex == Sex.Female);
+
+    /// <summary>Quem pode saber de um caso destes, denunciar, julgar ou pagar por ele: só adulto, e nunca o personagem de um jogador, que não faz nada disso sem escolher.
     /// Os outros crimes não mudam.</summary>
     internal static bool MayHear(WorldState world, CrimeKind kind, Npc npc) => kind is not (CrimeKind.EndedPregnancy or CrimeKind.Infanticide)
         || (npc.AgeYears(world.CurrentDate) >= RefusedBirthRules.AdultYears && !HouseholdCare.IsPlayers(npc));
@@ -160,7 +164,7 @@ internal static class RefusedBirths
         var knowers = Knowers(world, rules, mother, CrimeKind.Infanticide, rng);
         long caseId = Settle(world, ctx, rules, CrimeKind.Infanticide, rules.InfanticideNorm, mother, child.Id.Value, "crianca", cause, knowers);
         ctx.LogEvent(WorldEventKind.NewbornRefused, $"{child.Id.Value}|{mother.Id.Value}|{cause}|{knowers.Count}|{caseId}", Theft.SourceName);
-        NpcDeath.Apply(world, ctx, child, WorldEventKind.Death, NewbornDeathCause); // o luto da casa é o de sempre
+        NpcDeath.Apply(world, ctx, child, WorldEventKind.Death, NewbornDeathCause, unseen: true); // o luto da casa é o de sempre
         Feel(world, rules, rules.InfanticideNorm, mother, child.Id.Value, now);
     }
 

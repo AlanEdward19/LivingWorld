@@ -22,20 +22,20 @@ internal static class Testimony
 
     private static readonly JusticeRules DefaultRules = new();
 
-    /// <summary>Quem a memória troca pela pessoa certa: o de pior fama entre os conhecidos de quem viu, senão outro presente. <paramref name="only"/>: só gente desse sexo (#1436).</summary>
-    public static long WrongPerson(WorldState world, NpcId witness, NpcId actual, IReadOnlyList<Npc> present, long now, int minAge = 0, Sex? only = null)
+    /// <summary>Quem a memória troca pela pessoa certa: o de pior fama entre os conhecidos de quem viu, senão outro presente. <paramref name="fits"/>: só quem serve (#1436).</summary>
+    public static long WrongPerson(WorldState world, NpcId witness, NpcId actual, IReadOnlyList<Npc> present, long now, int minAge = 0, Func<Npc, bool>? fits = null)
     {
         long best = -1;
         double worst = -1;
         foreach (var id in world.RelationshipTargetsOf(witness))
         {
-            if (id == actual || world.FindNpc(id) is not { IsAlive: true } known || minAge > 0 && known.AgeYears(world.CurrentDate) < minAge || only is not null && known.Sex != only) continue;
+            if (id == actual || world.FindNpc(id) is not { IsAlive: true } known || minAge > 0 && known.AgeYears(world.CurrentDate) < minAge || fits is not null && !fits(known)) continue;
             double infamy = Justice.ReputationOf(world, id.Value, now);
             if (infamy > worst) { worst = infamy; best = id.Value; }
         }
         if (best >= 0) return best;
         foreach (var other in present)
-            if (other.Id != witness && (minAge == 0 || other.AgeYears(world.CurrentDate) >= minAge) && (only is null || other.Sex == only)) return other.Id.Value;
+            if (other.Id != witness && (minAge == 0 || other.AgeYears(world.CurrentDate) >= minAge) && (fits is null || fits(other))) return other.Id.Value;
         return actual.Value;
     }
 

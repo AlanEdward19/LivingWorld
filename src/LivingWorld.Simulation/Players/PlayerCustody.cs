@@ -176,9 +176,9 @@ public static class PlayerCustody
                 var crime = OpenCase(world, held)!;
                 long bail = CourtCustody.BailOf(world, crime);
                 // a família responde uma vez por dia; quem tem a moeda no bolso não depende dela
-                if (npc.Wallet.Amount < bail && !CourtCustody.FamilyWouldPay(world, npc, bail, ctx.OneShot($"player-bail-{npc.Id.Value}-{ctx.CurrentTick / world.Calendar.HoursPerDay}")))
+                if (npc.Wallet.Amount < bail && !CourtCustody.FamilyWouldPay(world, npc, crime.Kind, bail, ctx.OneShot($"player-bail-{npc.Id.Value}-{ctx.CurrentTick / world.Calendar.HoursPerDay}")))
                     return Fail($"faltam {bail - npc.Wallet.Amount} moedas para a fiança e hoje ninguém da família paga");
-                return CourtCustody.PayBail(world, ctx, npc, crime, npc.Wallet.Amount >= bail ? npc : CourtCustody.PayerOf(world, npc, bail)!, bail)
+                return CourtCustody.PayBail(world, ctx, npc, crime, npc.Wallet.Amount >= bail ? npc : CourtCustody.PayerOf(world, npc, bail, crime.Kind)!, bail)
                     ? Done("done", $"A fiança de {bail} moedas foi paga: volta a quem pagou no julgamento", bail) : Fail("a cidade não aceitou a fiança");
             case AppealVerb:
                 OpenCase(world, held)!.Appeal = true;

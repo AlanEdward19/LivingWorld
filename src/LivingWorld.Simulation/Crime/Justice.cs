@@ -350,6 +350,7 @@ internal static class Justice
         {
             if (rng.NextDouble() >= rules.RumorTellsPerDay) continue;
             var teller = crime.Knowers[i];
+            if (world.FindNpc(new NpcId(teller.Npc)) is { } mouth && !RefusedBirths.MayHear(world, crime.Kind, mouth)) continue; // #1436: virou personagem de alguém
             var contacts = world.RelationshipTargetsOf(new NpcId(teller.Npc));
             if (contacts.Count == 0) continue;
             var heard = contacts[Math.Min(contacts.Count - 1, (int)(rng.NextDouble() * contacts.Count))];
@@ -359,7 +360,7 @@ internal static class Justice
             if (rng.NextDouble() < rules.RumorDistortChance)
             {
                 if (rng.NextDouble() < 0.5 && world.FindNpc(new NpcId(teller.Npc)) is { } t && world.FindNpc(new NpcId(crime.Offender)) is { } off)
-                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive), crime.Kind == CrimeKind.EndedPregnancy ? Sex.Female : null);
+                    accused = Testimony.WrongPerson(world, t.Id, off.Id, [], now, AccusedFrom(world, crime.Kind, crime.Motive), RefusedBirths.Blamable(world, crime.Kind));
                 else value = value + value / 2 + 1;
             }
             crime.Knowers.Add(new CaseKnower { Npc = heard.Value, Accused = accused, Value = value });
@@ -385,7 +386,8 @@ internal static class Justice
         {
             if (k.Npc == crime.Victim && !victimGone) { reporter = k; break; }
             // vítima morta ou sem dono (a oficina da cidade): denuncia quem sabe, o primeiro vivo
-            if (victimGone && reporter is null && k.Npc != crime.Victim && k.Npc != crime.Offender && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true }) reporter = k;
+            if (victimGone && reporter is null && k.Npc != crime.Victim && k.Npc != crime.Offender && world.FindNpc(new NpcId(k.Npc)) is { IsAlive: true } knows
+                && RefusedBirths.MayHear(world, crime.Kind, knows)) reporter = k; // #1436: quem já sabia pode ter virado personagem de alguém
         }
         if (reporter is null || reporter.Accused < 0) return;
         if (world.FindNpc(new NpcId(reporter.Npc)) is not { IsAlive: true } who || world.FindNpc(new NpcId(reporter.Accused)) is not { } accused)

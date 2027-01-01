@@ -469,7 +469,11 @@ public class RefusedBirthTests
         var man = Add(world, Average, sex: Sex.Male);
         var woman = Add(world, Average, sex: Sex.Female);
         foreach (var other in new[] { girl, man, woman }) world.GetOrCreateRelationship(new RelationshipKey(teller.Id, other.Id), 0);
-        Justice.Shame(world, girl.Id.Value, 90, now); // a de pior fama: é nela que o boato cairia
+        var played = Add(world, Average, sex: Sex.Female);
+        Assert.True(played.Incarnate("p").IsSuccess);
+        world.GetOrCreateRelationship(new RelationshipKey(teller.Id, played.Id), 0);
+        Justice.Shame(world, played.Id.Value, 95, now); // as de pior fama: é nelas que o boato cairia
+        Justice.Shame(world, girl.Id.Value, 90, now);
         Justice.Shame(world, man.Id.Value, 60, now);
         var crime = new CrimeCase
         {
@@ -486,6 +490,7 @@ public class RefusedBirthTests
         for (int day = 1; day <= 8; day++) Justice.Daily(world, Ctx(world), day);
         var pointed = crime.Knowers.Select(k => k.Accused).ToHashSet();
         Assert.DoesNotContain(girl.Id.Value, pointed);
+        Assert.DoesNotContain(played.Id.Value, pointed);
         Assert.Contains((kind == CrimeKind.EndedPregnancy ? woman : man).Id.Value, pointed); // e o boato trocou mesmo a pessoa
         Assert.DoesNotContain(crime.Knowers, k => k.Npc == girl.Id.Value); // nem ela fica sabendo
     }
@@ -513,6 +518,57 @@ public class RefusedBirthTests
             Assert.False(Hears(kind, 30, played: true).Told);
         }
         Assert.True(Hears(CrimeKind.Theft, 12, played: false).Told); // os outros casos seguem como eram
+    }
+
+    /// <summary>Quem soube e depois virou personagem de um jogador não denuncia sozinho.</summary>
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public void Someone_who_knew_and_is_now_played_does_not_report_on_their_own(bool played, int reports)
+    {
+        var world = New(crime: Rules(Sure) with { Justice = new JusticeRules { ReportChance = 1, FearSilence = 0, CourtEveryDays = 1000 } });
+        var (mother, neighbour) = (Mother(world), Add(world, Honest, sex: Sex.Female));
+        world.Crime!.Cases.Add(new CrimeCase { Id = 1, Kind = CrimeKind.Infanticide, Offender = mother.Id.Value, Accused = mother.Id.Value, Victim = -1, Tick = world.CurrentDate.TotalHours, Knowers = [new CaseKnower { Npc = neighbour.Id.Value, Accused = mother.Id.Value }] });
+        if (played) Assert.True(neighbour.Incarnate("p").IsSuccess);
+        var sink = new Sink();
+        for (int day = 1; day <= 3; day++) Justice.Daily(world, Ctx(world, sink), day);
+        Assert.Equal(reports, sink.Of(WorldEventKind.CrimeReported).Count());
+    }
+
+    /// <summary>O juiz da cidade é o mais rico. Se ele é menor ou é personagem de um jogador, outro adulto julga estes casos; os demais seguem com ele.</summary>
+    [Theory]
+    [InlineData(CrimeKind.Infanticide, 16, false, false)]
+    [InlineData(CrimeKind.Infanticide, 30, true, false)]
+    [InlineData(CrimeKind.Infanticide, 30, false, true)]
+    [InlineData(CrimeKind.Theft, 16, false, true)]
+    public void Neither_a_minor_nor_someone_who_is_played_judges_these_cases(CrimeKind kind, int age, bool played, bool sits)
+    {
+        var world = New(crime: Rules(Sure) with { Justice = new JusticeRules { ConvictBase = 1 }, Court = new CourtRules { Judge = JudgeChoice.Richest, PardonBase = 0, PardonFee = 0 } });
+        var city = new LivingWorld.Domain.Cities.City(world.NextCityId(), Here, 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        world.AddCity(city);
+        var (mother, rich, other) = (Mother(world), Add(world, Average, wallet: 9000, age: age), Add(world, Average, wallet: 100));
+        foreach (var npc in new[] { mother, rich, other }) npc.JoinCity(city.Id);
+        if (played) Assert.True(rich.Incarnate("p").IsSuccess);
+        world.Crime!.Court ??= new CourtLedger();
+        var sink = new Sink();
+        CourtSession.Try(world, Ctx(world, sink), new CrimeCase { Id = 1, Kind = kind, Offender = mother.Id.Value, Accused = mother.Id.Value, Victim = -1, City = city.Id.Value, ReportedBy = -1 }, world.Rng.OneShot("judge"));
+        Assert.Equal((sits ? rich : other).Id.Value, long.Parse(Only(sink, WorldEventKind.Verdict)[8], System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData(16, false, false)]
+    [InlineData(30, true, false)]
+    [InlineData(30, false, true)]
+    public void The_family_pays_only_with_the_coin_of_an_adult_nobody_plays(int age, bool played, bool pays)
+    {
+        var world = New(crime: Rules(Sure));
+        var mother = Mother(world);
+        var kin = Add(world, Average, wallet: 9000, age: age);
+        mother.Marry(kin.Id);
+        kin.Marry(mother.Id);
+        if (played) Assert.True(kin.Incarnate("p").IsSuccess);
+        Assert.Equal(pays, CourtCustody.PayerOf(world, mother, 10, CrimeKind.Infanticide) is not null);
+        Assert.NotNull(CourtCustody.PayerOf(world, mother, 10, CrimeKind.Theft)); // nos outros crimes, como era
     }
 
     /// <summary>É segredo: quem está ao lado não o guarda como fato da vila, nem a criança da casa; o óbito, sim, é fato.</summary>

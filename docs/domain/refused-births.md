@@ -4,8 +4,9 @@ Continuação de [crime-journeys-and-aftermath.md](crime-journeys-and-aftermath.
 raro, um recém-nascido que ninguém acolhe pode não ser deixado viver. O dono decidiu em 31/12/2026 que isso entra no mundo.
 
 **Limites.** Só estado e consequência: nenhum evento, tela, log ou documento diz como. Decide só a adulta de 18 anos ou mais, e cenário abaixo
-disso é erro de validação. Quem o jogador conduz nunca decide por esta regra. Menor de 18 não
-fica sabendo de um caso destes, não é apontado por engano nem entra no registro como pai. O personagem de um jogador também não vira sabedor.
+disso é erro de validação. Quem o jogador conduz nunca decide por esta regra. Menor de 18 e
+personagem de jogador não ficam sabendo de um caso destes, não denunciam, não julgam, não pagam por ele e não são apontados por engano; pai menor não
+entra no registro. O filho ainda pode visitar a mãe presa, como em qualquer pena.
 
 ## Onde liga
 Bloco `RefusedBirth` de `CrimeRules` (`RefusedBirthRules.cs`). Nulo ou `Enabled: false` = o mundo de antes, com o mesmo hash. É **nulo no
@@ -46,7 +47,7 @@ Um dia depois do parto, com as mesmas causas e chance muito menor. **Havendo cas
 - **No casamento**: o marido que descobre guarda mágoa (45), a que já pesa na separação.
 - **Na corte**: casos `Infanticide` e `EndedPregnancy`, com denúncia, prova e pena de sempre, que podem falhar. Não há vítima que fale, então a prova é
   mais fraca. A gestação interrompida custa multa, que vai para o caixa da cidade; o infanticídio, a pena da tabela acima, sem
-  fiança e nunca abaixo da cadeia.
+  fiança e, onde há corte e cadeia, nunca abaixo dela. Não fica corpo à vista para alguém encontrar.
 
 ## Fontes e confiança
 | Número | De onde | Confiança |
