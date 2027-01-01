@@ -58,7 +58,7 @@ public sealed record PowerVisual(
     public static PowerVisual? Of(WorldState world, NpcId npcId)
     {
         if (world.CarrierOf(npcId) is not { PowerIds.Count: > 0 } carrier || world.FindNpc(npcId) is not { } npc)
-            return LivingWorld.Simulation.Emergencies.EmergencyOffers.LedgeOf(world, npcId) is { } ledge // #1369: sem poder nenhum, no alto de um prédio
+            return RailOf(world, npcId) is { } rail ? new PowerVisual(false, null, 0, 0, 0, ValueList<PowerCastVisual>.Empty, rail) : LivingWorld.Simulation.Emergencies.EmergencyOffers.LedgeOf(world, npcId) is { } ledge // #1369: sem poder nenhum, no alto de um prédio
                 ? new PowerVisual(false, null, 0, 0, 0, ValueList<PowerCastVisual>.Empty, new PowerAirVisual("roof", ledge.HeightM, AnchorBuildingId: ledge.Building)) : null;
         long now = world.CurrentDate.TotalMilliseconds;
         double energy = PowerEnergy.NowMilli(world, carrier) / 1000.0, max = PowerEnergy.MaxMilli(world, carrier) / 1000.0;
@@ -71,8 +71,13 @@ public sealed record PowerVisual(
             (int)Math.Floor(energy), (int)Math.Round(max), ValueList<PowerCastVisual>.Of(casts), AirOf(world, npc), PowerWeakVisual.Of(carrier), StudyRobes.Of(world, npc), StudyVeil.Covers(world, npc));
     }
 
+    /// <summary>#1505: a bordo do trem: só a altura do trilho; onde o trem está o cliente sabe pelo relógio.</summary>
+    private static PowerAirVisual? RailOf(WorldState world, NpcId id) => LivingWorld.Simulation.Railways.RailTrips.Aboard(world, id) is { } trip
+        ? new PowerAirVisual("rail", trip.Line.HeightM) : null;
+
     private static PowerAirVisual? AirOf(WorldState world, LivingWorld.Domain.Population.Npc npc)
     {
+        if (RailOf(world, npc.Id) is { } rail) return rail;
         double height = Math.Round(PowerMobility.HeightM(world, npc), 1);
         if (PowerMobility.AirOf(world, npc) is not { } air)
             return PowerMobility.FlightOf(world, npc) is not { } flight ? null

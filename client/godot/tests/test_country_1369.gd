@@ -49,7 +49,7 @@ func _cross() -> Dictionary:
 
 
 func test_a_street_knows_its_way_and_the_next_corner() -> void:
-	var plan := Avenue.plan_of(_cross())
+	var plan: Dictionary = await Avenue.plan_of(_cross())
 	eq(plan[Vector2i(14, 14)].wide, 0, "o cruzamento")
 	eq(plan[Vector2i(12, 14)].down, false)
 	eq(plan[Vector2i(12, 14)].side, 1)
@@ -132,6 +132,35 @@ func test_the_highway_is_drawn_with_its_signs_and_the_avenue_lets_it_pass() -> v
 	avenue.free()
 
 
+## #1505: a ponte que nasce enquanto a rua nova é montada aos poucos: a rua montada sem ela não entra.
+func test_a_street_built_before_a_bridge_is_thrown_away() -> void:
+	var before: Dictionary = Grid.spans
+	var avenue = Avenue.new()
+	avenue.set_process(false)
+	tree.root.add_child(avenue)
+	avenue._highway = Highway
+	avenue._highways = Highway.version
+	avenue._spans = Grid.spans.size()
+	var kinds: Dictionary = avenue.kinds
+	var roads := {}
+	for x in range(20, 320):
+		for y in range(40, 46):
+			roads[Vector2i(x, y)] = {"avenue": "a"}
+	avenue._renew(roads, {}, {})
+	check(avenue._busy, "ainda monta")
+	Grid.spans = before.duplicate()
+	Grid.spans[Vector2i(25, 40)] = [0, 24.0, 28.0, 1.0]
+	while avenue._busy:
+		await tree.process_frame
+	check(is_same(avenue.kinds, kinds), "a rua velha não entra")
+	Grid.spans = before
+	avenue._renew(roads, {}, {})
+	while avenue._busy:
+		await tree.process_frame
+	check(avenue.kinds.has(Vector2i(25, 40)), "sem mudança no meio, entra")
+	avenue.free()
+
+
 func test_fields_keep_to_their_soil() -> void:
 	var plots := Fields.parse({"fields": [{"crop": "corn", "x": 2, "y": 3, "width": 12, "depth": 6, "soil": 2}, {"crop": "pedra"}, 5]})
 	eq(plots.size(), 1)
@@ -179,3 +208,70 @@ func test_every_country_model_is_made() -> void:
 	for kind in Country.MODELS:
 		if kind not in ["tractor", "pickup", "fence", "corn"]:
 			check(Country.mesh_of(kind) != null and Country.mesh_of(kind).get_surface_count() > 0, kind)
+
+
+## #1505: refeita aos poucos, num par fora da cena, a rua sai igual à feita de uma vez; e a de antes fica na tela até lá.
+func test_the_avenue_is_remade_in_slices_and_comes_out_the_same() -> void:
+	var roads := {}
+	for x in range(0, 120):
+		for y in range(0, 7):
+			roads[Vector2i(x, 20 + y)] = {"avenue": "a" if y in [1, 2, 3, 4, 5] else "c"}
+	var whole = Avenue.new()
+	whole.set_process(false)
+	tree.root.add_child(whole)
+	whole.rebuild(roads, {})
+	var sliced = Avenue.new()
+	sliced.set_process(false)
+	tree.root.add_child(sliced)
+	sliced.rebuild({Vector2i(3, 3): {"avenue": "a"}}, {})
+	sliced._renew(roads, {}, {})
+	check(sliced._busy and sliced.kinds.has(Vector2i(3, 3)), "a de antes segue de pé")
+	for i in 400:
+		if not sliced._busy:
+			break
+		await tree.process_frame
+	await tree.process_frame # as peças de antes saem no fim do quadro
+	eq(sliced.kinds, whole.kinds)
+	eq(sliced.plan, whole.plan)
+	eq(sliced.get_children().map(func(n: Node) -> String: return String(n.name).rstrip("0123456789")), whole.get_children().map(func(n: Node) -> String: return String(n.name).rstrip("0123456789")))
+	whole.free()
+	sliced.free()
+
+
+func test_no_sidewalk_tree_where_the_rails_ask_for_none() -> void:
+	var roads := {}
+	for x in range(0, 120):
+		for y in range(0, 7):
+			roads[Vector2i(x, 20 + y)] = {"avenue": "a" if y in [1, 2, 3, 4, 5] else "c"}
+	var avenue = Avenue.new()
+	avenue.set_process(false)
+	tree.root.add_child(avenue)
+	avenue.rebuild(roads, {})
+	check(not avenue.find_children("Crowns*", "MultiMeshInstance3D", false, false).is_empty())
+	avenue.queue_free()
+	avenue = Avenue.new()
+	avenue.set_process(false)
+	tree.root.add_child(avenue)
+	for cell in roads:
+		Avenue.bare[cell] = true
+	avenue.rebuild(roads, {})
+	check(avenue.find_children("Crowns*", "MultiMeshInstance3D", false, false).is_empty())
+	Avenue.bare = {}
+	avenue.free()
+
+
+func test_the_highway_is_redrawn_only_when_a_new_street_meets_it() -> void:
+	var layer = Highway.new()
+	layer.ways = Highway.parse({"highways": [WAY]})
+	Highway.cover(layer.ways)
+	check(not layer.meet({}))
+	var roads := {}
+	for cell: Vector2i in Highway.covered:
+		for dir in [Vector2i.UP, Vector2i.DOWN]:
+			if not Highway.covered.has(cell + dir):
+				roads[cell + dir] = {"avenue": "a"}
+				roads[cell + dir * 2] = {"avenue": "a"}
+	check(layer.meet(roads), "a rua que chega abre a beira")
+	check(not layer.meet(roads))
+	check(not layer.meet({}), "a vista que passa a trazer só uma cidade não fecha a que já se viu")
+	layer.free()
