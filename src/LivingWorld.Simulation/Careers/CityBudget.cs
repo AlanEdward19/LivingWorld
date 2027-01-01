@@ -69,7 +69,7 @@ internal static class CityBudget
 
     internal static int PmOf(WorldState world, City city) => world.Careers?.CityTaxes?.Find(t => t.City == city.Id.Value)?.Pm ?? 0;
 
-    private static void Set(WorldState world, TickContext ctx, City city, int pm, long target)
+    private static CityTax TaxOf(WorldState world, City city)
     {
         var ledger = world.CareersLedger();
         ledger.CityTaxes ??= [];
@@ -79,6 +79,23 @@ internal static class CityBudget
             ledger.CityTaxes.Sort((a, b) => a.City.CompareTo(b.City));
         }
 
+        return tax;
+    }
+
+    /// <summary>A notícia de que a bolsa não cobre os serviços públicos, e a de que voltou a cobrir (só com o dobro do repasse em caixa, para não repetir «cortou» e «voltou»).</summary>
+    internal static void TellCut(WorldState world, TickContext ctx, City city, long purse, long asked)
+    {
+        bool was = world.Careers?.CityTaxes?.Find(t => t.City == city.Id.Value)?.ServicesCut == true, cut = purse < (was ? 2 * asked : asked);
+        if (cut == was) return;
+        var tax = TaxOf(world, city);
+        tax.ServicesCut = cut;
+        ctx.LogEvent(WorldEventKind.CityTaxChanged, $"{city.Id.Value}|{tax.ToldPm}|{tax.Pm}|{purse}|{asked}|{(cut ? "cortou" : "repos")}", sourceSystem: CareerSystem.SystemName);
+        world.CareersChanged();
+    }
+
+    private static void Set(WorldState world, TickContext ctx, City city, int pm, long target)
+    {
+        var tax = TaxOf(world, city);
         tax.Pm = pm;
         if (pm != tax.ToldPm && (pm == 0 || tax.ToldPm == 0 || Math.Abs(pm - tax.ToldPm) >= NewsStepPm))
         {

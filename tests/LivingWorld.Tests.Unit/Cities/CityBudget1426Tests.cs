@@ -328,6 +328,42 @@ public sealed class CityBudget1426Tests
         Assert.Equal(all, Coins(world));
     }
 
+    /// <summary>A bolsa que não cobre o repasse não cria moeda: cada serviço leva a mesma parte, a cidade avisa uma vez, e avisa de novo quando volta a pagar com folga.</summary>
+    [Fact]
+    public void A_purse_that_cannot_pay_cuts_every_service_alike_and_tells_it_once()
+    {
+        var world = Town("campina-do-poente");
+        var catalog = CareerWork.CatalogOf(world)!;
+        var city = BigCity(world);
+        var types = catalog.PublicServices!.Select(s => s.EmployerType).ToHashSet();
+        var places = world.Workplaces.Where(w => w.City == city.Id && types.Contains(w.LocationType.Id)).ToList();
+        long day = catalog.PublicServices!.Max(s => s.FirstDay);
+        var sink = new Log();
+        long[] Pay(long purse)
+        {
+            city.TryDebitTreasury(city.Treasury);
+            city.CreditTreasury(new Money(purse + CareerWork.PensionReserve(world, catalog, city)));
+            foreach (var w in places) w.TryDebitTreasury(w.Treasury);
+            long all = Coins(world);
+            ServiceIncome.PayPublicServices(world, new TickContext(world, world.Rng, world.Scheduler, sink), catalog, day);
+            Assert.Equal(all, Coins(world));
+            return places.Select(w => w.Treasury.Amount).ToArray();
+        }
+
+        List<string> Told() => sink.Events.Where(e => e.Kind == WorldEventKind.CityTaxChanged && e.Payload.StartsWith(city.Id.Value.ToString(), StringComparison.Ordinal)).Select(e => e.Payload.Split('|')[5]).ToList();
+        var full = Pay(10_000_000);
+        Assert.True(full.Count(c => c > 0) > 1);
+        Assert.Empty(Told());
+
+        var half = Pay(full.Sum() / 2);
+        for (int i = 0; i < full.Length; i++) Assert.InRange(half[i], full[i] / 2 - 1, full[i] / 2 + 1);
+        Pay(full.Sum() / 2);
+        Pay(full.Sum() + 1); // paga tudo, mas sem folga: ainda não é notícia
+        Assert.Equal(["cortou"], Told());
+        Pay(full.Sum() * 3);
+        Assert.Equal(["cortou", "repos"], Told());
+    }
+
     private static void Empty(WorldState world, Workplace place)
     {
         foreach (var job in world.Careers!.Jobs.Where(j => j.Employer == place.Id.Value).ToList()) world.Careers.RemoveJob(job.Npc);

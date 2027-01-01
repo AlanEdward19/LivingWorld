@@ -41,6 +41,10 @@ public sealed class CityTax
 
     /// <summary>O aperto da última notícia: a próxima sai quando ele muda um quarto do teto, sai de zero ou volta a zero.</summary>
     public int ToldPm { get; set; }
+
+    /// <summary>A bolsa não pagou os serviços públicos por inteiro, e a cidade já avisou.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ServicesCut { get; set; }
 }
 
 /// <summary>#1426: o quadro de um local numa carreira do bairro: as pessoas com que ele abriu.</summary>

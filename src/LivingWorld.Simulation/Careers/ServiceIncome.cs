@@ -30,14 +30,27 @@ public static class ServiceIncome
     internal static void PayPublicServices(WorldState world, TickContext ctx, CareerCatalog catalog, long day)
     {
         if (catalog.PublicServices is not { } services) return;
+        bool Today(PublicServiceDef service) => day >= service.FirstDay && (day - service.FirstDay) % service.EveryDays == 0;
         foreach (var service in services)
         {
-            if (day < service.FirstDay || (day - service.FirstDay) % service.EveryDays != 0) continue;
+            if (service.KeepDays > 0 || !Today(service)) continue;
             foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value).ToList())
             {
                 foreach (var (place, coins) in Due(world, catalog, service, city))
                     Transfer(world, ctx, city, place, Math.Min(coins, city.Treasury.Amount - CareerWork.PensionReserve(world, catalog, city)));
             }
+        }
+
+        var byStaff = services.Where(s => s.KeepDays > 0 && Today(s)).ToList();
+        if (byStaff.Count == 0) return;
+        foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value).ToList())
+        {
+            var due = byStaff.SelectMany(s => Due(world, catalog, s, city)).ToList();
+            long asked = due.Sum(d => d.Coins), purse = Math.Max(0, city.Treasury.Amount - CareerWork.PensionReserve(world, catalog, city));
+            if (asked == 0) continue;
+            foreach (var (place, coins) in due) // #1426: a bolsa que não dá paga a mesma parte a cada serviço, e a cidade avisa
+                Transfer(world, ctx, city, place, purse >= asked ? coins : (long)((Int128)coins * purse / asked));
+            CityBudget.TellCut(world, ctx, city, purse, asked);
         }
     }
 
