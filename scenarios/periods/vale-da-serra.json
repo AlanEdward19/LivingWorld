@@ -1,4 +1,5 @@
 {
+  "Emergencies": {"Enabled": true},
   "Crime": { "Court": { "JailVisits": {}, "Patrol": {} } },
   "Fire": { "Enabled": true },
   "Presentation": {

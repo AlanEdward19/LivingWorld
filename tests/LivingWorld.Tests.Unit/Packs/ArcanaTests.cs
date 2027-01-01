@@ -153,13 +153,46 @@ public class ArcanaTests
         Assert.Contains("16 («Hospital»)", ArcanaGenesis.Expand(root.ToJsonString()).Error);
     }
 
+    /// <summary>#1369: o número de uma loja sorteada já pode ser de um mercado do cenário. A loja ganha outro, com planta e feitio, e o mercado continua o que era, em qualquer semente.</summary>
+    [Theory]
+    [InlineData("campina-do-poente")]
+    [InlineData("noite-do-berco")]
+    public void A_drawn_shop_never_takes_the_number_of_a_place_of_the_scenario(string period)
+    {
+        var own = Labels(JsonNode.Parse(Packed(period, 1))!);
+        int moved = 0;
+        foreach (int seed in Enumerable.Range(1, 12)) // na Campina, a loja do 24 sai nas sementes 4, 6, 10 e 11
+        {
+            var made = ArcanaGenesis.Expand(Packed(period, seed));
+            Assert.True(made.IsSuccess, $"semente {seed}: {made.Error}");
+            var root = JsonNode.Parse(made.Value!)!;
+            var all = Labels(root);
+            Assert.All(own, label => Assert.Equal(label.Value, all[label.Key]));
+            var added = all.Keys.Except(own.Keys).ToList();
+            Assert.Equal(Always.Length + 2, added.Count); // os obrigatórios e duas lojas sorteadas
+            Assert.All(added, type => Assert.Single(root["Workplaces"]!.AsArray(), w => (int)w!["LocationTypeId"]! == type));
+            Assert.All(added, type => Assert.Contains(root["Presentation"]!["places"]!.AsArray(), l => (int)l!["type"]! == type));
+            Assert.All(added, type => Assert.NotNull(root["Rooms"]!["plans"]![type.ToString(System.Globalization.CultureInfo.InvariantCulture)]));
+            moved += added.Count(type => type > 24);
+        }
+
+        Assert.Equal(period == "campina-do-poente", moved > 0); // ali o 24 é o Armazém da Parada; na noite do berço nenhum número se repete
+
+        static Dictionary<int, string> Labels(JsonNode root) => root["Descriptors"]!["LocationType"]!.AsArray().ToDictionary(d => (int)d!["Id"]!, d => (string)d!["Name"]!);
+    }
+
     private static string Names(string json)
     {
         var root = JsonNode.Parse(json)!;
         return string.Join('|', root["Extraordinary"]!["Study"]!["Society"]!["Schools"]!.AsArray().Select(s => (string)s!["Name"]!).Concat(root["Descriptors"]!["LocationType"]!.AsArray().Select(d => (string)d!["Name"]!)));
     }
 
-    private static string Expanded(int seed) => ArcanaGenesis.Expand(Packed("campina-do-poente", seed)).Value!;
+    private static string Expanded(int seed)
+    {
+        var made = ArcanaGenesis.Expand(Packed("campina-do-poente", seed));
+        Assert.True(made.IsSuccess, $"semente {seed}: {made.Error}");
+        return made.Value!;
+    }
 
     private static string Packed(string period, int? seed)
     {

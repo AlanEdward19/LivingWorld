@@ -22,7 +22,7 @@ public static partial class PowerMobility
 
     private static double GravityOf(WorldState world) => StandardGravity * PowerBody.EnvironmentOf(world).GravityG;
 
-    internal static bool Wet(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out var ground) && ground.HasWater;
+    internal static bool Wet(WorldState world, CellCoord cell) => world.Map.TryGetCell(cell, out var ground) && ground.HasWater && !PowerElements.Iced(world, cell); // #1369: por cima do gelo se corre
 
     /// <summary>#1361: a que velocidade (m/s) este corpo, com o que leva, corre por cima da água: a força do pé que bate nela iguala o peso. Perto de 30 m/s num adulto.</summary>
     public static double WaterMps(WorldState world, Npc npc)

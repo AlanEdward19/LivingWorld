@@ -1,5 +1,8 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Packs.Presentation;
 
 namespace LivingWorld.Api.Packs;
 
@@ -23,9 +26,13 @@ public static class PacksEndpoints
         // #1371: `playerNpcId` = o corpo com que se olha; menos que zero = só assistindo, e vê tudo; sem dizer, vem sem o que está escondido
         app.MapGet("/extraordinary/presentation", (long? playerNpcId) =>
         {
-            lock (gate) return LivingWorld.Api.Visual.Scope.PresentationVeil.For(host.Current, playerNpcId);
+            lock (gate) return Shown(host.Current, LivingWorld.Api.Visual.Scope.PresentationVeil.For(host.Current, playerNpcId));
         });
     }
+
+    /// <summary>#1369: a pedra aparece onde o motor a tem; o tipo sem lugar fixo (a que alguém carrega) fica só com a aparência.</summary>
+    private static WorldPresentation Shown(WorldState world, WorldPresentation shown) => shown.Stones is not { } stones ? shown
+        : shown with { Stones = [.. stones.Select(s => PowerEmissions.StonesOf(world, s.Type) is { Count: > 0 } at ? s with { At = at } : s)] };
 
     private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack
         ? new PackResponse(pack.Id, pack.Version, pack.Name, pack.Description, entry.BuiltIn, pack.Requires, pack.Replaces, [.. pack.Blocks.Select(b => b.Key)], null, pack.Translated, pack.Menu)

@@ -4,8 +4,8 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 
-/// <summary>Voo com altura: teto (m), subida (m/s) e gasto de energia por segundo no ar.</summary>
-public readonly record struct PowerAscend(double MaxM, double ClimbMps, double EnergyPerSecond);
+/// <summary>Voo com altura: teto (m), subida (m/s), gasto de energia por segundo no ar e a velocidade de ponta (m/s; 0 = a da corrida por poder).</summary>
+public readonly record struct PowerAscend(double MaxM, double ClimbMps, double EnergyPerSecond, double FastMps = 0);
 
 /// <summary>Salto: alcance e ápice do arco, em metros.</summary>
 public readonly record struct PowerLeap(double RangeM, double ApexM);
@@ -61,13 +61,13 @@ public abstract class LaunchMechanic : ExtraordinaryMechanic
             : Result<PreparedMutation?>.Fail(planned.Error!);
 }
 
-/// <summary><c>movement.ascend:&lt;teto m&gt;:&lt;subida m/s&gt;[:&lt;energia/s&gt;]</c>: decola e voa numa altura.</summary>
+/// <summary><c>movement.ascend:&lt;teto m&gt;:&lt;subida m/s&gt;[:&lt;energia/s&gt;[:&lt;ponta m/s&gt;]]</c>: decola e voa numa altura; a ponta é a que ele faz no ar pedindo tudo.</summary>
 public sealed class AscendMechanic : LaunchMechanic
 {
     public const string Key = "movement.ascend";
     public override string Prefix => Key;
     public static readonly ExtraordinaryPrimitive<PowerAscend> Ascend = Token(
-        Key, "movement.ascend:<teto m>:<subida m/s>[:<energia/s>]", 2, 1, static n => new PowerAscend(n[0], n[1], n[2]));
+        Key, "movement.ascend:<teto m>:<subida m/s>[:<energia/s>[:<ponta m/s>]]", 2, 2, static n => new PowerAscend(n[0], n[1], n[2], n[3]));
     public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Ascend];
 
     public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration)
@@ -168,13 +168,47 @@ public sealed class TimeScaleMechanic : LaunchMechanic
         static bool Has(IReadOnlyList<string>? effects)
         {
             for (int i = 0; effects is not null && i < effects.Count; i++)
-                if (effects[i].StartsWith(Key, StringComparison.Ordinal)) return true;
+                if (effects[i].StartsWith(Key, StringComparison.Ordinal) || effects[i].StartsWith(TimeFocusMechanic.Key, StringComparison.Ordinal)) return true;
             return false;
         }
     }
 
     public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
         Step.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+}
+
+/// <summary>#1369: a câmera lenta por vontade: o mundo anda a <paramref name="Percent"/>% do tempo enquanto ele a segura, gastando energia.</summary>
+public readonly record struct PowerFocus(double Percent, double EnergyPerSecond);
+
+/// <summary><c>time.focus:&lt;% do mundo&gt;[:&lt;energia/s&gt;]</c>: contínuo; quem o tem liga e desliga quando quer (<see cref="Realtime.PowerCommands.Focus"/>). Só quem joga sozinho
+/// segura o relógio de todos (ADR-0089); o mundo que sai é o mesmo.</summary>
+public sealed class TimeFocusMechanic : LaunchMechanic
+{
+    public const string Key = "time.focus";
+    private const string Format = "time.focus:<% do mundo, 1 a 99>[:<energia/s>]";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerFocus> Hold = new(Key, Format, false, "carrier", PrimitiveSyntax.From<PowerFocus>(
+        (string token, out PowerFocus value) =>
+        {
+            bool ok = TokenNumbers.TryRead(token, Key, 1, 1, out var n) && n[0] is >= 1 and <= 99;
+            value = ok ? new PowerFocus(n[0], n[1]) : default;
+            return ok;
+        },
+        token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Hold];
+
+    /// <summary>A mais funda que os poderes desta pessoa dão agora; nulo = nenhuma.</summary>
+    internal static PowerFocus? Of(Core.WorldState world, LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState? carrier)
+    {
+        if (carrier is not { IsManifested: true } || !world.Extraordinary.Enabled) return null;
+        PowerFocus? best = null;
+        foreach (string effect in Realtime.PowerEffects.Of(world, carrier))
+            if (Hold.TryParse(effect, out var focus) && !(best?.Percent <= focus.Percent)) best = focus;
+        return best;
+    }
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
+        Hold.Parse(declaration) is { IsSuccess: false } wrong ? Result<PreparedMutation?>.Fail(wrong.Error!) : Result<PreparedMutation?>.Ok(null);
 }
 
 /// <summary><c>movement.sprint:&lt;m/s&gt;[:&lt;energia/s&gt;]</c>: contínuo; quem corre com energia vai a essa velocidade sem cansar.</summary>

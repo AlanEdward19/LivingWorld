@@ -50,13 +50,21 @@ public sealed record CharacterRole(string Kind = CharacterRole.Newcomer, long? R
     public static bool NeedsVia(string kind) => kind is Grandchild or Nephew or Uncle or Cousin or SiblingInLaw or ChildInLaw or StepParent;
 }
 
+/// <summary>#1369: chega já com uma vida dupla: <see cref="HiddenLife.Vigilant"/> ou <see cref="HiddenLife.Outlaw"/>, e o nome do mascarado (nulo: o povo lhe dá um).</summary>
+public sealed record CharacterPersona(string Side, string? Name = null)
+{
+    public string? Problem() => Side is not (HiddenLife.Vigilant or HiddenLife.Outlaw) ? $"persona.side: use {HiddenLife.Vigilant} ou {HiddenLife.Outlaw}"
+        : DoubleLife.NameProblem(Name) is { } wrong ? $"persona.name: {wrong}" : null;
+}
+
 /// <summary>Tudo o que o jogador escolhe ao criar a pessoa (AD-197t): cidade e o resto opcional. O que não vier o motor sorteia pelo
 /// mundo, pela chave (jogador, <see cref="Seed"/>): a mesma escolha dá a mesma pessoa na prévia, ao criar e no replay. Vai inteira
 /// para o <c>players.log</c>.</summary>
 public sealed record CharacterSpec(
     Guid CityId, string? Name = null, Sex? Sex = null, int? AgeYears = null, long Seed = 0, int? ProfessionId = null,
     CharacterTraits? Traits = null, int? Health = null, long? Money = null, CharacterLook? Look = null, CharacterRole? Role = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CharacterPower>? Powers = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CharacterPower>? Powers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CharacterPersona? Persona = null)
 {
     /// <summary>#1368: com quantos poderes alguém pode chegar.</summary>
     public const int MaxPowers = 12;

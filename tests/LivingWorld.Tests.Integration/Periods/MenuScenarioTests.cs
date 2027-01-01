@@ -32,15 +32,18 @@ public class MenuScenarioTests
         var all = CareerIds.Select(id => (Id: id, Has: Catalogs(id))).ToList();
         Assert.Contains(all, c => c.Id == "ladeira-das-andorinhas");
         Assert.True(all.Count >= 5);
-        Assert.All(all, c => Assert.Equal(all[0].Has.Where(n => n != Firefighters), c.Has.Where(n => n != Firefighters)));
-        Assert.All(all, c => Assert.Equal(HasStation(c.Id), c.Has.Contains(Firefighters))); // #748: bombeiro empregado pede um quartel no mapa; a ladeira ainda não tem (#1435)
+        Assert.All(all, c => Assert.Equal(all[0].Has.Except(ByPlace), c.Has.Except(ByPlace)));
+        Assert.All(all, c => Assert.Equal(DefaultPeriodSeeder.DataPayloadFor(c.Id)!.Contains("\"Buildings\":", StringComparison.Ordinal), c.Has.Contains(CityFurniture))); // #1369: só quem tem cidade desenhada tem redação, hospital e banco para mobiliar
+        Assert.All(all, c => Assert.Equal(HasStation(c.Id), c.Has.Contains(Firefighters))); // #748: bombeiro empregado pede um quartel no mapa; a ladeira e a noite do berço ainda não têm (#1435)
 
         static string[] Catalogs(string id) => [.. JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["CatalogExtends"]!.AsArray().Select(n => (string)n!).Order(StringComparer.Ordinal)];
-        static bool HasStation(string id) => JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)!["Workplaces"]!.AsArray().Any(w => (int)w!["LocationTypeId"]! == Station);
+        static bool HasStation(string id) => JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)! is var world && world["Fire"]?["Brigade"]?["Station"] is { } station
+            && world["Workplaces"]!.AsArray().Any(w => (int)w!["LocationTypeId"]! == (int)station);
     }
 
     private const string Firefighters = "firefighters";
-    private const int Station = 30;
+    private const string CityFurniture = "work-places";
+    private static readonly string[] ByPlace = [Firefighters, CityFurniture]; // seguem o que o mapa tem
 
     /// <summary>Caça ligada sem bicho de caça não é caça: quem a liga diz o que se caça.</summary>
     [Theory]
