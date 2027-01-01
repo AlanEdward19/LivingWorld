@@ -11,6 +11,7 @@
     "Players": {"Impact": {}},
     "Extraordinary": {
       "Enabled": true,
+      "Genetics": {"HungerMultiplier": 1, "ThirstMultiplier": 1, "FertilityMultiplier": 1},
       "Descriptors": [
         {
           "Id": "dom-de-dentro",
