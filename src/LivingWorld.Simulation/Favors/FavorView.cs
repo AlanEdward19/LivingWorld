@@ -47,7 +47,7 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
     internal static IEnumerable<(Favor Favor, FavorKindRule Rule, Npc From, Npc Partner)> Promised(WorldState world, Npc npc)
     {
         foreach (var favor in world.Favors?.Entries ?? [])
-            if (favor.Open && favor.Of(npc.Id.Value) is { State: OathState.Promised } && FavorBook.Rules.Find(favor.Kind) is { } rule && world.FindNpc(new NpcId(favor.From)) is { } from
+            if (favor.Open && favor.Of(npc.Id.Value) is { State: OathState.Promised } && FavorNeeds.Fits(world, favor, npc) && FavorBook.Rules.Find(favor.Kind) is { } rule && world.FindNpc(new NpcId(favor.From)) is { } from
                 && world.FindNpc(new NpcId(FavorDeeds.Partner(favor))) is { IsAlive: true } partner) yield return (favor, rule, from, partner);
     }
 

@@ -244,10 +244,10 @@ public class Favors1444Tests
 
             Assert.Empty(Assert.Single(FavorsView.For(w, me).Cards).Choices);
             foreach (string verb in new[] { FavorBook.Accept, FavorBook.Haggle, FavorBook.Claim }) Assert.False(Say(arm, me, favor.Id, verb).IsSuccess);
-            Assert.DoesNotContain(LifeRequests.WithPerson(w, me, target), u => u.Id == $"favor:{favor.Id}");
+            Assert.DoesNotContain(PlayerGoals.Of(w, me), g => g.Kind == $"favor.{favor.Id}");
             Strike(arm, me, target);
             Assert.Equal(before, oath.State);
-            Assert.NotNull(FavorBook.Fulfil(w, arm.Ctx, Rules, favor, oath, friend, me));
+            if (who == "helper") Assert.NotNull(FavorBook.Fulfil(w, arm.Ctx, Rules, favor, oath, friend, me)); // nos outros, quem encerra é a conferência do dia
 
             oath.ByTick = arm.Ctx.CurrentTick; // venceu: não é promessa quebrada
             FavorBook.Daily(w, arm.Ctx);
