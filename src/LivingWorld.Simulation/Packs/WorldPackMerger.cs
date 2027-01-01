@@ -135,7 +135,7 @@ public static class WorldPackMerger
         long own = value.ToJsonString().Length + (old?.ToJsonString().Length ?? 0);
         var tries = new JsonObject();
         var only = pack with { Blocks = tries, Replaces = [.. pack.Replaces.Where(r => r == key || r.StartsWith(key + ".", StringComparison.Ordinal) || r.StartsWith(key + "/", StringComparison.Ordinal))] };
-        var scenario = merged.DeepClone().AsObject();
+        var scenario = block.ReadsItself ? [] : merged.DeepClone().AsObject();
         scenario.Remove(key);
         bool asWritten = true; // a primeira leitura é a do bloco que acabou de validar: se ela lança, o defeito é nosso e a conferência de campos não acontece
         string? Read(JsonNode tried)
@@ -157,7 +157,8 @@ public static class WorldPackMerger
             return portrait;
         }
 
-        long cost = scenario.ToJsonString().Length + own;
+        // o bloco sozinho é copiado, escrito e relido a cada tentativa: são três passadas nele; no cenário inteiro, a releitura do resto é que pesa
+        long cost = block.ReadsItself ? 3 * own : scenario.ToJsonString().Length + own;
         return new PackProbe(Read, cost, budget).FirstUnread(value, key, trustScenario ? before[key] : null);
     }
 

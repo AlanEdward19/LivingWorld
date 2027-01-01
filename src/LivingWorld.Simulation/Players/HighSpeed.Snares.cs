@@ -305,7 +305,7 @@ public static partial class HighSpeed
         if (world.Snares is not { } all) return null;
         foreach (var snare in all.Snares)
             if (snare.Grip is null && snare.By != npc.Id.Value && !(snare.Seen && snare.Against == npc.Id.Value) && Covers(snare, cell))
-                return (PowerSun.IsNight(world, world.CurrentDate.TotalMilliseconds) ? NightSightM : DaySightM) / mps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) >= DodgeS ? null : snare;
+                return (PowerSun.IsNight(world, world.CurrentDate.TotalMilliseconds) && !LivingWorld.Simulation.Extraordinary.Study.SpellActs.Lit(world, npc) ? NightSightM : DaySightM) / mps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)) >= DodgeS ? null : snare;
         return null;
     }
 
