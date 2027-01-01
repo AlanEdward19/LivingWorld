@@ -29,10 +29,13 @@ public class MenuScenarioTests
         Assert.Null(PeriodCards.From("x", "X", """{"Presentation":{"Menu":"carreira"}}""").Menu);
     }
 
+    /// <summary>A vida selvagem está ligada e o mundo decide que ali não se caça: é uma regra do lugar, não um sistema a menos.</summary>
+    private const string NoHunting = "$.Wildlife.Hunting.Enabled";
+
     private static IEnumerable<string> Off(JsonNode node) => node switch
     {
         JsonObject block => block.SelectMany(p => p.Key.EndsWith("Enabled", StringComparison.Ordinal) && p.Value is JsonValue v && v.TryGetValue(out bool on) && !on
-            ? [p.Value.GetPath()] : p.Value is null ? [] : Off(p.Value)),
+            && p.Value.GetPath() != NoHunting ? [p.Value.GetPath()] : p.Value is null ? [] : Off(p.Value)),
         JsonArray list => list.OfType<JsonNode>().SelectMany(Off),
         _ => [],
     };

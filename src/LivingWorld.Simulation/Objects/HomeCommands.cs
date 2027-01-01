@@ -57,6 +57,7 @@ public static class HomeCommands
         var catalog = world.ObjectCatalog!;
         var home = catalog.Home!;
         var parts = verb.Split(':');
+        if (LivingWorld.Simulation.Phones.LeaseRules.Forbids(world, npc, building, catalog, parts) is { } lease) return Refuse(lease); // #1366
         try
         {
             return parts[0] switch

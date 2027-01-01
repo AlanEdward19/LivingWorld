@@ -1777,7 +1777,6 @@
       "AggregatePool": {"Count": 0, "WealthSum": 0, "HealthSum": 0}
     }
   ],
-  "CropYear": {"Enabled": false},
   "AbsorptionRingCells": 10,
   "CityLayout": {
     "ChainedBoundsReachCells": 12,

@@ -293,7 +293,8 @@ public class WorldPackTests
     [InlineData("""{"Presentation":{"effects":[{"id":"x","kind":"explosao","colors":["112233"]}]}}""", "blocks.Presentation.effects[0].kind: use aura|")]
     [InlineData("""{"Presentation":{"Titulo":"Outro menu"}}""", "blocks.Presentation.Titulo: campo desconhecido")]
     [InlineData("""{"Dynamics":{"ProfessionBiases":[{"ProfessionId":77,"Weight":1}]}}""", "ProfessionId 77 não existe")]
-    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "blocks.Credit.AnnualCharge: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"Juro":0.5}}""", "blocks.Credit.Juro: campo desconhecido")]
+    [InlineData("""{"Credit":{"Enabled":true,"AnnualCharge":0.5}}""", "MaxAnnualCharge: o teto é menor")]
     [InlineData("""{"Climate":{"Weather":{"Planet":{"DayHour":30}}}}""", "blocks.Climate.Weather.Planet.DayHour: campo desconhecido")]
     [InlineData("""{"UrgencyThreshold":"alto"}""", "blocks.UrgencyThreshold: precisa ser um número")]
     public void An_invalid_field_is_refused_naming_the_pack_and_the_path_inside_it(string blocks, string expected)

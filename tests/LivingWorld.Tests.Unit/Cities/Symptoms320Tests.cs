@@ -161,7 +161,7 @@ public class Symptoms320Tests
         Assert.Equal(a, Fall());
     }
 
-    /// <summary>Com náusea (um episódio que o teste começa: o gancho da doença e da comida estragada), Rafael com fome não come nem cozinha por 4 h; sem ela, come. O mesmo vale para a ordem do jogador (409).</summary>
+    /// <summary>Com náusea (um episódio que o teste começa: o gancho da doença e da comida estragada), Rafael com fome não come nem cozinha enquanto ela não chega ao piso do dado (20: aí come mesmo enjoado, #971); sem ela, come. O mesmo vale para a ordem do jogador (409).</summary>
     [Fact]
     public void Nausea_takes_away_the_will_to_eat_and_the_control_eats()
     {
@@ -176,12 +176,14 @@ public class Symptoms320Tests
             long stop = ms + 4 * WorldMillis.PerHour;
             while (world.CurrentDate.TotalMilliseconds < stop)
             {
+                if (nauseous && last < 21) break;
                 run.Host.Cycle(run.Service);
                 double now = HomeLife.Value(world, rafael, "hunger", world.CurrentDate.TotalMilliseconds) ?? 0;
                 if (now > last + 0.5) rise += now - last;
                 last = now;
             }
 
+            if (nauseous) Assert.True(world.CurrentDate.TotalMilliseconds - ms >= 60 * 60_000, "a recusa foi medida por ao menos uma hora");
             return rise;
         }
 
