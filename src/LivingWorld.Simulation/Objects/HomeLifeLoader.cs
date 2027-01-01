@@ -664,7 +664,9 @@ public static class HomeLifeLoader
             bool resumes = false; // #407: o prato servido não se perde na interrupção (precisa do que gastar e de tempo próprio: o preparo que produz perde-se, #258)
             if (o["resumes"] is not null && (!(o["resumes"] is JsonValue rsv && rsv.TryGetValue(out resumes)) || resumes && (consumes is null || produces is not null || action is not null)))
                 return Fail($"{path}.resumes: verdadeiro ou falso (e o uso precisa de consumes, sem produces nem action: o que já está na mão)");
-            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare, resumes));
+            var place = PlacePantry.Parse(o["place"], path, consumes is not null, produces is not null || action is not null || remedy); // #1371
+            if (!place.IsSuccess) return Fail(place.Error!);
+            uses.Add(new ObjectUseDef(id, name, (int)minutes, effects, consumes, pose, slot, facing, action, untilFull, occupies, fallback, hidden, produces, toggle, practice, (int)sleeps, remedy, rare, resumes, place.Value));
         }
 
         return Result<IReadOnlyList<ObjectUseDef>?>.Ok(uses.Count > 0 ? uses : null);
