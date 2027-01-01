@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 15810.2
+      "BytesPerTick": 14957.4
     },
     "Burials": {
       "BytesPerTick": 0
@@ -21,7 +21,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 3749.1
+      "BytesPerTick": 3383.4
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -75,7 +75,7 @@
       "BytesPerTick": 10.7
     },
     "cities-open-houses": {
-      "BytesPerTick": 45.9
+      "BytesPerTick": 42.7
     },
     "cities-relocation-arrival": {
       "Time": 0.00052,
@@ -332,11 +332,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1266
+      "BytesPerTick": 1259
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2184.1
+      "BytesPerTick": 2174.3
     },
     "population-union": {
       "Time": 0.00368,
