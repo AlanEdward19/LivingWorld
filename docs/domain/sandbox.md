@@ -5,8 +5,8 @@ trocar de pessoa. O mundo grande ficou de lado (parece morto: dezenas de pessoas
 motor**: é o período `scenarios/periods/sandbox-casal.json`. Decisão: AD-218.
 
 ## O período (dados)
-- `Presentation.QuickStart: true`: o cartão (`GET /periods` → `card.quickStart`) vira o botão **Sandbox: casal** no título, que cria e
-  abre o mundo direto (semente nova a cada criação); o assistente de "Novo mundo" não o lista. O arquivo é embutido na API
+- `Presentation.Menu: "hidden"` (#1435): não aparece no menu; os mundos salvos e os roteiros o abrem pelo id. `QuickStart: true` diz que ele
+  cria e abre o mundo direto (semente nova a cada criação). O arquivo é embutido na API
   (todo arquivo de `scenarios/periods` com `Presentation.Name`) e uma versão nova entra no repositório de períodos quando o arquivo muda.
 - `AuthoredHouseholds`: Marina (32) e Rafael (35), casados, uma casa; o comerciante, o filho dele (Paulo, 27, ofício `reparos` na loja, #431), o marceneiro e (#272) três vizinhos. `InitialPopulation` 0: ninguém mais. A cidade (`Cities`) é a
   "Jardim das Acácias", autorada, porque sem população sorteada nenhuma cidade seria criada.

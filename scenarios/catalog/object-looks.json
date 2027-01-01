@@ -1,0 +1,24 @@
+{
+  "looks": {
+    "table": { "name": "Mesa", "model": { "kind": "table", "sizeM": [1.12, 0.75, 0.75], "align": "center", "style": { "wood": "8a6a43" } } },
+    "bench": { "name": "Banco", "model": { "kind": "bench", "sizeM": [1.1, 0.36, 0.45], "align": "center", "style": { "wood": "7a5a38" } } },
+    "crate": { "name": "Caixote", "model": { "kind": "crate", "sizeM": [0.6, 0.6, 0.55], "align": "back", "style": { "wood": "a27b52" } } },
+    "barrel": { "name": "Barril", "model": { "kind": "barrel", "sizeM": [0.55, 0.55, 0.8], "align": "back", "style": { "wood": "7d5733", "metal": "4c4a47" } } },
+    "counter": { "name": "Balcão", "model": { "kind": "counter", "sizeM": [1.14, 0.5, 0.95], "align": "center", "style": { "wood": "6d5238" } } },
+    "shelf": { "name": "Prateleira", "model": { "kind": "shelf", "sizeM": [1.05, 0.36, 1.5], "align": "back", "style": { "wood": "7a5b3a", "fabric": "b59a6a", "ceramic": "b87955" } } },
+    "bed": { "name": "Cama", "model": { "kind": "bed", "sizeM": [0.95, 1.46, 0.8], "align": "center", "style": { "wood": "6b4a2b", "fabric": "d8cfb8", "accent": "8c6f52" } } },
+    "chest": { "name": "Baú", "model": { "kind": "chest", "sizeM": [0.85, 0.5, 0.55], "align": "back", "style": { "wood": "5f4329", "metal": "6f6a60" } } },
+    "anvil": { "name": "Bigorna", "model": { "kind": "anvil", "sizeM": [0.6, 0.35, 0.75], "align": "center", "style": { "wood": "5c4630", "metal": "5b6068" } } },
+    "chair": { "name": "Cadeira", "model": { "kind": "chair", "sizeM": [0.45, 0.45, 0.9], "align": "center", "style": { "wood": "7a5a38", "fabric": "b8895a" } } },
+    "sofa": { "name": "Sofá", "model": { "kind": "sofa", "sizeM": [1.14, 0.8, 0.8], "align": "back", "style": { "wood": "3a2c22", "fabric": "4d5f78", "accent": "5b6f8a" } } },
+    "wardrobe": { "name": "Guarda-roupa", "model": { "kind": "wardrobe", "sizeM": [1.1, 0.55, 1.95], "align": "back", "style": { "wood": "7a5a3a", "metal": "c9ccd1" } } },
+    "fridge": { "name": "Geladeira", "model": { "kind": "fridge", "sizeM": [0.68, 0.68, 1.7], "align": "back", "style": {} } },
+    "stove": { "name": "Fogão", "model": { "kind": "stove", "sizeM": [0.6, 0.6, 0.9], "align": "back", "style": {} } },
+    "sink": { "name": "Pia", "model": { "kind": "sink", "sizeM": [0.9, 0.55, 0.9], "align": "back", "style": {} } },
+    "hide_bed": { "name": "Cama de peles", "model": { "kind": "pallet", "sizeM": [0.85, 1.46, 0.2], "align": "center", "style": { "fabric": "a58560", "accent": "6b4f35" } } },
+    "hearth": { "name": "Fogueira", "model": { "kind": "hearth", "sizeM": [0.9, 0.9, 0.35], "align": "center", "style": { "stone": "77726b", "wood": "4a3423", "accent": "e8823a" } } },
+    "log_seat": { "name": "Tronco", "model": { "kind": "log", "sizeM": [1.1, 0.38, 0.38], "align": "center", "style": { "wood": "6b4f33" } } },
+    "basket": { "name": "Cesto", "model": { "kind": "basket", "sizeM": [0.5, 0.5, 0.42], "align": "back", "style": { "fabric": "b08d57", "accent": "8a6a3c" } } },
+    "knapping_stone": { "name": "Pedra de lascar", "model": { "kind": "stone", "sizeM": [0.7, 0.55, 0.45], "align": "center", "style": { "stone": "7d7a74" } } }
+  }
+}

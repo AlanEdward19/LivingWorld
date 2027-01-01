@@ -6,10 +6,14 @@
       "end": "boolean",
       "id": "string",
       "interaction?": "string",
+      "more?": "boolean",
+      "odd?": "string",
       "reason?": "string",
       "text": "string"
     }
   ],
+  "name?": "string",
   "npcId": "number",
-  "playerId": "string"
+  "playerId": "string",
+  "unreached?": "string"
 }

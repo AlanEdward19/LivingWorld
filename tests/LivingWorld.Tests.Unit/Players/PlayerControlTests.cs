@@ -97,7 +97,7 @@ public class PlayerControlTests
             stranger.MoveTo(free, w.CurrentDate.TotalHours);
             hash = WorldSnapshot.CanonicalHash(w);
             var blocked = service.Move(w, "alan", free.X - wall.Out.X, free.Y - wall.Out.Y);
-            if (!blocked.IsSuccess && blocked.Error!.Contains(stranger.Name, StringComparison.Ordinal) && hash == WorldSnapshot.CanonicalHash(w))
+            if (!blocked.IsSuccess && blocked.Error!.Contains(PossessorLore.NameFor(w, npc, stranger), StringComparison.Ordinal) /* #1462: o possuído só diz o nome de quem conhece */ && hash == WorldSnapshot.CanonicalHash(w))
                 people++;
         }
         Assert.Equal((5, 5), (walls, people));

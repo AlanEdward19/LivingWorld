@@ -163,7 +163,7 @@ internal static class WaterIndex
         var chunks = new Dictionary<(int, int), List<CellCoord>>();
         foreach (var cell in map.Cells)
         {
-            if (!cell.HasWater) continue;
+            if (!map.IsFresh(cell)) continue;
             var key = (FloorDiv(cell.Coord.X, Chunk), FloorDiv(cell.Coord.Y, Chunk));
             if (!chunks.TryGetValue(key, out var list)) chunks[key] = list = [];
             list.Add(cell.Coord);

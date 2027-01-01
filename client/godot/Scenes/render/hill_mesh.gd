@@ -103,7 +103,7 @@ static func apron(data: Dictionary, hills: PackedFloat32Array) -> ArrayMesh:
 				tint.a = data.colors[edge].a # #871: onde o rio sai do mapa a faixa segue molhada
 			tool.set_color(tint)
 			var bank: float = float(data.heights[edge]) * clampf((APRON[-1] - far) / (APRON[-1] - Surface.SKIRT), 0.0, 1.0) # e o leito, cavado até onde a água acaba
-			tool.add_vertex(Vector3(x * Grid.CELL + out.x, hills[edge] * Grid.apron_fall(far) + bank, y * Grid.CELL + out.y))
+			tool.add_vertex(Vector3(x * Grid.CELL + out.x, Grid.beyond(hills[edge], far) + bank, y * Grid.CELL + out.y))
 	for gy in tall - 1:
 		for gx in wide - 1:
 			if gx >= rings and gx < rings + nx - 1 and gy >= rings and gy < rings + ny - 1:

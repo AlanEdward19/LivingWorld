@@ -71,6 +71,7 @@ static func body_of(state: Dictionary) -> Dictionary:
 	if not state.is_empty():
 		people = (state.get("workers", []) as Array).size() if style not in ["dwelling", "lodging", ""] else (state.get("residents", []) as Array).size()
 	body.people = people
+	body.name = sign_text(state) # #1369: o que o prédio é, para a fachada da cidade asfaltada
 	return Looks.over(crafted(body, state.get("fabric", {})), state) # #1365: o telhado que o morador escolheu
 
 

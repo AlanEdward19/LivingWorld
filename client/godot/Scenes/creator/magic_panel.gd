@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## #1371: o mundo mágico no "Personalizar" do Novo mundo: o nome de cada lugar, as lojas da rua, as casas de cada escola, o dinheiro, as palavras da
-## família e o trem. Só aparece com um pacote que liga a magia. O que fica vazio o mundo sorteia. O que dá para mudar, os exemplos e os limites vêm do
+## família e o trem. Só aparece com um pacote que liga a magia; o que vem com o jogo não está na fileira de pacotes (#1435), e é aqui que se liga. O que fica vazio o mundo sorteia. O que dá para mudar, os exemplos e os limites vêm do
 ## servidor (`GET /creator/magic`); aqui só se escreve o bloco `Arcana` do rascunho, e quem confere é o servidor.
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
@@ -15,6 +15,7 @@ const ASK_AFTER := 0.4 ## segundos sem mexer antes de perguntar ao servidor se s
 
 var wizard ## NewWorldWizard: dono do rascunho
 var options: Dictionary = {} ## o que o servidor diz que dá para mudar
+var join: CheckBox ## liga o pacote de magia que vem com o jogo; some se a fileira de pacotes já o mostra
 var toggle: Button
 var body: VBoxContainer
 var verdict: Label
@@ -26,6 +27,11 @@ var _loading := false
 
 func _ready() -> void:
 	visible = false
+	join = CheckBox.new()
+	join.text = "Magia escondida neste mundo"
+	join.add_theme_font_size_override("font_size", 17)
+	join.toggled.connect(_join)
+	add_child(join)
 	toggle = Kit.button("", self, func(): _open(not body.visible))
 	body = VBoxContainer.new()
 	body.visible = false
@@ -59,8 +65,17 @@ func _open(on: bool) -> void:
 func sync() -> void:
 	if body == null or wizard.draft == "":
 		return
-	visible = wizard.pack_picker.names_with(BLOCK) != ""
-	if not visible or not body.visible:
+	var on: bool = wizard.pack_picker.names_with(BLOCK) != ""
+	var ours := _ours()
+	join.visible = not ours.is_empty()
+	join.tooltip_text = String(ours.get("description", ""))
+	join.set_pressed_no_signal(on)
+	toggle.visible = on
+	visible = on or join.visible
+	if not on:
+		body.visible = false
+		toggle.text = "Mudar o mundo mágico…"
+	if not on or not body.visible:
 		return
 	if options.is_empty():
 		if _loading or wizard.api == null:
@@ -81,6 +96,23 @@ func sync() -> void:
 		shelf.load_list()
 	_rebuild()
 	_check()
+
+
+## O pacote do jogo que traz a magia, quando a fileira de pacotes não o mostra.
+func _ours() -> Dictionary:
+	var picker = wizard.pack_picker
+	for pack in picker.available:
+		var id := String(pack.id)
+		if pack.get("error") == null and BLOCK in pack.get("blocks", []) and picker.boxes.has(id) and not picker.boxes[id].visible:
+			return pack
+	return {}
+
+
+func _join(on: bool) -> void:
+	var ours := _ours()
+	if not ours.is_empty():
+		wizard.pack_picker.toggle(String(ours.id), on)
+	sync()
 
 
 func block() -> Dictionary:

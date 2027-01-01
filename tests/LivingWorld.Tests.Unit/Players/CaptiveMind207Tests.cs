@@ -220,7 +220,7 @@ public class CaptiveMind207Tests
         bool Named(Npc who) => MindState.Of(world, body)!.Facts.Any(f => f.Text.Contains(who.Name, StringComparison.Ordinal));
         Assert.Contains(family, Named);
 
-        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Knowledge = new PossessionKnowledge() } });
+        world.UsePlayers(world.Players with { Possession = world.Players.Possession with { Knowledge = new PossessionKnowledge { Access = new MindAccessRules { Modes = new Dictionary<string, MindModeLimits> { ["full"] = new(0, 0) } } } } });
 
         Assert.DoesNotContain(family, Named);
         var mind = MindState.Of(world, body)!;

@@ -454,22 +454,67 @@ func test_number_keys_pick_and_an_effect_goes_through_the_engine_before_the_line
 	window.queue_free()
 
 
-## #209: quem possui não sabe o nome: a janela diz o que o motor diz que se sabe, a escolha do nome vai ao motor e o nome certo entra no título depois.
-func test_an_unknown_name_is_chosen_through_the_engine_and_the_title_learns_it() -> void:
+## #1462: sem alcançar o nome, a janela chama a pessoa como o motor a descreve, diz o que falta e como alcançar; perguntado, o nome entra no título.
+func test_an_unreached_name_says_so_and_the_title_learns_it_when_asked() -> void:
 	var transport := _accepting()
 	var window := _game_window(transport)
-	var unsure := {"playerId": "p1", "npcId": 7, "name": "Alguém que Marina conhece", "choices": [
-		{"id": "name:9", "text": "Bom dia, Bia! Como vai?", "interaction": null, "available": true, "reason": null, "effect": "name", "end": false}]}
+	var missing := "Você ainda não alcança esta lembrança. Precisa de Memória quase toda: fique mais tempo no corpo."
+	var unsure := {"playerId": "p1", "npcId": 7, "name": "A padeira", "unreached": missing, "choices": [
+		{"id": "ask-name", "text": "Como é mesmo o seu nome?", "interaction": null, "available": true, "reason": null, "effect": "ask-name", "end": false}]}
 	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": unsure})
 	await window.attach(7, "Ana", 9)
-	eq(window._title.text, "Conversando com Alguém que Marina conhece", "o título não entrega o nome")
-	transport.on("POST /players/p1/interact", {"status": 200, "body": {"kind": "dialogue", "id": 7, "verb": "name:9", "quantity": 0, "value": 0, "outcome": "refused",
-		"note": "Ana estranhou ser chamado de Bia", "pose": {"npcId": 1, "playerId": "p1", "x": 0, "y": 0}}})
+	eq(window._title.text, "Conversando com A padeira", "o título não entrega o nome")
+	eq([window._gap.visible, window._gap.text], [true, missing], "diz que falta alcançar, e como")
+	eq(ApiClient.ShapeValidator.validate(unsure, ApiClient.ShapeValidator.load_shape("player-dialogue")), [], "a forma aceita o que falta")
+	transport.on("POST /players/p1/interact", {"status": 200, "body": {"kind": "dialogue", "id": 7, "verb": "ask-name", "quantity": 0, "value": 0, "outcome": "done",
+		"note": "Ana achou graça e disse o nome", "pose": {"npcId": 1, "playerId": "p1", "x": 0, "y": 0}}})
 	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": OFFER.merged({"name": "Ana"})})
 	await window.pick(0)
-	eq(transport.bodies["POST /players/p1/interact"], [{"kind": "dialogue", "id": 7, "verb": "name:9"}], "o motor decide se o nome é esse")
-	check(window.lines.any(func(l): return "estranhou" in l.text), "a correção entra no histórico: " + str(window.lines))
-	eq(window._title.text, "Conversando com Ana", "aprendido, o nome aparece")
+	eq(transport.bodies["POST /players/p1/interact"], [{"kind": "dialogue", "id": 7, "verb": "ask-name"}], "o motor decide")
+	eq([window._title.text, window._gap.visible], ["Conversando com Ana", false], "aprendido, o nome aparece e o aviso sai")
+	window.free()
+
+
+## #1462: poucas falas na frente, as outras em "Mais", e a que já foi dita não volta.
+func test_front_lines_more_and_no_repeats() -> void:
+	var transport := _accepting()
+	var window := _game_window(transport)
+	var list: Array = ["greet", "news", "work", "help"].map(func(id: String) -> Dictionary:
+		return {"id": id, "text": id, "interaction": null, "available": true, "reason": null, "effect": "talk" if id == "greet" else null, "end": false, "more": id in ["work", "help"]})
+	list.append({"id": "bye", "text": "bye", "interaction": null, "available": true, "reason": null, "effect": null, "end": true})
+	transport.on("GET /players/p1/dialogue/7", {"status": 200, "body": {"playerId": "p1", "npcId": 7, "choices": list}})
+	var texts := func() -> Array: return window.choices_row.get_children().map(func(b: Button) -> String: return b.text)
+	await window.attach(7, "Ana", 9)
+	eq(texts.call(), ["1  greet", "2  news", "3  bye", "4  Mais"], "três na frente e o resto em Mais")
+	await window.pick(0)
+	eq(texts.call(), ["1  news", "2  work", "3  bye", "4  Mais"], "a dita sai e a seguinte entra no lugar")
+	window._show_more()
+	eq(texts.call(), ["1  news", "2  work", "3  help", "4  bye"], "Mais abre o resto")
+	window.free()
+
+
+## #1462: a janela tem a altura do que foi dito, sem vão, e nunca passa do alto que lhe cabe.
+func test_the_player_window_is_as_tall_as_what_was_said() -> void:
+	var window := _game_window(_accepting())
+	window.anchor_top = 1.0
+	window.anchor_bottom = 1.0
+	window.offset_right = 440
+	window.offset_bottom = -12
+	window.offset_top = -12
+	window.top_room = 64.0
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	for i in 4:
+		await tree.process_frame
+	check(not window._scroll.visible, "sem fala nenhuma, o histórico não ocupa a janela")
+	var empty: float = window.size.y
+	for i in 40:
+		window._add_line("Ana", "Uma fala qualquer, comprida o bastante para quebrar em mais de uma linha na coluna da conversa.", "")
+	for i in 4:
+		await tree.process_frame
+	check(window.size.y > empty, "cresce com a conversa")
+	check(window.get_global_rect().position.y >= 63.0, "até o alto que lhe cabe: %s" % window.get_global_rect())
+	check(window.at_bottom(), "a última fala à vista")
 	window.free()
 
 
@@ -564,6 +609,88 @@ func test_the_spend_line_shows_latency_and_tokens_and_hides_without_claude() -> 
 	eq(ConversationWindow._seconds(1449), "1,4 s", "abaixo do meio")
 	eq(ConversationWindow._seconds(12345), "12,3 s", "acima de 10 s")
 	eq(ConversationWindow._seconds(0), "0,0 s", "zero")
+	window.free()
+
+
+## #1450: a janela do jogador larga o corpo ao andar, volta a segurar se ele parou perto, e fecha quando o motor diz que a conversa acabou.
+func test_walking_away_closes_the_window_when_the_engine_says_so() -> void:
+	var transport := _accepting()
+	var pose := {"npcId": 1, "playerId": "p-1", "talk": {"with": 7, "ended": false}}
+	transport.on("GET /players/p-1/pose", func(_path: String) -> Dictionary: return {"status": 200, "body": pose})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	var seen: Array = []
+	window.walked.connect(func(): seen.append("andou"))
+	window.stayed.connect(func(): seen.append("parou"))
+	window.closed.connect(func(): seen.append("fechou"))
+	window.warning.connect(func(text: String): seen.append(text))
+	await window.attach(7, "Ana", 9)
+	await window.check_talk()
+	eq(window.is_open, true, "os dois ainda conversam")
+
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	window._unhandled_input(key)
+	eq([window.walking, window.is_open, seen], [true, true, ["andou"]], "andar larga o corpo, e a conversa segue até o motor encerrar")
+	window.choices = [{"id": "x", "text": "Oi", "available": true}]
+	var digit := InputEventKey.new()
+	digit.keycode = KEY_1
+	digit.pressed = true
+	window._unhandled_input(digit)
+	eq(transport.count_calls("POST /players/p-1/interact") + transport.count_calls("POST /conversations/send"), 0, "#1452: andando, os números são da barra de atalhos")
+	await window.check_talk()
+	eq([window.walking, seen], [false, ["andou", "parou"]], "parou perto: a janela volta a segurar")
+
+	window._unhandled_input(key)
+	pose.talk = {"with": 7, "ended": false, "apart": true}
+	await window.check_talk()
+	eq([window.walking, window.is_open], [true, true], "longe, mas ainda dentro do tempo")
+	pose.talk = {"with": 7, "ended": true, "words": "Ana fica falando sozinha"}
+	await window.check_talk()
+	eq([window.is_open, window.visible, window.walking], [false, false, false], "o motor encerrou: a janela some")
+	eq(seen.slice(-2), ["fechou", "Ana fica falando sozinha."], "e diz como acabou")
+	eq(transport.bodies["POST /conversations/end"], [{"sessionId": 9}], "a sessão do servidor também")
+	window.free()
+
+
+## #1450: com o controle, o analógico empurrado é andar: perto ainda, a janela não volta a segurar até ele soltar.
+func test_the_stick_held_keeps_the_body_walking() -> void:
+	var transport := _accepting()
+	transport.on("GET /players/p-1/pose", func(_path: String) -> Dictionary: return {"status": 200, "body": {"npcId": 1, "playerId": "p-1", "talk": {"with": 7, "ended": false}}})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	var push := InputEventJoypadMotion.new()
+	push.axis = JOY_AXIS_LEFT_Y
+	push.axis_value = -0.9
+	window._unhandled_input(push)
+	await window.check_talk()
+	eq(window.walking, true, "analógico empurrado: segue andando")
+	var loose: InputEventJoypadMotion = push.duplicate()
+	loose.axis_value = 0.0
+	window._unhandled_input(loose)
+	await window.check_talk()
+	eq(window.walking, false, "soltou perto: a janela volta a segurar")
+	window.free()
+
+
+## #1450: servidor que não fala de conversa (mais antigo) não fecha a janela sozinho.
+func test_a_server_without_the_talk_never_closes_the_window() -> void:
+	var transport := _accepting()
+	transport.on("GET /players/p-1/pose", {"status": 200, "body": {"npcId": 1, "playerId": "p-1"}})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	await window.check_talk()
+	eq(window.is_open, true)
 	window.free()
 
 

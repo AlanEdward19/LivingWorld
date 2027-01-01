@@ -79,6 +79,7 @@ public static class DailyCar
     {
         if (home.Edit?.Trip is not null || HomeFreight.FrontOf(world, home) is not { } front) return false;
         if (home.Edit?.Car is not { } car) return true;
+        if (car.By is not null) return false; // #1369: está nas mãos de alguém
         return HomeFreight.HaulOf(world) is { } haul && Far(new CellCoord(car.X, car.Y), front.Park) <= 2 * HomeFreight.ReachCells(world, haul) && !Parked(world, home).Contains(front.Park);
     }
 
@@ -154,6 +155,7 @@ public static class DailyCar
     internal static List<CellCoord>? ToCar(WorldState world, Npc npc, CellCoord from, Building home, (CellCoord Front, CellCoord Park) front)
     {
         var to = Beside(world, home, front);
+        if (Far(from, to) > RoadCells) return null; // #1369: de outra cidade ninguém volta a pé até o carro da casa
         if (CarWalk.Cells(world) is { } cars && ShortPath(world, npc, from, to, cars) is { } around) return [from, .. around];
         return ShortPath(world, npc, from, to, null) is { } path ? [.. CarWalk.Round(world, [from, .. path])] : null;
     }
@@ -463,12 +465,14 @@ public static class DailyCar
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, List<(CellCoord From, CellCoord To, HashSet<CellCoord> Parked, Way? Path)>> Roads = new();
 
     private const int RoadsKept = 64;
+    private const int RoadCells = 6 * RouteCells; // #1369: o carro da casa só vai a RouteCells; num mapa de quilômetros, a rua até a outra cidade ninguém a pede, e procurá-la leva minutos
 
     /// <summary>Por onde o carro anda, da vaga ao fim: as células e, com vaga na rua, a linha de meia em meia célula de que elas saem (<see cref="CarTrip.Line"/>).</summary>
     internal sealed record Way(IReadOnlyList<CellCoord> Cells, IReadOnlyList<CellCoord>? Line);
 
     internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked)
     {
+        if (Far(from, to) > RoadCells) return null;
         Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
         if (world.GroundCover is not { } cover) return Search(world, npc, from, to, parked);
         object? lot = CarBays.Of(world);
@@ -512,7 +516,7 @@ public static class DailyCar
         var taken = new List<(CellCoord At, (int X, int Y) Axis)>();
         foreach (var car in InCity(world, home.City))
         {
-            if (car.Home == home.Id.Value) continue;
+            if (car.Home == home.Id.Value || InHands(world, car.Home)) continue;
             if (car.Trip is null || !car.Trip.Off) taken.Add((car.Cell, Along(car.HeadX)));
             if (car.Trip is { } trip) taken.Add((trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? Along(HomeFreight.HeadingAt(world, other).X) : (1, 0)));
         }
@@ -526,6 +530,9 @@ public static class DailyCar
         bool Free(CellCoord at, (int X, int Y) axis) => !taken.Exists(t => lot.Ground.Meet((at, axis), t));
         static (int X, int Y) Along(int headX) => headX != 0 ? (1, 0) : (0, 1);
     }
+
+    /// <summary>#1369: erguido por alguém, o carro não está no chão para barrar os outros.</summary>
+    private static bool InHands(WorldState world, long home) => world.FindBuilding(new BuildingId(home))?.Edit?.Car?.By is not null;
 
     private const int NextBayCells = 24; // até onde se anda da vaga de outro prédio à porta
 
@@ -545,7 +552,7 @@ public static class DailyCar
         long now = world.CurrentDate.TotalMilliseconds;
         foreach (var car in InCity(world, home.City))
         {
-            if (car.Home == home.Id.Value) continue;
+            if (car.Home == home.Id.Value || InHands(world, car.Home)) continue;
             if (car.Trip is not { } trip) { Cover(car.Cell, car.HeadX); continue; }
             Cover(trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? HomeFreight.HeadingAt(world, other).X : 1); // a vaga dele: ele pode voltar antes
             if (!trip.Off && Spot(trip, now) is null) Cover(car.Cell, car.HeadX); // parado no destino
@@ -653,6 +660,7 @@ public static class DailyCar
 
     /// <summary>O carro da casa saiu com alguém: ninguém mais o usa até ele voltar (o texto da recusa), ou nulo.</summary>
     internal static string? Out(WorldState world, Building home) =>
+        CarLift.HolderOf(world, home) is { } strong ? $"{strong.GivenName} está com o carro nas mãos" : // #1369
         home.Edit?.Trip is not { } trip || trip is { Lost: true, Off: false } ? null // sem ninguém na rua: um carro parado longe da vaga
         : (world.FindNpc(new NpcId(trip.Driver))?.GivenName ?? "alguém da casa") is var who && trip.Lost && world.CurrentDate.TotalMilliseconds >= trip.HomeMs ? $"o carro saiu com {who} e não voltou"
         : !InPark(trip, world.CurrentDate.TotalMilliseconds) ? $"o carro saiu com {who}: volta {CareerWork.When(world, trip.HomeMs)}"

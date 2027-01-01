@@ -609,6 +609,7 @@ public class Favors1444Tests
     {
         var (arm, me, friend, _) = Pair();
         var w = arm.World;
+        me.MarkPlayerCharacter(me.ControllerId!); // a história é a do personagem próprio, que sabe quem é quem (#1462)
         w.Crime!.Grudges.Clear();
         Assert.DoesNotContain(LifeStory.Of(w, me), c => c.Id is "rival" or "power");
         Violence.AddGrudge(w, me.Id.Value, friend.Id.Value, "agressao", 60, arm.Ctx.CurrentTick);

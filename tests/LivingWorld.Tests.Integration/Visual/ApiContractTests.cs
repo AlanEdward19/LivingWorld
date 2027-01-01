@@ -305,6 +305,11 @@ public class ApiContractTests
             Optional(shape!, "names", "object"); // #732: por tipo, id para nome; nulo no mundo que diz o mesmo que o período
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
+            // #1427: o servidor sempre manda a natureza; opcional porque o cliente novo abre um servidor de antes dela. Sem limite de distância, nulo
+            // e a flora do catálogo só vai no mundo que a pede (Wildlife.CatalogPlants); neste a lista vem vazia, e a forma é a de uma planta do catálogo
+            shape!["nature"]!["plants"] = ShapeOf(JsonNode.Parse(JsonSerializer.Serialize(LivingWorld.Simulation.Wildlife.NatureCatalog.DefaultPlants, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            foreach (var far in new[] { "maxSeaDistanceM", "maxWaterDistanceM", "minSeaDistanceM" }) Optional(shape!["nature"]!["plants"]![0]!, far, "number");
+            Optional(shape!, "nature", shape!["nature"]!.DeepClone());
         }
         if (name == "llm-status") // #1458: só o jogador que abriu o servidor, no mesmo computador, recebe a conta
             Optional(shape!, "account", new JsonObject
@@ -322,14 +327,17 @@ public class ApiContractTests
         {
             Optional(shape![0]!, "unopenable", "string");
             Optional(shape![0]!, "unopenableCause", "string");
+            Optional(shape![0]!, "lifeId", "string"); // #1435: só no mundo do Modo carreira
         }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
+        if (name == "periods") Optional(shape![0]!["card"]!, "menu", "string"); // #1435: ausente = Mundo livre
         if (name == "packs")
         {
             shape![0]!["requires"] = new JsonArray("string");
             shape[0]!["replaces"] = new JsonArray("string");
             Optional(shape[0]!, "error", "string");
+            Optional(shape[0]!, "menu", "string"); // #1435: só o pacote que é uma época
             shape[0]!.AsObject().Remove("texts");
             Optional(shape[0]!, "texts", "object"); // #1373: idioma → texto em português → tradução; opcional: servidor anterior não o traz
         }

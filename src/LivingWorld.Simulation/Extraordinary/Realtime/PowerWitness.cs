@@ -25,7 +25,7 @@ public static class PowerWitness
     private const int SightCells = 20;
 
     /// <summary>Até quantas células se enxerga na rua.</summary>
-    private static int Sight(WorldState world) =>
+    internal static int Sight(WorldState world) =>
         world.Extraordinary.Conduct?.SightM is { } meters ? Math.Max(1, (int)(meters / world.Players.CellM)) : SightCells;
 
     /// <summary>Há no cenário alguma cultura que reage?</summary>
@@ -108,11 +108,11 @@ public static class PowerWitness
     }
 
     /// <summary>#825: quem pode testemunhar um crime em <paramref name="where"/>, em ordem de id: quem está na célula e, se o crime foi com poder e o cenário
-    /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor.</summary>
-    internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive)
+    /// pede (<see cref="PowerConductRules.SeenStrikes"/>), todos que enxergam o autor. #1460: <paramref name="open"/> = à vista (a agressão no passo fino): também todos que o enxergam.</summary>
+    internal static List<Npc> Of(WorldState world, Npc offender, CellCoord where, string motive, bool open = false)
     {
         var present = world.AliveNpcIndex.At(where).Where(n => n.Id != offender.Id);
-        if (motive == PowerCombat.Motive && world.Extraordinary.Conduct is { SeenStrikes: true })
+        if (open || motive == PowerCombat.Motive && world.Extraordinary.Conduct is { SeenStrikes: true })
         {
             var here = PlayerGround.PoseOf(world, offender);
             long? inside = PlayerGround.InsideBuilding(world, offender);
@@ -121,6 +121,7 @@ public static class PowerWitness
             present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
         }
         if (world.Players.Fast is not null) present = present.Where(n => HighSpeed.Recognizes(world, n, offender)); // #1163: quem só viu um rastro não sabe quem foi
+        if (DoubleLife.Masked(world, offender)) present = present.Where(n => !DoubleLife.Fools(world, n, offender)); // #1369: viu o mascarado
         return present.OrderBy(n => n.Id.Value).ToList();
     }
 
@@ -149,6 +150,7 @@ public static class PowerWitness
     /// <summary>O poder apareceu (uso ou forma): cada pessoa que vê reage uma vez por dia ao mesmo portador.</summary>
     internal static void Shown(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
     {
+        if (power.Manifestations.Count > 0) DoubleLife.Seen(world, ctx, npc, power: power); // #1369
         Study.StudySecrets.Seen(world, ctx, npc, power.Id); // #1371
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
@@ -168,7 +170,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !HighSpeed.Recognizes(world, observer, npc) || DoubleLife.Fools(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

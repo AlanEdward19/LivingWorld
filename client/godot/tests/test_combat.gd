@@ -335,3 +335,45 @@ func test_the_hint_line_tells_how_to_block_and_dodge() -> void:
 	var fight := PlayerFrame.hint_text(0, true)
 	check("Botão direito bloquear" in fight and "Ctrl esquivar" in fight, "a dica diz como defender")
 	check("Guarda + clique golpe" in fight and PlayerFrame.hint_list().any(func(hint): return hint[0] == "use" and PlayerFrame.key_of(hint) == "Clique"), "o golpe na briga; fora dela o clique usa o que está na mão") # #1446: ele não anda mais; #1452
+
+
+## #1460: quem apanhou, ou viu, fica assim enquanto o motor disser, virado para quem ele diz, e larga a postura quando passa.
+func test_a_shaken_body_holds_each_posture_faces_the_other_and_lets_go() -> void:
+	var CombatPose = load("res://Scenes/combat_pose.gd")
+	eq(Parse.observable({"emotions": {}, "combat": "wary", "combatWith": 9}).combat_with, 9, "a quem ele olha")
+	eq(Parse.observable({"emotions": {}}).combat_with, -1, "ninguém")
+	var other := _actor(9)
+	other.position = Vector3(4, 0, 0)
+	var shapes := {}
+	for kind in CombatPose.LASTING:
+		var actor := _actor()
+		actor.rotation.y = 0.0
+		CombatPose.tell(actor, {"combat": kind, "combat_with": 9}, {9: other})
+		for i in 60:
+			actor.animate(1.0 / 30.0)
+		check(actor.combat_w > 0.95, "%s: a postura entrou" % kind)
+		var to: Vector3 = other.global_position - actor.global_position
+		check(absf(angle_difference(actor.rotation.y, atan2(to.x, to.z))) < 0.1, "%s: virou para o outro (%.2f)" % [kind, actor.rotation.y])
+		shapes[kind] = [snappedf(actor._body.rotation.x, 0.02), snappedf(actor._head.rotation.x, 0.02)]
+		CombatPose.tell(actor, {"combat": ""}, {})
+		for i in 90:
+			actor.animate(1.0 / 30.0)
+		eq(actor.combat_w, 0.0, "%s: passou" % kind)
+		check(absf(actor._body.rotation.x) < 0.05, "%s: de volta ao corpo de sempre" % kind)
+		actor.queue_free()
+	eq(shapes.values().size(), 6, "seis posturas")
+	check(shapes.cower[0] > 0.4 and shapes.wary[0] < 0.0 and shapes.cower != shapes.argue and shapes.watch != shapes.aid, "cada uma com o seu corpo: %s" % str(shapes))
+	other.queue_free()
+
+
+func test_hitting_a_person_raises_no_dust() -> void:
+	var fb := Feedback.new()
+	tree.root.add_child(fb)
+	var hit := _actor(9)
+	fb.node_of = func(_id: int): return hit
+	for outcome in ["Hit", "Blocked", "Dodged"]:
+		fb.on_struck_result(9, {"outcome": outcome, "damage": 5})
+	eq(fb.puff_log, 0, "gente não vira poeira")
+	check("hit" in fb.played and "guard" in fb.played, "e o golpe se ouve")
+	hit.queue_free()
+	fb.queue_free()

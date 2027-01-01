@@ -7,6 +7,7 @@ extends "res://tests/test_base.gd"
 const S := preload("res://tests/test_street_life.gd")
 const U := preload("res://tests/test_use_motion.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const WorldStore := preload("res://Store/world_store.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
 
@@ -146,3 +147,46 @@ func test_the_body_from_another_floor_does_not_glide_through_the_floor_to_the_us
 	check(not actor.is_moving(), "sem deslizar de um andar ao outro")
 	check(actor.position.distance_to(setup[2]) < 0.01, "no lugar do uso, no andar da peça (a %.2f)" % actor.position.distance_to(setup[2]))
 	_drop(view)
+
+
+## #1460: golpeado dentro de casa, foge correndo de célula em célula (sem aparecer na seguinte), e quem sai pela porta segue na rua de onde estava lá dentro.
+func test_who_flees_indoors_runs_and_leaves_from_where_the_figure_was() -> void:
+	var u = U.new()
+	u.tree = tree
+	var chair: Dictionary = u._catalog().filter(func(d): return d.id == "chair")[0]
+	for combat: String in ["flee", ""]:
+		var view: Node3D = u._view(chair, [u._occupant(7, IDLE)], 0)
+		var store := WorldStore.new()
+		store.npcs[7] = {"obs": {"combat": combat}}
+		view.figure_context["store"] = store
+		var actor = view.occupant_nodes[7]
+		var from: Vector3 = actor.position
+		var next: Dictionary = u._occupant(7, IDLE)
+		next.localCell = {"x": 2, "y": 4}
+		view.set_occupants([next])
+		var goal := from + Vector3(0, 0, Grid.CELL)
+		if combat == "":
+			check(actor.position.distance_to(goal) < 0.01, "quem não está abalado fica como era")
+		else:
+			check(actor.position.distance_to(from) < 0.01, "ainda não chegou: vai correndo")
+			var walked: float = NpcRenderer.ground_meters(from, goal) / 1.4
+			u._settle(actor, walked * 0.7)
+			check(actor.position.distance_to(goal) < 0.05, "e chega antes de quem anda")
+		var last: Vector3 = actor.position
+		view.set_occupants([])
+		check(view.left_at.has(7) and view.left_at[7].distance_to(last) < 0.01, "a casa diz de onde ele saiu")
+		view.queue_free()
+
+
+func test_the_street_figure_goes_on_from_the_door_and_the_hidden_one_does_not_stagger() -> void:
+	var app = await S.city_app(tree)
+	var npcs = app.world_view.npcs
+	npcs.clock.set_status(11, ONE_X, false)
+	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": [_standing(4)]}))
+	npcs.set_interior_hidden({4: true})
+	var door: Vector3 = npcs.nodes[4].position + Vector3(Grid.CELL * 3.0, 0, 0)
+	npcs.step_out(4, door)
+	npcs.set_interior_hidden({})
+	check(npcs.nodes[4].visible, "à vista na rua")
+	check(npcs.nodes[4].position.distance_to(door) < 0.05, "de onde o de dentro estava")
+	app.queue_free()

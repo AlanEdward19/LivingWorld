@@ -38,17 +38,20 @@ public static class PossessionWitness
     internal static void OnAction(WorldState world, TickContext ctx, Npc body, ActionType? action)
     {
         if (!On(world) || action is not { } chosen) return;
-        var stage = world.LifeStageRules.LifeStageOf(body.AgeYears(world.CurrentDate));
-        var routine = LivingWorld.Simulation.Careers.CareerRoutine.Now(world, body, world.ActionCatalog, body.Profession == ProfessionType.None ? null : body.Profession, stage); // #285
+        var routine = RoutineOf(world, body);
         if (chosen == routine) return; // imitou: ninguém repara
-        Observe(world, ctx, body, world.Players.Possession.OffRoutineDeviation, usual: routine);
+        Observe(world, ctx, body, world.Players.Possession.OffRoutineDeviation, PossessionManner.Routine, usual: routine);
     }
+
+    /// <summary>O que a pessoa costuma fazer agora.</summary>
+    internal static ActionType RoutineOf(WorldState world, Npc body) => LivingWorld.Simulation.Careers.CareerRoutine.Now(world, body, world.ActionCatalog,
+        body.Profession == ProfessionType.None ? null : body.Profession, world.LifeStageRules.LifeStageOf(body.AgeYears(world.CurrentDate))); // #285
 
     /// <summary>O corpo golpeou <paramref name="target"/>: desvio na medida dos valores da pessoa.</summary>
     internal static void OnStrike(WorldState world, TickContext ctx, Npc body, Npc target)
     {
         if (!On(world)) return;
-        Observe(world, ctx, body, Math.Max(world.Players.Possession.StrikeDeviation, PossessionContest.HarmWeight(world, body, target)));
+        Observe(world, ctx, body, Math.Max(world.Players.Possession.StrikeDeviation, PossessionContest.HarmWeight(world, body, target)), PossessionManner.Strike);
     }
 
     /// <summary>AD-197d: o corpo cumpriu uma ordem contra o que a pessoa valoriza (vender a casa, abandonar o filho): desvio na medida
@@ -56,15 +59,22 @@ public static class PossessionWitness
     internal static void OnOrder(WorldState world, TickContext ctx, Npc body, double weight)
     {
         if (!On(world)) return;
-        Observe(world, ctx, body, Math.Max(world.Players.Possession.StrikeDeviation, weight));
+        Observe(world, ctx, body, Math.Max(world.Players.Possession.StrikeDeviation, weight), PossessionManner.Order);
     }
 
     /// <summary>#209: apareceu uma lacuna: quem possui não sabia o que a pessoa saberia. <paramref name="addressed"/> é com quem ela
     /// falou (repara sempre, conhece a pessoa); nulo, repara quem convive com ela.</summary>
-    internal static void OnGap(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed)
+    internal static void OnGap(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed, string why)
     {
         if (!On(world)) return;
-        Observe(world, ctx, body, deviation, addressed);
+        Observe(world, ctx, body, deviation, why, addressed);
+    }
+
+    /// <summary>#1462: o corpo tratou mal, por palavra ou gesto, alguém de quem a pessoa gosta: quem ouviu e quem estava ali estranham.</summary>
+    internal static void OnHarsh(WorldState world, TickContext ctx, Npc body, Npc other)
+    {
+        if (!On(world) || PossessorLore.RulesFor(world, body) is not { } rules || !PossessionManner.Fond(world, body, other)) return;
+        Observe(world, ctx, body, rules.HarshAmount, PossessionManner.Harsh, other);
     }
 
     /// <summary>O quanto <paramref name="observer"/> crê em possessão (0 a 1, #208): os valores dele (o alvo <c>belief.possession</c> da
@@ -73,7 +83,7 @@ public static class PossessionWitness
         (world.Extraordinary.Enabled ? 1.0 : 0.5) * CultureMechanic.PersonFactor(world, static m => m.PossessionBelief, observer)
             * LivingWorld.Simulation.Objects.FaithMechanic.AweOf(world, observer, world.CurrentDate.TotalMilliseconds), 0, 1);
 
-    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, Npc? addressed = null, ActionType? usual = null)
+    private static void Observe(WorldState world, TickContext ctx, Npc body, double deviation, string why, Npc? addressed = null, ActionType? usual = null)
     {
         if (deviation <= 0) return;
         if (body.PlayerCharacterOf is { } owner && body.ControllerId == owner) return; // #63: o personagem próprio não é possuído: o que ele faz é dele
@@ -94,7 +104,7 @@ public static class PossessionWitness
                 familiarity = Math.Max(familiarity, known);
             }
             else if (!vigil && (familiarity <= 0 || (!together && !spoken && other.CurrentLocation != body.CurrentLocation))) continue;
-            Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0), saw: !absent);
+            Add(world, ctx, book, other, body, deviation * Math.Max(familiarity, vigil ? 1.0 : 0), why, saw: !absent);
         }
 
         if (book.Suspicions.Count == 0) world.TrimPossession();
@@ -120,12 +130,13 @@ public static class PossessionWitness
         return bond >= Disappearance.CloseBond ? bond / 100.0 : 0;
     }
 
-    private static void Add(WorldState world, TickContext ctx, PossessionLedger book, Npc observer, Npc body, double amount, bool saw = true)
+    private static void Add(WorldState world, TickContext ctx, PossessionLedger book, Npc observer, Npc body, double amount, string why, bool saw = true)
     {
         var rules = world.Players.Possession;
         var s = book.Of(observer.Id.Value, body.Id.Value);
         s.Value += amount;
         s.Tick = ctx.CurrentTick;
+        s.Why = why;
         if (saw) PossessionPursuit.Notice(world, s, observer, body); // #1059: quem o vê guarda onde
         if (!s.Rumored && s.Value >= rules.RumorAt)
         {
@@ -154,7 +165,7 @@ public static class PossessionWitness
             if (!lives) continue;
             var heard = book.Of(id, body.Id.Value);
             if (s.Seen is { } told && (heard.Seen?.AtMs ?? -1) < told.AtMs) heard.Seen = told;
-            Add(world, ctx, book, listener!, body, s.Value / 2);
+            Add(world, ctx, book, listener!, body, s.Value / 2, PossessionManner.Told);
         }
 
         long now = world.CurrentDate.TotalMilliseconds;
@@ -178,7 +189,7 @@ public static class PossessionWitness
             {
                 if (sleeper.CurrentAction == ActionType.Sleep) { TellNextHour(world, ctx, slept, sinceMs); return; }
                 (double night, slept.Overnight) = (slept.Overnight, 0);
-                Add(world, ctx, book, sleeper, absent, night, saw: false);
+                Add(world, ctx, book, sleeper, absent, night, PossessionManner.Routine, saw: false);
             }
             else slept.Overnight = 0;
             return;

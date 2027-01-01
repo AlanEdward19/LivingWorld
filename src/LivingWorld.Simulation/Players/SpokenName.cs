@@ -22,11 +22,11 @@ public static class SpokenName
     };
 
     /// <summary>De quem é o nome por que <paramref name="other"/> foi chamado; nulo se o texto não chama ninguém, ou se não há o que aprender
-    /// (<see cref="PossessorLore.NameUnknown"/>). Dito o nome certo em qualquer ponto, vale o certo.</summary>
+    /// (<see cref="PossessorLore.Unreached"/>). Dito o nome certo em qualquer ponto, vale o certo.</summary>
     public static Npc? Of(WorldState world, Npc body, Npc other, string text)
     {
-        if (!PossessorLore.NameUnknown(world, body, other)) return null;
-        var greetings = PossessorLore.RulesFor(world, body)!.AllGreetings().Select(Words).Where(g => g.Length > 0).ToList();
+        if (!PossessorLore.Unreached(world, body, other)) return null;
+        var greetings = PossessorLore.Texts(world).AllGreetings().Select(Words).Where(g => g.Length > 0).ToList();
         var people = new Dictionary<string, Npc>(StringComparer.Ordinal);
         foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.Id != body.Id)
                      .OrderByDescending(n => n.Id == other.Id).ThenByDescending(n => n.City == body.City).ThenBy(n => n.Id.Value))

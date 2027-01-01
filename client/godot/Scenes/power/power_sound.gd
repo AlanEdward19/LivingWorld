@@ -4,7 +4,7 @@ extends Node
 
 const Synth := preload("res://Scenes/power/power_synth.gd")
 const Grid := preload("res://Scenes/grid.gd")
-const HELD: Array[String] = ["aura", "beam", "tether", "shield", "sky", "portal"] ## o que soa enquanto dura
+const HELD: Array[String] = ["aura", "beam", "tether", "shield", "sky", "portal", "breath"] ## o que soa enquanto dura
 
 const VOICES := 10
 const DRONES := 5 ## sustentações ao mesmo tempo: as mais perto de quem ouve; a do corpo do jogador sempre

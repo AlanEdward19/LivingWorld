@@ -32,7 +32,7 @@ public sealed record ScenarioWorldRules(
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
     InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
-    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire)
+    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire, LivingWorld.Domain.Emergencies.EmergencyRules? Emergencies)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
@@ -91,6 +91,9 @@ public sealed record ScenarioWorldRules(
         var towns = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json); // #827
         if (!towns.IsSuccess) return Result<ScenarioWorldRules>.Fail(towns.Error!);
 
+        var emergencies = WorldRulesScenarioLoader.LoadEmergencies(json); // #1369
+        if (!emergencies.IsSuccess) return Result<ScenarioWorldRules>.Fail(emergencies.Error!);
+
         var fire = WorldRulesScenarioLoader.LoadFire(json); // #210: ausente = o mundo não pega fogo
         if (!fire.IsSuccess) return Result<ScenarioWorldRules>.Fail(fire.Error!);
 
@@ -121,7 +124,8 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.DearthRules), dearth.Value),
             rules.Over(nameof(WorldState.CultureRules), cultures.Value!.Rules, offBy: Given(root, "CultureValues")),
             rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")),
-            rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null);
+            rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null,
+            rules.Over(nameof(WorldState.EmergencyRules), emergencies.Value, offBy: Given(root, "Emergencies")));
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827

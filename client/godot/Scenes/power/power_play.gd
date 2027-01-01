@@ -4,6 +4,7 @@ extends Node
 ## Só existe enquanto o corpo porta poder: quem não porta não tem nó, tecla nem pedido. Só processa com algo a fazer (tecla segurada, recarga
 ## correndo, lista por reler): o observável do corpo que chega o acorda (`wake`), e parado ele não custa quadro.
 
+const SlowView := preload("res://Scenes/power/slow_view.gd")
 const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 
@@ -12,6 +13,9 @@ const REREAD_S := 1.0 ## intervalo mínimo entre duas leituras da lista
 var hud ## player_hud.gd
 var api
 var view
+var slow: Node = null ## #1369: a tela da câmera lenta (`slow_view.gd`), do primeiro uso em diante
+var clock_changed := Callable() ## #1369: o app liga: relê o relógio do mundo já
+var calm: Callable = func() -> bool: return false ## menos movimento na tela
 var focus: Node = null ## #929: `fight_focus.gd` da moldura: o poder em uso e a forma que acaba recolhem a interface
 var aim: Callable = func(_power: Dictionary) -> Dictionary: return {} ## {npc: id} ou {cell: Vector2i} sob a mira ao alcance do poder; {} = nada
 var sight: Callable = func(_power: Dictionary) -> float: return -1.0 ## #1452: a quantos metros está o que a mira aponta; -1 = nada
@@ -72,6 +76,7 @@ func release() -> void:
 	cancel()
 	_want = 0
 	_jump_at = NEVER
+	_slow_at = NEVER
 	if _charging:
 		_charging = false
 		api.player_power_charge(hud.player_id, false)
@@ -112,6 +117,8 @@ func _process(delta: float) -> void:
 			_dirty = true
 		_last_live = now
 		view.set_live(now.energy, now.energy_max, now.charge > 0.0, now.form)
+	if view.slowing == true and not now.is_empty() and float(now.energy) <= 0.0:
+		_dirty = true # #1369: sem energia o motor solta o tempo; a tela pergunta
 	view.rate = hud.world_rate if hud.world_rate > 0.0 else 1.0
 	if _dirty and _since >= REREAD_S and hud.is_active and not _busy:
 		refresh()
@@ -129,6 +136,7 @@ func refresh() -> void:
 		list_of = who
 		view.catalog = catalog.call()
 		view.set_view(response.body)
+		_show_slow()
 		_note_form()
 
 
@@ -189,8 +197,19 @@ func input(event: InputEvent) -> bool:
 		return true
 	if PlayPrefs.is_key(event, "power"):
 		return power_key(event.pressed)
-	if event.pressed and PlayPrefs.is_key(event, "charge") and hud.run.full and hud.run_ceiling > 0.0:
+	if event.pressed and PlayPrefs.is_key(event, "charge") and hud.get("run") != null and hud.run.full and hud.run_ceiling > 0.0:
 		return true # #1456: com a supervelocidade segurada, esta tecla força o corpo (`run_intent.gd`), e mais nada
+	if PlayPrefs.is_key(event, PlayPrefs.slow_key()) and view.slowing != null: # #1369: na mesma tecla de concentrar, o toque curto é o do tempo
+		if event.pressed:
+			_slow_at = Time.get_ticks_msec()
+			if charges and PlayPrefs.is_key(event, "charge"):
+				_charge_if_held(_slow_at)
+			return true
+		if Time.get_ticks_msec() - _slow_at <= PlayPrefs.tap_ms:
+			slow_motion(not view.slowing)
+		_slow_at = NEVER
+		if not (PlayPrefs.is_key(event, "charge") and _charging):
+			return true
 	if PlayPrefs.is_key(event, "charge") and (charges or _charging):
 		if event.pressed or _charging:
 			charge(event.pressed)
@@ -202,6 +221,7 @@ func input(event: InputEvent) -> bool:
 
 const HOVER_M := 2.5 ## #1308: a altura da decolagem: fora do chão e ainda perto dele; segurar sobe o resto
 const NEVER := -100000
+var _slow_at := NEVER ## quando a tecla da câmera lenta desceu
 var _jump_at := NEVER ## quando o pulo saiu do chão: o segundo toque dentro de `PlayPrefs.tap_ms` decola
 const LAUNCH_MS := 3000 ## quanto a decolagem espera aparecer no corpo
 var _launching := false ## da decolagem até o motor dizer que o corpo voa: as teclas do voo já são dele, mas só dirigem depois
@@ -507,6 +527,35 @@ func charge(on: bool) -> void:
 	await _ask(func(): return await api.player_power_charge(hud.player_id, on), not on)
 
 
+## #1369: a câmera lenta: um toque liga, outro desliga. Quem segura o mundo é o motor, e a energia dela acaba.
+func slow_motion(on: bool) -> void:
+	await _turn()
+	await _ask(func(): return await api.player_power_focus(hud.player_id, on), not on)
+
+
+## Só quem segue com a tecla no fundo concentra: o toque curto nem pede ao motor.
+func _charge_if_held(since: int) -> void:
+	while is_inside_tree() and _slow_at == since and Time.get_ticks_msec() - since <= PlayPrefs.tap_ms:
+		await get_tree().process_frame
+	if is_inside_tree() and _slow_at == since and not _charging:
+		charge(true)
+
+
+func _show_slow() -> void:
+	var on: bool = view.slowing == true
+	if slow == null:
+		if not on:
+			return
+		slow = SlowView.new()
+		add_child(slow)
+	if slow.on == on:
+		return
+	slow.calm = calm.call()
+	slow.tell(on)
+	if clock_changed.is_valid():
+		clock_changed.call()
+
+
 ## Troca de forma ("" = o corpo de sempre). "" = o motor aceitou; senão, por que não.
 func change_form(id: String) -> String:
 	wake()
@@ -533,6 +582,7 @@ func _ask(send: Callable, always: bool = false) -> Dictionary:
 	if response.ok and response.body is Dictionary:
 		if response.body.get("powers") is Dictionary:
 			view.set_view(response.body.powers)
+			_show_slow()
 			_note_form()
 	elif not always:
 		var why: Variant = response.body.get("error") if response.body is Dictionary else null

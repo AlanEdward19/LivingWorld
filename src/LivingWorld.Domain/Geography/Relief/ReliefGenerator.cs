@@ -35,6 +35,9 @@ internal static class ReliefGenerator
         public required int[] Receiver;
         public required bool[] Water;
         public required bool[] Terrace;
+        public bool[]? Sea; // #1427: nulo sem mar
+        public double[]? SeaDistanceM;
+        public double SeaLevelM; // sobre o terraço da vila, como as alturas
         public required double ReliefM;
         public required double SpacingM;
     }
@@ -123,6 +126,32 @@ internal static class ReliefGenerator
                 z[i] = terrace[i] ? height : Math.Max(bank, Carve(height, along[i], across[i]));
             }
 
+        // #1427: o mar no pé do vale; a erosão o vê plano, no nível dele, e o fundo volta no fim
+        bool[]? ocean = null;
+        double[]? seabed = null;
+        double seaLevel = 0;
+        if (r.Sea is { } sea)
+        {
+            var coast = new WorldRng(spec.Seed).Derive(0x53454153); // "SEAS"
+            ulong wiggleSeed = (ulong)(coast.NextDouble() * (1UL << 53)), roughSeed = (ulong)(coast.NextDouble() * (1UL << 53));
+            seaLevel = (anchors.Count > 0 ? levels[0] : 0) - sea.LevelBelowVillageM;
+            ocean = new bool[n];
+            seabed = new double[n];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (terrace[i]) continue;
+                    double side2 = ((y + 0.5) * cell - cy) * cos - ((x + 0.5) * cell - cx) * sin;
+                    double offshore = -along[i] - sea.DistanceM - sea.WiggleM * ReliefNoise.Fbm(side2 / 70, 0.5, wiggleSeed, 3);
+                    double rough = ReliefNoise.Fbm(x * cell / 9, y * cell / 9, roughSeed, 3);
+                    double shaped = SeaShaper.Shape(sea, seaLevel, z[i], offshore, side2, rough);
+                    ocean[i] = shaped < seaLevel;
+                    seabed[i] = shaped;
+                    z[i] = Math.Max(shaped, seaLevel);
+                }
+        }
+
         var outlet = new bool[n];
         int inlet = -1;
         for (int y = 0; y < h; y++)
@@ -134,6 +163,7 @@ internal static class ReliefGenerator
                 if (upstream) { if (inlet < 0 || z[i] < z[inlet]) inlet = i; }
                 else outlet[i] = true;
             }
+        for (int i = 0; i < n && ocean is not null; i++) outlet[i] |= ocean[i]; // todo rio acaba no mar
         if (Array.IndexOf(outlet, true) < 0) outlet[LowestBorder(z, w, h)] = true;
         double inflow = r.RiverCatchmentHa * 10_000;
         if (inflow <= 0) inlet = -1;
@@ -151,7 +181,7 @@ internal static class ReliefGenerator
             Route();
             foreach (int c in drainage.Order)
             {
-                if (terrace[c]) continue;
+                if (terrace[c] || ocean?[c] == true) continue;
                 int to = drainage.Receiver[c];
                 double here = drainage.Filled[c]; // o buraco se enche de sedimento
                 if (to == c || terrace[to]) { z[c] = here; continue; }
@@ -159,12 +189,15 @@ internal static class ReliefGenerator
                 z[c] = (here + f * z[to]) / (1 + f);
             }
             if (step % 3 == 2 || step == r.ErosionSteps - 1) Relax(z, terrace, w, h, r.TalusSlope * cell);
+            for (int i = 0; i < n && ocean is not null; i++) z[i] = ocean[i] ? seaLevel : Math.Max(z[i], seaLevel + 0.03);
         }
 
         Route();
         for (int i = 0; i < n; i++)
             if (!terrace[i]) z[i] = drainage.Filled[i];
-        var water = MarkWater(r, drainage, z, terrace, w, h);
+        var water = MarkWater(r, drainage, z, terrace, w, h, ocean);
+        for (int i = 0; i < n && ocean is not null; i++)
+            if (ocean[i]) (water[i], z[i]) = (true, seabed![i]);
 
         double datum = anchors.Count > 0 ? levels[0] : 0;
         for (int i = 0; i < n; i++) z[i] -= datum;
@@ -174,7 +207,7 @@ internal static class ReliefGenerator
         {
             int to = drainage.Receiver[c];
             source[c] = water[c] || to == c ? c : source[to];
-            above[c] = Math.Max(0, z[c] - z[source[c]]);
+            above[c] = Math.Max(0, z[c] - (ocean?[source[c]] == true ? seaLevel - datum : z[source[c]]));
         }
         return new Fields
         {
@@ -187,6 +220,9 @@ internal static class ReliefGenerator
             Receiver = drainage.Receiver,
             Water = water,
             Terrace = terrace,
+            Sea = ocean,
+            SeaDistanceM = ocean is null ? null : SeaShaper.Distances(ocean, w, h),
+            SeaLevelM = seaLevel - datum,
             ReliefM = relief,
             SpacingM = spacing,
         };
@@ -214,7 +250,7 @@ internal static class ReliefGenerator
     }
 
     /// <summary>A água: toda célula por onde passa a bacia do riacho; o rio se alarga com a raiz da bacia, no nível do canal.</summary>
-    private static bool[] MarkWater(ReliefRules r, DrainageGrid drainage, double[] z, bool[] terrace, int w, int h)
+    private static bool[] MarkWater(ReliefRules r, DrainageGrid drainage, double[] z, bool[] terrace, int w, int h, bool[]? sea)
     {
         int n = w * h;
         var water = new bool[n];
@@ -222,7 +258,7 @@ internal static class ReliefGenerator
         int largest = -1;
         for (int i = 0; i < n; i++)
         {
-            if (terrace[i]) continue;
+            if (terrace[i] || sea?[i] == true) continue;
             if (largest < 0 || drainage.AreaM2[i] > drainage.AreaM2[largest]) largest = i;
             if (drainage.AreaM2[i] >= threshold) water[i] = true;
         }
@@ -241,7 +277,7 @@ internal static class ReliefGenerator
                     int x = cx + dx, y = cy + dy;
                     if (x < 0 || y < 0 || x >= w || y >= h) continue;
                     int i = y * w + x;
-                    if (terrace[i] || channel[i]) continue;
+                    if (terrace[i] || channel[i] || sea?[i] == true) continue;
                     water[i] = true;
                     if (z[c] >= z[i]) continue; // já está mais baixa: segue o caminho dela
                     z[i] = z[c]; // a margem alagada tem o nível do canal e corre para ele

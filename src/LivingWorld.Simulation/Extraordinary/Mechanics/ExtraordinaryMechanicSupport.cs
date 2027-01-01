@@ -51,7 +51,7 @@ public static class ExtraordinaryMechanicSupport
         type = key[(separator + 1)..];
         stripped = $"{key[..separator]}:{parsed.Value.Amount}";
         // Numeric middle segments are magnitudes (luck.curse:10:100), not vulnerability types.
-        if (type.Length == 0 || type.All(static ch => char.IsDigit(ch) || ch == '-'))
+        if (type.Length == 0 || type.All(static ch => char.IsDigit(ch) || ch is '-' or '.')) // #1369: nem 0.1 é um tipo
             return false;
         return true;
     }

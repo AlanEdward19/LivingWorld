@@ -261,7 +261,7 @@ public static class WaterFetch
     {
         if (!On(world) || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         if (100 - npc.ThirstAt(now) <= world.NeedsRules.UrgencyThreshold) return false;
-        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && (here.HasWater
+        if (world.Map.TryGetCell(npc.CurrentLocation, out var here) && (world.Map.IsFresh(here)
             || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, npc.CurrentLocation) is { Dry: false })) { DrinkHere(world, npc, now); return false; }
         // a criança pequena (e o adulto que não viaja sozinho, #414) não sai sozinha à fonte (a ida virava ida e volta de escolha a cada hora): o vizinho acode
         if (!GoesForWater(world, npc)) return false;
@@ -532,7 +532,7 @@ public static class WaterFetch
         {
             if (home is null || home.IsEmpty) { world.Invention.RemoveWaterTrip(npc.Id.Value); return; }
             var well = LivingWorld.Simulation.Cities.Wells.WellSources.At(world, cell);
-            if (well is null && !(world.Map.TryGetCell(cell, out var here) && here.HasWater))
+            if (well is null && !(world.Map.TryGetCell(cell, out var here) && world.Map.IsFresh(here)))
             {
                 world.Invention.RemoveWaterTrip(npc.Id.Value); // #194: o poço sumiu enquanto a pessoa ia
                 return;

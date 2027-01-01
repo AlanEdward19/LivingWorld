@@ -153,6 +153,7 @@ public sealed partial class BehaviorDecisionSystem
         // na passada de hora em hora e ficava lá em pé, a 2 células de casa, até 105 min (nada a mandava de volta: a folga dela era "ficar onde está")
         if (world.IsCaregiver(npc.Id) && LivingWorld.Simulation.Health.SickBehavior.IsCareDay(world, npc.Id, now)) return HomeIfAway(world, npc, home);
         if (LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, now)) return HomeIfAway(world, npc, home); // #151
+        if (LivingWorld.Simulation.Players.Aftershock.KeepsFromWork(world, npc)) return HomeIfAway(world, npc, home); // #1460: abalado, vai para casa
         if (npc.Psyche is { } psyche && now < psyche.CalmFromTick
             && LivingWorld.Simulation.Cognition.PsycheMechanic.SocialWithdrawal(world, npc, now) > 0) return HomeIfAway(world, npc, home);
 

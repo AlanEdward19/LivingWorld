@@ -13,6 +13,7 @@ static func attach(app) -> void:
 	detach(app)
 	var npcs = app.world_view.npcs
 	npcs.thrown_wanted = func() -> void: _build(app)
+	npcs.figure_of = func(id: int) -> Variant: return app.person_node(id)
 	if app.stage != null:
 		app.stage.interior_view.thrown_told = func(id: int, actor, raw: Variant) -> void: npcs.tell_thrown(id, actor, Path.parse(raw))
 
@@ -26,6 +27,7 @@ static func detach(app) -> void:
 				npcs.thrown.ring.get_parent().queue_free()
 		npcs.thrown = null
 		npcs.thrown_wanted = Callable()
+		npcs.figure_of = Callable()
 	if app.stage != null and is_instance_valid(app.stage):
 		app.stage.interior_view.thrown_told = Callable()
 

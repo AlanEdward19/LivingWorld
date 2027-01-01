@@ -26,7 +26,8 @@ public sealed record PowerBreathDescriptor(double Max, double SpendPerSecond, do
 /// <see cref="Powers"/>, muda o tamanho (<see cref="Scale"/>) e a reserva (<see cref="EnergyFactor"/>). A troca paga
 /// <see cref="Costs"/>, gasta <see cref="DrainPerSecond"/>, dura <see cref="DurationMs"/> (0 = sem prazo) e recarrega em
 /// <see cref="CooldownMs"/>. <see cref="Learn"/> (vazio = já sabe) e <see cref="Loss"/> são tokens de <c>PowerFormTokens</c>.
-/// <see cref="EffectId"/> só aponta o efeito do bloco <c>Presentation</c>, que é de outro contrato.</summary>
+/// <see cref="EffectId"/> só aponta o efeito do bloco <c>Presentation</c>, que é de outro contrato. <see cref="Persona"/>
+/// (#1369): a forma esconde quem a veste, e é assim que o chamam.</summary>
 public sealed record PowerFormDescriptor(
     string Id,
     IReadOnlyList<string> Effects,
@@ -40,7 +41,8 @@ public sealed record PowerFormDescriptor(
     double Scale = 1,
     double EnergyFactor = 1,
     string? EffectId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Persona = null);
 
 /// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha. <c>Manner</c> (#1452, opcional): o jeito de usar
 /// (<c>tap</c>, <c>hold</c> ou <c>charge</c>); omitido, sai do tipo do disparo e dos tempos.</summary>
@@ -126,6 +128,9 @@ public sealed record PowerRuntime
 
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
+
+    /// <summary>#1369: desde quando segura o mundo em câmera lenta (<c>time.focus</c>); nulo = não segura.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? FocusFromMs { get; init; }
 
     /// <summary>#1361: o fôlego da corrida em milésimos, no instante <see cref="BreathAtMs"/>; nulo = cheio, nunca gasto.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? BreathMilli { get; init; }
