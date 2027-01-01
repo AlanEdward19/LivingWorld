@@ -46,7 +46,7 @@ public sealed class ConversationOrchestrator
     public async Task<ValidatedLlmTurn> SendMessageAsync(
         WorldState world, Npc npc, ConversationSession session, string playerUtterance,
         IReadOnlyList<string> allowedIntents, IReadOnlyList<string> allowedActions, TickContext ctx, object? worldGate = null,
-        ILlmProvider? own = null, TimeSpan? ownBudget = null)
+        ILlmProvider? own = null, TimeSpan? ownBudget = null, string? language = null)
     {
         LlmContext context;
         lock (worldGate ?? new object())
@@ -64,7 +64,7 @@ public sealed class ConversationOrchestrator
                 return FallbackResponder.Respond(npc);
 
             context = LlmContextAssembler.Assemble(world, npc, session, playerUtterance, allowedIntents, allowedActions,
-                tick: ctx.CurrentTick, transcript: transcript);
+                tick: ctx.CurrentTick, transcript: transcript) with { Language = language };
         }
 
         var (turn, reason) = await AskAsync(own ?? _provider, context, ownBudget ?? _budgetPerInteraction);

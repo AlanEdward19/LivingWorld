@@ -60,6 +60,14 @@ func test_the_full_stop_belongs_to_the_sentence() -> void:
 		_is(_with(catalog), "Do pacote Doze Vidas.", "From the Twelve Lives pack.")
 
 
+func test_the_server_hears_the_language_only_when_it_is_not_portuguese() -> void:
+	Lang.use(Lang.PT)
+	eq(Lang.header(), PackedStringArray(), "em português o pedido é o de sempre")
+	Lang.use(Lang.EN)
+	eq(Lang.header(), PackedStringArray(["Accept-Language: en-US"]))
+	Lang.off()
+
+
 func test_a_key_is_not_a_word() -> void:
 	var made := _with({"e": "and", "Aperte %s": "Press %s", "interagir": "interact", "mais": "more", "segurado": "held"})
 	_is(made, "Aperte E", "Press E")

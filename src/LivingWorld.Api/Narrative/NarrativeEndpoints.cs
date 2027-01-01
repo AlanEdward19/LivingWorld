@@ -43,7 +43,7 @@ public static class NarrativeEndpoints
             lock (gate) // o tick publica na mesma lista
             {
                 var document = chronicles.GenerateChronicle(host.Current, cityId, periodStart.Value, periodEnd.Value, topK ?? 5);
-                return Results.Ok(ToChronicleResponse(host.Current, document, retelling, owner));
+                return Results.Ok(ToChronicleResponse(host.Current, document, LivingWorld.Domain.Llm.SpeechLanguage.Of(http.Request.Headers.AcceptLanguage) is null ? retelling : null, owner));
             }
         });
 
@@ -101,13 +101,14 @@ public static class NarrativeEndpoints
     }
 
     private static ChronicleResponse ToChronicleResponse(
-        LivingWorld.Simulation.Core.WorldState world, NarrativeDocument document, ChronicleRetelling retelling, bool owner)
+        LivingWorld.Simulation.Core.WorldState world, NarrativeDocument document, ChronicleRetelling? retelling, bool owner)
     {
         var claims = FactText.Claims(world, document.Claims);
         var facts = document.Claims.SelectMany(c => c.EventIds).Distinct().Select(id => world.FindFact(new FactId(id))).OfType<LivingWorld.Domain.History.Fact>().ToList();
         if (facts.Count == 0) return new(document.Id.Value, FactText.Prose(claims, document.Prose), claims);
         string engine = ChronicleProse.Of(world, facts);
-        var (text, writing, why) = retelling.Of(world, engine, owner, () => world.Npcs.SelectMany(n => n.Name.Split(' ')).Where(w => w.Length > 0 && char.IsUpper(w[0])).ToHashSet());
+        // #1373: o texto da IA é escrito e conferido em português; em outro idioma vale o do motor, que o cliente traduz
+        var (text, writing, why) = retelling is null ? (null, false, null) : retelling.Of(world, engine, owner, () => world.Npcs.SelectMany(n => n.Name.Split(' ')).Where(w => w.Length > 0 && char.IsUpper(w[0])).ToHashSet());
         return new(document.Id.Value, text ?? engine, claims, text is not null ? "ai" : writing ? "writing" : null, why);
     }
 }

@@ -534,6 +534,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
             b.Append("- Lembranças: ").AppendJoin("; ", context.RelevantMemories.Select(m => m.Event)).Append('\n');
         b.Append("- Intenções permitidas agora: ").AppendJoin(", ", context.AllowedIntents).Append('\n');
         b.Append("- Ações permitidas agora: ").AppendJoin(", ", context.AllowedActions is { Count: > 0 } ? context.AllowedActions : ["nenhuma"]);
+        if (SpeechLanguage.Order(context.Language) is { } order) b.Append("\n- ").Append(order); // #1373
         return b.ToString();
     }
 

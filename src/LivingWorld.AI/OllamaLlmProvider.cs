@@ -80,6 +80,8 @@ public sealed class OllamaLlmProvider : ILlmProvider
         if (context.AllowedIntents.Count > 0)
             lines.Add($"Intenção deve ser uma destas: {string.Join(", ", context.AllowedIntents)}.");
 
+        if (SpeechLanguage.Order(context.Language) is { } order) lines.Add(order); // #1373
+
         return string.Join(" ", lines);
     }
 
