@@ -57,7 +57,7 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 |---|---|
 | Clique | Usa o poder que está na sua mão; segure nos que carregam ou continuam |
 | R | Roda com os poderes e as formas desse corpo, para pôr um na mão |
-| Segurar F | Concentra energia, se o poder tiver isso |
+| Segurar F | Concentra energia, se o poder tiver isso; em supervelocidade no ritmo máximo, força além do limite |
 | Espaço duas vezes | Levanta voo, para quem sabe voar |
 | Segurar Espaço, segurar Ctrl | Sobe e desce no voo; chegar ao chão é pousar |
 | Shift duas vezes, segurando a segunda | Supervelocidade, até soltar o Shift; a roda muda o ritmo |
@@ -84,7 +84,7 @@ Nos menus, o direcional anda, A escolhe, B volta, e LB e RB trocam de aba.
 
 ## Do seu jeito
 
-Em **Opções > Controles** você troca qualquer tecla, botão do mouse ou do controle, menos o Esc. Também pode dar uma tecla direta ao que fica dentro de uma janela, como a mochila. A mesma página ajusta o tempo entre os dois toques e liga a corrida sem precisar segurar.
+Em **Opções > Controles** você troca qualquer tecla, botão do mouse ou do controle, menos o Esc. Também pode dar uma tecla direta ao que fica dentro de uma janela, como a mochila. A mesma página ajusta o tempo entre os dois toques e liga a corrida sem precisar segurar; aí, dois toques começam a supervelocidade e mais um termina.
 
 Se você já jogava antes destes controles, as teclas que tinha escolhido continuam valendo. O jogo avisa uma vez o que mudou de lugar, e **Voltar às minhas teclas antigas** traz as antigas de volta.
 

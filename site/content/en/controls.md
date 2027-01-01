@@ -57,7 +57,7 @@ These keys only work when the body you are in has a power.
 |---|---|
 | Click | Use the power in your hand; hold it for powers that charge or keep going |
 | R | Wheel with the powers and forms of this body, to put one in your hand |
-| Hold F | Concentrate energy, if the power has that |
+| Hold F | Concentrate energy, if the power has that; in super speed at full pace, push past your limit |
 | Space twice | Take off, for those who can fly |
 | Hold Space, hold Ctrl | Climb and descend while flying; reach the ground to land |
 | Shift twice, holding the second | Super speed, until you let go of Shift; the wheel changes the pace |
@@ -84,7 +84,7 @@ In menus, the D-pad moves, A picks, B goes back, and LB and RB change tabs.
 
 ## Your own keys
 
-Under **Options > Controls** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle.
+Under **Options > Controls** you can change any key, mouse button or gamepad button except Esc. You can also give a direct key to things that live inside a window, such as the backpack. The same page sets the time between two taps and makes running a toggle; then two taps start super speed and one more stops it.
 
 If you played before these controls, the keys you had chosen still work. The game tells you once what moved, and **Go back to my old keys** brings the old keys back.
 

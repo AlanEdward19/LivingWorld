@@ -87,7 +87,7 @@ Every key and button is on the [controls page](page:controls).
 - You can jump a garden fence, if you are fit enough. The camera holds steadier near buildings.
 - People are better at eating, sleeping and looking after a child or someone ill in time.
 - The list of events says who, what and where. While you play, it shows only the news your character has heard.
-- With super speed the world slows down around you, so you can steer at the pace of an ordinary run. Within your limit, touching a wall only stops you; push past it and a crash can kill. Ice and deep snow still bring you down.
+- With super speed, when you play alone, the world slows down around you, so you can steer at the pace of an ordinary run. Within your limit, touching a wall only stops you; push past it and a crash can kill. Ice and deep snow still bring you down.
 - In **Sunset Meadow** and **Clothesline Heights**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
 - You can connect your own Claude account from the title screen, with a daily spending limit, so people answer you in their own words. It is optional. [How it works](page:wiki/engine).
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.

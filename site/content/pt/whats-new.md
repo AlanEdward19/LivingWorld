@@ -87,7 +87,7 @@ Todas as teclas e botões estão na [página de controles](page:controls).
 - Dá para pular a cerca do quintal, se o corpo aguentar. A câmera balança menos perto dos prédios.
 - As pessoas comem, dormem e cuidam de uma criança ou de um doente mais a tempo.
 - A lista de acontecimentos diz quem, o quê e onde. Jogando, ela mostra só as notícias que o seu personagem ouviu.
-- Em supervelocidade o mundo fica lento em volta, e você dirige no ritmo de uma corrida comum. Dentro do seu limite, encostar na parede só para você; além dele, bater pode matar. Gelo e neve funda ainda derrubam.
+- Em supervelocidade, quando você joga sozinho, o mundo fica lento em volta, e você dirige no ritmo de uma corrida comum. Dentro do seu limite, encostar na parede só para você; além dele, bater pode matar. Gelo e neve funda ainda derrubam.
 - Em **Campina do Poente** e **Altos do Varal**, morar perto de certos lugares pode adoecer as pessoas. A família pode culpar a coisa errada antes de descobrir a causa.
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
 - A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
