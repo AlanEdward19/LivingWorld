@@ -43,7 +43,9 @@ public sealed partial class MultiverseService
         lock (_library.Gate)
         {
             var world = _host.Current;
-            if (world.Multiverse is not { } state || VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc) return null;
+            if (world.Multiverse is not { } state) return null;
+            if (VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc)
+                return _leaving == playerId ? new PassagesView(world.CurrentDate.TotalMilliseconds, null, [], [], _library.CurrentId, -1, Leaving: true, DateKnown: true, null, []) : null; // já saiu daqui, e o corpo de lá ainda é gravado
             var mine = state.OngoingOf(npc.Id);
             var end = mine is null ? state.EndOf(npc.Id) : null;
             return new PassagesView(world.CurrentDate.TotalMilliseconds, mine is null ? null : ViewOf(world, npc, mine, KnownTo(playerId)),

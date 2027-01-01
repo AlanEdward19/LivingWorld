@@ -195,6 +195,27 @@ public class PortalTravelTests
 
     private static NpcObservable Seen(WorldState world, Npc npc) => ObservableProjector.Npc(new ObservableContext(world), npc, null);
 
+    /// <summary>Entre sair de um mundo e estar no outro, o corpo não está em nenhum: quem pergunta nesse meio ouve que ele está indo, e não que se perdeu.</summary>
+    [Fact]
+    public void While_the_body_is_in_neither_world_he_is_told_to_be_leaving()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        var home = host.World;
+        var portal = OpenPortal(host, me);
+        var between = new List<PassagesView?>();
+        host.OnClock = () =>
+        {
+            if (ReferenceEquals(home, host.World) && PlayerCommands.ControlledBy(home, Player) is null) between.Add(host.Service.Passages(Player));
+        };
+        WalkInto(host, portal);
+        Go(host, 1000, () => !ReferenceEquals(home, host.World));
+        Assert.NotSame(home, host.World);
+        Assert.NotEmpty(between);
+        Assert.All(between, seen => Assert.True(seen is { Leaving: true }));
+        Assert.False(host.Service.Passages(Player)!.Leaving);
+    }
+
     [Fact]
     public void Left_alone_it_closes_and_what_was_paid_stays_paid()
     {
