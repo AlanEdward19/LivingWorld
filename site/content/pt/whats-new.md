@@ -19,7 +19,7 @@ Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para t
 
 ## Celular, quarto e carreira
 
-Nos mundos modernos, como o **Sandbox: casal**, aperte **T** para abrir o celular.
+No **Sandbox: casal**, no Vale da Brasa, no Bairro das Horas, na Campina do Poente e nos Altos do Varal, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
 - As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
@@ -27,7 +27,7 @@ Nos mundos modernos, como o **Sandbox: casal**, aperte **T** para abrir o celula
 
 ## As pessoas pedem ajuda
 
-Quem está com fome, endividado, doente, de luto ou sozinho pode pedir ajuda a alguém próximo, ou a você. Dá para aceitar, pedir mais, recusar, inventar uma desculpa ou dizer que fez sem ter feito. Cumprir aproxima. Falhar deixa mágoa. Ninguém pede sem uma necessidade de verdade.
+Quem está com fome, endividado, doente, de luto ou sozinho pode pedir ajuda a alguém próximo, ou a você. Dá para aceitar, recusar ou inventar uma desculpa. Em alguns pedidos também dá para pedir mais, ou dizer que fez sem ter feito. Cumprir aproxima. Falhar deixa mágoa. Ninguém pede sem uma necessidade de verdade.
 
 Aperte **Tab** para ver **Pedidos** e **Minha história**, que junta a sua família, as suas perdas e os seus rivais, a partir do que aconteceu de verdade.
 

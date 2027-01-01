@@ -22,7 +22,7 @@ Ele não pode criar, matar nem mover ninguém, mudar um preço ou afirmar um fat
 
 ## Conversar pelo Claude
 
-As pessoas podem responder a você pela sua própria conta Claude. Abra **Conta Claude** na tela de título ou em **Opções > Geral**, cole uma chave de API que você criou e escolha um modelo e um teto de gasto por dia. O uso é cobrado de você, e a chave nunca vai para um save nem para um log. No Windows, a chave fica no cofre de credenciais do sistema. No macOS e no Linux, ela vale até você fechar o jogo. A conta só responde a quem abriu o jogo naquele computador; os outros conversam pelas regras. As crônicas da cidade também podem usá-la, se você ligar essa opção. Os detalhes estão no [guia do servidor](repo:docs/server.md).
+As pessoas podem responder a você pela sua própria conta Claude. Abra **Conta Claude** na tela de título ou em **Opções > Geral**, cole uma chave de API que você criou e escolha um modelo e um teto de gasto por dia. O uso é cobrado de você, e a chave nunca vai para um save nem para um log. No Windows, a chave fica no cofre de credenciais do sistema. No macOS e no Linux, ela vale até você fechar o jogo. A conta só responde a quem abriu o jogo naquele computador; os outros conversam pelas regras. As crônicas da cidade também podem usá-la, se você ligar essa opção e jogar em português. Os detalhes estão no [guia do servidor](repo:docs/server.md).
 
 ## Mais
 

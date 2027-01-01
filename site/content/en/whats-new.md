@@ -15,11 +15,11 @@ The game asks for English or Portuguese the first time it opens. You can change 
 - **Wands and spells.** The wand chooses its owner. Without practice a spell can go wrong, and the forbidden ones have a price and a trial.
 - **Two schools**, with houses, classes, exams and a broom game on Sundays.
 - **A secret to keep.** If an outsider sees magic, there is a fine, and the witness may talk.
-- **Any setting, your own way.** Add the **Wand and broom** pack when you create a world and the seed draws its own schools, shops and train. To name them yourself, customize the world and choose **Change the magic world…**.
+- **Any setting, your own way.** Add the **Wand and Broom** pack when you create a world and the seed draws its own schools, shops and train. To name them yourself, customize the world and choose **Change the magic world…**.
 
 ## A phone, a room and a career
 
-In modern worlds such as **Sandbox: couple**, press **T** for the phone.
+In **Sandbox: couple**, Ember Vale, Hours Quarter, Sunset Meadow and Clothesline Heights, press **T** for the phone. Your character must be at least 12.
 
 - Message people you know, send money, see the bills, look for a job and find a place to rent.
 - Careers have ranks you climb by doing the job well. There is an opening only where the employer exists.
@@ -27,7 +27,7 @@ In modern worlds such as **Sandbox: couple**, press **T** for the phone.
 
 ## People ask for help
 
-Someone who is hungry, in debt, ill, grieving or lonely may ask a person close to them, or you. You can accept, ask for more, refuse, make up an excuse or claim you did it when you did not. Keeping your word brings people closer. Breaking it leaves a grudge. Nobody asks without a real need.
+Someone who is hungry, in debt, ill, grieving or lonely may ask a person close to them, or you. You can accept, refuse or make up an excuse. Some requests also let you ask for more, or claim you did it when you did not. Keeping your word brings people closer. Breaking it leaves a grudge. Nobody asks without a real need.
 
 Press **Tab** to see **Requests**, and **My story**, which gathers your family, your losses and your rivals from what really happened.
 
@@ -94,6 +94,7 @@ Every key and button is on the [controls page](page:controls).
 
 ## Known problems
 
+- With the game in English, the search in the power catalog only understands Portuguese words.
 - Gamepad support is new. If a button misbehaves, [tell us](https://github.com/AlanEdward19/LivingWorld/issues/new/choose).
 - The first time you enter a world, the picture can freeze for about three seconds.
 - The build is not signed yet, so your system may warn you: [how to open it](page:play#download).
