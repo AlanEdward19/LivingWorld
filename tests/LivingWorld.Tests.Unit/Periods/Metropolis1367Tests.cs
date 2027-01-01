@@ -16,7 +16,7 @@ namespace LivingWorld.Tests.Unit.Periods;
 /// <summary>#1367: as metrópoles prontas do menu são só dado: gente morando em prédio de vários andares, empregada nos lugares da cidade, com aluguel diferente em cada bairro.</summary>
 public class Metropolis1367Tests
 {
-    private const int House = -1, Hospital = 30, Police = 31;
+    private const int House = -1, Hospital = 33, Police = 31;
 
     private static JsonObject City(string id) =>
         JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "periods", $"{id}.json")))!.AsObject();
@@ -26,6 +26,17 @@ public class Metropolis1367Tests
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         return loaded.Value;
+    }
+
+    /// <summary>Onde há quartel, a vaga do hospital não cai nele: cada ofício do catálogo tem o seu lugar e a sua habilidade.</summary>
+    [Fact]
+    public void The_nurse_does_not_work_at_the_fire_station()
+    {
+        static List<JsonObject> Careers(string file) => JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", file)))!["Careers"]!["careers"]!.AsArray().Select(c => c!.AsObject()).ToList();
+        var fire = Careers("firefighters.json");
+        var station = fire.Select(c => (int)c["employerType"]!).ToHashSet();
+        Assert.DoesNotContain(Careers("careers.json"), c => station.Contains((int)c["employerType"]!));
+        Assert.All(Careers("careers.json").Concat(fire).GroupBy(c => (int)c["skillId"]!), g => Assert.Single(g.Select(c => (string)c["skillName"]!).Distinct()));
     }
 
     [Theory]

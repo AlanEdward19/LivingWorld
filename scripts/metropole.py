@@ -29,7 +29,7 @@ Miranda Monteiro Moraes Moreira Moura Muniz Nascimento Neves Nogueira Novaes Nun
 Queiroz Ramos Rangel Reis Rezende Ribeiro Rocha Rosário Sales Sampaio Santana Saraiva Serra Siqueira Soares Tavares Teixeira Toledo Torres Valença Vargas
 Vasconcelos Veiga Viana Vieira Vilela Xavier""".split()
 TRAITS = ["Extroversion", "Agreeableness", "Conscientiousness", "EmotionalStability", "Openness", "Ambition", "Loyalty", "Altruism", "Impulsivity", "RiskAversion"]
-OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 30, 31, 32, 40, 41  # de 10 a 24 são do pacote de magia
+OFFICE, SCHOOL, FURNITURE, MARKET, SUPER, FAIR, SNACK, BISTRO, HOSPITAL, POLICE, SALON, FLATS, TENEMENT = 2, 3, 4, 5, 6, 7, 8, 9, 33, 31, 32, 40, 41  # de 10 a 24 são do pacote de magia; 30 é o quartel dos bombeiros
 KITCHEN = ["fridge", "stove", "sink"]
 BATH = ["shower", "toilet"]
 
@@ -215,7 +215,11 @@ def build(city):
     base["FamilyBeds"] = {str(t): dict(object="single-bed", max=m, floorRest=0.8) for t, m in [(-1, 5), (FLATS, 14), (TENEMENT, 10)]}
     house = base["Furnishings"]["-1"]
     house[len(house) - 1 - house[::-1].index("bed")] = "single-bed"  # o segundo quarto é dos filhos
-    base["CatalogExtends"] = [*base["CatalogExtends"], "city"]
+    # sem quartel na cidade, os bombeiros vêm de fora, como antes
+    for local in ("Station", "Crew", "TurnoutSeconds"):
+        base["Fire"]["Brigade"].pop(local, None)
+    base["Careers"]["publicServices"] = [s for s in base["Careers"]["publicServices"] if s["employerType"] == SCHOOL]
+    base["CatalogExtends"] = [*(c for c in base["CatalogExtends"] if c != "firefighters"), "city"]
     base["Careers"]["publicServices"] += [dict(employerType=HOSPITAL, perPerson=20, everyDays=7, firstDay=5, minAgeYears=0, maxAgeYears=120), dict(employerType=POLICE, perPerson=75, everyDays=7, firstDay=5, minAgeYears=0, maxAgeYears=120)]
 
     # quem vem de fora também se trata, come, compra e se arruma na cidade grande: quem paga é o caixa da cidade, que guarda a moeda de fora (ADR-0090); o imposto e o aluguel do cortiço voltam para ele
