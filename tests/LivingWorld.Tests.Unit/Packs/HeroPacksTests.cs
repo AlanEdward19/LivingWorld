@@ -771,7 +771,7 @@ public class HeroPacksTests
         Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
     }
 
-    /// <summary>#1369: os outros dois cacos não calam: o de cinza tira metade da força, com o contato, e o de aurora não tira nada, só o gênio.</summary>
+    /// <summary>#1369: os cacos de cinza e de aurora não calam: o de cinza tira um décimo da força, e o de aurora não tira nada, só o gênio.</summary>
     [Theory]
     [InlineData("caco-de-cinza", 10)]
     [InlineData("caco-de-aurora", 0)]

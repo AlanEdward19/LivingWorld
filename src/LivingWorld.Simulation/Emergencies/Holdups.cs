@@ -77,7 +77,7 @@ internal static class Holdups
         List<Npc> held;
         if (scene.Kind == EmergencyScene.Robbery)
         {
-            held = [.. world.AliveNpcIndex.Alive.Where(o => o.Id != npc.Id && PlayerGround.InsideBuilding(world, o) == scene.Building && (o.ControllerId is not null || Scenes.Free(world, o))).OrderBy(o => o.Id.Value).Take(12)];
+            held = [.. world.AliveNpcIndex.Alive.Where(o => o.Id != npc.Id && PlayerGround.InsideBuilding(world, o) == scene.Building && o.AgeYears(world.CurrentDate) >= 18 && (o.ControllerId is not null || Scenes.Free(world, o))).OrderBy(o => o.Id.Value).Take(12)];
             if (held.Count == 0) { Quit(world, scene); return; } // fechado e vazio: seria um furto, e o furto tem o caminho dele
         }
         else
@@ -124,6 +124,11 @@ internal static class Holdups
         var victims = (scene.Held ?? []).Select(id => world.FindNpc(new NpcId(id))).OfType<Npc>().Where(v => v.IsAlive).ToList();
         if (npc is null || Scenes.Stopped(world, npc)) { Foil(world, ctx, scene, npc, Stopper(world, scene, npc), now); return; }
         var at = new CellCoord(scene.X, scene.Y);
+        if (npc.ControllerId is not null || Scenes.Cells(at, PlayerGround.PoseOf(world, npc)) > LostCells)
+        {
+            Scenes.End(world, ctx, scene, "Quem assaltava largou tudo e foi embora", true, now, victims.FirstOrDefault());
+            return;
+        }
         if (scene.Kind == EmergencyScene.Holdup && (victims.Count == 0 || Scenes.Cells(at, PlayerGround.PoseOf(world, victims[0])) > LostCells))
         {
             Scenes.End(world, ctx, scene, victims.Count == 0 ? $"{npc.Name} fugiu do lugar do assalto" : $"{victims[0].Name} escapou de um assalto", victims.Count > 0, now, npc, victims.FirstOrDefault());
@@ -157,8 +162,9 @@ internal static class Holdups
             }
             if (coin > 0) npc.CreditWallet(new Money(coin));
             Judge(world, ctx, scene, npc, victim, owner, coin, caught: false);
-            string who = Scenes.Called(world, npc);
-            Scenes.End(world, ctx, scene, scene.Kind == EmergencyScene.Robbery ? $"{who} roubou {coin} do caixa. O motivo: {scene.Cause}" : $"{who} assaltou {from} e levou {coin}. O motivo: {scene.Cause}", false, now, [npc, .. victims]);
+            // a rua sabe o que houve; quem foi e por quê, só quem viveu
+            Scenes.End(world, ctx, scene, scene.Kind == EmergencyScene.Robbery ? $"Um assaltante levou {coin} do caixa" : $"Um assaltante levou {coin} de {from}", false, now, [.. victims]);
+            Scenes.Remember(world, ctx, npc, $"Tomei {coin} de {from}. O que me levou a isso: {scene.Cause}", victims);
         }
     }
 

@@ -70,7 +70,9 @@ public class Emergencies1369Tests
         Assert.False(Scenes.Holds(robber) || Scenes.Holds(victim));
         var end = Assert.Single(a.World.Emergencies.Ends);
         Assert.False(end.Good);
-        Assert.Contains(EmergencySystem.Debt, end.Text);
+        Assert.DoesNotContain(robber.Name, end.Text); // a rua sabe do assalto, não de quem nem por quê
+        Assert.Contains(a.World.CanonicalMemories.Concat(a.World.VolatileMemories), m => m.OwnerId == robber.Id && m.Content.Contains(EmergencySystem.Debt));
+        Assert.DoesNotContain(a.World.CanonicalMemories.Concat(a.World.VolatileMemories), m => m.OwnerId != robber.Id && m.Content.Contains(EmergencySystem.Debt));
     }
 
     [Fact]
@@ -95,6 +97,32 @@ public class Emergencies1369Tests
         Assert.Equal(100, victim.Wallet.Amount);
         Assert.Contains(a.Hero.Name, end.Text);
         Assert.True(a.World.Relationships[new(victim.Id, a.Hero.Id)].Trust > 0);
+    }
+
+    [Fact]
+    public void A_robber_somebody_starts_to_play_takes_nothing_from_afar()
+    {
+        var (a, robber, victim, at) = Street();
+        Begin(a, robber, EmergencyScene.Holdup);
+        Place(a.World, robber, new CellCoord(at.X - 7, at.Y - 6)); // levado dali
+        a.Fast(40_000);
+        Assert.Equal(100, victim.Wallet.Amount);
+        Assert.Empty(a.World.Emergencies!.Scenes);
+        Assert.False(Scenes.Holds(victim));
+    }
+
+    [Fact]
+    public void Someone_taken_off_the_roof_is_not_pulled_back_to_the_door()
+    {
+        var (a, who, _, at) = Street(new EmergencyRules { LedgeMinutes = 2, HelpCells = 0 });
+        Raise(a, new CellCoord(at.X, at.Y - 6), 4, 4, 6);
+        Begin(a, who, EmergencyScene.Ledge, 400_000);
+        var away = new CellCoord(at.X + 9, at.Y + 5);
+        Place(a.World, who, away);
+        for (int i = 0; i < 180 && a.World.Emergencies!.Scenes.Count > 0; i++) a.Fast(1000);
+        Assert.Empty(a.World.Emergencies!.Scenes);
+        Assert.Empty(a.World.Emergencies.Ends);
+        Assert.Equal(away, PlayerGround.PoseOf(a.World, who));
     }
 
     [Fact]

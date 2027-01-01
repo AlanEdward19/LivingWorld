@@ -59,9 +59,14 @@ func _init() -> void:
 	add_child(glow)
 
 
+## #1369: as ruas de quem este desenhista desenha; sem cidade (prévia, cena solta), nenhuma: não as da última cidade aberta.
+func _use_roads() -> void:
+	Urban.roads = _store.roads if _store != null and _store.kind == "City" else {}
+
+
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
-	Urban.roads = store.roads if store.kind == "City" else {}
+	_use_roads()
 	Country.learn(store.buildings)
 	_pending.clear()
 	_unplotted.clear()
@@ -998,6 +1003,7 @@ static func raise(root: Node3D, info: Dictionary) -> Node3D:
 
 
 func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
+	_use_roads()
 	var root := Node3D.new()
 	root.name = "Building_%d" % info.id
 	root.set_meta("building_id", info.id)

@@ -136,7 +136,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				var sent: Dictionary = await app.player_hud.api.player_go(app.player_hud.player_id, {"x": goal.x, "y": goal.y}, "")
 				if not sent.ok:
 					print("gocell: ", sent.get("status"), " ", str(sent.get("body")).left(160))
-				var again := Time.get_ticks_msec() + 25000
+				var again := Time.get_ticks_msec() + (25000 if sent.ok else 2000)
 				while Time.get_ticks_msec() < mini(end, again) and Vector2i(app.player_hud.fine.floor()) != goal:
 					await app.get_tree().process_frame
 			print("gocell: ", goal, " parou em ", app.player_hud.fine)

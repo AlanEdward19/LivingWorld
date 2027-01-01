@@ -48,6 +48,16 @@ public sealed class CarLift1369Tests
     private static CellCoord CarAt(GiftVillage v, long home) => DailyCar.InCity(v.World, v.Hero.City).Single(c => c.Home == home).Cell;
 
     [Fact]
+    public void Whoever_loses_the_power_with_the_car_up_drops_it()
+    {
+        var (v, home, _) = Beside();
+        Do(v, home, CarLift.LiftVerb);
+        v.World.RemoveExtraordinaryCarrier(v.Hero.Id);
+        CarLift.Beat(v.World, v.Context, $"{CarLift.BeatEvent}|{v.Hero.Id.Value}");
+        Assert.Null(CarLift.HolderOf(v.World, v.World.FindBuilding(new(home))!));
+    }
+
+    [Fact]
     public void Common_muscle_does_not_lift_a_car()
     {
         var (v, home, _) = Beside(strong: false);

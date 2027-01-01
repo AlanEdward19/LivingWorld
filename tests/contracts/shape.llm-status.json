@@ -1,4 +1,20 @@
 {
+  "account?": {
+    "accepted": "boolean",
+    "keySaved": "boolean",
+    "vault": "string",
+    "dailyCapCents": "number",
+    "spentTodayMicros": "number",
+    "lastTest": "string",
+    "chronicles": "boolean",
+    "models": [
+      {
+        "id": "string",
+        "name": "string",
+        "perConversationMicros": "number"
+      }
+    ]
+  },
   "budgetLeftToday": "number",
   "budgetPerDay": "number",
   "credential": "string",

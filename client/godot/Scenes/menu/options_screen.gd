@@ -10,7 +10,7 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
-const TALK := "Conversas com IA"
+const TALK := "Conta Claude" ## o nome que a tela tem no título
 const SPACE_IMAGE := "lw_space_image" ## escrita por `cosmos_view.gd`
 const SCALE_NAMES: Array[String] = ["Pequena", "Normal", "Grande", "Maior", "Enorme"]
 const TAB_NAMES: Array[String] = ["Geral", "Gráficos", "Controles"]
@@ -28,7 +28,7 @@ const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
 var api ## #1458: o servidor, para a tela da conta; sem ele o item não aparece
-var talk_button: Button ## "Conversas com IA"
+var talk_button: Button ## a conta Claude
 var tab_buttons: Array[Button] = []
 var pages: Array[VBoxContainer] = []
 var current_tab := GENERAL

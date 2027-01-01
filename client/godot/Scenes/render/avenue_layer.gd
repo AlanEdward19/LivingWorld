@@ -28,15 +28,19 @@ func _init() -> void:
 	name = "Avenues"
 
 
+var _highway # o roteiro da rodovia, lido uma vez
+
+
 func _process(_delta: float) -> void:
 	var ground = get_parent()
 	var store = ground.get("store")
 	if store == null:
 		return
-	var highway = load("res://Scenes/render/highway_layer.gd") # `load`: ela estende esta
-	if not is_same(store.roads, _roads) or highway.version != _highways or _taken != ground.walls.size() or _spans != Grid.spans.size():
+	if _highway == null:
+		_highway = load("res://Scenes/render/highway_layer.gd") # `load`: ela estende esta
+	if not is_same(store.roads, _roads) or _highway.version != _highways or _taken != ground.walls.size() or _spans != Grid.spans.size():
 		_roads = store.roads
-		_highways = highway.version
+		_highways = _highway.version
 		_taken = ground.walls.size()
 		_spans = Grid.spans.size()
 		rebuild(store.roads, ground.walls, func(cell: Vector2i) -> bool: return store.rivers.has(cell))
