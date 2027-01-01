@@ -1864,14 +1864,17 @@ func glide(direction: Vector2, delta: float) -> void:
 	var pace := run.asked()
 	var changed := _turned(direction) or runs != _walk_run or runs and pace != _walk_pace
 	var stop_again := _stop_refused and direction == Vector2.ZERO and _walk_clock >= WALK_SEND and not body_keys_off()
-	if (changed or stop_again or (direction != Vector2.ZERO or keeps or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
+	var let_go := _pushed and direction == Vector2.ZERO and pushing == Vector2.ZERO # #1441: no pulo o motor anda com quem empurra: soltar a tecla também é parar
+	if (changed or let_go or stop_again or (direction != Vector2.ZERO or keeps or pushing != Vector2.ZERO) and _walk_clock >= WALK_SEND) and not _walk_busy:
 		_walk_clock = 0.0
 		_walk_dir = direction
+		_pushed = pushing != Vector2.ZERO
 		_walk_run = runs
 		_walk_pace = pace
 		send_walk(direction, runs, pace)
 
 
+var _pushed := false ## o último comando mandado dizia que ele empurra
 var pushing := Vector2.ZERO ## #1448: para onde a pessoa anda quando a cerca, o móvel ou o poste já a seguram: o corpo fica, e o motor sabe que ela tenta
 
 

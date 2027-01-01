@@ -55,6 +55,23 @@ func test_steps_follow_the_stride_phase() -> void:
 	fb.queue_free()
 
 
+func test_landing_raises_dust_of_the_ground_and_none_from_dry_paving() -> void:
+	var fb := _feedback()
+	fb.surface_at = func(_p: Vector3) -> String: return "stone"
+	fb.on_jumped(0.3)
+	fb._process(0.4)
+	eq(fb.puff_log, 0, "calçada seca, sem velocidade: nada a levantar")
+	fb.surface_at = func(_p: Vector3) -> String: return "dirt"
+	fb.ground_color = func(_p: Vector3) -> Color: return Color(0.3, 0.2, 0.1)
+	fb.on_jumped(0.3)
+	fb._process(0.4)
+	eq(fb.puff_log, 1, "na terra, sim")
+	var dust: CPUParticles3D = fb._puffs[0]
+	check(Color(dust.color, 1.0).is_equal_approx(Color(0.3, 0.2, 0.1)) and dust.color.a < 0.3, "da cor do chão, e fraca (%s)" % dust.color)
+	check(dust.mesh.material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED, "à luz da cena: no escuro não brilha")
+	fb.queue_free()
+
+
 func test_nothing_plays_for_a_refusal_except_the_quiet_deny() -> void:
 	var fb := _feedback()
 	fb.on_refused()

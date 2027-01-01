@@ -2811,11 +2811,15 @@ const FENCE_TOP := 0.4 ## o alto da cerca de quintal (`ground_renderer._fence`)
 const HOP_TUCK := 0.1
 
 
-## #1441: quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
+## #1441: o quanto o corpo já saiu do lugar neste pulo (0 = pula parado).
+func _jump_ahead() -> float:
+	return clampf(Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.2), 0.0, 1.0)
+
+
+## Quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
 func _jump_tuck(t: float) -> float:
-	var ahead := clampf(Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.2), 0.0, 1.0)
 	var over := (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
-	var high := lerpf(HOP_TUCK, clampf(over, HOP_TUCK, hip_y * 0.85), ahead)
+	var high := lerpf(HOP_TUCK, clampf(over, HOP_TUCK, hip_y * 0.85), _jump_ahead())
 	return high * smoothstep(0.0, 0.6, sin(t * PI))
 
 
@@ -3052,6 +3056,7 @@ func _animate(dt: float) -> void:
 		if rig_on:
 			_rig.air(lift, _jump_tuck(t))
 			_rig.gather = maxf(_rig.gather, smoothstep(0.0, 0.25, t))
+			_rig.feet_ahead = _jump_ahead() * (1.0 - smoothstep(0.6, 0.95, t))
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift
