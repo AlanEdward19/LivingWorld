@@ -4,7 +4,7 @@ desc: Some ofícios, objetos, poderes e céus a um mundo com um único arquivo J
 ---
 ## O que é um pacote
 
-Um pacote é um arquivo que soma conteúdo a um mundo na hora de criá-lo. Ele pode trazer objetos, ofícios, clima, um sistema solar ou poderes, com os efeitos e as formas que os acompanham. Pacote não leva mapa nem moradores. Isso vem do lugar que você escolhe em **Novo mundo**.
+Um pacote é um arquivo que soma conteúdo a um mundo na hora de criá-lo. Ele pode trazer objetos, ofícios, clima, um sistema solar ou poderes, com os efeitos e as formas que os acompanham. Pacote não leva mapa nem moradores. Isso vem do lugar que você escolhe em **Mundo livre**.
 
 Um pacote combina os efeitos que o motor já conhece. Um tipo de efeito totalmente novo ainda pede código.
 
@@ -12,9 +12,9 @@ Um pacote combina os efeitos que o motor já conhece. Um tipo de efeito totalmen
 
 Este conta a história de uma concha que escolhe alguém. A água obedece a essa pessoa, e a maré alta muda o corpo dela.
 
-1. Na pasta do projeto, crie `scenarios/packs/guarda-da-mare/pack.json`.
+1. Crie `packs/guarda-da-mare/pack.json` na pasta de dados do jogo: `%APPDATA%\LivingWorld` no Windows, `~/Library/Application Support/LivingWorld` no macOS, `~/.local/share/LivingWorld` no Linux.
 2. Cole o arquivo completo que está no [guia dos mundos de poder](repo:docs/domain/hero-packs.md).
-3. Abra o jogo, escolha **Novo mundo** e marque o pacote no primeiro passo.
+3. Abra o jogo, escolha **Mundo livre** e marque o pacote no primeiro passo. Ali só aparecem os pacotes que você instalou.
 4. Crie o mundo e entre em alguém da família mais antiga. A concha chega na primeira hora cheia, então acelere o tempo.
 5. Aperte **R** para pôr um poder na mão e clique para usar.
 
@@ -60,14 +60,14 @@ Não precisa de arquivo para isto, e vale em qualquer mundo, mesmo num que nasce
 2. Escolha na lista, agrupada por tipo, ou procure por palavras comuns, como "voar" e "correr". Ela junta os poderes de todos os pacotes e os que você criou, e diz o que cada um faz, custa e o que o enfraquece.
 3. Diga de onde ele veio: nascença, acidente, objeto, treino ou outro mundo. A pessoa se lembra disso, e quem estava perto pode ter visto.
 
-**Criar um poder novo…** abre o editor ali mesmo. Quem cria uma pessoa do zero também pode escolher poderes, numa etapa opcional.
+**Criar um poder novo…** abre o criador de poderes ali mesmo. Ele começa por **O que ele faz?**, mostra o poder enquanto você muda, e deixa você experimentar com as próprias mãos. Quem cria uma pessoa do zero também pode escolher poderes, numa etapa opcional.
 
 ## Confira sem abrir o jogo
 
 Este comando carrega o pacote, roda um dia e mostra o resultado. Pacote com erro é recusado, com o nome do campo errado.
 
 ```
-dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 scenarios/packs/guarda-da-mare/pack.json
+dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 caminho/do/pack.json
 ```
 
 ## Referência completa

@@ -49,12 +49,12 @@ export GODOT_BIN=/path/to/Godot
 
 ## Create a world
 
-1. Choose **New world**.
-2. Pick a place. **Small village** starts with 40 people, few enough to know by name. **Village** has 150 and **City** has 400.
+1. Choose **Free world**.
+2. Pick a place. **Small village** starts with 40 people, few enough to know by name. **Mid-sized city** has 150 and **Great metropolis** has 400. There are also two big present-day cities and a village by the sea.
 3. Give it a name and a seed. The same seed always produces the same world.
 4. Look over the plan and the summary, then create it. **Surprise me** fills in the choices for you.
 
-For a faster start, **Sandbox: couple** on the title screen opens a couple in a suburban house. You control either of them while the other lives on their own.
+For a faster start, choose **Career mode**. Pick a life and you begin in that person's body, with their family, their secret and their gift.
 
 ## Watch for a while
 
@@ -85,7 +85,7 @@ There is an important difference in how you leave. If you took over a person who
 - Double-click a building to go inside.
 - Scroll out past the edge of the map until you reach space. **Esc** brings you home.
 - Talk to someone: aim at them and hold **E**. They may refuse if they are busy or do not like you.
-- Start one of the [worlds with powers](page:wiki/powers).
+- Try one of the [career worlds](page:wiki/powers#worlds-to-try).
 - [Build a world of your own](page:create).
 
 All the keys are on the [controls page](page:controls), and **?** shows them inside the game.

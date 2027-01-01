@@ -57,6 +57,7 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 |---|---|
 | Clique | Usa o poder que está na sua mão; segure nos que carregam ou continuam |
 | R | Roda com os poderes e as formas desse corpo, para pôr um na mão |
+| F | Câmera lenta, nos poderes que têm isso; de novo, volta |
 | Segurar F | Concentra energia, se o poder tiver isso; em supervelocidade no ritmo máximo, força além do limite |
 | Espaço duas vezes | Levanta voo, para quem sabe voar |
 | Segurar Espaço, segurar Ctrl | Sobe e desce no voo; chegar ao chão é pousar |

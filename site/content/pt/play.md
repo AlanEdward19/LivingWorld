@@ -49,12 +49,12 @@ export GODOT_BIN=/caminho/Godot
 
 ## Criar um mundo
 
-1. Escolha **Novo mundo**.
-2. Escolha um lugar. A **Vila pequena** começa com 40 pessoas, e dá para conhecer todas pelo nome. A **Vila** tem 150 e a **Cidade**, 400.
+1. Escolha **Mundo livre**.
+2. Escolha um lugar. A **Vila pequena** começa com 40 pessoas, e dá para conhecer todas pelo nome. A **Cidade média** tem 150 e a **Grande metrópole**, 400. Há também duas cidades grandes de hoje e uma vila à beira-mar.
 3. Dê um nome e uma semente. A mesma semente sempre gera o mesmo mundo.
 4. Confira a planta e o resumo e crie. **Surpreenda-me** faz as escolhas por você.
 
-Para começar mais rápido, **Sandbox: casal**, na tela de título, abre um casal numa casa de subúrbio. Você controla um deles, e o outro vive por conta própria.
+Para começar mais rápido, escolha **Modo carreira**. Escolha uma vida e você já começa no corpo da pessoa, com a família, o segredo e o dom dela.
 
 ## Observe um pouco
 

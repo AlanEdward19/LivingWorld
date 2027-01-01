@@ -3,12 +3,12 @@
 <p align="center"><img alt="One continuous camera move: linked universes, a galaxy, a solar system with a comet, a planet, then farmland around a town" src="docs/media/descent.webp" width="100%"><br><sub>From the multiverse to the fields around one town, in a single zoom. Captured in the game.</sub></p>
 
 ## New in v0.2.0
-- **A world of magic.** A street half the town cannot see, a wand that chooses its owner, two schools and a secret to keep. Add it to any setting, and the seed draws different schools and shops.
-- **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street.
-- **People who ask for help.** They come to you with a real need, and remember whether you kept your word. Guards walk their rounds, and families visit prisoners.
-- **Powers for anyone.** Give a power to any person, in any world, and learn to master it.
+- **Six lives to step into.** Career mode puts you in someone's body, with their family, their secret and their gift: a hidden school of magic, a cradle that falls from the sky, a young man from another planet.
+- **A modern life.** Two big cities, a phone for messages, bills, jobs and places to rent, careers with ranks, and cars that stay on the street. There is a village by the sea, too.
+- **People who remember.** They ask for help with a real need, react when someone is hit, and carry their dead to a grave with a name.
+- **Make your own powers.** Say what it does, watch it happen, try it yourself, then give it to anyone.
 - **Years in seconds.** Ask for a year per second and the world runs as close to that as your computer can manage, or skip ahead to a date, a wedding or an epidemic and read what happened on the way.
-- **Winter and fire.** In new village and city worlds, homes need firewood and warm clothes. A lamp, lightning or a grudge can burn a house down while neighbors line up with buckets, and you can join them.
+- **Winter and fire.** In new villages and cities, homes need firewood and warm clothes. A lamp, lightning or a grudge can burn a house down while neighbors line up with buckets, and you can join them.
 - **In English and Portuguese, on a keyboard or a gamepad,** with maps, a shortcut bar and a full home builder. [Everything new](https://alanedward19.github.io/LivingWorld/whats-new/) · [release notes](docs/release-notes/v0.2.0.md). The download button always gives the last published version.
 
 ## From the multiverse to a front door
@@ -42,14 +42,14 @@ An origin, a gift, a weakness, a town that has to live with it. The four worlds 
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
-| <sub><b>Ember Vale.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Hours Quarter.</b> A watch with twelve bodies, three minutes each.</sub> |
+| <sub><b>Caio, the energy warrior.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Nuno, the boy with twelve bodies.</b> His grandfather's watch lends him each one for three minutes.</sub> |
 | <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
-| <sub><b>Clothesline Heights.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Sunset Meadow.</b> Raised by a family here, built for another gravity.</sub> |
+| <sub><b>Lívia, the web heroine.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Elias, the young man from another planet.</b> Raised by a family here, built for another gravity.</sub> |
 | <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |
 | <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
 ## Build your own world
-Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Sunset Meadow, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
+Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is Elias's heat vision, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
 
 ```json
 {

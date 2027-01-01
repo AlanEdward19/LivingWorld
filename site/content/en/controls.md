@@ -57,6 +57,7 @@ These keys only work when the body you are in has a power.
 |---|---|
 | Click | Use the power in your hand; hold it for powers that charge or keep going |
 | R | Wheel with the powers and forms of this body, to put one in your hand |
+| F | Slow motion, for powers that have it; press again to return |
 | Hold F | Concentrate energy, if the power has that; in super speed at full pace, push past your limit |
 | Space twice | Take off, for those who can fly |
 | Hold Space, hold Ctrl | Climb and descend while flying; reach the ground to land |

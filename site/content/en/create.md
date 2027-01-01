@@ -4,7 +4,7 @@ desc: Add people's trades, objects, powers and skies to a world with one JSON fi
 ---
 ## What a pack is
 
-A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **New world**.
+A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **Free world**.
 
 A pack combines the effects the engine already knows. A completely new kind of effect still needs code.
 
@@ -12,9 +12,9 @@ A pack combines the effects the engine already knows. A completely new kind of e
 
 This one is about a shell that chooses someone. Water obeys that person, and a high tide changes their body.
 
-1. In the project folder, create `scenarios/packs/guarda-da-mare/pack.json`.
+1. Create `packs/guarda-da-mare/pack.json` in the game's data folder: `%APPDATA%\LivingWorld` on Windows, `~/Library/Application Support/LivingWorld` on macOS, `~/.local/share/LivingWorld` on Linux.
 2. Paste the complete file from the [hero packs guide](repo:docs/domain/hero-packs.md). It is written in Portuguese, but the JSON works as it is.
-3. Open the game, choose **New world** and mark the pack in the first step.
+3. Open the game, choose **Free world** and mark the pack in the first step. Only packs you installed are listed there.
 4. Create the world and enter someone from the oldest family. The shell reaches them at the first full hour, so speed up time.
 5. Press **R** to put a power in your hand, then click to use it.
 
@@ -60,14 +60,14 @@ This needs no file, and it works in any world, even one that was born without po
 2. Pick one from the list, grouped by type, or search with everyday words. For now the search only understands Portuguese, even with the game in English: try "voar" (fly) or "correr" (run). The list brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
 3. Say where it came from: birth, an accident, an object, training or another world. The person remembers it, and whoever was close may have seen it.
 
-**Create a new power…** opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.
+**Create a new power…** opens the power maker right there. It starts with **What does it do?**, shows the power as you change it, and lets you try it with your own hands. When you create a person from scratch you can choose powers too, in an optional step.
 
 ## Check it without opening the game
 
 This loads the pack, runs one day and prints the result. A pack with a mistake is refused, with the name of the field that is wrong.
 
 ```
-dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 scenarios/packs/guarda-da-mare/pack.json
+dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 path/to/pack.json
 ```
 
 ## Full reference

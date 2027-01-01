@@ -4,7 +4,7 @@ desc: Going back does not rewrite the past. It opens a new line from that day on
 ---
 ## Turning it on
 
-Timelines are optional. In the last step of **New world**, mark **Timelines**. You can also add the pack **Thread of Hours**, in which some people are born with the power to go back.
+Timelines are optional. In the last step of **Free world**, mark **Timelines**, and then give someone the power **Time travel**.
 
 ## Going back
 

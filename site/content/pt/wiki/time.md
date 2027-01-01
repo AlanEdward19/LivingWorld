@@ -4,7 +4,7 @@ desc: Voltar não reescreve o passado. Abre uma linha nova a partir daquele dia,
 ---
 ## Como ligar
 
-As linhas do tempo são opcionais. No último passo de **Novo mundo**, marque **Linhas do tempo**. Você também pode somar o pacote **Fio das Horas**, em que algumas pessoas nascem com o poder de voltar.
+As linhas do tempo são opcionais. No último passo de **Mundo livre**, marque **Linhas do tempo** e depois dê a alguém o poder **Viagem no tempo**.
 
 ## Voltar
 

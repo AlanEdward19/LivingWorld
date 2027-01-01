@@ -1,96 +1,84 @@
 title: Novidades da v0.2.0
 nav: Novidades
-desc: Um mundo de magia, celular e casa para alugar, mapas, poderes para qualquer pessoa, anos que passam em segundos e o jogo também em inglês.
+desc: Seis vidas com história própria, uma escola de magia, duas cidades grandes, mar, um criador de poderes, anos que passam em segundos e o jogo também em inglês.
 ---
 Esta página descreve a versão 0.2.0. A [página de download](https://github.com/AlanEdward19/LivingWorld/releases/latest) tem sempre a última versão publicada e mostra o número dela; se for uma anterior, dá para [rodar o jogo pelo código](page:play#rodar-a-partir-do-codigo) e experimentar o que está aqui. Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
 
-## Também em inglês
+## Dois jeitos de começar
 
-Na primeira abertura o jogo pergunta o idioma, português ou inglês. Dá para trocar depois em **Opções > Geral**, e a troca vale na hora. As pessoas respondem no idioma que você escolheu.
+- **Mundo livre.** Escolha um lugar, de uma vila com 40 pessoas a uma grande metrópole, e observe ou jogue com quem quiser.
+- **Modo carreira.** Entre direto numa vida que já tem família, segredo e dom. São seis mundos: Caio guarda energia no corpo, Nuno tem um relógio com doze corpos, Lívia lança teias e Elias veio de outro planeta. Em outro, você acha um bebê num berço que caiu do céu e o cria. O sexto é a escola de magia.
 
-## Um mundo de magia
+## A escola de magia escondida
 
-**Ladeira das Andorinhas** é um mundo novo sobre uma rua que metade da cidade não enxerga. Pedro tem 11 anos, é o primeiro da família com o dom, e a carta da escola chega na primeira manhã.
+Metade da cidade não enxerga esta rua. Escolha uma de quatro vidas, como a de Pedro, de 11 anos, que recebe a carta na primeira manhã.
 
 - **Varinhas e feitiços.** A varinha escolhe o dono. Sem treino, o feitiço pode dar errado, e os proibidos têm um preço e um julgamento.
 - **Duas escolas**, com casas, aulas, provas e um jogo de vassoura aos domingos.
 - **Um segredo para guardar.** Se alguém de fora vê magia, há multa, e a testemunha pode contar.
-- **Em qualquer época, do seu jeito.** Marque o pacote **Varinha e vassoura** ao criar um mundo, e a semente sorteia as escolas, as lojas e o trem dele. Para dar os nomes, personalize o mundo e escolha **Mudar o mundo mágico…**.
+- **No seu mundo também.** No Mundo livre, escolha **Personalizar mais…** e marque **Magia escondida neste mundo**. A semente sorteia as escolas, as lojas e o trem, ou você dá os nomes.
+
+## O rapaz de outro planeta
+
+O mundo do Elias agora tem uma cidade do interior e uma metrópole de torres, ligadas por rodovia, pontes e estrada de terra. Ele ergue e arremessa um carro parado, vê gente através da parede, congela o chão com o sopro e, quando você joga sozinho, deixa o mundo lento com um toque em **F**. Seis tipos de pedra o enfraquecem, cada um do seu jeito.
+
+Qualquer pessoa pode ter vida dupla atrás de uma máscara, em qualquer mundo. Em muitos mundos, um assalto ou um avião em pane pode pedir ajuda, sempre por um motivo, como uma dívida ou uma revisão que não foi feita.
+
+## Mar e bichos
+
+**Enseada das gaivotas** é uma vila à beira-mar com praia, costão, ilha e ondas até o horizonte. O mar, os bichos dele e as plantas novas do chão só existem ali. Onde há vida selvagem, agora você vê os bichos um a um: eles dormem, pastam e fogem de gente. Dá para entrar na água rasa, mas não para nadar.
 
 ## Vida na cidade: celular, quarto e carreira
 
-**Porto Aurora**, à beira-mar, e **Serra Clara**, no pé da serra, são duas cidades grandes novas. Cada uma abre com 62 famílias em prédios, casas e cortiços, com hospital, delegacia e supermercado.
-
-Nas duas cidades, no Sandbox: casal, no Vale da Brasa, no Bairro das Horas, na Campina do Poente e nos Altos do Varal, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
+**Porto Aurora**, à beira-mar, e **Serra Clara**, no pé da serra, abrem com 62 famílias cada, em prédios, casas e cortiços. Nas duas cidades e em todo mundo do Modo carreira, aperte **T** para abrir o celular. O personagem precisa ter pelo menos 12 anos.
 
 - Mande mensagem a quem você conhece, envie dinheiro, veja as contas, procure emprego e ache um lugar para alugar.
 - As carreiras têm cargos que sobem quando você trabalha bem. Só há vaga onde o empregador existe.
-- Ficou sem casa? Alugue uma casa ou um quarto de pensão. As famílias que ninguém conduz seguem as mesmas regras.
 
-## As pessoas pedem ajuda
+## As pessoas lembram o que você faz
 
-Quem está com fome, endividado, doente, de luto ou sozinho pode pedir ajuda a alguém próximo, ou a você. Dá para aceitar, recusar ou inventar uma desculpa. Em alguns pedidos também dá para pedir mais, ou dizer que fez sem ter feito. Cumprir aproxima. Falhar deixa mágoa. Ninguém pede sem uma necessidade de verdade.
+- **Elas pedem ajuda.** Quem está com fome, endividado, doente ou de luto pode pedir a você. Cumprir aproxima. Falhar deixa mágoa. Aperte **Tab** para ver **Pedidos** e **Minha história**.
+- **Um golpe pesa.** Quem apanha pode correr, revidar, chamar ajuda ou se encolher, e quem viu se lembra.
+- **Os mortos são velados.** Alguém acha o corpo, chama os outros e o leva ao velório e depois a um túmulo com nome.
+- **A conversa acaba quando você se afasta**, e a outra pessoa pode não gostar. Se você conduz o corpo de outro morador, sabe só o que já alcançou na memória dele, e quem é próximo pode desconfiar.
 
-Aperte **Tab** para ver **Pedidos** e **Minha história**, que junta a sua família, as suas perdas e os seus rivais, a partir do que aconteceu de verdade.
+## Crie os seus poderes
 
-## Mapas
-
-Um minimapa no canto mostra as ruas em volta, a sua casa, o seu trabalho e os lugares que você conhece. Aperte **M** para o mapa grande, onde dá para procurar e marcar um destino. Você vê só o que o seu personagem sabe; com celular, a cidade inteira.
-
-## Poderes para qualquer pessoa
-
-Dê um poder a qualquer pessoa, ou tire, mesmo num mundo que nasceu sem nenhum. Na ficha de alguém, abra **Mais** e escolha **Dar poder…** ou **Tirar poder…**. Para mudar o seu, aperte **Tab** e escolha **Ganhar ou perder um poder…**. O criador de personagem também tem uma etapa opcional, **Poderes**.
-
-Nos mundos novos, cada poder que gasta energia tem quatro níveis: **Descobriu**, **Controla**, **Domina** e **Mestre**. Você aprende treinando, usando quando importa e com quem sabe mais e gosta de você. Um poder novo pode escapar, e um dominado gasta menos e se recupera mais depressa. Os que agem sozinhos não têm nível. Veja [como os poderes funcionam](page:wiki/powers).
+- **Criar poderes** começa com uma pergunta, **O que ele faz?**, e treze respostas, de voar a curar. Um boneco mostra o poder enquanto você muda a aparência, a força, a origem e o risco, e **Experimentar** deixa você usá-lo.
+- Dê poderes a qualquer pessoa, vários de uma vez, ou tire, mesmo num mundo que nasceu sem nenhum: **Mais**, depois **Dar poder…**.
+- Nos mundos novos, os poderes que gastam energia têm quatro níveis, que se aprendem com treino, uso de verdade e professores. Veja [como os poderes funcionam](page:wiki/powers).
 
 ## Anos em segundos
 
-- **Velocidades novas.** Para quem observa, o botão de velocidade agora vai até um dia, uma semana, um mês ou um ano por segundo, e depois até o máximo do seu computador. A velocidade real aparece ao lado, porque cidade grande demora mais.
-- **Avançar até…** Em **Menu**, depois **Avançar o tempo**, peça 1, 10, 50 ou 100 anos, uma data ou um acontecimento: uma epidemia, uma invenção, uma cidade nova, ou um filho ou o casamento de quem você joga ou selecionou. Jogando, clique no botão de velocidade e escolha **Avançar anos, até…**. O jogo para antes se essa pessoa correr perigo, ou se ela ou alguém próximo dela morrer. Dá para desligar cada uma dessas paradas.
-- **Um resumo no fim.** Quem nasceu, quem morreu, o que foi construído e inventado, com links para as pessoas e os lugares.
-- **Um caminho de volta.** Nos mundos com linhas do tempo, dá para voltar ao momento antes do avanço. O que se passou fica guardado em outra linha.
+- Para quem observa, o botão de velocidade vai até um dia, uma semana, um mês ou um ano por segundo, e depois até o máximo do seu computador.
+- **Avançar até…** uma data, uma epidemia, um casamento ou um filho. Em **Menu**, escolha **Avançar o tempo**. O jogo para antes se a pessoa que você joga correr perigo, e mostra no fim um resumo do que aconteceu.
+- Nos mundos com linhas do tempo, dá para voltar ao momento antes do avanço.
 
-Se você estava jogando com alguém, essa pessoa vive esses anos sozinha. Ela envelhece e pode morrer.
+## Casa, inverno e fogo
 
-## Construa a casa inteira
-
-Nos mundos com loja de móveis, como o **Sandbox: casal**, entre na sua casa e escolha **Construir e mobiliar**, ou aperte **B**. Levante paredes, abra janelas, troque o telhado, faça mais andares com escada ou ponha um cômodo já pronto. Busque no catálogo, desfaça com **Ctrl+Z** e veja o que ainda falta na casa e quanto custa.
+- Nas duas cidades e nos mundos do Modo carreira, aperte **B** dentro da sua casa para construir e mobiliar: paredes, janelas, telhado, mais andares e cômodos prontos.
+- Em vilas, cidades e metrópoles novas, as casas precisam de lenha, roupa de inverno e candeia, e casa fria pode adoecer as pessoas.
+- O incêndio se espalha com o vento, e os vizinhos fazem fila com baldes. Você pode ajudar a apagar ou tirar alguém de dentro. Quatro mundos do Modo carreira têm quartel de bombeiros.
 
 ## Crime, guarda e prisão
 
-- A guarda faz a ronda e só vê o que acontece perto dela. A corte tem hora marcada.
-- Parentes e amigos visitam quem está preso e levam comida de casa. Quem ninguém visita sai mais só, e um preso com o poder certo pode tentar fugir.
-- As penas seguem a época. Mundos modernos e do futuro não têm açoite, banimento nem forca.
-
-## Inverno e fogo
-
-Nos mundos novos criados a partir de **Vila pequena**, **Vila** ou **Cidade**, as casas compram ou catam lenha, fazem roupa de inverno e acendem candeias à noite. Casa fria aumenta o risco de doença e de morte, mais ainda para bebês e idosos. As famílias caçam, e todo ano a cidade decide quanto grão guardar.
-
-Uma lareira, uma candeia, um raio ou uma mágoa podem começar um incêndio. Ele se espalha com o vento. As pessoas gritam, correm para fora e fazem fila com baldes no poço, e um adulto pode voltar para buscar uma criança. Perto do fogo, você pode ajudar a apagar, buscar água ou tirar alguém de dentro. Os móveis também queimam, e quatro bairros têm quartel com bombeiros. Depois, a família procura teto até a casa ficar de pé outra vez.
+A guarda faz a ronda e só vê o que acontece perto dela. Parentes e amigos visitam quem está preso e levam comida. As penas seguem a época: mundos modernos e do futuro não têm açoite, banimento nem forca.
 
 ## Controles novos
 
-- **Barra de atalhos.** As teclas de **1** a **9** ou a roda do mouse põem um poder, uma forma ou uma coisa na sua mão, e o clique usa. Arrume a barra na mochila.
-- **E** age no que você está olhando; segure para ver todas as opções. **Tab** é você, e **Esc** é o menu.
-- **M** abre o mapa, **T** o celular e **B** a construção da casa. **?** é a ajuda.
-- **O tempo foi para as teclas F.** **F1** pausa, e de **F2** em diante você escolhe a velocidade.
-- Dois toques em **Espaço** levantam voo, para quem voa. A pé, o clique nunca manda você andar.
-- **O controle de videogame funciona**, inclusive nos menus. Zoom e soltar o cursor ainda pedem teclado ou mouse.
-- As teclas que você tinha trocado ficam como você deixou.
-
-Todas as teclas e botões estão na [página de controles](page:controls).
+- **Barra de atalhos.** As teclas de **1** a **9** ou a roda do mouse põem um poder, uma forma ou uma coisa na sua mão, e o clique usa.
+- **M** abre o mapa, **T** o celular, **B** a construção da casa e **?** a ajuda. **F1** pausa, e de **F2** em diante você escolhe a velocidade.
+- Um minimapa mostra os lugares que o seu personagem conhece. Com celular, você vê a cidade inteira.
+- **O controle de videogame funciona**, inclusive nos menus. As teclas que você tinha trocado ficam como deixou. Veja a [página de controles](page:controls).
 
 ## Também nesta build
 
 - Logo nova e uma abertura curta de cinema. Qualquer tecla pula.
-- Os carros andam pela rua, param no meio-fio e não atravessam mais casas. As pessoas dão a volta neles.
-- Dá para pular a cerca do quintal, se o corpo aguentar. A câmera balança menos perto dos prédios.
-- As pessoas comem, dormem e cuidam de uma criança ou de um doente mais a tempo.
-- A lista de acontecimentos diz quem, o quê e onde. Jogando, ela mostra só as notícias que o seu personagem ouviu.
-- Em supervelocidade, quando você joga sozinho, o mundo fica lento em volta, e você dirige no ritmo de uma corrida comum. Dentro do seu limite, encostar na parede só para você; além dele, bater pode matar. Gelo e neve funda ainda derrubam.
-- Em **Campina do Poente** e **Altos do Varal**, morar perto de certos lugares pode adoecer as pessoas. A família pode culpar a coisa errada antes de descobrir a causa.
+- Siga alguém com a câmera, e ela entra nos prédios com a pessoa.
+- Os carros andam pela rua, param no meio-fio e não atravessam mais casas.
+- Em supervelocidade, quando você joga sozinho, o mundo fica lento em volta, e dá para dirigir o corpo. Gelo e neve funda ainda derrubam.
 - Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
-- A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
+- Na primeira abertura, o jogo pergunta se você quer português ou inglês. Troque em **Opções > Geral**, e as pessoas respondem nesse idioma.
 
 ## Problemas conhecidos
 

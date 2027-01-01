@@ -19,18 +19,18 @@ A fonte importa pouco para o motor e muito para as pessoas. A mesma cura pode se
 
 ## Mundos para experimentar
 
-Cada um aparece em **Novo mundo**, com o pacote já ligado. Entre na pessoa que o cartão apresenta e acelere o tempo: o poder chega na primeira hora cheia.
+Eles ficam no **Modo carreira**, e você já começa no corpo da pessoa. A maioria dos poderes chega na primeira hora cheia, então acelere o tempo.
 
 | Mundo | Quem você joga | O que atrapalha |
 |---|---|---|
-| Vale da Brasa | Caio carrega energia, voa e sobe quatro formas | Uma família rival com fogo próprio |
-| Bairro das Horas | Nuno tem um relógio com doze corpos, três minutos cada | Caçadores, furto e vizinhos assustados |
-| Altos do Varal | Lívia tem corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
-| Campina do Poente | Elias tem a força de outra gravidade e calor nos olhos | Cacos que o enfraquecem e mudam os vizinhos |
+| Caio, o guerreiro de energia | Ele carrega energia, voa e sobe quatro formas | Uma família rival com fogo próprio |
+| Nuno, o garoto de doze corpos | O relógio dá a ele cada corpo por três minutos | Caçadores, furto e vizinhos assustados |
+| Lívia, a heroína das teias | Corpo leve, um fio e um aviso antes do ataque | Um soro que vaza e muda quem trabalha perto |
+| Elias, o rapaz de outro planeta | A força de outra gravidade e calor nos olhos | Seis tipos de pedra, e as mudanças que elas trazem |
+| Alzira e a criança do céu | Uma mãe sem poderes e uma criança que vai ter | O dom acorda quando quer, entre os 4 e os 16 anos |
+| A escola de magia escondida | Uma de quatro pessoas com o dom | Metade da cidade não pode descobrir |
 
-**Ladeira das Andorinhas** é diferente: nada chega sozinho. Pedro tem 11 anos e tem o dom, mas ainda precisa comprar a varinha, ir à escola e treinar, sem que metade da cidade descubra.
-
-![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "Lívia, em Altos do Varal.")
+![Uma jovem lança um fio branco por uma praça calçada](media:world-threads.webp "Lívia, a heroína das teias.")
 
 ## Dê um a qualquer pessoa
 
@@ -41,7 +41,7 @@ Um poder não precisa vir com o mundo. Na ficha de alguém, abra **Mais** e esco
 - **O fogo que se carrega** acaba, e cresce com treino, raiva ou luto.
 - **Um corpo emprestado** dura poucos minutos e depois devolve você a como era.
 - **Um fio forte** não faz de você alguém resistente: ainda dá para cair e se ferir.
-- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, ainda escorrega no gelo e na neve funda, e além do limite do corpo uma batida pode matar. Para experimentar, entre no Elias, na Campina do Poente, toque duas vezes em Shift e segure a segunda.
+- **A velocidade** desacelera o mundo em volta de quem corre, quando você joga sozinho. Gasta fôlego e comida, ainda escorrega no gelo e na neve funda, e além do limite do corpo uma batida pode matar. Para experimentar, jogue com o Elias no **Modo carreira**, toque duas vezes em Shift e segure a segunda.
 - **Um ponto fraco** vem com alguns poderes. Quem descobre o seu pode usá-lo contra você.
 
 ## Como usar

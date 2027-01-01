@@ -19,18 +19,18 @@ The source matters little to the engine and a lot to people. The same cure may b
 
 ## Worlds to try
 
-Each one appears under **New world**, with its pack already on. Enter the person named on the card and speed up time: the power arrives at the first full hour.
+These are in **Career mode**, and you start in the person's body. Most powers arrive at the first full hour, so speed up time.
 
 | World | Who you play | What gets in the way |
 |---|---|---|
-| Ember Vale | Caio charges energy, flies and climbs through four forms | A rival family with its own fire |
-| Hours Quarter | Nuno has a watch with twelve bodies, three minutes each | Hunters, theft and frightened neighbors |
-| Clothesline Heights | Lívia has a light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
-| Sunset Meadow | Elias has the strength of another gravity and heat in his eyes | Shards that weaken him and change the neighbors |
+| Caio, the energy warrior | He charges energy, flies and climbs through four forms | A rival family with its own fire |
+| Nuno, the boy with twelve bodies | His watch gives him each body for three minutes | Hunters, theft and frightened neighbors |
+| Lívia, the web heroine | A light body, a thread and a warning before attacks | A leaking serum that changes those who work near it |
+| Elias, the young man from another planet | The strength of another gravity and heat in his eyes | Six kinds of stone, and the changes they bring |
+| Alzira and the child from the sky | A mother with no powers and a child who will have them | The gift wakes up when it wants to, between ages 4 and 16 |
+| The hidden school of magic | One of four people with the gift | Half the town must not find out |
 
-**Swallow Hill** works differently: nothing arrives on its own. Pedro is 11 and has the gift, but he still has to buy a wand, go to school and practice, without letting half the town find out.
-
-![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Clothesline Heights.")
+![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia, the web heroine.")
 
 ## Give one to anyone
 
@@ -41,7 +41,7 @@ A power does not have to come with the world. On someone's card, open **More** a
 - **Fire you charge** runs out, and grows with practice, anger or grief.
 - **A borrowed body** lasts a few minutes and then leaves you as you were.
 - **A strong thread** does not make you tough: you still fall, and you still get hurt.
-- **Speed** slows the world around the runner when you play alone. It burns breath and food, still slips on ice and deep snow, and past the limit of the body a crash can kill. To try it, become Elias in Sunset Meadow, tap Shift twice and hold the second tap.
+- **Speed** slows the world around the runner when you play alone. It burns breath and food, still slips on ice and deep snow, and past the limit of the body a crash can kill. To try it, play Elias in **Career mode**, tap Shift twice and hold the second tap.
 - **A weak point** comes with some powers. Someone who learns yours can use it against you.
 
 ## Using them
