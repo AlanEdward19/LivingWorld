@@ -70,6 +70,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     if (npc.IsAlive && npc.BodyTask is { Action: ObjectUsage.Action, Building: var used, UntilMs: var until } && used == inside.Building.Value
                         && until > world.CurrentDate.TotalMilliseconds + world.TickDeltaMs) continue;
                     if (LivingWorld.Simulation.Climate.Gales.KeepsInside(world, npc)) continue; // #317
+                    if (LivingWorld.Simulation.Crime.CaptiveRoom.Keeps(world, npc)) continue; // #1123
 
                     Release(world, npc, crowd);
                     npc.ExitBuilding();

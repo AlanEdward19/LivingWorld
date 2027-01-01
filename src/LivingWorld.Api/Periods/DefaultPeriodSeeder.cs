@@ -371,6 +371,7 @@ public static class DefaultPeriodSeeder
         if (!full.ContainsKey(PoolLifeKey)) full[PoolLifeKey] = PoolLifeOf(); // #212
         if (!full.ContainsKey(TownHistoryKey)) full[TownHistoryKey] = new JsonObject(); // #827: com os números padrão de TownHistoryRules
         if (!full.ContainsKey(ExtraordinaryKey)) full[ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey); // #697
+        CrimeMenu.Complete(full); // #1022 e #1020
         if (full["Climate"]?["Weather"] is JsonObject weather && !weather.ContainsKey("Planet")) weather["Planet"] = PlanetOf();
         if (!full.ContainsKey("Marriage")) full["Marriage"] = MarriageOf(preset); // #192
         if (full["Climate"]?["Weather"]?["Planet"]?["Atmosphere"] is JsonObject air && !air.ContainsKey("Storms")) air["Storms"] = StormsOf(); // #317
@@ -804,6 +805,7 @@ public static class DefaultPeriodSeeder
         // #147: as necessidades são dado do cenário: as do corpo (fome, sede, sono, convívio) e as de dentro (segurança, pertencer, estima, propósito, descanso, lazer)
         LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(root);
         LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(root); // #148: o que as pessoas podem querer da vida
+        CrimeMenu.Complete(root); // #1022 e #1020: a visita ao preso e a ronda da guarda
         return root;
     }
 }

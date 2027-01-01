@@ -48,6 +48,7 @@ public static class CrimeEventNarrator
             WorldEventKind.Pardoned => $"{Who(1)} perdoou {Who(0)}: a pena de {Penalty(At(3))} virou {Penalty(At(4))}{(At(5) is "" or "0" ? "" : $"; a família pagou {At(5)} moedas")}",
             WorldEventKind.OutlawReturned => $"{Who(0)}, {G(0, "banido", "banida")} há {At(3)} dias, voltou às escondidas para a casa dos seus",
             WorldEventKind.AsylumTaken => $"{Who(0)}, {G(0, "acusado", "acusada")} de {At(2)}, buscou asilo",
+            WorldEventKind.PrisonVisited => $"{Who(0)} visitou {Who(1)} na prisão{(At(2) is "" or "0" ? "" : " e levou comida")}", // #1022
             WorldEventKind.Executed => $"{Who(0)} foi {G(0, "enforcado", "enforcada")} por sentença",
             WorldEventKind.Homicide when At(1) == "fogo" => $"{Who(0)} morreu num incêndio posto por alguém",
             WorldEventKind.Homicide => $"{Who(0)} foi {G(0, "morto", "morta")} numa agressão",

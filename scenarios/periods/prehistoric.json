@@ -13,6 +13,7 @@
   "Height": 10,
   "Seed": 101,
   "Emergencies": {"Enabled": true},
+  "Crime": { "Court": { "JailVisits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "acoite", "banimento", "forca"] } } },
   "Fire": { "Enabled": true },
   "RegionSize": 5,
   "TerrainIds": [

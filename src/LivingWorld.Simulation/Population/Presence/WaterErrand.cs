@@ -53,7 +53,7 @@ internal static class WaterErrand
         from.Stock.GetValueOrDefault(WaterFetch.Water(world)) - Math.Max(1, from.Members.Count) * (long)world.PresenceRules!.Water!.ReserveDays;
 
     /// <summary>Horas a pé entre dois pontos pela rua de verdade.</summary>
-    private static long Hours(WorldState world, CellCoord a, CellCoord b) =>
+    internal static long Hours(WorldState world, CellCoord a, CellCoord b) =>
         a == b ? 0 : world.StreetsOn ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, a, b)
         : LivingWorld.Simulation.Economy.Market.TravelTicksCache.Between(world.Map, a, b);
 

@@ -98,6 +98,7 @@ public static class ObjectUse
     {
         if (action == ActionType.Work && LivingWorld.Simulation.Invention.FishingOuting.HoursFor(world, npc) is { } fishing) // #176
             return fishing * LivingWorld.Domain.Shared.WorldMillis.PerHour;
+        if (action == ActionType.Idle && LivingWorld.Simulation.Crime.CivicDuty.PauseMs(world, npc) is { } pause) return pause; // #1020: a parada da ronda
         long baseMs = (long)catalog.DurationOf(action) * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         if (action == ActionType.Work && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.WorkMs(world, npc) is { } shift) return Math.Max(LivingWorld.Domain.Shared.WorldMillis.PerSecond, shift); // #148, #149
         if (action == ActionType.Idle && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IdleMs(world, npc, baseMs) is { } idle) return idle; // #149

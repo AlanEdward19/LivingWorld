@@ -88,7 +88,7 @@ public static class PlayerCustody
         var crime = world.Crime!.Cases.Find(c => c.Id == held.CaseId);
         string why = crime is null ? "" : " por " + CrimeText(crime.Kind);
         long now = world.CurrentDate.TotalMilliseconds;
-        long? until = held.UntilTick is { } tick ? tick * WorldMillis.PerHour : held.Kind == CustodyKind.Awaiting ? NextCourtMs(world) : null;
+        long? until = held.UntilTick is { } tick ? tick * WorldMillis.PerHour : held.Kind == CustodyKind.Awaiting ? NextCourtMs(world, npc) : null;
         long? left = until is { } end ? Math.Max(0, end - now) : null;
         long start = held.StartTick * WorldMillis.PerHour;
         double progress = until is { } stop && stop > start ? Math.Clamp((now - start) / (double)(stop - start), 0, 1) : 0;
@@ -117,14 +117,22 @@ public static class PlayerCustody
     private static string Term(WorldState world, long ms)
     {
         long hours = (ms + WorldMillis.PerHour - 1) / WorldMillis.PerHour, days = hours / world.Calendar.HoursPerDay;
+        long year = world.Calendar.HoursPerYear / world.Calendar.HoursPerDay;
+        if (days >= 2 * year) return $"{days / year} anos"; // #1023: a pena longa
         return days >= 2 ? $"{days} dias" : hours <= 1 ? "1 hora" : $"{hours} horas";
     }
 
     private static long CourtPeriod(WorldState world) =>
         world.CurrentDate.TotalHours / world.Calendar.HoursPerDay / Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays);
 
-    private static long NextCourtMs(WorldState world) =>
-        (CourtPeriod(world) + 1) * Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays) * world.Calendar.HoursPerDay * WorldMillis.PerHour;
+    /// <summary>Quando a próxima corte julga: na virada do dia dela ou, com a ronda da guarda (#1020), na hora da corte. O fora da lei que voltou é julgado sempre na virada
+    /// do dia.</summary>
+    private static long NextCourtMs(WorldState world, Npc npc)
+    {
+        long every = Math.Max(1, world.CrimeRules!.Justice.CourtEveryDays) * (long)world.Calendar.HoursPerDay;
+        long hour = world.Crime?.Court?.OutlawOf(npc.Id.Value) is null && CivicDuty.Rules(world) is { } patrol ? patrol.CourtHour : 0, now = world.CurrentDate.TotalHours;
+        return (now < hour ? hour : ((now - hour) / every + 1) * every + hour) * WorldMillis.PerHour;
+    }
 
     /// <summary>O que o corpo alcança quando está preso: só o que cabe ali, mais os pedidos à corte (por último: nunca a ação principal do E).</summary>
     internal static IReadOnlyList<InteractionOffer> Offers(WorldState world, Npc npc, List<InteractionOffer> offers)
