@@ -22,6 +22,7 @@ static func open(app, again := false) -> void:
 	var info: Dictionary = await app.api.world_info()
 	var world := String(info.body.get("worldId", "")) if info.ok else ""
 	var catalog = Presentation.parse(response.body)
+	films = await _mine(app, films)
 	for film in films if again else FilmStage.due(films, world):
 		if not is_instance_valid(app) or not app.is_inside_tree():
 			return
@@ -32,6 +33,20 @@ static func open(app, again := false) -> void:
 		stage.play(film)
 		await stage.ended
 		FilmStage.mark(world, film.id)
+
+
+## #1505: num mundo de vários heróis, só os filmes de quem se joga: os que pedem um poder ou um nome esperam por essa pessoa.
+static func _mine(app, films: Array) -> Array:
+	if films.all(func(one: Dictionary) -> bool: return Book.belongs(one, "", [])):
+		return films
+	var held: Array = []
+	var me: String = app._viewer_id()
+	if me != "":
+		var response: Dictionary = await app.api.player_powers(me)
+		if response.ok:
+			held = response.body.get("powers", []).map(func(one: Dictionary) -> String: return String(one.get("id", "")))
+	var called := String(app.store.names.get(app.player_hud.npc_id if me != "" else app.selected_npc, ""))
+	return films.filter(func(one: Dictionary) -> bool: return Book.belongs(one, called, held))
 
 
 ## O mesmo efeito do poder no jogo, desenhado no cenário do plano.

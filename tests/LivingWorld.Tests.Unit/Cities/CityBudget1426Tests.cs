@@ -219,7 +219,7 @@ public sealed class CityBudget1426Tests
         var world = Town();
         var (home, members) = House(world, 10_000);
         foreach (var payee in CareerWork.CatalogOf(world)!.FindBill(Spare)!.Surplus!.PayTo)
-            foreach (var place in world.Workplaces.Where(w => w.LocationType.Id == payee.LocationType)) Empty(world, place);
+            foreach (var place in world.Workplaces.Where(w => w.LocationType.Id == payee.LocationType || payee.Also?.Contains(w.LocationType.Id) == true)) Empty(world, place);
         foreach (var n in members) HomeLife.Add(world, n, "fun", -60, world.CurrentDate.TotalMilliseconds);
         double fun = HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds)!.Value;
         BillToday(world, home, Spare);
@@ -231,6 +231,27 @@ public sealed class CityBudget1426Tests
         Assert.Equal(rich, members.Sum(n => n.Wallet.Amount));
         Assert.Equal(purse, world.FindCity(home.City)!.Treasury.Amount);
         Assert.Equal(fun, HomeLife.Value(world, members[0], "fun", world.CurrentDate.TotalMilliseconds)!.Value, 6);
+    }
+
+    /// <summary>A casa de cada cidade gasta no negócio da cidade dela: o jornal de Centrolândia faz o papel do de Megalópolis para quem mora lá, e fechado o dela, vale o de fora.</summary>
+    [Fact]
+    public void Each_town_spends_in_its_own_shops_of_the_same_kind()
+    {
+        var world = Town("campina-do-poente");
+        var bill = CareerWork.CatalogOf(world)!.FindBill(Spare)!;
+        var (mine, other) = (world.Workplaces.Single(w => w.LocationType.Id == 179), Place(world, Newspaper));
+        Assert.NotEqual(mine.City, other.City);
+        var home = world.Households.First(h => !h.IsEmpty && h.City == mine.City);
+        long[] Paid()
+        {
+            var before = (mine.Treasury.Amount, other.Treasury.Amount);
+            Assert.True(SpareMoney.PayOut(world, bill, home, 10_000, world.CurrentDate.TotalMilliseconds) > 0);
+            return [mine.Treasury.Amount - before.Item1, other.Treasury.Amount - before.Item2];
+        }
+
+        Assert.True(Paid() is [> 0, 0]);
+        Empty(world, mine);
+        Assert.True(Paid() is [0, > 0]);
     }
 
     /// <summary>A casa com alguém conduzido por um jogador: nenhum passeio sai sozinho, e o imposto sobre a poupança vem escrito na conta, que espera por ele.</summary>

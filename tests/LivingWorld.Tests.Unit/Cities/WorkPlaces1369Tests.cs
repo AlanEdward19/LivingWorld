@@ -33,24 +33,32 @@ public sealed class WorkPlaces1369Tests
     public void The_town_with_its_furniture_reopens_as_it_was_saved()
     {
         var world = Town();
-        var saved = JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject();
+        string saved = WorldSnapshot.Serialize(world);
         var back = PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _));
-        var read = JsonNode.Parse(WorldSnapshot.Serialize(back))!.AsObject();
-        Assert.Equal("", Different(saved, read, ""));
+        string read = WorldSnapshot.Serialize(back);
+        Assert.Equal("", Different(saved, read));
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
     }
 
-    /// <summary>O caminho do primeiro valor que mudou.</summary>
-    private static string Different(JsonNode? a, JsonNode? b, string at)
+    /// <summary>O pedaço em que os dois textos dizem outra coisa; vazio se dizem o mesmo (2.0 e 2 são o mesmo número). Lê os dois juntos, sem montar a árvore: são 135 MB cada um.</summary>
+    private static string Different(string a, string b)
     {
-        if (JsonNode.DeepEquals(a, b)) return "";
-        if (a is JsonObject x && b is JsonObject y)
-            foreach (var key in x.Select(p => p.Key).Union(y.Select(p => p.Key)))
-                if (Different(x[key], y[key], $"{at}.{key}") is { Length: > 0 } inner) return inner;
-        if (a is JsonArray p1 && b is JsonArray p2 && p1.Count == p2.Count)
-            for (int i = 0; i < p1.Count; i++)
-                if (Different(p1[i], p2[i], $"{at}[{i}]") is { Length: > 0 } inner) return inner;
-        return $"{at}: {a?.ToJsonString()[..Math.Min(80, a.ToJsonString().Length)]} | {b?.ToJsonString()[..Math.Min(80, b.ToJsonString().Length)]}";
+        byte[] one = System.Text.Encoding.UTF8.GetBytes(a), two = System.Text.Encoding.UTF8.GetBytes(b);
+        var options = new System.Text.Json.JsonReaderOptions { MaxDepth = 256 };
+        var x = new System.Text.Json.Utf8JsonReader(one, options);
+        var y = new System.Text.Json.Utf8JsonReader(two, options);
+        while (true)
+        {
+            bool more = x.Read();
+            if (more != y.Read()) return "um acaba antes do outro";
+            if (!more) return "";
+            bool same = x.TokenType == y.TokenType && (x.ValueSpan.SequenceEqual(y.ValueSpan)
+                || (x.TokenType == System.Text.Json.JsonTokenType.Number ? x.GetDouble() == y.GetDouble()
+                    : x.TokenType is System.Text.Json.JsonTokenType.String or System.Text.Json.JsonTokenType.PropertyName && x.GetString() == y.GetString()));
+            if (!same) return $"{Near(one, x.TokenStartIndex)}\n|\n{Near(two, y.TokenStartIndex)}";
+        }
+
+        static string Near(byte[] text, long at) => System.Text.Encoding.UTF8.GetString(text, (int)Math.Max(0, at - 200), (int)Math.Min(300, text.Length - Math.Max(0, at - 200)));
     }
 
     [Fact]

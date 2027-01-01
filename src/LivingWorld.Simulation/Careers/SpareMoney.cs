@@ -54,7 +54,7 @@ internal static class SpareMoney
         {
             var places = new List<Workplace>();
             foreach (var w in world.Workplaces)
-                if (!w.Closed && w.LocationType.Id == payee.LocationType && world.Careers!.Jobs.Exists(j => j.Employer == w.Id.Value)) places.Add(w);
+                if (!w.Closed && (w.LocationType.Id == payee.LocationType || payee.Also?.Contains(w.LocationType.Id) == true) && world.Careers!.Jobs.Exists(j => j.Employer == w.Id.Value)) places.Add(w);
             if (places.Exists(w => w.City == household.City)) places.RemoveAll(w => w.City != household.City); // o freguês prefere o da própria cidade
             places.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
             if (places.Count > 0) shops.Add((payee.Share, places));

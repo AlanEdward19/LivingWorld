@@ -4,7 +4,7 @@
    {"id": "folga", "name": "Lazer e serviços", "everyDays": 28, "dueDays": 1, "firstIssueDay": 28, "allHouses": true,
     "surplus": {"keepPerPerson": 4000, "share": 0.05,
      "salesTax": 0.15,
-     "payTo": [{"locationType": 26, "share": 0.28}, {"locationType": 25, "share": 0.35}, {"locationType": 2, "share": 0.17}, {"locationType": 50, "share": 0.06}, {"locationType": 62, "share": 0.05}, {"locationType": 4, "share": 0.08}, {"locationType": 81, "share": 0.01}],
+     "payTo": [{"locationType": 26, "share": 0.28, "also": [179]}, {"locationType": 25, "share": 0.35, "also": [178, 184]}, {"locationType": 2, "share": 0.17, "also": [172]}, {"locationType": 50, "share": 0.06, "also": [177]}, {"locationType": 62, "share": 0.05, "also": [176, 186]}, {"locationType": 4, "share": 0.08, "also": [174, 190]}, {"locationType": 81, "share": 0.01}],
      "gains": [{"need": "fun", "amount": 20}, {"need": "social", "amount": 10}]}}
   ],
   "cityBudget": {"everyDays": 28, "firstDay": 112, "reserveDays": 2160, "stepPm": 50, "companyKeepDays": 360, "companyKeep": 60000, "companyPerYear": 0.06, "houseBill": "iptu", "houseKeepPerPerson": 8000, "housePerYear": 0.04, "contractCut": 0.1},
@@ -167,7 +167,13 @@
     "openHour": 9,
     "closeHour": 19,
     "days": [1, 2, 3, 4, 5]
-   }
+   },
+   {"locationType": 175, "name": "Mercado Central", "openHour": 6, "closeHour": 22},
+   {"locationType": 180, "name": "Mercado da Ladeira", "openHour": 6, "closeHour": 22},
+   {"locationType": 181, "name": "Mercado dos Operários", "openHour": 6, "closeHour": 22},
+   {"locationType": 176, "name": "Lanchonete", "openHour": 6, "closeHour": 23},
+   {"locationType": 186, "name": "Bar", "openHour": 10, "closeHour": 23},
+   {"locationType": 177, "name": "Restaurante", "openHour": 10, "closeHour": 22, "days": [1, 2, 3, 4, 5, 6]}
   ]
  },
  "Shopping": {
@@ -211,6 +217,9 @@
    "shelfWear": 0.1,
    "stores": [
     {"locationType": 6, "walkMin": 22, "shelfWear": 0.1},
+    {"locationType": 181, "walkMin": 0, "shelfWear": 0.1},
+    {"locationType": 180, "walkMin": 0, "shelfWear": 0.1},
+    {"locationType": 175, "walkMin": 0, "shelfWear": 0.1},
     {"locationType": 27, "walkMin": 0, "shelfWear": 0.1},
     {"locationType": 7, "walkMin": 0, "freshOnly": true, "fair": {"nearMin": 15, "belowDays": 4, "targetDays": 5, "stayMin": 30, "stalls": 4, "sellers": {"minAgeYears": 18, "chance": 0.4, "jobless": 0.5, "cut": 0.5, "homesPerStall": 5, "perStall": 30, "setupMin": 15, "minHours": 2, "pauseHours": 2, "snack": 12, "pauseGains": [{"need": "thirst", "amount": 30}, {"need": "bladder", "amount": 60}], "effects": [{"need": "social", "perHour": 5}, {"need": "fun", "perHour": 2}, {"need": "sleep", "perHour": -1}], "greets": true}}}
    ]
@@ -230,7 +239,10 @@
     {"locationType": 8, "walkMin": 5, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
     {"locationType": 9, "walkMin": 10, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]},
     {"locationType": 62, "walkMin": 0, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
-    {"locationType": 50, "walkMin": 0, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}
+    {"locationType": 50, "walkMin": 0, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]},
+    {"locationType": 176, "walkMin": 0, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
+    {"locationType": 186, "walkMin": 0, "stayMin": 20, "diet": 0.35, "gains": [{"need": "hunger", "amount": 45}, {"need": "thirst", "amount": 15}, {"need": "fun", "amount": 5}]},
+    {"locationType": 177, "walkMin": 0, "stayMin": 45, "diet": 0.75, "gains": [{"need": "hunger", "amount": 60}, {"need": "thirst", "amount": 20}, {"need": "fun", "amount": 14}, {"need": "social", "amount": 8}]}
    ],
    "lunch": {
     "box": [{"resource": 3, "share": 1}, {"resource": 1, "share": 0.9}, {"resource": 4, "share": 0.9}],
@@ -486,7 +498,13 @@
     "everyDays": 1,
     "unitCost": 5,
     "hour": 6
-   }
+   },
+   {"locationType": 175, "resource": 1, "keep": 600, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 180, "resource": 1, "keep": 600, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 181, "resource": 1, "keep": 600, "everyDays": 2, "unitCost": 1, "hour": 6},
+   {"locationType": 176, "resource": 3, "keep": 30, "everyDays": 1, "unitCost": 3, "hour": 6},
+   {"locationType": 186, "resource": 3, "keep": 30, "everyDays": 1, "unitCost": 3, "hour": 6},
+   {"locationType": 177, "resource": 3, "keep": 30, "everyDays": 1, "unitCost": 5, "hour": 6}
   ],
   "tap": {
    "resource": 2,

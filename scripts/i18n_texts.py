@@ -267,4 +267,4 @@ DATA_SKIP = re.compile(
 def visible_data(trail, text):
     if not LETTER.search(text) or (DATA_SKIP.search(trail) and trail != "Multiverse.Incursions.Causes.Goal"):
         return False
-    return not re.fullmatch(r"[a-z0-9_.:|/#-]+|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None
+    return not re.fullmatch(r"[a-z0-9_.:|/#-]+\??|[A-Z][A-Za-z]+[A-Z][A-Za-z]*", text) or ACCENT.search(text) is not None

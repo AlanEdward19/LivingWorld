@@ -167,7 +167,8 @@ public sealed record BillDef(
 public sealed record BillSurplus(long KeepPerPerson, double Share, IReadOnlyList<BillPayee> PayTo, IReadOnlyList<ShiftGain> Gains, double SalesTax = 0);
 
 /// <summary>#1426: o peso <c>Share</c> com que a conta se reparte entre os locais do tipo <c>LocationType</c> com alguém empregado.</summary>
-public sealed record BillPayee(int LocationType, double Share);
+/// <param name="Also">Outros tipos de local que fazem o mesmo papel (o jornal da outra cidade): a casa escolhe o da cidade dela.</param>
+public sealed record BillPayee(int LocationType, double Share, IReadOnlyList<int>? Also = null);
 
 /// <summary>#1426: a prefeitura que se ajusta: a cada <c>EveryDays</c> dias olha a bolsa contra a reserva (<c>ReserveDays</c> dias do próprio gasto) e anda com o aperto até <c>StepPm</c> milésimos na direção do que falta. O
 /// aperto cobra, no ano, até <c>CompanyPerYear</c> do caixa das empresas acima de <c>CompanyKeepDays</c> dias de folha e de <c>CompanyKeep</c> moedas e, na conta <c>HouseBill</c>, até <c>HousePerYear</c> da poupança

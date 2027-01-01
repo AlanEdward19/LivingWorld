@@ -119,7 +119,15 @@ public static class CareerLoader
         {
             if (!Number(item?["locationType"], out var type) || type < 0 || type != Math.Floor(type) || payees.Any(p => p.LocationType == (int)type) || !Number(item?["share"], out var part) || part is <= 0 or > 1)
                 return Result<BillSurplus?>.Fail($"{at}.surplus.payTo: lista de {{locationType: tipo de local sem repetir, share: acima de 0 até 1}}");
-            payees.Add(new BillPayee((int)type, part));
+            var also = new List<int>();
+            foreach (var other in item?["also"] as JsonArray ?? [])
+            {
+                if (!Number(other, out var id) || id < 0 || id != Math.Floor(id) || id == type || also.Contains((int)id) || payees.Exists(p => p.LocationType == (int)id || p.Also?.Contains((int)id) == true))
+                    return Result<BillSurplus?>.Fail($"{at}.surplus.payTo: also lista outros tipos de local, sem repetir");
+                also.Add((int)id);
+            }
+
+            payees.Add(new BillPayee((int)type, part, also.Count > 0 ? also : null));
         }
 
         if (Math.Abs(payees.Sum(p => p.Share) - 1) > 1e-9) return Result<BillSurplus?>.Fail($"{at}.surplus.payTo: as partes somam 1");

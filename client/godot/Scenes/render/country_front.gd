@@ -8,6 +8,7 @@ const Kit := preload("res://Scenes/render/country_kit.gd")
 const Farm := preload("res://Scenes/render/country_farm.gd")
 const Town := preload("res://Scenes/render/country_town.gd")
 const Urban := preload("res://Scenes/render/urban_front.gd")
+const Marks := preload("res://Scenes/render/city_marks.gd") ## #1505
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
@@ -56,6 +57,9 @@ static func look(info: Dictionary, name: String) -> Dictionary:
 			return {"kind": "farmhouse", "roof": "gable", "pitch": 0.5, "wall": FARMHOUSE, "matter": Detail.PLANKS, "tiles": Color("5a4a42"), "name": ""}
 		return {"kind": "cottage", "roof": ["gable", "gable", "hipped", "saltbox"][posmod(hash([id, 1]), 4)], "pitch": 0.42, "wall": WALLS[posmod(hash([id, 2]), WALLS.size())], "matter": Detail.PLANKS,
 			"tiles": ROOFS[posmod(hash([id, 3]), ROOFS.size())], "name": ""}
+	var mark := "" if small or name == "" else Marks.of(name) # #1505: o marco da cidade grande
+	if mark != "":
+		return {"kind": mark, "roof": "", "pitch": 0.0, "wall": Color.WHITE, "matter": 0, "tiles": Color.WHITE, "name": name}
 	if name == "" or int(info.floors) > 3:
 		return {}
 	var said := name.to_lower()
@@ -101,7 +105,9 @@ static func raise(root: Node3D, form: Dictionary, corner: Vector2i, span: Vector
 
 
 static func _draw(kit: Kit, it: Dictionary) -> void:
-	if it.kind in Farm.KINDS:
+	if it.kind in Marks.KINDS:
+		Marks.draw(kit, it)
+	elif it.kind in Farm.KINDS:
 		Farm.draw(kit, it)
 	else:
 		Town.draw(kit, it)

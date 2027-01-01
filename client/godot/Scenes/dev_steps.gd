@@ -1706,15 +1706,17 @@ static func run(app: Node, steps: Array) -> void:
 				print("air: névoa=", app.world_view.mist.level, " fumaça=", app.world_view.buildings.smoke_push)
 			"mist": # só medida (#926): quantos lençóis de névoa se pintam (`mist:1` ou `mist:2`)
 				app.world_view.mist.material.set_shader_parameter("one_sheet", arg != "2")
-			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
+			"drawall": # só captura (#1505): daqui em diante cada fatia de desenho vai até o fim; sem placa de vídeo, um prédio por quadro levaria minutos
+				FrameCost.unbounded_slices = arg != "0"
+			"streeteye": # só captura e medida (#926): `streeteye:X,Z,GRAUS[,ALTURA em m[,INCLINAÇÃO]]` põe o olho de uma pessoa na rua, na célula X,Z, virado GRAUS (0 = norte)
 				var spot := arg.split(",")
 				var walker: Camera3D = app.get_node_or_null("StreetEye")
 				if walker == null:
 					walker = Camera3D.new()
 					walker.name = "StreetEye"
 					app.add_child(walker)
-				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), 1.65 / Grid.cell_meters)
-				walker.rotation = Vector3(deg_to_rad(-6.0), -deg_to_rad(float(spot[2])), 0)
+				walker.position = Grid.on_ground(Vector3((float(spot[0]) + 0.5) * Grid.CELL, 0.0, (float(spot[1]) + 0.5) * Grid.CELL), (float(spot[3]) if spot.size() > 3 else 1.65) / Grid.cell_meters)
+				walker.rotation = Vector3(deg_to_rad(float(spot[4]) if spot.size() > 4 else -6.0), -deg_to_rad(float(spot[2])), 0)
 				walker.current = true
 			"near": # câmera bem perto de um morador na rua (LOD "perto": ferramenta, objeto e rosto)
 				var id := _street_npc(app)
