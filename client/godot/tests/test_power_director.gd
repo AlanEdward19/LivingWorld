@@ -103,6 +103,25 @@ func test_a_held_beam_follows_the_target_and_stops_when_the_engine_ends_it() -> 
 	_end()
 
 
+## #1452: o poder que se segura: o motor estica o mesmo uso e muda a mira. É um feixe só, que segue vivo e vai para o ponto novo; ao soltar, apaga.
+func test_a_power_that_is_held_stays_lit_and_sweeps_to_the_new_aim() -> void:
+	_setup()
+	clock = 1000.0
+	director.observe(1, actor, _power({"casts": [_cast("feixe-aurora", 1000, 400, {"targetCell": {"x": 6, "y": 0}})]}), clock)
+	_run(0.2)
+	eq(layer.active(), 1, "aceso")
+	var before: Vector3 = layer._live[0].to
+	for i in 5:
+		director.observe(1, actor, _power({"casts": [_cast("feixe-aurora", 1000, 800 + i * 250, {"targetCell": {"x": 0, "y": 6}})]}), clock)
+		_run(0.25)
+		eq(layer.active(), 1, "um feixe só, sem apagar nem repetir (%d)" % i)
+	check(layer._live[0].to.distance_to(before) > 2.0, "a ponta foi para a mira nova")
+	director.observe(1, actor, _power(), clock)
+	_run(1.0)
+	eq(layer.active(), 0, "soltou: apaga")
+	_end()
+
+
 func test_who_enters_the_scene_does_not_replay_what_is_over_and_is_already_in_form() -> void:
 	_setup()
 	director.observe(1, actor, _power({"formId": "solar", "casts": [_cast("despertar", 1000, 500), _cast("egide", 9000, 60000)]}), 9500.0)

@@ -152,7 +152,7 @@ public static class PowerCombat
     /// <summary>O impacto num corpo: a guarda dele, a resistência, a fraqueza e o porte decidem o que fere (<paramref name="measured"/>: a fraqueza e
     /// o porte já pesaram). Devolve o dano dado. Quem disparou pode já estar morto: o disparo chega do mesmo jeito.</summary>
     internal static int Hit(WorldState world, TickContext ctx, Npc attacker, Npc victim, string type, double damage, long atMs, bool measured = false,
-        long? sinceMs = null, string? powerId = null, string? impact = Impacts.Blow, (double X, double Y)? from = null)
+        long? sinceMs = null, string? powerId = null, string? impact = Impacts.Blow, (double X, double Y)? from = null, bool goes = false)
     {
         if (!victim.IsAlive || attacker.Id == victim.Id) return 0;
         bool defending = NoteAttack(world, attacker, victim, atMs, sinceMs);
@@ -165,7 +165,7 @@ public static class PowerCombat
             PlayerCombat.NoteIncoming(victim, outcome == CombatOutcome.Dodged ? outcome : CombatOutcome.Blocked, 0, attacker.Id.Value, atMs);
             return 0;
         }
-        Wound(world, ctx, attacker, victim, harm, defending, atMs, measured);
+        Wound(world, ctx, attacker, victim, harm, defending, atMs, measured, goes);
         if (!victim.IsAlive) return harm;
         PowerWeakness.Struck(world, ctx, victim, type, powerId); // #1155
         PlayerCombat.NoteIncoming(victim, outcome, harm, attacker.Id.Value, atMs);
@@ -176,9 +176,15 @@ public static class PowerCombat
         return harm;
     }
 
-    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured)
+    private static void Wound(WorldState world, TickContext ctx, Npc attacker, Npc victim, int harm, bool defending, long atMs, bool measured, bool goes)
     {
         bool lethal = victim.Health - harm <= AliveNpcIndex.EndangeredHealth;
+        if (goes && !lethal && world.CrimeOn && (defending || Violence.Goes(world, attacker, victim, harm, world.CarrierOf(attacker.Id)?.Runtime?.Held?.FirstCase)))
+        {
+            victim.SetHealth(victim.Health - harm); // #1452: a mesma agressão que não parou: fere mais, sem virar outro caso, outra mágoa e outro fato
+            Wounded(world, ctx, victim);
+            return;
+        }
         if (world.CrimeOn)
         {
             Violence.Wound(world, ctx, attacker, victim, Motive, harm, lethal,
