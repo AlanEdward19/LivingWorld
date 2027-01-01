@@ -1,8 +1,11 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -142,11 +145,29 @@ public class Metropolis1367Tests
     [Theory]
     [InlineData("porto-aurora")]
     [InlineData("serra-clara")]
-    public void Nobody_is_hurt_at_home_taken_away_or_forced(string id)
+    public void Crimes_against_people_are_on_and_the_sexual_ones_never_reach_a_minor(string id)
     {
-        var rules = Open(City(id)).World.CrimeRules!;
-        Assert.True(rules.Enabled);
-        Assert.False(rules.SexualViolenceOn || rules.DomesticOn || rules.KidnappingOn);
+        var world = Open(City(id)).World;
+        var rules = world.CrimeRules!;
+        Assert.True(rules.Enabled && rules.SexualViolenceOn && rules.DomesticOn && rules.KidnappingOn);
+        Assert.Equal((18, 18, 18, 18), (rules.SexualViolence!.MinAgeYears, rules.SexualViolence.MinVictimAgeYears, rules.Kidnapping!.MinAgeYears, rules.Kidnapping.PossessionMinVictimAgeYears));
+
+        int Age(Npc npc) => npc.AgeYears(world.CurrentDate);
+        var rng = world.Rng.OneShot("t");
+        int chosen = 0, minors = world.Npcs.Count(n => Age(n) < 18);
+        Assert.True(minors > 10);
+        foreach (var offender in world.Npcs.Where(n => Age(n) >= 18))
+            foreach (var other in world.Npcs.Where(n => n.Id != offender.Id)) // todo mundo se conhece: o pior caso, com criança e adolescente ao alcance
+                world.GetOrCreateRelationship(new RelationshipKey(offender.Id, other.Id), 0);
+        foreach (var offender in world.Npcs.Where(n => Age(n) >= 18))
+            for (int i = 0; i < 20; i++)
+                if (SexualViolence.Target(world, rules.SexualViolence, offender, rng) is { } victim)
+                {
+                    chosen++;
+                    Assert.True(Age(victim) >= 18, $"{victim.Name}, {Age(victim)} anos");
+                }
+
+        Assert.True(chosen > 100);
     }
 
     [Fact]

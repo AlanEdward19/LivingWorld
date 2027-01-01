@@ -182,6 +182,25 @@ public class PersonCrimeTests
         Assert.Equal(("vinganca", kid.Id), (motive, victim!.Id));
     }
 
+    /// <summary>#1367: com <c>PossessionMinVictimAgeYears</c>, quem ainda não tem a idade do dado nunca é a vítima de quem «quer alguém que não o quer».</summary>
+    [Theory]
+    [InlineData(16, 0, true)]
+    [InlineData(17, 18, false)]
+    [InlineData(18, 18, true)]
+    public void The_one_he_wants_is_never_younger_than_the_scenario_says(int age, int minimum, bool taken)
+    {
+        var world = New(crime: Rules() with { Kidnapping = new KidnappingRules { PossessionAffectionMin = 0, PossessionMinVictimAgeYears = minimum } });
+        var rules = world.CrimeRules!;
+        var captor = Add(world, Hot, wallet: 10_000, at: Away);
+        Home(world, Away, captor);
+        var wanted = Add(world, Average, sex: Sex.Female, age: age);
+        Home(world, Here, wanted);
+        world.GetOrCreateRelationship(new RelationshipKey(captor.Id, wanted.Id), 0);
+        double chance = Kidnapping.ChancePerYear(world, rules.Kidnapping!, rules.Violence, captor, world.CurrentDate.TotalHours, 0, out string motive, out var victim, out _);
+        Assert.Equal(taken, chance > 0);
+        Assert.Equal((taken ? "posse" : "", taken ? wanted.Id : (NpcId?)null), (motive, victim?.Id));
+    }
+
     [Fact]
     public void A_ransom_kidnapping_holds_the_child_at_the_captor_s_house_fed_from_his_pantry_and_the_paid_ransom_moves_coin_without_creating_it()
     {
